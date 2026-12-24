@@ -72,6 +72,8 @@ func TestTheImportOfANameIsFoundAndNeverGuessed(t *testing.T) {
 		"by a part before the last":                                      {"import (\n\"example.org/one/image.specs_go/x-y\"\n\"oras.land/oras-go/v2\"\n)\n\nvar x specs.T\n\nvar y oras.T", "TypeUse example.org/one/image.specs_go/x-y T, TypeUse oras.land/oras-go/v2 T"},
 		"by a part, then by being the only one left":                     {"import (\n\"example.org/go-foo\"\n\"example.org/other\"\n)\n\nvar x foo.T\n\nvar y bar.T", "TypeUse example.org/go-foo T, TypeUse example.org/other T"},
 		"by a part that only one is left to have":                        {"import (\n\"example.org/foo-bar\"\n\"example.org/foo-baz\"\n)\n\nvar x foo.T\n\nvar y bar.T", "TypeUse example.org/foo-bar T, TypeUse example.org/foo-baz T"},
+		"by a part, once another name is tied by one":                    {"import (\n\"example.org/foo-bar\"\n\"example.org/foo-baz\"\n\"example.org/x\"\n)\n\nvar x foo.T\n\nvar y bar.T\n\nvar z w.T", "TypeUse example.org/foo-baz T, TypeUse example.org/foo-bar T, TypeUse example.org/x T"},
+		"by an element with an underscore":                               {"import (\n\"example.org/foo_bar/x\"\n\"example.org/y\"\n\"example.org/z\"\n)\n\nvar x foo_bar.T\n\nvar y v.T\n\nvar z w.T", "TypeUse example.org/foo_bar/x T"},
 		"not by a part when two have it":                                 {"import (\n\"example.org/foo-a\"\n\"example.org/foo-b\"\n)\n\nvar x foo.T", ""},
 		"not by a part that two names are":                               {"import (\n\"example.org/foo-bar\"\n\"example.org/x\"\n)\n\nvar x foo.T\n\nvar y bar.T", ""},
 		"not by the version":                                             {"import (\n\"example.org/foo/v1\"\n\"example.org/x.v2\"\n)\n\nvar x v1.T\n\nvar y v2.T", ""},
