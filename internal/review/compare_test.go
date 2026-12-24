@@ -26,6 +26,9 @@ func told(declarations []review.Declaration) string {
 		if each.Visible {
 			exported = " exported"
 		}
+		if each.Unkeyed {
+			exported += " unkeyed"
+		}
 		_, _ = fmt.Fprintf(&lines, "%s %s %s%s %s:%d\n", each.Change, each.Kind, each.Name, exported, each.File, each.Line)
 	}
 	return lines.String()
@@ -52,8 +55,8 @@ removed function Gone exported a.go:2
 removed type Old exported a.go:7
 removed field T.B exported b.go:2
 changed-for-others function Seen exported a.go:3
+changed-for-others type Shape exported unkeyed b.go:3
 changed-inside function Body exported a.go:4
-changed-inside type Shape exported b.go:3
 changed-inside function body a.go:5
 `
 	if got != want {
@@ -91,5 +94,26 @@ func TestNothingThatACommandDeclaresIsSeen(t *testing.T) {
 
 	if want := "removed function Old a.go:3\nchanged-inside function Run a.go:2\n"; got != want {
 		t.Errorf("the change is %q, want %q", got, want)
+	}
+}
+
+func TestAStructChangesForOthersWhenALiteralOfItWithNoKeysDoes(t *testing.T) {
+	const field, hidden = "added field P.Size exported a.go:2\n", "changed-for-others type P exported unkeyed a.go:2\n"
+	for name, test := range map[string]struct {
+		before, after string
+		importable    bool
+		want          string
+	}{
+		"a field more":                 {"type P struct{ From, To string }", "type P struct{ From, To string; Size int }", true, field + hidden},
+		"one that is not exported":     {"type P struct{ From, To string }", "type P struct{ From, To string; size int }", true, hidden},
+		"beside one that was not":      {"type P struct{ From string; to int }", "type P struct{ From string; Size int; to int }", true, field},
+		"the order, beside one":        {"type P struct{ From, To, at int }", "type P struct{ To, From, at int }", true, "changed-inside type P exported a.go:2\n"},
+		"the order, in a command":      {"type P struct{ From, To int }", "type P struct{ To, From int }", false, "changed-inside type P a.go:2\n"},
+		"what the type is, and not it": {"type P[T any] struct{ From T }", "type P[T comparable] struct{ From T }", true, "changed-for-others type P exported a.go:2\n"},
+	} {
+		got := told(review.Compare([]review.File{file(t, "a.go", test.before)}, []review.File{file(t, "a.go", test.after)}, test.importable))
+		if got != test.want {
+			t.Errorf("with %s, the change is\n%s\nwant\n%s", name, got, test.want)
+		}
 	}
 }

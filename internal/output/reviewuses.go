@@ -22,6 +22,9 @@ func (r Review) usesOf(declaration review.Declaration) []string {
 		when = " at " + r.Revision
 	}
 	var lines []string
+	if declaration.Unkeyed {
+		lines = append(lines, "  A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.")
+	}
 	switch {
 	case len(uses.Found) > 0:
 		lines = append(lines, fmt.Sprintf("  Used%s by %s, %s:", when,
@@ -74,9 +77,12 @@ func (n changedName) users(users []review.User) []string {
 	for _, each := range users {
 		lines = append(lines, "    "+coupling.DirectoryName(each.Directory))
 		for _, reference := range each.References {
-			line := "      " + useLine(reference.In, reference)
+			line := "      " + useLine(reference.In, reference.Reference)
 			if reference.Name != n.name {
 				line += ", of " + reference.Name
+			}
+			if reference.Unkeyed {
+				line += ", in a literal with no keys"
 			}
 			lines = append(lines, line)
 		}

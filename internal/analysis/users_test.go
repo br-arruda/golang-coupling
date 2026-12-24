@@ -3,9 +3,11 @@ package analysis_test
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
@@ -245,5 +247,69 @@ func TestTheNotesOfAReviewAreThoseOfAWholeReadingAndThoseOfTheRevisionAreApart(t
 	const want = "store [web] [] anyone\n  Close; by web: Call Close web/ignored.go:5; left in web: Call Close web/ignored.go:5\n"
 	if got := usesIn(of); !strings.Contains(got, want) {
 		t.Errorf("the uses are\n%s\nwant in them the one of the file that git ignores\n%s", got, want)
+	}
+}
+
+func TestAStructThatChangedForALiteralWithNoKeysIsNotKnownToWhenNoneWasFound(t *testing.T) {
+	of, _ := usesAfter(t, map[string]string{
+		"go.mod":         goModOfShop,
+		"store/store.go": "package store\n\ntype Pair struct{ From, To string }\n\ntype Size struct{ X, Y int }\n",
+		"web/web.go":     webOfShop + "var one = store.Pair{From: \"x\"}\n",
+	}, map[string]string{
+		"store/store.go": "package store\n\ntype Pair struct{ To, From string }\n\ntype Size struct{ X, Y, Z int }\n",
+	})
+
+	if want := []review.Struct{{Directory: "store", Name: "Pair"}, {Directory: "store", Name: "Size"}}; !slices.Equal(of.Unknown.Structs, want) {
+		t.Errorf("the structs of which it is not known are %v, want %v", of.Unknown.Structs, want)
+	}
+	var got []string
+	for _, each := range of.Packages[0].Declarations {
+		got = append(got, fmt.Sprintf("%s %s %v", each.Name, each.Change, each.Unkeyed))
+	}
+	if want := []string{"Size.Z added false", "Pair changed-inside false"}; !slices.Equal(got, want) {
+		t.Errorf("the changes are %q, want %q", got, want)
+	}
+}
+
+// A literal with no keys gives its values by the places of the fields, which no name in it shows.
+func TestALiteralWithNoKeysIsShownFirstWhenTheStructChangedForIt(t *testing.T) {
+	files := map[string]string{
+		"go.mod":         goModOfShop,
+		"store/store.go": "package store\n\ntype Pair struct {\n\tFrom string\n\tTo   string\n}\n",
+		"api/api.go":     "package api\n\nimport \"example.com/shop/store\"\n\nfunc From(p store.Pair) string { return p.From }\n",
+		"web/web.go": webOfShop + "var one store.Pair\n\nfunc From() string { return store.Pair{\"x\", \"y\"}.From }\n\n" +
+			"var other = store.Pair{From: \"x\"}\n",
+	}
+	const literal = "LiteralField Pair.From web/web.go:7 LiteralField Pair.To web/web.go:7"
+	const rest = " TypeUse Pair web/web.go:5 FieldRead Pair.From web/web.go:7 TypeUse Pair web/web.go:7 LiteralField Pair.From web/web.go:9 TypeUse Pair web/web.go:9"
+	const inAPI, inWeb = "; by api: FieldRead Pair.From api/api.go:5 TypeUse Pair api/api.go:5", "; by web: "
+	for name, test := range map[string]struct {
+		fields  string
+		unkeyed bool
+	}{
+		"the order":                   {"\tTo   string\n\tFrom string\n", true},
+		"a field more":                {"\tFrom string\n\tTo   string\n\tsize int\n", true},
+		"nothing that a literal sees": {"\tFrom string\n\tTo   string `json:\"to\"`\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			of, got := usesAfter(t, files, map[string]string{"store/store.go": "package store\n\ntype Pair struct {\n" + test.fields + "}\n"})
+
+			want := "store [api,web] [] anyone\n  Pair" + inWeb + literal + rest + inAPI + "\n"
+			if !test.unkeyed {
+				want = "store [api,web] [] anyone\n  Pair.To; by web: LiteralField Pair.To web/web.go:7\n"
+			}
+			if got != want {
+				t.Errorf("the uses are\n%s\nwant\n%s", got, want)
+			}
+			told := of.Packages[0].Declarations[0]
+			if told.Unkeyed != test.unkeyed {
+				t.Errorf("the change of %s is of its literals with no keys: %v, want %v", told.Name, told.Unkeyed, test.unkeyed)
+			}
+			for _, each := range told.Uses.Found[0].References {
+				if isLiteral := each.Kind == coupling.LiteralField && each.Line == 7; each.Unkeyed != isLiteral {
+					t.Errorf("%+v is in a literal with no keys: %v, want %v", each.Reference, each.Unkeyed, isLiteral)
+				}
+			}
+		})
 	}
 }

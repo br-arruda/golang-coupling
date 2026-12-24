@@ -38,6 +38,11 @@ func (r *reviewer) lookForUses(settings *config.Config, root string) (atRevision
 	}
 	for i := range r.review.Packages {
 		pkg := &r.review.Packages[i]
+		unknown.Structs = append(unknown.Structs, pkg.Settle(func(name string) bool {
+			return slices.ContainsFunc(now.Project.UsesOf(now.packageIn(pkg.Directory), name), func(use coupling.Use) bool {
+				return now.Unkeyed[use] && strings.Count(use.Reference.Name, ".") == 1
+			})
+		})...)
 		switch {
 		case !pkg.IsTouched() || pkg.Command: // nothing that another package relies on is otherwise
 		case pkg.Is == review.Removed:
@@ -107,6 +112,9 @@ func addUses(pkg *review.Package, before, now whole) {
 		case changed[each.Name] && each.Change != review.Added:
 			each.Uses = &review.Uses{}
 			each.Uses.Found, each.Uses.OfParts = now.usersOf(now.Project.UsesOf(is, each.Name), each.Name, changed)
+			if each.Unkeyed {
+				putUnkeyedFirst(each.Uses.Found)
+			}
 		}
 	}
 }
@@ -133,14 +141,32 @@ func (w whole) usersOf(uses []coupling.Use, name string, listed map[string]bool)
 			ofParts++
 			continue
 		}
-		neighbour := w.neighbour(each.Package)
+		neighbour, reference := w.neighbour(each.Package), review.Reference{Reference: each.Reference, Unkeyed: w.Unkeyed[each]}
 		if last := len(users) - 1; last >= 0 && users[last].Neighbour == neighbour {
-			users[last].References = append(users[last].References, each.Reference)
+			users[last].References = append(users[last].References, reference)
 			continue
 		}
-		users = append(users, review.User{Neighbour: neighbour, References: []coupling.Reference{each.Reference}})
+		users = append(users, review.User{Neighbour: neighbour, References: []review.Reference{reference}})
 	}
 	return users, ofParts
+}
+
+// putUnkeyedFirst puts the values in a literal with no keys before the other uses, and who has one before who has none.
+func putUnkeyedFirst(users []review.User) {
+	first := func(isFirst, isSecond bool) int {
+		switch {
+		case isFirst == isSecond:
+			return 0
+		case isFirst:
+			return -1
+		default:
+			return 1
+		}
+	}
+	for _, each := range users {
+		slices.SortStableFunc(each.References, func(a, b review.Reference) int { return first(a.Unkeyed, b.Unkeyed) })
+	}
+	slices.SortStableFunc(users, func(a, b review.User) int { return first(a.References[0].Unkeyed, b.References[0].Unkeyed) })
 }
 
 // isOfListedPart says whether what is used is of a listed name that is longer than this one.

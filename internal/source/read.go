@@ -40,6 +40,8 @@ type Reading struct {
 	OutsideNotRead bool
 	// Lost are the uses of a name that the package of the project that should declare it does not, by package, file and line.
 	Lost []Lost
+	// Unkeyed are the uses of a field that are a value in a struct literal with no keys, which its place ties to the field.
+	Unkeyed map[coupling.Use]bool
 }
 
 // Unparsed is a file that was not read whole.
@@ -80,7 +82,7 @@ func Read(found *Discovery) *Reading {
 
 // told is the answer, with what each package keeps of what could not be read of it.
 func (r *reader) told() *Reading {
-	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost)}
+	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), Unkeyed: r.unkeyed}
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
 		reading.Unparsed = append(reading.Unparsed, each.unparsed...)
