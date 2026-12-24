@@ -68,3 +68,19 @@ func TestAProjectCountsItsListedIssuesBySeverity(t *testing.T) {
 		}
 	}
 }
+
+func TestAReportCountsTheLowIssuesThatItsListLeavesOut(t *testing.T) {
+	low := func(source string) Issue {
+		return Issue{Kind: PrimitiveObsession, Severity: Low, Source: source, Target: source}
+	}
+	repeated, worse := low(a), low(b)
+	repeated.Score, worse.Severity = 0.5, Medium
+	found := []Issue{low(a), repeated, low(b), worse, low("example.com/app/c")}
+	project := coupling.NewProject("example.com/app")
+
+	for all, want := range map[bool]int{false: 2, true: 0} {
+		if got := NewReport(project, found, all).LowLeftOut; got != want {
+			t.Errorf("with all asked for: %t, the list leaves out %d Low issues, want %d", all, got, want)
+		}
+	}
+}

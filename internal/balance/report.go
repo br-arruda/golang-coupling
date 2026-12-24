@@ -8,6 +8,8 @@ import "github.com/br-arruda/golang-coupling/internal/coupling"
 type Report struct {
 	// Issues are those of the project, from the worst.
 	Issues []Issue
+	// LowLeftOut is the number of Low issues that the list leaves out, 0 when all were asked for.
+	LowLeftOut int
 	// InternalCouplings is the number of couplings that the score and the grade are about.
 	InternalCouplings int
 	// Score is the mean of those of the internal couplings, from 0 to 1, the best and that of a project with none.
@@ -22,6 +24,7 @@ type Report struct {
 // out unless all are asked for, which changes the list and its counts, and never the grade nor what drives it.
 func NewReport(project *coupling.Project, found []Issue, all bool) Report {
 	report := Report{Issues: list(found, all), Score: 1}
+	report.LowLeftOut = len(list(found, true)) - len(report.Issues)
 	total := 0.0
 	for _, c := range project.Couplings() {
 		if c.Internal() {
