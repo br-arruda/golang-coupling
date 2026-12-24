@@ -49,7 +49,7 @@ func Find(path string, excludes func(file string) bool) (*Discovery, error) {
 	}
 	homes, err := homesOf(directories)
 	if err != nil {
-		return nil, err
+		return nil, withClosed(err, root, closed)
 	}
 	found := &Discovery{Root: root, Enclosing: homes[directories[0].home], Closed: closed}
 	found.addPackages(directories, homes, excludes)

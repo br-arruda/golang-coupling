@@ -105,8 +105,48 @@ func TestAPathThatIsInNoGoModuleIsAnErrorThatSaysSo(t *testing.T) {
 
 	_, err := source.Find(root, nil)
 
-	if !errors.Is(err, source.ErrNoModule) || !strings.Contains(err.Error(), root+" is not in a Go module") {
-		t.Errorf("the error is %v, want one that says that %s is not in a Go module", err, root)
+	if !errors.Is(err, source.ErrNoModule) || err.Error() != root+" is not in a Go module" {
+		t.Errorf("the error is %v, want only that %s is not in a Go module", err, root)
+	}
+}
+
+func TestTheErrorOfAPathInNoModuleNamesWhatCouldNotBeReadBelowIt(t *testing.T) {
+	for name, test := range map[string]struct {
+		closes []string
+		says   string
+	}{
+		"a go.mod":            {[]string{"b/go.mod"}, "1 directory or go.mod could not be read (b/go.mod)"},
+		"a directory":         {[]string{"b"}, "1 directory or go.mod could not be read (b)"},
+		"more than it writes": {[]string{"1", "2", "3/deep", "4", "5", "6", "b"}, "7 directories or go.mod files could not be read (1, 2, 3/deep, 4, 5 and 2 more)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := write(t, map[string]string{
+				"a/a.go": "package a\n", "b/go.mod": "module example.com/b\n", "b/b.go": "package b\n",
+				"1/x.go": "", "2/x.go": "", "3/deep/x.go": "", "4/x.go": "", "5/x.go": "", "6/x.go": "",
+			})
+			for _, each := range test.closes {
+				closeTo(t, filepath.Join(root, filepath.FromSlash(each)))
+			}
+
+			_, err := source.Find(root, nil)
+
+			want := root + " is not in a Go module; " + test.says + ", and a module may be there"
+			if !errors.Is(err, source.ErrNoModule) || err.Error() != want {
+				t.Errorf("the error is %v, want %q", err, want)
+			}
+		})
+	}
+}
+
+func TestAGoModWithNoModulePathAboveWhatCouldNotBeReadIsAnErrorThatNamesBoth(t *testing.T) {
+	root := write(t, map[string]string{"go.mod": "", "b/go.mod": "module example.com/b\n"})
+	closeTo(t, filepath.Join(root, "b"))
+
+	_, err := source.Find(root, nil)
+
+	want := filepath.Join(root, "go.mod") + " declares no module path; 1 directory or go.mod could not be read (b), and a module may be there"
+	if err == nil || err.Error() != want {
+		t.Errorf("the error is %v, want %q", err, want)
 	}
 }
 
