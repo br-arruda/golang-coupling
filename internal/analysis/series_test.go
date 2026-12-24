@@ -1,0 +1,189 @@
+package analysis_test
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/churn"
+)
+
+func seriesOf(t *testing.T, options analysis.Options, points int) *analysis.Series {
+	t.Helper()
+	if options.Present.IsZero() {
+		options.Present = present
+	}
+	series, err := analysis.SeriesOf(options, points)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return series
+}
+
+// analyzedAt analyzes the moment from a copy of its files in a temporary directory.
+func analyzedAt(t *testing.T, moment analysis.Moment) *analysis.Analysis {
+	t.Helper()
+	got, err := moment.Run(realDirectory(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestTheMomentsOfASeriesAreSpreadEvenlyFromTheOldestCommitToTheNewest(t *testing.T) {
+	repository := repositoryOf(t, writesAVariable) // of nine days before
+	for day := range 9 {
+		commitChangeAt(t, repository, present.AddDate(0, 0, day-8), filepath.Join(repository, "README.md"))
+	}
+	for points, want := range map[int][]int{ // the days before the present
+		1: {0}, 2: {9, 0}, 3: {9, 5, 0}, 4: {9, 6, 3, 0}, 9: {9, 8, 7, 6, 5, 4, 3, 2, 0}, 10: {9, 8, 7, 6, 5, 4, 3, 2, 1, 0}, 12: {9, 8, 7, 6, 5, 4, 3, 2, 1, 0},
+	} {
+		series := seriesOf(t, analysis.Options{Path: repository}, points)
+
+		var got []int
+		for _, moment := range series.Moments {
+			got = append(got, int(present.Sub(moment.Date)/(24*time.Hour)))
+		}
+		if !slices.Equal(got, want) || series.Commits != 10 || series.IsCut || len(series.Uncommitted) != 0 {
+			t.Errorf("with %d points the moments are of %v days before, among %d commits, want %v and 10", points, got, series.Commits, want)
+		}
+	}
+}
+
+func TestAMomentIsAnalyzedAsTheDirectoryWasOnItsDayWithTheConfigurationOfNow(t *testing.T) {
+	files := maps.Clone(writesAVariable)
+	files["internal/tax/tax.go"] = "package tax\n"
+	repository := repositoryOf(t, files)
+	rates := filepath.Join(repository, "internal", "rates", "now.go")
+	for month := range 5 {
+		commitChangeAt(t, repository, present.AddDate(0, month+3, 0), rates, filepath.Join(repository, "internal", "tax", "tax.go"))
+	}
+	now := present.AddDate(0, 7, 0)
+	checkout := filepath.Join(realDirectory(t), filepath.Base(repository))
+	git(t, repository, "clone", "--quiet", "--no-local", ".", checkout)
+	for _, root := range []string{repository, checkout} {
+		write(t, filepath.Join(root, ".coupling.toml"), "[subdomains]\ngeneric = ['internal/tax']\n")
+	}
+	options := analysis.Options{Path: repository, Months: 4, AllIssues: true, Present: now}
+
+	moments := seriesOf(t, options, 12).Moments
+
+	if len(moments) != 5 {
+		t.Fatalf("the moments are %v, want the five of the window", moments)
+	}
+	for _, moment := range moments {
+		git(t, checkout, "checkout", "--quiet", moment.Name)
+		want := run(t, analysis.Options{Path: checkout, Months: 4, AllIssues: true, Present: moment.Date})
+
+		got := analyzedAt(t, moment)
+
+		if !reflect.DeepEqual(got.Report, want.Report) || got.History != want.History || got.Name != want.Name || !reflect.DeepEqual(got.Manifest, want.Manifest) {
+			t.Errorf("the analysis of the commit of %s is\n%+v\nwant that of a checkout on its day\n%+v", moment.Date, got, want)
+		}
+	}
+	if first, last := analyzedAt(t, moments[0]).History.Counted, analyzedAt(t, moments[4]).History.Counted; first != 2 || last != 5 {
+		t.Errorf("the first moment has a history of %d commits and the last one of %d, want 2, one of them before the series, and 5", first, last)
+	}
+}
+
+func TestTheReasonWhyAMomentCannotBeAnalyzedNamesNoRevision(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{"README.md": "Shop.\n"})
+	add := func(files map[string]string) { commitFiles(t, repository, files) }
+	add(map[string]string{"shop/a.go": "package shop\n"})
+	add(map[string]string{"shop/go.mod": "module example.com/shop\n", "shop/a.go": "", "shop/a_test.go": "package shop\n"})
+	add(map[string]string{"shop/b.go": "package shop\n"})
+	t.Chdir(repository)
+	shop := filepath.Join(repository, "shop")
+
+	var got []string
+	for _, moment := range seriesOf(t, analysis.Options{Path: "shop", Typed: "./shop/..."}, 12).Moments {
+		found, err := moment.Run(realDirectory(t))
+		if err != nil {
+			got = append(got, err.Error())
+		} else {
+			got = append(got, found.Name)
+		}
+	}
+
+	want := []string{
+		"the directory ./shop/... did not exist", shop + " is not in a Go module",
+		"no Go package was found in ./shop/...: 1 Go file was passed over (tests: 1)", "example.com/shop",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the moments give\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestASeriesIsCutWhereTheHistoryOfAShallowCloneStarts(t *testing.T) {
+	repository := repositoryOf(t, writesAVariable)
+	for range 3 {
+		commitChange(t, repository, filepath.Join(repository, "internal", "web", "web.go"))
+	}
+	clone := filepath.Join(realDirectory(t), "clone")
+	git(t, repository, "clone", "--quiet", "--no-local", "--depth=2", repository, clone)
+
+	series := seriesOf(t, analysis.Options{Path: clone}, 12)
+
+	if !series.IsCut || series.Commits != 2 || len(series.Moments) != 2 {
+		t.Fatalf("the series is %+v, want one that is cut, of 2 commits", series)
+	}
+	if got := analyzedAt(t, series.Moments[0]); !got.History.Cut || got.Report.UnknownVolatility != 1 {
+		t.Errorf("the first moment is %+v, want one with a history that is cut and a volatility that is not known", got.Report)
+	}
+}
+
+func TestTheFilesThatAreNotCommittedAreInNoMomentAndAreTold(t *testing.T) {
+	files := maps.Clone(writesAVariable)
+	files[".coupling.toml"] = "[analysis]\nexclude = ['internal/left/**']\n"
+	repository := repositoryOf(t, files)
+	for _, file := range []string{"internal/web/web.go", "internal/web/web_test.go", "internal/new/new.go", "internal/left/a.go", "testdata/a.go", "README.md"} {
+		write(t, filepath.Join(repository, filepath.FromSlash(file)), "package other\n")
+	}
+
+	series := seriesOf(t, analysis.Options{Path: filepath.Join(repository, "internal")}, 12)
+
+	if want := []string{"new/new.go", "web/web.go"}; !slices.Equal(series.Uncommitted, want) {
+		t.Errorf("the files that are not committed are %q, want %q", series.Uncommitted, want)
+	}
+	if got := analyzedAt(t, series.Moments[0]).Report; got.InternalCouplings != 1 {
+		t.Errorf("the report of the commit has %d couplings, want the one that is committed", got.InternalCouplings)
+	}
+}
+
+func TestASeriesThatCannotStartSaysWhy(t *testing.T) {
+	outside, old := directoryOf(t, writesAVariable), repositoryOf(t, writesAVariable)
+	for _, test := range []struct {
+		options analysis.Options
+		is      error
+		says    string
+	}{
+		{analysis.Options{Path: outside, Present: present}, churn.ErrNoRepository, outside + " is not inside a git repository"},
+		{analysis.Options{Path: old, Present: present.AddDate(1, 0, 0)}, churn.ErrNoCommit, "the repository has no commit in the last 6 months; the last one is of 2026-08-22"},
+	} {
+		series, err := analysis.SeriesOf(test.options, 12)
+
+		if series != nil || !errors.Is(err, test.is) || fmt.Sprint(err) != test.says {
+			t.Errorf("the series is %+v and the error %v, want only %q", series, err, test.says)
+		}
+	}
+}
+
+func TestTheLinksThatAMomentDoesNotReadAreToldWithNoWordOnAComparison(t *testing.T) {
+	repository := repositoryOf(t, writesAVariable)
+	git(t, repository, "update-index", "--add", "--cacheinfo", "120000,"+objectOf(t, repository, "HEAD:internal/web/web.go")+",internal/web/link.go")
+	git(t, repository, "commit", "--quiet", "--message", "a link")
+
+	moments := seriesOf(t, analysis.Options{Path: repository}, 1).Moments
+	notes := analyzedAt(t, moments[0]).Manifest.Notes
+
+	if got := notes[len(notes)-1].Text; got != "Not read of the revision: 1 link to a file (internal/web/link.go), so the couplings in the code there are unknown." {
+		t.Errorf("the last note says %q", got)
+	}
+}
