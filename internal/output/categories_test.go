@@ -109,7 +109,7 @@ func TestWhatIsInTheCodeIsToldApartFromWhatRestsOnTheHistory(t *testing.T) {
 
 Of these, 2 are diagnostics: places to look into, and no verdict.
 
-> Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low.
+> An issue is Low when it is expected by design (the many dependencies of an entrypoint), when the code that it is about is stable, as it hardly changed in the window or the project declares it so (a large package, one with many dependencies or dependents, a strong coupling), or when it is a Primitive Obsession, always Low because only a person can say whether its parameters hide a meaning.
 
 ## Issues by Category
 `))
@@ -119,14 +119,14 @@ func TestAGroupOfTheTriageWithNoIssueIsToldToo(t *testing.T) {
 	report := Report{Summary: Summary{Project: shop(), Report: balance.Report{Issues: issuesOf(balance.Medium, 1)}}}
 
 	expect(t, report, "\n### Structural — in the code until it is changed (1)\n")
-	expect(t, report, "\n\n### From the history — may leave with the commits of the window (0)\n\n> Expected")
+	expect(t, report, "\n\n### From the history — may leave with the commits of the window (0)\n\n> An issue is Low when")
 }
 
 func TestTheTriageSaysHowManyLowIssuesItLeavesOut(t *testing.T) {
 	for left, want := range map[int]string{
-		0: "downgraded to Low.\n",
-		1: "downgraded to Low. 1 Low issue is not listed here — see --all.\n",
-		7: "downgraded to Low. 7 Low issues are not listed here — see --all.\n",
+		0: "hide a meaning.\n",
+		1: "hide a meaning. 1 Low issue is not listed here — see --all.\n",
+		7: "hide a meaning. 7 Low issues are not listed here — see --all.\n",
 	} {
 		expect(t, Report{Summary: Summary{Project: shop(), Report: balance.Report{Issues: issuesOf(balance.Medium, 1), LowLeftOut: left}}}, want)
 	}

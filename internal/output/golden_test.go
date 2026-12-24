@@ -45,7 +45,7 @@ Top Priorities:
 
 Not Analyzed (blind spots):
 Run-specific notes:
-  - 1 commit of the window is at the edge of a shallow clone, so what it changed is not known, commits before it may be missing and the churn may be higher than counted; fetch the whole history with 'git fetch --unshallow', or with 'fetch-depth: 0' in the checkout of a GitHub workflow.
+  - 1 commit of the window is at the edge of a shallow clone, so what it changed is not known and commits before it may be missing: the commits of a package are a lower bound, a volatility that the missing ones would decide is told as not known, and the findings that it weighs are at their worst case; the whole history can only make such a volatility known, and those findings the same or milder; fetch the whole history with 'git fetch --unshallow', or with 'fetch-depth: 0' in the checkout of a GitHub workflow.
   - 1 file (internal/store/lock_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
   - The volatility of 3 packages (./cmd/shop, ./internal/store/memory and ./internal/store/sql) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known.
   - The packages outside the project were not read, so references that pass through their types may be missing.
@@ -124,7 +124,7 @@ const goldenReport = `# Coupling Analysis Report
 
 Of these, 2 are diagnostics: places to look into, and no verdict.
 
-> Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low. 1 Low issue is not listed here — see --all.
+> An issue is Low when it is expected by design (the many dependencies of an entrypoint), when the code that it is about is stable, as it hardly changed in the window or the project declares it so (a large package, one with many dependencies or dependents, a strong coupling), or when it is a Primitive Obsession, always Low because only a person can say whether its parameters hide a meaning. 1 Low issue is not listed here — see --all.
 
 ## Issues by Category
 
@@ -259,7 +259,7 @@ The goal is **balanced coupling**, not zero coupling. Strong is Functional or In
 
 Run-specific notes:
 
-- 1 commit of the window is at the edge of a shallow clone, so what it changed is not known, commits before it may be missing and the churn may be higher than counted; fetch the whole history with 'git fetch --unshallow', or with 'fetch-depth: 0' in the checkout of a GitHub workflow.
+- 1 commit of the window is at the edge of a shallow clone, so what it changed is not known and commits before it may be missing: the commits of a package are a lower bound, a volatility that the missing ones would decide is told as not known, and the findings that it weighs are at their worst case; the whole history can only make such a volatility known, and those findings the same or milder; fetch the whole history with 'git fetch --unshallow', or with 'fetch-depth: 0' in the checkout of a GitHub workflow.
 - 1 file (internal/store/lock_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
 - The volatility of 3 packages (./cmd/shop, ./internal/store/memory and ./internal/store/sql) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known.
 - The packages outside the project were not read, so references that pass through their types may be missing.

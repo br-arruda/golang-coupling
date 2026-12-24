@@ -17,7 +17,8 @@ type directory struct {
 }
 
 // walk lists the analyzed directory and those below it that are part of a project, in the order of their names, and the paths
-// of those that could not be read, or of their go.mod, which it passes over with all that is below them. When it is the analyzed one there is nothing to analyze.
+// of those that could not be read, or of their go.mod, which it passes over with all that is below them. When it is the
+// analyzed one there is nothing to analyze.
 func walk(root string) (directories []directory, closed []string, err error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {

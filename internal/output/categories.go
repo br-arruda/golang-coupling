@@ -29,7 +29,7 @@ func (r Report) triage() string {
 		"## Issue Triage\n",
 		fmt.Sprintf("### Structural — in the code until it is changed (%d)\n", len(inCode)), strings.Join(inCode, ""),
 		fmt.Sprintf("### From the history — may leave with the commits of the window (%d)\n", len(inHistory)), strings.Join(inHistory, ""), r.closing(),
-		"> Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low."+r.notListed()+"\n",
+		"> "+whatIsLow+r.notListed()+"\n",
 	)
 }
 
@@ -40,6 +40,12 @@ func (r Report) closing() string {
 	}
 	return ""
 }
+
+// whatIsLow says of each kind that can be Low when it is and why.
+const whatIsLow = "An issue is Low when it is expected by design (the many dependencies of an entrypoint), when the code that " +
+	"it is about is stable, as it hardly changed in the window or the project declares it so (a large package, one with many " +
+	"dependencies or dependents, a strong coupling), or when it is a Primitive Obsession, always Low because only a person " +
+	"can say whether its parameters hide a meaning."
 
 func (r Report) notListed() string {
 	if r.Report.LowLeftOut == 0 {
