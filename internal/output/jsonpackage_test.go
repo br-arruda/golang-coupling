@@ -16,13 +16,13 @@ func TestAPackageTellsWhatIsKnownOfItAndLeavesOutWhatIsNot(t *testing.T) {
 	}{
 		{"a subdomain and a history that was read",
 			coupling.Traits{Functions: 3, Volatility: coupling.VolatilityEvidence{Subdomain: coupling.Core, HistoryRead: true}},
-			`"subdomain":"Core","volatility":{"level":"High","basis":"Subdomain","history":{"commits":0,"is_cut":false}},"functions":3,"types":0`},
+			`"subdomain":"Core","volatility":{"level":"High","basis":"Subdomain","history":{"commits":0,"days":0,"is_cut":false}},"functions":3,"types":0`},
 		{"a level that the project declared",
 			coupling.Traits{Types: 2, Volatility: coupling.VolatilityEvidence{Override: coupling.LowVolatility}},
 			`"volatility":{"level":"Low","basis":"Override"},"functions":0,"types":2`},
 		{"a history that is cut",
-			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 4}},
-			`"volatility":{"level":"Unknown","basis":"History","history":{"commits":4,"is_cut":true}},"functions":0,"types":0`},
+			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 4, Days: 3}},
+			`"volatility":{"level":"Unknown","basis":"History","history":{"commits":4,"days":3,"is_cut":true}},"functions":0,"types":0`},
 		{"nothing that says how volatile it is",
 			coupling.Traits{}, `"volatility":{"level":"Unknown","basis":"None"},"functions":0,"types":0`},
 	} {

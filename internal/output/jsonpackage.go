@@ -30,7 +30,9 @@ type volatilityDocument struct {
 
 type commitsDocument struct {
 	Commits int `json:"commits"`
-	// Cut says that the history lacks commits, so that there may be more than these.
+	// Days are those, in UTC, on which the commits were made.
+	Days int `json:"days"`
+	// Cut says that the history lacks commits, so that there may be more than these, and more days.
 	Cut bool `json:"is_cut"`
 }
 
@@ -70,7 +72,7 @@ func (j JSON) directoryOf(pkg coupling.Package) string {
 func volatilityDocumentOf(evidence coupling.VolatilityEvidence) volatilityDocument {
 	told := volatilityDocument{Level: evidence.Volatility(), Basis: evidence.Basis()}
 	if evidence.HistoryRead {
-		told.History = &commitsDocument{Commits: evidence.Commits, Cut: evidence.HistoryCut}
+		told.History = &commitsDocument{Commits: evidence.Commits, Days: evidence.Days, Cut: evidence.HistoryCut}
 	}
 	return told
 }

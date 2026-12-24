@@ -37,11 +37,14 @@ type VolatilityEvidence struct {
 	Subdomain Subdomain
 	// Override is the level that the project declared for the package, empty when it declared none.
 	Override Volatility
-	// HistoryRead says whether Commits was counted; without it, no commit is not a sign of stability.
+	// HistoryRead says whether Commits and Days were counted; without it, no commit is not a sign of stability.
 	HistoryRead bool
 	// Commits is the number of commits of the window that changed the package.
 	Commits int
-	// HistoryCut says whether the history lacks commits, as in a shallow clone, so that Commits is a lower bound.
+	// Days is the number of days, in UTC, on which those commits were made. They tell a package that keeps changing from
+	// one that many commits wrote at once. The volatility does not rest on them.
+	Days int
+	// HistoryCut says whether the history lacks commits, as in a shallow clone, so that Commits and Days are lower bounds.
 	HistoryCut bool
 }
 

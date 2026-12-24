@@ -26,13 +26,14 @@ medium = ["log"]
 high = ["pricing"]
 `)
 	project := projectIn(t, root, ".", "pricing", "log")
-	history := churn.History{Root: root, DirectoryCommits: map[string]int{".": 7, "pricing": 3, "other": 9}}
+	history := churn.History{Root: root, DirectoryCommits: map[string]int{".": 7, "pricing": 3, "other": 9},
+		DirectoryDays: map[string]int{".": 5, "pricing": 2, "other": 8}}
 
 	analysis.DescribeVolatility(project, load(t, root), history, nil)
 
-	wantTraits(t, project, root, ".", false, coupling.VolatilityEvidence{HistoryRead: true, Commits: 7})
+	wantTraits(t, project, root, ".", false, coupling.VolatilityEvidence{HistoryRead: true, Commits: 7, Days: 5})
 	wantTraits(t, project, root, "pricing", false, coupling.VolatilityEvidence{
-		Subdomain: coupling.Core, Override: coupling.HighVolatility, HistoryRead: true, Commits: 3,
+		Subdomain: coupling.Core, Override: coupling.HighVolatility, HistoryRead: true, Commits: 3, Days: 2,
 	})
 	wantTraits(t, project, root, "log", true, coupling.VolatilityEvidence{Override: coupling.MediumVolatility, HistoryRead: true})
 }

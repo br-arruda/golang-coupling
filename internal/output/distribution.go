@@ -72,8 +72,10 @@ func (r Report) worstBalanced(inside []coupling.Coupling) string {
 	if len(worst) == 0 {
 		return joined("\n", title, "Every coupling between packages of the project scores 1, so none is listed.\n")
 	}
-	// They come by the names of their packages, which is how those of the same score stay.
-	slices.SortStableFunc(worst, func(a, b coupling.Coupling) int { return cmp.Compare(a.Score(), b.Score()) })
+	// They come by the names of their packages, which is how those that are equal here stay.
+	slices.SortStableFunc(worst, func(a, b coupling.Coupling) int {
+		return cmp.Or(cmp.Compare(a.Score(), b.Score()), strongAndFarFirst(a, b))
+	})
 	listed := ""
 	if len(worst) > maxWorst {
 		listed = fmt.Sprintf("; the first %d are listed", maxWorst)
@@ -90,6 +92,20 @@ func (r Report) worstBalanced(inside []coupling.Coupling) string {
 		fmt.Sprintf("Below a score of 1: %d of %s between packages of the project%s, from the lowest score.\n",
 			len(worst), numbered(total, "%d coupling", "%d couplings"), listed),
 		table([]string{"Source", "Target", "Strength", "Distance", "Volatility", "Score", "Classification", "Strongest Reference"}, rows))
+}
+
+// strongAndFarFirst puts the couplings that issues are made of before those that are weak and near, which a large project
+// has many of.
+func strongAndFarFirst(a, b coupling.Coupling) int {
+	isBoth := func(c coupling.Coupling) bool { return c.Strength.IsStrong() && c.Distance.IsFar() }
+	switch {
+	case isBoth(a) == isBoth(b):
+		return 0
+	case isBoth(a):
+		return -1
+	default:
+		return 1
+	}
 }
 
 func (r Report) quoted(pkg coupling.Package) string { return "`" + r.Project.DisplayName(pkg) + "`" }

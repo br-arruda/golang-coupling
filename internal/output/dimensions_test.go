@@ -55,7 +55,7 @@ func TestAShareOfExactlyAHalfGoesToTheEvenNumber(t *testing.T) {
 	expect(t, Summary{Project: project}, "\n  Strength:   Contract 50% / Model 38% / Functional 12% / Intrusive 0%\n")
 }
 
-func TestAShareThatIsNotZeroIsNeverShownAsZero(t *testing.T) {
+func TestAShareIsShownAsNothingOrAsTheWholeOnlyWhenItIs(t *testing.T) {
 	const couplings = 200 // one of them is exactly half of 1%
 	project := coupling.NewProject(module)
 	refer(project, in("internal/order"), in("internal/store"), coupling.Linkname)
@@ -69,7 +69,7 @@ func TestAShareThatIsNotZeroIsNeverShownAsZero(t *testing.T) {
 
 	expect(t, Summary{Project: project}, `
   Strength:   Contract 99% / Model <1% / Functional 0% / Intrusive <1%
-  Distance:   Adjacent <1% / Different 100%
+  Distance:   Adjacent <1% / Different >99%
   Volatility: Low 99% / Medium 0% / High 1%
 
 Balance State:

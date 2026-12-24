@@ -29,6 +29,8 @@ type History struct {
 	// directories below it left out. A removal is a change too, so a directory that is gone may be here. The root is ".".
 	// It is not the sum of Commits, which counts a commit once per file.
 	DirectoryCommits map[string]int
+	// DirectoryDays is the number of distinct days, in UTC, on which the commits of DirectoryCommits were made.
+	DirectoryDays map[string]int
 	// Pairs are the files that changed together, the most often first.
 	Pairs []Pair
 }
@@ -65,8 +67,8 @@ func Read(path string, months int, present time.Time) (History, error) {
 	if err != nil {
 		return History{}, err
 	}
-	history := History{Root: root, Edges: edges, Commits: map[string]int{}, DirectoryCommits: map[string]int{}}
-	together := map[[2]string]int{}
+	history := History{Root: root, Edges: edges, Commits: map[string]int{}, DirectoryCommits: map[string]int{}, DirectoryDays: map[string]int{}}
+	together, seen := map[[2]string]int{}, map[directoryOnDay]bool{}
 	for _, each := range changes {
 		isSweep := len(each.written) > maxGoFilesOfPairs
 		files := slices.DeleteFunc(each.written, isTest)
@@ -76,6 +78,7 @@ func Read(path string, months int, present time.Time) (History, error) {
 			continue
 		}
 		history.count(files, directories)
+		history.countDays(seen, directories, each.day)
 		if !isSweep {
 			countPairs(together, files)
 		}

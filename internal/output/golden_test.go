@@ -103,7 +103,7 @@ const goldenReport = `# Coupling Analysis Report
 
 **4. 🟡 './internal/billing'**
 
-- **Issue**: Accidental Volatility - The package is Supporting but changed in at least 12 commits (top-quartile threshold: 12).
+- **Issue**: Accidental Volatility - The package is Supporting but changed on at least 8 days, in at least 12 commits (top-quartile threshold: 8 days).
 - **Why**: A package of a supporting or generic subdomain changes frequently despite being expected to be stable. This suggests churn from design or ownership issues rather than essential business volatility.
 - **Action**: Separate volatile policy from stable supporting/generic implementation.
 - **Balance Score**: 0.50
@@ -192,8 +192,8 @@ Below a score of 1: 3 of 9 couplings between packages of the project, from the l
 | Source | Target | Strength | Distance | Volatility | Score | Classification | Strongest Reference |
 |---|---|---|---|---|---|---|---|
 | './cmd/shop' | './internal/store/sql' | Functional | Different | Unknown | 0.00 | ❔ Not Classified | VariableWrite of 'Address' at cmd/shop/main.go:21 |
-| './internal/order' | './internal/order/tax' | Contract | Adjacent | High | 0.00 | 🔍 Local Complexity | Call of 'Name' at internal/order/file.go:7 |
 | './internal/order' | './internal/store' | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of 'Limit' at internal/order/order.go:48 |
+| './internal/order' | './internal/order/tax' | Contract | Adjacent | High | 0.00 | 🔍 Local Complexity | Call of 'Name' at internal/order/file.go:7 |
 
 ## Package Statistics
 
@@ -295,14 +295,14 @@ func shop() *coupling.Project {
 	sql, memory := in("internal/store/sql"), in("internal/store/memory")
 	project := analyzed(module)
 	for pkg, traits := range map[coupling.Package]coupling.Traits{
-		command: {Command: true, Volatility: coupling.VolatilityEvidence{Commits: 3}},
-		api:     {Volatility: coupling.VolatilityEvidence{Commits: 4, Override: coupling.MediumVolatility}},
-		order:   {Volatility: coupling.VolatilityEvidence{Commits: 14, Subdomain: coupling.Core}},
-		tax:     {Volatility: coupling.VolatilityEvidence{Commits: 2, Subdomain: coupling.Core}},
-		billing: {Volatility: coupling.VolatilityEvidence{Commits: 12, Subdomain: coupling.Supporting}},
-		store:   {Functions: 130, Types: 12, Volatility: coupling.VolatilityEvidence{Commits: 1, Subdomain: coupling.Generic}},
-		sql:     {Volatility: coupling.VolatilityEvidence{Commits: 3}},
-		memory:  {Volatility: coupling.VolatilityEvidence{Commits: 1}},
+		command: {Command: true, Volatility: coupling.VolatilityEvidence{Commits: 3, Days: 2}},
+		api:     {Volatility: coupling.VolatilityEvidence{Commits: 4, Days: 4, Override: coupling.MediumVolatility}},
+		order:   {Volatility: coupling.VolatilityEvidence{Commits: 14, Days: 9, Subdomain: coupling.Core}},
+		tax:     {Volatility: coupling.VolatilityEvidence{Commits: 2, Days: 2, Subdomain: coupling.Core}},
+		billing: {Volatility: coupling.VolatilityEvidence{Commits: 12, Days: 8, Subdomain: coupling.Supporting}},
+		store:   {Functions: 130, Types: 12, Volatility: coupling.VolatilityEvidence{Commits: 1, Days: 1, Subdomain: coupling.Generic}},
+		sql:     {Volatility: coupling.VolatilityEvidence{Commits: 3, Days: 3}},
+		memory:  {Volatility: coupling.VolatilityEvidence{Commits: 1, Days: 1}},
 	} {
 		traits.Volatility.HistoryRead, traits.Volatility.HistoryCut = true, true
 		traits.Directory = directoryOf(pkg)

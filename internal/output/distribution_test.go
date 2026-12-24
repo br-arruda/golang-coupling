@@ -107,6 +107,24 @@ func TestACouplingThatScoresOneIsNotAmongTheWorst(t *testing.T) {
 		"| `./internal/web` | `./internal/b` | Functional | Different | Medium | 0.50 | 🤔 Acceptable | VariableWrite of `Name` at internal/web/file.go:7 |\n\n")
 }
 
+func TestAmongTheWorstOfOneScoreThoseThatAreStrongAndFarComeFirst(t *testing.T) {
+	project := analyzed(module)
+	api, web := declared(project, "internal/api", coupling.LowVolatility), declared(project, "internal/web", coupling.LowVolatility)
+	hot, warm := declared(project, "store", coupling.HighVolatility), declared(project, "mail", coupling.MediumVolatility)
+	refer(project, api, declared(project, "internal/api/dtos", coupling.HighVolatility), coupling.FieldRead)
+	refer(project, api, declared(project, "internal/api/log", coupling.MediumVolatility), coupling.FieldRead)
+	refer(project, web, hot, coupling.VariableWrite)
+	refer(project, web, warm, coupling.VariableWrite)
+	refer(project, api, hot, coupling.VariableWrite)
+
+	expect(t, Report{Summary: Summary{Project: project}}, worstHeader+
+		"| `./internal/api` | `./store` | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of `Name` at internal/api/file.go:7 |\n"+
+		"| `./internal/web` | `./store` | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of `Name` at internal/web/file.go:7 |\n"+
+		"| `./internal/api` | `./internal/api/dtos` | Model | Adjacent | High | 0.00 | 🔍 Local Complexity | FieldRead of `Name` at internal/api/file.go:7 |\n"+
+		"| `./internal/web` | `./mail` | Functional | Different | Medium | 0.50 | 🤔 Acceptable | VariableWrite of `Name` at internal/web/file.go:7 |\n"+
+		"| `./internal/api` | `./internal/api/log` | Model | Adjacent | Medium | 0.50 | 🤔 Acceptable | FieldRead of `Name` at internal/api/file.go:7 |\n\n")
+}
+
 // declared is the package of this directory, for which the project declares this volatility.
 func declared(project *coupling.Project, directory string, volatility coupling.Volatility) coupling.Package {
 	pkg := in(directory)
