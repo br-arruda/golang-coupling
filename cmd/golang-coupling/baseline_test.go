@@ -199,3 +199,22 @@ func TestTheDocumentHasTheDifferenceFromTheBaseline(t *testing.T) {
 		t.Errorf("golang-coupling --json printed a difference with no baseline:\n%s", printed)
 	}
 }
+
+// The analysis of now would find no package, so the error of the revision shows that it is looked for before.
+func TestTheRevisionIsLookedForBeforeTheAnalysisIsMade(t *testing.T) {
+	root := projectOf(t, map[string]string{"go.mod": "module example.com/shop\n"})
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "nothing yet")
+	for revision, says := range map[string]string{
+		"mian": "the revision mian does not exist in the repository", "main": "no Go package was found in " + root,
+	} {
+		var stdout, stderr strings.Builder
+
+		status := run([]string{"--baseline", revision, root}, present, &stdout, &stderr)
+
+		if want := "golang-coupling: " + says + "\n"; status != 1 || stdout.Len() != 0 || stderr.String() != want {
+			t.Errorf("golang-coupling --baseline %s exited %d, printed %q and says %q; want 1, nothing and %q", revision, status, stdout.String(), stderr.String(), want)
+		}
+	}
+}

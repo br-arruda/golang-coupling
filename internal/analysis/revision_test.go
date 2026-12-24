@@ -43,10 +43,19 @@ func shopThatChanged(t *testing.T) string {
 	return repository
 }
 
+// runIn analyzes the revision from a copy of its files in this directory.
+func runIn(options analysis.Options, revision, directory string) (*analysis.Analysis, error) {
+	found, err := analysis.RevisionOf(options, revision)
+	if err != nil {
+		return nil, err
+	}
+	return found.Run(directory)
+}
+
 func runAt(t *testing.T, options analysis.Options, revision string) *analysis.Analysis {
 	t.Helper()
 	options.Present = present
-	got, err := analysis.RunAt(options, revision, realDirectory(t))
+	got, err := runIn(options, revision, realDirectory(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,16 +207,16 @@ func TestARevisionThatCannotBeAnalyzedIsToldInPlainWords(t *testing.T) {
 	} {
 		above := directoryOf(t, map[string]string{"go.mod": "module example.com/stray\n", "copy/x": ""})
 
-		got, err := analysis.RunAt(analysis.Options{Path: test.path, Present: present}, test.revision, filepath.Join(above, "copy"))
+		got, err := runIn(analysis.Options{Path: test.path, Present: present}, test.revision, filepath.Join(above, "copy"))
 
 		if got != nil || !errors.Is(err, test.is) || err.Error() != test.says {
 			t.Errorf("the analysis of %s at %s gives %+v and the error %v, want only %q", test.path, test.revision, got, err, test.says)
 		}
 	}
-	if _, err := analysis.RunAt(analysis.Options{Path: ".", Months: -1}, "HEAD", t.TempDir()); err == nil || !strings.Contains(err.Error(), "-1 months") {
+	if _, err := runIn(analysis.Options{Path: ".", Months: -1}, "HEAD", t.TempDir()); err == nil || !strings.Contains(err.Error(), "-1 months") {
 		t.Errorf("the error is %v, want one that names the -1 months", err)
 	}
-	if _, err := analysis.RunAt(analysis.Options{Path: "missing"}, "HEAD", t.TempDir()); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := runIn(analysis.Options{Path: "missing"}, "HEAD", t.TempDir()); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the error of a path that does not exist is %v, want %v", err, fs.ErrNotExist)
 	}
 }
@@ -217,7 +226,7 @@ func TestAShallowCloneWithoutTheRevisionGivesTheRemedyOfTheNoteOfItsHistory(t *t
 	repository, clone := shopThatChanged(t), filepath.Join(realDirectory(t), "clone")
 	git(t, repository, "clone", "--quiet", "--no-local", "--depth=1", repository, clone)
 
-	_, err := analysis.RunAt(analysis.Options{Path: clone, Present: present}, "HEAD~1", t.TempDir())
+	_, err := runIn(analysis.Options{Path: clone, Present: present}, "HEAD~1", t.TempDir())
 
 	if !errors.Is(err, churn.ErrShallow) {
 		t.Fatalf("the error is %v, want %v", err, churn.ErrShallow)
