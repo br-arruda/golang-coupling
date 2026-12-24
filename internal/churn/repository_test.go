@@ -9,6 +9,47 @@ import (
 	"time"
 )
 
+// realGit is the variable that turns the program of the tests into a git that says the same as the real one, of that
+// path, in other words.
+const realGit = "TEST_REAL_GIT"
+
+func TestMain(m *testing.M) {
+	path := os.Getenv(realGit)
+	if path == "" {
+		os.Exit(m.Run())
+	}
+	command := exec.Command(path, os.Args[1:]...)
+	command.Stdout = os.Stdout
+	if err := command.Run(); err != nil {
+		_, _ = os.Stderr.WriteString("fatal: said in other words\n")
+		os.Exit(128)
+	}
+}
+
+func rewordGit(t *testing.T) {
+	t.Helper()
+	path, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := os.ReadFile(tests)
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory := t.TempDir()
+	// The ending is what makes it a program on Windows, and means nothing elsewhere.
+	name := "git" + filepath.Ext(path)
+	if err := os.WriteFile(filepath.Join(directory, name), program, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(realGit, path)
+	t.Setenv("PATH", directory)
+}
+
 // repository is a temporary git repository that no setting of the machine reaches.
 type repository struct {
 	t   *testing.T

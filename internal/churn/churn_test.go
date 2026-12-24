@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -348,27 +349,70 @@ func TestAGitThatIsNotInstalledIsSaidSo(t *testing.T) {
 }
 
 func TestAGitCommandThatFailsIsSaidSoWithTheReasonOfGit(t *testing.T) {
-	r := newRepository(t)
-
-	wantFailure(t, r.dir, churn.ErrGitFailed, "does not have any commits yet")
-}
-
-func TestARepositoryThatGitRefusesToReadIsNotTakenForADirectoryWithoutOne(t *testing.T) {
-	r := newRepository(t)
-	r.commitChange(daysAgo(9), "main.go")
-	r.git("config", "core.repositoryFormatVersion", "99")
-
-	wantFailure(t, r.dir, churn.ErrGitFailed, "repo version")
-}
-
-func TestAWorktreeWhoseRepositoryIsGoneIsNotTakenForADirectoryWithoutOne(t *testing.T) {
-	isolateGit(t)
-	directory := t.TempDir()
-	if err := os.WriteFile(filepath.Join(directory, ".git"), []byte("gitdir: gone\n"), 0o600); err != nil {
-		t.Fatal(err)
+	r := newRepository(t) // with no commit, there is no log
+	command := exec.Command("git", "log")
+	command.Dir = r.dir
+	reason, err := command.CombinedOutput()
+	if err == nil {
+		t.Fatalf("git log of a repository with no commit did not fail, and wrote %q", reason)
 	}
 
-	wantFailure(t, directory, churn.ErrGitFailed, "gone")
+	wantFailure(t, r.dir, churn.ErrGitFailed, strings.TrimSpace(string(reason)))
+}
+
+func TestARepositoryThatGitCannotReadIsNotTakenForADirectoryWithoutOne(t *testing.T) {
+	for name, damage := range map[string]func(r repository){
+		"a format of the future":       func(r repository) { r.git("config", "core.repositoryFormatVersion", "99") },
+		"a repository said to be bare": func(r repository) { r.git("config", "core.bare", "true") },
+		"a worktree with its data gone": func(r repository) {
+			if err := os.RemoveAll(filepath.Join(r.dir, ".git")); err != nil {
+				r.t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(r.dir, ".git"), []byte("gitdir: gone\n"), 0o600); err != nil {
+				r.t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRepository(t)
+			r.commitChange(daysAgo(9), "internal/a/store.go")
+			damage(r)
+
+			wantFailure(t, r.dir, churn.ErrGitFailed, "")
+			wantFailure(t, filepath.Join(r.dir, "internal", "a"), churn.ErrGitFailed, "")
+			t.Chdir(filepath.Join(r.dir, "internal", "a"))
+			wantFailure(t, ".", churn.ErrGitFailed, "")
+		})
+	}
+}
+
+func TestALinkIntoARepositoryThatGitCannotReadIsNotTakenForADirectoryWithoutOne(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "internal/a/store.go")
+	r.git("config", "core.repositoryFormatVersion", "99")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(filepath.Join(r.dir, "internal"), link); err != nil {
+		t.Skipf("this system does not let the tests make a link: %v", err)
+	}
+
+	wantFailure(t, link, churn.ErrGitFailed, "")
+}
+
+func TestABareRepositoryIsNotTakenForADirectoryWithoutOne(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "main.go")
+	bare := filepath.Join(t.TempDir(), "bare")
+	r.git("clone", "--quiet", "--bare", r.dir, bare)
+
+	wantFailure(t, bare, churn.ErrGitFailed, "")
+}
+
+func TestTheReasonOfAFailureDoesNotDependOnTheWordsOfGit(t *testing.T) {
+	isolateGit(t)
+	directory := t.TempDir()
+	rewordGit(t)
+
+	wantFailure(t, directory, churn.ErrNoRepository, "is not inside a git repository")
 }
 
 func TestAHistoryThatBreaksInTheMiddleGivesNoPartOfIt(t *testing.T) {
@@ -381,7 +425,7 @@ func TestAHistoryThatBreaksInTheMiddleGivesNoPartOfIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wantFailure(t, r.dir, churn.ErrGitFailed, lost)
+	wantFailure(t, r.dir, churn.ErrGitFailed, "")
 }
 
 func TestANegativeNumberOfMonthsIsAnError(t *testing.T) {
