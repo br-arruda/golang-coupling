@@ -140,7 +140,8 @@ func issuesIn(issues []balance.Issue, places map[balance.Issue]int) *panelIssues
 func (p Panel) historyOfRanking() string {
 	switch {
 	case !p.hasHistory():
-		return "The history gives no evidence here, so the order rests on the code alone: " + manifest.OnlyDeclared + "."
+		return "The history gives no evidence here, so the order rests on the code alone: " + manifest.OnlyDeclared +
+			". A finding that the volatility weighs is there at its worst case: a volatility only lowers a severity, and only when it is known."
 	case p.noteOf("shallow-history") != "":
 		return "The history lacks commits: " + manifest.AtWorstCase + "."
 	default:

@@ -218,7 +218,7 @@ func TestThePairsHaveTheOrderOfTheirCommitsTooInWhichEqualsKeepTheFirst(t *testi
 func TestWithoutAHistoryThePanelSaysWhyAndWhatToDoAndWhatTheRankingRestsOn(t *testing.T) {
 	const evidence = "The history gives no evidence here, so how often the packages changed, and which files changed together, is not known."
 	const alone = "The history gives no evidence here, so the order rests on the code alone: the volatility is known only where the project declared it, " +
-		"and elsewhere a finding keeps its base severity."
+		"and elsewhere a finding keeps its base severity. A finding that the volatility weighs is there at its worst case: a volatility only lowers a severity, and only when it is known."
 	unread, read := analyzed(module), withHistory()
 	unread.AddPackage(in("still"))
 	ranked := balance.Issue{Kind: balance.GlobalComplexity, Severity: balance.High, Source: in("still").ImportPath, Target: in("internal/order").ImportPath}
