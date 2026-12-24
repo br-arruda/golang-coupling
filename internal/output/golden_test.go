@@ -100,7 +100,7 @@ const goldenReport = `# Coupling Analysis Report
 
 **4. 🟡 './internal/billing'**
 
-- **Issue**: Accidental Volatility - Accidental volatility: the package is Supporting but changed in at least 12 commits (top-quartile threshold: 12).
+- **Issue**: Accidental Volatility - The package is Supporting but changed in at least 12 commits (top-quartile threshold: 12).
 - **Why**: A package of a supporting or generic subdomain changes frequently despite being expected to be stable. This suggests churn from design or ownership issues rather than essential business volatility.
 - **Action**: Separate volatile policy from stable supporting/generic implementation.
 - **Balance Score**: 0.50
@@ -142,7 +142,7 @@ const goldenReport = `# Coupling Analysis Report
 > A package of a supporting or generic subdomain changes frequently despite being expected to be stable. This suggests churn from design or ownership issues rather than essential business volatility.
 
 - 🟡 **Medium** './internal/billing'
-  - **Issue**: Accidental volatility: the package is Supporting but changed in at least 12 commits (top-quartile threshold: 12).
+  - **Issue**: The package is Supporting but changed in at least 12 commits (top-quartile threshold: 12).
   - **Action**: Separate volatile policy from stable supporting/generic implementation.
 
 ### Hidden Coupling (1 instance)
