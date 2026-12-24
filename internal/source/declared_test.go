@@ -1,0 +1,187 @@
+package source_test
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/source"
+)
+
+// declaredIn gives, by name, what a file of the package shop with this text after its clause declares.
+func declaredIn(t *testing.T, text string) map[string]source.Declared {
+	t.Helper()
+	all, err := source.DeclaredIn("package shop\n\n" + text + "\n")
+	if err != nil {
+		t.Fatalf("%v, in\n%s", err, text)
+	}
+	byName := map[string]source.Declared{}
+	for _, each := range all {
+		byName[each.Name] = each
+	}
+	return byName
+}
+
+func TestAFileDeclaresEachNameAsATraceNamesItWithItsKindAndItsLine(t *testing.T) {
+	all, err := source.DeclaredIn(`package shop
+
+import "io"
+
+type Order struct {
+	ID, Count int
+	note      string
+	io.Reader
+	*Base
+	line
+}
+type Store interface {
+	Get(id int) Order
+	io.Closer
+	reset()
+}
+type line struct{ Name string }
+type Alias = Order
+func (o *Order) Total() int { return 0 }
+func (o Order) lines() {}
+func (l line) Total() int { return 0 }
+func New() *Order { return nil }
+const Limit, step = 3, 4
+var (
+	Out io.Writer
+	_ io.Closer = Order{}
+)
+func init() {}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := `Order type exported 5
+Order.ID field exported 6
+Order.Count field exported 6
+Order.Reader field exported 8
+Order.Base field exported 9
+Store type exported 12
+Store.Get method exported 13
+line type 17
+Alias type exported 18
+Order.Total method exported 19
+Order.lines method 20
+line.Total method 21
+New function exported 22
+Limit constant exported 23
+step constant 23
+Out variable exported 25
+_ variable 26
+init function 28
+`
+	var got strings.Builder
+	for _, each := range all {
+		exported := ""
+		if each.Exported {
+			exported = " exported"
+		}
+		_, _ = fmt.Fprintf(&got, "%s %s%s %d\n", each.Name, each.Kind, exported, each.Line)
+	}
+	if got.String() != want {
+		t.Errorf("the file declares\n%s\nwant\n%s", got.String(), want)
+	}
+}
+
+// Each pair is a declaration before and after a change, with the names that differ in what others see, or only inside.
+func TestTheTextsOfADeclarationTellWhatOthersSeeFromTheInside(t *testing.T) {
+	for name, test := range map[string]struct{ before, after, seen, inside string }{
+		"the layout and the comments": {
+			"// F does.\nfunc F(a int) { G(a,\n1) }\ntype T struct {\n\tA int // the first\n}\nconst C = 1",
+			"func F(a int) {\n\n\tG(a, 1) // now\n}\n\n/* T */ type T struct { A int }\n\nconst (\n\tC = 1\n)", "", ""},
+		"a body":                        {"func F() int { return 1 }", "func F() int { return 2 }", "", "F"},
+		"the body of a method":          {"type T int\nfunc (t T) F() { a() }", "type T int\nfunc (t T) F() { b() }", "", "T.F"},
+		"the name of a parameter":       {"func F(a int) {}", "func F(b int) {}", "", "F"},
+		"the type of a parameter":       {"func F(a int) {}", "func F(a uint) {}", "F", ""},
+		"a result":                      {"func F() {}", "func F() error { return nil }", "F", ""},
+		"a type parameter":              {"func F[T any](t T) {}", "func F[T comparable](t T) {}", "F", ""},
+		"a receiver that is a pointer":  {"type T int\nfunc (t T) F() {}", "type T int\nfunc (t *T) F() {}", "T.F", ""},
+		"a field that is not exported":  {"type T struct{ A int; b int }", "type T struct{ A int; b string }", "", "T"},
+		"the type of a field":           {"type T struct{ A int; b int }", "type T struct{ A string; b int }", "T.A", ""},
+		"the tag of a field":            {"type T struct{ A int }", "type T struct{ A int `json:\"a\"` }", "", "T.A"},
+		"the order of the fields":       {"type T struct{ A, B int }", "type T struct{ B, A int }", "", "T"},
+		"a field more":                  {"type T struct{ A, C int }", "type T struct{ A, B, C int }", "+T.B", ""},
+		"an embedded type":              {"type T struct{ io.Reader }", "type T struct{ *io.Reader }", "T.Reader", ""},
+		"one that is not exported":      {"type T struct{ base }", "type T struct{ other }", "T", ""},
+		"a method of an interface":      {"type T interface{ F(a int) }", "type T interface{ F(b string) }", "T.F", ""},
+		"the name of its parameter":     {"type T interface{ F(a int) }", "type T interface{ F(b int) }", "", "T.F"},
+		"the others of an interface":    {"type T interface{ F(); g() }", "type T interface{ F(); h() }", "T", ""},
+		"an interface in an interface":  {"type T interface{ io.Reader }", "type T interface{ io.Writer }", "T", ""},
+		"the order of its methods":      {"type T interface{ F(); G() }", "type T interface{ G(); F() }", "", ""},
+		"what a type is":                {"type T int", "type T string", "T", ""},
+		"an alias":                      {"type T = io.Reader", "type T io.Reader", "T", ""},
+		"a struct that is an interface": {"type T struct{}", "type T interface{}", "T", ""},
+		"a struct in a slice":           {"type T []struct{ a int }", "type T []struct{ b int }", "", "T"},
+		"a type that is not exported":   {"type t struct{ A int }", "type t struct{ B int }", "", "t"},
+		"its method":                    {"type t int\nfunc (t) F(a int) {}", "type t int\nfunc (t) F(a string) {}", "", "t.F"},
+		"a function that is not":        {"func f(a int) {}", "func f(a string) {}", "", "f"},
+		"the value of a constant":       {"const C = 1", "const C = 2", "C", ""},
+		"the type of a constant":        {"const C int = 1", "const C uint = 1", "C", ""},
+		"a place in a list with iota":   {"const (\n\tA = iota\n\tC\n)", "const (\n\tA = iota\n\tB\n\tC\n)", "C +B", ""},
+		"a value that is repeated":      {"const (\n\tA, B = 1, 2\n\tC, D\n)", "const (\n\tA, B = 1, 3\n\tC, D\n)", "B D", ""},
+		"a variable with a type":        {"var V int = 1", "var V int = 2", "", "V"},
+		"the type of a variable":        {"var V int = 1", "var V uint = 1", "V", ""},
+		"a variable with a number":      {"var V = 1", "var V = 2", "", "V"},
+		"a number that is a text":       {"var V = 1", "var V = \"1\"", "V", ""},
+		"what a call gets":              {"var V = errors.New(\"a\")", "var V = errors.New(\"b\")", "", "V"},
+		"another call":                  {"var V = errors.New(\"a\")", "var V = fmt.Errorf(\"a\")", "V", ""},
+		"what a chain of calls gets":    {"var V = a.New(1).With(2)", "var V = a.New(3).With(4)", "", "V"},
+		"what is made":                  {"var V = make([]int, 1)", "var V = make([]int, 2)", "", "V"},
+		"the type of what is made":      {"var V = make([]int, 1)", "var V = make([]string, 1)", "V", ""},
+		"what new makes":                {"var V = new(int)", "var V = new(string)", "V", ""},
+		"what a map has":                {"var V = map[string]int{\"a\": 1}", "var V = map[string]int{}", "", "V"},
+		"what a pointer is to":          {"var V = &T{A: 1}", "var V = &T{A: 2}", "", "V"},
+		"the type of what it is to":     {"var V = &T{}", "var V = &U{}", "V", ""},
+		"the length of an array":        {"var V = [...]int{1}", "var V = [...]int{1, 2}", "V", ""},
+		"the body of a value":           {"var V = func(a int) { a++ }", "var V = func(a int) { a-- }", "", "V"},
+		"the parameter of a value":      {"var V = func(a int) {}", "var V = func(a uint) {}", "V", ""},
+		"an expression":                 {"var V = a + b", "var V = a + c", "V", ""},
+		"one of two values":             {"var V, W = 1, 2", "var V, W = 1, \"2\"", "W", ""},
+		"a call that gives two":         {"var V, W = f(1)", "var V, W = f(2)", "", "V W"},
+		"the places of the two":         {"var V, W = f()", "var W, V = f()", "V W", ""},
+	} {
+		before, after := declaredIn(t, test.before), declaredIn(t, test.after)
+		var seen, inside []string
+		for _, each := range strings.Fields("A B C D F G T T.A T.B T.C T.F T.G T.Reader V W f t t.F") {
+			was, isBefore := before[each]
+			is, isAfter := after[each]
+			switch {
+			case isBefore != isAfter && isAfter:
+				seen = append(seen, "+"+each)
+			case isBefore != isAfter:
+				seen = append(seen, "-"+each)
+			case was.Seen != is.Seen:
+				seen = append(seen, each)
+			case was.Whole != is.Whole || !source.SameOrder(was, is):
+				inside = append(inside, each)
+			}
+		}
+
+		if got, want := sortedWords(seen), sortedWords(strings.Fields(test.seen)); got != want {
+			t.Errorf("of %s, others see the change of %q, want %q", name, got, want)
+		}
+		if got := strings.Join(inside, " "); got != test.inside {
+			t.Errorf("of %s, only the inside of %q changed, want of %q", name, got, test.inside)
+		}
+	}
+}
+
+func TestATextWithAnErrorDeclaresNothingAndTellsItsLine(t *testing.T) {
+	const text = "package shop\n\nfunc F() {}\n//line other.go:80\nfunc G( {}\nfunc H( {}\n"
+	all, err := source.DeclaredIn(text)
+
+	line, says := source.FirstError(text, err)
+	if all != nil || line != 5 || says != "expected ')', found '{'" {
+		t.Errorf("it declares %v with the error %q of the line %d (%v), want nothing and the first error of the line 5", all, says, line, err)
+	}
+}
+
+func sortedWords(words []string) string {
+	return strings.Join(slices.Sorted(slices.Values(words)), " ")
+}
