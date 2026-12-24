@@ -1,6 +1,7 @@
 package output
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -65,5 +66,32 @@ func TestTheDocumentOfNoChangeHasEmptyListsAndThatOfNoBaselineHasNoDifference(t 
 	document.Baseline = nil
 	if text := written(t, document); strings.Contains(text, `"diff"`) {
 		t.Errorf("the document with no baseline has a difference:\n%s", text)
+	}
+}
+
+func TestEachIssueOfTheDifferenceSaysWhetherItCountsForTheGrade(t *testing.T) {
+	issue := func(kind balance.Kind) balance.Issue {
+		return balance.Issue{Kind: kind, Severity: balance.High, Source: in("internal/order").ImportPath, Target: in("internal/order").ImportPath}
+	}
+	both := []balance.Issue{issue(balance.GodPackage), issue(balance.AccidentalVolatility)}
+	document := documentWith(analyzed(module))
+	document.Baseline = &Baseline{Project: analyzed(module), Comparison: balance.Comparison{
+		New: both, Resolved: both, Worsened: []balance.Change{{Issue: both[0], Was: both[0]}, {Issue: both[1], Was: both[1]}},
+	}}
+	var lists map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(field(t, document, "diff")), &lists); err != nil {
+		t.Fatal(err)
+	}
+	for _, list := range []string{"new_issues", "resolved_issues", "worsened_issues"} {
+		var issues []struct {
+			Counts *bool `json:"counts_for_grade"`
+		}
+		if err := json.Unmarshal(lists[list], &issues); err != nil {
+			t.Fatal(err)
+		}
+
+		if len(issues) != 2 || issues[0].Counts == nil || !*issues[0].Counts || issues[1].Counts == nil || *issues[1].Counts {
+			t.Errorf("the list %s is\n%s\nwant the first of its two issues to count for the grade, and not the diagnostic", list, lists[list])
+		}
 	}
 }

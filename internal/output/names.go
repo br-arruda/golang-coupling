@@ -31,12 +31,20 @@ func (n names) tie(issue balance.Issue, quote string) string {
 }
 
 // line tells an issue in a line of a list of a plain text.
-func (n names) line(issue balance.Issue) string { return n.change(balance.Change{Issue: issue}) }
+func (n names) line(issue balance.Issue) string { return n.told(balance.Change{Issue: issue}, "") }
 
-// change tells an issue as line does, and each thing of it that is not as it was, unless it is new. A score that follows
-// from a count is not told, as the count is.
+// change tells an issue as line does, whether it is a diagnostic, and each thing of it that is not as it was, unless it is
+// new.
 func (n names) change(issue balance.Change) string {
-	severity, kind, tie := fmt.Sprintf("[%s]", issue.Severity), string(issue.Kind), n.tie(issue.Issue, "")
+	if issue.Kind.Diagnostic() {
+		return n.told(issue, " (diagnostic)")
+	}
+	return n.told(issue, "")
+}
+
+// told tells an issue with this mark after its kind. A score that follows from a count is not told, as the count is.
+func (n names) told(issue balance.Change, mark string) string {
+	severity, kind, tie := fmt.Sprintf("[%s]", issue.Severity), string(issue.Kind)+mark, n.tie(issue.Issue, "")
 	was, isNew := issue.Was, issue.Was == balance.Issue{}
 	if !isNew && was.Severity != issue.Severity {
 		severity += fmt.Sprintf(" (was %s)", was.Severity)

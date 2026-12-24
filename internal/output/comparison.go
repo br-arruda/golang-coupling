@@ -60,14 +60,21 @@ func (c Comparison) heading(title string) string {
 
 func (c Comparison) list(title string, issues []balance.Change) string {
 	names := c.names()
-	low := 0
+	low, diagnostics := 0, 0
 	var lines []string
 	for _, issue := range issues {
 		if issue.Severity == balance.Low && !c.All {
 			low++
 			continue
 		}
+		if issue.Kind.Diagnostic() {
+			diagnostics++
+		}
 		lines = append(lines, names.change(issue))
+	}
+	if diagnostics > 0 {
+		lines = append(lines, numbered(diagnostics, "Of these, %d is a diagnostic: a place to look into, and no verdict.",
+			"Of these, %d are diagnostics: places to look into, and no verdict."))
 	}
 	if low > 0 {
 		lines = append(lines, lowNotListed(low))
