@@ -1,5 +1,7 @@
 package coupling
 
+import "slices"
+
 // Traits is what the analysis learned of a package of the project.
 type Traits struct {
 	// Directory is the absolute path of the package.
@@ -16,6 +18,40 @@ type Traits struct {
 	Prelude bool
 	// Volatility is what is known of how much the package is expected to change.
 	Volatility VolatilityEvidence
+	// Exports is what the history says of how much of that its dependents see.
+	Exports ExportEvidence
+}
+
+// ExportEvidence is what the commits of the window did to the declarations that a package exports. Its zero value says that
+// nobody looked, which is no sign of stability.
+type ExportEvidence struct {
+	// Read says whether the commits were looked at.
+	Read bool
+	// Commits is the number of those that changed, removed or added a declaration, a lower bound when the history is cut.
+	Commits int
+	// Changed are the names of these declarations, "Name" or "Type.Method", in alphabetical order.
+	Changed []string
+	// Generated and Files say of a package that was not looked at because a tool wrote most of its files how many of them it
+	// wrote, and how many there are. They are 0 for any other.
+	Generated, Files int
+}
+
+// VolatilityOfExports is the evidence of how volatile is what the dependents of the package see: what the project declared
+// of the package, or else the commits that changed what it exports. Where nobody looked at them, it is that of the package.
+func (t Traits) VolatilityOfExports() VolatilityEvidence {
+	evidence := t.Volatility
+	if t.Exports.Read {
+		evidence.Commits = t.Exports.Commits
+	}
+	return evidence
+}
+
+// LeftUnchanged says whether the history shows that no commit of the window changed a declaration with one of these names.
+// It does not when nobody looked, nor when it lacks commits.
+func (t Traits) LeftUnchanged(names ...string) bool {
+	return t.Exports.Read && !t.Volatility.HistoryCut && !slices.ContainsFunc(names, func(name string) bool {
+		return slices.Contains(t.Exports.Changed, name)
+	})
 }
 
 // Signature is what a function or a method takes, and where it is declared. Its receiver is no parameter.

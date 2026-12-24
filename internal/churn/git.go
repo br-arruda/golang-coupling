@@ -60,16 +60,20 @@ func holdsRepository(directory string) bool {
 
 // git runs a command of git in a directory, with that input, and gives what it wrote.
 func git(directory, input string, arguments ...string) (string, error) {
+	output, err := gitCommand(directory, input, arguments...).Output()
+	if err != nil {
+		return "", failure(err)
+	}
+	return string(output), nil
+}
+
+func gitCommand(directory, input string, arguments ...string) *exec.Cmd {
 	// Go refuses a git found in the current directory, which is how another program could take its place.
 	command := exec.Command("git", arguments...) // NOSONAR go:S4036: the git of the person, found through their PATH by design (ADR-002)
 	command.Dir = directory
 	command.Stdin = strings.NewReader(input)
 	command.Env = slices.DeleteFunc(command.Environ(), namesARepository)
-	output, err := command.Output()
-	if err != nil {
-		return "", failure(err)
-	}
-	return string(output), nil
+	return command
 }
 
 func failure(err error) error {

@@ -99,7 +99,9 @@ func (o Options) analyze(settings rules, reader historyReader) (*Analysis, error
 	reading := source.Read(found)
 	project := reading.Project
 	history, noHistory := o.readHistory(reader)
+	limits := o.limits(settings.Config)
 	DescribeVolatility(project, settings, history, noHistory)
+	describeExports(project, found, history, limits.Dependents)
 	together := coChanges(found, history)
 	read := balance.History{
 		Read: noHistory == nil, Months: o.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
@@ -108,7 +110,7 @@ func (o Options) analyze(settings rules, reader historyReader) (*Analysis, error
 		Name:              nameOf(found),
 		Files:             filesOf(found),
 		Project:           project,
-		Report:            balance.NewReport(project, issuesOf(project, o.limits(settings.Config), together), read, o.AllIssues),
+		Report:            balance.NewReport(project, issuesOf(project, limits, together), read, o.AllIssues),
 		History:           read,
 		CoChanges:         together,
 		Manifest:          manifest.New(factsOf(settings, found, reading, history, noHistory)),

@@ -7,10 +7,11 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// How every finding words a volatility that is not known, and one that leaves the severity as it is.
+// How every finding words a volatility that is not known, one that leaves the severity as it is and one that lowers it.
 const (
 	notTakenAsStable = "not known, and what is not known is not taken as stable"
 	notLowered       = "so the severity is not lowered"
+	mediumAtMost     = "so the severity is Medium at most"
 )
 
 // basisOf says what a volatility that is known rests on, in the same words in every finding.
@@ -23,6 +24,16 @@ func basisOf(evidence coupling.VolatilityEvidence) string {
 	default:
 		return fmt.Sprintf("commits in the window of the history: %s", commitsOf(evidence))
 	}
+}
+
+// whyNotRead says why every commit of a package is the evidence, and not only those that changed what it exports, when a
+// tool wrote most of its files. It is empty for any other package.
+func whyNotRead(exports coupling.ExportEvidence, pkg string) string {
+	if exports.Generated == 0 {
+		return ""
+	}
+	return fmt.Sprintf("because most files of %s are generated (%d of %d), "+
+		"and what its commits changed of what it exports was not read", pkg, exports.Generated, exports.Files)
 }
 
 // commitsOf gives the number of commits of a package.

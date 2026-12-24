@@ -324,12 +324,18 @@ func TestTheSeverityOfAFindingFollowsTheVolatilityOfItsPackage(t *testing.T) {
 // hubOfAllKinds gives by kind the three findings of one package with this evidence: 45 dependencies and 45 dependents
 // under one limit, and a size that is as far above its own.
 func hubOfAllKinds(limit uint, evidence coupling.VolatilityEvidence) map[Kind]Issue {
+	return hubDescribed(limit, coupling.Traits{Volatility: evidence})
+}
+
+// hubDescribed is hubOfAllKinds of a package with these traits, but for its size.
+func hubDescribed(limit uint, traits coupling.Traits) map[Kind]Issue {
 	const count = 45
 	hub, project := appPackage("app"), wiredTo(count)
 	for i := range count {
 		refer(project, appPackage(fmt.Sprintf("dependent%d", i)), hub)
 	}
-	project.Describe(hub, coupling.Traits{Functions: count * maxFunctions / int(limit), Volatility: evidence})
+	traits.Functions = count * maxFunctions / int(limit)
+	project.Describe(hub, traits)
 
 	found := map[Kind]Issue{GodPackage: {}, HighEfferentCoupling: {}, HighAfferentCoupling: {}}
 	for _, issue := range Structure(project, Limits{limit, limit}) {

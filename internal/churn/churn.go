@@ -33,6 +33,9 @@ type History struct {
 	DirectoryDays map[string]int
 	// Pairs are the files that changed together, the most often first.
 	Pairs []Pair
+
+	// changes are those of the counted commits, the last commit first.
+	changes []Change
 }
 
 // IsCut tells whether the counts may be lower than those of the whole history.
@@ -84,6 +87,7 @@ func readFrom(root, last string, months int, present time.Time) (History, error)
 		}
 		history.count(files, directories)
 		history.countDays(seen, directories, each.day)
+		history.changes = append(history.changes, each.versions)
 		if !isSweep {
 			countPairs(together, files)
 		}
