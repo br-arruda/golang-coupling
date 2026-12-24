@@ -92,9 +92,12 @@ func answer(asked *request, found *analysis.Analysis, baseline *output.Baseline,
 	switch {
 	case asked.impact != "":
 		return impactOf(asked, summary, changed), true
+	case asked.deps:
+		return outsideOf(asked, output.Dependencies{Summary: summary, Outside: found.Outside, All: asked.all}), true
 	case asked.json:
 		return output.JSON{
-			Summary: summary, Version: ownVersion(), History: found.History, CoChanges: found.CoChanges, Baseline: baseline,
+			Summary: summary, Version: ownVersion(), History: found.History, CoChanges: found.CoChanges,
+			Outside: found.Outside, Baseline: baseline,
 		}.Write, true
 	case baseline != nil:
 		return compared(asked, output.Comparison{Summary: summary, Baseline: *baseline, All: asked.all})
@@ -110,6 +113,14 @@ func answer(asked *request, found *analysis.Analysis, baseline *output.Baseline,
 		report := output.Report{Summary: summary, Files: found.Files, CoChanges: found.CoChanges, All: asked.all}
 		return report.Write, true
 	}
+}
+
+// outsideOf is what writes the dependencies outside the project, as a text or as a document.
+func outsideOf(asked *request, dependencies output.Dependencies) func(io.Writer) error {
+	if asked.json {
+		return output.DependenciesJSON{Dependencies: dependencies, Version: ownVersion()}.Write
+	}
+	return dependencies.Write
 }
 
 // compared is the answer about what changed: the comparison, or the gate that it gives.

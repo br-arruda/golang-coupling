@@ -29,7 +29,9 @@ type request struct {
 	impact   string
 	maxDepth int
 	// trace is the name to follow, empty when none is.
-	trace    string
+	trace string
+	// deps asks for what the project uses outside it.
+	deps     bool
 	analysis analysis.Options
 	gate     balance.Gate
 }
@@ -47,7 +49,8 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	flags.BoolVar(&asked.all, "all", false,
 		"list the Low issues too, and the whole lists of the history\n(default: the number of those issues, and the first ten of each list);\n"+
 			"with --impact, list every path and every package of the second order\n"+
-			"(default: the first twenty paths and the first five of those packages)")
+			"(default: the first twenty paths and the first five of those packages);\n"+
+			"with --deps, list every package that uses each module (default: the first five)")
 	flags.BoolVar(&asked.blindSpots, "blind-spots", false, "describe each thing that no analysis can see (default: only their number)")
 	flags.StringVarP(&asked.output, "output", "o", "", "write to `FILE` (default: the standard output)")
 	flags.StringVarP(&asked.analysis.ConfigurationFile, "config", "c", "",
@@ -63,6 +66,8 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	asked.addImpact(flags)
 	flags.Func("trace", "follow this `NAME` across the packages: where it is declared, what it uses and\nwhat uses it (default: the report)",
 		asked.follow)
+	flags.BoolVar(&asked.deps, "deps", false,
+		"print the modules outside the project that its packages use, the one that the most of\nthem use first (default: the report)")
 	flags.BoolVarP(&asked.help, "help", "h", false, "print this help and exit")
 	flags.BoolVarP(&asked.version, "version", "V", false, "print the version and exit")
 	tellRefusals(flags)

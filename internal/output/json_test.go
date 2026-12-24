@@ -37,8 +37,8 @@ func TestTheDocumentHasItsFieldsInOneOrderAndIsIndented(t *testing.T) {
 		}
 	}
 	want := []string{
-		"schema_version", "analyzer_version", "scoring_version", "summary", "grade_rationale", "analysis_manifest", "history", "issues",
-		"temporal_couplings", "packages",
+		"schema_version", "analyzer_version", "scoring_version", "summary", "grade_rationale", "analysis_manifest", "history",
+		"external_dependencies", "issues", "temporal_couplings", "packages",
 	}
 	if !slices.Equal(fields, want) {
 		t.Errorf("the fields are %q, want %q", fields, want)

@@ -45,6 +45,10 @@ var choices = []choice{
 		{"max-deps", "it lists no issue"},
 		{"max-dependents", "it lists no issue"},
 	}},
+	{flag: "deps", with: []string{"json"}, refuses: []refusal{
+		{"max-deps", "it lists no issue"},
+		{"max-dependents", "it lists no issue"},
+	}},
 }
 
 // refusalsOf are the flags that the one at this place of the choices does not go with: the choices before it and its own.

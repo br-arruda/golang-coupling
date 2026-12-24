@@ -46,7 +46,8 @@ Flags:
       --all                list the Low issues too, and the whole lists of the history
                            (default: the number of those issues, and the first ten of each list);
                            with --impact, list every path and every package of the second order
-                           (default: the first twenty paths and the first five of those packages)
+                           (default: the first twenty paths and the first five of those packages);
+                           with --deps, list every package that uses each module (default: the first five)
       --blind-spots        describe each thing that no analysis can see (default: only their number)
   -o, --output FILE        write to FILE (default: the standard output)
   -c, --config FILE        read the configuration in FILE (default: the nearest .coupling.toml or
@@ -72,6 +73,10 @@ Flags:
                            what uses it (default: the report);
                            it does not go with --summary, --json, --baseline, --check, --impact, --all, --max-deps
                            nor --max-dependents
+      --deps               print the modules outside the project that its packages use, the one that the most of
+                           them use first (default: the report);
+                           it does not go with --summary, --baseline, --check, --impact, --trace, --max-deps nor
+                           --max-dependents
   -h, --help               print this help and exit
   -V, --version            print the version and exit
 `

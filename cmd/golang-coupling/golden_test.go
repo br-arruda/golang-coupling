@@ -17,16 +17,20 @@ import (
 //	go run -ldflags "-X main.version=1.2.3" . --no-git --json --output testdata/shop.json testdata/shop
 //	go run . --no-git --impact store --output testdata/shop-impact.golden testdata/shop
 //	go run -ldflags "-X main.version=1.2.3" . --no-git --impact store --json --output testdata/shop-impact.json testdata/shop
+//	go run . --no-git --deps --output testdata/workspace-deps.golden testdata/workspace
+//	go run -ldflags "-X main.version=1.2.3" . --no-git --deps --json --output testdata/workspace-deps.json testdata/workspace
 func TestTheBuiltCommandPrintsTheTextsThatAreKept(t *testing.T) {
 	binary := built(t, "-ldflags", "-X main.version=1.2.3")
-	project := filepath.Join("testdata", "shop")
+	shop, workspace := filepath.Join("testdata", "shop"), filepath.Join("testdata", "workspace")
 	for file, args := range map[string][]string{
 		"shop.golden": {"--summary"}, "shop-report.golden": nil, "shop.json": {"--json"},
 		"shop-impact.golden": {"--impact", "store"}, "shop-impact.json": {"--impact", "store", "--json"},
 		"shop-trace.golden": {"--trace", "Book.Place"},
 	} {
-		expectPrinted(t, file, 0, exec.Command(binary, append(args, "--no-git", project)...))
+		expectPrinted(t, file, 0, exec.Command(binary, append(args, "--no-git", shop)...))
 	}
+	expectPrinted(t, "workspace-deps.golden", 0, exec.Command(binary, "--no-git", "--deps", workspace))
+	expectPrinted(t, "workspace-deps.json", 0, exec.Command(binary, "--no-git", "--deps", "--json", workspace))
 }
 
 // A gate does not go with --no-git, so it is asked for on a copy of the project that is in no repository. To write the
