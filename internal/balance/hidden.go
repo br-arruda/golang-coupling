@@ -23,6 +23,8 @@ type CoChange struct {
 	FirstFile, SecondFile string
 	// Commits is the number of commits that changed both files.
 	Commits int
+	// HistoryCut says whether the history lacks commits, as in a shallow clone, so that Commits is a lower bound.
+	HistoryCut bool
 	// Ratio is Commits over the commits of the file that changed less, from 0 to 1.
 	Ratio float64
 }
@@ -114,8 +116,8 @@ func hiddenCoupling(change CoChange) Issue {
 		Source:   change.First.ImportPath,
 		Target:   change.Second.ImportPath,
 		Description: fmt.Sprintf(
-			"Strong temporal co-change without code dependency: %s and %s changed together in %d commits (%d%% ratio).",
-			change.FirstFile, change.SecondFile, change.Commits, change.percentage()),
+			"Strong temporal co-change without code dependency: %s and %s changed together in %s commits (%d%% ratio).",
+			change.FirstFile, change.SecondFile, countOf(change.Commits, change.HistoryCut), change.percentage()),
 		Action: "Confirm a shared change requirement before choosing a shared abstraction " +
 			"or retaining separate implementations.",
 		Score: 1 - change.Ratio,

@@ -166,3 +166,16 @@ func TestTheRatioOfAHiddenCouplingNeverReadsAsMoreThanItIs(t *testing.T) {
 		}
 	}
 }
+
+func TestTheCommitsOfAHiddenCouplingAreALowerBoundWhenTheHistoryIsCut(t *testing.T) {
+	change := filesTogether("price.go", "tax.go", 9, 0.9)
+	change.HistoryCut = true
+
+	got := onlyIssue(t, HiddenCouplings(coupling.NewProject(appModule), []CoChange{change}))
+
+	const want = "Strong temporal co-change without code dependency: billing/tax.go and sales/price.go changed together " +
+		"in at least 9 commits (90% ratio)."
+	if got.Description != want {
+		t.Errorf("the description is\n%q, want\n%q", got.Description, want)
+	}
+}

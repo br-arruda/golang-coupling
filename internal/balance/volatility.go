@@ -25,10 +25,15 @@ func basisOf(evidence coupling.VolatilityEvidence) string {
 	}
 }
 
-// commitsOf gives the number of commits of a package, a lower bound when the history is cut.
+// commitsOf gives the number of commits of a package.
 func commitsOf(evidence coupling.VolatilityEvidence) string {
-	if evidence.HistoryCut {
-		return fmt.Sprintf("at least %d", evidence.Commits)
+	return countOf(evidence.Commits, evidence.HistoryCut)
+}
+
+// countOf words a number of commits, a lower bound when the history is cut.
+func countOf(commits int, historyCut bool) string {
+	if historyCut {
+		return fmt.Sprintf("at least %d", commits)
 	}
-	return strconv.Itoa(evidence.Commits)
+	return strconv.Itoa(commits)
 }
