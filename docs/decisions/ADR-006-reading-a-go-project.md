@@ -79,7 +79,10 @@ read the code.
 **Every report says what the reading left out:** the platform; the files left out, by reason; the
 directories with more than one package name; the part of a module outside the analyzed directory;
 and whether the packages outside the project were read, with the warning that references through
-their types may be missing when they were not.
+their types may be missing when they were not. And every report declares, the same on each run, what
+no reading of references can show: among them, that a type satisfies an interface of another package
+with no declaration that says so, so that a method added to the interface breaks code that no
+reference ties to it.
 
 ## Alternatives considered
 

@@ -23,9 +23,9 @@
 - **Give a reference its strength by its kind alone, as ADR-007 lists them; what the syntax of Go does
   not show is declared in the report, never guessed.**
   _Source: ADR-007_
-- **Never read a volatility that is not known as Low: the coupling scores as if it were High, a
-  finding has the severity of its worst case, the grade is no A, and the report says what was not
-  known.**
+- **Never read a volatility that is not known as Low: a strong coupling to a far package scores as if
+  it were High, a finding has the severity of its worst case, the grade is no A, and the report says
+  what was not known.**
   _Source: ADR-003, ADR-005; `.claude/rules/grading-integrity.md` (no grade raised by turning the
   history off)_
 

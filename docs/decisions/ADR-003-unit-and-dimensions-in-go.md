@@ -88,7 +88,8 @@ the mapping of the subdomains (Core is High, Supporting and Generic are Low). Ho
 turns into a level for a package is in ADR-005. The volatility of a coupling is the one of its target,
 and the higher of its two packages when one of its references writes a variable of the other
 (ADR-007). A volatility that is not known is not Low: where the original takes Low for what it did
-not read, the port scores the coupling as if it were High, and says that it does not know.
+not read, the port takes the worst case, so that a strong coupling to a far package scores as if the
+volatility were High, and says that it does not know.
 
 **The balance.** A coupling is strong from Functional on (ADR-007) and far from `DifferentPackage`
 on, and its classification says what the tool can stand behind between two packages:
