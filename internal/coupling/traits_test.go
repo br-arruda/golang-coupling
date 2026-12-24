@@ -46,3 +46,20 @@ func TestTheVolatilityOfAPackageComesFromTheStrongestEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestTheCommitsOfAHistoryThatIsCutAreALowerBound(t *testing.T) {
+	for _, test := range []struct {
+		evidence VolatilityEvidence
+		want     Volatility
+	}{
+		{VolatilityEvidence{HistoryRead: true, HistoryCut: true}, UnknownVolatility},
+		{VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 25}, UnknownVolatility},
+		{VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 26}, HighVolatility},
+		{VolatilityEvidence{Override: MediumVolatility, HistoryRead: true, HistoryCut: true}, MediumVolatility},
+		{VolatilityEvidence{Subdomain: Generic, HistoryRead: true, HistoryCut: true, Commits: 26}, LowVolatility},
+	} {
+		if got := test.evidence.Volatility(); got != test.want {
+			t.Errorf("%+v gives %s, want %s", test.evidence, got, test.want)
+		}
+	}
+}
