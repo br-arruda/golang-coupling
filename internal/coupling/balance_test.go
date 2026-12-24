@@ -100,3 +100,24 @@ func TestACouplingIsClassifiedByItsThreeDimensions(t *testing.T) {
 		}
 	}
 }
+
+func TestACouplingIsNotClassifiedByAVolatilityThatIsNotKnown(t *testing.T) {
+	for _, test := range []struct {
+		strength Strength
+		distance Distance
+		want     string
+	}{
+		{Functional, AdjacentPackage, "High Cohesion"},
+		{Model, DifferentPackage, "Loose Coupling"},
+		{Functional, DifferentPackage, "Not Classified"},
+		{Model, AdjacentPackage, "Not Classified"},
+	} {
+		for _, volatility := range []Volatility{UnknownVolatility, ""} {
+			c := Coupling{Strength: test.strength, Distance: test.distance, Volatility: volatility}
+			if got, want := c.ChangeProfile(), (ChangeProfile{Classification: Classification(test.want)}); got != want {
+				t.Errorf("%s at %s with the volatility %q has the profile %+v, want %+v",
+					test.strength, test.distance, volatility, got, want)
+			}
+		}
+	}
+}
