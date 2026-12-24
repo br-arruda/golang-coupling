@@ -11,13 +11,15 @@ import (
 )
 
 // describeExports gives the packages that the detectors weigh by it what the commits of the history did to what they export.
-// The others are not looked at, because the old texts of the files have to be read for it. Where the repository does not
-// have them, as in a partial clone, no package gets it, and all the commits of each one stay the evidence.
-func describeExports(project *coupling.Project, history churn.History, maxDependents uint) {
-	packages := map[string]coupling.Package{}
+// The others are not looked at, because the old texts of the files have to be read for it. A package that does not get it
+// keeps all its commits as the evidence: one that is mostly generated, whose other files say little of what it exports, and
+// every one where the repository does not have the old texts, as a partial clone.
+func describeExports(project *coupling.Project, found *source.Discovery, history churn.History, maxDependents uint) {
+	generated, packages := mostlyGenerated(found), map[string]coupling.Package{}
 	for _, pkg := range sharedPackages(project, maxDependents) {
 		traits, _ := project.Traits(pkg)
-		if place, covered := placeIn(history.Root, traits.Directory); covered && traits.Volatility.HistoryRead {
+		place, covered := placeIn(history.Root, traits.Directory)
+		if covered && traits.Volatility.HistoryRead && !generated[pkg.ImportPath] {
 			packages[place] = pkg
 		}
 	}
@@ -31,6 +33,21 @@ func describeExports(project *coupling.Project, history churn.History, maxDepend
 		traits.Exports = evidence.of(place)
 		project.Describe(pkg, traits)
 	}
+}
+
+// mostlyGenerated has the import paths of the packages of which a tool wrote more than half of the files.
+func mostlyGenerated(found *source.Discovery) map[string]bool {
+	generated := map[string]bool{}
+	for _, each := range found.Packages {
+		count := 0
+		for _, file := range each.Files {
+			if file.Generated {
+				count++
+			}
+		}
+		generated[each.ImportPath] = 2*count > len(each.Files)
+	}
+	return generated
 }
 
 // sharedPackages are the hubs, which more than so many other packages depend on, and those whose variables others write.

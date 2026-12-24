@@ -81,7 +81,7 @@ func Run(options Options) (*Analysis, error) {
 	history, noHistory := options.readHistory(root)
 	limits := options.limits(settings)
 	DescribeVolatility(project, settings, history, noHistory)
-	describeExports(project, history, limits.Dependents)
+	describeExports(project, found, history, limits.Dependents)
 	together := coChanges(found, history)
 	return &Analysis{
 		Name:    nameOf(found),
