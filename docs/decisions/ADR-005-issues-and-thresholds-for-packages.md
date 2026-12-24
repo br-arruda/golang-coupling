@@ -1,7 +1,7 @@
 # ADR-005 — The issues and their thresholds when the unit is a package
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits
+**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed
 
 ## Context
 
@@ -102,6 +102,26 @@ a package that only `main` packages import.
 `max_dependents`, 20 by default, has a base severity of Medium, and of High above twice that. A
 prelude package is not reported.
 
+**A hub is weighed by what it shares.** What the packages that depend on a hub know of it is what it
+exports. So the volatility that decides the severity of a High Afferent Coupling, when it comes from
+the history, is given by the commits of the window that changed, removed or added a declaration that
+the package exports, by the limits that the commits of a package have (0 to 5 Low, 6 to 25 Medium, 26
+or more High) and with the same rule for a history that is cut. A function or a method counts by its
+signature, a type by what it exports, a constant or a variable by its type and its value; a body, a
+comment, a name that is not exported and a test file change nothing, and the files of a package are
+compared together, so that a declaration that moves to another file is no change. The two versions of
+each file are compared with the parser of Go, wide commits left out, and the finding gives both
+numbers. Only the hubs above the limit are read this way; a god package and a High Efferent Coupling
+keep the commits of the package, since what they tell is inside it. In Grafana, 4 of the 426 commits
+of its hub of 162 dependents changed what it exports.
+
+A generated file exports nothing for this purpose, and a package with more than half of its files
+generated is not read this way: every commit of it counts, and its finding says so. The two go
+together. Where a tool writes a table beside the code of people, as the list of flags of that hub,
+each commit concerns the few packages that use one entry; where a tool writes most of a package, as
+the code of a protocol, the generated files are the contract, and what was not compared lowers no
+severity. The share is an approximation chosen on this corpus.
+
 **A wide commit is no evidence.** A commit that changes Go files that are not tests in more than 8
 packages (directories) counts for nothing: not for the commits of a package, nor for a file, nor for
 a pair of files. A commit changes a directory when it adds, modifies, renames or deletes such a file
@@ -153,6 +173,14 @@ volatility, Low, as acceptable, with Low volatility, and High when the volatilit
 exemption of the original for the facade at the root of a crate is not carried: in Go a name that a
 package only passes on is referred to where it is declared.
 
+A coupling that is strong only for writes of variables of the other package is a Cascading Change
+Risk only when a commit of the window changed the declaration of a variable that it writes, its type
+or its initial value, or added the variable. Otherwise it is a Global Complexity, Medium at most, and
+says that no commit of the window changed the variable: the state that the two packages share is the
+variable, and the commits of the package around it say nothing of it. With a volatility that the
+project declared, or that is not known, it is as before, and so is a coupling that is Intrusive or
+strong for another reason. The package of the variable is read as a hub is, with the same exception.
+
 **A volatility only lowers a severity when it is known.** Every finding that is weighed by the
 volatility has the severity of its worst case when the volatility is not known: the base of a
 structural finding, and High for a strong coupling to a distant package. So a run without history,
@@ -203,6 +231,14 @@ and the reason for the grade says how many volatilities are not known.
   what the original already gives when it has too little to certify.
 - The cap only when most volatilities are not known — rejected: any share is arbitrary, and an A says
   that the three dimensions were looked at for every coupling.
+- Every commit of a package for the severity of its hub and for a write of its variables, as first
+  decided — rejected on what spike 41 read: of the 15 High issues of Grafana, 7 were judged false, six
+  of them findings about what a package shares that were weighed by every commit of the package.
+- A generated file that exports what it declares, as any other file, and no package left out —
+  measured with story 50 and not taken: it loses no finding that was judged true, and it reads the
+  hub of 162 dependents of Grafana as High again, for 170 commits of which 166 change only its
+  generated list of flags. The simpler rule may come back with a measure of how many dependents use
+  what a commit changed (spike 59).
 - The commits of a package for its accidental volatility, as the original counts — rejected for the
   reason above. Three other rules for a package that was just written were measured by spike 41 and
   rejected: days for every volatility, and leaving out the first 14 or 30 days of a package, each
@@ -252,4 +288,11 @@ and the reason for the grade says how many volatilities are not known.
   packages or fewer still counts, and a project of fewer than 9 packages gets nothing from the rule.
 - After the two rules, 12 of the 30 hidden couplings of Grafana were judged true by one reader, and 4
   more name a file that a tool wrote: a hidden coupling is still a place to look, not a verdict.
+- On Grafana the High issues go from 15 to 9 with the weighing of a hub and of a write by what is
+  shared, 8 of the 9 judged true by the one reader of spike 41, and no grade of the corpus changes.
+  The reading costs time: the analysis of Grafana goes from about 7 s to about 10 s, nearly all of it
+  parsing the earlier versions of the files of its 59 hubs.
+- A change of a name that many packages use is made with its users in one commit, which is left out
+  as wide: the commits that count for a hub are the narrow ones. And `interface{}` that becomes
+  `any`, or an import that gets another local name, counts as a change of what is exported.
 - A change of any number here needs evidence over the whole corpus, never one project (contract).
