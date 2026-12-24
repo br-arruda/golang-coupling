@@ -11,6 +11,7 @@ func TestTheKeyOfAnIssueHasNoCount(t *testing.T) {
 		{Issue{Kind: HighAfferentCoupling, Source: "274 dependents", Target: a}, Key{HighAfferentCoupling, "dependents", a}},
 		{Issue{Kind: HighEfferentCoupling, Source: a, Target: "39 dependencies"}, Key{HighEfferentCoupling, a, "dependencies"}},
 		{Issue{Kind: GodPackage, Source: a, Target: "145 functions, 39 types"}, Key{GodPackage, a, "functions, types"}},
+		{Issue{Kind: PrimitiveObsession, Source: a, Target: "Store.Save: 3 of 4 parameters"}, Key{PrimitiveObsession, a, "Store.Save"}},
 		{Issue{Kind: HiddenCoupling, Source: "example.com/2fa", Target: "example.com/a/v2"},
 			Key{HiddenCoupling, "example.com/2fa", "example.com/a/v2"}},
 	} {
