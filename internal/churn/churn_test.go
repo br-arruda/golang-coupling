@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 )
@@ -116,4 +117,48 @@ func TestTheRepositoryIsTheOneOfThePathAlsoInsideAHookOfAnother(t *testing.T) {
 	t.Setenv("GIT_WORK_TREE", other.dir)
 
 	wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 1})
+}
+
+func TestOnlyTheCommitsOfTheWindowCount(t *testing.T) {
+	r := newRepository(t)
+	now := time.Now()
+	r.commitChange(now.AddDate(0, -7, 0), "main.go")
+	r.commitChange(now.AddDate(0, -5, 0), "main.go")
+	r.commitChange(now.AddDate(0, -1, 0), "main.go")
+
+	for months, want := range map[int]int{8: 3, 6: 2, 2: 1, 0: 2} {
+		if got := read(t, r.dir, months).Commits["main.go"]; got != want {
+			t.Errorf("in a window of %d months, main.go has %d commits, want %d", months, got, want)
+		}
+	}
+}
+
+func TestTheCommitsOfABranchThatEndedWhereItStartedCountToo(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "main.go")
+	r.git("checkout", "--quiet", "-b", "attempt")
+	r.commitChange(daysAgo(8), "main.go")
+	r.git("revert", "--no-edit", "HEAD")
+	r.git("checkout", "--quiet", "main")
+	r.commitChange(daysAgo(7), "README.md")
+	r.git("merge", "--quiet", "--no-edit", "attempt")
+
+	wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 3})
+}
+
+func TestTheSettingsOfGitDoNotChangeWhatIsRead(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "main.go", "internal/a/store.go")
+	r.commitSigned(daysAgo(8), "main.go")
+	for _, setting := range [][2]string{
+		{"log.showRoot", "false"},
+		{"log.showSignature", "true"},
+		{"log.follow", "true"},
+		{"diff.relative", "true"},
+		{"color.ui", "always"},
+	} {
+		r.git("config", setting[0], setting[1])
+	}
+
+	wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 2, "internal/a/store.go": 1})
 }

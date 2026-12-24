@@ -2,6 +2,7 @@
 package churn
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 )
@@ -18,16 +19,23 @@ type History struct {
 // commitMark is what git writes before the files of each commit. No path is mistaken for it: only Go files are read.
 const commitMark = "COMMIT"
 
-// Read reads the commits of the last months of the whole repository that holds the path.
+// DefaultMonths is the window when none is given.
+const DefaultMonths = 6
+
+// Read reads the commits of the last months of the whole repository that holds the path. Zero months stand for none
+// given.
 func Read(path string, months int) (History, error) {
 	root, err := rootOf(path)
 	if err != nil {
 		return History{}, err
 	}
-	log, err := git(root, "log", "--pretty=tformat:"+commitMark, "--name-only", "-z",
+	log, err := git(root, "-c", "log.showRoot=true", "log", "--pretty=tformat:"+commitMark, "--name-only", "-z",
+		"--no-show-signature",
+		// Without it, git leaves out a branch that was merged with no difference left.
+		"--full-history",
 		// A renamed or copied file is an added one here: the same paths, without the cost of comparing contents.
 		"--no-renames", "--diff-filter=AM",
-		fmt.Sprintf("--since=%d months ago", months), "--", "*.go")
+		fmt.Sprintf("--since=%d months ago", cmp.Or(months, DefaultMonths)), "--", "*.go")
 	if err != nil {
 		return History{}, err
 	}
