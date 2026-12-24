@@ -37,8 +37,9 @@ jobs:
           name: coverage
           path: coverage/go.out
           if-no-files-found: error
-      # A broken release configuration shows on the pull request, not after the merge.
+      # What breaks a release shows on the pull request, and not when a tag is pushed.
       - run: mise run release-check
+      - run: mise run install-check
 
   portability:
     name: Build and test on ${{ matrix.os }}
