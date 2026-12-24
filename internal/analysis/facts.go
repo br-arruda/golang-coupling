@@ -12,31 +12,27 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
-// platform is the one whose files internal/source reads, which that package decides and does not tell yet.
-const platform = "linux/amd64 with cgo"
-
 // factsOf gathers what this analysis did not look at. The history and the error are the two that churn.Read gave.
-func factsOf(settings *config.Config, found *source.Discovery, project *coupling.Project, history churn.History, noHistory error) manifest.Facts {
+func factsOf(settings *config.Config, found *source.Discovery, reading *source.Reading, history churn.History, noHistory error) manifest.Facts {
 	reason, words := whyNoHistory(noHistory)
+	shown := namesIn(reading.Project)
 	return manifest.Facts{
-		Platform:             platform,
+		Platform:             source.Platform(),
 		NoHistory:            reason,
 		GitWords:             words,
 		Edges:                history.Edges,
 		PartialModule:        partialModule(found),
 		ConfigurationOutside: outside(found.Root, settings.File()),
-		OutsideNotRead:       true,
+		OutsideNotRead:       reading.OutsideNotRead,
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),
-		Unreadable:           leftOut(found, source.Unreadable),
+		Unreadable:           append(leftOut(found, source.Unreadable), unparsed(reading)...),
 		Mixed:                mixed(found),
 		OutsideModules:       leftOut(found, source.OutsideModules),
-		// source.Read does not tell yet the packages with errors of types, the cycles of imports, nor the files that did
-		// not parse, which go with the unreadable ones.
-		TypeErrors:        nil,
-		ImportCycles:      nil,
-		Unmatched:         unmatched(settings, found),
-		UnknownVolatility: unknownVolatility(project),
+		TypeErrors:           typeErrors(reading, shown),
+		ImportCycles:         importCycles(reading, shown),
+		Unmatched:            unmatched(settings, found),
+		UnknownVolatility:    unknownVolatility(reading.Project),
 	}
 }
 
@@ -82,6 +78,45 @@ func leftOut(found *source.Discovery, reason source.Reason) []string {
 		}
 	}
 	return files
+}
+
+// unparsed are the files of the packages that were not read whole.
+func unparsed(reading *source.Reading) []string {
+	var files []string
+	for _, each := range reading.Unparsed {
+		files = append(files, each.File)
+	}
+	return files
+}
+
+// namesIn are the names of the packages as a report shows them, by import path.
+func namesIn(project *coupling.Project) map[string]string {
+	names := map[string]string{}
+	for _, pkg := range project.Packages() {
+		names[pkg.ImportPath] = project.DisplayName(pkg)
+	}
+	return names
+}
+
+func typeErrors(reading *source.Reading, shown map[string]string) []string {
+	var packages []string
+	for _, each := range reading.TypeErrors {
+		packages = append(packages, shown[each.Package])
+	}
+	return packages
+}
+
+// importCycles are the cycles, each ending with the package that it starts with.
+func importCycles(reading *source.Reading, shown map[string]string) []string {
+	var cycles []string
+	for _, packages := range reading.Cycles {
+		names := make([]string, len(packages))
+		for i, each := range packages {
+			names[i] = shown[each]
+		}
+		cycles = append(cycles, strings.Join(append(names, names[0]), " -> "))
+	}
+	return cycles
 }
 
 func mixed(found *source.Discovery) []string {
