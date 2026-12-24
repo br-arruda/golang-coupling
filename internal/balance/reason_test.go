@@ -68,6 +68,41 @@ func TestTheReasonOfABSaysWhatKeepsItFromBeingBetter(t *testing.T) {
 	}
 }
 
+func TestTheReasonSaysHowManyOfTheIssuesThatDriveTheGradeAreAtTheirWorstCase(t *testing.T) {
+	const (
+		settled = " at worst case, for a volatility that is not known: the whole history or declared subdomains would settle this."
+		high    = "Driven by 2 high/critical issue(s), led by Global Complexity (2); distance is the largest contributor."
+		medium  = "Driven by 2 medium issue(s), led by God Package (2); distance is the largest contributor."
+		note    = " Volatility/churn contributes through 1 issue(s)."
+		capped  = " The volatility of 12 of 12 internal coupling(s) is not known: too little data to certify balance; grade capped at B."
+	)
+	strong, god := issuesOfKind(GlobalComplexity, High, High), issuesOfKind(GodPackage, Medium, Medium)
+	hidden := issuesOfKind(HiddenCoupling, Medium)
+	for _, test := range []struct {
+		name              string
+		unknown, internal int
+		found             []Issue
+		want              string
+		count             int
+	}{
+		{"every High issue", 12, 12, atWorstCase(2, strong), high + " 2 of 2 high/critical issue(s)" + settled, 2},
+		{"one High issue of two", 12, 12, atWorstCase(1, strong), high + " 1 of 2 high/critical issue(s)" + settled, 1},
+		{"the High issues, and a note about the volatility", 12, 12, slices.Concat(atWorstCase(2, strong), hidden),
+			high + note + " 2 of 2 high/critical issue(s)" + settled, 2},
+		{"only Medium issues, which do not drive the grade", 12, 12, slices.Concat(strong, atWorstCase(2, god)), high, 0},
+		{"Medium issues that leave a capped B", 12, 12, atWorstCase(2, god), medium + " 2 of 2 medium issue(s)" + settled + capped, 2},
+		{"Medium issues that give a C", 6, 6, atWorstCase(1, god), medium + " 1 of 2 medium issue(s)" + settled, 1},
+		{"none", 0, 12, strong, high, 0},
+	} {
+		got := NewReport(projectKnownBut(test.unknown, test.internal), test.found, false).Reason
+
+		if got.Summary != test.want || got.AtWorstCase != test.count {
+			t.Errorf("at the worst case, %s: the reason counts %d and is\n%q, want %d and\n%q",
+				test.name, got.AtWorstCase, got.Summary, test.count, test.want)
+		}
+	}
+}
+
 func TestTheReasonNamesUpToThreeKindsThatWeighMost(t *testing.T) {
 	for _, test := range []struct {
 		name  string
@@ -259,6 +294,15 @@ func inThisOrder(issues ...[]Issue) []Issue {
 		joined[i].Score = float64(i) / 10
 	}
 	return joined
+}
+
+// atWorstCase gives these issues with the first of them at their worst case.
+func atWorstCase(count int, issues []Issue) []Issue {
+	marked := slices.Clone(issues)
+	for i := range count {
+		marked[i].atWorstCase = true
+	}
+	return marked
 }
 
 // issuesOfKind makes a different issue of this kind for each severity.

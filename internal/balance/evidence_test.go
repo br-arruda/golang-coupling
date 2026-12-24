@@ -52,3 +52,42 @@ func TestOnlyTheKindsThatReadTheCommitsRestOnTheHistory(t *testing.T) {
 		}
 	}
 }
+
+func TestAnIssueIsAtItsWorstCaseWhenAVolatilityThatIsNotKnownKeepsItsSeverity(t *testing.T) {
+	cutShort := coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 3}
+	for _, test := range []struct {
+		name     string
+		evidence coupling.VolatilityEvidence
+		want     bool
+	}{
+		{"of which nothing is known", nothingKnown, true},
+		{"with few commits in a history that is cut", cutShort, true},
+		{"with many commits in a history that is cut", cut, false},
+		{"that is stable", still, false},
+		{"that changed", changing, false},
+		{"that changed often", churned, false},
+		{"of a Core subdomain", core, false},
+	} {
+		found := hubOfAllKinds(30, test.evidence)
+		strong := onlyIssue(t, StrongCouplings(tiedPackages(still, test.evidence, linking)))
+		found[strong.Kind] = strong
+
+		if len(found) != 4 {
+			t.Fatalf("a package %s has the issues %v, want 4", test.name, found)
+		}
+		for kind, issue := range found {
+			if got := issue.AtWorstCase(); got != test.want {
+				t.Errorf("a %s %s of a package %s is at its worst case: %t, want %t", issue.Severity, kind, test.name, got, test.want)
+			}
+		}
+	}
+}
+
+func TestAnEntrypointIsNotAtAWorstCase(t *testing.T) {
+	project := wiredTo(90)
+	project.Describe(appPackage("app"), coupling.Traits{Command: true})
+
+	if got := onlyIssue(t, Structure(project, defaultLimits)); got.AtWorstCase() || got.Severity != Low {
+		t.Errorf("the %s issue of an entrypoint is at its worst case: %t, want a Low one that is not", got.Severity, got.AtWorstCase())
+	}
+}

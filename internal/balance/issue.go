@@ -84,4 +84,6 @@ type Issue struct {
 
 	// volatileByHistory says of a cascading change risk whether only commits show its volatility.
 	volatileByHistory bool
+	// atWorstCase says whether the severity is the one of a High volatility only because the volatility is not known.
+	atWorstCase bool
 }
