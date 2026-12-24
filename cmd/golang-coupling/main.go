@@ -2,6 +2,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -38,6 +39,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case *showVersion:
 		info, _ := debug.ReadBuildInfo()
 		_, err = fmt.Fprintln(stdout, name, versionOf(version, info))
+	default:
+		err = errors.New("the analysis is not available in this build yet")
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s: %v\n", name, err)

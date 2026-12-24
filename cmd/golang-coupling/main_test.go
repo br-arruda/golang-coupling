@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -38,3 +39,32 @@ func TestAFlagTheCommandDoesNotHaveIsAWrongUse(t *testing.T) {
 		}
 	}
 }
+
+func TestWithNoFlagTheCommandSaysThatTheAnalysisIsNotAvailableYet(t *testing.T) {
+	for _, args := range [][]string{nil, {"some-project"}} {
+		var stdout, stderr strings.Builder
+
+		status := run(args, &stdout, &stderr)
+
+		if want := "golang-coupling: the analysis is not available in this build yet\n"; status != 1 || stdout.Len() != 0 || stderr.String() != want {
+			t.Errorf("golang-coupling %v exited %d, printed %q, error output %q; want 1, nothing and %q",
+				args, status, stdout.String(), stderr.String(), want)
+		}
+	}
+}
+
+func TestAnAnswerThatCannotBeWrittenIsAnError(t *testing.T) {
+	for _, flag := range []string{"--help", "--version"} {
+		var stderr strings.Builder
+
+		status := run([]string{flag}, brokenWriter{}, &stderr)
+
+		if want := "golang-coupling: the disk is full\n"; status != 1 || stderr.String() != want {
+			t.Errorf("golang-coupling %s exited %d, error output %q; want 1 and %q", flag, status, stderr.String(), want)
+		}
+	}
+}
+
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("the disk is full") }
