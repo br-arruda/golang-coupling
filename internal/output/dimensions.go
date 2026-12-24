@@ -88,7 +88,12 @@ func countBy[K comparable](couplings []coupling.Coupling, keyOf func(coupling.Co
 	return counts
 }
 
-// percentage rounds to a whole number, and a half to the even one, as the original does.
+// percentage rounds to a whole number, and a half to the even one, as the original does. What is not zero is never shown
+// as zero.
 func percentage(count, total int) string {
-	return fmt.Sprintf("%.0f%%", float64(count)/float64(total)*100)
+	rounded := fmt.Sprintf("%.0f%%", float64(count)/float64(total)*100)
+	if rounded == "0%" && count > 0 {
+		return "<1%"
+	}
+	return rounded
 }

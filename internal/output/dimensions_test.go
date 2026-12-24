@@ -54,6 +54,30 @@ func TestAShareOfExactlyAHalfGoesToTheEvenNumber(t *testing.T) {
 	expect(t, Summary{Project: project}, "\n  Strength:   Contract 50% / Model 38% / Functional 12% / Intrusive 0%\n")
 }
 
+func TestAShareThatIsNotZeroIsNeverShownAsZero(t *testing.T) {
+	const couplings = 200 // one of them is exactly half of 1%
+	project := coupling.NewProject(module)
+	refer(project, in("internal/order"), in("internal/store"), coupling.Linkname)
+	for i := range couplings - 2 {
+		volatile(project, in(fmt.Sprintf("internal/p%d", i)), coupling.LowVolatility)
+		refer(project, in("internal/order"), in(fmt.Sprintf("internal/p%d", i)), coupling.Call)
+	}
+	refer(project, in("internal/order"), in("internal/order/tax"), coupling.FieldRead)
+	volatile(project, in("internal/order/tax"), coupling.HighVolatility)
+	volatile(project, in("internal/store"), coupling.HighVolatility)
+
+	expect(t, Summary{Project: project}, `
+  Strength:   Contract 99% / Model <1% / Functional 0% / Intrusive <1%
+  Distance:   Adjacent <1% / Different 100%
+  Volatility: Low 99% / Medium 0% / High 1%
+
+Balance State:
+  ✅ Loose Coupling (weak+far): 198 (99%)
+  ❌ Pain Zone (strong+far+volatile): 1 (<1%)
+  🔍 Local Complexity (weak+close+volatile): 1 (<1%)
+`)
+}
+
 func TestAVolatilityThatIsNotKnownHasItsShare(t *testing.T) {
 	expect(t, Summary{Project: shop()}, "\n  Volatility: Low 33% / Medium 11% / High 33% / Unknown 22%\n")
 }
