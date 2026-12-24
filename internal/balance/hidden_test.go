@@ -76,13 +76,16 @@ func TestAHiddenCouplingIsReportedOnceWithItsWorstFilesWhateverTheOrder(t *testi
 		others      []CoChange
 		description string
 	}{
-		{"the severity before the ratio", filesTogether("b.go", "b.go", 8, 0.8), []CoChange{filesTogether("a.go", "a.go", 7, 1)},
+		{"the severity before the ratio", filesTogether("b.go", "b.go", 8, 0.8),
+			[]CoChange{filesTogether("a.go", "a.go", 7, 1)},
 			"Strong temporal co-change without code dependency: billing/b.go and sales/b.go changed together " +
 				"in 8 commits (80% ratio)"},
-		{"the ratio before the commits", filesTogether("b.go", "b.go", 9, 0.9), []CoChange{filesTogether("a.go", "a.go", 20, 0.85)},
+		{"the ratio before the commits", filesTogether("b.go", "b.go", 9, 0.9),
+			[]CoChange{filesTogether("a.go", "a.go", 20, 0.85)},
 			"Strong temporal co-change without code dependency: billing/b.go and sales/b.go changed together " +
 				"in 9 commits (90% ratio)"},
-		{"the commits before the names", filesTogether("b.go", "b.go", 5, 0.5), []CoChange{filesTogether("a.go", "a.go", 4, 0.5)},
+		{"the commits before the names", filesTogether("b.go", "b.go", 5, 0.5),
+			[]CoChange{filesTogether("a.go", "a.go", 4, 0.5)},
 			"Strong temporal co-change without code dependency: billing/b.go and sales/b.go changed together " +
 				"in 5 commits (50% ratio)"},
 		{"the names at last", filesTogether("b.go", "a.go", 4, 0.5),
@@ -116,7 +119,9 @@ func turned(together []CoChange) []CoChange {
 	var changes []CoChange
 	for _, c := range together {
 		changes = append(changes, CoChange{
-			First: c.Second, FirstFile: c.SecondFile, Second: c.First, SecondFile: c.FirstFile, Commits: c.Commits, Ratio: c.Ratio,
+			First: c.Second, FirstFile: c.SecondFile,
+			Second: c.First, SecondFile: c.FirstFile,
+			Commits: c.Commits, Ratio: c.Ratio,
 		})
 	}
 	return changes
