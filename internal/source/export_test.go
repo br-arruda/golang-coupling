@@ -79,6 +79,8 @@ func TestWhatADeclarationExportsIsTheSameWhenOnlyWhatOthersCannotSeeChanges(t *t
 		"the name of a type parameter": {
 			"type L[E any] []E\nfunc (l *L[E]) Add(item E) L[E] { return nil }\nfunc F[K comparable, V []K](k K, v V) map[K]V { return nil }",
 			"type L[T any] []T\nfunc (l *L[Item]) Add(item Item) L[Item] { return nil }\nfunc F[Key comparable, Value []Key](k Key, v Value) map[Key]Value { return nil }"},
+		"the names of the type parameters of a generic method and of its type": {
+			"type P[K any] int\nfunc (P[K]) F[V []K, W any](K, V, W) {}", "type P[K any] int\nfunc (P[A]) F[B []A, C any](A, B, C) {}"},
 		"how type parameters are grouped": {"type P[K, V any] struct{ A K; B V }", "type P[K any, V any] struct{ A K; B V }"},
 		"the name of a type parameter that a method leaves out": {
 			"type P[K, V any] struct{}\nfunc (P[K, V]) F(V) {}", "type P[K, V any] struct{}\nfunc (P[_, V]) F(V) {}"},
@@ -99,12 +101,14 @@ func TestAChangeOfWhatOthersCanSeeChangesTheDeclarationsThatHaveIt(t *testing.T)
 		before, after string
 		changed       []string
 	}{
-		"a parameter":                               {"func F(a int) {}\nfunc G() {}", "func F(a string) {}\nfunc G() {}", []string{"F"}},
-		"one more parameter":                        {"func F(a int) {}", "func F(a, b int) {}", []string{"F"}},
-		"a result":                                  {"func F() int { return 0 }", "func F() (int, error) { return 0, nil }", []string{"F"}},
-		"a type parameter":                          {"func F[T any](a T) {}", "func F[T comparable](a T) {}", []string{"F"}},
-		"the order of the type parameters":          {"func F[K, V any](K, V) {}", "func F[V, K any](K, V) {}", []string{"F"}},
-		"which type parameter a method takes":       {"type P[K, V any] int\nfunc (P[K, V]) F(K) {}", "type P[K, V any] int\nfunc (P[K, V]) F(V) {}", []string{"P.F"}},
+		"a parameter":                         {"func F(a int) {}\nfunc G() {}", "func F(a string) {}\nfunc G() {}", []string{"F"}},
+		"one more parameter":                  {"func F(a int) {}", "func F(a, b int) {}", []string{"F"}},
+		"a result":                            {"func F() int { return 0 }", "func F() (int, error) { return 0, nil }", []string{"F"}},
+		"a type parameter":                    {"func F[T any](a T) {}", "func F[T comparable](a T) {}", []string{"F"}},
+		"the order of the type parameters":    {"func F[K, V any](K, V) {}", "func F[V, K any](K, V) {}", []string{"F"}},
+		"which type parameter a method takes": {"type P[K, V any] int\nfunc (P[K, V]) F(K) {}", "type P[K, V any] int\nfunc (P[K, V]) F(V) {}", []string{"P.F"}},
+		"whether a generic method takes its own type parameter or that of its type": {
+			"type P[K any] int\nfunc (P[K]) F[V any](K) {}", "type P[K any] int\nfunc (P[K]) F[V any](V) {}", []string{"P.F"}},
 		"a field with the name of a type parameter": {"type T[E any] struct{ E E }", "type T[K any] struct{ K K }", []string{"T"}},
 		"a type of another package named as one":    {"func F[E any](E, a.E) {}", "func F[K any](K, a.K) {}", []string{"F"}},
 		"a signature written in several lines": {
