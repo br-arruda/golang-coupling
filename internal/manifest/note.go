@@ -30,6 +30,7 @@ func notes(facts Facts) []Note {
 	all := []Note{
 		{"history-not-read", historyNotRead(facts)},
 		{"shallow-history", shallowHistory(facts.Edges)},
+		{"wide-commits", wideCommits(facts)},
 		{"files-not-built", listed(facts.NotBuilt,
 			"file {names} does not build for "+facts.Platform+", so the couplings in it are unknown",
 			"files {names} do not build for "+facts.Platform+", so the couplings in them are unknown")},
@@ -90,6 +91,20 @@ func shallowHistory(edges int) string {
 		"commits of the window are at the edge of a shallow clone, so what they changed is not known, commits before them",
 	) + " may be missing and the churn may be higher than counted; fetch the whole history with `git fetch --unshallow`, " +
 		"or with `fetch-depth: 0` in the checkout of a GitHub workflow."
+}
+
+func wideCommits(facts Facts) string {
+	if facts.WideCommits == 0 {
+		return ""
+	}
+	leftOut := "they were"
+	if facts.WideCommits == 1 {
+		leftOut = "it was"
+	}
+	return strconv.Itoa(facts.WideCommits) + " of " + counted(facts.WideCommits+facts.CountedCommits, "commit", "commits") +
+		" of the window that changed Go files, tests aside, did so in more than " + strconv.Itoa(facts.MaxPackages) +
+		" packages, so " + leftOut + " left out by design: a commit that wide, such as a sweep of a linter or a change " +
+		"across the project, says nothing of one package nor of a tie between two."
 }
 
 func unknownVolatility(packages []string) string {

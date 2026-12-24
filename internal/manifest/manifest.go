@@ -21,6 +21,12 @@ type Facts struct {
 	GitWords string
 	// Edges is the number of commits of the window at the edge of a shallow clone.
 	Edges int
+	// WideCommits is the number of commits of the window left out because they changed more than MaxPackages packages.
+	WideCommits int
+	// CountedCommits is the number of those that changed a Go file that is not a test and were not left out.
+	CountedCommits int
+	// MaxPackages is how many packages a commit that counts changes at most.
+	MaxPackages int
 
 	// PartialModule is the path of the module of which only a part was read, as its go.mod is above the analyzed directory.
 	PartialModule string
