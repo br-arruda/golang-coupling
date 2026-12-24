@@ -69,26 +69,27 @@ func readTexts(root string, wanted map[Version]bool, read func(version Version, 
 	if err := command.Start(); err != nil {
 		return failure(err)
 	}
-	unreadable := splitTexts(bufio.NewReader(output), read)
-	_, _ = io.Copy(io.Discard, output) // git waits while nobody reads what it writes
+	missing := splitTexts(bufio.NewReader(output), read)
 	if err := command.Wait(); err != nil {
 		return failure(err)
 	}
-	return unreadable
+	return missing
 }
 
 // splitTexts takes apart what git writes of each text: a line with its identity, its kind and its size, then the text and
-// the end of a line.
+// the end of a line. It goes on after a text that is missing, because git waits while nobody reads what it writes.
 func splitTexts(output *bufio.Reader, read func(version Version, text string)) error {
+	var missing error
 	for {
 		header, err := output.ReadString('\n')
 		if errors.Is(err, io.EOF) {
-			return nil
+			return missing
 		}
 		id, about, _ := strings.Cut(strings.TrimSpace(header), " ")
 		size, err := strconv.Atoi(about[strings.LastIndex(about, " ")+1:])
 		if err != nil {
-			return fmt.Errorf("%w: the repository does not have the text %s: %s", ErrGitFailed, id, about)
+			missing = fmt.Errorf("%w: the repository does not have the text %s: %s", ErrGitFailed, id, about)
+			continue
 		}
 		text := make([]byte, size+1)
 		if _, err := io.ReadFull(output, text); err != nil {

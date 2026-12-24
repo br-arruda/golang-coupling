@@ -71,7 +71,7 @@ type change struct {
 // told to look for renames: both directories are changed, whether or not git would find that it is one file. A merge
 // changes nothing: its files are those of the commits it joins.
 func changesOf(root string, commits []string) ([]change, error) {
-	output, err := git(root, strings.Join(commits, "\n")+"\n", "diff-tree", "--stdin", "-r", "--root", "--raw", "--no-abbrev", "-z")
+	output, err := git(root, strings.Join(commits, "\n")+"\n", "diff-tree", "--stdin", "-r", "--root", "--raw", "-z")
 	if err != nil {
 		return nil, err
 	}

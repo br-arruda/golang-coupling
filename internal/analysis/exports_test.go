@@ -71,12 +71,20 @@ func TestOfAHubTheCommitsThatChangedWhatItExportsAreCountedAndTheirNamesKept(t *
 			{"kit/a_linux.go": "package kit\n\nfunc Open() {}\n"},
 			{"kit/a_windows.go": "package kit\n\nfunc Open() {}\n"},
 			{"kit/a_windows.go": "package kit\n\nfunc Open() { _ = 1 }\n", "kit/a_linux.go": "package kit\n\nfunc Open() { _ = 1 }\n"},
-		}, 3, []string{"Make", "Open"}},
+			{"kit/a_windows.go": "", "kit/a_linux.go": "package kit\n\nfunc Open() {}\n"},
+		}, 4, []string{"Make", "Open"}},
+		"files for two systems, with one renamed": {[]map[string]string{
+			{"kit/a_linux.go": "package kit\n\nfunc Open(int) {}\n", "kit/b_windows.go": "package kit\n\nfunc Open(string) {}\n"},
+			{"kit/a_linux.go": "", "kit/c_linux.go": "package kit\n\nfunc Open(int) {}\n", "kit/b_windows.go": "package kit\n\nfunc Open(string) { _ = 1 }\n"},
+		}, 2, []string{"Make", "Open"}},
 		"a removal": {[]map[string]string{{"kit/more.go": "package kit\n\nvar Rate = 1\n"}, {"kit/more.go": ""}}, 3, []string{"Make", "Rate"}},
 		"a test and a generated file": {[]map[string]string{
 			{"kit/kit_test.go": "package kit\n\nfunc Help() {}\n"}, {"kit/made.go": generated + "func Tell() {}\n"},
 		}, 1, first},
 		"another package": {[]map[string]string{{"kit/below/below.go": "package below\n\nfunc Dig() {}\n"}}, 1, first},
+		"a file that cannot be read, and its removal": {[]map[string]string{
+			{"kit/more.go": "package kit\n\nfunc step( {}\n"}, {"kit/more.go": ""},
+		}, 3, first},
 		"a version that cannot be read, and its repair": {[]map[string]string{
 			{"kit/kit.go": "package kit\n\nfunc Make() int { return 1 }\n<<<<<<< ours\n"},
 			{"kit/kit.go": "package kit\n\nfunc Make() int { return 1 }\n<<<<<<< theirs\n"},
@@ -155,6 +163,20 @@ func TestWhatAPackageMostlyWrittenByAToolExportsIsNotTold(t *testing.T) {
 
 	wantExports(t, half, "kit", coupling.ExportEvidence{Read: true, Commits: 1, Changed: []string{"Make"}})
 	wantExports(t, most, "kit", coupling.ExportEvidence{})
+}
+
+func TestWhatAHubExportsIsNotToldByAHistoryThatIsNoEvidence(t *testing.T) {
+	wide := map[string]string{}
+	for i := range 9 {
+		wide[fmt.Sprintf("p%d/p.go", i)] = fmt.Sprintf("package p%d\n", i)
+	}
+	again := map[string]string{}
+	for name, content := range wide {
+		again[name] = content + "\nvar V int\n"
+	}
+
+	wantExports(t, analyzedAfter(t, wide), "kit", coupling.ExportEvidence{Read: true, Commits: 1, Changed: []string{"Make"}})
+	wantExports(t, analyzedAfter(t, wide, again), "kit", coupling.ExportEvidence{})
 }
 
 func TestWhatAHubExportsIsNotToldWhenTheRepositoryLacksItsOldFiles(t *testing.T) {

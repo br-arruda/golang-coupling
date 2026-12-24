@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
@@ -136,9 +137,11 @@ func TestAVersionThatTheRepositoryDoesNotHaveIsAnError(t *testing.T) {
 	r.commit(daysAgo(8))
 	history := read(t, r.clone("--filter=blob:none").dir, 6) // it has only the files of the last commit
 
-	changes, err := history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
+	var given []string
+	changes, err := history.ChangesIn([]string{"a"}, func(_ churn.Version, text string) { given = append(given, text) })
 
-	if !errors.Is(err, churn.ErrGitFailed) || changes != nil {
-		t.Errorf("the changes are %v and the error %v, want none and %v", changes, err, churn.ErrGitFailed)
+	if !errors.Is(err, churn.ErrGitFailed) || changes != nil || !slices.Equal(given, []string{"one, changed"}) {
+		t.Errorf("the changes are %v, the texts %q and the error %v, want none, only the text of the last commit and %v",
+			changes, given, err, churn.ErrGitFailed)
 	}
 }

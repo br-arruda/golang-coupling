@@ -90,7 +90,7 @@ func (e exports) addGroup(group *ast.GenDecl) {
 			}
 		case *ast.ValueSpec:
 			// A constant with neither a type nor a value has those of the one before it.
-			if group.Tok == token.VAR || spec.Type != nil || spec.Values != nil {
+			if spec.Type != nil || spec.Values != nil {
 				given = *spec
 			}
 			e.addValues(spec.Names, given, place)
