@@ -71,6 +71,13 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 		"a function of which only the inside changes": {calls,
 			kept, func(commit int) string { return fmt.Sprintf("package hub\n\nfunc Gone() int { return %d }\n", commit) },
 			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "none" + used + low, dependents + "none" + offered + low}},
+		"a method of a type that a function gives": {usersOfHub(21, "var X = hub.New().Do()"),
+			func(commit int) string { return kept(commit) + "\nfunc New() *Client { return nil }\n" },
+			func(commit int) string {
+				return fmt.Sprintf("package hub\n\ntype Client struct{}\n\nfunc (*Client) Do() [%d]int { panic(0) }\n", changing(commit))
+			},
+			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25 of them changed a declaration that it offers; " +
+				"any such change counts, as 1 declaration that others use of it (New) rests on a type that was not found in what was read" + medium}},
 		"a variable that changes": {writerOfHub,
 			kept, func(commit int) string { return fmt.Sprintf("package hub\n\nvar Now = %d\n", changing(commit)) },
 			[2]balance.Severity{balance.High, balance.High}, [2]string{altered, altered}},

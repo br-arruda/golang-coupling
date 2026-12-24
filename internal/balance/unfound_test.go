@@ -38,6 +38,10 @@ func TestAHubSaysWhatWasNotFoundOfHowOthersUseItAndNeverThatNothingTheyUseChange
 			"as a version of a file could not be parsed; any such change counts, as " + one + medium},
 		"three names": {40, changes(6, 0), coupling.Unfound{Names: []string{"A", "B", "C"}, Files: 1}, Medium,
 			"The package changed in 40 commits" + window + "6 of them changed a declaration" + any + "3 names that others use of it were not found in what was read" + medium},
+		"a type": {40, changes(6, 0), coupling.Unfound{Resting: []string{"New"}}, Medium, "The package changed in 40 commits" + window +
+			"6 of them changed a declaration" + any + "1 declaration that others use of it (New) rests on a type that was not found in what was read" + medium},
+		"types and a name": {40, changes(6, 0), coupling.Unfound{Names: []string{"Gone"}, Resting: []string{"Default", "New"}, Files: 1}, Medium, "The package changed in 40 commits" + window +
+			"6 of them changed a declaration" + any + one + " and 2 declarations that others use of it (such as Default) rest on types that were not found in what was read" + medium},
 		"a file": {40, changes(6, 0), coupling.Unfound{Files: 1}, Medium,
 			"The package changed in 40 commits" + window + "6 of them changed a declaration" + any + "nothing tells what 1 file uses of it" + medium},
 		"files": {40, changes(6, 0), coupling.Unfound{Files: 2}, Medium,
@@ -83,7 +87,7 @@ func TestAWriteOfAVariableThatWasNotFoundSaysWhyACommitMayHaveChangedIt(t *testi
 		project.AddPackage(target)
 		project.AddReference(source, target, coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 12, Name: "Limit"})
 		project.Describe(source, coupling.Traits{Volatility: still})
-		project.Describe(target, coupling.Traits{Volatility: still, Unfound: coupling.Unfound{Names: limit}, Used: coupling.UseEvidence{Read: true, Changes: test.changes}})
+		project.Describe(target, coupling.Traits{Volatility: still, Unfound: coupling.Unfound{Names: limit, Resting: []string{"New"}}, Used: coupling.UseEvidence{Read: true, Changes: test.changes}})
 
 		if got := onlyIssue(t, StrongCouplings(project)); !strings.Contains(got.Description, test.says) {
 			t.Errorf("when %s, the finding says\n%q, want it to have\n%q", name, got.Description, test.says)

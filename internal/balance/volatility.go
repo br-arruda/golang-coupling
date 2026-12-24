@@ -3,6 +3,7 @@ package balance
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -44,18 +45,35 @@ func whyAllCount(used coupling.UseEvidence, pkg string) string {
 		"and neither could what its commits changed of what others use", pkg)
 }
 
-// notFound says what was not found of how others use this package. It is only for a package of which something was not.
-func notFound(unfound coupling.Unfound, pkg string) string {
-	switch names := len(unfound.Names); {
-	case names == 1:
-		return "1 name that others use of " + pkg + " was not found in what was read"
-	case names > 1:
-		return fmt.Sprintf("%d names that others use of %s were not found in what was read", names, pkg)
-	case unfound.Files == 1:
-		return "nothing tells what 1 file uses of " + pkg
-	default:
-		return fmt.Sprintf("nothing tells what %d files use of %s", unfound.Files, pkg)
+// notFound says what was not found of how others use a package. It is only for one of which something was not.
+func notFound(unfound coupling.Unfound) string {
+	var said []string
+	if len(unfound.Names) > 0 {
+		said = append(said, namesNotFound(unfound, "it"))
 	}
+	switch resting := len(unfound.Resting); {
+	case resting == 1:
+		said = append(said, fmt.Sprintf("1 declaration that others use of it (%s) rests on a type that was not found in what was read", unfound.Resting[0]))
+	case resting > 1:
+		said = append(said, fmt.Sprintf("%d declarations that others use of it (such as %s) rest on types that were not found in what was read",
+			resting, unfound.Resting[0]))
+	}
+	switch {
+	case len(said) > 0:
+		return strings.Join(said, " and ")
+	case unfound.Files == 1:
+		return "nothing tells what 1 file uses of it"
+	default:
+		return fmt.Sprintf("nothing tells what %d files use of it", unfound.Files)
+	}
+}
+
+// namesNotFound says how many names that others use of this package were not found. It is only for one with any.
+func namesNotFound(unfound coupling.Unfound, pkg string) string {
+	if len(unfound.Names) == 1 {
+		return "1 name that others use of " + pkg + " was not found in what was read"
+	}
+	return fmt.Sprintf("%d names that others use of %s were not found in what was read", len(unfound.Names), pkg)
 }
 
 // commitsOf gives the number of commits of a package.

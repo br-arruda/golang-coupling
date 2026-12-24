@@ -150,7 +150,7 @@ func changesOfWhatIsUsed(traits coupling.Traits) string {
 		why = fmt.Sprintf(", counting %d that may have, as %s", uncertain, notParsed)
 	}
 	if traits.Unfound.Any() {
-		why += "; any such change counts, as " + notFound(traits.Unfound, "it")
+		why += "; any such change counts, as " + notFound(traits.Unfound)
 	}
 	return fmt.Sprintf("The package changed in %s of the window of the history, wide ones included, and %s %s %s%s%s",
 		commitsInWords(all, isCut), who, did, declaration, whose, why)

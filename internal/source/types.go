@@ -62,6 +62,10 @@ type unit struct {
 	// files of which nothing tells what they use of it.
 	unfound map[string]bool
 	unknown int
+	// used are the names that the other packages use of it and that were found, and resting tells which of them rest on a type
+	// that was not. It is nil for a package that was read whole.
+	used    map[string]bool
+	resting *resting
 	// lacksFiles says that a file of its directory, which it may need, was left out by the caller or by the checkout, or could
 	// not be read.
 	lacksFiles bool
@@ -88,7 +92,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		}
 	}
 	for _, each := range found.Packages {
-		pkg := &unit{Package: each, lacksFiles: lacking[each.Dir], tests: tests[each.Dir], unfound: map[string]bool{}}
+		pkg := &unit{Package: each, lacksFiles: lacking[each.Dir], tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{}}
 		r.all = append(r.all, pkg)
 		r.byPath[each.ImportPath] = pkg
 	}
@@ -137,12 +141,18 @@ func (r *reader) describe(pkg *unit, checked checked) {
 	traits.Signatures = r.signaturesIn(checked)
 	r.project.Describe(pkg.identity(), traits)
 	r.nameOwners(pkg, checked)
+	if !pkg.isWhole() {
+		pkg.resting = restingIn(pkg, checked)
+	}
 }
 
 // describeUnfound keeps what is not known of how the others use a package, once all of them are read.
 func (r *reader) describeUnfound(pkg *unit) {
 	traits, _ := r.project.Traits(pkg.identity())
 	traits.Unfound = coupling.Unfound{Names: slices.Sorted(maps.Keys(pkg.unfound)), Files: pkg.unknown}
+	if pkg.resting != nil {
+		traits.Unfound.Resting = pkg.resting.among(pkg.used)
+	}
 	r.project.Describe(pkg.identity(), traits)
 }
 

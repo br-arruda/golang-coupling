@@ -117,6 +117,9 @@ func (u *user) otherPackageOf(object types.Object) *unit {
 
 func (u *user) add(target coupling.Package, reference coupling.Reference) {
 	u.project.AddReference(u.pkg.identity(), target, reference)
+	if pkg := u.byPath[target.ImportPath]; pkg != nil {
+		pkg.used[reference.Name] = true
+	}
 }
 
 func (u *user) referenceAt(kind coupling.Kind, name string, at token.Pos) coupling.Reference {
