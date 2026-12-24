@@ -55,7 +55,7 @@ function pairsIn(panel, { about, order, issues, none, notes, remedy, total, pair
     const path = file => [{ text: file, code: true }]; // as the report has it
     const cells = ({ file_a: one, file_b: other, commits, ratio, issue: at }) => [path(one), path(other), [{ text: commits }], [{ text: ratio }],
         ...(issues ? [at === undefined ? null : issueOf(panel.issues[at])] : [])];
-    const table = { header: ['File', 'Changed with', 'Commits together', 'Ratio', ...(issues ? ['Issue'] : [])], numbers: [2, 3] };
+    const table = { header: ['File', 'Changed with', 'Commits together', 'Ratio', ...(issues ? ['Issue'] : [])], numbers: [2, 3], links: [4] };
     return [
         about ? el('p', null, about) : null,
         order ? el('p', { class: 'quiet' }, order, issues ? ` ${issues}` : '') : null,
@@ -66,4 +66,4 @@ function pairsIn(panel, { about, order, issues, none, notes, remedy, total, pair
     ];
 }
 
-const issueOf = ({ id, issue_type: kind }) => el('a', { class: 'to', href: addressOf('issue', id) }, kind);
+const issueOf = ({ id, issue_type: kind }) => el('a', { href: addressOf('issue', id) }, kind);

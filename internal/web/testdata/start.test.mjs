@@ -81,6 +81,7 @@ test('the pairs of files are evidence of the history, and lead to an issue only 
     assert.deepEqual(rows(all(section, 'table')[0]), ['File | Changed with | Commits together | Ratio | Issue',
         'cmd/shop/main.go | internal/store/store.go | at least 3 | 100% | Hidden Coupling', 'cmd/shop/main.go | internal/order/order.go | 4 | 57% | ']);
     assert.deepEqual(links(section), [`Hidden Coupling -> #/issue/${shop().issues[1].id}`]);
+    assert.deepEqual(all(section, 'td').filter(each => each.attributes.class === 'link').map(text), ['Hidden Coupling', '']);
     assert.deepEqual(all(section, 'span').filter(each => /severity/.test(each.attributes.class)), [], 'no pair has a severity');
     assert.match(text(section), /8 commits were left out\.$/);
     const plain = together(shop(startWith({}, { issues: undefined, pairs: shop().start.changed_together.pairs.slice(1) })));

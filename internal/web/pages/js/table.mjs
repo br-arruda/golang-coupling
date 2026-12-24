@@ -9,10 +9,10 @@ export const hasColumnsOfPaths = ({ header, rows = [] }) => header.filter((_, i)
  *  the sign at that edge. On a narrow screen each row is a block, in which each cell has its heading, and the roles keep it a table
  *  for who does not see it. A cell is the parts of its text, or what the page drew of it, and its name is that of the element with
  *  this address. */
-export function wideTable({ header, numbers = [] }, rows, id, address, isOfPaths) {
+export function wideTable({ header, numbers = [], links = [] }, rows, id, address, isOfPaths) {
     const drawn = isOfPaths ? inCell : words;
     const drawnCell = cell => (Array.isArray(cell) ? drawn(cell) : cell);
-    const kind = column => numbers.includes(column) && { class: 'number' };
+    const kind = column => (numbers.includes(column) ? { class: 'number' } : links.includes(column) && { class: 'link' });
     return el('div', { class: 'cut' }, el('p', { class: 'unseen', id: `${id}-cut` }),
         el('div', { class: 'wide', role: 'group', tabindex: '0', 'aria-labelledby': address, 'aria-describedby': `${id}-cut` }, el('table', { role: 'table', 'aria-labelledby': address },
             el('thead', { role: 'rowgroup' }, el('tr', { role: 'row' }, header.map((name, i) => el('th', { role: 'columnheader', scope: 'col', ...kind(i) }, name)))),

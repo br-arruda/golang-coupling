@@ -79,10 +79,12 @@ test('the entry of the section that is read has a bar before it, and not only an
 test('what is touched where to start is a row, and none is over another', () => {
     for (const row of ['.ranked', '.ranking summary']) assert.equal(declared(row)['min-height'], 'var(--row)');
     assert.equal(declared('.ranked').padding, '8px 12px');
-    // The link of a cell fills the cell, whose own space above and below it takes back.
-    assert.equal(declared('.wide tbody td', sheet.split(/\n@media \(min-width: 768px\) \{/)[1]).padding, '8px 12px');
-    assert.deepEqual([declared('.wide .to')['min-height'], declared('.wide .to').margin], ['max(40px, var(--row))', '-8px 0']);
-    assert.equal(declared('.wide .to', narrow).margin, '0');
+    // The cell of a link has no space of its own above and below it: the link has 8 px there, for one line or for two.
+    const [medium, wide] = [768, 1024].map(width => sheet.split(`\n@media (min-width: ${width}px) {`)[1].split('\n}')[0]);
+    assert.equal(declared('.wide tbody td.link', medium).padding, '0 12px');
+    const { display, padding, margin, 'min-height': height } = declared('.wide .link a');
+    assert.deepEqual([display, padding, margin, height], ['flex', '8px 0', undefined, 'var(--row)']);
+    assert.equal(declared('.wide .link', wide)['white-space'], 'nowrap');
     assert.equal(declared('.wide td:empty', narrow).display, 'none');
 });
 
