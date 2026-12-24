@@ -51,9 +51,20 @@ func (t Trace) dependsOn(of coupling.Trace) string {
 	}
 	whole := ""
 	if of.Declaration.IsPart() {
-		whole = fmt.Sprintf(", those of the whole %s %s", coupling.TypeDeclaration, of.Declaration.Whole())
+		whole = fmt.Sprintf(", those of the whole %s %s", t.kindOfWhole(of), of.Declaration.Whole())
 	}
 	return fmt.Sprintf("📤 Depends on (%d items%s):\n%s", len(of.Uses), whole, t.uses(of.Uses))
+}
+
+// kindOfWhole is what the declaration that has the traced part is. One that no other package can name is a type, because only
+// a type gives its parts without its own name.
+func (t Trace) kindOfWhole(of coupling.Trace) coupling.DeclarationKind {
+	for _, each := range t.Project.Declarations(of.Package) {
+		if each.Name == of.Declaration.Whole() {
+			return each.Kind
+		}
+	}
+	return coupling.TypeDeclaration
 }
 
 func (t Trace) dependedBy(of coupling.Trace) string {

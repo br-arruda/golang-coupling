@@ -98,12 +98,19 @@ func TestTheTraceOfATypeAndOfItsPartsSaysWhatIsToldElsewhere(t *testing.T) {
 		{Name: "Item", Kind: coupling.TypeDeclaration, File: "store/s.go", Line: 3},
 		{Name: "Item.ID", Kind: coupling.FieldDeclaration, File: "store/s.go", Line: 4, Depth: 1},
 		{Name: "Item.Lock", Kind: coupling.MethodDeclaration, File: "store/s.go", Line: 8},
+		{Name: "Item.Lock.Owner", Kind: coupling.FieldDeclaration, File: "store/s.go", Line: 8, Depth: 1},
+		{Name: "Table", Kind: coupling.VariableDeclaration, File: "store/s.go", Line: 10},
+		{Name: "Table.Row", Kind: coupling.FieldDeclaration, File: "store/s.go", Line: 10, Depth: 1},
+		{Name: "own.Row", Kind: coupling.FieldDeclaration, File: "store/s.go", Line: 12, Depth: 1},
 	}}
 	const members = "The uses of its methods and fields are told with their own names, as in --trace Client.Do.\n"
 	for name, want := range map[string]string{
-		"Item":      "📤 Depends on (0 items):\n   (none)\n\n📥 Depended by (0 items):\n   (none)\n\n" + onlyWhatCrosses + members + notSeen,
-		"Item.ID":   "📤 Depends on (0 items, those of the whole type Item):\n   (none)\n\n📥 Depended by (0 items):\n   (none)\n\n" + onlyWhatCrosses + notSeen,
-		"Item.Lock": "📤 Depends on (0 items):\n   (none)\n\n📥 Depended by (0 items):\n   (none)\n\n" + onlyWhatCrosses + notSeen,
+		"Item":            "📤 Depends on (0 items):\n   (none)\n\n📥 Depended by (0 items):\n   (none)\n\n" + onlyWhatCrosses + members + notSeen,
+		"Item.ID":         "📤 Depends on (0 items, those of the whole type Item):\n   (none)\n\n📥 Depended by (0 items):\n   (none)\n\n" + onlyWhatCrosses + notSeen,
+		"Item.Lock.Owner": "📤 Depends on (0 items, those of the whole method Item.Lock):\n",
+		"Table.Row":       "📤 Depends on (0 items, those of the whole variable Table):\n",
+		"own.Row":         "📤 Depends on (0 items, those of the whole type own):\n",
+		"Item.Lock":       "📤 Depends on (0 items):\n   (none)\n\n📥 Depended by (0 items):\n   (none)\n\n" + onlyWhatCrosses + notSeen,
 	} {
 		expect(t, traceOf(name, declared, nil), want)
 	}
