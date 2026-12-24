@@ -71,6 +71,20 @@ jobs:
           grep -E '^ *--- SKIP: ' "$RUNNER_TEMP/tests.txt" || echo "none"
           exit "$status"
 
+  oldest-git:
+    name: Test with the oldest git
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The container sees the settings of the repository, which would have the token of the job.
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # The git of the runner is a new one, whatever its Ubuntu. A person runs the same script.
+      - run: scripts/oldest-git-test.sh
+
   sonarqube:
     name: SonarQube
     needs: check

@@ -28,6 +28,10 @@ run = [
   "go test -coverpkg=./... -coverprofile=coverage/go.out ./...",
 ]
 
+[tasks.oldest-git-check]
+description = "Run the tests with the oldest git that is supported, in a container (it needs Docker)"
+run = "scripts/oldest-git-test.sh"
+
 [tasks.coupling]
 description = "Print the coupling summary of this repository, as the command built from this source gives it"
 run = "go run ./cmd/golang-coupling --summary ."
