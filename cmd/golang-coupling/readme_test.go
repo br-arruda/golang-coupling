@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -20,6 +21,7 @@ var readme = filepath.Join("..", "..", "README.md")
 var (
 	block     = regexp.MustCompile("(?ms)^(?:<!-- ([^\n]*) -->\n)?```(\\w+)\n(.*?)^```$")
 	ofOutput  = regexp.MustCompile(`^output in ([\w ]+?)(?:; from "((?:\\"|[^"])*)")?(?:; to "((?:\\"|[^"])*)")?(?:; exit (\d))?$`)
+	ofPanel   = regexp.MustCompile(`^served in ([\w ]+)$`)
 	ofCommand = regexp.MustCompile(`^(?:workflow, )?run in ([\w ]+)$`)
 	ofScript  = regexp.MustCompile(`^proven by (scripts/[\w-]+\.sh): (\w+)$`)
 )
@@ -131,11 +133,11 @@ func runIn(t *testing.T, place, typed string) (status int, printed string) {
 	if !ok {
 		t.Fatalf("no place is named %q", place)
 	}
-	t.Chdir(project(t))
 	words := strings.Fields(typed)
-	if words[0] != name {
-		t.Fatalf("%q is no command line of %s", typed, name)
+	if words[0] != name || slices.Contains(words, "--web") {
+		t.Fatalf("%q is no command line of %s that prints and ends", typed, name)
 	}
+	t.Chdir(project(t))
 	var stdout, stderr strings.Builder
 	status = run(words[1:], present, &stdout, &stderr)
 	if status == exitWrongUse || stderr.Len() != 0 {
@@ -150,7 +152,7 @@ func TestEveryBlockOfTheReadmeIsCheckedInOneWay(t *testing.T) {
 	for _, at := range block.FindAllStringSubmatchIndex(text, -1) {
 		how, language, content := group(text, at, 1), group(text, at, 2), group(text, at, 3)
 		switch script := ofScript.FindStringSubmatch(how); {
-		case ofOutput.MatchString(how) && language == "console", how == byConfiguration && language == "toml":
+		case (ofOutput.MatchString(how) || ofPanel.MatchString(how)) && language == "console", how == byConfiguration && language == "toml":
 		case ofCommand.MatchString(how):
 			place := ofCommand.FindStringSubmatch(how)[1]
 			commands := commandsOf(t, language, content)
@@ -192,6 +194,41 @@ func commandsOf(t *testing.T, language, content string) []string {
 		t.Errorf("no command line was found in\n%s", content)
 	}
 	return commands
+}
+
+// The panel has no end to wait for, so it is not one of the outputs: it is started as the README says, at a port that is
+// free, asked for its first page and ended. It is never started without --no-open, which would open a browser.
+func TestThePanelOfTheReadmeIsServed(t *testing.T) {
+	served := 0
+	for _, each := range block.FindAllStringSubmatch(readmeText(t), -1) {
+		how := ofPanel.FindStringSubmatch(each[1])
+		if how == nil {
+			continue
+		}
+		served++
+		line, shown, _ := strings.Cut(each[3], "\n")
+		words := strings.Fields(strings.TrimPrefix(line, "$ "+name))
+		at := slices.Index(words, "--port") + 1
+		if !slices.Contains(words, "--web") || !slices.Contains(words, "--no-open") || at == 0 || at == len(words) {
+			t.Fatalf("the README starts the panel with %q, want --web, --no-open and --port", line)
+		}
+		port := words[at]
+		words[at] = freePort(t)
+		command := exec.Command(built(t), words...)
+		command.Dir = places[how[1]](t)
+
+		panel := serving(t, command)
+
+		if page := panel.get(t, "/"); !strings.HasPrefix(page, "<!DOCTYPE html>") {
+			t.Errorf("the panel starts with\n%s\nwant a page", page)
+		}
+		if want := "The panel is at " + strings.Replace(panel.address, words[at], port, 1) + "\nPress Ctrl+C to end it.\n"; shown != want {
+			t.Errorf("the README shows\n%s\nand the command prints\n%s", shown, want)
+		}
+	}
+	if served != 1 {
+		t.Errorf("the README starts the panel %d times, want 1", served)
+	}
 }
 
 func TestTheWorkflowOfTheReadmeFailsOnAnIssueThatIsNew(t *testing.T) {

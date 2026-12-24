@@ -87,17 +87,17 @@ $ golang-coupling --summary --no-git
 Balanced Coupling Analysis: github.com/br-arruda/golang-coupling
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: A | Balance Score: 1.00/1.00 | Packages: 10
-Why this grade: No graded coupling issues across 24 internal coupling(s); grade reflects low issue density.
+Grade: A | Balance Score: 1.00/1.00 | Packages: 11
+Why this grade: No graded coupling issues across 25 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  24 between packages of the project / 108 to packages outside it, not in the shares below
-  Strength:   Contract 21% / Model 79% / Functional 0% / Intrusive 0%
+  Couplings:  25 between packages of the project / 121 to packages outside it, not in the shares below
+  Strength:   Contract 24% / Model 76% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
-  Volatility: Low 46% / Medium 0% / High 54%
+  Volatility: Low 48% / Medium 0% / High 52%
 
 Balance State:
-  ✅ Loose Coupling (weak): 24 (100%)
+  ✅ Loose Coupling (weak): 25 (100%)
 
 Detected Issues: None above Low
   ⚪ Low: 17 not listed — see --all
@@ -105,7 +105,7 @@ Detected Issues: None above Low
 Not Analyzed (blind spots):
 Run-specific notes:
   - The history was not read because it was turned off, so churn and co-change are unknown: the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity.
-  - 1 file (cmd/golang-coupling/ending_other.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
+  - 2 files (cmd/golang-coupling/apart_windows.go and cmd/golang-coupling/ending_other.go) do not build for linux/amd64 with cgo, so the couplings in them are unknown.
   - The packages outside the project were not read, so references that pass through their types may be missing.
 ℹ 11 structural blind spots not analyzed — see --blind-spots.
 ```
@@ -325,6 +325,21 @@ $ golang-coupling --history=4
   2026-07-02  d6869c056a76  B*     1.000         3          1        0         0      0       0      1            0
   2026-08-29  ed3a37fc34ec  D      0.000         3          1        0         0      1       0      0            0
 ...
+```
+
+### In the browser: `--web`
+
+The grade with its reason, the packages by directory with a search, and what was not analyzed. The
+command serves the pages itself, from the binary and with no network, to this machine alone, until
+Ctrl+C. It opens the browser unless you say `--no-open`, and uses the port 3000 unless you say
+`--port N`. It shows the project as it was when the command started. The other views of the panel are
+still to come.
+
+<!-- served in the shop -->
+```console
+$ golang-coupling --web --no-open --port 8080
+The panel is at http://127.0.0.1:8080/
+Press Ctrl+C to end it.
 ```
 
 ### For an agent: `--ai`
