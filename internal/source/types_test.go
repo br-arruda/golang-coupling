@@ -27,17 +27,19 @@ func TestWhatGoesWrongInAPackageStopsNeitherItNorTheOthers(t *testing.T) {
 			map[string]string{
 				"store/store.go":  "package store\n\ntype T struct{}\n\nfunc (*T) Lock() {}\n\nfunc New() *T { return nil }\n",
 				"store/broken.go": "package store\n\nfunc a() {}\n\nvar = 1\n",
-				"user/broken.go":  "package user\n\nimport \"example.com/a/store\"\n\nvar x = store.New()\n\nvar = 1\n",
+				"user/broken.go":  "package user\n\nimport \"example.com/a/store\"\n\nvar x = store.New()\n" + strings.Repeat("var = 1\n", 20) + "var y = store.New()\n",
 				"user/user.go":    user,
 			},
-			[]string{"Call user/broken.go:5 store.New", "Call user/user.go:5 store.New", "Call user/user.go:5 store.T.Lock"},
+			[]string{"Call user/broken.go:5 store.New", "Call user/broken.go:26 store.New", "Call user/user.go:5 store.New", "Call user/user.go:5 store.T.Lock"},
 		},
 		"a cycle of imports": {
 			map[string]string{
 				"store/store.go": "package store\n\nimport \"example.com/a/user\"\n\ntype T struct{}\n\nfunc (*T) Lock() { user.F() }\n\nfunc New() *T { return nil }\n",
 				"user/user.go":   user + "\nfunc F() {}\n",
+				"user/more.go":   "package user\n\nimport \"example.com/a/other\"\n\nvar x = other.F()\n",
+				"other/other.go": "package other\n\nfunc F() int { return 0 }\n",
 			},
-			[]string{"Call user/user.go:5 store.New", "Call user/user.go:5 store.T.Lock"},
+			[]string{"Call store/store.go:7 user.F", "Call user/more.go:5 other.F", "Call user/user.go:5 store.New", "Call user/user.go:5 store.T.Lock"},
 		},
 		"a package of the project that is not there": {
 			map[string]string{
@@ -59,10 +61,10 @@ func TestWhatGoesWrongInAPackageStopsNeitherItNorTheOthers(t *testing.T) {
 
 			got := references(t, write(t, test.files))
 
-			for _, each := range test.want {
-				if !slices.Contains(got, each) {
-					t.Errorf("the references are\n%s\nwant among them\n%s", strings.Join(got, "\n"), each)
-				}
+			slices.Sort(got)
+			slices.Sort(test.want)
+			if !slices.Equal(got, test.want) {
+				t.Errorf("the references are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(test.want, "\n"))
 			}
 		})
 	}

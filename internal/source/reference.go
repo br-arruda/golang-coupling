@@ -86,23 +86,6 @@ func (u *user) add(target *reading, kind coupling.Kind, object types.Object, at 
 	})
 }
 
-// nameOf is the name of an object in its package, with the name of its type when it is a field or a method of one.
-func (r *reader) nameOf(object types.Object) string {
-	owner := ""
-	switch object := object.(type) {
-	case *types.Var:
-		owner = r.owners[object.Origin()]
-	case *types.Func:
-		if receiver := object.Signature().Recv(); receiver != nil {
-			owner = typeName(receiver.Type())
-		}
-	}
-	if owner == "" {
-		return object.Name()
-	}
-	return owner + "." + object.Name()
-}
-
 // structOf is the struct that a type is, or points to, nil when it is another.
 func structOf(of types.Type) *types.Struct {
 	if of == nil {
@@ -113,15 +96,4 @@ func structOf(of types.Type) *types.Struct {
 	}
 	structure, _ := of.Underlying().(*types.Struct)
 	return structure
-}
-
-// typeName is the name of a type, or of what it points to, empty when it has none.
-func typeName(of types.Type) string {
-	if pointer, ok := of.(*types.Pointer); ok {
-		of = pointer.Elem()
-	}
-	if named, ok := of.(*types.Named); ok {
-		return named.Obj().Name()
-	}
-	return ""
 }

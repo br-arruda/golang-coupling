@@ -71,6 +71,14 @@ func New() Item { return Item{} }
 func Size() deep.Sizer { return nil }
 
 func Convert[T any](v any) (t T) { return t }
+
+type Pair[K, V any] struct{ First K }
+
+func Both[A, B any](a A) (b B) { return b }
+
+type Portion = Part
+
+func (Portion) Sum() int { return 0 }
 `,
 }
 
@@ -153,6 +161,8 @@ func TestAFunctionOrAMethodIsACallOnlyWhereItIsCalled(t *testing.T) {
 		"in parentheses":               {"func f() { (store.New)() }", "Call store.New"},
 		"deferred":                     {"func f() { defer store.New(); go store.New() }", "Call store.New, Call store.New"},
 		"instantiated":                 {"var x = store.Convert[int](1)", "Call store.Convert"},
+		"instantiated with two":        {"var x = store.Both[int, string](1)", "Call store.Both"},
+		"declared by an alias":         {"func f(p store.Part) { p.Sum() }", "TypeUse store.Part, Call store.Part.Sum"},
 		"a function named":             {"var x = store.New", "FunctionValue store.New"},
 		"a function given to a call":   {"var x = outside.Use(store.New)", "FunctionValue store.New"},
 		"instantiated, named":          {"var x = store.Convert[int]", "FunctionValue store.Convert"},
@@ -217,6 +227,7 @@ func TestAVariableOfAnotherPackageIsWritten(t *testing.T) {
 		"by clear":                 {"func f() { clear((store.Index)) }", "VariableWrite store.Index"},
 		"appended to":              {"func f() { store.List = append(store.List, store.Default) }", "VariableWrite store.List, VariableRead store.List, VariableRead store.Default"},
 		"not by another delete":    {"func f() { delete := func(any) {}; delete(store.Index) }", "VariableRead store.Index"},
+		"not by another call":      {"func f() { func(any) {}(store.Index) }", "VariableRead store.Index"},
 		"not as the deleted key":   {"func f(x map[int]int) { delete(x, store.Total) }", "VariableRead store.Total"},
 		"not as the key it writes": {"func f(x map[int]int) { x[store.Total]++ }", "VariableRead store.Total"},
 	})
@@ -246,6 +257,21 @@ func TestAFieldIsReadWrittenOrGivenByItsAddress(t *testing.T) {
 	})
 }
 
+func TestAnEmbeddedTypeOfAnyFormNamesItsField(t *testing.T) {
+	files := maps.Clone(declared)
+	files["mix/mix.go"] = "package mix\n\nimport \"example.com/a/store\"\n\ntype own struct{}\n\n" +
+		"type Mix struct {\n\town\n\t*store.Part\n\tstore.Keyed[int]\n\t*store.Pair[int, int]\n}\n"
+	files["use/use.go"] = "package use\n\nimport \"example.com/a/mix\"\n\nvar m mix.Mix\n\nvar a, b, c = m.Part, m.Keyed, m.Pair\n"
+
+	got := references(t, write(t, files))
+
+	for _, name := range []string{"Part", "Keyed", "Pair"} {
+		if want := "FieldRead use/use.go:7 mix.Mix." + name; !slices.Contains(got, want) {
+			t.Errorf("the references are\n%s\nwant among them %s", strings.Join(got, "\n"), want)
+		}
+	}
+}
+
 func TestEachFieldGivenInALiteralIsAReference(t *testing.T) {
 	useCases(t, map[string][2]string{
 		"by its key":               {"var x = store.Part{Count: 1}", "TypeUse store.Part, LiteralField store.Part.Count"},
@@ -255,6 +281,7 @@ func TestEachFieldGivenInALiteralIsAReference(t *testing.T) {
 		"in a list of pointers":    {"var x = []*store.Part{{Count: 1}, {2}}", "TypeUse store.Part, LiteralField store.Part.Count, LiteralField store.Part.Count"},
 		"through an own type":      {"type T struct{ P store.Part }\n\nvar x = T{P: store.Part{}}", "TypeUse store.Part, TypeUse store.Part"},
 		"not the elements":         {"var x = store.Handlers{nil, 1: nil}", "TypeUse store.Handlers"},
+		"nor what is not known":    {"var x = outside.T{store.Limit}", "ConstantUse store.Limit"},
 		"nor what is in excess":    {"var x = store.Part{1, 2}", "TypeUse store.Part, LiteralField store.Part.Count"},
 		"nor the key of a mapping": {"var x = map[int]int{store.Limit: 1}", "ConstantUse store.Limit"},
 	})
@@ -265,6 +292,7 @@ func TestATypeThatGivesItsShapeToAnotherIsMoreThanATypeUsed(t *testing.T) {
 		"a struct embedded":             {"type T struct{ store.Part }", "StructEmbedding store.Part"},
 		"by a pointer":                  {"type T struct{ *store.Part }", "StructEmbedding store.Part"},
 		"a generic one":                 {"type T struct{ store.Keyed[store.Code] }", "StructEmbedding store.Keyed, TypeUse store.Code"},
+		"one with two arguments":        {"type T struct{ *store.Pair[int, int] }", "StructEmbedding store.Pair"},
 		"in a struct with no name":      {"var x struct{ store.Part }", "StructEmbedding store.Part"},
 		"an interface embedded":         {"type T struct{ store.Reader }", "InterfaceEmbedding store.Reader"},
 		"an interface in another":       {"type T interface{ store.Reader; M() }", "InterfaceEmbedding store.Reader"},
@@ -291,6 +319,7 @@ func TestAConversionThroughUnsafeIsToldFromTheOthers(t *testing.T) {
 		"of a pointer converted":    {"func f(p *int) { _ = (*store.Part)(unsafe.Pointer(p)) }", "UnsafeConversion store.Part"},
 		"to a list":                 {"func f(p unsafe.Pointer) { _ = *(*[]store.Part)(p) }", "UnsafeConversion store.Part"},
 		"from a type to a pointer":  {"func f(p *store.Part) { _ = unsafe.Pointer(p) }", "TypeUse store.Part"},
+		"of what is not known":      {"var x = (*store.Part)(outside.Pointer())", "TypeUse store.Part"},
 		"with no unsafe":            {"func f(p any) { _ = store.Handler(nil) }", "TypeUse store.Handler"},
 		"a call with that argument": {"func f(p unsafe.Pointer) { _ = store.Convert[store.Part](p) }", "Call store.Convert, TypeUse store.Part"},
 		"a call that has it inside": {"func f(p unsafe.Pointer) { _ = g(store.Part{}, p) }\n\nfunc g(a, b any) int { return 0 }", "TypeUse store.Part"},

@@ -1,5 +1,5 @@
-// Package source finds the source code of the analyzed project: its modules, its packages and the files to read. It
-// walks the directories itself and runs no program.
+// Package source reads the source code of the analyzed project: it finds its modules, its packages and their files by
+// walking the directories, and the references between the packages by the types of Go. It runs no program.
 package source
 
 import (
