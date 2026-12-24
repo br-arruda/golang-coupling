@@ -9,6 +9,7 @@ func namesOf(facts Facts) map[string][]string {
 		"submodules-not-checked-out":   facts.Submodules,
 		"submodules-unused":            facts.SubmodulesUnused,
 		"files-in-submodules":          facts.InSubmodules,
+		"packages-not-read":            facts.PackagesNotRead,
 		"modules-unused":               facts.ModulesUnused,
 		"files-not-built":              facts.NotBuilt,
 		"files-excluded":               facts.Excluded,

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -181,7 +182,8 @@ func submodulesNotIn(root string, places []string) []string {
 }
 
 // checkedOut says whether a submodule has its files in its directory, and gives its index when it has. The directory has to be
-// the root of a repository, with a file of the index: what else is there, as an editor leaves, is not what the commit names.
+// the root of a repository, with a file of the index: what else is there, as an editor leaves, is not what the commit names, and
+// a submodule inside it is told by itself.
 func checkedOut(directory string) (index, bool) {
 	info, err := os.Lstat(directory)
 	if err != nil || !info.IsDir() { // a link to one is not read either
@@ -200,7 +202,7 @@ func checkedOut(directory string) (index, bool) {
 		return index{}, err != nil || len(entries) > 1 // more than the mark of the repository
 	}
 	for file := range found.files {
-		if isThere(directory, file) {
+		if isThere(directory, file) && !slices.Contains(found.submodules, file) {
 			return found, true
 		}
 	}
@@ -225,9 +227,12 @@ func indexOf(root, directory string) (index, error) {
 		return index{}, ofLists(root, err, "HEAD") // an index that is sparse too needs the lists of the directories
 	}
 	found := index{files: map[string]bool{}}
-	for record := range strings.SplitSeq(strings.TrimSuffix(list, "\x00"), "\x00") {
+	for record := range strings.SplitSeq(list, "\x00") {
 		// It is "<mark> <mode> <object> <stage>", a tab and the path.
-		description, file, _ := strings.Cut(record, "\t")
+		description, file, isEntry := strings.Cut(record, "\t")
+		if !isEntry { // what is after the last one, which is all when the index has nothing
+			continue
+		}
 		mark, mode, _ := strings.Cut(description, " ")
 		if parts := strings.Fields(mode); len(parts) > 1 {
 			found.object = parts[1]

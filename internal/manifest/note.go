@@ -72,6 +72,11 @@ func notes(facts Facts, unknown lost) []Note {
 		{"files-in-submodules", listed(facts.InSubmodules,
 			"Go file {names} is in the directory of a submodule that is not checked out: it is not of the submodule, and was read as one of the project",
 			"Go files {names} are in the directories of submodules that are not checked out: they are not of the submodules, and were read as those of the project")},
+		{"packages-not-read", listed(facts.PackagesNotRead,
+			"package of the project {names} that the code imports was not read, because no Go file of it was found to read, so "+unknown.inPlace+" unknown; "+
+				"generate it, or analyze where it is generated or checked out",
+			"packages of the project {names} that the code imports were not read, because no Go file of them was found to read, so "+unknown.inPlace+" unknown; "+
+				"generate them, or analyze where they are generated or checked out")},
 		{"modules-unused", listed(facts.ModulesUnused,
 			"module {names} of another repository, as a submodule is, was not read as one of the project, because "+notBuiltWith+
 				" no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in it",

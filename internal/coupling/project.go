@@ -30,6 +30,8 @@ type Project struct {
 	notCheckedOut int
 	// submodulesNotRead is how many submodules with code of the project were not read.
 	submodulesNotRead int
+	// packagesNotRead is how many packages of the project are used and were not read.
+	packagesNotRead int
 }
 
 type neighbours map[Package]map[Package]bool
@@ -82,6 +84,12 @@ func (p *Project) SetSubmodulesNotRead(submodules int) { p.submodulesNotRead = s
 
 // SubmodulesNotRead is that number, 0 when it was not told.
 func (p *Project) SubmodulesNotRead() int { return p.submodulesNotRead }
+
+// SetPackagesNotRead tells the project how many packages of it are imported by what was read, and have no file that was found.
+func (p *Project) SetPackagesNotRead(packages int) { p.packagesNotRead = packages }
+
+// PackagesNotRead is that number, 0 when it was not told.
+func (p *Project) PackagesNotRead() int { return p.packagesNotRead }
 
 // Distance is how far the target is from the source, a package of the project.
 func (p *Project) Distance(source, target Package) Distance {
