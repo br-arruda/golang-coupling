@@ -38,8 +38,8 @@ func nothingIn(path string, found *source.Discovery) error {
 	if count := len(found.Mixed); count > 0 {
 		why += "; the files of " + counted(count, "directory", "directories") + " declare more than one package"
 	}
-	if directories := closed(found); len(directories) > 0 {
-		why += fmt.Sprintf("; %s could not be read (%s)", counted(len(directories), "directory", "directories"), firstOf(directories))
+	if paths := closed(found); len(paths) > 0 {
+		why += fmt.Sprintf("; %s could not be read (%s)", counted(len(paths), "directory or go.mod", "directories or go.mod files"), firstOf(paths))
 	}
 	return fmt.Errorf("%w in %s%s", ErrNoPackage, path, why)
 }

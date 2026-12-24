@@ -131,16 +131,18 @@ func TestADirectoryWithNoPackageToReadCannotBeAnalyzed(t *testing.T) {
 func TestADirectoryWhosePackagesCannotBeReadSaysSo(t *testing.T) {
 	root := directoryOf(t, map[string]string{
 		"one/go.mod": "module example.com/one\n", "one/data/a.go": "package data\n",
+		"file/go.mod": "module example.com/file\n", "file/data/go.mod": "module example.com/data\n", "file/data/a.go": "package data\n",
 		"many/go.mod": "module example.com/many\n", "many/a_test.go": "package many\n",
 		"many/1/a.go": "", "many/2/a.go": "", "many/3/a.go": "", "many/4/a.go": "", "many/5/a.go": "", "many/6/a.go": "",
 	})
 	t.Chdir(root)
-	for _, directory := range []string{"one/data", "many/1", "many/2", "many/3", "many/4", "many/5", "many/6"} {
-		closeTo(t, filepath.Join(root, filepath.FromSlash(directory)), 0)
+	for _, each := range []string{"one/data", "file/data/go.mod", "many/1", "many/2", "many/3", "many/4", "many/5", "many/6"} {
+		closeTo(t, filepath.Join(root, filepath.FromSlash(each)), 0)
 	}
 	for path, why := range map[string]string{
-		"one":  "; 1 directory could not be read (data)",
-		"many": ": 1 Go file was passed over (tests: 1); 6 directories could not be read (1, 2, 3, 4, 5 and 1 more)",
+		"one":  "; 1 directory or go.mod could not be read (data)",
+		"file": "; 1 directory or go.mod could not be read (data/go.mod)",
+		"many": ": 1 Go file was passed over (tests: 1); 6 directories or go.mod files could not be read (1, 2, 3, 4, 5 and 1 more)",
 	} {
 		_, err := analysis.Run(analysis.Options{Path: path, WithoutHistory: true})
 
