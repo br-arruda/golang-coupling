@@ -236,6 +236,9 @@ func TestAProjectWhoseCommitsAreMostlyWideIsNotReadAsStable(t *testing.T) {
 	wantIssues(t, half,
 		"Medium Hidden Coupling: example.com/shop/internal/p0 -> example.com/shop/internal/web",
 		"Low Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates")
+	if len(half.CoChanges) != 1 {
+		t.Errorf("the files that changed together are %+v, want one pair", half.CoChanges)
+	}
 
 	for range 2 {
 		commitChange(t, repository, wide...)
@@ -248,6 +251,9 @@ func TestAProjectWhoseCommitsAreMostlyWideIsNotReadAsStable(t *testing.T) {
 	}
 	wantFacts(t, most, manifest.Facts{WideCommits: 6, CountedCommits: 4, MaxPackages: 8, MostlyWide: true, UnknownVolatility: unknown})
 	wantIssues(t, most, "High Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates")
+	if len(most.CoChanges) != 0 {
+		t.Errorf("the files that changed together are %+v, want none of a history that is no evidence", most.CoChanges)
+	}
 	options.WithoutHistory = true
 	if without := run(t, options); !reflect.DeepEqual(most.Report, without.Report) {
 		t.Errorf("the report is\n%+v\nwant that of a history that was not read\n%+v", most.Report, without.Report)
