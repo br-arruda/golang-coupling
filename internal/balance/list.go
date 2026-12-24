@@ -5,9 +5,11 @@ import (
 	"slices"
 )
 
-// list puts the issues that were found in the order in which a person reads them.
-func list(found []Issue) []Issue {
-	return slices.SortedFunc(slices.Values(found), compareIssues)
+// list puts the issues that were found in the order in which a person reads them, and leaves the Low ones out unless
+// all are asked for.
+func list(found []Issue, all bool) []Issue {
+	listed := slices.SortedFunc(slices.Values(found), compareIssues)
+	return slices.DeleteFunc(listed, func(issue Issue) bool { return issue.Severity == Low && !all })
 }
 
 func compareIssues(a, b Issue) int {

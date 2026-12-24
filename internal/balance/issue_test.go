@@ -18,6 +18,7 @@ func TestTheIssuesAreListedFromTheWorstWhateverTheOrderTheyWereFoundIn(t *testin
 		{Kind: GlobalComplexity, Severity: High, Source: b, Target: a, Score: 0.2},
 		{Kind: GlobalComplexity, Severity: High, Source: b, Target: c, Score: 0.2},
 		{Kind: AccidentalVolatility, Severity: Medium, Source: a, Target: a, Score: 0},
+		{Kind: AccidentalVolatility, Severity: Low, Source: b, Target: b, Score: 0},
 	}
 	for first := range want {
 		var found []Issue
@@ -31,8 +32,21 @@ func TestTheIssuesAreListedFromTheWorstWhateverTheOrderTheyWereFoundIn(t *testin
 	}
 }
 
+func TestTheLowIssuesAreListedOnlyWhenAllAreAskedFor(t *testing.T) {
+	low := Issue{Kind: PrimitiveObsession, Severity: Low, Source: a, Target: a}
+	medium := Issue{Kind: GodPackage, Severity: Medium, Source: a, Target: a}
+	project, found := coupling.NewProject("example.com/app"), []Issue{low, medium}
+
+	if got, want := NewReport(project, found, false).Issues, []Issue{medium}; !slices.Equal(got, want) {
+		t.Errorf("by default the issues are %v, want %v", got, want)
+	}
+	if got, want := NewReport(project, found, true).Issues, []Issue{medium, low}; !slices.Equal(got, want) {
+		t.Errorf("when all are asked for, the issues are %v, want %v", got, want)
+	}
+}
+
 func issuesOf(found []Issue) []Issue {
-	return NewReport(coupling.NewProject("example.com/app"), found).Issues
+	return NewReport(coupling.NewProject("example.com/app"), found, true).Issues
 }
 
 func TestASeverityAndAKindReadAsTheirNames(t *testing.T) {
