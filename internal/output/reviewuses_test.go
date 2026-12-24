@@ -89,6 +89,18 @@ func TestAStructWhoseLiteralsWithNoKeysChangedSaysItAndWhichUsesTheyAre(t *testi
 	}
 }
 
+func TestARemovedFieldSaysWhereTheLiteralsWithNoKeysOfItsStructAreTold(t *testing.T) {
+	uses := review.Uses{Found: usersOfShop("Shop.Name")[:1], LiteralsUnder: "Shop"}
+	of := reviewWith(review.Package{}, changedWith(review.Removed, "Shop.Name", coupling.FieldDeclaration, uses))
+
+	expect(t, of, "a.go:9\n      No use that writes this name was found to be left in the working tree. "+
+		"The literals of Shop with no keys, which write none, are told under Shop.\n")
+	const want = `"told_under_parts":0,"left_without_declaration":[],"literals_with_no_keys_told_under":"Shop"}`
+	if got := onOneLine(t, written(t, ReviewJSON{Review: of})); !strings.Contains(got, want) {
+		t.Errorf("the document is\n%s\nwant in it\n%s", got, want)
+	}
+}
+
 func TestAStructOfWhichNoLiteralWithNoKeysWasFoundIsNamedInWhatIsNotKnown(t *testing.T) {
 	of := reviewWith(review.Package{})
 	of.Unknown.Structs = []review.Struct{{Directory: "store", Name: "Shop"}, {Directory: ".", Name: "Size"}}

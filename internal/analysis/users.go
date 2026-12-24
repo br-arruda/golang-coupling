@@ -91,14 +91,14 @@ func (w whole) addDependents(pkg *review.Package) {
 
 // addUses gives its uses to each declaration that another package can name and that is not new.
 func addUses(pkg *review.Package, before, now whole) {
-	removed, changed := map[string]bool{}, map[string]bool{}
+	removed, changed, unkeyed := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, each := range pkg.Declarations {
 		switch {
 		case !each.Visible || each.Change == review.Added:
 		case each.Change == review.Removed:
 			removed[each.Name] = true
 		default:
-			changed[each.Name] = true
+			changed[each.Name], unkeyed[each.Name] = true, each.Unkeyed
 		}
 	}
 	was, is := before.packageIn(pkg.Directory), now.packageIn(pkg.Directory)
@@ -109,6 +109,9 @@ func addUses(pkg *review.Package, before, now whole) {
 			each.Uses = &review.Uses{}
 			each.Uses.Found, each.Uses.OfParts = before.usersOf(before.Project.UsesOf(was, each.Name), each.Name, removed)
 			each.Uses.Left, _ = now.usersOf(now.lostUsesOf(each.Name, was, is), each.Name, removed)
+			if owner := ownerIn(each.Name); each.Kind == coupling.FieldDeclaration && unkeyed[owner] {
+				each.Uses.LiteralsUnder = owner
+			}
 		case changed[each.Name] && each.Change != review.Added:
 			each.Uses = &review.Uses{}
 			each.Uses.Found, each.Uses.OfParts = now.usersOf(now.Project.UsesOf(is, each.Name), each.Name, changed)

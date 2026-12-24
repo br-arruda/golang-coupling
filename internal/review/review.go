@@ -191,6 +191,9 @@ type Uses struct {
 	Found []User
 	// Left are those of now of a declaration that was removed.
 	Left []User
+	// LiteralsUnder is the struct of a field that was removed, when it changed for its literals with no keys: they do not write
+	// the name of the field, so they are told under the struct and not in Left. It is empty for any other.
+	LiteralsUnder string
 	// OfParts is how many are of a part that was removed or changed too, and are told only there.
 	OfParts int
 }

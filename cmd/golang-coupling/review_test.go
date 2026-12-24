@@ -218,6 +218,31 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
           🟡 From (LiteralField, Model) - b/b.go:5, of P.To
           🟢 From (TypeUse, Contract) - b/b.go:5
 `
+		less = "package a\n\ntype P struct {\n\tFrom string\n}\n"
+
+		leftInLiteral = `
+./a
+  Removed:
+    - P.To (field) - a/a.go:5 at HEAD
+      Used at HEAD by 1 package, 1 time:
+        ./b
+          🟡 From (LiteralField, Model) - b/b.go:5, in a literal with no keys
+      No use that writes this name was found to be left in the working tree. The literals of P with no keys, which write none, are told under P.
+  Changed in what other packages see:
+    - P (type) - a/a.go:3
+      A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.
+      Used by 1 package, 3 times:
+        ./b
+          🟡 From (LiteralField, Model) - b/b.go:5, of P.From, in a literal with no keys
+          🟡 From (FieldRead, Model) - b/b.go:5, of P.From
+          🟢 From (TypeUse, Contract) - b/b.go:5
+`
+		notLeft = `
+      Used at HEAD by 1 package, 1 time:
+        ./b
+          🟡 From (LiteralField, Model) - b/b.go:5
+      Still used in the working tree, where nothing declares it any more, by 1 package, 1 time:
+`
 		notKnown = "\n  Structs with a field more, a field less or their fields in another order, which a literal with no keys depends on. " +
 			"None was found in what was read, and whether there is one elsewhere is not known:\n    - P - ./a\n"
 	)
@@ -227,6 +252,8 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
 	}{
 		"the order, with a literal":           {swapped, noKeys, found, true},
 		"a hidden field more, with a literal": {hidden, noKeys, found, true},
+		"a field less, with a literal":        {less, noKeys, leftInLiteral, true},
+		"a field less, with none":             {less, keys, notLeft, false},
 		"the order, with none":                {swapped, keys, inside, false},
 		"a hidden field more, with none":      {hidden, keys, inside, false},
 		"a field more, with none":             {more, keys, "\n./a\n  Added:\n    - P.At (field) - a/a.go:6\n\nNot Known:\n", false},
