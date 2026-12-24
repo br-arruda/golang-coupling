@@ -50,16 +50,16 @@ func TestTheSearchStartsFromAPathThatIsRelativeOrThatIsAFile(t *testing.T) {
 func TestWithNoConfigurationTheDefaultsApplyAndNoFileIsSaid(t *testing.T) {
 	settings := load(t, project(t, nil), "")
 
-	if want := (config.Thresholds{MaxDependencies: 15, MaxDependents: 20}); settings.File() != "" || settings.Thresholds != want {
+	if want := (config.Thresholds{MaxDependencies: 30, MaxDependents: 20}); settings.File() != "" || settings.Thresholds != want {
 		t.Errorf("read %q with %+v, want no file and %+v", settings.File(), settings.Thresholds, want)
 	}
 }
 
 func TestTheFileReplacesOnlyTheThresholdsItGives(t *testing.T) {
 	for content, want := range map[string]config.Thresholds{
-		"":                                     {MaxDependencies: 15, MaxDependents: 20},
+		"":                                     {MaxDependencies: 30, MaxDependents: 20},
 		"[thresholds]\nmax_dependencies = 3\n": {MaxDependencies: 3, MaxDependents: 20},
-		"[thresholds]\nmax_dependents = 0\n":   {MaxDependencies: 15, MaxDependents: 0},
+		"[thresholds]\nmax_dependents = 0\n":   {MaxDependencies: 30, MaxDependents: 0},
 		"[thresholds]\nmax_dependencies = 3\nmax_dependents = 100\n": {MaxDependencies: 3, MaxDependents: 100},
 	} {
 		if settings := configured(t, content); settings.Thresholds != want {

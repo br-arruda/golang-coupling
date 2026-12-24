@@ -64,7 +64,7 @@ func locate(directory, file string) (string, error) {
 
 // read gives what the file declares over the defaults, or the defaults alone when there is no file.
 func read(file string) (settings, error) {
-	declared := settings{Thresholds: Thresholds{MaxDependencies: 15, MaxDependents: 20}}
+	declared := settings{Thresholds: Thresholds{MaxDependencies: 30, MaxDependents: 20}}
 	if file == "" {
 		return declared, nil
 	}
