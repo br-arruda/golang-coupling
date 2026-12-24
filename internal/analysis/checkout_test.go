@@ -44,11 +44,19 @@ func TestALinkIsUnchangedInACheckoutThatHasNoLinksAndNoChange(t *testing.T) {
 	}
 }
 
+// lookOnlyIn makes the checkout of a clone sparse, with the files of these directories and those directly in the ones above
+// them. Before git 2.37 that has to be asked for.
+func lookOnlyIn(t *testing.T, clone string, directories ...string) {
+	t.Helper()
+	git(t, clone, "config", "core.sparseCheckoutCone", "true")
+	git(t, clone, append([]string{"sparse-checkout", "set"}, directories...)...)
+}
+
 // sparseShop is a sparse checkout, that has only these directories, of a project with a strong coupling between two packages.
 func sparseShop(t *testing.T, repository string, directories ...string) string {
 	t.Helper()
 	clone := checkoutOf(t, repository, "--sparse")
-	git(t, clone, append([]string{"sparse-checkout", "set"}, directories...)...)
+	lookOnlyIn(t, clone, directories...)
 	return clone
 }
 
@@ -196,7 +204,7 @@ func sparsePartialShop(t *testing.T, repository string, directories ...string) s
 	t.Helper()
 	git(t, repository, "config", "uploadpack.allowFilter", "true")
 	clone := checkoutOf(t, repository, "--sparse", "--filter=blob:none")
-	git(t, clone, append([]string{"sparse-checkout", "set"}, directories...)...)
+	lookOnlyIn(t, clone, directories...)
 	return clone
 }
 

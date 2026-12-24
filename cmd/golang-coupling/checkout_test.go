@@ -42,6 +42,14 @@ func TestACheckoutThatHasNoLinksAndNoChangeIsToldWithNoChangeAndItsUnreadFilesOn
 	}
 }
 
+// lookOnlyInCommands makes the checkout of a clone sparse, with the files of cmd and those at the root. Before git 2.37 that has
+// to be asked for.
+func lookOnlyInCommands(t *testing.T, clone string) {
+	t.Helper()
+	git(t, clone, "config", "core.sparseCheckoutCone", "true")
+	git(t, clone, "sparse-checkout", "set", "cmd")
+}
+
 // sparseShop is a clone of the changing shop, made with these options, whose sparse checkout has only its command.
 func sparseShop(t *testing.T, options ...string) string {
 	t.Helper()
@@ -51,7 +59,7 @@ func sparseShop(t *testing.T, options ...string) string {
 	git(t, repository, "commit", "--quiet", "--message", "a command")
 	git(t, repository, "config", "uploadpack.allowFilter", "true")
 	clone := checkoutOf(t, repository, append([]string{"--sparse"}, options...)...)
-	git(t, clone, "sparse-checkout", "set", "cmd")
+	lookOnlyInCommands(t, clone)
 	return clone
 }
 
@@ -142,7 +150,7 @@ func TestAChangedFileThatASparseCheckoutLeavesOutIsToldOnceWithThatReason(t *tes
 	git(t, repository, "add", "--all")
 	git(t, repository, "commit", "--quiet", "--message", "a change")
 	clone := checkoutOf(t, repository, "--sparse")
-	git(t, clone, "sparse-checkout", "set", "cmd")
+	lookOnlyInCommands(t, clone)
 
 	printed := succeed(t, "--changed-since", "HEAD~1", clone)
 
@@ -181,7 +189,7 @@ func TestAReviewTellsWhatChangedOnlyInWhatTheCheckoutHas(t *testing.T) {
 	git(t, repository, "add", "--all")
 	git(t, repository, "commit", "--quiet", "--message", "a move")
 	clone := checkoutOf(t, repository, "--sparse")
-	git(t, clone, "sparse-checkout", "set", "cmd")
+	lookOnlyInCommands(t, clone)
 
 	printed := succeed(t, "--changed-since", "HEAD~1", "--all", clone)
 

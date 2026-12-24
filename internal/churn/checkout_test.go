@@ -61,6 +61,14 @@ func TestTheCopyForACheckoutFollowsALinkThatIsThereWhateverTheSettingSays(t *tes
 	}
 }
 
+// lookOnlyIn makes the checkout sparse, with the files of these directories and those directly in the ones above them. Before
+// git 2.37 that has to be asked for.
+func (r repository) lookOnlyIn(directories ...string) {
+	r.t.Helper()
+	r.git("config", "core.sparseCheckoutCone", "true")
+	r.git(append([]string{"sparse-checkout", "set"}, directories...)...)
+}
+
 // sparseClone is a clone of a repository made with these options, whose checkout has the directory a and the files at the root.
 func sparseClone(t *testing.T, options ...string) repository {
 	t.Helper()
@@ -68,7 +76,7 @@ func sparseClone(t *testing.T, options ...string) repository {
 	r.git("config", "uploadpack.allowFilter", "true")
 	r.commitChange(daysAgo(9), "go.mod", "a/a.go", "b/b.go", "b/deep/é.go", "c/c.go")
 	clone := r.clone(append([]string{"--sparse"}, options...)...)
-	clone.git("sparse-checkout", "set", "a")
+	clone.lookOnlyIn("a")
 	return clone
 }
 
@@ -217,7 +225,7 @@ func TestTheCopyForASparseCheckoutHasNoneOfWhatTheCheckoutLeavesOut(t *testing.T
 			r.git("rm", "--quiet", "--cached", "-r", "a/gone", "b/old")
 			r.git("commit", "--quiet", "--message", "gone")
 			clone := r.clone(append([]string{"--sparse"}, options...)...)
-			clone.git("sparse-checkout", "set", "a")
+			clone.lookOnlyIn("a")
 			revision, to := churn.Revision{Root: clone.dir, Commit: first}, t.TempDir()
 			before := filesIn(t, clone.dir)
 
