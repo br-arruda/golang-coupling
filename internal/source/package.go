@@ -1,7 +1,6 @@
 package source
 
 import (
-	"go/ast"
 	"path"
 	"path/filepath"
 	"slices"
@@ -41,7 +40,7 @@ func (d *Discovery) addPackage(from directory, module Module, excludes func(file
 			continue
 		}
 		names = append(names, clause.Name.Name)
-		files = append(files, File{Path: file, Generated: ast.IsGenerated(clause)})
+		files = append(files, File{Path: file, Generated: isGenerated(clause)})
 	}
 	slices.Sort(names)
 	switch names = slices.Compact(names); len(names) {
