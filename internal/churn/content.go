@@ -61,7 +61,6 @@ func readTexts(root string, wanted map[Version]bool, read func(version Version, 
 		input.WriteString(string(version) + "\n")
 	}
 	command := gitCommand(root, input.String(), "cat-file", "--batch")
-	command.Env = append(command.Env, "GIT_NO_LAZY_FETCH=1")
 	output, err := command.StdoutPipe()
 	if err != nil {
 		return failure(err)

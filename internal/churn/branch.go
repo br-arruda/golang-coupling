@@ -78,10 +78,9 @@ func BranchOf(path string, months int, present time.Time) (Branch, error) {
 }
 
 // Uncommitted lists the files of a directory of the repository, given with "/", that are not as the last commit has them,
-// among those that an analysis of it reads: changed, new or removed. They are given by their paths from the root. Git writes
-// nothing in the repository, not even what it learned of the files.
+// among those that an analysis of it reads: changed, new or removed. They are given by their paths from the root.
 func Uncommitted(root, directory string) ([]string, error) {
-	list, err := git(filepath.Join(root, filepath.FromSlash(directory)), "", "--no-optional-locks", "-c", "core.fsmonitor=false",
+	list, err := git(filepath.Join(root, filepath.FromSlash(directory)), "",
 		"status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=all", "--", ".")
 	if err != nil {
 		return nil, err

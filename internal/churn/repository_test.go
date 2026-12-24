@@ -1,6 +1,7 @@
 package churn_test
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,9 +10,20 @@ import (
 	"time"
 )
 
-// realGit is the variable that turns the program of the tests into a git that says the same as the real one, of that
-// path, in other words.
-const realGit = "TEST_REAL_GIT"
+// The variables that turn the program of the tests into a git that does as the real one, of the path in the first, except
+// for what the second says. The third is the file in which tellsWhatItIsTold writes.
+const (
+	realGit  = "TEST_REAL_GIT"
+	otherGit = "TEST_OTHER_GIT"
+	toldGit  = "TEST_TOLD_GIT"
+)
+
+// What the other git does.
+const (
+	saysInOtherWords   = "says in other words"
+	forgetsTheVariable = "forgets the variable"
+	tellsWhatItIsTold  = "tells what it is told"
+)
 
 func TestMain(m *testing.M) {
 	path := os.Getenv(realGit)
@@ -19,14 +31,41 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 	command := exec.Command(path, os.Args[1:]...)
-	command.Stdout = os.Stdout
+	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
+	switch os.Getenv(otherGit) {
+	case saysInOtherWords:
+		command.Stderr = nil
+	case forgetsTheVariable:
+		command.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=0")
+	case tellsWhatItIsTold:
+		if err := tell(os.Getenv(toldGit)); err != nil {
+			panic(err)
+		}
+	}
 	if err := command.Run(); err != nil {
-		_, _ = os.Stderr.WriteString("fatal: said in other words\n")
+		if command.Stderr == nil {
+			_, _ = os.Stderr.WriteString("fatal: said in other words\n")
+		}
 		os.Exit(128)
 	}
 }
 
-func rewordGit(t *testing.T) {
+// tell adds to the file what git was told: the variables that matter to a reader and the arguments.
+func tell(name string) error {
+	file, err := os.OpenFile(name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	var words []string
+	for _, variable := range []string{"GIT_NO_LAZY_FETCH", "GIT_ALLOW_PROTOCOL", "GIT_OPTIONAL_LOCKS"} {
+		words = append(words, variable+"="+os.Getenv(variable))
+	}
+	_, err = file.WriteString(strings.Join(append(words, os.Args[1:]...), " ") + "\n")
+	return errors.Join(err, file.Close())
+}
+
+// replaceGit puts a git that does this in the place of the one of the machine.
+func replaceGit(t *testing.T, does string) {
 	t.Helper()
 	path, err := exec.LookPath("git")
 	if err != nil {
@@ -47,6 +86,7 @@ func rewordGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv(realGit, path)
+	t.Setenv(otherGit, does)
 	t.Setenv("PATH", directory)
 }
 

@@ -67,12 +67,25 @@ func git(directory, input string, arguments ...string) (string, error) {
 	return string(output), nil
 }
 
+// onlyToRead keeps each command of git from writing in the repository, which this package only reads.
+var onlyToRead = []string{
+	// What a partial clone lacks is not fetched from its remote.
+	"GIT_NO_LAZY_FETCH=1",
+	// Nor by a git before 2.45, which does not know the one above: no transport has this name, so it may use none.
+	"GIT_ALLOW_PROTOCOL=none",
+	// What a command learns of the files is not kept in the index, for which git takes a lock.
+	"GIT_OPTIONAL_LOCKS=0",
+}
+
+// gitCommand is the one place that starts git, or any program.
 func gitCommand(directory, input string, arguments ...string) *exec.Cmd {
+	// The daemon that watches the files has its own in the repository, and a command that looks at the files starts it.
+	arguments = append([]string{"-c", "core.fsmonitor=false"}, arguments...)
 	// Go refuses a git found in the current directory, which is how another program could take its place.
 	command := exec.Command("git", arguments...) // NOSONAR go:S4036: the git of the person, found through their PATH by design (ADR-002)
 	command.Dir = directory
 	command.Stdin = strings.NewReader(input)
-	command.Env = slices.DeleteFunc(command.Environ(), namesARepository)
+	command.Env = append(slices.DeleteFunc(command.Environ(), namesARepository), onlyToRead...)
 	return command
 }
 
