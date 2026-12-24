@@ -27,9 +27,9 @@ func TestASeriesTellsWhatIsAtNoneOfItsPoints(t *testing.T) {
 			Text: "2 commits could not be analyzed because the repository is a partial clone that lacks what they need; fetch what is missing with " +
 				"`git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."}}},
 		"a file that is not committed": {manifest.SeriesFacts{Commits: 1, Taken: 1, Uncommitted: []string{"a/b.go"}}, []manifest.Note{{Name: "files-not-committed",
-			Text: "1 file (a/b.go) has changes that are not committed, and each point is a commit, so they are at none."}}},
+			Text: "1 file (a/b.go) has changes that are not committed, and each point is a commit, so it is at none as it is now."}}},
 		"files that are not committed": {manifest.SeriesFacts{Commits: 1, Taken: 1, Uncommitted: []string{"b.go", "a/b.go"}}, []manifest.Note{{Name: "files-not-committed",
-			Text: "2 files (a/b.go and b.go) have changes that are not committed, and each point is a commit, so they are at none."}}},
+			Text: "2 files (a/b.go and b.go) have changes that are not committed, and each point is a commit, so they are at none as they are now."}}},
 	} {
 		if got := manifest.OfSeries(test.facts); !reflect.DeepEqual(got, test.want) {
 			t.Errorf("of %s the notes are %q, want %q", name, got, test.want)

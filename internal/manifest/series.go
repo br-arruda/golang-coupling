@@ -23,8 +23,8 @@ func OfSeries(facts SeriesFacts) []Note {
 		{"commits-of-partial-clone", ofPartialClone(facts.Lacking)},
 		{"commits-between-points", betweenPoints(facts)},
 		{"files-not-committed", listed(facts.Uncommitted,
-			"file {names} has changes that are not committed, and each point is a commit, so they are at none",
-			"files {names} have changes that are not committed, and each point is a commit, so they are at none")},
+			"file {names} has changes that are not committed, and each point is a commit, so it is at none as it is now",
+			"files {names} have changes that are not committed, and each point is a commit, so they are at none as they are now")},
 	} {
 		if each.Text != "" {
 			all = append(all, each)
