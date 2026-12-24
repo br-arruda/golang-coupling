@@ -199,6 +199,31 @@ func TestAReviewTellsWhatChangedOnlyInWhatTheCheckoutHas(t *testing.T) {
 	wantSaidOnce(t, printed, "(internal/rates and internal/site) are not in this checkout, which is sparse, so ")
 }
 
+// The package has its issue where it is now, which the checkout does not have.
+func TestAnIssueToldAsResolvedMayBeInTheFilesThatASparseCheckoutLeavesOut(t *testing.T) {
+	const note = "  - 1 issue of the baseline is told as resolved, and may be in the Go files that are not in this checkout, which is sparse.\n"
+	repository := changingShop(t)
+	git(t, repository, "mv", "internal/web", "site")
+	git(t, repository, "commit", "--quiet", "--message", "a move")
+	sparse, inPlace := checkoutOf(t, repository), checkoutOf(t, repository)
+	git(t, sparse, "config", "core.sparseCheckoutCone", "true")
+	git(t, sparse, "sparse-checkout", "set", "internal")
+	git(t, inPlace, "rm", "--quiet", "-r", "site")
+
+	diff := succeed(t, "--baseline", "HEAD~1", "--all", sparse)
+	wantSaidOnce(t, diff, "\n  Resolved: 1\n", "\nNotes of the baseline:\n"+note)
+	wantSaidOnce(t, succeed(t, "--check", "--baseline", "HEAD~1", sparse), "\nNotes of the baseline:\n"+note)
+	wantSaidOnce(t, succeed(t, "--baseline", "HEAD~1", "--json", sparse), strings.TrimPrefix(strings.TrimSpace(note), "- "))
+	for _, printed := range []string{
+		succeed(t, "--baseline", "HEAD~1", "--all", inPlace), // the whole of it was read
+		succeed(t, "--baseline", "HEAD", "--all", sparse),    // and here nothing is resolved
+	} {
+		if strings.Contains(printed, "told as resolved") {
+			t.Errorf("an issue is told as one that may be elsewhere, want none:\n%s", printed)
+		}
+	}
+}
+
 // shopWithASubmodule is a repository whose library is in a submodule, with its command changed since v1, and a clone of it that
 // does not have the submodule. These files are over those that it has.
 func shopWithASubmodule(t *testing.T, files map[string]string) (whole, clone string) {

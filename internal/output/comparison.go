@@ -88,7 +88,8 @@ func (c Comparison) list(title string, names names, issues []balance.Change) str
 }
 
 // notes are how the issues of now were found in the analysis of the revision, when the packages are not where they were or not
-// of the modules that they were, and the notes of that analysis that the current one does not have.
+// of the modules that they were, what a resolved one says less than it seems to, and the notes of that analysis that the
+// current one does not have.
 func (b Baseline) notes(current Summary) []manifest.Note {
 	var notes []manifest.Note
 	if changes := current.Project.ModuleChanges(b.Project); len(changes) > 0 {
@@ -96,6 +97,11 @@ func (b Baseline) notes(current Summary) []manifest.Note {
 	}
 	if moves := current.Project.PackageMoves(b.Project); len(moves) > 0 {
 		notes = append(notes, manifest.Note{Name: "moved-packages", Text: toldMoves(moves)})
+	}
+	if resolved := len(b.Comparison.Resolved); resolved > 0 && current.Report.NotCheckedOut > 0 {
+		notes = append(notes, manifest.Note{Name: "resolved-issues", Text: numbered(resolved,
+			"%d issue of the baseline is told as resolved, and may be", "%d issues of the baseline are told as resolved, and may be") +
+			" in the Go files that are not in this checkout, which is sparse."})
 	}
 	for _, note := range b.Manifest.Notes {
 		if !slices.Contains(current.Manifest.Notes, note) {
