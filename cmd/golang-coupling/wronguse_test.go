@@ -107,6 +107,10 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 
 		{[]string{"--baseline", "false", "-s"}, "--baseline does not go with --summary: the command prints one of the two"},
 
+		{[]string{"--trace", "New", "--no-git"}, "--trace does not go with --no-git: it does not read the history"},
+		{[]string{"--trace", "New", "--git-months", "3"}, "--trace does not go with --git-months: it does not read the history"},
+		{[]string{"--deps", "--no-git"}, "--deps does not go with --no-git: it does not read the history"},
+		{[]string{"--deps", "--json", "--git-months=3"}, "--deps does not go with --git-months: it does not read the history"},
 		{[]string{"--history=0"}, `"0" for "--history"`},
 		{[]string{"--history=-3"}, `"-3" for "--history"`},
 		{[]string{"--history=many"}, `"many" for "--history"`},

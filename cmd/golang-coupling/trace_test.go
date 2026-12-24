@@ -10,7 +10,7 @@ func TestTheTraceOfANameGoesWithTheFlagsOfTheAnalysisAndOfTheOutput(t *testing.T
 	root, file := projectOf(t, shop), filepath.Join(t.TempDir(), "trace.txt")
 	configuration := filepath.Join(root, "stable.toml")
 	write(t, configuration, "[subdomains]\ngeneric = ['internal/gone']\n")
-	args := []string{"--trace", "Current", "--no-git", "--git-months", "2", "--blind-spots", "--config", configuration, root}
+	args := []string{"--trace", "Current", "--blind-spots", "--config", configuration, root}
 
 	if printed := succeed(t, append(args, "--output", file)...); printed != "" {
 		t.Errorf("with a file the command printed %q, want nothing", printed)

@@ -78,8 +78,8 @@ Flags:
       --max-depth N        with --impact, look up to N steps away from the package (default: no limit)
       --trace NAME         follow this NAME across the packages: where it is declared, what it uses and
                            what uses it (default: the report);
-                           it does not go with --summary, --json, --baseline, --check, --impact, --all, --max-deps
-                           nor --max-dependents
+                           it does not go with --summary, --json, --baseline, --check, --impact, --all, --max-deps,
+                           --max-dependents, --git-months nor --no-git
       --ai                 print a short text for a coding agent: the ten worst issues, each with its problem
                            and its fix, and a prompt to copy (default: the report);
                            it does not go with --summary, --json, --baseline, --check, --impact, --trace nor --all
@@ -94,7 +94,7 @@ Flags:
       --deps               print the modules outside the project that its packages use, the one that the most of
                            them use first (default: the report);
                            it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
-                           --max-deps nor --max-dependents
+                           --max-deps, --max-dependents, --git-months nor --no-git
       --history[=N]        print how the coupling moved: the grade, the score and the issues at up to N commits
                            of the branch that changed the code, spread evenly across the window of --git-months,
                            each analyzed as on its day (default: the report; without N, 12 commits);
