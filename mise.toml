@@ -28,6 +28,10 @@ run = [
   "go test -coverpkg=./... -coverprofile=coverage/go.out ./...",
 ]
 
+[tasks.coupling]
+description = "Print the coupling summary of this repository, as the command built from this source gives it"
+run = "go run ./cmd/golang-coupling --summary ."
+
 [tasks.release-check]
 description = "Validate the GoReleaser configuration, build the archives of every platform into dist/ without publishing them, and check the version that the binary of this machine answers"
 # The linker ignores a wrong name in `-X`, so only the binary itself shows that it got its version.
