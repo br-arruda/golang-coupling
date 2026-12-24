@@ -30,6 +30,18 @@ func TestEachFileThatDoesNotParseIsToldWithItsFirstError(t *testing.T) {
 	}
 }
 
+func TestAFileOfACycleOfImportsIsToldOnce(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod": "module m\n",
+		"a/a.go": "package a\n\nimport _ \"m/b\"\n",
+		"b/b.go": "package b\n\nimport _ \"m/a\"\n\nvar = 1\n",
+	})
+
+	if got := source.Read(find(t, root)).Unparsed; len(got) != 1 {
+		t.Errorf("the files are %+v, want one", got)
+	}
+}
+
 func TestAFileThatIsNoLongerThereIsTold(t *testing.T) {
 	root := write(t, map[string]string{"go.mod": "module example.com/a\n", "a/gone.go": "package a\n"})
 	found := find(t, root)
@@ -100,5 +112,11 @@ func TestEachCycleOfImportsIsToldOnceFromThePackageThatSortsFirst(t *testing.T) 
 				t.Errorf("the cycles are %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+func TestThePlatformOfTheAnalysisIsToldAsAReportShowsIt(t *testing.T) {
+	if got, want := source.Platform(), "linux/amd64 with cgo"; got != want {
+		t.Errorf("the platform is %q, want %q", got, want)
 	}
 }
