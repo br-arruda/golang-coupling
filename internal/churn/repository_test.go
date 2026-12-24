@@ -9,6 +9,47 @@ import (
 	"time"
 )
 
+// realGit is the variable that turns the program of the tests into a git that says the same as the real one, of that
+// path, in other words.
+const realGit = "TEST_REAL_GIT"
+
+func TestMain(m *testing.M) {
+	path := os.Getenv(realGit)
+	if path == "" {
+		os.Exit(m.Run())
+	}
+	command := exec.Command(path, os.Args[1:]...)
+	command.Stdout = os.Stdout
+	if err := command.Run(); err != nil {
+		_, _ = os.Stderr.WriteString("fatal: said in other words\n")
+		os.Exit(128)
+	}
+}
+
+func rewordGit(t *testing.T) {
+	t.Helper()
+	path, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := os.ReadFile(tests)
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory := t.TempDir()
+	// The ending is what makes it a program on Windows, and means nothing elsewhere.
+	name := "git" + filepath.Ext(path)
+	if err := os.WriteFile(filepath.Join(directory, name), program, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(realGit, path)
+	t.Setenv("PATH", directory)
+}
+
 // repository is a temporary git repository that no setting of the machine reaches.
 type repository struct {
 	t   *testing.T
@@ -89,17 +130,7 @@ func (r repository) commitChange(at time.Time, files ...string) {
 	r.commit(at)
 }
 
-func daysAgo(days int) time.Time { return time.Now().AddDate(0, 0, -days) }
+// present is the moment at which the tests read a history, whatever the clock of the machine says.
+var present = time.Date(2026, time.August, 31, 12, 0, 0, 0, time.UTC)
 
-// commitSigned commits with a signature that no key made: showing it makes git write lines about it.
-func (r repository) commitSigned(at time.Time, files ...string) {
-	r.t.Helper()
-	r.commitChange(at, files...)
-	head := r.git("cat-file", "commit", "HEAD")
-	signature := "gpgsig -----BEGIN SSH SIGNATURE-----\n U1NIU0lH\n -----END SSH SIGNATURE-----\n\n"
-	signed := filepath.Join(r.t.TempDir(), "commit")
-	if err := os.WriteFile(signed, []byte(strings.Replace(head, "\n\n", "\n"+signature, 1)+"\n"), 0o600); err != nil {
-		r.t.Fatal(err)
-	}
-	r.git("reset", "--quiet", "--hard", r.git("hash-object", "-t", "commit", "-w", signed))
-}
+func daysAgo(days int) time.Time { return present.AddDate(0, 0, -days) }

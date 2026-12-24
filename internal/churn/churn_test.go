@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -18,7 +19,7 @@ import (
 
 func read(t *testing.T, path string, months int) churn.History {
 	t.Helper()
-	history, err := churn.Read(path, months)
+	history, err := churn.Read(path, months, present)
 	if err != nil {
 		t.Fatalf("Read(%q, %d) failed: %v", path, months, err)
 	}
@@ -34,7 +35,7 @@ func wantCommits(t *testing.T, history churn.History, want map[string]int) {
 
 func TestEachGoFileGetsTheNumberOfCommitsThatChangedIt(t *testing.T) {
 	r := newRepository(t)
-	r.commitChange(daysAgo(9), "main.go", "internal/a/store.go", "internal/a/store_test.go", "README.md", "gopher.go.txt")
+	r.commitChange(daysAgo(9), "main.go", "internal/a/store.go", "internal/a/store_test.go", "README.md", "HEAD", "gopher.go.txt")
 	r.commitChange(daysAgo(8), "internal/a/store.go", "internal/a/store_test.go")
 	r.commitChange(daysAgo(7), "internal/a/store.go", "pkg/with space/é.go")
 
@@ -114,29 +115,84 @@ func TestAFileOfTheProjectIsMatchedToItsHistoryByItsPathFromTheRoot(t *testing.T
 	}
 }
 
-func TestTheRepositoryIsTheOneOfThePathAlsoInsideAHookOfAnother(t *testing.T) {
-	r := newRepository(t)
-	r.commitChange(daysAgo(9), "main.go")
-	other := newRepository(t)
-	other.commitChange(daysAgo(9), "other.go")
-	t.Setenv("GIT_DIR", filepath.Join(other.dir, ".git"))
-	t.Setenv("GIT_WORK_TREE", other.dir)
+func TestTheRepositoryIsTheOneOfThePathWhateverTheEnvironmentNames(t *testing.T) {
+	for name, place := range map[string]string{
+		"GIT_DIR":              ".git",
+		"GIT_WORK_TREE":        ".",
+		"GIT_COMMON_DIR":       ".git",
+		"GIT_OBJECT_DIRECTORY": ".git/objects",
+		"GIT_INDEX_FILE":       ".git/index",
+	} {
+		t.Run(name, func(t *testing.T) {
+			other := newRepository(t)
+			other.commitChange(daysAgo(9), "other.go")
+			r := newRepository(t)
+			r.commitChange(daysAgo(9), "main.go")
+			root := read(t, r.dir, 6).Root
+			t.Setenv(name, filepath.Join(other.dir, filepath.FromSlash(place)))
 
-	wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 1})
+			history := read(t, r.dir, 6)
+
+			wantCommits(t, history, map[string]int{"main.go": 1})
+			if history.Root != root {
+				t.Errorf("the root is %q, want %q", history.Root, root)
+			}
+		})
+	}
 }
 
-func TestOnlyTheCommitsOfTheWindowCount(t *testing.T) {
-	r := newRepository(t)
-	now := time.Now()
-	r.commitChange(now.AddDate(0, -7, 0), "main.go")
-	r.commitChange(now.AddDate(0, -5, 0), "main.go")
-	r.commitChange(now.AddDate(0, -1, 0), "main.go")
+func TestTheGoFilesAreFoundWhateverTheEnvironmentSaysOfPatterns(t *testing.T) {
+	for _, name := range []string{
+		"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS",
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRepository(t)
+			r.commitChange(daysAgo(9), "main.go", "internal/a/store.go", "internal/a/OLD.GO")
+			t.Setenv(name, "1")
 
-	for months, want := range map[int]int{8: 3, 6: 2, 2: 1, 0: 2} {
-		if got := read(t, r.dir, months).Commits["main.go"]; got != want {
-			t.Errorf("in a window of %d months, main.go has %d commits, want %d", months, got, want)
-		}
+			wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 1, "internal/a/store.go": 1})
+		})
 	}
+}
+
+func TestTheWindowStartsThatNumberOfCalendarMonthsBeforeThePresent(t *testing.T) {
+	for _, test := range []struct {
+		months int
+		start  time.Time
+	}{
+		{months: 1, start: time.Date(2026, time.July, 31, 12, 0, 0, 0, time.UTC)},
+		// There is no 31 of February: as git counts, the days that are missing go into March.
+		{months: 6, start: time.Date(2026, time.March, 3, 12, 0, 0, 0, time.UTC)},
+		{months: 0, start: time.Date(2026, time.March, 3, 12, 0, 0, 0, time.UTC)},
+		{months: 12, start: time.Date(2025, time.August, 31, 12, 0, 0, 0, time.UTC)},
+	} {
+		r := newRepository(t)
+		r.commitChange(test.start.Add(-time.Second), "before.go")
+		r.commitChange(test.start, "start.go")
+		r.commitChange(present, "present.go")
+
+		wantCommits(t, read(t, r.dir, test.months), map[string]int{"start.go": 1, "present.go": 1})
+	}
+}
+
+func TestAWindowWithNoCommitIsAHistoryWithNothingInIt(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(present.AddDate(-1, 0, 0), "main.go")
+
+	history := read(t, r.dir, 6)
+
+	if len(history.Commits) != 0 || len(history.DirectoryCommits) != 0 || len(history.Pairs) != 0 {
+		t.Errorf("a window with no commit gave %+v, want nothing but the root", history)
+	}
+}
+
+func TestACommitWithAnOldDateDoesNotHideTheOnesBeforeIt(t *testing.T) {
+	r := newRepository(t)
+	for _, days := range []int{30, 20, 400, 5} {
+		r.commitChange(daysAgo(days), "main.go")
+	}
+
+	wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 3})
 }
 
 func TestTheCommitsOfABranchThatEndedWhereItStartedCountToo(t *testing.T) {
@@ -150,6 +206,22 @@ func TestTheCommitsOfABranchThatEndedWhereItStartedCountToo(t *testing.T) {
 	r.git("merge", "--quiet", "--no-edit", "attempt")
 
 	wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 3})
+}
+
+func TestAMergeCommitCountsForNoFile(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "main.go")
+	r.git("checkout", "--quiet", "-b", "feature")
+	r.commitChange(daysAgo(8), "feature.go")
+	r.git("checkout", "--quiet", "main")
+	r.commitChange(daysAgo(7), "main.go")
+	r.git("merge", "--quiet", "--no-commit", "feature")
+	r.commitChange(daysAgo(6), "main.go", "feature.go", "merge.go")
+
+	if parents := r.git("log", "-1", "--format=%P"); len(strings.Fields(parents)) != 2 {
+		t.Fatalf("the last commit is not a merge: its parents are %q", parents)
+	}
+	wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 2, "feature.go": 1})
 }
 
 func TestEachDirectoryGetsTheNumberOfDistinctCommitsThatChangedItsGoFiles(t *testing.T) {
@@ -175,18 +247,18 @@ func TestEachDirectoryGetsTheNumberOfDistinctCommitsThatChangedItsGoFiles(t *tes
 func TestTheSettingsOfGitDoNotChangeWhatIsRead(t *testing.T) {
 	r := newRepository(t)
 	r.commitChange(daysAgo(9), "main.go", "internal/a/store.go")
-	r.commitSigned(daysAgo(8), "main.go")
+	r.git("mv", "main.go", "server.go")
+	r.commit(daysAgo(8))
 	for _, setting := range [][2]string{
 		{"log.showRoot", "false"},
-		{"log.showSignature", "true"},
-		{"log.follow", "true"},
+		{"diff.renames", "copies"},
 		{"diff.relative", "true"},
 		{"color.ui", "always"},
 	} {
 		r.git("config", setting[0], setting[1])
 	}
 
-	wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 2, "internal/a/store.go": 1})
+	wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 1, "server.go": 1, "internal/a/store.go": 1})
 }
 
 func wantPairs(t *testing.T, history churn.History, want ...churn.Pair) {
@@ -280,7 +352,7 @@ func TestThePairsComeInTheSameOrderOnEveryRun(t *testing.T) {
 
 func wantFailure(t *testing.T, path string, want error, message string) {
 	t.Helper()
-	history, err := churn.Read(path, 6)
+	history, err := churn.Read(path, 6, present)
 	for _, kind := range []error{churn.ErrNoRepository, churn.ErrNoGit, churn.ErrGitFailed} {
 		if got := errors.Is(err, kind); got != (kind == want) {
 			t.Errorf("the error %q is %q: %v, want %v", err, kind, got, kind == want)
@@ -310,27 +382,70 @@ func TestAGitThatIsNotInstalledIsSaidSo(t *testing.T) {
 }
 
 func TestAGitCommandThatFailsIsSaidSoWithTheReasonOfGit(t *testing.T) {
-	r := newRepository(t)
-
-	wantFailure(t, r.dir, churn.ErrGitFailed, "does not have any commits yet")
-}
-
-func TestARepositoryThatGitRefusesToReadIsNotTakenForADirectoryWithoutOne(t *testing.T) {
-	r := newRepository(t)
-	r.commitChange(daysAgo(9), "main.go")
-	r.git("config", "core.repositoryFormatVersion", "99")
-
-	wantFailure(t, r.dir, churn.ErrGitFailed, "repo version")
-}
-
-func TestAWorktreeWhoseRepositoryIsGoneIsNotTakenForADirectoryWithoutOne(t *testing.T) {
-	isolateGit(t)
-	directory := t.TempDir()
-	if err := os.WriteFile(filepath.Join(directory, ".git"), []byte("gitdir: gone\n"), 0o600); err != nil {
-		t.Fatal(err)
+	r := newRepository(t) // with no commit, there is nothing to list
+	command := exec.Command("git", "rev-list", "HEAD", "--")
+	command.Dir = r.dir
+	reason, err := command.CombinedOutput()
+	if err == nil {
+		t.Fatalf("git rev-list of a repository with no commit did not fail, and wrote %q", reason)
 	}
 
-	wantFailure(t, directory, churn.ErrGitFailed, "gone")
+	wantFailure(t, r.dir, churn.ErrGitFailed, strings.TrimSpace(string(reason)))
+}
+
+func TestARepositoryThatGitCannotReadIsNotTakenForADirectoryWithoutOne(t *testing.T) {
+	for name, damage := range map[string]func(r repository){
+		"a format of the future":       func(r repository) { r.git("config", "core.repositoryFormatVersion", "99") },
+		"a repository said to be bare": func(r repository) { r.git("config", "core.bare", "true") },
+		"a worktree with its data gone": func(r repository) {
+			if err := os.RemoveAll(filepath.Join(r.dir, ".git")); err != nil {
+				r.t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(r.dir, ".git"), []byte("gitdir: gone\n"), 0o600); err != nil {
+				r.t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRepository(t)
+			r.commitChange(daysAgo(9), "internal/a/store.go")
+			damage(r)
+
+			wantFailure(t, r.dir, churn.ErrGitFailed, "")
+			wantFailure(t, filepath.Join(r.dir, "internal", "a"), churn.ErrGitFailed, "")
+			t.Chdir(filepath.Join(r.dir, "internal", "a"))
+			wantFailure(t, ".", churn.ErrGitFailed, "")
+		})
+	}
+}
+
+func TestALinkIntoARepositoryThatGitCannotReadIsNotTakenForADirectoryWithoutOne(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "internal/a/store.go")
+	r.git("config", "core.repositoryFormatVersion", "99")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(filepath.Join(r.dir, "internal"), link); err != nil {
+		t.Skipf("this system does not let the tests make a link: %v", err)
+	}
+
+	wantFailure(t, link, churn.ErrGitFailed, "")
+}
+
+func TestABareRepositoryIsNotTakenForADirectoryWithoutOne(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "main.go")
+	bare := filepath.Join(t.TempDir(), "bare")
+	r.git("clone", "--quiet", "--bare", r.dir, bare)
+
+	wantFailure(t, bare, churn.ErrGitFailed, "")
+}
+
+func TestTheReasonOfAFailureDoesNotDependOnTheWordsOfGit(t *testing.T) {
+	isolateGit(t)
+	directory := t.TempDir()
+	rewordGit(t)
+
+	wantFailure(t, directory, churn.ErrNoRepository, "is not inside a git repository")
 }
 
 func TestAHistoryThatBreaksInTheMiddleGivesNoPartOfIt(t *testing.T) {
@@ -343,11 +458,25 @@ func TestAHistoryThatBreaksInTheMiddleGivesNoPartOfIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wantFailure(t, r.dir, churn.ErrGitFailed, lost)
+	wantFailure(t, r.dir, churn.ErrGitFailed, "")
+}
+
+func TestANegativeNumberOfMonthsIsAnError(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "main.go")
+
+	history, err := churn.Read(r.dir, -1, present)
+
+	if err == nil || !strings.Contains(err.Error(), "-1 months") {
+		t.Errorf("the error is %v, want one that names the -1 months", err)
+	}
+	if !reflect.DeepEqual(history, churn.History{}) {
+		t.Errorf("a negative number of months gave the history %+v, want none", history)
+	}
 }
 
 func TestAPathThatDoesNotExistIsNotAFailureOfGit(t *testing.T) {
-	_, err := churn.Read(filepath.Join(t.TempDir(), "nothing"), 6)
+	_, err := churn.Read(filepath.Join(t.TempDir(), "nothing"), 6, present)
 
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the error is %v, want one that says that the path does not exist", err)

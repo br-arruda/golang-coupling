@@ -26,24 +26,53 @@ func rootOf(path string) (string, error) {
 	if !info.IsDir() {
 		path = filepath.Dir(path)
 	}
-	root, err := git(path, "rev-parse", "--show-toplevel")
+	root, err := git(path, "", "rev-parse", "--show-toplevel")
+	if errors.Is(err, ErrGitFailed) && !holdsRepository(path) {
+		return "", fmt.Errorf("%s is %w", path, ErrNoRepository)
+	}
 	return filepath.FromSlash(strings.TrimSuffix(root, "\n")), err
 }
 
-// git runs a command of git in a directory and gives what it wrote.
-func git(directory string, arguments ...string) (string, error) {
-	command := exec.Command("git", arguments...)
+// holdsRepository tells a directory of a repository that git refused to read from one that has none. Git ends both with
+// the same status and only its words differ, which change with its version and language: its layout does not.
+func holdsRepository(directory string) bool {
+	if _, err := git(directory, "", "rev-parse", "--git-dir"); err == nil {
+		return true // a bare repository, which has no ".git"
+	}
+	directory, err := filepath.Abs(directory)
+	if err == nil {
+		directory, err = filepath.EvalSymlinks(directory)
+	}
+	if err != nil {
+		return true // its parents are not known, so the words of git stand
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(directory, ".git")); err == nil {
+			return true
+		}
+		parent := filepath.Dir(directory)
+		if parent == directory {
+			return false
+		}
+		directory = parent
+	}
+}
+
+// git runs a command of git in a directory, with that input, and gives what it wrote.
+func git(directory, input string, arguments ...string) (string, error) {
+	// Go refuses a git found in the current directory, which is how another program could take its place.
+	command := exec.Command("git", arguments...) // NOSONAR go:S4036: the git of the person, found through their PATH by design (ADR-002)
 	command.Dir = directory
-	// The language is fixed because the only sign that there is no repository is the message of git.
-	command.Env = append(slices.DeleteFunc(command.Environ(), namesARepository), "LC_ALL=C")
+	command.Stdin = strings.NewReader(input)
+	command.Env = slices.DeleteFunc(command.Environ(), namesARepository)
 	output, err := command.Output()
 	if err != nil {
-		return "", failure(directory, err)
+		return "", failure(err)
 	}
 	return string(output), nil
 }
 
-func failure(directory string, err error) error {
+func failure(err error) error {
 	if errors.Is(err, exec.ErrNotFound) {
 		return ErrNoGit
 	}
@@ -51,18 +80,12 @@ func failure(directory string, err error) error {
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		message = strings.TrimSpace(string(exit.Stderr))
 	}
-	// Without the parenthesis, it is a repository whose link to its data is broken.
-	if strings.Contains(message, "not a git repository (or any") {
-		return fmt.Errorf("%s is %w", directory, ErrNoRepository)
-	}
 	return fmt.Errorf("%w: %w: %s", ErrGitFailed, err, message)
 }
 
-// namesARepository tells a variable that makes git leave the repository of its directory for another. Git sets them for
-// the programs that a hook runs.
+// namesARepository tells a variable that makes git read another repository than the one of its directory. Git sets them
+// for the programs that a hook runs.
 func namesARepository(variable string) bool {
 	name, _, _ := strings.Cut(variable, "=")
-	return slices.Contains([]string{
-		"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
-	}, name)
+	return slices.Contains([]string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"}, name)
 }
