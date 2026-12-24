@@ -124,7 +124,7 @@ func analyzedAfterChangingTogether(t *testing.T, repository, analyzed string, fi
 func TestADirectoryWithNoHistoryIsStillAnalyzed(t *testing.T) {
 	got := run(t, analysis.Options{Path: directoryOf(t, writesAVariable)})
 
-	wantIssues(t, got, "Medium Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates")
+	wantIssues(t, got, "High Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates")
 }
 
 // repositoryOf makes a repository with these files, whose names use "/", in one commit.

@@ -27,10 +27,10 @@ func TestADirectoryGivesItsProjectAndItsReport(t *testing.T) {
 	if packages := got.Project.Packages(); len(packages) != 2 {
 		t.Errorf("the project has the packages %v, want web and rates", packages)
 	}
-	if got.Report.InternalCouplings != 1 || got.Report.Grade != balance.GradeC {
-		t.Errorf("the report has %d internal couplings and the grade %s, want 1 and C", got.Report.InternalCouplings, got.Report.Grade)
+	if got.Report.InternalCouplings != 1 || got.Report.Grade != balance.GradeD {
+		t.Errorf("the report has %d internal couplings and the grade %s, want 1 and D", got.Report.InternalCouplings, got.Report.Grade)
 	}
-	wantIssues(t, got, "Medium Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates")
+	wantIssues(t, got, "High Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates")
 }
 
 func TestTheProjectIsNamedByTheImportPathOfTheDirectoryAndElseByItsName(t *testing.T) {

@@ -7,6 +7,12 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
+// How every finding words a volatility that is not known, and one that leaves the severity as it is.
+const (
+	notTakenAsStable = "not known, and what is not known is not taken as stable"
+	notLowered       = "so the severity is not lowered"
+)
+
 // basisOf says what a volatility that is known rests on, in the same words in every finding.
 func basisOf(evidence coupling.VolatilityEvidence) string {
 	switch evidence.Basis() {
