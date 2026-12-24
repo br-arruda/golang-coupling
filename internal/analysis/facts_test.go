@@ -1,6 +1,8 @@
 package analysis_test
 
 import (
+	"fmt"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -90,6 +92,19 @@ func TestTheEdgeOfAShallowCloneIsTold(t *testing.T) {
 	got := run(t, analysis.Options{Path: clone})
 
 	wantFacts(t, got, manifest.Facts{Edges: 1, UnknownVolatility: []string{"./internal/rates", "./internal/web"}})
+}
+
+func TestTheCommitsThatWereTooWideAreTold(t *testing.T) {
+	files := maps.Clone(writesAVariable)
+	for i := range 9 {
+		files[fmt.Sprintf("internal/p%d/a.go", i)] = "package a\n"
+	}
+	repository := repositoryOf(t, files)
+	commitChange(t, repository, filepath.Join(repository, "internal", "web", "web.go"))
+
+	got := run(t, analysis.Options{Path: repository})
+
+	wantFacts(t, got, manifest.Facts{WideCommits: 1, CountedCommits: 1, MaxPackages: 8})
 }
 
 // wantFacts compares the manifest with the one of these facts, to which it adds what is true of every analysis.
