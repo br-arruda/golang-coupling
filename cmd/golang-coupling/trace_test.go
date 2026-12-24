@@ -30,7 +30,7 @@ func TestTheTraceOfANameGoesWithTheFlagsOfTheAnalysisAndOfTheOutput(t *testing.T
 
 func TestANameWithItsPackageInFrontIsTraced(t *testing.T) {
 	root := projectOf(t, shop)
-	for _, name := range []string{"./internal/rates.Current", "example.com/shop/internal/rates.Current"} {
+	for _, name := range []string{"./internal/rates.Current", "internal/rates.Current", "example.com/shop/internal/rates.Current"} {
 		if printed := succeed(t, "--trace", name, root); !strings.Contains(printed, "Depended by (1 items)") {
 			t.Errorf("golang-coupling --trace %s printed\n%s\nwant one use", name, printed)
 		}

@@ -30,7 +30,8 @@ type Use struct {
 }
 
 // Trace follows a name in each package that declares it, by import path. The name may have a package in front, as a person
-// reads it or by its import path, and a dot between the two: it is then of that package alone.
+// reads it or by its import path, and a dot between the two: it is then of that package alone. The "./" may be left out when
+// another "/" tells the package from a type: "store.New" is the part New of a type store.
 func (p *Project) Trace(name string) []Trace {
 	var traces []Trace
 	for _, pkg := range p.Packages() {
@@ -54,8 +55,15 @@ func (p *Project) inPackage(pkg Package, name string) string {
 	return ""
 }
 
-// namesOf are the two ways to tell a package.
-func (p *Project) namesOf(pkg Package) []string { return []string{p.DisplayName(pkg), pkg.ImportPath} }
+// namesOf are the ways to tell a package in front of a name.
+func (p *Project) namesOf(pkg Package) []string {
+	shown := p.DisplayName(pkg)
+	names := []string{shown, pkg.ImportPath}
+	if short := strings.TrimPrefix(shown, "./"); strings.Contains(short, "/") {
+		names = append(names, short)
+	}
+	return names
+}
 
 func (p *Project) trace(pkg Package, declaration Declaration) Trace {
 	trace := Trace{Package: pkg, Declaration: declaration}

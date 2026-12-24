@@ -110,9 +110,11 @@ func TestANameWithItsPackageInFrontIsOfThatPackageAlone(t *testing.T) {
 		"example.com/app/store.New":        {store},
 		"./store.Item.ID":                  {store},
 		"example.com/app/store/memory.New": {memory},
+		"store/memory.New":                 {memory},
+		"app/store/memory.New":             nil,
 		"..Run":                            {root},
 		"example.com/app.Run":              {root},
-		"store.New":                        nil,
+		"store.New":                        nil, // which reads as a part New of a type store
 		"./store":                          nil,
 		"./store.":                         nil,
 		"./web.New":                        nil,
