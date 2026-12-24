@@ -367,8 +367,10 @@ $ golang-coupling --history=4
 The grade with its reason, the packages by directory with a search, and what was not analyzed. It
 lists every issue, the worst first, and leads from each to its evidence and to the lines of code around
 it. The page of a package says how volatile it is, and what that rests on. The whole report is there
-too, as `--all` and `--blind-spots` print it, with a table of contents. The other views, as the graph
-and the history, are still to come.
+too, as `--all` and `--blind-spots` print it, with a table of contents. Where to start has every
+package that `--hotspots` ranks, each with why and with its issues, and the files that the same commits
+changed, as evidence of the history; with no history it says why, and what to do to have one. The other
+views, as the graph and the history of the grade, are still to come.
 
 The command serves the pages itself, from the binary and with no network, to this machine alone, until
 Ctrl+C. It opens the browser unless you say `--no-open`, and uses the port 3000 unless you say

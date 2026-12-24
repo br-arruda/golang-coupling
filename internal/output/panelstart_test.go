@@ -128,7 +128,7 @@ func TestTheFilesThatChangedTogetherAreThoseOfTheDocumentWithTheWordsOfTheReport
 	start, _, issues := startIn(t, Panel{Summary: summary, CoChanges: document.CoChanges})
 
 	together := start.Together
-	if len(together.Pairs) != len(want) || together.Total != len(want) || len(want) != 3 {
+	if len(together.Pairs) != len(want) || *together.Total != len(want) || len(want) != 3 {
 		t.Fatalf("the pairs are %+v, want the three of %+v", together, want)
 	}
 	for i, pair := range together.Pairs {
@@ -193,6 +193,9 @@ func TestWithoutAHistoryThePanelSaysWhyAndWhatToDoAndWhatTheRankingRestsOn(t *te
 			}
 			if !strings.Contains(start.Ranking.History, test.ranking) || (start.Ranking.History == "") != (test.ranking == "") {
 				t.Errorf("the ranking says of the history %q, want %q", start.Ranking.History, test.ranking)
+			}
+			if isKnown := together.Total != nil; isKnown != (test.none != evidence) {
+				t.Errorf("the number of pairs is told: %t, want it only where the history is evidence", isKnown)
 			}
 			if len(together.Notes) != len(test.notes) {
 				t.Fatalf("the notes are %q, want those with %q", together.Notes, test.notes)

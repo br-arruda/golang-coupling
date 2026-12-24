@@ -24,10 +24,10 @@ function declared(selector, part = whole) {
 test('the links of the first page are rows of a list, each as high as a row and none over another', () => {
     const why = panel => all(pageOf(panel, { view: 'overview', value: '' }).content, 'div').find(each => each.attributes.class === 'why');
     const waysOf = panel => all(why(panel), 'ul').find(each => each.attributes.class === 'ways').children.map(text);
-    assert.deepEqual(waysOf(shop()), ['See the 7 issues, the worst first', 'See what was not analyzed', 'Read the whole report']);
+    assert.deepEqual(waysOf(shop()), ['See the 7 issues, the worst first', 'See where to start', 'See what was not analyzed', 'Read the whole report']);
     const clean = shop({ total_issues: 0, issues: [] });
-    assert.deepEqual(waysOf(clean), ['See what was not analyzed', 'Read the whole report']);
-    assert.equal(all(why(clean), 'a').length, 2, 'no link in the text above the rows, whose area would be over theirs');
+    assert.deepEqual(waysOf(clean), ['See where to start', 'See what was not analyzed', 'Read the whole report']);
+    assert.equal(all(why(clean), 'a').length, 3, 'no link in the text above the rows, whose area would be over theirs');
     const { display, 'min-height': height } = declared('.ways a');
     assert.deepEqual([display, height], ['inline-flex', 'var(--row)']);
 });
@@ -74,4 +74,14 @@ test('the entry of the section that is read has a bar before it, and not only an
     assert.equal(declared('.contents a').position, 'relative');
     const { content, 'border-left': bar } = declared('.contents a[aria-current]::before');
     assert.deepEqual([content, bar], ['""', '4px solid var(--link)']);
+});
+
+test('what is touched where to start is a row, and none is over another', () => {
+    for (const row of ['.ranked', '.ranking summary']) assert.equal(declared(row)['min-height'], 'var(--row)');
+    assert.equal(declared('.ranked').padding, '8px 12px');
+    // The link of a cell fills the cell, whose own space above and below it takes back.
+    assert.equal(declared('.wide tbody td', sheet.split(/\n@media \(min-width: 768px\) \{/)[1]).padding, '8px 12px');
+    assert.deepEqual([declared('.wide .to')['min-height'], declared('.wide .to').margin], ['max(40px, var(--row))', '-8px 0']);
+    assert.equal(declared('.wide .to', narrow).margin, '0');
+    assert.equal(declared('.wide td:empty', narrow).display, 'none');
 });

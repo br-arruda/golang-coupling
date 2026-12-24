@@ -8,7 +8,6 @@ import { failurePage, pageOf } from './views.mjs';
 const content = document.getElementById('content');
 const query = document.getElementById('query');
 const said = document.getElementById('said');
-const linksOf = node => [...node.querySelectorAll('a')];
 let panel = null;
 let failure = null;
 let last = null; // the route of the page that is shown, the lists that are open in it, and where the page was put for a section
@@ -200,8 +199,8 @@ const does = {
         draw(open, false);
         scrollTo(0, scroll);
         markSection(content);
-        const whole = document.getElementById(list);
-        (linksOf(whole)[first] ?? whole.querySelectorAll('summary')[first] ?? whole.children[first]).focus({ preventScroll: true });
+        const row = document.getElementById(list).children[first]; // which may have many links
+        (row.querySelector('a') ?? row.querySelector('summary') ?? row).focus({ preventScroll: true });
     },
     async read({ evidence: id }) {
         const again = () => document.getElementById(`lines-${id}`)?.querySelector('button');

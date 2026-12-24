@@ -51,5 +51,22 @@ export const shop = (changes = {}) => ({
     ],
     total_issues: 7, issues: issuesOfShop(), kinds,
     issue_standings: { all: '1 of 7 counts for the grade.', medium: '1 of 2 counts for the grade.', low: '0 of 5 count for the grade.' },
+    start: {
+        ranking: {
+            order: 'First come those whose issues weigh the most.', review: 'Confirm the shared reason for change.', total: 2,
+            packages: [
+                { package: 1, why: 'Weight of its issues: 2; a change may reach 1 package', issues: [0], others: [1], others_left_out: '1 other does not count for the grade' },
+                { package: 0, why: 'Weight of its issues: 2; a change may reach 0 packages', issues: [0], others: [] },
+            ],
+        },
+        changed_together: {
+            about: 'This is what the history shows, evidence to confirm and not issues.', order: '2 pairs of files, from the highest ratio.',
+            issues: 'A pair that leads to an issue is the evidence of a Hidden Coupling.', notes: ['8 commits were left out.'], total: 2,
+            pairs: [
+                { file_a: 'cmd/shop/main.go', file_b: 'internal/store/store.go', commits: 'at least 3', ratio: '100%', issue: 1 },
+                { file_a: 'cmd/shop/main.go', file_b: 'internal/order/order.go', commits: '4', ratio: '57%' },
+            ],
+        },
+    },
     ...changes,
 });

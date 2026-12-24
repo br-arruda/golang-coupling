@@ -1,6 +1,6 @@
 // The page that is seen is in the address, and the section that a link led to, so that back, forward, a reload and a kept
 // address all work.
-const views = { directory: 'directories', package: 'packages', issues: 'issues', issue: 'issue', report: 'report', search: 'search' };
+const views = { directory: 'directories', package: 'packages', issues: 'issues', issue: 'issue', report: 'report', start: 'start', search: 'search' };
 const NOT_ANALYZED = '#/not-analyzed';
 
 export function addressOf(view, value = '', section = '') {
@@ -11,7 +11,7 @@ export function addressOf(view, value = '', section = '') {
 export function routeOf(hash) {
     if (['', '#', '#/', '#/search/'].includes(hash)) return { view: 'overview', value: '', section: '' };
     if (hash === NOT_ANALYZED) return { view: 'overview', value: '', section: 'not-analyzed' };
-    const [address, section = ''] = (['#/issues', '#/report'].includes(hash) ? `${hash}/` : hash).split('?');
+    const [address, section = ''] = (['#/issues', '#/report', '#/start'].includes(hash) ? `${hash}/` : hash).split('?');
     for (const [view, name] of Object.entries(views)) {
         const start = `#/${name}/`;
         if (!address.startsWith(start)) continue;

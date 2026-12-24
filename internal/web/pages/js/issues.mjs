@@ -60,7 +60,7 @@ function severityFilter(panel, chosen) {
 }
 
 // All that a row says is in its link, for who goes from one link to the next.
-const row = issue => el('li', null, el('a', { href: addressOf('issue', issue.id) },
+export const row = issue => el('li', null, el('a', { href: addressOf('issue', issue.id) },
     el('span', { class: 'level' }, badge(issue), issue.diagnostic ? [' ', el('span', null, 'Diagnostic')] : null), ' ',
     el('span', { class: 'named' }, el('span', { class: 'kind' }, issue.issue_type), ' ', el('span', { class: 'ends' }, ends(issue, name => pathParts(name))))));
 

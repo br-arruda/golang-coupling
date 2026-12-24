@@ -48,10 +48,11 @@ type panelTogether struct {
 	// None says why there is no pair.
 	None string `json:"none,omitempty"`
 	// Notes are what the history lacks and why, and Remedy what to do about it when no note says it.
-	Notes  []string    `json:"notes"`
-	Remedy string      `json:"remedy,omitempty"`
-	Total  int         `json:"total"`
-	Pairs  []panelPair `json:"pairs"`
+	Notes  []string `json:"notes"`
+	Remedy string   `json:"remedy,omitempty"`
+	// Total is absent when the history is no evidence.
+	Total *int        `json:"total,omitempty"`
+	Pairs []panelPair `json:"pairs"`
 }
 
 type panelPair struct {
@@ -122,7 +123,10 @@ func (p Panel) noteOf(name string) string {
 
 func (p Panel) together() panelTogether {
 	pairs := balance.MostTogether(p.CoChanges)
-	told := panelTogether{Notes: []string{}, Remedy: p.Manifest.ToReadHistory, Total: len(pairs)}
+	told := panelTogether{Notes: []string{}, Remedy: p.Manifest.ToReadHistory}
+	if total := len(pairs); total > 0 || p.hasHistory() {
+		told.Total = &total
+	}
 	for _, name := range []string{"history-not-read", "shallow-history", "mostly-wide-history", "wide-commits"} {
 		if note := p.noteOf(name); note != "" {
 			told.Notes = append(told.Notes, note)

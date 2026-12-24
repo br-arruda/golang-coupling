@@ -4,6 +4,7 @@ import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, director
 import { reportPage } from './report.mjs';
 import { addressOf } from './route.mjs';
 import { isNamed, nameIn, search } from './search.mjs';
+import { startPage } from './start.mjs';
 
 const FIRST_OF_A_SEARCH = 50;
 
@@ -28,6 +29,8 @@ export function pageOf(panel, route, open = [], code = new Map(), report = {}) {
         return issuePage(panel, route.value, open, code);
     case 'report':
         return reportPage(panel, report, open, route.section);
+    case 'start':
+        return startPage(panel, open);
     case 'search':
         return searchPage(panel, route.value, open);
     default:
@@ -80,6 +83,7 @@ function gradeSection(panel) {
             el('ul', { class: 'ways' },
                 panel.total_issues === 0 ? null : el('li', { class: 'next' },
                     el('a', { href: addressOf('issues') }, panel.total_issues === 1 ? 'See the issue' : `See the ${panel.total_issues} issues, the worst first`)),
+                el('li', null, el('a', { href: addressOf('start') }, 'See where to start')),
                 el('li', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed')),
                 el('li', null, el('a', { href: addressOf('report') }, 'Read the whole report')))),
         el('div', { class: 'counts' },
@@ -124,10 +128,10 @@ function inWords(area) {
  *  with its heading beside it, and the roles keep it a table for who does not see it. */
 function table(id, caption, places) {
     const number = (label, value) => el('td', { role: 'cell', class: 'number', 'data-label': label }, value ?? NOT_KNOWN);
-    return el('table', { id, role: 'table' },
+    return el('table', { role: 'table' },
         el('caption', { class: 'unseen' }, caption),
         el('thead', { role: 'rowgroup' }, el('tr', { role: 'row' }, ['Name', 'Depends on', 'Used by'].map((name, i) => el('th', { role: 'columnheader', scope: 'col', ...(i && { class: 'number' }) }, name)))),
-        el('tbody', { role: 'rowgroup' }, places.map(({ link, more, of }) => el('tr', { role: 'row' },
+        el('tbody', { role: 'rowgroup', id }, places.map(({ link, more, of }) => el('tr', { role: 'row' },
             el('th', { role: 'rowheader', scope: 'row' }, link, more ? el('span', { class: 'quiet' }, more) : null),
             number('Depends on', of.couplings_out), number('Used by', of.couplings_in)))));
 }
