@@ -33,18 +33,10 @@ description = "Print the coupling summary of this repository, as the command bui
 run = "go run ./cmd/golang-coupling --summary ."
 
 [tasks.release-check]
-description = "Validate the GoReleaser configuration, build the archives of every platform into dist/ without publishing them, and check the version that the binary of this machine answers"
-# The linker ignores a wrong name in `-X`, so only the binary itself shows that it got its version.
+description = "Rehearse a release and publish nothing: check which tags may publish one, validate the GoReleaser configuration, build the archives and the images of every platform (it needs Docker), and check what the binary of this machine and the image answer"
 run = [
+  "scripts/release-tag-test.sh",
   "goreleaser check",
   "goreleaser release --snapshot --clean",
-  '''
-  want="golang-coupling $(sed 's/.*"version":"\([^"]*\)".*/\1/' dist/metadata.json)"
-  got="$(dist/golang-coupling_$(go env GOHOSTOS)_$(go env GOHOSTARCH)_*/golang-coupling --version)"
-  if [ "$got" != "$want" ]; then
-    echo "The binary of the snapshot answers '$got', want '$want'" >&2
-    exit 1
-  fi
-  echo "The binary of the snapshot answers '$got'"
-  ''',
+  "scripts/snapshot-check.sh",
 ]
