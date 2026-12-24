@@ -18,7 +18,7 @@
 | UX-003.4 | Give the label of a severity one width that fits its longest word and never break it; fill it only for an issue that counts for the grade. |
 | UX-003.5 | Show code as text, the number of each line in a column of its own that stays at the left, every line as wide as the longest, the scroll inside the block. |
 | UX-002.1 | Show the first 20 rows of a list and the first 50 results of a search, then one button "Show all N", 12 px below. |
-| UX-002.2 | On going back, restore the lists that were open, the scroll and the focus on the link that was used. |
+| UX-004.6 | On going back or forward, restore the lists that were open, the scroll of the page and of a list that has its own, and the focus on what last had it in that page; bring into view an entry that gets the focus or whose section is opened by its address. |
 | UX-002.3 | In the search, Enter opens the package whose name is the text, else the first result, and the page says which order the results are in. |
 | UX-002.4 | Name a package as the terminal does: its directory from the analyzed one (`./pkg/action`), a directory with "/" at its end, the root in words. |
 | UX-002.5 | Draw the four states of every list and region: loading, empty with what to do next, an error with what happened and how to solve it, and filled. |
@@ -26,6 +26,12 @@
 | UX-002.7 | Show the focus as an outline of 2 px that is whole on every row, the first and the last included. |
 | UX-003.6 | Make a control that tries again answer in words that change at each try, where a screen reader hears them too. |
 | UX-003.7 | Put the worst issue first in a list of issues, and open the first evidence of an issue. |
+| UX-004.1 | Show the text of the report with the words of the command as they are, also where the panel has another word or label for the same thing. |
+| UX-004.2 | Treat an entry of a table of contents as a row, and mark the entry of the section that is being read. |
+| UX-004.3 | Set a title of the third level at 16 px bold, code inside text one step of the scale below the text around it, and two names of equal weight in one row at one size. |
+| UX-004.4 | Let a table that needs more than its box move inside it, and show at each cut edge, in a sign and in words, that more is out of sight. |
+| UX-004.5 | Draw no target with an area of touch beyond its own box, so that no two overlap. |
+| UX-004.7 | Say that an address names nothing when it names a section that is not there, once for each address. |
 
 ## Revoked
 
@@ -33,3 +39,4 @@
 |---|---|---|---|
 | UX-001.4 | Make a row of a list or of a table 36 px high, and 44 px below 768 px or under a coarse pointer; a button and the search are 44 px high. | 2026-12-24 | UX-003.1 |
 | UX-001.7 | Change the layout only at 768 px and at 1024 px, keep the page 1280 px wide at most and a table 840 px at most. | 2026-12-24 | UX-003.2 |
+| UX-002.2 | On going back, restore the lists that were open, the scroll and the focus on the link that was used. | 2026-12-24 | UX-004.6 |

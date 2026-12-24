@@ -14,7 +14,7 @@ of [cargo-coupling](https://github.com/nwiizo/cargo-coupling), which does the sa
 
 ## Install
 
-It needs `git` to read the history of a project, and nothing else to run.
+It needs `git` 2.34 or newer to read the history of a project, and nothing else to run.
 
 With Go 1.27 or later:
 
@@ -122,7 +122,7 @@ Run-specific notes:
 
 | Part | What it means |
 |---|---|
-| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in three cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out; or the project is built with the code of a git submodule that is not checked out |
+| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in four cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out; the project is built with the code of a git submodule that is not checked out; or the code imports a package of the project of which nothing was found to read |
 | Balance Score | The mean of the couplings, each from 0 to 1. It is 0.99 or 1.00 on the projects that the tool is validated on, and the grade does not come from it |
 | Why this grade | The issues that weigh the most, and what kept the grade from being better |
 | 3-Dimensional Analysis | The couplings by what one package knows of the other, by how far apart they are, and by how often the other changes |
@@ -229,7 +229,8 @@ The functions, types, fields and other names that the working tree added, remove
 revision, and whether other packages can see them. Under each name that was removed or changed, and
 that other packages can see, are the places where they use it: those of now or, for one that was
 removed, those at the revision and those that are left. Where none was found, it says what could hide
-one.
+one. It also names the packages whose tests may cover the change, with the `go test` command that runs
+them: they are candidates, none was run, and a changed package with no test file is told as such.
 
 <!-- output in the reviewed shop; from "./internal/store"; to "./internal/tax" -->
 ```console
