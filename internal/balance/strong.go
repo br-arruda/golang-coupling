@@ -21,12 +21,13 @@ func StrongCouplings(project *coupling.Project) []Issue {
 }
 
 func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
+	named := strongestReference(c)
 	issue := Issue{
 		Kind:     GlobalComplexity,
 		Severity: Medium,
 		Source:   c.Source.ImportPath,
 		Target:   c.Target.ImportPath,
-		Action:   actionOnStrong(c.Strength),
+		Action:   strongKinds[named.Kind].action,
 		Score:    c.Score(),
 	}
 	opening, note := string(c.Strength)+" coupling", "volatility not known"
@@ -41,17 +42,20 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 		opening = "Acceptable: " + strings.ToLower(opening)
 		note = "low volatility neutralizes the distance"
 	}
-	issue.Description = fmt.Sprintf("%s to a distant package: %s (%s).", opening, whatIsStrong(c), note)
+	issue.Description = fmt.Sprintf("%s to a distant package: %s (%s).", opening, whatIsStrong(c, named), note)
 	return issue
 }
 
-// whatIsStrong names the first of the references that give the coupling its strength, with its place, and counts the
-// strong ones.
-func whatIsStrong(c coupling.Coupling) string {
-	first := c.References[slices.IndexFunc(c.References, func(reference coupling.Reference) bool {
+// strongestReference is the first of the references that give the coupling its strength.
+func strongestReference(c coupling.Coupling) coupling.Reference {
+	return c.References[slices.IndexFunc(c.References, func(reference coupling.Reference) bool {
 		return reference.Kind.Strength() == c.Strength
 	})]
-	named := fmt.Sprintf("%s %s at %s:%d", strongUses[first.Kind], first.Name, first.File, first.Line)
+}
+
+// whatIsStrong names a reference with its place, and counts the strong ones of the coupling.
+func whatIsStrong(c coupling.Coupling, named coupling.Reference) string {
+	text := fmt.Sprintf("%s %s at %s:%d", strongKinds[named.Kind].use, named.Name, named.File, named.Line)
 	strong := 0
 	for _, reference := range c.References {
 		if reference.Kind.Strength().IsStrong() {
@@ -59,25 +63,30 @@ func whatIsStrong(c coupling.Coupling) string {
 		}
 	}
 	if strong > 1 {
-		named += fmt.Sprintf(", one of %d strong references", strong)
+		text += fmt.Sprintf(", one of %d strong references", strong)
 	}
-	return named
+	return text
 }
 
-// strongUses says what a reference of each strong kind does to what it names.
-var strongUses = map[coupling.Kind]string{
-	coupling.VariableWrite:    "writes the variable",
-	coupling.Linkname:         "a //go:linkname to",
-	coupling.UnsafeConversion: "a conversion through unsafe of",
-}
-
-func actionOnStrong(strength coupling.Strength) string {
-	if strength == coupling.Functional {
-		return "If the package has to change this state, consider a function of the other package that sets it, " +
-			"so that only its owner changes it."
-	}
-	return "If the package needs what it reaches in the other package, consider exporting it there, " +
-		"or moving the code next to what it reaches."
+// strongKinds says of each strong kind what such a reference does to what it names, and what to do about it.
+var strongKinds = map[coupling.Kind]struct{ use, action string }{
+	coupling.VariableWrite: {
+		use: "writes the variable",
+		action: "If the package has to change this state, consider a function of the other package that sets it, " +
+			"so that only its owner changes it.",
+	},
+	coupling.Linkname: {
+		use: "a //go:linkname to",
+		action: "If the package needs what it reaches in the other package, consider exporting it there, " +
+			"or moving the code next to what it reaches.",
+	},
+	// Such a conversion depends on how the memory of the type is laid out (ADR-007), which no compiler checks.
+	coupling.UnsafeConversion: {
+		use: "a conversion through unsafe of",
+		action: "If the two types stand for the same data, consider a function that converts one into the other " +
+			"field by field, offered by the package that owns one of them, so that a change that breaks the conversion " +
+			"fails to compile instead of going unseen.",
+	},
 }
 
 // originsOfVolatility says on what evidence the volatility of the coupling is High, so that the reader can judge whether

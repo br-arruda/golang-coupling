@@ -142,6 +142,9 @@ func TestAStrongCouplingNamesWhatMakesItStrongAndWhatToDoAboutIt(t *testing.T) {
 			"so that only its owner changes it."
 		exportOrMove = "If the package needs what it reaches in the other package, consider exporting it there, " +
 			"or moving the code next to what it reaches."
+		convertByField = "If the two types stand for the same data, consider a function that converts one into the other " +
+			"field by field, offered by the package that owns one of them, so that a change that breaks the conversion " +
+			"fails to compile instead of going unseen."
 	)
 	for _, test := range []struct {
 		name                string
@@ -159,7 +162,11 @@ func TestAStrongCouplingNamesWhatMakesItStrongAndWhatToDoAboutIt(t *testing.T) {
 		{"a conversion", []coupling.Reference{converted},
 			"Intrusive coupling to a distant package: a conversion through unsafe of Item at api/raw.go:30 " +
 				"(medium volatility).",
-			exportOrMove},
+			convertByField},
+		{"a conversion and a written variable", []coupling.Reference{reading, writing, converted},
+			"Intrusive coupling to a distant package: a conversion through unsafe of Item at api/raw.go:30, " +
+				"one of 2 strong references (medium volatility).",
+			convertByField},
 		{"the strongest of several references", []coupling.Reference{reading, writing, converted, linking},
 			"Intrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7, " +
 				"one of 3 strong references (medium volatility).",
