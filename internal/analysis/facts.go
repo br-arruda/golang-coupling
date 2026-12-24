@@ -185,7 +185,7 @@ func unmatched(settings rules, found *source.Discovery) []string {
 func exportsNotRead(project *coupling.Project) bool {
 	return slices.ContainsFunc(project.Packages(), func(pkg coupling.Package) bool {
 		traits, _ := project.Traits(pkg)
-		return traits.Exports.Unreadable
+		return traits.Used.Unreadable
 	})
 }
 

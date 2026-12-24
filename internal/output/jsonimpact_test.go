@@ -71,7 +71,7 @@ func TestTheDocumentOfAnImpactAlwaysHasEveryPath(t *testing.T) {
 func TestTheDocumentOfAnImpactTellsTheVolatilityThatItsScoreCounts(t *testing.T) {
 	project, store := hub(1, 0), in("internal/store")
 	project.Describe(store, coupling.Traits{
-		Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 426, Days: 90}, Exports: coupling.ExportEvidence{Read: true, Commits: 4},
+		Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 426, Days: 90}, Used: usedAfter(4, 0),
 	})
 
 	got := onOneLine(t, written(t, ImpactJSON{Impact: impactOn(project, "internal/store")}))

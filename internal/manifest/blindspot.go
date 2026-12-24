@@ -8,8 +8,8 @@ type BlindSpot struct {
 	Description string
 }
 
-// blindSpots are those of every analysis whose files are the ones of this platform. ADR-003, ADR-006 and ADR-007 decide
-// what is not seen.
+// blindSpots are those of every analysis whose files are the ones of this platform. ADR-003, ADR-005, ADR-006 and ADR-007
+// decide what is not seen.
 func blindSpots(platform string) []BlindSpot {
 	return []BlindSpot{
 		{"dynamic-connascence", "What happens only when the program runs is not in its source: the order and the timing of " +
@@ -35,6 +35,10 @@ func blindSpots(platform string) []BlindSpot {
 		{"indirect-writes", "A write to a variable of another package through its address, or by a method with a pointer " +
 			"receiver, cannot be told from a use that writes nothing. Only a write that names the variable is read as " +
 			"Functional, so state that two packages share may be missed."},
+		{"changes-behind-a-declaration", "The weight of a package that many others depend on, and of a variable that " +
+			"others write, comes from the commits that changed the declarations that other packages use today. A change of " +
+			"behaviour behind the same declaration is not seen, nor one of a declaration that was since removed, or replaced " +
+			"by another with a different text."},
 		{"other-platforms", "Only the files that build for " + platform + " are read. The couplings in files for other " +
 			"systems, architectures or build tags are not seen."},
 		{"tests-and-generated-files", "Test files and generated files are no sources of couplings, so what only they " +

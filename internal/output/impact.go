@@ -69,17 +69,20 @@ func (i Impact) heading(reach coupling.Reach) string {
 }
 
 // basis says what the reader of the score cannot see in the report of the package: that its volatility is not known, and
-// that the score counts only the commits that changed what the package exports.
+// that the score counts only the commits that changed what others use of the package.
 func (i Impact) basis() string {
 	traits, _ := i.Project.Traits(i.Of)
-	exports, whose, commits := traits.VolatilityOfExports(), "its volatility", ""
-	if traits.Exports.Read && exports.Basis() == coupling.HistoryBasis {
-		atLeast := atLeast(exports.HistoryCut)
-		whose = "the volatility of what it exports"
-		commits = fmt.Sprintf(": %s%d of %s%s changed that", atLeast, exports.Commits,
-			atLeast, numbered(traits.Volatility.Commits, "%d commit", "%d commits"))
+	evidence, whose, commits := traits.VolatilityForDependents(), "its volatility", ""
+	if traits.Used.Read && evidence.Basis() == coupling.HistoryBasis {
+		atLeast, changed := atLeast(evidence.HistoryCut), "changed that"
+		if traits.Used.Uncertain() > 0 {
+			changed = "changed that, or may have"
+		}
+		whose = "the volatility of what others use of it"
+		commits = fmt.Sprintf(": %s%d of %s%s %s, wide ones included", atLeast, evidence.Commits,
+			atLeast, numbered(traits.CommitsWithWide(), "%d commit", "%d commits"), changed)
 	}
-	switch level := exports.Volatility(); {
+	switch level := evidence.Volatility(); {
 	case !level.Known():
 		return "; " + whose + " is not known, and counts as High" + commits
 	case commits != "":

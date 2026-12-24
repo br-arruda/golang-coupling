@@ -30,7 +30,8 @@ func TestTheHistoryOfTheWindowReachesTheSummaryAndTheDocument(t *testing.T) {
         "history": {
           "commits": 26,
           "days": 1,
-          "commits_changing_exports": 26,
+          "wide_commits": 0,
+          "commits_changing_what_others_use": 25,
           "is_cut": false
         }`
 	const read = `

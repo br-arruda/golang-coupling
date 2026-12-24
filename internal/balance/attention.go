@@ -20,14 +20,14 @@ const (
 )
 
 // AttentionTo weighs what a change of the package reaches, a direct dependent as two packages reached through others, and
-// how much what it exports is expected to change, which is all that reaches them. Where nobody looked at that, it is how
+// how much what they use of it is expected to change, which is all that reaches them. Where nobody looked at that, it is how
 // much the package is. A volatility that is not known weighs as High. When the search was cut, the
 // score may be higher than this.
 func AttentionTo(project *coupling.Project, changed coupling.Package, reach coupling.Reach) Attention {
 	direct := len(reach.At(1))
 	through := len(reach.Paths) - direct
 	traits, _ := project.Traits(changed)
-	score := min(100, 10*direct+5*through+int(20*traits.VolatilityOfExports().Volatility().Value()))
+	score := min(100, 10*direct+5*through+int(20*traits.VolatilityForDependents().Volatility().Value()))
 	switch {
 	case score >= 70:
 		return Attention{score, HighAttention}

@@ -93,7 +93,10 @@ func (d *declaration) addFunction(function *ast.FuncDecl) {
 	name := function.Name.Name
 	declared := Declared{Name: name, Kind: coupling.FunctionDeclaration, Exported: ast.IsExported(name)}
 	if function.Recv != nil && len(function.Recv.List) > 0 {
-		owner := ownerOf(function.Recv.List[0].Type)
+		owner := ""
+		if named, _ := receiverOf(function.Recv.List[0].Type); named != nil {
+			owner = named.Name
+		}
 		declared.Name, declared.Kind = owner+"."+name, coupling.MethodDeclaration
 		declared.Exported = declared.Exported && ast.IsExported(owner)
 	}

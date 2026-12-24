@@ -25,7 +25,7 @@ type Limits struct {
 
 // Structure finds the packages of a project that are too large, that depend on too many others, or that too many others
 // depend on. How far a package is above a limit says how large the problem would be, and its volatility whether there is
-// one (ADR-005): for those that depend on it, only that of what it exports.
+// one (ADR-005): for those that depend on it, only that of what they use.
 func Structure(project *coupling.Project, limits Limits) []Issue {
 	var found []Issue
 	for _, pkg := range project.Packages() {
@@ -82,7 +82,7 @@ func highAfferentCoupling(pkg coupling.Package, traits coupling.Traits, count in
 	if traits.Prelude {
 		return Issue{}
 	}
-	return weighByExports(Issue{
+	return weighByUse(Issue{
 		Kind:        HighAfferentCoupling,
 		Severity:    severityOfCount(count, limit),
 		Source:      fmt.Sprintf("%d dependents", count),
@@ -104,27 +104,48 @@ func weigh(issue Issue, evidence coupling.VolatilityEvidence) Issue {
 	return ground{"Its volatility is " + level, "this package", "the package"}.weigh(issue, evidence.Volatility())
 }
 
-// weighByExports is weigh for an issue about those that depend on a package: a commit reaches them only when it changes what
-// the package exports. What the project declared of the package decides before that.
-func weighByExports(issue Issue, traits coupling.Traits) Issue {
-	exports, isCut := traits.VolatilityOfExports(), traits.Volatility.HistoryCut
-	if exports.Basis() != coupling.HistoryBasis {
+// weighByUse is weigh for an issue about those that depend on a package: a commit reaches them only when it changes what
+// they use of it. What the project declared of the package decides before that.
+func weighByUse(issue Issue, traits coupling.Traits) Issue {
+	evidence := traits.VolatilityForDependents()
+	if evidence.Basis() != coupling.HistoryBasis {
 		return weigh(issue, traits.Volatility)
 	}
-	if !traits.Exports.Read {
+	if !traits.Used.Read {
 		issue = weigh(issue, traits.Volatility)
-		if why := whyNotRead(traits.Exports, "the package"); why != "" {
+		if why := whyNotRead(traits.Used, "the package"); why != "" {
 			issue.Description += " Every commit counts, " + why + "."
 		}
 		return issue
 	}
-	noun := "commits"
-	if traits.Volatility.Commits == 1 {
-		noun = "commit"
+	said := changesOfWhatIsUsed(traits) + ": the volatility of what they use is " + levelOf(evidence)
+	return ground{said, "what the others use", "what they use"}.weigh(issue, evidence.Volatility())
+}
+
+// changesOfWhatIsUsed says how many commits changed a package, and how many of them something that others use.
+func changesOfWhatIsUsed(traits coupling.Traits) string {
+	all, counted, isCut := traits.CommitsWithWide(), len(traits.Used.Changes), traits.Volatility.HistoryCut
+	who, did, why := countOf(counted, isCut)+" of them", "changed a declaration", ""
+	switch {
+	case all == 1 && !isCut:
+		who = "it"
+		if counted == 0 {
+			did = "changed no declaration"
+		}
+	case counted == 0 && isCut:
+		who = "none of those that were read"
+	case counted == 0:
+		who = "none of them"
 	}
-	said := fmt.Sprintf("The package changed in %s %s of the window of the history, and %s of them changed what it exports: "+
-		"the volatility of that is %s", commitsOf(traits.Volatility), noun, countOf(traits.Exports.Commits, isCut), levelOf(exports))
-	return ground{said, "what it exports", "what it exports"}.weigh(issue, exports.Volatility())
+	switch uncertain := traits.Used.Uncertain(); uncertain {
+	case 0:
+	case counted:
+		did, why = "may have changed a declaration", ", as "+notParsed
+	default:
+		why = fmt.Sprintf(", counting %d that may have, as %s", uncertain, notParsed)
+	}
+	return fmt.Sprintf("The package changed in %s of the window of the history, wide ones included, and %s %s that another package uses today%s",
+		commitsInWords(all, isCut), who, did, why)
 }
 
 // levelOf words a volatility, whether or not it is known.

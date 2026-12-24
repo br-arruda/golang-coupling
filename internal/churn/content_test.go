@@ -42,7 +42,7 @@ func wantChanges(t *testing.T, history churn.History, directories []string, want
 	var got []map[string][2]string
 	for _, change := range changes {
 		files := map[string][2]string{}
-		for _, file := range change {
+		for _, file := range change.Files {
 			files[file.Path] = [2]string{told(file.Before), told(file.After)}
 		}
 		got = append(got, files)
@@ -92,29 +92,39 @@ func TestTheSameContentHasTheSameIdentityWhereverItIs(t *testing.T) {
 
 	changes, err := read(t, r.dir, 6).ChangesIn([]string{"a"}, func(churn.Version, string) {})
 
-	if err != nil || len(changes) != 2 || len(changes[0]) != 2 {
+	if err != nil || len(changes) != 2 || len(changes[0].Files) != 2 {
 		t.Fatalf("the changes are %v and the error %v, want two, the first of two files", changes, err)
 	}
-	removed, added, first := changes[0][0], changes[0][1], changes[1][0]
+	removed, added, first := changes[0].Files[0], changes[0].Files[1], changes[1].Files[0]
 	if removed.Before != first.After || added.After != first.After || first.After == "" {
 		t.Errorf("the versions are %v, %v and %v, want the same", removed.Before, added.After, first.After)
 	}
 }
 
-func TestOnlyTheCommitsThatCountGiveTheirChanges(t *testing.T) {
+func TestAWideCommitGivesItsChangesTooAndIsToldApart(t *testing.T) {
 	r := newRepository(t)
 	r.write("a/one.go", "too old")
 	r.commit(daysAgo(400))
 	r.change(inDirectories(8, "one.go")...)
 	r.write("a/one.go", "of a wide commit")
 	r.commit(daysAgo(9))
-	r.write("a/one.go", "of a commit that counts")
+	r.write("a/one.go", "of another commit")
 	r.commit(daysAgo(8))
 
 	history := read(t, r.dir, 6)
 
 	wantNumbers(t, history, 1, 1)
-	wantChanges(t, history, []string{"a"}, map[string][2]string{"a/one.go": {"text: of a wide commit", "text: of a commit that counts"}})
+	wantChanges(t, history, []string{"a"},
+		map[string][2]string{"a/one.go": {"text: of a wide commit", "text: of another commit"}},
+		map[string][2]string{"a/one.go": {"text: too old", "text: of a wide commit"}},
+	)
+	changes, err := history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
+	if err != nil || len(changes) != 2 || changes[0].Wide || !changes[1].Wide {
+		t.Errorf("the changes are %+v and the error %v, want only the older one to be of a wide commit", changes, err)
+	}
+	if got := history.DirectoryCommits["a"]; got != 1 {
+		t.Errorf("the directory has %d commits, want 1: a wide one is not among them", got)
+	}
 }
 
 func TestALinkInThePlaceOfAFileIsNoVersionOfIt(t *testing.T) {

@@ -11,19 +11,12 @@ import (
 
 // Exports gives what the text of a Go file offers to other packages: a text for each exported declaration, and for each
 // exported method of an exported type, by its name, "Name" or "Type.Method". Two versions of a declaration have the same
-// text when nothing that another package can see of it differs: bodies, comments, tags, the names of parameters and the
-// fields that are not exported are not in it, nor how the code is laid out. Of a constant and of a variable it has the
-// value as it is written. A generated file offers nothing that a person decided, so one whose comments tell it exports
-// nothing here; IsGeneratedName tells the others. A text that is no Go file is an error.
+// text when nothing that another package can see of it differs: bodies, comments, tags, the names of parameters, of types
+// too, and the fields that are not exported are not in it, nor how the code is laid out. Of a constant and of a variable it
+// has the value as it is written. A generated file is read like any other: those who use what it declares depend
+// on it too. A text that is no Go file is an error.
 func Exports(text string) (map[string]string, error) {
-	clause, err := parser.ParseFile(token.NewFileSet(), "", text, parser.PackageClauseOnly|parser.ParseComments)
-	if err != nil {
-		return nil, err
-	}
-	if hasMark(clause) {
-		return map[string]string{}, nil
-	}
-	// The comments are left out from here on, so that none is printed.
+	// The comments are left out, so that none is printed.
 	tree, err := parser.ParseFile(token.NewFileSet(), "", text, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
@@ -50,33 +43,13 @@ func (e exports) addFunction(function *ast.FuncDecl) {
 		return
 	}
 	if function.Recv != nil && len(function.Recv.List) > 0 {
-		owner := ownerOf(function.Recv.List[0].Type)
-		if !ast.IsExported(owner) {
+		owner, _ := receiverOf(function.Recv.List[0].Type)
+		if owner == nil || !owner.IsExported() {
 			return
 		}
-		name = owner + "." + name
+		name = owner.Name + "." + name
 	}
 	e[name] = printed(function)
-}
-
-// ownerOf is the name of the type of a receiver.
-func ownerOf(receiver ast.Expr) string {
-	for {
-		switch of := receiver.(type) {
-		case *ast.StarExpr:
-			receiver = of.X
-		case *ast.ParenExpr:
-			receiver = of.X
-		case *ast.IndexExpr:
-			receiver = of.X
-		case *ast.IndexListExpr:
-			receiver = of.X
-		case *ast.Ident:
-			return of.Name
-		default:
-			return ""
-		}
-	}
 }
 
 // addGroup adds the types, the constants or the variables that are declared together.
@@ -131,7 +104,20 @@ func usesIota(values []ast.Expr) bool {
 func keepWhatIsSeen(node ast.Node) bool {
 	switch node := node.(type) {
 	case *ast.FuncDecl:
+		if node.Recv != nil && len(node.Recv.List) > 0 {
+			_, names := receiverOf(node.Recv.List[0].Type)
+			nameByPlace(names, node.Type)
+		}
+		parameters, names := eachAlone(node.Type.TypeParams)
+		node.Type.TypeParams = parameters
+		nameByPlace(names, node.Type)
 		node.Recv, node.Body = unnamed(node.Recv), nil
+	case *ast.TypeSpec:
+		parameters, names := eachAlone(node.TypeParams)
+		node.TypeParams = parameters
+		if len(names) > 0 {
+			nameByPlace(names, parameters, node.Type) // and not its own name, which one of them may have
+		}
 	case *ast.FuncLit:
 		node.Body = &ast.BlockStmt{}
 	case *ast.FuncType:

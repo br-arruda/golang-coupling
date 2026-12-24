@@ -62,6 +62,10 @@
         "description": "A write to a variable of another package through its address, or by a method with a pointer receiver, cannot be told from a use that writes nothing. Only a write that names the variable is read as Functional, so state that two packages share may be missed."
       },
       {
+        "area": "changes-behind-a-declaration",
+        "description": "The weight of a package that many others depend on, and of a variable that others write, comes from the commits that changed the declarations that other packages use today. A change of behaviour behind the same declaration is not seen, nor one of a declaration that was since removed, or replaced by another with a different text."
+      },
+      {
         "area": "other-platforms",
         "description": "Only the files that build for linux/amd64 with cgo are read. The couplings in files for other systems, architectures or build tags are not seen."
       },

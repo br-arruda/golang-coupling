@@ -21,7 +21,7 @@ type History struct {
 	// Counted is the number of commits of the window that changed a Go file and are not wide.
 	Counted int
 	// Wide is the number of commits of the window that changed Go files in more than MaxDirectories directories. They are
-	// no evidence of any of those, so they count for nothing below.
+	// no evidence of any of those, so they count for nothing below; ChangesIn still gives what they changed.
 	Wide int
 	// Commits is the number of commits that added or modified each file, under its path from the root of the repository,
 	// with "/".
@@ -37,7 +37,7 @@ type History struct {
 
 	// repository is the root of the one that was read, which has the texts of the files wherever Root is.
 	repository string
-	// changes are those of the counted commits, the last commit first.
+	// changes are those of the counted commits and of the wide ones, the last commit first.
 	changes []Change
 }
 
@@ -87,13 +87,14 @@ func readFrom(root, last string, months int, present time.Time) (History, error)
 		isSweep := len(each.written) > maxGoFilesOfPairs
 		files := slices.DeleteFunc(each.written, isTest)
 		directories := directoriesOf(slices.DeleteFunc(each.touched, isTest))
-		if len(directories) > MaxDirectories {
+		isWide := len(directories) > MaxDirectories
+		history.changes = append(history.changes, Change{Wide: isWide, Files: each.versions})
+		if isWide {
 			history.Wide++
 			continue
 		}
 		history.count(files, directories)
 		history.countDays(seen, directories, each.day)
-		history.changes = append(history.changes, each.versions)
 		if !isSweep {
 			countPairs(together, files)
 		}

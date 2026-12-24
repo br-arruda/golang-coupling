@@ -20,6 +20,8 @@ func TestEveryAnalysisListsWhatNoRunCanSee(t *testing.T) {
 		{"interface-satisfaction", []string{"with no declaration", "method added to the interface", "stops satisfying", "no reference", "not reported"}},
 		{"domain-or-integration-type", []string{"struct", "domain", "integration", "Model"}},
 		{"indirect-writes", []string{"address", "method with a pointer receiver"}},
+		{"changes-behind-a-declaration", []string{"depend on", "variable that others write", "use today", "behaviour behind the same declaration",
+			"since removed", "replaced by another with a different text"}},
 		{"other-platforms", []string{platform, "other systems"}},
 		{"tests-and-generated-files", []string{"Test files", "generated files", "no sources", "imports of the test files", "no hidden coupling"}},
 	}

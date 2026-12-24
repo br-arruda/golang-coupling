@@ -125,7 +125,7 @@ func TestAHubThatKeepsChangingIsLowForWhatItExports(t *testing.T) {
 	}
 	project.Describe(hub, coupling.Traits{
 		Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 426},
-		Exports:    coupling.ExportEvidence{Read: true, Commits: 4},
+		Used:       coupling.UseEvidence{Read: true, Changes: make([]coupling.UseChange, 4)},
 	})
 	issues := balance.Structure(project, balance.Limits{Dependencies: 30, Dependents: 20})
 	if len(issues) != 1 || issues[0].Severity != balance.Low {

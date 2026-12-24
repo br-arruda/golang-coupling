@@ -49,7 +49,7 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 		opening = "Acceptable: " + strings.ToLower(opening)
 		note = "low volatility neutralizes the distance"
 	}
-	issue.Description = fmt.Sprintf("%s to a distant package: %s (%s).", opening, strong, note)
+	issue.Description = fmt.Sprintf("%s to a distant package: %s (%s).", opening, strong, note+changesOfVariables(project, c))
 	return issue
 }
 
@@ -77,24 +77,47 @@ func whyCascade(project *coupling.Project, c coupling.Coupling) string {
 		return ""
 	}
 	target, _ := project.Traits(c.Target)
-	if because := whyNotRead(target.Exports, "the other package"); because != "" {
+	if because := whyNotRead(target.Used, "the other package"); because != "" {
 		return "; every commit counts, " + because
 	}
 	return ""
 }
 
+// changesOfVariables says how many commits changed the variables that the source writes, when these are all that makes the
+// coupling strong and a commit did, or may have where only that keeps the volatility High. It is empty for any other coupling.
+func changesOfVariables(project *coupling.Project, c coupling.Coupling) string {
+	target, _ := project.Traits(c.Target)
+	if c.Strength != coupling.VariableWrite.Strength() || !target.Used.Read {
+		return ""
+	}
+	variables, isCut := c.VariablesWritten(), target.Volatility.HistoryCut
+	if changed := target.Used.Altering(variables...); changed > 0 {
+		return fmt.Sprintf("; %s of the window changed the type or the initial value of %s",
+			commitsInWords(changed, isCut), oneOf(len(variables), "one"))
+	}
+	if uncertain := target.Used.Unparsed(); uncertain > 0 && isVolatileByHistory(project, c) {
+		return fmt.Sprintf("; %s of the window may have changed %s, as %s",
+			commitsInWords(uncertain, isCut), oneOf(len(variables), "any"), notParsed)
+	}
+	return ""
+}
+
+// oneOf names the only variable, or as many of them as the word says.
+func oneOf(variables int, word string) string {
+	if variables == 1 {
+		return "the variable"
+	}
+	return fmt.Sprintf("%s of the %d variables", word, variables)
+}
+
 // whyMedium says on what a Medium volatility rests: the packages change often when only the variables that the source writes
 // make it less than High.
 func whyMedium(project *coupling.Project, c coupling.Coupling) string {
-	switch c.UnchangedVariables {
-	case 0:
+	if c.UnchangedVariables == 0 {
 		return "medium volatility"
-	case 1:
-		return originsOfVolatility(project, c) + "; no commit of the window changed the variable, " + mediumAtMost
-	default:
-		return fmt.Sprintf("%s; no commit of the window changed any of the %d variables, %s",
-			originsOfVolatility(project, c), c.UnchangedVariables, mediumAtMost)
 	}
+	return originsOfVolatility(project, c) + "; no commit of the window, the wide ones included, changed the type or the initial value of " +
+		oneOf(c.UnchangedVariables, "any") + ", " + mediumAtMost
 }
 
 func volatilityOf(project *coupling.Project, pkg coupling.Package) coupling.VolatilityEvidence {

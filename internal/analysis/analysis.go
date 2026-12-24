@@ -105,7 +105,7 @@ func (o Options) analyze(settings rules, reader historyReader) (*Analysis, error
 	history, noHistory := o.readHistory(reader)
 	limits := o.limits(settings.Config)
 	DescribeVolatility(project, settings, history, noHistory)
-	notDescribed := describeExports(project, found, history, limits.Dependents)
+	notDescribed := describeUsed(project, history, limits.Dependents)
 	together := coChanges(found, history)
 	read := balance.History{
 		Read: noHistory == nil, Months: o.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,

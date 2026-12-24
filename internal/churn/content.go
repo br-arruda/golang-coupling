@@ -11,8 +11,13 @@ import (
 	"strings"
 )
 
-// Change is what one commit did to Go files, tests left out, in the order of their paths.
-type Change []FileChange
+// Change is what one commit did to Go files, tests left out.
+type Change struct {
+	// Wide says whether the commit is one of those that History counts apart and that are no evidence of a directory.
+	Wide bool
+	// Files are in the order of their paths.
+	Files []FileChange
+}
 
 // FileChange is a file before and after a commit.
 type FileChange struct {
@@ -27,20 +32,20 @@ type Version string
 
 // ChangesIn gives what the commits of the history did to the Go files of these directories, those of the directories below
 // them left out, the last commit first. The directories are named as in DirectoryCommits, and the commits are those that
-// count there. Before that it gives the text of each version to read, once and in no order, and keeps none, because together
-// they are large. A text that the repository does not have is an error, which is a Partial in a partial clone.
+// count there and the wide ones. Before that it gives the text of each version to read, once and in no order, and keeps none,
+// because together they are large. A text that the repository does not have is an error, which is a Partial in a partial clone.
 func (h History) ChangesIn(directories []string, read func(version Version, text string)) ([]Change, error) {
 	var changes []Change
 	wanted := map[Version]bool{}
 	for _, each := range h.changes {
-		var change Change
-		for _, file := range each {
+		change := Change{Wide: each.Wide}
+		for _, file := range each.Files {
 			if slices.Contains(directories, path.Dir(file.Path)) {
-				change = append(change, file)
+				change.Files = append(change.Files, file)
 				wanted[file.Before], wanted[file.After] = true, true
 			}
 		}
-		if len(change) > 0 {
+		if len(change.Files) > 0 {
 			changes = append(changes, change)
 		}
 	}

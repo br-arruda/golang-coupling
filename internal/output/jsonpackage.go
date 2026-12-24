@@ -29,11 +29,14 @@ type volatilityDocument struct {
 }
 
 type commitsDocument struct {
+	// Commits has no wide one.
 	Commits int `json:"commits"`
 	// Days are those, in UTC, on which the commits were made.
 	Days int `json:"days"`
-	// Exports is how many of the commits changed what the package exports, absent for a package of which nobody looked at that.
-	Exports *int `json:"commits_changing_exports,omitempty"`
+	// Wide is how many wide commits changed the package besides, and Used how many of all these changed a declaration that
+	// another package uses today. Both are absent for a package of which nobody looked at that.
+	Wide *int `json:"wide_commits,omitempty"`
+	Used *int `json:"commits_changing_what_others_use,omitempty"`
 	// Cut says that the history lacks commits, so that there may be more than these, and more days.
 	Cut bool `json:"is_cut"`
 }
@@ -76,8 +79,9 @@ func volatilityDocumentOf(traits coupling.Traits) volatilityDocument {
 	told := volatilityDocument{Level: evidence.Volatility(), Basis: evidence.Basis()}
 	if evidence.HistoryRead {
 		told.History = &commitsDocument{Commits: evidence.Commits, Days: evidence.Days, Cut: evidence.HistoryCut}
-		if traits.Exports.Read {
-			told.History.Exports = &traits.Exports.Commits
+		if traits.Used.Read {
+			used := len(traits.Used.Changes)
+			told.History.Wide, told.History.Used = &traits.Used.Wide, &used
 		}
 	}
 	return told
