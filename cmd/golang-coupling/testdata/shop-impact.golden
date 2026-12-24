@@ -15,8 +15,6 @@ Cascading Impact:
     - ./cmd/shop
     - ./internal/web
   Traversal: all reachable packages
-    ./internal/store -> ./internal/order
-    ./internal/store -> ./internal/store/memory
     ./internal/store -> ./internal/order -> ./cmd/shop
     ./internal/store -> ./internal/order -> ./internal/web
 

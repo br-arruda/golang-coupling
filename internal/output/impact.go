@@ -124,9 +124,10 @@ const (
 	maxPaths       = 20
 )
 
-// cascading tells the packages that a change may reach, with the path to each.
+// cascading tells the packages that a change may reach, with the path to each that is no direct dependent: those have a
+// list of their own.
 func (i Impact) cascading(reach coupling.Reach) string {
-	affected, second := len(reach.Paths), reach.At(2)
+	affected, direct, second := len(reach.Paths), len(reach.At(1)), reach.At(2)
 	lines := []string{fmt.Sprintf("Total affected: %s%s (%s of the project)", atLeast(reach.Cut),
 		numbered(affected, "%d package", "%d packages"), percentage(affected, len(i.Project.Packages())))}
 	if len(second) > 0 {
@@ -135,11 +136,11 @@ func (i Impact) cascading(reach coupling.Reach) string {
 			return "  - " + i.Project.DisplayName(pkg)
 		}))...)
 	}
-	if beyond := affected - len(reach.At(1)) - len(second); beyond > 0 {
+	if beyond := affected - direct - len(second); beyond > 0 {
 		lines = append(lines, "Beyond the 2nd order: "+numbered(beyond, "%d package", "%d packages"))
 	}
 	lines = append(lines, "Traversal: "+i.traversal(reach.Cut))
-	lines = append(lines, i.first(maxPaths, listOf(reach.Paths, func(path []coupling.Package) string {
+	lines = append(lines, i.first(maxPaths, listOf(reach.Paths[direct:], func(path []coupling.Package) string {
 		return "  " + strings.Join(listOf(path, i.Project.DisplayName), " -> ")
 	}))...)
 	return section("Cascading Impact:", lines...)

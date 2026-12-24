@@ -79,7 +79,7 @@ func TestAllThatAChangeReachesIsListedWhenItIsAskedFor(t *testing.T) {
 			"package user%02d\n\nimport \"example.com/shop/internal/web\"\n\nfunc Use() { web.Reset() }\n", at)
 	}
 	root := projectOf(t, files)
-	const last, more = "    ./internal/rates -> ./internal/web -> ./internal/user19\n", "    ... and 3 more — see --all\n"
+	const last, more = "    ./internal/rates -> ./internal/web -> ./internal/user19\n", "    ... and 2 more — see --all\n"
 
 	if printed := succeed(t, "--impact", "rates", root); !strings.Contains(printed, more) || strings.Contains(printed, last) {
 		t.Errorf("the impact is\n%s\nwant it to contain %q and not %q", printed, more, last)
