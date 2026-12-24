@@ -3,6 +3,7 @@ package analysis_test
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -88,7 +89,6 @@ store [api,web] [.,cmd/api] anyone
   Store.Close; by api: Call Store.Close api/api.go:10; by web: Call Store.Close web/web.go:7; left in api: Call Store.Close api/api.go:10
   Store.Gone; by web: FieldRead Store.Gone web/web.go:8; left in web: TypeUse Store.Gone web/web.go:8
   Unused
-  Store; by web: TypeUse Store web/web.go:6; 1 of parts
   Store.Open; by web: Call Store.Open web/web.go:7
   New; by api: Call New api/api.go:9 Call New api/api.go:10
 web [.,api] [cmd/api] anyone
@@ -247,6 +247,27 @@ func TestTheNotesOfAReviewAreThoseOfAWholeReadingAndThoseOfTheRevisionAreApart(t
 	const want = "store [web] [] anyone\n  Close; by web: Call Close web/ignored.go:5; left in web: Call Close web/ignored.go:5\n"
 	if got := usesIn(of); !strings.Contains(got, want) {
 		t.Errorf("the uses are\n%s\nwant in them the one of the file that git ignores\n%s", got, want)
+	}
+}
+
+func TestAStructThatChangedForALiteralWithNoKeysIsNotKnownToWhenNoneWasFound(t *testing.T) {
+	of, _ := usesAfter(t, map[string]string{
+		"go.mod":         goModOfShop,
+		"store/store.go": "package store\n\ntype Pair struct{ From, To string }\n\ntype Size struct{ X, Y int }\n",
+		"web/web.go":     webOfShop + "var one = store.Pair{From: \"x\"}\n",
+	}, map[string]string{
+		"store/store.go": "package store\n\ntype Pair struct{ To, From string }\n\ntype Size struct{ X, Y, Z int }\n",
+	})
+
+	if want := []review.Struct{{Directory: "store", Name: "Pair"}, {Directory: "store", Name: "Size"}}; !slices.Equal(of.Unknown.Structs, want) {
+		t.Errorf("the structs of which it is not known are %v, want %v", of.Unknown.Structs, want)
+	}
+	var got []string
+	for _, each := range of.Packages[0].Declarations {
+		got = append(got, fmt.Sprintf("%s %s %v", each.Name, each.Change, each.Unkeyed))
+	}
+	if want := []string{"Size.Z added false", "Pair changed-inside false"}; !slices.Equal(got, want) {
+		t.Errorf("the changes are %q, want %q", got, want)
 	}
 }
 

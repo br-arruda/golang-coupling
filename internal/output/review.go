@@ -38,7 +38,8 @@ var limitsOfTexts = []string{
 	"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as " +
 		"not visible, though the interface may call it.",
 	"What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, " +
-		"whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see.",
+		"whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see. Nor is that a " +
+		"struct with no name, inside a type or a variable, got a field that is not exported: who writes that struct out no longer compiles.",
 }
 
 // limits are the sentences that hold for this review.
@@ -324,6 +325,11 @@ func (r Review) notKnown() string {
 		listBelow("Go files that an analysis reads and that have no earlier version here, so whether they changed is not known:",
 			r.counted(unknown.Unversioned, unversionedWords)...),
 	)
+	parts = append(parts, listBelow("Structs with a field more, a field less or their fields in another order, which a literal with no keys depends on. "+
+		"None was found in what was read, and whether there is one elsewhere is not known:",
+		listOf(unknown.Structs, func(each review.Struct) string {
+			return "- " + each.Name + " - " + coupling.DirectoryName(each.Directory)
+		})...))
 	if unknown.Elsewhere > 0 {
 		parts = append(parts, "  "+numbered(unknown.Elsewhere, "%d file that changed outside the analyzed directory was not looked at.",
 			"%d files that changed outside the analyzed directory were not looked at.")+"\n")

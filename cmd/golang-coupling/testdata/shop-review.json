@@ -396,7 +396,7 @@
       "Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.",
       "The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.",
       "A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.",
-      "What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see."
+      "What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see. Nor is that a struct with no name, inside a type or a variable, got a field that is not exported: who writes that struct out no longer compiles."
     ],
     "files_not_compared": [
       {
@@ -440,6 +440,7 @@
     ],
     "files_with_no_earlier_version": [],
     "files_changed_elsewhere": 0,
+    "structs_with_no_literal_found": [],
     "files_for_other_platforms": 1,
     "notes_of_revision": []
   },

@@ -15,7 +15,8 @@ type File struct {
 
 // Compare tells what the changed files of a package declare otherwise than they did, whichever of them has it. The files that
 // did not change are not needed: what goes to another file or comes from it changes both. In a package that cannot be
-// imported, nothing is seen by another.
+// imported, nothing is seen by another. A struct whose literals with no keys changed is told as changed for others, until
+// Settle knows whether there is one.
 func Compare(before, after []File, importable bool) []Declaration {
 	were, are := byName(before), byName(after)
 	var found []Declaration
@@ -25,8 +26,12 @@ func Compare(before, after []File, importable bool) []Declaration {
 				found = append(found, was.changed(Removed, importable))
 			}
 		} else if change := changeOf(was, is, importable); change != "" {
-			told := is.changed(change, importable)
-			told.Unkeyed = change == Visible && !source.SameUnkeyed(was[0].Declared, is[0].Declared)
+			found = append(found, is.changed(change, importable))
+		}
+		if is := are[name]; is != nil && importable && is[0].Visible && !source.SameUnkeyed(was[0].Declared, is[0].Declared) {
+			found = slices.DeleteFunc(found, func(each Declaration) bool { return each.Name == name })
+			told := is.changed(Visible, importable)
+			told.Unkeyed, told.Otherwise = true, changeOf(was, is, importable)
 			found = append(found, told)
 		}
 	}
@@ -35,13 +40,32 @@ func Compare(before, after []File, importable bool) []Declaration {
 			found = append(found, is.changed(Added, importable))
 		}
 	}
-	slices.SortFunc(found, func(a, b Declaration) int {
+	inOrder(found)
+	return found
+}
+
+func inOrder(all []Declaration) {
+	slices.SortFunc(all, func(a, b Declaration) int {
 		return cmp.Or(
 			cmp.Compare(slices.Index(Changes, a.Change), slices.Index(Changes, b.Change)),
 			cmp.Compare(a.Name, b.Name),
 		)
 	})
-	return found
+}
+
+// Settle leaves each struct that changed for a literal with no keys as it is without one, when no literal of it was found, and
+// gives the names of those.
+func (p *Package) Settle(isFound func(name string) bool) []Struct {
+	var without []Struct
+	for i := range p.Declarations {
+		if each := &p.Declarations[i]; each.Unkeyed && !isFound(each.Name) {
+			without = append(without, Struct{p.Directory, each.Name})
+			each.Unkeyed, each.Change = false, each.Otherwise
+		}
+	}
+	p.Declarations = slices.DeleteFunc(p.Declarations, func(each Declaration) bool { return each.Change == "" })
+	inOrder(p.Declarations)
+	return without
 }
 
 // declared is a declaration with its file.
@@ -77,7 +101,7 @@ func changeOf(was, is named, importable bool) Change {
 	seen := func(d declared) string { return d.Seen }
 	whole := func(d declared) string { return d.Whole }
 	switch {
-	case importable && is[0].Visible && (!sameTexts(was, is, seen) || !source.SameUnkeyed(was[0].Declared, is[0].Declared)):
+	case importable && is[0].Visible && !sameTexts(was, is, seen):
 		return Visible
 	case !sameTexts(was, is, whole) || !source.SameOrder(was[0].Declared, is[0].Declared):
 		return Inside

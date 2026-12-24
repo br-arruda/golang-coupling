@@ -186,25 +186,16 @@ func TestAReviewThatCannotBeMadeIsToldInALineAsAComparisonIs(t *testing.T) {
 	}
 }
 
-// The first change compiles and gives another field, and the second does not compile.
-func TestAReviewShowsTheLiteralWithNoKeysThatAChangeOfItsStructReaches(t *testing.T) {
-	const pair = "package a\n\ntype P struct {\n\tFrom string\n\tTo   string\n}\n"
-	for name, after := range map[string]string{
-		"the order":                    "package a\n\ntype P struct {\n\tTo   string\n\tFrom string\n}\n",
-		"a field that is not exported": "package a\n\ntype P struct {\n\tFrom string\n\tTo   string\n\tat   int\n}\n",
-	} {
-		root := projectOf(t, map[string]string{
-			"go.mod": "module example.com/pair\n\ngo 1.27\n", "a/a.go": pair,
-			"b/b.go": "package b\n\nimport \"example.com/pair/a\"\n\nfunc From() string { return a.P{\"x\", \"y\"}.From }\n",
-		})
-		git(t, root, "init", "--quiet", "--initial-branch=main")
-		git(t, root, "add", "--all")
-		git(t, root, "commit", "--quiet", "--message", "a pair")
-		write(t, filepath.Join(root, "a", "a.go"), after)
+// Of the changes with a literal, the first compiles and gives another field, and the second does not compile.
+func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testing.T) {
+	const (
+		swapped = "package a\n\ntype P struct {\n\tTo   string\n\tFrom string\n}\n"
+		hidden  = "package a\n\ntype P struct {\n\tFrom string\n\tTo   string\n\tat   int\n}\n"
+		more    = "package a\n\ntype P struct {\n\tFrom string\n\tTo   string\n\tAt   int\n}\n"
+		noKeys  = `a.P{"x", "y"}`
+		keys    = `a.P{From: "x", To: "y"}`
 
-		printed := succeed(t, "--changed-since", "HEAD", root)
-
-		const want = `
+		found = `
 ./a
   Changed in what other packages see:
     - P (type) - a/a.go:3
@@ -216,8 +207,48 @@ func TestAReviewShowsTheLiteralWithNoKeysThatAChangeOfItsStructReaches(t *testin
           🟡 From (FieldRead, Model) - b/b.go:5, of P.From
           🟢 From (TypeUse, Contract) - b/b.go:5
 `
-		if !strings.Contains(printed, want) {
-			t.Errorf("with a change of %s, the review is\n%s\nwant in it\n%s", name, printed, want)
-		}
+		inside = `
+./a
+  Changed only inside:
+    - P (type) - a/a.go:3
+      Used by 1 package, 4 times:
+        ./b
+          🟡 From (FieldRead, Model) - b/b.go:5, of P.From
+          🟡 From (LiteralField, Model) - b/b.go:5, of P.From
+          🟡 From (LiteralField, Model) - b/b.go:5, of P.To
+          🟢 From (TypeUse, Contract) - b/b.go:5
+`
+		notKnown = "\n  Structs with a field more, a field less or their fields in another order, which a literal with no keys depends on. " +
+			"None was found in what was read, and whether there is one elsewhere is not known:\n    - P - ./a\n"
+	)
+	for name, test := range map[string]struct {
+		after, literal, want string
+		isFound              bool
+	}{
+		"the order, with a literal":           {swapped, noKeys, found, true},
+		"a hidden field more, with a literal": {hidden, noKeys, found, true},
+		"the order, with none":                {swapped, keys, inside, false},
+		"a hidden field more, with none":      {hidden, keys, inside, false},
+		"a field more, with none":             {more, keys, "\n./a\n  Added:\n    - P.At (field) - a/a.go:6\n\nNot Known:\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := projectOf(t, map[string]string{
+				"go.mod": "module example.com/pair\n\ngo 1.27\n", "a/a.go": "package a\n\ntype P struct {\n\tFrom string\n\tTo   string\n}\n",
+				"b/b.go": "package b\n\nimport \"example.com/pair/a\"\n\nfunc From() string { return " + test.literal + ".From }\n",
+			})
+			git(t, root, "init", "--quiet", "--initial-branch=main")
+			git(t, root, "add", "--all")
+			git(t, root, "commit", "--quiet", "--message", "a pair")
+			write(t, filepath.Join(root, "a", "a.go"), test.after)
+
+			printed := succeed(t, "--changed-since", "HEAD", root)
+
+			if !strings.Contains(printed, test.want) {
+				t.Errorf("the review is\n%s\nwant in it\n%s", printed, test.want)
+			}
+			if strings.Contains(printed, notKnown) == test.isFound {
+				t.Errorf("the review is\n%s\nwant the struct under what is not known only where no literal was found: %v", printed, !test.isFound)
+			}
+		})
 	}
 }

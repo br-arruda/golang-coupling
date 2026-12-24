@@ -38,6 +38,11 @@ func (r *reviewer) lookForUses(settings *config.Config, root string) (atRevision
 	}
 	for i := range r.review.Packages {
 		pkg := &r.review.Packages[i]
+		unknown.Structs = append(unknown.Structs, pkg.Settle(func(name string) bool {
+			return slices.ContainsFunc(now.Project.UsesOf(now.packageIn(pkg.Directory), name), func(use coupling.Use) bool {
+				return now.Unkeyed[use] && strings.Count(use.Reference.Name, ".") == 1
+			})
+		})...)
 		switch {
 		case !pkg.IsTouched() || pkg.Command: // nothing that another package relies on is otherwise
 		case pkg.Is == review.Removed:
