@@ -213,6 +213,31 @@ func TestWithNoCouplingAMediumIssueDrivesNothing(t *testing.T) {
 	}
 }
 
+func TestTheDiagnosticsAreNotedWhateverTheGradeRestsOn(t *testing.T) {
+	const two = "2 diagnostic(s) reported but not graded."
+	diagnostics, medium := issuesOfKind(HiddenCoupling, High, Medium), issuesOfKind(GodPackage, Medium)
+	for _, test := range []struct {
+		name     string
+		internal int
+		found    []Issue
+		want     string
+	}{
+		{"only diagnostics", 100, diagnostics, two},
+		{"only diagnostics, and few couplings", 3, diagnostics, two},
+		{"only diagnostics, and no coupling", 0, diagnostics, two},
+		{"a Medium issue, and no coupling", 0, slices.Concat(medium, diagnostics), two},
+		{"a Medium issue", 100, slices.Concat(medium, diagnostics), two},
+		{"no diagnostic", 100, nil, ""},
+		{"no diagnostic, and no coupling", 0, medium, ""},
+	} {
+		got := NewReport(projectWith(test.internal), test.found, History{}, false).Reason
+
+		if got.VolatilityNote != test.want || !strings.Contains(got.Summary, test.want) {
+			t.Errorf("with %s, the note is %q, want %q, and in the reason\n%s", test.name, got.VolatilityNote, test.want, got.Summary)
+		}
+	}
+}
+
 func TestTheReasonForAGradeWithIssuesReadsAsOneLine(t *testing.T) {
 	diagnostics := slices.Concat(issuesOfKind(AccidentalVolatility, Medium), issuesOfKind(HiddenCoupling, High))
 	for _, test := range []struct {

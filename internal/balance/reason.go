@@ -62,29 +62,34 @@ func (s Severity) weight() int { return int(s) }
 func reasonFor(listed []Issue, internalCouplings int, limit string, history History) Reason {
 	issues := graded(listed)
 	diagnostics := countIf(listed, func(issue Issue) bool { return issue.Kind.Diagnostic() })
+	uncounted := notGraded(diagnostics, "diagnostic(s)")
 	if len(issues) == 0 {
-		return Reason{Summary: cmp.Or(limit, lackOfIssues(internalCouplings)) +
-			notGraded(diagnostics, "diagnostic(s)") + notGraded(len(listed)-diagnostics, "low issue(s)")}
+		return Reason{VolatilityNote: uncounted, Summary: inOneLine(
+			cmp.Or(limit, lackOfIssues(internalCouplings)), uncounted, notGraded(len(listed)-diagnostics, "low issue(s)"))}
 	}
 	if internalCouplings == 0 && !slices.ContainsFunc(issues, isSevere) {
-		return Reason{Summary: limit + fmt.Sprintf(" %d medium issue(s) reported, with no coupling to weigh against.", len(issues)) +
-			notGraded(diagnostics, "diagnostic(s)")}
+		return Reason{VolatilityNote: uncounted, Summary: inOneLine(
+			limit, fmt.Sprintf("%d medium issue(s) reported, with no coupling to weigh against.", len(issues)), uncounted)}
 	}
 	drivers := driving(issues)
 	reason := Reason{
 		Leading:        leadingKinds(drivers),
 		Dimension:      dominantDimension(drivers),
-		VolatilityNote: volatilityNote(issues, diagnostics),
+		VolatilityNote: volatilityNote(issues, uncounted),
 		AtWorstCase:    countIf(drivers, Issue.AtWorstCase),
 	}
 	reason.WorstCaseNote = worstCaseNote(reason.AtWorstCase, drivers, history)
-	sentences := []string{
+	reason.Summary = inOneLine(
 		fmt.Sprintf("Driven by %s, led by %s; %s is the largest contributor.",
 			severityPhrase(drivers), kindsPhrase(reason.Leading), reason.Dimension),
 		reason.VolatilityNote, reason.WorstCaseNote, limit,
-	}
-	reason.Summary = strings.Join(slices.DeleteFunc(sentences, func(each string) bool { return each == "" }), " ")
+	)
 	return reason
+}
+
+// inOneLine joins the sentences that are not empty.
+func inOneLine(sentences ...string) string {
+	return strings.Join(slices.DeleteFunc(sentences, func(each string) bool { return each == "" }), " ")
 }
 
 // worstCaseNote is the one for this number of the issues that drive the grade.
@@ -148,19 +153,17 @@ func dominantDimension(issues []Issue) Dimension {
 	return slices.MaxFunc(byPrecedence, func(a, b Dimension) int { return cmp.Compare(weights[a], weights[b]) })
 }
 
-func volatilityNote(issues []Issue, diagnostics int) string {
+// volatilityNote puts what the volatility contributes before what is said of the diagnostics, if anything.
+func volatilityNote(issues []Issue, uncounted string) string {
 	volatile := countIf(issues, func(issue Issue) bool { return dimensions[issue.Kind] == VolatilityDimension })
 	contributes := fmt.Sprintf("Volatility/churn contributes through %d issue(s)", volatile)
-	notCounted := fmt.Sprintf("%d diagnostic(s) reported but not graded.", diagnostics)
 	switch {
-	case volatile > 0 && diagnostics > 0:
-		return contributes + ", plus " + notCounted
-	case volatile > 0:
+	case volatile == 0:
+		return uncounted
+	case uncounted == "":
 		return contributes + "."
-	case diagnostics > 0:
-		return notCounted
 	default:
-		return ""
+		return contributes + ", plus " + uncounted
 	}
 }
 
@@ -179,12 +182,12 @@ func kindsPhrase(contributions []Contribution) string {
 	return strings.Join(names, ", ")
 }
 
-// notGraded adds to a summary the listed issues that did not count, if there are any.
+// notGraded says how many of the listed issues did not count, empty when none did.
 func notGraded(count int, what string) string {
 	if count == 0 {
 		return ""
 	}
-	return fmt.Sprintf(" %d %s reported but not graded.", count, what)
+	return fmt.Sprintf("%d %s reported but not graded.", count, what)
 }
 
 func lackOfIssues(internalCouplings int) string {
