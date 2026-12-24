@@ -26,8 +26,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 func answer(args []string, stdout io.Writer) error {
 	flags := pflag.NewFlagSet(name, pflag.ContinueOnError)
+	showHelp := flags.BoolP("help", "h", false, "print this help and exit")
 	showVersion := flags.BoolP("version", "V", false, "print the version and exit")
 	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *showHelp {
+		_, err := fmt.Fprint(stdout, usage(flags))
 		return err
 	}
 	if *showVersion {
@@ -36,4 +41,8 @@ func answer(args []string, stdout io.Writer) error {
 		return err
 	}
 	return nil
+}
+
+func usage(flags *pflag.FlagSet) string {
+	return fmt.Sprintf("Usage:\n  %s [flags] [path]\n\nFlags:\n%s", name, flags.FlagUsages())
 }
