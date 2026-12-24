@@ -1,7 +1,7 @@
 # ADR-007 — The strength of a reference in Go: what a package knows of another
 
 **Date:** 2026-12-24
-**Status:** Accepted
+**Status:** Accepted — revised in place on 2026-12-24, after the review of its first detectors: the volatility of a coupling follows a write of a variable, whatever its strongest reference
 
 ## Context
 
@@ -59,7 +59,9 @@ strength.**
 - **The coupling of two packages has the strongest strength among its references** (ADR-003).
 - **A coupling is strong when it is Functional or Intrusive, and weak when it is Model or Contract.**
   The five classifications of a coupling use this cut.
-- **In a Functional coupling both packages are upstream,** so its volatility is the higher of the two.
+- **A coupling with a write to a variable of the other package has both packages as upstream,** so
+  its volatility is the higher of the two, also when another of its references makes it Intrusive: the
+  state that the two share does not go away because something stronger was added.
 - The values of the four strengths stay those of ADR-003.
 
 **What the syntax of Go does not show is declared in every report,** never guessed:

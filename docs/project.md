@@ -87,8 +87,8 @@ local web server for the interactive panel.
 - **Responsibility:** finds the modules, the packages and the files of the project by walking its
   directories, for a fixed platform, and records each reference a package makes to another, with its
   kind and its place in the source; says which files it left out, and why.
-- **Talks to:** the file system. A later step asks the `go` command for the list of the packages
-  outside the project, when it is at hand.
+- **Talks to:** the file system. When the person asks for the packages outside the project to be read
+  too, it asks the `go` command for their list (ADR-006).
 
 ### History
 

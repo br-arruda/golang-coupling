@@ -88,7 +88,10 @@ High, and with fewer the volatility is not known. It is not known either when no
 together in at least 3 commits, with a ratio of at least 0.5, in commits of at most 50 Go files; High
 when the ratio is at least 0.8 over at least 8 commits, Medium otherwise. A pair is not reported when
 its packages are adjacent, when either refers to the other, or when either is an entrypoint. It is
-reported once per pair of packages, with its worst pair of files.
+reported once per pair of packages, with its worst pair of files. Only the source files that the
+project has now make a pair: a generated file, a file that was left out and a file that no longer
+exists do not, because two files that a tool writes together say nothing of the code that people
+write.
 
 **Accidental volatility.** A package of a Supporting or Generic subdomain whose commits reach the
 third quartile of the packages that changed, and at least 6, when at least 4 packages changed. It is
