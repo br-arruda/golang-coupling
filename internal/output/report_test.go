@@ -113,6 +113,12 @@ func TestTheReportSaysWhatToDoByTheWorstSeverity(t *testing.T) {
 		{issuesOf(balance.Critical, 1), action + "- 🔴 **1 Critical** issue must be fixed immediately\n"},
 		{slices.Concat(issuesOf(balance.Medium, 1), issuesOf(balance.Low, 2)), "\n**ℹ️ Review Suggested**: 3 issues to consider.\n"},
 		{issuesOf(balance.Medium, 1), "\n**ℹ️ Review Suggested**: 1 issue to consider.\n"},
+		{slices.Concat(issuesOf(balance.High, 1), diagnosticsOf(balance.High, balance.Medium)), action +
+			"- 🟠 **2 High** priority issues should be addressed soon\n" +
+			"- 🟡 1 Medium priority issue to review\n" +
+			"- Of these, 2 are diagnostics: places to look into, and no verdict.\n"},
+		{diagnosticsOf(balance.High), "\n**ℹ️ Review Suggested**: 1 issue to consider. " +
+			"Of these, 1 is a diagnostic: a place to look into, and no verdict.\n"},
 		{issuesOf(balance.Low, 1), "\n**✅ Good Health**: No significant coupling issues detected.\n"},
 		{nil, "\n**✅ Good Health**: No significant coupling issues detected.\n"},
 	} {
@@ -153,7 +159,7 @@ func TestThePrioritiesSayWhatIsWrongWhyItMattersAndWhatToDo(t *testing.T) {
 **3. 🟡 './internal/store'**
 
 - **Issue**: Accidental Volatility - It changes.
-- **Why**: `+balance.AccidentalVolatility.Why()+`
+- **Why**: `+balance.AccidentalVolatility.Why()+` This is a diagnostic: a place to look into, and no verdict. It does not count for the grade.
 - **Action**: Separate it.
 - **Balance Score**: 0.50
 `))
@@ -175,13 +181,15 @@ func TestThePrioritiesAreTheFirstFiveIssuesThatAreNotLow(t *testing.T) {
 	}
 }
 
-func TestThePrioritiesAreHeadedByTheWorstSeverityThatIsListed(t *testing.T) {
+func TestThePrioritiesAreHeadedByTheWorstSeverityThatCountsForTheGrade(t *testing.T) {
 	for _, test := range []struct {
 		issues []balance.Issue
 		want   string
 	}{
 		{slices.Concat(issuesOf(balance.Critical, 1), issuesOf(balance.Medium, 1)), "Immediate Actions\n\n**1."},
 		{slices.Concat(issuesOf(balance.High, 1), issuesOf(balance.Medium, 1)), "Immediate Actions\n\n**1."},
+		{slices.Concat(issuesOf(balance.High, 1), diagnosticsOf(balance.High)), "Immediate Actions\n\n**1."},
+		{slices.Concat(diagnosticsOf(balance.High), issuesOf(balance.Medium, 1)), "To Review\n\n**1."},
 		{slices.Concat(issuesOf(balance.Medium, 1), issuesOf(balance.Low, 1)), "To Review\n\n**1."},
 		{issuesOf(balance.Low, 2), "To Review\n\nNo issue above Low is listed, so nothing here asks for action.\n"},
 		{nil, "To Review\n\nNo issue above Low is listed, so nothing here asks for action.\n"},

@@ -13,11 +13,12 @@ type Reason struct {
 	// Summary is the whole explanation, in one line.
 	Summary string
 	// Leading are the kinds of the issues that drive the grade, those that weigh most, three at most. With a High or a
-	// Critical issue, the Medium ones drive nothing and are not counted here.
+	// Critical issue, or with no coupling, the Medium ones drive nothing and are not counted here.
 	Leading []Contribution
-	// Dimension is the one that weighs most among the issues that drive the grade, empty when no issue counts.
+	// Dimension is the one that weighs most among the issues that drive the grade, empty when none does.
 	Dimension Dimension
-	// VolatilityNote says how much volatility has to do with the grade, empty when it has nothing.
+	// VolatilityNote says how many of the issues that count are of volatility, and how many diagnostics do not count, empty
+	// when there is neither.
 	VolatilityNote string
 	// AtWorstCase is how many of the issues that drive the grade have their severity only because a volatility is not known.
 	AtWorstCase int
@@ -51,7 +52,6 @@ var dimensions = map[Kind]Dimension{
 	HighAfferentCoupling: DistanceDimension,
 	GodPackage:           DistanceDimension,
 	PrimitiveObsession:   StrengthDimension,
-	HiddenCoupling:       VolatilityDimension,
 }
 
 // weight is how much a graded issue of this severity counts in the reason for the grade.
@@ -65,6 +65,10 @@ func reasonFor(listed []Issue, internalCouplings int, limit string, history Hist
 	if len(issues) == 0 {
 		return Reason{Summary: cmp.Or(limit, lackOfIssues(internalCouplings)) +
 			notGraded(diagnostics, "diagnostic(s)") + notGraded(len(listed)-diagnostics, "low issue(s)")}
+	}
+	if internalCouplings == 0 && !slices.ContainsFunc(issues, isSevere) {
+		return Reason{Summary: limit + fmt.Sprintf(" %d medium issue(s) reported, with no coupling to weigh against.", len(issues)) +
+			notGraded(diagnostics, "diagnostic(s)")}
 	}
 	drivers := driving(issues)
 	reason := Reason{
@@ -146,12 +150,15 @@ func dominantDimension(issues []Issue) Dimension {
 
 func volatilityNote(issues []Issue, diagnostics int) string {
 	volatile := countIf(issues, func(issue Issue) bool { return dimensions[issue.Kind] == VolatilityDimension })
-	note := fmt.Sprintf("Volatility/churn contributes through %d issue(s)", volatile)
+	contributes := fmt.Sprintf("Volatility/churn contributes through %d issue(s)", volatile)
+	notCounted := fmt.Sprintf("%d diagnostic(s) reported but not graded.", diagnostics)
 	switch {
-	case diagnostics > 0:
-		return note + fmt.Sprintf(", plus %d accidental-volatility diagnostic(s) reported but not graded.", diagnostics)
+	case volatile > 0 && diagnostics > 0:
+		return contributes + ", plus " + notCounted
 	case volatile > 0:
-		return note + "."
+		return contributes + "."
+	case diagnostics > 0:
+		return notCounted
 	default:
 		return ""
 	}

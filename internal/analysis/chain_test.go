@@ -51,6 +51,17 @@ func functions(count int) string {
 	return text.String()
 }
 
+func TestAFunctionWithNoNameToBeCalledByCountsOnlyForTheSizeOfItsPackage(t *testing.T) {
+	const blank = "type T int\n\nfunc _(a, b, c int) {}\nfunc _(a, b, c, d int) {}\nfunc (T) _(a, b, c int) {}\n"
+	directory := directoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "assert.go": "package shop\n\n" + blank + functions(119),
+	})
+
+	got := run(t, analysis.Options{Path: directory, AllIssues: true})
+
+	wantIssues(t, got, "Medium God Package: example.com/shop -> 121 functions, 1 types")
+}
+
 func TestTheSameAnalysisGivesTheSameAnswer(t *testing.T) {
 	options := withEveryIssue(t)
 	first := run(t, options)

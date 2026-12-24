@@ -99,19 +99,23 @@ var requests = []struct {
 	{balance.Low, "%d Low priority suggestion", "%d Low priority suggestions"},
 }
 
-// advice says what to do, by the worst severity that is listed, which is that of the first issue.
+// advice says what to do, by the worst issue that counts for the grade.
 func (r Report) advice() string {
+	diagnostics := r.placesToLookInto()
 	switch issues := r.Report.Issues; {
 	case len(issues) == 0 || issues[0].Severity == balance.Low:
 		return "**✅ Good Health**: No significant coupling issues detected.\n"
-	case issues[0].Severity == balance.Medium:
-		return "**ℹ️ Review Suggested**: " + numbered(len(issues), "%d issue to consider.", "%d issues to consider.") + "\n"
+	case !r.asksForAction():
+		return joined(" ", "**ℹ️ Review Suggested**:", numbered(len(issues), "%d issue to consider.", "%d issues to consider."), diagnostics) + "\n"
 	}
 	text := "**⚠️ Action Required**\n\n"
 	for _, each := range requests {
 		if count := r.Report.Count(each.is); count > 0 {
 			text += "- " + severityMarks[each.is] + " " + numbered(count, each.one, each.many) + "\n"
 		}
+	}
+	if diagnostics != "" {
+		text += "- " + diagnostics + "\n"
 	}
 	return text
 }

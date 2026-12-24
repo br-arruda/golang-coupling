@@ -71,7 +71,7 @@ func TestTheDocumentExplainsTheGrade(t *testing.T) {
 	wantField(t, document, "grade_rationale", `{"summary":"Because of that.","dominant_dimension":"volatility","top_issue_types":[
 		{"issue_type":"Cascading Change Risk","count":1,"highest_severity":"High"},
 		{"issue_type":"Global Complexity","count":1,"highest_severity":"High"}],
-		"note":"Volatility/churn contributes through 2 issue(s), plus 1 accidental-volatility diagnostic(s) reported but not graded.",
+		"note":"Volatility/churn contributes through 1 issue(s), plus 2 diagnostic(s) reported but not graded.",
 		"issues_at_worst_case":1}`)
 
 	project := coupling.NewProject(module)

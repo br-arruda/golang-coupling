@@ -28,9 +28,17 @@ func (r Report) triage() string {
 	return joined("\n",
 		"## Issue Triage\n",
 		fmt.Sprintf("### Structural — in the code until it is changed (%d)\n", len(inCode)), strings.Join(inCode, ""),
-		fmt.Sprintf("### From the history — may leave with the commits of the window (%d)\n", len(inHistory)), strings.Join(inHistory, ""),
+		fmt.Sprintf("### From the history — may leave with the commits of the window (%d)\n", len(inHistory)), strings.Join(inHistory, ""), r.closing(),
 		"> Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low."+r.notListed()+"\n",
 	)
+}
+
+// closing is the line below the issues that come from the history, where every diagnostic is.
+func (r Report) closing() string {
+	if note := r.placesToLookInto(); note != "" {
+		return note + "\n"
+	}
+	return ""
 }
 
 func (r Report) notListed() string {
@@ -46,7 +54,8 @@ type ranked struct {
 	place int
 }
 
-// categories tells every listed issue under its kind, the kind with the worst issue first.
+// categories tells every listed issue under its kind, the kind with the worst issue first and, among those of one
+// severity, the kinds that count for the grade before the diagnostics.
 func (r Report) categories() string {
 	if len(r.Report.Issues) == 0 {
 		return ""
@@ -56,7 +65,7 @@ func (r Report) categories() string {
 		byKind[issue.Kind] = append(byKind[issue.Kind], ranked{issue, i + 1})
 	}
 	kinds := slices.SortedFunc(maps.Keys(byKind), func(a, b balance.Kind) int {
-		return cmp.Or(cmp.Compare(byKind[b][0].Severity, byKind[a][0].Severity), cmp.Compare(a, b))
+		return cmp.Or(cmp.Compare(byKind[b][0].Severity, byKind[a][0].Severity), balance.DiagnosticsLast(a, b), cmp.Compare(a, b))
 	})
 	parts := []string{"## Issues by Category\n"}
 	for _, kind := range kinds {
@@ -81,7 +90,7 @@ func (r Report) category(kind balance.Kind, issues []ranked) string {
 		}
 	}
 	return joined("\n", fmt.Sprintf("### %s (%s)\n", kind, numbered(len(issues), "%d instance", "%d instances")),
-		"> "+kind.Why()+"\n", action, instances)
+		"> "+whyOf(kind)+"\n", action, instances)
 }
 
 func details(issue balance.Issue, withAction bool) string {

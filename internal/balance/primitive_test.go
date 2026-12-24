@@ -50,6 +50,19 @@ func TestPrimitiveObsessionTakesThreeParametersOfBasicTypesThatAreThreeOfFive(t 
 	}
 }
 
+func TestAFunctionThatHasNoNameToBeCalledByIsNoPrimitiveObsession(t *testing.T) {
+	project := serverWith(coupling.NewProject(appModule),
+		coupling.Signature{Name: "_", File: "server/assert.go", Line: 3, Parameters: 3, Basic: 3},
+		coupling.Signature{Name: "_", File: "server/assert.go", Line: 5, Parameters: 4, Basic: 4},
+		coupling.Signature{Name: "Client._", Parameters: 3, Basic: 3},
+		coupling.Signature{Name: "Client.do_", Parameters: 3, Basic: 3},
+	)
+
+	if got, want := targetsOf(PrimitiveObsessions(project)), []string{"Client.do_: 3 of 3 parameters"}; !slices.Equal(got, want) {
+		t.Errorf("the functions told are %q, want %q", got, want)
+	}
+}
+
 func TestTheFunctionWithTheMostParametersOfBasicTypesComesFirst(t *testing.T) {
 	project := serverWith(coupling.NewProject(appModule),
 		coupling.Signature{Name: "A", Parameters: 3, Basic: 3},

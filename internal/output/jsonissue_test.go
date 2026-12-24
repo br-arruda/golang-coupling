@@ -40,7 +40,7 @@ func TestAHiddenCouplingHasItsFilesAsEvidence(t *testing.T) {
 	document := documentWith(analyzed(module), issue)
 	const start = `[{"id":"f02d0bc05f8d773e","issue_type":"Hidden Coupling","severity":"Medium",
 		"source":"example.com/shop/internal/billing","target":"example.com/shop/internal/order",
-		"description":"","suggestion":"","balance_score":0,"counts_for_grade":true,"evidence":[`
+		"description":"","suggestion":"","balance_score":0,"counts_for_grade":false,"evidence":[`
 
 	wantField(t, document, "issues", start+`]}]`)
 	document.CoChanges = togetherInShop
@@ -53,10 +53,9 @@ func TestAnIssueAboutAFunctionHasWhereItIsDeclaredAsEvidence(t *testing.T) {
 	for _, directory := range []string{"internal/order", "internal/store"} {
 		project.AddPackage(in(directory))
 		project.Describe(in(directory), coupling.Traits{Signatures: []coupling.Signature{
-			{Name: "_", File: directory + "/assert.go", Line: 3, Parameters: 3, Basic: 3},
 			{Name: "Save", File: directory + "/save.go", Line: 7, Parameters: 3, Basic: 3},
 			{Name: "Store.Save", File: directory + "/store.go", Line: 12, Parameters: 4, Basic: 3},
-			{Name: "_", File: directory + "/assert.go", Line: 5, Parameters: 4, Basic: 4},
+			{Name: "Put", File: directory + "/put.go", Line: 5, Parameters: 4, Basic: 4},
 		}})
 	}
 	document := JSON{Summary: Summary{Project: project, Report: balance.NewReport(project, balance.PrimitiveObsessions(project), balance.History{Read: true, Cut: true}, true)}}
@@ -65,8 +64,8 @@ func TestAnIssueAboutAFunctionHasWhereItIsDeclaredAsEvidence(t *testing.T) {
 
 	last := 0
 	for _, want := range []string{
-		`{"file_path":"internal/order/assert.go","line":5,"name":"_"}`,
-		`{"file_path":"internal/store/assert.go","line":5,"name":"_"}`,
+		`{"file_path":"internal/order/put.go","line":5,"name":"Put"}`,
+		`{"file_path":"internal/store/put.go","line":5,"name":"Put"}`,
 		`{"file_path":"internal/order/save.go","line":7,"name":"Save"}`,
 		`{"file_path":"internal/order/store.go","line":12,"name":"Store.Save"}`,
 		`{"file_path":"internal/store/save.go","line":7,"name":"Save"}`,

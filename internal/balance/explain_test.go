@@ -16,6 +16,7 @@ func TestOnlyAnIssueAboveLowThatIsNoDiagnosticCountsForTheGrade(t *testing.T) {
 		{GodPackage, Medium, true},
 		{GodPackage, Low, false},
 		{AccidentalVolatility, Medium, false},
+		{HiddenCoupling, High, false},
 	} {
 		issue := Issue{Kind: test.kind, Severity: test.severity}
 		if got := issue.Graded(); got != test.want {

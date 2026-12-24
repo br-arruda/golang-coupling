@@ -14,7 +14,12 @@ func TestTheGradeFollowsTheIssuesOverTheInternalCouplings(t *testing.T) {
 		want                        Grade
 	}{
 		{internal: 0, want: GradeB},
-		{internal: 0, critical: 4, want: GradeB},
+		{internal: 0, medium: 40, low: 40, want: GradeB},
+		{internal: 0, high: 1, want: GradeC},
+		{internal: 0, high: 40, want: GradeC},
+		{internal: 0, critical: 1, want: GradeD},
+		{internal: 0, critical: 3, high: 40, want: GradeD},
+		{internal: 0, critical: 4, want: GradeF},
 		{internal: 1, want: GradeB},
 		{internal: 9, want: GradeB},
 		{internal: 10, want: GradeA},
@@ -50,7 +55,7 @@ func TestTheGradeCountsTheIssuesAsAPersonSeesThemAndNoDiagnostic(t *testing.T) {
 		"one issue found many times": {repeated, repeated, repeated, repeated},
 		"diagnostics": {
 			{Kind: AccidentalVolatility, Severity: Medium, Source: a, Target: a},
-			{Kind: AccidentalVolatility, Severity: Critical, Source: b, Target: b},
+			{Kind: HiddenCoupling, Severity: High, Source: a, Target: b},
 		},
 	} {
 		if got := NewReport(projectWith(10), found, History{}, false).Grade; got != GradeA {

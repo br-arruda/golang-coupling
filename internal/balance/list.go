@@ -16,10 +16,12 @@ func list(found []Issue, all bool) []Issue {
 	})
 }
 
-// compareIssues leaves no tie between two issues that differ, so that the order in which they were found never shows.
+// compareIssues puts the diagnostics after the other issues of their severity, so that a list starts with what the reason
+// for the grade is about. It leaves no tie between two issues that differ, so that the order in which they were found never shows.
 func compareIssues(a, b Issue) int {
 	return cmp.Or(
 		cmp.Compare(b.Severity, a.Severity),
+		DiagnosticsLast(a.Kind, b.Kind),
 		cmp.Compare(a.Score, b.Score),
 		cmp.Compare(b.TimesLimit, a.TimesLimit),
 		cmp.Compare(a.Kind, b.Kind),
@@ -28,4 +30,16 @@ func compareIssues(a, b Issue) int {
 		cmp.Compare(a.Description, b.Description),
 		cmp.Compare(a.Action, b.Action),
 	)
+}
+
+// DiagnosticsLast compares two kinds only by whether one of them is a diagnostic, which then comes after the other.
+func DiagnosticsLast(a, b Kind) int {
+	switch {
+	case a.Diagnostic() == b.Diagnostic():
+		return 0
+	case b.Diagnostic():
+		return -1
+	default:
+		return 1
+	}
 }
