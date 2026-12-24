@@ -106,7 +106,8 @@ func (r *Revision) run(directory string, now *source.Discovery, told func(taken)
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
-	got, err := r.options.analyze(rules{r.settings, made.analyzed, r.root}, fromAnalyzed(r.at.Root, r.root, made.passedOver.NotCheckedOut), func(months int, present time.Time) (churn.History, error) {
+	without := r.notRead(now, made, what)
+	got, err := r.options.analyze(rules{r.settings, made.analyzed, r.root}, without, func(months int, present time.Time) (churn.History, error) {
 		history, err := r.at.Read(months, present)
 		history.Root = made.root // where the packages that were read are
 		return history, err
@@ -114,33 +115,54 @@ func (r *Revision) run(directory string, now *source.Discovery, told func(taken)
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
-	got.Manifest.Notes = append(got.Manifest.Notes, r.notesOf(made, what, told(what))...)
+	got.Manifest.Notes = append(got.Manifest.Notes, r.notesOf(made, without, what, told(what))...)
 	return got, nil
 }
 
 // notesOf tell what the copy has that the revision had not, in these words, and what it does not have of the revision.
-func (r *Revision) notesOf(made revisionCopy, what taken, told string) []manifest.Note {
+func (r *Revision) notesOf(made revisionCopy, without absent, what taken, told string) []manifest.Note {
 	return slices.DeleteFunc([]manifest.Note{
 		{Name: "files-of-no-revision", Text: told},
-		{Name: "links-and-submodules", Text: r.notRead(made.passedOver, what)},
+		{Name: "links-and-submodules", Text: r.notReadOf(made.passedOver.Links, without.gone, what)},
 	}, func(each manifest.Note) bool { return each.Text == "" })
 }
 
-// notRead tells the links and the submodules of which nothing was taken and that an analysis of now would read, empty when
-// there is none.
-func (r *Revision) notRead(passedOver churn.PassedOver, taken taken) string {
+// notRead is what the copy does not have. A submodule that is not checked out now, or that is below one that is, is told as
+// now, and any other of which nothing was taken is one that the checkout has no more.
+func (r *Revision) notRead(now *source.Discovery, made revisionCopy, taken taken) absent {
+	found := absent{files: fromAnalyzed(r.at.Root, r.root, made.passedOver.NotCheckedOut)}
+	isOfNow := map[string]bool{}
+	if now != nil {
+		for _, each := range now.Submodules {
+			place := pathFrom(r.at.Root, each.Dir)
+			outermost := func(submodule string) bool {
+				return place == submodule || taken.places[submodule] && strings.HasPrefix(place, submodule+"/")
+			}
+			if slices.ContainsFunc(made.passedOver.Submodules, outermost) {
+				isOfNow[place] = true
+				found.submodules = append(found.submodules, pathFrom(r.root, each.Dir))
+			}
+		}
+	}
+	gone := slices.DeleteFunc(slices.Clone(made.passedOver.Submodules), func(place string) bool { return taken.places[place] || isOfNow[place] })
+	found.gone = shown(r.settings, r.at.Root, r.root, gone, "any.go")
+	return found
+}
+
+// notReadOf tells the links of which nothing was taken and that an analysis of now would read, and these submodules, empty
+// when there is none.
+func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, taken taken) string {
 	var paths []string
-	for _, each := range passedOver.Links {
+	for _, each := range ofLinks {
 		if !taken.places[each.Path] {
 			paths = append(paths, each.Path)
 		}
 	}
-	passedOver.Submodules = slices.DeleteFunc(passedOver.Submodules, func(place string) bool { return taken.places[place] })
 	var what []string
 	if links := shown(r.settings, r.at.Root, r.root, paths, ""); len(links) > 0 {
 		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), source.FirstNames(links)))
 	}
-	if submodules := shown(r.settings, r.at.Root, r.root, passedOver.Submodules, "any.go"); len(submodules) > 0 {
+	if len(submodules) > 0 {
 		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), source.FirstNames(submodules)))
 	}
 	if len(what) == 0 {

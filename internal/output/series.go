@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
@@ -26,6 +27,8 @@ type Point struct {
 	unknown, diagnostics int
 	// notCheckedOut is the number of files that a sparse checkout leaves out.
 	notCheckedOut int
+	// submodulesNotRead is the number of those with code of the project.
+	submodulesNotRead int
 	// isHeldDown says that the grade is what it is for lack of evidence too.
 	isHeldDown bool
 	unseen     manifest.Manifest
@@ -43,9 +46,9 @@ func NewPoint(commit string, date time.Time, found Summary, history balance.Hist
 		unknown:     found.Report.UnknownVolatility,
 		diagnostics: found.diagnostics(),
 
-		notCheckedOut: found.Report.NotCheckedOut,
-		isHeldDown:    found.Report.Cap() != "" || found.Report.Reason.WorstCaseNote != "",
-		unseen:        found.Manifest,
+		notCheckedOut: found.Report.NotCheckedOut, submodulesNotRead: found.Report.SubmodulesNotRead,
+		isHeldDown: found.Report.Cap() != "" || found.Report.Reason.WorstCaseNote != "",
+		unseen:     found.Manifest,
 	}
 }
 
@@ -171,11 +174,15 @@ func (s Series) legend() string {
 		diagnostics = "Diagnostics is how many of the issues above Low are places to look into, and no verdict: they do not count for the grade."
 	}
 	if slices.ContainsFunc(s.Points, func(p Point) bool { return p.isHeldDown }) {
-		lacking := "with few couplings, or with a volatility that is not known"
+		lacking := []string{"with few couplings", "with a volatility that is not known"}
 		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.notCheckedOut > 0 }) {
-			lacking = "with few couplings, with a volatility that is not known, or with files that a sparse checkout leaves out"
+			lacking = append(lacking, "with files that a sparse checkout leaves out")
 		}
-		held = "* Too little is known for a better grade: " + lacking + ", it is a B at best, " +
+		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.submodulesNotRead > 0 }) {
+			lacking = append(lacking, "with code in a submodule that was not read")
+		}
+		lacking[len(lacking)-1] = "or " + lacking[len(lacking)-1]
+		held = "* Too little is known for a better grade: " + strings.Join(lacking, ", ") + ", it is a B at best, " +
 			"and an issue that such a volatility weighs is at its worst case."
 	}
 	return linesOf("Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known.",

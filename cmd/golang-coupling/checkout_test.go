@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"maps"
 	"path/filepath"
 	"strings"
@@ -188,4 +189,98 @@ func TestAReviewTellsWhatChangedOnlyInWhatTheCheckoutHas(t *testing.T) {
 		t.Errorf("the review tells of a package that the checkout does not have:\n%s", printed)
 	}
 	wantSaidOnce(t, printed, "(internal/rates and internal/site) are not in this checkout, which is sparse, so ")
+}
+
+// shopWithASubmodule is a repository whose library is in a submodule, with its command changed since v1, and a clone of it that
+// does not have the submodule. These files are over those that it has.
+func shopWithASubmodule(t *testing.T, files map[string]string) (whole, clone string) {
+	t.Helper()
+	library, whole := projectOf(t, map[string]string{
+		"go.mod": "module example.com/lib\n", "lib.go": "package lib\n\nimport \"example.com/lib/state\"\n\nfunc Set() { state.X = 1 }\n", "state/state.go": "package state\n\nvar X int\n",
+	}), projectOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "main.go": "package main\n\nfunc main() {}\n", "web/web.go": "package web\n\nvar Port int\n",
+	})
+	for file, content := range files {
+		write(t, filepath.Join(whole, filepath.FromSlash(file)), content)
+	}
+	for _, repository := range []string{library, whole} {
+		git(t, repository, "init", "--quiet", "--initial-branch=main")
+		git(t, repository, "add", "--all")
+		git(t, repository, "commit", "--quiet", "--message", "a start")
+	}
+	git(t, whole, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", library, "lib")
+	git(t, whole, "commit", "--quiet", "--message", "a library")
+	git(t, whole, "tag", "v1")
+	write(t, filepath.Join(whole, "more.go"), "package main\n\nvar more = 1\n")
+	git(t, whole, "add", "--all")
+	git(t, whole, "commit", "--quiet", "--message", "more")
+	return whole, checkoutOf(t, whole)
+}
+
+func TestEveryOutputSaysOnceWhichSubmodulesAreNotCheckedOut(t *testing.T) {
+	const note = "1 submodule (lib) is not checked out, so what is in it was not read, and "
+	whole, clone := shopWithASubmodule(t, nil)
+	for _, flags := range []string{
+		"", "--summary", "--json", "--check", "--ai", "--hotspots", "--hotspots --json", "--deps", "--deps --json", "--impact web", "--trace Port",
+	} {
+		t.Run(flags, func(t *testing.T) {
+			before := sumsOf(t, clone)
+			wantSaidOnce(t, succeed(t, append(strings.Fields(flags), clone)...), note+"the couplings of the code there are unknown if any of it is Go")
+			if after := sumsOf(t, clone); !maps.Equal(after, before) {
+				t.Errorf("the clone has %d files, and there were %d: want each as it was", len(after), len(before))
+			}
+		})
+	}
+	for _, flags := range []string{"--changed-since v1", "--changed-since v1 --json"} {
+		wantSaidOnce(t, succeed(t, append(strings.Fields(flags), clone)...), note+"what the code there uses and what changed in what it declares are unknown if any of it is Go")
+	}
+	if printed := succeed(t, "--summary", whole); strings.Contains(printed, "submodule") {
+		t.Errorf("a submodule that is checked out is told:\n%s", printed)
+	}
+}
+
+// exits runs the command, which has to end with this code, and gives what it printed.
+func exits(t *testing.T, code int, args ...string) string {
+	t.Helper()
+	var stdout, stderr strings.Builder
+	if status := run(args, present, &stdout, &stderr); status != code || stderr.Len() != 0 {
+		t.Fatalf("golang-coupling %v exited %d, error output %q; want %d and nothing", args, status, stderr.String(), code)
+	}
+	return stdout.String()
+}
+
+// Twelve packages with no issue, and a library with one that is graded, in a submodule.
+func TestCodeInASubmoduleThatIsNotCheckedOutKeepsTheGradeAtABAtBest(t *testing.T) {
+	files, imports, calls := map[string]string{}, "", ""
+	for i := range 12 {
+		name := fmt.Sprintf("p%d", i)
+		files[name+"/p.go"] = "package " + name + "\n\nfunc Do() {}\n"
+		imports, calls = imports+"\t\"example.com/shop/"+name+"\"\n", calls+"\t"+name+".Do()\n"
+	}
+	files["main.go"] = "package main\n\nimport (\n" + imports + ")\n\nfunc main() {\n" + calls + "}\n"
+	const note = "1 submodule (lib) is not checked out, "
+	const capped = "1 submodule(s) with Go code of the project were not read: too little data to certify balance; grade capped at B."
+	t.Run("the project is built with it", func(t *testing.T) {
+		files["go.mod"] = "module example.com/shop\n\nrequire example.com/lib v0.0.0\n\nreplace example.com/lib => ./lib\n"
+		files["web/web.go"] = "package web\n\nimport \"example.com/lib\"\n\nvar Port int\n\nfunc Set() { lib.Set() }\n"
+		whole, clone := shopWithASubmodule(t, files)
+
+		wantSaidOnce(t, succeed(t, "--summary", whole), "\nGrade: D | ", "\n  - [High] Global Complexity: ./lib → ./lib/state\n")
+		exits(t, 1, "--check", whole)
+		wantSaidOnce(t, succeed(t, "--summary", clone), "\nGrade: B | ", "\nWhy this grade: "+capped, note)
+		wantSaidOnce(t, exits(t, 0, "--check", clone), note)
+		wantSaidOnce(t, exits(t, 1, "--check", "--min-grade", "A", clone), note)
+		wantSaidOnce(t, succeed(t, "--baseline", "HEAD", clone), "\nGrade: B -> B\n"+capped+"\nBalance Score delta: 0.000\n",
+			"\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 0\n", note)
+		wantSaidOnce(t, exits(t, 0, "--check", "--baseline", "HEAD", clone), note)
+		wantSaidOnce(t, succeed(t, "--history=1", clone), "  B*     1.000        14 ", "or with code in a submodule that was not read, it is a B at best", note)
+	})
+	t.Run("nothing says that the project is built with it", func(t *testing.T) {
+		files["go.mod"] = "module example.com/shop\n\nrequire example.com/lib v1.0.0\n"
+		_, clone := shopWithASubmodule(t, files)
+
+		wantSaidOnce(t, succeed(t, "--summary", clone), "\nGrade: A | ", note)
+		wantSaidOnce(t, succeed(t, "--baseline", "HEAD", clone), "\nGrade: A -> A\n", note)
+		wantSaidOnce(t, succeed(t, "--history=1", clone), "  A      1.000        14 ", note)
+	})
 }

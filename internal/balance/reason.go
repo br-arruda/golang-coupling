@@ -194,8 +194,9 @@ func lackOfIssues(internalCouplings int) string {
 	return fmt.Sprintf("No graded coupling issues across %d internal coupling(s); grade reflects low issue density.", internalCouplings)
 }
 
-// shortage says what is missing for a grade better than a B.
+// shortage says what is missing for a grade better than a B, of evidence that does not certify one.
 func (e evidence) shortage() string {
+	var reasons []string
 	var missing string
 	switch {
 	case e.couplings == 0:
@@ -208,13 +209,17 @@ func (e evidence) shortage() string {
 	default:
 		missing = fmt.Sprintf("%d internal coupling(s): fewer than %d,", e.couplings, enoughCouplings)
 	}
-	if e.notCheckedOut > 0 {
-		leftOut := fmt.Sprintf("%d Go file(s) are not in the sparse checkout:", e.notCheckedOut)
-		if e.isEnough() {
-			missing = leftOut
-		} else {
-			missing = strings.TrimRight(missing, ":,") + ", and " + leftOut
-		}
+	if !e.isEnough() {
+		reasons = append(reasons, missing)
 	}
-	return missing + " too little data to certify balance; grade capped at B."
+	if e.notCheckedOut > 0 {
+		reasons = append(reasons, fmt.Sprintf("%d Go file(s) are not in the sparse checkout:", e.notCheckedOut))
+	}
+	if e.submodules > 0 {
+		reasons = append(reasons, fmt.Sprintf("%d submodule(s) with Go code of the project were not read:", e.submodules))
+	}
+	for i := range reasons[:len(reasons)-1] {
+		reasons[i] = strings.TrimRight(reasons[i], ":,")
+	}
+	return strings.Join(reasons, ", and ") + " too little data to certify balance; grade capped at B."
 }

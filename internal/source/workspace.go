@@ -40,9 +40,14 @@ func (w workspace) markReplaced(module Module, required map[string]coupling.Requ
 
 // at is the absolute path of a directory as the go.work writes it, from its own or whole.
 func (w workspace) at(path string) string {
+	return placeFrom(w.directory, path)
+}
+
+// placeFrom is the absolute path of a directory as a go.mod or a go.work in this one writes it.
+func placeFrom(directory, path string) string {
 	path = filepath.FromSlash(path)
 	if filepath.IsAbs(path) {
 		return filepath.Clean(path)
 	}
-	return filepath.Join(w.directory, path)
+	return filepath.Join(directory, path)
 }

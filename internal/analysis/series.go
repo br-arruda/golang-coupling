@@ -85,6 +85,8 @@ func SeriesOf(options Options, points int) (*Series, error) {
 	now, err := source.Find(root, rules{settings, root, root}.Excludes)
 	if err != nil {
 		now = nil
+	} else {
+		leaveOut(now, notCheckedOut(root), rules{settings, root, root})
 	}
 	for _, place := range spread(len(commits), points) {
 		commit := commits[place]

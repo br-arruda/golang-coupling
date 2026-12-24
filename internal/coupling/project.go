@@ -24,6 +24,8 @@ type Project struct {
 	declarations map[Package][]Declaration
 	// notCheckedOut is how many Go files a sparse checkout leaves out.
 	notCheckedOut int
+	// submodulesNotRead is how many submodules with code of the project were not read.
+	submodulesNotRead int
 }
 
 type neighbours map[Package]map[Package]bool
@@ -68,6 +70,12 @@ func (p *Project) SetNotCheckedOut(files int) { p.notCheckedOut = files }
 
 // NotCheckedOut is that number, 0 when it was not told.
 func (p *Project) NotCheckedOut() int { return p.notCheckedOut }
+
+// SetSubmodulesNotRead tells the project how many submodules have code of it that was not read.
+func (p *Project) SetSubmodulesNotRead(submodules int) { p.submodulesNotRead = submodules }
+
+// SubmodulesNotRead is that number, 0 when it was not told.
+func (p *Project) SubmodulesNotRead() int { return p.submodulesNotRead }
 
 // Distance is how far the target is from the source, a package of the project.
 func (p *Project) Distance(source, target Package) Distance {
