@@ -1,0 +1,37 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/spf13/pflag"
+)
+
+func usage(flags *pflag.FlagSet) string {
+	return fmt.Sprintf(`Usage:
+  %s [flags] [path]
+
+Analyzes the coupling between the packages of a Go project and prints a summary, with a grade.
+The path is a directory in a Go module, or with modules below it (default: the current directory).
+
+Flags:
+%s`, name, descriptions(flags))
+}
+
+// descriptions are in place of those of pflag, which show "[=true|false]" after each flag that takes no value.
+func descriptions(flags *pflag.FlagSet) string {
+	var text strings.Builder
+	columns := tabwriter.NewWriter(&text, 0, 0, 3, ' ', 0)
+	flags.VisitAll(func(flag *pflag.Flag) {
+		short := "    "
+		if flag.Shorthand != "" {
+			short = "-" + flag.Shorthand + ", "
+		}
+		value, description := pflag.UnquoteUsage(flag)
+		form := strings.TrimSpace(flag.Name + " " + value)
+		_, _ = fmt.Fprintf(columns, "  %s--%s\t%s\n", short, form, strings.ReplaceAll(description, "\n", "\n\t"))
+	})
+	_ = columns.Flush() // a strings.Builder refuses nothing
+	return text.String()
+}

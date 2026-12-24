@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/churn"
 )
 
 // request is what a person asks for on the command line.
@@ -24,16 +25,21 @@ type request struct {
 func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	asked := &request{analysis: analysis.Options{Path: ".", Present: present}}
 	flags := pflag.NewFlagSet(name, pflag.ContinueOnError)
+	flags.SortFlags = false // the help lists them in this order
 	// The summary is all that the command prints for now, so there is nothing for this flag to change.
-	flags.BoolP("summary", "s", false, "print the summary of the analysis, as with no flag")
-	flags.BoolVar(&asked.analysis.AllIssues, "all", false, "list the Low issues too")
-	flags.BoolVar(&asked.blindSpots, "blind-spots", false, "describe everything that no analysis can see, in place of its count")
-	flags.StringVarP(&asked.output, "output", "o", "", "write to `FILE`")
-	flags.StringVarP(&asked.analysis.ConfigurationFile, "config", "c", "", "configuration `FILE`")
-	flags.Var(number(func(n int) { asked.analysis.Months = n }), "git-months", "read the last `N` months")
-	flags.BoolVar(&asked.analysis.WithoutHistory, "no-git", false, "do not read the history of git")
-	flags.Var(limit(&asked.analysis.MaxDependencies), "max-deps", "limit `N`")
-	flags.Var(limit(&asked.analysis.MaxDependents), "max-dependents", "limit `N`")
+	flags.BoolP("summary", "s", false, "print the summary, which is also what is printed without this flag")
+	flags.BoolVar(&asked.analysis.AllIssues, "all", false, "list the Low issues too (default: only their number)")
+	flags.BoolVar(&asked.blindSpots, "blind-spots", false, "describe each thing that no analysis can see (default: only their number)")
+	flags.StringVarP(&asked.output, "output", "o", "", "write to `FILE` (default: the standard output)")
+	flags.StringVarP(&asked.analysis.ConfigurationFile, "config", "c", "",
+		"read the configuration in `FILE` (default: the nearest .coupling.toml or\ncoupling.toml, from the path upward)")
+	flags.Var(number(func(n int) { asked.analysis.Months = n }), "git-months",
+		fmt.Sprintf("read the last `N` months of the history of git (default: %d)", churn.DefaultMonths))
+	flags.BoolVar(&asked.analysis.WithoutHistory, "no-git", false, "do not read the history of git (default: it is read)")
+	flags.Var(limit(&asked.analysis.MaxDependencies), "max-deps",
+		"report a package that depends on more than `N` others of the project\n(default: the limit of the configuration, or 30)")
+	flags.Var(limit(&asked.analysis.MaxDependents), "max-dependents",
+		"report a package that more than `N` others of the project depend on\n(default: the limit of the configuration, or 20)")
 	flags.BoolVarP(&asked.help, "help", "h", false, "print this help and exit")
 	flags.BoolVarP(&asked.version, "version", "V", false, "print the version and exit")
 	return asked, flags
@@ -76,10 +82,6 @@ func (n number) Set(text string) error {
 	return nil
 }
 
-// String and Type are for the help of pflag, which this command writes itself.
+// String and Type are for the help of pflag, which this command does not use.
 func (n number) String() string { return "" }
 func (n number) Type() string   { return "number" }
-
-func usage(flags *pflag.FlagSet) string {
-	return fmt.Sprintf("Usage:\n  %s [flags] [path]\n\nFlags:\n%s", name, flags.FlagUsages())
-}

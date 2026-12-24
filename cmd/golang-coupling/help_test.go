@@ -1,0 +1,49 @@
+package main
+
+import (
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/config"
+)
+
+const help = `Usage:
+  golang-coupling [flags] [path]
+
+Analyzes the coupling between the packages of a Go project and prints a summary, with a grade.
+The path is a directory in a Go module, or with modules below it (default: the current directory).
+
+Flags:
+  -s, --summary            print the summary, which is also what is printed without this flag
+      --all                list the Low issues too (default: only their number)
+      --blind-spots        describe each thing that no analysis can see (default: only their number)
+  -o, --output FILE        write to FILE (default: the standard output)
+  -c, --config FILE        read the configuration in FILE (default: the nearest .coupling.toml or
+                           coupling.toml, from the path upward)
+      --git-months N       read the last N months of the history of git (default: 6)
+      --no-git             do not read the history of git (default: it is read)
+      --max-deps N         report a package that depends on more than N others of the project
+                           (default: the limit of the configuration, or 30)
+      --max-dependents N   report a package that more than N others of the project depend on
+                           (default: the limit of the configuration, or 20)
+  -h, --help               print this help and exit
+  -V, --version            print the version and exit
+`
+
+func TestTheHelpShowsTheUsageAndEachFlagOnStandardOutput(t *testing.T) {
+	for _, flag := range []string{"--help", "-h"} {
+		if printed := succeed(t, flag); printed != help {
+			t.Errorf("golang-coupling %s printed\n%s\nwant\n%s", flag, printed, help)
+		}
+	}
+}
+
+func TestTheDefaultsInTheHelpAreThoseOfTheAnalysis(t *testing.T) {
+	settings, err := config.Load(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if churn.DefaultMonths != 6 || settings.Thresholds != (config.Thresholds{MaxDependencies: 30, MaxDependents: 20}) {
+		t.Errorf("the defaults are %d months and %+v, which the help does not say", churn.DefaultMonths, settings.Thresholds)
+	}
+}
