@@ -2,6 +2,10 @@ package coupling
 
 import "math"
 
+// ScoringVersion is the one of the values of the levels, of the formula of the score and of the rule of the grade. It
+// changes with any of them, so that a program that keeps the scores of two analyses knows whether it may compare them.
+const ScoringVersion = "1"
+
 // Score is the balance of the coupling, from 0 to 1, the best: strength and distance make up for each other, and a
 // stable target makes up for both.
 func (c Coupling) Score() float64 {
