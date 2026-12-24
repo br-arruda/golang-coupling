@@ -33,8 +33,8 @@ func (p Panel) volatilityOf(pkg coupling.Package, wasRead bool) panelVolatility 
 	}
 	told.RestsOn = p.restsOn(evidence)
 	if ofUse, isOfUse := strings.CutPrefix(Impact{Summary: p.Summary, Of: pkg}.basis(), "; the volatility of what others use"); isOfUse {
-		told.RestsOn += " This level weighs the issues about its size and about what it depends on."
-		told.ForDependents = "The volatility of what others use" + ofUse + ". This level weighs the issue about its many dependents."
+		told.RestsOn += " This level weighs God Package and High Efferent Coupling, the issues of a large package and of many dependencies."
+		told.ForDependents = "The volatility of what others use" + ofUse + ". This level weighs High Afferent Coupling, the issue of many dependents."
 	}
 	return told
 }

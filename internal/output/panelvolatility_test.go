@@ -47,8 +47,8 @@ func TestThePanelSaysWhereTheVolatilityOfAPackageComesFrom(t *testing.T) {
 			"the commits, and those that changed what others use",
 			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 30}, Used: used(4)},
 			panelVolatility{Level: coupling.HighVolatility, Basis: "30 commits",
-				RestsOn:       "The level comes from the commits that changed the package in the window of the history, the last 6 months: up to 5 is Low, up to 25 is Medium, and more is High. The wide ones, which changed so many packages at once that they say nothing of one, are left out. This level weighs the issues about its size and about what it depends on.",
-				ForDependents: "The volatility of what others use of it is Low: 4 of 32 commits changed that, wide ones included. This level weighs the issue about its many dependents."},
+				RestsOn:       "The level comes from the commits that changed the package in the window of the history, the last 6 months: up to 5 is Low, up to 25 is Medium, and more is High. The wide ones, which changed so many packages at once that they say nothing of one, are left out. This level weighs God Package and High Efferent Coupling, the issues of a large package and of many dependencies.",
+				ForDependents: "The volatility of what others use of it is Low: 4 of 32 commits changed that, wide ones included. This level weighs High Afferent Coupling, the issue of many dependents."},
 		},
 		{
 			"a history that is cut",
