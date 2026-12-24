@@ -17,7 +17,7 @@ func traced() (project *Project, store, memory, web Package) {
 	}
 	project.Declare(store, []Declaration{
 		{Name: "New", Kind: FunctionDeclaration, File: "store/s.go", Line: 9},
-		{Name: "Item.ID", Kind: FieldDeclaration, File: "store/s.go", Line: 4, IsPart: true},
+		{Name: "Item.ID", Kind: FieldDeclaration, File: "store/s.go", Line: 4, Depth: 1},
 		{Name: "Item", Kind: TypeDeclaration, File: "store/s.go", Line: 3},
 		{Name: "ID", Kind: TypeDeclaration, File: "store/s.go", Line: 1},
 	})
@@ -70,30 +70,21 @@ func TestAReferenceMadeForSeveralNamesIsOfEachOfThem(t *testing.T) {
 	}
 }
 
-func TestAPartOfATypeUsesWhatTheWholeTypeDoes(t *testing.T) {
+func TestAPartOfADeclarationUsesWhatTheWholeDoes(t *testing.T) {
 	project, store, memory, _ := traced()
-	inType := Reference{Kind: TypeUse, Line: 4, Name: "First", In: "Item"}
+	project.Declare(store, []Declaration{
+		{Name: "Item"}, {Name: "Item.Meta", Depth: 1}, {Name: "Item.Meta.Owner", Depth: 2},
+		{Name: "Item.Head"}, {Name: "Item.Head.Title", Depth: 1},
+	})
+	inType, inMethod := Reference{Kind: TypeUse, Line: 4, Name: "First", In: "Item"}, Reference{Kind: Call, Line: 9, Name: "New", In: "Item.Head"}
 	project.AddReference(store, memory, inType)
+	project.AddReference(store, memory, inMethod)
 
-	for _, name := range []string{"Item", "Item.ID"} {
-		if got := project.Trace(name); len(got) != 1 || !slices.Equal(got[0].Uses, []Use{{memory, inType}}) {
-			t.Errorf("the traces of %s are %+v, want one that uses %+v", name, got, inType)
-		}
-	}
-}
-
-// The types of Go give a field of a struct with no name no type to be told with.
-func TestAFieldOfAStructWithNoNameIsNotTakenForWhatHasItsName(t *testing.T) {
-	project, store, _, web := traced()
-	for _, kind := range []Kind{FieldRead, FieldWrite, FieldAddress, LiteralField} {
-		project.AddReference(web, store, Reference{Kind: kind, Name: "ID"})
-	}
-	project.AddReference(web, store, Reference{Kind: FieldRead, Name: "Item.ID"})
-	project.AddReference(web, store, Reference{Kind: TypeUse, Name: "ID"})
-
-	for name, want := range map[string]Kind{"ID": TypeUse, "Item.ID": FieldRead} {
-		if got := project.Trace(name); len(got) != 1 || len(got[0].UsedBy) != 1 || got[0].UsedBy[0].Reference.Kind != want {
-			t.Errorf("the traces of %s are %+v, want one with a use, %s", name, got, want)
+	for name, want := range map[string]Reference{
+		"Item": inType, "Item.Meta": inType, "Item.Meta.Owner": inType, "Item.Head": inMethod, "Item.Head.Title": inMethod,
+	} {
+		if got := project.Trace(name); len(got) != 1 || !slices.Equal(got[0].Uses, []Use{{memory, want}}) {
+			t.Errorf("the traces of %s are %+v, want one that uses %+v", name, got, want)
 		}
 	}
 }
@@ -173,9 +164,10 @@ func TestTheNamesLikeATextComeFromTheMostLikeIt(t *testing.T) {
 	project.AddPackage(pkg)
 	project.Declare(pkg, []Declaration{
 		{Name: "Loader.Close"}, {Name: "Loader"}, {Name: "Client.Load"}, {Name: "Client.Reload"}, {Name: "LOAD"}, {Name: "Client"},
+		{Name: "Client.On.Load", Depth: 2}, {Name: "Loader.On.Close", Depth: 2},
 	})
 
-	want := []string{"Client.Load", "LOAD", "Client.Reload", "Loader", "Loader.Close"}
+	want := []string{"Client.Load", "Client.On.Load", "LOAD", "Client.Reload", "Loader", "Loader.Close", "Loader.On.Close"}
 	var got []string
 	for _, each := range project.Similar("load") {
 		got = append(got, each.Declaration.Name)
@@ -201,6 +193,37 @@ func TestTheNamesThatContainATextAreListedByNameAndPackage(t *testing.T) {
 		var got []string
 		for _, each := range project.Similar(text) {
 			got = append(got, each.Declaration.Name+" of "+each.Package.directory())
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("the names like %q are %q, want %q", text, got, want)
+		}
+	}
+}
+
+func TestANameThatSkipsALevelGetsTheOnesWithItsLastPart(t *testing.T) {
+	project := NewProject(app)
+	util, chart := packageIn(app, "util"), packageIn(app, "chart")
+	project.AddPackage(util)
+	project.AddPackage(chart)
+	project.Declare(util, []Declaration{
+		{Name: "Head"}, {Name: "Head.Meta", Depth: 1}, {Name: "Head.Meta.Notes", Depth: 2}, {Name: "Body.Notes"}, {Name: "Head.Meta.NotesOf", Depth: 2},
+	})
+	project.Declare(chart, []Declaration{{Name: "Notes"}, {Name: "Chart.Head"}})
+	for text, want := range map[string][]string{
+		"Head.Notes":                      {"Head.Meta.Notes", "Body.Notes", "Notes"},
+		"head.notes":                      {"Head.Meta.Notes", "Body.Notes", "Notes"},
+		"./util.Head.Notes":               {"Head.Meta.Notes", "Body.Notes", "Notes"},
+		"example.com/app/util.Head.Notes": {"Head.Meta.Notes", "Body.Notes", "Notes"},
+		"Head.None.Notes":                 {"Head.Meta.Notes", "Body.Notes", "Notes"},
+		"Gone.Notes":                      {"Body.Notes", "Head.Meta.Notes", "Notes"},
+		"Meta.Notes":                      {"Head.Meta.Notes", "Head.Meta.NotesOf"},
+		"Head.None":                       nil,
+		"Head.":                           {"Head.Meta", "Head.Meta.Notes", "Head.Meta.NotesOf"},
+		"Gone.":                           nil,
+	} {
+		var got []string
+		for _, each := range project.Similar(text) {
+			got = append(got, each.Declaration.Name)
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("the names like %q are %q, want %q", text, got, want)

@@ -78,3 +78,21 @@ func membersOf(spec *ast.TypeSpec) []part {
 	*fields = others
 	return members
 }
+
+// embeddedName is the name that an embedded type gives to its field, nil when it has a wrong form.
+func embeddedName(embedded ast.Expr) *ast.Ident {
+	switch embedded := embedded.(type) {
+	case *ast.Ident:
+		return embedded
+	case *ast.SelectorExpr:
+		return embedded.Sel
+	case *ast.StarExpr:
+		return embeddedName(embedded.X)
+	case *ast.IndexExpr:
+		return embeddedName(embedded.X)
+	case *ast.IndexListExpr:
+		return embeddedName(embedded.X)
+	default:
+		return nil
+	}
+}

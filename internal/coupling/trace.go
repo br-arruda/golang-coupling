@@ -16,8 +16,8 @@ type Declared struct {
 type Trace struct {
 	Package     Package
 	Declaration Declaration
-	// Uses are the references made inside the declaration, to other packages of the project or not. A part of a type has all
-	// those of the type.
+	// Uses are the references made inside the declaration, to other packages of the project or not. A part of one has all
+	// those of the whole.
 	Uses []Use
 	// UsedBy are the references that other packages of the project make to what is declared.
 	UsedBy []Use
@@ -62,13 +62,13 @@ func (p *Project) insidePackages(name string) map[Package][]string {
 }
 
 func (p *Project) trace(pkg Package, declaration Declaration) Trace {
-	trace := Trace{Package: pkg, Declaration: declaration}
+	trace, whole := Trace{Package: pkg, Declaration: declaration}, declaration.Whole()
 	for tied, references := range p.references {
 		for _, each := range references {
-			if tied.source == pkg && each.isMadeIn(declaration) {
+			if tied.source == pkg && slices.Contains(strings.Split(each.In, ", "), whole) {
 				trace.Uses = append(trace.Uses, Use{tied.target, each})
 			}
-			if tied.target == pkg && each.isTo(declaration) {
+			if tied.target == pkg && each.Name == declaration.Name {
 				trace.UsedBy = append(trace.UsedBy, Use{tied.source, each})
 			}
 		}
@@ -82,27 +82,10 @@ func compareUses(a, b Use) int {
 	return cmp.Or(comparePackages(a.Package, b.Package), compareReferences(a.Reference, b.Reference))
 }
 
-func (r Reference) isMadeIn(declaration Declaration) bool {
-	name := declaration.Name
-	if declaration.IsPart {
-		name = declaration.Owner()
-	}
-	return slices.Contains(strings.Split(r.In, ", "), name)
-}
-
-// isTo says whether a reference to the package of a declaration is to it. A field of a struct with no name has no type in
-// front of its own, which may be that of another thing.
-func (r Reference) isTo(declaration Declaration) bool {
-	return r.Name == declaration.Name && r.Kind.isOfField() == (declaration.Kind == FieldDeclaration)
-}
-
-func (k Kind) isOfField() bool {
-	return slices.Contains([]Kind{FieldRead, FieldWrite, FieldAddress, LiteralField}, k)
-}
-
 // Similar lists the declarations whose names contain a text, in any case of letters: those that have it as their own name,
 // then those that have it in their own name, and then those that have it only in what is in front, each by name and package.
-// In front is the type of a method or of a field and, when the text has a dot as "store.New" has, the package.
+// In front is the type of a method or of a field and, when the text has a dot as "store.New" has, the package. When no name
+// contains the text, they are the ones that withLastPartOf gives.
 func (p *Project) Similar(text string) []Declared {
 	text = strings.ToLower(text)
 	var similar []Declared
@@ -119,6 +102,9 @@ func (p *Project) Similar(text string) []Declared {
 			}
 		}
 	}
+	if len(similar) == 0 {
+		return p.withLastPartOf(text)
+	}
 	slices.SortStableFunc(similar, func(a, b Declared) int {
 		return cmp.Or(
 			cmp.Compare(a.Declaration.farFrom(text), b.Declaration.farFrom(text)),
@@ -128,9 +114,33 @@ func (p *Project) Similar(text string) []Declared {
 	return similar
 }
 
+// withLastPartOf lists the declarations whose own name is what a name in lower case has after its last dot, for one that has
+// a level too few or a wrong one in front: those inside what it names there come first, and then each by name and package.
+func (p *Project) withLastPartOf(name string) []Declared {
+	parts := strings.Split(name, ".")
+	front, own := parts[:len(parts)-1], parts[len(parts)-1]
+	var inside, others []Declared
+	for _, pkg := range p.Packages() {
+		for _, each := range p.declarations[pkg] {
+			top, _, _ := strings.Cut(strings.ToLower(each.Name), ".")
+			switch {
+			case each.farFrom(own) != 0:
+			case slices.Contains(front, top):
+				inside = append(inside, Declared{pkg, each})
+			default:
+				others = append(others, Declared{pkg, each})
+			}
+		}
+	}
+	byName := func(a, b Declared) int { return cmp.Compare(a.Declaration.Name, b.Declaration.Name) }
+	slices.SortStableFunc(inside, byName)
+	slices.SortStableFunc(others, byName)
+	return append(inside, others...)
+}
+
 // farFrom orders the declarations by how little their own names are like a text in lower case.
 func (d Declaration) farFrom(text string) int {
-	own := strings.ToLower(strings.TrimPrefix(d.Name, d.Owner()+"."))
+	own := strings.ToLower(d.Name[strings.LastIndex(d.Name, ".")+1:])
 	switch {
 	case own == text:
 		return 0

@@ -35,7 +35,7 @@ func (t Trace) Write(w io.Writer) error {
 func (t Trace) found() string {
 	parts := []string{fmt.Sprintf("Dependency Trace: %s\n%s\n", t.Of, strings.Repeat("═", 50))}
 	for _, each := range t.Found {
-		parts = append(parts, t.definition(each), dependsOn(t.uses(each.Uses), each), t.dependedBy(each))
+		parts = append(parts, t.definition(each), t.dependsOn(each), t.dependedBy(each))
 	}
 	return joined("\n", append(parts, onlyWhatCrosses+t.members())...)
 }
@@ -45,15 +45,26 @@ func (t Trace) definition(of coupling.Trace) string {
 		t.Project.DisplayName(of.Package), of.Declaration.Kind, of.Declaration.File, of.Declaration.Line)
 }
 
-func dependsOn(uses string, of coupling.Trace) string {
+func (t Trace) dependsOn(of coupling.Trace) string {
 	if of.Declaration.Generated {
 		return "📤 Depends on: not read, since a tool wrote the file\n"
 	}
 	whole := ""
-	if of.Declaration.IsPart {
-		whole = ", those of the whole type " + of.Declaration.Owner()
+	if of.Declaration.IsPart() {
+		whole = fmt.Sprintf(", those of the whole %s %s", t.kindOfWhole(of), of.Declaration.Whole())
 	}
-	return fmt.Sprintf("📤 Depends on (%d items%s):\n%s", len(of.Uses), whole, uses)
+	return fmt.Sprintf("📤 Depends on (%d items%s):\n%s", len(of.Uses), whole, t.uses(of.Uses))
+}
+
+// kindOfWhole is what the declaration that has the traced part is. One that no other package can name is a type, because only
+// a type gives its parts without its own name.
+func (t Trace) kindOfWhole(of coupling.Trace) coupling.DeclarationKind {
+	for _, each := range t.Project.Declarations(of.Package) {
+		if each.Name == of.Declaration.Whole() {
+			return each.Kind
+		}
+	}
+	return coupling.TypeDeclaration
 }
 
 func (t Trace) dependedBy(of coupling.Trace) string {
