@@ -30,6 +30,10 @@ type Discovery struct {
 	// Partial says that the go.mod of the first module is above the analyzed directory, and that the rest of that module
 	// was not read.
 	Partial bool
+	// Inputs are the absolute paths of the files on which the reading of the project depends: the Go files to read, those of
+	// Mixed and the test files too, and each go.mod and go.work at or below the analyzed directory. Its go.mod may be above it,
+	// and is then the first. What is only left out is not there.
+	Inputs []string
 	// workspaces are the go.work files at and below the analyzed directory.
 	workspaces []workspace
 }
@@ -54,9 +58,25 @@ func Find(path string, excludes func(file string) bool) (*Discovery, error) {
 		return nil, withClosed(err, root, closed)
 	}
 	found := &Discovery{Root: root, Enclosing: homes[directories[0].home], Closed: closed, workspaces: workspacesOf(directories)}
+	found.addModuleFiles(directories)
 	found.addPackages(directories, homes, excludes)
 	found.addModules(directories, homes)
 	return found, nil
+}
+
+// addModuleFiles puts among the inputs those that say of which modules the project is.
+func (d *Discovery) addModuleFiles(directories []directory) {
+	if d.Enclosing.Dir != "" && d.Enclosing.Dir != d.Root {
+		d.Inputs = append(d.Inputs, filepath.Join(d.Enclosing.Dir, goModFile))
+	}
+	for _, each := range directories {
+		if each.home == each.path {
+			d.Inputs = append(d.Inputs, filepath.Join(each.path, goModFile))
+		}
+	}
+	for _, each := range d.workspaces {
+		d.Inputs = append(d.Inputs, filepath.Join(each.directory, goWorkFile))
+	}
 }
 
 // addPackages puts in the project the packages of these directories.

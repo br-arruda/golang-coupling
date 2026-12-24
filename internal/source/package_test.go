@@ -175,3 +175,37 @@ func TestADirectoryWhoseFilesDeclareMoreThanOneNameIsLeftOutWithTheNames(t *test
 		t.Errorf("the packages are %q, want %q", got, want)
 	}
 }
+
+func TestTheInputsAreTheFilesOnWhichTheReadingDepends(t *testing.T) {
+	above := writeModules(t, map[string]string{
+		"go.mod": "module example.com/a\n", "go.work": "go 1.27\n", "a.go": "package a\n",
+		"in/a.go": "package in\n", "in/a_test.go": "package in\n", "in/a_windows.go": "package in\n", "in/out.go": "package in\n", "in/broken.go": "pack",
+		"in/go.work": "go 1.27\n", "in/mixed/a.go": "package a\n", "in/mixed/b.go": "package b\n", "in/apart/go.mod": "", "in/apart/a.go": "package apart\n",
+		"in/tool/go.mod": "module example.com/tool\n", "in/tool/a.go": "package tool\n", "in/testdata/a.go": "package testdata\n", "in/README.md": "",
+	})
+	inputs := func(directory string) []string {
+		found, err := source.Find(filepath.Join(above, directory), func(file string) bool { return filepath.Base(file) == "out.go" })
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, file := range found.Inputs {
+			relative, err := filepath.Rel(above, file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, filepath.ToSlash(relative))
+		}
+		return got
+	}
+
+	got := inputs("in")
+
+	want := []string{"go.mod", "in/apart/go.mod", "in/tool/go.mod", "in/go.work", "in/a.go", "in/a_test.go", "in/mixed/a.go", "in/mixed/b.go", "in/tool/a.go", "in/tool/p.go"}
+	if !slices.Equal(got, want) {
+		t.Errorf("the inputs are %q, want %q", got, want)
+	}
+	if got := inputs("in/tool"); !slices.Equal(got, []string{"in/tool/go.mod", "in/tool/a.go", "in/tool/p.go"}) {
+		t.Errorf("the inputs of a whole module are %q, want its go.mod once and its files", got)
+	}
+}

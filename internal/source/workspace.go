@@ -7,6 +7,8 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
+const goWorkFile = "go.work"
+
 // workspace is a go.work at or below the analyzed directory. One above it is not looked for.
 type workspace struct {
 	// directory is the absolute path of the one that it is in.
@@ -20,7 +22,7 @@ type workspace struct {
 func workspacesOf(directories []directory) []workspace {
 	var found []workspace
 	for _, each := range directories {
-		if content, err := os.ReadFile(filepath.Join(each.path, "go.work")); err == nil {
+		if content, err := os.ReadFile(filepath.Join(each.path, goWorkFile)); err == nil {
 			found = append(found, workspace{directory: each.path, goWork: string(content)})
 		}
 	}
