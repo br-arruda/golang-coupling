@@ -34,6 +34,7 @@ type NoHistory string
 const (
 	NoRepository NoHistory = "the directory is not in a git repository"
 	NoGit        NoHistory = "git is not installed"
+	OldGit       NoHistory = "git is too old"
 	GitFailed    NoHistory = "git failed"
 	PartialClone NoHistory = "the repository is a partial clone"
 	TurnedOff    NoHistory = "it was turned off"
@@ -130,6 +131,8 @@ func historyNotRead(facts Facts) string {
 	switch facts.NoHistory {
 	case NoGit:
 		remedy = "; install git to have it read"
+	case OldGit:
+		reason, remedy = facts.GitWords, "; install a newer git to have it read"
 	case PartialClone:
 		reason, remedy = thatLacks(facts.LackingHistory), "; "+fetchMissing
 	}

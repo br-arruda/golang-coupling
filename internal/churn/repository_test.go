@@ -2,6 +2,7 @@ package churn_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,12 +24,17 @@ const (
 	saysInOtherWords   = "says in other words"
 	forgetsTheVariable = "forgets the variable"
 	tellsWhatItIsTold  = "tells what it is told"
+	saysThatItIs       = "says that it is " // and what it answers for its version
 )
 
 func TestMain(m *testing.M) {
 	path := os.Getenv(realGit)
 	if path == "" {
 		os.Exit(m.Run())
+	}
+	if version, isOther := strings.CutPrefix(os.Getenv(otherGit), saysThatItIs); isOther && os.Args[len(os.Args)-1] == "version" {
+		fmt.Println(version)
+		return
 	}
 	command := exec.Command(path, os.Args[1:]...)
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr

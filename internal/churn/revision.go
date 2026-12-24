@@ -32,7 +32,7 @@ type Revision struct {
 // in the repository that holds the path. Its errors are those of Read and the ones above, which say what to do when there
 // is a sign of the revision.
 func RevisionOf(path, name string) (Revision, error) {
-	root, err := rootOf(path)
+	root, err := repositoryOf(path)
 	if err != nil {
 		return Revision{}, err
 	}

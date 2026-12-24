@@ -181,9 +181,47 @@ func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 	}
 	want := []string{
 		"cat-file", "check-attr", "check-ignore", "config", "diff-index", "diff-tree", "for-each-ref", "hash-object", "ls-files", "ls-tree", "merge-base", "rev-list",
-		"rev-parse", "status",
+		"rev-parse", "status", "version",
 	}
 	if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, want) {
 		t.Errorf("the commands are %q, want %q", got, want)
+	}
+}
+
+// What is needed of git came to it one version after another, so with an older one some command would fail or say less.
+func TestAGitThatIsTooOldIsSaidSoAndReadsNothing(t *testing.T) {
+	for answer, version := range map[string]string{
+		"git version 2.30.6": "2.30.6", "git version 2.33.8.windows.1": "2.33.8", "git version 1.99.0": "1.99.0", "git version 2.4": "2.4",
+		"git version 2.34.0": "", "git version 2.39.5 (Apple Git-154)": "", "git version 2.100.0-rc1": "", "git version 3.0.0": "", "git of mine": "",
+	} {
+		t.Run(answer, func(t *testing.T) {
+			r := newRepository(t)
+			r.commitChange(daysAgo(9), "a.go")
+			replaceGit(t, saysThatItIs+answer)
+
+			history, unread := churn.Read(r.dir, 6, present)
+			_, noRevision := churn.RevisionOf(r.dir, "HEAD")
+			_, noBranch := churn.BranchOf(r.dir, 6, present)
+
+			for _, err := range []error{unread, noRevision, noBranch} {
+				if version == "" && err != nil {
+					t.Errorf("the error is %v, want none", err)
+				}
+				want := "git " + version + " is older than 2.34, the oldest that is supported"
+				if _, isOld := errors.AsType[churn.OldGit](err); version != "" && (!isOld || err.Error() != want) {
+					t.Errorf("the error is %v, want %s", err, want)
+				}
+			}
+			if isRead := history.Counted > 0; isRead != (version == "") {
+				t.Errorf("the history was read: %t, want %t", isRead, version == "")
+			}
+			if _, _, err := churn.NotCheckedOut(r.dir); err != nil {
+				t.Errorf("what is not checked out, which any git tells, gives the error %v", err)
+			}
+		})
+	}
+	directory := t.TempDir()
+	if _, err := churn.Read(directory, 6, present); !errors.Is(err, churn.ErrNoRepository) {
+		t.Errorf("outside of a repository the error is %v, whatever git there is", err)
 	}
 }

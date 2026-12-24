@@ -6,7 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -31,6 +33,46 @@ func rootOf(path string) (string, error) {
 		return "", fmt.Errorf("%s is %w", path, ErrNoRepository)
 	}
 	return filepath.FromSlash(strings.TrimSuffix(root, "\n")), err
+}
+
+// repositoryOf is rootOf for what needs a git that is supported.
+func repositoryOf(path string) (string, error) {
+	root, err := rootOf(path)
+	if err != nil {
+		return "", err
+	}
+	return root, isSupported(root)
+}
+
+// oldestMinor is the number after "2." of the oldest git that is supported, the one of Ubuntu 22.04. The tests run with it.
+const oldestMinor = 34
+
+// OldGit is why nothing was read of a repository: git is older than the oldest one that is supported. It has its version.
+type OldGit struct{ Version string }
+
+func (o OldGit) Error() string {
+	return fmt.Sprintf("git %s is older than 2.%d, the oldest that is supported", o.Version, oldestMinor)
+}
+
+// gitVersion finds the version in what git answers for it, which has more after it on some systems.
+var gitVersion = regexp.MustCompile(`^git version ((\d+)\.(\d+)(?:\.\d+)*)`)
+
+// isSupported gives OldGit as the error when it is not. A version that cannot be read is taken as one that is.
+func isSupported(directory string) error {
+	answer, err := git(directory, "", "version")
+	if err != nil {
+		return err
+	}
+	of := gitVersion.FindStringSubmatch(answer)
+	if of == nil {
+		return nil
+	}
+	major, _ := strconv.Atoi(of[2])
+	minor, _ := strconv.Atoi(of[3])
+	if major < 2 || major == 2 && minor < oldestMinor {
+		return OldGit{of[1]}
+	}
+	return nil
 }
 
 // holdsRepository tells a directory of a repository that git refused to read from one that has none. Git ends both with
