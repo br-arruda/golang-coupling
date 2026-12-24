@@ -11,7 +11,7 @@ import (
 // commitsSince gives the commits made at that moment or after it, among the last one and all those before it, and how
 // many more are at the edge of a shallow clone. The date of every one is read, because a commit with an old date may
 // come after others with a recent one.
-func commitsSince(root string, start time.Time) (commits []string, edges int, err error) {
+func commitsSince(root string, start time.Time) (commits []commit, edges int, err error) {
 	// The two dashes keep a file with the name HEAD from being taken for it.
 	list, err := git(root, "", "rev-list", "--timestamp", "--parents", "HEAD", "--")
 	if err != nil {
@@ -21,20 +21,21 @@ func commitsSince(root string, start time.Time) (commits []string, edges int, er
 	for line := range strings.Lines(list) {
 		date, family, _ := strings.Cut(strings.TrimSpace(line), " ")
 		// Git always writes a number, and one too large for a date is still after the start.
-		if seconds, _ := strconv.ParseInt(date, 10, 64); seconds < start.Unix() {
+		seconds, _ := strconv.ParseInt(date, 10, 64)
+		if seconds < start.Unix() {
 			continue
 		}
-		commit, _, hasParents := strings.Cut(family, " ")
-		commits = append(commits, commit)
+		name, _, hasParents := strings.Cut(family, " ")
+		commits = append(commits, commit{name, seconds / secondsOfADay})
 		if !hasParents {
-			parentless = append(parentless, commit)
+			parentless = append(parentless, name)
 		}
 	}
 	atTheEdge, err := edgesAmong(root, parentless)
 	if err != nil {
 		return nil, 0, err
 	}
-	commits = slices.DeleteFunc(commits, func(commit string) bool { return slices.Contains(atTheEdge, commit) })
+	commits = slices.DeleteFunc(commits, func(each commit) bool { return slices.Contains(atTheEdge, each.name) })
 	return commits, len(atTheEdge), nil
 }
 
@@ -61,6 +62,8 @@ func edgesAmong(root string, parentless []string) ([]string, error) {
 
 // change is what one commit did to Go files, tests included.
 type change struct {
+	// day is the one of the commit.
+	day int64
 	// touched are all the files that it changed in any way, and written those that it added or modified.
 	touched, written []string
 }
@@ -68,26 +71,29 @@ type change struct {
 // changesOf gives the change of each of the commits. A renamed file is a removed one and an added one, because git is not
 // told to look for renames: both directories are changed, whether or not git would find that it is one file. A merge
 // changes nothing: its files are those of the commits it joins.
-func changesOf(root string, commits []string) ([]change, error) {
-	output, err := git(root, strings.Join(commits, "\n")+"\n", "diff-tree", "--stdin", "-r", "--root", "--name-status", "-z")
+func changesOf(root string, commits []commit) ([]change, error) {
+	var names strings.Builder
+	days := map[string]int64{}
+	for _, each := range commits {
+		names.WriteString(each.name + "\n")
+		days[each.name] = each.day
+	}
+	output, err := git(root, names.String(), "diff-tree", "--stdin", "-r", "--root", "--name-status", "-z")
 	if err != nil {
 		return nil, err
-	}
-	isCommit := map[string]bool{}
-	for _, commit := range commits {
-		isCommit[commit] = true
 	}
 	var changes []change
 	status := ""
 	for record := range strings.SplitSeq(output, "\x00") {
+		day, isCommit := days[record]
 		switch {
 		case status != "": // git writes what was done to a file before its path
 			if strings.HasSuffix(record, ".go") {
 				changes[len(changes)-1].add(record, status)
 			}
 			status = ""
-		case isCommit[record]: // and the name of a commit before its files
-			changes = append(changes, change{})
+		case isCommit: // and the name of a commit before its files
+			changes = append(changes, change{day: day})
 		default:
 			status = record
 		}
