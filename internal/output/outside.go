@@ -9,7 +9,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// Dependencies is the text about what the project uses outside it. It closes as the summary does.
+// Dependencies is the text about what the project uses outside it. It closes as a trace does, since it shows no finding.
 type Dependencies struct {
 	Summary
 	Outside balance.Outside
@@ -23,6 +23,7 @@ const notFlagged = "Nothing here is flagged: a module that many packages use is 
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (d Dependencies) Write(w io.Writer) error {
+	d.Manifest = d.Manifest.OfReading()
 	_, err := io.WriteString(w, joined("\n", d.heading(), d.modules(), notFlagged, d.notAnalyzed(plain)))
 	return err
 }

@@ -94,6 +94,10 @@
         "description": "Distance is measured only by where the packages are in the project and in its modules. The teams that own them and what is deployed together are not known, so two packages may be further apart than reported."
       },
       {
+        "area": "local-complexity",
+        "description": "The cohesion inside a package, and neighbouring packages that share little or nothing, are not looked for. Only the references between packages are read, and one between two neighbours does not show how much they share, so things that are not related and sit together (local complexity) are not reported."
+      },
+      {
         "area": "untyped-access",
         "description": "Reflection, `unsafe` where it names no type of the other package, the names of `C` and assembly reach other code with no reference that can be read. A coupling through them is not reported."
       },
@@ -116,16 +120,8 @@
     ],
     "notes": [
       {
-        "area": "history-not-read",
-        "description": "The history was not read because it was turned off, so churn and co-change are unknown: the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity."
-      },
-      {
         "area": "configuration-outside",
         "description": "The configuration file ../../../../.coupling.toml is outside the analyzed directory, so its patterns start at the directory of that file and those for what was not analyzed are not checked."
-      },
-      {
-        "area": "volatility-unknown",
-        "description": "The volatility of 7 packages (./api, ./cmd/ledger, ./internal/archive, ./internal/audit, ./internal/backup and 2 more) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known."
       },
       {
         "area": "outside-packages-not-read",

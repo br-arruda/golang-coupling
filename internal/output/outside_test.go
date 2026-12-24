@@ -106,6 +106,27 @@ func TestWhatIsNotListedAsOutsideTheProjectIsTold(t *testing.T) {
 	}
 }
 
+func TestTheDependenciesLeaveOutTheNotesThatAreOnlyAboutFindings(t *testing.T) {
+	text := dependenciesOfShop()
+	text.Manifest = manifest.New(manifest.Facts{
+		NoHistory: manifest.TurnedOff, UnknownVolatility: []string{"./web"}, Unreadable: []string{"web/w.go"}, OutsideNotRead: true,
+	})
+
+	expect(t, text, `
+Run-specific notes:
+  - 1 file (web/w.go) could not be read or parsed, so the couplings in it are unknown.
+  - The packages outside the project were not read, so references that pass through their types may be missing.
+ℹ `)
+	document := written(t, DependenciesJSON{Dependencies: text})
+	for area, want := range map[string]bool{
+		"files-unreadable": true, "outside-packages-not-read": true, "history-not-read": false, "volatility-unknown": false,
+	} {
+		if strings.Contains(document, `"area": "`+area+`"`) != want {
+			t.Errorf("that the document has the note %s is %t, want %t, as in the text:\n%s", area, !want, want, document)
+		}
+	}
+}
+
 func TestDependenciesThatCannotBeWrittenAreAnError(t *testing.T) {
 	full := errors.New("no space left")
 

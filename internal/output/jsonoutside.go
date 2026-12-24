@@ -60,7 +60,7 @@ func (d DependenciesJSON) Write(w io.Writer) error {
 		SchemaVersion:   schemaVersion,
 		AnalyzerVersion: d.Version,
 		Outside:         outsideOf(d.Outside, len(d.Project.Packages())),
-		Manifest:        manifestOf(d.Manifest),
+		Manifest:        manifestOf(d.Manifest.OfReading()),
 	})
 }
 
