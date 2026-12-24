@@ -8,12 +8,15 @@
 | UX-001.1 | Use only the spaces 4, 8, 12, 16, 24, 32 and 48 px. |
 | UX-001.2 | Put 24 px between two sections, also when one is stacked above the other, and 32 px between two columns. |
 | UX-001.3 | Set the title of a page at 28 px (22 px below 768 px), the title of a section at 20 px, text at 16 px and what is secondary at 14 px. |
-| UX-001.4 | Make a row of a list or of a table 36 px high, and 44 px below 768 px or under a coarse pointer; a button and the search are 44 px high. |
+| UX-003.1 | Make a row at least 36 px high, 44 px below 768 px or under a coarse pointer, with 8 px above and below two lines of text; a button and the search are 44 px. |
 | UX-001.5 | Give every target at least the width of its height; a link to a directory inside the title of a page is the one exception. |
 | UX-001.6 | Draw one kind of button, with a border and no colour of its own, and give a strong border only to the search. |
-| UX-001.7 | Change the layout only at 768 px and at 1024 px, keep the page 1280 px wide at most and a table 840 px at most. |
+| UX-003.2 | Change the layout only at 768 and 1024 px; the page is 1280 px wide at most, a table or a list of names 840 px, a block of code as wide as the page gives. |
+| UX-003.3 | Make a filter that changes what a list shows a link, as high as a row, and no button. |
 | UX-001.8 | Below 768 px, show a row of a table as a block: the name first, then each number with its heading. |
 | UX-001.9 | Break a path only after a "/". |
+| UX-003.4 | Give the label of a severity one width that fits its longest word and never break it; fill it only for an issue that counts for the grade. |
+| UX-003.5 | Show code as text, the number of each line in a column of its own that stays at the left, every line as wide as the longest, the scroll inside the block. |
 | UX-002.1 | Show the first 20 rows of a list and the first 50 results of a search, then one button "Show all N", 12 px below. |
 | UX-002.2 | On going back, restore the lists that were open, the scroll and the focus on the link that was used. |
 | UX-002.3 | In the search, Enter opens the package whose name is the text, else the first result, and the page says which order the results are in. |
@@ -21,8 +24,12 @@
 | UX-002.5 | Draw the four states of every list and region: loading, empty with what to do next, an error with what happened and how to solve it, and filled. |
 | UX-002.6 | Show what is not known as "Not known", never as a level, a zero or the colour of what is good. |
 | UX-002.7 | Show the focus as an outline of 2 px that is whole on every row, the first and the last included. |
+| UX-003.6 | Make a control that tries again answer in words that change at each try, where a screen reader hears them too. |
+| UX-003.7 | Put the worst issue first in a list of issues, and open the first evidence of an issue. |
 
 ## Revoked
 
 | ID | Rule | Revoked on | Replaced by |
 |---|---|---|---|
+| UX-001.4 | Make a row of a list or of a table 36 px high, and 44 px below 768 px or under a coarse pointer; a button and the search are 44 px high. | 2026-12-24 | UX-003.1 |
+| UX-001.7 | Change the layout only at 768 px and at 1024 px, keep the page 1280 px wide at most and a table 840 px at most. | 2026-12-24 | UX-003.2 |
