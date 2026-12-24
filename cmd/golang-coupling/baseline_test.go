@@ -148,7 +148,7 @@ func TestWithABaselineTheGateFailsOnlyOnWhatIsNewOrRose(t *testing.T) {
 		status int
 		want   []string
 	}{
-		{[]string{"v1"}, 1, []string{"Coupling Ratchet Gate\n", "\nBaseline: v1\nGrade: D -> D\n", "\nNew issues: 1 (fail-on: High or higher)\nWorsened issues: 1\nStatus: ❌ FAILED\n" + blocks}},
+		{[]string{"v1"}, 1, []string{"Coupling Ratchet Gate\n", "\nBaseline: v1 (79baf0424b0f)\nGrade: D -> D\n", "\nNew issues: 1 (fail-on: High or higher)\nWorsened issues: 1\nStatus: ❌ FAILED\n" + blocks}},
 		{[]string{"v1", "--fail-on", "critical"}, 0, []string{"(fail-on: Critical or higher)\n", "Status: ✅ PASSED\n\nNot Analyzed (blind spots):\n"}},
 		{[]string{"v1", "-c", medium}, 0, []string{"\nNew issues: 1 (fail-on: High or higher)\n", "Status: ✅ PASSED\n"}},
 		{[]string{"v1", "-c", medium, "--fail-on", "medium"}, 1, []string{"\n  - [Medium] Global Complexity: ./internal/fresh → ./internal/rates\n"}},
@@ -174,7 +174,14 @@ func TestWithABaselineTheGateFailsOnlyOnWhatIsNewOrRose(t *testing.T) {
 func TestTheDocumentHasTheDifferenceFromTheBaseline(t *testing.T) {
 	root := changedShop(t)
 	for _, want := range []string{
-		"\n  \"diff\": {\n    \"new_issues\": [\n", `"source": "example.com/shop/internal/fresh",`,
+		`
+  "diff": {
+    "baseline": {
+      "revision": "v1",
+      "commit": "79baf0424b0f4ab1faacde6d05c3772e251b4eda"
+    },
+    "new_issues": [
+`, `"source": "example.com/shop/internal/fresh",`,
 		`"file_path": "internal/old/old.go",`, `
         "baseline": {
           "id": "2f5fdae7f00708c5",

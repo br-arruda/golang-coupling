@@ -14,7 +14,7 @@ func TestTheRatchetTellsItsVerdictAndEachIssueThatBlocks(t *testing.T) {
 	const (
 		start = `Coupling Ratchet Gate
 ═══════════════════════════════════════════════════════════
-Baseline: main
+Baseline: main (0123456789ab)
 Grade: B -> C
 Balance Score delta: -0.012
 `

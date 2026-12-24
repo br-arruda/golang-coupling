@@ -15,6 +15,8 @@ import (
 type Baseline struct {
 	// Revision is as the person named it.
 	Revision string
+	// Commit is the whole name of the one that the revision is.
+	Commit   string
 	Project  *coupling.Project
 	Manifest manifest.Manifest
 	// CoChanges are the pairs of files that had changed together.
@@ -53,8 +55,8 @@ func (c Comparison) heading(title string) string {
 	changed := c.Baseline.Comparison
 	return fmt.Sprintf("%s\n"+
 		"═══════════════════════════════════════════════════════════\n"+
-		"Baseline: %s\nGrade: %s -> %s\n%sBalance Score delta: %s\n",
-		title, c.Baseline.Revision, changed.Before, changed.After,
+		"Baseline: %s (%s)\nGrade: %s -> %s\n%sBalance Score delta: %s\n",
+		title, c.Baseline.Revision, ShortCommit(c.Baseline.Commit), changed.Before, changed.After,
 		linesOf(c.Report.Reason.WorstCaseNote, c.Report.Cap()), deltaText(changed.ScoreDelta, 3))
 }
 

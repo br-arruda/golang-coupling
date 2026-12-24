@@ -21,7 +21,7 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 	}
 	hidden := balance.Issue{Kind: balance.HiddenCoupling, Severity: balance.Medium, Source: in("internal/billing").ImportPath, Target: order.ImportPath}
 	document := documentWith(projectWith(48))
-	document.Baseline = &Baseline{Project: projectWith(7), CoChanges: togetherInShop, Comparison: balance.Comparison{
+	document.Baseline = &Baseline{Revision: "v1", Commit: "0123456789abcdef0123456789abcdef01234567", Project: projectWith(7), CoChanges: togetherInShop, Comparison: balance.Comparison{
 		New: []balance.Issue{tie(balance.CascadingChangeRisk, balance.High)}, Worsened: []balance.Change{
 			{Issue: tie(balance.CascadingChangeRisk, balance.High), Was: balance.Issue{
 				Kind: balance.GlobalComplexity, Severity: balance.Medium, Source: order.ImportPath, Target: store.ImportPath, Score: 0.33333,
@@ -42,7 +42,7 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 	got := field(t, document, "diff")
 
 	for _, want := range []string{
-		`{"new_issues":[{"id":"09943fc028f80a08","issue_type":"Cascading Change Risk","severity":"High",` + of +
+		`{"baseline":{"revision":"v1","commit":"0123456789abcdef0123456789abcdef01234567"},"new_issues":[{"id":"09943fc028f80a08","issue_type":"Cascading Change Risk","severity":"High",` + of +
 			`"counts_for_grade":true,"evidence":[{"file_path":"internal/order/order.go","line":48,` + evidence + `],"resolved_issues":[{`,
 		`"issue_type":"Global Complexity","severity":"High",` + of +
 			`"counts_for_grade":true,"evidence":[{"file_path":"internal/order/order.go","line":7,` + evidence + `,{`,
@@ -59,9 +59,9 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 
 func TestTheDocumentOfNoChangeHasEmptyListsAndThatOfNoBaselineHasNoDifference(t *testing.T) {
 	document := documentOfShop()
-	document.Baseline = &Baseline{Project: analyzed(module), Comparison: balance.Comparison{Before: balance.GradeA, After: balance.GradeA}}
+	document.Baseline = &Baseline{Revision: "HEAD", Commit: "01", Project: analyzed(module), Comparison: balance.Comparison{Before: balance.GradeA, After: balance.GradeA}}
 
-	wantField(t, document, "diff", `{"new_issues":[],"resolved_issues":[],"worsened_issues":[],"unchanged":0,"score_delta":0,"grade_change":{"baseline":"A","current":"A"},"baseline_notes":[]}`)
+	wantField(t, document, "diff", `{"baseline":{"revision":"HEAD","commit":"01"},"new_issues":[],"resolved_issues":[],"worsened_issues":[],"unchanged":0,"score_delta":0,"grade_change":{"baseline":"A","current":"A"},"baseline_notes":[]}`)
 
 	document.Baseline = nil
 	if text := written(t, document); strings.Contains(text, `"diff"`) {

@@ -43,6 +43,7 @@ func baselineOf(name string, revision *analysis.Revision, current *analysis.Anal
 	}
 	return &output.Baseline{
 		Revision:   name,
+		Commit:     revision.Commit(),
 		Project:    then.Project,
 		Manifest:   then.Manifest,
 		CoChanges:  then.CoChanges,

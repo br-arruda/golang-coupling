@@ -78,6 +78,9 @@ func RevisionOf(options Options, name string) (*Revision, error) {
 	return &Revision{options: options, name: name, root: root, settings: settings, at: at}, nil
 }
 
+// Commit is the whole name of the one that the revision is.
+func (r *Revision) Commit() string { return r.at.Commit }
+
 // Run analyzes the directory as it was, with a window of the history that ends at the same moment as that of now. The files
 // of the revision are copied below another directory, which has to be there and empty: the caller makes it and removes it.
 // To compare it with the analysis of now, that one is given, and what it read that no revision can have counts as unchanged.
