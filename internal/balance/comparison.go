@@ -54,9 +54,9 @@ func Compare(before, after Report) Comparison {
 	if !isSameScore(before.Score, after.Score) {
 		comparison.ScoreDelta = after.Score - before.Score
 	}
-	earlier, later := byKey(before.Issues), byKey(after.Issues)
+	earlier, later := before.byKey(), after.byKey()
 	for _, issue := range after.Issues {
-		switch old, isOld := earlier[issue.compared()]; {
+		switch old, isOld := earlier[after.compared(issue)]; {
 		case !isOld:
 			comparison.New = append(comparison.New, issue)
 		case issue.isWorseThan(old):
@@ -66,7 +66,7 @@ func Compare(before, after Report) Comparison {
 		}
 	}
 	for _, issue := range before.Issues {
-		if _, isThere := later[issue.compared()]; !isThere {
+		if _, isThere := later[before.compared(issue)]; !isThere {
 			comparison.Resolved = append(comparison.Resolved, issue)
 		}
 	}
@@ -75,20 +75,30 @@ func Compare(before, after Report) Comparison {
 
 // compared is the key by which an issue is found in another report. A strong coupling to a distant package is one issue, a
 // cascading change risk or a global complexity by what the history shows of it, and never both: one that takes the other
-// kind did not go away, and has to be told as what it became. Its Key, from which its identifier in a document comes, keeps
-// the kind.
-func (i Issue) compared() Key {
-	key := i.Key()
-	if key.Kind == CascadingChangeRisk {
+// kind did not go away, and has to be told as what it became. A package is the directory that it is in, as its import path
+// changes with the path of its module, which also changes which package of a hidden coupling is the first of the two. Its
+// Key, from which its identifier in a document comes, keeps the kind and the import paths.
+func (r Report) compared(issue Issue) Key {
+	key := issue.Key()
+	if place, isPackage := r.places[issue.Source]; isPackage {
+		key.Source = place
+	}
+	if place, isPackage := r.places[issue.Target]; isPackage {
+		key.Target = place
+	}
+	switch key.Kind {
+	case CascadingChangeRisk:
 		key.Kind = GlobalComplexity
+	case HiddenCoupling:
+		key.Source, key.Target = min(key.Source, key.Target), max(key.Source, key.Target)
 	}
 	return key
 }
 
-func byKey(issues []Issue) map[Key]Issue {
+func (r Report) byKey() map[Key]Issue {
 	all := map[Key]Issue{}
-	for _, issue := range issues {
-		all[issue.compared()] = issue
+	for _, issue := range r.Issues {
+		all[r.compared(issue)] = issue
 	}
 	return all
 }

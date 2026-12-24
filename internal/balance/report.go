@@ -20,13 +20,15 @@ type Report struct {
 	Grade Grade
 	// Reason explains the grade.
 	Reason Reason
+	// places has, by import path, where each package of the project is, by which it is found in another report.
+	places map[string]string
 }
 
 // NewReport concludes on a project from its couplings and the issues found in it, in any order. The Low issues are left
 // out unless all are asked for, which changes the list and its counts, and never the grade nor what drives it.
 // The history is how much was read for the volatilities, and says only what would make known those that are not.
 func NewReport(project *coupling.Project, found []Issue, history History, all bool) Report {
-	report := Report{Issues: list(found, all), Score: 1}
+	report := Report{Issues: list(found, all), Score: 1, places: project.DisplayNames()}
 	report.LowLeftOut = len(list(found, true)) - len(report.Issues)
 	total := 0.0
 	for _, c := range project.Couplings() {
