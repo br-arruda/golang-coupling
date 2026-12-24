@@ -23,3 +23,8 @@ fi
 if ! git merge-base --is-ancestor "$commit" "$branch" 2>/dev/null; then
   refuse "its commit $commit is not in the history of $branch, so it did not pass by a pull request"
 fi
+installed="$(git show "$commit:README.md" 2>/dev/null | sed -nE 's/^.*go install [^ ]+@(v[0-9][^ ,`]*).*$/\1/p' | sort -u | tr '\n' ' ' || true)"
+installed="${installed% }"
+if [ "$installed" != "$tag" ]; then
+  refuse "the README of its commit installs ${installed:-no version}: write $tag in every line of the README that installs, downloads or runs a version, and tag the commit that has it"
+fi
