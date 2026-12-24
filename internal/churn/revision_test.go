@@ -2,9 +2,11 @@ package churn_test
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 )
@@ -46,8 +48,7 @@ func TestTheHistoryOfARevisionIsThatOfItsCommitsAlone(t *testing.T) {
 func TestARevisionThatDoesNotExistIsSaidSo(t *testing.T) {
 	r := newRepository(t)
 	r.commitChange(daysAgo(1), "a.go")
-	tree := r.git("rev-parse", "HEAD^{tree}")
-	for _, name := range []string{"mian", "", "--all", "-q", "HEAD~5", "HEAD..HEAD", "a.go", "0123456789012345678901234567890123456789", tree} {
+	for _, name := range []string{"mian", "", "HEAD~5", "a.go", "0123456789012345678901234567890123456789", "0123", "012"} {
 		got, err := churn.RevisionOf(r.dir, name)
 
 		want := "the revision " + name + " does not exist in the repository"
@@ -62,6 +63,49 @@ func TestARevisionThatDoesNotExistIsSaidSo(t *testing.T) {
 	if _, err := churn.RevisionOf(r.dir, "HEAD"); !errors.Is(err, churn.ErrNoGit) {
 		t.Errorf("the error with no git is %v, want %v", err, churn.ErrNoGit)
 	}
+}
+
+func TestANameOfSomethingElseThanACommitIsRefused(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(1), "a.go")
+	for _, name := range []string{"^HEAD", "--all", "-q", "HEAD..HEAD", "HEAD...HEAD", "HEAD:a.go", r.git("rev-parse", "HEAD^{tree}")} {
+		got, err := churn.RevisionOf(r.dir, name)
+
+		want := "the revision " + name + " is not that of a commit: give the name of one, of a branch or of a tag"
+		if !errors.Is(err, churn.ErrNoCommitName) || err.Error() != want {
+			t.Errorf("the revision %q is %+v with the error %v, want %q", name, got, err, want)
+		}
+	}
+}
+
+func TestTheStartOfTheNamesOfManyCommitsIsToldAsAmbiguousWithEach(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "a.go")
+	tree := r.git("rev-parse", "HEAD^{tree}")
+	started := map[string][]string{} // the names of the commits by their first four digits
+	for number := range 100000 {
+		r.t.Setenv("GIT_AUTHOR_DATE", daysAgo(9).Format(time.RFC3339))
+		r.t.Setenv("GIT_COMMITTER_DATE", daysAgo(9-number%2).Format(time.RFC3339))
+		name := r.git("commit-tree", "-m", fmt.Sprint(number), tree)
+		start := name[:4]
+		if started[start] = append(started[start], name); len(started[start]) < 2 {
+			continue
+		}
+
+		_, err := churn.RevisionOf(r.dir, start)
+
+		if !errors.Is(err, churn.ErrAmbiguous) || !strings.HasPrefix(err.Error(), "the revision "+start+" is ambiguous: git has 2 commits that start so ("+start) {
+			t.Errorf("the error of %s is %v, want one that says that it is ambiguous", start, err)
+		}
+		for _, name := range started[start] {
+			if !strings.Contains(fmt.Sprint(err), name[:5]) {
+				t.Errorf("the error is %v, want it to name %s", err, name)
+			}
+			revisionOf(t, r.dir, name)
+		}
+		return
+	}
+	t.Error("no two commits start alike, so this test shows nothing")
 }
 
 func TestARevisionThatAShallowCloneDoesNotHaveIsToldWithHowToFetchIt(t *testing.T) {
