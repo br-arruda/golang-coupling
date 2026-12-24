@@ -185,7 +185,7 @@ func (c code) resolve(name string) (string, error) {
 	switch {
 	case err != nil || !filepath.IsLocal(inside):
 		return "", notShown(name, outside)
-	case filepath.Ext(name) != ".go" || filepath.Ext(inside) != ".go":
+	case filepath.Ext(inside) != ".go":
 		return "", notShown(name, "it is not a Go file")
 	}
 	return inside, nil

@@ -99,9 +99,17 @@ func TestALinkIsFollowedOnlyToAGoFileOfTheAnalyzedDirectory(t *testing.T) {
 	link(t, filepath.Join("real", "real.go"), filepath.Join(root, "inside.go"))
 	link(t, "real", filepath.Join(root, "linked"))
 
-	for _, file := range []string{"absolute.go", "relative.go", "directory/secret.go", "env.go", "loop.go"} {
-		if answer := askLines(naming(root, file, 1), file, 1); answer.Code < 400 || strings.Contains(answer.Body.String(), "SECRET") || strings.Contains(answer.Body.String(), above) {
-			t.Errorf("%s answers %d and\n%s\nwant it refused", file, answer.Code, answer.Body)
+	for file, want := range map[string]refusal{
+		"absolute.go":         {http.StatusForbidden, "it is outside the analyzed directory"},
+		"relative.go":         {http.StatusForbidden, "it is outside the analyzed directory"},
+		"directory/secret.go": {http.StatusForbidden, "it is outside the analyzed directory"},
+		"env.go":              {http.StatusForbidden, "it is not a Go file"},
+		"loop.go":             {http.StatusNotFound, "cannot be read"},
+	} {
+		answer := askLines(naming(root, file, 1), file, 1)
+		wantRefused(t, answer, want.status, "SECRET")
+		if text := answer.Body.String(); strings.Contains(text, above) || !strings.Contains(text, want.why) {
+			t.Errorf("%s answers\n%s\nwant it refused, as %s, with no path of the machine", file, text, want.why)
 		}
 	}
 	for _, file := range []string{"inside.go", "linked/real.go"} {
