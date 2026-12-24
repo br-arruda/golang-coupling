@@ -133,13 +133,13 @@ func (r *Revision) notRead(now *source.Discovery, made revisionCopy, taken taken
 	isOfNow := map[string]bool{}
 	if now != nil {
 		for _, each := range now.Submodules {
-			place := pathFrom(r.at.Root, each)
+			place := pathFrom(r.at.Root, each.Dir)
 			outermost := func(submodule string) bool {
 				return place == submodule || taken.places[submodule] && strings.HasPrefix(place, submodule+"/")
 			}
 			if slices.ContainsFunc(made.passedOver.Submodules, outermost) {
 				isOfNow[place] = true
-				found.submodules = append(found.submodules, pathFrom(r.root, each))
+				found.submodules = append(found.submodules, pathFrom(r.root, each.Dir))
 			}
 		}
 	}

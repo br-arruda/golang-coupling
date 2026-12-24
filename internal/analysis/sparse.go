@@ -37,9 +37,8 @@ func fromAnalyzed(repository, analyzed string, paths []string) []string {
 	return all
 }
 
-// leaveOut puts among the files that are left out those of the absent ones that would be read, and with the discovery the
-// submodules that would be. A file that the configuration leaves out is told as such, as in a checkout that has it, and a
-// submodule is not told.
+// leaveOut puts among the files that are left out those of the absent ones that would be read, and in the discovery the
+// submodules. What the configuration leaves out is told as such, as in a checkout that has it.
 func leaveOut(found *source.Discovery, absent absent, settings rules) {
 	for _, each := range absent.files {
 		if !strings.HasSuffix(each, ".go") || isNeverRead(each) {
@@ -51,18 +50,17 @@ func leaveOut(found *source.Discovery, absent absent, settings rules) {
 		}
 		found.LeftOut = append(found.LeftOut, file)
 	}
-	found.Submodules = wouldBeRead(found.Root, absent.submodules, settings)
-	found.GoneSubmodules = wouldBeRead(found.Root, absent.gone, settings)
-}
-
-// wouldBeRead gives the absolute paths of those of these directories, given from the root, that an analysis reads.
-func wouldBeRead(root string, directories []string, settings rules) []string {
-	var all []string
-	for _, each := range directories {
-		directory := filepath.Join(root, filepath.FromSlash(each))
-		if (each == "." || !isNeverRead(each)) && !settings.Excludes(filepath.Join(directory, "any.go")) {
-			all = append(all, directory)
+	take := func(submodules []string, isGone bool) {
+		for _, each := range submodules {
+			if each != "." && isNeverRead(each) {
+				continue
+			}
+			directory := filepath.Join(found.Root, filepath.FromSlash(each))
+			found.Submodules = append(found.Submodules, source.Submodule{
+				Dir: directory, IsExcluded: settings.Excludes(filepath.Join(directory, "any.go")), IsGone: isGone,
+			})
 		}
 	}
-	return all
+	take(absent.submodules, false)
+	take(absent.gone, true)
 }

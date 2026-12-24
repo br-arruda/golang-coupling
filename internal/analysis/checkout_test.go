@@ -315,3 +315,20 @@ func TestASubmoduleThatOnlyTheRevisionHasIsToldAsNotReadAndHoldsItsGradeDown(t *
 		t.Errorf("the analysis of now is %+v and the comparison %+v, want nothing of the submodule", now, changed)
 	}
 }
+
+// Whoever wrote these patterns has the submodule: to remove them would be wrong.
+func TestAPatternForWhatIsInASubmoduleThatIsNotCheckedOutIsNoMistake(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "a.go": "package shop\n",
+		".coupling.toml": "[analysis]\nexclude = ['lib/gen/**', 'ui/**']\n[subdomains]\ncore = ['lib', './lib/in/**', 'library']\n",
+	})
+	withSubmodule(t, repository, "lib", map[string]string{"in/a.go": "package in\n"})
+	withSubmodule(t, repository, "ui", map[string]string{"a.js": ""})
+
+	got := run(t, analysis.Options{Path: checkoutOf(t, repository), WithoutHistory: true}).Manifest
+
+	want := "1 pattern of the configuration (subdomains.core: library) selected nothing, so what it declares is not in effect; correct it or remove it."
+	if !slices.Contains(got.Notes, manifest.Note{Name: "patterns-unmatched", Text: want}) || !strings.HasPrefix(submodulesNote(got), "1 submodule (lib) ") {
+		t.Errorf("the notes are %+v, want %q and the submodule lib", got.Notes, want)
+	}
+}

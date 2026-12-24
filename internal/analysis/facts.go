@@ -103,10 +103,13 @@ func leftOut(found *source.Discovery, reason source.Reason) []string {
 	return files
 }
 
+// submodulesIn are those that are not checked out and that an analysis would read.
 func submodulesIn(found *source.Discovery) []string {
-	names := make([]string, len(found.Submodules))
-	for i, each := range found.Submodules {
-		names[i] = pathFrom(found.Root, each)
+	var names []string
+	for _, each := range found.Submodules {
+		if !each.IsExcluded && !each.IsGone {
+			names = append(names, pathFrom(found.Root, each.Dir))
+		}
 	}
 	return names
 }
@@ -167,7 +170,7 @@ func mixed(found *source.Discovery) []string {
 }
 
 // unmatched are the patterns that selected no directory with a Go file and, of exclude, those that left no file out. One
-// whose package could not be read is no mistake of the configuration.
+// whose package could not be read, or would be in a submodule that was not, is no mistake of the configuration.
 func unmatched(settings rules, found *source.Discovery) []string {
 	var directories, excluded []string
 	for _, each := range found.Closed {
@@ -187,6 +190,9 @@ func unmatched(settings rules, found *source.Discovery) []string {
 	}
 	var patterns []string
 	for _, each := range settings.Unmatched(directories, excluded) {
+		if slices.ContainsFunc(found.Submodules, func(submodule source.Submodule) bool { return settings.StartsIn(submodule.Dir, each) }) {
+			continue
+		}
 		patterns = append(patterns, each.Key+": "+each.Pattern)
 	}
 	return patterns

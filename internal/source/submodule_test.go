@@ -27,6 +27,7 @@ func TestASubmoduleHasCodeOfTheProjectWhenTheProjectIsBuiltWithWhatIsThere(t *te
 		"a go.work uses it":                                           {map[string]string{"go.work": "use (\n\t.\n\t./lib\n)\n"}, 1},
 		"a go.work replaces a module with it":                         {map[string]string{"go.work": "use .\n\nreplace example.com/lib => ./lib\n"}, 1},
 		"a go.work uses the others":                                   {map[string]string{"go.work": "use .\n"}, 0},
+		"an import names one that the caller leaves out":              {map[string]string{"web/web.go": importing("example.com/shop/left")}, 0},
 		"both submodules are used":                                    {map[string]string{"go.work": "use ./lib\n", "web/web.go": importing("example.com/shop/ui")}, 2},
 		"one is used in more than one way":                            {map[string]string{"go.work": "use ./lib\n", "web/web.go": importing("example.com/shop/lib")}, 1},
 		"a version of it that was published is required and imported": {map[string]string{"go.mod": "module example.com/shop\n\nrequire example.com/lib v1.0.0\n", "web/web.go": importing("example.com/lib/in")}, 0},
@@ -41,7 +42,7 @@ func TestASubmoduleHasCodeOfTheProjectWhenTheProjectIsBuiltWithWhatIsThere(t *te
 			if err != nil {
 				t.Fatal(err)
 			}
-			found.Submodules = []string{filepath.Join(root, "lib"), filepath.Join(root, "ui")}
+			found.Submodules = []source.Submodule{{Dir: filepath.Join(root, "lib")}, {Dir: filepath.Join(root, "ui"), IsGone: true}, {Dir: filepath.Join(root, "left"), IsExcluded: true}}
 
 			if got := source.Read(found).Project.SubmodulesNotRead(); got != test.want {
 				t.Errorf("%d submodules have code of the project, want %d", got, test.want)
@@ -56,7 +57,7 @@ func TestASubmoduleBelowAPartOfAModuleIsNamedFromTheRootOfTheModule(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	found.Submodules = []string{filepath.Join(root, "web", "lib")}
+	found.Submodules = []source.Submodule{{Dir: filepath.Join(root, "web", "lib")}}
 
 	if got := source.Read(found).Project.SubmodulesNotRead(); got != 1 {
 		t.Errorf("%d submodules have code of the project, want 1", got)
