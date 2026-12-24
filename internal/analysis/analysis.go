@@ -60,36 +60,52 @@ type Analysis struct {
 // Run analyzes a directory. A path that is no directory of a Go module, one with no package to read and a configuration that
 // cannot be read are errors.
 func Run(options Options) (*Analysis, error) {
-	if options.Months < 0 {
-		return nil, fmt.Errorf("a history of %d months: the number cannot be negative", options.Months)
-	}
-	root, err := resolve(options.Path)
+	root, settings, err := options.open()
 	if err != nil {
 		return nil, err
 	}
-	settings, err := loadConfiguration(root, options.ConfigurationFile)
-	if err != nil {
-		return nil, cmp.Or(closedTo(root), err)
+	return options.analyze(rules{settings, root, root}, func(months int, present time.Time) (churn.History, error) {
+		return churn.Read(root, months, present)
+	})
+}
+
+// open gives the directory to analyze, in the form of resolve, and the configuration that applies to it.
+func (o Options) open() (string, *config.Config, error) {
+	if o.Months < 0 {
+		return "", nil, fmt.Errorf("a history of %d months: the number cannot be negative", o.Months)
 	}
-	found, err := source.Find(root, settings.Excludes)
+	root, err := resolve(o.Path)
+	if err != nil {
+		return "", nil, err
+	}
+	settings, err := loadConfiguration(root, o.ConfigurationFile)
+	if err != nil {
+		return "", nil, cmp.Or(closedTo(root), err)
+	}
+	return root, settings, nil
+}
+
+// analyze analyzes the tree of the rules, whose history the function reads.
+func (o Options) analyze(settings rules, read historyReader) (*Analysis, error) {
+	found, err := source.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return nil, err
 	}
 	if len(found.Packages) == 0 {
-		return nil, nothingIn(options.Path, found)
+		return nil, nothingIn(o.Path, found)
 	}
 	reading := source.Read(found)
 	project := reading.Project
-	history, noHistory := options.readHistory(root)
+	history, noHistory := o.readHistory(read)
 	DescribeVolatility(project, settings, history, noHistory)
 	together := coChanges(found, history)
 	return &Analysis{
 		Name:    nameOf(found),
 		Files:   filesOf(found),
 		Project: project,
-		Report:  balance.NewReport(project, issuesOf(project, options.limits(settings), together), options.AllIssues),
+		Report:  balance.NewReport(project, issuesOf(project, o.limits(settings.Config), together), o.AllIssues),
 		History: balance.History{
-			Read: noHistory == nil, Months: options.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
+			Read: noHistory == nil, Months: o.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
 		},
 		CoChanges:         together,
 		Manifest:          manifest.New(factsOf(settings, found, reading, history, noHistory)),
@@ -135,12 +151,15 @@ func closedTo(directory string) error {
 	return nil
 }
 
+// historyReader reads that number of months of a history before the present.
+type historyReader func(months int, present time.Time) (churn.History, error)
+
 // readHistory gives the history, or the error that says why there is none, which does not stop the analysis.
-func (o Options) readHistory(root string) (churn.History, error) {
+func (o Options) readHistory(read historyReader) (churn.History, error) {
 	if o.WithoutHistory {
 		return churn.History{}, errTurnedOff
 	}
-	return churn.Read(root, o.months(), o.Present)
+	return read(o.months(), o.Present)
 }
 
 func (o Options) months() int { return cmp.Or(o.Months, churn.DefaultMonths) }

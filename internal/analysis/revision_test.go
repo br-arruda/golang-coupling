@@ -1,0 +1,176 @@
+package analysis_test
+
+import (
+	"errors"
+	"io/fs"
+	"maps"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/source"
+)
+
+// shopThatChanged is a repository with a module below its root, which the tag v1 names as it was before the last commit:
+// two packages changed together, one writes a variable of the other, and a third package was still there.
+func shopThatChanged(t *testing.T) string {
+	t.Helper()
+	repository := repositoryOf(t, map[string]string{
+		"services/shop/go.mod":                "module example.com/shop\n",
+		"services/shop/internal/web/web.go":   writesAVariable["internal/web/web.go"],
+		"services/shop/internal/rates/now.go": writesAVariable["internal/rates/now.go"],
+		"services/shop/internal/old/old.go":   "package old\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Set() { rates.Current = 1 }\n",
+		"services/shop/internal/bill/bill.go": "package bill\n",
+		"services/tax/go.mod":                 "module example.com/tax\n",
+		"services/tax/tax.go":                 "package tax\n",
+	})
+	in := func(file string) string {
+		return filepath.Join(repository, "services", "shop", "internal", filepath.FromSlash(file))
+	}
+	for range 2 {
+		commitChange(t, repository, in("bill/bill.go"), in("web/web.go"))
+	}
+	git(t, repository, "tag", "v1")
+	git(t, repository, "rm", "--quiet", "-r", "services/shop/internal/old")
+	write(t, in("rates/now.go"), "package rates\n\nvar Current, Next int\n")
+	commitChange(t, repository, in("web/web.go"), in("new/new.go"))
+	return repository
+}
+
+func runAt(t *testing.T, options analysis.Options, revision string) *analysis.Analysis {
+	t.Helper()
+	options.Present = present
+	got, err := analysis.RunAt(options, revision, realDirectory(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestARevisionIsAnalyzedAsACheckoutOfItWouldBe(t *testing.T) {
+	const declared = "[analysis]\nexclude = ['services/shop/internal/skip/**', '%s']\nprelude_packages = ['services/shop/internal/bill']\n" +
+		"[subdomains]\ncore = ['services/shop/internal/rates']\n[volatility]\nlow = ['services/shop/internal/old']\n"
+	repository := shopThatChanged(t)
+	checkout := filepath.Join(realDirectory(t), filepath.Base(repository))
+	git(t, repository, "clone", "--quiet", "--no-local", "--branch", "v1", ".", checkout)
+	for name, configuration := range map[string]string{
+		"none": "", "one": strings.Replace(declared, "%s", "none/**", 1), "one that leaves a file out": strings.Replace(declared, "%s", "**/old.go", 1),
+	} {
+		for _, directory := range []string{"services/shop", "services", ".", "services/shop/internal"} {
+			for _, root := range []string{repository, checkout} {
+				write(t, filepath.Join(root, ".coupling.toml"), configuration)
+			}
+			options := analysis.Options{Path: filepath.Join(checkout, filepath.FromSlash(directory)), AllIssues: true}
+			want := run(t, options)
+			options.Path = filepath.Join(repository, filepath.FromSlash(directory))
+
+			got := runAt(t, options, "v1")
+
+			if !reflect.DeepEqual(got.Report, want.Report) || !reflect.DeepEqual(got.CoChanges, want.CoChanges) || got.History != want.History ||
+				got.Name != want.Name || got.Files != want.Files {
+				t.Errorf("with the configuration %q the analysis of %s at v1 is\n%+v\nwant that of a checkout\n%+v", name, directory, got, want)
+			}
+			if len(got.Report.Issues) == 0 || len(got.CoChanges) == 0 {
+				t.Errorf("the analysis of %s at v1 has the issues %v and the pairs %v, want some of each", directory, got.Report.Issues, got.CoChanges)
+			}
+			for _, note := range got.Manifest.Notes {
+				if note.Name == "patterns-unmatched" {
+					t.Errorf("with the configuration %q the analysis of %s at v1 says %q, which is about the files of now", name, directory, note.Text)
+				}
+			}
+		}
+	}
+}
+
+func TestTheOptionsOfTheAnalysisAreThoseOfTheRevisionToo(t *testing.T) {
+	repository, outside, one := shopThatChanged(t), realDirectory(t), uint(1)
+	shop := filepath.Join(repository, "services", "shop")
+	inside, err := filepath.Rel(outside, shop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(outside, "other.toml"), "[subdomains]\ngeneric = ['"+filepath.ToSlash(inside)+"/internal/*']\n")
+
+	got := runAt(t, analysis.Options{
+		Path: linkTo(t, shop), ConfigurationFile: filepath.Join(outside, "other.toml"), WithoutHistory: true, MaxDependents: &one, AllIssues: true,
+	}, "v1")
+
+	wantIssues(t, got,
+		"Low High Afferent Coupling: 2 dependents -> example.com/shop/internal/rates",
+		"Low Global Complexity: example.com/shop/internal/old -> example.com/shop/internal/rates",
+		"Low Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
+	)
+	if got.History.Read {
+		t.Errorf("the history of the revision was read, and it was turned off")
+	}
+}
+
+func TestTheAnalysisOfARevisionWritesNothingInTheRepository(t *testing.T) {
+	repository := shopThatChanged(t)
+	before := stateOf(t, repository)
+
+	runAt(t, analysis.Options{Path: repository}, "v1")
+
+	if after := stateOf(t, repository); !maps.Equal(after, before) {
+		t.Errorf("the files of the repository were\n%v\nand are\n%v", before, after)
+	}
+}
+
+// stateOf says of each file and directory at and below this one what a write would change.
+func stateOf(t *testing.T, root string) map[string]string {
+	t.Helper()
+	state := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		state[path] = info.Mode().String() + " " + info.ModTime().String()
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return state
+}
+
+func TestARevisionThatCannotBeAnalyzedIsToldInPlainWords(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{"notes/a.go": "package notes\n", "docs/guide.md": "", "tool/go.mod": "", "tool/a.go": "package tool\n"})
+	git(t, repository, "tag", "no-module")
+	write(t, filepath.Join(repository, "go.mod"), "module example.com/shop\n")
+	write(t, filepath.Join(repository, "docs", "a_test.go"), "package docs\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a module")
+	write(t, filepath.Join(repository, "new", "new.go"), "package fresh\n")
+	inNoRepository := directoryOf(t, writesAVariable)
+	t.Chdir(repository)
+	for _, test := range []struct {
+		path, revision string
+		is             error
+		says           string
+	}{
+		{".", "mian", churn.ErrNoRevision, "the revision mian does not exist in the repository"},
+		{inNoRepository, "HEAD", churn.ErrNoRepository, inNoRepository + " is not inside a git repository"},
+		{"./new", "HEAD", churn.ErrNoDirectory, "at the revision HEAD, the directory ./new did not exist"},
+		{"docs", "HEAD", analysis.ErrNoPackage, "at the revision HEAD, no Go package was found in docs: 1 Go file was passed over (tests: 1)"},
+		{"notes", "no-module", source.ErrNoModule, "at the revision no-module, " + filepath.Join(repository, "notes") + " is not in a Go module"},
+		{"docs", "no-module", source.ErrNoModule, "at the revision no-module, " + filepath.Join(repository, "docs") + " is not in a Go module"},
+	} {
+		above := directoryOf(t, map[string]string{"go.mod": "module example.com/stray\n", "copy/x": ""})
+
+		got, err := analysis.RunAt(analysis.Options{Path: test.path, Present: present}, test.revision, filepath.Join(above, "copy"))
+
+		if got != nil || !errors.Is(err, test.is) || err.Error() != test.says {
+			t.Errorf("the analysis of %s at %s gives %+v and the error %v, want only %q", test.path, test.revision, got, err, test.says)
+		}
+	}
+	if _, err := analysis.RunAt(analysis.Options{Path: ".", Months: -1}, "HEAD", t.TempDir()); err == nil || !strings.Contains(err.Error(), "-1 months") {
+		t.Errorf("the error is %v, want one that names the -1 months", err)
+	}
+	if _, err := analysis.RunAt(analysis.Options{Path: "missing"}, "HEAD", t.TempDir()); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the error of a path that does not exist is %v, want %v", err, fs.ErrNotExist)
+	}
+}

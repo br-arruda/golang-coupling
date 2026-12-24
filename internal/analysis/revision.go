@@ -1,0 +1,130 @@
+package analysis
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/config"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/source"
+)
+
+// rules are what the configuration declares, for a tree that is read in one place and stands for the directory of another:
+// for a copy of the analyzed directory, or for this one itself.
+type rules struct {
+	*config.Config
+	// read is the absolute path of the tree, and analyzed the one of the directory that it stands for.
+	read, analyzed string
+}
+
+// placeOf is where the file or the directory of the tree would be in the analyzed directory.
+func (r rules) placeOf(path string) string {
+	inside, err := filepath.Rel(r.read, path)
+	if err != nil {
+		return path
+	}
+	return filepath.Join(r.analyzed, inside)
+}
+
+// Excludes is the one of the configuration, as are the others below.
+func (r rules) Excludes(file string) bool { return r.Config.Excludes(r.placeOf(file)) }
+
+func (r rules) IsPrelude(directory string) bool { return r.Config.IsPrelude(r.placeOf(directory)) }
+
+func (r rules) Subdomain(directory string) (coupling.Subdomain, bool) {
+	return r.Config.Subdomain(r.placeOf(directory))
+}
+
+func (r rules) VolatilityOverride(directory string) (coupling.Volatility, bool) {
+	return r.Config.VolatilityOverride(r.placeOf(directory))
+}
+
+// Unmatched is empty for a copy: the configuration is about the files of now, and not about those of a revision.
+func (r rules) Unmatched(directories, excluded []string) []config.Pattern {
+	if r.read != r.analyzed {
+		return nil
+	}
+	return r.Config.Unmatched(directories, excluded)
+}
+
+// RunAt analyzes the directory as it was at a revision of its repository, which is a commit, a branch or a tag, with the
+// configuration of Run and with a window of the history that ends at the same moment. The files of the revision are copied
+// below another directory, which has to be there and empty: the caller makes it and removes it.
+func RunAt(options Options, revision, directory string) (*Analysis, error) {
+	root, settings, err := options.open()
+	if err != nil {
+		return nil, err
+	}
+	at, err := churn.RevisionOf(root, revision)
+	if err != nil {
+		return nil, err
+	}
+	made, err := copyOf(at, root, directory)
+	if err != nil {
+		return nil, made.explain(err, options.Path, revision)
+	}
+	got, err := options.analyze(rules{settings, made.analyzed, root}, func(months int, present time.Time) (churn.History, error) {
+		history, err := at.Read(months, present)
+		history.Root = made.root // where the packages that were read are
+		return history, err
+	})
+	if err != nil {
+		return nil, made.explain(err, root, revision)
+	}
+	return got, nil
+}
+
+// revisionCopy is where the files of a revision are.
+type revisionCopy struct {
+	// root stands for the one of the repository, and analyzed for the analyzed directory, which is in it.
+	root, analyzed string
+	// barrier is a go.mod that declares no module, above the root. It keeps one that is by chance above the temporary
+	// directories from being taken for that of a revision that has none.
+	barrier string
+}
+
+func copyOf(at churn.Revision, analyzed, directory string) (revisionCopy, error) {
+	directory, err := resolve(directory)
+	if err != nil {
+		return revisionCopy{}, err
+	}
+	inside, err := filepath.Rel(at.Root, analyzed)
+	if err != nil {
+		return revisionCopy{}, err
+	}
+	// The name of the root is that of a project that has no module at its root.
+	root := filepath.Join(directory, "revision", filepath.Base(at.Root))
+	made := revisionCopy{root: root, analyzed: filepath.Join(root, inside), barrier: filepath.Join(directory, "revision", "go.mod")}
+	if err := os.MkdirAll(made.analyzed, 0o700); err != nil {
+		return made, err
+	}
+	if err := os.WriteFile(made.barrier, nil, 0o600); err != nil {
+		return made, err
+	}
+	return made, at.Copy(filepath.ToSlash(inside), root)
+}
+
+// explain says that an error is about a revision, of the directory with this path and not of its copy.
+func (c revisionCopy) explain(err error, path, revision string) error {
+	switch {
+	case errors.Is(err, churn.ErrNoDirectory):
+		return atRevision{revision, fmt.Sprintf("the directory %s did not exist", path), err}
+	case strings.Contains(err.Error(), c.barrier):
+		err = fmt.Errorf("%s is %w", path, source.ErrNoModule)
+	}
+	return atRevision{revision, strings.ReplaceAll(err.Error(), c.analyzed, path), err}
+}
+
+// atRevision is an error about a revision, in the words of the command.
+type atRevision struct {
+	revision, says string
+	err            error
+}
+
+func (e atRevision) Error() string { return fmt.Sprintf("at the revision %s, %s", e.revision, e.says) }
+func (e atRevision) Unwrap() error { return e.err }
