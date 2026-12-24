@@ -19,6 +19,7 @@ var (
 	core         = coupling.VolatilityEvidence{Subdomain: coupling.Core}
 	declared     = coupling.VolatilityEvidence{Override: coupling.HighVolatility}
 	churned      = coupling.VolatilityEvidence{HistoryRead: true, Commits: 31}
+	cut          = coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 31}
 	changing     = coupling.VolatilityEvidence{HistoryRead: true, Commits: 12}
 	still        = coupling.VolatilityEvidence{HistoryRead: true, Commits: 1}
 	nothingKnown = coupling.VolatilityEvidence{}
@@ -65,6 +66,8 @@ func TestAStrongCouplingToADistantPackageIsAsSevereAsItsVolatility(t *testing.T)
 			"(high volatility of the other package, declared by the project)."},
 		{"of a target that changed often", still, churned, linking, CascadingChangeRisk, High, 0.5,
 			"(high volatility of the other package, commits in the window of the history: 31)."},
+		{"of a target that changed often in a history that is cut", still, cut, linking, CascadingChangeRisk, High, 0.5,
+			"(high volatility of the other package, commits in the window of the history: at least 31)."},
 		{"of a state shared with a Core source", core, still, writing, CascadingChangeRisk, High, 0.25,
 			"(high volatility of the package, Core subdomain)."},
 		{"of a state shared by two volatile packages", churned, core, writing, CascadingChangeRisk, High, 0.25,

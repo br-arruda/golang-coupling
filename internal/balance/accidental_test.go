@@ -31,15 +31,20 @@ func TestAStableSubdomainThatKeepsChangingHasAccidentalVolatility(t *testing.T) 
 	const action = "Separate volatile policy from stable supporting/generic implementation."
 	for _, test := range []struct {
 		subdomain   coupling.Subdomain
+		cut         bool
 		description string
 	}{
-		{coupling.Supporting,
+		{coupling.Supporting, false,
 			"Accidental volatility: the package is Supporting but changed in 9 commits (top-quartile threshold: 8)."},
-		{coupling.Generic,
+		{coupling.Generic, false,
 			"Accidental volatility: the package is Generic but changed in 9 commits (top-quartile threshold: 8)."},
+		{coupling.Generic, true,
+			"Accidental volatility: the package is Generic but changed in at least 9 commits (top-quartile threshold: 8)."},
 	} {
 		// Of the counts 1, 2, 3, 4, 5, 7, 8 and 9, the third quartile is the seventh, at the position 8*3/4 from zero.
-		got := onlyIssue(t, AccidentalVolatilities(projectChangedIn(changedAs(test.subdomain, 9), 8, 1, 7, 2, 5, 3, 4)))
+		audited := changedAs(test.subdomain, 9)
+		audited.HistoryCut = test.cut
+		got := onlyIssue(t, AccidentalVolatilities(projectChangedIn(audited, 8, 1, 7, 2, 5, 3, 4)))
 
 		want := Issue{
 			Kind: AccidentalVolatility, Severity: Medium, Score: 0.5,

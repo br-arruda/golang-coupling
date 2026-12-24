@@ -67,8 +67,8 @@ func accidentalVolatility(pkg changedPackage, threshold int) Issue {
 		Source:   pkg.ImportPath,
 		Target:   pkg.ImportPath,
 		Description: fmt.Sprintf(
-			"Accidental volatility: the package is %s but changed in %d commits (top-quartile threshold: %d).",
-			pkg.evidence.Subdomain, pkg.evidence.Commits, threshold),
+			"Accidental volatility: the package is %s but changed in %s commits (top-quartile threshold: %d).",
+			pkg.evidence.Subdomain, commitsOf(pkg.evidence), threshold),
 		Action: "Separate volatile policy from stable supporting/generic implementation.",
 		Score:  0.5,
 	}
