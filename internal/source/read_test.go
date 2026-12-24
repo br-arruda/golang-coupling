@@ -22,7 +22,7 @@ func TestEachPackageIsInTheModelWithWhatItsSourceFilesDeclare(t *testing.T) {
 		"tool/x/broken.go": "package x\n\nfunc a() {}\n\nvar = 1\n\nfunc b() {}\n",
 	})
 
-	project := source.Read(find(t, root))
+	project := source.Read(find(t, root)).Project
 
 	want := map[coupling.Package]coupling.Traits{
 		{ImportPath: "example.com/a/store", ModulePath: "example.com/a"}:   {Directory: filepath.Join(root, "store"), Functions: 3, Types: 3},

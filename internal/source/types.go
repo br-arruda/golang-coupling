@@ -19,6 +19,8 @@ type reader struct {
 	byPath map[string]*unit
 	// owners are the names of the types that declare each field.
 	owners map[*types.Var]string
+	// importsOutside says that a package outside the project was asked for.
+	importsOutside bool
 }
 
 // unit is a package and how far its reading went.
@@ -30,6 +32,8 @@ type unit struct {
 	// isCut says that the package was checked with an empty one in the place of another of the project, whose check had not
 	// ended: the two are in a cycle of imports.
 	isCut bool
+	// unparsed are its files that were not read whole.
+	unparsed []Unparsed
 }
 
 func newReader(found *Discovery, project *coupling.Project) *reader {
@@ -77,7 +81,7 @@ func (r *reader) read(pkg *unit) {
 // check gives the files of a package and what their names stand for. The errors of types stop nothing: most of them come
 // from the packages that are outside the project.
 func (r *reader) check(pkg *unit) ([]syntax, *types.Info) {
-	files := r.parse(pkg.Files)
+	files := r.parse(pkg)
 	info := &types.Info{
 		Defs:   map[*ast.Ident]types.Object{},
 		Uses:   map[*ast.Ident]types.Object{},
@@ -114,6 +118,7 @@ func (i importer) Import(importPath string) (*types.Package, error) {
 		i.to.isCut = true
 		return emptyPackage(importPath, pkg.Name), nil
 	}
+	i.importsOutside = true
 	return emptyPackage(importPath, "not read: "+importPath), nil
 }
 
@@ -129,12 +134,17 @@ type syntax struct {
 	tree *ast.File
 }
 
-// parse reads the whole files. One with errors of syntax keeps the declarations that could be read, and one that can no
-// longer be opened is left out.
-func (r *reader) parse(files []File) []syntax {
+// parse reads the whole files of a package. One with errors of syntax keeps the declarations that could be read.
+func (r *reader) parse(pkg *unit) []syntax {
+	const mode = parser.SkipObjectResolution | parser.ParseComments | parser.AllErrors
+	pkg.unparsed = nil
 	var parsed []syntax
-	for _, file := range files {
-		if tree, _ := parser.ParseFile(r.positions, file.Path, nil, parser.SkipObjectResolution|parser.ParseComments|parser.AllErrors); tree != nil {
+	for _, file := range pkg.Files {
+		tree, err := parser.ParseFile(r.positions, file.Path, nil, mode)
+		if err != nil {
+			pkg.unparsed = append(pkg.unparsed, r.unparsed(file, tree, err))
+		}
+		if tree != nil {
 			parsed = append(parsed, syntax{File: file, tree: tree})
 		}
 	}

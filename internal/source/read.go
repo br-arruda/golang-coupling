@@ -1,21 +1,68 @@
 package source
 
 import (
+	"cmp"
+	"errors"
 	"go/ast"
+	"go/scanner"
+	"io/fs"
+	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// Read puts in the model the packages that the discovery found and the references between them. It compiles nothing and
-// runs no program: the types come from the files of the project alone.
-func Read(found *Discovery) *coupling.Project {
+// Reading is what the source code of a project says, and what could not be read of it. Every list is in the same order on
+// every run and on every system. Files are named by their path from the analyzed directory, with "/".
+type Reading struct {
+	// Project has the packages that were found and what they refer to.
+	Project *coupling.Project
+	// Unparsed are the files with errors of syntax, of which only a part was read, and those that could not be opened.
+	Unparsed []Unparsed
+	// OutsideNotRead says that the project imports packages from outside it, whose types are not known.
+	OutsideNotRead bool
+}
+
+// Unparsed is a file that was not read whole.
+type Unparsed struct {
+	File string
+	// Line and Error are those of the first error, and Line is 0 for a file that could not be opened.
+	Line  int
+	Error string
+}
+
+// Read reads the packages that the discovery found and the references that they make. It compiles nothing and runs no
+// program: the types come from the files of the project alone.
+func Read(found *Discovery) *Reading {
 	modules := make([]string, len(found.Modules))
 	for i, each := range found.Modules {
 		modules[i] = each.Path
 	}
 	reader := newReader(found, coupling.NewProject(modules...))
 	reader.readAll()
-	return reader.project
+	return reader.told()
+}
+
+// told is the answer, with what each package keeps of what could not be read of it.
+func (r *reader) told() *Reading {
+	reading := &Reading{Project: r.project, OutsideNotRead: r.importsOutside}
+	for _, each := range r.all {
+		reading.Unparsed = append(reading.Unparsed, each.unparsed...)
+	}
+	return reading
+}
+
+// unparsed tells the first error of a file, in the place that it has in this file, whatever a "//line" says.
+func (r *reader) unparsed(file File, tree *ast.File, err error) Unparsed {
+	told := Unparsed{File: r.fromRoot(file.Path), Error: err.Error()}
+	if syntax, ok := errors.AsType[scanner.ErrorList](err); ok {
+		first := slices.MinFunc(syntax, func(a, b *scanner.Error) int { return cmp.Compare(a.Pos.Offset, b.Pos.Offset) })
+		read := r.positions.File(tree.FileStart)
+		told.Line, told.Error = read.PositionFor(read.Pos(first.Pos.Offset), false).Line, first.Msg
+	}
+	if unopened, ok := errors.AsType[*fs.PathError](err); ok {
+		told.Error = unopened.Err.Error() // without the place of the project on the machine
+	}
+	return told
 }
 
 // identity is the package as the model names it.

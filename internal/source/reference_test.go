@@ -109,7 +109,7 @@ func references(t *testing.T, root string) []string {
 func referencesOf(t *testing.T, root string, kept func(coupling.Coupling, coupling.Reference) bool) []string {
 	t.Helper()
 	var lines []string
-	for _, each := range source.Read(find(t, root)).Couplings() {
+	for _, each := range source.Read(find(t, root)).Project.Couplings() {
 		for _, reference := range each.References {
 			if kept(each, reference) {
 				lines = append(lines, describe(each.Target, reference))

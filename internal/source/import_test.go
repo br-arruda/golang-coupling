@@ -108,7 +108,7 @@ func TestAReferenceOutsideTheProjectSaysWhereItIsAndAddsNoPackage(t *testing.T) 
 	if want := []string{"BareImport a.go:5 embed.", "Call a.go:10 fmt.Println"}; !slices.Equal(got, want) {
 		t.Errorf("the references are %q, want %q", got, want)
 	}
-	if listed := source.Read(find(t, root)).Packages(); len(listed) != 1 {
+	if listed := source.Read(find(t, root)).Project.Packages(); len(listed) != 1 {
 		t.Errorf("the packages are %v, want only the one of the project", listed)
 	}
 }

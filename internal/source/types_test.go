@@ -113,7 +113,7 @@ func TestAFileThatIsNoLongerThereStopsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, each := range source.Read(found).Couplings() {
+	for _, each := range source.Read(found).Project.Couplings() {
 		if each.Source.ImportPath == "example.com/a/user" {
 			return
 		}
@@ -128,7 +128,7 @@ func TestAFileThatNowIsOfAnotherPackageStopsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := source.Read(found).Packages(); len(got) != 1 {
+	if got := source.Read(found).Project.Packages(); len(got) != 1 {
 		t.Errorf("the packages are %v, want the one that was found", got)
 	}
 }
