@@ -34,8 +34,9 @@ func rootOf(path string) (string, error) {
 func git(directory string, arguments ...string) (string, error) {
 	command := exec.Command("git", arguments...)
 	command.Dir = directory
-	// The language is fixed because the only sign that there is no repository is the message of git.
-	command.Env = append(slices.DeleteFunc(command.Environ(), namesARepository), "LC_ALL=C")
+	// The language is fixed because the only sign that there is no repository is the message of git. No test demands it:
+	// that takes a git installed with its translations and a locale to match, which a machine may not have.
+	command.Env = append(slices.DeleteFunc(command.Environ(), changesTheReading), "LC_ALL=C")
 	output, err := command.Output()
 	if err != nil {
 		return "", failure(directory, err)
@@ -58,11 +59,12 @@ func failure(directory string, err error) error {
 	return fmt.Errorf("%w: %w: %s", ErrGitFailed, err, message)
 }
 
-// namesARepository tells a variable that makes git leave the repository of its directory for another. Git sets them for
-// the programs that a hook runs.
-func namesARepository(variable string) bool {
+// changesTheReading tells a variable that makes git read another repository than the one of its directory, or take a
+// pattern of paths for something else. Git sets them for the programs that a hook runs.
+func changesTheReading(variable string) bool {
 	name, _, _ := strings.Cut(variable, "=")
 	return slices.Contains([]string{
-		"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+		"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+		"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS",
 	}, name)
 }

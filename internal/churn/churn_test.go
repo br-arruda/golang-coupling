@@ -114,15 +114,44 @@ func TestAFileOfTheProjectIsMatchedToItsHistoryByItsPathFromTheRoot(t *testing.T
 	}
 }
 
-func TestTheRepositoryIsTheOneOfThePathAlsoInsideAHookOfAnother(t *testing.T) {
-	r := newRepository(t)
-	r.commitChange(daysAgo(9), "main.go")
-	other := newRepository(t)
-	other.commitChange(daysAgo(9), "other.go")
-	t.Setenv("GIT_DIR", filepath.Join(other.dir, ".git"))
-	t.Setenv("GIT_WORK_TREE", other.dir)
+func TestTheRepositoryIsTheOneOfThePathWhateverTheEnvironmentNames(t *testing.T) {
+	for name, place := range map[string]string{
+		"GIT_DIR":              ".git",
+		"GIT_WORK_TREE":        ".",
+		"GIT_COMMON_DIR":       ".git",
+		"GIT_OBJECT_DIRECTORY": ".git/objects",
+		"GIT_INDEX_FILE":       ".git/index",
+	} {
+		t.Run(name, func(t *testing.T) {
+			other := newRepository(t)
+			other.commitChange(daysAgo(9), "other.go")
+			r := newRepository(t)
+			r.commitChange(daysAgo(9), "main.go")
+			root := read(t, r.dir, 6).Root
+			t.Setenv(name, filepath.Join(other.dir, filepath.FromSlash(place)))
 
-	wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 1})
+			history := read(t, r.dir, 6)
+
+			wantCommits(t, history, map[string]int{"main.go": 1})
+			if history.Root != root {
+				t.Errorf("the root is %q, want %q", history.Root, root)
+			}
+		})
+	}
+}
+
+func TestTheGoFilesAreFoundWhateverTheEnvironmentSaysOfPatterns(t *testing.T) {
+	for _, name := range []string{
+		"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS",
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRepository(t)
+			r.commitChange(daysAgo(9), "main.go", "internal/a/store.go", "internal/a/OLD.GO")
+			t.Setenv(name, "1")
+
+			wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 1, "internal/a/store.go": 1})
+		})
+	}
 }
 
 func TestOnlyTheCommitsOfTheWindowCount(t *testing.T) {
