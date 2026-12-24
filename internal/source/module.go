@@ -71,8 +71,16 @@ func homesOf(directories []directory) (map[string]Module, error) {
 // isInNone says whether an error is that no module holds the analyzed directory.
 func isInNone(err error) bool { return errors.Is(err, ErrNoModule) || errors.Is(err, errNoPath) }
 
-// maxNames is how many names an error writes.
+// maxNames is how many names an error or a note writes.
 const maxNames = 5
+
+// FirstNames lists names in the order that they have, and of more than a few only the first ones and how many more there are.
+func FirstNames(names []string) string {
+	if more := len(names) - maxNames; more > 0 {
+		return fmt.Sprintf("%s and %d more", strings.Join(names[:maxNames], ", "), more)
+	}
+	return strings.Join(names, ", ")
+}
 
 // withClosed adds to the error of a directory that is in no module what could not be read below it.
 func withClosed(err error, root string, closed []string) error {
@@ -85,18 +93,15 @@ func withClosed(err error, root string, closed []string) error {
 // CouldNotBeRead says for an error how many directories and go.mod files, at least one, could not be read below a root, and
 // names the first ones by their paths from it.
 func CouldNotBeRead(root string, closed []string) string {
-	what, more := "1 directory or go.mod", ""
+	what := "1 directory or go.mod"
 	if len(closed) > 1 {
 		what = fmt.Sprintf("%d directories or go.mod files", len(closed))
-	}
-	if left := len(closed) - maxNames; left > 0 {
-		closed, more = closed[:maxNames], fmt.Sprintf(" and %d more", left)
 	}
 	names := make([]string, len(closed))
 	for i, each := range closed {
 		names[i] = filepath.ToSlash(strings.TrimPrefix(strings.TrimPrefix(each, root), string(filepath.Separator)))
 	}
-	return fmt.Sprintf("%s could not be read (%s%s)", what, strings.Join(names, ", "), more)
+	return fmt.Sprintf("%s could not be read (%s)", what, FirstNames(names))
 }
 
 // nearestModule is the module that holds a directory, by the nearest go.mod from it upward.

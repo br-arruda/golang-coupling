@@ -108,10 +108,10 @@ func (r *Revision) Run(directory string) (*Analysis, error) {
 func (r *Revision) notRead(passedOver churn.PassedOver) string {
 	var what []string
 	if links := r.shown(passedOver.Links, ""); len(links) > 0 {
-		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), firstOf(links)))
+		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), source.FirstNames(links)))
 	}
 	if submodules := r.shown(passedOver.Submodules, "any.go"); len(submodules) > 0 {
-		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), firstOf(submodules)))
+		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), source.FirstNames(submodules)))
 	}
 	if len(what) == 0 {
 		return ""
