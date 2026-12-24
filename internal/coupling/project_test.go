@@ -1,6 +1,9 @@
 package coupling
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 const app, tools = "example.com/app", "example.com/app/tools"
 
@@ -80,6 +83,44 @@ func TestAPersonReadsAPackageOfTheProjectAsItsDirectoryAndAnyOtherAsItsImportPat
 	} {
 		if got := workspace.DisplayName(test.pkg); got != test.want {
 			t.Errorf("%s is shown as %q, want %q", test.pkg.ImportPath, got, test.want)
+		}
+	}
+}
+
+func TestThePackagesAreListedInOneOrderWhateverTheOrderTheyWereAddedIn(t *testing.T) {
+	want := []Package{packageIn(app, ""), packageIn(app, "a"), packageIn(app, "b"), packageIn(tools, "a")}
+	for _, order := range [][]int{{0, 1, 2, 3}, {3, 2, 1, 0}, {2, 0, 3, 1, 2}} {
+		workspace := NewProject(app, tools)
+		for _, i := range order {
+			workspace.AddPackage(want[i])
+		}
+
+		if got := workspace.Packages(); !slices.Equal(got, want) {
+			t.Errorf("added in the order %v, the packages are %v, want %v", order, got, want)
+		}
+	}
+}
+
+func TestTheCouplingsAreListedInOneOrderWhateverTheOrderTheyWereAddedIn(t *testing.T) {
+	a, b, c := packageIn(app, "a"), packageIn(app, "b"), packageIn(app, "c")
+	want := []Coupling{
+		{Source: a, Target: b, File: "a/x.go", Line: 9, Strength: Contract, Distance: DifferentPackage, Volatility: LowVolatility},
+		{Source: a, Target: b, File: "a/x.go", Line: 10, Strength: Contract, Distance: AdjacentPackage, Volatility: HighVolatility},
+		{Source: a, Target: b, File: "a/x.go", Line: 10, Strength: Contract, Distance: DifferentPackage, Volatility: HighVolatility},
+		{Source: a, Target: b, File: "a/x.go", Line: 10, Strength: Contract, Distance: DifferentPackage, Volatility: LowVolatility},
+		{Source: a, Target: b, File: "a/x.go", Line: 10, Strength: Model, Distance: DifferentPackage, Volatility: LowVolatility},
+		{Source: a, Target: b, File: "a/y.go", Line: 1, Strength: Contract, Distance: DifferentPackage, Volatility: LowVolatility},
+		{Source: a, Target: c, File: "a/x.go", Line: 1, Strength: Contract, Distance: DifferentPackage, Volatility: LowVolatility},
+		{Source: b, Target: a, File: "a/x.go", Line: 1, Strength: Contract, Distance: DifferentPackage, Volatility: LowVolatility},
+	}
+	for first := range want {
+		project := NewProject(app)
+		for i := range want {
+			project.AddCoupling(want[(first+len(want)-i)%len(want)])
+		}
+
+		if got := project.Couplings(); !slices.Equal(got, want) {
+			t.Errorf("added backwards from %d, the couplings are\n%v, want\n%v", first, got, want)
 		}
 	}
 }

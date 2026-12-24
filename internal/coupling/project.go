@@ -1,18 +1,22 @@
 package coupling
 
 import (
+	"cmp"
+	"maps"
 	"slices"
 	"strings"
 )
 
 // Project is the set of modules that are analyzed together: one module, or the modules of a workspace.
 type Project struct {
-	modules map[string]bool
+	modules   map[string]bool
+	packages  map[string]Package
+	couplings []Coupling
 }
 
 // NewProject makes a project of the modules with these paths.
 func NewProject(modulePaths ...string) *Project {
-	project := &Project{modules: map[string]bool{}}
+	project := &Project{modules: map[string]bool{}, packages: map[string]Package{}}
 	for _, path := range modulePaths {
 		project.modules[path] = true
 	}
@@ -64,4 +68,36 @@ func (p *Project) DisplayName(pkg Package) string {
 	default:
 		return "./" + pkg.directory()
 	}
+}
+
+// AddPackage puts a package of its modules in the project. Adding it again changes nothing.
+func (p *Project) AddPackage(pkg Package) { p.packages[pkg.ImportPath] = pkg }
+
+// Packages lists the packages by import path.
+func (p *Project) Packages() []Package {
+	return slices.SortedFunc(maps.Values(p.packages), func(a, b Package) int {
+		return cmp.Compare(a.ImportPath, b.ImportPath)
+	})
+}
+
+// AddCoupling puts in the project a coupling whose source is one of its packages.
+func (p *Project) AddCoupling(c Coupling) { p.couplings = append(p.couplings, c) }
+
+// Couplings lists the couplings by source, target, file and line.
+func (p *Project) Couplings() []Coupling {
+	return slices.SortedFunc(slices.Values(p.couplings), compareCouplings)
+}
+
+// compareCouplings leaves no tie between two couplings that differ, so that the order in which they were added never
+// shows.
+func compareCouplings(a, b Coupling) int {
+	return cmp.Or(
+		cmp.Compare(a.Source.ImportPath, b.Source.ImportPath),
+		cmp.Compare(a.Target.ImportPath, b.Target.ImportPath),
+		cmp.Compare(a.File, b.File),
+		cmp.Compare(a.Line, b.Line),
+		cmp.Compare(a.Strength, b.Strength),
+		cmp.Compare(a.Distance, b.Distance),
+		cmp.Compare(a.Volatility, b.Volatility),
+	)
 }
