@@ -15,6 +15,7 @@ func TestEveryAnalysisListsWhatNoRunCanSee(t *testing.T) {
 		{"dynamic-connascence", []string{"runs", "order", "timing", "values"}},
 		{"implicit-functional-coupling", []string{"no reference", "history shows only a part"}},
 		{"distance-axes", []string{"teams", "deployed"}},
+		{"local-complexity", []string{"cohesion inside a package", "neighbouring packages that share little or nothing", "are not looked for"}},
 		{"untyped-access", []string{"Reflection", "`unsafe`", "names no type", "`C`", "assembly"}},
 		{"domain-or-integration-type", []string{"struct", "domain", "integration", "Model"}},
 		{"indirect-writes", []string{"address", "method with a pointer receiver"}},

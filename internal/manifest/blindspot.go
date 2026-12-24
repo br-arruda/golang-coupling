@@ -21,6 +21,9 @@ func blindSpots(platform string) []BlindSpot {
 		{"distance-axes", "Distance is measured only by where the packages are in the project and in its modules. The " +
 			"teams that own them and what is deployed together are not known, so two packages may be further apart than " +
 			"reported."},
+		{"local-complexity", "The cohesion inside a package, and neighbouring packages that share little or nothing, are not " +
+			"looked for. Only the references between packages are read, and one between two neighbours does not show how much " +
+			"they share, so things that are not related and sit together (local complexity) are not reported."},
 		{"untyped-access", "Reflection, `unsafe` where it names no type of the other package, the names of `C` and " +
 			"assembly reach other code with no reference that can be read. A coupling through them is not reported."},
 		{"domain-or-integration-type", "The code does not say whether a struct is the model of a domain or a type made " +
