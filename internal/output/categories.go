@@ -28,9 +28,17 @@ func (r Report) triage() string {
 	return joined("\n",
 		"## Issue Triage\n",
 		fmt.Sprintf("### Structural — in the code until it is changed (%d)\n", len(inCode)), strings.Join(inCode, ""),
-		fmt.Sprintf("### From the history — may leave with the commits of the window (%d)\n", len(inHistory)), strings.Join(inHistory, ""),
+		fmt.Sprintf("### From the history — may leave with the commits of the window (%d)\n", len(inHistory)), strings.Join(inHistory, ""), r.closing(),
 		"> Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low."+r.notListed()+"\n",
 	)
+}
+
+// closing is the line below the issues that come from the history, where every diagnostic is.
+func (r Report) closing() string {
+	if note := r.placesToLookInto(); note != "" {
+		return note + "\n"
+	}
+	return ""
 }
 
 func (r Report) notListed() string {
@@ -81,7 +89,7 @@ func (r Report) category(kind balance.Kind, issues []ranked) string {
 		}
 	}
 	return joined("\n", fmt.Sprintf("### %s (%s)\n", kind, numbered(len(issues), "%d instance", "%d instances")),
-		"> "+kind.Why()+"\n", action, instances)
+		"> "+whyOf(kind)+"\n", action, instances)
 }
 
 func details(issue balance.Issue, withAction bool) string {

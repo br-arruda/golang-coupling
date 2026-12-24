@@ -26,7 +26,7 @@ func (r Report) actions() string {
 		parts = append(parts, fmt.Sprintf("**%d. %s %s**\n\n"+
 			"- **Issue**: %s - %s\n- **Why**: %s\n- **Action**: %s\n- **Balance Score**: %s\n",
 			i+1, severityMarks[issue.Severity], names.tie(issue, "`"),
-			issue.Kind, inMarkdown(issue.Description), issue.Kind.Why(), inMarkdown(issue.Action), scoreText(issue.Score)))
+			issue.Kind, inMarkdown(issue.Description), whyOf(issue.Kind), inMarkdown(issue.Action), scoreText(issue.Score)))
 	}
 	if r.toldInFull() == 0 {
 		parts = append(parts, "No issue above Low is listed, so nothing here asks for action.\n")
@@ -34,9 +34,9 @@ func (r Report) actions() string {
 	return joined("\n", parts...)
 }
 
-// urgency is what the worst severity that is listed, which is that of the first issue, asks of a person.
+// urgency is what the worst issue that counts for the grade asks of a person.
 func (r Report) urgency() string {
-	if len(r.Report.Issues) > 0 && r.Report.Issues[0].Severity >= balance.High {
+	if r.asksForAction() {
 		return "Immediate Actions"
 	}
 	return "To Review"

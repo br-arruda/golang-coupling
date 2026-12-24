@@ -87,6 +87,9 @@ func (s Summary) issues() string {
 			lines = append(lines, fmt.Sprintf("%s %s: %d%s", severityMarks[each.is], each.is, count, each.advice))
 		}
 	}
+	if note := s.placesToLookInto(); note != "" {
+		lines = append(lines, note)
+	}
 	title := "Detected Issues:"
 	if len(lines) == 0 {
 		title += " None"

@@ -26,7 +26,7 @@ func TestEachIssueIsToldInFullOnlyOnce(t *testing.T) {
 
 ### Hidden Coupling (3 instances)
 
-> `+balance.HiddenCoupling.Why()+`
+> `+balance.HiddenCoupling.Why()+` This is a diagnostic: a place to look into, and no verdict. It does not count for the grade.
 
 **Action**: A1 of \*T.
 
@@ -37,7 +37,7 @@ func TestEachIssueIsToldInFullOnlyOnce(t *testing.T) {
 
 ### Accidental Volatility (1 instance)
 
-> `+balance.AccidentalVolatility.Why()+`
+> `+balance.AccidentalVolatility.Why()+` This is a diagnostic: a place to look into, and no verdict. It does not count for the grade.
 
 **Action**: A4.
 
@@ -106,6 +106,8 @@ func TestWhatIsInTheCodeIsToldApartFromWhatRestsOnTheHistory(t *testing.T) {
 - **Cascading Change Risk** './internal/quiet' → './internal/hot'
 - **Accidental Volatility** './internal/hot'
 - **Hidden Coupling** './internal/core' → './internal/writer'
+
+Of these, 2 are diagnostics: places to look into, and no verdict.
 
 > Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low.
 

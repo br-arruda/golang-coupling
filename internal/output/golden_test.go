@@ -35,6 +35,7 @@ Balance State:
 Detected Issues:
   🟠 High: 2 (should fix)
   🟡 Medium: 2
+  Of these, 2 are diagnostics: places to look into, and no verdict.
   ⚪ Low: 1 not listed — see --all
 
 Top Priorities:
@@ -75,6 +76,7 @@ const goldenReport = `# Coupling Analysis Report
 
 - 🟠 **2 High** priority issues should be addressed soon
 - 🟡 2 Medium priority issues to review
+- Of these, 2 are diagnostics: places to look into, and no verdict.
 
 ## 🔧 Refactoring Priorities
 
@@ -97,14 +99,14 @@ const goldenReport = `# Coupling Analysis Report
 **3. 🟡 './internal/billing' → './internal/order'**
 
 - **Issue**: Hidden Coupling - Strong temporal co-change without code dependency: internal/billing/invoice.go and internal/order/order.go changed together in at least 9 commits (75% ratio).
-- **Why**: Files of two packages frequently change together with no reference between the packages. This suggests implicit shared knowledge or a missing abstraction.
+- **Why**: Files of two packages frequently change together with no reference between the packages. This suggests implicit shared knowledge or a missing abstraction. This is a diagnostic: a place to look into, and no verdict. It does not count for the grade.
 - **Action**: Confirm a shared change requirement before choosing a shared abstraction or retaining separate implementations.
 - **Balance Score**: 0.25
 
 **4. 🟡 './internal/billing'**
 
 - **Issue**: Accidental Volatility - The package is Supporting but changed on at least 8 days, in at least 12 commits (top-quartile threshold: 8 days).
-- **Why**: A package of a supporting or generic subdomain changes frequently despite being expected to be stable. This suggests churn from design or ownership issues rather than essential business volatility.
+- **Why**: A package of a supporting or generic subdomain changes frequently despite being expected to be stable. This suggests churn from design or ownership issues rather than essential business volatility. This is a diagnostic: a place to look into, and no verdict. It does not count for the grade.
 - **Action**: Separate volatile policy from stable supporting/generic implementation.
 - **Balance Score**: 0.50
 
@@ -119,6 +121,8 @@ const goldenReport = `# Coupling Analysis Report
 
 - **Hidden Coupling** './internal/billing' → './internal/order'
 - **Accidental Volatility** './internal/billing'
+
+Of these, 2 are diagnostics: places to look into, and no verdict.
 
 > Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low. 1 Low issue is not listed here — see --all.
 
@@ -142,7 +146,7 @@ const goldenReport = `# Coupling Analysis Report
 
 ### Accidental Volatility (1 instance)
 
-> A package of a supporting or generic subdomain changes frequently despite being expected to be stable. This suggests churn from design or ownership issues rather than essential business volatility.
+> A package of a supporting or generic subdomain changes frequently despite being expected to be stable. This suggests churn from design or ownership issues rather than essential business volatility. This is a diagnostic: a place to look into, and no verdict. It does not count for the grade.
 
 **Action**: Separate volatile policy from stable supporting/generic implementation.
 
@@ -150,7 +154,7 @@ const goldenReport = `# Coupling Analysis Report
 
 ### Hidden Coupling (1 instance)
 
-> Files of two packages frequently change together with no reference between the packages. This suggests implicit shared knowledge or a missing abstraction.
+> Files of two packages frequently change together with no reference between the packages. This suggests implicit shared knowledge or a missing abstraction. This is a diagnostic: a place to look into, and no verdict. It does not count for the grade.
 
 **Action**: Confirm a shared change requirement before choosing a shared abstraction or retaining separate implementations.
 

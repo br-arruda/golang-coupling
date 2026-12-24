@@ -41,6 +41,8 @@ func TestTheListedIssuesAreCountedBySeverity(t *testing.T) {
 		{slices.Concat(issuesOf(balance.Critical, 1), issuesOf(balance.High, 2), issuesOf(balance.Medium, 3), issuesOf(balance.Low, 4)),
 			"  🔴 Critical: 1 (must fix)\n  🟠 High: 2 (should fix)\n  🟡 Medium: 3\n  ⚪ Low: 4\n"},
 		{issuesOf(balance.Medium, 2), "  🟡 Medium: 2\n"},
+		{slices.Concat(issuesOf(balance.Medium, 1), diagnosticsOf(balance.Medium), issuesOf(balance.Low, 1)),
+			"  🟡 Medium: 2\n  ⚪ Low: 1\n  Of these, 1 is a diagnostic: a place to look into, and no verdict.\n"},
 	} {
 		summary := Summary{Project: coupling.NewProject(module), Report: balance.Report{Issues: test.issues}}
 
@@ -196,4 +198,13 @@ func directoryOf(pkg coupling.Package) string {
 
 func in(directory string) coupling.Package {
 	return coupling.Package{ImportPath: module + "/" + directory, ModulePath: module}
+}
+
+// diagnosticsOf gives a different diagnostic for each severity.
+func diagnosticsOf(severities ...balance.Severity) []balance.Issue {
+	issues := make([]balance.Issue, len(severities))
+	for i, severity := range severities {
+		issues[i] = balance.Issue{Kind: []balance.Kind{balance.HiddenCoupling, balance.AccidentalVolatility}[i%2], Severity: severity}
+	}
+	return issues
 }

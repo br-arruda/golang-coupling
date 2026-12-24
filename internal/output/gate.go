@@ -45,17 +45,6 @@ func (g Gate) metrics() string {
 	return section("Metrics:", lines...)
 }
 
-// diagnostics is how many of the issues counted above only ask to be looked into.
-func (g Gate) diagnostics() int {
-	count := 0
-	for _, issue := range g.Report.Issues {
-		if issue.Kind.Diagnostic() && issue.Severity > balance.Low {
-			count++
-		}
-	}
-	return count
-}
-
 // maxBlocking is how many of the issues that block for one reason are shown.
 const maxBlocking = 10
 
