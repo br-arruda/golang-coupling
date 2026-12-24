@@ -2,13 +2,18 @@ version: 2
 
 project_name: golang-coupling
 
+git:
+  # The clones of this fork have the tags of the original in Rust, and the remote has none of them.
+  ignore_tags: ["v0.2.*", "v0.3.*", "v0.4.*", "v0.5.0"]
+
 builds:
   - main: ./cmd/golang-coupling
     binary: golang-coupling
     env:
       - CGO_ENABLED=0
     ldflags:
-      - -s -w -X main.version={{ .Version }}
+      # With the "v" of the tag, which is what a "go install" of it answers.
+      - -s -w -X main.version=v{{ .Version }}
     goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
     # The command was never tested on Windows on arm64.
@@ -24,3 +29,35 @@ archives:
         formats: [zip]
     # The README still describes the original in Rust, and GoReleaser would add it by default.
     files: [LICENSE]
+
+dockers_v2:
+  - images: [ghcr.io/br-arruda/golang-coupling]
+    tags: ["v{{ .Version }}", latest]
+    platforms: [linux/amd64, linux/arm64]
+    labels:
+      # The registry shows the image with the repository that this names.
+      org.opencontainers.image.source: https://github.com/br-arruda/golang-coupling
+      org.opencontainers.image.description: Analyzes the coupling between the packages of a Go project
+      org.opencontainers.image.licenses: MIT
+      org.opencontainers.image.version: "v{{ .Version }}"
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.created: "{{ .CommitDate }}"
+
+# The notes of a version. Each expression reads the first line of a commit.
+changelog:
+  use: git
+  groups:
+    - title: What may break who uses it
+      regexp: '^[a-z]+(\([^)]+\))?!:'
+      order: 0
+    - title: New
+      regexp: '^feat(\([^)]+\))?:'
+      order: 1
+    - title: Fixed
+      regexp: '^(fix|perf)(\([^)]+\))?:'
+      order: 2
+  # The other commits change nothing for who uses the command.
+  filters:
+    include:
+      - '^[a-z]+(\([^)]+\))?!:'
+      - '^(feat|fix|perf)(\([^)]+\))?:'
