@@ -1,6 +1,9 @@
 package config_test
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -117,90 +120,97 @@ func configured(t *testing.T, content string) *config.Config {
 	return load(t, project(t, map[string]string{".coupling.toml": content}), "")
 }
 
-func TestAFileThatCannotBeReadIsAnErrorThatNamesIt(t *testing.T) {
+func TestAFileThatCannotBeReadIsToldInPlainWords(t *testing.T) {
 	root := project(t, map[string]string{"b/.coupling.toml/a-directory": ""})
+
 	missing := filepath.Join(root, "missing.toml")
+	refused(t, root, missing, "does not exist")
+	if _, err := config.Load(root, missing); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a caller cannot tell the error %v from another", err)
+	}
 
-	refused(t, root, missing, "Failed to read config file: ", missing)
-	refused(t, filepath.Join(root, "b"), "", "Failed to read config file: ", filepath.Join(root, "b", ".coupling.toml"))
-}
-
-func TestAFileThatIsNotValidIsAnErrorThatNamesItAndThePlace(t *testing.T) {
-	for content, place := range map[string]string{
-		"invalid = [": ":1:",
-		"[thresholds]\nmax_dependencies = 'ten'\n":   ":2:",
-		"[thresholds]\nmax_dependencies = -1\n":      ":2:",
-		"[[thresholds]]\nmax_dependencies = 1\n":     ":1:",
-		"thresholds = 3\n":                           ":1:",
-		"subdomains = 3\n":                           ":1:",
-		"[[subdomains]]\ncore = ['a']\n":             ":1:",
-		"[subdomains]\ncore = 'a'\n":                 ":2:",
-		"[subdomains]\ncore = [1]\n":                 ":2:",
-		"[subdomains]\ncore = ['a']\ncore = ['b']\n": ":3:",
-	} {
-		root := project(t, map[string]string{".coupling.toml": content})
-
-		refused(t, root, "", "Failed to parse config file: ", filepath.Join(root, ".coupling.toml")+place)
+	directory := filepath.Join(root, "b", ".coupling.toml")
+	_, err := config.Load(filepath.Join(root, "b"), "")
+	// What follows is the reason in the words of the system, which are not the same in each one.
+	said, ok := strings.CutPrefix(fmt.Sprint(err), "the configuration file "+directory+" cannot be read: ")
+	if !ok || said == "" || strings.Contains(said, directory) {
+		t.Errorf("error %q, want it to say once that %s cannot be read, and why", err, directory)
 	}
 }
 
-func TestAValueOfAnotherTypeIsAnErrorThatNamesItsKey(t *testing.T) {
-	for content, key := range map[string]string{
-		"[subdomains.core]\n":                    "subdomains.core",
-		"[[subdomains.core]]\npath = 'a'\n":      "subdomains.core",
-		"[subdomains]\ncore = 'a'\n":             "subdomains.core",
-		"subdomains.core = 'a'\n":                "subdomains.core",
-		"[volatility]\nlow = ['a', 1]\n":         "volatility.low",
-		"[thresholds]\nmax_dependents = 'ten'\n": "thresholds.max_dependents",
-		"[thresholds]\nmax_dependencies = -1\n":  "thresholds.max_dependencies",
-		"analysis = 3\n":                         "analysis",
+func TestAFileThatDoesNotParseIsToldWithThePlace(t *testing.T) {
+	for content, says := range map[string]string{
+		"invalid = [": "line 1, column 11: array is incomplete",
+		"[subdomains]\ncore = ['a']\ncore = ['b']\n": "line 3, column 1: key core is already defined",
+		"[thresholds\n": "line 1, column 12: expected ']' to close table name",
 	} {
 		root := project(t, map[string]string{".coupling.toml": content})
 
-		refused(t, root, "", "Failed to parse config file: ", filepath.Join(root, ".coupling.toml")+":", ": "+key+": ")
+		refused(t, root, "", "does not parse: "+says)
 	}
 }
 
-// refused checks that loading fails with an error that starts this way and says each of these.
-func refused(t *testing.T, analyzed, file, start string, says ...string) {
+func TestAValueThatItsKeyDoesNotTakeIsToldWithWhatItTakes(t *testing.T) {
+	const pattern, patterns = "takes a list of patterns", "takes a list of patterns in each of its keys"
+	const number, numbers = "takes a whole number that is not negative", "takes a whole number that is not negative in each of its keys"
+	for content, says := range map[string]string{
+		"[thresholds]\nmax_dependents = 'ten'\n": "line 2, column 18: thresholds.max_dependents " + number,
+		"[thresholds]\nmax_dependencies = -1\n":  "line 2, column 20: thresholds.max_dependencies " + number,
+		"[[thresholds]]\nmax_dependents = 1\n":   "line 1, column 3: thresholds " + numbers,
+		"thresholds = 3\n":                       "line 1, column 14: thresholds " + numbers,
+		"analysis = 3\n":                         "line 1, column 12: analysis " + patterns,
+		"[[subdomains]]\ncore = ['a']\n":         "line 1, column 3: subdomains " + patterns,
+		"[subdomains]\ncore = 'a'\n":             "line 2, column 8: subdomains.core " + pattern,
+		"subdomains.core = 'a'\n":                "line 1, column 19: subdomains.core " + pattern,
+		"[subdomains.core]\n":                    "line 1, column 2: subdomains.core " + pattern,
+		"[[subdomains.core]]\npath = 'a'\n":      "line 1, column 3: subdomains.core " + pattern,
+		"[volatility]\nlow = ['a', 1]\n":         "line 2, column 13: volatility.low " + pattern,
+	} {
+		root := project(t, map[string]string{".coupling.toml": content})
+
+		refused(t, root, "", "has a value that is not valid: "+says)
+	}
+}
+
+// refused checks that loading fails with a sentence that says this of the named file or, when none is named, of the one in
+// the analyzed directory.
+func refused(t *testing.T, analyzed, file, says string) {
 	t.Helper()
-	settings, err := config.Load(analyzed, file)
-	if err == nil {
-		t.Errorf("read %q, want an error that starts with %q", settings.File(), start)
-		return
+	_, err := config.Load(analyzed, file)
+	if file == "" {
+		file = filepath.Join(analyzed, ".coupling.toml")
 	}
-	if !strings.HasPrefix(err.Error(), start) {
-		t.Errorf("error %q, want it to start with %q", err, start)
-	}
-	for _, want := range says {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q, want it to say %q", err, want)
-		}
+	if want := "the configuration file " + file + " " + says; fmt.Sprint(err) != want {
+		t.Errorf("error %q, want %q", fmt.Sprint(err), want)
 	}
 }
 
 func TestAKeyTheToolDoesNotKnowIsAnErrorThatNamesIt(t *testing.T) {
 	for content, key := range map[string]string{
-		"[analysis]\nprelude_modules = ['a']\n":             "analysis.prelude_modules",
-		"[analysis]\nexclude_tests = true\n":                "analysis.exclude_tests",
-		"[volatility]\nignore = ['a']\n":                    "volatility.ignore",
-		"[subdomain]\ncore = ['a']\n":                       "subdomain",
-		"[subdomain]\n":                                     "subdomain",
-		"subdomains = { core = ['a'], cores = ['b'] }\n":    "subdomains.cores",
-		"[thresholds]\nmax_deps = 3\n":                      "thresholds.max_deps",
-		"[Subdomains]\ncore = ['a']\n":                      "Subdomains",
-		"[subdomains]\ncore = ['a']\nCore = ['b']\n":        "subdomains.Core",
-		"[subdomains.core]\npath = 'a'\n":                   "subdomains.core.path",
-		"[thresholds.max_dependents.a]\nb = 1\n":            "thresholds.max_dependents.a",
-		"'subdomains.core' = ['a']\n":                       "subdomains.core",
-		"title = 'mine'\n[analysis]\nexclude = ['a']\n":     "title",
-		"[volatility]\nlow = []\nignore = []\n[zones]\n":    "volatility.ignore, zones",
-		"[zones]\n[analysis]\nskip = []\nexclude_tests = 1": "analysis.exclude_tests, analysis.skip, zones",
+		"[analysis]\nprelude_modules = ['a']\n":          "analysis.prelude_modules",
+		"[analysis]\nexclude_tests = true\n":             "analysis.exclude_tests",
+		"[volatility]\nignore = ['a']\n":                 "volatility.ignore",
+		"[subdomain]\ncore = ['a']\n":                    "subdomain",
+		"[subdomain]\n":                                  "subdomain",
+		"subdomains = { core = ['a'], cores = ['b'] }\n": "subdomains.cores",
+		"[thresholds]\nmax_deps = 3\n":                   "thresholds.max_deps",
+		"[Subdomains]\ncore = ['a']\n":                   "Subdomains",
+		"[subdomains]\ncore = ['a']\nCore = ['b']\n":     "subdomains.Core",
+		"[subdomains.core]\npath = 'a'\n":                "subdomains.core.path",
+		"[thresholds.max_dependents.a]\nb = 1\n":         "thresholds.max_dependents.a",
+		"'subdomains.core' = ['a']\n":                    "subdomains.core",
+		"title = 'mine'\n[analysis]\nexclude = ['a']\n":  "title",
 	} {
 		root := project(t, map[string]string{".coupling.toml": content})
 
-		refused(t, root, "", "Failed to parse config file: ", filepath.Join(root, ".coupling.toml")+": unknown key "+key)
+		refused(t, root, "", "has the unknown key "+key)
 	}
+}
+
+func TestSeveralKeysTheToolDoesNotKnowAreToldAtOnce(t *testing.T) {
+	root := project(t, map[string]string{".coupling.toml": "[zones]\n[analysis]\nskip = []\nexclude_tests = 1\n"})
+
+	refused(t, root, "", "has the unknown keys analysis.exclude_tests, analysis.skip, zones")
 }
 
 func TestEveryKeyOfTheConfigurationIsKnown(t *testing.T) {
@@ -353,7 +363,7 @@ func TestAPatternThatIsNotValidIsAnErrorThatNamesTheFileAndThePattern(t *testing
 	} {
 		root := project(t, map[string]string{".coupling.toml": key + " = ['internal/**', 'internal/[store']\n"})
 
-		refused(t, root, "", "Invalid glob pattern: ", filepath.Join(root, ".coupling.toml"), key, "internal/[store")
+		refused(t, root, "", "has a pattern that is not valid: "+key+": internal/[store")
 	}
 }
 
@@ -421,19 +431,19 @@ high = ["./internal/log", "./internal/old/**"]
 	if subdomain != coupling.Core || level != coupling.HighVolatility || !settings.IsPrelude(log) {
 		t.Errorf("subdomain %q, override %q, prelude %t; want Core, High and true", subdomain, level, settings.IsPrelude(log))
 	}
-	if file := filepath.Join(root, "internal", "pb", "v1", "order.go"); !settings.Excludes(file) {
+	file := filepath.Join(root, "internal", "pb", "v1", "order.go")
+	if !settings.Excludes(file) {
 		t.Errorf("%s is not left out", file)
 	}
 	want := []config.Pattern{{Key: "subdomains.core", Pattern: "./internal/gone"}, {Key: "volatility.high", Pattern: "./internal/old/**"}}
-	if got := settings.Unmatched([]string{log}); !slices.Equal(got, want) {
+	if got := settings.Unmatched([]string{log}, []string{file}); !slices.Equal(got, want) {
 		t.Errorf("patterns that select nothing: %v, want them as written, %v", got, want)
 	}
 }
 
-func TestThePatternsOfSubdomainsAndVolatilityThatSelectNoPackageAreTold(t *testing.T) {
+func TestThePatternsThatSelectNoPackageAreToldInTheOrderOfTheKeys(t *testing.T) {
 	root := project(t, map[string]string{".coupling.toml": `
 [analysis]
-exclude = ["gone/**"]
 prelude_packages = ["internal/gone"]
 [volatility]
 low = ["internal/old", "internal/web"]
@@ -446,10 +456,11 @@ core = ["internal/web", "internal/pricing"]
 `})
 	settings := load(t, root, "")
 
-	got := settings.Unmatched([]string{root, filepath.Join(root, "internal", "web")})
+	got := settings.Unmatched([]string{root, filepath.Join(root, "internal", "web")}, nil)
 
 	// "internal/w*" and "**/web" select a package that an earlier list already took: they are not mistakes.
 	want := []config.Pattern{
+		{Key: "analysis.prelude_packages", Pattern: "internal/gone"},
 		{Key: "subdomains.core", Pattern: "internal/pricing"},
 		{Key: "subdomains.supporting", Pattern: "cmd/**"},
 		{Key: "subdomains.generic", Pattern: "internal/web/gone"},
@@ -458,6 +469,44 @@ core = ["internal/web", "internal/pricing"]
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("patterns that select nothing: %v, want %v", got, want)
+	}
+}
+
+func TestThePatternsOfThePreludesThatSelectNoPackageAreTold(t *testing.T) {
+	root := project(t, map[string]string{".coupling.toml": `
+[subdomains]
+core = ["internal/lgo"]
+[analysis]
+prelude_packages = ["internal/log", "./internal/erros", "**/log", "../other/log"]
+`})
+	settings := load(t, root, "")
+
+	got := settings.Unmatched([]string{root, filepath.Join(root, "internal", "log")}, nil)
+
+	want := []config.Pattern{{Key: "analysis.prelude_packages", Pattern: "./internal/erros"}, {Key: "subdomains.core", Pattern: "internal/lgo"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("patterns that select nothing: %v, want %v", got, want)
+	}
+}
+
+func TestThePatternsOfExcludeThatLeaveNoFileOutAreTold(t *testing.T) {
+	root := project(t, map[string]string{".coupling.toml": `
+[analysis]
+prelude_packages = ["internal/gone"]
+exclude = ["internal/pb/**", "**/*_gne.go", "**/v1/*.go", "internal/web", "../other/**"]
+`})
+	settings := load(t, root, "")
+	web, excluded := filepath.Join(root, "internal", "web"), filepath.Join(root, "internal", "pb", "v1", "order.go")
+
+	want := []config.Pattern{
+		{Key: "analysis.exclude", Pattern: "**/*_gne.go"},
+		{Key: "analysis.exclude", Pattern: "internal/web"}, // it selects a package, and no file of it
+		{Key: "analysis.prelude_packages", Pattern: "internal/gone"},
+	}
+	for range 2 {
+		if got := settings.Unmatched([]string{web}, []string{excluded}); !slices.Equal(got, want) {
+			t.Errorf("patterns that select nothing: %v, want %v", got, want)
+		}
 	}
 }
 
@@ -479,7 +528,7 @@ func TestAPatternThatStartsOutsideTheAnalyzedPathIsNotTold(t *testing.T) {
 		settings := load(t, filepath.Join(root, test.analyzed), filepath.Join(root, test.file))
 
 		var got []string
-		for _, pattern := range settings.Unmatched(nil) {
+		for _, pattern := range settings.Unmatched(nil, nil) {
 			got = append(got, pattern.Pattern)
 		}
 
@@ -494,7 +543,7 @@ func TestAPatternThatClimbsIsToldOnlyWhenItStartsInsideTheAnalyzedPath(t *testin
 	root := project(t, map[string]string{"shared/mine.toml": content})
 	settings := load(t, filepath.Join(root, "proj"), filepath.Join(root, "shared", "mine.toml"))
 
-	got := settings.Unmatched([]string{filepath.Join(root, "proj", "web")})
+	got := settings.Unmatched([]string{filepath.Join(root, "proj", "web")}, nil)
 
 	want := []config.Pattern{{Key: "volatility.high", Pattern: "../proj/gone"}, {Key: "volatility.high", Pattern: "../proj/old/**"}}
 	if !slices.Equal(got, want) {
@@ -512,7 +561,7 @@ func TestAnAbsolutePatternSelectsNothingAndIsToldWhenItStartsInsideTheAnalyzedPa
 	}
 	settings := load(t, filepath.Join(root, "a"), "")
 
-	got := settings.Unmatched([]string{web})
+	got := settings.Unmatched([]string{web}, nil)
 
 	if want := []config.Pattern{{Key: "subdomains.core", Pattern: inside}}; !slices.Equal(got, want) {
 		t.Errorf("patterns that select nothing: %v, want %v", got, want)
@@ -520,7 +569,7 @@ func TestAnAbsolutePatternSelectsNothingAndIsToldWhenItStartsInsideTheAnalyzedPa
 }
 
 func TestWithNoConfigurationNoPatternIsTold(t *testing.T) {
-	if got := load(t, project(t, nil), "").Unmatched(nil); len(got) != 0 {
+	if got := load(t, project(t, nil), "").Unmatched(nil, nil); len(got) != 0 {
 		t.Errorf("patterns that select nothing: %v, want none", got)
 	}
 }
