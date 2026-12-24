@@ -84,9 +84,11 @@ func TestTheListsOfTestsAreCutAndTheCommandIsWhole(t *testing.T) {
 		command += " ./" + directory
 	}
 
-	expect(t, of, "    - ./p4\n    and 2 more — see --all\n  To run all of them:\n    "+command+"\n")
+	of.Tests.Packages = append(of.Tests.Packages, review.Candidate{Neighbour: inShop("tools/x"), Module: "tools", Changed: true})
+
+	expect(t, of, "    - ./p4\n    and 3 more — see --all\n  To run all of them:\n    "+command+"\n    go test -C \"../my shop/tools\" ./x\n")
 	of.All = true
-	expect(t, of, "    - ./p6\n  To run all of them:\n")
+	expect(t, of, "    - ./p6\n    - ./tools/x\n  To run all of them:\n")
 }
 
 func TestAReviewSaysWhenNoCandidateWasFoundAndNothingWhenNoCodeChanged(t *testing.T) {
