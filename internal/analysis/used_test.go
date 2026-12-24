@@ -163,6 +163,27 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 		"a version that cannot be parsed, and its repair": {"var _ = kit.Make()", []map[string]string{
 			kit("func Make() int { return 1 }\n<<<<<<< ours"), kit("func Make() int { return 1 }\n<<<<<<< theirs"), kit("func Make() int { return 1 }"),
 		}, of(unparsed, unparsed, unparsed)},
+		"another name in a version that cannot be parsed, after a change under the older one and one of its body": {"var _, _ = kit.Build()", []map[string]string{
+			kit("func Make() (int, error) { return 1, nil }"), kit("func Make() (int, error) { return 2, nil }"), kit("func Build() (int, error) { return 1, nil }\n<<<<<<< ours"),
+			kit("func Build() (int, error) { return 1, nil }"),
+		}, of(unparsed, unparsed, unparsed)},
+		"another name in a version that cannot be parsed, of which another file is the repair": {"var _, _ = kit.Build()", []map[string]string{
+			kit("func Make() (int, error) { return 1, nil }"), kit("func Build() (int, error) { return 1, nil }\n<<<<<<< ours"),
+			{"kit/kit.go": "", "kit/build.go": "package kit\n\nfunc Build() (int, error) { return 1, nil }\n"},
+		}, of(unparsed, unparsed, unparsed)},
+		"an addition in a version that cannot be parsed, after a change of another": {"var _, _ = kit.Make(), kit.Limit", []map[string]string{
+			kit("func Make() any { return 1 }"), kit("func Make() any { return 1 }\nconst Limit = 1\n<<<<<<< ours"),
+			kit("func Make() any { return 1 }\nconst Limit = 1"),
+		}, of(unparsed, unparsed, coupling.UseChange{Altered: []string{"Make"}})},
+		"an addition in a version that cannot be parsed, beside a change in another file": {"var _, _ = kit.Make(), kit.Limit", []map[string]string{
+			{"kit/kit.go": "package kit\n\nfunc Make() any { return 1 }\n", "kit/rate.go": "package kit\n\nconst Rate = 1\n"},
+			{"kit/kit.go": "package kit\n\nfunc Make() any { return 1 }\nconst Limit = 1\n<<<<<<< ours\n", "kit/rate.go": "package kit\n\nconst Rate = 2\n"},
+			kit("func Make() any { return 1 }\nconst Limit = 1"),
+		}, of(unparsed, unparsed, coupling.UseChange{Altered: []string{"Make"}})},
+		"a removal in a version that cannot be parsed, after a change of another": {"var _ = kit.Make()", []map[string]string{
+			kit("func Make() int { return 1 }\nconst Limit = 1"), kit("func Make() any { return 1 }\nconst Limit = 1"),
+			kit("func Make() any { return 1 }\n<<<<<<< ours"), kit("func Make() any { return 1 }"),
+		}, of(unparsed, unparsed, coupling.UseChange{Altered: []string{"Make"}})},
 		"a file that cannot be parsed beside one that comes after it": {"var _ = kit.Make()", []map[string]string{
 			{"kit/a.go": "package kit\n\nfunc step( {}\n", "kit/b.go": "package kit\n"}, {"kit/a.go": "", "kit/b.go": "package kit\n\nconst b = 1\n"},
 		}, of(unparsed, unparsed)},

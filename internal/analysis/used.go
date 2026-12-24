@@ -87,10 +87,13 @@ func (e exportsOfTexts) read(version churn.Version, text string) {
 // changesTo gives, by the place of a package in the repository, the commits that changed what others use of it. The changes go
 // from the last commit back, and the names go back with them.
 func (e exportsOfTexts) changesTo(used map[string]namesOfToday, changes []churn.Change) map[string][]coupling.UseChange {
-	found := map[string][]coupling.UseChange{}
+	found, hidden := map[string][]coupling.UseChange{}, map[string]*unparsedNames{}
+	for place := range used {
+		hidden[place] = &unparsedNames{after: offer{}}
+	}
 	for _, change := range changes {
 		for place, files := range byDirectory(change) {
-			if did := e.changeIn(files, used[place]); did.Unparsed || len(did.Altered)+len(did.Renamed) > 0 {
+			if did := e.changeIn(files, used[place], hidden[place]); did.Unparsed || len(did.Altered)+len(did.Renamed) > 0 {
 				found[place] = append(found[place], did)
 			}
 		}
@@ -100,13 +103,22 @@ func (e exportsOfTexts) changesTo(used map[string]namesOfToday, changes []churn.
 
 // changeIn says what one commit did to what others use of a package, from what these files of it export together: a
 // declaration that only goes from a file to another did not change, nor did one that the commit adds or takes away, which
-// nobody uses before or after it. A name that a declaration of today had before is added to those that are used.
-func (e exportsOfTexts) changeIn(files []churn.FileChange, used namesOfToday) coupling.UseChange {
+// nobody uses before or after it. A name that a declaration of today had before is added to those that are used. Once a
+// version that could not be parsed may hide such a name, each earlier commit that changed any declaration may have changed
+// that one.
+func (e exportsOfTexts) changeIn(files []churn.FileChange, used namesOfToday, hidden *unparsedNames) coupling.UseChange {
 	before, after := offer{}, offer{}
-	var did coupling.UseChange
+	isBeforeRead, isAfterRead := true, true
 	for _, file := range files {
-		isBeforeRead, isAfterRead := before.add(e, file.Before), after.add(e, file.After)
-		did.Unparsed = did.Unparsed || !isBeforeRead || !isAfterRead
+		isBeforeRead = before.add(e, file.Before) && isBeforeRead
+		isAfterRead = after.add(e, file.After) && isAfterRead
+	}
+	did := coupling.UseChange{Unparsed: !isBeforeRead || !isAfterRead || hidden.mayHaveOne && before.isLostIn(after)}
+	if !isBeforeRead {
+		maps.Copy(hidden.after, after)
+	}
+	if !isAfterRead {
+		hidden.lookFor(before, after, used)
 	}
 	for name, today := range used {
 		if before[name] != nil && after[name] != nil && !before.hasAsIn(after, name) {
@@ -119,6 +131,27 @@ func (e exportsOfTexts) changeIn(files []churn.FileChange, used namesOfToday) co
 	}
 	did.Altered, did.Renamed = inOrder(did.Altered), inOrder(did.Renamed)
 	return did
+}
+
+// unparsedNames is what the versions that could not be parsed may hide of the names of a package.
+type unparsedNames struct {
+	// after is what the files exported once they could be parsed again.
+	after offer
+	// mayHaveOne says that a declaration of today may have got its name in one of these versions.
+	mayHaveOne bool
+}
+
+// lookFor looks at a commit that left a version that cannot be parsed: a name may be hidden there when one that others use
+// is in the files after these versions and not before them, and another is before them and no longer after.
+func (u *unparsedNames) lookFor(before, after offer, used namesOfToday) {
+	came, went := false, false
+	for name := range used {
+		came = came || u.after[name] != nil && before[name] == nil
+	}
+	for name := range before {
+		went = went || u.after[name] == nil && after[name] == nil
+	}
+	u.mayHaveOne = u.mayHaveOne || came && went
 }
 
 func inOrder(names []string) []string {
@@ -141,6 +174,16 @@ func (o offer) add(texts exportsOfTexts, version churn.Version) bool {
 // hasAsIn says whether a declaration is the same in the other one.
 func (o offer) hasAsIn(other offer, name string) bool {
 	return slices.Equal(slices.Sorted(slices.Values(o[name])), slices.Sorted(slices.Values(other[name])))
+}
+
+// isLostIn says whether the other one lacks a declaration of this one or has another text for it.
+func (o offer) isLostIn(other offer) bool {
+	for name := range o {
+		if !o.hasAsIn(other, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // renamed gives the new name of each declaration that only got another one, by the old name: one that is gone, for one that is
