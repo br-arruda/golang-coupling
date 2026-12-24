@@ -21,6 +21,7 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 		Platform:             source.Platform(),
 		NoHistory:            reason,
 		GitWords:             words,
+		LackingHistory:       lackingIn(noHistory),
 		Edges:                history.Edges,
 		WideCommits:          history.Wide,
 		CountedCommits:       history.Counted,
@@ -56,9 +57,17 @@ func whyNoHistory(err error) (reason manifest.NoHistory, words string) {
 		return manifest.NoRepository, ""
 	case errors.Is(err, churn.ErrNoGit):
 		return manifest.NoGit, ""
+	case lackingIn(err) != "":
+		return manifest.PartialClone, ""
 	default:
 		return manifest.GitFailed, strings.TrimPrefix(err.Error(), churn.ErrGitFailed.Error()+": ")
 	}
+}
+
+// lackingIn is what a partial clone does not have, when that is the error, and empty when it is another or there is none.
+func lackingIn(err error) string {
+	partial, _ := errors.AsType[churn.Partial](err)
+	return partial.Lacks
 }
 
 func partialModule(found *source.Discovery) string {

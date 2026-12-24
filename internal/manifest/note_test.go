@@ -21,6 +21,10 @@ func TestAHistoryThatWasNotReadIsToldWithItsReason(t *testing.T) {
 		{Facts{NoHistory: GitFailed, GitWords: "exit status 128: fatal: detected dubious ownership\nTo add an exception, call:\n\n\tgit config\n"},
 			"The history was not read because git failed (exit status 128: fatal: detected dubious ownership To add an " +
 				"exception, call: git config), " + follows + "."},
+		{Facts{NoHistory: PartialClone, LackingHistory: "lists of files (at least 5)"},
+			"The history was not read because the repository is a partial clone that lacks lists of files (at least 5), " + follows +
+				"; fetch what is missing with `git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout " +
+				"of a GitHub workflow."},
 		{Facts{NoHistory: GitFailed, GitWords: "exit status 1: "},
 			"The history was not read because git failed (exit status 1), " + follows + "."},
 		{Facts{NoHistory: GitFailed}, "The history was not read because git failed, " + follows + "."},
@@ -240,10 +244,14 @@ func everything() Facts {
 }
 
 func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
-	expectNotes(t, Facts{ExportsNotRead: true}, Note{"exports-not-read", "The earlier versions of the files could not be read " +
-		"from the repository, so what the commits changed of what a package exports is not known, and every commit of a package " +
-		"that many others depend on, or whose variables others write, counts; a partial clone gets them with " +
-		"`git fetch --refetch --no-filter`."})
+	const follows = ", so what the commits changed of what a package exports is not known, and every commit of a package that " +
+		"many others depend on, or whose variables others write, counts"
+
+	expectNotes(t, Facts{ExportsNotRead: true},
+		Note{"exports-not-read", "The earlier versions of the files could not be read from the repository" + follows + "."})
+	expectNotes(t, Facts{ExportsNotRead: true, LackingVersions: "versions of the files (5 of 12)"}, Note{"exports-not-read",
+		"The repository is a partial clone that lacks versions of the files (5 of 12)" + follows + "; fetch what is missing with " +
+			"`git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."})
 }
 
 func expectNotes(t *testing.T, facts Facts, want ...Note) {

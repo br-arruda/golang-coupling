@@ -82,7 +82,11 @@ func changesOf(root string, commits []commit) ([]change, error) {
 	}
 	output, err := git(root, names.String(), "diff-tree", "--stdin", "-r", "--root", "--raw", "-z")
 	if err != nil {
-		return nil, err
+		var read []string
+		for _, each := range commits {
+			read = append(read, each.name, each.name+"^@") // it is compared with its parents, which may be before the window
+		}
+		return nil, ofLists(root, err, read...)
 	}
 	var changes []change
 	done := ""

@@ -675,7 +675,7 @@ func TestABareRepositoryIsNotTakenForADirectoryWithoutOne(t *testing.T) {
 func TestTheReasonOfAFailureDoesNotDependOnTheWordsOfGit(t *testing.T) {
 	isolateGit(t)
 	directory := t.TempDir()
-	rewordGit(t)
+	replaceGit(t, saysInOtherWords)
 
 	wantFailure(t, directory, churn.ErrNoRepository, "is not inside a git repository")
 }

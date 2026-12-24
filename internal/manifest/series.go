@@ -8,6 +8,8 @@ type SeriesFacts struct {
 	Commits, Taken int
 	// CutAt is the first commit, with its date, when it is only where the history of a shallow clone starts.
 	CutAt string
+	// Lacking is how many of them could not be analyzed because a partial clone does not have what they need.
+	Lacking int
 	// Uncommitted are the files with changes that are not committed.
 	Uncommitted []string
 }
@@ -18,6 +20,7 @@ func OfSeries(facts SeriesFacts) []Note {
 	for _, each := range []Note{
 		{"series-cut", about(facts.CutAt, "The history starts at ", ", inside the window, because this is a shallow clone that does not have "+
 			"the commits before it; "+fetchAll+".")},
+		{"commits-of-partial-clone", ofPartialClone(facts.Lacking)},
 		{"commits-between-points", betweenPoints(facts)},
 		{"files-not-committed", listed(facts.Uncommitted,
 			"file {names} has changes that are not committed, and each point is a commit, so they are at none",
@@ -28,6 +31,14 @@ func OfSeries(facts SeriesFacts) []Note {
 		}
 	}
 	return all
+}
+
+func ofPartialClone(lacking int) string {
+	if lacking == 0 {
+		return ""
+	}
+	return counted(lacking, "commit could not be analyzed because "+thatLacks("what it needs"),
+		"commits could not be analyzed because "+thatLacks("what they need")) + "; " + fetchMissing + "."
 }
 
 func betweenPoints(facts SeriesFacts) string {

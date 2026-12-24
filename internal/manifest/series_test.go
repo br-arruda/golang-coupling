@@ -20,6 +20,12 @@ func TestASeriesTellsWhatIsAtNoneOfItsPoints(t *testing.T) {
 		"a shallow clone": {manifest.SeriesFacts{Commits: 2, Taken: 2, CutAt: "0123456789ab of 2026-08-22"}, []manifest.Note{{Name: "series-cut",
 			Text: "The history starts at 0123456789ab of 2026-08-22, inside the window, because this is a shallow clone that does not have the commits " +
 				"before it; fetch the whole history with `git fetch --unshallow`, or with `fetch-depth: 0` in the checkout of a GitHub workflow."}}},
+		"a commit that a partial clone lacks": {manifest.SeriesFacts{Commits: 2, Taken: 2, Lacking: 1}, []manifest.Note{{Name: "commits-of-partial-clone",
+			Text: "1 commit could not be analyzed because the repository is a partial clone that lacks what it needs; fetch what is missing with " +
+				"`git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."}}},
+		"commits that a partial clone lacks": {manifest.SeriesFacts{Commits: 3, Taken: 3, Lacking: 2}, []manifest.Note{{Name: "commits-of-partial-clone",
+			Text: "2 commits could not be analyzed because the repository is a partial clone that lacks what they need; fetch what is missing with " +
+				"`git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."}}},
 		"a file that is not committed": {manifest.SeriesFacts{Commits: 1, Taken: 1, Uncommitted: []string{"a/b.go"}}, []manifest.Note{{Name: "files-not-committed",
 			Text: "1 file (a/b.go) has changes that are not committed, and each point is a commit, so they are at none."}}},
 		"files that are not committed": {manifest.SeriesFacts{Commits: 1, Taken: 1, Uncommitted: []string{"b.go", "a/b.go"}}, []manifest.Note{{Name: "files-not-committed",

@@ -103,11 +103,13 @@ func (o Options) analyze(settings rules, reader historyReader) (*Analysis, error
 	history, noHistory := o.readHistory(reader)
 	limits := o.limits(settings.Config)
 	DescribeVolatility(project, settings, history, noHistory)
-	describeExports(project, found, history, limits.Dependents)
+	notDescribed := describeExports(project, found, history, limits.Dependents)
 	together := coChanges(found, history)
 	read := balance.History{
 		Read: noHistory == nil, Months: o.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
 	}
+	facts := factsOf(settings, found, reading, history, noHistory)
+	facts.LackingVersions = lackingIn(notDescribed)
 	return &Analysis{
 		Name:              nameOf(found),
 		Files:             filesOf(found),
@@ -116,7 +118,7 @@ func (o Options) analyze(settings rules, reader historyReader) (*Analysis, error
 		History:           read,
 		CoChanges:         together,
 		Outside:           balance.OutsideOf(project, found.Requirements().For),
-		Manifest:          manifest.New(factsOf(settings, found, reading, history, noHistory)),
+		Manifest:          manifest.New(facts),
 		ConfigurationFile: settings.File(),
 	}, nil
 }

@@ -128,7 +128,7 @@ func TestALinkInThePlaceOfAFileIsNoVersionOfIt(t *testing.T) {
 		map[string][2]string{"a/one.go": {"text: one", "none"}}, map[string][2]string{"a/one.go": {"none", "text: one"}})
 }
 
-func TestAVersionThatTheRepositoryDoesNotHaveIsAnError(t *testing.T) {
+func TestTheVersionsThatTheRepositoryHasAreGivenAlsoWhenAnotherIsMissing(t *testing.T) {
 	r := newRepository(t)
 	r.git("config", "uploadpack.allowFilter", "true")
 	r.write("a/one.go", "one")
@@ -140,8 +140,8 @@ func TestAVersionThatTheRepositoryDoesNotHaveIsAnError(t *testing.T) {
 	var given []string
 	changes, err := history.ChangesIn([]string{"a"}, func(_ churn.Version, text string) { given = append(given, text) })
 
-	if !errors.Is(err, churn.ErrGitFailed) || changes != nil || !slices.Equal(given, []string{"one, changed"}) {
-		t.Errorf("the changes are %v, the texts %q and the error %v, want none, only the text of the last commit and %v",
-			changes, given, err, churn.ErrGitFailed)
+	if _, isPartial := errors.AsType[churn.Partial](err); !isPartial || changes != nil || !slices.Equal(given, []string{"one, changed"}) {
+		t.Errorf("the changes are %v, the texts %q and the error %v, want none, only the text of the last commit and a partial clone",
+			changes, given, err)
 	}
 }

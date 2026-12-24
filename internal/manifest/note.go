@@ -33,6 +33,7 @@ const (
 	NoRepository NoHistory = "the directory is not in a git repository"
 	NoGit        NoHistory = "git is not installed"
 	GitFailed    NoHistory = "git failed"
+	PartialClone NoHistory = "the repository is a partial clone"
 	TurnedOff    NoHistory = "it was turned off"
 )
 
@@ -43,7 +44,7 @@ func notes(facts Facts) []Note {
 		{"shallow-history", shallowHistory(facts.Edges)},
 		{"mostly-wide-history", mostlyWideHistory(facts)},
 		{"wide-commits", wideCommits(facts)},
-		{"exports-not-read", exportsNotRead(facts.ExportsNotRead)},
+		{"exports-not-read", exportsNotRead(facts)},
 		{"files-not-built", listed(facts.NotBuilt,
 			"file {names} does not build for "+facts.Platform+", so the couplings in it are unknown",
 			"files {names} do not build for "+facts.Platform+", so the couplings in them are unknown")},
@@ -95,8 +96,11 @@ func historyNotRead(facts Facts) string {
 	if words := onOneLine(facts.GitWords); words != "" {
 		reason += " (" + words + ")"
 	}
-	if facts.NoHistory == NoGit {
+	switch facts.NoHistory {
+	case NoGit:
 		remedy = "; install git to have it read"
+	case PartialClone:
+		reason, remedy = thatLacks(facts.LackingHistory), "; "+fetchMissing
 	}
 	return "The history was not read because " + reason + ", so churn and co-change are unknown: " + onlyDeclared + remedy + "."
 }
@@ -115,6 +119,13 @@ func shallowHistory(edges int) string {
 
 // fetchAll is what gives a shallow clone the rest of the history.
 const fetchAll = "fetch the whole history with `git fetch --unshallow`, or with `fetch-depth: 0` in the checkout of a GitHub workflow"
+
+// fetchMissing is what gives a partial clone what it lacks. A checkout of a workflow makes one when it is given either.
+const fetchMissing = "fetch what is missing with `git fetch --refetch --no-filter`, " +
+	"or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow"
+
+// thatLacks says that the clone is a partial one, without this.
+func thatLacks(what string) string { return string(PartialClone) + " that lacks " + what }
 
 func mostlyWideHistory(facts Facts) string {
 	if !facts.MostlyWide {
@@ -142,13 +153,16 @@ func shareOfWideCommits(facts Facts) string {
 		" of the window that changed Go files, tests aside, did so in more than " + strconv.Itoa(facts.MaxPackages) + " packages"
 }
 
-func exportsNotRead(happened bool) string {
-	if !happened {
+func exportsNotRead(facts Facts) string {
+	if !facts.ExportsNotRead {
 		return ""
 	}
-	return "The earlier versions of the files could not be read from the repository, so what the commits changed of what a " +
-		"package exports is not known, and every commit of a package that many others depend on, or whose variables others " +
-		"write, counts; a partial clone gets them with `git fetch --refetch --no-filter`."
+	reason, remedy := "The earlier versions of the files could not be read from the repository", ""
+	if facts.LackingVersions != "" {
+		reason, remedy = "The repository is a partial clone that lacks "+facts.LackingVersions, "; "+fetchMissing
+	}
+	return reason + ", so what the commits changed of what a package exports is not known, and every commit of a package " +
+		"that many others depend on, or whose variables others write, counts" + remedy + "."
 }
 
 func untied(facts Facts) string {

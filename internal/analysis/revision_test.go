@@ -1,9 +1,12 @@
 package analysis_test
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
@@ -157,6 +160,7 @@ func TestTheAccidentalVolatilityOfARevisionCountsTheDaysOfItsOwnCommits(t *testi
 
 func TestTheAnalysisOfARevisionWritesNothingInTheRepository(t *testing.T) {
 	repository := shopThatChanged(t)
+	settle(t, repository)
 	before := stateOf(t, repository)
 
 	runAt(t, analysis.Options{Path: repository}, "v1")
@@ -166,25 +170,49 @@ func TestTheAnalysisOfARevisionWritesNothingInTheRepository(t *testing.T) {
 	}
 }
 
-// stateOf says of each file and directory at and below this one what a write would change.
+// settle gives everything at and below the directory one old time. Whatever is made there afterward, even for a moment as a
+// lock is, changes the time of its directory, which the clock of the files might else not tell from the last command of the
+// test. And each file has another time and the same content, which git would note in its index.
+func settle(t *testing.T, root string) {
+	t.Helper()
+	old := present.AddDate(-1, 0, 0)
+	forEach(t, root, func(path string, _ fs.FileInfo) error { return os.Chtimes(path, old, old) })
+}
+
+// stateOf says of each file and directory at and below this one what a write would change: the content, the mode and the
+// time.
 func stateOf(t *testing.T, root string) map[string]string {
 	t.Helper()
 	state := map[string]string{}
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
+	forEach(t, root, func(path string, info fs.FileInfo) error {
 		state[path] = info.Mode().String() + " " + info.ModTime().String()
-		return nil
+		if info.IsDir() {
+			return nil
+		}
+		content, err := os.ReadFile(path)
+		state[path] += fmt.Sprintf(" %x", sha256.Sum256(content))
+		return err
+	})
+	return state
+}
+
+func forEach(t *testing.T, root string, do func(path string, info fs.FileInfo) error) {
+	t.Helper()
+	err := filepath.WalkDir(root, func(path string, _ fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		// The entry of the walk has, on Windows, the time that the directory above shows, and the system brings that one up to
+		// date late, by itself. This asks the file.
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		return do(path, info)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return state
 }
 
 func TestARevisionThatCannotBeAnalyzedIsToldInPlainWords(t *testing.T) {

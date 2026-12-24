@@ -61,7 +61,7 @@ func writeIn(root *os.Root, file, content string) error {
 func (r Revision) entriesFor(directory string) (entries []entry, passedOver PassedOver, err error) {
 	list, err := git(r.Root, "", "ls-tree", "-r", "-z", "--full-tree", r.Commit)
 	if err != nil {
-		return nil, PassedOver{}, err
+		return nil, PassedOver{}, ofLists(r.Root, err, r.Commit)
 	}
 	exists := false
 	for record := range strings.SplitSeq(strings.TrimSuffix(list, "\x00"), "\x00") {
@@ -104,19 +104,26 @@ func (r Revision) contentsOf(entries []entry) ([]string, error) {
 	for _, each := range entries {
 		objects.WriteString(each.object + "\n")
 	}
+	const what = "files to read"
 	output, err := git(r.Root, objects.String(), "cat-file", "--batch")
 	if err != nil {
-		return nil, err
+		return nil, ofContents(r.Root, err, what, 0, 0)
 	}
-	contents := make([]string, len(entries))
+	contents, missing := make([]string, len(entries)), 0
+	var lost error
 	for i, each := range entries {
 		// Git writes "<object> blob <size>", the content and a line break, or "<object> missing".
 		head, rest, _ := strings.Cut(output, "\n")
 		size, err := strconv.Atoi(head[strings.LastIndex(head, " ")+1:])
 		if err != nil || size >= len(rest) {
-			return nil, fmt.Errorf("%w: the content of %s is not in the repository: %s", ErrGitFailed, each.path, head)
+			missing++
+			lost, output = fmt.Errorf("%w: the content of %s is not in the repository: %s", ErrGitFailed, each.path, head), rest
+			continue
 		}
 		contents[i], output = rest[:size], rest[size+1:]
+	}
+	if missing > 0 {
+		return nil, ofContents(r.Root, lost, what, missing, len(entries))
 	}
 	return contents, nil
 }

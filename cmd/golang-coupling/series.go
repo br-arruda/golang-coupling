@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -36,7 +37,9 @@ func seriesOf(asked *request, progress *progress) (func(io.Writer) error, error)
 	if err != nil {
 		return nil, err
 	}
-	series := output.Series{Months: found.Months, Commits: found.Commits, Notes: notesOf(found), BlindSpots: asked.blindSpots}
+	series := output.Series{Months: found.Months, Commits: found.Commits, BlindSpots: asked.blindSpots}
+	lacking := 0
+	var last error // is that of the last commit that could not be analyzed
 	defer progress.end()
 	for i, moment := range found.Moments {
 		progress.at(i+1, len(found.Moments), moment)
@@ -50,16 +53,21 @@ func seriesOf(asked *request, progress *progress) (func(io.Writer) error, error)
 		case err != nil:
 			return nil, err
 		case lost != nil:
-			series.Skipped = append(series.Skipped, output.Skipped{Commit: moment.Name, Date: moment.Date, Reason: lost.Error()})
+			reason := lost.Error()
+			if partial, ok := errors.AsType[churn.Partial](lost); ok {
+				reason = partial.Reason() // one note has the remedy of all
+				lacking++
+			}
+			series.Skipped, last = append(series.Skipped, output.Skipped{Commit: moment.Name, Date: moment.Date, Reason: reason}), lost
 		default:
 			series.Points = append(series.Points, point)
 		}
 	}
 	if len(series.Points) == 0 {
-		last := series.Skipped[len(series.Skipped)-1]
-		return nil, fmt.Errorf("none of the commits of the window could be analyzed; at the last one, %s, %s",
-			momentName(churn.Commit{Name: last.Commit, Date: last.Date}), last.Reason)
+		at := found.Moments[len(found.Moments)-1]
+		return nil, fmt.Errorf("none of the commits of the window could be analyzed; at the last one, %s, %w", momentName(at.Commit), last)
 	}
+	series.Notes = notesOf(found, lacking)
 	if asked.json {
 		return output.SeriesJSON{Series: series, Version: ownVersion()}.Write, nil
 	}
@@ -80,8 +88,8 @@ func momentName(commit churn.Commit) string {
 	return output.ShortCommit(commit.Name) + " of " + commit.Date.Format(time.DateOnly)
 }
 
-func notesOf(series *analysis.Series) []manifest.Note {
-	facts := manifest.SeriesFacts{Commits: series.Commits, Taken: len(series.Moments), Uncommitted: series.Uncommitted}
+func notesOf(series *analysis.Series, lacking int) []manifest.Note {
+	facts := manifest.SeriesFacts{Commits: series.Commits, Taken: len(series.Moments), Lacking: lacking, Uncommitted: series.Uncommitted}
 	if series.IsCut {
 		facts.CutAt = momentName(series.Oldest)
 	}

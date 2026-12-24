@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -97,11 +96,7 @@ func TestAMomentIsAnalyzedAsTheDirectoryWasOnItsDayWithTheConfigurationOfNow(t *
 func TestASeriesWritesNothingInTheRepository(t *testing.T) {
 	repository := repositoryOf(t, writesAVariable)
 	commitChange(t, repository, filepath.Join(repository, "internal", "web", "web.go"))
-	// A file with another time and the same content is one that git would note in its index.
-	later := time.Now().Add(time.Hour)
-	if err := os.Chtimes(filepath.Join(repository, "internal", "web", "web.go"), later, later); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, repository)
 	before := stateOf(t, repository)
 
 	for _, moment := range seriesOf(t, analysis.Options{Path: repository}, 12).Moments {

@@ -1,0 +1,169 @@
+package churn_test
+
+import (
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/churn"
+)
+
+// startsAProgram are the ways that the standard library has of starting one.
+var startsAProgram = map[string][]string{
+	"os/exec": {"Command", "CommandContext", "Cmd"},
+	"os":      {"StartProcess"},
+	"syscall": {"Exec", "ForkExec", "StartProcess", "CreateProcess"},
+}
+
+// The one place gives each command of git what keeps it from writing in the repository, so a command that is started
+// elsewhere would not have it.
+func TestOnlyOnePlaceStartsAProgram(t *testing.T) {
+	var found []string
+	for _, directory := range []string{"../../cmd", "../../internal"} {
+		err := filepath.WalkDir(filepath.FromSlash(directory), func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+			if err != nil {
+				return err
+			}
+			for _, function := range file.Decls {
+				for range startsIn(file, function) {
+					name := "a declaration"
+					if declared, ok := function.(*ast.FuncDecl); ok {
+						name = declared.Name.Name
+					}
+					found = append(found, filepath.ToSlash(path)+" in "+name)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if want := []string{"../../internal/churn/git.go in gitCommand"}; !slices.Equal(slices.Compact(found), want) {
+		t.Errorf("a program is started at %q, want only at %q", found, want)
+	}
+}
+
+// startsIn are the uses, in a declaration of the file, of what starts a program. The type of a command is no start when it
+// is only what a function gives.
+func startsIn(file *ast.File, declaration ast.Decl) []string {
+	var starts []string
+	ast.Inspect(declaration, func(node ast.Node) bool {
+		if _, isType := node.(*ast.FuncType); isType {
+			return false
+		}
+		selected, ok := node.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		if from, ok := selected.X.(*ast.Ident); ok {
+			for path, names := range startsAProgram {
+				if isImportedAs(file, path, from.Name) && slices.Contains(names, selected.Sel.Name) {
+					starts = append(starts, path+"."+selected.Sel.Name)
+				}
+			}
+		}
+		return true
+	})
+	return starts
+}
+
+func isImportedAs(file *ast.File, path, name string) bool {
+	return slices.ContainsFunc(file.Imports, func(each *ast.ImportSpec) bool {
+		if each.Path.Value != `"`+path+`"` {
+			return false
+		}
+		if each.Name != nil {
+			return each.Name.Name == name
+		}
+		return path[strings.LastIndex(path, "/")+1:] == name
+	})
+}
+
+// partialClone makes a clone without the objects that the filter leaves out, of a repository with this many commits to a
+// file, and gives it with the first commit.
+func partialClone(t *testing.T, filter string, commits int) (clone repository, first string) {
+	t.Helper()
+	r := newRepository(t)
+	r.git("config", "uploadpack.allowFilter", "true")
+	for i := range commits {
+		r.commitChange(daysAgo(commits-i), "a/a.go", "b.go", "go.mod")
+	}
+	return r.clone("--filter=" + filter), r.git("rev-list", "--max-parents=0", "HEAD")
+}
+
+// A git before 2.45 does not know the variable that forbids the fetch.
+func TestAGitThatDoesNotKnowHowToForgoTheFetchMakesNoneEither(t *testing.T) {
+	for _, filter := range []string{"blob:none", "tree:0"} {
+		t.Run(filter, func(t *testing.T) {
+			clone, first := partialClone(t, filter, 3)
+			before := filesIn(t, clone.dir)
+			replaceGit(t, forgetsTheVariable)
+
+			_, notCopied := revisionOf(t, clone.dir, first).Copy(".", t.TempDir())
+			history, notRead := churn.Read(clone.dir, 6, present)
+			if notRead == nil {
+				_, notRead = history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
+			}
+
+			for _, err := range []error{notCopied, notRead} {
+				if _, isPartial := errors.AsType[churn.Partial](err); !isPartial {
+					t.Errorf("the error is %v, want that of a partial clone", err)
+				}
+			}
+			if after := filesIn(t, clone.dir); !maps.Equal(after, before) {
+				t.Errorf("the clone has %d files, and had %d", len(after), len(before))
+			}
+		})
+	}
+}
+
+func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "a/a.go")
+	told := filepath.Join(t.TempDir(), "told")
+	t.Setenv(toldGit, told)
+	replaceGit(t, tellsWhatItIsTold)
+	revision, err := churn.RevisionOf(r.dir, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, missing := churn.RevisionOf(r.dir, "missing") // it is looked for in more ways
+	history, err := revision.Read(6, present)
+	_, failed := history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
+	_, notCopied := revision.Copy(".", t.TempDir())
+	_, noBranch := churn.BranchOf(r.dir, 6, present)
+	_, noStatus := churn.Uncommitted(revision.Root, ".")
+	if err := errors.Join(err, failed, notCopied, noBranch, noStatus); err != nil || missing == nil {
+		t.Fatalf("the errors are %v and, of a revision that is missing, %v", err, missing)
+	}
+
+	commands, err := os.ReadFile(told)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for command := range strings.Lines(string(commands)) {
+		said, isTold := strings.CutPrefix(command, "GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=none GIT_OPTIONAL_LOCKS=0 -c core.fsmonitor=false ")
+		if !isTold {
+			t.Errorf("a command of git was told only %q", command)
+		}
+		seen[strings.Fields(said)[0]] = true
+	}
+	if got, want := slices.Sorted(maps.Keys(seen)), []string{"cat-file", "diff-tree", "for-each-ref", "ls-tree", "rev-list", "rev-parse", "status"}; !slices.Equal(got, want) {
+		t.Errorf("the commands are %q, want %q", got, want)
+	}
+}
