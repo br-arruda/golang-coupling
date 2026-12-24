@@ -20,8 +20,9 @@ type issueDocument struct {
 	Action         string       `json:"suggestion"`
 	Score          rounded      `json:"balance_score"`
 	CountsForGrade bool         `json:"counts_for_grade"`
-	// Evidence has a referenceDocument for each reference of the coupling that the issue is about, or the coChangeDocument
-	// of a hidden coupling. It is empty for an issue about one package, which has its counts in the description.
+	// Evidence has a referenceDocument for each reference of the coupling that the issue is about, the coChangeDocument of a
+	// hidden coupling or the functionDocument of an issue about a function. It is empty for an issue about one package,
+	// which has its counts in the description.
 	Evidence []any `json:"evidence"`
 }
 
@@ -32,6 +33,13 @@ type referenceDocument struct {
 	// Name is absent for an import of which no name is used.
 	Name     string            `json:"name,omitempty"`
 	Strength coupling.Strength `json:"inferred_strength"`
+}
+
+// functionDocument is a function and where it is declared, in the fields of a reference.
+type functionDocument struct {
+	File string `json:"file_path"`
+	Line int    `json:"line"`
+	Name string `json:"name"`
 }
 
 type coChangeDocument struct {
@@ -50,7 +58,12 @@ func (j JSON) issues(inside []coupling.Coupling) []issueDocument {
 	for _, c := range inside {
 		references[tie{c.Source.ImportPath, c.Target.ImportPath}] = c.References
 	}
+	functions := balance.FunctionsOfIssues(j.Project)
 	return listOf(j.Report.Issues, func(issue balance.Issue) issueDocument {
+		evidence := j.evidence(issue, references[tie{issue.Source, issue.Target}])
+		if function, ok := functions[issue]; ok {
+			evidence = []any{functionDocument{File: function.File, Line: function.Line, Name: function.Name}}
+		}
 		return issueDocument{
 			ID:             identifierOf(issue.Key()),
 			Kind:           issue.Kind,
@@ -61,7 +74,7 @@ func (j JSON) issues(inside []coupling.Coupling) []issueDocument {
 			Action:         issue.Action,
 			Score:          rounded(issue.Score),
 			CountsForGrade: issue.Graded(),
-			Evidence:       j.evidence(issue, references[tie{issue.Source, issue.Target}]),
+			Evidence:       evidence,
 		}
 	})
 }

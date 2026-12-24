@@ -48,6 +48,38 @@ func TestAHiddenCouplingHasItsFilesAsEvidence(t *testing.T) {
 		"co_change_count":9,"coupling_ratio":0.75,"is_strong":true}]}]`)
 }
 
+func TestAnIssueAboutAFunctionHasWhereItIsDeclaredAsEvidence(t *testing.T) {
+	project := analyzed(module)
+	for _, directory := range []string{"internal/order", "internal/store"} {
+		project.AddPackage(in(directory))
+		project.Describe(in(directory), coupling.Traits{Signatures: []coupling.Signature{
+			{Name: "_", File: directory + "/assert.go", Line: 3, Parameters: 3, Basic: 3},
+			{Name: "Save", File: directory + "/save.go", Line: 7, Parameters: 3, Basic: 3},
+			{Name: "Store.Save", File: directory + "/store.go", Line: 12, Parameters: 4, Basic: 3},
+			{Name: "_", File: directory + "/assert.go", Line: 5, Parameters: 4, Basic: 4},
+		}})
+	}
+	document := JSON{Summary: Summary{Project: project, Report: balance.NewReport(project, balance.PrimitiveObsessions(project), true)}}
+
+	text := field(t, document, "issues")
+
+	last := 0
+	for _, want := range []string{
+		`{"file_path":"internal/order/assert.go","line":5,"name":"_"}`,
+		`{"file_path":"internal/store/assert.go","line":5,"name":"_"}`,
+		`{"file_path":"internal/order/save.go","line":7,"name":"Save"}`,
+		`{"file_path":"internal/order/store.go","line":12,"name":"Store.Save"}`,
+		`{"file_path":"internal/store/save.go","line":7,"name":"Save"}`,
+		`{"file_path":"internal/store/store.go","line":12,"name":"Store.Save"}`,
+	} {
+		at := strings.Index(text, `"evidence":[`+want+`]}`)
+		if at <= last {
+			t.Errorf("the issues are\n%s\nwant in them, after the one before it, the evidence %s", text, want)
+		}
+		last = at
+	}
+}
+
 func TestAnIssueOfOnePackageHasNoEvidenceAndAnIdentifierWithNoCount(t *testing.T) {
 	billing, store := in("internal/billing").ImportPath, in("internal/store").ImportPath
 	for _, test := range []struct {

@@ -115,7 +115,13 @@
       "suggestion": "Consider a defined type for each value that has a meaning of its own, as time.Duration in place of an int of seconds, or a struct for those that travel together, as net.TCPAddr for an address and its port.",
       "balance_score": 0.7,
       "counts_for_grade": false,
-      "evidence": []
+      "evidence": [
+        {
+          "file_path": "internal/order/order.go",
+          "line": 13,
+          "name": "Book.Place"
+        }
+      ]
     }
   ],
   "temporal_couplings": [],
