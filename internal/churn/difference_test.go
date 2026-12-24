@@ -66,28 +66,56 @@ func TestTheWorkingTreeDiffersInWhatIsStagedInWhatIsNotAndInTheNewFiles(t *testi
 	}
 }
 
+// Git takes the kind of a path from the disk where a checkout has links. Where core.symlinks is false, as on Windows, a link
+// is written as a file, so there git takes a file in the place of a link for that link, and would commit it as one.
 func TestTheLinksAndTheSubmodulesThatDifferAreToldAsSuch(t *testing.T) {
-	r := newRepository(t)
-	r.commitChange(daysAgo(9), "a.go", "to.go")
-	r.git("tag", "v1")
-	r.git("rm", "--quiet", "a.go")
-	object, commit := r.git("rev-parse", "HEAD:to.go"), r.git("rev-parse", "HEAD")
-	r.git("update-index", "--add", "--cacheinfo", "120000,"+object+",a.go")
-	r.git("update-index", "--add", "--cacheinfo", "160000,"+commit+",lib")
-	r.git("commit", "--quiet", "--message", "a link and a submodule")
-	r.git("tag", "v2")
-	if err := os.RemoveAll(filepath.Join(r.dir, "a.go")); err != nil {
-		t.Fatal(err)
+	for hasLinks, want := range map[string]map[string][]string{
+		"true":  {"v1": {"lib - is submodule"}, "v2": {"a.go is is link"}},
+		"false": {"v1": {"a.go is is link", "lib - is submodule"}, "v2": {"a.go is is link"}},
+	} {
+		t.Run("with core.symlinks "+hasLinks, func(t *testing.T) {
+			r := newRepository(t)
+			r.git("config", "core.symlinks", hasLinks)
+			r.commitChange(daysAgo(9), "a.go", "to.go")
+			r.git("tag", "v1")
+			r.git("rm", "--quiet", "a.go")
+			object, commit := r.git("rev-parse", "HEAD:to.go"), r.git("rev-parse", "HEAD")
+			r.git("update-index", "--add", "--cacheinfo", "120000,"+object+",a.go")
+			r.git("update-index", "--add", "--cacheinfo", "160000,"+commit+",lib")
+			r.git("commit", "--quiet", "--message", "a link and a submodule")
+			r.git("tag", "v2")
+			r.change("a.go")                                                     // a file, as it was at v1
+			if err := os.Mkdir(filepath.Join(r.dir, "lib"), 0o750); err != nil { // as git leaves one that nobody asked for
+				t.Fatal(err)
+			}
+
+			for revision, want := range want {
+				if got := differences(t, r, revision); !slices.Equal(got, want) {
+					t.Errorf("from %s the working tree differs in %q, want %q", revision, got, want)
+				}
+			}
+		})
 	}
-	r.change("a.go")
-	if err := os.Mkdir(filepath.Join(r.dir, "lib"), 0o750); err != nil { // as git leaves one that nobody asked for
-		t.Fatal(err)
+}
+
+func TestALinkThatTheCheckoutWroteAsAFileDiffersOnlyWhenItWasChangedAndIsStillALink(t *testing.T) {
+	r := newRepository(t)
+	r.write("a.go", "package a\n")
+	r.write("target", "a.go")
+	r.git("add", "a.go")
+	r.git("update-index", "--add", "--cacheinfo", "120000,"+r.git("hash-object", "-w", "target")+",link.go")
+	r.git("commit", "--quiet", "--message", "a link")
+	checkout := r.clone("--config", "core.symlinks=false")
+	if text := filesIn(t, checkout.dir)["link.go"]; text != "a.go" {
+		t.Fatalf("the checkout has %q in the place of the link, want a file that says where it leads", text)
 	}
 
-	for revision, want := range map[string]string{"v1": "lib - is submodule", "v2": "a.go is is link"} {
-		if got := differences(t, r, revision); !slices.Equal(got, []string{want}) {
-			t.Errorf("from %s the working tree differs in %q, want only %q", revision, got, want)
-		}
+	if got := differences(t, checkout, "HEAD"); len(got) != 0 {
+		t.Errorf("a checkout with no change differs in %q", got)
+	}
+	checkout.write("link.go", "package a\n\nvar B int\n")
+	if got, want := differences(t, checkout, "HEAD"), []string{"link.go is is link"}; !slices.Equal(got, want) {
+		t.Errorf("the working tree differs in %q, want %q", got, want)
 	}
 }
 

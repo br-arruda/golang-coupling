@@ -25,6 +25,8 @@ type Special string
 
 // What may be in the place of a file.
 const (
+	// Link is also one that a checkout without links, as on Windows, wrote as a file: git holds it as a link, and would
+	// commit it as one whatever a person writes in that file.
 	Link      Special = "link"
 	Submodule Special = "submodule"
 )
