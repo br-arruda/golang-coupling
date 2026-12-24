@@ -1,11 +1,14 @@
 package analysis
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
@@ -53,7 +56,7 @@ func Run(options Options) (*Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
-	settings, err := config.Load(root, options.ConfigurationFile)
+	settings, err := loadConfiguration(root, options.ConfigurationFile)
 	if err != nil {
 		return nil, err
 	}
@@ -62,12 +65,17 @@ func Run(options Options) (*Analysis, error) {
 		return nil, err
 	}
 	project := source.Read(found)
+	DescribeVolatility(project, settings, churn.History{}, errTurnedOff)
 	return &Analysis{
-		Name:    nameOf(found),
-		Project: project,
-		Report:  balance.NewReport(project, issuesOf(project), options.AllIssues),
+		Name:              nameOf(found),
+		Project:           project,
+		Report:            balance.NewReport(project, issuesOf(project, options.limits(settings)), options.AllIssues),
+		ConfigurationFile: settings.File(),
 	}, nil
 }
+
+// errTurnedOff is why there is no history when the caller wants none.
+var errTurnedOff = errors.New("the history was turned off")
 
 // resolve is the one form of the analyzed path that the configuration, the reading and the history get: absolute and with
 // no symbolic link, so that a path of one is found in another.
@@ -79,6 +87,30 @@ func resolve(path string) (string, error) {
 	return filepath.EvalSymlinks(absolute)
 }
 
+// loadConfiguration reads the named file, or the one that applies to the analyzed directory when none is named. The patterns
+// start at the directory of the file, so its links are resolved as those of the analyzed path are.
+func loadConfiguration(root, named string) (*config.Config, error) {
+	if named != "" {
+		// A directory that cannot be resolved stays as it is, and reading the file says why.
+		if directory, err := resolve(filepath.Dir(named)); err == nil {
+			named = filepath.Join(directory, filepath.Base(named))
+		}
+	}
+	return config.Load(root, named)
+}
+
+// limits are those of the caller, and those of the configuration where the caller gives none.
+func (o Options) limits(settings *config.Config) balance.Limits {
+	limits := balance.Limits{Dependencies: settings.Thresholds.MaxDependencies, Dependents: settings.Thresholds.MaxDependents}
+	if o.MaxDependencies != nil {
+		limits.Dependencies = *o.MaxDependencies
+	}
+	if o.MaxDependents != nil {
+		limits.Dependents = *o.MaxDependents
+	}
+	return limits
+}
+
 func nameOf(found *source.Discovery) string {
 	if len(found.Modules) == 1 {
 		return found.Modules[0].Path
@@ -86,6 +118,9 @@ func nameOf(found *source.Discovery) string {
 	return filepath.Base(found.Root)
 }
 
-func issuesOf(project *coupling.Project) []balance.Issue {
-	return balance.StrongCouplings(project)
+func issuesOf(project *coupling.Project, limits balance.Limits) []balance.Issue {
+	return slices.Concat(
+		balance.Structure(project, limits),
+		balance.StrongCouplings(project),
+	)
 }
