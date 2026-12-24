@@ -23,6 +23,11 @@
 
 ## Infra
 
+- **Never push a tag of the original (`v0.5.0` and earlier) to this repository, and never create a
+  version tag by hand: push a branch by its name, never with `--tags`.**
+  _Source: finding of story 3 on 2026-12-23: `go install ...@latest` would resolve to `v0.5.0`, which
+  holds no Go command_
+
 ## Integrations
 
 ## Architecture
