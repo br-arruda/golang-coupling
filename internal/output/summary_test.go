@@ -51,6 +51,33 @@ func TestWithNoIssueListedTheSummarySaysSoAndHowToSeeThoseLeftOut(t *testing.T) 
 	expect(t, Summary{Project: coupling.NewProject(module), AllIssues: true}, "\nDetected Issues: None\n")
 }
 
+func TestTheFirstThreeIssuesAreTheTopPriorities(t *testing.T) {
+	project := shop()
+	order, store := in("internal/order").ImportPath, in("internal/store").ImportPath
+	issues := []balance.Issue{
+		{Kind: balance.CascadingChangeRisk, Severity: balance.High, Source: order, Target: store},
+		{Kind: balance.HighAfferentCoupling, Severity: balance.Medium, Source: "25 dependents", Target: store},
+		{Kind: balance.GodPackage, Severity: balance.Medium, Source: order, Target: "130 functions, 12 types"},
+		{Kind: balance.HiddenCoupling, Severity: balance.Low, Source: order, Target: store},
+	}
+
+	expect(t, Summary{Project: project, Report: balance.Report{Issues: issues}}, `
+Top Priorities:
+  - [High] Cascading Change Risk: ./internal/order → ./internal/store
+  - [Medium] High Afferent Coupling: 25 dependents → ./internal/store
+  - [Medium] God Package: ./internal/order → 130 functions, 12 types
+
+`)
+	expect(t, Summary{Project: project, Report: balance.Report{Issues: issues[3:]}}, `
+Top Priorities:
+  - [Low] Hidden Coupling: ./internal/order → ./internal/store
+
+`)
+	if got := written(t, Summary{Project: project}); strings.Contains(got, "Top Priorities") {
+		t.Errorf("the summary of a project with no issue has priorities:\n%s", got)
+	}
+}
+
 func TestWhatWasNotLookedAtClosesTheSummary(t *testing.T) {
 	unseen := manifest.Manifest{
 		BlindSpots: []manifest.BlindSpot{{Name: "teams", Description: "Teams are not known."}, {Name: "timing", Description: "Nor is time."}},

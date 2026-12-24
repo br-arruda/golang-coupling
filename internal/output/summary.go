@@ -2,6 +2,7 @@
 package output
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"slices"
@@ -28,7 +29,7 @@ type Summary struct {
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (s Summary) Write(w io.Writer) error {
 	couplings := s.Project.Couplings()
-	sections := []string{s.heading(), dimensions(couplings), balanceState(couplings), s.issues(), s.notAnalyzed()}
+	sections := []string{s.heading(), dimensions(couplings), balanceState(couplings), s.issues(), s.priorities(), s.notAnalyzed()}
 	sections = slices.DeleteFunc(sections, func(each string) bool { return each == "" })
 	_, err := io.WriteString(w, strings.Join(sections, "\n"))
 	return err
@@ -76,6 +77,22 @@ func (s Summary) issues() string {
 	default:
 		return "Detected Issues: None (use --all to see Low severity)\n"
 	}
+}
+
+// maxPriorities is how many issues are shown one by one.
+const maxPriorities = 3
+
+func (s Summary) priorities() string {
+	names := map[string]string{}
+	for _, pkg := range s.Project.Packages() {
+		names[pkg.ImportPath] = s.Project.DisplayName(pkg)
+	}
+	var lines []string
+	for _, issue := range s.Report.Issues[:min(maxPriorities, len(s.Report.Issues))] {
+		lines = append(lines, fmt.Sprintf("- [%s] %s: %s → %s", issue.Severity, issue.Kind,
+			cmp.Or(names[issue.Source], issue.Source), cmp.Or(names[issue.Target], issue.Target)))
+	}
+	return section("Top Priorities:", lines...)
 }
 
 // notAnalyzed tells what this run lost and what no run sees, so that no issue is not read as no problem.
