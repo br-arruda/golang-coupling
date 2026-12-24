@@ -27,6 +27,8 @@ type VolatilityEvidence struct {
 	HistoryRead bool
 	// Commits is the number of commits of the window that changed the package.
 	Commits int
+	// HistoryCut says whether the history lacks commits, as in a shallow clone, so that Commits is a lower bound.
+	HistoryCut bool
 }
 
 // Basis is the evidence that decides the volatility of a package. Its text is its name.
@@ -54,7 +56,7 @@ func (e VolatilityEvidence) Basis() Basis {
 	}
 }
 
-// Volatility is the one that the strongest evidence gives, not known when there is none.
+// Volatility is the one that the strongest evidence gives, not known when there is none or when it does not tell.
 func (e VolatilityEvidence) Volatility() Volatility {
 	switch e.Basis() {
 	case SubdomainBasis:
@@ -62,8 +64,17 @@ func (e VolatilityEvidence) Volatility() Volatility {
 	case OverrideBasis:
 		return e.Override
 	case HistoryBasis:
-		return VolatilityOfCommits(e.Commits)
+		return e.ofHistory()
 	default:
 		return UnknownVolatility
 	}
+}
+
+// ofHistory is the one that the commits give. When some may be missing, only High is certain: no further commit lowers it.
+func (e VolatilityEvidence) ofHistory() Volatility {
+	volatility := VolatilityOfCommits(e.Commits)
+	if e.HistoryCut && volatility != HighVolatility {
+		return UnknownVolatility
+	}
+	return volatility
 }
