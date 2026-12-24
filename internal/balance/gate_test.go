@@ -56,7 +56,7 @@ func TestAGateThatFailsOnASeverityGivesTheIssuesThatBlockInTheirOrder(t *testing
 		return Issue{Kind: kind, Severity: severity, Source: source, Target: b}
 	}
 	report := Report{Grade: GradeD, Issues: []Issue{
-		issue(GlobalComplexity, High, "second"), issue(AccidentalVolatility, High, "none"), issue(GodPackage, High, "first"),
+		issue(GlobalComplexity, High, "second"), issue(HiddenCoupling, High, "none"), issue(GodPackage, High, "first"),
 		issue(GodPackage, Medium, "third"), issue(GodPackage, Low, "fourth"),
 	}}
 
@@ -71,7 +71,7 @@ func TestAGateThatFailsOnASeverityGivesTheIssuesThatBlockInTheirOrder(t *testing
 func TestADiagnosticBlocksNoGate(t *testing.T) {
 	report := Report{Grade: GradeA, Issues: []Issue{
 		{Kind: AccidentalVolatility, Severity: Critical, Source: a, Target: a},
-		{Kind: AccidentalVolatility, Severity: Medium, Source: b, Target: b},
+		{Kind: HiddenCoupling, Severity: High, Source: a, Target: b},
 	}}
 	expectVerdict(t, Gate{FailOn: Low}, report, nil)
 

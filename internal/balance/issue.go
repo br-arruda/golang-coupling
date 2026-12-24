@@ -39,8 +39,9 @@ const (
 	AccidentalVolatility Kind = "Accidental Volatility"
 )
 
-// Diagnostic says whether the issues of this kind are only to be looked into: they are listed and never graded.
-func (k Kind) Diagnostic() bool { return k == AccidentalVolatility }
+// Diagnostic says whether the issues of this kind are only to be looked into: they are listed and never graded. They are
+// what the commits show and the code does not, evidence for a person to read (ADR-005).
+func (k Kind) Diagnostic() bool { return k == HiddenCoupling || k == AccidentalVolatility }
 
 // Why says why the issues of this kind matter, in whole sentences.
 func (k Kind) Why() string { return importance[k] }

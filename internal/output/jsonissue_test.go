@@ -40,7 +40,7 @@ func TestAHiddenCouplingHasItsFilesAsEvidence(t *testing.T) {
 	document := documentWith(analyzed(module), issue)
 	const start = `[{"id":"f02d0bc05f8d773e","issue_type":"Hidden Coupling","severity":"Medium",
 		"source":"example.com/shop/internal/billing","target":"example.com/shop/internal/order",
-		"description":"","suggestion":"","balance_score":0,"counts_for_grade":true,"evidence":[`
+		"description":"","suggestion":"","balance_score":0,"counts_for_grade":false,"evidence":[`
 
 	wantField(t, document, "issues", start+`]}]`)
 	document.CoChanges = togetherInShop

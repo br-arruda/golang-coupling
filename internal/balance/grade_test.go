@@ -50,7 +50,7 @@ func TestTheGradeCountsTheIssuesAsAPersonSeesThemAndNoDiagnostic(t *testing.T) {
 		"one issue found many times": {repeated, repeated, repeated, repeated},
 		"diagnostics": {
 			{Kind: AccidentalVolatility, Severity: Medium, Source: a, Target: a},
-			{Kind: AccidentalVolatility, Severity: Critical, Source: b, Target: b},
+			{Kind: HiddenCoupling, Severity: High, Source: a, Target: b},
 		},
 	} {
 		if got := NewReport(projectWith(10), found, false).Grade; got != GradeA {

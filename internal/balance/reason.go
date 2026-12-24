@@ -49,7 +49,6 @@ var dimensions = map[Kind]Dimension{
 	HighAfferentCoupling: DistanceDimension,
 	GodPackage:           DistanceDimension,
 	PrimitiveObsession:   StrengthDimension,
-	HiddenCoupling:       VolatilityDimension,
 }
 
 // weight is how much a graded issue of this severity counts in the reason for the grade.
@@ -132,7 +131,7 @@ func volatilityNote(issues []Issue, diagnostics int) string {
 	note := fmt.Sprintf("Volatility/churn contributes through %d issue(s)", volatile)
 	switch {
 	case diagnostics > 0:
-		return note + fmt.Sprintf(", plus %d accidental-volatility diagnostic(s) reported but not graded.", diagnostics)
+		return note + fmt.Sprintf(", plus %d diagnostic(s) reported but not graded.", diagnostics)
 	case volatile > 0:
 		return note + "."
 	default:

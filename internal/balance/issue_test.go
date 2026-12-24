@@ -157,7 +157,7 @@ func TestASeverityAndAKindReadAsTheirNames(t *testing.T) {
 	}
 }
 
-func TestOnlyAccidentalVolatilityIsADiagnostic(t *testing.T) {
+func TestTheKindsThatOnlyTheCommitsShowAreDiagnostics(t *testing.T) {
 	for kind, want := range map[Kind]bool{
 		GlobalComplexity:     false,
 		CascadingChangeRisk:  false,
@@ -165,7 +165,7 @@ func TestOnlyAccidentalVolatilityIsADiagnostic(t *testing.T) {
 		HighAfferentCoupling: false,
 		GodPackage:           false,
 		PrimitiveObsession:   false,
-		HiddenCoupling:       false,
+		HiddenCoupling:       true,
 		AccidentalVolatility: true,
 	} {
 		if got := kind.Diagnostic(); got != want {

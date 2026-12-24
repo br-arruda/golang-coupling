@@ -102,14 +102,18 @@ func gateOf(report balance.Report, verdict balance.Verdict) Gate {
 }
 
 func TestTheGateSaysHowManyOfTheIssuesCountedAreDiagnostics(t *testing.T) {
-	diagnostic := balance.Issue{Kind: balance.AccidentalVolatility, Severity: balance.Medium}
-	unseen := balance.Issue{Kind: balance.AccidentalVolatility, Severity: balance.Low}
+	diagnostics := []balance.Issue{
+		{Kind: balance.HiddenCoupling, Severity: balance.Medium},
+		{Kind: balance.AccidentalVolatility, Severity: balance.Medium},
+		{Kind: balance.HiddenCoupling, Severity: balance.Medium},
+	}
+	unseen := balance.Issue{Kind: balance.HiddenCoupling, Severity: balance.Low}
 	for count, want := range map[int]string{
 		0: "\n  Medium issues: 1\n",
 		1: "\n  Medium issues: 2\n  Of these, 1 is a diagnostic, and no gate fails on it.\n",
 		3: "\n  Medium issues: 4\n  Of these, 3 are diagnostics, and no gate fails on them.\n",
 	} {
-		issues := append(issuesOf(balance.Medium, 1), slices.Repeat([]balance.Issue{diagnostic}, count)...)
+		issues := append(issuesOf(balance.Medium, 1), diagnostics[:count]...)
 		expect(t, gateOf(balance.Report{Issues: append(issues, unseen)}, balance.Verdict{}), want)
 		if got := written(t, gateOf(balance.Report{Issues: issues}, balance.Verdict{})); count == 0 && strings.Contains(got, "diagnostic") {
 			t.Errorf("with no diagnostic the gate is\n%s", got)
