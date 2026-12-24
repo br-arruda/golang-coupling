@@ -16,6 +16,11 @@ var strengthValues = map[Strength]float64{Intrusive: 1, Functional: 0.75, Model:
 // Value places the strength between 0 and 1, the strongest.
 func (s Strength) Value() float64 { return strengthValues[s] }
 
+// IsStrong says whether the strength is on the strong side of the cut of ADR-007: Functional or Intrusive.
+func (s Strength) IsStrong() bool { return isStrong(s.Value()) }
+
+func isStrong(strength float64) bool { return strength >= Functional.Value() }
+
 // Distance is how far apart the two packages of a coupling are. Its text is the name of the level.
 type Distance string
 

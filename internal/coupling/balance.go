@@ -71,7 +71,7 @@ func (c Coupling) ChangeProfile() ChangeProfile {
 }
 
 func changeProfile(strength, distance, volatility float64) ChangeProfile {
-	strong, far, volatile := strength >= Functional.Value(), distance >= DifferentPackage.Value(), volatility >= 0.75
+	strong, far, volatile := isStrong(strength), distance >= DifferentPackage.Value(), volatility >= 0.75
 	return ChangeProfile{
 		Classification:        classify(strong, far, volatile),
 		Unstable:              strong && volatile,

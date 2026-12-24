@@ -13,16 +13,11 @@ import (
 func StrongCouplings(project *coupling.Project) []Issue {
 	var found []Issue
 	for _, c := range project.Couplings() {
-		if isStrong(c.Strength) && c.Distance == coupling.DifferentPackage {
+		if c.Strength.IsStrong() && c.Distance == coupling.DifferentPackage {
 			found = append(found, strongCoupling(project, c))
 		}
 	}
 	return found
-}
-
-// isStrong is the cut of ADR-007.
-func isStrong(strength coupling.Strength) bool {
-	return strength == coupling.Functional || strength == coupling.Intrusive
 }
 
 func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
@@ -59,7 +54,7 @@ func whatIsStrong(c coupling.Coupling) string {
 	named := fmt.Sprintf("%s %s at %s:%d", strongUses[first.Kind], first.Name, first.File, first.Line)
 	strong := 0
 	for _, reference := range c.References {
-		if isStrong(reference.Kind.Strength()) {
+		if reference.Kind.Strength().IsStrong() {
 			strong++
 		}
 	}

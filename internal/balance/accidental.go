@@ -31,8 +31,7 @@ func AccidentalVolatilities(project *coupling.Project) []Issue {
 	threshold := topQuartile(changed)
 	var found []Issue
 	for _, pkg := range changed {
-		subdomain := pkg.evidence.Subdomain
-		stable := subdomain == coupling.Supporting || subdomain == coupling.Generic
+		stable := pkg.evidence.Subdomain.Volatility() == coupling.LowVolatility
 		if stable && pkg.evidence.Commits >= threshold {
 			found = append(found, accidentalVolatility(pkg, threshold))
 		}
