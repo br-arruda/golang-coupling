@@ -11,7 +11,8 @@ const help = `Usage:
   golang-coupling [flags] [path]
 
 Analyzes the coupling between the packages of a Go project and prints a report in Markdown: a grade,
-and each issue with why it matters and what to do about it. With --summary, it prints a short text.
+and each issue with why it matters and what to do about it. With --summary, it prints a short text, and
+with --json a document for a program.
 The path is a directory in a Go module, or with modules below it (default: the current directory).
 It may end in /... as for the go command: ./... is the current directory with all that is below it.
 
@@ -21,6 +22,8 @@ when it does not. The gate asks for a grade of C or better and for no Critical i
 
 Flags:
   -s, --summary            print a short summary (default: the whole report)
+      --json               print one JSON document with all that is known, the Low issues and the
+                           description of each blind spot too (default: the report)
       --all                list the Low issues too, and the whole lists of the history
                            (default: the number of those issues, and the first ten of each list)
       --blind-spots        describe each thing that no analysis can see (default: only their number)

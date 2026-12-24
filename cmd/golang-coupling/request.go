@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -16,7 +17,7 @@ import (
 
 // request is what a person asks for on the command line.
 type request struct {
-	help, version, summary, blindSpots, check bool
+	help, version, summary, json, blindSpots, check bool
 	// path is the one to analyze, as the person typed it.
 	path string
 	// output is the file to write, empty for the standard output.
@@ -31,6 +32,8 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	flags := pflag.NewFlagSet(name, pflag.ContinueOnError)
 	flags.SortFlags = false // the help lists them in this order
 	flags.BoolVarP(&asked.summary, "summary", "s", false, "print a short summary (default: the whole report)")
+	flags.BoolVar(&asked.json, "json", false,
+		"print one JSON document with all that is known, the Low issues and the\ndescription of each blind spot too (default: the report)")
 	flags.BoolVar(&asked.analysis.AllIssues, "all", false,
 		"list the Low issues too, and the whole lists of the history\n(default: the number of those issues, and the first ten of each list)")
 	flags.BoolVar(&asked.blindSpots, "blind-spots", false, "describe each thing that no analysis can see (default: only their number)")
@@ -68,6 +71,12 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 	}
 	if err := r.checkGate(flags); err != nil {
 		return err
+	}
+	if r.json {
+		if r.summary {
+			return errors.New("--json does not go with --summary: the command prints one of the two")
+		}
+		r.analysis.AllIssues = true // the document has each issue with its severity, for the program to choose
 	}
 	switch flags.NArg() {
 	case 0:

@@ -1,0 +1,153 @@
+package output
+
+import (
+	"encoding/json"
+	"io"
+	"math"
+
+	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
+)
+
+// JSON is the whole analysis for a program. Its report has to list all the issues, the Low ones too. It describes every
+// blind spot, whatever the summary asks for.
+type JSON struct {
+	Summary
+	// Version is the one of the tool.
+	Version string
+	// CoChanges are the pairs of files that changed together.
+	CoChanges []balance.CoChange
+}
+
+// schemaVersion changes when a field of the document goes away or changes its meaning.
+const schemaVersion = 1
+
+// document is what is written. A field that is absent, and one with the text "Unknown", is something that is not known. The
+// packages are told by their import paths, and the files by their paths from the analyzed directory, with "/".
+type document struct {
+	SchemaVersion   int                `json:"schema_version"`
+	AnalyzerVersion string             `json:"analyzer_version"`
+	ScoringVersion  string             `json:"scoring_version"`
+	Summary         totalsDocument     `json:"summary"`
+	Rationale       rationaleDocument  `json:"grade_rationale"`
+	Manifest        manifestDocument   `json:"analysis_manifest"`
+	Issues          []issueDocument    `json:"issues"`
+	CoChanges       []coChangeDocument `json:"temporal_couplings"`
+	Packages        []packageDocument  `json:"packages"`
+}
+
+type totalsDocument struct {
+	Grade             string  `json:"health_grade"`
+	Score             rounded `json:"health_score"`
+	Packages          int     `json:"total_packages"`
+	Couplings         int     `json:"total_couplings"`
+	InternalCouplings int     `json:"internal_couplings"`
+	ExternalCouplings int     `json:"external_couplings"`
+	Critical          int     `json:"critical_issues"`
+	High              int     `json:"high_issues"`
+	Medium            int     `json:"medium_issues"`
+	Low               int     `json:"low_issues"`
+}
+
+type rationaleDocument struct {
+	Summary   string                 `json:"summary"`
+	Dimension balance.Dimension      `json:"dominant_dimension,omitempty"`
+	Leading   []contributionDocument `json:"top_issue_types"`
+	// Note says how much volatility has to do with the grade.
+	Note string `json:"note,omitempty"`
+	// Cap says what keeps the grade from being better than a B.
+	Cap string `json:"grade_cap,omitempty"`
+}
+
+type contributionDocument struct {
+	Kind  balance.Kind `json:"issue_type"`
+	Count int          `json:"count"`
+	Worst string       `json:"highest_severity"`
+}
+
+type manifestDocument struct {
+	BlindSpots []unseenDocument `json:"blind_spots"`
+	Notes      []unseenDocument `json:"notes"`
+}
+
+// unseenDocument is a blind spot or a note. Its area never changes, for a program to look for.
+type unseenDocument struct {
+	Area        string `json:"area"`
+	Description string `json:"description"`
+}
+
+// rounded is a number with four decimals at most, so that the last bits, which may depend on the processor, never show.
+type rounded float64
+
+// MarshalJSON writes the number as any other one.
+func (r rounded) MarshalJSON() ([]byte, error) {
+	return json.Marshal(math.Round(float64(r)*10000) / 10000)
+}
+
+// Write writes the document at once, indented and with a line break at the end.
+func (j JSON) Write(w io.Writer) error {
+	inside, outside := j.couplings()
+	encoder := json.NewEncoder(w)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(document{
+		SchemaVersion:   schemaVersion,
+		AnalyzerVersion: j.Version,
+		ScoringVersion:  coupling.ScoringVersion,
+		Summary:         j.totals(len(inside), len(outside)),
+		Rationale:       j.rationale(),
+		Manifest:        manifestOf(j.Manifest),
+		Issues:          j.issues(inside),
+		CoChanges:       mostTogether(j.CoChanges),
+		Packages:        j.packages(inside),
+	})
+}
+
+func (j JSON) totals(inside, outside int) totalsDocument {
+	return totalsDocument{
+		Grade:             j.Report.Grade.String(),
+		Score:             rounded(j.Report.Score),
+		Packages:          len(j.Project.Packages()),
+		Couplings:         inside + outside,
+		InternalCouplings: inside,
+		ExternalCouplings: outside,
+		Critical:          j.Report.Count(balance.Critical),
+		High:              j.Report.Count(balance.High),
+		Medium:            j.Report.Count(balance.Medium),
+		Low:               j.Report.Count(balance.Low),
+	}
+}
+
+func (j JSON) rationale() rationaleDocument {
+	reason := j.Report.Reason
+	return rationaleDocument{
+		Summary:   reason.Summary,
+		Dimension: reason.Dimension,
+		Leading: listOf(reason.Leading, func(of balance.Contribution) contributionDocument {
+			return contributionDocument{Kind: of.Kind, Count: of.Count, Worst: of.Worst.String()}
+		}),
+		Note: reason.VolatilityNote,
+		Cap:  j.Report.Cap(),
+	}
+}
+
+func manifestOf(unseen manifest.Manifest) manifestDocument {
+	return manifestDocument{
+		BlindSpots: listOf(unseen.BlindSpots, func(spot manifest.BlindSpot) unseenDocument {
+			return unseenDocument{Area: spot.Name, Description: spot.Description}
+		}),
+		Notes: listOf(unseen.Notes, func(note manifest.Note) unseenDocument {
+			return unseenDocument{Area: note.Name, Description: note.Text}
+		}),
+	}
+}
+
+// listOf gives what the function makes of each part, and an empty list, which is not null in JSON, for no part.
+func listOf[From, To any](parts []From, of func(From) To) []To {
+	all := make([]To, len(parts))
+	for i, part := range parts {
+		all[i] = of(part)
+	}
+	return all
+}

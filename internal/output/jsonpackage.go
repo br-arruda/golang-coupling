@@ -1,0 +1,89 @@
+package output
+
+import (
+	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+)
+
+// packageDocument is a package of the project. The pointers are nil, and their fields absent, for what is not known: a
+// zero there is a number that was counted.
+type packageDocument struct {
+	ImportPath string             `json:"import_path"`
+	Directory  string             `json:"directory,omitempty"`
+	Subdomain  coupling.Subdomain `json:"subdomain,omitempty"`
+	Volatility volatilityDocument `json:"volatility"`
+	Functions  *int               `json:"functions,omitempty"`
+	Types      *int               `json:"types,omitempty"`
+	// Out and In are how many other packages of the project it depends on, and how many depend on it.
+	Out int `json:"couplings_out"`
+	In  int `json:"couplings_in"`
+	// Score is the mean of those of the couplings that start at the package and stay in the project.
+	Score *rounded `json:"balance_score,omitempty"`
+}
+
+type volatilityDocument struct {
+	Level   coupling.Volatility `json:"level"`
+	Basis   coupling.Basis      `json:"basis"`
+	History *historyDocument    `json:"history,omitempty"`
+}
+
+type historyDocument struct {
+	Commits int `json:"commits"`
+	// Cut says that the history lacks commits, so that there may be more than these.
+	Cut bool `json:"is_cut"`
+}
+
+func (j JSON) packages(inside []coupling.Coupling) []packageDocument {
+	scores := map[coupling.Package][]float64{}
+	for _, c := range inside {
+		scores[c.Source] = append(scores[c.Source], c.Score())
+	}
+	return listOf(j.Project.Packages(), func(pkg coupling.Package) packageDocument {
+		traits, described := j.Project.Traits(pkg)
+		told := packageDocument{
+			ImportPath: pkg.ImportPath,
+			Directory:  j.directoryOf(pkg),
+			Subdomain:  traits.Volatility.Subdomain,
+			Volatility: volatilityDocumentOf(traits.Volatility),
+			Out:        len(j.Project.Dependencies(pkg)),
+			In:         len(j.Project.Dependents(pkg)),
+			Score:      mean(scores[pkg]),
+		}
+		if described {
+			told.Functions, told.Types = &traits.Functions, &traits.Types
+		}
+		return told
+	})
+}
+
+// directoryOf is the one of a package from the analyzed directory, written as in the paths of the files, or empty when it
+// is not known.
+func (j JSON) directoryOf(pkg coupling.Package) string {
+	name := j.Project.DisplayName(pkg)
+	if name == pkg.ImportPath {
+		return ""
+	}
+	return strings.TrimPrefix(name, "./")
+}
+
+func volatilityDocumentOf(evidence coupling.VolatilityEvidence) volatilityDocument {
+	told := volatilityDocument{Level: evidence.Volatility(), Basis: evidence.Basis()}
+	if evidence.HistoryRead {
+		told.History = &historyDocument{Commits: evidence.Commits, Cut: evidence.HistoryCut}
+	}
+	return told
+}
+
+// mean is nil for no number, which has none.
+func mean(numbers []float64) *rounded {
+	if len(numbers) == 0 {
+		return nil
+	}
+	total := 0.0
+	for _, number := range numbers {
+		total += number
+	}
+	result := rounded(total / float64(len(numbers)))
+	return &result
+}

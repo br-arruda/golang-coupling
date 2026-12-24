@@ -39,8 +39,7 @@ func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 	case asked.help:
 		_, err = fmt.Fprint(stdout, usage(flags))
 	case asked.version:
-		info, _ := debug.ReadBuildInfo()
-		_, err = fmt.Fprintln(stdout, name, versionOf(version, info))
+		_, err = fmt.Fprintln(stdout, name, ownVersion())
 	default:
 		passed, err = analyze(asked, stdout)
 	}
@@ -54,7 +53,13 @@ func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 	return exitSuccess
 }
 
-// analyze prints or saves the report of the path, its summary or its gate. Only a gate is not passed.
+// ownVersion is the one of this build.
+func ownVersion() string {
+	info, _ := debug.ReadBuildInfo()
+	return versionOf(version, info)
+}
+
+// analyze prints or saves what was asked for of the path. Only a gate is not passed.
 func analyze(asked *request, stdout io.Writer) (passed bool, err error) {
 	found, err := analysis.Run(asked.analysis)
 	if err != nil {
@@ -80,9 +85,13 @@ func answer(asked *request, found *analysis.Analysis) (write func(io.Writer) err
 		Manifest:   found.Manifest,
 		BlindSpots: asked.blindSpots,
 	}
-	if asked.summary {
+	switch {
+	case asked.json:
+		return output.JSON{Summary: summary, Version: ownVersion()}.Write, true
+	case asked.summary:
 		return summary.Write, true
+	default:
+		report := output.Report{Summary: summary, Files: found.Files, CoChanges: found.CoChanges, All: asked.analysis.AllIssues}
+		return report.Write, true
 	}
-	report := output.Report{Summary: summary, Files: found.Files, CoChanges: found.CoChanges, All: asked.analysis.AllIssues}
-	return report.Write, true
 }

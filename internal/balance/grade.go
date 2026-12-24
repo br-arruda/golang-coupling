@@ -75,9 +75,10 @@ func gradeOf(graded []Issue, on evidence) Grade {
 	}
 }
 
-// graded leaves out of a list the issues that never count for the grade: the diagnostics and the Low ones.
+// Graded says whether the issue counts for the grade. The diagnostics and the Low issues never do.
+func (i Issue) Graded() bool { return !i.Kind.Diagnostic() && i.Severity != Low }
+
+// graded leaves out of a list the issues that do not count for the grade.
 func graded(listed []Issue) []Issue {
-	return slices.DeleteFunc(slices.Clone(listed), func(issue Issue) bool {
-		return issue.Kind.Diagnostic() || issue.Severity == Low
-	})
+	return slices.DeleteFunc(slices.Clone(listed), func(issue Issue) bool { return !issue.Graded() })
 }
