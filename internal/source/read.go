@@ -137,6 +137,9 @@ func (r *reader) describe(pkg *unit, checked checked) {
 	r.project.Describe(pkg.identity(), traits)
 	r.project.Count(pkg.identity(), counted)
 	r.nameOwners(pkg, checked)
+	if !pkg.isWhole() {
+		pkg.resting = restingIn(pkg, checked)
+	}
 }
 
 // countedIn are the functions and the types that the size of a package counts, in the order of the files.

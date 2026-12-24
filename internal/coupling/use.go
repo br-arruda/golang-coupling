@@ -39,12 +39,15 @@ type UseChange struct {
 type Unfound struct {
 	// Names are those that they use and that were not found in what was read of the package, in alphabetical order.
 	Names []string
+	// Resting are the declarations that they use and that rest on a type which was not found in what was read of the package, by
+	// their names in alphabetical order: what they reach through a value of that type is of no reference.
+	Resting []string
 	// Files is the number of files that import it and of which nothing tells what they use of it.
 	Files int
 }
 
 // Any says whether there is anything.
-func (u Unfound) Any() bool { return len(u.Names) > 0 || u.Files > 0 }
+func (u Unfound) Any() bool { return len(u.Names) > 0 || len(u.Resting) > 0 || u.Files > 0 }
 
 // Uncertain is the number of commits that count only because a version of a file could not be parsed.
 func (e UseEvidence) Uncertain() int {

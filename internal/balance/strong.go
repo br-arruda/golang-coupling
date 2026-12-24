@@ -105,7 +105,7 @@ func changesOfVariables(project *coupling.Project, c coupling.Coupling) string {
 	uncertain, counted := target.Used.MayAlter(variables...), evidence.Variables.Commits
 	who, did, of, why := commitsInWords(counted, isCut)+" of the window", "changed", "one", ""
 	if counted == 0 && isAnyUnfound(target, variables) {
-		why = ", nor may have, though " + notFound(target.Unfound, "the other package")
+		why = ", nor may have, though " + namesNotFound(target.Unfound, "the other package")
 	}
 	switch {
 	case counted == 0 && isCut:
@@ -156,7 +156,7 @@ func whyMayHave(target coupling.Traits, variables []string) string {
 		reasons = append(reasons, notParsed)
 	}
 	if target.Used.MayAlter(variables...) > unparsed {
-		reasons = append(reasons, notFound(target.Unfound, "the other package"))
+		reasons = append(reasons, namesNotFound(target.Unfound, "the other package"))
 	}
 	return strings.Join(reasons, " and ")
 }
