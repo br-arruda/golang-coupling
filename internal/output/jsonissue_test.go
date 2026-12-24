@@ -59,7 +59,7 @@ func TestAnIssueAboutAFunctionHasWhereItIsDeclaredAsEvidence(t *testing.T) {
 			{Name: "_", File: directory + "/assert.go", Line: 5, Parameters: 4, Basic: 4},
 		}})
 	}
-	document := JSON{Summary: Summary{Project: project, Report: balance.NewReport(project, balance.PrimitiveObsessions(project), true)}}
+	document := JSON{Summary: Summary{Project: project, Report: balance.NewReport(project, balance.PrimitiveObsessions(project), balance.History{Read: true, Cut: true}, true)}}
 
 	text := field(t, document, "issues")
 

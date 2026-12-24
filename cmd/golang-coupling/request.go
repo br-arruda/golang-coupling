@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -17,9 +18,11 @@ import (
 
 // request is what a person asks for on the command line.
 type request struct {
-	help, version, summary, json, blindSpots, check bool
+	help, version, summary, json, blindSpots, all, check bool
 	// path is the one to analyze, as the person typed it.
 	path string
+	// baseline is the revision to compare with, empty for none.
+	baseline string
 	// output is the file to write, empty for the standard output.
 	output   string
 	analysis analysis.Options
@@ -34,7 +37,9 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	flags.BoolVarP(&asked.summary, "summary", "s", false, "print a short summary (default: the whole report)")
 	flags.BoolVar(&asked.json, "json", false,
 		"print one JSON document with all that is known, the Low issues and the\ndescription of each blind spot too (default: the report)")
-	flags.BoolVar(&asked.analysis.AllIssues, "all", false,
+	flags.StringVar(&asked.baseline, "baseline", "",
+		"print what changed from `REF`: a commit, a branch or a tag (default: the report);\nit does not go with --no-git, --summary, --min-grade nor --max-critical")
+	flags.BoolVar(&asked.all, "all", false,
 		"list the Low issues too, and the whole lists of the history\n(default: the number of those issues, and the first ten of each list)")
 	flags.BoolVar(&asked.blindSpots, "blind-spots", false, "describe each thing that no analysis can see (default: only their number)")
 	flags.StringVarP(&asked.output, "output", "o", "", "write to `FILE` (default: the standard output)")
@@ -56,12 +61,12 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 // addGate declares the flags of the gate.
 func (r *request) addGate(flags *pflag.FlagSet) {
 	flags.BoolVar(&r.check, "check", false,
-		"print the quality gate (default: the report); it does not go with --no-git,\n--summary nor --json")
+		"print the quality gate (default: the report); it does not go with --no-git,\n--summary, --json nor --all")
 	flags.Func("min-grade", fmt.Sprintf("with --check, ask for this `GRADE` or a better one: A, B, C, D or F (default: %v)",
 		balance.DefaultMinGrade), named(&r.gate.MinGrade, balance.ParseGrade, "a grade: A, B, C, D or F"))
 	flags.Var(limit(0, &r.gate.MaxCritical), "max-critical",
 		fmt.Sprintf("with --check, allow up to `N` Critical issues (default: %d)", balance.DefaultMaxCritical))
-	flags.Func("fail-on", "with --check, fail on any issue of this `SEVERITY` or above: critical, high, medium\nor low (default: none)",
+	flags.Func("fail-on", "with --check, fail on any issue of this `SEVERITY` or above: critical, high, medium\nor low (default: none, and high with --baseline)",
 		named(&r.gate.FailOn, balance.ParseSeverity, "a severity: critical, high, medium or low"))
 }
 
@@ -70,21 +75,21 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if err := r.checkGate(flags); err != nil {
+	if err := cmp.Or(r.checkBaseline(flags), r.checkGate(flags)); err != nil {
 		return err
 	}
-	if r.json {
-		if r.summary {
-			return errors.New("--json does not go with --summary: the command prints one of the two")
-		}
-		r.analysis.AllIssues = true // the document has each issue with its severity, for the program to choose
+	if r.json && r.summary {
+		return errors.New("--json does not go with --summary: the command prints one of the two")
 	}
+	// The document has each issue with its severity, for the program to choose. A gate judges the Low ones too, and shows them
+	// only when they block. In a comparison, one that became a Medium one is worsened, and not new.
+	r.analysis.AllIssues = r.all || r.json || r.check || r.baseline != ""
 	switch flags.NArg() {
 	case 0:
 		return nil
 	case 1:
 		r.path = flags.Arg(0)
-		r.analysis.Path = directoryOf(r.path)
+		r.analysis.Path, r.analysis.Typed = directoryOf(r.path), r.path
 		return nil
 	default:
 		return fmt.Errorf("the command takes one path at most, and it got %d: %s", flags.NArg(), strings.Join(flags.Args(), " "))
@@ -102,21 +107,45 @@ func (r *request) checkGate(flags *pflag.FlagSet) error {
 		return nil
 	}
 	const alone = "it prints the gate alone"
-	for _, other := range []struct {
-		name  string
-		asked bool
-		why   string
-	}{
+	return refuse("check", []other{
 		{"no-git", r.analysis.WithoutHistory, "a gate does not pass on what it was asked not to look at"},
 		{"summary", r.summary, alone},
 		{"json", r.json, alone},
-		{"all", r.analysis.AllIssues, alone},
-	} {
-		if other.asked {
-			return fmt.Errorf("--check does not go with --%s: %s", other.name, other.why)
+		{"all", r.all, alone},
+	})
+}
+
+// checkBaseline refuses what a comparison with a revision cannot go with.
+func (r *request) checkBaseline(flags *pflag.FlagSet) error {
+	switch {
+	case !flags.Changed("baseline"):
+		return nil
+	case r.baseline == "":
+		return errors.New("--baseline takes a revision of git: a commit, a branch or a tag")
+	}
+	const ratchet = "its gate looks only at what is new or worse"
+	return refuse("baseline", []other{
+		{"no-git", r.analysis.WithoutHistory, "git has the revision"},
+		{"summary", r.summary, "it prints the comparison alone"},
+		{"min-grade", flags.Changed("min-grade"), ratchet},
+		{"max-critical", flags.Changed("max-critical"), ratchet},
+	})
+}
+
+// other is a flag that another one does not go with, and why.
+type other struct {
+	name  string
+	asked bool
+	why   string
+}
+
+// refuse is the error of the first of the others that was asked for with the flag, nil when none was.
+func refuse(flag string, others []other) error {
+	for _, each := range others {
+		if each.asked {
+			return fmt.Errorf("--%s does not go with --%s: %s", flag, each.name, each.why)
 		}
 	}
-	r.analysis.AllIssues = true // the gate judges the Low ones too, and shows them only when they block
 	return nil
 }
 

@@ -38,7 +38,7 @@ func TestTheScoreOfAProjectIsTheMeanOfThoseOfItsInternalCouplings(t *testing.T) 
 			project.AddReference(in("store"), tie.target, coupling.Reference{Kind: tie.kind})
 		}
 
-		got := NewReport(project, nil, false)
+		got := NewReport(project, nil, History{}, false)
 		if got.Score != test.want || got.InternalCouplings != test.internal {
 			t.Errorf("with %s, the score is %v over %d couplings, want %v over %d",
 				test.name, got.Score, got.InternalCouplings, test.want, test.internal)
@@ -59,7 +59,7 @@ func TestAProjectCountsItsListedIssuesBySeverity(t *testing.T) {
 		false: {Critical: 0, High: 1, Medium: 2, Low: 0},
 		true:  {Critical: 0, High: 1, Medium: 2, Low: 1},
 	} {
-		report := NewReport(project, found, all)
+		report := NewReport(project, found, History{}, all)
 		for severity, count := range want {
 			if got := report.Count(severity); got != count {
 				t.Errorf("with all asked for: %t, the project has %d %s issues, want %d", all, got, severity, count)
@@ -78,7 +78,7 @@ func TestAReportCountsTheLowIssuesThatItsListLeavesOut(t *testing.T) {
 	project := coupling.NewProject("example.com/app")
 
 	for all, want := range map[bool]int{false: 2, true: 0} {
-		if got := NewReport(project, found, all).LowLeftOut; got != want {
+		if got := NewReport(project, found, History{}, all).LowLeftOut; got != want {
 			t.Errorf("with all asked for: %t, the list leaves out %d Low issues, want %d", all, got, want)
 		}
 	}

@@ -21,6 +21,8 @@ type Reason struct {
 	VolatilityNote string
 	// AtWorstCase is how many of the issues that drive the grade have their severity only because a volatility is not known.
 	AtWorstCase int
+	// WorstCaseNote says that the grade is what it is for lack of evidence too, and what would give it, empty when it is not.
+	WorstCaseNote string
 }
 
 // Contribution is the part that the issues of one kind have in a grade.
@@ -57,7 +59,7 @@ func (s Severity) weight() int { return int(s) }
 
 // reasonFor explains a grade from the issues that are listed. The limit is what keeps it from being better than a B, empty
 // when nothing does.
-func reasonFor(listed []Issue, internalCouplings int, limit string) Reason {
+func reasonFor(listed []Issue, internalCouplings int, limit string, history History) Reason {
 	issues := graded(listed)
 	diagnostics := countIf(listed, func(issue Issue) bool { return issue.Kind.Diagnostic() })
 	if len(issues) == 0 {
@@ -71,22 +73,37 @@ func reasonFor(listed []Issue, internalCouplings int, limit string) Reason {
 		VolatilityNote: volatilityNote(issues, diagnostics),
 		AtWorstCase:    countIf(drivers, Issue.AtWorstCase),
 	}
+	reason.WorstCaseNote = worstCaseNote(reason.AtWorstCase, drivers, history)
 	sentences := []string{
 		fmt.Sprintf("Driven by %s, led by %s; %s is the largest contributor.",
 			severityPhrase(drivers), kindsPhrase(reason.Leading), reason.Dimension),
-		reason.VolatilityNote, worstCaseNote(reason.AtWorstCase, drivers), limit,
+		reason.VolatilityNote, reason.WorstCaseNote, limit,
 	}
 	reason.Summary = strings.Join(slices.DeleteFunc(sentences, func(each string) bool { return each == "" }), " ")
 	return reason
 }
 
-// worstCaseNote says that the grade is what it is for lack of evidence too, and what would give it.
-func worstCaseNote(count int, drivers []Issue) string {
+// worstCaseNote is the one for this number of the issues that drive the grade.
+func worstCaseNote(count int, drivers []Issue, history History) string {
 	if count == 0 {
 		return ""
 	}
 	return fmt.Sprintf("%d of %s at worst case, for a volatility that is not known: "+
-		"the whole history or declared subdomains would settle this.", count, severityPhrase(drivers))
+		"%s would settle this.", count, severityPhrase(drivers), history.settling())
+}
+
+// settling is what would make known the volatility that is not. Of a history that was read whole there is no more to read:
+// it is no evidence, as when most of its commits are wide.
+func (h History) settling() string {
+	const declared = "declared subdomains"
+	switch {
+	case !h.Read:
+		return "the history or " + declared
+	case h.Cut:
+		return "the whole history or " + declared
+	default:
+		return declared
+	}
 }
 
 // driving gives the issues that make the grade what it is: the High and the Critical ones, or the Medium ones when there

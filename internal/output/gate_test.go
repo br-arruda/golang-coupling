@@ -55,6 +55,20 @@ Not Analyzed (blind spots):
 	}
 }
 
+func TestTheGateSaysThatTheGradeIsAtItsWorstCaseWhetherTheProjectPassesOrNot(t *testing.T) {
+	report := balance.Report{Grade: balance.GradeB, Reason: balance.Reason{WorstCaseNote: "2 of 2 at worst case."}}
+	for _, test := range []struct {
+		verdict balance.Verdict
+		want    string
+	}{
+		{balance.Verdict{}, "Grade: B  ✅ PASSED\n2 of 2 at worst case.\n\nMetrics:\n"},
+		{balance.Verdict{Blocking: []balance.Blocker{{Reason: "This is wrong"}}, Cap: "Capped by that."},
+			"Grade: B  ❌ FAILED\n2 of 2 at worst case.\nCapped by that.\n\nMetrics:\n"},
+	} {
+		expect(t, gateOf(report, test.verdict), test.want)
+	}
+}
+
 func TestTheIssuesThatBlockAreListedUnderTheirReasonTenAtMost(t *testing.T) {
 	order, store := in("internal/order").ImportPath, in("internal/store").ImportPath
 	tie := balance.Issue{Kind: balance.CascadingChangeRisk, Severity: balance.High, Source: order, Target: store}

@@ -24,7 +24,8 @@ type Report struct {
 
 // NewReport concludes on a project from its couplings and the issues found in it, in any order. The Low issues are left
 // out unless all are asked for, which changes the list and its counts, and never the grade nor what drives it.
-func NewReport(project *coupling.Project, found []Issue, all bool) Report {
+// The history is how much was read for the volatilities, and says only what would make known those that are not.
+func NewReport(project *coupling.Project, found []Issue, history History, all bool) Report {
 	report := Report{Issues: list(found, all), Score: 1}
 	report.LowLeftOut = len(list(found, true)) - len(report.Issues)
 	total := 0.0
@@ -41,7 +42,7 @@ func NewReport(project *coupling.Project, found []Issue, all bool) Report {
 		report.Score = total / float64(report.InternalCouplings)
 	}
 	report.Grade = gradeOf(graded(report.Issues), evidence{report.InternalCouplings, report.UnknownVolatility})
-	report.Reason = reasonFor(report.Issues, report.InternalCouplings, report.Cap())
+	report.Reason = reasonFor(report.Issues, report.InternalCouplings, report.Cap(), history)
 	return report
 }
 

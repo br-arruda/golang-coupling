@@ -7,14 +7,13 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
-	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // factsOf gathers what this analysis did not look at. The history and the error are the two that churn.Read gave.
-func factsOf(settings *config.Config, found *source.Discovery, reading *source.Reading, history churn.History, noHistory error) manifest.Facts {
+func factsOf(settings rules, found *source.Discovery, reading *source.Reading, history churn.History, noHistory error) manifest.Facts {
 	reason, words := whyNoHistory(noHistory)
 	shown := namesIn(reading.Project)
 	untied, untiedNames := untiedIn(reading)
@@ -28,7 +27,7 @@ func factsOf(settings *config.Config, found *source.Discovery, reading *source.R
 		MostlyWide:           !isEvidence(history),
 		MaxPackages:          churn.MaxDirectories,
 		PartialModule:        partialModule(found),
-		ConfigurationOutside: outside(found.Root, settings.File()),
+		ConfigurationOutside: outside(settings.analyzed, settings.File()),
 		OutsideNotRead:       reading.OutsideNotRead,
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),
@@ -155,7 +154,7 @@ func mixed(found *source.Discovery) []string {
 
 // unmatched are the patterns that selected no directory with a Go file and, of exclude, those that left no file out. One
 // whose package could not be read is no mistake of the configuration.
-func unmatched(settings *config.Config, found *source.Discovery) []string {
+func unmatched(settings rules, found *source.Discovery) []string {
 	directories, excluded := slices.Clone(found.Closed), []string(nil)
 	for _, each := range found.Packages {
 		directories = append(directories, each.Dir)

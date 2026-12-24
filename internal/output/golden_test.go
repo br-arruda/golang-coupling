@@ -273,7 +273,7 @@ func TestTheWholeSummaryAndTheWholeReportOfASmallProject(t *testing.T) {
 	for range 20 {
 		project := shop()
 		summary := Summary{
-			Name: "shop", Project: project, Report: balance.NewReport(project, issuesOfShop(project), false),
+			Name: "shop", Project: project, Report: balance.NewReport(project, issuesOfShop(project), balance.History{Read: true, Cut: true}, false),
 			Manifest: manifest.New(facts),
 		}
 		if got, want := written(t, summary), backquoted(golden); got != want {

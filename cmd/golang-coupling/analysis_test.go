@@ -119,16 +119,20 @@ func TestAnAnalysisThatCannotBeMadeSaysWhyInPlainWords(t *testing.T) {
 	}
 }
 
-func TestADirectoryWithNoPackageIsAnErrorWhateverIsAskedOfIt(t *testing.T) {
-	t.Chdir(projectOf(t, map[string]string{"go.mod": "module example.com/shop\n", "tests/a_test.go": "package tests\n"}))
-	for _, args := range [][]string{{"./tests"}, {"--summary", "./tests"}, {"--check", "./tests"}, {"--check", "--min-grade", "F", "./tests"}} {
-		var stdout, stderr strings.Builder
+func TestADirectoryWithNoPackageIsAnErrorThatNamesItAsTypedWhateverIsAskedOfIt(t *testing.T) {
+	tests := filepath.Join(projectOf(t, map[string]string{"go.mod": "module example.com/shop\n", "tests/a_test.go": "package tests\n"}), "tests")
+	t.Chdir(tests)
+	for _, typed := range []string{".", "./...", "...", "../tests", "../tests/", "../tests/...", tests, tests + "/..."} {
+		for _, args := range [][]string{nil, {"--summary"}, {"--check"}, {"--check", "--min-grade", "F"}} {
+			var stdout, stderr strings.Builder
 
-		status := run(args, present, &stdout, &stderr)
+			status := run(append(args, typed), present, &stdout, &stderr)
 
-		const want = "golang-coupling: no Go package was found in ./tests: 1 Go file was passed over (tests: 1)\n"
-		if status != 1 || stdout.Len() != 0 || stderr.String() != want {
-			t.Errorf("golang-coupling %v exited %d, printed %q and says %q; want 1, nothing and %q", args, status, stdout.String(), stderr.String(), want)
+			want := "golang-coupling: no Go package was found in " + typed + ": 1 Go file was passed over (tests: 1)\n"
+			if status != 1 || stdout.Len() != 0 || stderr.String() != want {
+				t.Errorf("golang-coupling %v %s exited %d, printed %q and says %q; want 1, nothing and %q",
+					args, typed, status, stdout.String(), stderr.String(), want)
+			}
 		}
 	}
 }

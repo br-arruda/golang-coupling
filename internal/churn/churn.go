@@ -52,14 +52,19 @@ const DefaultMonths = 6
 // present. Zero months stand for none given, and a negative number is an error. A history that cannot be read whole is
 // an error, ErrNoRepository, ErrNoGit or ErrGitFailed when git is why.
 func Read(path string, months int, present time.Time) (History, error) {
-	if months < 0 {
-		return History{}, fmt.Errorf("a history of %d months: the number cannot be negative", months)
-	}
 	root, err := rootOf(path)
 	if err != nil {
 		return History{}, err
 	}
-	commits, edges, err := commitsSince(root, present.AddDate(0, -cmp.Or(months, DefaultMonths), 0))
+	return readFrom(root, "HEAD", months, present)
+}
+
+// readFrom reads the commits of the window among this one and all those before it.
+func readFrom(root, last string, months int, present time.Time) (History, error) {
+	if months < 0 {
+		return History{}, fmt.Errorf("a history of %d months: the number cannot be negative", months)
+	}
+	commits, edges, err := commitsSince(root, last, present.AddDate(0, -cmp.Or(months, DefaultMonths), 0))
 	if err != nil {
 		return History{}, err
 	}

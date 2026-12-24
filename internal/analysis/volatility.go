@@ -6,15 +6,21 @@ import (
 	"path/filepath"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
-	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
+
+// Declarations are what a configuration says of the package in a directory, given as an absolute path.
+type Declarations interface {
+	IsPrelude(directory string) bool
+	Subdomain(directory string) (coupling.Subdomain, bool)
+	VolatilityOverride(directory string) (coupling.Volatility, bool)
+}
 
 // DescribeVolatility gives each package of the project whose directory is known all the evidence there is of its
 // volatility: what the configuration declares for it, and its commits with their days. What the reading of the code
 // learned of it stays. The history and the error are the two that churn.Read gave. One that is no evidence counts for no
 // package, as if it had not been read.
-func DescribeVolatility(project *coupling.Project, settings *config.Config, history churn.History, noHistory error) {
+func DescribeVolatility(project *coupling.Project, settings Declarations, history churn.History, noHistory error) {
 	for _, pkg := range project.Packages() {
 		traits, _ := project.Traits(pkg)
 		if traits.Directory == "" {
@@ -40,7 +46,7 @@ func isEvidence(history churn.History) bool {
 	return float64(history.Wide) <= maxWideShare*float64(history.Wide+history.Counted)
 }
 
-func declaredFor(directory string, settings *config.Config) coupling.VolatilityEvidence {
+func declaredFor(directory string, settings Declarations) coupling.VolatilityEvidence {
 	var evidence coupling.VolatilityEvidence
 	evidence.Subdomain, _ = settings.Subdomain(directory)
 	evidence.Override, _ = settings.VolatilityOverride(directory)

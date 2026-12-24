@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -30,7 +31,7 @@ func TestWithNoIssueThatCountsTheReasonIsTheNumberOfInternalCouplings(t *testing
 		{12, []Issue{{Kind: PrimitiveObsession, Severity: Low, Source: a, Target: a}},
 			"No graded coupling issues across 12 internal coupling(s); grade reflects low issue density."},
 	} {
-		if got := NewReport(projectWith(test.internal), test.found, false).Reason.Summary; got != test.want {
+		if got := NewReport(projectWith(test.internal), test.found, History{}, false).Reason.Summary; got != test.want {
 			t.Errorf("with %d internal couplings and %v, the reason is\n%q, want\n%q", test.internal, test.found, got, test.want)
 		}
 	}
@@ -62,7 +63,7 @@ func TestTheReasonOfABSaysWhatKeepsItFromBeingBetter(t *testing.T) {
 			"Driven by 1 high/critical issue(s), led by God Package (1); distance is the largest contributor."},
 		{"an issue and no coupling", 0, 0, god, medium + " 0 internal couplings: " + capped},
 	} {
-		if got := NewReport(projectKnownBut(test.unknown, test.internal), test.found, false).Reason.Summary; got != test.want {
+		if got := NewReport(projectKnownBut(test.unknown, test.internal), test.found, History{}, false).Reason.Summary; got != test.want {
 			t.Errorf("with %s, the reason is\n%q, want\n%q", test.name, got, test.want)
 		}
 	}
@@ -70,7 +71,7 @@ func TestTheReasonOfABSaysWhatKeepsItFromBeingBetter(t *testing.T) {
 
 func TestTheReasonSaysHowManyOfTheIssuesThatDriveTheGradeAreAtTheirWorstCase(t *testing.T) {
 	const (
-		settled = " at worst case, for a volatility that is not known: the whole history or declared subdomains would settle this."
+		settled = " at worst case, for a volatility that is not known: the history or declared subdomains would settle this."
 		high    = "Driven by 2 high/critical issue(s), led by Global Complexity (2); distance is the largest contributor."
 		medium  = "Driven by 2 medium issue(s), led by God Package (2); distance is the largest contributor."
 		note    = " Volatility/churn contributes through 1 issue(s)."
@@ -94,11 +95,35 @@ func TestTheReasonSaysHowManyOfTheIssuesThatDriveTheGradeAreAtTheirWorstCase(t *
 		{"Medium issues that give a C", 6, 6, atWorstCase(1, god), medium + " 1 of 2 medium issue(s)" + settled, 1},
 		{"none", 0, 12, strong, high, 0},
 	} {
-		got := NewReport(projectKnownBut(test.unknown, test.internal), test.found, false).Reason
+		got := NewReport(projectKnownBut(test.unknown, test.internal), test.found, History{}, false).Reason
 
 		if got.Summary != test.want || got.AtWorstCase != test.count {
 			t.Errorf("at the worst case, %s: the reason counts %d and is\n%q, want %d and\n%q",
 				test.name, got.AtWorstCase, got.Summary, test.count, test.want)
+		}
+		note := got.WorstCaseNote
+		if isThere := strings.HasSuffix(note, settled) && strings.Contains(got.Summary, note); isThere != (test.count > 0) || !isThere && note != "" {
+			t.Errorf("at the worst case, %s: the note of its own is %q, want the one of the summary, if any", test.name, note)
+		}
+	}
+}
+
+func TestTheReasonSaysWhatWouldSettleAWorstCaseByWhyTheVolatilityIsNotKnown(t *testing.T) {
+	for name, test := range map[string]struct {
+		history History
+		settles string
+	}{
+		"not read":                               {History{Months: 6}, "the history or declared subdomains"},
+		"cut":                                    {History{Read: true, Cut: true, Counted: 9}, "the whole history or declared subdomains"},
+		"cut, and with most commits wide":        {History{Read: true, Cut: true, Wide: 3}, "the whole history or declared subdomains"},
+		"read whole, and with most commits wide": {History{Read: true, Wide: 3}, "declared subdomains"},
+		"read whole, and not that of the packages": {History{Read: true, Counted: 9}, "declared subdomains"},
+	} {
+		reason := NewReport(projectKnownBut(12, 12), atWorstCase(1, issuesOfKind(GlobalComplexity, High)), test.history, false).Reason
+
+		want := "1 of 1 high/critical issue(s) at worst case, for a volatility that is not known: " + test.settles + " would settle this."
+		if reason.WorstCaseNote != want || !strings.Contains(reason.Summary, " "+want) {
+			t.Errorf("with a history %s the note is %q, want %q, and in the reason\n%s", name, reason.WorstCaseNote, want, reason.Summary)
 		}
 	}
 }
@@ -133,7 +158,7 @@ func TestTheReasonNamesUpToThreeKindsThatWeighMost(t *testing.T) {
 		{"only low issues", issuesOfKind(PrimitiveObsession, Low), nil},
 		{"no issue", nil, nil},
 	} {
-		if got := NewReport(projectWith(100), test.found, true).Reason.Leading; !slices.Equal(got, test.want) {
+		if got := NewReport(projectWith(100), test.found, History{}, true).Reason.Leading; !slices.Equal(got, test.want) {
 			t.Errorf("with %s, the kinds are %v, want %v", test.name, got, test.want)
 		}
 	}
@@ -166,7 +191,7 @@ func TestTheReasonNamesTheDimensionThatWeighsMost(t *testing.T) {
 		{"primitive obsession", strength, StrengthDimension},
 		{"hidden coupling", volatility, VolatilityDimension},
 	} {
-		if got := NewReport(projectWith(100), test.found, true).Reason.Dimension; got != test.want {
+		if got := NewReport(projectWith(100), test.found, History{}, true).Reason.Dimension; got != test.want {
 			t.Errorf("with %s, the dimension is %q, want %q", test.name, got, test.want)
 		}
 	}
@@ -202,7 +227,7 @@ func TestTheReasonForAGradeWithIssuesReadsAsOneLine(t *testing.T) {
 			note: "Volatility/churn contributes through 0 issue(s), plus 2 accidental-volatility diagnostic(s) reported but not graded.",
 		},
 	} {
-		got := NewReport(projectWith(100), test.found, true).Reason
+		got := NewReport(projectWith(100), test.found, History{}, true).Reason
 		if got.Summary != test.want {
 			t.Errorf("the reason is\n%q, want\n%q", got.Summary, test.want)
 		}
@@ -239,7 +264,7 @@ func TestTheReasonIsAboutTheWorstIssuesAlone(t *testing.T) {
 			VolatilityNote: "Volatility/churn contributes through 1 issue(s).",
 		}},
 	} {
-		if got := NewReport(projectWith(100), test.found, false).Reason; !reflect.DeepEqual(got, test.want) {
+		if got := NewReport(projectWith(100), test.found, History{}, false).Reason; !reflect.DeepEqual(got, test.want) {
 			t.Errorf("with %s, the reason is\n%+v, want\n%+v", test.name, got, test.want)
 		}
 	}
@@ -256,7 +281,7 @@ func TestAskingForAllTheIssuesChangesNeitherTheGradeNorTheReason(t *testing.T) {
 		for _, internal := range []int{0, 5, 100} {
 			project, found := projectWith(internal), slices.Concat(low, found)
 
-			byDefault, all := NewReport(project, found, false), NewReport(project, found, true)
+			byDefault, all := NewReport(project, found, History{}, false), NewReport(project, found, History{}, true)
 
 			if byDefault.Count(Low) != 0 || all.Count(Low) < len(low) {
 				t.Errorf("%d low issues are listed by default, and %d when all are asked for", byDefault.Count(Low), all.Count(Low))
@@ -275,7 +300,7 @@ func TestWithNoIssueThatCountsTheReasonOnlyAddsTheListedLowIssuesThatWereNotGrad
 		for _, internal := range []int{0, 5, 100} {
 			project := projectWith(internal)
 
-			byDefault, all := NewReport(project, found, false), NewReport(project, found, true)
+			byDefault, all := NewReport(project, found, History{}, false), NewReport(project, found, History{}, true)
 
 			want := byDefault.Reason
 			want.Summary += " 2 low issue(s) reported but not graded."

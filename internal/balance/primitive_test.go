@@ -58,7 +58,7 @@ func TestTheFunctionWithTheMostParametersOfBasicTypesComesFirst(t *testing.T) {
 		coupling.Signature{Name: "D", Parameters: 4, Basic: 4},
 	)
 
-	got := targetsOf(NewReport(project, PrimitiveObsessions(project), true).Issues)
+	got := targetsOf(NewReport(project, PrimitiveObsessions(project), History{}, true).Issues)
 
 	want := []string{"C: 9 of 10 parameters", "B: 4 of 6 parameters", "D: 4 of 4 parameters", "A: 3 of 3 parameters"}
 	if !slices.Equal(got, want) {
@@ -82,7 +82,7 @@ func TestEachFunctionWithPrimitiveObsessionIsToldAndNoneCountsForTheGrade(t *tes
 	)
 	found := PrimitiveObsessions(project)
 
-	all, some, none := NewReport(project, found, true), NewReport(project, found, false), NewReport(project, nil, true)
+	all, some, none := NewReport(project, found, History{}, true), NewReport(project, found, History{}, false), NewReport(project, nil, History{}, true)
 
 	targets := targetsOf(all.Issues)
 	if want := []string{"A.Do: 3 of 3 parameters", "B.Do: 3 of 3 parameters"}; !slices.Equal(targets, want) || all.LowLeftOut != 0 {

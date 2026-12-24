@@ -43,7 +43,7 @@ func TestTheCapOfAGradeSaysWhatIsMissingForABetterOne(t *testing.T) {
 		{"nothing missing for a B that the issues make", 0, 10, slices.Concat(medium, more), GradeB, ""},
 		{"a grade below the cap", 1, 20, high, GradeC, ""},
 	} {
-		report := NewReport(projectKnownBut(test.unknown, test.internal), test.found, true)
+		report := NewReport(projectKnownBut(test.unknown, test.internal), test.found, History{}, true)
 
 		if got := report.Cap(); got != test.want || report.Grade != test.grade || !strings.Contains(report.Reason.Summary, got) {
 			t.Errorf("with %s the cap of the grade %s is %q, want %q for %s, which is in the reason %q",

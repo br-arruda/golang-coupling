@@ -38,7 +38,7 @@ func TestTheGradeFollowsTheIssuesOverTheInternalCouplings(t *testing.T) {
 	} {
 		found := issuesWith(map[Severity]int{Critical: test.critical, High: test.high, Medium: test.medium, Low: test.low})
 
-		if got := NewReport(projectWith(test.internal), found, true).Grade; got != test.want {
+		if got := NewReport(projectWith(test.internal), found, History{}, true).Grade; got != test.want {
 			t.Errorf("%+v: the grade is %v", test, got)
 		}
 	}
@@ -53,7 +53,7 @@ func TestTheGradeCountsTheIssuesAsAPersonSeesThemAndNoDiagnostic(t *testing.T) {
 			{Kind: AccidentalVolatility, Severity: Critical, Source: b, Target: b},
 		},
 	} {
-		if got := NewReport(projectWith(10), found, false).Grade; got != GradeA {
+		if got := NewReport(projectWith(10), found, History{}, false).Grade; got != GradeA {
 			t.Errorf("with %s, the grade is %v, want %v", name, got, GradeA)
 		}
 	}
@@ -87,7 +87,7 @@ func TestTheGradeIsAnAOnlyWhenEveryVolatilityIsKnown(t *testing.T) {
 	} {
 		found := issuesWith(map[Severity]int{High: test.high, Medium: test.medium})
 
-		got := NewReport(projectKnownBut(test.unknown, test.internal), found, false)
+		got := NewReport(projectKnownBut(test.unknown, test.internal), found, History{}, false)
 
 		if got.Grade != test.want || got.UnknownVolatility != test.unknown {
 			t.Errorf("%+v: the grade is %v, with %d couplings of a volatility that is not known", test, got.Grade, got.UnknownVolatility)

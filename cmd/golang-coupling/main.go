@@ -65,7 +65,13 @@ func analyze(asked *request, stdout io.Writer) (passed bool, err error) {
 	if err != nil {
 		return false, explain(asked.path, err)
 	}
-	write, passed := answer(asked, found)
+	var baseline *output.Baseline
+	if asked.baseline != "" {
+		if baseline, err = baselineOf(asked, found); err != nil {
+			return false, err
+		}
+	}
+	write, passed := answer(asked, found, baseline)
 	if asked.output != "" {
 		return passed, save(asked.output, write)
 	}
@@ -73,7 +79,7 @@ func analyze(asked *request, stdout io.Writer) (passed bool, err error) {
 }
 
 // answer is what writes the text that was asked for, and whether the project passes.
-func answer(asked *request, found *analysis.Analysis) (write func(io.Writer) error, passed bool) {
+func answer(asked *request, found *analysis.Analysis, baseline *output.Baseline) (write func(io.Writer) error, passed bool) {
 	summary := output.Summary{
 		Name:       found.Name,
 		Project:    found.Project,
@@ -82,15 +88,28 @@ func answer(asked *request, found *analysis.Analysis) (write func(io.Writer) err
 		BlindSpots: asked.blindSpots,
 	}
 	switch {
+	case asked.json:
+		return output.JSON{
+			Summary: summary, Version: ownVersion(), History: found.History, CoChanges: found.CoChanges, Baseline: baseline,
+		}.Write, true
+	case baseline != nil:
+		return compared(asked, output.Comparison{Summary: summary, Baseline: *baseline, All: asked.all})
 	case asked.check:
 		verdict := asked.gate.Judge(found.Report)
 		return output.Gate{Summary: summary, Verdict: verdict}.Write, verdict.Passed()
-	case asked.json:
-		return output.JSON{Summary: summary, Version: ownVersion(), History: found.History, CoChanges: found.CoChanges}.Write, true
 	case asked.summary:
 		return summary.Write, true
 	default:
-		report := output.Report{Summary: summary, Files: found.Files, CoChanges: found.CoChanges, All: asked.analysis.AllIssues}
+		report := output.Report{Summary: summary, Files: found.Files, CoChanges: found.CoChanges, All: asked.all}
 		return report.Write, true
 	}
+}
+
+// compared is the answer about what changed: the comparison, or the gate that it gives.
+func compared(asked *request, comparison output.Comparison) (write func(io.Writer) error, passed bool) {
+	if !asked.check {
+		return comparison.Write, true
+	}
+	verdict := comparison.Baseline.Comparison.Ratchet(asked.gate.FailOn)
+	return output.Ratchet{Comparison: comparison, Verdict: verdict}.Write, verdict.Passed()
 }

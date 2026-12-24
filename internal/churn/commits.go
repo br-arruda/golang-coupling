@@ -11,9 +11,9 @@ import (
 // commitsSince gives the commits made at that moment or after it, among the last one and all those before it, and how
 // many more are at the edge of a shallow clone. The date of every one is read, because a commit with an old date may
 // come after others with a recent one.
-func commitsSince(root string, start time.Time) (commits []commit, edges int, err error) {
+func commitsSince(root, last string, start time.Time) (commits []commit, edges int, err error) {
 	// The two dashes keep a file with the name HEAD from being taken for it.
-	list, err := git(root, "", "rev-list", "--timestamp", "--parents", "HEAD", "--")
+	list, err := git(root, "", "rev-list", "--timestamp", "--parents", last, "--")
 	if err != nil {
 		return nil, 0, err
 	}
