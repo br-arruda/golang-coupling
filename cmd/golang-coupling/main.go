@@ -64,7 +64,7 @@ func ownVersion() string {
 func analyze(asked *request, stdout io.Writer) (passed bool, err error) {
 	found, baseline, err := analyzed(asked)
 	if err != nil {
-		return false, explain(asked.path, err)
+		return false, explain(asked, err)
 	}
 	var changed coupling.Package
 	if asked.impact != "" {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"strconv"
 
 	"github.com/spf13/pflag"
 
@@ -33,6 +34,12 @@ func (o optional) Set(text string) error {
 		return nil
 	}
 	return o.number.Set(text)
+}
+
+// takesNumberForPath says whether the path reads as the number that --hotspots was left without, as "--hotspots 3" gives it.
+func (r *request) takesNumberForPath() bool {
+	number, err := strconv.ParseUint(r.path, 10, 31)
+	return err == nil && number > 0 && r.hotspots != nil && *r.hotspots == 0
 }
 
 // hotspotsOf is what writes the first packages to look at, as a text or as a document.

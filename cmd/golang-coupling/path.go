@@ -8,11 +8,14 @@ import (
 	"strings"
 )
 
-// explain says in plain words what is wrong with the path that a person gave, or gives back the error of the analysis when
+// explain says in plain words what is wrong with the path that was asked for, or gives back the error of the analysis when
 // the path is a directory. It looks at the path again, because that error does not tell the path from another file.
-func explain(path string, err error) error {
+func explain(asked *request, err error) error {
+	path := asked.path
 	info, wrong := os.Stat(directoryOf(path))
 	switch {
+	case errors.Is(wrong, fs.ErrNotExist) && asked.takesNumberForPath():
+		return fmt.Errorf("the path does not exist: %s; to ask for that number of packages, join it to the flag: --hotspots=%s", path, path)
 	case errors.Is(wrong, fs.ErrNotExist):
 		return fmt.Errorf("the path does not exist: %s", path)
 	case wrong != nil:

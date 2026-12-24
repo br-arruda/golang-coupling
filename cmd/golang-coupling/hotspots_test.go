@@ -83,3 +83,35 @@ func TestTheHotspotsAreADocumentWhenOneIsAskedFor(t *testing.T) {
 		}
 	}
 }
+
+// The number of the flag may be left out, so what comes after a space is the path.
+func TestANumberApartFromTheFlagOfTheHotspotsIsToldFromAPath(t *testing.T) {
+	root := projectOf(t, shop)
+	t.Chdir(root)
+	const joins = "; to ask for that number of packages, join it to the flag: --hotspots="
+	for _, test := range []struct {
+		args []string
+		says string
+	}{
+		{[]string{"--hotspots", "3"}, "the path does not exist: 3" + joins + "3"},
+		{[]string{"--json", "--hotspots", "12"}, "the path does not exist: 12" + joins + "12"},
+		{[]string{"--hotspots", "0"}, "the path does not exist: 0"},
+		{[]string{"--hotspots", "3a"}, "the path does not exist: 3a"},
+		{[]string{"--hotspots=2", "3"}, "the path does not exist: 3"},
+		{[]string{"3"}, "the path does not exist: 3"},
+	} {
+		var stdout, stderr strings.Builder
+
+		status := run(test.args, present, &stdout, &stderr)
+
+		if want := "golang-coupling: " + test.says + "\n"; status != 1 || stdout.Len() != 0 || stderr.String() != want {
+			t.Errorf("golang-coupling %v exited %d, printed %q and says %q; want 1, nothing and %q",
+				test.args, status, stdout.String(), stderr.String(), want)
+		}
+	}
+
+	write(t, filepath.Join(root, "3", "three.go"), "package three\n")
+	if printed := succeed(t, "--hotspots", "3"); !strings.HasPrefix(printed, "Top 5 ") {
+		t.Errorf("with a directory named 3, golang-coupling --hotspots 3 printed\n%s\nwant its first five", printed)
+	}
+}
