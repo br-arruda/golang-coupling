@@ -120,11 +120,14 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"1 cycle of imports (a) was found, which Go does not compile, so references between and through its packages may be missing.",
 			"2 cycles of imports (a and b) were found, which Go does not compile, so references between and through their packages may be missing."},
 		{"package-names-untied", Facts{Untied: one, UntiedNames: 1}, Facts{Untied: two, UntiedNames: 3},
-			"1 name of a package in 1 file (a) could not be tied to one of its imports, so the references through it are missing.",
-			"3 names of packages in 2 files (a and b) could not be tied to one of their imports, so the references through them are missing."},
+			"1 name of a package in 1 file (a) could not be tied to one of its imports, so the references through it are missing" + stillTold,
+			"3 names of packages in 2 files (a and b) could not be tied to one of their imports, so the references through them are missing" + stillTold},
 		{"names-alone-untied", Facts{UntiedAlone: one, UntiedAloneNames: 1}, Facts{UntiedAlone: two, UntiedAloneNames: 3},
-			"1 name that stands alone in 1 file (a) could not be tied to its package nor to an import with a dot, so the references through it are missing.",
-			"3 names that stand alone in 2 files (a and b) could not be tied to their package nor to an import with a dot, so the references through them are missing."},
+			"1 name that stands alone in 1 file (a) could not be tied to its package nor to an import with a dot, so the references through it are missing" + stillTold,
+			"3 names that stand alone in 2 files (a and b) could not be tied to their package nor to an import with a dot, so the references through them are missing" + stillTold},
+		{"names-not-found", Facts{Missing: one, MissingNames: 1}, Facts{Missing: two, MissingNames: 3},
+			"1 name in 1 file (a) could not be found in what was read of the package of the project that declares it, so the references through it are missing" + stillTold,
+			"3 names in 2 files (a and b) could not be found in what was read of the packages of the project that declare them, so the references through them are missing" + stillTold},
 		{"patterns-unmatched", Facts{Unmatched: one}, Facts{Unmatched: two},
 			"1 pattern of the configuration (a) selected nothing, so what it declares is not in effect; correct it or remove it.",
 			"2 patterns of the configuration (a and b) selected nothing, so what they declare is not in effect; correct them or remove them."},
@@ -141,9 +144,12 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 	}
 }
 
+// stillTold ends each note about names that are tied to nothing.
+const stillTold = "; an import left with none is told as one Contract reference with no name, which says only that the package is used."
+
 func TestTheNamesThatAreTiedToNoImportAreCountedApartFromTheirFiles(t *testing.T) {
 	expectNotes(t, Facts{Untied: []string{"a"}, UntiedNames: 2}, Note{"package-names-untied",
-		"2 names of packages in 1 file (a) could not be tied to one of its imports, so the references through them are missing."})
+		"2 names of packages in 1 file (a) could not be tied to one of its imports, so the references through them are missing" + stillTold})
 }
 
 func TestANoteNamesTheFirstFiveAndSaysHowManyMoreThereAre(t *testing.T) {
@@ -197,7 +203,7 @@ func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
 		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-built", "files-excluded", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
-		"package-names-untied", "names-alone-untied", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
+		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
 	first := New(facts).Notes
@@ -236,7 +242,7 @@ func TestTheNotesOfTheHistoryAndOfTheVolatilityAreToldApartFromThoseOfWhatWasRea
 				want = append(want, note)
 			}
 		}
-		if len(want) != 14 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
+		if len(want) != 15 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
 			t.Errorf("the notes of what was read are\n%q, want\n%q and all the blind spots", got.Notes, want)
 		}
 		if again := New(each); !slices.Equal(all.Notes, again.Notes) {
@@ -251,7 +257,7 @@ func everything() Facts {
 		Platform: platform, NoHistory: TurnedOff, Edges: 1, WideCommits: 1, PartialModule: "example.com/app",
 		ConfigurationOutside: "../.coupling.toml", OutsideNotRead: true, ExportsNotRead: true,
 		NotBuilt: []string{"a.go"}, Excluded: []string{"b.go", "c.go"}, Unreadable: []string{"d.go"}, Mixed: []string{"e"},
-		Closed: []string{"m"}, Untied: []string{"n.go"}, UntiedNames: 1, UntiedAlone: []string{"o.go"}, UntiedAloneNames: 1,
+		Closed: []string{"m"}, Untied: []string{"n.go"}, UntiedNames: 1, UntiedAlone: []string{"o.go"}, UntiedAloneNames: 1, Missing: []string{"p.go"}, MissingNames: 1,
 		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, ImportCycles: []string{"./i -> ./j -> ./i"},
 		Unmatched: []string{"subdomains.core: k"}, UnknownVolatility: []string{"./l"},
 	}

@@ -58,7 +58,7 @@ const (
 	VariableRead Kind = "VariableRead"
 	// InterfaceEmbedding embeds an interface.
 	InterfaceEmbedding Kind = "InterfaceEmbedding"
-	// BareImport is an import of which no name is used, or, for one with a dot, no name that is known to be of the package.
+	// BareImport is an import to which no name that the file uses is tied: it uses none, or which ones they are is not known.
 	BareImport Kind = "BareImport"
 )
 

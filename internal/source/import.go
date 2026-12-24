@@ -56,7 +56,8 @@ func (r *reader) target(importPath string) coupling.Package {
 }
 
 // addOutside adds the reference of a name of a package that was not read, which the package in front of it tells. When
-// nothing declares what is in front, the name waits until the whole file is read.
+// nothing declares what is in front, the name waits until the whole file is read. A name that a package of the project
+// lacks may be declared in what was not read of it, and is counted.
 func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 	qualifier, ok := selector.X.(*ast.Ident)
 	if !ok {
@@ -68,11 +69,18 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 		u.undeclared[qualifier.Name] = append(u.undeclared[qualifier.Name], reference)
 		return
 	}
-	if pkg, ok := meaning.(*types.PkgName); ok {
+	pkg, ok := meaning.(*types.PkgName)
+	if !ok || pkg.Imported().Path() == cgo {
+		return
+	}
+	switch importPath := pkg.Imported().Path(); {
+	case u.byPath[importPath] == nil:
 		u.used[qualifier.Name] = true
-		if importPath := pkg.Imported().Path(); u.byPath[importPath] == nil && importPath != cgo {
-			u.add(u.target(importPath), reference)
-		}
+		u.add(u.target(importPath), reference)
+	case pkg.Imported().Scope().Lookup(selector.Sel.Name) != nil:
+		u.used[qualifier.Name] = true // addUse adds the reference
+	case !u.isTrusted(importPath, u.pkg): // of any other package it is a mistake of the code
+		u.missing[importPath+"."+selector.Sel.Name] = true
 	}
 }
 
@@ -138,7 +146,8 @@ func (u *user) attribute(name string, to *imported) {
 	delete(u.undeclared, name)
 }
 
-// addBareImports adds the imports of which the file uses no name, or none that is known to be of the package.
+// addBareImports adds the imports to which no reference of the file could be tied. Go refuses an import of which nothing is
+// used, so the package is used, and nothing says how.
 func (u *user) addBareImports() {
 	for _, each := range u.imports {
 		if u.isBare(each) {
@@ -147,12 +156,18 @@ func (u *user) addBareImports() {
 	}
 }
 
+func (u *user) countMissing() {
+	if len(u.missing) > 0 {
+		u.pkg.missing = append(u.pkg.missing, Untied{File: u.file, Names: len(u.missing)})
+	}
+}
+
 func (u *user) isBare(each *imported) bool {
 	switch each.name {
 	case dot:
-		return !u.dotted[each.path] // Go refuses such an import when no name is used, so one is that is not known
+		return !u.dotted[each.path]
 	case "":
-		return len(u.undeclared) == 0 // otherwise one of them may be of this import
+		return true // whether or not one of the names that are tied to no import is of this one
 	default:
 		return !u.used[each.name]
 	}

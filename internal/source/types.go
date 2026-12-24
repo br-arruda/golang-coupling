@@ -55,6 +55,8 @@ type unit struct {
 	untied []Untied
 	// alone are its files with names that stand alone and are of no certain package.
 	alone []Untied
+	// missing are its files with names that were not found in the packages of the project that they are of.
+	missing []Untied
 	// lacksFiles says that a file of its directory, which it may need, was left out by the caller or could not be read.
 	lacksFiles bool
 	// tests are the absolute paths of the test files of its directory, those of its "_test" twin too.

@@ -29,6 +29,7 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 	facts.TypeErrors = typeErrors(reading, shown)
 	facts.ImportCycles = importCycles(reading, shown)
 	facts.Untied, facts.UntiedNames = untiedIn(reading.Untied)
+	facts.Missing, facts.MissingNames = untiedIn(reading.Missing)
 	facts.UntiedAlone, facts.UntiedAloneNames = untiedIn(reading.Alone)
 	facts.UnknownVolatility = unknownVolatility(reading.Project)
 	return facts
@@ -111,7 +112,7 @@ func unparsed(reading *source.Reading) []string {
 	return files
 }
 
-// untiedIn are the files with names that are of no certain import, and the number of these names.
+// untiedIn are the files with names that are tied to nothing, and the number of these names.
 func untiedIn(untied []source.Untied) (files []string, names int) {
 	for _, each := range untied {
 		files = append(files, each.File)
