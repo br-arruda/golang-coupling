@@ -1,0 +1,49 @@
+package coupling
+
+// Strength is how much knowledge the source of a coupling shares with its target. Its text is the name of the level.
+type Strength string
+
+// The strengths, from the strongest to the weakest.
+const (
+	Intrusive  Strength = "Intrusive"
+	Functional Strength = "Functional"
+	Model      Strength = "Model"
+	Contract   Strength = "Contract"
+)
+
+var strengthValues = map[Strength]float64{Intrusive: 1, Functional: 0.75, Model: 0.5, Contract: 0.25}
+
+// Value places the strength between 0 and 1, the strongest.
+func (s Strength) Value() float64 { return strengthValues[s] }
+
+// Distance is how far apart the two packages of a coupling are. Its text is the name of the level.
+type Distance string
+
+// The distances, from the closest to the farthest.
+const (
+	// SameFunction completes the vocabulary of the model: no two packages are at this distance (ADR-003).
+	SameFunction     Distance = "SameFunction"
+	AdjacentPackage  Distance = "AdjacentPackage"
+	DifferentPackage Distance = "DifferentPackage"
+	ExternalModule   Distance = "ExternalModule"
+)
+
+var distanceValues = map[Distance]float64{SameFunction: 0, AdjacentPackage: 0.25, DifferentPackage: 0.5, ExternalModule: 1}
+
+// Value places the distance between 0 and 1, the farthest.
+func (d Distance) Value() float64 { return distanceValues[d] }
+
+// Volatility is how much a package is expected to change. Its text is the name of the level.
+type Volatility string
+
+// The volatilities, from the most stable to the most volatile.
+const (
+	LowVolatility    Volatility = "Low"
+	MediumVolatility Volatility = "Medium"
+	HighVolatility   Volatility = "High"
+)
+
+var volatilityValues = map[Volatility]float64{LowVolatility: 0, MediumVolatility: 0.5, HighVolatility: 1}
+
+// Value places the volatility between 0 and 1, the most volatile.
+func (v Volatility) Value() float64 { return volatilityValues[v] }
