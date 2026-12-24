@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"maps"
 	"path/filepath"
 	"strings"
@@ -219,4 +220,44 @@ func TestEveryOutputSaysOnceWhichSubmodulesAreNotCheckedOut(t *testing.T) {
 	if printed := succeed(t, "--summary", whole); strings.Contains(printed, "submodule") {
 		t.Errorf("a submodule that is checked out is told:\n%s", printed)
 	}
+}
+
+// exits runs the command, which has to end with this code, and gives what it printed.
+func exits(t *testing.T, code int, args ...string) string {
+	t.Helper()
+	var stdout, stderr strings.Builder
+	if status := run(args, present, &stdout, &stderr); status != code || stderr.Len() != 0 {
+		t.Fatalf("golang-coupling %v exited %d, error output %q; want %d and nothing", args, status, stderr.String(), code)
+	}
+	return stdout.String()
+}
+
+// Twelve packages with no issue, and a library with one that is graded, in a submodule.
+func TestCodeInASubmoduleThatIsNotCheckedOutKeepsTheGradeAtABAtBest(t *testing.T) {
+	files, imports, calls := map[string]string{}, "", ""
+	for i := range 12 {
+		name := fmt.Sprintf("p%d", i)
+		files[name+"/p.go"] = "package " + name + "\n\nfunc Do() {}\n"
+		imports, calls = imports+"\t\"example.com/shop/"+name+"\"\n", calls+"\t"+name+".Do()\n"
+	}
+	files["main.go"] = "package main\n\nimport (\n" + imports + ")\n\nfunc main() {\n" + calls + "}\n"
+	const note = "1 submodule (lib) is not checked out, "
+	const capped = "1 submodule(s) with Go code of the project were not read: too little data to certify balance; grade capped at B."
+	t.Run("the project is built with it", func(t *testing.T) {
+		files["go.mod"] = "module example.com/shop\n\nrequire example.com/lib v0.0.0\n\nreplace example.com/lib => ./lib\n"
+		files["web/web.go"] = "package web\n\nimport \"example.com/lib\"\n\nvar Port int\n\nfunc Set() { lib.Set() }\n"
+		whole, clone := shopWithASubmodule(t, files)
+
+		wantSaidOnce(t, succeed(t, "--summary", whole), "\nGrade: D | ", "\n  - [High] Global Complexity: ./lib → ./lib/state\n")
+		exits(t, 1, "--check", whole)
+		wantSaidOnce(t, succeed(t, "--summary", clone), "\nGrade: B | ", "\nWhy this grade: "+capped, note)
+		wantSaidOnce(t, exits(t, 0, "--check", clone), note)
+		wantSaidOnce(t, exits(t, 1, "--check", "--min-grade", "A", clone), note)
+	})
+	t.Run("nothing says that the project is built with it", func(t *testing.T) {
+		files["go.mod"] = "module example.com/shop\n\nrequire example.com/lib v1.0.0\n"
+		_, clone := shopWithASubmodule(t, files)
+
+		wantSaidOnce(t, succeed(t, "--summary", clone), "\nGrade: A | ", note)
+	})
 }

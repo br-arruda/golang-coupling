@@ -66,6 +66,7 @@ func Read(found *Discovery) *Reading {
 	project.SetNotCheckedOut(found.notCheckedOut())
 	reader := newReader(found, project)
 	reader.readAll()
+	project.SetSubmodulesNotRead(found.submodulesOfTheProject(reader.notFound))
 	return reader.told()
 }
 

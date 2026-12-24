@@ -5,7 +5,7 @@ import "slices"
 // Cap says what is missing for a grade better than a B, in the words of the reason, and is empty when nothing is, or when
 // the issues make the grade worse than that.
 func (r Report) Cap() string {
-	on := evidence{r.InternalCouplings, r.UnknownVolatility, r.NotCheckedOut}
+	on := r.evidence()
 	if r.Grade != GradeB || on.certifies() {
 		return ""
 	}

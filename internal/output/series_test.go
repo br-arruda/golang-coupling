@@ -126,6 +126,19 @@ func TestAGradeIsHeldDownAlsoByTheFilesOfASparseCheckout(t *testing.T) {
 		"leaves out, it is a B at best, and an issue that such a volatility weighs is at its worst case.\n")
 }
 
+func TestAGradeIsHeldDownAlsoByTheCodeOfASubmodule(t *testing.T) {
+	report := balance.Report{Grade: balance.GradeB, InternalCouplings: 12, SubmodulesNotRead: 1}
+	held := Series{Points: []Point{pointOf(1, "aaaaaaaaaaaaaaaaaaaa", report, []string{"a"})}, Commits: 1, Months: 6}
+	const start = "\n* Too little is known for a better grade: with few couplings, with a volatility that is not known, "
+	const end = "it is a B at best, and an issue that such a volatility weighs is at its worst case.\n"
+
+	expect(t, held, "  aaaaaaaaaaaa  B*  ")
+	expect(t, held, start+"or with code in a submodule that was not read, "+end)
+	report.NotCheckedOut = 2
+	held.Points = append(held.Points, pointOf(2, "bbbbbbbbbbbbbbbbbbbb", report, []string{"a"}))
+	expect(t, held, start+"with files that a sparse checkout leaves out, or with code in a submodule that was not read, "+end)
+}
+
 func TestTheScoresOfAChangeAreToldApartWithTheirDifference(t *testing.T) {
 	for scores, want := range map[[2]float64]string{
 		{0.9, 0.9}: "0.900 -> 0.900 (0.000)", {0.9164, 0.9056}: "0.916 -> 0.906 (-0.010)", {0.90001, 0.90004}: "0.90001 -> 0.90004 (+0.00003)",
