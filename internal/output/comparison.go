@@ -3,7 +3,6 @@ package output
 import (
 	"fmt"
 	"io"
-	"maps"
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
@@ -41,9 +40,9 @@ func (c Comparison) Write(w io.Writer) error {
 			fmt.Sprintf("Worsened: %d", len(changed.Worsened)),
 			fmt.Sprintf("Unchanged: %d", changed.Unchanged),
 		),
-		c.list("New Issues:", balance.NewOnes(changed.New)),
-		c.list("Resolved Issues:", balance.NewOnes(changed.Resolved)),
-		c.list("Worsened Issues:", changed.Worsened),
+		c.list("New Issues:", namesOf(c.Project), balance.NewOnes(changed.New)),
+		c.list("Resolved Issues:", namesOf(c.Baseline.Project), balance.NewOnes(changed.Resolved)),
+		c.list("Worsened Issues:", namesOf(c.Project), changed.Worsened),
 		c.closing(),
 	))
 	return err
@@ -58,8 +57,9 @@ func (c Comparison) heading(title string) string {
 		linesOf(c.Report.Reason.WorstCaseNote, c.Report.Cap()), deltaText(changed.ScoreDelta, 3))
 }
 
-func (c Comparison) list(title string, issues []balance.Change) string {
-	names := c.names()
+// list tells issues of now or of the revision, with the names that the packages have there: an import path may be that of
+// another directory since then.
+func (c Comparison) list(title string, names names, issues []balance.Change) string {
 	low, diagnostics := 0, 0
 	var lines []string
 	for _, issue := range issues {
@@ -82,13 +82,6 @@ func (c Comparison) list(title string, issues []balance.Change) string {
 		lines = []string{"(none)"}
 	}
 	return section(title, lines...)
-}
-
-// names has the packages of now and those that only the revision had.
-func (c Comparison) names() names {
-	all := namesOf(c.Baseline.Project)
-	maps.Copy(all, namesOf(c.Project))
-	return all
 }
 
 // notes are those of the analysis of the revision that the current one does not have.

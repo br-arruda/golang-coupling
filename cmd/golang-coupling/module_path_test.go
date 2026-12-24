@@ -80,3 +80,58 @@ func TestAModuleWithAnotherPathKeepsItsIssues(t *testing.T) {
 		})
 	}
 }
+
+func TestAPackageInAnotherDirectoryIsAnotherPackage(t *testing.T) {
+	move := func(from, to string) func(t *testing.T, root string) {
+		return func(t *testing.T, root string) {
+			t.Helper()
+			git(t, root, "mv", from, to)
+		}
+	}
+	for name, test := range map[string]struct {
+		change func(t *testing.T, root string)
+		want   []string
+	}{
+		"moved in its module": {
+			func(t *testing.T, root string) {
+				t.Helper()
+				move("shop/internal/web", "shop/internal/site")(t, root)
+			},
+			[]string{
+				"New: 3\n  Resolved: 4\n  Worsened: 0\n  Unchanged: 2\n",
+				"New Issues:\n  - [High] Cascading Change Risk: ./shop/internal/site → ./shop/internal/rates\n",
+				"Resolved Issues:\n  - [High] Cascading Change Risk: ./shop/internal/web → ./shop/internal/rates\n",
+			},
+		},
+		"moved with its module, whose path stays": {
+			move("shop", "store"),
+			[]string{
+				"New: 5\n  Resolved: 6\n  Worsened: 0\n  Unchanged: 0\n",
+				"New Issues:\n  - [Low] High Afferent Coupling: 2 dependents → ./store/internal/rates\n",
+				"Resolved Issues:\n  - [High] Cascading Change Risk: ./shop → ./shop/internal/rates\n",
+			},
+		},
+		"taking the import paths of a module that is gone": {
+			func(t *testing.T, root string) {
+				t.Helper()
+				git(t, root, "rm", "--quiet", "-r", "shop")
+				rename(t, root, "example.com/tax", "example.com/shop")
+				write(t, filepath.Join(root, "tax", "internal", "rates", "r.go"), "package rates\n")
+			},
+			[]string{"New: 0\n  Resolved: 6\n", "\n  - [Medium] High Afferent Coupling: 2 dependents → ./shop/internal/rates\n"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := suiteAt(t)
+			test.change(t, root)
+
+			printed := succeed(t, "--baseline", "v1", "--all", root)
+
+			for _, want := range test.want {
+				if !strings.Contains(printed, want) {
+					t.Errorf("the comparison is\n%s\nwant it to contain\n%s", printed, want)
+				}
+			}
+		})
+	}
+}
