@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -61,13 +62,18 @@ func weighedByVolatility(got *analysis.Analysis) map[string]balance.Severity {
 	return severities
 }
 
-func TestWithoutTheHistoryNoProjectIsAnA(t *testing.T) {
+// balancedProject has a package that calls a function of twelve others, which is enough to certify that it is balanced.
+func balancedProject() map[string]string {
 	files := map[string]string{"go.mod": "module example.com/shop\n"}
 	for i := range 12 {
 		files[fmt.Sprintf("p%d/p.go", i)] = fmt.Sprintf("package p%d\n\nfunc Do() {}\n", i)
 		files[fmt.Sprintf("hub/use%d.go", i)] = fmt.Sprintf("package hub\n\nimport \"example.com/shop/p%d\"\n\nfunc use%d() { p%d.Do() }\n", i, i, i)
 	}
-	repository := repositoryOf(t, files)
+	return files
+}
+
+func TestWithoutTheHistoryNoProjectIsAnA(t *testing.T) {
+	repository := repositoryOf(t, balancedProject())
 	commitChange(t, repository, filepath.Join(repository, "hub", "use0.go")) // the first is wide, and alone it is no evidence
 
 	with := run(t, analysis.Options{Path: repository})
@@ -79,4 +85,53 @@ func TestWithoutTheHistoryNoProjectIsAnA(t *testing.T) {
 	if want := "The volatility of 12 of 12 internal coupling(s) is not known"; !strings.HasPrefix(without.Report.Reason.Summary, want) {
 		t.Errorf("the reason is %q, want it to say %q", without.Report.Reason.Summary, want)
 	}
+}
+
+func TestAProjectWithAHiddenCouplingIsNotBetterWithoutItsHistory(t *testing.T) {
+	const large = "example.com/shop/p2 -> 241 functions, 0 types"
+	for _, test := range []struct {
+		name          string
+		files         map[string]string
+		counted       []string
+		with, without balance.Grade
+	}{
+		{"no other issue", nil, nil, balance.GradeA, balance.GradeB},
+		{"a large package of a Core subdomain", map[string]string{
+			"p2/large.go": "package p2\n\n" + functions(240), ".coupling.toml": "[subdomains]\ncore = ['p2']\n",
+		}, []string{large}, balance.GradeD, balance.GradeD},
+	} {
+		files := balancedProject()
+		maps.Copy(files, test.files)
+		repository := repositoryOf(t, files)
+		for range 8 {
+			commitChange(t, repository, filepath.Join(repository, "p0", "p.go"), filepath.Join(repository, "p1", "p.go"))
+		}
+
+		with := run(t, analysis.Options{Path: repository})
+		without := run(t, analysis.Options{Path: repository, WithoutHistory: true})
+
+		if hidden := with.Report.Issues[len(with.Report.Issues)-1]; hidden.Kind != balance.HiddenCoupling || hidden.Severity != balance.High {
+			t.Fatalf("with %s, the last issue is a %s %s, want a High Hidden Coupling", test.name, hidden.Severity, hidden.Kind)
+		}
+		if with.Report.Grade != test.with || without.Report.Grade != test.without {
+			t.Errorf("with %s, the grade is %s with the history and %s without it, want %s and %s",
+				test.name, with.Report.Grade, without.Report.Grade, test.with, test.without)
+		}
+		for name, got := range map[string]*analysis.Analysis{"with": with, "without": without} {
+			if counted := countedFor(got); !slices.Equal(counted, test.counted) {
+				t.Errorf("with %s, the issues that count %s the history are %q, want %q", test.name, name, counted, test.counted)
+			}
+		}
+	}
+}
+
+// countedFor gives what the issues that count for the grade are about.
+func countedFor(got *analysis.Analysis) []string {
+	var counted []string
+	for _, issue := range got.Report.Issues {
+		if issue.Graded() {
+			counted = append(counted, issue.Source+" -> "+issue.Target)
+		}
+	}
+	return counted
 }
