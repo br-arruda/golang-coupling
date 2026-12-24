@@ -17,7 +17,7 @@ import (
 
 // request is what a person asks for on the command line.
 type request struct {
-	help, version, summary, json, blindSpots, all, check bool
+	help, version, summary, json, blindSpots, all, check, ai bool
 	// path is the one to analyze, as the person typed it.
 	path string
 	// baseline is the revision to compare with, empty for none.
@@ -63,6 +63,8 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	asked.addImpact(flags)
 	flags.Func("trace", "follow this `NAME` across the packages: where it is declared, what it uses and\nwhat uses it (default: the report)",
 		asked.follow)
+	flags.BoolVar(&asked.ai, "ai", false,
+		"print a short text for a coding agent: the ten worst issues, each with its problem\nand its fix, and a prompt to copy (default: the report)")
 	flags.BoolVarP(&asked.help, "help", "h", false, "print this help and exit")
 	flags.BoolVarP(&asked.version, "version", "V", false, "print the version and exit")
 	tellRefusals(flags)
