@@ -47,9 +47,25 @@ func TestEachFieldOfAGateChangesOnlyWhatItNames(t *testing.T) {
 func TestAGateFailsOnASeverityOnlyWhenAnIssueReachesIt(t *testing.T) {
 	low := Report{Grade: GradeA, Issues: issuesWith(map[Severity]int{Low: 1})}
 	expectVerdict(t, Gate{FailOn: Low}, low, []string{"1 issue at Low severity or higher"})
-	expectVerdict(t, Gate{FailOn: Low}, Report{Grade: GradeA, LowLeftOut: 1}, []string{"1 issue at Low severity or higher"})
 	expectVerdict(t, Gate{FailOn: Medium}, low, nil)
 	expectVerdict(t, Gate{FailOn: Low}, Report{Grade: GradeA}, nil)
+}
+
+func TestAGateThatFailsOnASeverityGivesTheIssuesThatBlockInTheirOrder(t *testing.T) {
+	issue := func(kind Kind, severity Severity, source string) Issue {
+		return Issue{Kind: kind, Severity: severity, Source: source, Target: b}
+	}
+	report := Report{Grade: GradeD, Issues: []Issue{
+		issue(GlobalComplexity, High, "second"), issue(AccidentalVolatility, High, "none"), issue(GodPackage, High, "first"),
+		issue(GodPackage, Medium, "third"), issue(GodPackage, Low, "fourth"),
+	}}
+
+	blocking := Gate{FailOn: Medium}.Judge(report).Blocking
+
+	want := []Issue{report.Issues[0], report.Issues[2], report.Issues[3]}
+	if len(blocking) != 2 || blocking[0].Issues != nil || !slices.Equal(blocking[1].Issues, want) {
+		t.Errorf("the gate is blocked by %+v, want the grade with no issue, and then %+v", blocking, want)
+	}
 }
 
 func TestADiagnosticBlocksNoGate(t *testing.T) {
@@ -68,8 +84,9 @@ func atMost(n uint) *uint { return &n }
 func expectVerdict(t *testing.T, gate Gate, report Report, blocks []string) {
 	t.Helper()
 	got := gate.Judge(report)
-	if got.Passed() != (len(blocks) == 0) || !slices.Equal(got.Blocking, blocks) {
-		t.Errorf("the gate %+v of a report with the grade %v and %d issues passed: %v, blocked by %q; want it blocked by %q",
+	reads := func(blocker Blocker, reason string) bool { return blocker.Reason == reason }
+	if got.Passed() != (len(blocks) == 0) || !slices.EqualFunc(got.Blocking, blocks, reads) {
+		t.Errorf("the gate %+v of a report with the grade %v and %d issues passed: %v, blocked by %+v; want it blocked by %q",
 			gate, report.Grade, len(report.Issues), got.Passed(), got.Blocking, blocks)
 	}
 }

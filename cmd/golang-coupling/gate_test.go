@@ -28,11 +28,11 @@ func TestTheGateIsPrintedAndAProjectBelowItExitsWithOne(t *testing.T) {
 		{[]string{"--min-grade", "F"}, 0, ""},
 		{[]string{"--max-critical", "7"}, 1, "Blocking Issues:\n  - Grade D is below minimum C\n"},
 		{[]string{"--fail-on", "critical"}, 1, "Blocking Issues:\n  - Grade D is below minimum C\n"},
-		{[]string{"--fail-on", "HIGH"}, 1, "Blocking Issues:\n  - Grade D is below minimum C\n  - 1 issue at High severity or higher\n"},
+		{[]string{"--fail-on", "HIGH"}, 1, "Blocking Issues:\n  - Grade D is below minimum C\n  - 1 issue at High severity or higher\n    - [High] Global Complexity: ./internal/web → ./internal/rates\n"},
 		{[]string{"--fail-on", "medium", "-c", lenient}, 0, ""},
-		{[]string{"--fail-on", "low", "-c", lenient}, 1, "Blocking Issues:\n  - 1 issue at Low severity or higher\n"},
+		{[]string{"--fail-on", "low", "-c", lenient}, 1, "Blocking Issues:\n  - 1 issue at Low severity or higher\n    - [Low] Global Complexity: ./internal/web → ./internal/rates\n"},
 		{[]string{"--min-grade", "a", "--max-critical", "0", "--fail-on", "high"}, 1,
-			"Blocking Issues:\n  - Grade D is below minimum A\n  - 1 issue at High severity or higher\n"},
+			"Blocking Issues:\n  - Grade D is below minimum A\n  - 1 issue at High severity or higher\n    - [High] Global Complexity: ./internal/web → ./internal/rates\n"},
 	} {
 		var stdout, stderr strings.Builder
 
@@ -67,17 +67,19 @@ func TestTheGateJudgesTheAnalysisThatTheOtherFlagsAskFor(t *testing.T) {
 	write(t, filepath.Join(root, "internal", "web", "page.go"), "package web\n\nimport \"example.com/shop/internal/tax\"\n\nfunc Page() int { return tax.Of() }\n")
 	const none = "  Critical issues: 0\n  High issues: 0\n  Medium issues: 0\n"
 	const high = "  Critical issues: 0\n  High issues: 1\n  Medium issues: 0\n"
+	const cascade = "    - [High] Cascading Change Risk: ./internal/web → ./internal/rates\n"
 	for _, test := range []struct{ flag, metrics, blocks string }{
-		{"--git-months=4", high, "1 issue"},
-		{"--git-months=2", none, "1 issue"},
-		{"--max-deps=1", high, "2 issues"},
-		{"--max-dependents=1", "  Critical issues: 0\n  High issues: 1\n  Medium issues: 1\n", "2 issues"},
+		{"--git-months=4", high, "1 issue at Low severity or higher\n" + cascade},
+		{"--git-months=2", none, "1 issue at Low severity or higher\n    - [Low] Global Complexity: ./internal/web → ./internal/rates\n"},
+		{"--max-deps=1", high, "2 issues at Low severity or higher\n" + cascade + "    - [Low] High Efferent Coupling: ./internal/web → 2 dependencies\n"},
+		{"--max-dependents=1", "  Critical issues: 0\n  High issues: 1\n  Medium issues: 1\n",
+			"2 issues at Low severity or higher\n" + cascade + "    - [Medium] High Afferent Coupling: 2 dependents → ./internal/rates\n"},
 	} {
 		var stdout, stderr strings.Builder
 
 		run([]string{"--check", "--min-grade", "F", "--fail-on", "low", test.flag, root}, present, &stdout, &stderr)
 
-		want := "\nMetrics:\n" + test.metrics + "\nBlocking Issues:\n  - " + test.blocks + " at Low severity or higher\n\nNot Analyzed"
+		want := "\nMetrics:\n" + test.metrics + "\nBlocking Issues:\n  - " + test.blocks + "\nNot Analyzed"
 		if !strings.Contains(stdout.String(), want) || stderr.Len() != 0 {
 			t.Errorf("with %s the gate is\n%s\nand the error output is %q; want it to contain\n%s", test.flag, stdout.String(), stderr.String(), want)
 		}

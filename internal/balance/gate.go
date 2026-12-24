@@ -27,33 +27,41 @@ const (
 // Verdict is what a gate says of a project.
 type Verdict struct {
 	// Blocking are the reasons for which the project does not pass, none when it passes.
-	Blocking []string
+	Blocking []Blocker
 	// Cap says what keeps the grade from being better than a B whatever the issues, empty when nothing does.
 	Cap string
+}
+
+// Blocker is one reason for which a project does not pass.
+type Blocker struct {
+	// Reason is a sentence, with no full stop.
+	Reason string
+	// Issues are the ones that block by their severity, in the order of the report. No other reason has them.
+	Issues []Issue
 }
 
 // Passed says whether nothing blocks the project.
 func (v Verdict) Passed() bool { return len(v.Blocking) == 0 }
 
-// Judge says whether a project passes, from the report on it, which may leave the Low issues out of its list.
+// Judge says whether a project passes, from the report on it. A gate that fails on the Low issues needs one that lists them.
 func (g Gate) Judge(report Report) Verdict {
 	minGrade, maxCritical := cmp.Or(g.MinGrade, DefaultMinGrade), DefaultMaxCritical
 	if g.MaxCritical != nil {
 		maxCritical = *g.MaxCritical
 	}
 	verdict := Verdict{Cap: capOf(report)}
-	block := func(format string, values ...any) {
-		verdict.Blocking = append(verdict.Blocking, fmt.Sprintf(format, values...))
+	block := func(issues []Issue, format string, values ...any) {
+		verdict.Blocking = append(verdict.Blocking, Blocker{Reason: fmt.Sprintf(format, values...), Issues: issues})
 	}
 	if report.Grade < minGrade {
-		block("Grade %v is below minimum %v", report.Grade, minGrade)
+		block(nil, "Grade %v is below minimum %v", report.Grade, minGrade)
 	}
-	blocking := slices.DeleteFunc(slices.Clone(report.Issues), func(issue Issue) bool { return issue.Kind.Diagnostic() })
-	if critical := count(blocking, Critical); uint(critical) > maxCritical {
-		block("%s (max: %d)", counted(critical, "critical issue"), maxCritical)
+	able := slices.DeleteFunc(slices.Clone(report.Issues), func(issue Issue) bool { return issue.Kind.Diagnostic() })
+	if critical := count(able, Critical); uint(critical) > maxCritical {
+		block(nil, "%s (max: %d)", counted(critical, "critical issue"), maxCritical)
 	}
-	if severe := g.failing(blocking, report.LowLeftOut); severe > 0 {
-		block("%s at %v severity or higher", counted(severe, "issue"), g.FailOn)
+	if severe := g.failing(able); len(severe) > 0 {
+		block(severe, "%s at %v severity or higher", counted(len(severe), "issue"), g.FailOn)
 	}
 	return verdict
 }
@@ -67,16 +75,12 @@ func capOf(report Report) string {
 	return on.shortage()
 }
 
-// failing is the number of issues of the severity to fail on or above, with the Low ones that the list leaves out.
-func (g Gate) failing(issues []Issue, lowLeftOut int) int {
+// failing are the issues of the severity to fail on or above.
+func (g Gate) failing(able []Issue) []Issue {
 	if g.FailOn == 0 {
-		return 0
+		return nil
 	}
-	severe := countIf(issues, func(issue Issue) bool { return issue.Severity >= g.FailOn })
-	if g.FailOn == Low {
-		severe += lowLeftOut
-	}
-	return severe
+	return slices.DeleteFunc(slices.Clone(able), func(issue Issue) bool { return issue.Severity < g.FailOn })
 }
 
 // counted is a number with what it counts, in the plural unless it is one.

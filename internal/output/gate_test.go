@@ -29,7 +29,7 @@ Metrics:
 Not Analyzed (blind spots):
 ℹ 0 structural blind spots not analyzed — see --blind-spots.
 `},
-		{balance.Verdict{Blocking: []string{"This is wrong", "That too"}, Cap: "Capped by that."}, `Coupling Quality Gate
+		{balance.Verdict{Blocking: []balance.Blocker{{Reason: "This is wrong"}, {Reason: "That too"}}, Cap: "Capped by that."}, `Coupling Quality Gate
 ═══════════════════════════════════════════════════════════
 Grade: D (82%)  ❌ FAILED
 Capped by that.
@@ -53,6 +53,26 @@ Not Analyzed (blind spots):
 	}
 }
 
+func TestTheIssuesThatBlockAreListedUnderTheirReasonTenAtMost(t *testing.T) {
+	order, store := in("internal/order").ImportPath, in("internal/store").ImportPath
+	tie := balance.Issue{Kind: balance.CascadingChangeRisk, Severity: balance.High, Source: order, Target: store}
+	size := balance.Issue{Kind: balance.HighEfferentCoupling, Severity: balance.Medium, Source: store, Target: "31 dependencies"}
+	const ofTie = "    - [High] Cascading Change Risk: ./internal/order → ./internal/store\n"
+	const ofSize = "    - [Medium] High Efferent Coupling: ./internal/store → 31 dependencies\n"
+	for _, test := range []struct {
+		issues []balance.Issue
+		want   string
+	}{
+		{[]balance.Issue{tie, size}, ofTie + ofSize},
+		{slices.Repeat([]balance.Issue{tie}, 10), strings.Repeat(ofTie, 10)},
+		{append(slices.Repeat([]balance.Issue{tie}, 10), size), strings.Repeat(ofTie, 10) + "    - and 1 more\n"},
+	} {
+		verdict := balance.Verdict{Blocking: []balance.Blocker{{Reason: "First"}, {Reason: "These", Issues: test.issues}}}
+
+		expect(t, gateOf(balance.Report{}, verdict), "\nBlocking Issues:\n  - First\n  - These\n"+test.want+"\nNot Analyzed")
+	}
+}
+
 func TestWhatWasNotLookedAtClosesTheGateAsItDoesTheSummary(t *testing.T) {
 	summary := Summary{Project: shop(), Manifest: manifest.Manifest{
 		BlindSpots: []manifest.BlindSpot{{Name: "teams", Description: "Teams are not known."}},
@@ -64,7 +84,7 @@ func TestWhatWasNotLookedAtClosesTheGateAsItDoesTheSummary(t *testing.T) {
 		true:  notes + "Structural blind spots:\n  - teams: Teams are not known.\n",
 	} {
 		summary.BlindSpots = inFull
-		for _, verdict := range []balance.Verdict{{}, {Blocking: []string{"This is wrong"}}} {
+		for _, verdict := range []balance.Verdict{{}, {Blocking: []balance.Blocker{{Reason: "This is wrong"}}}} {
 			got := written(t, Gate{Summary: summary, Verdict: verdict})
 
 			if !strings.HasSuffix(got, "\n"+want) || !strings.HasSuffix(written(t, summary), "\n"+want) {

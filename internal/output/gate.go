@@ -56,10 +56,20 @@ func (g Gate) diagnostics() int {
 	return count
 }
 
+// maxBlocking is how many of the issues that block for one reason are shown.
+const maxBlocking = 10
+
 func (g Gate) blocking() string {
+	names := namesOf(g.Project)
 	var lines []string
-	for _, reason := range g.Verdict.Blocking {
-		lines = append(lines, "- "+reason)
+	for _, each := range g.Verdict.Blocking {
+		lines = append(lines, "- "+each.Reason)
+		for _, issue := range each.Issues[:min(maxBlocking, len(each.Issues))] {
+			lines = append(lines, fmt.Sprintf("  - [%s] %s: %s", issue.Severity, issue.Kind, names.tie(issue, "")))
+		}
+		if more := len(each.Issues) - maxBlocking; more > 0 {
+			lines = append(lines, fmt.Sprintf("  - and %d more", more))
+		}
 	}
 	return section("Blocking Issues:", lines...)
 }

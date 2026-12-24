@@ -104,6 +104,7 @@ func (r *request) checkGate(flags *pflag.FlagSet) error {
 			return fmt.Errorf("--check does not go with --%s: %s", other.name, other.why)
 		}
 	}
+	r.analysis.AllIssues = true // the gate judges the Low ones too, and shows them only when they block
 	return nil
 }
 
