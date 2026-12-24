@@ -88,7 +88,10 @@ func (s Summary) issues() string {
 		}
 	}
 	title := "Detected Issues:"
-	if len(lines) == 0 {
+	switch {
+	case len(lines) == 0 && s.Report.LowLeftOut > 0:
+		title += " None above Low"
+	case len(lines) == 0:
 		title += " None"
 	}
 	if s.Report.LowLeftOut > 0 {
