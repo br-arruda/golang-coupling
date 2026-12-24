@@ -1,7 +1,7 @@
 # ADR-005 — The issues and their thresholds when the unit is a package
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on
+**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits
 
 ## Context
 
@@ -131,9 +131,16 @@ project has now make a pair: a generated file, a file that was left out and a fi
 exists do not, because two files that a tool writes together say nothing of the code that people
 write.
 
-**Accidental volatility.** A package of a Supporting or Generic subdomain whose commits reach the
-third quartile of the packages that changed, and at least 6, when at least 4 packages changed. It is
-Medium and a diagnostic: listed, and not counted for the grade, as in the original.
+**Accidental volatility.** A package of a Supporting or Generic subdomain whose days with a change
+reach the third quartile of the days of the packages that changed, and at least 6, when at least 4
+packages changed. A day is the one, in UTC, of the date by which a commit is in the window, and the
+commits are those that count for the volatility of a package. It is Medium and a diagnostic: listed,
+and not counted for the grade, as in the original. The original counts commits, and commits measure
+how a project cuts its work: the two findings of this repository were packages written in some forty
+commits of a single day (spike 41). Days need neither the date at which a package was born nor a
+list of the packages that moved, and a package rewritten in an afternoon is no finding either. With
+a history that is cut the days are a lower bound, as the commits are. Every other finding, and the
+volatility of a package, still count commits.
 
 **Primitive obsession.** As in the original: a function with at least 3 parameters of basic types that
 are at least 60% of its parameters is Low.
@@ -196,6 +203,11 @@ and the reason for the grade says how many volatilities are not known.
   what the original already gives when it has too little to certify.
 - The cap only when most volatilities are not known — rejected: any share is arbitrary, and an A says
   that the three dimensions were looked at for every coupling.
+- The commits of a package for its accidental volatility, as the original counts — rejected for the
+  reason above. Three other rules for a package that was just written were measured by spike 41 and
+  rejected: days for every volatility, and leaving out the first 14 or 30 days of a package, each
+  take xp-mcp-server from C to A by lowering findings that were judged true; a volatility that is
+  not known for a package born in the window takes Jaeger from A to B for one false finding.
 
 ## Consequences
 
@@ -231,6 +243,10 @@ and the reason for the grade says how many volatilities are not known.
   the diagnostic of accidental volatility.
 - An absolute number of commits follows the pace and the habits of a project: small commits that are
   not squashed count more than one commit per pull request.
+- The day of a commit is the one of the date that git orders it by, the committer's: a branch that is
+  rebased gives its commits the day of the rebase, so that work of two weeks can count as one day.
+  That errs on the side of no finding. No project in hand shows the rule on a real finding: the
+  corpus declares no subdomain, and this repository has one day of history.
 - A wide change that people decided is left out with the sweeps (about 72 commits of Grafana and 10
   of Jaeger in six months), so what it says of the volatility of what changed is lost; a sweep of 8
   packages or fewer still counts, and a project of fewer than 9 packages gets nothing from the rule.
