@@ -31,6 +31,7 @@ type panelDocument struct {
 	Rationale       rationaleDocument `json:"grade_rationale"`
 	Manifest        manifestDocument  `json:"analysis_manifest"`
 	Packages        []panelPackage    `json:"packages"`
+	Directories     []panelDirectory  `json:"directories"`
 }
 
 // panelPackage is a package of the project. The others are told by their places in the list of the packages, from 0.
@@ -62,6 +63,7 @@ type panelVolatility struct {
 // Write writes the document at once, indented and with a line break at the end.
 func (p Panel) Write(w io.Writer) error {
 	inside, outside := p.couplings()
+	packages := p.packages()
 	return writeIndented(w, panelDocument{
 		PanelVersion:    panelVersion,
 		AnalyzerVersion: p.Version,
@@ -70,7 +72,8 @@ func (p Panel) Write(w io.Writer) error {
 		GradeLabel:      p.Report.Grade.Label(),
 		Rationale:       p.rationale(),
 		Manifest:        manifestOf(p.Manifest),
-		Packages:        p.packages(),
+		Packages:        packages,
+		Directories:     directoriesWith(packages),
 	})
 }
 
