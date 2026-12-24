@@ -291,6 +291,61 @@ func TestACommitThatChangesMoreThanEightDirectoriesCountsForNothing(t *testing.T
 	}
 }
 
+func TestACommitThatRemovesFilesIsAsWideAsOneThatChangesThem(t *testing.T) {
+	for name, test := range map[string]struct{ changed, removed, counted, wide int }{
+		"8 directories, 5 of them only with removals": {3, 5, 2, 0},
+		"9 directories, 5 of them only with removals": {4, 5, 1, 1},
+		"9 directories, all with only removals":       {0, 9, 1, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRepository(t)
+			r.commitChange(daysAgo(9), "main.go")
+			files := inDirectories(test.changed+test.removed, "a.go")
+			before := present.AddDate(-1, 0, 0) // outside the window, so that only the removal is in it
+			r.commitChange(before, files...)
+			r.change(files[:test.changed]...)
+			r.git(append([]string{"rm", "--quiet"}, files[test.changed:]...)...)
+			r.commit(daysAgo(8))
+
+			wantNumbers(t, read(t, r.dir, 6), test.counted, test.wide)
+		})
+	}
+}
+
+func TestEachDirectoryThatACommitTouchesIsChangedWhateverItDoesToTheFile(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(present.AddDate(-1, 0, 0), "removed/a.go", "removed/kept.go", "left/a.go", "entered/kept.go",
+		"onlytests/a_test.go", "docs/guide.md", "replaced/a.go")
+	r.git("rm", "--quiet", "removed/a.go")
+	r.commit(daysAgo(9))
+	r.git("mv", "left/a.go", "entered/a.go")
+	r.commit(daysAgo(8))
+	r.git("rm", "--quiet", "onlytests/a_test.go", "docs/guide.md")
+	r.commit(daysAgo(7))
+	r.git("update-index", "--cacheinfo", "120000,"+r.git("rev-parse", "HEAD:replaced/a.go")+",replaced/a.go") // a link in its place
+	r.git("commit", "--quiet", "--message", "a change of type")
+
+	history := read(t, r.dir, 6)
+
+	want := map[string]int{"removed": 1, "left": 1, "entered": 1, "replaced": 1}
+	if !maps.Equal(history.DirectoryCommits, want) {
+		t.Errorf("commits of each directory = %v, want %v", history.DirectoryCommits, want)
+	}
+	wantNumbers(t, history, 3, 0)
+	wantCommits(t, history, map[string]int{"entered/a.go": 1})
+}
+
+func TestTheRemovalOfTwoFilesIsNoChangeThatTheyHaveTogether(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "a.go", "b.go", "c.go", "d.go")
+	r.commitChange(daysAgo(8), "a.go", "b.go", "c.go", "d.go")
+	r.change("c.go", "d.go")
+	r.git("rm", "--quiet", "a.go", "b.go")
+	r.commit(daysAgo(7))
+
+	wantPairs(t, read(t, r.dir, 6), churn.Pair{First: "c.go", Second: "d.go", Commits: 3, Ratio: 1})
+}
+
 func wantNumbers(t *testing.T, history churn.History, counted, wide int) {
 	t.Helper()
 	if history.Counted != counted || history.Wide != wide {

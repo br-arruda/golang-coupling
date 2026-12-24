@@ -59,11 +59,17 @@ func edgesAmong(root string, parentless []string) ([]string, error) {
 	return edges, nil
 }
 
-// goFilesOf gives the Go files, tests included, that each of the commits added or modified. A renamed or copied file is
-// an added one here, because git is not told to look for them. A merge has none: they are those of the commits it joins.
-func goFilesOf(root string, commits []string) ([][]string, error) {
-	output, err := git(root, strings.Join(commits, "\n")+"\n",
-		"diff-tree", "--stdin", "-r", "--root", "--diff-filter=AM", "--name-only", "-z")
+// change is what one commit did to Go files, tests included.
+type change struct {
+	// touched are all the files that it changed in any way, and written those that it added or modified.
+	touched, written []string
+}
+
+// changesOf gives the change of each of the commits. A renamed file is a removed one and an added one, because git is not
+// told to look for renames: both directories are changed, whether or not git would find that it is one file. A merge
+// changes nothing: its files are those of the commits it joins.
+func changesOf(root string, commits []string) ([]change, error) {
+	output, err := git(root, strings.Join(commits, "\n")+"\n", "diff-tree", "--stdin", "-r", "--root", "--name-status", "-z")
 	if err != nil {
 		return nil, err
 	}
@@ -71,16 +77,29 @@ func goFilesOf(root string, commits []string) ([][]string, error) {
 	for _, commit := range commits {
 		isCommit[commit] = true
 	}
-	var changes [][]string
+	var changes []change
+	status := ""
 	for record := range strings.SplitSeq(output, "\x00") {
-		if isCommit[record] { // git writes the name of a commit before its files
-			changes = append(changes, nil)
-		} else if strings.HasSuffix(record, ".go") {
-			last := len(changes) - 1
-			changes[last] = append(changes[last], record)
+		switch {
+		case status != "": // git writes what was done to a file before its path
+			if strings.HasSuffix(record, ".go") {
+				changes[len(changes)-1].add(record, status)
+			}
+			status = ""
+		case isCommit[record]: // and the name of a commit before its files
+			changes = append(changes, change{})
+		default:
+			status = record
 		}
 	}
 	return changes, nil
+}
+
+func (c *change) add(file, status string) {
+	c.touched = append(c.touched, file)
+	if status == "A" || status == "M" {
+		c.written = append(c.written, file)
+	}
 }
 
 func isTest(file string) bool { return strings.HasSuffix(file, "_test.go") }
