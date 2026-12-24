@@ -1,7 +1,7 @@
 # ADR-003 — The unit of the analysis and the three dimensions in Go
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-23: the package at the root of a module is adjacent to no other, and in a workspace a person reads import paths. Revised on 2026-12-24: a coupling is one per pair of packages, a volatility that is not known is not Low, and what is strong is in ADR-007
+**Status:** Accepted — revised in place on 2026-12-23: the package at the root of a module is adjacent to no other, and in a workspace a person reads import paths. Revised on 2026-12-24: a coupling is one per pair of packages, a volatility that is not known is not Low, and what is strong is in ADR-007; and again after the review of the model: the volatility of a coupling follows a write of a variable, and a coupling of unknown volatility is not classified
 
 ## Context
 
@@ -73,13 +73,18 @@ and `.` is not adjacent to `./store`.
 **Volatility** keeps the three levels and values of the original (Low 0.0, Medium 0.5, High 1.0) and
 the mapping of the subdomains (Core is High, Supporting and Generic are Low). How the history of git
 turns into a level for a package is in ADR-005. The volatility of a coupling is the one of its target,
-and of a Functional coupling the higher of its two packages (ADR-007). A volatility that is not known
-is not Low: where the original takes Low for what it did not read, the port scores the coupling as if
-it were High, and says that it does not know.
+and the higher of its two packages when one of its references writes a variable of the other
+(ADR-007). A volatility that is not known is not Low: where the original takes Low for what it did
+not read, the port scores the coupling as if it were High, and says that it does not know.
 
 **The balance** is unchanged: `score = max(|strength - distance|, 1 - volatility)`, with the same
 five interpretations as the original, and its five classifications, in which a coupling is strong
-from Functional on (ADR-007), far from `DifferentPackage` on, and volatile when High.
+from Functional on (ADR-007), far from `DifferentPackage` on, and volatile when High. A sixth is
+added, `Not Classified`, for a coupling whose volatility is not known where the classification
+depends on it (strong and far, or weak and close): the score takes what is not known as the worst
+case, and a classification would state it as a fact. High Cohesion and Loose Coupling do not depend
+on the volatility, and stay. In a summary the strong, far and volatile couplings read `Pain Zone`, as
+in the original, since an issue of the kind Global Complexity is another thing (ADR-005).
 
 **Cycles are not analyzed.** The Go compiler refuses a cycle of imports, so the detection of the
 original, its section in the reports and its gate (`--max-circular`) are not carried. The reports say
