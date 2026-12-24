@@ -18,6 +18,9 @@ type Difference struct {
 	Before, After bool
 	// Special is empty for a file on each side that has it.
 	Special Special
+	// MayBeSame says that the file goes through a filter of git, so that only the filter, which is not started, would tell
+	// whether it is as the revision has it. Its two texts are not the same.
+	MayBeSame bool
 }
 
 // Special is something in the place of a file, on either side.
@@ -33,11 +36,11 @@ const (
 
 // Differences lists by path the files that differ between the revision and the working tree: those of the commits made
 // since, what is staged, what is not and the new files, without those that git ignores. A repository inside this one is one
-// difference, whatever is in it. A file that only the checkout writes
-// otherwise, as with other ends of lines, does not differ.
+// difference, whatever is in it. A file that only the checkout writes otherwise, as with other ends of lines, does not
+// differ.
 func (r Revision) Differences() ([]Difference, error) {
 	// This command may name a file that is the same, when its date changed, because it does not write what it learned.
-	list, err := git(r.Root, "", "diff-index", "-z", "--ignore-submodules=dirty", r.Commit, "--")
+	list, err := gitOnFiles(r.Root, "", "diff-index", "-z", "--ignore-submodules=dirty", r.Commit, "--")
 	if err != nil {
 		return nil, ofLists(r.Root, err, r.Commit)
 	}
@@ -136,8 +139,8 @@ func (r Revision) fileOf(each *candidate) string {
 	return filepath.Join(r.Root, filepath.FromSlash(each.Path))
 }
 
-// leaveOutSame takes away the files whose content in the working tree is the one of the revision, as git would commit it. One
-// that cannot be read stays.
+// leaveOutSame takes away the files whose content in the working tree is the one of the revision, as git would commit it with
+// no filter. One that cannot be read stays.
 func (r Revision) leaveOutSame(found candidates, files []*candidate) error {
 	files = slices.DeleteFunc(files, func(each *candidate) bool {
 		opened, err := os.Open(r.fileOf(each))
@@ -151,16 +154,19 @@ func (r Revision) leaveOutSame(found candidates, files []*candidate) error {
 		// Between quotes, a path may have any character.
 		paths.WriteString(`"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(each.Path) + "\"\n")
 	}
-	list, err := git(r.Root, paths.String(), "hash-object", "--stdin-paths")
+	list, err := gitOnFiles(r.Root, paths.String(), "hash-object", "--stdin-paths")
 	if err != nil {
 		return err
 	}
+	var others []*candidate
 	for i, object := range strings.Fields(list) {
 		if files[i].object == object {
 			delete(found, files[i].Path)
+		} else {
+			others = append(others, files[i])
 		}
 	}
-	return nil
+	return r.markFiltered(found, others)
 }
 
 // Ancestry is how a revision stands to what is checked out.

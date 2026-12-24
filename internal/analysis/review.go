@@ -52,7 +52,11 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	for _, each := range changed {
 		inside, err := filepath.Rel(r.root, filepath.Join(r.at.Root, filepath.FromSlash(each.Path)))
 		if err != nil || !filepath.IsLocal(inside) {
-			made.Unknown.Elsewhere++
+			if each.MayBeSame && err == nil { // it is not among those that changed, which are only counted
+				reviewer.leaveOut(filepath.ToSlash(inside), review.Filtered)
+			} else {
+				made.Unknown.Elsewhere++
+			}
 			continue
 		}
 		each.Path = filepath.ToSlash(inside)
@@ -163,6 +167,9 @@ type reviewer struct {
 
 func (r *reviewer) take(file churn.Difference) {
 	if reason := r.reasonOf(file); reason != "" {
+		if file.MayBeSame {
+			reason = review.Filtered
+		}
 		r.leaveOut(file.Path, reason)
 		return
 	}

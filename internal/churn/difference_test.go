@@ -24,7 +24,11 @@ func differences(t *testing.T, r repository, revision string) []string {
 	var told []string
 	for _, each := range found {
 		sides := map[bool]string{true: "is", false: "-"}
-		told = append(told, strings.TrimSpace(fmt.Sprintf("%s %s %s %s", each.Path, sides[each.Before], sides[each.After], each.Special)))
+		line := strings.TrimSpace(fmt.Sprintf("%s %s %s %s", each.Path, sides[each.Before], sides[each.After], each.Special))
+		if each.MayBeSame {
+			line += " or the same"
+		}
+		told = append(told, line)
 	}
 	return told
 }
@@ -159,16 +163,21 @@ func TestAFileWithAnyCharacterInItsNameIsComparedByItsContent(t *testing.T) {
 
 // A checkout may write a file otherwise than it was committed, as with the ends of lines of Windows.
 func TestAFileThatOnlyTheCheckoutWritesOtherwiseIsTheSame(t *testing.T) {
-	r := newRepository(t)
-	r.write("a.go", "package a\n")
-	r.write("b.go", "package b\n")
-	r.write(".gitattributes", "*.go text eol=crlf\n")
-	r.commit(daysAgo(9))
-	r.write("a.go", "package a\r\n")
-	r.write("b.go", "package b\r\n\r\nvar B int\r\n")
+	for attributes, convertsAll := range map[string]string{"*.go text eol=crlf\n": "false", "# none\n": "true"} {
+		r := newRepository(t)
+		r.write("a.go", "package a\n")
+		r.write("b.go", "package b\n")
+		r.write("notes", "a line\n")
+		r.write(".gitattributes", attributes+"notes text\n")
+		r.commit(daysAgo(9))
+		r.git("config", "core.autocrlf", convertsAll)
+		r.write("a.go", "package a\r\n")
+		r.write("b.go", "package b\r\n\r\nvar B int\r\n")
+		r.write("notes", "a line\r\n")
 
-	if got, want := differences(t, r, "HEAD"), []string{"b.go is is"}; !slices.Equal(got, want) {
-		t.Errorf("the working tree differs in %q, want %q", got, want)
+		if got, want := differences(t, r, "HEAD"), []string{"b.go is is"}; !slices.Equal(got, want) {
+			t.Errorf("with core.autocrlf %s and the attributes %q, the working tree differs in %q, want %q", convertsAll, attributes, got, want)
+		}
 	}
 }
 
