@@ -16,6 +16,8 @@ type Panel struct {
 	Summary
 	// Version is the one of the tool.
 	Version string
+	// CoChanges are the pairs of files that the same commits changed, the evidence of a hidden coupling.
+	CoChanges []balance.CoChange
 }
 
 // panelVersion is of this document alone, which changes with the pages that read it.
@@ -37,6 +39,9 @@ type panelDocument struct {
 	Names       map[string][]string `json:"names_not_analyzed,omitempty"`
 	Packages    []panelPackage      `json:"packages"`
 	Directories []panelDirectory    `json:"directories"`
+	// Issues are those of the report in its order, and Kinds what is said of all those of a kind.
+	Issues []panelIssue               `json:"issues"`
+	Kinds  map[balance.Kind]panelKind `json:"kinds"`
 }
 
 // panelPackage is a package of the project. The others are told by their places in the list of the packages, from 0.
@@ -88,6 +93,8 @@ func (p Panel) Write(w io.Writer) error {
 		Names:           p.Manifest.Names,
 		Packages:        packages,
 		Directories:     directoriesWith(packages),
+		Issues:          p.issues(packages),
+		Kinds:           p.kinds(),
 	})
 }
 
