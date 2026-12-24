@@ -40,6 +40,7 @@ type document struct {
 	Issues          []issueDocument     `json:"issues"`
 	CoChanges       []coChangeDocument  `json:"temporal_couplings"`
 	Packages        []packageDocument   `json:"packages"`
+	Hotspots        []hotspotDocument   `json:"hotspots"`
 	Difference      *differenceDocument `json:"diff,omitempty"`
 }
 
@@ -123,6 +124,7 @@ func (j JSON) Write(w io.Writer) error {
 		Issues:          listOf(j.Report.Issues, found.issue),
 		CoChanges:       listOf(balance.MostTogether(j.CoChanges), coChangeOf),
 		Packages:        j.packages(inside),
+		Hotspots:        j.hotspots(maxHotspotsDocument),
 		Difference:      j.Baseline.difference(found, j.Manifest),
 	})
 }

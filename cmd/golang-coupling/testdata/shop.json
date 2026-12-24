@@ -222,5 +222,43 @@
       "couplings_in": 1,
       "balance_score": 0.6667
     }
+  ],
+  "hotspots": [
+    {
+      "package": {
+        "import_path": "example.com/shop/internal/pricing",
+        "directory": "internal/pricing"
+      },
+      "score": 7,
+      "issues": [
+        {
+          "id": "c33258c6903d3db1",
+          "issue_type": "Cascading Change Risk",
+          "severity": "High",
+          "source": "example.com/shop/internal/web",
+          "target": "example.com/shop/internal/pricing",
+          "description": "Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).",
+          "counts_for_grade": true
+        }
+      ]
+    },
+    {
+      "package": {
+        "import_path": "example.com/shop/internal/web",
+        "directory": "internal/web"
+      },
+      "score": 5,
+      "issues": [
+        {
+          "id": "c33258c6903d3db1",
+          "issue_type": "Cascading Change Risk",
+          "severity": "High",
+          "source": "example.com/shop/internal/web",
+          "target": "example.com/shop/internal/pricing",
+          "description": "Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).",
+          "counts_for_grade": true
+        }
+      ]
+    }
   ]
 }

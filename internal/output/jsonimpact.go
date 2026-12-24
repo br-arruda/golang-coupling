@@ -102,8 +102,8 @@ func (i ImpactJSON) document() impactDocument {
 	}
 }
 
-func (i ImpactJSON) named(pkg coupling.Package) namedDocument {
-	return namedDocument{ImportPath: pkg.ImportPath, Directory: JSON{Summary: i.Summary}.directoryOf(pkg)}
+func (s Summary) named(pkg coupling.Package) namedDocument {
+	return namedDocument{ImportPath: pkg.ImportPath, Directory: s.directoryOf(pkg)}
 }
 
 func (i ImpactJSON) neighbour(other coupling.Package, tie coupling.Coupling) neighbourDocument {

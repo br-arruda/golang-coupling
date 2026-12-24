@@ -63,8 +63,8 @@ func (j JSON) packages(inside []coupling.Coupling) []packageDocument {
 
 // directoryOf is the one of a package from the analyzed directory, written as in the paths of the files, or empty when it
 // is not known.
-func (j JSON) directoryOf(pkg coupling.Package) string {
-	name := j.Project.DisplayName(pkg)
+func (s Summary) directoryOf(pkg coupling.Package) string {
+	name := s.Project.DisplayName(pkg)
 	if name == pkg.ImportPath {
 		return ""
 	}
