@@ -5,11 +5,13 @@ import (
 	"maps"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
 // commitFiles makes one commit that gives these files, whose names use "/", this content, and removes those with none.
@@ -181,19 +183,40 @@ func TestWhatAHubExportsIsNotToldByAHistoryThatIsNoEvidence(t *testing.T) {
 	wantExports(t, analyzedAfter(t, wide, again), "kit", coupling.ExportEvidence{})
 }
 
-func TestWhatAHubExportsIsNotToldWhenTheRepositoryLacksItsOldFiles(t *testing.T) {
-	repository := repositoryOf(t, aHub)
-	commitFiles(t, repository, map[string]string{"kit/kit.go": "package kit\n\nfunc Make() int { return 2 }\n"})
+func TestTheEarlierFilesThatTheRepositoryLacksAreToldInANoteAndInTheIssuesThatNeedThem(t *testing.T) {
+	const why = "very commit counts, because the earlier versions of the files of the"
+	repository := repositoryOf(t, writesAVariable)
+	for range 26 {
+		commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"))
+	}
 	git(t, repository, "config", "uploadpack.allowFilter", "true")
 	partial := filepath.Join(realDirectory(t), "partial")
 	git(t, repository, "clone", "--quiet", "--no-local", "--filter=blob:none", repository, partial)
 	none := uint(0)
 
-	got := run(t, analysis.Options{Path: partial, MaxDependents: &none})
+	for _, test := range []struct {
+		path    string
+		lacks   bool
+		exports coupling.ExportEvidence
+	}{
+		{repository, false, coupling.ExportEvidence{Read: true, Commits: 1, Changed: []string{"Current"}}},
+		{partial, true, coupling.ExportEvidence{Unreadable: true}},
+	} {
+		got := run(t, analysis.Options{Path: test.path, AllIssues: true, MaxDependents: &none})
 
-	wantExports(t, got, "kit", coupling.ExportEvidence{})
-	if traits, _ := got.Project.Traits(packageOf("kit")); traits.Volatility.Commits != 2 {
-		t.Errorf("the package has %d commits, want 2: they are read without the old files", traits.Volatility.Commits)
+		wantFacts(t, got, manifest.Facts{ExportsNotRead: test.lacks})
+		wantExports(t, got, "internal/rates", test.exports)
+		if traits, _ := got.Project.Traits(packageOf("internal/rates")); traits.Volatility.Commits != 27 {
+			t.Errorf("the package has %d commits, want 27: they are read without the earlier files", traits.Volatility.Commits)
+		}
+		if len(got.Report.Issues) != 2 {
+			t.Errorf("found %+v, want the hub and the write of its variable", got.Report.Issues)
+		}
+		for _, issue := range got.Report.Issues {
+			if strings.Contains(issue.Description, why) != test.lacks {
+				t.Errorf("when the repository lacks the earlier files: %t, the %s says %q", test.lacks, issue.Kind, issue.Description)
+			}
+		}
 	}
 }
 

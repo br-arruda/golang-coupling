@@ -32,6 +32,7 @@ func notes(facts Facts) []Note {
 		{"shallow-history", shallowHistory(facts.Edges)},
 		{"mostly-wide-history", mostlyWideHistory(facts)},
 		{"wide-commits", wideCommits(facts)},
+		{"exports-not-read", exportsNotRead(facts.ExportsNotRead)},
 		{"files-not-built", listed(facts.NotBuilt,
 			"file {names} does not build for "+facts.Platform+", so the couplings in it are unknown",
 			"files {names} do not build for "+facts.Platform+", so the couplings in them are unknown")},
@@ -124,6 +125,15 @@ func wideCommits(facts Facts) string {
 func shareOfWideCommits(facts Facts) string {
 	return strconv.Itoa(facts.WideCommits) + " of " + counted(facts.WideCommits+facts.CountedCommits, "commit", "commits") +
 		" of the window that changed Go files, tests aside, did so in more than " + strconv.Itoa(facts.MaxPackages) + " packages"
+}
+
+func exportsNotRead(happened bool) string {
+	if !happened {
+		return ""
+	}
+	return "The earlier versions of the files could not be read from the repository, so what the commits changed of what a " +
+		"package exports is not known, and every commit of a package that many others depend on, or whose variables others " +
+		"write, counts; a partial clone gets them with `git fetch --refetch --no-filter`."
 }
 
 func untied(facts Facts) string {

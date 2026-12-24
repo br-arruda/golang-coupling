@@ -210,6 +210,13 @@ func everything() Facts {
 	}
 }
 
+func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
+	expectNotes(t, Facts{ExportsNotRead: true}, Note{"exports-not-read", "The earlier versions of the files could not be read " +
+		"from the repository, so what the commits changed of what a package exports is not known, and every commit of a package " +
+		"that many others depend on, or whose variables others write, counts; a partial clone gets them with " +
+		"`git fetch --refetch --no-filter`."})
+}
+
 func expectNotes(t *testing.T, facts Facts, want ...Note) {
 	t.Helper()
 	facts.Platform = platform

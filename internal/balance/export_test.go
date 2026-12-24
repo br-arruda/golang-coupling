@@ -15,6 +15,9 @@ func exported(commits int, names ...string) coupling.ExportEvidence {
 // mostlyGenerated is what is known of the exports of a package that was not read because a tool wrote most of its files.
 var mostlyGenerated = coupling.ExportEvidence{Generated: 9, Files: 11}
 
+// unreadable is what is known of the exports of a package whose files had earlier versions that could not be read.
+var unreadable = coupling.ExportEvidence{Unreadable: true}
+
 func TestTheSeverityOfAHubFollowsTheCommitsThatChangedWhatItExports(t *testing.T) {
 	const (
 		stable  = "Low, so this is acceptable, and only risky if what it exports becomes volatile."
@@ -64,20 +67,29 @@ func TestTheSeverityOfAHubFollowsTheCommitsThatChangedWhatItExports(t *testing.T
 	}
 }
 
-func TestAHubSaysWhenWhatItExportsWasNotReadBecauseAToolWroteMostOfIt(t *testing.T) {
-	const why = " Every commit counts, because most files of the package are generated (9 of 11), " +
-		"and what its commits changed of what it exports was not read."
+func TestAHubSaysWhyWhatItExportsWasNotRead(t *testing.T) {
+	const (
+		generated = " Every commit counts, because most files of the package are generated (9 of 11), " +
+			"and what its commits changed of what it exports was not read."
+		failed = " Every commit counts, because the earlier versions of the files of the package could not be read, " +
+			"and neither could what its commits changed of what it exports."
+	)
 	for _, test := range []struct {
 		volatility coupling.VolatilityEvidence
+		exports    coupling.ExportEvidence
 		want       Severity
 		rests      string
 	}{
-		{churned, High, "Its volatility is High (commits in the window of the history: 31), so the severity is not lowered." + why},
-		{still, Low, "Its volatility is Low (commits in the window of the history: 1), " +
-			"so this is acceptable, and only risky if the package becomes volatile." + why},
-		{core, High, "Its volatility is High (Core subdomain), so the severity is not lowered."},
+		{churned, mostlyGenerated, High,
+			"Its volatility is High (commits in the window of the history: 31), so the severity is not lowered." + generated},
+		{still, mostlyGenerated, Low, "Its volatility is Low (commits in the window of the history: 1), " +
+			"so this is acceptable, and only risky if the package becomes volatile." + generated},
+		{core, mostlyGenerated, High, "Its volatility is High (Core subdomain), so the severity is not lowered."},
+		{churned, unreadable, High,
+			"Its volatility is High (commits in the window of the history: 31), so the severity is not lowered." + failed},
+		{core, unreadable, High, "Its volatility is High (Core subdomain), so the severity is not lowered."},
 	} {
-		for kind, got := range hubDescribed(20, coupling.Traits{Volatility: test.volatility, Exports: mostlyGenerated}) {
+		for kind, got := range hubDescribed(20, coupling.Traits{Volatility: test.volatility, Exports: test.exports}) {
 			if got.Severity != test.want {
 				t.Errorf("with %+v, the %s is %s, want %s", test.volatility, kind, got.Severity, test.want)
 			}
@@ -85,7 +97,7 @@ func TestAHubSaysWhenWhatItExportsWasNotReadBecauseAToolWroteMostOfIt(t *testing
 				if want := "45 other packages of the project depend on this one (threshold: 20). " + test.rests; got.Description != want {
 					t.Errorf("the description is\n%q, want\n%q", got.Description, want)
 				}
-			} else if strings.Contains(got.Description, "generated") {
+			} else if strings.Contains(got.Description, "Every commit") {
 				t.Errorf("the description of the %s is %q, which does not rest on what the package exports", kind, got.Description)
 			}
 		}
@@ -114,6 +126,8 @@ func TestAWriteOfAVariableIsACascadeOnlyWhenTheHistoryChangedTheVariable(t *test
 		ofTarget = "high volatility of the other package, commits in the window of the history: 31"
 		notRead  = "; every commit counts, because most files of the other package are generated (9 of 11), " +
 			"and what its commits changed of what it exports was not read"
+		failed = "; every commit counts, because the earlier versions of the files of the other package could not be read, " +
+			"and neither could what its commits changed of what it exports"
 	)
 	again := coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 13, Name: "Limit"}
 	other := coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 14, Name: "Rate"}
@@ -145,6 +159,8 @@ func TestAWriteOfAVariableIsACascadeOnlyWhenTheHistoryChangedTheVariable(t *test
 			written + " (" + ofTarget + notRead + ")."},
 		{"of a target that is mostly generated, by a source that changed often", churned, still, mostlyGenerated, []coupling.Reference{writing}, true,
 			written + " (" + ofSource + notRead + ")."},
+		{"of a target whose earlier files could not be read", still, churned, unreadable, []coupling.Reference{writing}, true,
+			written + " (" + ofTarget + failed + ")."},
 		{"of a Core target that is mostly generated", still, core, mostlyGenerated, []coupling.Reference{writing}, true,
 			written + " (high volatility of the other package, Core subdomain)."},
 		{"of a target that is mostly generated, beside a linkname", still, churned, mostlyGenerated, []coupling.Reference{writing, linking}, true,

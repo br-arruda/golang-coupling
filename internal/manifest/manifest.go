@@ -27,6 +27,9 @@ type Facts struct {
 	CountedCommits int
 	// MostlyWide says that so many of the commits are wide that the history was not used as evidence.
 	MostlyWide bool
+	// ExportsNotRead says that the earlier versions of the files could not be read, which tell what the commits changed of
+	// what a package exports.
+	ExportsNotRead bool
 	// MaxPackages is how many packages a commit that counts changes at most.
 	MaxPackages int
 
