@@ -1,5 +1,5 @@
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
-import { contentsAt, entryOf, putContents, showInContents } from './place.mjs';
+import { contentsAt, entryOf, putContents, showInContents, signCuts } from './place.mjs';
 import { addressOf, routeOf } from './route.mjs';
 import { search } from './search.mjs';
 import { failurePage, pageOf } from './views.mjs';
@@ -33,6 +33,7 @@ function show(page) {
     document.title = page.title;
     content.replaceChildren(page.content);
     putContents(content, contents);
+    signCuts(content);
     said.textContent = page.said;
 }
 
@@ -130,10 +131,13 @@ addEventListener('popstate', () => {
 });
 
 // The scroll of a box in the page, as the contents are, does not bubble.
-addEventListener('scroll', () => {
+addEventListener('scroll', ({ target }) => {
     clearTimeout(settled);
     settled = setTimeout(keepPlace, 150);
+    if (target !== document) signCuts(content);
 }, true);
+
+addEventListener('resize', () => signCuts(content));
 
 function leaveSearch() {
     query.value = '';

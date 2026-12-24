@@ -6,6 +6,7 @@ class Node {
         this.children = [];
         this.listeners = {};
         this.scrollTop = 0;
+        this.scrollLeft = 0;
     }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     append(...children) { this.children.push(...children); }
@@ -13,10 +14,13 @@ class Node {
     addEventListener(name, listener) { this.listeners[name] = listener; }
     focus() { document.activeElement = this; }
     scrollIntoView() { document.shownFrom = this.attributes.id ?? this.tag; }
+    removeAttribute(name) { delete this.attributes[name]; }
     getAttribute(name) { return this.attributes[name] ?? null; }
     get dataset() { return Object.fromEntries(Object.entries(this.attributes).filter(([name]) => name.startsWith('data-')).map(([name, value]) => [name.slice(5), value])); }
     /** Where the page has it, as the test lays the page out: at the top of the window, with no height, when it does not. */
     getBoundingClientRect() { return { top: 0, bottom: 0, ...layout(this) }; }
+    get scrollWidth() { return layout(this).scrollWidth ?? 0; }
+    get clientWidth() { return layout(this).clientWidth ?? 0; }
     querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
     /** The selector is a tag, a class, or a class of a tag. */
     querySelectorAll(selector) {
@@ -103,9 +107,10 @@ export async function browserAt(hash, ...answers) {
         get focus() { return document.activeElement && (text(document.activeElement) || document.activeElement.tag); },
         /** Lays the page out: what the function gives of each element is where it is. */
         lays: where => { layout = where; },
+        resize: () => listeners.resize({}),
         element: selector => ids.content.querySelector(selector),
         /** The box of an element is scrolled by the person. */
-        scrollBox: (box, y) => { box.scrollTop = y; listeners.scroll({ target: box }); return new Promise(done => setTimeout(done, 160)); },
+        scrollBox: (box, y, x = 0) => { Object.assign(box, { scrollTop: y, scrollLeft: x }); listeners.scroll({ target: box }); return new Promise(done => setTimeout(done, 160)); },
         scrollTo: y => { scroll = y; listeners.scroll({ target: document }); return new Promise(done => setTimeout(done, 160)); },
         /** What the server answers to a request of lines, by its address: an answer, or an error. */
         givesLines: answer => { lines = answer; },

@@ -60,16 +60,17 @@ function drawn(block, id, address, open) {
 const points = (items, id) => el('ul', { class: 'points', ...(id && { id }) }, items.map(({ text, items: below }) =>
     el('li', { tabindex: '-1' }, words(text), below ? points(below) : null)));
 
-/** A table in a box in which it moves when the screen is narrower. On a narrow screen each row is a block, in which each cell has
- *  its heading, and the roles keep it a table for who does not see it. */
+/** A table in a box in which it moves when the screen is narrower, with the words that say where it is cut, for who does not see
+ *  the sign at that edge. On a narrow screen each row is a block, in which each cell has its heading, and the roles keep it a table
+ *  for who does not see it. */
 function table({ header, numbers = [] }, rows, id, address) {
     const kind = column => numbers.includes(column) && { class: 'number' };
-    return el('div', { class: 'wide', role: 'group', tabindex: '0', 'aria-labelledby': address },
-        el('table', { role: 'table', 'aria-labelledby': address },
+    return el('div', { class: 'cut' }, el('p', { class: 'unseen', id: `${id}-cut` }),
+        el('div', { class: 'wide', role: 'group', tabindex: '0', 'aria-labelledby': address, 'aria-describedby': `${id}-cut` }, el('table', { role: 'table', 'aria-labelledby': address },
             el('thead', { role: 'rowgroup' }, el('tr', { role: 'row' }, header.map((name, i) => el('th', { role: 'columnheader', scope: 'col', ...kind(i) }, name)))),
             el('tbody', { role: 'rowgroup', id }, rows.map(row => el('tr', { role: 'row', tabindex: '-1' }, row.map((cell, i) => (i === 0
                 ? el('th', { role: 'rowheader', scope: 'row' }, inCell(cell))
-                : el('td', { role: 'cell', 'data-label': header[i] ?? '', ...kind(i) }, inCell(cell)))))))));
+                : el('td', { role: 'cell', 'data-label': header[i] ?? '', ...kind(i) }, inCell(cell))))))))));
 }
 
 /** The parts of the text of a cell. The one that has a long path has a least width, or the path would break at each directory. */

@@ -22,3 +22,15 @@ export function showInContents(page, link) {
 
 export const entryOf = (page, section) => [...contentsIn(page)?.querySelectorAll('a') ?? []]
     .find(link => link.getAttribute('href') === addressOf('report', '', section));
+
+/** Says of each table that is wider than its box on which sides more of it is out of sight. The stylesheet puts the sign there. */
+export function signCuts(page) {
+    for (const cut of page.querySelectorAll('.cut')) {
+        const { scrollLeft, scrollWidth, clientWidth } = cut.querySelector('.wide');
+        const sides = [scrollLeft >= 1 && 'left', scrollWidth - clientWidth - scrollLeft >= 1 && 'right'].filter(Boolean);
+        if (sides.join(' ') === (cut.getAttribute('data-more') ?? '')) continue;
+        if (sides.length) cut.setAttribute('data-more', sides.join(' '));
+        else cut.removeAttribute('data-more');
+        cut.querySelector('.unseen').textContent = sides.length ? `More of this table is out of sight ${sides.map(side => `on the ${side}`).join(' and ')}.` : '';
+    }
+}

@@ -79,7 +79,7 @@ test('each block is drawn as what it is, with its words', () => {
 
 test('a wide table moves in a box of its own, which the keyboard reaches and which has a name', () => {
     const boxes = byClass(pageAt(reportOfShop()).content, 'div', 'wide');
-    assert.deepEqual(boxes.map(box => [box.attributes.tabindex, box.attributes['aria-labelledby']]), [['0', 'executive-summary'], ['0', 'worst']]);
+    assert.deepEqual(boxes.map(box => [box.attributes.tabindex, box.attributes['aria-labelledby'], box.attributes['aria-describedby']]), [['0', 'executive-summary', 'executive-summary-list-1-cut'], ['0', 'worst', 'worst-list-0-cut']]);
 });
 
 test('a name that has HTML in it is a text', () => {
@@ -253,4 +253,24 @@ test('a path in a table breaks only when it is long, and then in a column with a
     assert.deepEqual(row.children.map(cell => [byClass(cell, 'span', 'path').length, all(cell, 'wbr').length]), [[0, 0], [1, 5], [0, 0], [1, 3]]);
     assert.deepEqual(row.children.map(cell => cell.textContent), ['./pkg/kube', long, 'VariableWrite of Env at cmd/helm/helm.go:36', 'VariableWrite at pkg/registry/apps/register.go:260']);
     assert.deepEqual(byClass(row.children[0], 'span', 'part').map(text), ['./pkg/kube']);
+});
+
+test('a table that is cut says on which side more is out of sight, to who sees it and to who does not, for as long as it is so', async () => {
+    const browser = await loaded('#/');
+    let width = 840;
+    browser.lays(node => (node.attributes.class === 'wide' && node.attributes['aria-labelledby'] === 'worst' ? { scrollWidth: 1000, clientWidth: width } : {}));
+    await browser.follow('#/report/');
+    const cuts = () => document.getElementById('content').querySelectorAll('.cut').map(cut => [cut.attributes['data-more'] ?? null, text(cut.querySelector('.unseen'))]);
+    const cutAt = () => cuts()[1];
+    assert.deepEqual(cuts()[0], [null, '']);
+    assert.deepEqual(cutAt(), ['right', 'More of this table is out of sight on the right.']);
+    const box = document.getElementById('content').querySelectorAll('.wide')[1];
+    await browser.scrollBox(box, 0, 80);
+    assert.deepEqual(cutAt(), ['left right', 'More of this table is out of sight on the left and on the right.']);
+    await browser.scrollBox(box, 0, 159.5);
+    assert.deepEqual(cutAt(), ['left', 'More of this table is out of sight on the left.']);
+    await browser.scrollBox(box, 0, 0);
+    width = 1000;
+    browser.resize();
+    assert.deepEqual(cutAt(), [null, '']);
 });

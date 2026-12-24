@@ -57,3 +57,15 @@ test('a column of long paths is 216 px wide at least where a row is a line, and 
     assert.deepEqual(declared('.wide .path', wide), { display: 'block', 'min-width': '216px' });
     assert.deepEqual([declared('.wide .path'), declared('.wide .path', narrow)], [{}, {}]);
 });
+
+test('the edge where a table is cut has a line and a shade, only while more is out of sight there', () => {
+    for (const [side, edge] of [['left', '::before'], ['right', '::after']]) {
+        const sign = declared(`.cut[data-more~="${side}"]${edge}`);
+        assert.equal(sign[side], '0');
+        assert.equal(sign[`border-${side}`], '2px solid var(--edge)');
+        assert.match(sign.background, /^linear-gradient\(.*var\(--shade\), transparent\)$/);
+        assert.equal(sign.width, '24px');
+        assert.equal(sign['pointer-events'], 'none');
+    }
+    assert.equal(sheet.match(/--shade:/g).length, 2, 'one of each theme');
+});
