@@ -144,6 +144,23 @@ func TestAFileThatIsNotValidIsAnErrorThatNamesItAndThePlace(t *testing.T) {
 	}
 }
 
+func TestAValueOfAnotherTypeIsAnErrorThatNamesItsKey(t *testing.T) {
+	for content, key := range map[string]string{
+		"[subdomains.core]\n":                    "subdomains.core",
+		"[[subdomains.core]]\npath = 'a'\n":      "subdomains.core",
+		"[subdomains]\ncore = 'a'\n":             "subdomains.core",
+		"subdomains.core = 'a'\n":                "subdomains.core",
+		"[volatility]\nlow = ['a', 1]\n":         "volatility.low",
+		"[thresholds]\nmax_dependents = 'ten'\n": "thresholds.max_dependents",
+		"[thresholds]\nmax_dependencies = -1\n":  "thresholds.max_dependencies",
+		"analysis = 3\n":                         "analysis",
+	} {
+		root := project(t, map[string]string{".coupling.toml": content})
+
+		refused(t, root, "", "Failed to parse config file: ", filepath.Join(root, ".coupling.toml")+":", ": "+key+": ")
+	}
+}
+
 // refused checks that loading fails with an error that starts this way and says each of these.
 func refused(t *testing.T, analyzed, file, start string, says ...string) {
 	t.Helper()
@@ -173,6 +190,9 @@ func TestAKeyTheToolDoesNotKnowIsAnErrorThatNamesIt(t *testing.T) {
 		"[thresholds]\nmax_deps = 3\n":                      "thresholds.max_deps",
 		"[Subdomains]\ncore = ['a']\n":                      "Subdomains",
 		"[subdomains]\ncore = ['a']\nCore = ['b']\n":        "subdomains.Core",
+		"[subdomains.core]\npath = 'a'\n":                   "subdomains.core.path",
+		"[thresholds.max_dependents.a]\nb = 1\n":            "thresholds.max_dependents.a",
+		"'subdomains.core' = ['a']\n":                       "subdomains.core",
 		"title = 'mine'\n[analysis]\nexclude = ['a']\n":     "title",
 		"[volatility]\nlow = []\nignore = []\n[zones]\n":    "volatility.ignore, zones",
 		"[zones]\n[analysis]\nskip = []\nexclude_tests = 1": "analysis.exclude_tests, analysis.skip, zones",
