@@ -45,6 +45,27 @@ func TestAPackageWithTooManyFunctionsOrTypesIsAGodPackage(t *testing.T) {
 	}
 }
 
+func TestAGodPackageIsAsFarAboveItsLimitAsTheLargerOfItsCounts(t *testing.T) {
+	for _, test := range []struct {
+		functions, types int
+		want             float64
+	}{
+		{180, 60, 1.5},
+		{180, 150, 2.5},
+		{12, 90, 1.5},
+	} {
+		project, store := coupling.NewProject(appModule), appPackage("store")
+		project.AddPackage(store)
+		project.Describe(store, coupling.Traits{Functions: test.functions, Types: test.types})
+
+		got := Structure(project, defaultLimits)
+
+		if len(got) != 1 || got[0].TimesLimit != test.want {
+			t.Errorf("with %d functions and %d types the issues are %+v, want one at %v times the limit", test.functions, test.types, got, test.want)
+		}
+	}
+}
+
 func TestAGodPackageGivesItsCountsAgainstTheirLimits(t *testing.T) {
 	project := coupling.NewProject(appModule)
 	store := appPackage("store")
@@ -60,7 +81,8 @@ func TestAGodPackageGivesItsCountsAgainstTheirLimits(t *testing.T) {
 		Description: "The package is large (functions: 130/120, types: 12/60)." + notKnown,
 		Action: "If its responsibilities evolve independently, consider a package for each, named after what it provides, " +
 			"as net/http leaves cookies to net/http/cookiejar.",
-		Score: 0.5,
+		Score:      0.5,
+		TimesLimit: 130.0 / 120,
 	}}
 	if got := Structure(project, defaultLimits); !slices.Equal(got, want) {
 		t.Errorf("the issues are\n%+v, want\n%+v", got, want)
@@ -134,7 +156,8 @@ func TestHighEfferentCouplingCountsTheDependencies(t *testing.T) {
 		Description: "The package depends on 45 other packages of the project (threshold: 30)." + notKnown,
 		Action: "If its responsibilities evolve independently, consider a package for each, named after what it provides, " +
 			"as net/http leaves cookies to net/http/cookiejar.",
-		Score: 0.5,
+		Score:      0.5,
+		TimesLimit: 1.5,
 	}}
 	if got := Structure(wiredTo(45), defaultLimits); !slices.Equal(got, want) {
 		t.Errorf("the issues are\n%+v, want\n%+v", got, want)
@@ -150,6 +173,7 @@ func TestTheWiringOfAnEntrypointIsExpected(t *testing.T) {
 		Description: "The entrypoint wires 90 packages of the project (threshold: 30): expected where a program starts, not a defect.",
 		Action:      "No action needed: an entrypoint is expected to depend on many packages.",
 		Score:       0,
+		TimesLimit:  3,
 	}}
 	app, command := appPackage("app"), appPackage("cmd/app")
 	volatile := coupling.VolatilityEvidence{Subdomain: coupling.Core}
@@ -208,9 +232,30 @@ func TestHighAfferentCouplingCountsTheDependents(t *testing.T) {
 		Description: "30 other packages of the project depend on this one (threshold: 20)." + notKnown,
 		Action:      "If it hides volatile knowledge, consider a small interface that offers only what its dependents use.",
 		Score:       0.5,
+		TimesLimit:  1.5,
 	}}
 	if got := Structure(usedBy(30), defaultLimits); !slices.Equal(got, want) {
 		t.Errorf("the issues are\n%+v, want\n%+v", got, want)
+	}
+}
+
+func TestThePackagesFurthestAboveTheirLimitComeFirst(t *testing.T) {
+	for name, limits := range map[string]Limits{"a limit": {30, 2}, "a limit of none": {30, 0}} {
+		project := coupling.NewProject(appModule)
+		for _, count := range []int{9, 27, 100, 11} {
+			for i := range count {
+				refer(project, appPackage(fmt.Sprintf("dependent%d", i)), appPackage(fmt.Sprintf("hub%d", count)))
+			}
+		}
+
+		var got []string
+		for _, issue := range NewReport(project, Structure(project, limits), false).Issues {
+			got = append(got, issue.Source)
+		}
+
+		if want := []string{"100 dependents", "27 dependents", "11 dependents", "9 dependents"}; !slices.Equal(got, want) {
+			t.Errorf("with %s, the hubs are listed as %v, want %v", name, got, want)
+		}
 	}
 }
 

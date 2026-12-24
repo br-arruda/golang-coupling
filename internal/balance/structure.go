@@ -51,8 +51,9 @@ func godPackage(pkg coupling.Package, traits coupling.Traits) Issue {
 		Target:   fmt.Sprintf("%d functions, %d types", traits.Functions, traits.Types),
 		Description: fmt.Sprintf("The package is large (functions: %d/%d, types: %d/%d).",
 			traits.Functions, maxFunctions, traits.Types, maxTypes),
-		Action: splitByResponsibility,
-		Score:  0.5,
+		Action:     splitByResponsibility,
+		Score:      0.5,
+		TimesLimit: max(timesLimit(traits.Functions, maxFunctions), timesLimit(traits.Types, maxTypes)),
 	}, traits.Volatility)
 }
 
@@ -65,6 +66,7 @@ func highEfferentCoupling(pkg coupling.Package, traits coupling.Traits, count in
 		Description: fmt.Sprintf("The package depends on %d other packages of the project (threshold: %d).", count, limit),
 		Action:      splitByResponsibility,
 		Score:       scoreOfCount(count, limit),
+		TimesLimit:  timesLimit(count, limit),
 	}
 	if !entrypoint {
 		return weigh(issue, traits.Volatility)
@@ -88,6 +90,7 @@ func highAfferentCoupling(pkg coupling.Package, traits coupling.Traits, count in
 		Description: fmt.Sprintf("%d other packages of the project depend on this one (threshold: %d).", count, limit),
 		Action:      "If it hides volatile knowledge, consider a small interface that offers only what its dependents use.",
 		Score:       scoreOfCount(count, limit),
+		TimesLimit:  timesLimit(count, limit),
 	}, traits.Volatility)
 }
 
@@ -128,3 +131,7 @@ func severityOfCount(count int, limit uint) Severity {
 func scoreOfCount(count int, limit uint) float64 {
 	return max(0, 1-float64(count)/(3*float64(limit)))
 }
+
+// timesLimit is how many times the limit a count is. It is told also for the counts whose score is already 0. A limit of 0
+// counts as 1, so that two counts above it still differ.
+func timesLimit(count int, limit uint) float64 { return float64(count) / float64(max(limit, 1)) }

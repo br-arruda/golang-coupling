@@ -18,7 +18,13 @@ func TestTheIssuesAreListedFromTheWorstWhateverTheOrderTheyWereFoundIn(t *testin
 		{Kind: GlobalComplexity, Severity: High, Source: a, Target: c, Score: 0.2},
 		{Kind: GlobalComplexity, Severity: High, Source: b, Target: a, Score: 0.2},
 		{Kind: GlobalComplexity, Severity: High, Source: b, Target: c, Score: 0.2},
+		{Kind: HighAfferentCoupling, Severity: Medium, Source: "1000 dependents", Target: a, TimesLimit: 50},
+		{Kind: HighAfferentCoupling, Severity: Medium, Source: "274 dependents", Target: b, TimesLimit: 13.7},
+		{Kind: HighAfferentCoupling, Severity: Medium, Source: "225 dependents", Target: c, TimesLimit: 11.25},
+		{Kind: HighAfferentCoupling, Severity: Medium, Source: "162 dependents", Target: "example.com/app/d", TimesLimit: 8.1},
+		{Kind: HighEfferentCoupling, Severity: Medium, Source: a, Target: "148 dependencies", TimesLimit: 148.0 / 30},
 		{Kind: AccidentalVolatility, Severity: Medium, Source: a, Target: a, Score: 0},
+		{Kind: HighAfferentCoupling, Severity: Medium, Source: "30 dependents", Target: "example.com/app/e", Score: 0.5, TimesLimit: 1.5},
 		{Kind: AccidentalVolatility, Severity: Low, Source: b, Target: b, Score: 0},
 	}
 	for first := range want {

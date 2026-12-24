@@ -22,6 +22,7 @@ func compareIssues(a, b Issue) int {
 	return cmp.Or(
 		cmp.Compare(b.Severity, a.Severity),
 		cmp.Compare(a.Score, b.Score),
+		cmp.Compare(b.TimesLimit, a.TimesLimit),
 		cmp.Compare(a.Kind, b.Kind),
 		cmp.Compare(a.Source, b.Source),
 		cmp.Compare(a.Target, b.Target),
