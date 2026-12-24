@@ -1,0 +1,129 @@
+package analysis_test
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/balance"
+)
+
+// In each project the packages of the test use the hub in thirty commits, and a file of it is read, left out by the
+// configuration or left out by the checkout.
+func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
+	const (
+		dependents = "21 other packages of the project depend on this one (threshold: 20). The package changed in 30 commits of the " +
+			"window of the history, wide ones included, and "
+		used    = " of them changed a declaration that another package uses today"
+		offered = " of them changed a declaration that it offers; any such change counts, as 1 name that others use of it was not found in what was read"
+		low     = ": the volatility of what they use is Low, so this is acceptable, and only risky if what they use becomes volatile."
+		medium  = ": the volatility of what they use is Medium, so the severity is Medium at most."
+
+		writes    = "unctional coupling to a distant package: writes the variable Now at w/w.go:5 ("
+		busy      = "F" + writes + "high volatility of the other package, commits in the window of the history: 30; 25 commits of the window "
+		altered   = busy + "changed the type or the initial value of the variable)."
+		unchanged = "Acceptable: f" + writes + "no commit of the window, the wide ones included, changed the type or the initial value of the variable"
+		neutral   = ": its volatility is Low, which neutralizes the distance)."
+		lacks     = "1 name that others use of the other package was not found in what was read"
+	)
+	// The declaration changes in 25 of the commits, and the inside of the hub in all.
+	changing := func(commit int) int { return min(max(commit, 0), 25) }
+	gone := func(size int) string { return fmt.Sprintf("\nfunc Gone() [%d]int { panic(0) }\n", size) }
+	kept := func(commit int) string { return fmt.Sprintf("package hub\n\nfunc Kept() int { return %d }\n", commit) }
+	both := map[string]string{"both/both.go": "package both\n\nimport \"example.com/shop/hub\"\n\nvar X, Y = hub.Kept(), hub.Gone()\n"}
+	calls := usersOfHub(21, "var X = hub.Gone()")
+	for name, test := range map[string]struct {
+		users     map[string]string
+		read, not func(commit int) string // the two files of the hub, the second one left out
+		is        [2]balance.Severity     // with the file and without it
+		says      [2]string
+	}{
+		"a function that changes": {calls,
+			kept, func(commit int) string { return "package hub\n" + gone(changing(commit)) },
+			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25" + offered + medium}},
+		"a function that changes, beside one that was found": {together(usersOfHub(20, "var X = hub.Gone()"), both),
+			kept, func(commit int) string { return "package hub\n" + gone(changing(commit)) },
+			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25" + offered + medium}},
+		"a function that a commit takes away and another brings back": {calls,
+			kept, func(commit int) string { return "package hub\n" + map[bool]string{false: gone(1)}[commit == 3] },
+			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "none" + used + low, dependents + "1" + offered + low}},
+		"a function beside others that come and go": {calls,
+			kept, func(commit int) string {
+				return "package hub\n" + gone(1) + constantsFrom(commit+1) + fmt.Sprintf("\ntype inside%d struct{ N int }\n", commit+1)
+			},
+			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "none" + used + low, dependents + "none" + offered + low}},
+		"a function that gets another name": {calls,
+			kept, func(commit int) string {
+				return "package hub\n" + strings.Replace(gone(1), "Gone", map[bool]string{true: "Old", false: "Gone"}[commit < 3], 1)
+			},
+			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "1" + used + low, dependents + "1" + offered + low}},
+		"a function, with versions that cannot be parsed": {calls,
+			kept, func(commit int) string {
+				return "package hub\n" + gone(changing(commit)/5) + map[bool]string{true: "<<<<<<<\n"}[commit == 28]
+			},
+			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{
+				dependents + "7" + used + ", counting 2 that may have, as a version of a file could not be parsed" + medium,
+				dependents + "7 of them changed a declaration that it offers, counting 2 that may have, as a version of a file could not be parsed; " +
+					"any such change counts, as 1 name that others use of it was not found in what was read" + medium}},
+		"a function of which only the inside changes": {calls,
+			kept, func(commit int) string { return fmt.Sprintf("package hub\n\nfunc Gone() int { return %d }\n", commit) },
+			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "none" + used + low, dependents + "none" + offered + low}},
+		"a variable that changes": {writerOfHub,
+			kept, func(commit int) string { return fmt.Sprintf("package hub\n\nvar Now = %d\n", changing(commit)) },
+			[2]balance.Severity{balance.High, balance.High}, [2]string{altered, altered}},
+		"a variable that does not change, in the file of a function that does": {writerOfHub,
+			kept, func(commit int) string { return "package hub\n\nvar Now = 1\n" + gone(changing(commit)) },
+			[2]balance.Severity{balance.Low, balance.Low}, [2]string{unchanged + neutral, unchanged + ", nor may have, though " + lacks + neutral}},
+		"a variable that gets its name, in the file of a function that changes": {writerOfHub,
+			kept, func(commit int) string {
+				return "package hub\n\nvar " + map[bool]string{true: "Old", false: "Now"}[commit < 20] + " = 1\n" + gone(changing(commit))
+			},
+			[2]balance.Severity{balance.Low, balance.Low}, [2]string{unchanged + neutral, unchanged + ", nor may have, though " + lacks + neutral}},
+		"a variable that a commit adds, in the file of a function that changes": {writerOfHub,
+			kept, func(commit int) string {
+				return "package hub\n" + map[bool]string{false: "\nvar Now = 1\n"}[commit < 0] + gone(changing(commit))
+			},
+			[2]balance.Severity{balance.Low, balance.Low}, [2]string{unchanged + neutral, unchanged + ", nor may have, though " + lacks + neutral}},
+		"a variable that does not change, beside the file of a function that does": {writerOfHub,
+			func(commit int) string {
+				return "package hub\n" + gone(changing(commit)) + fmt.Sprintf("\nvar inside = %d\n", commit)
+			},
+			func(int) string { return "package hub\n\nvar Now = 1\n" },
+			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, busy + "may have changed the variable, as " + lacks + ")."}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hub := func(commit int) map[string]string {
+				return map[string]string{"hub/hub.go": test.read(commit), "hub/gone.go": test.not(commit)}
+			}
+			repository := repositoryThatChanged(t, together(hub(-1), test.users), hub)
+			settings := filepath.Join(repository, "settings.toml")
+			write(t, settings, "[analysis]\nexclude = ['hub/gone.go']\n")
+			sparse := checkoutOf(t, repository, "--sparse")
+			git(t, sparse, "sparse-checkout", "set", "--no-cone", "/*", "!/hub/gone.go")
+			for how, options := range map[string]analysis.Options{
+				"read": {Path: repository}, "left out": {Path: repository, ConfigurationFile: settings}, "not checked out": {Path: sparse},
+			} {
+				at := 1
+				if how == "read" {
+					at = 0
+				}
+				options.AllIssues = true
+
+				got := run(t, options)
+
+				of := slices.IndexFunc(got.Report.Issues, func(issue balance.Issue) bool {
+					return slices.Contains([]balance.Kind{balance.HighAfferentCoupling, balance.GlobalComplexity, balance.CascadingChangeRisk}, issue.Kind)
+				})
+				if of < 0 {
+					t.Fatalf("with the file %s there is no issue of the hub among %+v", how, got.Report.Issues)
+				}
+				if issue := got.Report.Issues[of]; issue.Severity != test.is[at] || issue.Description != test.says[at] {
+					t.Errorf("with the file %s the issue is %s and says\n%q, want a %s one that says\n%q", how, issue.Severity, issue.Description, test.is[at], test.says[at])
+				}
+			}
+		})
+	}
+}

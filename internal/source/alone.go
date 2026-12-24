@@ -78,6 +78,7 @@ func (u *user) explainAlone() {
 		case u.used[name] || isInFront && namesOfPackages: // it is told as the name of a package
 		case !isCertain:
 			untied++
+			u.mayBeOfTheProject(name)
 		default:
 			for _, reference := range u.alone[name] {
 				u.add(u.target(u.unsure[0].path), reference)
@@ -87,6 +88,16 @@ func (u *user) explainAlone() {
 	}
 	if untied > 0 {
 		u.pkg.alone = append(u.pkg.alone, Untied{File: u.file, Names: untied})
+	}
+}
+
+// mayBeOfTheProject keeps a name of no certain import as one that was not found in each package of the project that may give it.
+func (u *user) mayBeOfTheProject(name string) {
+	for _, each := range u.unsure {
+		if pkg := u.byPath[each.path]; pkg != nil {
+			pkg.unfound[name] = true
+			u.lacking[each.path] = true
+		}
 	}
 }
 

@@ -18,6 +18,8 @@ type Traits struct {
 	Volatility VolatilityEvidence
 	// Used is what the history says of how much of that reaches its dependents.
 	Used UseEvidence
+	// Unfound is what nobody could tell of how its dependents use it.
+	Unfound Unfound
 }
 
 // VolatilityForWriters is the evidence of how volatile the package is for those that write its variables: that of the
@@ -32,7 +34,8 @@ func (t Traits) VolatilityForWriters() VolatilityEvidence {
 
 // VolatilityForDependents is the evidence of how volatile is what the dependents of the package use of it: what the project
 // declared of the package, or else the commits that changed a declaration that one of them uses. Where nobody could read
-// that, all of them may have, the wide ones too, and where nobody looked at it, it is that of the package.
+// that, all of them may have, the wide ones too, and where nobody looked at it, it is that of the package. Where something of
+// how they use it was not found, those count that changed any declaration that the package offers.
 func (t Traits) VolatilityForDependents() VolatilityEvidence {
 	evidence := t.VolatilityForWriters()
 	if t.Used.Read {

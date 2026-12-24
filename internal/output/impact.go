@@ -78,6 +78,8 @@ func (i Impact) basis() string {
 		switch {
 		case !isRead:
 			changed, why = "may have changed that", ", as the earlier versions of its files could not be read"
+		case traits.Unfound.Any():
+			changed, why = "changed that, or may have", ", as part of what they use was not found in what was read"
 		case traits.Used.Uncertain() > 0:
 			changed = "changed that, or may have"
 		}

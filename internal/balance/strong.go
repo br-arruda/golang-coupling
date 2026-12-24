@@ -3,6 +3,7 @@ package balance
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -103,15 +104,18 @@ func changesOfVariables(project *coupling.Project, c coupling.Coupling) string {
 	variables, isCut := c.VariablesWritten(), target.Volatility.HistoryCut
 	uncertain, counted := target.Used.MayAlter(variables...), evidence.Variables.Commits
 	who, did, of, why := commitsInWords(counted, isCut)+" of the window", "changed", "one", ""
+	if counted == 0 && isAnyUnfound(target, variables) {
+		why = ", nor may have, though " + notFound(target.Unfound, "the other package")
+	}
 	switch {
 	case counted == 0 && isCut:
 		who, of = "none of the commits that were read", "any"
 	case counted == 0:
 		who, of = "no commit of the window", "any"
 	case uncertain == counted:
-		did, of, why = "may have changed", "any", ", as "+notParsed
+		did, of, why = "may have changed", "any", ", as "+whyMayHave(target, variables)
 	case uncertain > 0:
-		why = fmt.Sprintf(", counting %d that may have, as %s", uncertain, notParsed)
+		why = fmt.Sprintf(", counting %d that may have, as %s", uncertain, whyMayHave(target, variables))
 	}
 	whose := "its"
 	if len(variables) > 1 {
@@ -141,7 +145,25 @@ func changesBesidePackages(project *coupling.Project, c coupling.Coupling) strin
 			commitsInWords(changed, isCut), oneOf(len(variables), "one"))
 	}
 	return fmt.Sprintf("; %s of the window may have changed %s, as %s",
-		commitsInWords(target.Used.MayAlter(variables...), isCut), oneOf(len(variables), "any"), notParsed)
+		commitsInWords(target.Used.MayAlter(variables...), isCut), oneOf(len(variables), "any"), whyMayHave(target, variables))
+}
+
+// whyMayHave says why commits may have changed these variables of a package.
+func whyMayHave(target coupling.Traits, variables []string) string {
+	var reasons []string
+	unparsed := target.Used.MayAlterUnparsed(variables...)
+	if unparsed > 0 {
+		reasons = append(reasons, notParsed)
+	}
+	if target.Used.MayAlter(variables...) > unparsed {
+		reasons = append(reasons, notFound(target.Unfound, "the other package"))
+	}
+	return strings.Join(reasons, " and ")
+}
+
+// isAnyUnfound says whether one of these variables was not found in what was read of the package.
+func isAnyUnfound(target coupling.Traits, variables []string) bool {
+	return slices.ContainsFunc(variables, func(name string) bool { return slices.Contains(target.Unfound.Names, name) })
 }
 
 // consequenceOf says what a volatility does to the severity of a strong coupling.

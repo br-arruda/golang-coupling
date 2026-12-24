@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -57,6 +58,10 @@ type unit struct {
 	alone []Untied
 	// missing are its files with names that were not found in the packages of the project that they are of.
 	missing []Untied
+	// unfound are the names that the other packages use of it and that were not found in it, and unknown the number of their
+	// files of which nothing tells what they use of it.
+	unfound map[string]bool
+	unknown int
 	// lacksFiles says that a file of its directory, which it may need, was left out by the caller or by the checkout, or could
 	// not be read.
 	lacksFiles bool
@@ -83,7 +88,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		}
 	}
 	for _, each := range found.Packages {
-		pkg := &unit{Package: each, lacksFiles: lacking[each.Dir], tests: tests[each.Dir]}
+		pkg := &unit{Package: each, lacksFiles: lacking[each.Dir], tests: tests[each.Dir], unfound: map[string]bool{}}
 		r.all = append(r.all, pkg)
 		r.byPath[each.ImportPath] = pkg
 	}
@@ -106,6 +111,7 @@ func (r *reader) readAll() {
 	}
 	for _, each := range r.all {
 		r.declare(each)
+		r.describeUnfound(each)
 	}
 }
 
@@ -131,6 +137,13 @@ func (r *reader) describe(pkg *unit, checked checked) {
 	traits.Signatures = r.signaturesIn(checked)
 	r.project.Describe(pkg.identity(), traits)
 	r.nameOwners(pkg, checked)
+}
+
+// describeUnfound keeps what is not known of how the others use a package, once all of them are read.
+func (r *reader) describeUnfound(pkg *unit) {
+	traits, _ := r.project.Traits(pkg.identity())
+	traits.Unfound = coupling.Unfound{Names: slices.Sorted(maps.Keys(pkg.unfound)), Files: pkg.unknown}
+	r.project.Describe(pkg.identity(), traits)
 }
 
 // checked is what the check of a package gives: its files, what their names stand for, and the errors of types.
