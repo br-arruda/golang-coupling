@@ -17,17 +17,21 @@ type VolatilitySources struct {
 	// Edges is the number of commits of the window at the edge of a shallow clone. With any, the commits of every package
 	// are a lower bound.
 	Edges int
+	// Unmatched are the patterns of subdomains and of volatility that selected no package of the project.
+	Unmatched []config.Pattern
 }
 
 // DescribeVolatility gives each package of the project whose directory is known all the evidence there is of its
 // volatility: what the configuration declares for it, and its commits. What the reading of the code learned of it stays.
 // The history and the error are the two that churn.Read gave.
 func DescribeVolatility(project *coupling.Project, settings *config.Config, history churn.History, noHistory error) VolatilitySources {
+	var directories []string
 	for _, pkg := range project.Packages() {
 		traits, _ := project.Traits(pkg)
 		if traits.Directory == "" {
 			continue
 		}
+		directories = append(directories, traits.Directory)
 		traits.Prelude = settings.IsPrelude(traits.Directory)
 		traits.Volatility = declaredFor(traits.Directory, settings)
 		if noHistory == nil {
@@ -35,7 +39,7 @@ func DescribeVolatility(project *coupling.Project, settings *config.Config, hist
 		}
 		project.Describe(pkg, traits)
 	}
-	return VolatilitySources{NoHistory: noHistory, Edges: history.Edges}
+	return VolatilitySources{NoHistory: noHistory, Edges: history.Edges, Unmatched: settings.Unmatched(directories)}
 }
 
 func declaredFor(directory string, settings *config.Config) coupling.VolatilityEvidence {

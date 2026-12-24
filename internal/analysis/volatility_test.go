@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
@@ -110,6 +111,18 @@ func TestTheCommitsOfAShallowCloneAreALowerBoundAndItsEdgeIsTold(t *testing.T) {
 		if traits, _ := project.Traits(packageOf(directory)); traits.Volatility.Volatility() != want {
 			t.Errorf("%s is %s, want %s", directory, traits.Volatility.Volatility(), want)
 		}
+	}
+}
+
+func TestThePatternsThatSelectNoPackageOfTheProjectAreTold(t *testing.T) {
+	root := directoryWith(t, ".coupling.toml", "[subdomains]\ncore = ['pricing', 'gone']\n[volatility]\nlow = ['store', 'old/**']\n")
+	project := projectIn(t, root, "pricing", "store")
+
+	sources := analysis.DescribeVolatility(project, load(t, root), churn.History{}, churn.ErrNoRepository)
+
+	want := []config.Pattern{{Key: "subdomains.core", Pattern: "gone"}, {Key: "volatility.low", Pattern: "old/**"}}
+	if !slices.Equal(sources.Unmatched, want) {
+		t.Errorf("the patterns told are %v, want %v", sources.Unmatched, want)
 	}
 }
 
