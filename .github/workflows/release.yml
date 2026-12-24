@@ -21,6 +21,7 @@ jobs:
         with:
           # The history says whether the commit is of the default branch.
           fetch-depth: 0
+          persist-credentials: false
       # Before anything is installed or built.
       - name: Refuse a tag that is no version of this tool
         run: scripts/release-tag.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
