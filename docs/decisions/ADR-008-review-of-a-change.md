@@ -76,7 +76,11 @@ package that uses the declaration depends on is not as it was, and as a change i
   revision, so in any other the order and the number are inside. A field that only has another name
   in the same place is no change of the struct. The review says the reason and shows those literals
   first. Where none was found in what was read, the struct is told as if there were none, and is
-  named under what is not known: one may be in a test, in a generated file or outside the project.
+  named under what is not known: one may be in a test, in a generated file or outside the project,
+  or be of a type that another package defines from the struct, which is not followed. A struct that
+  lost its last field has no field to tie the values of such a literal to, and the literal is found
+  all the same. Where a field is removed and such a literal is found, the entry of the field says
+  that the literals are told with the struct, and not that nothing is left without it.
   The order of the methods of an interface is nothing that another package depends on;
 - of a field, its type; a field whose type has no name is one declaration, whole, so a change of a
   part of it is told by the name of the field, where a trace names the part;
