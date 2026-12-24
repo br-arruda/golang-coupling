@@ -22,6 +22,8 @@ type Project struct {
 	testImports neighbours
 	// What each package declares, by name.
 	declarations map[Package][]Declaration
+	// The functions and the types that the size of each package counts.
+	counted map[Package][]Declaration
 }
 
 type neighbours map[Package]map[Package]bool
@@ -51,6 +53,7 @@ func NewProject(modulePaths ...string) *Project {
 		dependents:   neighbours{},
 		testImports:  neighbours{},
 		declarations: map[Package][]Declaration{},
+		counted:      map[Package][]Declaration{},
 	}
 	for _, path := range modulePaths {
 		project.modules[path] = true
