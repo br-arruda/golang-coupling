@@ -54,7 +54,12 @@ func baselineOf(name string, revision *analysis.Revision, current *analysis.Anal
 // the system ends the command meanwhile.
 func inTemporaryDirectory(use func(directory string) error) error {
 	interrupted := make(chan os.Signal, 1) // before there is a directory to leave behind
-	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM)
+	for _, each := range endingSignals {
+		// One that the command was started to pass over, as nohup does with that of a closed terminal, does not end it.
+		if !signal.Ignored(each) {
+			signal.Notify(interrupted, each)
+		}
+	}
 	defer signal.Stop(interrupted)
 	directory, err := os.MkdirTemp("", name+"-")
 	if err != nil {
