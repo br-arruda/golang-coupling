@@ -70,13 +70,6 @@ type countsDocument struct {
 	Low      int `json:"low_issues"`
 }
 
-type panelVolatility struct {
-	// Level is absent when it is not known.
-	Level coupling.Volatility `json:"level,omitempty"`
-	// Basis is what the level rests on, or what is not enough to tell it.
-	Basis string `json:"basis"`
-}
-
 // Write writes the document at once, indented and with a line break at the end.
 func (p Panel) Write(w io.Writer) error {
 	inside, outside := p.couplings()
@@ -126,15 +119,12 @@ func (p Panel) packages() []panelPackage {
 		told := panelPackage{
 			Path: p.pathOf(pkg), Name: p.Project.DisplayName(pkg), ImportPath: pkg.ImportPath,
 			NotRead:    !wasRead[pkg],
-			Volatility: panelVolatility{Basis: basisOf(traits.Volatility)},
+			Volatility: p.volatilityOf(pkg, wasRead[pkg]),
 			In:         len(dependents), Dependents: placesOf(dependents),
 		}
 		if wasRead[pkg] {
 			out := len(dependencies)
 			told.Out, told.DependsOn = &out, placesOf(dependencies)
-		}
-		if level := traits.Volatility.Volatility(); level.Known() {
-			told.Volatility.Level = level
 		}
 		if described {
 			told.Functions, told.Types = &traits.Functions, &traits.Types
