@@ -290,6 +290,27 @@ func TestAReviewThatReadsTheRevisionSaysOnceWhichSubmoduleWasNotRead(t *testing.
 	}
 }
 
+func TestEveryOutputSaysOnceWhichPackageThatIsImportedWasNotRead(t *testing.T) {
+	const start = "1 package of the project (./gen) that the code imports was not read, because no Go file of it was found to read, so "
+	root := projectOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "main.go": "package main\n\nimport \"example.com/shop/web\"\n\nfunc main() { web.Set() }\n",
+		"web/web.go": "package web\n\nimport \"example.com/shop/gen\"\n\nvar Port int\n\nfunc Set() { gen.X = Port }\n",
+	})
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "a start")
+	for _, flags := range []string{
+		"", "--summary", "--json", "--check", "--ai", "--hotspots", "--hotspots --json", "--deps", "--deps --json", "--impact web", "--trace Port",
+		"--baseline HEAD", "--baseline HEAD --json", "--check --baseline HEAD",
+	} {
+		t.Run(flags, func(t *testing.T) {
+			wantSaidOnce(t, succeed(t, append(strings.Fields(flags), root)...), start+"the couplings of the code there are unknown; generate it, or ")
+		})
+	}
+	write(t, filepath.Join(root, "web", "web.go"), "package web\n\nimport \"example.com/shop/gen\"\n\nfunc Set() { gen.X = 1 }\n")
+	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", root), start+"what the code there uses and what changed in what it declares are unknown; ")
+}
+
 // exits runs the command, which has to end with this code, and gives what it printed.
 func exits(t *testing.T, code int, args ...string) string {
 	t.Helper()

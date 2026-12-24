@@ -139,6 +139,14 @@ func TestAGradeIsHeldDownAlsoByTheCodeOfASubmodule(t *testing.T) {
 	expect(t, held, start+"with files that a sparse checkout leaves out, or with code in a submodule that was not read, "+end)
 }
 
+func TestAGradeIsHeldDownAlsoByAPackageThatWasNotRead(t *testing.T) {
+	report := balance.Report{Grade: balance.GradeB, InternalCouplings: 12, PackagesNotRead: 1}
+	held := Series{Points: []Point{pointOf(1, "aaaaaaaaaaaaaaaaaaaa", report, []string{"a"})}, Commits: 1, Months: 6}
+
+	expect(t, held, "  aaaaaaaaaaaa  B*  ")
+	expect(t, held, "with a volatility that is not known, or with a package of the project that is imported and was not read, it is a B at best, ")
+}
+
 func TestTheScoresOfAChangeAreToldApartWithTheirDifference(t *testing.T) {
 	for scores, want := range map[[2]float64]string{
 		{0.9, 0.9}: "0.900 -> 0.900 (0.000)", {0.9164, 0.9056}: "0.916 -> 0.906 (-0.010)", {0.90001, 0.90004}: "0.90001 -> 0.90004 (+0.00003)",

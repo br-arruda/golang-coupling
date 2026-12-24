@@ -29,6 +29,8 @@ type Point struct {
 	notCheckedOut int
 	// submodulesNotRead is the number of those with code of the project.
 	submodulesNotRead int
+	// packagesNotRead is the number of the other packages of the project that are imported and were not read.
+	packagesNotRead int
 	// isHeldDown says that the grade is what it is for lack of evidence too.
 	isHeldDown bool
 	unseen     manifest.Manifest
@@ -47,8 +49,9 @@ func NewPoint(commit string, date time.Time, found Summary, history balance.Hist
 		diagnostics: found.diagnostics(),
 
 		notCheckedOut: found.Report.NotCheckedOut, submodulesNotRead: found.Report.SubmodulesNotRead,
-		isHeldDown: found.Report.Cap() != "" || found.Report.Reason.WorstCaseNote != "",
-		unseen:     found.Manifest,
+		packagesNotRead: found.Report.PackagesNotRead,
+		isHeldDown:      found.Report.Cap() != "" || found.Report.Reason.WorstCaseNote != "",
+		unseen:          found.Manifest,
 	}
 }
 
@@ -180,6 +183,9 @@ func (s Series) legend() string {
 		}
 		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.submodulesNotRead > 0 }) {
 			lacking = append(lacking, "with code in a submodule that was not read")
+		}
+		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.packagesNotRead > 0 }) {
+			lacking = append(lacking, "with a package of the project that is imported and was not read")
 		}
 		lacking[len(lacking)-1] = "or " + lacking[len(lacking)-1]
 		held = "* Too little is known for a better grade: " + strings.Join(lacking, ", ") + ", it is a B at best, " +

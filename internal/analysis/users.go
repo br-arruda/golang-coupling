@@ -30,7 +30,9 @@ func (r *reviewer) lookForUses(settings *config.Config, root string) (atRevision
 	}
 	now := whole{side: r.now, Reading: source.Read(r.now.found)}
 	unknown := &r.review.Unknown
-	unknown.Manifest = manifest.OfChange(factsOfReading(rules{settings, root, root}, r.now.found, now.Reading))
+	facts := factsOfReading(rules{settings, root, root}, r.now.found, now.Reading)
+	facts.PackagesNotRead = slices.DeleteFunc(facts.PackagesNotRead, r.isRemoved)
+	unknown.Manifest = manifest.OfChange(facts)
 	var before whole
 	if atRevision {
 		before = whole{side: r.before, Reading: <-was}
@@ -48,6 +50,13 @@ func (r *reviewer) lookForUses(settings *config.Config, root string) (atRevision
 		addUses(pkg, before, now)
 	}
 	return atRevision
+}
+
+// isRemoved says whether the review tells the package of this name as gone, which is then not one that has to be generated.
+func (r *reviewer) isRemoved(name string) bool {
+	return slices.ContainsFunc(r.review.Packages, func(each review.Package) bool {
+		return each.Is == review.Removed && coupling.DirectoryName(each.Directory) == name
+	})
 }
 
 // whole is a side with all that its files say.
