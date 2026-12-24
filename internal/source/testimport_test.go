@@ -79,3 +79,16 @@ func TestATestFileGivesNothingButWhatItImports(t *testing.T) {
 		t.Errorf("the reading tells %+v, want what it tells with no test: %+v", got, without)
 	}
 }
+
+func TestTheTestFilesAfterOneThatDoesNotParseAreStillRead(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod": "module example.com/a\n", "p/p.go": "package p\n", "kit/kit.go": "package kit\n",
+		"p/a_test.go": "package p\n\nimport 1\n",
+		"p/b_test.go": "package p\n\nimport \"example.com/a/kit\"\n",
+	})
+
+	want := map[string][]string{"example.com/a/p": {"example.com/a/kit"}}
+	if got := testImportsIn(source.Read(find(t, root)).Project); !reflect.DeepEqual(got, want) {
+		t.Errorf("the tests import %v, want %v", got, want)
+	}
+}
