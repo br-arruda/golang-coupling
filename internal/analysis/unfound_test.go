@@ -80,6 +80,15 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 			},
 			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25 of them changed a declaration that it offers; " +
 				"any such change counts, as 1 declaration that others use of it (New) rests on a type that was not found in what was read" + medium}},
+		"a field of what an iterator that is written as a function gives": {usersOfHub(21, "func F() {\n\tfor t := range hub.All() {\n\t\t_ = t.F\n\t}\n}"),
+			func(commit int) string {
+				return kept(commit) + "\nfunc All() func(yield func(*Client) bool) { return nil }\n"
+			},
+			func(commit int) string {
+				return fmt.Sprintf("package hub\n\ntype Client struct{ F [%d]int }\n", changing(commit))
+			},
+			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25 of them changed a declaration that it offers; " +
+				"any such change counts, as 1 declaration that others use of it (All) rests on a type that was not found in what was read" + medium}},
 		"a method, in a file of its own, of a type that was read": {usersOfHub(21, "var X = hub.New().Do()"),
 			func(commit int) string { return kept(commit) + client },
 			func(commit int) string {
