@@ -1,9 +1,11 @@
 package churn_test
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -161,4 +163,87 @@ func TestTheSettingsOfGitDoNotChangeWhatIsRead(t *testing.T) {
 	}
 
 	wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 2, "internal/a/store.go": 1})
+}
+
+func wantPairs(t *testing.T, history churn.History, want ...churn.Pair) {
+	t.Helper()
+	if !slices.Equal(history.Pairs, want) {
+		t.Errorf("pairs = %+v, want %+v", history.Pairs, want)
+	}
+}
+
+func TestFilesThatChangedTogetherInThreeCommitsAreAPairWithItsRatio(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(20), "a.go", "b.go", "rare.go", "a_test.go")
+	r.commitChange(daysAgo(19), "a.go", "b.go", "rare.go", "a_test.go")
+	r.commitChange(daysAgo(18), "a.go", "b.go", "a_test.go")
+	r.commitChange(daysAgo(17), "b.go")
+	r.commitChange(daysAgo(16), "a.go")
+	r.commitChange(daysAgo(15), "a.go")
+
+	history := read(t, r.dir, 6)
+
+	// a.go changed in 5 commits and b.go in 4: the ratio is to the smaller of the two.
+	wantPairs(t, history, churn.Pair{First: "a.go", Second: "b.go", Commits: 3, Ratio: 0.75})
+}
+
+func TestAPairIsStrongFromHalfOfTheCommitsOfItsLessChangedFile(t *testing.T) {
+	for ratio, want := range map[float64]bool{0.49: false, 0.5: true, 1: true} {
+		if got := (churn.Pair{Ratio: ratio}).IsStrong(); got != want {
+			t.Errorf("a pair with the ratio %v is strong: %v, want %v", ratio, got, want)
+		}
+	}
+}
+
+func TestACommitOfMoreThanFiftyFilesCountsForEachFileAndForNoPair(t *testing.T) {
+	for _, test := range []struct{ files, pairs int }{
+		{files: 50, pairs: 50 * 49 / 2},
+		{files: 51, pairs: 0},
+	} {
+		r := newRepository(t)
+		changed := []string{"a_test.go", "README.md"} // neither is counted among the files of the commit
+		for i := range test.files {
+			changed = append(changed, fmt.Sprintf("file%d.go", i))
+		}
+		for day := range 3 {
+			r.commitChange(daysAgo(9-day), changed...)
+		}
+
+		history := read(t, r.dir, 6)
+
+		if got := history.Commits["file0.go"]; got != 3 {
+			t.Errorf("a file of 3 commits of %d files has %d commits", test.files, got)
+		}
+		if got := len(history.Pairs); got != test.pairs {
+			t.Errorf("3 commits of %d files gave %d pairs, want %d", test.files, got, test.pairs)
+		}
+	}
+}
+
+func TestThePairsComeInTheSameOrderOnEveryRun(t *testing.T) {
+	r := newRepository(t)
+	for day := range 4 {
+		r.commitChange(daysAgo(30-day), "y.go", "x.go")
+	}
+	for day := range 3 {
+		r.commitChange(daysAgo(20-day), "d.go", "c.go", "b.go")
+		r.commitChange(daysAgo(10-day), "m.go", "a.go")
+	}
+	r.commitChange(daysAgo(5), "a.go")
+	r.commitChange(daysAgo(4), "m.go")
+	order := filepath.Join(t.TempDir(), "order")
+	if err := os.WriteFile(order, []byte("y.go\nm.go\nd.go\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.git("config", "diff.orderFile", order)
+
+	for range 10 {
+		wantPairs(t, read(t, r.dir, 6),
+			churn.Pair{First: "x.go", Second: "y.go", Commits: 4, Ratio: 1},
+			churn.Pair{First: "b.go", Second: "c.go", Commits: 3, Ratio: 1},
+			churn.Pair{First: "b.go", Second: "d.go", Commits: 3, Ratio: 1},
+			churn.Pair{First: "c.go", Second: "d.go", Commits: 3, Ratio: 1},
+			churn.Pair{First: "a.go", Second: "m.go", Commits: 3, Ratio: 0.75},
+		)
+	}
 }

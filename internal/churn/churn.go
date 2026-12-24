@@ -14,6 +14,8 @@ type History struct {
 	Root string
 	// Commits is the number of commits that changed each file, under its path from the root of the repository, with "/".
 	Commits map[string]int
+	// Pairs are the files that changed together, the most often first.
+	Pairs []Pair
 }
 
 // commitMark is what git writes before the files of each commit. No path is mistaken for it: only Go files are read.
@@ -40,9 +42,14 @@ func Read(path string, months int) (History, error) {
 		return History{}, err
 	}
 	history := History{Root: root, Commits: map[string]int{}}
+	together := map[[2]string]int{}
 	for _, files := range changesOf(log) {
-		history.count(files)
+		for _, file := range files {
+			history.Commits[file]++
+		}
+		countPairs(together, files)
 	}
+	history.Pairs = pairsOf(together, history.Commits)
 	return history, nil
 }
 
@@ -65,10 +72,4 @@ func changesOf(log string) [][]string {
 
 func isAnalyzed(file string) bool {
 	return strings.HasSuffix(file, ".go") && !strings.HasSuffix(file, "_test.go")
-}
-
-func (h *History) count(files []string) {
-	for _, file := range files {
-		h.Commits[file]++
-	}
 }
