@@ -200,16 +200,16 @@ function packagePage(panel, pkg, open) {
             ties(panel, 'Used by', pkg.couplings_in, pkg.depended_on_by.map(place), 'No use by another package of the project was found.', open)));
 }
 
-/** The issues of a package, below why it is one of those to look at first when it is. */
+/** The issues of a package, below why it is one of those to look at first when it is, and what to review in it after them. */
 function issuesSection(panel, pkg, open) {
     const { issues, ranked, not_read: isNotRead } = pkg;
     const { total, review } = panel.start.ranking;
     return el('section', { class: 'of-package', 'aria-labelledby': 'issues' }, el('h2', { id: 'issues', tabindex: '-1' }, 'Issues'),
         ranked ? [el('p', null, `${total === 1 ? 'The only package' : `Number ${ranked.place} of the ${total} packages`} to look at first. ${ranked.why}.`),
-            el('p', null, review),
             ways(['See the ranking', addressOf('start', '', inRanking(pkg))])] : null,
         issues && issues.counted.length === 0 ? el('p', null, `${issues.others_left_out}.`) : null,
         issues ? el('div', { class: 'grouped' }, issuesOf(panel, issues, '', open)) : null,
+        ranked ? el('p', null, review) : null,
         issues || !isNotRead ? null : el('p', null, NOT_KNOWN),
         issues || isNotRead ? null : [el('p', null, 'No issue of this package was found. That is no proof that there is none.'),
             ways(['See what was not analyzed', addressOf('overview', '', 'not-analyzed')])]);

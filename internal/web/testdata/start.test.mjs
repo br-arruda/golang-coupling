@@ -147,7 +147,7 @@ test('the pairs that lead to an issue are a list of their own, whose link has th
 test('the page of a package has why it is among the first, and its issues as the ranking has them', async () => {
     const issuesOf = (panel, value, open) => sectionOf(pageOf(panel, { view: 'package', value }, open).content, 'issues');
     const order = issuesOf(shop(), 'internal/order');
-    assert.match(text(order), /^Issues Number 1 of the 2 packages to look at first\. Weight of its issues: 2; a change may reach 1 package\. Confirm the shared reason for change\. See the ranking Medium Global Complexity/);
+    assert.match(text(order), /^Issues Number 1 of the 2 packages to look at first\. Weight of its issues: 2; a change may reach 1 package\. See the ranking Medium Global Complexity/);
     assert.deepEqual(all(order, 'a').map(link => link.attributes.href), ['#/start/?package/internal/order', '#/issue/worst', `#/issue/${shop().issues[1].id}`]);
     assert.equal(text(all(order, 'summary')[0]), '1 other issue does not count for the grade');
 
@@ -158,14 +158,16 @@ test('the page of a package has why it is among the first, and its issues as the
     assert.equal(all(issuesOf(panel, 'low'), 'details').length, 0, 'nothing else is there to see first');
     assert.equal(text(issuesOf(panel, 'none')), 'Issues No issue of this package was found. That is no proof that there is none. See what was not analyzed');
     assert.equal(text(issuesOf(panel, 'gone')), 'Issues Not known');
-    assert.match(text(issuesOf(panel, 'alone')), /The only package to look at first\. Weight\. Confirm/);
+    assert.match(text(issuesOf(panel, 'alone')), /The only package to look at first\. Weight\. See the ranking/);
 });
 
+/** What stands between the title of a section and the first item of its list. */
+function beforeList({ children }) {
+    return children.slice(1, children.findIndex(each => all(each, 'ol').length + all(each, 'ul').filter(list => list.attributes.id).length)).map(text);
+}
+
 test('before the first package to look at first there is one sentence on the order, and what the history lacks', () => {
-    const before = panel => {
-        const { children } = first(panel);
-        return children.slice(1, children.findIndex(each => each.tag === 'ol')).map(text);
-    };
+    const before = panel => beforeList(first(panel));
     const { order, not_here: notHere, review } = shop().start.ranking;
     assert.deepEqual(before(shop()), [order]);
     const history = 'The history gives no evidence here.';
@@ -174,10 +176,19 @@ test('before the first package to look at first there is one sentence on the ord
     assert.ok(told.endsWith(notHere) && !told.includes(review), told);
 });
 
-test('what to review is said on the page of a package that is ranked, and where the history is told, what the base severity is', () => {
-    const issuesOf = value => text(sectionOf(pageOf(shop(), { view: 'package', value }).content, 'issues'));
-    assert.match(issuesOf('internal/order'), /may reach 1 package\. Confirm the shared reason for change\. See the ranking/);
-    assert.doesNotMatch(issuesOf('internal/store'), /Confirm/);
+test('before the first issue of a package there is only its place in the ranking, with the way there, or that none of them counts', () => {
+    const issuesOf = (value, panel = shop()) => sectionOf(pageOf(panel, { view: 'package', value }).content, 'issues');
+    const { review } = shop().start.ranking;
+    const ranked = issuesOf('internal/order');
+    assert.deepEqual(beforeList(ranked), ['Number 1 of the 2 packages to look at first. Weight of its issues: 2; a change may reach 1 package.', 'See the ranking']);
+    assert.ok(text(ranked).endsWith(review));
+    const low = pkg('low', { issues: { counted: [], others: [1], others_left_out: '1 issue does not count for the grade' } });
+    const plain = issuesOf('low', shop({ packages: [...shop().packages, low] }));
+    assert.deepEqual(beforeList(plain), ['1 issue does not count for the grade.']);
+    assert.ok(!text(plain).includes(review), 'what to review is of a package that is ranked');
+});
+
+test('where the history is told, what the base severity is', () => {
     const why = together(shop(startWith({}, { about: undefined, issues: undefined, pairs: [], lists: [], none: 'Not known.', notes: ['It was not read.'], base_severity: 'It is the worst case.' })));
     assert.equal(text(why), 'Files that changed together Not known. It was not read. It is the worst case.');
 });
