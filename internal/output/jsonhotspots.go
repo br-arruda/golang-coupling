@@ -25,9 +25,12 @@ type hotspotsDocument struct {
 
 // hotspotDocument is a package that is ranked. Its place in the list is its rank.
 type hotspotDocument struct {
-	Package namedDocument          `json:"package"`
-	Score   int                    `json:"score"`
-	Issues  []hotspotIssueDocument `json:"issues"`
+	Package namedDocument `json:"package"`
+	// Weight is that of the issues that count for the grade.
+	Weight int `json:"issues_weight"`
+	// Affected is how many packages a change may reach, as in the document of an impact.
+	Affected int                    `json:"total_affected"`
+	Issues   []hotspotIssueDocument `json:"issues"`
 }
 
 // hotspotIssueDocument is a part of the issueDocument of the same issue, which has the same identifier.
@@ -55,7 +58,9 @@ func (h HotspotsJSON) Write(w io.Writer) error {
 // hotspots are the documents of the first ones, up to this number.
 func (s Summary) hotspots(count int) []hotspotDocument {
 	return listOf(s.ranked(count), func(each balance.Hotspot) hotspotDocument {
-		return hotspotDocument{Package: s.named(each.Package), Score: each.Score, Issues: listOf(each.Issues, hotspotIssueOf)}
+		return hotspotDocument{
+			Package: s.named(each.Package), Weight: each.Weight, Affected: each.Reach, Issues: listOf(each.Issues, hotspotIssueOf),
+		}
 	})
 }
 

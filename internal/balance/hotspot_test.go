@@ -13,7 +13,7 @@ func between(kind Kind, severity Severity, source, target string) Issue {
 	return Issue{Kind: kind, Severity: severity, Source: source, Target: target}
 }
 
-func TestThePackagesAreRankedByTheWeightOfTheirIssuesAndByHowFarAChangeOfThemReaches(t *testing.T) {
+func TestThePackagesAreRankedByTheWeightOfTheirIssuesAndThenByHowFarAChangeOfThemReaches(t *testing.T) {
 	path := func(directory string) string { return appPackage(directory).ImportPath }
 	project := coupling.NewProject(appModule)
 	for _, each := range [][2]string{{"web", "order"}, {"order", "store"}, {"command", "web"}, {"mail", "log"}} {
@@ -28,18 +28,18 @@ func TestThePackagesAreRankedByTheWeightOfTheirIssuesAndByHowFarAChangeOfThemRea
 	issues := []Issue{worst, complexity, hidden, large, hub, function}
 
 	want := []Hotspot{
-		{Package: appPackage("order"), Score: 8 + 2, Issues: []Issue{worst}},
-		{Package: appPackage("store"), Score: 4 + 2 + 3, Issues: []Issue{complexity, large, function}},
-		{Package: appPackage("mail"), Score: 8, Issues: []Issue{worst}},
-		{Package: appPackage("web"), Score: 4 + 1, Issues: []Issue{complexity}},
-		{Package: appPackage("log"), Score: 2 + 1, Issues: []Issue{hidden, hub}},
+		{Package: appPackage("order"), Weight: 8, Reach: 2, Issues: []Issue{worst}},
+		{Package: appPackage("mail"), Weight: 8, Reach: 0, Issues: []Issue{worst}},
+		{Package: appPackage("store"), Weight: 4 + 2, Reach: 3, Issues: []Issue{complexity, large, function}},
+		{Package: appPackage("web"), Weight: 4, Reach: 1, Issues: []Issue{complexity}},
+		{Package: appPackage("log"), Weight: 2, Reach: 1, Issues: []Issue{hidden, hub}},
 	}
 	if got := Hotspots(project, issues); !reflect.DeepEqual(got, want) {
 		t.Errorf("the hotspots are\n%+v, want\n%+v", got, want)
 	}
 }
 
-func TestTheHotspotsOfOneScoreComeByName(t *testing.T) {
+func TestTheHotspotsOfOneWeightAndReachComeByName(t *testing.T) {
 	project := coupling.NewProject(appModule)
 	var issues []Issue
 	var want []coupling.Package
@@ -80,7 +80,7 @@ func TestAnIssueWhoseSourceIsItsTargetWeighsOnce(t *testing.T) {
 	project.AddPackage(appPackage("store"))
 	issue := between(GodPackage, High, appPackage("store").ImportPath, appPackage("store").ImportPath)
 
-	if got := Hotspots(project, []Issue{issue}); len(got) != 1 || got[0].Score != 4 || len(got[0].Issues) != 1 {
-		t.Errorf("the hotspots are %+v, want one with a score of 4 and one issue", got)
+	if got := Hotspots(project, []Issue{issue}); len(got) != 1 || got[0].Weight != 4 || len(got[0].Issues) != 1 {
+		t.Errorf("the hotspots are %+v, want one with a weight of 4 and one issue", got)
 	}
 }

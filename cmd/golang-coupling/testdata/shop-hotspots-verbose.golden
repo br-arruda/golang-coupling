@@ -1,7 +1,7 @@
 Top 1 Refactoring Targets
 ═══════════════════════════════════════════════════════════
 
-#1 ./internal/pricing (Score: 7)
+#1 ./internal/pricing (weight of its issues: 4; a change may reach 3 packages)
    🟠 High: Cascading Change Risk — ./internal/web → ./internal/pricing
 
    💡 What it means:

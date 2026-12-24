@@ -17,25 +17,25 @@ func hotspotsOf(project *coupling.Project, issues ...balance.Issue) Hotspots {
 
 const headingOfHotspots = " Refactoring Targets\n═══════════════════════════════════════════════════════════\n\n"
 
-func TestTheHotspotsAreShownWithTheirScoreAndTheIssuesThatCount(t *testing.T) {
+func TestTheHotspotsAreShownWithTheWeightAndTheReachApartAndTheIssuesThatCount(t *testing.T) {
 	project := shop()
 
 	expect(t, hotspotsOf(project, documentOfShop().Report.Issues...), "Top 5"+headingOfHotspots+
-		`#1 ./internal/store (Score: 10)
+		`#1 ./internal/store (weight of its issues: 4; a change may reach 6 packages)
    🟠 High: Cascading Change Risk — ./internal/order → ./internal/store
    ⚪ 1 other does not count for the grade — see --all
    → Review: `+review+`
 
-#2 ./internal/order (Score: 6)
+#2 ./internal/order (weight of its issues: 4; a change may reach 2 packages)
    🟠 High: Cascading Change Risk — ./internal/order → ./internal/store
    ⚪ 1 other does not count for the grade — see --all
    → Review: `+review+`
 
-#3 ./internal/store/sql (Score: 5)
+#3 ./internal/store/sql (weight of its issues: 4; a change may reach 1 package)
    🟠 High: Global Complexity — ./cmd/shop → ./internal/store/sql
    → Review: `+review+`
 
-#4 ./cmd/shop (Score: 4)
+#4 ./cmd/shop (weight of its issues: 4; a change may reach 0 packages)
    🟠 High: Global Complexity — ./cmd/shop → ./internal/store/sql
    → Review: `+review+`
 
@@ -89,10 +89,10 @@ func manyHotspots(count int) Hotspots {
 
 func TestTheFirstFiveHotspotsAreShownUnlessAnotherNumberIsAskedFor(t *testing.T) {
 	for count, want := range map[int]struct{ title, last, next string }{
-		0:  {"Top 5", "\n#5 ./p04 (Score: 2)\n", "#6"},
-		2:  {"Top 2", "\n#2 ./p01 (Score: 2)\n", "#3"},
-		7:  {"Top 7", "\n#7 ./p06 (Score: 2)\n", "#8"},
-		50: {"Top 50", "\n#8 ./p07 (Score: 2)\n", "#9"},
+		0:  {"Top 5", "\n#5 ./p04 (weight of its issues: 2; a change may reach 0 packages)\n", "#6"},
+		2:  {"Top 2", "\n#2 ./p01 (weight of its issues: 2; a change may reach 0 packages)\n", "#3"},
+		7:  {"Top 7", "\n#7 ./p06 (weight of its issues: 2; a change may reach 0 packages)\n", "#8"},
+		50: {"Top 50", "\n#8 ./p07 (weight of its issues: 2; a change may reach 0 packages)\n", "#9"},
 	} {
 		hotspots := manyHotspots(8)
 		hotspots.Count = count

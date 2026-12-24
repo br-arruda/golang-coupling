@@ -10,8 +10,8 @@ import (
 func TestTheHotspotsArePrintedWithOrWithoutANumber(t *testing.T) {
 	root := projectOf(t, shop)
 	const (
-		first  = "#1 ./internal/rates (Score: 5)\n   🟠 High: Global Complexity — ./internal/web → ./internal/rates\n   → Review: "
-		second = "\n#2 ./internal/web (Score: 4)\n"
+		first  = "#1 ./internal/rates (weight of its issues: 4; a change may reach 1 package)\n   🟠 High: Global Complexity — ./internal/web → ./internal/rates\n   → Review: "
+		second = "\n#2 ./internal/web (weight of its issues: 4; a change may reach 0 packages)\n"
 	)
 	for _, test := range []struct {
 		args      []string
@@ -70,12 +70,15 @@ func TestTheHotspotsAreADocumentWhenOneIsAskedFor(t *testing.T) {
 
 		var document struct {
 			Version  string `json:"analyzer_version"`
-			Hotspots []struct{ Score int }
+			Hotspots []struct {
+				Weight   int `json:"issues_weight"`
+				Affected int `json:"total_affected"`
+			}
 		}
 		if err := json.Unmarshal([]byte(printed), &document); err != nil {
 			t.Fatalf("%v in\n%s", err, printed)
 		}
-		if document.Version != "1.2.3" || len(document.Hotspots) != want || document.Hotspots[0].Score != 5 || strings.Contains(printed, "health_grade") {
+		if document.Version != "1.2.3" || len(document.Hotspots) != want || document.Hotspots[0].Weight != 4 || document.Hotspots[0].Affected != 1 || strings.Contains(printed, "health_grade") {
 			t.Errorf("golang-coupling %s --json printed\n%s\nwant only the first %d hotspots, by the version 1.2.3", args, printed, want)
 		}
 	}

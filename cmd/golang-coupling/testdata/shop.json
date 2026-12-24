@@ -229,7 +229,8 @@
         "import_path": "example.com/shop/internal/pricing",
         "directory": "internal/pricing"
       },
-      "score": 7,
+      "issues_weight": 4,
+      "total_affected": 3,
       "issues": [
         {
           "id": "c33258c6903d3db1",
@@ -247,7 +248,8 @@
         "import_path": "example.com/shop/internal/web",
         "directory": "internal/web"
       },
-      "score": 5,
+      "issues_weight": 4,
+      "total_affected": 1,
       "issues": [
         {
           "id": "c33258c6903d3db1",

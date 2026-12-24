@@ -7,7 +7,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
-func TestTheDocumentOfTheHotspotsHasEachPackageWithItsScoreAndAllItsIssues(t *testing.T) {
+func TestTheDocumentOfTheHotspotsHasEachPackageWithItsWeightItsReachAndAllItsIssues(t *testing.T) {
 	project := shop()
 	hotspots := hotspotsOf(project, documentOfShop().Report.Issues...)
 	hotspots.Count = 1
@@ -17,7 +17,7 @@ func TestTheDocumentOfTheHotspotsHasEachPackageWithItsScoreAndAllItsIssues(t *te
 
 	risk, large := hotspots.Report.Issues[0], hotspots.Report.Issues[len(hotspots.Report.Issues)-1]
 	want := onOneLine(t, `{"schema_version":1,"analyzer_version":"1.2.3","scoring_version":"1","hotspots":[
-		{"package":{"import_path":"example.com/shop/internal/store","directory":"internal/store"},"score":10,"issues":[
+		{"package":{"import_path":"example.com/shop/internal/store","directory":"internal/store"},"issues_weight":4,"total_affected":6,"issues":[
 			{"id":"`+identifierOf(risk.Key())+`","issue_type":"Cascading Change Risk","severity":"High",
 				"source":"example.com/shop/internal/order","target":"example.com/shop/internal/store",
 				"description":"`+risk.Description+`","counts_for_grade":true},
@@ -36,7 +36,7 @@ func TestTheWholeDocumentHasTheTenHotspotsThatTheirOwnHas(t *testing.T) {
 	alone := onOneLine(t, written(t, HotspotsJSON{Hotspots: hotspots}))
 	list := field(t, JSON{Summary: hotspots.Summary}, "hotspots")
 
-	if count := strings.Count(list, `"score":2`); count != 10 {
+	if count := strings.Count(list, `"issues_weight":2,"total_affected":0`); count != 10 {
 		t.Errorf("the document has %d hotspots, want 10:\n%s", count, list)
 	}
 	if !strings.Contains(alone, `"hotspots":`+list+`,"analysis_manifest"`) {

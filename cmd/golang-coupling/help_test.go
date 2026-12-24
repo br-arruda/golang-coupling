@@ -74,9 +74,10 @@ Flags:
                            what uses it (default: the report);
                            it does not go with --summary, --json, --baseline, --check, --impact, --all, --max-deps
                            nor --max-dependents
-      --hotspots[=N]       print the N packages to look at first, by the weight of their issues and by how many
-                           packages a change of each may reach (default: the report; without N, the first
-                           five, and the first ten with --json);
+      --hotspots[=N]       print the N packages to look at first: those whose issues weigh the most (8 each
+                           Critical one, 4 each High one and 2 each Medium one) and, among equals, those
+                           whose change may reach the most packages (default: the report; without N, the
+                           first five, and the first ten with --json);
                            it does not go with --summary, --baseline, --check, --impact nor --trace
       --verbose            with --hotspots, explain each issue in the text: what it means, why it is a problem
                            and what to check before changing the code
