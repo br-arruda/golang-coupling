@@ -86,6 +86,14 @@ func (r *Revision) Commit() string { return r.at.Commit }
 // To compare it with the analysis of now, that one is given: the files of the revision are then as this checkout writes them,
 // and what the analysis read that no revision can have counts as unchanged. Without it, they are as they were committed.
 func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
+	if now == nil {
+		return r.run(directory, nil, taken.compared)
+	}
+	return r.run(directory, now.found, taken.compared)
+}
+
+// run is Run with what there is to read now, and with the words for what was taken of it.
+func (r *Revision) run(directory string, now *source.Discovery, told func(taken) string) (*Analysis, error) {
 	copies := r.at.Copy
 	if now != nil {
 		copies = r.at.CopyAsCheckedOut
@@ -94,7 +102,7 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
-	taken, err := r.take(now, made)
+	what, err := r.take(now, made)
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
@@ -107,8 +115,8 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 		return nil, made.explain(err, r.options, r.name)
 	}
 	for _, each := range []manifest.Note{
-		{Name: "files-of-no-revision", Text: taken.told()},
-		{Name: "links-and-submodules", Text: r.notRead(made.passedOver, taken)},
+		{Name: "files-of-no-revision", Text: told(what)},
+		{Name: "links-and-submodules", Text: r.notRead(made.passedOver, what)},
 	} {
 		if each.Text != "" {
 			got.Manifest.Notes = append(got.Manifest.Notes, each)

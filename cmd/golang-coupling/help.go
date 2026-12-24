@@ -36,7 +36,8 @@ The command exits with 1 when nothing declares the name.
 With --history, it analyzes the path at commits of the branch that is checked out, spread across the window of
 --git-months: of those that changed a Go file or a go.mod in it, tests aside, the oldest, the newest and others
 between them. Each has the configuration of now and the history that it had on its day. What is not committed
-is in none. It writes nothing in the repository.
+is in none, but for what no commit has, as the code that git ignores, which is in each as it is now. It writes
+nothing in the repository.
 
 With --changed-since, it tells what the working tree changed from a revision of git, with what is staged, what
 is not and the new files: for each package, the functions, types, methods, fields, constants and variables that

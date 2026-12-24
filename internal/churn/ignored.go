@@ -3,7 +3,6 @@ package churn
 import (
 	"errors"
 	"os/exec"
-	"path/filepath"
 	"strings"
 )
 
@@ -21,22 +20,4 @@ func Ignored(root string, paths []string) ([]string, error) {
 		return nil, err
 	}
 	return strings.Split(strings.TrimSuffix(list, "\x00"), "\x00"), nil
-}
-
-// IgnoredIn lists the files at or below a directory of the repository, given with "/", that git is told to ignore and does
-// not have, among those that an analysis of the directory reads, by their paths from the root. What is in another repository
-// is not among them.
-func IgnoredIn(root, directory string) ([]string, error) {
-	list, err := git(filepath.Join(root, filepath.FromSlash(directory)), "",
-		"ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--full-name")
-	if err != nil {
-		return nil, err
-	}
-	var files []string
-	for file := range strings.SplitSeq(strings.TrimSuffix(list, "\x00"), "\x00") {
-		if isRead(file, directory, true) {
-			files = append(files, file)
-		}
-	}
-	return files, nil
 }

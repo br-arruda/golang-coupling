@@ -28,10 +28,6 @@ func TestASeriesTellsWhatIsAtNoneOfItsPoints(t *testing.T) {
 				"`git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."}}},
 		"a file that is not committed": {manifest.SeriesFacts{Commits: 1, Taken: 1, Uncommitted: []string{"a/b.go"}}, []manifest.Note{{Name: "files-not-committed",
 			Text: "1 file (a/b.go) has changes that are not committed, and each point is a commit, so they are at none."}}},
-		"a file that git ignores": {manifest.SeriesFacts{Commits: 1, Taken: 1, Ignored: []string{"gen/g.go"}}, []manifest.Note{{Name: "files-ignored",
-			Text: "1 file (gen/g.go) is ignored by git, and each point is a commit, so it is at none."}}},
-		"files that git ignores": {manifest.SeriesFacts{Commits: 1, Taken: 1, Ignored: []string{"gen/g.go", "a.go"}}, []manifest.Note{{Name: "files-ignored",
-			Text: "2 files (a.go and gen/g.go) are ignored by git, and each point is a commit, so they are at none."}}},
 		"files that are not committed": {manifest.SeriesFacts{Commits: 1, Taken: 1, Uncommitted: []string{"b.go", "a/b.go"}}, []manifest.Note{{Name: "files-not-committed",
 			Text: "2 files (a/b.go and b.go) have changes that are not committed, and each point is a commit, so they are at none."}}},
 	} {

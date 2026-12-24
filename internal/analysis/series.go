@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // Series is a directory to analyze as it was at commits of the branch, to see how it moved.
@@ -24,19 +25,20 @@ type Series struct {
 	// Uncommitted are the files that are not as the last commit has them, by their paths from the directory, with "/". No
 	// moment has what they are now.
 	Uncommitted []string
-	// Ignored are those that git is told to ignore, by the same paths, which are in no moment either.
-	Ignored []string
 }
 
 // Moment is the directory at one commit.
 type Moment struct {
 	churn.Commit
 	revision *Revision
+	// now is what there is to read in the directory now, nil when nothing can be.
+	now *source.Discovery
 }
 
 // SeriesOf takes that number of the commits of the window that changed what is analyzed, or all when they are fewer: the
-// oldest, the newest and others with as many commits between each two of them; one is the newest. Each is analyzed with the configuration of now, which
-// is read here, once. It reads no code, so that what is wrong is told at once.
+// oldest, the newest and others with as many commits between each two of them; one is the newest. Each is analyzed with the
+// configuration of now, which is read here, once, as are the names of the files of now. No package is read whole, so that
+// what is wrong is told at once.
 func SeriesOf(options Options, points int) (*Series, error) {
 	root, settings, err := options.open()
 	if err != nil {
@@ -53,10 +55,6 @@ func SeriesOf(options Options, points int) (*Series, error) {
 	directory := filepath.ToSlash(inside)
 	shownOf := func(files []string) []string { return shown(settings, branch.Root, root, files, "") }
 	uncommitted, err := churn.Uncommitted(branch.Root, directory)
-	if err != nil {
-		return nil, err
-	}
-	ignored, err := churn.IgnoredIn(branch.Root, directory)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +75,12 @@ func SeriesOf(options Options, points int) (*Series, error) {
 	}
 	series := &Series{
 		Months: options.months(), Commits: len(commits), Behind: len(changed) - 1 - last, Oldest: branch.Commits[0], IsCut: branch.IsCut,
-		Uncommitted: shownOf(uncommitted), Ignored: shownOf(ignored),
+		Uncommitted: shownOf(uncommitted),
+	}
+	// Where the directory of now is no project any more, there is nothing to take from it.
+	now, err := source.Find(root, rules{settings, root, root}.Excludes)
+	if err != nil {
+		now = nil
 	}
 	for _, place := range spread(len(commits), points) {
 		commit := commits[place]
@@ -86,7 +89,7 @@ func SeriesOf(options Options, points int) (*Series, error) {
 		series.Moments = append(series.Moments, Moment{commit, &Revision{
 			options: options, name: commit.Name, root: root, settings: settings,
 			at: churn.Revision{Root: branch.Root, Commit: commit.Name},
-		}})
+		}, now})
 	}
 	return series, nil
 }
@@ -104,9 +107,10 @@ func spread(length, points int) []int {
 	return places
 }
 
-// Run analyzes the directory as it was, as Revision.Run does. Its error does not name the commit, for a list that does.
+// Run analyzes the directory as it was, as Revision.Run does for a comparison with now: what no revision can have is there as
+// it is now, so that the newest moment of a tree with no change is the analysis of now. Its error does not name the commit, for a list that does.
 func (m Moment) Run(directory string) (*Analysis, error) {
-	found, err := m.revision.Run(directory, nil)
+	found, err := m.revision.run(directory, m.now, taken.atMoment)
 	if at, ok := errors.AsType[atRevision](err); ok {
 		at.revision = ""
 		return nil, at

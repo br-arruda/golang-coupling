@@ -24,6 +24,8 @@ type Point struct {
 	// unknown is the number of internal couplings whose volatility is not known, and diagnostics is among the issues above
 	// Low.
 	unknown, diagnostics int
+	// notCheckedOut is the number of files that a sparse checkout leaves out.
+	notCheckedOut int
 	// isHeldDown says that the grade is what it is for lack of evidence too.
 	isHeldDown bool
 	unseen     manifest.Manifest
@@ -40,8 +42,10 @@ func NewPoint(commit string, date time.Time, found Summary, history balance.Hist
 		history:     historyOf(history),
 		unknown:     found.Report.UnknownVolatility,
 		diagnostics: found.diagnostics(),
-		isHeldDown:  found.Report.Cap() != "" || found.Report.Reason.WorstCaseNote != "",
-		unseen:      found.Manifest,
+
+		notCheckedOut: found.Report.NotCheckedOut,
+		isHeldDown:    found.Report.Cap() != "" || found.Report.Reason.WorstCaseNote != "",
+		unseen:        found.Manifest,
 	}
 }
 
@@ -160,7 +164,11 @@ func (s Series) legend() string {
 		diagnostics = "Diagnostics is how many of the issues above Low are places to look into, and no verdict: they do not count for the grade."
 	}
 	if slices.ContainsFunc(s.Points, func(p Point) bool { return p.isHeldDown }) {
-		held = "* Too little is known for a better grade: with few couplings, or with a volatility that is not known, it is a B at best, " +
+		lacking := "with few couplings, or with a volatility that is not known"
+		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.notCheckedOut > 0 }) {
+			lacking = "with few couplings, with a volatility that is not known, or with files that a sparse checkout leaves out"
+		}
+		held = "* Too little is known for a better grade: " + lacking + ", it is a B at best, " +
 			"and an issue that such a volatility weighs is at its worst case."
 	}
 	return linesOf("Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known.",

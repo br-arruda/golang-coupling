@@ -11,7 +11,7 @@ func TestAFileOfNoRevisionMeansAtTheBaselineWhatItMeansNow(t *testing.T) {
 	const (
 		taken = "1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 that git ignores ("
 		apart = "1 file that no revision has ("
-		isNew = ") is of a module, or imports one, that the baseline has neither in the same directory nor with the same path, so its couplings there are told as new."
+		isNew = ") is of a module, or imports one, that the revision has neither in the same directory nor with the same path, so its couplings there are told as new."
 	)
 	generated := func(imports string) string {
 		return "package gen\n\nimport (\n\t\"fmt\"\n\n\tr \"" + imports + "\"\n)\n\nfunc Set() { r.Current = len(fmt.Sprint()) }\n"

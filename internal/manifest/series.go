@@ -12,8 +12,6 @@ type SeriesFacts struct {
 	Lacking int
 	// Uncommitted are the files with changes that are not committed.
 	Uncommitted []string
-	// Ignored are the files that git is told to ignore and does not have.
-	Ignored []string
 }
 
 // OfSeries are the notes of a series itself, nil when there is none. The manifest of each analysis has its own.
@@ -27,9 +25,6 @@ func OfSeries(facts SeriesFacts) []Note {
 		{"files-not-committed", listed(facts.Uncommitted,
 			"file {names} has changes that are not committed, and each point is a commit, so they are at none",
 			"files {names} have changes that are not committed, and each point is a commit, so they are at none")},
-		{"files-ignored", listed(facts.Ignored,
-			"file {names} is ignored by git, and each point is a commit, so it is at none",
-			"files {names} are ignored by git, and each point is a commit, so they are at none")},
 	} {
 		if each.Text != "" {
 			all = append(all, each)

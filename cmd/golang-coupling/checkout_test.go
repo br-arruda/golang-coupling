@@ -70,21 +70,33 @@ func TestEveryOutputSaysOnceThatTheCheckoutIsSparse(t *testing.T) {
 	}
 }
 
-// The points are commits, which have the files that no checkout asks for.
-func TestTheSeriesOfASparseCheckoutReadsTheWholeOfEachCommit(t *testing.T) {
-	printed := succeed(t, "--history=2", sparseShop(t))
-
-	if strings.Contains(printed, "sparse") || !strings.Contains(printed, "\n  Couplings: 1 -> 1 (0)\n") {
-		t.Errorf("the series is\n%s\nwant one that says nothing of the checkout, with the couplings of each commit", printed)
+// A point is read as the revision of a comparison is, so the newest one of a clean tree is what the summary says of it.
+func TestTheNewestPointOfTheSeriesHasTheGradeOfTheSummary(t *testing.T) {
+	generates := projectOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", ".gitignore": "gen/\n", ".coupling.toml": "[subdomains]\ncore = ['gen']\n",
+		"web/web.go": "package web\n\nimport \"example.com/shop/gen\"\n\nfunc Set() { gen.X = 1 }\n", "main.go": "package main\n\nfunc main() {}\n",
+	})
+	git(t, generates, "init", "--quiet", "--initial-branch=main")
+	git(t, generates, "add", "--all")
+	git(t, generates, "commit", "--quiet", "--message", "a shop")
+	write(t, filepath.Join(generates, "gen", "g.go"), "package gen\n\nvar X int\n")
+	for name, test := range map[string]struct{ root, summary, point, note string }{
+		"code that git ignores": {
+			generates, "\nGrade: D | Balance Score: 0.00/1.00 | Packages: 3\n", "  D      0.000         3          1        0  ",
+			"\n  - 1 file that no revision has was taken with what the checkout has now, so what changed in such a file, and whether it was there at the time, " +
+				"is not told: 1 that git ignores (gen/g.go).\n",
+		},
+		"a sparse checkout": {
+			sparseShop(t), "\nGrade: B | Balance Score: 1.00/1.00 | Packages: 1\n", "  B*     1.000         1          0        0  ",
+			"\n  - 2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, ",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantSaidOnce(t, succeed(t, "--summary", test.root), test.summary)
+			wantSaidOnce(t, succeed(t, "--history=1", test.root), test.point, test.note)
+			wantSaidOnce(t, succeed(t, "--history=1", "--json", test.root), strings.TrimSpace(strings.TrimPrefix(test.note, "\n  - ")))
+		})
 	}
-}
-
-func TestTheSeriesSaysWhichCodeIsAtNoPointBecauseGitIgnoresIt(t *testing.T) {
-	repository := changingShop(t)
-	write(t, filepath.Join(repository, ".gitignore"), "gen/\n")
-	write(t, filepath.Join(repository, "gen", "g.go"), "package gen\n")
-
-	wantSaidOnce(t, succeed(t, "--history=2", repository), "\n  - 1 file (gen/g.go) is ignored by git, and each point is a commit, so it is at none.\n")
 }
 
 // In the clone that a workflow makes with a filter and a sparse checkout, the files that the checkout has are all there is.

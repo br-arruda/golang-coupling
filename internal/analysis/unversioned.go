@@ -39,24 +39,22 @@ type taken struct {
 	apart []string
 }
 
-// told says what was taken and what could not be, empty when there was nothing.
-func (t taken) told() string {
-	return strings.TrimSpace(t.toldFiles() + " " + t.toldApart())
+// compared tells what was taken for a comparison with now, and what could not be, empty when there was nothing.
+func (t taken) compared() string {
+	return t.told("as unchanged, with what the checkout has now, so what changed in such a file is not told", "are told as new")
 }
 
-func (t taken) toldApart() string {
-	if len(t.apart) == 0 {
-		return ""
-	}
-	const where = "that the baseline has neither in the same directory nor with the same path, so "
-	if len(t.apart) == 1 {
-		return "1 file that no revision has (" + t.apart[0] + ") is of a module, or imports one, " + where + "its couplings there are told as new."
-	}
-	return fmt.Sprintf("%d files that no revision has (%s) are of a module, or import one, %stheir couplings there are told as new.",
-		len(t.apart), source.FirstNames(t.apart), where)
+// atMoment is compared for a moment of a series.
+func (t taken) atMoment() string {
+	return t.told("with what the checkout has now, so what changed in such a file, and whether it was there at the time, is not told", "are not at this point")
 }
 
-func (t taken) toldFiles() string {
+// told says how the files were taken, and what follows for the couplings of those apart.
+func (t taken) told(how, follows string) string {
+	return strings.TrimSpace(t.toldFiles(how) + " " + t.toldApart(follows))
+}
+
+func (t taken) toldFiles(how string) string {
 	all := 0
 	var what []string
 	for why, words := range originWords {
@@ -68,8 +66,19 @@ func (t taken) toldFiles() string {
 	if all == 0 {
 		return ""
 	}
-	return counted(all, "file that no revision has was", "files that no revision has were") +
-		" taken as unchanged, with what the checkout has now, so what changed in such a file is not told: " + strings.Join(what, ", ") + "."
+	return counted(all, "file that no revision has was", "files that no revision has were") + " taken " + how + ": " + strings.Join(what, ", ") + "."
+}
+
+func (t taken) toldApart(follows string) string {
+	if len(t.apart) == 0 {
+		return ""
+	}
+	words, their := "files that no revision has (%s) are of a module, or import one,", "their"
+	if len(t.apart) == 1 {
+		words, their = "file that no revision has (%s) is of a module, or imports one,", "its"
+	}
+	return fmt.Sprintf("%d "+words+" that the revision has neither in the same directory nor with the same path, so %s couplings there %s.",
+		len(t.apart), source.FirstNames(t.apart), their, follows)
 }
 
 // missing is a file of now that the revision does not have.
@@ -91,7 +100,7 @@ func (m missing) asked() string { return filepath.ToSlash(cmp.Or(m.nested, m.ins
 // those of a submodule of the revision, and what a link of the revision leads to, unless that is in the revision too. Any
 // other one that the revision does not have came with what changed since: one that git does not have yet but would add, and
 // what is behind a submodule or a link that is new or leads elsewhere.
-func (r *Revision) take(now *Analysis, made revisionCopy) (taken, error) {
+func (r *Revision) take(now *source.Discovery, made revisionCopy) (taken, error) {
 	found := taken{files: map[origin][]string{}, places: map[string]bool{}}
 	if now == nil {
 		return found, nil
@@ -100,7 +109,7 @@ func (r *Revision) take(now *Analysis, made revisionCopy) (taken, error) {
 		found.places[place] = nestedRepository(r.at.Root, filepath.FromSlash(place)) != ""
 	}
 	var all []missing
-	for _, file := range now.found.Inputs {
+	for _, file := range now.Inputs {
 		inside, err := filepath.Rel(r.at.Root, file)
 		if err != nil || !filepath.IsLocal(inside) { // the go.mod above the repository, which the copy has as its barrier
 			found.files[outsideRepository] = append(found.files[outsideRepository], pathFrom(r.root, file))
@@ -128,7 +137,7 @@ func (r *Revision) take(now *Analysis, made revisionCopy) (taken, error) {
 	if err := made.add(slices.DeleteFunc(slices.Clone(all), isGo)); err != nil || len(all) == 0 {
 		return found, err
 	}
-	ties, err := newTies(r.at.Root, now.found, made)
+	ties, err := newTies(r.at.Root, now, made)
 	if err != nil {
 		return taken{}, err
 	}
