@@ -8,25 +8,32 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// dimensions gives the share of each level of the three dimensions.
-func dimensions(couplings []coupling.Coupling) string {
-	if len(couplings) == 0 {
+// dimensions tells how many couplings there are and, of those inside the project, the share of each level of the three
+// dimensions. Nothing is known of a package outside the project, so its couplings are only counted.
+func dimensions(inside []coupling.Coupling, outside int) string {
+	const title = "3-Dimensional Analysis:"
+	counts := fmt.Sprintf("Couplings:  %d between packages of the project / %d to packages outside it", len(inside), outside)
+	switch {
+	case len(inside) > 0:
+		return section(title,
+			counts+", not in the shares below",
+			"Strength:   "+shares(inside, []string{"Contract", "Model", "Functional", "Intrusive"},
+				func(c coupling.Coupling) string { return string(c.Strength) }),
+			"Distance:   "+shares(inside, []string{"Adjacent", "Different"},
+				func(c coupling.Coupling) string { return distanceNames[c.Distance] }),
+			"Volatility: "+shares(inside, volatilityLevels(inside),
+				func(c coupling.Coupling) string { return string(c.Volatility) }),
+		)
+	case outside > 0:
+		return section(title, counts)
+	default:
 		return ""
 	}
-	return section("3-Dimensional Analysis:",
-		"Strength:   "+shares(couplings, []string{"Contract", "Model", "Functional", "Intrusive"},
-			func(c coupling.Coupling) string { return string(c.Strength) }),
-		"Distance:   "+shares(couplings, []string{"Adjacent", "Different", "External"},
-			func(c coupling.Coupling) string { return distanceNames[c.Distance] }),
-		"Volatility: "+shares(couplings, volatilityLevels(couplings),
-			func(c coupling.Coupling) string { return string(c.Volatility) }),
-	)
 }
 
 var distanceNames = map[coupling.Distance]string{
 	coupling.AdjacentPackage:  "Adjacent",
 	coupling.DifferentPackage: "Different",
-	coupling.ExternalModule:   "External",
 }
 
 // volatilityLevels has the one that is not known only when a coupling has it.

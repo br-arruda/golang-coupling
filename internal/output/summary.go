@@ -28,8 +28,12 @@ type Summary struct {
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (s Summary) Write(w io.Writer) error {
-	couplings := s.Project.Couplings()
-	sections := []string{s.heading(), dimensions(couplings), balanceState(couplings), s.issues(), s.priorities(), s.notAnalyzed()}
+	all := s.Project.Couplings()
+	inside := slices.DeleteFunc(slices.Clone(all), func(c coupling.Coupling) bool { return !c.Internal() })
+	sections := []string{
+		s.heading(), dimensions(inside, len(all)-len(inside)), balanceState(inside),
+		s.issues(), s.priorities(), s.notAnalyzed(),
+	}
 	sections = slices.DeleteFunc(sections, func(each string) bool { return each == "" })
 	_, err := io.WriteString(w, strings.Join(sections, "\n"))
 	return err

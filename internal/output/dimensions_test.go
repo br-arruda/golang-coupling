@@ -8,7 +8,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-func TestTheSummaryGivesTheShareOfEachLevelOverAllTheCouplings(t *testing.T) {
+func TestTheSharesAreOverTheCouplingsBetweenPackagesOfTheProject(t *testing.T) {
 	project := coupling.NewProject(module)
 	order, store := in("internal/order"), in("internal/store")
 	volatile(project, store, coupling.HighVolatility)
@@ -24,23 +24,40 @@ func TestTheSummaryGivesTheShareOfEachLevelOverAllTheCouplings(t *testing.T) {
 	refer(project, in("internal/order/vat"), order, coupling.FieldRead)
 	refer(project, in("internal/order/vat"), store, coupling.Call)
 
-	expect(t, Summary{Project: project}, `
-3-Dimensional Analysis:
+	const shares = `
   Strength:   Contract 43% / Model 29% / Functional 14% / Intrusive 14%
-  Distance:   Adjacent 43% / Different 57% / External 0%
+  Distance:   Adjacent 43% / Different 57%
   Volatility: Low 57% / Medium 14% / High 29%
 
-`)
+`
+	expect(t, Summary{Project: project}, `
+3-Dimensional Analysis:
+  Couplings:  7 between packages of the project / 0 to packages outside it, not in the shares below`+shares)
 
 	refer(project, order, coupling.Package{ImportPath: "net/http"}, coupling.Call)
+	refer(project, store, coupling.Package{ImportPath: "database/sql"}, coupling.Call)
 
 	expect(t, Summary{Project: project}, `
 3-Dimensional Analysis:
-  Strength:   Contract 50% / Model 25% / Functional 12% / Intrusive 12%
-  Distance:   Adjacent 38% / Different 50% / External 12%
-  Volatility: Low 50% / Medium 12% / High 25% / Unknown 12%
+  Couplings:  7 between packages of the project / 2 to packages outside it, not in the shares below`+shares)
+}
 
-`)
+func TestAVolatilityThatIsNotKnownHasItsShare(t *testing.T) {
+	project := shop()
+	refer(project, in("internal/order"), in("internal/new"), coupling.Call)
+
+	expect(t, Summary{Project: project}, "\n  Volatility: Low 25% / Medium 12% / High 50% / Unknown 12%\n")
+}
+
+func TestAProjectWhosePackagesOnlyUseOthersHasNoShares(t *testing.T) {
+	project := coupling.NewProject(module)
+	refer(project, in("internal/order"), coupling.Package{ImportPath: "net/http"}, coupling.Call)
+
+	expect(t, Summary{Project: project}, `
+3-Dimensional Analysis:
+  Couplings:  0 between packages of the project / 1 to packages outside it
+
+Detected Issues`)
 }
 
 func TestTheBalanceStateCountsEachClassificationThatHasACoupling(t *testing.T) {
@@ -69,11 +86,11 @@ func TestTheBalanceStateCountsEachClassificationThatHasACoupling(t *testing.T) {
 func TestTheClassificationsComeFromTheBestToTheWorstWithTheirShares(t *testing.T) {
 	expect(t, Summary{Project: shop()}, `
 Balance State:
-  ✅ High Cohesion (strong+close): 1 (12%)
-  ✅ Loose Coupling (weak+far): 4 (50%)
-  🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (12%)
-  ❌ Global Complexity (strong+far+volatile): 1 (12%)
-  🔍 Local Complexity (weak+close+volatile): 1 (12%)
+  ✅ High Cohesion (strong+close): 1 (14%)
+  ✅ Loose Coupling (weak+far): 3 (43%)
+  🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (14%)
+  ❌ Global Complexity (strong+far+volatile): 1 (14%)
+  🔍 Local Complexity (weak+close+volatile): 1 (14%)
 `)
 }
 
