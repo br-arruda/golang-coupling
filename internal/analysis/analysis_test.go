@@ -33,13 +33,19 @@ func TestADirectoryGivesItsProjectAndItsReport(t *testing.T) {
 	wantIssues(t, got, "Medium Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates")
 }
 
-func TestTheProjectIsNamedByItsOnlyModuleAndElseByTheDirectory(t *testing.T) {
-	one := directoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "a/a.go": "package a\n"})
-	two := directoryOf(t, map[string]string{
-		"a/go.mod": "module example.com/a\n", "a/a.go": "package a\n",
-		"b/go.mod": "module example.com/b\n", "b/b.go": "package b\n",
+func TestTheProjectIsNamedByTheImportPathOfTheDirectoryAndElseByItsName(t *testing.T) {
+	held := directoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "shop.go": "package shop\n", "pkg/cmd/cmd.go": "package cmd\n",
+		"tools/go.mod": "module example.com/tools\n", "tools/gen/gen.go": "package gen\n",
 	})
-	for path, want := range map[string]string{one: "example.com/shop", filepath.Join(one, "a"): "example.com/shop", two: filepath.Base(two)} {
+	inNoModule := directoryOf(t, map[string]string{"a/go.mod": "module example.com/a\n", "a/a.go": "package a\n"})
+	for path, want := range map[string]string{
+		held:                                "example.com/shop",
+		filepath.Join(held, "pkg"):          "example.com/shop/pkg",
+		filepath.Join(held, "pkg", "cmd"):   "example.com/shop/pkg/cmd",
+		filepath.Join(held, "tools", "gen"): "example.com/tools/gen",
+		inNoModule:                          filepath.Base(inNoModule),
+	} {
 		if got := run(t, analysis.Options{Path: path, WithoutHistory: true}); got.Name != want {
 			t.Errorf("the project in %s is named %q, want %q", path, got.Name, want)
 		}

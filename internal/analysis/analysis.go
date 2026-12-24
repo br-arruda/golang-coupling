@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"path"
 	"path/filepath"
 	"slices"
 	"time"
@@ -36,7 +37,8 @@ type Options struct {
 
 // Analysis is all that an output needs to know of a directory.
 type Analysis struct {
-	// Name is the path of the module of the project, or the name of the analyzed directory when it has not exactly one.
+	// Name is the import path of the analyzed directory in the module that holds it, or the name of the directory when no
+	// module does.
 	Name    string
 	Project *coupling.Project
 	Report  balance.Report
@@ -125,9 +127,13 @@ func (o Options) limits(settings *config.Config) balance.Limits {
 	return limits
 }
 
+// nameOf is the import path that the analyzed directory has in the module that holds it, and the name of the directory
+// when no module does. The other modules of the project are below it.
 func nameOf(found *source.Discovery) string {
-	if len(found.Modules) == 1 {
-		return found.Modules[0].Path
+	for _, module := range found.Modules {
+		if inside, err := filepath.Rel(module.Dir, found.Root); err == nil && filepath.IsLocal(inside) {
+			return path.Join(module.Path, filepath.ToSlash(inside))
+		}
 	}
 	return filepath.Base(found.Root)
 }
