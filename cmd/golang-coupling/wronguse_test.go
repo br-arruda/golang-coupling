@@ -70,6 +70,7 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--changed-since", "main", "--check"}, "--changed-since does not go with --check: the command prints one of the two"},
 		{[]string{"--changed-since", "main", "--impact", "store"}, "--changed-since does not go with --impact: the command prints one of the two"},
 		{[]string{"--json", "--history", "--changed-since", "main"}, "--changed-since does not go with --history: the command prints one of the two"},
+		{[]string{"--changed-since", "main", "--git-months", "3"}, "--changed-since does not go with --git-months: it does not read the history"},
 		{[]string{"--changed-since", "main", "--no-git"}, "--changed-since does not go with --no-git: git has the revision"},
 		{[]string{"--changed-since", "main", "--max-deps", "3"}, "--changed-since does not go with --max-deps: it lists no issue"},
 

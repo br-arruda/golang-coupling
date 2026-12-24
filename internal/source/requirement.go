@@ -1,6 +1,9 @@
 package source
 
 import (
+	"os"
+	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -39,10 +42,32 @@ func (r Requirements) For(from coupling.Package, importPath string) (required co
 			}
 		}
 	}
-	if module, holds := r.found.ModuleOf(importPath); holds && len(module.Path) >= len(required.Path) {
+	if module, holds := r.found.ModuleOf(importPath); holds && len(module.Path) >= len(required.Path) && !isOfAnotherVersion(module, importPath) {
 		return coupling.Requirement{}, true
 	}
 	return required, false
+}
+
+// isOfAnotherVersion says whether an import path that starts as a module does is of another major version of it, which is
+// another module: "example.com/a/v2/web", for the module "example.com/a". It is of this one when the module has a directory
+// of that name.
+func isOfAnotherVersion(module Module, importPath string) bool {
+	if isMajorVersion(path.Base(module.Path)) {
+		return false
+	}
+	next, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(importPath, module.Path), "/"), "/")
+	if !isMajorVersion(next) {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(module.Dir, next))
+	return err != nil || !info.IsDir()
+}
+
+// isMajorVersion tells the last part that the path of a module has from its version 2 on.
+func isMajorVersion(part string) bool {
+	number, isVersion := strings.CutPrefix(part, "v")
+	major, err := strconv.Atoi(number)
+	return isVersion && err == nil && major > 1 && strconv.Itoa(major) == number
 }
 
 // longest is the requirement with the longest path that is the import path or its start up to a "/".

@@ -72,6 +72,15 @@ func receiverOf(receiver ast.Expr) (owner *ast.Ident, parameters []*ast.Ident) {
 	}
 }
 
+// ownerOf is the name of the type of a receiver, empty when it has none.
+func ownerOf(receiver ast.Expr) string {
+	owner, _ := receiverOf(receiver)
+	if owner == nil {
+		return ""
+	}
+	return owner.Name
+}
+
 func identifiers(expressions ...ast.Expr) []*ast.Ident {
 	var names []*ast.Ident
 	for _, each := range expressions {

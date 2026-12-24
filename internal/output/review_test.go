@@ -17,7 +17,7 @@ const commitOfReview = "0123456789abcdef0123456789abcdef01234567"
 // reviewOfShop is a change with something in each list.
 func reviewOfShop() Review {
 	declared := func(change review.Change, name string, kind coupling.DeclarationKind, exported bool, line int) review.Declaration {
-		return review.Declaration{Name: name, Kind: kind, Change: change, Exported: exported, File: "internal/store/store.go", Line: line}
+		return review.Declaration{Name: name, Kind: kind, Change: change, Visible: exported, File: "internal/store/store.go", Line: line}
 	}
 	return Review{Review: &review.Review{
 		Name: "example.com/shop", Revision: "v1", Commit: commitOfReview,
@@ -85,6 +85,7 @@ Compared, with no difference in what they declare:
 Not Known:
   Who uses what changed was not looked for, so nothing here says that a change is safe, nor that it breaks another package.
   The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.
+  A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.
   Changed files that were not compared:
     - 1 test file: a_test.go
     - 7 files that are not Go: 1, 2, 3, 4, 5 and 2 more — see --all
@@ -133,7 +134,7 @@ func TestAReviewWithNothingInAListHasASentenceForIt(t *testing.T) {
 	same, unread, one := nothing(), nothing(), nothing()
 	same.Packages = []review.Package{{Directory: "tax", Files: []string{"tax/a.go"}}}
 	unread.Unknown.NotCompared = []review.NotCompared{{Reason: review.Generated, Files: []string{"gen.go"}}}
-	one.Packages = []review.Package{{Directory: "tax", Files: []string{"tax/a.go"}, Declarations: []review.Declaration{{Name: "F", Kind: "function", Change: review.Added, Exported: true, File: "tax/a.go", Line: 3}}}}
+	one.Packages = []review.Package{{Directory: "tax", Files: []string{"tax/a.go"}, Declarations: []review.Declaration{{Name: "F", Kind: "function", Change: review.Added, Visible: true, File: "tax/a.go", Line: 3}}}}
 	for _, test := range []struct {
 		of   Review
 		want string
@@ -189,6 +190,33 @@ func TestEachReasonHasItsWordsForOneFileAndForMany(t *testing.T) {
 	}
 }
 
+func TestTheFilesWithNoEarlierVersionAreNotKnownAndNeverReadAsCompared(t *testing.T) {
+	of := Review{Review: &review.Review{Name: "shop", Revision: "v1", Commit: commitOfReview}}
+	of.Unknown.Unversioned = []review.NotCompared{
+		{Reason: review.Ignored, Files: []string{"a.go", "b.go", "c.go", "d.go", "e.go", "f.go"}}, {Reason: review.Links, Files: []string{"g.go"}},
+		{Reason: review.Submodules, Files: []string{"lib/h.go"}},
+	}
+	const list = `  Go files that an analysis reads and that have no earlier version here, so whether they changed is not known:
+    - 6 files that git ignores: a.go, b.go, c.go, d.go, e.go and 1 more — see --all
+    - 1 file behind a link: g.go
+    - 1 file in a repository of its own, as a submodule is: lib/h.go
+`
+	expect(t, of, "Found in the Code:\nNothing changed in what git tells: no file is otherwise than at v1.\n\nNot Known:\n"+list+"\nNot Analyzed")
+	of.Unknown.Elsewhere = 1
+	expect(t, of, "\nNothing changed in what git tells: no file of the analyzed directory is otherwise than at v1.\n")
+	of.Packages, of.Unknown.Elsewhere = []review.Package{{Directory: "tax", Files: []string{"tax/a.go"}}}, 0
+	expect(t, of, "\n  Every file that git tells as changed was compared.\n"+list)
+	of.Unknown.Unversioned = []review.NotCompared{
+		{Reason: review.Ignored, Files: []string{"a.go"}}, {Reason: review.Links, Files: []string{"g.go", "h.go"}},
+		{Reason: review.Submodules, Files: []string{"lib/h.go", "lib/i.go"}},
+	}
+	expect(t, of, ":\n    - 1 file that git ignores: a.go\n    - 2 files behind links: g.go, h.go\n    - 2 files in repositories of their own, as a submodule is: lib/h.go, lib/i.go\n")
+	if got := onOneLine(t, written(t, ReviewJSON{Review: of})); !strings.Contains(got, `"files_not_read_whole":[],"files_with_no_earlier_version":[{"reason":"ignored","files":["a.go"]},`+
+		`{"reason":"link","files":["g.go","h.go"]},{"reason":"submodule","files":["lib/h.go","lib/i.go"]}],"files_changed_elsewhere":0`) {
+		t.Errorf("the document is\n%s\nwant the files with no earlier version in it", got)
+	}
+}
+
 func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 	of := reviewOfShop()
 	of.Parted = &review.Parted{At: commitOfReview}
@@ -204,21 +232,22 @@ func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 				"compared_files":["a.go"],"declarations":[]},
 			{"package":{"import_path":"example.com/shop/cmd/shop","directory":"cmd/shop"},"name":"main","is_command":true,
 				"compared_files":["cmd/shop/main.go"],
-				"declarations":[{"name":"main","kind":"function","change":"changed-inside","is_exported":false,"file":"cmd/shop/main.go","line":9}]}]},
+				"declarations":[{"name":"main","kind":"function","change":"changed-inside","is_visible_to_others":false,"file":"cmd/shop/main.go","line":9}]}]},
 		"not_known":{
 			"limits":["Who uses what changed was not looked for, so nothing here says that a change is safe, nor that it breaks another package.",
-				"The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told."],
+				"The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.",
+				"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it."],
 			"files_not_compared":[{"reason":"test","files":["a_test.go"]}],
 			"files_not_read_whole":[{"file":"b.go","at_revision":false,"line":4,"error":"expected ')'"},
 				{"file":"c.go","at_revision":true,"line":2,"error":"expected '}'"},{"file":"d.go","at_revision":false,"error":"permission denied"}],
-			"files_changed_elsewhere":2},
+			"files_with_no_earlier_version":[],"files_changed_elsewhere":2},
 		"analysis_manifest":{"blind_spots":[{"area":"timing","description":"Nor is time."}],"notes":[{"area":"closed","description":"One is closed."}]}}`)
 	if got != want {
 		t.Errorf("the document is\n%s\nwant\n%s", got, want)
 	}
 	empty := Review{Review: &review.Review{Name: "shop", Revision: "v1", Commit: commitOfReview}}
 	if got := onOneLine(t, written(t, ReviewJSON{Review: empty})); !strings.Contains(got, `"is_ancestor":true},"found_in_code":{"packages":[]}`) ||
-		!strings.Contains(got, `"files_not_compared":[],"files_not_read_whole":[],"files_changed_elsewhere":0`) {
+		!strings.Contains(got, `"files_not_compared":[],"files_not_read_whole":[],"files_with_no_earlier_version":[],"files_changed_elsewhere":0`) {
 		t.Errorf("the document with no change is\n%s\nwant its lists empty", got)
 	}
 }

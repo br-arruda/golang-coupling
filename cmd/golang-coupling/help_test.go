@@ -110,7 +110,7 @@ Flags:
       --changed-since REF   print what changed from REF in what each package declares, and whether other packages
                             can see it: REF is as for --baseline (default: the report);
                             it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
-                            --deps, --history, --no-git, --max-deps nor --max-dependents
+                            --deps, --history, --no-git, --max-deps, --max-dependents nor --git-months
   -h, --help                print this help and exit
   -V, --version             print the version, with its commit and the date of it, and exit
 `

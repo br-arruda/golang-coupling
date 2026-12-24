@@ -76,7 +76,12 @@ type Facts struct {
 
 // New writes the manifest of the analysis with these facts.
 func New(facts Facts) Manifest {
-	return Manifest{BlindSpots: blindSpots(facts.Platform), Notes: notes(facts)}
+	return Manifest{BlindSpots: blindSpots(facts.Platform), Notes: notes(facts, ofCouplings)}
+}
+
+// OfChange is New for an output that compares what the files declare with what they declared, and tells no coupling.
+func OfChange(facts Facts) Manifest {
+	return Manifest{BlindSpots: blindSpots(facts.Platform), Notes: notes(facts, ofDeclarations)}
 }
 
 // OfReading leaves out the notes about the history and the volatility, for an output with no finding and no score, which are

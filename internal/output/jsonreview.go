@@ -50,18 +50,19 @@ type reviewedDocument struct {
 
 // declaredDocument is a declaration that is not as it was. The place of one that was removed is that of the revision.
 type declaredDocument struct {
-	Name     string                   `json:"name"`
-	Kind     coupling.DeclarationKind `json:"kind"`
-	Change   review.Change            `json:"change"`
-	Exported bool                     `json:"is_exported"`
-	File     string                   `json:"file"`
-	Line     int                      `json:"line"`
+	Name    string                   `json:"name"`
+	Kind    coupling.DeclarationKind `json:"kind"`
+	Change  review.Change            `json:"change"`
+	Visible bool                     `json:"is_visible_to_others"`
+	File    string                   `json:"file"`
+	Line    int                      `json:"line"`
 }
 
 type unknownDocument struct {
 	Limits      []string              `json:"limits"`
 	NotCompared []notComparedDocument `json:"files_not_compared"`
 	Broken      []brokenDocument      `json:"files_not_read_whole"`
+	Unversioned []notComparedDocument `json:"files_with_no_earlier_version"`
 	Elsewhere   int                   `json:"files_changed_elsewhere"`
 }
 
@@ -84,18 +85,18 @@ func (r ReviewJSON) Write(w io.Writer) error {
 	if r.Parted != nil {
 		revision.Base = r.Parted.At
 	}
+	files := func(each review.NotCompared) notComparedDocument { return notComparedDocument(each) }
 	return writeIndented(w, reviewDocument{
 		SchemaVersion:   schemaVersion,
 		AnalyzerVersion: r.Version,
 		Revision:        revision,
 		Found:           foundDocument{listOf(r.Packages, reviewedOf)},
 		Unknown: unknownDocument{
-			Limits: limits,
-			NotCompared: listOf(r.Unknown.NotCompared, func(each review.NotCompared) notComparedDocument {
-				return notComparedDocument(each)
-			}),
-			Broken:    listOf(r.Unknown.Broken, func(each review.Broken) brokenDocument { return brokenDocument(each) }),
-			Elsewhere: r.Unknown.Elsewhere,
+			Limits:      limits,
+			NotCompared: listOf(r.Unknown.NotCompared, files),
+			Broken:      listOf(r.Unknown.Broken, func(each review.Broken) brokenDocument { return brokenDocument(each) }),
+			Unversioned: listOf(r.Unknown.Unversioned, files),
+			Elsewhere:   r.Unknown.Elsewhere,
 		},
 		Manifest: manifestOf(r.Unknown.Manifest),
 	})

@@ -63,6 +63,7 @@ var choices = []choice{
 		{"no-git", "git has the revision"},
 		{"max-deps", "it lists no issue"},
 		{"max-dependents", "it lists no issue"},
+		{"git-months", "it does not read the history"},
 	}},
 }
 

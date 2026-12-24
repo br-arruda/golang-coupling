@@ -37,8 +37,18 @@ const (
 	TurnedOff    NoHistory = "it was turned off"
 )
 
+// lost is what nobody knows of a file, of many and of the other packages of a module that were not read, in words that
+// "unknown" follows.
+type lost struct{ inOne, inMany, inOthers string }
+
+var (
+	ofCouplings = lost{"the couplings in it are", "the couplings in them are", "the couplings of its other packages are"}
+
+	ofDeclarations = lost{"what changed in what it declares is", "what changed in what they declare is", "what changed in its other packages is"}
+)
+
 // notes are what these facts have to tell, in the order of a report.
-func notes(facts Facts) []Note {
+func notes(facts Facts, unknown lost) []Note {
 	all := []Note{
 		{"history-not-read", historyNotRead(facts)},
 		{"shallow-history", shallowHistory(facts.Edges)},
@@ -46,14 +56,14 @@ func notes(facts Facts) []Note {
 		{"wide-commits", wideCommits(facts)},
 		{"exports-not-read", exportsNotRead(facts)},
 		{"files-not-built", listed(facts.NotBuilt,
-			"file {names} does not build for "+facts.Platform+", so the couplings in it are unknown",
-			"files {names} do not build for "+facts.Platform+", so the couplings in them are unknown")},
+			"file {names} does not build for "+facts.Platform+", so "+unknown.inOne+" unknown",
+			"files {names} do not build for "+facts.Platform+", so "+unknown.inMany+" unknown")},
 		{"files-excluded", listed(facts.Excluded,
-			"file {names} was left out by the configuration, so the couplings in it are unknown",
-			"files {names} were left out by the configuration, so the couplings in them are unknown")},
+			"file {names} was left out by the configuration, so "+unknown.inOne+" unknown",
+			"files {names} were left out by the configuration, so "+unknown.inMany+" unknown")},
 		{"files-unreadable", listed(facts.Unreadable,
-			"file {names} could not be read or parsed, so the couplings in it are unknown",
-			"files {names} could not be read or parsed, so the couplings in them are unknown")},
+			"file {names} could not be read or parsed, so "+unknown.inOne+" unknown",
+			"files {names} could not be read or parsed, so "+unknown.inMany+" unknown")},
 		{"directories-unreadable", listed(facts.Closed,
 			"directory or go.mod {names} could not be read, so the packages there, if any, were not analyzed",
 			"directories or go.mod files {names} could not be read, so the packages there, if any, were not analyzed")},
@@ -64,8 +74,8 @@ func notes(facts Facts) []Note {
 			"Go file {names} is in no module that a go.mod defines, so it was not read",
 			"Go files {names} are in no module that a go.mod defines, so they were not read")},
 		{"module-partly-read", about(facts.PartialModule,
-			"Only a part of the module ", " was read, as its go.mod is above the analyzed directory, and the couplings of its "+
-				"other packages are unknown; analyze the directory of that go.mod to read all of it.")},
+			"Only a part of the module ", " was read, as its go.mod is above the analyzed directory, and "+unknown.inOthers+
+				" unknown; analyze the directory of that go.mod to read all of it.")},
 		{"type-errors", listed(facts.TypeErrors,
 			"package {names} has errors of types, so some of its references may be missing",
 			"packages {names} have errors of types, so some of their references may be missing")},

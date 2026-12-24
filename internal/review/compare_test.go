@@ -12,7 +12,7 @@ import (
 // file is a file of the package shop with these declarations.
 func file(t *testing.T, name, declarations string) review.File {
 	t.Helper()
-	declared, err := source.DeclaredIn("package shop\n" + declarations)
+	declared, err := source.Around{}.DeclaredIn("package shop\n" + declarations)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func told(declarations []review.Declaration) string {
 	var lines strings.Builder
 	for _, each := range declarations {
 		exported := ""
-		if each.Exported {
+		if each.Visible {
 			exported = " exported"
 		}
 		_, _ = fmt.Fprintf(&lines, "%s %s %s%s %s:%d\n", each.Change, each.Kind, each.Name, exported, each.File, each.Line)

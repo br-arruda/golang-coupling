@@ -44,15 +44,26 @@ func methodsOf(object types.Object) iter.Seq[*types.Func] {
 func typesDeclaredIn(files []syntax) iter.Seq[*ast.TypeSpec] {
 	return func(yield func(*ast.TypeSpec) bool) {
 		for _, file := range files {
-			for _, declaration := range file.tree.Decls {
-				group, ok := declaration.(*ast.GenDecl)
-				if !ok || group.Tok != token.TYPE {
-					continue
+			for spec := range typeSpecsOf(file.tree) {
+				if !yield(spec) {
+					return
 				}
-				for _, each := range group.Specs {
-					if spec, ok := each.(*ast.TypeSpec); ok && !yield(spec) {
-						return
-					}
+			}
+		}
+	}
+}
+
+// typeSpecsOf are the types at the top of a file.
+func typeSpecsOf(file *ast.File) iter.Seq[*ast.TypeSpec] {
+	return func(yield func(*ast.TypeSpec) bool) {
+		for _, declaration := range file.Decls {
+			group, ok := declaration.(*ast.GenDecl)
+			if !ok || group.Tok != token.TYPE {
+				continue
+			}
+			for _, each := range group.Specs {
+				if spec, ok := each.(*ast.TypeSpec); ok && !yield(spec) {
+					return
 				}
 			}
 		}

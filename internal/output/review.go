@@ -28,6 +28,8 @@ var limits = []string{
 	"Who uses what changed was not looked for, so nothing here says that a change is safe, nor that it breaks another package.",
 	"The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another " +
 		"that changed, is not told.",
+	"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as " +
+		"not visible, though the interface may call it.",
 }
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
@@ -108,7 +110,7 @@ func (r Review) found() string {
 		for _, each := range all {
 			if each.Change == change {
 				count++
-				if each.Exported {
+				if each.Visible {
 					seen++
 				}
 			}
@@ -127,15 +129,19 @@ func (r Review) found() string {
 
 // nothingFound tells a change that touches no declaration from no change.
 func (r Review) nothingFound() string {
+	nothing := "Nothing changed"
+	if len(r.Unknown.Unversioned) > 0 {
+		nothing += " in what git tells"
+	}
 	switch {
 	case len(r.Packages) > 0:
 		return "None in what was read: every declaration is as it was at " + r.Revision + ".\n"
 	case len(r.Unknown.NotCompared)+len(r.Unknown.Broken) > 0:
 		return "None in what was read: no file that was compared changed.\n"
 	case r.Unknown.Elsewhere > 0:
-		return "Nothing changed: no file of the analyzed directory is otherwise than at " + r.Revision + ".\n"
+		return nothing + ": no file of the analyzed directory is otherwise than at " + r.Revision + ".\n"
 	default:
-		return "Nothing changed: no file is otherwise than at " + r.Revision + ".\n"
+		return nothing + ": no file is otherwise than at " + r.Revision + ".\n"
 	}
 }
 
@@ -167,7 +173,7 @@ func (r Review) changesOf(pkg review.Package) string {
 	for _, change := range review.Changes {
 		var lines []string
 		for _, each := range pkg.Declarations {
-			if each.Exported && each.Change == change {
+			if each.Visible && each.Change == change {
 				lines = append(lines, fmt.Sprintf("- %s (%s) - %s", each.Name, each.Kind, r.placeOf(each)))
 			}
 		}
@@ -207,7 +213,7 @@ func (r Review) unseen(pkg review.Package) string {
 	for _, change := range review.Changes {
 		before := len(lines)
 		for _, each := range pkg.Declarations {
-			if !each.Exported && each.Change == change {
+			if !each.Visible && each.Change == change {
 				lines = append(lines, fmt.Sprintf("- %s (%s), %s - %s", each.Name, each.Kind, changeWords[change].one, r.placeOf(each)))
 			}
 		}
@@ -261,6 +267,20 @@ var reasonWords = map[review.Reason][2]string{
 	review.InClosedPlace: {"%d file of a directory that could not be read", "%d files of directories that could not be read"},
 }
 
+// unversionedWords are those of the files that have no earlier version.
+var unversionedWords = map[review.Reason][2]string{
+	review.Ignored:    {"%d file that git ignores", "%d files that git ignores"},
+	review.Links:      {"%d file behind a link", "%d files behind links"},
+	review.Submodules: {"%d file in a repository of its own, as a submodule is", "%d files in repositories of their own, as a submodule is"},
+}
+
+// counted tells each number of files in the words of its reason, with their names.
+func (r Review) counted(files []review.NotCompared, words map[review.Reason][2]string) []string {
+	return listOf(files, func(each review.NotCompared) string {
+		return "- " + numbered(len(each.Files), words[each.Reason][0], words[each.Reason][1]) + ": " + r.first(each.Files)
+	})
+}
+
 // notKnown lists what the review does not know of the change, and is nothing when nothing changed.
 func (r Review) notKnown() string {
 	unknown := r.Unknown
@@ -268,18 +288,21 @@ func (r Review) notKnown() string {
 	if len(r.Packages) > 0 {
 		parts = slices.Clone(limits)
 		if len(unknown.NotCompared)+len(unknown.Broken) == 0 {
-			parts = append(parts, "Every changed file was compared.")
+			every := "Every changed file was compared."
+			if len(unknown.Unversioned) > 0 {
+				every = "Every file that git tells as changed was compared."
+			}
+			parts = append(parts, every)
 		}
 	}
 	for i := range parts {
 		parts[i] = "  " + parts[i] + "\n"
 	}
 	parts = append(parts,
-		listBelow("Changed files that were not compared:", listOf(unknown.NotCompared, func(each review.NotCompared) string {
-			words := reasonWords[each.Reason]
-			return "- " + numbered(len(each.Files), words[0], words[1]) + ": " + r.first(each.Files)
-		})...),
+		listBelow("Changed files that were not compared:", r.counted(unknown.NotCompared, reasonWords)...),
 		listBelow("Changed files that could not be read whole, so what they declare was not compared:", listOf(unknown.Broken, r.broken)...),
+		listBelow("Go files that an analysis reads and that have no earlier version here, so whether they changed is not known:",
+			r.counted(unknown.Unversioned, unversionedWords)...),
 	)
 	if unknown.Elsewhere > 0 {
 		parts = append(parts, "  "+numbered(unknown.Elsewhere, "%d file that changed outside the analyzed directory was not looked at.",

@@ -49,6 +49,7 @@ Compared, with no difference in what they declare:
 Not Known:
   Who uses what changed was not looked for, so nothing here says that a change is safe, nor that it breaks another package.
   The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.
+  A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.
   Changed files that were not compared:
     - 1 test file: internal/store/store_test.go
     - 1 generated file: internal/store/gen.go
@@ -60,6 +61,6 @@ Not Known:
 
 Not Analyzed (blind spots):
 Run-specific notes:
-  - 1 file (internal/store/store_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
-  - 1 file (internal/legacy/l.go) was left out by the configuration, so the couplings in it are unknown.
+  - 1 file (internal/store/store_windows.go) does not build for linux/amd64 with cgo, so what changed in what it declares is unknown.
+  - 1 file (internal/legacy/l.go) was left out by the configuration, so what changed in what it declares is unknown.
 ℹ 11 structural blind spots not analyzed — see --blind-spots.

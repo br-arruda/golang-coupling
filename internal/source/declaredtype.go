@@ -6,12 +6,12 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// addType adds a type and, when it is exported, the members that are declarations of their own: the exported fields of a
+// addType adds a type and, when it is visible, the members that are declarations of their own: the exported fields of a
 // struct and the exported methods of an interface.
 func (d *declaration) addType(spec *ast.TypeSpec) {
-	declared := Declared{Name: spec.Name.Name, Kind: coupling.TypeDeclaration, Exported: spec.Name.IsExported()}
+	declared := Declared{Name: spec.Name.Name, Kind: coupling.TypeDeclaration, Visible: d.around.isReached(spec.Name.Name)}
 	var members []part
-	if declared.Exported {
+	if declared.Visible {
 		members = membersOf(spec)
 	}
 	if _, isStruct := spec.Type.(*ast.StructType); isStruct {
@@ -22,7 +22,7 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 	declared.Whole, declared.Seen = texts(spec)
 	d.add(spec.Name.Pos(), declared)
 	for _, each := range members {
-		own := Declared{Name: declared.Name + "." + each.name.Name, Kind: each.kind, Exported: true, In: declared.Name}
+		own := Declared{Name: declared.Name + "." + each.name.Name, Kind: each.kind, Visible: true, In: declared.Name}
 		own.Whole, own.Seen = texts(each.is)
 		if each.tag != nil {
 			own.Whole += " " + each.tag.Value
@@ -57,7 +57,7 @@ func membersOf(spec *ast.TypeSpec) []part {
 	for _, field := range (*fields).List {
 		names := field.Names
 		if len(names) == 0 && kind == coupling.FieldDeclaration {
-			names = []*ast.Ident{embeddedName(field.Type)}
+			names = namesOfField(field)
 		}
 		var hidden []*ast.Ident
 		for _, name := range names {
