@@ -272,18 +272,43 @@ func TestAPatternSelectsDirectoriesFromTheOneOfTheConfigurationFile(t *testing.T
 	}
 }
 
-func TestAPackageOutsideTheDirectoryOfTheFileIsMatchedByItsAbsolutePath(t *testing.T) {
-	root := project(t, nil)
-	outside := filepath.Join(root, "outside", "store")
-	settings := load(t, root, filepath.Join(project(t, map[string]string{
-		"mine.toml": "[subdomains]\ncore = ['" + filepath.ToSlash(root) + "/outside/*']\nsupporting = ['outside/*', '../**']\n",
-	}), "mine.toml"))
+func TestAPackageOutsideTheDirectoryOfTheFileIsSeenByItsPathFromThatDirectory(t *testing.T) {
+	root := project(t, map[string]string{"shared/mine.toml": `
+[subdomains]
+core = ["../proj/internal/*"]
+supporting = ["proj/**", "internal/**", "/**"]
+generic = ["../**/api"]
+`})
+	settings := load(t, filepath.Join(root, "proj"), filepath.Join(root, "shared", "mine.toml"))
 
-	if got, ok := settings.Subdomain(outside); got != coupling.Core || !ok {
-		t.Errorf("subdomain of %s: %q, %t; want %q", outside, got, ok, coupling.Core)
+	for directory, want := range map[string]coupling.Subdomain{
+		"proj/internal/web": coupling.Core,
+		"proj/pkg/api":      coupling.Generic,
+		"proj/pkg/web":      "",
+		"proj":              "",
+	} {
+		if got, ok := settings.Subdomain(filepath.Join(root, directory)); got != want || ok != (want != "") {
+			t.Errorf("subdomain of %s: %q, %t; want %q", directory, got, ok, want)
+		}
 	}
-	if got, ok := settings.Subdomain(filepath.Join(root, "other")); ok {
-		t.Errorf("a package outside is in %q through a relative pattern, want none", got)
+}
+
+func TestWhereAProjectIsOnTheMachineDoesNotChangeWhatItsPatternsSelect(t *testing.T) {
+	const content = "[subdomains]\ncore = ['internal/web']\ngeneric = ['**/build/**']\n[analysis]\nexclude = ['**/build/**']\nprelude_packages = ['**/build/**']\n[volatility]\nhigh = ['**/build/**']\n"
+	for _, checkout := range []string{"build/proj", "other/proj", "build/deep/proj"} {
+		for _, file := range []string{"shared/c.toml", "../shared/c.toml"} {
+			root := project(t, map[string]string{filepath.ToSlash(filepath.Join(checkout, file)): content})
+			project := filepath.Join(root, checkout)
+			settings := load(t, project, filepath.Join(project, file))
+			web := filepath.Join(project, "internal", "web")
+
+			subdomain, classified := settings.Subdomain(web)
+			_, overridden := settings.VolatilityOverride(web)
+			if classified || overridden || settings.IsPrelude(web) || settings.Excludes(filepath.Join(web, "web.go")) {
+				t.Errorf("in %s with %s: subdomain %q, override %t, prelude %t, left out %t; want none of them", checkout, file,
+					subdomain, overridden, settings.IsPrelude(web), settings.Excludes(filepath.Join(web, "web.go")))
+			}
+		}
 	}
 }
 
@@ -430,14 +455,32 @@ func TestAPatternThatStartsOutsideTheAnalyzedPathIsNotTold(t *testing.T) {
 	}
 }
 
-func TestAnAbsolutePatternIsToldOnlyWhenItStartsInsideTheAnalyzedPath(t *testing.T) {
-	root := project(t, nil)
-	inside := filepath.ToSlash(root) + "/a/gone"
-	settings := load(t, filepath.Join(root, "a"), filepath.Join(project(t, map[string]string{
-		"mine.toml": "[volatility]\nhigh = ['" + inside + "', '" + filepath.ToSlash(root) + "/other', 'gone']\n",
-	}), "mine.toml"))
+func TestAPatternThatClimbsIsToldOnlyWhenItStartsInsideTheAnalyzedPath(t *testing.T) {
+	const content = "[volatility]\nhigh = ['../proj/web', '../proj/gone', '../proj/old/**', '../other/gone', '../**', 'gone']\n"
+	root := project(t, map[string]string{"shared/mine.toml": content})
+	settings := load(t, filepath.Join(root, "proj"), filepath.Join(root, "shared", "mine.toml"))
 
-	if got, want := settings.Unmatched(nil), []config.Pattern{{Key: "volatility.high", Pattern: inside}}; !slices.Equal(got, want) {
+	got := settings.Unmatched([]string{filepath.Join(root, "proj", "web")})
+
+	want := []config.Pattern{{Key: "volatility.high", Pattern: "../proj/gone"}, {Key: "volatility.high", Pattern: "../proj/old/**"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("patterns that select nothing: %v, want %v", got, want)
+	}
+}
+
+func TestAnAbsolutePatternSelectsNothingAndIsToldWhenItStartsInsideTheAnalyzedPath(t *testing.T) {
+	root := project(t, nil)
+	web := filepath.Join(root, "a", "web")
+	inside, outside := filepath.ToSlash(web), filepath.ToSlash(root)+"/other"
+	content := "[subdomains]\ncore = ['" + inside + "', '" + outside + "']\n"
+	if err := os.WriteFile(filepath.Join(root, ".coupling.toml"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := load(t, filepath.Join(root, "a"), "")
+
+	got := settings.Unmatched([]string{web})
+
+	if want := []config.Pattern{{Key: "subdomains.core", Pattern: inside}}; !slices.Equal(got, want) {
 		t.Errorf("patterns that select nothing: %v, want %v", got, want)
 	}
 }
