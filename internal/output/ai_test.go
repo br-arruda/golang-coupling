@@ -196,6 +196,44 @@ func TestAnAgentIsToldOfNoEvidenceOfTheHistoryWhenThereIsNone(t *testing.T) {
 	expect(t, text, "\n✅ No coupling issues detected.\n\nNot Analyzed")
 }
 
+func TestAPromptClosesTheBodyWhenThereIsAnIssueToActOn(t *testing.T) {
+	const prompt = `
+────────────────────────────────────────────────────────────
+
+💡 To refactor with AI, copy this output and use this prompt:
+
+` + "```" + `
+Analyze the coupling issues above from ` + "`golang-coupling --ai`" + `.
+For each finding, verify the shared knowledge, structural distance, and expected changes.
+Compare retaining the boundary with concrete alternatives. Preserve runtime and release constraints, name the behavior that a change must keep, and identify the checks that show it; syntax and co-change alone do not justify a refactor.
+` + "```" + `
+
+Not Analyzed`
+	text := aiOf(balance.Report{Issues: issuesOf(balance.Medium, 1)})
+	expect(t, text, "   Fix: \n"+prompt)
+	text.CoChanges = togetherInShop
+	expect(t, text, "75% ratio)\n"+prompt)
+
+	text.Report.Issues, text.Report.LowLeftOut = diagnosticsOf(balance.Medium, balance.Medium), 3
+	if got := written(t, text); strings.Contains(got, "prompt") {
+		t.Errorf("with only evidence of the history the text is\n%s\nwant no prompt to act on it", got)
+	}
+}
+
+func TestTheTextForAnAgentIsTheSameOnEveryRun(t *testing.T) {
+	text := func() string {
+		project := shop() // made anew, as the order of its maps changes from one to the next
+		report := balance.NewReport(project, issuesOfShop(project), balance.History{Read: true, Cut: true}, false)
+		return written(t, AI{Summary: Summary{Name: "shop", Project: project, Report: report}, CoChanges: togetherInShop})
+	}
+	first := text()
+	for range 20 {
+		if again := text(); again != first {
+			t.Fatalf("the text is\n%s\nand then\n%s", first, again)
+		}
+	}
+}
+
 func TestAFailureToWriteTheTextForAnAgentIsReturned(t *testing.T) {
 	broken := errors.New("no space left")
 

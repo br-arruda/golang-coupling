@@ -16,10 +16,29 @@ type AI struct {
 	CoChanges []balance.CoChange
 }
 
+const ruleForAgent = "────────────────────────────────────────────────────────────\n"
+
+// promptForIssues asks an agent to verify the issues before it changes anything. Evidence of the history alone gets no
+// prompt, as it asks for no change.
+const promptForIssues = ruleForAgent + `
+💡 To refactor with AI, copy this output and use this prompt:
+
+` + "```" + `
+Analyze the coupling issues above from ` + "`golang-coupling --ai`" + `.
+For each finding, verify the shared knowledge, structural distance, and expected changes.
+Compare retaining the boundary with concrete alternatives. Preserve runtime and release constraints, name the behavior that a change must keep, and identify the checks that show it; syntax and co-change alone do not justify a refactor.
+` + "```\n"
+
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (a AI) Write(w io.Writer) error {
 	issues := slices.DeleteFunc(slices.Clone(a.Report.Issues), func(issue balance.Issue) bool { return !issue.Graded() })
-	_, err := io.WriteString(w, joined("\n", a.heading(issues), a.toActOn(issues), a.together(), a.changing(), a.notAnalyzed(plain)))
+	prompt := ""
+	if len(issues) > 0 {
+		prompt = promptForIssues
+	}
+	_, err := io.WriteString(w, joined("\n",
+		a.heading(issues), a.toActOn(issues), a.together(), a.changing(), prompt, a.notAnalyzed(plain),
+	))
 	return err
 }
 
@@ -33,7 +52,7 @@ func (a AI) heading(issues []balance.Issue) string {
 		}
 	}
 	return fmt.Sprintf("Coupling Issues in %s:\n"+
-		"────────────────────────────────────────────────────────────\n\n"+
+		ruleForAgent+"\n"+
 		"Grade: %s | Balance Score: %s | Issues: %s\nWhy this grade: %s\n",
 		a.Name, a.Report.Grade, scoreText(a.Report.Score), strings.Join(counts, ", "), a.Report.Reason.Summary)
 }
