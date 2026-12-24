@@ -47,7 +47,7 @@ Run-specific notes:
   - 1 file (internal/store/lock_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
   - The volatility of 3 packages (./cmd/shop, ./internal/store/memory and ./internal/store/sql) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known.
   - The packages outside the project were not read, so references that pass through their types may be missing.
-ℹ 9 structural blind spots not analyzed — see --blind-spots.
+ℹ 10 structural blind spots not analyzed — see --blind-spots.
 `
 
 const goldenReport = `# Coupling Analysis Report
@@ -263,7 +263,7 @@ Run-specific notes:
 - The volatility of 3 packages (./cmd/shop, ./internal/store/memory and ./internal/store/sql) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known.
 - The packages outside the project were not read, so references that pass through their types may be missing.
 
-ℹ 9 structural blind spots not analyzed — see --blind-spots.
+ℹ 10 structural blind spots not analyzed — see --blind-spots.
 `
 
 func TestTheWholeSummaryAndTheWholeReportOfASmallProject(t *testing.T) {

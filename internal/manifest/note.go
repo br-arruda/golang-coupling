@@ -124,17 +124,23 @@ func mostlyWideHistory(facts Facts) string {
 		"were read from the history: " + onlyDeclared + "."
 }
 
-// wideCommits is for a history that is still evidence: the note of one that is not has the same numbers.
+// wideCommits is for a history that is still evidence: the note of one that is not has the same numbers. What these commits
+// changed is told as counted only where it was read.
 func wideCommits(facts Facts) string {
 	if facts.WideCommits == 0 || facts.MostlyWide {
 		return ""
 	}
-	leftOut := "they were"
+	leftOut, still := "they were", "they still count: what they"
 	if facts.WideCommits == 1 {
-		leftOut = "it was"
+		leftOut, still = "it was", "it still counts: what it"
 	}
-	return shareOfWideCommits(facts) + ", so " + leftOut + " left out by design: a commit that wide, such as a sweep of a " +
+	text := shareOfWideCommits(facts) + ", so " + leftOut + " left out by design: a commit that wide, such as a sweep of a " +
 		"linter or a change across the project, says nothing of one package nor of a tie between two."
+	if facts.ExportsNotRead {
+		return text
+	}
+	return text + " For one thing " + still + " changed of the declarations that other packages use, in a package that many " +
+		"others depend on or whose variables others write."
 }
 
 func shareOfWideCommits(facts Facts) string {
