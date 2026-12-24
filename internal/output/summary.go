@@ -80,7 +80,7 @@ var severityMarks = map[balance.Severity]string{
 	balance.Critical: "🔴", balance.High: "🟠", balance.Medium: "🟡", balance.Low: "⚪",
 }
 
-// The severities, from the worst, with what a person has to do about each.
+// The severities, from the worst, with what a person has to do about the issues of each that count for the grade.
 var severities = []struct {
 	is     balance.Severity
 	advice string
@@ -95,7 +95,11 @@ func (s Summary) issues() string {
 	var lines []string
 	for _, each := range severities {
 		if count := s.Report.Count(each.is); count > 0 {
-			lines = append(lines, fmt.Sprintf("%s %s: %d%s", severityMarks[each.is], each.is, count, each.advice))
+			line := fmt.Sprintf("%s %s: %d", severityMarks[each.is], each.is, count)
+			if slices.ContainsFunc(s.Report.Issues, func(issue balance.Issue) bool { return issue.Severity == each.is && issue.Graded() }) {
+				line += each.advice
+			}
+			lines = append(lines, line)
 		}
 	}
 	if note := s.placesToLookInto(); note != "" {
