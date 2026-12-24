@@ -96,8 +96,9 @@ func (k Kind) isOfField() bool {
 	return slices.Contains([]Kind{FieldRead, FieldWrite, FieldAddress, LiteralField}, k)
 }
 
-// Similar lists by name and package the declarations whose names contain a text, in any case of letters. The names have
-// their package in front when the text has a dot, as "store.New" has.
+// Similar lists the declarations whose names contain a text, in any case of letters: those that have it as their own name,
+// then those that have it in their own name, and then those that have it only in what is in front, each by name and package.
+// In front is the type of a method or of a field and, when the text has a dot as "store.New" has, the package.
 func (p *Project) Similar(text string) []Declared {
 	text = strings.ToLower(text)
 	var similar []Declared
@@ -114,6 +115,24 @@ func (p *Project) Similar(text string) []Declared {
 			}
 		}
 	}
-	slices.SortStableFunc(similar, func(a, b Declared) int { return cmp.Compare(a.Declaration.Name, b.Declaration.Name) })
+	slices.SortStableFunc(similar, func(a, b Declared) int {
+		return cmp.Or(
+			cmp.Compare(a.Declaration.farFrom(text), b.Declaration.farFrom(text)),
+			cmp.Compare(a.Declaration.Name, b.Declaration.Name),
+		)
+	})
 	return similar
+}
+
+// farFrom orders the declarations by how little their own names are like a text in lower case.
+func (d Declaration) farFrom(text string) int {
+	own := strings.ToLower(strings.TrimPrefix(d.Name, d.Owner()+"."))
+	switch {
+	case own == text:
+		return 0
+	case strings.Contains(own, text):
+		return 1
+	default:
+		return 2
+	}
 }

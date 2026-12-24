@@ -130,10 +130,29 @@ func TestANameWithItsPackageInFrontIsOfThatPackageAlone(t *testing.T) {
 	}
 }
 
+func TestTheNamesLikeATextComeFromTheMostLikeIt(t *testing.T) {
+	project := NewProject(app)
+	pkg := packageIn(app, "http")
+	project.AddPackage(pkg)
+	project.Declare(pkg, []Declaration{
+		{Name: "Loader.Close"}, {Name: "Loader"}, {Name: "Client.Load"}, {Name: "Client.Reload"}, {Name: "LOAD"}, {Name: "Client"},
+	})
+
+	want := []string{"Client.Load", "LOAD", "Client.Reload", "Loader", "Loader.Close"}
+	var got []string
+	for _, each := range project.Similar("load") {
+		got = append(got, each.Declaration.Name)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the names are %q, want %q", got, want)
+	}
+}
+
 func TestTheNamesThatContainATextAreListedByNameAndPackage(t *testing.T) {
 	project, _, _, _ := traced()
 	for text, want := range map[string][]string{
 		"I":                         {"First of store/memory", "ID of store", "Item of store", "Item.ID of store"},
+		"id":                        {"ID of store", "Item.ID of store"},
 		"new":                       {"New of store", "New of store/memory"},
 		"item.i":                    {"Item.ID of store"},
 		"store.new":                 {"New of store"},
