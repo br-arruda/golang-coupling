@@ -1,8 +1,10 @@
 package churn
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -78,15 +80,55 @@ func (c checkout) leavesOut(files []string) map[string]bool {
 	return leftOut
 }
 
-// NotCheckedOut lists the files at or below a directory that its repository has and that the checkout leaves out because it
-// is a sparse one, by their paths from the root of the repository, which it gives too, with "/". It reads no content.
-func NotCheckedOut(directory string) (root string, files []string, err error) {
+// Absent is what a repository has and its checkout does not, by the paths from the root of the repository, with "/".
+type Absent struct {
+	// Files are those that a sparse checkout leaves out.
+	Files []string
+	// Submodules are those with nothing in their directory, also the ones of a submodule that has something there.
+	Submodules []string
+}
+
+// NotCheckedOut lists what the checkout does not have at or below a directory, and gives the root of its repository. It
+// reads no content, and asks for none.
+func NotCheckedOut(directory string) (root string, absent Absent, err error) {
 	root, err = rootOf(directory)
 	if err != nil {
-		return "", nil, err
+		return "", Absent{}, err
 	}
 	index, err := indexOf(root, directory)
-	return root, index.skipped, err
+	return root, Absent{index.skipped, submodulesNotIn(root, index.submodules)}, err
+}
+
+// submodulesNotIn are those of these submodules of a repository that are not checked out, and those of the others.
+func submodulesNotIn(root string, places []string) []string {
+	var absent []string
+	for _, place := range places {
+		directory := filepath.Join(root, filepath.FromSlash(place))
+		switch {
+		case hasNothingToRead(directory):
+			absent = append(absent, place)
+		case isRepository(directory):
+			// What cannot be listed there is not known to be missing.
+			index, _ := indexOf(directory, directory)
+			for _, each := range submodulesNotIn(directory, index.submodules) {
+				absent = append(absent, place+"/"+each)
+			}
+		}
+	}
+	return absent
+}
+
+// hasNothingToRead is true also for a directory that is not there, and for one with only the mark of its repository.
+func hasNothingToRead(directory string) bool {
+	entries, err := os.ReadDir(directory)
+	return errors.Is(err, os.ErrNotExist) ||
+		err == nil && !slices.ContainsFunc(entries, func(each os.DirEntry) bool { return each.Name() != ".git" })
+}
+
+// isRepository says whether a directory is the root of one: for any other, git answers about the one above it.
+func isRepository(directory string) bool {
+	inside, err := git(directory, "", "rev-parse", "--show-prefix")
+	return err == nil && strings.TrimSpace(inside) == ""
 }
 
 // index is what a repository has for the next commit.
@@ -94,19 +136,28 @@ type index struct {
 	// files are the paths of all, and skipped those that the working tree does not have because git was told to leave them out.
 	files   map[string]bool
 	skipped []string
+	// submodules are the paths of the submodules, which are among the files and never among the skipped ones.
+	submodules []string
 }
 
 // indexOf reads the index at or below a directory of the repository.
 func indexOf(root, directory string) (index, error) {
-	list, err := git(directory, "", "ls-files", "-t", "-z", "--full-name")
+	list, err := git(directory, "", "ls-files", "-t", "--stage", "-z", "--full-name")
 	if err != nil {
 		return index{}, ofLists(root, err, "HEAD") // an index that is sparse too needs the lists of the directories
 	}
 	found := index{files: map[string]bool{}}
 	for record := range strings.SplitSeq(strings.TrimSuffix(list, "\x00"), "\x00") {
-		mark, file, _ := strings.Cut(record, " ")
+		// It is "<mark> <mode> <object> <stage>", a tab and the path.
+		description, file, _ := strings.Cut(record, "\t")
+		mark, mode, _ := strings.Cut(description, " ")
+		isAgain := found.files[file] // at another stage of a merge
 		found.files[file] = true
-		if mark == "S" && !isThere(root, file) {
+		switch {
+		case isAgain:
+		case strings.HasPrefix(mode, "16"):
+			found.submodules = append(found.submodules, file)
+		case mark == "S" && !isThere(root, file):
 			found.skipped = append(found.skipped, file)
 		}
 	}

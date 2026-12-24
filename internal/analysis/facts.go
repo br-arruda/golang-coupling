@@ -40,6 +40,7 @@ func factsOfFiles(settings rules, found *source.Discovery) manifest.Facts {
 		PartialModule:        partialModule(found),
 		ConfigurationOutside: outside(settings.analyzed, settings.File()),
 		NotCheckedOut:        leftOut(found, source.NotCheckedOut),
+		Submodules:           submodulesIn(found),
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),
 		Unreadable:           leftOut(found, source.Unreadable),
@@ -100,6 +101,14 @@ func leftOut(found *source.Discovery, reason source.Reason) []string {
 		}
 	}
 	return files
+}
+
+func submodulesIn(found *source.Discovery) []string {
+	names := make([]string, len(found.Submodules))
+	for i, each := range found.Submodules {
+		names[i] = pathFrom(found.Root, each)
+	}
+	return names
 }
 
 // unparsed are the files of the packages that were not read whole.

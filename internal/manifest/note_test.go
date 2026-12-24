@@ -110,6 +110,11 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 		{"directories-of-many-packages", Facts{Mixed: one}, Facts{Mixed: two},
 			"1 directory (a) has files of more than one package, which Go does not allow, so it was not read.",
 			"2 directories (a and b) have files of more than one package, which Go does not allow, so they were not read."},
+		{"submodules-not-checked-out", Facts{Submodules: one}, Facts{Submodules: two},
+			"1 submodule (a) is not checked out, so what is in it was not read, and the couplings of the code there are unknown if any of it is Go; " +
+				"have it with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow.",
+			"2 submodules (a and b) are not checked out, so what is in them was not read, and the couplings of the code there are unknown if any of it is Go; " +
+				"have them with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
 		{"files-in-no-module", Facts{OutsideModules: one}, Facts{OutsideModules: two},
 			"1 Go file (a) is in no module that a go.mod defines, so it was not read.",
 			"2 Go files (a and b) are in no module that a go.mod defines, so they were not read."},
@@ -202,12 +207,12 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
-		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "files-not-built", "files-excluded", "files-unreadable",
+		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "submodules-not-checked-out", "files-not-built", "files-excluded", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
 		"package-names-untied", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
-	facts.NotCheckedOut = []string{"m/m.go"}
+	facts.NotCheckedOut, facts.Submodules = []string{"m/m.go"}, []string{"n"}
 	first := New(facts).Notes
 	slices.Reverse(facts.Excluded)
 	slices.Reverse(facts.TypeErrors)
@@ -279,12 +284,15 @@ func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
 func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplings(t *testing.T) {
 	one, two := []string{"a.go"}, []string{"a.go", "b.go"}
 
-	got := append(OfChange(Facts{Platform: platform, NotBuilt: one, Excluded: one, Unreadable: one, PartialModule: "example.com/all", OutsideModules: one, NotCheckedOut: []string{"a/a.go"}}).Notes,
+	got := append(OfChange(Facts{Platform: platform, NotBuilt: one, Excluded: one, Unreadable: one, PartialModule: "example.com/all", OutsideModules: one, NotCheckedOut: []string{"a/a.go"},
+		Submodules: []string{"lib"}}).Notes,
 		OfChange(Facts{Platform: platform, NotBuilt: two, Excluded: two, Unreadable: two}).Notes...)
 
 	want := []Note{
 		{"files-not-checked-out", "1 Go file in 1 directory (a) is not in this checkout, which is sparse, so what changed in what the code there declares is unknown; " +
 			"have the whole of it with `git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow."},
+		{"submodules-not-checked-out", "1 submodule (lib) is not checked out, so what is in it was not read, and what changed in what the code there declares is unknown " +
+			"if any of it is Go; have it with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
 		{"files-not-built", "1 file (a.go) does not build for linux/amd64 with cgo, so what changed in what it declares is unknown."},
 		{"files-excluded", "1 file (a.go) was left out by the configuration, so what changed in what it declares is unknown."},
 		{"files-unreadable", "1 file (a.go) could not be read or parsed, so what changed in what it declares is unknown."},

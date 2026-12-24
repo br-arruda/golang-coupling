@@ -91,9 +91,8 @@ func (o Options) open() (string, *config.Config, error) {
 	return root, settings, nil
 }
 
-// analyze analyzes the tree of the rules, which does not have these files because of a sparse checkout, given as notCheckedOut
-// does. The function reads its history.
-func (o Options) analyze(settings rules, absent []string, reader historyReader) (*Analysis, error) {
+// analyze analyzes the tree of the rules, which does not have what is absent. The function reads its history.
+func (o Options) analyze(settings rules, absent absent, reader historyReader) (*Analysis, error) {
 	found, err := source.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return nil, err

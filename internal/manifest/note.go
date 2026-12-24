@@ -57,6 +57,9 @@ func notes(facts Facts, unknown lost) []Note {
 		{"wide-commits", wideCommits(facts)},
 		{"exports-not-read", exportsNotRead(facts)},
 		{"files-not-checked-out", notCheckedOut(facts.NotCheckedOut, unknown)},
+		{"submodules-not-checked-out", listed(facts.Submodules,
+			"submodule {names} is not checked out, so what is in it was not read, and "+unknown.inPlace+" unknown if any of it is Go; have it "+checkOutSubmodules,
+			"submodules {names} are not checked out, so what is in them was not read, and "+unknown.inPlace+" unknown if any of it is Go; have them "+checkOutSubmodules)},
 		{"files-not-built", listed(facts.NotBuilt,
 			"file {names} does not build for "+facts.Platform+", so "+unknown.inOne+" unknown",
 			"files {names} do not build for "+facts.Platform+", so "+unknown.inMany+" unknown")},
@@ -182,6 +185,9 @@ func exportsNotRead(facts Facts) string {
 	return reason + ", so what the commits changed of what a package exports is not known, and every commit of a package " +
 		"that many others depend on, or whose variables others write, counts" + remedy + "."
 }
+
+// checkOutSubmodules is what gives a checkout its submodules.
+const checkOutSubmodules = "with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow"
 
 func notCheckedOut(files []string, unknown lost) string {
 	are := " are"

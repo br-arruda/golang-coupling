@@ -42,7 +42,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
-	before, err := sideOf(rules{r.settings, copied.analyzed, r.root}, fromAnalyzed(r.at.Root, r.root, copied.passedOver.NotCheckedOut))
+	before, err := sideOf(rules{r.settings, copied.analyzed, r.root}, absent{files: fromAnalyzed(r.at.Root, r.root, copied.passedOver.NotCheckedOut)})
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
@@ -113,8 +113,8 @@ var reasonsOf = map[source.Reason]review.Reason{
 	source.NotBuilt:       review.NotBuilt,
 }
 
-// sideOf reads the directory without the files that are absent from it, as a sparse checkout leaves them out.
-func sideOf(settings rules, absent []string) (*side, error) {
+// sideOf reads the directory without what is absent from it.
+func sideOf(settings rules, absent absent) (*side, error) {
 	found, err := source.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return nil, err
@@ -130,7 +130,7 @@ func sideOf(settings rules, absent []string) (*side, error) {
 			}
 		}
 	}
-	for _, file := range absent {
+	for _, file := range absent.files {
 		of.reasons[file] = review.NotCheckedOut
 		if strings.HasSuffix(file, "_test.go") {
 			of.reasons[file] = review.Tests

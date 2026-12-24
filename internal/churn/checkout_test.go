@@ -81,9 +81,10 @@ func TestTheFilesThatASparseCheckoutLeavesOutAreListed(t *testing.T) {
 			clone.put(map[string]string{"c/c.go": "package here\n"}) // a file that is there is read, whatever the patterns say
 			before := filesIn(t, clone.dir)
 			for directory, want := range map[string][]string{".": {"b/b.go", "b/deep/é.go"}, "a": nil} {
-				root, got, err := churn.NotCheckedOut(filepath.Join(clone.dir, directory))
+				root, absent, err := churn.NotCheckedOut(filepath.Join(clone.dir, directory))
 
-				if same, _ := os.Stat(root); err != nil || !slices.Equal(got, want) || !os.SameFile(same, stat(t, clone.dir)) {
+				got := absent.Files
+				if same, _ := os.Stat(root); err != nil || !slices.Equal(got, want) || len(absent.Submodules) != 0 || !os.SameFile(same, stat(t, clone.dir)) {
 					t.Errorf("below %s, the checkout of %s lacks %q (error %v), want %q in %s", directory, root, got, err, want, clone.dir)
 				}
 			}
@@ -102,9 +103,55 @@ func TestACheckoutThatIsNotSparseLeavesOutNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, got, err := churn.NotCheckedOut(r.dir); err != nil || len(got) != 0 {
+	if _, got, err := churn.NotCheckedOut(r.dir); err != nil || len(got.Files)+len(got.Submodules) != 0 {
 		t.Errorf("the checkout lacks %q (error %v), want nothing: a file that the person removed is a change", got, err)
 	}
+}
+
+// A clone has the place of each submodule, and what is in it only when that was asked for.
+func TestTheSubmodulesThatAreNotCheckedOutAreListedAlsoBelowAnother(t *testing.T) {
+	deep, middle, r := newRepository(t), newRepository(t), newRepository(t)
+	deep.commitChange(daysAgo(9), "d.go")
+	middle.commitChange(daysAgo(9), "m.go")
+	r.commitChange(daysAgo(9), "go.mod", "in/a.go")
+	add := func(to repository, from, place string) {
+		to.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", from, place)
+		to.git("commit", "--quiet", "--message", "a submodule")
+	}
+	add(middle, deep.dir, "deep")
+	add(r, middle.dir, "in/lib")
+	add(r, deep.dir, "ui")
+	update := func(clone repository, options ...string) {
+		clone.git(append([]string{"-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init"}, options...)...)
+	}
+	clone := r.clone()
+	want := func(directory string, places ...string) {
+		t.Helper()
+		before := filesIn(t, clone.dir)
+		if _, got, err := churn.NotCheckedOut(filepath.Join(clone.dir, directory)); err != nil || !slices.Equal(got.Submodules, places) || len(got.Files) != 0 {
+			t.Errorf("below %s, the checkout lacks %+v (error %v), want the submodules %q", directory, got, err, places)
+		}
+		if after := filesIn(t, clone.dir); !maps.Equal(after, before) {
+			t.Errorf("there are %d files in the clone, and there were %d: want each as it was", len(after), len(before))
+		}
+	}
+
+	want(".", "in/lib", "ui")
+	want("in", "in/lib")
+	update(clone, "in/lib")
+	want(".", "in/lib/deep", "ui")
+	update(clone, "--recursive")
+	want(".")
+	clone.git("submodule", "--quiet", "deinit", "--force", "ui")
+	want(".", "ui")
+	// Where only the mark of the repository is left, nothing is there to read.
+	if err := os.Remove(filepath.Join(clone.dir, "in", "lib", "deep", "d.go")); err != nil {
+		t.Fatal(err)
+	}
+	want(".", "in/lib/deep", "ui")
+	// A place that is no repository but has files is read as any directory is.
+	clone.put(map[string]string{"ui/ui.go": "package ui\n"})
+	want(".", "in/lib/deep")
 }
 
 func stat(t *testing.T, path string) os.FileInfo {
@@ -142,7 +189,7 @@ func TestTheCopyForASparseCheckoutHasNoneOfWhatTheCheckoutLeavesOut(t *testing.T
 				if _, isPartial := errors.AsType[churn.Partial](err); !isPartial || !strings.Contains(err.Error(), "files to read (1 of 3)") {
 					t.Errorf("the error is %v, want that the clone lacks the file that was removed from a", err)
 				}
-			} else if want := (churn.PassedOver{NotCheckedOut: []string{"b/b.go", "b/link.go", "b/old/o.go"}}); err != nil || !reflect.DeepEqual(passedOver, want) {
+			} else if want := (churn.PassedOver{Submodules: []string{"b/sub"}, NotCheckedOut: []string{"b/b.go", "b/link.go", "b/old/o.go"}}); err != nil || !reflect.DeepEqual(passedOver, want) {
 				t.Errorf("the copy passed over %+v (error %v), want %+v", passedOver, err, want)
 			} else if got := slices.Sorted(maps.Keys(filesIn(t, to))); !slices.Equal(got, []string{"a/a.go", "a/gone/x.go", "go.mod"}) {
 				t.Errorf("the copy has %q, want what the checkout would have", got)

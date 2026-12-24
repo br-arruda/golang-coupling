@@ -197,3 +197,47 @@ func sparsePartialShop(t *testing.T, repository string, directories ...string) s
 	git(t, clone, append([]string{"sparse-checkout", "set"}, directories...)...)
 	return clone
 }
+
+// withSubmodule adds to a repository a submodule with these files, and commits it.
+func withSubmodule(t *testing.T, repository, place string, files map[string]string) {
+	t.Helper()
+	git(t, repository, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", repositoryOf(t, files), place)
+	git(t, repository, "commit", "--quiet", "--message", "a submodule")
+}
+
+// submodulesNote is what the analysis says of the submodules that are not checked out, empty when it says nothing.
+func submodulesNote(of manifest.Manifest) string {
+	for _, note := range of.Notes {
+		if note.Name == "submodules-not-checked-out" {
+			return note.Text
+		}
+	}
+	return ""
+}
+
+func TestTheSubmodulesThatAreNotCheckedOutAreToldBelowTheAnalyzedDirectoryAndWhereTheyWouldBeRead(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "web/web.go": "package web\n", ".coupling.toml": "[analysis]\nexclude = ['left/**']\n",
+	})
+	for _, place := range []string{"ui", "web/lib", "left/lib", "vendor/lib", ".tools"} {
+		withSubmodule(t, repository, place, map[string]string{"a.go": "package a\n"})
+	}
+	clone := checkoutOf(t, repository)
+	for path, want := range map[string]string{
+		clone:                            "2 submodules (ui and web/lib) are not checked out, ",
+		filepath.Join(clone, "web"):      "1 submodule (lib) is not checked out, ",
+		repository:                       "",
+		filepath.Join(repository, "web"): "",
+		sparseShop(t, repository, "web"): "2 submodules (ui and web/lib) are not checked out, ",
+	} {
+		if got := submodulesNote(run(t, analysis.Options{Path: path, WithoutHistory: true}).Manifest); !strings.HasPrefix(got, want) || (got == "") != (want == "") {
+			t.Errorf("of %s the note is %q, want it to start with %q", path, got, want)
+		}
+	}
+
+	_, err := analysis.Run(analysis.Options{Path: filepath.Join(clone, "ui"), Typed: "ui"})
+
+	if want := "no Go package was found in ui; 1 submodule is not checked out (.)"; !errors.Is(err, analysis.ErrNoPackage) || err.Error() != want {
+		t.Errorf("the error of a submodule with nothing in it is %q, want %q", err, want)
+	}
+}
