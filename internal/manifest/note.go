@@ -85,6 +85,8 @@ func notes(facts Facts, unknown lost) []Note {
 			"cycle of imports {names} was found, which Go does not compile, so references between and through its packages may be missing",
 			"cycles of imports {names} were found, which Go does not compile, so references between and through their packages may be missing")},
 		{"package-names-untied", untied(facts)},
+		{"names-alone-untied", untiedAlone(facts)},
+		{"names-not-found", notFound(facts)},
 		{"patterns-unmatched", listed(facts.Unmatched,
 			"pattern of the configuration {names} selected nothing, so what it declares is not in effect; correct it or remove it",
 			"patterns of the configuration {names} selected nothing, so what they declare is not in effect; correct them or remove them")},
@@ -205,15 +207,39 @@ func directoriesOf(files []string) []string {
 }
 
 func untied(facts Facts) string {
-	through := "them"
-	if facts.UntiedNames == 1 {
-		through = "it"
-	}
-	missing := ", so the references through " + through + " are missing"
+	missing := missingThrough(facts.UntiedNames)
 	return about(listed(facts.Untied,
 		"file {names} could not be tied to one of its imports"+missing,
 		"files {names} could not be tied to one of their imports"+missing),
 		counted(facts.UntiedNames, "name of a package", "names of packages")+" in ", "")
+}
+
+func untiedAlone(facts Facts) string {
+	missing := missingThrough(facts.UntiedAloneNames)
+	return about(listed(facts.UntiedAlone,
+		"file {names} could not be tied to its package nor to an import with a dot"+missing,
+		"files {names} could not be tied to their package nor to an import with a dot"+missing),
+		counted(facts.UntiedAloneNames, "name that stands alone", "names that stand alone")+" in ", "")
+}
+
+func notFound(facts Facts) string {
+	of := " could not be found in what was read of the package of the project that declares it"
+	if facts.MissingNames > 1 {
+		of = " could not be found in what was read of the packages of the project that declare them"
+	}
+	missing := of + missingThrough(facts.MissingNames)
+	return about(listed(facts.Missing, "file {names}"+missing, "files {names}"+missing),
+		counted(facts.MissingNames, "name", "names")+" in ", "")
+}
+
+// missingThrough says what follows for a reader from this number of names that are tied to nothing, and what is still told.
+func missingThrough(names int) string {
+	through := "them"
+	if names == 1 {
+		through = "it"
+	}
+	return ", so the references through " + through + " are missing; an import left with none is told as one Contract " +
+		"reference with no name, which says only that the package is used"
 }
 
 // unknownVolatility says also what it leaves as it is: a coupling that is weak or near scores the same whatever changes.

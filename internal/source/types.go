@@ -53,6 +53,10 @@ type unit struct {
 	unparsed []Unparsed
 	// untied are its files with names of packages that no import explains.
 	untied []Untied
+	// alone are its files with names that stand alone and are of no certain package.
+	alone []Untied
+	// missing are its files with names that were not found in the packages of the project that they are of.
+	missing []Untied
 	// lacksFiles says that a file of its directory, which it may need, was left out by the caller or by the checkout, or could
 	// not be read.
 	lacksFiles bool

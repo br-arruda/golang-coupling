@@ -72,6 +72,14 @@ type Facts struct {
 	// number of these names.
 	Untied      []string
 	UntiedNames int
+	// UntiedAlone are the files with exported names that stand alone and that could not be tied to their package nor to one of
+	// their imports with a dot, and UntiedAloneNames is the number of these names.
+	UntiedAlone      []string
+	UntiedAloneNames int
+	// Missing are the files with names that were not found in what was read of the packages of the project that declare them,
+	// and MissingNames is the number of these names.
+	Missing      []string
+	MissingNames int
 	// Unmatched are the patterns of the configuration that selected nothing, each with its key, as "subdomains.core: a/**".
 	Unmatched []string
 	// UnknownVolatility are the packages whose volatility is not known.

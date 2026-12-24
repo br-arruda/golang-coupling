@@ -134,6 +134,50 @@ func TestTheNamesOfPackagesThatNoImportExplainsAreCountedByFile(t *testing.T) {
 	}
 }
 
+func TestTheNamesThatStandAloneAndAreOfNoCertainPackageAreCountedByFile(t *testing.T) {
+	const two = "import (\n\t. \"example.org/one\"\n\t. \"example.org/two\"\n)\n\n"
+	root := write(t, map[string]string{
+		"go.mod":     "module m\n",
+		"b/b.go":     "package b\n\n" + two + "var x, y = New(), New(Limit, missing)\n",
+		"a/z.go":     "package a\n\n" + two + "var w = Default.F()\n",
+		"a/one.go":   "package a\n\nimport . \"example.org/one\"\n\nvar v = New()\n",
+		"a/none.go":  "package a\n\n" + two,
+		"a/wrong.go": "package a\n\nvar s = Missing()\n",
+		"cut/x.go":   "package cut\n\nimport . \"example.org/one\"\n\nvar x = Other()\n",
+		"cut/y.go":   "package cut\n\nfunc New( {\n",
+		"use/u.go":   "package use\n\nimport . \"m/cut\"\n\nvar x = Lost()\n",
+	})
+
+	reading := source.Read(find(t, root))
+
+	want := []source.Untied{{File: "a/z.go", Names: 1}, {File: "b/b.go", Names: 2}, {File: "cut/x.go", Names: 1}, {File: "use/u.go", Names: 1}}
+	if !reflect.DeepEqual(reading.Alone, want) || len(reading.Untied) > 0 {
+		t.Errorf("the names that stand alone are %+v, and those of packages %+v, want %+v and none", reading.Alone, reading.Untied, want)
+	}
+}
+
+func TestTheNamesThatAPackageOfTheProjectLacksAreCountedWhereItMayDeclareThem(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod":       "module m\n",
+		"cut/cut.go":   "package cut\n\nfunc Kept() {}\n",
+		"cut/bad.go":   "package cut\n\nvar = 1\n",
+		"whole/w.go":   "package whole\n",
+		"use/a.go":     "package use\n\nimport \"m/cut\"\n\nvar x, y, z = cut.Gone, cut.Gone(), cut.Lost\n\nfunc f() { cut.Kept() }\n",
+		"use/b.go":     "package use\n\nimport \"m/whole\"\n\nvar w = whole.Mistake\n",
+		"other/go.mod": "module other\n",
+		"other/o.go":   "package other\n\nimport \"m/whole\"\n\nvar w = whole.Newer\n",
+	})
+
+	reading := source.Read(find(t, root))
+
+	if want := []source.Untied{{File: "other/o.go", Names: 1}, {File: "use/a.go", Names: 2}}; !reflect.DeepEqual(reading.Missing, want) {
+		t.Errorf("the names that are missing are %+v, want %+v", reading.Missing, want)
+	}
+	if want := []source.TypeErrors{{Package: "m/use", Count: 1}}; !reflect.DeepEqual(reading.TypeErrors, want) {
+		t.Errorf("the mistakes are %+v, want %+v", reading.TypeErrors, want)
+	}
+}
+
 func TestThePlatformOfTheAnalysisIsToldAsAReportShowsIt(t *testing.T) {
 	if got, want := source.Platform(), "linux/amd64 with cgo"; got != want {
 		t.Errorf("the platform is %q, want %q", got, want)
