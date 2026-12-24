@@ -69,16 +69,16 @@ func analyze(asked *request, stdout io.Writer) (passed bool, err error) {
 
 // answer is what writes the text that was asked for, and whether the project passes.
 func answer(asked *request, found *analysis.Analysis) (write func(io.Writer) error, passed bool) {
-	if asked.check {
-		verdict := asked.gate.Judge(found.Report)
-		return output.Gate{Report: found.Report, Verdict: verdict}.Write, verdict.Passed()
-	}
 	summary := output.Summary{
 		Name:       found.Name,
 		Project:    found.Project,
 		Report:     found.Report,
 		Manifest:   found.Manifest,
 		BlindSpots: asked.blindSpots,
+	}
+	if asked.check {
+		verdict := asked.gate.Judge(found.Report)
+		return output.Gate{Summary: summary, Verdict: verdict}.Write, verdict.Passed()
 	}
 	if asked.summary {
 		return summary.Write, true

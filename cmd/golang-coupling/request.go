@@ -99,7 +99,6 @@ func (r *request) checkGate(flags *pflag.FlagSet) error {
 		{"no-git", r.analysis.WithoutHistory, "a gate does not pass on what it was asked not to look at"},
 		{"summary", r.summary, alone},
 		{"all", r.analysis.AllIssues, alone},
-		{"blind-spots", r.blindSpots, alone},
 	} {
 		if other.asked {
 			return fmt.Errorf("--check does not go with --%s: %s", other.name, other.why)

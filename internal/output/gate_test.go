@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
 func TestTheGateShowsTheGradeTheNumbersAndWhatBlocks(t *testing.T) {
@@ -24,6 +25,9 @@ Metrics:
   Critical issues: 1
   High issues: 2
   Medium issues: 3
+
+Not Analyzed (blind spots):
+ℹ 0 structural blind spots not analyzed — see --blind-spots.
 `},
 		{balance.Verdict{Blocking: []string{"This is wrong", "That too"}, Cap: "Capped by that."}, `Coupling Quality Gate
 ═══════════════════════════════════════════════════════════
@@ -38,12 +42,41 @@ Metrics:
 Blocking Issues:
   - This is wrong
   - That too
+
+Not Analyzed (blind spots):
+ℹ 0 structural blind spots not analyzed — see --blind-spots.
 `},
 	} {
-		if got := written(t, Gate{Report: report, Verdict: test.verdict}); got != test.want {
+		if got := written(t, gateOf(report, test.verdict)); got != test.want {
 			t.Errorf("the gate is\n%s\nwant\n%s", got, test.want)
 		}
 	}
+}
+
+func TestWhatWasNotLookedAtClosesTheGateAsItDoesTheSummary(t *testing.T) {
+	summary := Summary{Project: shop(), Manifest: manifest.Manifest{
+		BlindSpots: []manifest.BlindSpot{{Name: "teams", Description: "Teams are not known."}},
+		Notes:      []manifest.Note{{Name: "lost", Text: "The history was not read."}},
+	}}
+	const notes = "\nNot Analyzed (blind spots):\nRun-specific notes:\n  - The history was not read.\n"
+	for inFull, want := range map[bool]string{
+		false: notes + "ℹ 1 structural blind spots not analyzed — see --blind-spots.\n",
+		true:  notes + "Structural blind spots:\n  - teams: Teams are not known.\n",
+	} {
+		summary.BlindSpots = inFull
+		for _, verdict := range []balance.Verdict{{}, {Blocking: []string{"This is wrong"}}} {
+			got := written(t, Gate{Summary: summary, Verdict: verdict})
+
+			if !strings.HasSuffix(got, "\n"+want) || !strings.HasSuffix(written(t, summary), "\n"+want) {
+				t.Errorf("the gate is\n%s\nwant it, and the summary, to end with\n%s", got, want)
+			}
+		}
+	}
+}
+
+// gateOf is the gate of a project that lost nothing.
+func gateOf(report balance.Report, verdict balance.Verdict) Gate {
+	return Gate{Summary: Summary{Project: shop(), Report: report}, Verdict: verdict}
 }
 
 func TestTheGateSaysHowManyOfTheIssuesCountedAreDiagnostics(t *testing.T) {
@@ -55,8 +88,8 @@ func TestTheGateSaysHowManyOfTheIssuesCountedAreDiagnostics(t *testing.T) {
 		3: "\n  Medium issues: 4\n  Of these, 3 are diagnostics, and no gate fails on them.\n",
 	} {
 		issues := append(issuesOf(balance.Medium, 1), slices.Repeat([]balance.Issue{diagnostic}, count)...)
-		expect(t, Gate{Report: balance.Report{Issues: append(issues, unseen)}}, want)
-		if got := written(t, Gate{Report: balance.Report{Issues: issues}}); count == 0 && strings.Contains(got, "diagnostic") {
+		expect(t, gateOf(balance.Report{Issues: append(issues, unseen)}, balance.Verdict{}), want)
+		if got := written(t, gateOf(balance.Report{Issues: issues}, balance.Verdict{})); count == 0 && strings.Contains(got, "diagnostic") {
 			t.Errorf("with no diagnostic the gate is\n%s", got)
 		}
 	}
@@ -65,7 +98,7 @@ func TestTheGateSaysHowManyOfTheIssuesCountedAreDiagnostics(t *testing.T) {
 func TestAFailureToWriteTheGateIsReturned(t *testing.T) {
 	broken := errors.New("no space left")
 
-	if err := (Gate{}).Write(brokenWriter{broken}); !errors.Is(err, broken) {
+	if err := gateOf(balance.Report{}, balance.Verdict{}).Write(brokenWriter{broken}); !errors.Is(err, broken) {
 		t.Errorf("the error is %v, want %v", err, broken)
 	}
 }

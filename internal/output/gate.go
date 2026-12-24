@@ -7,15 +7,15 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/balance"
 )
 
-// Gate is the short text that tells a pipeline whether a project is good enough to go on.
+// Gate is the short text that tells a pipeline whether a project is good enough to go on. It closes as the summary does.
 type Gate struct {
-	Report  balance.Report
+	Summary
 	Verdict balance.Verdict
 }
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (g Gate) Write(w io.Writer) error {
-	_, err := io.WriteString(w, joined("\n", g.heading(), g.metrics(), g.blocking()))
+	_, err := io.WriteString(w, joined("\n", g.heading(), g.metrics(), g.blocking(), g.notAnalyzed(plain)))
 	return err
 }
 

@@ -38,8 +38,9 @@ func TestTheGateIsPrintedAndAProjectBelowItExitsWithOne(t *testing.T) {
 
 		status := run(append([]string{"--check"}, test.args...), present, &stdout, &stderr)
 
-		gate, blocks, _ := strings.Cut(stdout.String(), "Blocking Issues:\n")
-		if status != test.status || stderr.Len() != 0 || !strings.HasPrefix(gate, "Coupling Quality Gate\n") ||
+		told, _, isClosed := strings.Cut(stdout.String(), "\nNot Analyzed (blind spots):\n")
+		gate, blocks, _ := strings.Cut(told, "Blocking Issues:\n")
+		if status != test.status || stderr.Len() != 0 || !isClosed || !strings.HasPrefix(gate, "Coupling Quality Gate\n") ||
 			blocks != strings.TrimPrefix(test.blocks, "Blocking Issues:\n") {
 			t.Errorf("golang-coupling --check %v exited %d, says %q and printed\n%s\nwant %d, nothing and the gate, with\n%s",
 				test.args, status, stderr.String(), stdout.String(), test.status, test.blocks)
@@ -76,9 +77,27 @@ func TestTheGateJudgesTheAnalysisThatTheOtherFlagsAskFor(t *testing.T) {
 
 		run([]string{"--check", "--min-grade", "F", "--fail-on", "low", test.flag, root}, present, &stdout, &stderr)
 
-		want := "\nMetrics:\n" + test.metrics + "\nBlocking Issues:\n  - " + test.blocks + " at Low severity or higher\n"
-		if !strings.HasSuffix(stdout.String(), want) || stderr.Len() != 0 {
-			t.Errorf("with %s the gate is\n%s\nand the error output is %q; want it to end with\n%s", test.flag, stdout.String(), stderr.String(), want)
+		want := "\nMetrics:\n" + test.metrics + "\nBlocking Issues:\n  - " + test.blocks + " at Low severity or higher\n\nNot Analyzed"
+		if !strings.Contains(stdout.String(), want) || stderr.Len() != 0 {
+			t.Errorf("with %s the gate is\n%s\nand the error output is %q; want it to contain\n%s", test.flag, stdout.String(), stderr.String(), want)
+		}
+	}
+}
+
+func TestTheGateSaysThatTheHistoryWasNotReadAndDescribesTheBlindSpotsWhenAsked(t *testing.T) {
+	root := projectOf(t, shop)
+	const lost = "\nRun-specific notes:\n  - The history was not read because the directory is not in a git repository, "
+	for _, test := range []struct {
+		args          []string
+		shows, leaves string
+	}{
+		{nil, "see --blind-spots", "- dynamic-connascence: "},
+		{[]string{"--blind-spots"}, "- dynamic-connascence: ", "see --blind-spots"},
+	} {
+		printed := succeed(t, append(test.args, "--check", "--min-grade", "D", root)...)
+
+		if !strings.Contains(printed, lost) || !strings.Contains(printed, test.shows) || strings.Contains(printed, test.leaves) {
+			t.Errorf("golang-coupling --check %v printed\n%s\nwant it to contain %q and %q, and not %q", test.args, printed, lost, test.shows, test.leaves)
 		}
 	}
 }
