@@ -40,9 +40,8 @@ func NewReport(project *coupling.Project, found []Issue, all bool) Report {
 	if report.InternalCouplings > 0 {
 		report.Score = total / float64(report.InternalCouplings)
 	}
-	on := evidence{report.InternalCouplings, report.UnknownVolatility}
-	report.Grade = gradeOf(graded(report.Issues), on)
-	report.Reason = reasonFor(report.Issues, report.Grade, on)
+	report.Grade = gradeOf(graded(report.Issues), evidence{report.InternalCouplings, report.UnknownVolatility})
+	report.Reason = reasonFor(report.Issues, report.InternalCouplings, report.Cap())
 	return report
 }
 

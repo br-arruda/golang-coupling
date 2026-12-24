@@ -59,6 +59,8 @@ type rationaleDocument struct {
 	Leading   []contributionDocument `json:"top_issue_types"`
 	// Note says how much volatility has to do with the grade.
 	Note string `json:"note,omitempty"`
+	// AtWorstCase is how many of the issues that drive the grade may be milder once the volatility is known.
+	AtWorstCase int `json:"issues_at_worst_case"`
 	// Cap says what keeps the grade from being better than a B.
 	Cap string `json:"grade_cap,omitempty"`
 }
@@ -146,8 +148,9 @@ func (j JSON) rationale() rationaleDocument {
 		Leading: listOf(reason.Leading, func(of balance.Contribution) contributionDocument {
 			return contributionDocument{Kind: of.Kind, Count: of.Count, Worst: of.Worst.String()}
 		}),
-		Note: reason.VolatilityNote,
-		Cap:  j.Report.Cap(),
+		Note:        reason.VolatilityNote,
+		AtWorstCase: reason.AtWorstCase,
+		Cap:         j.Report.Cap(),
 	}
 }
 

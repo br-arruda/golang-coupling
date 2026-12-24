@@ -83,6 +83,8 @@ func TestAGodPackageGivesItsCountsAgainstTheirLimits(t *testing.T) {
 			"as net/http leaves cookies to net/http/cookiejar.",
 		Score:      0.5,
 		TimesLimit: 130.0 / 120,
+
+		atWorstCase: true,
 	}}
 	if got := Structure(project, defaultLimits); !slices.Equal(got, want) {
 		t.Errorf("the issues are\n%+v, want\n%+v", got, want)
@@ -158,6 +160,8 @@ func TestHighEfferentCouplingCountsTheDependencies(t *testing.T) {
 			"as net/http leaves cookies to net/http/cookiejar.",
 		Score:      0.5,
 		TimesLimit: 1.5,
+
+		atWorstCase: true,
 	}}
 	if got := Structure(wiredTo(45), defaultLimits); !slices.Equal(got, want) {
 		t.Errorf("the issues are\n%+v, want\n%+v", got, want)
@@ -233,6 +237,8 @@ func TestHighAfferentCouplingCountsTheDependents(t *testing.T) {
 		Action:      "If it hides volatile knowledge, consider a small interface that offers only what its dependents use.",
 		Score:       0.5,
 		TimesLimit:  1.5,
+
+		atWorstCase: true,
 	}}
 	if got := Structure(usedBy(30), defaultLimits); !slices.Equal(got, want) {
 		t.Errorf("the issues are\n%+v, want\n%+v", got, want)

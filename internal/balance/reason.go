@@ -19,6 +19,8 @@ type Reason struct {
 	Dimension Dimension
 	// VolatilityNote says how much volatility has to do with the grade, empty when it has nothing.
 	VolatilityNote string
+	// AtWorstCase is how many of the issues that drive the grade have their severity only because a volatility is not known.
+	AtWorstCase int
 }
 
 // Contribution is the part that the issues of one kind have in a grade.
@@ -53,11 +55,13 @@ var dimensions = map[Kind]Dimension{
 // weight is how much a graded issue of this severity counts in the reason for the grade.
 func (s Severity) weight() int { return int(s) }
 
-func reasonFor(listed []Issue, grade Grade, on evidence) Reason {
+// reasonFor explains a grade from the issues that are listed. The limit is what keeps it from being better than a B, empty
+// when nothing does.
+func reasonFor(listed []Issue, internalCouplings int, limit string) Reason {
 	issues := graded(listed)
 	diagnostics := countIf(listed, func(issue Issue) bool { return issue.Kind.Diagnostic() })
 	if len(issues) == 0 {
-		return Reason{Summary: lackOfIssues(on) +
+		return Reason{Summary: cmp.Or(limit, lackOfIssues(internalCouplings)) +
 			notGraded(diagnostics, "diagnostic(s)") + notGraded(len(listed)-diagnostics, "low issue(s)")}
 	}
 	drivers := driving(issues)
@@ -65,13 +69,24 @@ func reasonFor(listed []Issue, grade Grade, on evidence) Reason {
 		Leading:        leadingKinds(drivers),
 		Dimension:      dominantDimension(drivers),
 		VolatilityNote: volatilityNote(issues, diagnostics),
+		AtWorstCase:    countIf(drivers, Issue.AtWorstCase),
 	}
-	reason.Summary = strings.TrimSpace(fmt.Sprintf("Driven by %s, led by %s; %s is the largest contributor. %s",
-		severityPhrase(drivers), kindsPhrase(reason.Leading), reason.Dimension, reason.VolatilityNote))
-	if grade == GradeB && !on.certifies() {
-		reason.Summary += " " + on.shortage()
+	sentences := []string{
+		fmt.Sprintf("Driven by %s, led by %s; %s is the largest contributor.",
+			severityPhrase(drivers), kindsPhrase(reason.Leading), reason.Dimension),
+		reason.VolatilityNote, worstCaseNote(reason.AtWorstCase, drivers), limit,
 	}
+	reason.Summary = strings.Join(slices.DeleteFunc(sentences, func(each string) bool { return each == "" }), " ")
 	return reason
+}
+
+// worstCaseNote says that the grade is what it is for lack of evidence too, and what would give it.
+func worstCaseNote(count int, drivers []Issue) string {
+	if count == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d of %s at worst case, for a volatility that is not known: "+
+		"the whole history or declared subdomains would settle this.", count, severityPhrase(drivers))
 }
 
 // driving gives the issues that make the grade what it is: the High and the Critical ones, or the Medium ones when there
@@ -148,11 +163,8 @@ func notGraded(count int, what string) string {
 	return fmt.Sprintf(" %d %s reported but not graded.", count, what)
 }
 
-func lackOfIssues(on evidence) string {
-	if !on.certifies() {
-		return on.shortage()
-	}
-	return fmt.Sprintf("No surfaced coupling issues across %d internal coupling(s); grade reflects low issue density.", on.couplings)
+func lackOfIssues(internalCouplings int) string {
+	return fmt.Sprintf("No graded coupling issues across %d internal coupling(s); grade reflects low issue density.", internalCouplings)
 }
 
 // shortage says what is missing for a grade better than a B.

@@ -32,6 +32,8 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 		Target:   c.Target.ImportPath,
 		Action:   strongKinds[named.Kind].action,
 		Score:    c.Score(),
+
+		atWorstCase: !c.Volatility.Known(),
 	}
 	opening, note := string(c.Strength)+" coupling", "its volatility is "+notTakenAsStable+", "+notLowered
 	switch c.Volatility {

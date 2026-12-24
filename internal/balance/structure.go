@@ -111,6 +111,7 @@ func weigh(issue Issue, evidence coupling.VolatilityEvidence) Issue {
 	if volatility.Known() {
 		level = fmt.Sprintf("%s (%s)", volatility, basisOf(evidence))
 	}
+	issue.atWorstCase = !volatility.Known()
 	issue.Description += fmt.Sprintf(" Its volatility is %s, %s", level, consequence)
 	return issue
 }

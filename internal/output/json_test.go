@@ -71,12 +71,13 @@ func TestTheDocumentExplainsTheGrade(t *testing.T) {
 	wantField(t, document, "grade_rationale", `{"summary":"Because of that.","dominant_dimension":"volatility","top_issue_types":[
 		{"issue_type":"Cascading Change Risk","count":1,"highest_severity":"High"},
 		{"issue_type":"Global Complexity","count":1,"highest_severity":"High"}],
-		"note":"Volatility/churn contributes through 2 issue(s), plus 1 accidental-volatility diagnostic(s) reported but not graded."}`)
+		"note":"Volatility/churn contributes through 2 issue(s), plus 1 accidental-volatility diagnostic(s) reported but not graded.",
+		"issues_at_worst_case":1}`)
 
 	project := coupling.NewProject(module)
 	capped := JSON{Summary: Summary{Project: project, Report: balance.NewReport(project, nil, true)}}
 	const cap = "0 internal couplings: too little data to certify balance; grade capped at B."
-	wantField(t, capped, "grade_rationale", `{"summary":"`+cap+`","top_issue_types":[],"grade_cap":"`+cap+`"}`)
+	wantField(t, capped, "grade_rationale", `{"summary":"`+cap+`","top_issue_types":[],"issues_at_worst_case":0,"grade_cap":"`+cap+`"}`)
 }
 
 func TestTheDocumentTellsAllThatWasNotLookedAt(t *testing.T) {
