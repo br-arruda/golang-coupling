@@ -14,6 +14,8 @@ type Report struct {
 	Score float64
 	// Grade follows the listed issues that are not diagnostics.
 	Grade Grade
+	// Reason explains the grade.
+	Reason Reason
 }
 
 // NewReport concludes on a project from its couplings and the issues found in it, in any order. The Low issues are left
@@ -31,6 +33,7 @@ func NewReport(project *coupling.Project, found []Issue, all bool) Report {
 		report.Score = total / float64(report.InternalCouplings)
 	}
 	report.Grade = gradeOf(graded(report.Issues), report.InternalCouplings)
+	report.Reason = reasonFor(report.Issues, report.InternalCouplings)
 	return report
 }
 
