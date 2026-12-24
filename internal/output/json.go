@@ -26,15 +26,15 @@ const schemaVersion = 1
 // document is what is written. A field that is absent, and one with the text "Unknown", is something that is not known. The
 // packages are told by their import paths, and the files by their paths from the analyzed directory, with "/".
 type document struct {
-	SchemaVersion   int               `json:"schema_version"`
-	AnalyzerVersion string            `json:"analyzer_version"`
-	ScoringVersion  string            `json:"scoring_version"`
-	Summary         totalsDocument    `json:"summary"`
-	Rationale       rationaleDocument `json:"grade_rationale"`
-	Manifest        manifestDocument  `json:"analysis_manifest"`
-	Issues          []struct{}        `json:"issues"`
-	CoChanges       []struct{}        `json:"temporal_couplings"`
-	Packages        []struct{}        `json:"packages"`
+	SchemaVersion   int                `json:"schema_version"`
+	AnalyzerVersion string             `json:"analyzer_version"`
+	ScoringVersion  string             `json:"scoring_version"`
+	Summary         totalsDocument     `json:"summary"`
+	Rationale       rationaleDocument  `json:"grade_rationale"`
+	Manifest        manifestDocument   `json:"analysis_manifest"`
+	Issues          []issueDocument    `json:"issues"`
+	CoChanges       []coChangeDocument `json:"temporal_couplings"`
+	Packages        []struct{}         `json:"packages"`
 }
 
 type totalsDocument struct {
@@ -87,6 +87,7 @@ func (r rounded) MarshalJSON() ([]byte, error) {
 
 // Write writes the document at once, indented and with a line break at the end.
 func (j JSON) Write(w io.Writer) error {
+	inside, outside := j.couplings()
 	encoder := json.NewEncoder(w)
 	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
@@ -94,23 +95,22 @@ func (j JSON) Write(w io.Writer) error {
 		SchemaVersion:   schemaVersion,
 		AnalyzerVersion: j.Version,
 		ScoringVersion:  coupling.ScoringVersion,
-		Summary:         j.totals(),
+		Summary:         j.totals(len(inside), outside),
 		Rationale:       j.rationale(),
 		Manifest:        manifestOf(j.Manifest),
-		Issues:          []struct{}{},
-		CoChanges:       []struct{}{},
+		Issues:          j.issues(inside),
+		CoChanges:       mostTogether(j.CoChanges),
 		Packages:        []struct{}{},
 	})
 }
 
-func (j JSON) totals() totalsDocument {
-	inside, outside := j.couplings()
+func (j JSON) totals(inside, outside int) totalsDocument {
 	return totalsDocument{
 		Grade:             j.Report.Grade.String(),
 		Score:             rounded(j.Report.Score),
 		Packages:          len(j.Project.Packages()),
-		Couplings:         len(inside) + outside,
-		InternalCouplings: len(inside),
+		Couplings:         inside + outside,
+		InternalCouplings: inside,
 		ExternalCouplings: outside,
 		Critical:          j.Report.Count(balance.Critical),
 		High:              j.Report.Count(balance.High),
