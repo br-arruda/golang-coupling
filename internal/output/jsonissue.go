@@ -53,30 +53,34 @@ type coChangeDocument struct {
 // tie is the import paths of the source and of the target of a coupling.
 type tie struct{ source, target string }
 
-func (j JSON) issues(inside []coupling.Coupling) []issueDocument {
+// evidence is where an analysis found what its issues say.
+type evidence struct {
+	references map[tie][]coupling.Reference
+	functions  map[balance.Issue]coupling.Signature
+	coChanges  []balance.CoChange
+}
+
+func evidenceOf(project *coupling.Project, coChanges []balance.CoChange) evidence {
 	references := map[tie][]coupling.Reference{}
-	for _, c := range inside {
+	for _, c := range project.Couplings() {
 		references[tie{c.Source.ImportPath, c.Target.ImportPath}] = c.References
 	}
-	functions := balance.FunctionsOfIssues(j.Project)
-	return listOf(j.Report.Issues, func(issue balance.Issue) issueDocument {
-		evidence := j.evidence(issue, references[tie{issue.Source, issue.Target}])
-		if function, ok := functions[issue]; ok {
-			evidence = []any{functionDocument{File: function.File, Line: function.Line, Name: function.Name}}
-		}
-		return issueDocument{
-			ID:             identifierOf(issue.Key()),
-			Kind:           issue.Kind,
-			Severity:       issue.Severity.String(),
-			Source:         issue.Source,
-			Target:         issue.Target,
-			Description:    issue.Description,
-			Action:         issue.Action,
-			Score:          rounded(issue.Score),
-			CountsForGrade: issue.Graded(),
-			Evidence:       evidence,
-		}
-	})
+	return evidence{references: references, functions: balance.FunctionsOfIssues(project), coChanges: coChanges}
+}
+
+func (e evidence) issue(issue balance.Issue) issueDocument {
+	return issueDocument{
+		ID:             identifierOf(issue.Key()),
+		Kind:           issue.Kind,
+		Severity:       issue.Severity.String(),
+		Source:         issue.Source,
+		Target:         issue.Target,
+		Description:    issue.Description,
+		Action:         issue.Action,
+		Score:          rounded(issue.Score),
+		CountsForGrade: issue.Graded(),
+		Evidence:       e.of(issue),
+	}
 }
 
 func identifierOf(key balance.Key) string {
@@ -84,11 +88,14 @@ func identifierOf(key balance.Key) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-func (j JSON) evidence(issue balance.Issue, references []coupling.Reference) []any {
-	if together, ok := issue.FilesTogether(j.CoChanges); ok {
+func (e evidence) of(issue balance.Issue) []any {
+	if function, ok := e.functions[issue]; ok {
+		return []any{functionDocument{File: function.File, Line: function.Line, Name: function.Name}}
+	}
+	if together, ok := issue.FilesTogether(e.coChanges); ok {
 		return []any{coChangeOf(together)}
 	}
-	return listOf(references, func(reference coupling.Reference) any {
+	return listOf(e.references[tie{issue.Source, issue.Target}], func(reference coupling.Reference) any {
 		return referenceDocument{
 			File: reference.File, Line: reference.Line, Kind: reference.Kind, Name: reference.Name, Strength: reference.Kind.Strength(),
 		}

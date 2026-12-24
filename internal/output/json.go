@@ -20,6 +20,8 @@ type JSON struct {
 	History balance.History
 	// CoChanges are the pairs of files that changed together.
 	CoChanges []balance.CoChange
+	// Baseline is what the analysis is compared with, nil when it is with nothing.
+	Baseline *Baseline
 }
 
 // schemaVersion changes when a field of the document goes away or changes its meaning.
@@ -28,16 +30,17 @@ const schemaVersion = 1
 // document is what is written. A field that is absent, and one with the text "Unknown", is something that is not known. The
 // packages are told by their import paths, and the files by their paths from the analyzed directory, with "/".
 type document struct {
-	SchemaVersion   int                `json:"schema_version"`
-	AnalyzerVersion string             `json:"analyzer_version"`
-	ScoringVersion  string             `json:"scoring_version"`
-	Summary         totalsDocument     `json:"summary"`
-	Rationale       rationaleDocument  `json:"grade_rationale"`
-	Manifest        manifestDocument   `json:"analysis_manifest"`
-	History         historyDocument    `json:"history"`
-	Issues          []issueDocument    `json:"issues"`
-	CoChanges       []coChangeDocument `json:"temporal_couplings"`
-	Packages        []packageDocument  `json:"packages"`
+	SchemaVersion   int                 `json:"schema_version"`
+	AnalyzerVersion string              `json:"analyzer_version"`
+	ScoringVersion  string              `json:"scoring_version"`
+	Summary         totalsDocument      `json:"summary"`
+	Rationale       rationaleDocument   `json:"grade_rationale"`
+	Manifest        manifestDocument    `json:"analysis_manifest"`
+	History         historyDocument     `json:"history"`
+	Issues          []issueDocument     `json:"issues"`
+	CoChanges       []coChangeDocument  `json:"temporal_couplings"`
+	Packages        []packageDocument   `json:"packages"`
+	Difference      *differenceDocument `json:"diff,omitempty"`
 }
 
 type totalsDocument struct {
@@ -102,12 +105,17 @@ type rounded float64
 
 // MarshalJSON writes the number as any other one.
 func (r rounded) MarshalJSON() ([]byte, error) {
-	return json.Marshal(math.Round(float64(r)*10000) / 10000)
+	number := math.Round(float64(r) * 10000)
+	if number == 0 {
+		return []byte("0"), nil // a small number below zero would be "-0"
+	}
+	return json.Marshal(number / 10000)
 }
 
 // Write writes the document at once, indented and with a line break at the end.
 func (j JSON) Write(w io.Writer) error {
 	inside, outside := j.couplings()
+	found := evidenceOf(j.Project, j.CoChanges)
 	encoder := json.NewEncoder(w)
 	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
@@ -119,9 +127,10 @@ func (j JSON) Write(w io.Writer) error {
 		Rationale:       j.rationale(),
 		Manifest:        manifestOf(j.Manifest),
 		History:         historyOf(j.History),
-		Issues:          j.issues(inside),
+		Issues:          listOf(j.Report.Issues, found.issue),
 		CoChanges:       listOf(balance.MostTogether(j.CoChanges), coChangeOf),
 		Packages:        j.packages(inside),
+		Difference:      j.Baseline.difference(found),
 	})
 }
 
