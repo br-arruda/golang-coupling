@@ -111,12 +111,12 @@ func (r *request) checkGate(flags *pflag.FlagSet) error {
 		{"summary", r.summary, alone},
 		{"json", r.json, alone},
 		{"all", r.analysis.AllIssues, alone},
-		{"blind-spots", r.blindSpots, alone},
 	} {
 		if other.asked {
 			return fmt.Errorf("--check does not go with --%s: %s", other.name, other.why)
 		}
 	}
+	r.analysis.AllIssues = true // the gate judges the Low ones too, and shows them only when they block
 	return nil
 }
 

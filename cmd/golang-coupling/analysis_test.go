@@ -119,6 +119,20 @@ func TestAnAnalysisThatCannotBeMadeSaysWhyInPlainWords(t *testing.T) {
 	}
 }
 
+func TestADirectoryWithNoPackageIsAnErrorWhateverIsAskedOfIt(t *testing.T) {
+	t.Chdir(projectOf(t, map[string]string{"go.mod": "module example.com/shop\n", "tests/a_test.go": "package tests\n"}))
+	for _, args := range [][]string{{"./tests"}, {"--summary", "./tests"}, {"--check", "./tests"}, {"--check", "--min-grade", "F", "./tests"}} {
+		var stdout, stderr strings.Builder
+
+		status := run(args, present, &stdout, &stderr)
+
+		const want = "golang-coupling: no Go package was found in ./tests: 1 Go file was passed over (tests: 1)\n"
+		if status != 1 || stdout.Len() != 0 || stderr.String() != want {
+			t.Errorf("golang-coupling %v exited %d, printed %q and says %q; want 1, nothing and %q", args, status, stdout.String(), stderr.String(), want)
+		}
+	}
+}
+
 func TestAConfigurationThatDoesNotExistIsNotTakenForThePath(t *testing.T) {
 	var stderr strings.Builder
 

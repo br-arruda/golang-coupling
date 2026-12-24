@@ -21,36 +21,62 @@ func TestAGateThatAsksForNothingAsksForACAndNoCriticalIssue(t *testing.T) {
 	}
 }
 
-// A person who names one thing to ask for asks for nothing else, as with the original: a number of Critical issues to allow
-// would never allow one below a minimum grade of C.
-func TestAGateAsksOnlyForWhatItNames(t *testing.T) {
-	bad := Report{Grade: GradeF, Issues: issuesWith(map[Severity]int{Critical: 4, High: 2, Medium: 1}), LowLeftOut: 5}
+func TestEachFieldOfAGateChangesOnlyWhatItNames(t *testing.T) {
+	bad := Report{Grade: GradeF, Issues: issuesWith(map[Severity]int{Critical: 4, High: 2, Medium: 1, Low: 5})}
+	const grade, critical = "Grade F is below minimum C", "4 critical issues (max: 0)"
 	for _, test := range []struct {
 		gate   Gate
 		blocks []string
 	}{
-		{Gate{MinGrade: GradeF}, nil},
-		{Gate{MinGrade: GradeD}, []string{"Grade F is below minimum D"}},
-		{Gate{MaxCritical: atMost(4)}, nil},
-		{Gate{MaxCritical: atMost(3)}, []string{"4 critical issues (max: 3)"}},
-		{Gate{MaxCritical: atMost(0)}, []string{"4 critical issues (max: 0)"}},
-		{Gate{FailOn: Critical}, []string{"4 issues at Critical severity or higher"}},
-		{Gate{FailOn: High}, []string{"6 issues at High severity or higher"}},
-		{Gate{FailOn: Medium}, []string{"7 issues at Medium severity or higher"}},
-		{Gate{FailOn: Low}, []string{"12 issues at Low severity or higher"}},
-		{Gate{GradeA, atMost(1), High},
-			[]string{"Grade F is below minimum A", "4 critical issues (max: 1)", "6 issues at High severity or higher"}},
+		{Gate{}, []string{grade, critical}},
+		{Gate{MinGrade: GradeF}, []string{critical}},
+		{Gate{MinGrade: GradeD}, []string{"Grade F is below minimum D", critical}},
+		{Gate{MaxCritical: atMost(4)}, []string{grade}},
+		{Gate{MaxCritical: atMost(3)}, []string{grade, "4 critical issues (max: 3)"}},
+		{Gate{MaxCritical: atMost(0)}, []string{grade, critical}},
+		{Gate{FailOn: Critical}, []string{grade, critical, "4 issues at Critical severity or higher"}},
+		{Gate{FailOn: High}, []string{grade, critical, "6 issues at High severity or higher"}},
+		{Gate{FailOn: Medium}, []string{grade, critical, "7 issues at Medium severity or higher"}},
+		{Gate{FailOn: Low}, []string{grade, critical, "12 issues at Low severity or higher"}},
+		{Gate{GradeF, atMost(4), 0}, nil},
 	} {
 		expectVerdict(t, test.gate, bad, test.blocks)
 	}
 }
 
 func TestAGateFailsOnASeverityOnlyWhenAnIssueReachesIt(t *testing.T) {
-	low := issuesWith(map[Severity]int{Low: 1})
-	expectVerdict(t, Gate{FailOn: Low}, Report{Issues: low}, []string{"1 issue at Low severity or higher"})
-	expectVerdict(t, Gate{FailOn: Low}, Report{LowLeftOut: 1}, []string{"1 issue at Low severity or higher"})
-	expectVerdict(t, Gate{FailOn: Medium}, Report{Issues: low, LowLeftOut: 1}, nil)
-	expectVerdict(t, Gate{FailOn: Low}, Report{}, nil)
+	low := Report{Grade: GradeA, Issues: issuesWith(map[Severity]int{Low: 1})}
+	expectVerdict(t, Gate{FailOn: Low}, low, []string{"1 issue at Low severity or higher"})
+	expectVerdict(t, Gate{FailOn: Medium}, low, nil)
+	expectVerdict(t, Gate{FailOn: Low}, Report{Grade: GradeA}, nil)
+}
+
+func TestAGateThatFailsOnASeverityGivesTheIssuesThatBlockInTheirOrder(t *testing.T) {
+	issue := func(kind Kind, severity Severity, source string) Issue {
+		return Issue{Kind: kind, Severity: severity, Source: source, Target: b}
+	}
+	report := Report{Grade: GradeD, Issues: []Issue{
+		issue(GlobalComplexity, High, "second"), issue(AccidentalVolatility, High, "none"), issue(GodPackage, High, "first"),
+		issue(GodPackage, Medium, "third"), issue(GodPackage, Low, "fourth"),
+	}}
+
+	blocking := Gate{FailOn: Medium}.Judge(report).Blocking
+
+	want := []Issue{report.Issues[0], report.Issues[2], report.Issues[3]}
+	if len(blocking) != 2 || blocking[0].Issues != nil || !slices.Equal(blocking[1].Issues, want) {
+		t.Errorf("the gate is blocked by %+v, want the grade with no issue, and then %+v", blocking, want)
+	}
+}
+
+func TestADiagnosticBlocksNoGate(t *testing.T) {
+	report := Report{Grade: GradeA, Issues: []Issue{
+		{Kind: AccidentalVolatility, Severity: Critical, Source: a, Target: a},
+		{Kind: AccidentalVolatility, Severity: Medium, Source: b, Target: b},
+	}}
+	expectVerdict(t, Gate{FailOn: Low}, report, nil)
+
+	report.Issues = append(report.Issues, Issue{Kind: GodPackage, Severity: Medium, Source: a, Target: a})
+	expectVerdict(t, Gate{FailOn: Medium}, report, []string{"1 issue at Medium severity or higher"})
 }
 
 func atMost(n uint) *uint { return &n }
@@ -58,8 +84,9 @@ func atMost(n uint) *uint { return &n }
 func expectVerdict(t *testing.T, gate Gate, report Report, blocks []string) {
 	t.Helper()
 	got := gate.Judge(report)
-	if got.Passed() != (len(blocks) == 0) || !slices.Equal(got.Blocking, blocks) {
-		t.Errorf("the gate %+v of a report with the grade %v and %d issues passed: %v, blocked by %q; want it blocked by %q",
+	reads := func(blocker Blocker, reason string) bool { return blocker.Reason == reason }
+	if got.Passed() != (len(blocks) == 0) || !slices.EqualFunc(got.Blocking, blocks, reads) {
+		t.Errorf("the gate %+v of a report with the grade %v and %d issues passed: %v, blocked by %+v; want it blocked by %q",
 			gate, report.Grade, len(report.Issues), got.Passed(), got.Blocking, blocks)
 	}
 }

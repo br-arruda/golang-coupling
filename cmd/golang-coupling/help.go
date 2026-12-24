@@ -19,8 +19,8 @@ The path is a directory in a Go module, or with modules below it (default: the c
 It may end in /... as for the go command: ./... is the current directory with all that is below it.
 
 With --check, it prints a quality gate, for a pipeline: it exits with 0 when the project passes and with 1
-when it does not. The gate asks for a grade of C or better and for no Critical issue, or only for what
---min-grade, --max-critical and --fail-on say, when any of them is given.
+when it does not. The gate asks for a grade of C or better and for no Critical issue. Each of --min-grade,
+--max-critical and --fail-on changes only what it names; --min-grade F accepts every grade.
 
 Flags:
 %s`, name, descriptions(flags))

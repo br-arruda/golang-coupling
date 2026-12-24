@@ -7,15 +7,15 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/balance"
 )
 
-// Gate is the short text that tells a pipeline whether a project is good enough to go on.
+// Gate is the short text that tells a pipeline whether a project is good enough to go on. It closes as the summary does.
 type Gate struct {
-	Report  balance.Report
+	Summary
 	Verdict balance.Verdict
 }
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (g Gate) Write(w io.Writer) error {
-	_, err := io.WriteString(w, joined("\n", g.heading(), g.metrics(), g.blocking()))
+	_, err := io.WriteString(w, joined("\n", g.heading(), g.metrics(), g.blocking(), g.notAnalyzed(plain)))
 	return err
 }
 
@@ -38,13 +38,38 @@ func (g Gate) metrics() string {
 	for _, severity := range []balance.Severity{balance.Critical, balance.High, balance.Medium} {
 		lines = append(lines, fmt.Sprintf("%s issues: %d", severity, g.Report.Count(severity)))
 	}
+	if count := g.diagnostics(); count > 0 {
+		lines = append(lines, numbered(count, "Of these, %d is a diagnostic, and no gate fails on it.",
+			"Of these, %d are diagnostics, and no gate fails on them."))
+	}
 	return section("Metrics:", lines...)
 }
 
+// diagnostics is how many of the issues counted above only ask to be looked into.
+func (g Gate) diagnostics() int {
+	count := 0
+	for _, issue := range g.Report.Issues {
+		if issue.Kind.Diagnostic() && issue.Severity > balance.Low {
+			count++
+		}
+	}
+	return count
+}
+
+// maxBlocking is how many of the issues that block for one reason are shown.
+const maxBlocking = 10
+
 func (g Gate) blocking() string {
+	names := namesOf(g.Project)
 	var lines []string
-	for _, reason := range g.Verdict.Blocking {
-		lines = append(lines, "- "+reason)
+	for _, each := range g.Verdict.Blocking {
+		lines = append(lines, "- "+each.Reason)
+		for _, issue := range each.Issues[:min(maxBlocking, len(each.Issues))] {
+			lines = append(lines, fmt.Sprintf("  - [%s] %s: %s", issue.Severity, issue.Kind, names.tie(issue, "")))
+		}
+		if more := len(each.Issues) - maxBlocking; more > 0 {
+			lines = append(lines, fmt.Sprintf("  - and %d more", more))
+		}
 	}
 	return section("Blocking Issues:", lines...)
 }

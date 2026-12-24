@@ -38,7 +38,6 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--check", "--json"}, "--check does not go with --json: it prints the gate alone"},
 		{[]string{"--json", "--check", "--all"}, "--check does not go with --json: it prints the gate alone"},
 		{[]string{"--check", "--all"}, "--check does not go with --all: it prints the gate alone"},
-		{[]string{"--check", "--blind-spots"}, "--check does not go with --blind-spots: it prints the gate alone"},
 
 		{[]string{"--json", "--summary"}, "--json does not go with --summary"},
 		{[]string{"-s", "--json", "--all"}, "--json does not go with --summary"},
