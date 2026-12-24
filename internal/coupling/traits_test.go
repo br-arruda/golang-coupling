@@ -1,6 +1,9 @@
 package coupling
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestTheProjectKeepsWhatWasLearnedOfItsPackages(t *testing.T) {
 	project := NewProject(app)
@@ -10,6 +13,7 @@ func TestTheProjectKeepsWhatWasLearnedOfItsPackages(t *testing.T) {
 		Command:    true,
 		Functions:  12,
 		Types:      3,
+		Signatures: []Signature{{Name: "New", File: "server/server.go", Line: 3, Parameters: 2, Basic: 1}},
 		Prelude:    true,
 		Volatility: VolatilityEvidence{Subdomain: Core, Override: LowVolatility, HistoryRead: true, Commits: 7},
 	}
@@ -17,11 +21,11 @@ func TestTheProjectKeepsWhatWasLearnedOfItsPackages(t *testing.T) {
 	project.Describe(server, want)
 	project.Describe(http, want)
 
-	if got, described := project.Traits(server); got != want || !described {
+	if got, described := project.Traits(server); !reflect.DeepEqual(got, want) || !described {
 		t.Errorf("of the package that was described the project knows %+v, %t; want %+v, true", got, described, want)
 	}
 	for _, pkg := range []Package{store, http} {
-		if got, described := project.Traits(pkg); got != (Traits{}) || described {
+		if got, described := project.Traits(pkg); !reflect.DeepEqual(got, Traits{}) || described {
 			t.Errorf("of %s, not described or not of the project, the project knows %+v, %t; want nothing", pkg.ImportPath, got, described)
 		}
 	}
