@@ -46,6 +46,38 @@ low = ["old"]
 	})
 }
 
+func TestWhatTheReadingCouldNotReadIsTold(t *testing.T) {
+	root := directoryOf(t, map[string]string{
+		".coupling.toml": "[subdomains]\ngeneric = ['**']\n",
+		"go.mod":         "module example.com/shop\n",
+		"clause/none.go": "no clause\n",
+		"cut/cut.go":     "package cut\n\nfunc Half( {\n",
+		"wrong/wrong.go": "package wrong\n\nvar Size int = \"large\"\n",
+		"one/one.go":     "package one\n\nimport \"example.com/shop/two\"\n\nconst One = two.Two\n",
+		"two/two.go":     "package two\n\nimport \"example.com/shop/three\"\n\nconst Two = three.Three\n",
+		"three/three.go": "package three\n\nimport \"example.com/shop/one\"\n\nconst Three = one.One\n",
+	})
+
+	wantFacts(t, run(t, analysis.Options{Path: root, WithoutHistory: true}), manifest.Facts{
+		NoHistory:    manifest.TurnedOff,
+		Unreadable:   []string{"clause/none.go", "cut/cut.go"},
+		TypeErrors:   []string{"./wrong"},
+		ImportCycles: []string{"./one -> ./two -> ./three -> ./one"},
+	})
+}
+
+func TestThePackagesOutsideTheProjectAreToldAsNotReadOnlyWhenItUsesOne(t *testing.T) {
+	files := map[string]string{
+		".coupling.toml": "[subdomains]\ngeneric = ['**']\n", "go.mod": "module example.com/shop\n", "a/a.go": "package a\n",
+	}
+	alone := directoryOf(t, files)
+	files["a/a.go"] = "package a\n\nimport \"fmt\"\n\nfunc A() { fmt.Println() }\n"
+	uses := directoryOf(t, files)
+
+	wantFacts(t, run(t, analysis.Options{Path: alone, WithoutHistory: true}), manifest.Facts{NoHistory: manifest.TurnedOff})
+	wantFacts(t, run(t, analysis.Options{Path: uses, WithoutHistory: true}), manifest.Facts{NoHistory: manifest.TurnedOff, OutsideNotRead: true})
+}
+
 func TestADirectoryInsideAModuleTellsWhatIsAboveIt(t *testing.T) {
 	files := map[string]string{"go.mod": "module example.com/shop\n", "internal/a/a.go": "package a\n", "internal/.coupling.toml": ""}
 	root := directoryOf(t, files)
@@ -92,10 +124,10 @@ func TestTheEdgeOfAShallowCloneIsTold(t *testing.T) {
 	wantFacts(t, got, manifest.Facts{Edges: 1, UnknownVolatility: []string{"./internal/rates", "./internal/web"}})
 }
 
-// wantFacts compares the manifest with the one of these facts, to which it adds what is true of every analysis.
+// wantFacts compares the manifest with the one of these facts, to which it adds the platform of every analysis.
 func wantFacts(t *testing.T, got *analysis.Analysis, facts manifest.Facts) {
 	t.Helper()
-	facts.Platform, facts.OutsideNotRead = "linux/amd64 with cgo", true
+	facts.Platform = "linux/amd64 with cgo"
 	if want := manifest.New(facts); !reflect.DeepEqual(got.Manifest, want) {
 		t.Errorf("the manifest is\n%+v\nwant\n%+v", got.Manifest, want)
 	}

@@ -1,21 +1,86 @@
 package source
 
 import (
+	"cmp"
+	"errors"
 	"go/ast"
+	"go/scanner"
+	"io/fs"
+	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// Read puts in the model the packages that the discovery found and the references between them. It compiles nothing and
-// runs no program: the types come from the files of the project alone.
-func Read(found *Discovery) *coupling.Project {
+// Reading is what the source code of a project says, and what could not be read of it. Every list is in the same order on
+// every run and on every system. Files are named by their path from the analyzed directory, with "/".
+type Reading struct {
+	// Project has the packages that were found and what they refer to.
+	Project *coupling.Project
+	// Unparsed are the files with errors of syntax, of which only a part was read, and those that could not be opened.
+	Unparsed []Unparsed
+	// TypeErrors are the packages with errors of types that the code itself has. Those that a package that was not read may
+	// cause are not told, so none here is no proof that there are none.
+	TypeErrors []TypeErrors
+	// Cycles are the cycles of imports, which Go forbids: the import paths of the packages of each one in the order in which
+	// they import each other, from the one that sorts first. When cycles share packages, no cycle is without an import of
+	// one that is here. What passes through the types of a package of a cycle may be missing from the references, those
+	// between its packages and those of any other package that uses them.
+	Cycles [][]string
+	// OutsideNotRead says that the project imports packages from outside it, whose types are not known.
+	OutsideNotRead bool
+}
+
+// Unparsed is a file that was not read whole.
+type Unparsed struct {
+	File string
+	// Line and Error are those of the first error, and Line is 0 for a file that could not be opened.
+	Line  int
+	Error string
+}
+
+// TypeErrors is how many errors of types the package with this import path has.
+type TypeErrors struct {
+	Package string
+	Count   int
+}
+
+// Read reads the packages that the discovery found and the references that they make. It compiles nothing and runs no
+// program: the types come from the files of the project alone.
+func Read(found *Discovery) *Reading {
 	modules := make([]string, len(found.Modules))
 	for i, each := range found.Modules {
 		modules[i] = each.Path
 	}
 	reader := newReader(found, coupling.NewProject(modules...))
 	reader.readAll()
-	return reader.project
+	return reader.told()
+}
+
+// told is the answer, with what each package keeps of what could not be read of it.
+func (r *reader) told() *Reading {
+	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside}
+	slices.SortFunc(reading.Cycles, slices.Compare)
+	for _, each := range r.all {
+		reading.Unparsed = append(reading.Unparsed, each.unparsed...)
+		if each.mistakes > 0 {
+			reading.TypeErrors = append(reading.TypeErrors, TypeErrors{Package: each.ImportPath, Count: each.mistakes})
+		}
+	}
+	return reading
+}
+
+// unparsed tells the first error of a file, in the place that it has in this file, whatever a "//line" says.
+func (r *reader) unparsed(file File, tree *ast.File, err error) Unparsed {
+	told := Unparsed{File: r.fromRoot(file.Path), Error: err.Error()}
+	if syntax, ok := errors.AsType[scanner.ErrorList](err); ok {
+		first := slices.MinFunc(syntax, func(a, b *scanner.Error) int { return cmp.Compare(a.Pos.Offset, b.Pos.Offset) })
+		read := r.positions.File(tree.FileStart)
+		told.Line, told.Error = read.PositionFor(read.Pos(first.Pos.Offset), false).Line, first.Msg
+	}
+	if unopened, ok := errors.AsType[*fs.PathError](err); ok {
+		told.Error = unopened.Err.Error() // without the place of the project on the machine
+	}
+	return told
 }
 
 // identity is the package as the model names it.

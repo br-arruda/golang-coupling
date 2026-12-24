@@ -14,6 +14,9 @@ import (
 type Discovery struct {
 	// Root is the absolute path of the analyzed directory.
 	Root string
+	// Enclosing is the module that holds the analyzed directory, also when none of its packages is in the list below. It is
+	// empty when no module holds that directory.
+	Enclosing Module
 	// Modules are those that hold a package of the list below.
 	Modules  []Module
 	Packages []Package
@@ -45,7 +48,7 @@ func Find(path string, excludes func(file string) bool) (*Discovery, error) {
 	if err != nil {
 		return nil, err
 	}
-	found := &Discovery{Root: root}
+	found := &Discovery{Root: root, Enclosing: homes[directories[0].home]}
 	found.addPackages(directories, homes, excludes)
 	found.addModules(directories, homes)
 	return found, nil

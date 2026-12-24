@@ -49,6 +49,12 @@ var platform = build.Context{
 	ReleaseTags: build.Default.ReleaseTags, // those of the Go that built this program
 }
 
+// Platform is the one that decides which files build, as a report shows it: "linux/amd64 with cgo".
+func Platform() string {
+	cgo := map[bool]string{true: "with cgo", false: "without cgo"}
+	return platform.GOOS + "/" + platform.GOARCH + " " + cgo[platform.CgoEnabled]
+}
+
 // notAPackage is the name that go/build keeps for a file that only documents a directory.
 const notAPackage = "documentation"
 

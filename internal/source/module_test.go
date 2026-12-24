@@ -253,6 +253,44 @@ func TestADirectoryWithAGoModThatDeclaresNoPathIsNotOfTheModuleAboveIt(t *testin
 	}
 }
 
+func TestTheModuleThatHoldsTheAnalyzedDirectoryIsToldWithOrWithoutAPackage(t *testing.T) {
+	root := write(t, map[string]string{
+		"whole/go.mod":           "module example.com/whole\n",
+		"whole/a/a.go":           "package a\n",
+		"whole/docs/x.txt":       "",
+		"above/go.mod":           "module example.com/above\n",
+		"above/below/go.mod":     "module example.com/below\n",
+		"above/below/b.go":       "package below\n",
+		"tests/go.mod":           "module example.com/tests\n",
+		"tests/a_test.go":        "package tests\n",
+		"none/below/go.mod":      "module example.com/below\n",
+		"none/below/b.go":        "package below\n",
+		"unnamed/go.mod":         "",
+		"unnamed/below/go.mod":   "module example.com/below\n",
+		"unnamed/below/below.go": "package below\n",
+	})
+	for analyzed, want := range map[string]string{
+		"whole":       "example.com/whole in whole",
+		"whole/a":     "example.com/whole in whole",
+		"whole/docs":  "example.com/whole in whole",
+		"above":       "example.com/above in above",
+		"above/below": "example.com/below in above/below",
+		"tests":       "example.com/tests in tests",
+		"none":        "",
+		"unnamed":     "",
+	} {
+		module := find(t, filepath.Join(root, filepath.FromSlash(analyzed))).Enclosing
+
+		got := ""
+		if module != (source.Module{}) {
+			got = module.Path + " in " + from(t, root, module.Dir)
+		}
+		if got != want {
+			t.Errorf("%s is in %q, want %q", analyzed, got, want)
+		}
+	}
+}
+
 func TestAnImportPathBelongsToTheModuleWithTheLongestPathThatHoldsIt(t *testing.T) {
 	root := writeModules(t, map[string]string{
 		"go.mod":       "module example.com/a\n",

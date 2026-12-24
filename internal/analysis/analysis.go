@@ -67,14 +67,15 @@ func Run(options Options) (*Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
-	project := source.Read(found)
+	reading := source.Read(found)
+	project := reading.Project
 	history, noHistory := options.readHistory(root)
 	DescribeVolatility(project, settings, history, noHistory)
 	return &Analysis{
 		Name:              nameOf(found),
 		Project:           project,
 		Report:            balance.NewReport(project, issuesOf(project, options.limits(settings), coChanges(found, history)), options.AllIssues),
-		Manifest:          manifest.New(factsOf(settings, found, project, history, noHistory)),
+		Manifest:          manifest.New(factsOf(settings, found, reading, history, noHistory)),
 		ConfigurationFile: settings.File(),
 		Months:            options.months(),
 	}, nil
@@ -128,14 +129,13 @@ func (o Options) limits(settings *config.Config) balance.Limits {
 }
 
 // nameOf is the import path that the analyzed directory has in the module that holds it, and the name of the directory
-// when no module does. The other modules of the project are below it.
+// when no module does.
 func nameOf(found *source.Discovery) string {
-	for _, module := range found.Modules {
-		if inside, err := filepath.Rel(module.Dir, found.Root); err == nil && filepath.IsLocal(inside) {
-			return path.Join(module.Path, filepath.ToSlash(inside))
-		}
+	inside, err := filepath.Rel(found.Enclosing.Dir, found.Root)
+	if found.Enclosing.Path == "" || err != nil {
+		return filepath.Base(found.Root)
 	}
-	return filepath.Base(found.Root)
+	return path.Join(found.Enclosing.Path, filepath.ToSlash(inside))
 }
 
 func issuesOf(project *coupling.Project, limits balance.Limits, together []balance.CoChange) []balance.Issue {
