@@ -430,10 +430,9 @@ high = ["./internal/log", "./internal/old/**"]
 	}
 }
 
-func TestThePatternsOfSubdomainsAndVolatilityThatSelectNoPackageAreTold(t *testing.T) {
+func TestThePatternsThatSelectNoPackageAreToldInTheOrderOfTheKeys(t *testing.T) {
 	root := project(t, map[string]string{".coupling.toml": `
 [analysis]
-exclude = ["gone/**"]
 prelude_packages = ["internal/gone"]
 [volatility]
 low = ["internal/old", "internal/web"]
@@ -450,12 +449,30 @@ core = ["internal/web", "internal/pricing"]
 
 	// "internal/w*" and "**/web" select a package that an earlier list already took: they are not mistakes.
 	want := []config.Pattern{
+		{Key: "prelude_packages", Pattern: "internal/gone"},
 		{Key: "subdomains.core", Pattern: "internal/pricing"},
 		{Key: "subdomains.supporting", Pattern: "cmd/**"},
 		{Key: "subdomains.generic", Pattern: "internal/web/gone"},
 		{Key: "volatility.medium", Pattern: "internal/{x,y}"},
 		{Key: "volatility.low", Pattern: "internal/old"},
 	}
+	if !slices.Equal(got, want) {
+		t.Errorf("patterns that select nothing: %v, want %v", got, want)
+	}
+}
+
+func TestThePatternsOfThePreludesThatSelectNoPackageAreTold(t *testing.T) {
+	root := project(t, map[string]string{".coupling.toml": `
+[subdomains]
+core = ["internal/lgo"]
+[analysis]
+prelude_packages = ["internal/log", "./internal/erros", "**/log", "../other/log"]
+`})
+	settings := load(t, root, "")
+
+	got := settings.Unmatched([]string{root, filepath.Join(root, "internal", "log")})
+
+	want := []config.Pattern{{Key: "prelude_packages", Pattern: "./internal/erros"}, {Key: "subdomains.core", Pattern: "internal/lgo"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("patterns that select nothing: %v, want %v", got, want)
 	}

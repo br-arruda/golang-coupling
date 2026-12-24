@@ -62,18 +62,28 @@ func (c *Config) Excludes(file string) bool {
 	return c.declared.Analysis["exclude"].selects(c.nameOf(file))
 }
 
-// Unmatched are the patterns of subdomains and of volatility that select none of the packages in these directories,
-// given as absolute paths: all those the analysis found, also the ones it could not read. A pattern that starts outside
-// the analyzed path is not among them, because the analysis did not look there.
+// Unmatched are the patterns that select nothing, in the order of the keys in ADR-004: those of the preludes, of
+// subdomains and of volatility that select none of the packages in these directories, given as absolute paths: all those
+// the analysis found, also the ones it could not read. A pattern that starts outside the analyzed path is not among them,
+// because the analysis did not look there.
 func (c *Config) Unmatched(directories []string) []Pattern {
 	names := make([]string, len(directories))
 	for i, directory := range directories {
 		names[i] = c.nameOf(directory)
 	}
-	declared := slices.Concat(c.declared.Subdomains.patterns("subdomains"), c.declared.Volatility.patterns("volatility"))
-	return slices.DeleteFunc(declared, func(each Pattern) bool {
-		return !c.startsInside(each.Pattern) || slices.ContainsFunc(names, patterns{each.Pattern}.selects)
-	})
+	var unmatched []Pattern
+	for _, each := range c.declared.patterns() {
+		switch each.Key {
+		case "analysis.exclude":
+			continue
+		case "analysis.prelude_packages":
+			each.Key = "prelude_packages" // as the reports show it
+		}
+		if c.startsInside(each.Pattern) && !slices.ContainsFunc(names, patterns{each.Pattern}.selects) {
+			unmatched = append(unmatched, each)
+		}
+	}
+	return unmatched
 }
 
 // startsInside says whether what comes before the first wildcard of a pattern is in the analyzed path.
