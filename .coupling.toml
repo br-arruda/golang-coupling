@@ -13,8 +13,9 @@
 # Core: the competitive logic, which evolves as our understanding of "balanced coupling" deepens. High essential
 # volatility is expected here.
 core = [
-    # The terms of the model and the score of a coupling. In the original the terms (dimensions.rs) were Supporting, as a
-    # vocabulary is stable by nature; here they share one package with the score, which is what evolves.
+    # The terms of the model and the score of a coupling. In the original the terms (src/metrics/dimensions.rs at
+    # e0ec005) were Supporting, as a vocabulary is stable by nature; here they share one package with the score, which
+    # is what evolves.
     "internal/coupling",
     # The findings, their severity and the grade: the design judgments.
     "internal/balance",
