@@ -19,7 +19,7 @@ func OfSeries(facts SeriesFacts) []Note {
 	var all []Note
 	for _, each := range []Note{
 		{"series-cut", about(facts.CutAt, "The history starts at ", ", inside the window, because this is a shallow clone that does not have "+
-			"the commits before it; "+fetchAll+".")},
+			"the commits before it, nor what that one changed; "+fetchAll+".")},
 		{"commits-of-partial-clone", ofPartialClone(facts.Lacking)},
 		{"commits-between-points", betweenPoints(facts)},
 		{"files-not-committed", listed(facts.Uncommitted,

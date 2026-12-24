@@ -19,7 +19,7 @@ func TestASeriesTellsWhatIsAtNoneOfItsPoints(t *testing.T) {
 			"of the branch in the window that changed the code is at no point, so what came and went between two points is not seen; --history=N takes up to N of them."}}},
 		"a shallow clone": {manifest.SeriesFacts{Commits: 2, Taken: 2, CutAt: "0123456789ab of 2026-08-22"}, []manifest.Note{{Name: "series-cut",
 			Text: "The history starts at 0123456789ab of 2026-08-22, inside the window, because this is a shallow clone that does not have the commits " +
-				"before it; fetch the whole history with `git fetch --unshallow`, or with `fetch-depth: 0` in the checkout of a GitHub workflow."}}},
+				"before it, nor what that one changed; fetch the whole history with `git fetch --unshallow`, or with `fetch-depth: 0` in the checkout of a GitHub workflow."}}},
 		"a commit that a partial clone lacks": {manifest.SeriesFacts{Commits: 2, Taken: 2, Lacking: 1}, []manifest.Note{{Name: "commits-of-partial-clone",
 			Text: "1 commit could not be analyzed because the repository is a partial clone that lacks what it needs; fetch what is missing with " +
 				"`git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."}}},

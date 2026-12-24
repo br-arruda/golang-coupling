@@ -22,6 +22,9 @@ type Series struct {
 	// shallow clone starts there.
 	Oldest churn.Commit
 	IsCut  bool
+	// IsOldestAssumed says that the first of the commits is that one where the clone starts, so that nothing says whether it
+	// changed what it has.
+	IsOldestAssumed bool
 	// Uncommitted are the files that are not as the last commit has them, by their paths from the directory, with "/". No
 	// moment has what they are now.
 	Uncommitted []string
@@ -63,10 +66,11 @@ func SeriesOf(options Options, points int) (*Series, error) {
 		return nil, err
 	}
 	var commits []churn.Commit
-	last := 0
+	last, isOldestAssumed := 0, false
 	for i, files := range changed {
 		if len(shownOf(files)) > 0 {
 			commits, last = append(commits, branch.Commits[i]), i
+			isOldestAssumed = isOldestAssumed || i == 0 && branch.IsCut
 		}
 	}
 	if len(commits) == 0 {
@@ -75,7 +79,7 @@ func SeriesOf(options Options, points int) (*Series, error) {
 	}
 	series := &Series{
 		Months: options.months(), Commits: len(commits), Behind: len(changed) - 1 - last, Oldest: branch.Commits[0], IsCut: branch.IsCut,
-		Uncommitted: shownOf(uncommitted),
+		IsOldestAssumed: isOldestAssumed, Uncommitted: shownOf(uncommitted),
 	}
 	// Where the directory of now is no project any more, there is nothing to take from it.
 	now, err := source.Find(root, rules{settings, root, root}.Excludes)

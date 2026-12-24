@@ -99,6 +99,37 @@ func TestTheNewestPointOfTheSeriesHasTheGradeOfTheSummary(t *testing.T) {
 	}
 }
 
+// Git tells of the commit where a shallow clone starts the files that it has, and not which of them it changed.
+func TestTheSeriesOfAShallowCloneSaysThatWhatItsFirstCommitChangedIsNotKnown(t *testing.T) {
+	const counted = "The first of them is counted, although it may have changed none of these files: this shallow clone starts there, and does not have what it changed.\n"
+	repository := changingShop(t)
+	commit := func(file, content string) {
+		write(t, filepath.Join(repository, file), content)
+		git(t, repository, "add", "--all")
+		git(t, repository, "commit", "--quiet", "--message", "a change")
+	}
+	commit("README.md", "A shop.\n")
+	commit("main.go", "package main\n")
+	for depth, want := range map[string]string{
+		"1": "\n1 of 1 commit of the branch", "2": "\n2 of 2 commits of the branch",
+	} {
+		printed := succeed(t, "--history", checkoutOf(t, repository, "--depth="+depth))
+
+		wantSaidOnce(t, printed, want, "of history before it.\n"+counted, "\n  - The history starts at ")
+	}
+	if printed := succeed(t, "--history", repository); strings.Contains(printed, counted) {
+		t.Errorf("the whole repository is taken for a shallow clone:\n%s", printed)
+	}
+	commit("only.md", "")
+	git(t, repository, "rm", "--quiet", "-r", "internal", "main.go", "go.mod")
+	commit("other.md", "")
+	commit("go.mod", shop["go.mod"])
+	commit("main.go", "package main\n")
+	if printed := succeed(t, "--history", checkoutOf(t, repository, "--depth=3")); strings.Contains(printed, counted) || !strings.Contains(printed, "\n2 of 2 commits") {
+		t.Errorf("a first commit with no Go file, which changed none, is counted:\n%s", printed)
+	}
+}
+
 // In the clone that a workflow makes with a filter and a sparse checkout, the files that the checkout has are all there is.
 func TestASparseCheckoutWithNoChangeIsToldWithNoChange(t *testing.T) {
 	const note = "2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, "

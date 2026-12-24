@@ -67,6 +67,8 @@ type Series struct {
 	Months, Commits int
 	// Behind is how many commits of the branch came after the newest of those.
 	Behind int
+	// IsFirstAssumed says that nothing tells whether the first of those commits changed the code, as a shallow clone starts there.
+	IsFirstAssumed bool
 	// Notes are those of the series itself.
 	Notes []manifest.Note
 	// BlindSpots asks for the description of each blind spot, in place of their number.
@@ -104,6 +106,11 @@ func (s Series) heading() string {
 	if len(s.Skipped) > 0 {
 		lost = fmt.Sprintf("; %d could not be analyzed", len(s.Skipped))
 	}
+	assumed := ""
+	if s.IsFirstAssumed {
+		assumed = "The first of them is counted, although it may have changed none of these files: this shallow clone starts there, " +
+			"and does not have what it changed.\n"
+	}
 	behind := ""
 	if s.Behind > 0 {
 		behind = "The newest of them is " + numbered(s.Behind, "%d commit", "%d commits") + " behind HEAD, with no such change since.\n"
@@ -111,8 +118,8 @@ func (s Series) heading() string {
 	return fmt.Sprintf("Coupling History: %s\n"+
 		"═══════════════════════════════════════════════════════════\n"+
 		"%d of %s of the branch in the last %s that changed a Go file or a go.mod, tests aside, "+
-		"each analyzed with the configuration of now and the %s of history before it%s.\n%s",
-		s.last().name, len(s.Points)+len(s.Skipped), numbered(s.Commits, "%d commit", "%d commits"), months, months, lost, behind)
+		"each analyzed with the configuration of now and the %s of history before it%s.\n%s%s",
+		s.last().name, len(s.Points)+len(s.Skipped), numbered(s.Commits, "%d commit", "%d commits"), months, months, lost, assumed, behind)
 }
 
 // counts are the numbers of a point that are compared, by the titles that they have in the text.
