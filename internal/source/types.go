@@ -134,7 +134,7 @@ type syntax struct {
 func (r *reader) parse(files []File) []syntax {
 	var parsed []syntax
 	for _, file := range files {
-		if tree, _ := parser.ParseFile(r.positions, file.Path, nil, parser.SkipObjectResolution|parser.AllErrors); tree != nil {
+		if tree, _ := parser.ParseFile(r.positions, file.Path, nil, parser.SkipObjectResolution|parser.ParseComments|parser.AllErrors); tree != nil {
 			parsed = append(parsed, syntax{File: file, tree: tree})
 		}
 	}

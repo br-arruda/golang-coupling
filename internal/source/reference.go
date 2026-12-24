@@ -32,6 +32,7 @@ func (r *reader) addReferences(pkg *unit, files []syntax, info *types.Info) {
 		})
 		in.explain()
 		in.addBareImports()
+		in.addLinknames(file.tree.Comments)
 	}
 }
 
