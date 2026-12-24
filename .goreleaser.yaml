@@ -1,0 +1,27 @@
+version: 2
+
+# Without a name, GoReleaser takes the one of `Cargo.toml`, the reference in Rust.
+project_name: golang-coupling
+
+builds:
+  - main: ./cmd/golang-coupling
+    binary: golang-coupling
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    # The command was never tested on Windows on arm64.
+    ignore:
+      - goos: windows
+        goarch: arm64
+
+archives:
+  - formats: [tar.gz]
+    # What Windows opens with no other program.
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    # The README still describes the original in Rust, and GoReleaser would add it by default.
+    files: [LICENSE]

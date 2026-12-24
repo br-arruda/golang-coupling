@@ -1,5 +1,6 @@
 [tools]
 golangci-lint = "2.16.0"
+goreleaser = "2.20.6"
 
 [tasks.check]
 description = "Check formatting, vet, lint and tests without rewriting any file"
@@ -25,4 +26,21 @@ description = "Run the tests and write the coverage profile that Sonar reads"
 run = [
   "mkdir -p coverage",
   "go test -coverpkg=./... -coverprofile=coverage/go.out ./...",
+]
+
+[tasks.release-check]
+description = "Validate the GoReleaser configuration, build the archives of every platform into dist/ without publishing them, and check the version that the binary of this machine answers"
+# The linker ignores a wrong name in `-X`, so only the binary itself shows that it got its version.
+run = [
+  "goreleaser check",
+  "goreleaser release --snapshot --clean",
+  '''
+  want="golang-coupling $(sed 's/.*"version":"\([^"]*\)".*/\1/' dist/metadata.json)"
+  got="$(dist/golang-coupling_$(go env GOHOSTOS)_$(go env GOHOSTARCH)_*/golang-coupling --version)"
+  if [ "$got" != "$want" ]; then
+    echo "The binary of the snapshot answers '$got', want '$want'" >&2
+    exit 1
+  fi
+  echo "The binary of the snapshot answers '$got'"
+  ''',
 ]
