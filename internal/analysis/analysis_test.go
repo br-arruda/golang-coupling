@@ -52,6 +52,22 @@ func TestTheProjectIsNamedByTheImportPathOfTheDirectoryAndElseByItsName(t *testi
 	}
 }
 
+func TestTheModuleThatHoldsTheDirectoryNamesItAlsoWithNoPackageOfItsOwn(t *testing.T) {
+	root := directoryOf(t, map[string]string{
+		"ws/go.mod": "module example.com/root\n", "ws/a/go.mod": "module example.com/a\n", "ws/a/a.go": "package a\n",
+		"onlytests/go.mod": "module example.com/tests\n", "onlytests/a_test.go": "package tests\n",
+		"sub/go.mod": "module example.com/shop\n", "sub/shop.go": "package shop\n", "sub/docs/guide.md": "",
+	})
+	for directory, want := range map[string]string{
+		"ws": "example.com/root", "onlytests": "example.com/tests", "sub/docs": "example.com/shop/docs",
+	} {
+		path := filepath.Join(root, filepath.FromSlash(directory))
+		if got := run(t, analysis.Options{Path: path, WithoutHistory: true}); got.Name != want {
+			t.Errorf("the project in %s is named %q, want %q", directory, got.Name, want)
+		}
+	}
+}
+
 func TestAPathThatCannotBeAnalyzedIsAnErrorThatSaysWhich(t *testing.T) {
 	root := directoryOf(t, map[string]string{"notes/a.go": "package notes\n", "broken/.coupling.toml": "[subdomain]\n", "broken/go.mod": "module broken\n"})
 	missing, file, noModule, broken := filepath.Join(root, "missing"), filepath.Join(root, "notes", "a.go"), filepath.Join(root, "notes"), filepath.Join(root, "broken")

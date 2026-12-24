@@ -129,14 +129,13 @@ func (o Options) limits(settings *config.Config) balance.Limits {
 }
 
 // nameOf is the import path that the analyzed directory has in the module that holds it, and the name of the directory
-// when no module does. The other modules of the project are below it.
+// when no module does.
 func nameOf(found *source.Discovery) string {
-	for _, module := range found.Modules {
-		if inside, err := filepath.Rel(module.Dir, found.Root); err == nil && filepath.IsLocal(inside) {
-			return path.Join(module.Path, filepath.ToSlash(inside))
-		}
+	inside, err := filepath.Rel(found.Enclosing.Dir, found.Root)
+	if found.Enclosing.Path == "" || err != nil {
+		return filepath.Base(found.Root)
 	}
-	return filepath.Base(found.Root)
+	return path.Join(found.Enclosing.Path, filepath.ToSlash(inside))
 }
 
 func issuesOf(project *coupling.Project, limits balance.Limits, together []balance.CoChange) []balance.Issue {
