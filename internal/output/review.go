@@ -27,6 +27,8 @@ var limits = []string{
 	"Who uses what changed was not looked for, so nothing here says that a change is safe, nor that it breaks another package.",
 	"The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another " +
 		"that changed, is not told.",
+	"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as " +
+		"not visible, though the interface may call it.",
 }
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.

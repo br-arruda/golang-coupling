@@ -46,6 +46,20 @@ func Stopper() interface{ Stop(a int) } { return nil }
 var Given struct{ Depth int }
 
 const One, Two = 1, 2
+
+type hidden struct{ Field int }
+
+func (h *hidden) Get(a int) {}
+
+func New() *hidden { return nil }
+
+type hiddenReader interface{ Read(a int) }
+
+type Reader interface{ hiddenReader }
+
+type inside struct{ Field int }
+
+func (inside) Get(a int) {}
 `, `package kit
 
 type Exposed struct{ Text int }
@@ -77,6 +91,20 @@ func Stopper() interface{ Stop(a string) } { return nil }
 var Given struct{ Depth string }
 
 const One, Two = 1, 3
+
+type hidden struct{ Field string }
+
+func (h *hidden) Get(a string) {}
+
+func New() *hidden { return nil }
+
+type hiddenReader interface{ Read(a string) }
+
+type Reader interface{ hiddenReader }
+
+type inside struct{ Field string }
+
+func (inside) Get(a string) {}
 `},
 }
 
@@ -115,7 +143,7 @@ func TestEachNameThatAReviewGivesForOthersIsTheOneThatATraceFinds(t *testing.T) 
 			t.Errorf("a trace of %s finds %+v, want the %s of %s:%d", each.Name, project.Trace(each.Name), each.Kind, each.File, each.Line)
 		}
 	}
-	const want = "Exposed.New Exposed.Gone Base.Describe Exposed.String Exposed.Text Given Head.Metadata Head.Parts Item.Base Item.List List.Add List.Items Stopper Two"
+	const want = "Exposed.New Exposed.Gone Base.Describe Exposed.String Exposed.Text Given Head.Metadata Head.Parts Item.Base Item.List List.Add List.Items Stopper Two hidden.Field hidden.Get hiddenReader.Read"
 	if told := strings.Join(names, " "); told != want {
 		t.Errorf("the names are\n%s\nwant\n%s", told, want)
 	}

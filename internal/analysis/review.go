@@ -277,8 +277,8 @@ func (r *reviewer) packageAt(directory string) review.Package {
 	var before, now []review.File
 	aroundBefore, aroundNow := r.around(r.before, directory), r.around(r.now, directory)
 	for _, file := range r.packages[directory] {
-		had, isBeforeRead := r.read(r.before, aroundBefore, file.Path, file.Before)
-		has, isNowRead := r.read(r.now, aroundNow, file.Path, file.After)
+		had, isBeforeRead := r.read(r.before, aroundBefore.With(aroundNow), file.Path, file.Before)
+		has, isNowRead := r.read(r.now, aroundNow.With(aroundBefore), file.Path, file.After)
 		if isBeforeRead && isNowRead {
 			made.Files = append(made.Files, file.Path)
 			before, now = append(before, had), append(now, has)

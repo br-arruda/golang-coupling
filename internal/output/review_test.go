@@ -85,6 +85,7 @@ Compared, with no difference in what they declare:
 Not Known:
   Who uses what changed was not looked for, so nothing here says that a change is safe, nor that it breaks another package.
   The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.
+  A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.
   Changed files that were not compared:
     - 1 test file: a_test.go
     - 7 files that are not Go: 1, 2, 3, 4, 5 and 2 more — see --all
@@ -234,7 +235,8 @@ func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 				"declarations":[{"name":"main","kind":"function","change":"changed-inside","is_visible_to_others":false,"file":"cmd/shop/main.go","line":9}]}]},
 		"not_known":{
 			"limits":["Who uses what changed was not looked for, so nothing here says that a change is safe, nor that it breaks another package.",
-				"The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told."],
+				"The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.",
+				"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it."],
 			"files_not_compared":[{"reason":"test","files":["a_test.go"]}],
 			"files_not_read_whole":[{"file":"b.go","at_revision":false,"line":4,"error":"expected ')'"},
 				{"file":"c.go","at_revision":true,"line":2,"error":"expected '}'"},{"file":"d.go","at_revision":false,"error":"permission denied"}],

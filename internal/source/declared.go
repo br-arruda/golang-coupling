@@ -18,7 +18,8 @@ type Declared struct {
 	// Name is the one that a trace gives it: "Func", "Type.Method" or "Type.Field".
 	Name string
 	Kind coupling.DeclarationKind
-	// Visible says whether another package can name it: a method and a field are visible when their types are too.
+	// Visible says whether another package can see it: what is exported and, of a type that is not, the type and its exported
+	// fields and methods when another package may get a value of it.
 	Visible bool
 	// Seen is what a package that uses it depends on, and is empty when it is not visible. Of a function or a method it is
 	// the signature, with no name of a parameter; of a type, what it is, without the members that are declarations of their
@@ -96,7 +97,7 @@ func (d *declaration) addFunction(function *ast.FuncDecl) {
 	if function.Recv != nil && len(function.Recv.List) > 0 {
 		owner := d.around.typeBehind(ownerOf(function.Recv.List[0].Type))
 		declared.Name, declared.Kind = owner+"."+name, coupling.MethodDeclaration
-		declared.Visible = declared.Visible && ast.IsExported(owner)
+		declared.Visible = declared.Visible && d.around.isReached(owner)
 	}
 	declared.Whole, declared.Seen = texts(function)
 	d.add(function.Name.Pos(), declared)
@@ -111,24 +112,16 @@ func texts(node ast.Node) (whole, seen string) {
 
 // addGroup adds the types, the constants or the variables that are declared together.
 func (d *declaration) addGroup(group *ast.GenDecl) {
-	var given ast.ValueSpec
-	for place, spec := range group.Specs {
-		switch spec := spec.(type) {
-		case *ast.TypeSpec:
+	for _, spec := range group.Specs {
+		if spec, ok := spec.(*ast.TypeSpec); ok {
 			d.addType(spec)
-		case *ast.ValueSpec:
-			// A constant with neither a type nor a value has those of the one before it.
-			if spec.Type != nil || spec.Values != nil {
-				given = *spec
-			}
-			for i, name := range spec.Names {
-				own := valueSpec{name: name, typed: given.Type, values: given.Values, count: len(spec.Names), at: i}
-				if group.Tok == token.CONST {
-					d.addConstant(own, place)
-				} else {
-					d.addVariable(own)
-				}
-			}
+		}
+	}
+	for _, value := range valuesOf(group) {
+		if group.Tok == token.CONST {
+			d.addConstant(value)
+		} else {
+			d.addVariable(value)
 		}
 	}
 }

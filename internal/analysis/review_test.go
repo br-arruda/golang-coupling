@@ -310,3 +310,48 @@ func TestTheGoFilesThatNoRevisionCanHaveAreToldAndNeverCountAsCompared(t *testin
 		t.Errorf("the packages are %q, want only the one of the new file", told)
 	}
 }
+
+func TestWhatAnotherPackageReachesOfATypeThatIsNotExportedIsToldByTheWholePackageOfBothSides(t *testing.T) {
+	const file = "package kit\n\ntype hidden struct{ F, G int }\n\nfunc (hidden) M(a int) {}\n"
+	for name, test := range map[string]struct{ before, after, want string }{
+		"nobody gives it":            {"package kit\n", "package kit\n", "changed-inside hidden changed-inside hidden.M"},
+		"another file gives it":      {"package kit\n\nfunc New() hidden { return hidden{} }\n", "", "removed hidden.G! changed-for-others hidden.F! changed-for-others hidden.M!"},
+		"the change gives it":        {"package kit\n", "package kit\n\nvar V = &hidden{}\n", "added V! removed hidden.G! changed-for-others hidden.F! changed-for-others hidden.M!"},
+		"the change takes it away":   {"package kit\n\nvar V = &hidden{}\n", "package kit\n", "removed V! removed hidden.G! changed-for-others hidden.F! changed-for-others hidden.M!"},
+		"another platform gives it":  {"//go:build windows\n\npackage kit\n\nvar V = &hidden{}\n", "", "removed hidden.G! changed-for-others hidden.F! changed-for-others hidden.M!"},
+		"what is left out gives it":  {"package kit\n", "", "removed hidden.G! changed-for-others hidden.F! changed-for-others hidden.M!"},
+		"a file that is broken may":  {"package kit\n\nfunc New( {}\n", "", "removed hidden.G! changed-for-others hidden.F! changed-for-others hidden.M!"},
+		"what git ignores gives it":  {"package kit\n", "", "removed hidden.G! changed-for-others hidden.F! changed-for-others hidden.M!"},
+		"only a program can have it": {"package main\n\nvar V = &hidden{}\n", "", "removed hidden.G changed-inside hidden.F changed-inside hidden.M"},
+	} {
+		clause := "package kit\n"
+		if strings.Contains(test.before, "package main") {
+			clause = "package main\n"
+		}
+		files := map[string]string{
+			"go.mod": "module example.com/shop\n", "kit/kit.go": strings.Replace(file, "package kit\n", clause, 1), "kit/other.go": test.before,
+			".coupling.toml": "[analysis]\nexclude = ['kit/left.go']\n", ".gitignore": "ignored.go\n",
+		}
+		if strings.Contains(name, "left out") {
+			files["kit/left.go"] = "package kit\n\nvar V = &hidden{}\n"
+		}
+		repository := repositoryOf(t, files)
+		if strings.Contains(name, "ignores") {
+			write(t, filepath.Join(repository, "kit", "ignored.go"), "package kit\n\nvar V = &hidden{}\n")
+		}
+		write(t, filepath.Join(repository, "kit", "kit.go"), clause+"\ntype hidden struct{ F string }\n\nfunc (hidden) M(a string) {}\n")
+		if test.after != "" {
+			write(t, filepath.Join(repository, "kit", "other.go"), test.after)
+		}
+
+		got := reviewOf(t, repository, "HEAD")
+
+		var told []string
+		for _, each := range got.Packages[0].Declarations {
+			told = append(told, string(each.Change)+" "+each.Name+map[bool]string{true: "!"}[each.Visible])
+		}
+		if told := strings.Join(told, " "); told != test.want {
+			t.Errorf("when %s the review tells\n%s\nwant\n%s", name, told, test.want)
+		}
+	}
+}

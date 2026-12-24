@@ -14,6 +14,28 @@ type valueSpec struct {
 	values []ast.Expr
 	// count is how many names are declared together, and at the place of this one among them.
 	count, at int
+	// place is the one of the line that declares it, in its group.
+	place int
+}
+
+// valuesOf are the constants or the variables of a group, none when it is of something else.
+func valuesOf(group *ast.GenDecl) []valueSpec {
+	var all []valueSpec
+	var given ast.ValueSpec
+	for place, each := range group.Specs {
+		spec, ok := each.(*ast.ValueSpec)
+		if !ok {
+			continue
+		}
+		// A constant with neither a type nor a value has those of the one before it.
+		if spec.Type != nil || spec.Values != nil {
+			given = *spec
+		}
+		for i, name := range spec.Names {
+			all = append(all, valueSpec{name: name, typed: given.Type, values: given.Values, count: len(spec.Names), at: i, place: place})
+		}
+	}
+	return all
 }
 
 // text writes the constant or the variable alone, with these values.
@@ -30,10 +52,10 @@ func (v valueSpec) own() []ast.Expr {
 }
 
 // addConstant adds a constant, whose value goes into the packages that use it.
-func (d *declaration) addConstant(of valueSpec, place int) {
+func (d *declaration) addConstant(of valueSpec) {
 	text := of.text(of.own())
 	if usesIota(of.own()) {
-		text += fmt.Sprintf(" with iota = %d", place)
+		text += fmt.Sprintf(" with iota = %d", of.place)
 	}
 	d.add(of.name.Pos(), Declared{
 		Name: of.name.Name, Kind: coupling.ConstantDeclaration, Visible: of.name.IsExported(), Seen: text, Whole: text,
