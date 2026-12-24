@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -66,5 +67,28 @@ func TestEveryOutputSaysOnceThatTheCheckoutIsSparse(t *testing.T) {
 		if printed := succeed(t, append(strings.Fields(flags), clone)...); !strings.Contains(printed, "2 Go file(s) are not in the sparse checkout") {
 			t.Errorf("with %q the reason of the grade is not that the checkout is sparse:\n%s", flags, printed)
 		}
+	}
+}
+
+// In the clone that a workflow makes with a filter and a sparse checkout, the files that the checkout has are all there is.
+func TestASparseCheckoutWithNoChangeIsToldWithNoChange(t *testing.T) {
+	const note = "2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, "
+	for name, options := range map[string][]string{"a clone": nil, "a partial clone": {"--filter=blob:none"}} {
+		t.Run(name, func(t *testing.T) {
+			clone := sparseShop(t, options...)
+			before := sumsOf(t, clone)
+
+			printed := succeed(t, "--baseline", "HEAD", clone)
+			document := succeed(t, "--baseline", "HEAD", "--json", clone)
+			gate := succeed(t, "--check", "--baseline", "HEAD", clone)
+
+			wantSaidOnce(t, printed, "\nGrade: B -> B\n0 internal couplings, and 2 Go file(s) are not in the sparse checkout: too little data",
+				"\nBalance Score delta: 0.000\n", "\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 0\n", note)
+			wantSaidOnce(t, document, note, `"baseline_notes": []`)
+			wantSaidOnce(t, gate, note)
+			if after := sumsOf(t, clone); !maps.Equal(after, before) {
+				t.Errorf("the clone has %d files, and there were %d: want each as it was", len(after), len(before))
+			}
+		})
 	}
 }

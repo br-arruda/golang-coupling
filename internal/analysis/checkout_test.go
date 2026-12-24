@@ -2,6 +2,7 @@ package analysis_test
 
 import (
 	"errors"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -101,4 +102,46 @@ func TestASparseCheckoutWithNoPackageSaysHowManyFilesItLeavesOut(t *testing.T) {
 	if !errors.Is(err, analysis.ErrNoPackage) || err.Error() != want {
 		t.Errorf("the error is %v, want %s", err, want)
 	}
+}
+
+// The two sides are read through what the checkout has: a package that moved where nobody looks is neither gone nor new.
+func TestWhatASparseCheckoutLeavesOutIsLeftOutOfTheRevisionToo(t *testing.T) {
+	repository := repositoryOf(t, shopWithACommand)
+	git(t, repository, "mv", "internal/web", "internal/site")
+	write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nfunc main() { println() }\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a move")
+	for name, clone := range map[string]string{
+		"a clone":         sparseShop(t, repository, "cmd"),
+		"a partial clone": sparsePartialShop(t, repository, "cmd"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			before := stateOf(t, clone)
+
+			wantNoChange(t, clone, 0)
+
+			now, then, _, _ := comparedWith(t, clone, "HEAD")
+			// Whether the patterns select something is about the files of now.
+			if want := now.Manifest.Notes[:2]; !slices.Equal(then.Manifest.Notes, want) || want[0].Name != "files-not-checked-out" {
+				t.Errorf("the notes of the revision are\n%+v\nwant\n%+v", then.Manifest.Notes, want)
+			}
+			if after := stateOf(t, clone); !maps.Equal(after, before) {
+				t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
+			}
+		})
+	}
+
+	_, then, changed, _ := comparedWith(t, sparseShop(t, repository, "cmd"), "HEAD~1")
+
+	if then.Report.NotCheckedOut != 2 || len(changed.New)+len(changed.Resolved) != 0 {
+		t.Errorf("the revision before the move leaves out %d files and the comparison is %+v, want 2 and nothing new nor resolved", then.Report.NotCheckedOut, changed)
+	}
+}
+
+func sparsePartialShop(t *testing.T, repository string, directories ...string) string {
+	t.Helper()
+	git(t, repository, "config", "uploadpack.allowFilter", "true")
+	clone := checkoutOf(t, repository, "--sparse", "--filter=blob:none")
+	git(t, clone, append([]string{"sparse-checkout", "set"}, directories...)...)
+	return clone
 }

@@ -1,11 +1,13 @@
 package churn_test
 
 import (
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
@@ -112,4 +114,42 @@ func stat(t *testing.T, path string) os.FileInfo {
 		t.Fatal(err)
 	}
 	return info
+}
+
+// What the checkout leaves out of a directory is left out also where the revision has other files in it than now.
+func TestTheCopyForASparseCheckoutHasNoneOfWhatTheCheckoutLeavesOut(t *testing.T) {
+	for name, options := range map[string][]string{"a clone": nil, "a partial clone": {"--filter=blob:none"}} {
+		t.Run(name, func(t *testing.T) {
+			r := newRepository(t)
+			r.git("config", "uploadpack.allowFilter", "true")
+			r.commitChange(daysAgo(9), "go.mod", "a/a.go", "a/gone/x.go", "b/b.go", "b/old/o.go", "b/text")
+			r.git("update-index", "--add", "--cacheinfo", "120000,"+r.git("hash-object", "-w", "--stdin")+",b/link.go")
+			r.git("update-index", "--add", "--cacheinfo", "160000,"+r.git("rev-parse", "HEAD")+",b/sub")
+			r.git("commit", "--quiet", "--message", "a link and a submodule")
+			first := r.git("rev-parse", "HEAD")
+			r.git("rm", "--quiet", "--cached", "-r", "a/gone", "b/old")
+			r.git("commit", "--quiet", "--message", "gone")
+			clone := r.clone(append([]string{"--sparse"}, options...)...)
+			clone.git("sparse-checkout", "set", "a")
+			revision, to := churn.Revision{Root: clone.dir, Commit: first}, t.TempDir()
+			before := filesIn(t, clone.dir)
+
+			passedOver, err := revision.CopyAsCheckedOut(".", to)
+
+			// The checkout has the directory a, so what was removed from it is a change, which the copy has to show.
+			missing := options != nil
+			if missing {
+				if _, isPartial := errors.AsType[churn.Partial](err); !isPartial || !strings.Contains(err.Error(), "files to read (1 of 3)") {
+					t.Errorf("the error is %v, want that the clone lacks the file that was removed from a", err)
+				}
+			} else if want := (churn.PassedOver{NotCheckedOut: []string{"b/b.go", "b/link.go", "b/old/o.go"}}); err != nil || !reflect.DeepEqual(passedOver, want) {
+				t.Errorf("the copy passed over %+v (error %v), want %+v", passedOver, err, want)
+			} else if got := slices.Sorted(maps.Keys(filesIn(t, to))); !slices.Equal(got, []string{"a/a.go", "a/gone/x.go", "go.mod"}) {
+				t.Errorf("the copy has %q, want what the checkout would have", got)
+			}
+			if after := filesIn(t, clone.dir); !maps.Equal(after, before) {
+				t.Errorf("there are %d files in the clone, and there were %d: want each as it was", len(after), len(before))
+			}
+		})
+	}
 }

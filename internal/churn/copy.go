@@ -22,6 +22,8 @@ type PassedOver struct {
 	Links []SymbolicLink
 	// Submodules are all of those in the directory, whatever is in them.
 	Submodules []string
+	// NotCheckedOut are the files and the links that a sparse checkout would leave out.
+	NotCheckedOut []string
 }
 
 // SymbolicLink is a symbolic link of a revision, and what it leads to as it is written in it, which starts at its directory.
@@ -37,9 +39,14 @@ func (r Revision) Copy(directory, to string) (PassedOver, error) {
 }
 
 // CopyAsCheckedOut is Copy with the files as git writes them in this checkout, to compare the two: where the checkout has no
-// symbolic links, each one is a file with the path that it leads to.
+// symbolic links, each one is a file with the path that it leads to, and what a sparse checkout leaves out is passed over, also
+// where the revision has files that are not there now.
 func (r Revision) CopyAsCheckedOut(directory, to string) (PassedOver, error) {
-	return r.copyInto(to, directory, checkoutOf(r.Root))
+	as, err := checkoutOf(r.Root)
+	if err != nil {
+		return PassedOver{}, err
+	}
+	return r.copyInto(to, directory, as)
 }
 
 func (r Revision) copyInto(to, directory string, as writing) (PassedOver, error) {
@@ -77,16 +84,28 @@ func (r Revision) entriesFor(directory string, as writing) (entries []entry, pas
 	if err != nil {
 		return nil, PassedOver{}, ofLists(r.Root, err, r.Commit)
 	}
+	records := strings.Split(strings.TrimSuffix(list, "\x00"), "\x00")
+	paths := make([]string, len(records))
+	for i, each := range records {
+		_, paths[i], _ = strings.Cut(each, "\t")
+	}
+	leftOut := as.leavesOut(paths)
 	exists := false
 	files := map[string]string{} // the object of each file of the revision, by its path
 	var links []entry
-	for record := range strings.SplitSeq(strings.TrimSuffix(list, "\x00"), "\x00") {
+	for _, record := range records {
 		description, file, _ := strings.Cut(record, "\t")
 		object := description[strings.LastIndex(description, " ")+1:]
 		inside := directory == "." || strings.HasPrefix(file, directory+"/")
 		exists = exists || inside
 		// A file is "100644 blob <object>"; the mode of a link starts with 12 and that of a submodule with 16.
 		kind := description[:min(2, len(description))]
+		if leftOut[file] {
+			if kind != "16" && isRead(file, directory, inside) {
+				passedOver.NotCheckedOut = append(passedOver.NotCheckedOut, file)
+			}
+			continue
+		}
 		if kind == "10" {
 			files[file] = object
 		}

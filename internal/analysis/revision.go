@@ -98,7 +98,7 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
-	got, err := r.options.analyze(rules{r.settings, made.analyzed, r.root}, nil, func(months int, present time.Time) (churn.History, error) {
+	got, err := r.options.analyze(rules{r.settings, made.analyzed, r.root}, fromAnalyzed(r.at.Root, r.root, made.passedOver.NotCheckedOut), func(months int, present time.Time) (churn.History, error) {
 		history, err := r.at.Read(months, present)
 		history.Root = made.root // where the packages that were read are
 		return history, err

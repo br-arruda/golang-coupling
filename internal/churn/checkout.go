@@ -11,6 +11,8 @@ type writing interface {
 	// isLink says whether a symbolic link of the revision, given by its path from the root with "/", is one in the copy, and
 	// not a file with the path that it leads to.
 	isLink(file string) bool
+	// leavesOut gives those of these files of the revision that the copy does not have.
+	leavesOut(files []string) map[string]bool
 }
 
 // asCommitted writes what the revision has.
@@ -18,16 +20,21 @@ type asCommitted struct{}
 
 func (asCommitted) isLink(string) bool { return true }
 
+func (asCommitted) leavesOut([]string) map[string]bool { return nil }
+
 // checkout writes what git would in the working tree of a repository.
 type checkout struct {
 	root string
 	// hasNoLinks says that git writes no symbolic link there, as it does on Windows unless it is told that it can.
 	hasNoLinks bool
+	index      index
 }
 
-func checkoutOf(root string) checkout {
+func checkoutOf(root string) (checkout, error) {
 	setting, err := git(root, "", "config", "--type=bool", "--get", "core.symlinks") // which fails where nothing is set
-	return checkout{root: root, hasNoLinks: err == nil && strings.TrimSpace(setting) == "false"}
+	hasNoLinks := err == nil && strings.TrimSpace(setting) == "false"
+	index, err := indexOf(root, root)
+	return checkout{root, hasNoLinks, index}, err
 }
 
 // isLink is true also for a link that is there against the setting, which may be newer.
@@ -37,6 +44,38 @@ func (c checkout) isLink(file string) bool {
 	}
 	_, err := os.Readlink(filepath.Join(c.root, filepath.FromSlash(file)))
 	return err == nil
+}
+
+// leavesOut asks git, where the checkout is sparse, about the files that the index does not have. A git before 2.41 has no
+// answer, and then they are taken as changed since.
+func (c checkout) leavesOut(files []string) map[string]bool {
+	if len(c.index.skipped) == 0 {
+		return nil
+	}
+	leftOut := map[string]bool{}
+	for _, file := range c.index.skipped {
+		leftOut[file] = true
+	}
+	var others []string
+	for _, file := range files {
+		if !c.index.files[file] && !isThere(c.root, file) {
+			others = append(others, file)
+		}
+	}
+	if len(others) == 0 {
+		return leftOut
+	}
+	kept, err := git(c.root, strings.Join(others, "\x00")+"\x00", "sparse-checkout", "check-rules", "-z")
+	if err != nil {
+		return leftOut
+	}
+	for _, file := range others {
+		leftOut[file] = true
+	}
+	for file := range strings.SplitSeq(kept, "\x00") {
+		delete(leftOut, file)
+	}
+	return leftOut
 }
 
 // NotCheckedOut lists the files at or below a directory that its repository has and that the checkout leaves out because it
