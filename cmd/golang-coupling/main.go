@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/output"
 )
 
@@ -71,15 +72,22 @@ func analyze(asked *request, stdout io.Writer) (passed bool, err error) {
 			return false, err
 		}
 	}
-	write, passed := answer(asked, found, baseline)
+	var changed coupling.Package
+	if asked.impact != "" {
+		if changed, err = output.PackageNamed(found.Project, asked.impact); err != nil {
+			return false, err
+		}
+	}
+	write, passed := answer(asked, found, baseline, changed)
 	if asked.output != "" {
 		return passed, save(asked.output, write)
 	}
 	return passed, write(stdout)
 }
 
-// answer is what writes the text that was asked for, and whether the project passes.
-func answer(asked *request, found *analysis.Analysis, baseline *output.Baseline) (write func(io.Writer) error, passed bool) {
+// answer is what writes the text that was asked for, and whether the project passes. The baseline is the one to compare with,
+// nil for none, and the package is the one of an impact.
+func answer(asked *request, found *analysis.Analysis, baseline *output.Baseline, changed coupling.Package) (write func(io.Writer) error, passed bool) {
 	summary := output.Summary{
 		Name:       found.Name,
 		Project:    found.Project,
@@ -88,6 +96,8 @@ func answer(asked *request, found *analysis.Analysis, baseline *output.Baseline)
 		BlindSpots: asked.blindSpots,
 	}
 	switch {
+	case asked.impact != "":
+		return impactOf(asked, summary, changed), true
 	case asked.json:
 		return output.JSON{
 			Summary: summary, Version: ownVersion(), History: found.History, CoChanges: found.CoChanges, Baseline: baseline,

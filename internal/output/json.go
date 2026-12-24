@@ -116,10 +116,7 @@ func (r rounded) MarshalJSON() ([]byte, error) {
 func (j JSON) Write(w io.Writer) error {
 	inside, outside := j.couplings()
 	found := evidenceOf(j.Project, j.CoChanges)
-	encoder := json.NewEncoder(w)
-	encoder.SetEscapeHTML(false)
-	encoder.SetIndent("", "  ")
-	return encoder.Encode(document{
+	return writeIndented(w, document{
 		SchemaVersion:   schemaVersion,
 		AnalyzerVersion: j.Version,
 		ScoringVersion:  coupling.ScoringVersion,
@@ -132,6 +129,14 @@ func (j JSON) Write(w io.Writer) error {
 		Packages:        j.packages(inside),
 		Difference:      j.Baseline.difference(found),
 	})
+}
+
+// writeIndented writes a document as every one is written: its texts as they are, and a line break at the end.
+func writeIndented(w io.Writer, document any) error {
+	encoder := json.NewEncoder(w)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(document)
 }
 
 func (j JSON) totals(inside, outside int) totalsDocument {

@@ -35,7 +35,9 @@ Flags:
       --baseline REF       print what changed from REF: a commit, a branch or a tag (default: the report);
                            it does not go with --no-git, --summary, --min-grade nor --max-critical
       --all                list the Low issues too, and the whole lists of the history
-                           (default: the number of those issues, and the first ten of each list)
+                           (default: the number of those issues, and the first ten of each list);
+                           with --impact, list every path and every package of the second order
+                           (default: the first twenty paths and the first five of those packages)
       --blind-spots        describe each thing that no analysis can see (default: only their number)
   -o, --output FILE        write to FILE (default: the standard output)
   -c, --config FILE        read the configuration in FILE (default: the nearest .coupling.toml or
@@ -52,6 +54,10 @@ Flags:
       --max-critical N     with --check, allow up to N Critical issues (default: 0)
       --fail-on SEVERITY   with --check, fail on any issue of this SEVERITY or above: critical, high, medium
                            or low (default: none, and high with --baseline)
+      --impact PACKAGE     print what a change of this PACKAGE would reach (default: the report); it is named as
+                           the report names it, by its import path or by the end of either;
+                           it does not go with --baseline, --summary, --check, --max-deps nor --max-dependents
+      --max-depth N        with --impact, look up to N steps away from the package (default: no limit)
   -h, --help               print this help and exit
   -V, --version            print the version and exit
 `
@@ -67,14 +73,14 @@ func TestTheHelpShowsTheUsageAndEachFlagOnStandardOutput(t *testing.T) {
 // What a flag refuses is told in the help of its own, so that nobody learns it from an error.
 func TestTheHelpOfAFlagNamesEachFlagThatItRefuses(t *testing.T) {
 	_, flags := newRequest(present)
-	values := map[string]string{"baseline": "main", "min-grade": "C", "max-critical": "0"}
+	values := map[string]string{"baseline": "main", "min-grade": "C", "max-critical": "0", "impact": "store", "max-deps": "9", "max-dependents": "9"}
 	form := func(flag string) string {
 		if value, takesOne := values[flag]; takesOne {
 			return "--" + flag + "=" + value
 		}
 		return "--" + flag
 	}
-	for _, flag := range []string{"check", "baseline"} {
+	for _, flag := range []string{"check", "baseline", "impact"} {
 		flags.VisitAll(func(other *pflag.Flag) {
 			asked, given := newRequest(present)
 			err := asked.read(given, []string{form(flag), form(other.Name)})
