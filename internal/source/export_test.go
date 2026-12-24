@@ -1,0 +1,141 @@
+package source_test
+
+import (
+	"maps"
+	"slices"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/source"
+)
+
+// exportsOf gives what a file of the package shop with these declarations exports.
+func exportsOf(t *testing.T, declarations string) map[string]string {
+	t.Helper()
+	exports, err := source.Exports("package shop\n\n" + declarations + "\n")
+	if err != nil {
+		t.Fatalf("%v, in\n%s", err, declarations)
+	}
+	return exports
+}
+
+func TestAFileExportsItsExportedDeclarationsAndTheMethodsOfItsExportedTypes(t *testing.T) {
+	exports := exportsOf(t, `
+import "io"
+
+type Order struct{ ID int }
+type line struct{}
+type Alias = Order
+type List[T any] []T
+
+func New() *Order { return nil }
+func parse() {}
+func (o *Order) Total() int { return 0 }
+func (o Order) lines() {}
+func (l line) Total() int { return 0 }
+func (l *List[T]) Add(item T) {}
+func (Order) Close() error { return nil }
+
+const Limit, step = 3, 4
+var Out, in io.Writer
+var _ io.Closer = Order{}
+`)
+
+	want := []string{"Alias", "Limit", "List", "List.Add", "New", "Order", "Order.Close", "Order.Total", "Out"}
+	if got := slices.Sorted(maps.Keys(exports)); !slices.Equal(got, want) {
+		t.Errorf("the file exports %q, want %q", got, want)
+	}
+}
+
+func TestWhatADeclarationExportsIsTheSameWhenOnlyWhatOthersCannotSeeChanges(t *testing.T) {
+	for name, versions := range map[string][2]string{
+		"the body of a function": {"func F() int { return 1 }", "func F() int {\n\tx := 2\n\treturn x\n}"},
+		"the names of parameters, of results and of the receiver": {
+			"type T int\nfunc (t T) F(a, b int, c string) (n int, err error) { return }",
+			"type T int\nfunc (T) F(x int, y int, _ string) (int, error) { return 0, nil }"},
+		"the names of the parameters of a function that is a parameter": {
+			"func F(visit func(path string) (ok bool)) {}", "func F(visit func(string) bool) {}"},
+		"a comment": {"// F does.\nfunc F() {}", "// F does more.\nfunc F() {} // today"},
+		"a comment inside a declaration": {
+			"type T struct {\n\t// A is one.\n\tA int // first\n}\nfunc F(a int /* in cents */) {}\nvar V = []int{1 /* one */, 2}",
+			"type T struct {\n\tA int\n}\nfunc F(a int) {}\nvar V = []int{1, 2}"},
+		"the lines of a declaration": {
+			"type T struct{ A int; B func(int, string) }\nfunc F(a int, b string) (int, error) { return 0, nil }\nvar V = []string{\"a\", \"b\"}",
+			"type T struct {\n\n\tA int\n\n\tB func(\n\t\tint,\n\t\tstring,\n\t)\n}\nfunc F(\n\ta int,\n\tb string,\n) (\n\tint,\n\terror,\n) {\n\treturn 0, nil\n}\n" +
+				"var V = []string{\n\t\"a\",\n\n\t\"b\",\n}"},
+		"the place of a declaration": {"type T int\nfunc F() {}\nvar V = 1", "var V = 1\nfunc F() {}\ntype T int"},
+		"how declarations are grouped": {
+			"type T int\nconst A = 1\nconst B = 2\nvar C, D int", "type (\n\tT int\n)\nconst (\n\tA = 1\n\tB = 2\n)\nvar (\n\tC int\n\tD int\n)"},
+		"how fields are grouped":       {"type T struct{ A, B int }", "type T struct {\n\tA int\n\tB int\n}"},
+		"a field that is not exported": {"type T struct {\n\tA int\n\tb string\n}", "type T struct {\n\tA int\n\tc, d []byte\n}"},
+		"a field that is not exported, of a type inside another": {
+			"type T struct{ A []struct{ B, c int } }", "type T struct{ A []struct{ B int } }"},
+		"the tag of a field": {"type T struct {\n\tA int `json:\"a\"`\n}", "type T struct {\n\tA int `json:\"a,omitempty\"`\n}"},
+		"what is not exported": {
+			"type t int\nfunc f() {}\nfunc (t) F() {}\nconst a = 1\nvar b = 1", "type t string\nfunc f(int) {}\nfunc (t) G() {}\nconst a = 2\nvar b = 2"},
+		"the body of a function that is the value of a variable": {
+			"var F = func(a int) int { return a }", "var F = func(b int) int { return b + 1 }"},
+	} {
+		before, after := exportsOf(t, versions[0]), exportsOf(t, versions[1])
+
+		if !maps.Equal(before, after) {
+			t.Errorf("after a change of %s, the file exports\n%q\nwant it as before\n%q", name, after, before)
+		}
+	}
+}
+
+func TestAChangeOfWhatOthersCanSeeChangesTheDeclarationsThatHaveIt(t *testing.T) {
+	for name, test := range map[string]struct {
+		before, after string
+		changed       []string
+	}{
+		"a parameter":        {"func F(a int) {}\nfunc G() {}", "func F(a string) {}\nfunc G() {}", []string{"F"}},
+		"one more parameter": {"func F(a int) {}", "func F(a, b int) {}", []string{"F"}},
+		"a result":           {"func F() int { return 0 }", "func F() (int, error) { return 0, nil }", []string{"F"}},
+		"a type parameter":   {"func F[T any](a T) {}", "func F[T comparable](a T) {}", []string{"F"}},
+		"a signature written in several lines": {
+			"func F(\n\ta int,\n\tb int,\n) {\n}", "func F(\n\ta int,\n\tb string,\n) {\n}", []string{"F"}},
+		"a method":                                      {"type T int\nfunc (T) F() {}", "type T int\nfunc (T) F(int) {}", []string{"T.F"}},
+		"a receiver that is a pointer":                  {"type T int\nfunc (T) F() {}", "type T int\nfunc (*T) F() {}", []string{"T.F"}},
+		"the type of a field":                           {"type T struct{ A, B int }", "type T struct{ A int; B string }", []string{"T"}},
+		"the name of a field":                           {"type T struct{ A int }", "type T struct{ B int }", []string{"T"}},
+		"one more field":                                {"type T struct{ A int }", "type T struct{ A int; B int }", []string{"T"}},
+		"a field deeper than one level":                 {"type T struct{ A struct{ B struct{ C int } } }", "type T struct{ A struct{ B struct{ C string } } }", []string{"T"}},
+		"an embedded type":                              {"type T struct{ A }", "type T struct{ B }", []string{"T"}},
+		"an embedded type that is not exported":         {"type T struct{ a }", "type T struct{ b }", []string{"T"}},
+		"a method of an interface":                      {"type T interface{ F() }", "type T interface{ F() error }", []string{"T"}},
+		"a method of an interface that is not exported": {"type T interface{ F() }", "type T interface{ F(); g() }", []string{"T"}},
+		"the underlying type":                           {"type T int", "type T string", []string{"T"}},
+		"a type that becomes an alias":                  {"type T U", "type T = U", []string{"T"}},
+		"the parameters of a type":                      {"type T[K comparable] map[K]int", "type T[K ~string] map[K]int", []string{"T"}},
+		"the value of a constant":                       {"const A = 1", "const A = 2", []string{"A"}},
+		"the type of a constant":                        {"const A int = 1", "const A int64 = 1", []string{"A"}},
+		"a constant put before others":                  {"const (\n\tA T = iota\n\tB\n)", "const (\n\tA T = iota\n\tC\n\tB\n)", []string{"B", "C"}},
+		"the value that others repeat":                  {"const (\n\tA = 1 << iota\n\tB\n)", "const (\n\tA = 2 << iota\n\tB\n)", []string{"A", "B"}},
+		"the type of a variable":                        {"var A int", "var A string", []string{"A"}},
+		"the value of a variable":                       {"var A, B = 1, 2", "var A, B = 1, 3", []string{"B"}},
+		"the call that gives two variables":             {"var A, B = f()", "var A, B = g()", []string{"A", "B"}},
+		"the signature of a function that is a value":   {"var F = func(int) {}", "var F = func(string) {}", []string{"F"}},
+		"a removal":                                     {"func F() {}\nfunc G() {}", "func G() {}", []string{"F"}},
+		"an addition":                                   {"func G() {}", "const A = 1\nfunc G() {}", []string{"A"}},
+		"a new name":                                    {"type T int\nfunc (T) F() {}", "type U int\nfunc (U) F() {}", []string{"T", "T.F", "U", "U.F"}},
+	} {
+		before, after := exportsOf(t, test.before), exportsOf(t, test.after)
+
+		var changed []string
+		for each := range maps.Keys(both(before, after)) {
+			if text, exported := after[each]; before[each] != text || !exported {
+				changed = append(changed, each)
+			}
+		}
+		if slices.Sort(changed); !slices.Equal(changed, test.changed) {
+			t.Errorf("with %s, the declarations that differ are %q, want %q: from\n%q to\n%q", name, changed, test.changed, before, after)
+		}
+	}
+}
+
+// both has the names of two versions of a file.
+func both(before, after map[string]string) map[string]string {
+	all := maps.Clone(before)
+	maps.Copy(all, after)
+	return all
+}
