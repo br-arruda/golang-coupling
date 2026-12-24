@@ -29,6 +29,7 @@ func TestTheHistoryOfTheWindowReachesTheSummaryAndTheDocument(t *testing.T) {
 	const inDocument = `"basis": "History",
         "history": {
           "commits": 26,
+          "commits_changing_exports": 26,
           "is_cut": false
         }`
 	const read = `

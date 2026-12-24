@@ -23,6 +23,12 @@ func TestAPackageTellsWhatIsKnownOfItAndLeavesOutWhatIsNot(t *testing.T) {
 		{"a history that is cut",
 			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 4}},
 			`"volatility":{"level":"Unknown","basis":"History","history":{"commits":4,"is_cut":true}},"functions":0,"types":0`},
+		{"commits that changed what it exports",
+			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 9}, Exports: coupling.ExportEvidence{Read: true, Commits: 4}},
+			`"volatility":{"level":"Medium","basis":"History","history":{"commits":9,"commits_changing_exports":4,"is_cut":false}},"functions":0,"types":0`},
+		{"no commit that changed what it exports",
+			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 9}, Exports: coupling.ExportEvidence{Read: true}},
+			`"volatility":{"level":"Medium","basis":"History","history":{"commits":9,"commits_changing_exports":0,"is_cut":false}},"functions":0,"types":0`},
 		{"nothing that says how volatile it is",
 			coupling.Traits{}, `"volatility":{"level":"Unknown","basis":"None"},"functions":0,"types":0`},
 	} {

@@ -30,6 +30,8 @@ type volatilityDocument struct {
 
 type commitsDocument struct {
 	Commits int `json:"commits"`
+	// Exports is how many of them changed what the package exports, absent for a package of which nobody looked at that.
+	Exports *int `json:"commits_changing_exports,omitempty"`
 	// Cut says that the history lacks commits, so that there may be more than these.
 	Cut bool `json:"is_cut"`
 }
@@ -45,7 +47,7 @@ func (j JSON) packages(inside []coupling.Coupling) []packageDocument {
 			ImportPath: pkg.ImportPath,
 			Directory:  j.directoryOf(pkg),
 			Subdomain:  traits.Volatility.Subdomain,
-			Volatility: volatilityDocumentOf(traits.Volatility),
+			Volatility: volatilityDocumentOf(traits),
 			Out:        len(j.Project.Dependencies(pkg)),
 			In:         len(j.Project.Dependents(pkg)),
 			Score:      mean(scores[pkg]),
@@ -67,10 +69,14 @@ func (j JSON) directoryOf(pkg coupling.Package) string {
 	return strings.TrimPrefix(name, "./")
 }
 
-func volatilityDocumentOf(evidence coupling.VolatilityEvidence) volatilityDocument {
+func volatilityDocumentOf(traits coupling.Traits) volatilityDocument {
+	evidence := traits.Volatility
 	told := volatilityDocument{Level: evidence.Volatility(), Basis: evidence.Basis()}
 	if evidence.HistoryRead {
 		told.History = &commitsDocument{Commits: evidence.Commits, Cut: evidence.HistoryCut}
+		if traits.Exports.Read {
+			told.History.Exports = &traits.Exports.Commits
+		}
 	}
 	return told
 }
