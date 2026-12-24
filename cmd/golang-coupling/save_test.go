@@ -191,25 +191,36 @@ func TestAPipeIsWrittenAndADeviceThatRefusesTheTextIsAnError(t *testing.T) {
 	}
 }
 
-func TestAFileThatIsReplacedKeepsItsPermissionsAndTheLinkToIt(t *testing.T) {
+func TestAFileThatIsReplacedKeepsItsPermissions(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("Windows has no such permissions, and may refuse to make a link")
+		t.Skip("Windows has no such permissions")
 	}
-	root := projectOf(t, shop)
-	file, link := filepath.Join(t.TempDir(), "report.txt"), filepath.Join(t.TempDir(), "link.txt")
+	root, file := projectOf(t, shop), filepath.Join(t.TempDir(), "report.txt")
 	write(t, file, "before")
 	if err := os.Chmod(file, 0o640); err != nil {
 		t.Fatal(err)
 	}
+
+	succeed(t, root, "-o", file)
+
+	wantOnly(t, file, succeed(t, root))
+	if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o640 {
+		t.Errorf("the file is now %v (error %v), want the permissions 0640", info, err)
+	}
+}
+
+func TestAFileThatIsReplacedThroughALinkKeepsTheLink(t *testing.T) {
+	root, file, link := projectOf(t, shop), filepath.Join(t.TempDir(), "report.txt"), filepath.Join(t.TempDir(), "link.txt")
+	write(t, file, "before")
 	if err := os.Symlink(file, link); err != nil {
-		t.Fatal(err)
+		t.Skipf("this system refuses to make a link: %v", err)
 	}
 
 	succeed(t, root, "-o", link)
 
 	wantOnly(t, file, succeed(t, root))
-	if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o640 {
-		t.Errorf("the file is now %v (error %v), want the permissions 0640", info, err)
+	if info, err := os.Lstat(link); err != nil || info.Mode().Type() != fs.ModeSymlink {
+		t.Errorf("the link is now %v (error %v), want a link", info, err)
 	}
 }
 

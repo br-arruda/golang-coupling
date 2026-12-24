@@ -246,9 +246,8 @@ func TestAChangedFileThatCannotBeOpenedIsToldWithTheCause(t *testing.T) {
 	}
 }
 
-func TestALinkASubmoduleAndADirectoryThatIsClosedAreToldAsSuch(t *testing.T) {
-	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "a.go": "package shop\n", "in/go.mod": "module example.com/in\n", "in/a.go": "package in\n"})
-	write(t, filepath.Join(repository, "in", "a.go"), "package in\n\nfunc A() {}\n")
+func TestALinkAndASubmoduleAreToldAsSuch(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "a.go": "package shop\n"})
 	if err := os.Symlink("a.go", filepath.Join(repository, "link.go")); err != nil {
 		t.Skipf("this system does not let the tests make a link: %v", err)
 	}
@@ -256,12 +255,23 @@ func TestALinkASubmoduleAndADirectoryThatIsClosedAreToldAsSuch(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(repository, "lib"), 0o750); err != nil {
 		t.Fatal(err)
 	}
+
+	got := reviewOf(t, repository, "HEAD")
+
+	if told, want := notComparedIn(got), "link: link.go\nsubmodule: lib\n"; told != want {
+		t.Errorf("not compared are\n%s\nwant\n%s", told, want)
+	}
+}
+
+func TestAChangedFileOfADirectoryThatIsClosedIsToldAsSuch(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "a.go": "package shop\n", "in/go.mod": "module example.com/in\n", "in/a.go": "package in\n"})
+	write(t, filepath.Join(repository, "in", "a.go"), "package in\n\nfunc A() {}\n")
 	closeTo(t, filepath.Join(repository, "in", "go.mod"), 0)
 
 	got := reviewOf(t, repository, "HEAD")
 
 	// The go.mod that cannot be read is told by its name: what it has now is not known.
-	if told, want := notComparedIn(got), "not-go: in/go.mod\nlink: link.go\nsubmodule: lib\ndirectory-unreadable: in/a.go\n"; told != want {
+	if told, want := notComparedIn(got), "not-go: in/go.mod\ndirectory-unreadable: in/a.go\n"; told != want {
 		t.Errorf("not compared are\n%s\nwant\n%s", told, want)
 	}
 }
