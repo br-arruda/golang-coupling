@@ -42,7 +42,8 @@ tar -xzf golang-coupling_0.6.0_linux_amd64.tar.gz golang-coupling
 | macOS | `golang-coupling_0.6.0_darwin_amd64.tar.gz`, `golang-coupling_0.6.0_darwin_arm64.tar.gz` |
 | Windows | `golang-coupling_0.6.0_windows_amd64.zip` |
 
-With Docker, from the root of the project. The image has `git`, and does not run as root:
+With Docker, from the root of the project. The image is Alpine 3.25 with `git` and the command, for
+Linux on amd64 and arm64, 15 MB to download and 33 MB unpacked. It does not run as root:
 
 <!-- proven by scripts/readme-release-check.sh: image -->
 ```bash
@@ -52,6 +53,10 @@ docker run --rm -v "$PWD:/workspace:ro" --read-only --tmpfs /tmp ghcr.io/br-arru
 
 `--read-only` is your choice; with it, `--baseline`, `--changed-since` and `--history` need the
 `--tmpfs /tmp`, where they copy a past revision.
+
+If the answer is `permission denied`, the project is closed to other users: run the image as yourself,
+with `--user "$(id -u):$(id -g)"` after `docker run`. A linked worktree of git has its history outside
+what is mounted, so the image does not find it: run it on the main checkout, or install the command.
 
 From the source, at any commit:
 
