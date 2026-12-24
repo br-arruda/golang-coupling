@@ -43,3 +43,22 @@ dockers_v2:
       org.opencontainers.image.version: "v{{ .Version }}"
       org.opencontainers.image.revision: "{{ .FullCommit }}"
       org.opencontainers.image.created: "{{ .CommitDate }}"
+
+# The notes of a version. Each expression reads the first line of a commit.
+changelog:
+  use: git
+  groups:
+    - title: What may break who uses it
+      regexp: '^[a-z]+(\([^)]+\))?!:'
+      order: 0
+    - title: New
+      regexp: '^feat(\([^)]+\))?:'
+      order: 1
+    - title: Fixed
+      regexp: '^(fix|perf)(\([^)]+\))?:'
+      order: 2
+  # The other commits change nothing for who uses the command.
+  filters:
+    include:
+      - '^[a-z]+(\([^)]+\))?!:'
+      - '^(feat|fix|perf)(\([^)]+\))?:'
