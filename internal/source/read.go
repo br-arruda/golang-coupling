@@ -83,16 +83,21 @@ func (r *reader) told() *Reading {
 
 // unparsed tells the first error of a file, in the place that it has in this file, whatever a "//line" says.
 func (r *reader) unparsed(file File, tree *ast.File, err error) Unparsed {
-	told := Unparsed{File: r.fromRoot(file.Path), Error: err.Error()}
+	told := Unparsed{File: r.fromRoot(file.Path), Error: causeOf(err).Error()}
 	if syntax, ok := errors.AsType[scanner.ErrorList](err); ok {
 		first := slices.MinFunc(syntax, func(a, b *scanner.Error) int { return cmp.Compare(a.Pos.Offset, b.Pos.Offset) })
 		read := r.positions.File(tree.FileStart)
 		told.Line, told.Error = read.PositionFor(read.Pos(first.Pos.Offset), false).Line, first.Msg
 	}
-	if unopened, ok := errors.AsType[*fs.PathError](err); ok {
-		told.Error = unopened.Err.Error() // without the place of the project on the machine
-	}
 	return told
+}
+
+// causeOf is an error without the name of the system call and the path on the machine, when it has them.
+func causeOf(err error) error {
+	if failed, ok := errors.AsType[*fs.PathError](err); ok {
+		return failed.Err
+	}
+	return err
 }
 
 // identity is the package as the model names it.

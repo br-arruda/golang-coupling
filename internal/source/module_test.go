@@ -2,6 +2,7 @@ package source_test
 
 import (
 	"errors"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -123,17 +124,45 @@ func TestAPathThatIsNoDirectoryIsAnError(t *testing.T) {
 	}
 }
 
-func TestADirectoryOrAGoModThatCannotBeOpenedIsAnErrorThatNamesIt(t *testing.T) {
-	for _, closed := range []string{"b", "b/go.mod"} {
-		t.Run(closed, func(t *testing.T) {
-			root := write(t, map[string]string{"go.mod": "module example.com/a\n", "b/go.mod": "module example.com/b\n"})
-			path := filepath.Join(root, filepath.FromSlash(closed))
-			closeTo(t, path)
+func TestAGoModThatCannotBeOpenedIsAnErrorThatNamesIt(t *testing.T) {
+	root := write(t, map[string]string{"go.mod": "module example.com/a\n", "b/go.mod": "module example.com/b\n"})
+	path := filepath.Join(root, "b", "go.mod")
+	closeTo(t, path)
 
-			if _, err := source.Find(root, nil); err == nil || !strings.Contains(err.Error(), path) {
-				t.Errorf("the error is %v, want one that names %s", err, path)
-			}
-		})
+	if _, err := source.Find(root, nil); err == nil || !strings.Contains(err.Error(), path) {
+		t.Errorf("the error is %v, want one that names %s", err, path)
+	}
+}
+
+func TestADirectoryThatCannotBeReadIsToldAndPassedOver(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod": "module example.com/a\n", "a/a.go": "package a\n", "data/db/db.go": "package db\n", "data/x.go": "package x\n",
+		"other/deep/deep.go": "package deep\n", "z/z.go": "package z\n",
+	})
+	closed := []string{filepath.Join(root, "data"), filepath.Join(root, "other", "deep")}
+	for _, each := range closed {
+		closeTo(t, each)
+	}
+
+	project := find(t, root)
+
+	want := []string{"example.com/a/a: a in a of example.com/a: a.go", "example.com/a/z: z in z of example.com/a: z.go"}
+	if got := packages(t, root, project); !slices.Equal(got, want) || len(project.LeftOut) != 0 {
+		t.Errorf("the packages are %q and the files left out %v, want %q and none", got, project.LeftOut, want)
+	}
+	if !slices.Equal(project.Closed, closed) {
+		t.Errorf("the directories that could not be read are %q, want %q", project.Closed, closed)
+	}
+}
+
+func TestTheAnalyzedDirectoryThatCannotBeReadIsAnErrorInPlainWords(t *testing.T) {
+	root := write(t, map[string]string{"go.mod": "module example.com/a\n"})
+	closeTo(t, root)
+
+	_, err := source.Find(root, nil)
+
+	if !errors.Is(err, fs.ErrPermission) || !strings.HasPrefix(err.Error(), root+" cannot be read: ") || strings.Contains(err.Error(), "open") {
+		t.Errorf("the error is %v, want one that says that %s cannot be read, with no name of a system call", err, root)
 	}
 }
 

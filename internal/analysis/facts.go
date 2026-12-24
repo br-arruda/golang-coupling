@@ -3,6 +3,7 @@ package analysis
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
@@ -16,6 +17,7 @@ import (
 func factsOf(settings *config.Config, found *source.Discovery, reading *source.Reading, history churn.History, noHistory error) manifest.Facts {
 	reason, words := whyNoHistory(noHistory)
 	shown := namesIn(reading.Project)
+	untied, untiedNames := untiedIn(reading)
 	return manifest.Facts{
 		Platform:             source.Platform(),
 		NoHistory:            reason,
@@ -30,10 +32,13 @@ func factsOf(settings *config.Config, found *source.Discovery, reading *source.R
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),
 		Unreadable:           append(leftOut(found, source.Unreadable), unparsed(reading)...),
+		Closed:               closed(found),
 		Mixed:                mixed(found),
 		OutsideModules:       leftOut(found, source.OutsideModules),
 		TypeErrors:           typeErrors(reading, shown),
 		ImportCycles:         importCycles(reading, shown),
+		Untied:               untied,
+		UntiedNames:          untiedNames,
 		Unmatched:            unmatched(settings, found),
 		UnknownVolatility:    unknownVolatility(reading.Project),
 	}
@@ -92,6 +97,15 @@ func unparsed(reading *source.Reading) []string {
 	return files
 }
 
+// untiedIn are the files with names of packages that no import explains, and the number of these names.
+func untiedIn(reading *source.Reading) (files []string, names int) {
+	for _, each := range reading.Untied {
+		files = append(files, each.File)
+		names += each.Names
+	}
+	return files, names
+}
+
 // namesIn are the names of the packages as a report shows them, by import path.
 func namesIn(project *coupling.Project) map[string]string {
 	names := map[string]string{}
@@ -122,6 +136,14 @@ func importCycles(reading *source.Reading, shown map[string]string) []string {
 	return cycles
 }
 
+func closed(found *source.Discovery) []string {
+	var directories []string
+	for _, each := range found.Closed {
+		directories = append(directories, pathFrom(found.Root, each))
+	}
+	return directories
+}
+
 func mixed(found *source.Discovery) []string {
 	var directories []string
 	for _, each := range found.Mixed {
@@ -133,7 +155,7 @@ func mixed(found *source.Discovery) []string {
 // unmatched are the patterns that selected no directory with a Go file and, of exclude, those that left no file out. One
 // whose package could not be read is no mistake of the configuration.
 func unmatched(settings *config.Config, found *source.Discovery) []string {
-	var directories, excluded []string
+	directories, excluded := slices.Clone(found.Closed), []string(nil)
 	for _, each := range found.Packages {
 		directories = append(directories, each.Dir)
 	}

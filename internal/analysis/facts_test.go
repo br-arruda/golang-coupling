@@ -3,6 +3,7 @@ package analysis_test
 import (
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -78,6 +79,41 @@ func TestThePackagesOutsideTheProjectAreToldAsNotReadOnlyWhenItUsesOne(t *testin
 
 	wantFacts(t, run(t, analysis.Options{Path: alone, WithoutHistory: true}), manifest.Facts{NoHistory: manifest.TurnedOff})
 	wantFacts(t, run(t, analysis.Options{Path: uses, WithoutHistory: true}), manifest.Facts{NoHistory: manifest.TurnedOff, OutsideNotRead: true})
+}
+
+func TestTheNamesOfPackagesThatNoImportExplainsAreTold(t *testing.T) {
+	const imports = "import (\n\t\"example.org/one\"\n\t\"example.org/two\"\n)\n\n"
+	root := directoryOf(t, map[string]string{
+		".coupling.toml": "[subdomains]\ngeneric = ['**']\n",
+		"go.mod":         "module example.com/shop\n",
+		"a/a.go":         "package a\n\n" + imports + "var x, y = foo.T, bar.T\n",
+		"b/b.go":         "package b\n\n" + imports + "var x = foo.T\n",
+	})
+
+	wantFacts(t, run(t, analysis.Options{Path: root, WithoutHistory: true}), manifest.Facts{
+		NoHistory: manifest.TurnedOff, OutsideNotRead: true, Untied: []string{"a/a.go", "b/b.go"}, UntiedNames: 3,
+	})
+}
+
+func TestADirectoryThatCannotBeReadIsToldAndItsPatternIsNoMistake(t *testing.T) {
+	root := directoryOf(t, map[string]string{
+		".coupling.toml": "[subdomains]\ngeneric = ['a']\nsupporting = ['data/db']\n",
+		"go.mod":         "module example.com/shop\n",
+		"a/a.go":         "package a\n",
+		"data/db/db.go":  "package db\n",
+	})
+	closed := filepath.Join(root, "data", "db")
+	if err := os.Chmod(closed, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(closed, 0o700) }) // so that the directory of the test can be removed
+	if _, err := os.ReadDir(closed); err == nil {
+		t.Skip("this system lets the person who runs the tests read any directory")
+	}
+
+	wantFacts(t, run(t, analysis.Options{Path: root, WithoutHistory: true}), manifest.Facts{
+		NoHistory: manifest.TurnedOff, Closed: []string{"data/db"},
+	})
 }
 
 func TestAPreludeAndAnExclusionThatSelectNothingAreToldWithTheOtherPatterns(t *testing.T) {
