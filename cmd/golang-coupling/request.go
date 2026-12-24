@@ -84,7 +84,7 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	asked.addHistory(flags)
 	asked.addReview(flags)
 	flags.BoolVarP(&asked.help, "help", "h", false, "print this help and exit")
-	flags.BoolVarP(&asked.version, "version", "V", false, "print the version and exit")
+	flags.BoolVarP(&asked.version, "version", "V", false, "print the version, with its commit and the date of it, and exit")
 	tellRefusals(flags)
 	return asked, flags
 }

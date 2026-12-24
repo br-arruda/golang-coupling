@@ -40,7 +40,8 @@ func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 	case asked.help:
 		_, err = fmt.Fprint(stdout, usage(flags))
 	case asked.version:
-		_, err = fmt.Fprintln(stdout, name, ownVersion())
+		info, _ := debug.ReadBuildInfo()
+		_, err = fmt.Fprintln(stdout, name, identityOf(version, info))
 	default:
 		passed, err = analyze(asked, stdout, stderr)
 	}

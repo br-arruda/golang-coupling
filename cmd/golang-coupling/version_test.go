@@ -2,6 +2,7 @@ package main
 
 import (
 	"os/exec"
+	"regexp"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -13,8 +14,9 @@ func TestABinaryBuiltWithAVersionAnswersItFromADirectoryThatIsNoGoProject(t *tes
 
 	output, err := command.Output()
 
-	if want := "golang-coupling 1.2.3\n"; err != nil || string(output) != want {
-		t.Errorf("golang-coupling --version: error = %v, printed %q; want %q", err, output, want)
+	// The commit and its date are there when the tests run in a repository.
+	if want := regexp.MustCompile(`^golang-coupling 1\.2\.3( \(commit [0-9a-f]{12} of \d{4}-\d\d-\d\d(, modified)?\))?\n$`); err != nil || !want.Match(output) {
+		t.Errorf("golang-coupling --version: error = %v, printed %q; want it to match %s", err, output, want)
 	}
 }
 
@@ -61,6 +63,35 @@ func TestABuildThatIsNoReleaseAnswersItsCommitAndNeverAVersion(t *testing.T) {
 	}
 	if got := versionOf("", nil); got != "devel" {
 		t.Errorf("a build with no information answers %q, want devel", got)
+	}
+}
+
+// The version alone is what a document has. A person also reads the commit and its date, when the build has them.
+func TestTheIdentityOfABuildHasItsCommitAndTheDateOfIt(t *testing.T) {
+	const commit, date = "579f9e85ae80f3a1b2c3d4e5f60718293a4b5c6d", "2026-12-24T04:48:15Z"
+	for name, build := range map[string]struct {
+		linked, recorded         string
+		revision, date, modified string
+		want                     string
+	}{
+		"of a release":                    {"v1.2.3", "v1.2.3", commit, date, "false", "v1.2.3 (commit 579f9e85ae80 of 2026-12-24)"},
+		"of a release, with changes":      {"v1.2.3", "v1.2.3+dirty", commit, date, "true", "v1.2.3 (commit 579f9e85ae80 of 2026-12-24, modified)"},
+		"of a release from no repository": {"v1.2.3", "(devel)", "", "", "", "v1.2.3"},
+		"installed from a tag":            {"", "v1.2.3", "", "", "", "v1.2.3"},
+		"installed from a commit":         {"", "v0.5.1-0.20261224044815-579f9e85ae80", "", "", "", "devel (commit 579f9e85ae80 of 2026-12-24)"},
+		"of a commit and changes":         {"", "v0.5.1-0.20261224044815-579f9e85ae80+dirty", commit, date, "true", "devel (commit 579f9e85ae80 of 2026-12-24, modified)"},
+		"with a commit of no date":        {"", "(devel)", commit, "", "false", "devel (commit 579f9e85ae80)"},
+		"with no version and no commit":   {"", "(devel)", "", "", "", "devel"},
+	} {
+		info := &debug.BuildInfo{Main: debug.Module{Version: build.recorded}, Settings: []debug.BuildSetting{
+			{Key: "vcs.revision", Value: build.revision}, {Key: "vcs.time", Value: build.date}, {Key: "vcs.modified", Value: build.modified},
+		}}
+		if got := identityOf(build.linked, info); got != build.want {
+			t.Errorf("a build %s is told as %q, want %q", name, got, build.want)
+		}
+	}
+	if got := identityOf("v1.2.3", nil); got != "v1.2.3" {
+		t.Errorf("a build with no information is told as %q, want v1.2.3", got)
 	}
 }
 

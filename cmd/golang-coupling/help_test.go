@@ -112,7 +112,7 @@ Flags:
                             it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
                             --deps, --history, --no-git, --max-deps nor --max-dependents
   -h, --help                print this help and exit
-  -V, --version             print the version and exit
+  -V, --version             print the version, with its commit and the date of it, and exit
 `
 
 func TestTheHelpShowsTheUsageAndEachFlagOnStandardOutput(t *testing.T) {
