@@ -94,3 +94,11 @@ test('a table that moves in a box is 840 px wide at most, as any other', () => {
     const medium = sheet.split('\n@media (min-width: 768px) {')[1].split('\n}')[0];
     for (const cell of ['.wide thead th', '.wide tbody th']) assert.equal(declared(cell, medium).padding, '8px');
 });
+
+test('what is wider than its place moves or breaks there, and the page never moves sideways', () => {
+    // An element of a grid is as wide as its content when nothing says that it may be less, and the page with it.
+    for (const inGrid of ['.page > *', '.columns > *', '.halves > *', 'section > *', '.report > *', '.code > *']) assert.equal(declared(inGrid)['min-width'], '0', inGrid);
+    assert.equal(declared('.wide')['overflow-x'], 'auto');
+    const { 'max-width': widest, 'white-space': breaks } = declared('.wide .part', narrow);
+    assert.deepEqual([widest, breaks], ['100%', 'normal']);
+});

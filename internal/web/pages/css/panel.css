@@ -113,6 +113,8 @@ button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); c
 /* Two sections are 24 px apart when one is above the other, as any two are, and 32 px when they are side by side. */
 .columns, .halves { display: grid; gap: 24px 32px; }
 section { display: grid; gap: 12px; align-content: start; }
+/* A table that is wider than the page moves in its box, and the page with it if the box could not be less than the table. */
+section > * { min-width: 0; }
 
 /* A name and its numbers stay near each other on a wide screen. */
 table { width: 100%; max-width: 840px; border: 1px solid var(--line); border-radius: 6px; border-spacing: 0; overflow: hidden; }
@@ -233,7 +235,7 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .report > * { min-width: 0; }
 .text { display: grid; gap: 24px; align-content: start; }
 .text > section { min-width: 0; }
-.text > section > * { min-width: 0; max-width: 840px; }
+.text > section > * { max-width: 840px; }
 .report h3 { font-size: 16px; color: var(--text); }
 .contents { display: grid; gap: 12px; align-content: start; }
 .contents a { position: relative; display: flex; align-items: center; min-width: var(--row); min-height: var(--row); padding: 8px 8px 8px 12px; line-height: 20px; }
@@ -304,7 +306,7 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .wide td:empty { display: none; }
     .wide td::before { content: attr(data-label) " "; font-size: 14px; font-weight: 400; color: var(--quiet); }
     /* A part of a path that is wider than the screen breaks inside itself, and any other goes whole to the next line. */
-    .report .part { display: inline-block; max-width: 100%; white-space: normal; }
+    .report .part, .wide .part { display: inline-block; max-width: 100%; white-space: normal; }
     .list li { display: block; }
     .list .quiet { padding-bottom: 8px; }
     /* The level is above the name, which has the whole width. */
