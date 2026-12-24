@@ -1,6 +1,7 @@
 package source_test
 
 import (
+	"cmp"
 	"path"
 	"slices"
 	"strings"
@@ -8,6 +9,132 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
+
+// The type of a variable may be in what its first value names, and not in its own declaration.
+func TestAWriteTellsWhatTheVariableIsSetFrom(t *testing.T) {
+	for value, want := range map[string]string{
+		"New()":                           "hub.S function hub.New",
+		"(New())":                         "hub.S function hub.New",
+		"*New()":                          "hub.S function hub.New",
+		"New().F":                         "hub.S function hub.New",
+		"New().Do()":                      "function hub.New method hub.S.Do",
+		"New":                             "function hub.New",
+		"build()":                         "function hub.build",
+		"build() + 1":                     "function hub.build",
+		"-build()":                        "function hub.build",
+		"1 << build()":                    "",
+		"build() == 1":                    "",
+		"far.New()":                       "far.F function far.New",
+		"far.New().Do()":                  "function far.New method far.F.Do",
+		"Pick(New())":                     "hub.S function hub.New function hub.Pick",
+		"Pick[int](build())":              "function hub.Pick",
+		"Keep(New())":                     "function hub.Keep",
+		"append(all(), New())":            "hub.S function hub.all",
+		"append(plain.All, 1)":            "variable hub.plain",
+		"max(1, build())":                 "function hub.build",
+		"len(all())":                      "",
+		"all()[0]":                        "hub.S function hub.all",
+		"all()[1:]":                       "hub.S function hub.all",
+		"hook()()":                        "function hub.hook",
+		"doer.Make()":                     "hub.I variable hub.doer",
+		"free.Make()":                     "variable hub.free",
+		"Open.In":                         "variable hub.Open",
+		"plain.In":                        "variable hub.plain",
+		"y":                               "function hub.build variable hub.y",
+		"typed":                           "hub.S variable hub.typed",
+		"loop()":                          "function hub.loop",
+		"limit":                           "constant hub.limit",
+		"far.Limit":                       "constant far.Limit",
+		"S{F: build()}":                   "hub.S",
+		"&S{}":                            "hub.S",
+		"int64(build())":                  "",
+		"any(build()).(S)":                "hub.S",
+		"new(S)":                          "hub.S",
+		"func() int { return build() }":   "",
+		"func() int { return build() }()": "",
+		"outside.New()":                   "",
+		"outside.New(New())":              "",
+		"3":                               "",
+		"nil":                             "",
+	} {
+		t.Run(value, func(t *testing.T) {
+			if got := setFrom(t, "var X = "+value, "hub.X = hub.X"); got != want {
+				t.Errorf("X = %s is set from %q, want %q", value, got, want)
+			}
+		})
+	}
+	for declared, want := range map[string]string{
+		"var X S = *New()":         "hub.S",
+		"var Y, X = two()":         "function hub.two",
+		"var Y, X = 1, build()":    "function hub.build",
+		"var Y, X = build(), 1":    "",
+		"var X, Y = tied[build()]": "hub.S variable hub.tied",
+		"var Y, X = tied[build()]": "",
+		"var X = Y\n\nvar Y = X.F": "variable hub.Y",
+	} {
+		if got := setFrom(t, declared, "hub.X = hub.X"); got != want {
+			t.Errorf("with %s, X is set from %q, want %q", declared, got, want)
+		}
+	}
+}
+
+// setFrom is what a write of a variable of hub depends on, the types first.
+func setFrom(t *testing.T, declared, statement string) string {
+	t.Helper()
+	root := write(t, map[string]string{
+		"go.mod": "module m\n",
+		"hub/hub.go": `package hub
+
+import (
+	"example.org/outside"
+	"m/far"
+)
+
+var _, _ = outside.K, far.Limit
+
+type S struct{ F int }
+type I interface{ Make() int }
+
+func (S) Do() int { return 0 }
+
+func New() *S                { return nil }
+func build() int             { return 0 }
+func all() []*S              { return nil }
+func hook() func() int       { return nil }
+func loop() int              { return 0 }
+func two() (int, int)        { return 0, 0 }
+func Pick[T any](t T) T      { return t }
+func Keep(*S) int            { return 0 }
+
+var doer I
+var plain struct{ In int; All []int }
+var Open struct{ In int }
+var free interface{ Make() int }
+var y = build()
+var typed S = *New()
+var tied map[int]S
+
+const limit = 3
+
+` + declared + "\n",
+		"far/far.go": "package far\n\ntype F struct{}\n\nfunc (F) Do() int { return 0 }\n\nfunc New() F { return F{} }\n\nconst Limit = 3\n",
+		"use/use.go": "package use\n\nimport \"m/hub\"\n\nfunc f() { " + statement + " }\n",
+	})
+	project := source.Read(find(t, root)).Project
+	var names []string
+	for _, c := range project.Couplings() {
+		if c.Source.ImportPath != "m/use" {
+			continue
+		}
+		for _, each := range project.WrittenTypes(c) {
+			names = append(names, strings.TrimSpace(string(each.Gives)+" "+strings.TrimPrefix(each.Package.ImportPath, "m/")+"."+each.Name))
+		}
+	}
+	slices.SortFunc(names, func(a, b string) int {
+		return cmp.Or(cmp.Compare(strings.Count(a, " "), strings.Count(b, " ")), cmp.Compare(a, b))
+	})
+	return strings.Join(names, " ")
+}
 
 func TestAWriteTellsTheTypesOfTheProjectThatItGoesThrough(t *testing.T) {
 	for name, test := range map[string]struct {
@@ -35,7 +162,7 @@ func TestAWriteTellsTheTypesOfTheProjectThatItGoesThrough(t *testing.T) {
 		"a field of a generic type":                            {"hub.Boxed.Has.B = 2", "hub.Box hub.S"},
 		"a whole value of a generic type":                      {"hub.Boxed = hub.Box[hub.S]{}", "hub.Box hub.S"},
 		"a field of a type with no name":                       {"hub.Plain.In.C = 2", "hub.T"},
-		"a field that a function gives":                        {"hub.Given.B = 2", "hub.S"},
+		"a field that a function gives":                        {"hub.Given.B = 2", "hub.New hub.S"},
 		"a type that is not exported":                          {"hub.Hidden.B = 2", "hub.hidden"},
 		"a type of another package":                            {"hub.Far.In.C = 2", "far.F far.G"},
 		"the whole variable":                                   {"hub.X = hub.S{}", "hub.S"},

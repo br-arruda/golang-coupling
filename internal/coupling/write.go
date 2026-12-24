@@ -5,11 +5,26 @@ import (
 	"slices"
 )
 
-// WrittenType is a type of the project that a write of a variable goes through, or that what it writes is made of.
+// WrittenType is a type of the project that a write of a variable goes through, or that what it writes is made of, or a
+// declaration in whose text the type of the variable is.
 type WrittenType struct {
 	Package Package
 	Name    string
+	// Gives says what the declaration is that the variable is set from. It is empty for a type.
+	Gives Giving
 }
+
+// Giving is a declaration that gives its type to a variable that is declared without one, as "var X = New()" is.
+type Giving string
+
+const (
+	GivingFunction Giving = "function"
+	GivingMethod   Giving = "method"
+	GivingVariable Giving = "variable"
+	GivingConstant Giving = "constant"
+	// GivingUnfound is one that was not found in what was read, so that nothing tells what it is.
+	GivingUnfound Giving = "declaration"
+)
 
 // Writes are what the source of a coupling writes of the target, and what the commits of the window did to it.
 type Writes struct {
@@ -40,7 +55,11 @@ func (p *Project) writes(tied pair, references []Reference) Writes {
 			names[each.Package] = append(slices.Clip(names[each.Package]), each.Name)
 		}
 	}
-	commits, altered := map[commitOf]effect{}, map[WrittenType]bool{}
+	type declaration struct {
+		Package
+		name string
+	}
+	commits, altered := map[commitOf]effect{}, map[declaration]bool{}
 	for pkg, written := range names {
 		for at, change := range p.traits[pkg].Used.Changes {
 			commit := commitOf{number: change.Commit}
@@ -49,7 +68,7 @@ func (p *Project) writes(tied pair, references []Reference) Writes {
 			}
 			for _, name := range written {
 				if slices.Contains(change.Altered, name) {
-					altered[WrittenType{pkg, name}] = true
+					altered[declaration{pkg, name}] = true
 				}
 			}
 			commits[commit] = commits[commit].with(change, written)
@@ -66,8 +85,8 @@ func (p *Project) writes(tied pair, references []Reference) Writes {
 			found.MayAlter++
 		}
 	}
-	found.AlteredVariable = slices.ContainsFunc(found.Variables, func(name string) bool { return altered[WrittenType{target, name}] })
-	found.AlteredTypes = slices.DeleteFunc(slices.Clone(found.Types), func(each WrittenType) bool { return !altered[each] })
+	found.AlteredVariable = slices.ContainsFunc(found.Variables, func(name string) bool { return altered[declaration{target, name}] })
+	found.AlteredTypes = slices.DeleteFunc(slices.Clone(found.Types), func(each WrittenType) bool { return !altered[declaration{each.Package, each.Name}] })
 	return found
 }
 
@@ -118,6 +137,6 @@ func (p *Project) typesWritten(tied pair) []WrittenType {
 		return 1
 	}
 	return slices.Compact(slices.SortedFunc(slices.Values(p.through[tied]), func(a, b WrittenType) int {
-		return cmp.Or(cmp.Compare(isOfAnother(a), isOfAnother(b)), comparePackages(a.Package, b.Package), cmp.Compare(a.Name, b.Name))
+		return cmp.Or(cmp.Compare(isOfAnother(a), isOfAnother(b)), comparePackages(a.Package, b.Package), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Gives, b.Gives))
 	}))
 }
