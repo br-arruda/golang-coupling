@@ -152,7 +152,7 @@ func lackOfIssues(on evidence) string {
 	if !on.certifies() {
 		return on.shortage()
 	}
-	return fmt.Sprintf("No surfaced coupling issues across %d internal coupling(s); grade reflects low issue density.", on.couplings)
+	return fmt.Sprintf("No graded coupling issues across %d internal coupling(s); grade reflects low issue density.", on.couplings)
 }
 
 // shortage says what is missing for a grade better than a B.
