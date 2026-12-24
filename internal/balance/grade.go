@@ -49,12 +49,18 @@ func ParseGrade(letter string) (Grade, bool) {
 // enoughCouplings is the number of internal couplings below which the absence of issues is no evidence of balance.
 const enoughCouplings = 10
 
+// evidence is what a grade rests on besides the issues: the internal couplings, and those whose volatility is not known.
+type evidence struct{ couplings, unknown int }
+
+// certifies says whether the absence of issues is a sign of balance. What is not known is not taken as stable (ADR-005).
+func (e evidence) certifies() bool { return e.couplings >= enoughCouplings && e.unknown == 0 }
+
 // gradeOf follows the graded issues over the number of internal couplings.
-func gradeOf(graded []Issue, internalCouplings int) Grade {
+func gradeOf(graded []Issue, on evidence) Grade {
 	critical, high, medium := count(graded, Critical), count(graded, High), count(graded, Medium)
-	over := func(issues int, share float64) bool { return float64(issues)/float64(internalCouplings) > share }
+	over := func(issues int, share float64) bool { return float64(issues)/float64(on.couplings) > share }
 	switch {
-	case internalCouplings == 0:
+	case on.couplings == 0:
 		return GradeB
 	case critical > 3:
 		return GradeF
@@ -62,7 +68,7 @@ func gradeOf(graded []Issue, internalCouplings int) Grade {
 		return GradeD
 	case high > 0 || over(medium, 0.25):
 		return GradeC
-	case over(medium, 0.10) || internalCouplings < enoughCouplings:
+	case over(medium, 0.10) || !on.certifies():
 		return GradeB
 	default:
 		return GradeA

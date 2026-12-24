@@ -25,7 +25,7 @@ func TestTheSummaryOfAPathOrOfTheCurrentDirectoryIsPrinted(t *testing.T) {
 		printed := succeed(t, args...)
 
 		for _, want := range []string{
-			"Balanced Coupling Analysis: example.com/shop\n", "\nGrade: C | ", "- [Medium] Global Complexity: ./internal/web → ./internal/rates\n",
+			"Balanced Coupling Analysis: example.com/shop\n", "\nGrade: D | ", "- [High] Global Complexity: ./internal/web → ./internal/rates\n",
 		} {
 			if !strings.Contains(printed, want) {
 				t.Errorf("golang-coupling %v printed\n%s\nwant it to contain %q", args, printed, want)
@@ -95,7 +95,7 @@ func TestEachFlagOfTheAnalysisChangesWhatTheSummaryShows(t *testing.T) {
 		args          []string
 		shows, leaves string
 	}{
-		{nil, "[Medium] " + complexity, efferent},
+		{nil, "[High] " + complexity, efferent},
 		{[]string{"--config", stable}, "Low: 1 not listed", complexity},
 		{[]string{"-c", stable}, "Low: 1 not listed", complexity},
 		{[]string{"-c", stable, "--all"}, "[Low] " + complexity, "not listed"},

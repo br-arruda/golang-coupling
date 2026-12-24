@@ -94,7 +94,7 @@ func highAfferentCoupling(pkg coupling.Package, traits coupling.Traits, count in
 // weigh gives an issue about the size of something the severity that the volatility of its package leaves to it, and says
 // what that rests on.
 func weigh(issue Issue, evidence coupling.VolatilityEvidence) Issue {
-	volatility, consequence := evidence.Volatility(), "so the severity is not lowered."
+	volatility, consequence := evidence.Volatility(), notLowered+"."
 	switch volatility {
 	case coupling.LowVolatility:
 		issue.Severity = min(issue.Severity, Low)
@@ -104,7 +104,7 @@ func weigh(issue Issue, evidence coupling.VolatilityEvidence) Issue {
 		issue.Severity = min(issue.Severity, Medium)
 		consequence = "so the severity is Medium at most."
 	}
-	level := "not known, and what is not known is not taken as stable"
+	level := notTakenAsStable
 	if volatility.Known() {
 		level = fmt.Sprintf("%s (%s)", volatility, basisOf(evidence))
 	}

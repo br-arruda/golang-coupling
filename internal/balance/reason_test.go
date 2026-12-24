@@ -36,6 +36,38 @@ func TestWithNoIssueThatCountsTheReasonIsTheNumberOfInternalCouplings(t *testing
 	}
 }
 
+func TestTheReasonOfABSaysWhatKeepsItFromBeingBetter(t *testing.T) {
+	const (
+		medium  = "Driven by 1 medium issue(s), led by God Package (1); distance is the largest contributor."
+		note    = " Volatility/churn contributes through 0 issue(s), plus 1 accidental-volatility diagnostic(s) reported but not graded."
+		capped  = "too little data to certify balance; grade capped at B."
+		oneOf12 = "The volatility of 1 of 12 internal coupling(s) is not known: " + capped
+	)
+	god, diagnostic := issuesOfKind(GodPackage, Medium), issuesOfKind(AccidentalVolatility, Medium)
+	for _, test := range []struct {
+		name              string
+		unknown, internal int
+		found             []Issue
+		want              string
+	}{
+		{"no issue", 1, 12, nil, oneOf12},
+		{"only a diagnostic", 1, 12, diagnostic, oneOf12 + " 1 diagnostic(s) reported but not graded."},
+		{"few couplings", 3, 9, nil, "9 internal coupling(s): fewer than 10, and the volatility of 3 is not known, " + capped},
+		{"an issue", 1, 12, god, medium + " " + oneOf12},
+		{"an issue and a diagnostic", 1, 12, slices.Concat(god, diagnostic), medium + note + " " + oneOf12},
+		{"every volatility known", 0, 12, god, medium},
+		{"an issue that is enough for a B", 9, 9, god,
+			medium + " 9 internal coupling(s): fewer than 10, and the volatility of 9 is not known, " + capped},
+		{"a grade worse than a B", 12, 12, issuesOfKind(GodPackage, High),
+			"Driven by 1 high/critical issue(s), led by God Package (1); distance is the largest contributor."},
+		{"an issue and no coupling", 0, 0, god, medium + " 0 internal couplings: " + capped},
+	} {
+		if got := NewReport(projectKnownBut(test.unknown, test.internal), test.found, false).Reason.Summary; got != test.want {
+			t.Errorf("with %s, the reason is\n%q, want\n%q", test.name, got, test.want)
+		}
+	}
+}
+
 func TestTheReasonNamesUpToThreeKindsThatWeighMost(t *testing.T) {
 	for _, test := range []struct {
 		name  string

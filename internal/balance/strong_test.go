@@ -78,8 +78,10 @@ func TestAStrongCouplingToADistantPackageIsAsSevereAsItsVolatility(t *testing.T)
 			"(medium volatility)."},
 		{"of a target that changed", still, changing, writing, GlobalComplexity, Medium, 0.5,
 			"(medium volatility)."},
-		{"of a target of which nothing is known", still, nothingKnown, linking, GlobalComplexity, Medium, 0.5,
-			"(volatility not known)."},
+		{"of a target of which nothing is known", still, nothingKnown, linking, GlobalComplexity, High, 0.5,
+			"(its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered)."},
+		{"of a state shared with a source of which nothing is known", nothingKnown, changing, writing, GlobalComplexity, High, 0.25,
+			"(its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered)."},
 		{"of a stable target", still, still, writing, GlobalComplexity, Low, 1,
 			"(low volatility neutralizes the distance)."},
 	} {

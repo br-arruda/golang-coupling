@@ -7,8 +7,8 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// StrongCouplings finds the strong couplings to a distant package of the project. How much each one weighs follows its
-// volatility, and one that is not known is not a stable one (ADR-005).
+// StrongCouplings finds the strong couplings to a distant package of the project. Each one is High unless its volatility
+// is known to be less than that (ADR-005).
 func StrongCouplings(project *coupling.Project) []Issue {
 	var found []Issue
 	for _, c := range project.Couplings() {
@@ -27,18 +27,19 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 	}
 	issue := Issue{
 		Kind:     GlobalComplexity,
-		Severity: Medium,
+		Severity: High,
 		Source:   c.Source.ImportPath,
 		Target:   c.Target.ImportPath,
 		Action:   strongKinds[named.Kind].action,
 		Score:    c.Score(),
 	}
-	opening, note := string(c.Strength)+" coupling", "volatility not known"
+	opening, note := string(c.Strength)+" coupling", "its volatility is "+notTakenAsStable+", "+notLowered
 	switch c.Volatility {
 	case coupling.HighVolatility:
-		issue.Kind, issue.Severity = CascadingChangeRisk, High
+		issue.Kind = CascadingChangeRisk
 		note = originsOfVolatility(project, c)
 	case coupling.MediumVolatility:
+		issue.Severity = Medium
 		note = "medium volatility"
 	case coupling.LowVolatility:
 		issue.Severity = Low
