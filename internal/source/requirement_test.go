@@ -91,6 +91,24 @@ func TestAnImportPathOfAModuleOfTheProjectIsOfNoRequirement(t *testing.T) {
 	}
 }
 
+func TestAMajorVersionOfAModuleIsAnotherModule(t *testing.T) {
+	files := map[string]string{
+		"go.mod":       "module example.com/a\n",
+		"v3/api/x.txt": "a directory of the module, which has no package that was read",
+		"api/go.mod":   "module example.com/a/api/v2\n",
+	}
+	for importPath, want := range map[string]bool{
+		"example.com/a/v2": false, "example.com/a/v2/web": false, "example.com/a/v10/web": false, "example.com/ab": false, "example.com/ab/web": false,
+		"example.com/a/v3/api": true, "example.com/a/v3/gone": true, "example.com/a/v2beta/web": true, "example.com/a/v1/web": true, "example.com/a/v0": true,
+		"example.com/a/v02/web": true, "example.com/a/v/web": true, "example.com/a/web/v2": true, "example.com/a/api/v2/v3/web": true,
+		"example.com/a/api/v2/web": true, "example.com/a/api/v3/web": true,
+	} {
+		if got, own := requiredBy(t, files, importPath); got != (coupling.Requirement{}) || own != want {
+			t.Errorf("%s is of the project: %t, and required as %+v, want %t and nothing", importPath, own, got, want)
+		}
+	}
+}
+
 func TestEachModuleOfAProjectIsReadForItsOwnPackagesAndThenTheOthers(t *testing.T) {
 	requirements := find(t, writeModules(t, map[string]string{
 		"go.mod":       "module example.com/a\n\nrequire x.io/log v1.0.0\n",
