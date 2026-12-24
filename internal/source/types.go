@@ -23,6 +23,9 @@ type reader struct {
 	byPath map[string]*unit
 	// owners are the names of the types that declare each field.
 	owners map[*types.Var]string
+	// unsureConstants and unsureArrays are those whose value or length depends on something that is not known.
+	unsureConstants map[*types.Const]bool
+	unsureArrays    map[*types.Array]bool
 	// importsOutside says that a package outside the project was asked for.
 	importsOutside bool
 	// cycles are the import paths of those that were found.
@@ -54,6 +57,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 	r := &reader{
 		root: found.Root, project: project, positions: token.NewFileSet(),
 		byPath: map[string]*unit{}, owners: map[*types.Var]string{},
+		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
 	}
 	lacking, tests := map[string]bool{}, map[string][]string{}
 	for _, each := range found.LeftOut {
@@ -98,6 +102,7 @@ func (r *reader) read(pkg *unit) {
 	checked := r.check(pkg)
 	r.project.AddPackage(pkg.identity())
 	r.describe(pkg, checked)
+	r.findUnsure(pkg, checked)
 	if !pkg.isCut {
 		r.addReferences(pkg, checked)
 		pkg.mistakes = r.countMistakes(pkg, checked)
