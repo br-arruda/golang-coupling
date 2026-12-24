@@ -53,11 +53,17 @@ func (p *Project) Distance(source, target Package) Distance {
 
 func (p *Project) contains(pkg Package) bool { return p.modules[pkg.ModulePath] }
 
-// adjacent compares two directories of one module by the rule of ADR-003.
+// adjacent compares two directories of one module by the rule of ADR-003, in which the root is no ancestor.
 func adjacent(one, other string) bool {
+	if one == other {
+		return true
+	}
 	a, b := withoutLayout(one), withoutLayout(other)
 	if len(a) > len(b) {
 		a, b = b, a
+	}
+	if len(a) == 0 {
+		return false
 	}
 	if slices.Equal(a, b[:len(a)]) {
 		return true
