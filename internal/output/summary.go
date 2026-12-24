@@ -28,7 +28,7 @@ func (s Summary) Write(w io.Writer) error {
 	inside, outside := s.couplings()
 	_, err := io.WriteString(w, joined("\n",
 		s.heading(), dimensions(inside, len(outside)), balanceState(inside),
-		s.issues(), s.priorities(), s.notAnalyzed(plain),
+		s.issues(""), s.priorities(), s.notAnalyzed(plain),
 	))
 	return err
 }
@@ -91,7 +91,8 @@ var severities = []struct {
 	{balance.Low, ""},
 }
 
-func (s Summary) issues() string {
+// issues counts what was detected. The pointer ends the line that says how to see the Low ones that are not listed.
+func (s Summary) issues(pointer string) string {
 	var lines []string
 	for _, each := range severities {
 		if count := s.Report.Count(each.is); count > 0 {
@@ -113,7 +114,7 @@ func (s Summary) issues() string {
 		title += " None"
 	}
 	if s.Report.LowLeftOut > 0 {
-		lines = append(lines, lowNotListed(s.Report.LowLeftOut))
+		lines = append(lines, lowNotListed(s.Report.LowLeftOut)+pointer)
 	}
 	if len(lines) == 0 {
 		return title + "\n"
