@@ -248,3 +248,85 @@ func TestTheCopyForASparseCheckoutHasNoneOfWhatTheCheckoutLeavesOut(t *testing.T
 		})
 	}
 }
+
+// Every git answers the same about the files that the revision has and the checkout has no more, for rules of both kinds, and
+// none leaves anything in the repository nor starts a hook of it.
+func TestWhatTheRulesOfACheckoutLeaveOutOfARevisionIsTheSameWithAnyGit(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "root.go", "a/a.go", "a/deep/x.go", "b/b.go", "b/one.go", "b/old/é o.go", "c/d/d.go", "c/kept.go")
+	first := r.git("rev-parse", "HEAD")
+	r.git("rm", "--quiet", "root.go", "a/deep/x.go", "b/one.go", "b/old/é o.go", "c/d/d.go")
+	r.git("commit", "--quiet", "--message", "gone")
+	notInA := []string{"b/b.go", "b/old/é o.go", "b/one.go", "c/d/d.go", "c/kept.go"}
+	for name, test := range map[string]struct {
+		makeSparse func(clone repository)
+		leftOut    []string
+	}{
+		"a directory":             {func(clone repository) { clone.lookOnlyIn("a") }, notInA},
+		"a directory in another":  {func(clone repository) { clone.lookOnlyIn("c/d") }, []string{"a/a.go", "a/deep/x.go", "b/b.go", "b/old/é o.go", "b/one.go"}},
+		"an index of directories": {func(clone repository) { clone.git("config", "index.sparse", "true"); clone.lookOnlyIn("a") }, notInA},
+		"patterns": {func(clone repository) {
+			clone.git("config", "core.sparseCheckoutCone", "false")
+			clone.git("sparse-checkout", "set", "--no-cone", "/*", "!/b/*", "/b/one.go", "!d.go")
+		}, []string{"b/b.go", "b/old/é o.go", "c/d/d.go"}},
+		"a file by hand": {func(clone repository) {
+			clone.git("update-index", "--skip-worktree", "b/b.go")
+			if err := os.Remove(filepath.Join(clone.dir, "b", "b.go")); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"b/b.go"}},
+	} {
+		for _, does := range []string{"", knowsNoCheckRules} {
+			t.Run(name+" "+does, func(t *testing.T) {
+				clone := r.clone()
+				test.makeSparse(clone)
+				clone.put(map[string]string{"hooks/post-index-change": "#!/bin/sh\n: >'" + filepath.ToSlash(clone.dir) + "/ran'\n"})
+				if err := os.Chmod(filepath.Join(clone.dir, "hooks", "post-index-change"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				clone.git("config", "core.hooksPath", filepath.Join(clone.dir, "hooks"))
+				if name != "an index of directories" { // git has not both
+					clone.git("config", "core.splitIndex", "true")
+				}
+				before, to := filesIn(t, clone.dir), t.TempDir()
+				if does != "" {
+					replaceGit(t, does)
+				}
+
+				passedOver, err := churn.Revision{Root: clone.dir, Commit: first}.CopyAsCheckedOut(".", to)
+
+				if err != nil || !slices.Equal(passedOver.NotCheckedOut, test.leftOut) {
+					t.Errorf("left out are %q (error %v), want %q", passedOver.NotCheckedOut, err, test.leftOut)
+				}
+				if got := len(filesIn(t, to)); got != 8-len(test.leftOut) {
+					t.Errorf("the copy has %d files, want the other %d", got, 8-len(test.leftOut))
+				}
+				if after := filesIn(t, clone.dir); !maps.Equal(after, before) {
+					t.Errorf("there are %d files in the clone, and there were %d: want each as it was", len(after), len(before))
+				}
+			})
+		}
+	}
+}
+
+// A file that was removed and one that the checkout never had would look the same.
+func TestARevisionIsNotCopiedWhenGitDoesNotSayWhatTheRulesOfTheCheckoutLeaveOut(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "a/a.go", "b/b.go", "b/gone.go")
+	first := r.git("rev-parse", "HEAD")
+	clone := r.clone()
+	clone.lookOnlyIn("a")
+	revision := churn.Revision{Root: clone.dir, Commit: first}
+	replaceGit(t, knowsNoSparse)
+
+	if _, err := revision.CopyAsCheckedOut(".", t.TempDir()); err != nil {
+		t.Errorf("with no file that is gone the error is %v, want none: the index has the answer", err)
+	}
+	clone.git("rm", "--quiet", "--cached", "--sparse", "b/gone.go")
+	_, err := revision.CopyAsCheckedOut(".", t.TempDir())
+
+	const want = "which files of the revision this checkout, which is sparse, would leave out is not known: "
+	if !errors.Is(err, churn.ErrGitFailed) || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("the error is %v, want one of git that starts with %q", err, want)
+	}
+}

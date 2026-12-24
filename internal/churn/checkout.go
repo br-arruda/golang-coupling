@@ -2,6 +2,7 @@ package churn
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +14,7 @@ type writing interface {
 	// not a file with the path that it leads to.
 	isLink(file string) bool
 	// leavesOut gives those of these files of the revision that the copy does not have.
-	leavesOut(files []string) map[string]bool
+	leavesOut(files []string) (map[string]bool, error)
 }
 
 // asCommitted writes what the revision has.
@@ -21,21 +22,34 @@ type asCommitted struct{}
 
 func (asCommitted) isLink(string) bool { return true }
 
-func (asCommitted) leavesOut([]string) map[string]bool { return nil }
+func (asCommitted) leavesOut([]string) (map[string]bool, error) { return nil, nil }
 
 // checkout writes what git would in the working tree of a repository.
 type checkout struct {
 	root string
 	// hasNoLinks says that git writes no symbolic link there, as it does on Windows unless it is told that it can.
 	hasNoLinks bool
-	index      index
+	// hasRules says that rules tell which files git has there. A person may also leave out files one by one.
+	hasRules bool
+	index    index
+	// aside is a directory for what git has to write to answer.
+	aside string
 }
 
-func checkoutOf(root string) (checkout, error) {
-	setting, err := git(root, "", "config", "--type=bool", "--get", "core.symlinks") // which fails where nothing is set
-	hasNoLinks := err == nil && strings.TrimSpace(setting) == "false"
+func checkoutOf(root, aside string) (checkout, error) {
 	index, err := indexOf(root, root)
-	return checkout{root, hasNoLinks, index}, err
+	return checkout{
+		root: root, hasNoLinks: setting(root, "core.symlinks") == "false", hasRules: setting(root, "core.sparseCheckout") == "true", index: index, aside: aside,
+	}, err
+}
+
+// setting is what a setting of git that is true or false says for a directory, empty where it is not there.
+func setting(directory, name string) string {
+	value, err := git(directory, "", "config", "--type=bool", "--get", name)
+	if err != nil { // which is also how git says that it is not there
+		return ""
+	}
+	return strings.TrimSpace(value)
 }
 
 // isLink is true also for a link that is there against the setting, which may be newer.
@@ -47,15 +61,14 @@ func (c checkout) isLink(file string) bool {
 	return err == nil
 }
 
-// leavesOut asks git, where the checkout is sparse, about the files that the index does not have. A git before 2.41 has no
-// answer, and then they are taken as changed since.
-func (c checkout) leavesOut(files []string) map[string]bool {
-	if len(c.index.skipped) == 0 {
-		return nil
-	}
+// leavesOut has the answer in the index for a file that is there, and asks git about the others where the checkout has rules.
+func (c checkout) leavesOut(files []string) (map[string]bool, error) {
 	leftOut := map[string]bool{}
 	for _, file := range c.index.skipped {
 		leftOut[file] = true
+	}
+	if len(leftOut) == 0 || !c.hasRules {
+		return leftOut, nil
 	}
 	var others []string
 	for _, file := range files {
@@ -64,11 +77,14 @@ func (c checkout) leavesOut(files []string) map[string]bool {
 		}
 	}
 	if len(others) == 0 {
-		return leftOut
+		return leftOut, nil
 	}
 	kept, err := git(c.root, strings.Join(others, "\x00")+"\x00", "sparse-checkout", "check-rules", "-z")
+	if err != nil { // a git before 2.41 does not know the command
+		kept, err = c.keptInAnotherIndex(others)
+	}
 	if err != nil {
-		return leftOut
+		return nil, fmt.Errorf("which files of the revision this checkout, which is sparse, would leave out is not known: %w", err)
 	}
 	for _, file := range others {
 		leftOut[file] = true
@@ -76,7 +92,57 @@ func (c checkout) leavesOut(files []string) map[string]bool {
 	for file := range strings.SplitSeq(kept, "\x00") {
 		delete(leftOut, file)
 	}
-	return leftOut
+	return leftOut, nil
+}
+
+// keptInAnotherIndex gives those of these files that the rules of the checkout keep, each with a zero byte after it. Git puts
+// the rules on an index with only these files, which is aside with an empty working tree. The index of the repository, its
+// working tree and its objects are neither read nor written.
+func (c checkout) keptInAnotherIndex(files []string) (kept string, err error) {
+	aside, err := os.MkdirTemp(c.aside, "rules-")
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(aside)) }()
+	aside, err = filepath.Abs(aside)
+	if err != nil {
+		return "", err
+	}
+	run := func(input string, arguments ...string) (string, error) {
+		command := gitCommand(c.root, input, append([]string{
+			"--work-tree=" + aside,
+			"-c", "core.hooksPath=" + aside, // where there is none
+			// Git puts no part of the index in the repository, nor lists of the directories: rules for whole directories say the same
+			// when they are read as patterns.
+			"-c", "core.splitIndex=false", "-c", "core.sparseCheckoutCone=false",
+		}, arguments...)...)
+		command.Env = append(command.Env, "GIT_INDEX_FILE="+filepath.Join(aside, "index"))
+		output, err := command.Output()
+		if err != nil {
+			return "", failure(err)
+		}
+		return string(output), nil
+	}
+	var entries strings.Builder
+	for _, file := range files {
+		entries.WriteString("100644 " + c.index.object + "\t" + file + "\x00") // the content has no part in the rules
+	}
+	if _, err := run(entries.String(), "update-index", "-z", "--index-info"); err != nil {
+		return "", err
+	}
+	if _, err := run("", "sparse-checkout", "reapply"); err != nil {
+		return "", err
+	}
+	marked, err := run("", "ls-files", "-t", "-z")
+	if err != nil {
+		return "", err
+	}
+	for record := range strings.SplitSeq(marked, "\x00") {
+		if mark, file, _ := strings.Cut(record, " "); mark == "H" {
+			kept += file + "\x00"
+		}
+	}
+	return kept, nil
 }
 
 // Absent is what a repository has and its checkout does not, by the paths from the root of the repository, with "/".
@@ -148,6 +214,8 @@ type index struct {
 	skipped []string
 	// submodules are the paths of the submodules, which are among the files and never among the skipped ones.
 	submodules []string
+	// object is the name of the content of one of the files, whichever it is.
+	object string
 }
 
 // indexOf reads the index at or below a directory of the repository.
@@ -161,6 +229,9 @@ func indexOf(root, directory string) (index, error) {
 		// It is "<mark> <mode> <object> <stage>", a tab and the path.
 		description, file, _ := strings.Cut(record, "\t")
 		mark, mode, _ := strings.Cut(description, " ")
+		if parts := strings.Fields(mode); len(parts) > 1 {
+			found.object = parts[1]
+		}
 		isAgain := found.files[file] // at another stage of a merge
 		found.files[file] = true
 		switch {

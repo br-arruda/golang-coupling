@@ -118,36 +118,38 @@ func TestASparseCheckoutWithNoPackageSaysHowManyFilesItLeavesOut(t *testing.T) {
 
 // The two sides are read through what the checkout has: a package that moved where nobody looks is neither gone nor new.
 func TestWhatASparseCheckoutLeavesOutIsLeftOutOfTheRevisionToo(t *testing.T) {
-	repository := repositoryOf(t, shopWithACommand)
-	git(t, repository, "mv", "internal/web", "internal/site")
-	write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nfunc main() { println() }\n")
-	git(t, repository, "add", "--all")
-	git(t, repository, "commit", "--quiet", "--message", "a move")
-	for name, clone := range map[string]string{
-		"a clone":         sparseShop(t, repository, "cmd"),
-		"a partial clone": sparsePartialShop(t, repository, "cmd"),
-	} {
-		t.Run(name, func(t *testing.T) {
-			before := stateOf(t, clone)
+	withEachGit(t, func(t *testing.T) {
+		repository := repositoryOf(t, shopWithACommand)
+		git(t, repository, "mv", "internal/web", "internal/site")
+		write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nfunc main() { println() }\n")
+		git(t, repository, "add", "--all")
+		git(t, repository, "commit", "--quiet", "--message", "a move")
+		for name, clone := range map[string]string{
+			"a clone":         sparseShop(t, repository, "cmd"),
+			"a partial clone": sparsePartialShop(t, repository, "cmd"),
+		} {
+			t.Run(name, func(t *testing.T) {
+				before := stateOf(t, clone)
 
-			wantNoChange(t, clone, 0)
+				wantNoChange(t, clone, 0)
 
-			now, then, _, _ := comparedWith(t, clone, "HEAD")
-			// Whether the patterns select something is about the files of now.
-			if want := now.Manifest.Notes[:2]; !slices.Equal(then.Manifest.Notes, want) || want[0].Name != "files-not-checked-out" {
-				t.Errorf("the notes of the revision are\n%+v\nwant\n%+v", then.Manifest.Notes, want)
-			}
-			if after := stateOf(t, clone); !maps.Equal(after, before) {
-				t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
-			}
-		})
-	}
+				now, then, _, _ := comparedWith(t, clone, "HEAD")
+				// Whether the patterns select something is about the files of now.
+				if want := now.Manifest.Notes[:2]; !slices.Equal(then.Manifest.Notes, want) || want[0].Name != "files-not-checked-out" {
+					t.Errorf("the notes of the revision are\n%+v\nwant\n%+v", then.Manifest.Notes, want)
+				}
+				if after := stateOf(t, clone); !maps.Equal(after, before) {
+					t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
+				}
+			})
+		}
 
-	_, then, changed, _ := comparedWith(t, sparseShop(t, repository, "cmd"), "HEAD~1")
+		_, then, changed, _ := comparedWith(t, sparseShop(t, repository, "cmd"), "HEAD~1")
 
-	if then.Report.NotCheckedOut != 2 || len(changed.New)+len(changed.Resolved) != 0 {
-		t.Errorf("the revision before the move leaves out %d files and the comparison is %+v, want 2 and nothing new nor resolved", then.Report.NotCheckedOut, changed)
-	}
+		if then.Report.NotCheckedOut != 2 || len(changed.New)+len(changed.Resolved) != 0 {
+			t.Errorf("the revision before the move leaves out %d files and the comparison is %+v, want 2 and nothing new nor resolved", then.Report.NotCheckedOut, changed)
+		}
+	})
 }
 
 // Each is told for one reason, which is that of a whole checkout for a file that no review compares.
@@ -178,28 +180,30 @@ directory-left-out: internal/testdata/no.go
 
 // The package still has a file, which the checkout does not have: that it is gone would be untrue.
 func TestAFileRemovedWhereASparseCheckoutDoesNotLookTellsNothingOfItsPackage(t *testing.T) {
-	repository := repositoryOf(t, shopWithACommand)
-	write(t, filepath.Join(repository, "internal", "gen", "more.go"), "package gen\n")
-	git(t, repository, "rm", "--quiet", "internal/gen/gen.go")
-	git(t, repository, "add", "--all")
-	git(t, repository, "commit", "--quiet", "--message", "another file")
-	for name, clone := range map[string]string{
-		"a clone":         sparseShop(t, repository, "cmd"),
-		"a partial clone": sparsePartialShop(t, repository, "cmd"),
-	} {
-		t.Run(name, func(t *testing.T) {
-			before := stateOf(t, clone)
+	withEachGit(t, func(t *testing.T) {
+		repository := repositoryOf(t, shopWithACommand)
+		write(t, filepath.Join(repository, "internal", "gen", "more.go"), "package gen\n")
+		git(t, repository, "rm", "--quiet", "internal/gen/gen.go")
+		git(t, repository, "add", "--all")
+		git(t, repository, "commit", "--quiet", "--message", "another file")
+		for name, clone := range map[string]string{
+			"a clone":         sparseShop(t, repository, "cmd"),
+			"a partial clone": sparsePartialShop(t, repository, "cmd"),
+		} {
+			t.Run(name, func(t *testing.T) {
+				before := stateOf(t, clone)
 
-			got := reviewOf(t, clone, "HEAD~1")
+				got := reviewOf(t, clone, "HEAD~1")
 
-			if told, want := notComparedIn(got), "not-checked-out: internal/gen/gen.go, internal/gen/more.go\n"; told != want || len(got.Packages) != 0 {
-				t.Errorf("not compared are\n%s\nwant\n%s\nand the packages are %q, want none", told, want, packagesIn(got))
-			}
-			if after := stateOf(t, clone); !maps.Equal(after, before) {
-				t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
-			}
-		})
-	}
+				if told, want := notComparedIn(got), "not-checked-out: internal/gen/gen.go, internal/gen/more.go\n"; told != want || len(got.Packages) != 0 {
+					t.Errorf("not compared are\n%s\nwant\n%s\nand the packages are %q, want none", told, want, packagesIn(got))
+				}
+				if after := stateOf(t, clone); !maps.Equal(after, before) {
+					t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
+				}
+			})
+		}
+	})
 }
 
 // withEachGit runs a test with the git of the machine, and with one that does not know the command that tells which files the
@@ -289,48 +293,50 @@ func TestAReviewOfACheckoutThatHasNoLinksTellsALinkAsItWas(t *testing.T) {
 
 // The package that moved where nobody looks is neither gone nor new, and what is only there uses nothing on either side.
 func TestAReviewLeavesOutOfTheRevisionWhatASparseCheckoutLeavesOut(t *testing.T) {
-	files := maps.Clone(shopWithACommand)
-	files["cmd/kit/kit.go"] = "package kit\n\nfunc Of() {}\n\nfunc Old() {}\n"
-	files["cmd/shop/main.go"] = "package main\n\nimport \"example.com/shop/cmd/kit\"\n\nfunc main() { kit.Old() }\n"
-	files["internal/web/kit.go"] = "package web\n\nimport \"example.com/shop/cmd/kit\"\n\nfunc init() { kit.Old() }\n"
-	repository := repositoryOf(t, files)
-	git(t, repository, "mv", "internal/web", "internal/site")
-	write(t, filepath.Join(repository, "cmd", "kit", "kit.go"), "package kit\n\nfunc Of() {}\n")
-	git(t, repository, "add", "--all")
-	git(t, repository, "commit", "--quiet", "--message", "a move")
-	partial := sparsePartialShop(t, repository, "cmd") // it has no earlier version of what changed
-	write(t, filepath.Join(partial, "cmd", "kit", "kit.go"), "package kit\n")
-	for name, test := range map[string]struct{ clone, revision, want, leftOut string }{
-		"a clone": {sparseShop(t, repository, "cmd"), "HEAD~1",
-			"cmd/kit [cmd/shop] [] anyone\n  Old; by cmd/shop: Call Old cmd/shop/main.go:5; left in cmd/shop: Call Old cmd/shop/main.go:5\n", "(internal/gen and internal/web)"},
-		"a partial clone": {partial, "HEAD", "cmd/kit [cmd/shop] [] anyone\n  Of\n", ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			clone := test.clone
-			before := stateOf(t, clone)
+	withEachGit(t, func(t *testing.T) {
+		files := maps.Clone(shopWithACommand)
+		files["cmd/kit/kit.go"] = "package kit\n\nfunc Of() {}\n\nfunc Old() {}\n"
+		files["cmd/shop/main.go"] = "package main\n\nimport \"example.com/shop/cmd/kit\"\n\nfunc main() { kit.Old() }\n"
+		files["internal/web/kit.go"] = "package web\n\nimport \"example.com/shop/cmd/kit\"\n\nfunc init() { kit.Old() }\n"
+		repository := repositoryOf(t, files)
+		git(t, repository, "mv", "internal/web", "internal/site")
+		write(t, filepath.Join(repository, "cmd", "kit", "kit.go"), "package kit\n\nfunc Of() {}\n")
+		git(t, repository, "add", "--all")
+		git(t, repository, "commit", "--quiet", "--message", "a move")
+		partial := sparsePartialShop(t, repository, "cmd") // it has no earlier version of what changed
+		write(t, filepath.Join(partial, "cmd", "kit", "kit.go"), "package kit\n")
+		for name, test := range map[string]struct{ clone, revision, want, leftOut string }{
+			"a clone": {sparseShop(t, repository, "cmd"), "HEAD~1",
+				"cmd/kit [cmd/shop] [] anyone\n  Old; by cmd/shop: Call Old cmd/shop/main.go:5; left in cmd/shop: Call Old cmd/shop/main.go:5\n", "(internal/gen and internal/web)"},
+			"a partial clone": {partial, "HEAD", "cmd/kit [cmd/shop] [] anyone\n  Of\n", ""},
+		} {
+			t.Run(name, func(t *testing.T) {
+				clone := test.clone
+				before := stateOf(t, clone)
 
-			got := reviewOf(t, clone, test.revision)
+				got := reviewOf(t, clone, test.revision)
 
-			if uses := usesIn(got); uses != test.want {
-				t.Errorf("the uses are\n%s\nwant\n%s", uses, test.want)
-			}
-			// The directories of now are internal/gen and internal/site.
-			if notes := got.Unknown.AtRevision; len(notes) != strings.Count(test.leftOut, "(") || len(notes) == 1 && !strings.Contains(notes[0].Text, test.leftOut) {
-				t.Errorf("the revision has the notes %+v, want only one of the directories %q when they are not those of now", notes, test.leftOut)
-			}
-			if told := packagesIn(got); strings.Contains(told, "internal/") {
-				t.Errorf("the packages are\n%s\nwant none that the checkout does not have", told)
-			}
-			if after := stateOf(t, clone); !maps.Equal(after, before) {
-				t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
-			}
-		})
-	}
+				if uses := usesIn(got); uses != test.want {
+					t.Errorf("the uses are\n%s\nwant\n%s", uses, test.want)
+				}
+				// The directories of now are internal/gen and internal/site.
+				if notes := got.Unknown.AtRevision; len(notes) != strings.Count(test.leftOut, "(") || len(notes) == 1 && !strings.Contains(notes[0].Text, test.leftOut) {
+					t.Errorf("the revision has the notes %+v, want only one of the directories %q when they are not those of now", notes, test.leftOut)
+				}
+				if told := packagesIn(got); strings.Contains(told, "internal/") {
+					t.Errorf("the packages are\n%s\nwant none that the checkout does not have", told)
+				}
+				if after := stateOf(t, clone); !maps.Equal(after, before) {
+					t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
+				}
+			})
+		}
 
-	got := reviewOf(t, sparseShop(t, repository, "cmd"), "HEAD")
-	if len(got.Packages) != 0 || len(got.Unknown.NotCompared)+len(got.Unknown.Unversioned) != 0 {
-		t.Errorf("the review with no change has the packages\n%s\nand does not know %+v, want nothing", packagesIn(got), got.Unknown)
-	}
+		got := reviewOf(t, sparseShop(t, repository, "cmd"), "HEAD")
+		if len(got.Packages) != 0 || len(got.Unknown.NotCompared)+len(got.Unknown.Unversioned) != 0 {
+			t.Errorf("the review with no change has the packages\n%s\nand does not know %+v, want nothing", packagesIn(got), got.Unknown)
+		}
+	})
 }
 
 // withSubmodule adds to a repository a submodule with these files, and commits it.

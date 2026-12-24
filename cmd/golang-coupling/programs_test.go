@@ -41,7 +41,7 @@ func namesPrograms(t *testing.T, repository string) (trace string) {
 	}
 	for _, command := range []string{
 		"cat-file", "check-attr", "check-ignore", "config", "diff-index", "diff-tree", "for-each-ref", "hash-object", "log", "ls-files", "ls-tree", "merge-base",
-		"rev-list", "rev-parse", "sparse-checkout", "status",
+		"rev-list", "rev-parse", "sparse-checkout", "status", "update-index",
 	} {
 		settings["alias."+command] = "!" + leaves("alias."+command, "exit 1")
 	}
