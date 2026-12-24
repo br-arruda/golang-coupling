@@ -41,8 +41,10 @@
 - **Write code, comments, commits and documentation in English.**
   _Source: the language of the records of the project_
 - **Write a commit as a Conventional Commit whose description states the intent, and name the item it
-  belongs to in a trailer `Refs: xp-<number>`.**
-  _Source: ADR-002_
+  belongs to in a trailer `Refs: xp-<number>`, in the last block of the message, with no empty line
+  between it and the other trailers.**
+  _Source: ADR-002; review of the first stories on 2026-12-24, where an empty line kept git from
+  reading the trailer_
 
 ## Quality
 
@@ -53,5 +55,10 @@
   _Source: ADR-002_
 
 ## Security
+
+- **Never add to git the copy of the book "Balancing Coupling in Software Design" that is under
+  `docs/`, nor any PDF, and quote the book by a sentence at most: it is a private reading copy and
+  the repository is public.**
+  _Source: owner's decision 2026-12-24_
 
 ## Revoked
