@@ -62,7 +62,7 @@ func analyze(asked *request, stdout io.Writer) error {
 		Manifest:   found.Manifest,
 		BlindSpots: asked.blindSpots,
 	}
-	write := output.Report{Summary: summary, Files: found.Files}.Write
+	write := output.Report{Summary: summary, Files: found.Files, CoChanges: found.CoChanges, All: asked.analysis.AllIssues}.Write
 	if asked.summary {
 		write = summary.Write
 	}

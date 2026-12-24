@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,7 +36,38 @@ func TestTheHistoryOfTheWindowReachesTheSummary(t *testing.T) {
 	}
 }
 
-// git runs a command of git, which this test needs on the machine, three months before the present. No variable of git
+func TestTheFilesThatChangedTogetherReachTheReport(t *testing.T) {
+	root := projectOf(t, shop)
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	const pages = 11 // one more than the report shows when not all are asked for
+	for commit := range 3 {
+		line := fmt.Sprintf("\n// change %d\n", commit)
+		write(t, filepath.Join(root, "internal", "rates", "now.go"), shop["internal/rates/now.go"]+line)
+		for page := range pages {
+			write(t, filepath.Join(root, "internal", "web", fmt.Sprintf("page%02d.go", page)), "package web\n"+line)
+		}
+		git(t, root, "add", "--all")
+		git(t, root, "commit", "--quiet", "--message", "a change")
+	}
+	for _, test := range []struct {
+		args  []string
+		shown int
+	}{{nil, 10}, {[]string{"--all"}, pages}} {
+		printed := succeed(t, append(test.args, root)...)
+
+		_, together, _ := strings.Cut(printed, "\n### Files That Changed Together\n")
+		for _, want := range []string{
+			fmt.Sprintf("\n%d of %d pairs ", test.shown, pages),
+			"\n| `internal/rates/now.go` | `internal/web/page00.go` | 3 | 100% |\n",
+		} {
+			if !strings.Contains(together, want) {
+				t.Errorf("golang-coupling %v printed\n%s\nwant %q under the files that changed together", test.args, printed, want)
+			}
+		}
+	}
+}
+
+// git runs a command of git, which these tests need on the machine, three months before the present. No variable of git
 // reaches it: a hook sets those that name the repository of the person.
 func git(t *testing.T, directory string, arguments ...string) {
 	t.Helper()
