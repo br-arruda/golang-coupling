@@ -66,7 +66,7 @@ func tell(name string) error {
 		return err
 	}
 	var words []string
-	for _, variable := range []string{"GIT_NO_LAZY_FETCH", "GIT_ALLOW_PROTOCOL", "GIT_OPTIONAL_LOCKS"} {
+	for _, variable := range []string{"GIT_NO_LAZY_FETCH", "GIT_ALLOW_PROTOCOL", "GIT_OPTIONAL_LOCKS", "GIT_INDEX_FILE"} {
 		words = append(words, variable+"="+os.Getenv(variable))
 	}
 	_, err = file.WriteString(strings.Join(append(words, os.Args[1:]...), " ") + "\n")

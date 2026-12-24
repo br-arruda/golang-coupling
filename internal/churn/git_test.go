@@ -167,15 +167,21 @@ func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for command := range strings.Lines(string(commands)) {
-		said, isTold := strings.CutPrefix(command, "GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=none GIT_OPTIONAL_LOCKS=0 -c core.fsmonitor=false ")
-		if !isTold {
-			t.Errorf("a command of git was told only %q", command)
+		said, isTold := strings.CutPrefix(command, "GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=none GIT_OPTIONAL_LOCKS=0 GIT_INDEX_FILE=")
+		index, said, isToldMore := strings.Cut(said, " -c core.fsmonitor=false -c index.sparse=false ")
+		if !isTold || !isToldMore {
+			t.Fatalf("a command of git was told only %q", command)
 		}
 		// Those that look at the files are told also to start no filter.
 		said, hasNone := strings.CutPrefix(said, noFilter)
 		name := strings.Fields(said)[0]
 		if looks := slices.Contains([]string{"diff-index", "hash-object", "status"}, name); looks != hasNone {
 			t.Errorf("git %s was told to start no filter: %t, want %t", name, hasNone, looks)
+		}
+		// Git may write as it reads the index, so only those that need one have it.
+		reads := slices.Contains([]string{"check-attr", "check-ignore", "diff-index", "diff-tree", "ls-files", "status"}, name)
+		if reads != (index != os.DevNull) {
+			t.Errorf("git %s was given the index %q: want none (%s) for a command that does not read it, and only for one", name, index, os.DevNull)
 		}
 		seen[name] = true
 	}

@@ -36,7 +36,8 @@ func RevisionOf(path, name string) (Revision, error) {
 	if err != nil {
 		return Revision{}, err
 	}
-	if strings.HasPrefix(name, "-") || strings.HasPrefix(name, "^") {
+	ofTheIndex := strings.HasPrefix(name, ":") && !strings.HasPrefix(name, ":/") // which has files and no commit
+	if strings.HasPrefix(name, "-") || strings.HasPrefix(name, "^") || ofTheIndex {
 		return Revision{}, fmt.Errorf("the revision %s %w", name, ErrNoCommitName)
 	}
 	if name == "" {

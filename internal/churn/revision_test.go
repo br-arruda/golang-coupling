@@ -68,7 +68,7 @@ func TestARevisionThatDoesNotExistIsSaidSo(t *testing.T) {
 func TestANameOfSomethingElseThanACommitIsRefused(t *testing.T) {
 	r := newRepository(t)
 	r.commitChange(daysAgo(1), "a.go")
-	for _, name := range []string{"^HEAD", "--all", "-q", "HEAD..HEAD", "HEAD...HEAD", "HEAD:a.go", r.git("rev-parse", "HEAD^{tree}")} {
+	for _, name := range []string{"^HEAD", "--all", "-q", "HEAD..HEAD", "HEAD...HEAD", "HEAD:a.go", ":a.go", r.git("rev-parse", "HEAD^{tree}")} {
 		got, err := churn.RevisionOf(r.dir, name)
 
 		want := "the revision " + name + " is not that of a commit: give the name of one, of a branch or of a tag"

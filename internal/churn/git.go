@@ -102,11 +102,28 @@ func holdsRepository(directory string) bool {
 
 // git runs a command of git in a directory, with that input, and gives what it wrote.
 func git(directory, input string, arguments ...string) (string, error) {
-	output, err := gitCommand(directory, input, arguments...).Output()
+	command := gitCommand(directory, input, arguments...)
+	if readsTheIndex(arguments) {
+		index, remove, err := indexToRead(directory)
+		if err != nil {
+			return "", err
+		}
+		defer remove()
+		command.Env = append(command.Env, "GIT_INDEX_FILE="+index)
+	}
+	written, err := command.Output()
 	if err != nil {
 		return "", failure(err)
 	}
-	return string(output), nil
+	return string(written), nil
+}
+
+// readsTheIndex says whether this is one of the commands that read the index.
+func readsTheIndex(arguments []string) bool {
+	for len(arguments) > 1 && arguments[0] == "-c" {
+		arguments = arguments[2:]
+	}
+	return slices.Contains([]string{"check-attr", "check-ignore", "diff-index", "diff-tree", "ls-files", "status"}, arguments[0])
 }
 
 // onlyToRead keeps each command of git from writing in the repository, which this package only reads.
@@ -117,6 +134,9 @@ var onlyToRead = []string{
 	"GIT_ALLOW_PROTOCOL=none",
 	// What a command learns of the files is not kept in the index, for which git takes a lock.
 	"GIT_OPTIONAL_LOCKS=0",
+	// Git may write in the repository as it reads the index. So no command has one to read, and fails where it would, but for
+	// those to which the function git gives what indexToRead makes. This is no index.
+	"GIT_INDEX_FILE=" + os.DevNull,
 }
 
 // gitCommand is the one place that starts git, or any program. What is not asked of git here is as important: no command writes
@@ -125,8 +145,12 @@ var onlyToRead = []string{
 // closes; and the hooks, the pager, the aliases, the programs that show a difference and those that check a signature, which
 // no command that is used here starts.
 func gitCommand(directory, input string, arguments ...string) *exec.Cmd {
-	// The daemon that watches the files has its own in the repository, and a command that looks at the files starts it.
-	arguments = append([]string{"-c", "core.fsmonitor=false"}, arguments...)
+	arguments = append([]string{
+		// The daemon that watches the files has its own in the repository, and a command that looks at the files starts it.
+		"-c", "core.fsmonitor=false",
+		// An index with every file is not made sparse as it is read, for which git writes the lists of the directories.
+		"-c", "index.sparse=false",
+	}, arguments...)
 	// Go refuses a git found in the current directory, which is how another program could take its place.
 	command := exec.Command("git", arguments...) // NOSONAR go:S4036: the git of the person, found through their PATH by design (ADR-002)
 	command.Dir = directory
