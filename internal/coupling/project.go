@@ -22,6 +22,8 @@ type Project struct {
 	testImports neighbours
 	// What each package declares, by name.
 	declarations map[Package][]Declaration
+	// notCheckedOut is how many Go files a sparse checkout leaves out.
+	notCheckedOut int
 }
 
 type neighbours map[Package]map[Package]bool
@@ -60,6 +62,12 @@ func NewProject(modulePaths ...string) *Project {
 
 // SetRoot tells the project which directory is analyzed, by its absolute path. A person reads the packages from there.
 func (p *Project) SetRoot(directory string) { p.root = directory }
+
+// SetNotCheckedOut tells the project how many of its Go files a sparse checkout leaves out, so that nothing is known of them.
+func (p *Project) SetNotCheckedOut(files int) { p.notCheckedOut = files }
+
+// NotCheckedOut is that number, 0 when it was not told.
+func (p *Project) NotCheckedOut() int { return p.notCheckedOut }
 
 // Distance is how far the target is from the source, a package of the project.
 func (p *Project) Distance(source, target Package) Distance {

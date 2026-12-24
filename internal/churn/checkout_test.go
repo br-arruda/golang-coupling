@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
@@ -56,4 +57,59 @@ func TestTheCopyForACheckoutFollowsALinkThatIsThereWhateverTheSettingSays(t *tes
 			t.Errorf("with core.symlinks=%s the copy has %q (error %v), want the file that the link leads to", setting, got, err)
 		}
 	}
+}
+
+// sparseClone is a clone of a repository made with these options, whose checkout has the directory a and the files at the root.
+func sparseClone(t *testing.T, options ...string) repository {
+	t.Helper()
+	r := newRepository(t)
+	r.git("config", "uploadpack.allowFilter", "true")
+	r.commitChange(daysAgo(9), "go.mod", "a/a.go", "b/b.go", "b/deep/é.go", "c/c.go")
+	clone := r.clone(append([]string{"--sparse"}, options...)...)
+	clone.git("sparse-checkout", "set", "a")
+	return clone
+}
+
+func TestTheFilesThatASparseCheckoutLeavesOutAreListed(t *testing.T) {
+	for name, options := range map[string][]string{
+		"a clone": nil, "a partial clone": {"--filter=blob:none"}, "an index that has only the directories": {"-c", "index.sparse=true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clone := sparseClone(t, options...)
+			clone.put(map[string]string{"c/c.go": "package here\n"}) // a file that is there is read, whatever the patterns say
+			before := filesIn(t, clone.dir)
+			for directory, want := range map[string][]string{".": {"b/b.go", "b/deep/é.go"}, "a": nil} {
+				root, got, err := churn.NotCheckedOut(filepath.Join(clone.dir, directory))
+
+				if same, _ := os.Stat(root); err != nil || !slices.Equal(got, want) || !os.SameFile(same, stat(t, clone.dir)) {
+					t.Errorf("below %s, the checkout of %s lacks %q (error %v), want %q in %s", directory, root, got, err, want, clone.dir)
+				}
+			}
+			if after := filesIn(t, clone.dir); !maps.Equal(after, before) {
+				t.Errorf("there are %d files in the clone, and there were %d: want each as it was", len(after), len(before))
+			}
+		})
+	}
+}
+
+func TestACheckoutThatIsNotSparseLeavesOutNothing(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "a/a.go", "b/b.go")
+	r.git("rm", "--quiet", "--cached", "a/a.go")
+	if err := os.Remove(filepath.Join(r.dir, "b", "b.go")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, got, err := churn.NotCheckedOut(r.dir); err != nil || len(got) != 0 {
+		t.Errorf("the checkout lacks %q (error %v), want nothing: a file that the person removed is a change", got, err)
+	}
+}
+
+func stat(t *testing.T, path string) os.FileInfo {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info
 }

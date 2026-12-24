@@ -35,6 +35,9 @@ const (
 	TestFile       Reason = "test file"
 	// Excluded is a file that the rule of the caller leaves out.
 	Excluded Reason = "excluded"
+	// NotCheckedOut is a file that the repository has and a sparse checkout does not. The search for the files does not see
+	// it: the caller that knows of it adds it to those that are left out, before they are read.
+	NotCheckedOut Reason = "not in the checkout, which is sparse"
 	// NotBuilt is a file that its name, its build constraint or its package clause leaves out of the build.
 	NotBuilt Reason = "not built for the platform of the analysis"
 	// Unreadable is a file that cannot be opened, or whose package clause cannot be read.

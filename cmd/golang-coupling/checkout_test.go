@@ -39,3 +39,32 @@ func TestACheckoutThatHasNoLinksAndNoChangeIsToldWithNoChangeAndItsUnreadFilesOn
 		t.Errorf("the baseline has notes of its own, want none:\n%s", printed)
 	}
 }
+
+// sparseShop is a clone of the changing shop, made with these options, whose sparse checkout has only its command.
+func sparseShop(t *testing.T, options ...string) string {
+	t.Helper()
+	repository := changingShop(t)
+	write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nvar Port = 80\n\nfunc main() {}\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a command")
+	git(t, repository, "config", "uploadpack.allowFilter", "true")
+	clone := checkoutOf(t, repository, append([]string{"--sparse"}, options...)...)
+	git(t, clone, "sparse-checkout", "set", "cmd")
+	return clone
+}
+
+func TestEveryOutputSaysOnceThatTheCheckoutIsSparse(t *testing.T) {
+	const note = "2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, so the couplings of the code there are unknown"
+	clone := sparseShop(t)
+	for _, flags := range []string{
+		"", "--summary", "--json", "--check", "--ai", "--hotspots", "--hotspots --json", "--deps", "--deps --json", "--impact cmd/shop", "--trace Port",
+		"--changed-since HEAD",
+	} {
+		t.Run(flags, func(t *testing.T) { wantSaidOnce(t, succeed(t, append(strings.Fields(flags), clone)...), note) })
+	}
+	for _, flags := range []string{"", "--summary", "--check", "--ai", "--json"} {
+		if printed := succeed(t, append(strings.Fields(flags), clone)...); !strings.Contains(printed, "2 Go file(s) are not in the sparse checkout") {
+			t.Errorf("with %q the reason of the grade is not that the checkout is sparse:\n%s", flags, printed)
+		}
+	}
+}

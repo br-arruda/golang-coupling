@@ -70,7 +70,7 @@ func Run(options Options) (*Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
-	return options.analyze(rules{settings, root, root}, func(months int, present time.Time) (churn.History, error) {
+	return options.analyze(rules{settings, root, root}, notCheckedOut(root), func(months int, present time.Time) (churn.History, error) {
 		return churn.Read(root, months, present)
 	})
 }
@@ -91,12 +91,14 @@ func (o Options) open() (string, *config.Config, error) {
 	return root, settings, nil
 }
 
-// analyze analyzes the tree of the rules, whose history the function reads.
-func (o Options) analyze(settings rules, reader historyReader) (*Analysis, error) {
+// analyze analyzes the tree of the rules, which does not have these files because of a sparse checkout, given as notCheckedOut
+// does. The function reads its history.
+func (o Options) analyze(settings rules, absent []string, reader historyReader) (*Analysis, error) {
 	found, err := source.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return nil, err
 	}
+	leaveOut(found, absent, settings)
 	if len(found.Packages) == 0 {
 		return nil, nothingIn(o.typed(), found)
 	}

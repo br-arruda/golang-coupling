@@ -14,9 +14,13 @@ type Report struct {
 	InternalCouplings int
 	// UnknownVolatility is the number of those whose volatility is not known.
 	UnknownVolatility int
+	// NotCheckedOut is the number of Go files that the repository has and a sparse checkout does not, so that nothing here is
+	// about them.
+	NotCheckedOut int
 	// Score is the mean of those of the internal couplings, from 0 to 1, the best and that of a project with none.
 	Score float64
-	// Grade follows the issues that are neither diagnostics nor Low. It is an A only when every volatility is known.
+	// Grade follows the issues that are neither diagnostics nor Low. It is an A only when every volatility is known
+	// and the checkout leaves out no file.
 	Grade Grade
 	// Reason explains the grade.
 	Reason Reason
@@ -26,7 +30,7 @@ type Report struct {
 // out unless all are asked for, which changes the list and its counts, and never the grade nor what drives it.
 // The history is how much was read for the volatilities, and says only what would make known those that are not.
 func NewReport(project *coupling.Project, found []Issue, history History, all bool) Report {
-	report := Report{Issues: list(found, all), Score: 1}
+	report := Report{Issues: list(found, all), Score: 1, NotCheckedOut: project.NotCheckedOut()}
 	report.LowLeftOut = len(list(found, true)) - len(report.Issues)
 	total := 0.0
 	for _, c := range project.Couplings() {
@@ -41,7 +45,7 @@ func NewReport(project *coupling.Project, found []Issue, history History, all bo
 	if report.InternalCouplings > 0 {
 		report.Score = total / float64(report.InternalCouplings)
 	}
-	report.Grade = gradeOf(graded(report.Issues), evidence{report.InternalCouplings, report.UnknownVolatility})
+	report.Grade = gradeOf(graded(report.Issues), evidence{report.InternalCouplings, report.UnknownVolatility, report.NotCheckedOut})
 	report.Reason = reasonFor(report.Issues, report.InternalCouplings, report.Cap(), history)
 	return report
 }

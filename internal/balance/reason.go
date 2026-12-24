@@ -208,5 +208,13 @@ func (e evidence) shortage() string {
 	default:
 		missing = fmt.Sprintf("%d internal coupling(s): fewer than %d,", e.couplings, enoughCouplings)
 	}
+	if e.notCheckedOut > 0 {
+		leftOut := fmt.Sprintf("%d Go file(s) are not in the sparse checkout:", e.notCheckedOut)
+		if e.isEnough() {
+			missing = leftOut
+		} else {
+			missing = strings.TrimRight(missing, ":,") + ", and " + leftOut
+		}
+	}
 	return missing + " too little data to certify balance; grade capped at B."
 }

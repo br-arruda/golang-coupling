@@ -38,3 +38,43 @@ func (c checkout) isLink(file string) bool {
 	_, err := os.Readlink(filepath.Join(c.root, filepath.FromSlash(file)))
 	return err == nil
 }
+
+// NotCheckedOut lists the files at or below a directory that its repository has and that the checkout leaves out because it
+// is a sparse one, by their paths from the root of the repository, which it gives too, with "/". It reads no content.
+func NotCheckedOut(directory string) (root string, files []string, err error) {
+	root, err = rootOf(directory)
+	if err != nil {
+		return "", nil, err
+	}
+	index, err := indexOf(root, directory)
+	return root, index.skipped, err
+}
+
+// index is what a repository has for the next commit.
+type index struct {
+	// files are the paths of all, and skipped those that the working tree does not have because git was told to leave them out.
+	files   map[string]bool
+	skipped []string
+}
+
+// indexOf reads the index at or below a directory of the repository.
+func indexOf(root, directory string) (index, error) {
+	list, err := git(directory, "", "ls-files", "-t", "-z", "--full-name")
+	if err != nil {
+		return index{}, ofLists(root, err, "HEAD") // an index that is sparse too needs the lists of the directories
+	}
+	found := index{files: map[string]bool{}}
+	for record := range strings.SplitSeq(strings.TrimSuffix(list, "\x00"), "\x00") {
+		mark, file, _ := strings.Cut(record, " ")
+		found.files[file] = true
+		if mark == "S" && !isThere(root, file) {
+			found.skipped = append(found.skipped, file)
+		}
+	}
+	return found, nil
+}
+
+func isThere(root, file string) bool {
+	_, err := os.Lstat(filepath.Join(root, filepath.FromSlash(file)))
+	return err == nil
+}
