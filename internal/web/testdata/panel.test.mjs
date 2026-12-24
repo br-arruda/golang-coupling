@@ -100,7 +100,7 @@ test('a project with no issue says that it is no proof, and what to do next', ()
     const none = { ...shop().summary, critical_issues: 0, high_issues: 0, medium_issues: 0, low_issues: 0 };
     const told = text(at(shop({ summary: none }), 'overview', ''));
     assert.match(told, /No issue was found\. That is no proof that there is none/);
-    assert.match(told, /golang-coupling --check/);
+    assert.match(told, /let golang-coupling --check --fail-on medium fail a build that brings one that counts for the grade\./);
     assert.doesNotMatch(text(at(shop(), 'overview', '')), /No issue was found/);
 });
 

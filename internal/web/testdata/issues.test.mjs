@@ -56,7 +56,7 @@ test('a severity with no issue, and a project with none, say so and what to do n
     assert.match(text(none), /No issue of this project is High\. See all 7 issues/);
     const clean = at(shop({ issues: [] }), 'issues', '');
     assert.match(text(clean), /No issue was found\. That is no proof that there is none/);
-    assert.match(text(clean), /golang-coupling --check/);
+    assert.match(text(clean), /let golang-coupling --check --fail-on medium fail a build that brings one that counts for the grade\./);
     assert.match(text(at(shop(), 'issues', 'worst')), /There is no such page/);
 });
 

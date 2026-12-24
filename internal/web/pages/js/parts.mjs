@@ -1,4 +1,4 @@
-import { el, pathParts } from './dom.mjs';
+import { FITS_A_LINE, el, pathParts } from './dom.mjs';
 import { addressOf } from './route.mjs';
 
 export const FIRST_OF_A_LIST = 20;
@@ -7,7 +7,10 @@ export const SEVERITIES = ['Critical', 'High', 'Medium', 'Low'];
 
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 export const packages = number => count(number, 'package');
-export const command = text => el('code', { class: 'command' }, text);
+/** What is typed in a terminal. It breaks only between two words, and only when no line of a narrow screen has room for it. */
+export const command = text => (text.length > FITS_A_LINE
+    ? el('code', null, text.split(/( )/).map(word => (word === ' ' ? word : el('span', { class: 'part' }, word))))
+    : el('code', { class: 'command' }, text));
 export const heading = (...children) => el('h1', { tabindex: '-1' }, children);
 
 // A directory has everywhere this name, and a package the one that the command prints in a terminal.

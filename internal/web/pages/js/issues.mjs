@@ -20,7 +20,7 @@ const endsInWords = issue => [ends(issue, name => name)].flat().join('');
 /** What to do in a project of which no issue was found, which proves nothing. */
 export const noIssue = () => el('p', null, 'No issue was found. That is no proof that there is none: ',
     el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'see what was not analyzed'),
-    '. To keep it so, let ', command('golang-coupling --check'), ' fail a build that brings one.');
+    '. To keep it so, let ', command('golang-coupling --check --fail-on medium'), ' fail a build that brings one that counts for the grade.');
 
 /** The issues of a severity, or all of them, in the order of the report. The first thing to do there is to open one. */
 export function issuesPage(panel, filter, open) {
