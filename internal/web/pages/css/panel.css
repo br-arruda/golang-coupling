@@ -250,7 +250,7 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
 /* A table of the report has more columns than the others: it moves in its box, and the page stays where it is. */
 .wide { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
 /* The edge where more of it is out of sight. */
-.cut { position: relative; }
+.cut { position: relative; max-width: 840px; }
 .cut[data-more~="left"]::before { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 24px; border-left: 2px solid var(--edge); border-radius: 6px 0 0 6px; background: linear-gradient(to right, var(--shade), transparent); pointer-events: none; }
 .cut[data-more~="right"]::after { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; right: 0; width: 24px; border-right: 2px solid var(--edge); border-radius: 0 6px 6px 0; background: linear-gradient(to left, var(--shade), transparent); pointer-events: none; }
 .wide table { max-width: none; border: 0; border-radius: 0; }

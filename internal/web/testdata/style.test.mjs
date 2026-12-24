@@ -85,3 +85,7 @@ test('what is touched where to start is a row, and none is over another', () => 
     assert.equal(declared('.wide .to', narrow).margin, '0');
     assert.equal(declared('.wide td:empty', narrow).display, 'none');
 });
+
+test('a table that moves in a box is 840 px wide at most, as any other', () => {
+    assert.equal(declared('.cut')['max-width'], '840px');
+});
