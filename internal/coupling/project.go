@@ -12,6 +12,7 @@ type Project struct {
 	modules    map[string]bool
 	packages   map[string]Package
 	references map[pair][]Reference
+	traits     map[Package]Traits
 	// The other packages of the project that each package refers to, and those that refer to it.
 	dependencies, dependents neighbours
 }
@@ -38,6 +39,7 @@ func NewProject(modulePaths ...string) *Project {
 		modules:      map[string]bool{},
 		packages:     map[string]Package{},
 		references:   map[pair][]Reference{},
+		traits:       map[Package]Traits{},
 		dependencies: neighbours{},
 		dependents:   neighbours{},
 	}
@@ -103,6 +105,20 @@ func (p *Project) DisplayName(pkg Package) string {
 
 // AddPackage puts a package of its modules in the project. Adding it again changes nothing.
 func (p *Project) AddPackage(pkg Package) { p.packages[pkg.ImportPath] = pkg }
+
+// Describe keeps what was learned of a package, in place of what the project knew of it. Of a package outside the project
+// nothing is kept.
+func (p *Project) Describe(pkg Package, traits Traits) {
+	if p.contains(pkg) {
+		p.traits[pkg] = traits
+	}
+}
+
+// Traits is what was learned of a package; false when it was not described.
+func (p *Project) Traits(pkg Package) (Traits, bool) {
+	traits, described := p.traits[pkg]
+	return traits, described
+}
 
 // Packages lists the packages by import path.
 func (p *Project) Packages() []Package {
