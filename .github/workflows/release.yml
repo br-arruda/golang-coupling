@@ -26,9 +26,14 @@ jobs:
       - name: Refuse a tag that is no version of this tool
         run: scripts/release-tag.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        # This check decides what is published, so nothing in it comes from a cache, which another run could have written.
         with:
           go-version-file: go.mod
+          cache: false
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          cache: false
+          install_args: --include-task-tools
       # The check of every change.
       - run: mise run check
       - run: mise run release-check
