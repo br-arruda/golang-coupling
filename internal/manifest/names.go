@@ -15,6 +15,8 @@ func namesOf(facts Facts) map[string][]string {
 		"type-errors":                  facts.TypeErrors,
 		"import-cycles":                facts.ImportCycles,
 		"package-names-untied":         facts.Untied,
+		"names-alone-untied":           facts.UntiedAlone,
+		"names-not-found":              facts.Missing,
 		"patterns-unmatched":           facts.Unmatched,
 		"volatility-unknown":           facts.UnknownVolatility,
 	}
