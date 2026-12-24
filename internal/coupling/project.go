@@ -143,12 +143,13 @@ func (p *Project) AddReference(source, target Package, reference Reference) {
 func (p *Project) Couplings() []Coupling {
 	couplings := make([]Coupling, 0, len(p.references))
 	for tied, references := range p.references {
+		strength := strongest(references)
 		couplings = append(couplings, Coupling{
 			Source:     tied.source,
 			Target:     tied.target,
-			Strength:   strongest(references),
+			Strength:   strength,
 			Distance:   p.Distance(tied.source, tied.target),
-			Volatility: UnknownVolatility,
+			Volatility: p.volatility(tied, strength),
 			References: slices.SortedFunc(slices.Values(references), compareReferences),
 		})
 	}
@@ -156,6 +157,16 @@ func (p *Project) Couplings() []Coupling {
 		return cmp.Or(comparePackages(a.Source, b.Source), comparePackages(a.Target, b.Target))
 	})
 	return couplings
+}
+
+// volatility is the one of the target. A functional coupling is a dependency both ways, so that a change of either
+// package reaches the other: its volatility is the higher of the two.
+func (p *Project) volatility(tied pair, strength Strength) Volatility {
+	ofTarget := p.traits[tied.target].Volatility.Volatility()
+	if strength != Functional {
+		return ofTarget
+	}
+	return higher(ofTarget, p.traits[tied.source].Volatility.Volatility())
 }
 
 // Dependencies lists by import path the other packages of the project that the package refers to.

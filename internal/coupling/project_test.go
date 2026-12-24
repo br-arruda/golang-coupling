@@ -205,3 +205,43 @@ func TestTheNeighboursOfAPackageAreTheOtherPackagesOfTheProjectListedOnce(t *tes
 		}
 	}
 }
+
+func TestTheVolatilityOfACouplingIsTheOneOfItsTargetAndOfAFunctionalOneTheHigherOfTheTwo(t *testing.T) {
+	const low, medium, high, unknown = LowVolatility, MediumVolatility, HighVolatility, UnknownVolatility
+	source, target := packageIn(app, "a"), packageIn(app, "b")
+	for _, test := range []struct {
+		kind             Kind
+		ofSource, target Volatility
+		want             Volatility
+	}{
+		{Call, high, low, low},
+		{FieldRead, low, medium, medium},
+		{Linkname, high, medium, medium},
+		{Call, high, unknown, unknown},
+		{Call, unknown, low, low},
+
+		{VariableWrite, high, low, high},
+		{VariableWrite, low, medium, medium},
+		{VariableWrite, medium, low, medium},
+		{VariableWrite, low, low, low},
+		{VariableWrite, unknown, low, unknown},
+		{VariableWrite, medium, unknown, unknown},
+		{VariableWrite, unknown, high, high},
+		{VariableWrite, high, unknown, high},
+	} {
+		project := NewProject(app)
+		describe := func(pkg Package, volatility Volatility) {
+			if volatility != unknown {
+				project.Describe(pkg, Traits{Volatility: VolatilityEvidence{Override: volatility}})
+			}
+		}
+		describe(target, test.target)
+		project.AddReference(source, target, Reference{Kind: test.kind})
+		describe(source, test.ofSource)
+
+		if got := project.Couplings()[0].Volatility; got != test.want {
+			t.Errorf("a %s from a package with the volatility %s to one with %s makes a coupling with %s, want %s",
+				test.kind, test.ofSource, test.target, got, test.want)
+		}
+	}
+}

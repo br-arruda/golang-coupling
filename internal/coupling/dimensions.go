@@ -61,6 +61,14 @@ func (v Volatility) Known() bool {
 	return known
 }
 
+// higher is the greater of two volatilities. What is not known gives way only to High, which nothing exceeds.
+func higher(one, other Volatility) Volatility {
+	if one.Value() > other.Value() || one.Value() == other.Value() && one.Known() {
+		return one
+	}
+	return other
+}
+
 // VolatilityOfCommits is the volatility of a package that this number of commits changed. The limits are for the commits
 // of a whole package, which gathers several files, and not for those of one file (ADR-005).
 func VolatilityOfCommits(commits int) Volatility {

@@ -27,8 +27,10 @@ type Coupling struct {
 	Source Package
 	Target Package
 	// Strength is the strongest among the references.
-	Strength   Strength
-	Distance   Distance
+	Strength Strength
+	Distance Distance
+	// Volatility is the one of the target or, when the strength is Functional, the higher of the two packages. It may be
+	// not known.
 	Volatility Volatility
 	References []Reference
 }
