@@ -31,14 +31,14 @@ const (
 
 // Differences lists by path the files that differ between the revision and the working tree: those of the commits made
 // since, what is staged, what is not and the new files, without those that git ignores. A file that only the checkout writes
-// otherwise, as with other ends of lines, does not differ. Git writes nothing in the repository.
+// otherwise, as with other ends of lines, does not differ.
 func (r Revision) Differences() ([]Difference, error) {
 	// This command may name a file that is the same, when its date changed, because it does not write what it learned.
-	list, err := git(r.Root, "", quietly("diff-index", "-z", "--ignore-submodules=dirty", r.Commit, "--")...)
+	list, err := git(r.Root, "", "diff-index", "-z", "--ignore-submodules=dirty", r.Commit, "--")
 	if err != nil {
-		return nil, err
+		return nil, ofLists(r.Root, err, r.Commit)
 	}
-	news, err := git(r.Root, "", quietly("ls-files", "-z", "--others", "--exclude-standard")...)
+	news, err := git(r.Root, "", "ls-files", "-z", "--others", "--exclude-standard")
 	if err != nil {
 		return nil, err
 	}
@@ -53,11 +53,6 @@ func (r Revision) Differences() ([]Difference, error) {
 		}
 	}
 	return r.confirmed(found)
-}
-
-// quietly has git write nothing in the repository, not even what it learned of the files.
-func quietly(arguments ...string) []string {
-	return append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, arguments...)
 }
 
 // candidate is a file that may differ.

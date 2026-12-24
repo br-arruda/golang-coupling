@@ -37,6 +37,11 @@ func TestWhatAPartialCloneLacksIsToldWithHowMuchAndWithTheRemedy(t *testing.T) {
 
 			_, err := revisionOf(t, clone.dir, "HEAD~2").Copy(".", t.TempDir())
 			wantPartial(t, err, test.copied)
+			if _, err := revisionOf(t, clone.dir, "HEAD~2").Differences(); test.history != "" {
+				wantPartial(t, err, test.copied)
+			} else if err != nil {
+				t.Errorf("the lists of the files are there, and to compare them gives the error %v", err)
+			}
 
 			history, err := churn.Read(clone.dir, 6, present)
 			if test.history != "" {

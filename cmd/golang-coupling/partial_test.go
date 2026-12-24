@@ -47,7 +47,7 @@ func TestNoFlagAddsNorChangesAFileOfAPartialClone(t *testing.T) {
 		for _, flags := range []string{
 			"", "--summary", "--json", "--check", "--ai", "--hotspots", "--deps", "--impact internal/rates", "--trace Current",
 			"--baseline HEAD~5", "--check --baseline HEAD~5", "--baseline HEAD~5 --json", "--history=3", "--history=3 --json",
-			"--baseline 1234567890123456789012345678901234567890",
+			"--baseline 1234567890123456789012345678901234567890", "--changed-since HEAD", "--changed-since HEAD~5", "--changed-since HEAD~5 --json",
 		} {
 			run(append(strings.Fields(flags), clone), present, &strings.Builder{}, &strings.Builder{})
 
@@ -66,10 +66,12 @@ func TestWhatAPartialCloneLacksIsToldOnceWithItsRemedy(t *testing.T) {
 		clone := partialClone(t, repository, filter)
 		reason := "the repository is a partial clone that lacks " + lacks
 
-		var stdout, stderr strings.Builder
-		status := run([]string{"--baseline", "HEAD~5", clone}, present, &stdout, &stderr)
-		if want := "golang-coupling: at the revision HEAD~5, " + reason + remedy + "\n"; status != 1 || stdout.Len() != 0 || stderr.String() != want {
-			t.Errorf("with the filter %s, --baseline exited %d and wrote %q, want 1 and %q", filter, status, stderr.String(), want)
+		for _, flag := range []string{"--baseline", "--changed-since"} {
+			var stdout, stderr strings.Builder
+			status := run([]string{flag, "HEAD~5", clone}, present, &stdout, &stderr)
+			if want := "golang-coupling: at the revision HEAD~5, " + reason + remedy + "\n"; status != 1 || stdout.Len() != 0 || stderr.String() != want {
+				t.Errorf("with the filter %s, %s exited %d and wrote %q, want 1 and %q", filter, flag, status, stderr.String(), want)
+			}
 		}
 
 		series := succeed(t, "--history=3", clone)

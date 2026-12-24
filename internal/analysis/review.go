@@ -36,7 +36,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	}
 	changed, err := r.at.Differences()
 	if err != nil {
-		return nil, err
+		return nil, atRevision{r.name, err.Error(), err}
 	}
 	copied, err := copyOf(r.at, r.root, directory)
 	if err != nil {

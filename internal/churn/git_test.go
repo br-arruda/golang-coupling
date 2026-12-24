@@ -134,6 +134,9 @@ func TestAGitThatDoesNotKnowHowToForgoTheFetchMakesNoneEither(t *testing.T) {
 func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 	r := newRepository(t)
 	r.commitChange(daysAgo(9), "a/a.go")
+	if err := os.WriteFile(filepath.Join(r.dir, "a", "a.go"), []byte("package a\n\n// Changed.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	told := filepath.Join(t.TempDir(), "told")
 	t.Setenv(toldGit, told)
 	replaceGit(t, tellsWhatItIsTold)
@@ -147,7 +150,9 @@ func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 	_, notCopied := revision.Copy(".", t.TempDir())
 	_, noBranch := churn.BranchOf(r.dir, 6, present)
 	_, noStatus := churn.Uncommitted(revision.Root, ".")
-	if err := errors.Join(err, failed, notCopied, noBranch, noStatus); err != nil || missing == nil {
+	_, noDifference := revision.Differences()
+	_, noAncestry := revision.Ancestry()
+	if err := errors.Join(err, failed, notCopied, noBranch, noStatus, noDifference, noAncestry); err != nil || missing == nil {
 		t.Fatalf("the errors are %v and, of a revision that is missing, %v", err, missing)
 	}
 
@@ -163,7 +168,10 @@ func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 		}
 		seen[strings.Fields(said)[0]] = true
 	}
-	if got, want := slices.Sorted(maps.Keys(seen)), []string{"cat-file", "diff-tree", "for-each-ref", "ls-tree", "rev-list", "rev-parse", "status"}; !slices.Equal(got, want) {
+	want := []string{
+		"cat-file", "diff-index", "diff-tree", "for-each-ref", "hash-object", "ls-files", "ls-tree", "merge-base", "rev-list", "rev-parse", "status",
+	}
+	if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, want) {
 		t.Errorf("the commands are %q, want %q", got, want)
 	}
 }
