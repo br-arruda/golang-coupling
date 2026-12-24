@@ -83,6 +83,11 @@ In a directory of a Go module, or with modules below it:
 golang-coupling --summary
 ```
 
+The project is every module there. One in a repository of its own, as a git submodule is, counts only
+where the project is built with it: by a local `replace`, a `go.work` or an import of a directory in
+it. Its volatility is then not known unless `.coupling.toml` declares it, as the history that is read
+is not its own. Any other is left out, and a note says so.
+
 This is what it says of this repository. The history of git changes with every commit, so `--no-git`
 leaves it out of this example; leave the flag out on your project.
 
