@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -376,5 +377,16 @@ func TestWhatAnotherPackageReachesOfATypeThatIsNotExportedIsToldByTheWholePackag
 		if told := strings.Join(told, " "); told != test.want {
 			t.Errorf("when %s the review tells\n%s\nwant\n%s", name, told, test.want)
 		}
+	}
+}
+
+func TestAnotherNameForATypeParameterChangesNoDeclaration(t *testing.T) {
+	const file = "package kit\n\ntype Box[T any] struct {\n\tValue T\n\tMany, few []T\n}\n\nfunc (b *Box[T]) Get() T { var one T; return one }\n\ntype List[T any] []T\n\n" +
+		"func Map[T any](all []T, f func(T) T) []T { return nil }\n\ntype Reader[T any] interface{ Read() T }\n"
+	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "kit/kit.go": file})
+	write(t, filepath.Join(repository, "kit", "kit.go"), regexp.MustCompile(`\bT\b`).ReplaceAllString(file, "V"))
+
+	if told, want := packagesIn(reviewOf(t, repository, "HEAD")), "kit example.com/shop/kit kit kit/kit.go\n"; told != want {
+		t.Errorf("the packages are\n%s\nwant\n%s", told, want)
 	}
 }

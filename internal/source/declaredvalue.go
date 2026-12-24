@@ -51,37 +51,49 @@ func (v valueSpec) own() []ast.Expr {
 	return v.values
 }
 
-// addConstant adds a constant, whose value goes into the packages that use it.
-func (d *declaration) addConstant(of valueSpec) {
-	text := of.text(of.own())
-	if usesIota(of.own()) {
-		text += fmt.Sprintf(" with iota = %d", of.place)
+// addConstants adds constants, whose values go into the packages that use them.
+func (d *declaration) addConstants(all []valueSpec) {
+	for _, each := range all {
+		text := each.text(each.own())
+		if usesIota(each.own()) {
+			text += fmt.Sprintf(" with iota = %d", each.place)
+		}
+		d.add(each.name.Pos(), Declared{
+			Name: each.name.Name, Kind: coupling.ConstantDeclaration, Visible: each.name.IsExported(), Seen: text, Whole: text,
+		})
 	}
-	d.add(of.name.Pos(), Declared{
-		Name: of.name.Name, Kind: coupling.ConstantDeclaration, Visible: of.name.IsExported(), Seen: text, Whole: text,
-	})
 }
 
-// addVariable adds a variable. Another package sees its type, and not what it starts with.
-func (d *declaration) addVariable(of valueSpec) {
-	values := of.own()
-	declared := Declared{Name: of.name.Name, Kind: coupling.VariableDeclaration, Visible: of.name.IsExported(), Whole: of.text(values)}
-	if of.typed != nil {
-		declared.Seen = of.text(nil)
-	} else {
-		shapes := make([]ast.Expr, len(values))
-		for i, value := range values {
-			shapes[i] = shapeOf(value)
+// addVariables adds variables. Another package sees the type of one, and not what it starts with.
+func (d *declaration) addVariables(all []valueSpec) {
+	wholes := make([]string, len(all))
+	for i, each := range all {
+		wholes[i] = each.text(each.own()) + each.among()
+	}
+	for i, each := range all {
+		d.add(each.name.Pos(), Declared{
+			Name: each.name.Name, Kind: coupling.VariableDeclaration, Visible: each.name.IsExported(), Seen: seen(each.shape()) + each.among(), Whole: wholes[i],
+		})
+	}
+}
+
+// among is the place of the name among those that share one value, empty when it has its own or none.
+func (v valueSpec) among() string {
+	if len(v.values) == 0 || len(v.values) == v.count {
+		return ""
+	}
+	return fmt.Sprintf(" at %d", v.at)
+}
+
+// shape is the variable with its type or, when it has none, with what of its value tells it.
+func (v valueSpec) shape() ast.Node {
+	shape := &ast.ValueSpec{Names: []*ast.Ident{v.name}, Type: v.typed}
+	if v.typed == nil {
+		for _, value := range v.own() {
+			shape.Values = append(shape.Values, shapeOf(value))
 		}
-		shape := &ast.ValueSpec{Names: []*ast.Ident{of.name}, Values: shapes}
-		ast.Inspect(shape, keepWhatIsSeen)
-		declared.Seen = printed(shape)
 	}
-	if len(values) > 0 && len(values) != of.count {
-		place := fmt.Sprintf(" at %d", of.at)
-		declared.Seen, declared.Whole = declared.Seen+place, declared.Whole+place
-	}
-	d.add(of.name.Pos(), declared)
+	return shape
 }
 
 // shapeOf leaves of a value what tells its type, as far as the text alone does: the function of a call and not what it gets,
