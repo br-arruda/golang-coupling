@@ -17,7 +17,8 @@ type Reason struct {
 	Leading []Contribution
 	// Dimension is the one that weighs most among the issues that drive the grade, empty when none does.
 	Dimension Dimension
-	// VolatilityNote says how much volatility has to do with the grade, empty when it has nothing.
+	// VolatilityNote says how many of the issues that count are of volatility, and how many diagnostics do not count, empty
+	// when there is neither.
 	VolatilityNote string
 	// AtWorstCase is how many of the issues that drive the grade have their severity only because a volatility is not known.
 	AtWorstCase int
@@ -132,12 +133,15 @@ func dominantDimension(issues []Issue) Dimension {
 
 func volatilityNote(issues []Issue, diagnostics int) string {
 	volatile := countIf(issues, func(issue Issue) bool { return dimensions[issue.Kind] == VolatilityDimension })
-	note := fmt.Sprintf("Volatility/churn contributes through %d issue(s)", volatile)
+	contributes := fmt.Sprintf("Volatility/churn contributes through %d issue(s)", volatile)
+	notCounted := fmt.Sprintf("%d diagnostic(s) reported but not graded.", diagnostics)
 	switch {
-	case diagnostics > 0:
-		return note + fmt.Sprintf(", plus %d diagnostic(s) reported but not graded.", diagnostics)
+	case volatile > 0 && diagnostics > 0:
+		return contributes + ", plus " + notCounted
 	case volatile > 0:
-		return note + "."
+		return contributes + "."
+	case diagnostics > 0:
+		return notCounted
 	default:
 		return ""
 	}

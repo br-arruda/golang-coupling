@@ -39,7 +39,7 @@ func TestWithNoIssueThatCountsTheReasonIsTheNumberOfInternalCouplings(t *testing
 func TestTheReasonOfABSaysWhatKeepsItFromBeingBetter(t *testing.T) {
 	const (
 		medium  = "Driven by 1 medium issue(s), led by God Package (1); distance is the largest contributor."
-		note    = " Volatility/churn contributes through 0 issue(s), plus 1 diagnostic(s) reported but not graded."
+		note    = " 1 diagnostic(s) reported but not graded."
 		capped  = "too little data to certify balance; grade capped at B."
 		none    = "0 internal couplings: " + capped
 		oneOf12 = "The volatility of 1 of 12 internal coupling(s) is not known: " + capped
@@ -214,8 +214,8 @@ func TestTheReasonForAGradeWithIssuesReadsAsOneLine(t *testing.T) {
 		{
 			found: slices.Concat(issuesOfKind(GodPackage, Medium), diagnostics),
 			want: "Driven by 1 medium issue(s), led by God Package (1); distance is the largest contributor. " +
-				"Volatility/churn contributes through 0 issue(s), plus 2 diagnostic(s) reported but not graded.",
-			note: "Volatility/churn contributes through 0 issue(s), plus 2 diagnostic(s) reported but not graded.",
+				"2 diagnostic(s) reported but not graded.",
+			note: "2 diagnostic(s) reported but not graded.",
 		},
 	} {
 		got := NewReport(projectWith(100), test.found, true).Reason
