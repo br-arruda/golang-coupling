@@ -3,6 +3,7 @@ package config
 import (
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
 )
@@ -22,7 +23,17 @@ func fixedStart(pattern string) string {
 type patterns []string
 
 func (p patterns) selects(name string) bool {
-	return slices.ContainsFunc(p, func(pattern string) bool { return doublestar.MatchUnvalidated(pattern, name) })
+	return slices.ContainsFunc(p, func(pattern string) bool {
+		return doublestar.MatchUnvalidated(withoutDotSlash(pattern), name)
+	})
+}
+
+// withoutDotSlash lets a pattern start as the reports show a package, "./internal/store"; "./" alone is the root.
+func withoutDotSlash(pattern string) string {
+	if pattern == "./" {
+		return "."
+	}
+	return strings.TrimPrefix(pattern, "./")
 }
 
 // table is a table of the file whose keys are lists of patterns.

@@ -246,6 +246,9 @@ func TestAPatternSelectsDirectoriesFromTheOneOfTheConfigurationFile(t *testing.T
 		{"**/sql", []string{"sql", "internal/store/sql"}, []string{"internal/mysql"}},
 		{"**", []string{".", "internal", "internal/store/sql"}, nil},
 		{".", []string{"."}, []string{"internal"}},
+		{"./", []string{"."}, []string{"internal"}},
+		{"./internal/store/**", []string{"internal/store", "internal/store/sql"}, []string{"internal", "."}},
+		{"./**", []string{".", "internal/store"}, nil},
 		{"v?", []string{"v1", "v2"}, []string{"v", "v10"}},
 		{"v[12]", []string{"v1", "v2"}, []string{"v3"}},
 		{"v[!12]", []string{"v3"}, []string{"v1"}},
@@ -336,6 +339,33 @@ exclude = ["internal/pb/**", "**/*_gen.go"]
 		if got := settings.Excludes(filepath.Join(root, file)); got != want {
 			t.Errorf("%s is left out: %t, want %t", file, got, want)
 		}
+	}
+}
+
+func TestAPatternOfAnyListMayBeWrittenAsTheReportsShowAPackage(t *testing.T) {
+	root := project(t, map[string]string{".coupling.toml": `
+[analysis]
+prelude_packages = ["./internal/log"]
+exclude = ["./internal/pb/**"]
+[subdomains]
+core = ["./internal/log", "./internal/gone"]
+[volatility]
+high = ["./internal/log", "./internal/old/**"]
+`})
+	settings := load(t, root, "")
+	log := filepath.Join(root, "internal", "log")
+
+	subdomain, _ := settings.Subdomain(log)
+	level, _ := settings.VolatilityOverride(log)
+	if subdomain != config.Core || level != config.High || !settings.IsPrelude(log) {
+		t.Errorf("subdomain %q, override %q, prelude %t; want core, high and true", subdomain, level, settings.IsPrelude(log))
+	}
+	if file := filepath.Join(root, "internal", "pb", "v1", "order.go"); !settings.Excludes(file) {
+		t.Errorf("%s is not left out", file)
+	}
+	want := []config.Pattern{{Key: "subdomains.core", Pattern: "./internal/gone"}, {Key: "volatility.high", Pattern: "./internal/old/**"}}
+	if got := settings.Unmatched([]string{log}); !slices.Equal(got, want) {
+		t.Errorf("patterns that select nothing: %v, want them as written, %v", got, want)
 	}
 }
 
