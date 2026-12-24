@@ -75,7 +75,9 @@ func (r *reader) readAll() {
 	}
 	for _, each := range r.all {
 		if each.isCut {
-			r.addReferences(each, r.check(each))
+			checked := r.check(each)
+			r.nameOwners(checked.files, checked.info)
+			r.addReferences(each, checked)
 		}
 	}
 }

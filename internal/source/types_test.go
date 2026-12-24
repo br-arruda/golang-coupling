@@ -140,3 +140,54 @@ func TestTheSameProjectGivesTheSameModelWhereverItIs(t *testing.T) {
 		t.Errorf("the references are\n%s\nand in another directory\n%s", strings.Join(one, "\n"), strings.Join(other, "\n"))
 	}
 }
+
+func TestTheNameGivenToAPackageOutsideTheProjectHidesNoneOfTheProject(t *testing.T) {
+	const store = "package core\n\nvar State int\n\ntype Item struct{ ID int }\n\nfunc New() Item { return Item{} }\n"
+	const body = "func f(p v1.Pod) int {\n\tcore.State = 2\n\treturn core.New().ID\n}\n"
+	ofTheProject := []string{"Call n/core New", "FieldRead n/core Item.ID", "TypeUse k8s.io/api/core/v1 Pod", "VariableWrite n/core State"}
+	for name, test := range map[string]struct {
+		files map[string]string
+		want  []string
+	}{
+		"imported before it": {
+			map[string]string{"use/use.go": "package use\n\nimport (\n\t\"n/core\"\n\n\t\"k8s.io/api/core/v1\"\n)\n\n" + body},
+			ofTheProject,
+		},
+		"imported after it": {
+			map[string]string{"use/use.go": "package use\n\nimport (\n\t\"k8s.io/api/core/v1\"\n\n\t\"n/core\"\n)\n\n" + body},
+			ofTheProject,
+		},
+		"imported with that name": {
+			map[string]string{"use/use.go": "package use\n\nimport (\n\t\"k8s.io/api/other/v1\"\n\n\tother \"n/core\"\n)\n\nfunc f(v1.Pod) { other.New() }\n"},
+			[]string{"Call n/core New", "TypeUse k8s.io/api/other/v1 Pod"},
+		},
+		"declared by the package": {
+			map[string]string{
+				"use/own.go": "package use\n\nimport c \"n/core\"\n\nvar core = c.New()\n",
+				"use/use.go": "package use\n\nimport \"k8s.io/api/core/v1\"\n\nfunc f(v1.Pod) int { return core.ID }\n",
+			},
+			[]string{"Call n/core New", "FieldRead n/core Item.ID", "TypeUse k8s.io/api/core/v1 Pod"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			test.files["go.mod"], test.files["core/core.go"] = "module n\n", store
+
+			if got := usedBy(t, write(t, test.files)); !slices.Equal(got, test.want) {
+				t.Errorf("the references are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(test.want, "\n"))
+			}
+		})
+	}
+}
+
+func TestAFieldOfAPackageInACycleOfImportsHasTheNameOfItsType(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod": "module m\n",
+		"a/a.go": "package a\n\nimport \"m/b\"\n\nvar X = b.V\n",
+		"b/b.go": "package b\n\nimport (\n\t\"m/a\"\n\t\"m/c\"\n)\n\ntype B struct{ X int }\n\nvar V = B{X: a.F() + c.F()}\n",
+		"c/c.go": "package c\n\nimport \"m/b\"\n\nfunc F() int { return b.B{}.X }\n",
+	})
+
+	if got := usedBy(t, root); !slices.Contains(got, "FieldRead m/b B.X") {
+		t.Errorf("the references are %q, want the field with its type", got)
+	}
+}

@@ -23,7 +23,8 @@ type Reading struct {
 	TypeErrors []TypeErrors
 	// Cycles are the cycles of imports, which Go forbids: the import paths of the packages of each one in the order in which
 	// they import each other, from the one that sorts first. When cycles share packages, no cycle is without an import of
-	// one that is here.
+	// one that is here. What passes through the types of a package of a cycle may be missing from the references, those
+	// between its packages and those of any other package that uses them.
 	Cycles [][]string
 	// OutsideNotRead says that the project imports packages from outside it, whose types are not known.
 	OutsideNotRead bool
