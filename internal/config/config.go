@@ -87,11 +87,13 @@ func (c *Config) startsInside(pattern string) bool {
 }
 
 // nameOf is what the patterns see of an absolute path: with "/", the path from the directory of the configuration file,
-// which starts with ".." outside that directory. So the place of the project on the machine changes nothing. Only a path
-// in another volume of Windows, which cannot be reached from that directory, is seen whole.
+// which starts with ".." outside that directory. It is empty for what cannot be reached from there, as another volume
+// of Windows. Outside the directory it has the names of the directories on the way, so patterns.selects keeps the
+// wildcards from standing for them.
 func (c *Config) nameOf(path string) string {
-	if relative, err := filepath.Rel(filepath.Dir(c.file), path); err == nil {
-		path = relative
+	relative, err := filepath.Rel(filepath.Dir(c.file), path)
+	if err != nil {
+		return ""
 	}
-	return filepath.ToSlash(path)
+	return filepath.ToSlash(relative)
 }

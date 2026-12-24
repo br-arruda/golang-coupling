@@ -22,10 +22,25 @@ func fixedStart(pattern string) string {
 
 type patterns []string
 
+// selects says whether one of the patterns selects this name, as nameOf gives it. A wildcard never stands for "..", so
+// a pattern selects what is outside the directory of the file only when it starts with the same ".." elements.
 func (p patterns) selects(name string) bool {
-	return slices.ContainsFunc(p, func(pattern string) bool {
-		return doublestar.MatchUnvalidated(withoutDotSlash(pattern), name)
+	return name != "" && slices.ContainsFunc(p, func(pattern string) bool {
+		pattern = withoutDotSlash(pattern)
+		return climbs(pattern) == climbs(name) && doublestar.MatchUnvalidated(pattern, name)
 	})
+}
+
+// climbs is how many elements ".." a path or a pattern starts with.
+func climbs(path string) int {
+	count := 0
+	for element := range strings.SplitSeq(path, "/") {
+		if element != ".." {
+			break
+		}
+		count++
+	}
+	return count
 }
 
 // withoutDotSlash lets a pattern start as the reports show a package, "./internal/store"; "./" alone is the root.

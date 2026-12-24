@@ -260,17 +260,20 @@ func TestAPatternSelectsDirectoriesFromTheOneOfTheConfigurationFile(t *testing.T
 		leavesIn []string
 	}{
 		{"internal/store", []string{"internal/store"}, []string{"internal/store/sql", "store", "other/internal/store", "."}},
-		{"*", []string{".", "internal", "cmd"}, []string{"internal/store"}},
+		{"*", []string{".", "internal", "cmd"}, []string{"internal/store", ".."}},
 		{"internal/*", []string{"internal/store", "internal/web"}, []string{"internal", "internal/store/sql"}},
 		{"internal/st*", []string{"internal/store", "internal/st"}, []string{"internal/web", "internal/store/sql"}},
 		{"internal/store/**", []string{"internal/store", "internal/store/sql", "internal/store/sql/lite"}, []string{"internal", "internal/stores"}},
 		{"internal/**/sql", []string{"internal/sql", "internal/store/sql", "internal/a/b/sql"}, []string{"sql", "internal/store"}},
 		{"**/sql", []string{"sql", "internal/store/sql"}, []string{"internal/mysql"}},
-		{"**", []string{".", "internal", "internal/store/sql"}, nil},
+		{"**", []string{".", "internal", "internal/store/sql"}, []string{"..", "../internal", "../../internal"}},
 		{".", []string{"."}, []string{"internal"}},
 		{"./", []string{"."}, []string{"internal"}},
 		{"./internal/store/**", []string{"internal/store", "internal/store/sql"}, []string{"internal", "."}},
 		{"./**", []string{".", "internal/store"}, nil},
+		{"??/sql", []string{"v1/sql"}, []string{"../sql"}},
+		{"../**", []string{"..", "../other", "../other/sql"}, []string{".", "internal", "../..", "../../other"}},
+		{"./../other", []string{"../other"}, []string{"other"}},
 		{"v?", []string{"v1", "v2"}, []string{"v", "v10"}},
 		{"v[12]", []string{"v1", "v2"}, []string{"v3"}},
 		{"v[!12]", []string{"v3"}, []string{"v1"}},
@@ -292,42 +295,53 @@ func TestAPatternSelectsDirectoriesFromTheOneOfTheConfigurationFile(t *testing.T
 	}
 }
 
-func TestAPackageOutsideTheDirectoryOfTheFileIsSeenByItsPathFromThatDirectory(t *testing.T) {
-	root := project(t, map[string]string{"shared/mine.toml": `
-[subdomains]
-core = ["../proj/internal/*"]
-supporting = ["proj/**", "internal/**", "/**"]
-generic = ["../**/api"]
-`})
-	settings := load(t, filepath.Join(root, "proj"), filepath.Join(root, "shared", "mine.toml"))
-
-	for directory, want := range map[string]coupling.Subdomain{
-		"proj/internal/web": coupling.Core,
-		"proj/pkg/api":      coupling.Generic,
-		"proj/pkg/web":      "",
-		"proj":              "",
+func TestAPackageOutsideTheDirectoryOfTheFileIsSelectedOnlyByAPatternThatClimbsToIt(t *testing.T) {
+	for pattern, want := range map[string]bool{
+		"../proj/internal/web": true, "../*/internal/web": true, "../proj/**": true, "../**/web": true,
+		"internal/web": false, "proj/internal/web": false, "**/web": false, "**": false, "*/proj/internal/web": false, "/**": false,
+		"../../**": false, "../../*/proj/internal/web": false,
 	} {
-		if got, ok := settings.Subdomain(filepath.Join(root, directory)); got != want || ok != (want != "") {
-			t.Errorf("subdomain of %s: %q, %t; want %q", directory, got, ok, want)
+		root := project(t, map[string]string{"w/shared/c.toml": "[subdomains]\ncore = ['" + pattern + "']\n"})
+		settings := load(t, filepath.Join(root, "w", "proj"), filepath.Join(root, "w", "shared", "c.toml"))
+
+		if _, got := settings.Subdomain(filepath.Join(root, "w", "proj", "internal", "web")); got != want {
+			t.Errorf("%q selects ../proj/internal/web: %t, want %t", pattern, got, want)
 		}
 	}
 }
 
 func TestWhereAProjectIsOnTheMachineDoesNotChangeWhatItsPatternsSelect(t *testing.T) {
-	const content = "[subdomains]\ncore = ['internal/web']\ngeneric = ['**/build/**']\n[analysis]\nexclude = ['**/build/**']\nprelude_packages = ['**/build/**']\n[volatility]\nhigh = ['**/build/**']\n"
-	for _, checkout := range []string{"build/proj", "other/proj", "build/deep/proj"} {
-		for _, file := range []string{"shared/c.toml", "../shared/c.toml"} {
-			root := project(t, map[string]string{filepath.ToSlash(filepath.Join(checkout, file)): content})
-			project := filepath.Join(root, checkout)
-			settings := load(t, project, filepath.Join(project, file))
-			web := filepath.Join(project, "internal", "web")
+	const content = `
+[subdomains]
+core = ["internal/web"]
+generic = ["**/build/**"]
+[analysis]
+exclude = ["**/build/**"]
+prelude_packages = ["**/build/**"]
+[volatility]
+high = ["**/build/**"]
+`
+	root := project(t, map[string]string{"w/shared/c.toml": content, "w/build/inside/shared/c.toml": content})
+	besides := filepath.Join(root, "w", "shared", "c.toml")
+	fromTheTop := filepath.Join(filepath.VolumeName(root)+string(filepath.Separator), "build", "someone", "proj")
 
-			subdomain, classified := settings.Subdomain(web)
-			_, overridden := settings.VolatilityOverride(web)
-			if classified || overridden || settings.IsPrelude(web) || settings.Excludes(filepath.Join(web, "web.go")) {
-				t.Errorf("in %s with %s: subdomain %q, override %t, prelude %t, left out %t; want none of them", checkout, file,
-					subdomain, overridden, settings.IsPrelude(web), settings.Excludes(filepath.Join(web, "web.go")))
-			}
+	for checkout, file := range map[string]string{
+		filepath.Join(root, "w", "build", "proj"):         besides,
+		filepath.Join(root, "w", "other", "proj"):         besides,
+		filepath.Join(root, "w", "build", "deep", "proj"): besides,
+		filepath.Join(root, "w", "build"):                 besides,
+		filepath.Join(root, "w", "build", "inside"):       filepath.Join(root, "w", "build", "inside", "shared", "c.toml"),
+		fromTheTop: besides,
+	} {
+		settings := load(t, checkout, file)
+		web := filepath.Join(checkout, "internal", "web")
+
+		subdomain, classified := settings.Subdomain(web)
+		_, overridden := settings.VolatilityOverride(web)
+		prelude, excluded := settings.IsPrelude(web), settings.Excludes(filepath.Join(web, "web.go"))
+		if classified || overridden || prelude || excluded {
+			t.Errorf("in %s with %s: subdomain %q, override %t, prelude %t, left out %t; want none of them",
+				checkout, file, subdomain, overridden, prelude, excluded)
 		}
 	}
 }
@@ -476,7 +490,7 @@ func TestAPatternThatStartsOutsideTheAnalyzedPathIsNotTold(t *testing.T) {
 }
 
 func TestAPatternThatClimbsIsToldOnlyWhenItStartsInsideTheAnalyzedPath(t *testing.T) {
-	const content = "[volatility]\nhigh = ['../proj/web', '../proj/gone', '../proj/old/**', '../other/gone', '../**', 'gone']\n"
+	const content = "[volatility]\nhigh = ['../proj/web', '../proj/gone', '../proj/old/**', '../other/gone', '../*/gone', 'gone', '**/gone/**']\n"
 	root := project(t, map[string]string{"shared/mine.toml": content})
 	settings := load(t, filepath.Join(root, "proj"), filepath.Join(root, "shared", "mine.toml"))
 
