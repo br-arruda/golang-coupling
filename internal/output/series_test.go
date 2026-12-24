@@ -67,6 +67,7 @@ From the first point to the last:
   Medium: 0 -> 1 (+1)
   Low: 0 -> 3 (+3)
   Diagnostics: 0 -> 1 (+1)
+  Unknown is not the same at the two, so a part of the difference may be in what is known of the project, and not in its code.
 
 Skipped Revisions:
   - 2026-07-05 dddddddddddd: the directory shop did not exist

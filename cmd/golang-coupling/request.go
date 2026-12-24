@@ -29,7 +29,9 @@ type request struct {
 	impact   string
 	maxDepth int
 	// trace is the name to follow, empty when none is.
-	trace    string
+	trace string
+	// history is how many commits to take for the series, nil when none is asked for and 0 when no number was given.
+	history  *int
 	analysis analysis.Options
 	gate     balance.Gate
 }
@@ -63,6 +65,7 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	asked.addImpact(flags)
 	flags.Func("trace", "follow this `NAME` across the packages: where it is declared, what it uses and\nwhat uses it (default: the report)",
 		asked.follow)
+	asked.addHistory(flags)
 	flags.BoolVarP(&asked.help, "help", "h", false, "print this help and exit")
 	flags.BoolVarP(&asked.version, "version", "V", false, "print the version and exit")
 	tellRefusals(flags)
@@ -93,8 +96,8 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 		return err
 	}
 	// The document has each issue with its severity, for the program to choose. A gate judges the Low ones too, and shows them
-	// only when they block. In a comparison, one that became a Medium one is worsened, and not new.
-	r.analysis.AllIssues = r.all || r.json || r.check || r.baseline != ""
+	// only when they block. In a comparison, one that became a Medium one is worsened, and not new. A series counts them.
+	r.analysis.AllIssues = r.all || r.json || r.check || r.baseline != "" || r.history != nil
 	switch flags.NArg() {
 	case 0:
 		return nil

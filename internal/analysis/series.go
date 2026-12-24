@@ -13,8 +13,10 @@ type Series struct {
 	Moments []Moment
 	// Months is the window that they are of, and Commits the number of commits of the branch in it.
 	Months, Commits int
-	// IsCut says that this is a shallow clone that starts inside the window: the first moment is where it does.
-	IsCut bool
+	// Oldest is the first of those commits, and IsCut says that it is one only because the history of a shallow clone starts
+	// there.
+	Oldest churn.Commit
+	IsCut  bool
 	// Uncommitted are the files that are not as the last commit has them, by their paths from the directory, with "/". No
 	// moment has what they are now.
 	Uncommitted []string
@@ -46,7 +48,7 @@ func SeriesOf(options Options, points int) (*Series, error) {
 	if err != nil {
 		return nil, err
 	}
-	series := &Series{Months: options.months(), Commits: len(branch.Commits), IsCut: branch.IsCut}
+	series := &Series{Months: options.months(), Commits: len(branch.Commits), Oldest: branch.Commits[0], IsCut: branch.IsCut}
 	for _, place := range spread(len(branch.Commits), points) {
 		commit := branch.Commits[place]
 		// The window of the history ends at the date of the commit, as on the day when it was made.

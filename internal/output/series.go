@@ -177,6 +177,9 @@ func (s Series) change() string {
 		}
 		lines = append(lines, fmt.Sprintf("%s: %d -> %d (%s)", each.title, before, after, difference))
 	}
+	if first.unknown != last.unknown {
+		lines = append(lines, "Unknown is not the same at the two, so a part of the difference may be in what is known of the project, and not in its code.")
+	}
 	return section("From the first point to the last:", lines...)
 }
 

@@ -131,7 +131,7 @@ func TestASeriesIsCutWhereTheHistoryOfAShallowCloneStarts(t *testing.T) {
 
 	series := seriesOf(t, analysis.Options{Path: clone}, 12)
 
-	if !series.IsCut || series.Commits != 2 || len(series.Moments) != 2 {
+	if !series.IsCut || series.Commits != 2 || series.Oldest != series.Moments[0].Commit || len(series.Moments) != 2 {
 		t.Fatalf("the series is %+v, want one that is cut, of 2 commits", series)
 	}
 	if got := analyzedAt(t, series.Moments[0]); !got.History.Cut || got.Report.UnknownVolatility != 1 {
