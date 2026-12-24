@@ -40,7 +40,7 @@ func (d *Discovery) addPackage(from directory, module Module, excludes func(file
 			continue
 		}
 		names = append(names, clause.Name.Name)
-		files = append(files, File{Path: file, Generated: isGenerated(clause)})
+		files = append(files, File{Path: file, Generated: isGenerated(name, clause)})
 	}
 	slices.Sort(names)
 	switch names = slices.Compact(names); len(names) {
