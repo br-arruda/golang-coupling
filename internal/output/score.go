@@ -2,16 +2,20 @@ package output
 
 import (
 	"fmt"
+	"math"
 	"strings"
 )
 
 // scoreText is a score with two decimals, as every text shows it. Only a score that is at an end of the scale is shown as
 // that end: 0.998 is not the best, and 0.004 is not the worst.
-func scoreText(score float64) string {
-	if 0 < score && score < 1 {
-		score = min(max(score, 0.01), 0.99)
+func scoreText(score float64) string { return scoreWith(score, 2) }
+
+// scoreWith is scoreText with this many decimals.
+func scoreWith(score float64, decimals int) string {
+	if least := math.Pow10(-decimals); 0 < score && score < 1 {
+		score = min(max(score, least), 1-least)
 	}
-	return fmt.Sprintf("%.2f", score)
+	return fmt.Sprintf("%.*f", decimals, score)
 }
 
 // balanceScore is the mean of the scores of the couplings. It is not the grade, which rests on the issues.
@@ -34,9 +38,17 @@ func deltaText(delta float64, decimals int) string {
 
 // apart gives two scores that are not the same, with two decimals or as many as it takes to tell one from the other.
 func apart(first, second float64) (string, string) {
-	one, other := scoreText(first), scoreText(second)
-	for decimals := 3; one == other; decimals++ {
-		one, other = fmt.Sprintf("%.*f", decimals, first), fmt.Sprintf("%.*f", decimals, second)
-	}
+	one, other, _ := apartFrom(2, first, second)
 	return one, other
+}
+
+// apartFrom does as apart from that many decimals, and tells how many it took.
+func apartFrom(decimals int, first, second float64) (one, other string, took int) {
+	for {
+		one, other = scoreWith(first, decimals), scoreWith(second, decimals)
+		if one != other {
+			return one, other, decimals
+		}
+		decimals++
+	}
 }

@@ -42,7 +42,7 @@ func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 	case asked.version:
 		_, err = fmt.Fprintln(stdout, name, ownVersion())
 	default:
-		passed, err = analyze(asked, stdout)
+		passed, err = analyze(asked, stdout, stderr)
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s: %v\n", name, err)
@@ -61,7 +61,14 @@ func ownVersion() string {
 }
 
 // analyze prints or saves what was asked for of the path. Only a gate, or a name that was not found, is not passed.
-func analyze(asked *request, stdout io.Writer) (passed bool, err error) {
+func analyze(asked *request, stdout, stderr io.Writer) (passed bool, err error) {
+	if asked.history != nil {
+		write, err := seriesOf(asked, newProgress(stderr))
+		if err != nil {
+			return false, explain(asked, err)
+		}
+		return true, writeTo(asked.output, stdout, write)
+	}
 	found, baseline, err := analyzed(asked)
 	if err != nil {
 		return false, explain(asked, err)
@@ -73,10 +80,15 @@ func analyze(asked *request, stdout io.Writer) (passed bool, err error) {
 		}
 	}
 	write, passed := answer(asked, found, baseline, changed)
-	if asked.output != "" {
-		return passed, save(asked.output, write)
+	return passed, writeTo(asked.output, stdout, write)
+}
+
+// writeTo writes in this file, or to the standard output when there is none.
+func writeTo(file string, stdout io.Writer, write func(io.Writer) error) error {
+	if file != "" {
+		return save(file, write)
 	}
-	return passed, write(stdout)
+	return write(stdout)
 }
 
 // answer is what writes the text that was asked for, and whether the project passes or has the name to trace. The baseline

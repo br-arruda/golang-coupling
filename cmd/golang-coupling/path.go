@@ -14,10 +14,8 @@ func explain(asked *request, err error) error {
 	path := asked.path
 	info, wrong := os.Stat(directoryOf(path))
 	switch {
-	case errors.Is(wrong, fs.ErrNotExist) && asked.takesNumberForPath():
-		return fmt.Errorf("the path does not exist: %s; to ask for that number of packages, join it to the flag: --hotspots=%s", path, path)
 	case errors.Is(wrong, fs.ErrNotExist):
-		return fmt.Errorf("the path does not exist: %s", path)
+		return fmt.Errorf("the path does not exist: %s%s", path, asked.howToJoinNumber())
 	case wrong != nil:
 		return fmt.Errorf("the path cannot be read: %s: %w", path, cause(wrong))
 	case !info.IsDir():

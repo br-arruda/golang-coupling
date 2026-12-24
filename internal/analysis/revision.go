@@ -62,6 +62,8 @@ type Revision struct {
 	root     string
 	settings *config.Config
 	at       churn.Revision
+	// unread ends the sentence about the links and the submodules, which are not read: what follows for the reader.
+	unread string
 }
 
 // RevisionOf finds the revision, which is a commit, a branch or a tag, for an analysis of the same directory and with the
@@ -75,7 +77,10 @@ func RevisionOf(options Options, name string) (*Revision, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Revision{options, name, root, settings, at}, nil
+	return &Revision{
+		options: options, name: name, root: root, settings: settings, at: at,
+		unread: "; the code there is compared with nothing, so an issue of it reads as new.",
+	}, nil
 }
 
 // Run analyzes the directory as it was, with a window of the history that ends at the same moment as that of now. The files
@@ -111,8 +116,7 @@ func (r *Revision) notRead(passedOver churn.PassedOver) string {
 	if len(what) == 0 {
 		return ""
 	}
-	return "Not read of the revision: " + strings.Join(what, " and ") +
-		"; the code there is compared with nothing, so an issue of it reads as new."
+	return "Not read of the revision: " + strings.Join(what, " and ") + r.unread
 }
 
 // shown gives the paths from the analyzed directory, with "/", of those that an analysis of now does not leave out: for a
@@ -193,11 +197,18 @@ func (c revisionCopy) explain(err error, path, revision string) error {
 	return atRevision{revision, strings.ReplaceAll(err.Error(), c.analyzed, path), err}
 }
 
-// atRevision is an error about a revision, in the words of the command.
+// atRevision is an error about a revision, in the words of the command. With no name of it, the error says only what is
+// wrong, for a list that names the revision.
 type atRevision struct {
 	revision, says string
 	err            error
 }
 
-func (e atRevision) Error() string { return fmt.Sprintf("at the revision %s, %s", e.revision, e.says) }
+func (e atRevision) Error() string {
+	if e.revision == "" {
+		return e.says
+	}
+	return fmt.Sprintf("at the revision %s, %s", e.revision, e.says)
+}
+
 func (e atRevision) Unwrap() error { return e.err }

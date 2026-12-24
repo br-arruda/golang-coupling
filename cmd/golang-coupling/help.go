@@ -33,6 +33,10 @@ front, across the packages: Client.Do. A name that several packages declare is t
 be in front, named as for --impact: store.New, internal/store.Client.Do or example.com/shop/internal/store.New.
 The command exits with 1 when nothing declares the name.
 
+With --history, it analyzes the path at commits spread across the window of --git-months, as they are on the
+branch that is checked out: the oldest, the newest and others between them. Each has the configuration of now
+and the history that it had on its day. What is not committed is in none. It writes nothing in the repository.
+
 Flags:
 %s`, name, descriptions(flags))
 }

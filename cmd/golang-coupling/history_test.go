@@ -117,6 +117,12 @@ func changingShop(t *testing.T) string {
 // variable of git reaches it: a hook sets those that name the repository of the person.
 func git(t *testing.T, directory string, arguments ...string) string {
 	t.Helper()
+	return gitAt(t, directory, present.AddDate(0, -3, 0), arguments...)
+}
+
+// gitAt is git at another moment.
+func gitAt(t *testing.T, directory string, at time.Time, arguments ...string) string {
+	t.Helper()
 	command := exec.Command("git", append([]string{
 		"-c", "user.name=Someone", "-c", "user.email=someone@example.com", "-c", "commit.gpgSign=false", "-c", "tag.gpgSign=false",
 		"-c", "core.hooksPath=", "-c", "core.excludesFile=",
@@ -125,7 +131,7 @@ func git(t *testing.T, directory string, arguments ...string) string {
 		"-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "core.fsmonitor=false",
 	}, arguments...)...)
 	command.Dir = directory
-	date := present.AddDate(0, -3, 0).Format(time.RFC3339)
+	date := at.Format(time.RFC3339)
 	command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
 	command.Env = append(command.Env, "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
 	output, err := command.CombinedOutput()

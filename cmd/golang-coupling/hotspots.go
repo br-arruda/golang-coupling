@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"strconv"
 
@@ -36,10 +37,24 @@ func (o optional) Set(text string) error {
 	return o.number.Set(text)
 }
 
-// takesNumberForPath says whether the path reads as the number that --hotspots was left without, as "--hotspots 3" gives it.
-func (r *request) takesNumberForPath() bool {
-	number, err := strconv.ParseUint(r.path, 10, 31)
-	return err == nil && number > 0 && r.hotspots != nil && *r.hotspots == 0
+// howToJoinNumber ends the error of a path that does not exist and reads as the number that a flag was left without, as
+// "--hotspots 3" gives it. It is empty for any other.
+func (r *request) howToJoinNumber() string {
+	if number, err := strconv.ParseUint(r.path, 10, 31); err != nil || number == 0 {
+		return ""
+	}
+	for _, each := range []struct {
+		given      *int
+		flag, asks string
+	}{
+		{r.hotspots, "hotspots", "that number of packages"},
+		{r.history, "history", "up to that number of commits"},
+	} {
+		if each.given != nil && *each.given == 0 {
+			return fmt.Sprintf("; to ask for %s, join it to the flag: --%s=%s", each.asks, each.flag, r.path)
+		}
+	}
+	return ""
 }
 
 // hotspotsOf is what writes the first packages to look at, as a text or as a document.

@@ -107,6 +107,21 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 
 		{[]string{"--baseline", "false", "-s"}, "--baseline does not go with --summary: the command prints one of the two"},
 
+		{[]string{"--history=0"}, `"0" for "--history"`},
+		{[]string{"--history=-3"}, `"-3" for "--history"`},
+		{[]string{"--history=many"}, `"many" for "--history"`},
+		{[]string{"--history="}, `"" for "--history"`},
+		{[]string{"--history", "--summary"}, "--history does not go with --summary: the command prints one of the two"},
+		{[]string{"--history=3", "--baseline", "main"}, "--history does not go with --baseline: the command prints one of the two"},
+		{[]string{"--history", "--check"}, "--history does not go with --check: the command prints one of the two"},
+		{[]string{"--history", "--impact", "store"}, "--history does not go with --impact: the command prints one of the two"},
+		{[]string{"--history", "--trace", "New"}, "--history does not go with --trace: the command prints one of the two"},
+		{[]string{"--history", "--ai"}, "--history does not go with --ai: the command prints one of the two"},
+		{[]string{"--history=3", "--hotspots=3"}, "--history does not go with --hotspots: the command prints one of the two"},
+		{[]string{"--history", "--deps", "--json"}, "--history does not go with --deps: the command prints one of the two"},
+		{[]string{"--history", "--no-git"}, "--history does not go with --no-git: git has the commits"},
+		{[]string{"--history", "--all"}, "--history does not go with --all: it counts every issue, and lists none"},
+
 		{[]string{"one", "two"}, "one path at most, and it got 2: one two"},
 	} {
 		var stdout, stderr strings.Builder
