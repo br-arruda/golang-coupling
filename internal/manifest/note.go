@@ -94,9 +94,11 @@ func shallowHistory(edges int) string {
 		return ""
 	}
 	return counted(edges,
-		"commit of the window is at the edge of a shallow clone, so what it changed is not known, commits before it",
-		"commits of the window are at the edge of a shallow clone, so what they changed is not known, commits before them",
-	) + " may be missing and the churn may be higher than counted; fetch the whole history with `git fetch --unshallow`, " +
+		"commit of the window is at the edge of a shallow clone, so what it changed is not known and commits before it",
+		"commits of the window are at the edge of a shallow clone, so what they changed is not known and commits before them",
+	) + " may be missing: the commits of a package are a lower bound, a volatility that the missing ones would decide is told " +
+		"as not known, and the findings that it weighs are at their worst case; the whole history can only make such a " +
+		"volatility known, and those findings the same or milder; fetch the whole history with `git fetch --unshallow`, " +
 		"or with `fetch-depth: 0` in the checkout of a GitHub workflow."
 }
 
