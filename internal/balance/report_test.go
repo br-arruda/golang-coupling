@@ -44,3 +44,25 @@ func TestTheScoreOfAProjectIsTheMeanOfThoseOfItsInternalCouplings(t *testing.T) 
 		}
 	}
 }
+
+func TestAProjectCountsItsListedIssuesBySeverity(t *testing.T) {
+	found := []Issue{
+		{Kind: GlobalComplexity, Severity: High, Source: a, Target: b},
+		{Kind: GlobalComplexity, Severity: Medium, Source: a, Target: b},
+		{Kind: GodPackage, Severity: Medium, Source: a, Target: a},
+		{Kind: AccidentalVolatility, Severity: Medium, Source: a, Target: a},
+		{Kind: PrimitiveObsession, Severity: Low, Source: a, Target: a},
+	}
+	project := coupling.NewProject("example.com/app")
+	for all, want := range map[bool]map[Severity]int{
+		false: {Critical: 0, High: 1, Medium: 2, Low: 0},
+		true:  {Critical: 0, High: 1, Medium: 2, Low: 1},
+	} {
+		report := NewReport(project, found, all)
+		for severity, count := range want {
+			if got := report.Count(severity); got != count {
+				t.Errorf("with all asked for: %t, the project has %d %s issues, want %d", all, got, severity, count)
+			}
+		}
+	}
+}

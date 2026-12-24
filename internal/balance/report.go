@@ -30,3 +30,16 @@ func NewReport(project *coupling.Project, found []Issue, all bool) Report {
 	}
 	return report
 }
+
+// Count is the number of listed issues of this severity, with the diagnostics.
+func (r Report) Count(severity Severity) int { return count(r.Issues, severity) }
+
+func count(issues []Issue, severity Severity) int {
+	n := 0
+	for _, issue := range issues {
+		if issue.Severity == severity {
+			n++
+		}
+	}
+	return n
+}
