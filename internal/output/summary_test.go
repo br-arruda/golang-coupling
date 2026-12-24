@@ -114,6 +114,14 @@ func TestAPriorityNamesAPackageAsAPersonReadsIt(t *testing.T) {
 	}
 }
 
+func TestAPriorityAboutOnePackageNamesItOnce(t *testing.T) {
+	order := in("internal/order").ImportPath
+	issue := balance.Issue{Kind: balance.AccidentalVolatility, Severity: balance.Medium, Source: order, Target: order}
+
+	expect(t, Summary{Project: shop(), Report: balance.Report{Issues: []balance.Issue{issue}}},
+		"\n  - [Medium] Accidental Volatility: ./internal/order\n")
+}
+
 func TestWhatWasNotLookedAtClosesTheSummary(t *testing.T) {
 	unseen := manifest.Manifest{
 		BlindSpots: []manifest.BlindSpot{{Name: "teams", Description: "Teams are not known."}, {Name: "timing", Description: "Nor is time."}},

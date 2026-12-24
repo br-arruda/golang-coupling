@@ -90,8 +90,11 @@ func (s Summary) priorities() string {
 	}
 	var lines []string
 	for _, issue := range s.Report.Issues[:min(maxPriorities, len(s.Report.Issues))] {
-		lines = append(lines, fmt.Sprintf("- [%s] %s: %s → %s", issue.Severity, issue.Kind,
-			cmp.Or(names[issue.Source], issue.Source), cmp.Or(names[issue.Target], issue.Target)))
+		about := cmp.Or(names[issue.Source], issue.Source)
+		if issue.Target != issue.Source {
+			about += " → " + cmp.Or(names[issue.Target], issue.Target)
+		}
+		lines = append(lines, fmt.Sprintf("- [%s] %s: %s", issue.Severity, issue.Kind, about))
 	}
 	return section("Top Priorities:", lines...)
 }
