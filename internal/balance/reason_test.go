@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -99,6 +100,10 @@ func TestTheReasonSaysHowManyOfTheIssuesThatDriveTheGradeAreAtTheirWorstCase(t *
 		if got.Summary != test.want || got.AtWorstCase != test.count {
 			t.Errorf("at the worst case, %s: the reason counts %d and is\n%q, want %d and\n%q",
 				test.name, got.AtWorstCase, got.Summary, test.count, test.want)
+		}
+		note := got.WorstCaseNote
+		if isThere := strings.HasSuffix(note, settled) && strings.Contains(got.Summary, note); isThere != (test.count > 0) || !isThere && note != "" {
+			t.Errorf("at the worst case, %s: the note of its own is %q, want the one of the summary, if any", test.name, note)
 		}
 	}
 }

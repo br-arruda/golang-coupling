@@ -27,8 +27,10 @@ func (g Gate) heading() string {
 	heading := fmt.Sprintf("Coupling Quality Gate\n"+
 		"═══════════════════════════════════════════════════════════\n"+
 		"Grade: %s  %s\n", g.Report.Grade, status)
-	if g.Verdict.Cap != "" {
-		heading += g.Verdict.Cap + "\n"
+	for _, note := range []string{g.Report.Reason.WorstCaseNote, g.Verdict.Cap} {
+		if note != "" {
+			heading += note + "\n"
+		}
 	}
 	return heading
 }

@@ -21,6 +21,8 @@ type Reason struct {
 	VolatilityNote string
 	// AtWorstCase is how many of the issues that drive the grade have their severity only because a volatility is not known.
 	AtWorstCase int
+	// WorstCaseNote says that the grade is what it is for lack of evidence too, and what would give it, empty when it is not.
+	WorstCaseNote string
 }
 
 // Contribution is the part that the issues of one kind have in a grade.
@@ -71,16 +73,17 @@ func reasonFor(listed []Issue, internalCouplings int, limit string) Reason {
 		VolatilityNote: volatilityNote(issues, diagnostics),
 		AtWorstCase:    countIf(drivers, Issue.AtWorstCase),
 	}
+	reason.WorstCaseNote = worstCaseNote(reason.AtWorstCase, drivers)
 	sentences := []string{
 		fmt.Sprintf("Driven by %s, led by %s; %s is the largest contributor.",
 			severityPhrase(drivers), kindsPhrase(reason.Leading), reason.Dimension),
-		reason.VolatilityNote, worstCaseNote(reason.AtWorstCase, drivers), limit,
+		reason.VolatilityNote, reason.WorstCaseNote, limit,
 	}
 	reason.Summary = strings.Join(slices.DeleteFunc(sentences, func(each string) bool { return each == "" }), " ")
 	return reason
 }
 
-// worstCaseNote says that the grade is what it is for lack of evidence too, and what would give it.
+// worstCaseNote is the one for this number of the issues that drive the grade.
 func worstCaseNote(count int, drivers []Issue) string {
 	if count == 0 {
 		return ""
