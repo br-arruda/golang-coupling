@@ -1,0 +1,153 @@
+package manifest
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Note is something that one run did not look at.
+type Note struct {
+	// Name is short, in kebab-case, and never changes.
+	Name string
+	// Text is one sentence for a person.
+	Text string
+}
+
+// NoHistory is why the history of git was not read, in words that follow "because".
+type NoHistory string
+
+// The reasons why there is no history.
+const (
+	NoRepository NoHistory = "the directory is not in a git repository"
+	NoGit        NoHistory = "git is not installed"
+	GitFailed    NoHistory = "git failed"
+	TurnedOff    NoHistory = "it was turned off"
+)
+
+// notes are what these facts have to tell, in the order of a report.
+func notes(facts Facts) []Note {
+	all := []Note{
+		{"history-not-read", historyNotRead(facts)},
+		{"shallow-history", shallowHistory(facts.Edges)},
+		{"files-not-built", listed(facts.NotBuilt,
+			"file does not build for "+facts.Platform+", so the couplings in it are unknown",
+			"files do not build for "+facts.Platform+", so the couplings in them are unknown")},
+		{"files-excluded", listed(facts.Excluded,
+			"file was left out by the configuration, so the couplings in it are unknown",
+			"files were left out by the configuration, so the couplings in them are unknown")},
+		{"files-unreadable", listed(facts.Unreadable,
+			"file could not be read or parsed, so the couplings in it are unknown",
+			"files could not be read or parsed, so the couplings in them are unknown")},
+		{"directories-of-many-packages", listed(facts.Mixed,
+			"directory has files of more than one package, which Go does not allow, so it was not read",
+			"directories have files of more than one package, which Go does not allow, so they were not read")},
+		{"files-in-no-module", listed(facts.OutsideModules,
+			"Go file is in no module that a go.mod defines, so it was not read",
+			"Go files are in no module that a go.mod defines, so they were not read")},
+		{"module-partly-read", about(facts.PartialModule,
+			"Only a part of the module ", " was read, as its go.mod is above the analyzed directory, and the couplings of its "+
+				"other packages are unknown; analyze the directory of that go.mod to read all of it.")},
+		{"type-errors", listed(facts.TypeErrors,
+			"package has errors of types, so some of its references may be missing",
+			"packages have errors of types, so some of their references may be missing")},
+		{"import-cycles", listed(facts.ImportCycles,
+			"cycle of imports was found, which Go does not compile, so references between its packages may be missing",
+			"cycles of imports were found, which Go does not compile, so references between their packages may be missing")},
+		{"patterns-unmatched", listed(facts.Unmatched,
+			"pattern of the configuration selected nothing, so what it declares is not in effect; correct it or remove it",
+			"patterns of the configuration selected nothing, so what they declare is not in effect; correct them or remove them")},
+		{"configuration-outside", about(facts.ConfigurationOutside,
+			"The configuration file ", " is outside the analyzed directory, so its patterns start at the directory of that "+
+				"file and those for what was not analyzed are not checked.")},
+		{"volatility-unknown", unknownVolatility(facts.UnknownVolatility)},
+		{"outside-packages-not-read", outsideNotRead(facts.OutsideNotRead)},
+	}
+	return slices.DeleteFunc(all, func(each Note) bool { return each.Text == "" })
+}
+
+func historyNotRead(facts Facts) string {
+	if facts.NoHistory == "" {
+		return ""
+	}
+	reason, remedy := string(facts.NoHistory), ""
+	if words := onOneLine(facts.GitWords); words != "" {
+		reason += " (" + words + ")"
+	}
+	if facts.NoHistory == NoGit {
+		remedy = "; install git to have it read"
+	}
+	return "The history was not read because " + reason + ", so churn and co-change are unknown: the volatility is known " +
+		"only where the project declared it, and elsewhere a finding keeps its base severity" + remedy + "."
+}
+
+func shallowHistory(edges int) string {
+	if edges == 0 {
+		return ""
+	}
+	return counted(edges,
+		"commit of the window is at the edge of a shallow clone, so what it changed is not known, commits before it",
+		"commits of the window are at the edge of a shallow clone, so what they changed is not known, commits before them",
+	) + " may be missing and the churn may be higher than counted; fetch the whole history with `git fetch --unshallow`, " +
+		"or with `fetch-depth: 0` in the checkout of a GitHub workflow."
+}
+
+func unknownVolatility(packages []string) string {
+	return about(listed(packages,
+		"package is not known, so its findings keep their base severity and the couplings to it score as if it were High; "+
+			"declare its subdomain in the configuration to have it known",
+		"packages is not known, so their findings keep their base severity and the couplings to them score as if it were "+
+			"High; declare their subdomains in the configuration to have it known"), "The volatility of ", "")
+}
+
+func outsideNotRead(happened bool) string {
+	if !happened {
+		return ""
+	}
+	return "The packages outside the project were not read, so references that pass through their types may be missing."
+}
+
+// about is a sentence with this text between its two parts, or nothing when there is no text.
+func about(text, before, after string) string {
+	if text == "" {
+		return ""
+	}
+	return before + text + after
+}
+
+// listed is a sentence that starts with the number of these names and ends with the first of them, or nothing when there
+// is none.
+func listed(names []string, one, many string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return counted(len(names), one, many) + ": " + enumerated(names) + "."
+}
+
+// maxNames is how many names a note writes.
+const maxNames = 5
+
+func enumerated(names []string) string {
+	names = slices.Sorted(slices.Values(names))
+	first, last := names[:len(names)-1], names[len(names)-1]
+	if len(names) > maxNames {
+		first, last = names[:maxNames], strconv.Itoa(len(names)-maxNames)+" more"
+	}
+	if len(first) == 0 {
+		return last
+	}
+	return strings.Join(first, ", ") + " and " + last
+}
+
+// counted is a number and what it counts, in the form that goes with it.
+func counted(count int, one, many string) string {
+	if count == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(count) + " " + many
+}
+
+// onOneLine makes the words of git fit in a sentence. They end with a colon when git said nothing but its status.
+func onOneLine(words string) string {
+	return strings.TrimSuffix(strings.Join(strings.Fields(words), " "), ":")
+}

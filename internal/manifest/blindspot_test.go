@@ -1,0 +1,43 @@
+package manifest
+
+import (
+	"strings"
+	"testing"
+)
+
+const platform = "linux/amd64 with cgo"
+
+func TestEveryAnalysisListsWhatNoRunCanSee(t *testing.T) {
+	want := []struct {
+		name string
+		says []string
+	}{
+		{"dynamic-connascence", []string{"runs", "order", "timing", "values"}},
+		{"implicit-functional-coupling", []string{"no reference", "history shows only a part"}},
+		{"distance-axes", []string{"teams", "deployed"}},
+		{"untyped-access", []string{"Reflection", "`unsafe`", "names no type", "`C`", "assembly"}},
+		{"domain-or-integration-type", []string{"struct", "domain", "integration", "Model"}},
+		{"indirect-writes", []string{"address", "method with a pointer receiver"}},
+		{"other-platforms", []string{platform, "other systems"}},
+		{"tests-and-generated-files", []string{"Test files", "generated files", "no sources"}},
+	}
+
+	got := New(Facts{Platform: platform}).BlindSpots
+
+	if len(got) != len(want) {
+		t.Fatalf("%d blind spots are listed, want %d: %v", len(got), len(want), got)
+	}
+	for i, spot := range got {
+		if spot.Name != want[i].name {
+			t.Errorf("the blind spot %d is %q, want %q", i, spot.Name, want[i].name)
+		}
+		if !strings.HasSuffix(spot.Description, ".") {
+			t.Errorf("the description of %s is no whole sentence: %q", spot.Name, spot.Description)
+		}
+		for _, words := range want[i].says {
+			if !strings.Contains(spot.Description, words) {
+				t.Errorf("the description of %s does not say %q: %q", spot.Name, words, spot.Description)
+			}
+		}
+	}
+}
