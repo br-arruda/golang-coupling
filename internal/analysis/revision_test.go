@@ -6,10 +6,12 @@ import (
 	"maps"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -105,6 +107,40 @@ func TestTheOptionsOfTheAnalysisAreThoseOfTheRevisionToo(t *testing.T) {
 	)
 	if got.History.Read {
 		t.Errorf("the history of the revision was read, and it was turned off")
+	}
+}
+
+func TestTheAccidentalVolatilityOfARevisionCountsTheDaysOfItsOwnCommits(t *testing.T) {
+	files := maps.Clone(writesAVariable)
+	files["internal/legacy/large.go"], files["internal/tax/tax.go"] = "package legacy\n", "package tax\n"
+	files[".coupling.toml"] = "[subdomains]\ngeneric = ['internal/legacy']\n"
+	repository := repositoryOf(t, files)
+	legacy := filepath.Join(repository, "internal", "legacy", "large.go")
+	for range 11 {
+		commitChange(t, repository, legacy)
+	}
+	git(t, repository, "tag", "one-day")
+	for day := range 7 {
+		if day == 5 {
+			git(t, repository, "tag", "six-days")
+		}
+		commitChangeAt(t, repository, present.AddDate(0, 0, -day), legacy)
+	}
+	for revision, want := range map[string][]string{
+		"one-day":  nil,
+		"six-days": {"The package is Generic but changed on 6 days, in 17 commits (top-quartile threshold: 6 days)."},
+		"HEAD":     {"The package is Generic but changed on 8 days, in 19 commits (top-quartile threshold: 8 days)."},
+	} {
+		var got []string
+		for _, issue := range runAt(t, analysis.Options{Path: repository}, revision).Report.Issues {
+			if issue.Kind == balance.AccidentalVolatility {
+				got = append(got, issue.Description)
+			}
+		}
+
+		if !slices.Equal(got, want) {
+			t.Errorf("at the revision %s the accidental volatilities are %q, want %q", revision, got, want)
+		}
 	}
 }
 
