@@ -70,6 +70,9 @@ type panelPackage struct {
 	In         int             `json:"couplings_in"`
 	DependsOn  []int           `json:"depends_on,omitzero"`
 	Dependents []int           `json:"depended_on_by"`
+	// Issues is absent for a package with none, and Ranked for one that is not among those to look at first.
+	Issues *panelIssuesOf `json:"issues,omitempty"`
+	Ranked *panelRanked   `json:"ranked,omitempty"`
 }
 
 type countsDocument struct {
@@ -83,6 +86,7 @@ type countsDocument struct {
 func (p Panel) Write(w io.Writer) error {
 	inside, outside := p.couplings()
 	packages := p.packages()
+	ranking := p.rank(packages)
 	return writeOnOneLine(w, panelDocument{
 		PanelVersion:    panelVersion,
 		AnalyzerVersion: p.Version,
@@ -99,7 +103,7 @@ func (p Panel) Write(w io.Writer) error {
 		Directories:     directoriesWith(packages),
 		Issues:          p.issues(packages),
 		Kinds:           p.kinds(),
-		Start:           panelStart{p.ranking(packages), p.together()},
+		Start:           panelStart{ranking, p.together()},
 	})
 }
 

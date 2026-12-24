@@ -1,6 +1,6 @@
 import { el, pathParts, withCode } from './dom.mjs';
-import { issuePage, issuesPage, noIssue } from './issues.mjs';
-import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, showAll, withSectionOf } from './parts.mjs';
+import { issuePage, issuesOf, issuesPage, noIssue } from './issues.mjs';
+import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, showAll, ways, withSectionOf } from './parts.mjs';
 import { reportPage } from './report.mjs';
 import { addressOf } from './route.mjs';
 import { isNamed, nameIn, search } from './search.mjs';
@@ -183,6 +183,7 @@ function packagePage(panel, pkg, open) {
             around ? el('p', null, 'It is in the directory ', el('a', { href: addressOf('directory', pkg.path) }, pathParts(directoryName(pkg.path))), `, with ${packages(around.packages)}.`) : null,
             pkg.not_read ? el('p', { class: 'notice' }, 'This package was not analyzed, so only what uses it is known.') : null,
             numbers('package', pkg.path, pkg.couplings_out, pkg.couplings_in)),
+        issuesSection(panel, pkg, open),
         el('dl', { class: 'facts' },
             el('div', null, el('dt', null, 'Volatility'), el('dd', null, level ?? NOT_KNOWN, el('span', { class: 'quiet' }, basis))),
             subdomain ? el('div', null, el('dt', null, 'Subdomain'), el('dd', null, subdomain, el('span', { class: 'quiet' }, 'declared in the configuration'))) : null,
@@ -196,6 +197,19 @@ function packagePage(panel, pkg, open) {
         el('div', { class: 'halves' },
             ties(panel, 'Depends on', pkg.couplings_out, pkg.depends_on?.map(place), 'No dependency on another package of the project was found.', open),
             ties(panel, 'Used by', pkg.couplings_in, pkg.depended_on_by.map(place), 'No use by another package of the project was found.', open)));
+}
+
+/** The issues of a package, below why it is one of those to look at first when it is. */
+function issuesSection(panel, { issues, ranked, not_read: isNotRead }, open) {
+    const { total } = panel.start.ranking;
+    return el('section', { class: 'of-package', 'aria-labelledby': 'issues' }, el('h2', { id: 'issues', tabindex: '-1' }, 'Issues'),
+        ranked ? [el('p', null, `${total === 1 ? 'The only package' : `Number ${ranked.place} of the ${total} packages`} to look at first. ${ranked.why}.`),
+            ways(['See the ranking', addressOf('start', '', 'look-first')])] : null,
+        issues && issues.counted.length === 0 ? el('p', null, `${issues.others_left_out}.`) : null,
+        issues ? el('div', { class: 'grouped' }, issuesOf(panel, issues, '', open)) : null,
+        issues || !isNotRead ? null : el('p', null, NOT_KNOWN),
+        issues || isNotRead ? null : [el('p', null, 'No issue of this package was found. That is no proof that there is none.'),
+            ways(['See what was not analyzed', addressOf('overview', '', 'not-analyzed')])]);
 }
 
 /** The name of a package or of a directory, in which each directory above it is a link. The "/" at the end of each is told

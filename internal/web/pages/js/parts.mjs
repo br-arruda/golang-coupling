@@ -72,5 +72,8 @@ export function linkTo(panel, place) {
     return el('a', { href: addressOf('package', pkg.path) }, isRoot(pkg) ? nameInWords(pkg) : pathParts(pkg.name));
 }
 
+/** Links that are rows, each a text and its address. */
+export const ways = (...links) => el('ul', { class: 'ways' }, links.filter(Boolean).map(([text, address]) => el('li', null, el('a', { href: address }, text))));
+
 /** The way back to the whole project, above the name of what is in it. */
 export const project = panel => el('nav', { 'aria-label': 'Project' }, el('a', { href: addressOf('overview') }, pathParts(panel.project)));

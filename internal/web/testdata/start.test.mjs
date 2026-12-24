@@ -38,13 +38,13 @@ test('the packages to look at first are in the order of the document, each with 
     const [others, ...none] = all(section, 'details');
     assert.equal(text(all(others, 'summary')[0]), '1 other issue does not count for the grade');
     assert.deepEqual([others.attributes.open, none.length], [undefined, 0]);
-    assert.equal(all(first(shop(), ['others-0']), 'details')[0].attributes.open, '');
+    assert.equal(all(first(shop(), ['rest-1']), 'details')[0].attributes.open, '');
     assert.match(text(section), /Confirm the shared reason for change\.$/);
 });
 
 test('a long ranking shows its start, and the button that opens it leaves the focus on the package where the rest begins', async () => {
-    const packages = Array.from({ length: 30 }, (_, i) => pkg(`p/${i}`));
-    const ranked = packages.map((_, i) => ({ package: i, why: 'Weight', issues: [0, 0], others: [] }));
+    const packages = Array.from({ length: 30 }, (_, i) => pkg(`p/${i}`, { ranked: { place: i + 1, why: 'Weight' }, issues: { counted: [0, 0], others: [] } }));
+    const ranked = packages.map((_, i) => i);
     const browser = await browserAt('#/start/', shop({ packages, ...startWith({ total: 30, packages: ranked }) }));
     const shown = () => all(document.getElementById('content'), 'ol')[0].children.length;
     assert.equal(shown(), 20);
@@ -56,11 +56,13 @@ test('a long ranking shows its start, and the button that opens it leaves the fo
 test('the other issues of a package are a list of twenty, and then all of them', async () => {
     const issues = Array.from({ length: 32 }, (_, i) => issue(`i${i}`, { target: `target ${i}` }));
     const others = issues.map((_, i) => i).slice(1);
-    const panel = shop({ issues, ...startWith({ total: 1, packages: [{ package: 1, why: 'Weight', issues: [0], others, others_left_out: '31 other issues do not count for the grade' }] }, { pairs: [], lists: [] }) });
+    const panel = shop({ issues, 
+        packages: [pkg('a', { ranked: { place: 1, why: 'Weight' }, issues: { counted: [0], others, others_left_out: '31 other issues do not count for the grade' } })],
+        ...startWith({ total: 1, packages: [0] }, { pairs: [], lists: [] }) });
     const browser = await browserAt('#/start/', panel);
     const shown = () => all(all(document.getElementById('content'), 'details')[0], 'li').length;
     assert.equal(shown(), 20);
-    await browser.toggle('others-0', true);
+    await browser.toggle('rest-1', true);
     await browser.press('Show all 31');
     assert.equal(shown(), 31);
     assert.match(browser.focus, /target 21$/);
@@ -105,8 +107,8 @@ test('with no history the page says why, what to do to have one, and what the ra
 test('a file and a package whose names have HTML in them are texts', () => {
     const odd = '<img src=x onerror=alert(1)>';
     const panel = shop({
-        packages: [pkg(odd)], issues: [issue('odd', { source: odd, target: odd })],
-        ...startWith({ total: 1, packages: [{ package: 0, why: odd, issues: [0], others: [] }] }, { pairs: [{ file_a: odd, file_b: odd, commits: '3', ratio: '100%', issue: 0 }], lists: [{ name: 'ratio', order: '', total: 1, pairs: [0] }] }),
+        packages: [pkg(odd, { ranked: { place: 1, why: odd }, issues: { counted: [0], others: [] } })], issues: [issue('odd', { source: odd, target: odd })],
+        ...startWith({ total: 1, packages: [0] }, { pairs: [{ file_a: odd, file_b: odd, commits: '3', ratio: '100%', issue: 0 }], lists: [{ name: 'ratio', order: '', total: 1, pairs: [0] }] }),
     });
     const page = start(panel);
     assert.deepEqual(all(page, 'img'), []);
@@ -140,4 +142,21 @@ test('the pairs that lead to an issue are a list of their own, whose link has th
     await browser.follow('#/start/issues?changed-together');
     assert.deepEqual(rows(all(document.getElementById('content'), 'table')[0]).slice(1), ['cmd/shop/main.go | internal/store/store.go | at least 3 | 100% | Hidden Coupling']);
     assert.match(browser.text, /1 of 2 pairs of files, from the highest ratio\./);
+});
+
+test('the page of a package has why it is among the first, and its issues as the ranking has them', async () => {
+    const issuesOf = (panel, value, open) => sectionOf(pageOf(panel, { view: 'package', value }, open).content, 'issues');
+    const order = issuesOf(shop(), 'internal/order');
+    assert.match(text(order), /^Issues Number 1 of the 2 packages to look at first\. Weight of its issues: 2; a change may reach 1 package\. See the ranking Medium Global Complexity/);
+    assert.deepEqual(all(order, 'a').map(link => link.attributes.href), ['#/start/?look-first', '#/issue/worst', `#/issue/${shop().issues[1].id}`]);
+    assert.equal(text(all(order, 'summary')[0]), '1 other issue does not count for the grade');
+
+    const packages = [pkg('low', { issues: { counted: [], others: [1], others_left_out: '1 issue does not count for the grade' } }), pkg('none'), pkg('gone', { not_read: true }),
+        pkg('alone', { ranked: { place: 1, why: 'Weight' }, issues: { counted: [0], others: [] } })];
+    const panel = shop({ packages, ...startWith({ total: 1, packages: [3] }) });
+    assert.match(text(issuesOf(panel, 'low')), /^Issues 1 issue does not count for the grade\. Medium Diagnostic Hidden Coupling/);
+    assert.equal(all(issuesOf(panel, 'low'), 'details').length, 0, 'nothing else is there to see first');
+    assert.equal(text(issuesOf(panel, 'none')), 'Issues No issue of this package was found. That is no proof that there is none. See what was not analyzed');
+    assert.equal(text(issuesOf(panel, 'gone')), 'Issues Not known');
+    assert.match(text(issuesOf(panel, 'alone')), /The only package to look at first\. Weight\./);
 });

@@ -77,7 +77,7 @@ test('the entry of the section that is read has a bar before it, and not only an
 });
 
 test('what is touched where to start is a row, and none is over another', () => {
-    for (const row of ['.ranked', '.ranking summary']) assert.equal(declared(row)['min-height'], 'var(--row)');
+    for (const row of ['.ranked', '.grouped summary']) assert.equal(declared(row)['min-height'], 'var(--row)');
     assert.equal(declared('.ranked').padding, '8px 12px');
     // The cell of a link has no space of its own above and below it: the link has 8 px there, for one line or for two.
     const [medium, wide] = [768, 1024].map(width => sheet.split(`\n@media (min-width: ${width}px) {`)[1].split('\n}')[0]);

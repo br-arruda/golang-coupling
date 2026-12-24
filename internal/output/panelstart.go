@@ -25,17 +25,21 @@ type panelRanking struct {
 	Review string `json:"review,omitempty"`
 	None   string `json:"none,omitempty"`
 	// History says what the ranking lacks for want of a whole history, absent when it lacks nothing.
-	History  string        `json:"history,omitempty"`
-	Total    int           `json:"total"`
-	Packages []panelRanked `json:"packages"`
+	History  string `json:"history,omitempty"`
+	Total    int    `json:"total"`
+	Packages []int  `json:"packages"`
 }
 
+// panelRanked is why a package is in the ranking: its place, from 1, the weight of its issues and how far a change of it reaches.
 type panelRanked struct {
-	Package int `json:"package"`
-	// Why has the weight of its issues and how far a change of it reaches.
-	Why string `json:"why"`
-	// Issues are those that count for the grade, and Others the rest of them, of which OthersLeftOut says how many there are.
-	Issues        []int  `json:"issues"`
+	Place int    `json:"place"`
+	Why   string `json:"why"`
+}
+
+// panelIssuesOf are the issues that have a package as their source or their target, by their places. Counted are those that
+// count for the grade, and OthersLeftOut says how many the rest are.
+type panelIssuesOf struct {
+	Counted       []int  `json:"counted"`
 	Others        []int  `json:"others"`
 	OthersLeftOut string `json:"others_left_out,omitempty"`
 }
@@ -79,43 +83,54 @@ type panelPair struct {
 const whatRanks = "those whose issues weigh the most (8 each Critical one, 4 each High one and 2 each Medium one) and, among equals, " +
 	"those whose change may reach the most packages"
 
-func (p Panel) ranking(packages []panelPackage) panelRanking {
-	ranked := balance.Hotspots(p.Project, p.Report.Issues)
-	told := panelRanking{
-		Order: "First come " + whatRanks + ". Low issues and diagnostics do not count for the grade and weigh nothing, so a package " +
-			"with no other issue is not here.",
-		Review: whatToReview, History: p.historyOfRanking(), Total: len(ranked),
-	}
-	if len(ranked) == 0 {
-		told.Review, told.None = "", "No package has an issue that counts for the grade. "+noFinding
-	}
-	placeOfPackage := map[string]int{}
-	for place, pkg := range packages {
-		placeOfPackage[pkg.ImportPath] = place
-	}
+// rank gives each of these packages its issues, and its place to those that are ranked.
+func (p Panel) rank(packages []panelPackage) panelRanking {
 	placeOfIssue := map[balance.Issue]int{}
 	for place, issue := range p.Report.Issues {
 		placeOfIssue[issue] = place
 	}
-	places := func(issues []balance.Issue) []int {
-		return listOf(issues, func(issue balance.Issue) int { return placeOfIssue[issue] })
+	issuesOf, placeOfPackage := balance.ByPackage(p.Report.Issues), map[string]int{}
+	for place := range packages {
+		pkg := &packages[place]
+		placeOfPackage[pkg.ImportPath] = place
+		pkg.Issues = issuesIn(issuesOf[pkg.ImportPath], placeOfIssue)
 	}
-	told.Packages = listOf(ranked, func(each balance.Hotspot) panelRanked {
-		others := onlyThose(each.Issues, func(issue balance.Issue) bool { return !issue.Graded() })
-		why := whyRanked(each)
-		return panelRanked{
-			Package: placeOfPackage[each.Package.ImportPath], Why: strings.ToUpper(why[:1]) + why[1:],
-			Issues: places(onlyThose(each.Issues, balance.Issue.Graded)), Others: places(others), OthersLeftOut: othersLeftOut(len(others)),
-		}
-	})
+	ranked := balance.Hotspots(p.Project, p.Report.Issues)
+	told := panelRanking{
+		Order: "First come " + whatRanks + ". Low issues and diagnostics do not count for the grade and weigh nothing, so a package " +
+			"with no other issue is not here.",
+		Review: whatToReview, History: p.historyOfRanking(), Total: len(ranked), Packages: []int{},
+	}
+	if len(ranked) == 0 {
+		told.Review, told.None = "", "No package has an issue that counts for the grade. "+noFinding
+	}
+	for i, each := range ranked {
+		place, why := placeOfPackage[each.Package.ImportPath], whyRanked(each)
+		packages[place].Ranked = &panelRanked{Place: i + 1, Why: strings.ToUpper(why[:1]) + why[1:]}
+		told.Packages = append(told.Packages, place)
+	}
 	return told
 }
 
-func othersLeftOut(count int) string {
-	if count == 0 {
-		return ""
+// issuesIn is nil for no issue.
+func issuesIn(issues []balance.Issue, places map[balance.Issue]int) *panelIssuesOf {
+	if len(issues) == 0 {
+		return nil
 	}
-	return numbered(count, "%d other issue does not", "%d other issues do not") + " count for the grade"
+	placesOf := func(isWanted func(balance.Issue) bool) []int {
+		return listOf(onlyThose(issues, isWanted), func(issue balance.Issue) int { return places[issue] })
+	}
+	told := &panelIssuesOf{
+		Counted: placesOf(balance.Issue.Graded),
+		Others:  placesOf(func(issue balance.Issue) bool { return !issue.Graded() }),
+	}
+	switch others := len(told.Others); {
+	case others > 0 && len(told.Counted) > 0:
+		told.OthersLeftOut = numbered(others, "%d other issue does not", "%d other issues do not") + " count for the grade"
+	case others > 0:
+		told.OthersLeftOut = numbered(others, "%d issue does not", "%d issues do not") + " count for the grade"
+	}
+	return told
 }
 
 // historyOfRanking has the words of the notes of the manifest.

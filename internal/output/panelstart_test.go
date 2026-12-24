@@ -3,6 +3,7 @@ package output
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -12,19 +13,15 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
-// startIn is the part of the document of the panel about where to start, with the names in the place of the numbers.
-func startIn(t *testing.T, panel Panel) (start panelStart, packages []string, issues []string) {
+// startIn is the part of the document of the panel about where to start, with the packages and the identifiers of the issues.
+func startIn(t *testing.T, panel Panel) (start panelStart, packages []panelPackage, issues []string) {
 	t.Helper()
 	fields := panelFields(t, panel)
-	var named []struct{ Name string }
 	var identified []struct{ ID string }
-	for name, into := range map[string]any{"start": &start, "packages": &named, "issues": &identified} {
+	for name, into := range map[string]any{"start": &start, "packages": &packages, "issues": &identified} {
 		if err := json.Unmarshal([]byte(fields[name]), into); err != nil {
 			t.Fatalf("%s: %v in %s", name, err, fields[name])
 		}
-	}
-	for _, each := range named {
-		packages = append(packages, each.Name)
 	}
 	for _, each := range identified {
 		issues = append(issues, each.ID)
@@ -44,19 +41,23 @@ func TestThePanelRanksThePackagesOfTheHotspotsInTheirOrderWithTheSameWords(t *te
 	start, packages, _ := startIn(t, panel)
 
 	at := 0
-	for i, each := range start.Ranking.Packages {
-		line := fmt.Sprintf("#%d %s (%s)\n", i+1, packages[each.Package], strings.ToLower(each.Why[:1])+each.Why[1:])
+	for i, place := range start.Ranking.Packages {
+		pkg := packages[place]
+		if pkg.Ranked == nil || pkg.Ranked.Place != i+1 {
+			t.Fatalf("the package %d of the ranking is %+v, want its place in it", i+1, pkg)
+		}
+		line := fmt.Sprintf("#%d %s (%s)\n", pkg.Ranked.Place, pkg.Name, strings.ToLower(pkg.Ranked.Why[:1])+pkg.Ranked.Why[1:])
 		found := strings.Index(text[at:], line)
 		if found < 0 {
 			t.Fatalf("the text is\n%s\nwant after %d in it\n%s", text, at, line)
 		}
 		at += found
 		want := ""
-		if others := len(each.Others); others > 0 {
+		if others := len(pkg.Issues.Others); others > 0 {
 			want = numbered(others, "%d other issue does not count for the grade", "%d other issues do not count for the grade")
 		}
-		if each.OthersLeftOut != want {
-			t.Errorf("of the other issues of the package %d it says %q, want %q", i, each.OthersLeftOut, want)
+		if pkg.Issues.OthersLeftOut != want {
+			t.Errorf("of the other issues of the package %d it says %q, want %q", i, pkg.Issues.OthersLeftOut, want)
 		}
 	}
 	if total := strings.Count(text, "\n#"); total != 4 || start.Ranking.Total != total || len(start.Ranking.Packages) != total {
@@ -75,9 +76,10 @@ func TestAPackageOfTheRankingLeadsToItsIssuesThoseThatCountApart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	start, _, issues := startIn(t, panel)
+	start, packages, issues := startIn(t, panel)
 
-	for i, each := range start.Ranking.Packages {
+	for i, place := range start.Ranking.Packages {
+		each := packages[place].Issues
 		var counted, others []string
 		for _, issue := range want.Hotspots[i].Issues {
 			if issue.CountsForGrade {
@@ -92,11 +94,31 @@ func TestAPackageOfTheRankingLeadsToItsIssuesThoseThatCountApart(t *testing.T) {
 			}
 			return names
 		}
-		if got := named(each.Issues); !slices.Equal(got, counted) {
+		if got := named(each.Counted); !slices.Equal(got, counted) {
 			t.Errorf("the issues of the package %d that count are %q, want %q", i, got, counted)
 		}
 		if got := named(each.Others); !slices.Equal(got, others) {
 			t.Errorf("the other issues of the package %d are %q, want %q", i, got, others)
+		}
+	}
+}
+
+func TestAPackageThatIsNotRankedHasItsIssuesTooAndOneWithNoneHasNoList(t *testing.T) {
+	order, store := in("internal/order"), in("internal/store")
+	summary := documentWith(shop(),
+		balance.Issue{Kind: balance.HiddenCoupling, Severity: balance.Medium, Source: order.ImportPath, Target: store.ImportPath},
+		balance.Issue{Kind: balance.GodPackage, Severity: balance.Low, Source: order.ImportPath, Target: "130 functions"},
+	).Summary
+
+	_, packages, _ := startIn(t, Panel{Summary: summary})
+
+	want := map[string]*panelIssuesOf{
+		order.ImportPath: {Counted: []int{}, Others: []int{0, 1}, OthersLeftOut: "2 issues do not count for the grade"},
+		store.ImportPath: {Counted: []int{}, Others: []int{0}, OthersLeftOut: "1 issue does not count for the grade"},
+	}
+	for _, pkg := range packages {
+		if pkg.Ranked != nil || !reflect.DeepEqual(pkg.Issues, want[pkg.ImportPath]) {
+			t.Errorf("the package %s has the issues %+v and the place %+v, want %+v and none", pkg.Name, pkg.Issues, pkg.Ranked, want[pkg.ImportPath])
 		}
 	}
 }

@@ -39,8 +39,9 @@ export const shop = (changes = {}) => ({
     diagnostics: { critical_issues: 0, high_issues: 0, medium_issues: 1, low_issues: 0 },
     analysis_manifest: { notes: [{ area: 'wide-commits', description: '8 commits were left out.' }], blind_spots: [{ area: 'local-complexity', description: 'It is not looked for.' }] },
     packages: [
-        pkg('cmd/shop', { couplings_out: 1, depends_on: [1] }),
-        pkg('internal/order', { couplings_out: 2, couplings_in: 1, depends_on: [2, 3], depended_on_by: [0] }),
+        pkg('cmd/shop', { couplings_out: 1, depends_on: [1], issues: { counted: [0], others: [] }, ranked: { place: 2, why: 'Weight of its issues: 2; a change may reach 0 packages' } }),
+        pkg('internal/order', { couplings_out: 2, couplings_in: 1, depends_on: [2, 3], depended_on_by: [0],
+            issues: { counted: [0], others: [1], others_left_out: '1 other issue does not count for the grade' }, ranked: { place: 1, why: 'Weight of its issues: 2; a change may reach 1 package' } }),
         pkg('internal/order/tax', { couplings_in: 1, depended_on_by: [1], volatility: { basis: 'no evidence' } }),
         pkg('internal/store', { couplings_in: 1, depended_on_by: [1] }),
     ],
@@ -54,10 +55,7 @@ export const shop = (changes = {}) => ({
     start: {
         ranking: {
             order: 'First come those whose issues weigh the most.', review: 'Confirm the shared reason for change.', total: 2,
-            packages: [
-                { package: 1, why: 'Weight of its issues: 2; a change may reach 1 package', issues: [0], others: [1], others_left_out: '1 other issue does not count for the grade' },
-                { package: 0, why: 'Weight of its issues: 2; a change may reach 0 packages', issues: [0], others: [] },
-            ],
+            packages: [1, 0],
         },
         changed_together: {
             about: 'This is what the history shows, evidence to confirm and not issues.', 

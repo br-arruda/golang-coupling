@@ -1,13 +1,11 @@
 import { el, pathParts } from './dom.mjs';
-import { prose, row } from './issues.mjs';
-import { FIRST_OF_A_LIST, NOT_KNOWN, heading, isRoot, listOf, missing, nameInWords, page, project } from './parts.mjs';
+import { issuesOf, prose } from './issues.mjs';
+import { FIRST_OF_A_LIST, NOT_KNOWN, heading, isRoot, listOf, missing, nameInWords, page, project, ways } from './parts.mjs';
 import { addressOf } from './route.mjs';
 import { wideTable } from './table.mjs';
 
 const FIRST = { id: 'look-first', title: 'Packages to look at first' };
 const TOGETHER = { id: 'changed-together', title: 'Files that changed together' };
-
-const ways = (...links) => el('ul', { class: 'ways' }, links.filter(Boolean).map(([text, address]) => el('li', null, el('a', { href: address }, text))));
 
 // The ways to read the pairs of files, by their names in the document. The first has no name in the address.
 const LISTS = { ratio: 'Highest ratio first', commits: 'Most commits first', issues: 'Evidence of an issue' };
@@ -37,23 +35,19 @@ function rankingIn(panel, { order, review, none, history, total, packages }, ope
         none ? [el('p', null, none), ways(
             number > 0 && [number === 1 ? 'See the issue' : `See the ${number} issues, the worst first`, addressOf('issues')],
             ['See what was not analyzed', addressOf('overview', '', 'not-analyzed')])] : null,
-        packages.length ? listOf(packages.map((each, i) => rankedIn(panel, each, i, open)), FIRST_OF_A_LIST, 'list-ranking', open,
+        packages.length ? listOf(packages.map(at => rankedIn(panel, panel.packages[at], open)), FIRST_OF_A_LIST, 'list-ranking', open,
             shown => el('ol', { id: 'list-ranking', class: 'ranking' }, shown), total) : null,
         review ? el('p', null, review) : null,
     ];
 }
 
 /** A package of the ranking: its place and why it has it, in one link to its page, and its issues below. */
-function rankedIn(panel, { package: at, why, issues, others, others_left_out: leftOut }, i, open) {
-    const pkg = panel.packages[at];
-    const id = `others-${i}`;
-    const list = (places, name) => listOf(places.map(place => row(panel.issues[place])), FIRST_OF_A_LIST, name, open,
-        shown => el('ul', { id: name, class: 'list issues' }, shown));
-    return el('li', null,
-        el('a', { class: 'ranked', href: addressOf('package', pkg.path) }, el('span', { class: 'rank' }, i + 1), ' ',
+function rankedIn(panel, pkg, open) {
+    const { place, why } = pkg.ranked;
+    return el('li', { class: 'grouped' },
+        el('a', { class: 'ranked', href: addressOf('package', pkg.path) }, el('span', { class: 'rank' }, place), ' ',
             el('span', { class: 'named' }, el('span', { class: 'kind' }, isRoot(pkg) ? nameInWords(pkg) : pathParts(pkg.name)), ' ', el('span', { class: 'why-first' }, why))),
-        list(issues, `counted-${i}`),
-        leftOut ? el('details', { id, ...(open.includes(id) && { open: '' }) }, el('summary', null, leftOut), list(others, `rest-${i}`)) : null);
+        issuesOf(panel, pkg.issues, `-${place}`, open));
 }
 
 function pairsIn(panel, { about, issues, none, notes, remedy, pairs, lists }, list, open) {
