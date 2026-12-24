@@ -13,7 +13,7 @@ import (
 
 func TestTheReportStartsWithTheGradeAndTheNumbersBehindIt(t *testing.T) {
 	report := reportOf(shop())
-	report.Files, report.Summary.Report.LowLeftOut = 21, 0
+	report.Files, report.Report.LowLeftOut = 21, 0
 
 	got := written(t, report)
 
@@ -23,7 +23,7 @@ func TestTheReportStartsWithTheGradeAndTheNumbersBehindIt(t *testing.T) {
 
 **Health Grade**: 🟠 D
 
-**Why this grade**: ` + report.Summary.Report.Reason.Summary + `
+**Why this grade**: ` + report.Report.Reason.Summary + `
 
 | Metric | Value |
 |--------|-------|
