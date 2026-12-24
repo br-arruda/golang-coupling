@@ -22,10 +22,10 @@ func TestASeriesTellsWhatIsAtNoneOfItsPoints(t *testing.T) {
 				"before it, nor what that one changed; fetch the whole history with `git fetch --unshallow`, or with `fetch-depth: 0` in the checkout of a GitHub workflow."}}},
 		"a commit that a partial clone lacks": {manifest.SeriesFacts{Commits: 2, Taken: 2, Lacking: 1}, []manifest.Note{{Name: "commits-of-partial-clone",
 			Text: "1 commit could not be analyzed because the repository is a partial clone that lacks what it needs; fetch what is missing with " +
-				"`git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."}}},
+				"`git fetch --refetch --no-filter`, or with `git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."}}},
 		"commits that a partial clone lacks": {manifest.SeriesFacts{Commits: 3, Taken: 3, Lacking: 2}, []manifest.Note{{Name: "commits-of-partial-clone",
 			Text: "2 commits could not be analyzed because the repository is a partial clone that lacks what they need; fetch what is missing with " +
-				"`git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."}}},
+				"`git fetch --refetch --no-filter`, or with `git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."}}},
 		"a file that is not committed": {manifest.SeriesFacts{Commits: 1, Taken: 1, Uncommitted: []string{"a/b.go"}}, []manifest.Note{{Name: "files-not-committed",
 			Text: "1 file (a/b.go) has changes that are not committed, and each point is a commit, so it is at none as it is now."}}},
 		"files that are not committed": {manifest.SeriesFacts{Commits: 1, Taken: 1, Uncommitted: []string{"b.go", "a/b.go"}}, []manifest.Note{{Name: "files-not-committed",

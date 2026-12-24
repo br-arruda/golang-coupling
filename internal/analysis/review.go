@@ -53,7 +53,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
-	reviewer := reviewer{review: made, before: before, now: now, packages: map[string][]churn.Difference{}}
+	reviewer := reviewer{review: made, before: before, now: now, packages: map[string][]churn.Difference{}, touched: map[string]touched{}}
 	for _, each := range changed {
 		inside, err := filepath.Rel(r.root, filepath.Join(r.at.Root, filepath.FromSlash(each.Path)))
 		if err != nil || !filepath.IsLocal(inside) {
@@ -74,6 +74,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 			return slices.Contains(made.Unknown.Manifest.Notes, each)
 		})
 	}
+	reviewer.findTests(rules{r.settings, r.root, r.root})
 	return made, nil
 }
 
@@ -117,6 +118,8 @@ type side struct {
 	packages map[string]source.Package
 	reasons  map[string]review.Reason
 	mixed    map[string]bool
+	// lacksTests are the directories with a test file that the checkout does not have.
+	lacksTests map[string]bool
 }
 
 // reasonsOf are the ones for which the discovery leaves a file out. One whose package clause cannot be read is not among
@@ -136,7 +139,7 @@ func sideOf(settings rules, absent absent) (*side, error) {
 		return nil, err
 	}
 	leaveOut(found, absent, settings)
-	of := &side{found.Root, found, map[string]source.Package{}, map[string]review.Reason{}, map[string]bool{}}
+	of := &side{found.Root, found, map[string]source.Package{}, map[string]review.Reason{}, map[string]bool{}, map[string]bool{}}
 	for _, pkg := range found.Packages {
 		of.packages[pathFrom(of.root, pkg.Dir)] = pkg
 		for _, file := range pkg.Files {
@@ -150,6 +153,7 @@ func sideOf(settings rules, absent absent) (*side, error) {
 		of.reasons[file] = review.NotCheckedOut
 		if strings.HasSuffix(file, "_test.go") {
 			of.reasons[file] = review.Tests
+			of.lacksTests[path.Dir(file)] = true
 		}
 	}
 	for _, file := range found.LeftOut {
@@ -177,19 +181,30 @@ func (s *side) reasonOf(file string) review.Reason {
 	}
 }
 
+// leavesOutOf says whether a sparse checkout leaves out a file that the package in this directory has on this side.
+func (s *side) leavesOutOf(directory string) bool {
+	return slices.ContainsFunc(s.found.LeftOut, func(file source.LeftOut) bool {
+		return file.Reason == source.NotCheckedOut && pathFrom(s.root, filepath.Dir(file.Path)) == directory
+	})
+}
+
 // reviewer sorts the changed files into those to compare, by package, and the others.
 type reviewer struct {
 	review      *review.Review
 	before, now *side
 	// packages are the changed files to compare, by directory.
 	packages map[string][]churn.Difference
+	// touched are the directories with a changed Go file.
+	touched map[string]touched
 }
 
 func (r *reviewer) take(file churn.Difference) {
-	if reason := r.reasonOf(file); reason != "" {
-		if file.MayBeSame {
-			reason = review.Filtered
-		}
+	reason := r.reasonOf(file)
+	if reason != "" && file.MayBeSame {
+		reason = review.Filtered
+	}
+	r.touch(file, reason)
+	if reason != "" {
 		r.leaveOut(file.Path, reason)
 		return
 	}
@@ -327,10 +342,10 @@ func (r *reviewer) packageAt(directory string) review.Package {
 	case isBefore && isNow && was.Name != is.Name:
 		made.Was = was.Name
 	case len(made.Files) < len(r.packages[directory]): // a file that could not be read may have it
-	case !isBefore && len(r.unversionedIn(directory)) == 0: // nobody knows since when the others are there
-		made.Is = review.Added
+	case !isBefore && (len(r.unversionedIn(directory)) > 0 || r.before.leavesOutOf(directory)): // since when it is there is not known
 	case !isBefore:
-	case !isNow:
+		made.Is = review.Added
+	case !isNow && !r.now.leavesOutOf(directory):
 		made.Is = review.Removed
 	}
 	made.Declarations = review.Compare(before, now, !made.Command)

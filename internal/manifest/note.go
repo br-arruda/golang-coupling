@@ -34,6 +34,7 @@ type NoHistory string
 const (
 	NoRepository NoHistory = "the directory is not in a git repository"
 	NoGit        NoHistory = "git is not installed"
+	OldGit       NoHistory = "git is too old"
 	GitFailed    NoHistory = "git failed"
 	PartialClone NoHistory = "the repository is a partial clone"
 	TurnedOff    NoHistory = "it was turned off"
@@ -76,6 +77,14 @@ func notes(facts Facts, unknown lost) []Note {
 				unknown.inPlace+" unknown if any of it is Go with no go.mod of its own; have it "+checkOutSubmodules,
 			"submodules {names} are not checked out, and "+notBuiltWith+" a module in them would not be read as one of the project, and "+
 				unknown.inPlace+" unknown if any of it is Go with no go.mod of its own; have them "+checkOutSubmodules)},
+		{"files-in-submodules", listed(facts.InSubmodules,
+			"Go file {names} is in the directory of a submodule that is not checked out: it is not of the submodule, and was read as one of the project",
+			"Go files {names} are in the directories of submodules that are not checked out: they are not of the submodules, and were read as those of the project")},
+		{"packages-not-read", listed(facts.PackagesNotRead,
+			"package of the project {names} that the code imports was not read, because no Go file of it was found to read, so "+unknown.inPlace+" unknown; "+
+				"generate it, or analyze where it is generated or checked out",
+			"packages of the project {names} that the code imports were not read, because no Go file of them was found to read, so "+unknown.inPlace+" unknown; "+
+				"generate them, or analyze where they are generated or checked out")},
 		{"modules-unused", listed(facts.ModulesUnused,
 			"module {names} of another repository, as a submodule is, was not read as one of the project, because "+notBuiltWith+
 				" no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in it",
@@ -137,6 +146,8 @@ func historyNotRead(facts Facts) string {
 	switch facts.NoHistory {
 	case NoGit:
 		remedy = "; install git to have it read"
+	case OldGit:
+		reason, remedy = facts.GitWords, "; install a newer git to have it read"
 	case PartialClone:
 		reason, remedy = thatLacks(facts.LackingHistory), "; "+fetchMissing
 	}
@@ -162,6 +173,7 @@ const fetchAll = "fetch the whole history with `git fetch --unshallow`, or with 
 
 // fetchMissing is what gives a partial clone what it lacks. A checkout of a workflow makes one when it is given either.
 const fetchMissing = "fetch what is missing with `git fetch --refetch --no-filter`, " +
+	"or with `git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, " +
 	"or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow"
 
 // thatLacks says that the clone is a partial one, without this.
@@ -257,11 +269,11 @@ func untiedAlone(facts Facts) string {
 }
 
 func notFound(facts Facts) string {
-	of := " could not be found in what was read of the package of the project that declares it"
+	of := " could not be found in what was read of the package of the project that may declare it"
 	if facts.MissingNames > 1 {
-		of = " could not be found in what was read of the packages of the project that declare them"
+		of = " could not be found in what was read of the packages of the project that may declare them"
 	}
-	missing := of + missingThrough(facts.MissingNames, ", but for the writes")
+	missing := of + missingThrough(facts.MissingNames, ", but for the writes of a variable")
 	return about(listed(facts.Missing, "file {names}"+missing, "files {names}"+missing),
 		counted(facts.MissingNames, "name", "names")+" in ", "")
 }

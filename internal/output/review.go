@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -37,21 +36,28 @@ var limitsOfTexts = []string{
 		"that changed, is not told.",
 	"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as " +
 		"not visible, though the interface may call it.",
+	"What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, " +
+		"whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see. Nor is that a " +
+		"struct with no name, inside a type or a variable, got a field that is not exported: who writes that struct out no longer compiles.",
 }
 
 // limits are the sentences that hold for this review.
 func (r Review) limits() []string {
+	limits := slices.Clone(limitsOfTexts)
 	if slices.ContainsFunc(r.Packages, review.Package.IsTouched) {
-		return slices.Concat(limitsOfUses, limitsOfTexts)
+		limits = slices.Concat(limitsOfUses, limits)
 	}
-	return limitsOfTexts
+	if r.hasTests() {
+		limits = append(limits, limitOfTests)
+	}
+	return limits
 }
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (r Review) Write(w io.Writer) error {
 	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
 	_, err := io.WriteString(w, joined("\n",
-		r.heading(), r.parted(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(),
+		r.heading(), r.parted(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(),
 		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.Revision+":", noteLines(plain, r.Unknown.AtRevision)...)),
 	))
 	return err
@@ -83,14 +89,10 @@ func (r Review) parted() string {
 // command is the one that reviews the same path from this revision.
 func (r Review) command(revision string) string {
 	command := "golang-coupling --changed-since " + revision
-	switch {
-	case r.Path == "" || r.Path == ".":
+	if r.Path == "" || r.Path == "." {
 		return command
-	case strings.ContainsAny(r.Path, " \t'()&;$"):
-		return command + " " + strconv.Quote(r.Path)
-	default:
-		return command + " " + r.Path
 	}
+	return command + " " + forShell(r.Path)
 }
 
 // changeWords are how a list, a count and a declaration tell each change.
@@ -304,7 +306,7 @@ func (r Review) notKnown() string {
 	unknown := r.Unknown
 	var parts []string
 	if len(r.Packages) > 0 {
-		parts = slices.Clone(r.limits())
+		parts = r.limits()
 		if len(unknown.NotCompared)+len(unknown.Broken) == 0 {
 			every := "Every changed file was compared."
 			if len(unknown.Unversioned) > 0 {
@@ -322,6 +324,11 @@ func (r Review) notKnown() string {
 		listBelow("Go files that an analysis reads and that have no earlier version here, so whether they changed is not known:",
 			r.counted(unknown.Unversioned, unversionedWords)...),
 	)
+	parts = append(parts, listBelow("Structs with a field more, a field less or their fields in another order, which a literal with no keys depends on. "+
+		"None was found in what was read, and whether there is one elsewhere, or one of a type that another package defines from the struct, is not known:",
+		listOf(unknown.Structs, func(each review.Struct) string {
+			return "- " + each.Name + " - " + coupling.DirectoryName(each.Directory)
+		})...))
 	if unknown.Elsewhere > 0 {
 		parts = append(parts, "  "+numbered(unknown.Elsewhere, "%d file that changed outside the analyzed directory was not looked at.",
 			"%d files that changed outside the analyzed directory were not looked at.")+"\n")

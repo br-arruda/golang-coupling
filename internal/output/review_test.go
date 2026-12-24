@@ -89,6 +89,7 @@ Not Known:
   Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.
   The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.
   A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.
+  What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see. Nor is that a struct with no name, inside a type or a variable, got a field that is not exported: who writes that struct out no longer compiles.
   Changed files that were not compared:
     - 1 test file: a_test.go
     - 7 files that are not Go: 1, 2, 3, 4, 5 and 2 more — see --all
@@ -237,22 +238,25 @@ func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 				"compared_files":["cmd/shop/main.go"],
 				"declarations":[{"name":"main","kind":"function","change":"changed-inside","is_visible_to_others":false,"file":"cmd/shop/main.go","line":9}],
 				"dependents":{"direct":[],"through_others":[]},"has_reach_not_followed":true,"audience":""}]},
+		"test_candidates":{"note":"No test was run. A candidate is a package whose tests may cover the change, and is no proof that they do.",
+			"packages":[],"commands":[],"changed_with_no_test_file":[],"changed_with_test_files_not_read":[],"changed_test_files":[]},
 		"not_known":{
 			"limits":["Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.",
 				"Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.",
 				"The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.",
-				"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it."],
+				"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.",
+				"What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see. Nor is that a struct with no name, inside a type or a variable, got a field that is not exported: who writes that struct out no longer compiles."],
 			"files_not_compared":[{"reason":"test","files":["a_test.go"]}],
 			"files_not_read_whole":[{"file":"b.go","at_revision":false,"line":4,"error":"expected ')'"},
 				{"file":"c.go","at_revision":true,"line":2,"error":"expected '}'"},{"file":"d.go","at_revision":false,"error":"permission denied"}],
-			"files_with_no_earlier_version":[],"files_changed_elsewhere":2,
+			"files_with_no_earlier_version":[],"files_changed_elsewhere":2,"structs_with_no_literal_found":[],
 			"files_for_other_platforms":0,"notes_of_revision":[]},
 		"analysis_manifest":{"blind_spots":[{"area":"timing","description":"Nor is time."}],"notes":[{"area":"closed","description":"One is closed."}]}}`)
 	if got != want {
 		t.Errorf("the document is\n%s\nwant\n%s", got, want)
 	}
 	empty := Review{Review: &review.Review{Name: "shop", Revision: "v1", Commit: commitOfReview}}
-	if got := onOneLine(t, written(t, ReviewJSON{Review: empty})); !strings.Contains(got, `"is_ancestor":true},"found_in_code":{"packages":[]}`) ||
+	if got := onOneLine(t, written(t, ReviewJSON{Review: empty})); !strings.Contains(got, `"is_ancestor":true},"found_in_code":{"packages":[]},"test_candidates":{`) ||
 		!strings.Contains(got, `"files_not_compared":[],"files_not_read_whole":[],"files_with_no_earlier_version":[],"files_changed_elsewhere":0`) {
 		t.Errorf("the document with no change is\n%s\nwant its lists empty", got)
 	}

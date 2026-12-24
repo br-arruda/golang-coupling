@@ -31,9 +31,13 @@ What changes a severity, and belongs in the explanation when it applies:
   worst case stands when the volatility is not known.
 - A package with many dependents is weighed by the commits that changed what another package uses
   of it, and not by all of its commits. When a name that others use was not found in what was read, as
-  in a file that was left out, the commits that changed any declaration that the package offers
-  count, and the issue says how many names were not found. It is the same when a declaration that
-  others use rests on a type that was not found, as a function that returns one.
+  in a file that was left out or that is built only with a tag or for another platform, the commits
+  that changed any declaration that the package offers count, and the issue says how many names were
+  not found. A method that was not found on a type that was read is such a name. It is the same when a
+  declaration that others use rests on a type that was not found, as a function that returns one.
+- A write of a variable of another package is weighed by the commits that changed the variable, a
+  type of the project that the write goes through, or what gives its value to a variable with no
+  written type, as `New` in `var X = New()`; the issue says which of them changed.
 - The many dependencies of an entrypoint are Low: a `main` package, or a package that only `main`
   packages import.
 - The project may have its own limits and its own subdomains in `.coupling.toml`.

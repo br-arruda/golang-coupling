@@ -1,10 +1,10 @@
 Review of a Change: example.com/shop
 ═══════════════════════════════════════════════════════════
-From: main (commit 15b227dcd3c4)
+From: main (commit c9b46cb904ef)
 To: the working tree, with what is staged, what is not and the new files
 
 main is no ancestor of HEAD, so what main gained since the two parted reads here as undone. To review only what was done since then:
-  golang-coupling --changed-since 3ca5f444e2d5
+  golang-coupling --changed-since 834aec6ec230
 
 Found in the Code:
 13 declarations are not as they were at main, in 5 of the 6 packages whose files were compared:
@@ -75,11 +75,32 @@ Found in the Code:
 Compared, with no difference in what they declare:
   - ./internal/same: internal/same/s.go
 
+Tests to Run, as Candidates:
+No test was run. A candidate is a package whose tests may cover the change, and is no proof that they do.
+  Changed:
+    - ./internal/store
+  Use a name that was removed or changed:
+    - ./internal/web (1 name of ./internal/old, 2 names of ./internal/store)
+  Their tests import a package that changed:
+    - ./internal/e2e (./internal/store)
+  To run all of them:
+    go test ./internal/store ./internal/web ./internal/e2e
+  Changed, with no test file in the directory, though tests elsewhere may cover them:
+    - .
+    - ./internal/broken
+    - ./internal/fresh
+    - ./internal/same
+    - ./internal/tax
+  Test files that changed:
+    - internal/store/store_test.go, changed
+
 Not Known:
   Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.
   Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.
   The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.
   A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.
+  What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see. Nor is that a struct with no name, inside a type or a variable, got a field that is not exported: who writes that struct out no longer compiles.
+  Of a test file only the imports were read, and whether git tells it as changed. A package whose tests reach the change through other packages, or through a name that is as it was, is no candidate, nor is one for a changed file that is not Go, as those of testdata and what is embedded.
   Changed files that were not compared:
     - 1 test file: internal/store/store_test.go
     - 1 generated file: internal/store/gen.go
@@ -94,6 +115,6 @@ Run-specific notes:
   - 1 file (internal/store/store_windows.go) does not build for linux/amd64 with cgo, so what it uses and what changed in what it declares are unknown.
   - 1 file (internal/legacy/l.go) was left out by the configuration, so what it uses and what changed in what it declares are unknown.
   - 1 file (internal/broken/b.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown.
-  - 1 package (./internal/web) has errors of types, so some of its references may be missing.
+  - 1 name in 1 file (internal/web/w.go) could not be found in what was read of the package of the project that may declare it, so the references through it are missing, but for the writes of a variable; an import left with none is told as one Contract reference with no name, which says only that the package is used.
   - The packages outside the project were not read, so references that pass through their types may be missing.
 ℹ 11 structural blind spots not analyzed — see --blind-spots.

@@ -254,6 +254,7 @@ func TestWithoutAHistoryThePanelSaysWhyAndWhatToDoAndWhatTheRankingRestsOn(t *te
 		{"no repository", unread, manifest.Facts{NoHistory: manifest.NoRepository}, evidence, alone, []string{"not in a git repository"}, "analyze a clone"},
 		{"git failed", unread, manifest.Facts{NoHistory: manifest.GitFailed, GitWords: "bad object"}, evidence, alone, []string{"git failed (bad object)"}, "correct what git says"},
 		{"no git", unread, manifest.Facts{NoHistory: manifest.NoGit}, evidence, alone, []string{"install git to have it read"}, ""},
+		{"an old git", unread, manifest.Facts{NoHistory: manifest.OldGit, GitWords: "git 2.30.6 is older than 2.34"}, evidence, alone, []string{"install a newer git to have it read"}, ""},
 		{"a partial clone", unread, manifest.Facts{NoHistory: manifest.PartialClone, LackingHistory: "files"}, evidence, alone, []string{"git fetch --refetch"}, ""},
 		{"mostly wide", unread, manifest.Facts{MostlyWide: true, WideCommits: 9, CountedCommits: 1, MaxPackages: 8}, evidence, alone, []string{"9 of 10 commits"}, ""},
 		{"repositories below", unread, manifest.Facts{}, evidence, alone, nil, "repository of its own"},

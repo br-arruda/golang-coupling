@@ -4,12 +4,15 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 )
 
 const remedy = "; fetch what is missing with `git fetch --refetch --no-filter`, " +
+	"or with `git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, " +
 	"or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow"
 
 func wantPartial(t *testing.T, err error, lacks string) {
@@ -67,15 +70,27 @@ func TestWhatAPartialCloneLacksIsToldWithHowMuchAndWithTheRemedy(t *testing.T) {
 
 // What was fetched makes the same clone whole, though git still has it as a partial one.
 func TestTheRemedyGivesAPartialCloneAllThatIsRead(t *testing.T) {
-	for _, filter := range []string{"blob:none", "tree:0"} {
-		clone, first := partialClone(t, filter, 3)
-		clone.git("fetch", "--quiet", "--refetch", "--no-filter")
+	commands := regexp.MustCompile("`git ([^`]+)`").FindAllStringSubmatch(churn.Remedy, -1)
+	if len(commands) != 2 {
+		t.Fatalf("the remedy has the commands %q, want one for the gits of now and one for the older ones", commands)
+	}
+	for _, command := range commands {
+		for _, filter := range []string{"blob:none", "tree:0"} {
+			t.Run(command[0]+" with "+filter, func(t *testing.T) {
+				clone, first := partialClone(t, filter, 3)
+				version := clone.git("version")
+				if strings.Contains(command[1], "--refetch") && (strings.Contains(version, " 2.34.") || strings.Contains(version, " 2.35.")) {
+					t.Skipf("this command needs git 2.36, and this is %s", version)
+				}
+				clone.git(strings.Fields(command[1])...)
 
-		_, notCopied := revisionOf(t, clone.dir, first).Copy(".", t.TempDir())
-		_, notChanged := read(t, clone.dir, 6).ChangesIn([]string{"a"}, func(churn.Version, string) {})
+				_, notCopied := revisionOf(t, clone.dir, first).Copy(".", t.TempDir())
+				_, notChanged := read(t, clone.dir, 6).ChangesIn([]string{"a"}, func(churn.Version, string) {})
 
-		if err := errors.Join(notCopied, notChanged); err != nil {
-			t.Errorf("after the remedy, a clone with the filter %s gives the error %v", filter, err)
+				if err := errors.Join(notCopied, notChanged); err != nil {
+					t.Errorf("after the remedy, the clone gives the error %v", err)
+				}
+			})
 		}
 	}
 }

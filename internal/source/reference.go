@@ -28,6 +28,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 				in.addUse(node, around)
 				in.addLostName(node, around)
 				in.addAlone(node, around)
+				in.addMember(node, around)
 			case *ast.CompositeLit:
 				in.addPositions(node)
 			case *ast.SelectorExpr:
@@ -88,7 +89,12 @@ func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 		if isOfPackage(object) {
 			u.dotted[target.ImportPath] = true
 		}
-		u.add(target.identity(), u.referenceAt(u.kindOf(object, placeOf(name, around)), u.nameOf(object), name.Pos()))
+		at := placeOf(name, around)
+		reference := u.referenceAt(u.kindOf(object, at), u.nameOf(object), name.Pos())
+		if variable, ok := object.(*types.Var); ok && reference.Kind == coupling.VariableWrite {
+			u.project.AddWrittenTypes(u.pkg.identity(), target.identity(), u.typesOfWrite(variable, at)...)
+		}
+		u.add(target.identity(), reference)
 	}
 }
 
@@ -98,13 +104,18 @@ func (u *user) addPositions(literal *ast.CompositeLit) {
 	if structure == nil {
 		return
 	}
+	if structure.NumFields() == 0 {
+		u.addExcess(literal)
+	}
 	for i, value := range literal.Elts {
 		if _, keyed := value.(*ast.KeyValueExpr); keyed || i >= structure.NumFields() {
 			return
 		}
 		field := structure.Field(i)
 		if target := u.otherPackageOf(field); target != nil {
-			u.add(target.identity(), u.referenceAt(coupling.LiteralField, u.nameOf(field), value.Pos()))
+			reference := u.referenceAt(coupling.LiteralField, u.nameOf(field), value.Pos())
+			u.add(target.identity(), reference)
+			u.unkeyed[coupling.Use{Package: u.pkg.identity(), Reference: reference}] = true
 		}
 	}
 }

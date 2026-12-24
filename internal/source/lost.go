@@ -11,7 +11,7 @@ import (
 
 // Lost is a use of a name that another package of the project does not declare. The reference has the name that it would be
 // declared by. A name may be missing in more than one place, as a method is in a type and in the one that it embeds, and
-// each of them is one of these.
+// each of them is one of these. The one of a value for a struct that has no field is the name of the struct, which is declared.
 type Lost struct {
 	Source    coupling.Package
 	Target    coupling.Package
@@ -70,6 +70,21 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 	}
 }
 
+// addExcess keeps a literal with no keys that has values for a struct with no field. Nothing but the name of the type is left
+// to tie them to.
+func (u *user) addExcess(literal *ast.CompositeLit) {
+	holder := declaredBehind(u.info.TypeOf(literal))
+	if holder == nil || u.otherPackageOf(holder) == nil || len(literal.Elts) == 0 {
+		return
+	}
+	if _, keyed := literal.Elts[0].(*ast.KeyValueExpr); keyed {
+		return
+	}
+	reference := u.referenceAt(coupling.LiteralField, u.nameOf(holder), literal.Elts[0].Pos())
+	u.lost = append(u.lost, Lost{Source: u.pkg.identity(), Target: u.otherPackageOf(holder).identity(), Reference: reference})
+	u.unkeyed[coupling.Use{Package: u.pkg.identity(), Reference: reference}] = true
+}
+
 func (u *user) addLost(target *types.Package, name string, at place, where *ast.Ident) {
 	if target == nil || target == u.pkg.types || u.byPath[target.Path()] == nil {
 		return
@@ -93,32 +108,6 @@ func (u *user) valueOf(expression ast.Expr) types.Object {
 	default:
 		return nil
 	}
-}
-
-// holdersOf are the declared types that may give a field or a method to a type: itself and those that it embeds. It is not
-// known when one of them is of a package that was not read.
-func (u *user) holdersOf(of types.Type) (holders []types.Object, isKnown bool) {
-	seen := map[types.Type]bool{}
-	left := []types.Type{of}
-	for len(left) > 0 {
-		next := types.Unalias(left[0])
-		left = left[1:]
-		if next == nil || next == types.Typ[types.Invalid] {
-			return nil, false
-		}
-		if seen[next] {
-			continue
-		}
-		seen[next] = true
-		if holder := declaredBehind(next); holder != nil {
-			if holder.Pkg() != nil && holder.Pkg() != u.pkg.types && u.byPath[holder.Pkg().Path()] == nil {
-				return nil, false
-			}
-			holders = append(holders, holder)
-		}
-		left = append(left, membersFrom(next)...)
-	}
-	return holders, true
 }
 
 // declaredBehind is the name of a type, or of the one that it points to, nil when it has none.

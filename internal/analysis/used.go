@@ -25,9 +25,11 @@ func describeUsed(project *coupling.Project, history churn.History, maxDependent
 			packages[place], used[place], unfound[place] = pkg, names, traits.Unfound
 		}
 	}
-	texts := exportsOfTexts{}
-	changes, err := history.ChangesIn(slices.Collect(maps.Keys(packages)), texts.read)
-	evidence := texts.changesTo(used, unfound, changes)
+	texts, inside := exportsOfTexts{}, exportsOfTexts{}
+	changes, err := history.ChangesIn(slices.Collect(maps.Keys(packages)), func(version churn.Version, text string) {
+		texts[version], inside[version], _ = source.Exports(text) // nil with an error
+	})
+	evidence := texts.changesTo(inside, used, unfound, changes)
 	for place, pkg := range packages {
 		traits, _ := project.Traits(pkg)
 		traits.Used.Changes = evidence[place]
@@ -43,18 +45,25 @@ func describeUsed(project *coupling.Project, history churn.History, maxDependent
 // with the one of today.
 type namesOfToday map[string]string
 
-// sharedPackages are the hubs, which more than so many other packages depend on, and those whose variables others write, each
-// with what others use of it. Who uses a field or a method uses its type too.
+// sharedPackages are the hubs, which more than so many other packages depend on, those whose variables others write and those
+// of the types that these writes go through, each with what others use of it. Who uses a field or a method uses its type too.
 func sharedPackages(project *coupling.Project, maxDependents uint) map[coupling.Package]namesOfToday {
 	written, used := map[coupling.Package]bool{}, map[coupling.Package]namesOfToday{}
-	for _, c := range project.Couplings() {
-		if used[c.Target] == nil {
-			used[c.Target] = namesOfToday{}
+	use := func(pkg coupling.Package, name string) {
+		if used[pkg] == nil {
+			used[pkg] = namesOfToday{}
 		}
+		owner := ownerIn(name)
+		used[pkg][name], used[pkg][owner] = name, owner
+	}
+	for _, c := range project.Couplings() {
 		for _, reference := range c.References {
-			owner := ownerIn(reference.Name)
-			used[c.Target][reference.Name], used[c.Target][owner] = reference.Name, owner
+			use(c.Target, reference.Name)
 			written[c.Target] = written[c.Target] || reference.Kind == coupling.VariableWrite
+		}
+		for _, each := range project.WrittenTypes(c) {
+			use(each.Package, each.Name)
+			written[each.Package] = true
 		}
 	}
 	maps.DeleteFunc(used, func(pkg coupling.Package, _ namesOfToday) bool {
@@ -81,28 +90,31 @@ func byDirectory(change churn.Change) map[string][]churn.FileChange {
 // exportsOfTexts is what each text exports, by its version. It has nil for a text that is no Go file, and nothing for no file.
 type exportsOfTexts map[churn.Version]map[string]string
 
-func (e exportsOfTexts) read(version churn.Version, text string) {
-	e[version], _ = source.Exports(text) // nil with an error
-}
-
 // changesTo gives, by the place of a package in the repository, the commits that changed what others use of it. The changes go
 // from the last commit back, and the names go back with them. Of a package of whose use something was not found, a commit that
-// changed any declaration may have changed what they use.
-func (e exportsOfTexts) changesTo(used map[string]namesOfToday, unfound map[string]coupling.Unfound, changes []churn.Change) map[string][]coupling.UseChange {
-	commits := map[string][][]churn.FileChange{}
-	for _, change := range changes {
+// changed any declaration may have changed what they use. What the packages declare and do not export is in the texts of
+// inside: it counts only by its name, for a variable that is set from it.
+func (e exportsOfTexts) changesTo(inside exportsOfTexts, used map[string]namesOfToday, unfound map[string]coupling.Unfound, changes []churn.Change) map[string][]coupling.UseChange {
+	commits, numbers := map[string][][]churn.FileChange{}, map[string][]int{}
+	for i, change := range changes {
 		for place, files := range byDirectory(change) {
-			commits[place] = append(commits[place], files)
+			commits[place], numbers[place] = append(commits[place], files), append(numbers[place], i+1)
 		}
 	}
 	found := map[string][]coupling.UseChange{}
 	for place, commits := range commits {
 		hidden := &unparsedNames{after: offer{}, doubts: e.doubtsOf(commits)}
+		hiddenInside := &unparsedNames{after: offer{}, doubts: inside.doubtsOf(commits)}
 		for at, files := range commits {
 			did := e.changeIn(files, used[place], hidden, at)
+			didInside := inside.changeIn(files, used[place], hiddenInside, at)
+			did.Altered = inOrder(append(did.Altered, didInside.Altered...))
+			did.Doubtful = inOrder(append(did.Doubtful, didInside.Doubtful...))
+			did.Unparsed = did.Unparsed || len(didInside.Doubtful) > 0
 			if unfound[place].Any() {
-				e.addUnfound(&did, files, used[place], unfound[place].Names)
+				e.addUnfound(&did, files, used[place], unfound[place])
 			}
+			did.Commit = numbers[place][at]
 			if did.Unparsed || did.Offered || len(did.Altered)+len(did.Renamed) > 0 {
 				found[place] = append(found[place], did)
 			}

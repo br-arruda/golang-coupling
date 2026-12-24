@@ -26,6 +26,11 @@ type reader struct {
 	owners map[types.Object]owner
 	// members are the names of the fields and of the methods, each kept once because a project refers to them many times.
 	members map[member]string
+	// definitions are the types that the declarations of other types are written with, as T is for "type S T", by what they
+	// declare. A struct and an interface that are written there are not here: they are of the declaration itself.
+	definitions map[*types.TypeName]types.Type
+	// givers are the declarations that give their types to the variables that are declared without one.
+	givers map[*types.Var][]types.Object
 	// unsureConstants and unsureArrays are those whose value or length depends on something that is not known.
 	unsureConstants map[*types.Const]bool
 	unsureArrays    map[*types.Array]bool
@@ -33,8 +38,12 @@ type reader struct {
 	linked map[string][]string
 	// importsOutside says that a package outside the project was asked for.
 	importsOutside bool
+	// asked are the imports of the packages that were not read.
+	asked map[asked]bool
 	// lost are the uses of what no package that was read declares.
 	lost []Lost
+	// unkeyed are the uses of a field that are a value in a struct literal with no keys.
+	unkeyed map[coupling.Use]bool
 	// cycles are the import paths of those that were found.
 	cycles [][]string
 }
@@ -68,8 +77,12 @@ type unit struct {
 	// that was not. It is nil for a package that was read whole.
 	used    map[string]bool
 	resting *resting
-	// lacksFiles says that a file of its directory, which it may need, was left out by the caller or by the checkout, or could
-	// not be read.
+	// untyped are its variables that the others write through a type that was not found, and lost are the names that were not
+	// found in the other packages of the project, by where the variable, the field or the type that has it is declared.
+	untyped map[string]bool
+	lost    map[token.Pos][]coupling.WrittenType
+	// lacksFiles says that a file of it was left out by the caller or by the checkout, is not built for the platform of the
+	// analysis, or could not be read.
 	lacksFiles bool
 	// tests are the absolute paths of the test files of its directory, those of its "_test" twin too.
 	tests []string
@@ -81,24 +94,37 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 	r := &reader{
 		root: found.Root, project: project, positions: token.NewFileSet(),
 		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[types.Object]owner{}, members: map[member]string{},
+		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
+		unkeyed: map[coupling.Use]bool{}, asked: map[asked]bool{},
 	}
-	lacking, tests := map[string]bool{}, map[string][]string{}
+	notRead, tests := map[string][]string{}, map[string][]string{}
 	for _, each := range found.LeftOut {
 		directory := filepath.Dir(each.Path)
 		switch each.Reason {
-		case Excluded, Unreadable, NotCheckedOut:
-			lacking[directory] = true
+		case Excluded, Unreadable, NotCheckedOut, NotBuilt:
+			notRead[directory] = append(notRead[directory], each.Path)
 		case TestFile:
 			tests[directory] = append(tests[directory], each.Path)
 		}
 	}
 	for _, each := range found.Packages {
-		pkg := &unit{Package: each, lacksFiles: lacking[each.Dir], tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{}}
+		pkg := &unit{
+			Package: each, tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{},
+			untyped: map[string]bool{}, lost: map[token.Pos][]coupling.WrittenType{},
+			lacksFiles: slices.ContainsFunc(notRead[each.Dir], func(file string) bool { return mayBeOf(file, each.Name) }),
+		}
 		r.all = append(r.all, pkg)
 		r.byPath[each.ImportPath] = pkg
 	}
 	return r
+}
+
+// mayBeOf says whether a file may be of the package with this name in its directory. One that says another name is not, as a
+// program that is only run by hand beside the package.
+func mayBeOf(file, name string) bool {
+	clause, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.PackageClauseOnly)
+	return err != nil || clause.Name.Name == name
 }
 
 // readAll puts every package in the model. The packages of a cycle of imports, which Go forbids, are checked once more,
@@ -140,18 +166,22 @@ func (r *reader) read(pkg *unit) {
 // describeUnfound keeps what is not known of how the others use a package, once all of them are read.
 func (r *reader) describeUnfound(pkg *unit) {
 	traits, _ := r.project.Traits(pkg.identity())
-	traits.Unfound = coupling.Unfound{Names: slices.Sorted(maps.Keys(pkg.unfound)), Files: pkg.unknown}
 	if pkg.resting != nil {
-		traits.Unfound.Resting = pkg.resting.among(pkg.used)
+		pkg.resting.among(pkg.used, pkg.untyped)
+	}
+	traits.Unfound = coupling.Unfound{
+		Names: slices.Sorted(maps.Keys(pkg.unfound)), Resting: slices.Sorted(maps.Keys(pkg.untyped)), Files: pkg.unknown,
 	}
 	r.project.Describe(pkg.identity(), traits)
 }
 
-// checked is what the check of a package gives: its files, what their names stand for, and the errors of types.
+// checked is what the check of a package gives: its files, what their names stand for, the errors of types, and the embedded
+// fields that were checked as fields with a name because their types have no end.
 type checked struct {
-	files  []syntax
-	info   *types.Info
-	errors []types.Error
+	files   []syntax
+	info    *types.Info
+	errors  []types.Error
+	endless []*ast.Field
 }
 
 // check checks a package. The errors of types stop nothing: most of them come from the packages that are outside the
@@ -164,20 +194,30 @@ func (r *reader) check(pkg *unit) checked {
 		Types:  map[ast.Expr]types.TypeAndValue{},
 		Scopes: map[ast.Node]*types.Scope{},
 	}
+	endless := r.endlessIn(pkg, files)
 	var mistakes []types.Error
+	pkg.types = r.checkWithNamed(endless, pkg, files, info, func(err error) {
+		mistake, ok := errors.AsType[types.Error](err)
+		// A line that starts with a tab only goes on with the error before it. The types with no end are counted by their
+		// fields, as Go tells them only of a package with no other error.
+		if ok && !strings.HasPrefix(mistake.Msg, "\t") && (len(endless) == 0 || !strings.HasPrefix(mistake.Msg, "instantiation cycle")) {
+			mistakes = append(mistakes, mistake)
+		}
+	})
+	return checked{files, info, mistakes, endless}
+}
+
+// checkWithNamed checks the files of a package with these embedded fields as fields with a name.
+func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []syntax, info *types.Info, onError func(error)) *types.Package {
+	defer nameEmbedded(embedded)()
 	config := types.Config{
 		Importer:    importer{r, pkg},
 		FakeImportC: true,
-		Error: func(err error) {
-			// A line that starts with a tab only goes on with the error before it.
-			if mistake, ok := errors.AsType[types.Error](err); ok && !strings.HasPrefix(mistake.Msg, "\t") {
-				mistakes = append(mistakes, mistake)
-			}
-		},
-		Sizes: types.SizesFor(platform.Compiler, platform.GOARCH),
+		Error:       onError,
+		Sizes:       types.SizesFor(platform.Compiler, platform.GOARCH),
 	}
-	pkg.types, _ = config.Check(pkg.ImportPath, r.positions, treesOf(files), info)
-	return checked{files, info, mistakes}
+	declared, _ := config.Check(pkg.ImportPath, r.positions, treesOf(files), info)
+	return declared
 }
 
 // importer gives to a package those that it imports.
@@ -201,10 +241,13 @@ func (i importer) Import(importPath string) (*types.Package, error) {
 			return pkg.types, nil
 		}
 		i.to.isCut = true
-		i.cycles = append(i.cycles, cycleOf(i.to, pkg))
+		if cycle := cycleOf(i.to, pkg); !slices.ContainsFunc(i.cycles, func(each []string) bool { return slices.Equal(each, cycle) }) {
+			i.cycles = append(i.cycles, cycle) // a package may be checked more than once
+		}
 		return emptyPackage(importPath, pkg.Name), nil
 	}
 	i.importsOutside = true
+	i.asked[asked{i.to.identity(), importPath}] = true
 	return emptyPackage(importPath, "not read: "+importPath), nil
 }
 

@@ -25,6 +25,7 @@ type Facts struct {
 	// NoHistory is why the history was not read, empty when it was.
 	NoHistory NoHistory
 	// GitWords are those with which git failed, when that is why: the text of the error, without "git failed" before it.
+	// When it is that git is too old, they say which one there is and which is needed.
 	GitWords string
 	// Edges is the number of commits of the window at the edge of a shallow clone.
 	Edges int
@@ -61,6 +62,11 @@ type Facts struct {
 	Submodules []string
 	// SubmodulesUnused are the others that are not checked out, of which nobody knows here what is in them.
 	SubmodulesUnused []string
+	// InSubmodules are the Go files that were read in the directories of these, and are not of them.
+	InSubmodules []string
+	// PackagesNotRead are the packages of the project that what was read imports, of which no file was found and which nothing
+	// else here tells.
+	PackagesNotRead []string
 	// ModulesUnused are the directories of the modules of other repositories with which the project is not built.
 	ModulesUnused []string
 	// Excluded are the files that the configuration leaves out.
@@ -85,8 +91,8 @@ type Facts struct {
 	// their imports with a dot, and UntiedAloneNames is the number of these names.
 	UntiedAlone      []string
 	UntiedAloneNames int
-	// Missing are the files with names that were not found in what was read of the packages of the project that declare them,
-	// and MissingNames is the number of these names.
+	// Missing are the files with names that were not found in what was read of the packages of the project that may declare
+	// them, those of the fields and of the methods of their types too, and MissingNames is the number of these names.
 	Missing      []string
 	MissingNames int
 	// Unmatched are the patterns of the configuration that selected nothing, each with its key, as "subdomains.core: a/**".

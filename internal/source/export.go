@@ -6,6 +6,8 @@ import (
 	"go/parser"
 	"go/printer"
 	"go/token"
+	"go/types"
+	"slices"
 	"strings"
 )
 
@@ -16,14 +18,17 @@ import (
 // too, and the fields that are not exported are not in it, nor how the code is laid out. Of a constant and of a variable it
 // has the value as it is written. A generated file is read like any other: those who use what it declares depend
 // on it too. A text that is no Go file is an error.
-func Exports(text string) (map[string]string, error) {
+//
+// The functions, the methods, the constants and the variables that are not exported are given apart, in the same way: another
+// package sees one only through a variable that is set from it.
+func Exports(text string) (seen, inside map[string]string, err error) {
 	// The comments are left out, so that none is printed.
 	tree, err := parser.ParseFile(token.NewFileSet(), "", text, parser.SkipObjectResolution)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ast.Inspect(tree, keepWhatIsSeen)
-	found := exports{}
+	found := exports{seen: map[string]string{}, inside: map[string]string{}}
 	for _, declaration := range tree.Decls {
 		switch declaration := declaration.(type) {
 		case *ast.FuncDecl:
@@ -32,17 +37,23 @@ func Exports(text string) (map[string]string, error) {
 			found.addGroup(declaration)
 		}
 	}
-	return found, nil
+	return found.seen, found.inside, nil
 }
 
 // exports is the text of each declaration that Exports gives, by its name.
-type exports map[string]string
+type exports struct{ seen, inside map[string]string }
+
+// of are those that a function or a value with this name is one of.
+func (e exports) of(name string) map[string]string {
+	if ast.IsExported(name) {
+		return e.seen
+	}
+	return e.inside
+}
 
 func (e exports) addFunction(function *ast.FuncDecl) {
 	name := function.Name.Name
-	if !ast.IsExported(name) {
-		return
-	}
+	texts := e.of(name)
 	if function.Recv != nil && len(function.Recv.List) > 0 {
 		owner, _ := receiverOf(function.Recv.List[0].Type)
 		if owner == nil {
@@ -50,7 +61,7 @@ func (e exports) addFunction(function *ast.FuncDecl) {
 		}
 		name = owner.Name + "." + name
 	}
-	e[name] = printed(function)
+	texts[name] = printed(function)
 }
 
 // addGroup adds the types, the constants or the variables that are declared together.
@@ -59,7 +70,7 @@ func (e exports) addGroup(group *ast.GenDecl) {
 	for place, spec := range group.Specs {
 		switch spec := spec.(type) {
 		case *ast.TypeSpec:
-			e[spec.Name.Name] = printed(spec)
+			e.seen[spec.Name.Name] = printed(spec)
 		case *ast.ValueSpec:
 			// A constant with neither a type nor a value has those of the one before it.
 			if spec.Type != nil || spec.Values != nil {
@@ -73,18 +84,49 @@ func (e exports) addGroup(group *ast.GenDecl) {
 // addValues adds constants or variables with what they are given, at that place of their group.
 func (e exports) addValues(names []*ast.Ident, given ast.ValueSpec, place int) {
 	for i, name := range names {
-		if !name.IsExported() {
-			continue
-		}
 		own := ast.ValueSpec{Names: []*ast.Ident{name}, Type: given.Type, Values: given.Values}
 		if len(given.Values) == len(names) {
 			own.Values = given.Values[i : i+1]
 		}
-		e[name.Name] = printed(&own)
+		texts := e.of(name.Name)
+		texts[name.Name] = printed(&own)
 		if usesIota(own.Values) {
-			e[name.Name] += fmt.Sprintf(" with iota = %d", place)
+			texts[name.Name] += fmt.Sprintf(" with iota = %d", place)
 		}
 	}
+}
+
+// NamesAnother says whether the type of a variable may be in another declaration than this text of it, which Exports gave: the
+// type that it is written with names one that is not of Go, or it has none and its value has such a name.
+func NamesAnother(text string) bool {
+	tree, err := parser.ParseFile(token.NewFileSet(), "", "package p\nvar "+text, parser.SkipObjectResolution)
+	if err != nil {
+		return true
+	}
+	declared := tree.Decls[0].(*ast.GenDecl).Specs[0].(*ast.ValueSpec)
+	if declared.Type != nil {
+		return namesAny(declared.Type)
+	}
+	return slices.ContainsFunc(declared.Values, namesAny)
+}
+
+// namesAny says whether an expression has a name that Go does not declare, but for those that it gives to fields and methods.
+func namesAny(expression ast.Expr) bool {
+	found := false
+	ast.Inspect(expression, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.Field:
+			found = found || namesAny(node.Type)
+			return false
+		case *ast.KeyValueExpr:
+			found = found || namesAny(node.Value)
+			return false
+		case *ast.Ident:
+			found = found || types.Universe.Lookup(node.Name) == nil
+		}
+		return !found
+	})
+	return found
 }
 
 func usesIota(values []ast.Expr) bool {

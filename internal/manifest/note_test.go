@@ -17,13 +17,15 @@ func TestAHistoryThatWasNotReadIsToldWithItsReason(t *testing.T) {
 			"The history was not read because the directory is not in a git repository, " + follows + "."},
 		{Facts{NoHistory: NoGit},
 			"The history was not read because git is not installed, " + follows + "; install git to have it read."},
+		{Facts{NoHistory: OldGit, GitWords: "git 2.30.6 is older than 2.34, the oldest that is supported"},
+			"The history was not read because git 2.30.6 is older than 2.34, the oldest that is supported, " + follows + "; install a newer git to have it read."},
 		{Facts{NoHistory: TurnedOff}, "The history was not read because it was turned off, " + follows + "."},
 		{Facts{NoHistory: GitFailed, GitWords: "exit status 128: fatal: detected dubious ownership\nTo add an exception, call:\n\n\tgit config\n"},
 			"The history was not read because git failed (exit status 128: fatal: detected dubious ownership To add an " +
 				"exception, call: git config), " + follows + "."},
 		{Facts{NoHistory: PartialClone, LackingHistory: "lists of files (at least 5)"},
 			"The history was not read because the repository is a partial clone that lacks lists of files (at least 5), " + follows +
-				"; fetch what is missing with `git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout " +
+				"; fetch what is missing with `git fetch --refetch --no-filter`, or with `git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, or leave out `filter` and `sparse-checkout` in the checkout " +
 				"of a GitHub workflow."},
 		{Facts{NoHistory: GitFailed, GitWords: "exit status 1: "},
 			"The history was not read because git failed (exit status 1), " + follows + "."},
@@ -119,6 +121,14 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"2 submodules (a and b) are not checked out, and nothing that was read says that the project is built with what is there: a module in them would " +
 				"not be read as one of the project, and the couplings of the code there are unknown if any of it is Go with no go.mod of its own; " +
 				"have them with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
+		{"files-in-submodules", Facts{InSubmodules: one}, Facts{InSubmodules: two},
+			"1 Go file (a) is in the directory of a submodule that is not checked out: it is not of the submodule, and was read as one of the project.",
+			"2 Go files (a and b) are in the directories of submodules that are not checked out: they are not of the submodules, and were read as those of the project."},
+		{"packages-not-read", Facts{PackagesNotRead: one}, Facts{PackagesNotRead: two},
+			"1 package of the project (a) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; " +
+				"generate it, or analyze where it is generated or checked out.",
+			"2 packages of the project (a and b) that the code imports were not read, because no Go file of them was found to read, so the couplings of the code there are unknown; " +
+				"generate them, or analyze where they are generated or checked out."},
 		{"modules-unused", Facts{ModulesUnused: one}, Facts{ModulesUnused: two},
 			"1 module (a) of another repository, as a submodule is, was not read as one of the project, because nothing that was read says that the project is built " +
 				"with what is there: no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in it.",
@@ -140,8 +150,8 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"1 name that stands alone in 1 file (a) could not be tied to its package nor to an import with a dot, so the references through it are missing" + stillTold,
 			"3 names that stand alone in 2 files (a and b) could not be tied to their package nor to an import with a dot, so the references through them are missing" + stillTold},
 		{"names-not-found", Facts{Missing: one, MissingNames: 1}, Facts{Missing: two, MissingNames: 3},
-			"1 name in 1 file (a) could not be found in what was read of the package of the project that declares it, so the references through it are missing, but for the writes" + stillTold,
-			"3 names in 2 files (a and b) could not be found in what was read of the packages of the project that declare them, so the references through them are missing, but for the writes" + stillTold},
+			"1 name in 1 file (a) could not be found in what was read of the package of the project that may declare it, so the references through it are missing, but for the writes of a variable" + stillTold,
+			"3 names in 2 files (a and b) could not be found in what was read of the packages of the project that may declare them, so the references through them are missing, but for the writes of a variable" + stillTold},
 		{"patterns-unmatched", Facts{Unmatched: one}, Facts{Unmatched: two},
 			"1 pattern of the configuration (a) selected nothing, so what it declares is not in effect; correct it or remove it.",
 			"2 patterns of the configuration (a and b) selected nothing, so what they declare is not in effect; correct them or remove them."},
@@ -225,12 +235,13 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
-		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "modules-unused", "files-not-built", "files-excluded", "files-unreadable",
+		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "modules-unused", "files-not-built", "files-excluded", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
 		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
 	facts.NotCheckedOut, facts.Submodules, facts.SubmodulesUnused, facts.ModulesUnused = []string{"m/m.go"}, []string{"n"}, []string{"o"}, []string{"p"}
+	facts.InSubmodules, facts.PackagesNotRead = []string{"n/a.go"}, []string{"./q"}
 	first := New(facts).Notes
 	slices.Reverse(facts.Excluded)
 	slices.Reverse(facts.TypeErrors)
@@ -296,7 +307,7 @@ func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
 		Note{"exports-not-read", "The earlier versions of the files could not be read from the repository" + follows + "."})
 	expectNotes(t, Facts{ExportsNotRead: true, LackingVersions: "versions of the files (5 of 12)"}, Note{"exports-not-read",
 		"The repository is a partial clone that lacks versions of the files (5 of 12)" + follows + "; fetch what is missing with " +
-			"`git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."})
+			"`git fetch --refetch --no-filter`, or with `git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."})
 }
 
 func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplings(t *testing.T) {

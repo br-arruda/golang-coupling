@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -208,6 +209,7 @@ func TestTheSameProjectIsToldTheSameWhereverItIs(t *testing.T) {
 		TypeErrors:     []source.TypeErrors{{Package: "m/a", Count: 1}, {Package: "m/e", Count: 2}},
 		Cycles:         [][]string{{"m/a", "m/b"}},
 		OutsideNotRead: true,
+		Unkeyed:        map[coupling.Use]bool{},
 	}
 	if !reflect.DeepEqual(one, want) {
 		t.Errorf("what is told is %+v, want %+v", one, want)

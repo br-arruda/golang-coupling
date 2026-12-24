@@ -1,7 +1,7 @@
 # ADR-005 — The issues and their thresholds when the unit is a package
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed; and after spike 53 and the review of round 6: a hidden coupling is a diagnostic, and a project with no coupling between its packages is still graded by its issues; and with the comparison with a baseline: what is compared, and what a ratchet fails on; and with the lists of the navigation: how the packages to look at first are ranked, and that the outside modules are listed and none is flagged; and after the review of round 7 and spike 59: a hub is weighed by the commits that changed what another package uses, wide ones included and with no exception for generated files, a comparison finds an issue by the directories of its packages and reads both of its sides the same way, and the series of a history is described. Revised again after the review of round 12: a sparse checkout allows no grade above B, which the owner confirmed, and both sides of a comparison and each point of a series are read as the checkout writes files. And after the follow-ups of story 86: what was not read of a package lowers no severity, and a write of a variable is weighed by the commits that changed the variable, which the owner confirmed. And after bugs 87 and 88: what is not wholly known of what others use of a package counts by every commit that changed a declaration of it, and a submodule that is not checked out is told, and limits the grade when the project is built with its code
+**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed; and after spike 53 and the review of round 6: a hidden coupling is a diagnostic, and a project with no coupling between its packages is still graded by its issues; and with the comparison with a baseline: what is compared, and what a ratchet fails on; and with the lists of the navigation: how the packages to look at first are ranked, and that the outside modules are listed and none is flagged; and after the review of round 7 and spike 59: a hub is weighed by the commits that changed what another package uses, wide ones included and with no exception for generated files, a comparison finds an issue by the directories of its packages and reads both of its sides the same way, and the series of a history is described. Revised again after the review of round 12: a sparse checkout allows no grade above B, which the owner confirmed, and both sides of a comparison and each point of a series are read as the checkout writes files. And after the follow-ups of story 86: what was not read of a package lowers no severity, and a write of a variable is weighed by the commits that changed the variable, which the owner confirmed. And after bugs 87 and 88: what is not wholly known of what others use of a package counts by every commit that changed a declaration of it, and a submodule that is not checked out is told, and limits the grade when the project is built with its code. And after the review of round 12: a stray file checks no submodule out, a tie of two modules goes by their files and then to the one with the same path, a sparse checkout is decided with any git that is supported, and a package of the project that is imported and was not read limits the grade. And: a write is weighed by the types on its path too, and a package is read whole only when no file of it was left out, for any reason
 
 ## Context
 
@@ -151,8 +151,20 @@ by what it embeds. A parameter only takes, and does not count: who passes a valu
 another declaration, or writes the name of its type. Nothing types what was not read, so this is
 what the text of the declarations says, in a package that was not read whole. The issue says how
 many such declarations there are and names one. With the generated files of Grafana left out, and
-also with every `types.go` and `model.go` out, the hubs keep the severity of the whole reading. One
-hole is known and open (bug 93): a method that was not read, of a type that was.
+also with every `types.go` and `model.go` out, the hubs keep the severity of the whole reading. 
+A field or a method that a type does not have in what was read is a name that was not found, and
+counts as one (bug 93): others call `kit.New().Do()`, the type that `New` gives is read, and `Do`
+is in a file that was left out. Where the type embeds one from outside the project, the name is
+taken as the outside one's in a package that was read whole, and counts where a file was not read:
+with the generated files of Grafana left out, both owners occur on the same types.
+
+A package is read whole only when no file of it was left out: excluded, unreadable, not checked
+out, for another platform or behind a build tag. A test file is not of it, since no other package
+can use its names, nor is a file that says another package name. The review of round 12 found that
+a name declared only in a file behind a build tag still let its package read as stable; no hub and
+no write of the four projects of validation moves by the correction. One limit is known and left:
+a method in a file that was not read, that hides one of an embedded type, is tied to the embedded
+one.
 
 **A wide commit is no evidence.** A commit that changes Go files that are not tests in more than 8
 packages (directories) counts neither for the commits of a package, nor for a file, nor for a pair
@@ -219,18 +231,26 @@ package only passes on is referred to where it is declared.
 
 A coupling that is strong only for writes of variables of the other package shares only these
 variables. Where the history was read, the project declared nothing, and no commit of the window,
-the wide ones included, changed the type or the initial value of any of them, its volatility is
-Low, however much the two packages change: the commits around a variable say nothing of it. Where a
+the wide ones included, changed the type or the initial value of any of them, its volatility is Low,
+however much the two packages change: the commits around a variable say nothing of it. Where a
 commit did, the volatility is the highest of what the commits of the two packages give, as for any
-coupling with a write (ADR-007), and what the number of commits that changed the variables gives,
-by the same limits (0 to 5, 6 to 25, 26 or more). The count raises and never lowers: two packages
-that change much, with a variable that one commit changed, are a Cascading Change Risk, and twelve
-wide commits that each changed a variable between two quiet packages are Medium. A variable that
-the window only added did not change. In a history that is cut, no change seen is not known, and
-not Low. What the project declared of a package stands in for the commits of that package only; the
-other still counts by its own. An Intrusive coupling, a coupling that is strong for another reason,
-and a history whose earlier files cannot be read are weighed by the packages. The package of the
-variable is read as a hub is.
+coupling with a write (ADR-007), and what the number of commits that changed the variables gives, by
+the same limits (0 to 5, 6 to 25, 26 or more). The count raises and never lowers: two packages that
+change much, with a variable that one commit changed, are a Cascading Change Risk, and twelve wide
+commits that each changed a variable between two quiet packages are Medium. A variable that the
+window only added did not change. A write changes what its path names, so the commits that count are
+those that changed the variable or a type of the project that the write goes through or writes — the
+type of the variable when it has a name, and the type of each field, element or key on the way —
+each commit once, and the finding names the types. A type from outside the project has no history
+here and counts for nothing; one that was not found counts by every commit that changed what its
+package offers. As first written only the declaration of the variable was looked at, and the review
+of round 12 showed a write of a field of a variable whose type has a name told as Low, with thirty
+commits that changed the type of that field. The five writes of Helm and of Grafana that the rule
+had lowered go through no type of their project, and stay Low. In a history that is cut, no change
+seen is not known, and not Low. What the project declared of a package stands in for the commits of
+that package only; the other still counts by its own. An Intrusive coupling, a coupling that is
+strong for another reason, and a history whose earlier files cannot be read are weighed by the
+packages. The package of the variable is read as a hub is.
 
 A commit with a version of a file that cannot be parsed may have changed a variable only when that
 file declares it in its last version before the break that can be parsed, or in the first one after
@@ -283,6 +303,26 @@ out, which is the one that limits the grade; one that is not checked out and of 
 that the project is built with it; and a module of another repository that is on the disk and was
 not read as the project's (ADR-006).
 
+A submodule is checked out when git says that its directory is the root of a repository of its
+own, and a file of the index of that repository is on the disk. Whatever else is in the directory
+is not the submodule: its note and the limit of the grade stay, and a Go file there is read as one
+of the project and told as such. As first written, a submodule was taken as not checked out only
+when its directory was empty, and the review of round 12 showed what that bought: one stray file
+there — a `.DS_Store`, an empty Go file, a plain file in the place of the directory — gave an A
+with no note, and a gate that asks for an A passed. Where git does not answer about the directory,
+it is taken as checked out when it has more than the mark of a repository, since saying that it is
+missing could be untrue.
+
+A fourth limit rests on the same evidence with no index needed to see it (bug 94): a package of the
+project that a file that was read imports, and of which nothing was found to read — generated code
+that is not generated in the checkout, a copy of a project with no `.git` whose submodule is not
+there — is told in one note in every output and allows no grade above B. What another note tells as
+not read is not counted again: a file for another platform, one that the configuration or a sparse
+checkout leaves out, a submodule, a directory that cannot be read; nor is a package that only a
+test imports. None of the four projects of validation has such a package, so no grade of them
+moves. In a comparison, such a package of the revision is told in a note of its own, since what
+couples it with others now is told as new.
+
 A project with no coupling between its packages is a B at best, since there is nothing to weigh its
 issues against, and its issues still lower the grade: a C with a High issue that counts, a D with a
 Critical one, an F with more than three. The original answers B before it looks at the issues.
@@ -322,14 +362,27 @@ The revision is also read as this checkout writes files. Where the checkout has 
 (`core.symlinks` is false, as Git for Windows sets it), a link of the revision is copied as the file
 with its text, which is what the working tree has: read as a link there, a tree with no change told
 an issue as resolved. In a sparse checkout the files of the revision that the rules leave out are
-not copied, by what `git sparse-checkout check-rules` answers, so that a package that nobody has on
-the disk is neither new nor resolved; a git older than 2.41 has no such command, and there a file
-that was removed since in a part that is left out may still be told as resolved. And the code that
-no revision has goes into the copy where its module was: a module of now is tied to the one of the
-revision in the same directory, or to the one with the same path, whichever has more of its
-packages, the directory winning a tie, and the imports of the file are written with the paths of
-then. A file whose own module nothing ties is not taken; one that only imports such a module is
-taken, its coupling there is told as new, and a note says so.
+not copied: the index says it for a path that it has, and git for the others, by `git
+sparse-checkout check-rules` or, before 2.41, by putting the rules of the checkout on an index
+apart, in the temporary directory, which changes no file of the repository and runs no hook. So a
+package that nobody has on the disk is neither new nor resolved, with any git that is supported, and
+a package with a file outside the checkout is told neither as gone nor as new. When git answers in
+neither way, the revision is not compared, and the command says why. And the code that no revision
+has goes into the copy where its module was: a module of now is tied to the one of the revision in
+the same directory, or to the one with the same path, whichever has more of its packages; on a tie,
+the one at the place that has more of its files as they are now, whatever they import; then the one
+with the same path, since the path is what names a module for Go; then the one that did not move;
+and the imports of the file are written with the paths of then. A file whose own module nothing ties
+is not taken; one that only imports such a module is taken, its coupling there is told as new, and a
+note says so. As first written the same directory won a tie, and the review of round 12 showed a
+gate that failed with nothing new: a module that took the directory of another, with generated code
+that git ignores, had that code put into the other module of the revision. The path alone, as the
+tie was first corrected, failed the other way, for a module that takes the path of another in place;
+the files tell the two apart, and are read only when several places tie. One case is left, and
+known: when every file of such a module was edited since, no file is equal, the path decides, and
+one issue is wrongly told as new. A `go.mod` under `testdata` or `vendor` names no module here. In a
+sparse checkout a comparison also says how many issues told as resolved may be in the files that are
+not checked out; the gate does not change by it.
 
 **The ratchet.** With `--check`, the comparison is a gate that fails only on an issue of the severity
 of `--fail-on` or above, High when it is not given, that is new or that rose to that severity since
