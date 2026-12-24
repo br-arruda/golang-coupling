@@ -507,6 +507,11 @@ func TestAFileInTheDirectoryOfASubmoduleThatIsNotCheckedOutDoesNotStandForIt(t *
 			}
 			write(t, filepath.Join(clone, "gen", "x.go"), "package gen\n")
 		}, stray, "1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 of submodules (gen/x.go)."},
+		"a repository with nothing in its index": {func(clone string) { git(t, clone, "init", "--quiet", "gen") }, "", ""},
+		"a repository with nothing in its index and a file": {func(clone string) {
+			git(t, clone, "init", "--quiet", "gen")
+			write(t, filepath.Join(clone, "gen", "x.go"), "package gen\n")
+		}, stray, "1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 of submodules (gen/x.go)."},
 		"a file in its place": {func(clone string) {
 			if err := os.Remove(filepath.Join(clone, "gen")); err != nil {
 				t.Fatal(err)
