@@ -25,18 +25,19 @@ func (r *reviewer) lookForUses(settings *config.Config, root string) (atRevision
 		return false
 	}
 	was := make(chan *source.Reading, 1)
+	ofNow, ofRevision := rules{settings, root, root}, rules{settings, r.before.root, root}
 	if atRevision {
-		go func() { was <- source.Read(r.before.found) }()
+		go func() { was <- read(r.before.found, ofRevision) }()
 	}
-	now := whole{side: r.now, Reading: source.Read(r.now.found)}
+	now := whole{side: r.now, Reading: read(r.now.found, ofNow)}
 	unknown := &r.review.Unknown
-	facts := factsOfReading(rules{settings, root, root}, r.now.found, now.Reading)
+	facts := factsOfReading(ofNow, r.now.found, now.Reading)
 	facts.PackagesNotRead = slices.DeleteFunc(facts.PackagesNotRead, r.isRemoved)
 	unknown.Manifest = manifest.OfChange(facts)
 	var before whole
 	if atRevision {
 		before = whole{side: r.before, Reading: <-was}
-		unknown.AtRevision = manifest.OfChange(factsOfReading(rules{settings, r.before.root, root}, r.before.found, before.Reading)).Notes
+		unknown.AtRevision = manifest.OfChange(factsOfReading(ofRevision, r.before.found, before.Reading)).Notes
 	}
 	for i := range r.review.Packages {
 		pkg := &r.review.Packages[i]

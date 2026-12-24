@@ -77,6 +77,21 @@ func notes(facts Facts, unknown lost) []Note {
 				"generate it, or analyze where it is generated or checked out",
 			"packages of the project {names} that the code imports were not read, because no Go file of them was found to read, so "+unknown.inPlace+" unknown; "+
 				"generate them, or analyze where they are generated or checked out")},
+		{"directories-not-searched", listed(facts.NotSearched,
+			"directory {names} with code that the project is built with was not read, because "+notSearched+", so "+unknown.inPlace+" unknown; "+
+				"to have it read, put the code in a directory that is searched",
+			"directories {names} with code that the project is built with were not read, because "+notSearched+", so "+unknown.inPlace+" unknown; "+
+				"to have them read, put the code in directories that are searched")},
+		{"modules-not-found", listed(facts.ModulesNotFound,
+			"directory {names} that a local `replace` or a `use` names for a module of the project has no go.mod, so "+unknown.inPlace+" unknown; "+
+				"analyze where the code is there",
+			"directories {names} that a local `replace` or a `use` names for modules of the project have no go.mod, so "+unknown.inPlace+" unknown; "+
+				"analyze where the code is there")},
+		{"packages-published", listed(facts.Published,
+			"package {names} is not in this checkout, which has another version of its module: the build takes it from the published version that a go.mod requires, "+
+				"so it was not read, as any code from outside the project",
+			"packages {names} are not in this checkout, which has other versions of their modules: the build takes them from the published versions that a go.mod requires, "+
+				"so they were not read, as any code from outside the project")},
 		{"modules-unused", listed(facts.ModulesUnused,
 			"module {names} of another repository, as a submodule is, was not read as one of the project, because "+notBuiltWith+
 				" no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in it",
@@ -214,6 +229,9 @@ func exportsNotRead(facts Facts) string {
 
 // notBuiltWith is what is said of the code of another repository for which there is no sign that the project needs it here.
 const notBuiltWith = "nothing that was read says that the project is built with what is there:"
+
+// notSearched is why a directory was not read that is there.
+const notSearched = "the search does not go through a symbolic link nor into `vendor`, `testdata` or a name that starts with \".\" or \"_\""
 
 // checkOutSubmodules is what gives a checkout its submodules.
 const checkOutSubmodules = "with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow"

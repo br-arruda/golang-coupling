@@ -127,6 +127,19 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 				"generate it, or analyze where it is generated or checked out.",
 			"2 packages of the project (a and b) that the code imports were not read, because no Go file of them was found to read, so the couplings of the code there are unknown; " +
 				"generate them, or analyze where they are generated or checked out."},
+		{"directories-not-searched", Facts{NotSearched: one}, Facts{NotSearched: two},
+			"1 directory (a) with code that the project is built with was not read, because the search does not go through a symbolic link nor into `vendor`, `testdata` or a name " +
+				"that starts with \".\" or \"_\", so the couplings of the code there are unknown; to have it read, put the code in a directory that is searched.",
+			"2 directories (a and b) with code that the project is built with were not read, because the search does not go through a symbolic link nor into `vendor`, `testdata` or a name " +
+				"that starts with \".\" or \"_\", so the couplings of the code there are unknown; to have them read, put the code in directories that are searched."},
+		{"modules-not-found", Facts{ModulesNotFound: one}, Facts{ModulesNotFound: two},
+			"1 directory (a) that a local `replace` or a `use` names for a module of the project has no go.mod, so the couplings of the code there are unknown; analyze where the code is there.",
+			"2 directories (a and b) that a local `replace` or a `use` names for modules of the project have no go.mod, so the couplings of the code there are unknown; analyze where the code is there."},
+		{"packages-published", Facts{Published: one}, Facts{Published: two},
+			"1 package (a) is not in this checkout, which has another version of its module: the build takes it from the published version that a go.mod requires, " +
+				"so it was not read, as any code from outside the project.",
+			"2 packages (a and b) are not in this checkout, which has other versions of their modules: the build takes them from the published versions that a go.mod requires, " +
+				"so they were not read, as any code from outside the project."},
 		{"modules-unused", Facts{ModulesUnused: one}, Facts{ModulesUnused: two},
 			"1 module (a) of another repository, as a submodule is, was not read as one of the project, because nothing that was read says that the project is built " +
 				"with what is there: no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in it.",
@@ -240,13 +253,14 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
-		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "modules-unused", "files-not-built", "files-excluded", "files-unreadable",
+		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "directories-not-searched", "modules-not-found", "packages-published", "modules-unused", "files-not-built", "files-excluded", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
 		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
 	facts.NotCheckedOut, facts.Submodules, facts.SubmodulesUnused, facts.ModulesUnused = []string{"m/m.go"}, []string{"n"}, []string{"o"}, []string{"p"}
 	facts.InSubmodules, facts.PackagesNotRead = []string{"n/a.go"}, []string{"./q"}
+	facts.NotSearched, facts.ModulesNotFound, facts.Published = []string{"./r"}, []string{"./s"}, []string{"t"}
 	first := New(facts).Notes
 	slices.Reverse(facts.Excluded)
 	slices.Reverse(facts.TypeErrors)

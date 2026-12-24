@@ -32,7 +32,8 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 func factsOfReading(settings rules, found *source.Discovery, reading *source.Reading) manifest.Facts {
 	facts := factsOfFiles(settings, found)
 	facts.OutsideNotRead = reading.OutsideNotRead
-	facts.PackagesNotRead = notFound(settings, found.Root, reading.Unread)
+	unread := unreadIn(settings, found.Root, reading.Unread)
+	facts.PackagesNotRead, facts.NotSearched, facts.ModulesNotFound, facts.Published = unread.packages, unread.notSearched, unread.modules, unread.published
 	facts.Unreadable = append(facts.Unreadable, unparsed(reading)...)
 	shown := reading.Project.DisplayNames()
 	facts.TypeErrors = typeErrors(reading, shown)
@@ -180,15 +181,44 @@ func isWithin(directory, path string) bool {
 	return err == nil && filepath.IsLocal(inside)
 }
 
-// notFound are the names of the packages in these directories, but for those that the configuration would leave out.
-func notFound(settings rules, root string, directories []string) []string {
-	var names []string
-	for _, each := range directories {
-		if !settings.Excludes(filepath.Join(each, "any.go")) {
-			names = append(names, coupling.DirectoryName(pathFrom(root, each)))
+// unread is the code that the project is built with and that was not read, by the names of the directories where it would be,
+// but for what the configuration would leave out.
+type unread struct {
+	packages, notSearched, modules, closed []string
+	// published are the import paths of what the build takes from outside the checkout.
+	published []string
+}
+
+// unreadIn sorts it by why it was not read. What the search does not go into is told by where it is in the checkout: the copy of a
+// revision has no link to a directory.
+func unreadIn(settings rules, root string, all []source.Unread) unread {
+	var found unread
+	for _, each := range all {
+		if settings.Excludes(filepath.Join(each.Directory, "any.go")) {
+			continue
+		}
+		name, place := coupling.DirectoryName(pathFrom(root, each.Directory)), settings.placeOf(each.Directory)
+		isThere := func(file string) bool { _, err := os.Stat(filepath.Join(place, file)); return err == nil }
+		switch {
+		case each.Why == source.Published:
+			found.published = append(found.published, each.ImportPath)
+		case each.Why == source.InClosed:
+			found.closed = append(found.closed, name)
+		case each.Why == source.NotFound && isThere(".") && source.IsNeverImported(settings.analyzed, place),
+			each.Why == source.ModuleNotFound && isThere("go.mod") && source.IsNeverSearched(settings.analyzed, place):
+			found.notSearched = append(found.notSearched, name)
+		case each.Why == source.ModuleNotFound:
+			found.modules = append(found.modules, name)
+		default:
+			found.packages = append(found.packages, name)
 		}
 	}
-	return names
+	return found
+}
+
+// ofProject are the names of what is of the project, each once, whatever tells it: a grade without it is that of a part.
+func (u unread) ofProject() []string {
+	return slices.Compact(slices.Sorted(slices.Values(slices.Concat(u.packages, u.notSearched, u.modules, u.closed))))
 }
 
 // unusedIn are the directories of the modules of other repositories that would be read if the project were built with them.

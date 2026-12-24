@@ -65,7 +65,7 @@ type Analysis struct {
 	Unsure map[string]bool
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
 	ConfigurationFile string
-	// found is what there was to read, and notRead the packages of the project that it lacks, as the note tells them.
+	// found is what there was to read, and notRead the packages and the modules of the project that it lacks, by their names.
 	found   *source.Discovery
 	notRead []string
 }
@@ -108,33 +108,44 @@ func (o Options) analyze(settings rules, lacks lacks, reader historyReader) (*An
 	if len(found.Packages) == 0 {
 		return nil, nothingIn(o.typed(), found)
 	}
-	reading := source.Read(found)
+	reading := read(found, settings)
 	project := reading.Project
 	history, noHistory := o.readHistory(reader)
 	limits := o.limits(settings.Config)
 	DescribeVolatility(project, settings, history, noHistory)
 	notDescribed := describeUsed(project, history, limits.Dependents)
 	together := coChanges(found, history)
-	read := balance.History{
+	ofHistory := balance.History{
 		Read: noHistory == nil, Months: o.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
 	}
 	facts := factsOf(settings, found, reading, history, noHistory)
-	project.SetPackagesNotRead(len(facts.PackagesNotRead))
+	notRead := unreadIn(settings, found.Root, reading.Unread).ofProject()
+	project.SetPackagesNotRead(len(notRead))
 	facts.LackingVersions = lackingIn(notDescribed)
 	return &Analysis{
 		Name:              nameOf(found),
 		Root:              settings.read,
 		Files:             filesOf(found),
 		Project:           project,
-		Report:            balance.NewReport(project, issuesOf(project, limits, together), read, o.AllIssues),
-		History:           read,
+		Report:            balance.NewReport(project, issuesOf(project, limits, together), ofHistory, o.AllIssues),
+		History:           ofHistory,
 		CoChanges:         together,
 		Outside:           balance.OutsideOf(project, found.Requirements().For),
 		Manifest:          manifest.New(facts),
 		ConfigurationFile: settings.File(),
 		found:             found,
-		notRead:           facts.PackagesNotRead,
+		notRead:           notRead,
 	}, nil
+}
+
+// read reads what was found, and once more with each package that an import names in a directory that the search passes over.
+func read(found *source.Discovery, settings rules) *source.Reading {
+	for {
+		reading := source.Read(found)
+		if !found.TakeImported(reading.Unread, settings.Excludes) {
+			return reading
+		}
+	}
 }
 
 // errTurnedOff is why there is no history when the caller wants none.
