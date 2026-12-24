@@ -71,13 +71,12 @@ func volatileBySource(project *coupling.Project, c coupling.Coupling, level coup
 }
 
 // whyAllOfTargetCount says which commits of the target count for a source that writes one of its variables when nobody could
-// read whether they changed it. It is empty for any other coupling, and where what the project declared decides, or a
-// volatility that is not known.
+// read whether they changed it. It is empty for any other coupling, and where what the project declared decides.
 func whyAllOfTargetCount(project *coupling.Project, c coupling.Coupling) string {
 	target, _ := project.Traits(c.Target)
 	evidence, because := target.VolatilityForWriters(), whyAllCount(target.Used, "the other package")
 	isDeclared := evidence.Basis() != coupling.HistoryBasis || c.Volatility == coupling.HighVolatility && !isVolatileByHistory(project, c)
-	if because == "" || isDeclared || !c.Volatility.Known() || len(c.VariablesWritten()) == 0 {
+	if because == "" || isDeclared || len(c.VariablesWritten()) == 0 {
 		return ""
 	}
 	return fmt.Sprintf("; every commit of the other package counts (%s), %s", commitsOf(evidence), because)

@@ -294,3 +294,26 @@ func TestAWriteOfAVariableThatIsNoCascadeAnywayIsAsItWas(t *testing.T) {
 		}
 	}
 }
+
+func TestAWriteOfAVariableSaysThatEveryCommitCountsAtEveryVolatilityThatRestsOnThem(t *testing.T) {
+	const written = "unctional coupling to a distant package: writes the variable Limit at api/api.go:12 ("
+	const failed = ", because the earlier versions of the files of the other package could not be read, and neither could what its commits changed of what others use"
+	for _, test := range []struct {
+		store    coupling.VolatilityEvidence
+		wide     int
+		severity Severity
+		text     string
+	}{
+		{still, 0, Low, "Acceptable: f" + written + "low volatility neutralizes the distance; every commit of the other package counts (1)" + failed + ")."},
+		{coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 1}, 5, High, "F" + written + "its volatility is not known, and what is not known " +
+			"is not taken as stable, so the severity is not lowered; every commit of the other package counts (at least 6), the 5 wide ones too" + failed + ")."},
+		{coupling.VolatilityEvidence{Override: coupling.MediumVolatility, HistoryRead: true, Commits: 1}, 40, Medium, "F" + written + "medium volatility)."},
+	} {
+		project := tiedPackages(still, test.store, writing)
+		project.Describe(appPackage("store"), coupling.Traits{Volatility: test.store, Used: unreadableAfter(test.wide)})
+
+		if got := onlyIssue(t, StrongCouplings(project)); got.Severity != test.severity || got.Description != test.text {
+			t.Errorf("with %+v the finding is %s and says\n%q, want a %s one that says\n%q", test.store, got.Severity, got.Description, test.severity, test.text)
+		}
+	}
+}
