@@ -43,7 +43,7 @@ var markdown = style{
 }
 
 // inMarkdown keeps what a text has of names and of patterns, as "internal/**", from being read as marks of Markdown.
-var inMarkdown = strings.NewReplacer("*", `\*`, "<", `\<`).Replace
+var inMarkdown = strings.NewReplacer(`\`, `\\`, "*", `\*`, "<", `\<`).Replace
 
 var gradeMarks = map[balance.Grade]string{
 	balance.GradeA: "🟢", balance.GradeB: "🟢", balance.GradeC: "🟡", balance.GradeD: "🟠", balance.GradeF: "🔴",

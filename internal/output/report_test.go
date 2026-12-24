@@ -194,10 +194,10 @@ func TestTheNamesInADescriptionAreNotReadAsMarksOfMarkdown(t *testing.T) {
 func TestWhatWasNotLookedAtClosesTheReport(t *testing.T) {
 	unseen := manifest.Manifest{
 		BlindSpots: []manifest.BlindSpot{{Name: "teams", Description: "Teams are not known."}, {Name: "timing", Description: "Nor is time."}},
-		Notes:      []manifest.Note{{Name: "lost", Text: "2 patterns (a/** and b/**) selected nothing."}, {Name: "cut", Text: "The history is cut."}},
+		Notes:      []manifest.Note{{Name: "lost", Text: `2 patterns (a/** and b/\*) selected nothing.`}, {Name: "cut", Text: "The history is cut."}},
 	}
 	clean := manifest.Manifest{BlindSpots: unseen.BlindSpots}
-	const notes = "Run-specific notes:\n\n- 2 patterns (a/\\*\\* and b/\\*\\*) selected nothing.\n- The history is cut.\n\n"
+	const notes = "Run-specific notes:\n\n- 2 patterns (a/\\*\\* and b/\\\\\\*) selected nothing.\n- The history is cut.\n\n"
 	const pointer = "ℹ 2 structural blind spots not analyzed — see --blind-spots.\n"
 	const inFull = "Structural blind spots:\n\n- **teams**: Teams are not known.\n- **timing**: Nor is time.\n"
 	for _, test := range []struct {
