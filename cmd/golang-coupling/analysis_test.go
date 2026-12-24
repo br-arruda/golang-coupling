@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -213,6 +214,21 @@ func TestEachFlagOfTheAnalysisChangesWhatIsShown(t *testing.T) {
 
 		if !strings.Contains(printed, test.shows) || strings.Contains(printed, test.leaves) {
 			t.Errorf("golang-coupling %v printed\n%s\nwant it to contain %q and not %q", test.args, printed, test.shows, test.leaves)
+		}
+	}
+}
+
+// The note of a volatility that is not known stands beside the score, so what it says of the couplings has to hold for it.
+func TestAVolatilityThatIsNotKnownIsSaidToChangeTheScoreOnlyOfWhatItChanges(t *testing.T) {
+	weak := maps.Clone(shop)
+	weak["internal/web/web.go"] = "package web\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Read() int { return rates.Current }\n"
+	const note = "The volatility of 2 packages (./internal/rates and ./internal/web) is not known, so the findings that it weighs are at " +
+		"their worst case, and, of the couplings that it weighs, only a strong one to a distant package scores as if it were High; "
+	for score, files := range map[string]map[string]string{"1.00": weak, "0.00": shop} {
+		printed := succeed(t, "--summary", "--no-git", projectOf(t, files))
+
+		if !strings.Contains(printed, "| Balance Score: "+score+"/1.00 |") || !strings.Contains(printed, note) {
+			t.Errorf("golang-coupling --summary printed\n%s\nwant the score %s and the note\n%s", printed, score, note)
 		}
 	}
 }

@@ -111,10 +111,12 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"1 pattern of the configuration (a) selected nothing, so what it declares is not in effect; correct it or remove it.",
 			"2 patterns of the configuration (a and b) selected nothing, so what they declare is not in effect; correct them or remove them."},
 		{"volatility-unknown", Facts{UnknownVolatility: one}, Facts{UnknownVolatility: two},
-			"The volatility of 1 package (a) is not known, so its findings keep their base severity and the couplings to it " +
-				"score as if it were High; declare its subdomain in the configuration to have it known.",
-			"The volatility of 2 packages (a and b) is not known, so their findings keep their base severity and the couplings to them " +
-				"score as if it were High; declare their subdomains in the configuration to have it known."},
+			"The volatility of 1 package (a) is not known, so the findings that it weighs are at their worst case, and, of the " +
+				"couplings that it weighs, only a strong one to a distant package scores as if it were High; declare its subdomain in " +
+				"the configuration to have it known.",
+			"The volatility of 2 packages (a and b) is not known, so the findings that it weighs are at their worst case, and, of the " +
+				"couplings that it weighs, only a strong one to a distant package scores as if it were High; declare their subdomains in " +
+				"the configuration to have it known."},
 	} {
 		expectNotes(t, test.one, Note{test.name, test.wantOne})
 		expectNotes(t, test.many, Note{test.name, test.wantMany})

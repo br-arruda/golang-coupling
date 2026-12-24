@@ -162,7 +162,7 @@
       },
       {
         "area": "volatility-unknown",
-        "description": "The volatility of 2 packages (./cmd/shop and ./internal/audit) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known."
+        "description": "The volatility of 2 packages (./cmd/shop and ./internal/audit) is not known, so the findings that it weighs are at their worst case, and, of the couplings that it weighs, only a strong one to a distant package scores as if it were High; declare their subdomains in the configuration to have it known."
       },
       {
         "area": "outside-packages-not-read",
