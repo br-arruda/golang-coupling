@@ -47,7 +47,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # `macos-latest` is on arm64, where GitHub had no runner free: since 2026-12-24 it cancels nearly every such job after
+        # fifteen minutes in the queue, which fails the run. `continue-on-error` is documented for a job that fails, and not
+        # for one that no runner takes. Go back to `macos-latest` when its jobs start again, and before the fall of 2027, when
+        # GitHub ends its support of macOS on Intel: most Macs of today are on arm64.
+        os: [macos-26-intel, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
