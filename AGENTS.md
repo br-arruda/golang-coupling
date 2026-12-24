@@ -1,44 +1,135 @@
-# Repository Guidelines
+# golang-coupling
 
-## Go port (in progress)
+A command that analyzes the coupling between the packages of a Go project, written in Go. It gives a
+grade and the issues behind it, by the model of Vlad Khononov's "Balancing Coupling in Software
+Design": integration strength, distance and volatility. It is the port of `cargo-coupling`, which does
+the same for Rust.
 
-This repository is becoming `golang-coupling`: the same coupling analysis, for Go projects, written
-in Go ([ADR-001](docs/decisions/ADR-001-written-in-go.md)). Until the port is complete:
+## Where things are
 
-- The Go code lives under `cmd/golang-coupling` and `internal/`. New work is Go only.
-- The Rust sources (`src/`, `tests/*.rs`, `benches/`, `Cargo.*`) are a frozen reference of behaviour:
-  read them, and never change, build or test them here. They are removed as the Go code replaces
-  them; `git show e0ec005:<path>` reads the original of any removed file.
-- Vision and architecture: [docs/project.md](docs/project.md). Decisions: `docs/decisions/`. Rules
-  every agent follows: [docs/contract.md](docs/contract.md).
-- The backlog (iterations, stories, spikes and bugs) is kept in the xp records, not in this
-  repository nor in GitHub issues. A work item is named `xp-<number>`.
+| What | Where |
+|---|---|
+| The vision, the architecture and what is out of scope | [docs/project.md](docs/project.md) |
+| The rules that every agent follows | [docs/contract.md](docs/contract.md) |
+| The decisions, with their evidence and what was rejected | [docs/decisions/](docs/decisions) |
+| The rules of the interface | [docs/ux-contract.md](docs/ux-contract.md) |
+| The rules that protect the grade | [.claude/rules/grading-integrity.md](.claude/rules/grading-integrity.md) |
 
-The sections below describe the Rust original and are rewritten as the port advances.
+The backlog (iterations, stories, spikes and bugs) is kept in the xp records, not in this repository
+nor in GitHub issues. A work item is named `xp-<number>`.
 
-## Project Structure & Module Organization
-`src/main.rs` contains the Clap entrypoint; `src/lib.rs` re-exports the public API. Core analysis lives in `src/analyzer.rs`, `src/discovery.rs`, `src/classification.rs`, `src/metrics/`, `src/balance/`, and `src/volatility.rs`. Design review lives in `src/design/`; reporting lives in `src/report.rs`, `src/cli_output.rs`, and `src/cli_output/`. Configuration and workspace resolution use `src/config.rs` and `src/workspace.rs`. Web backend code is under `src/web/`; shipped frontend assets live in `web-assets/`. Benchmarks are in `benches/analysis_benchmark.rs`, and screenshots are in `docs/images/`.
+Read the contract and the rules of the grade before changing anything, and the decision that covers
+what you change. When the code and a decision disagree, say so: one of the two is wrong.
 
-## Build, Test, and Development Commands
-Use `cargo build --release` for the production build path used in CI. Run `cargo test --all-features` for the full unit-test suite. Format with `cargo fmt --all`; CI uses `cargo fmt --all -- --check`. Lint with `cargo clippy --all-targets --all-features -- -D warnings`. For a local smoke test, run `cargo run -- coupling ./src`. For the browser UI, run `cargo run -- coupling --web --no-open ./src` and open `http://localhost:3000`. Use `cargo bench --bench analysis_benchmark` when changing analyzer performance.
+## Commands
 
-## Coding Style & Naming Conventions
-Target Rust 2024 and keep rustfmt defaults with 4-space indentation. Follow standard Rust naming: `snake_case` for modules, functions, and tests; `PascalCase` for types and enums; `SCREAMING_SNAKE_CASE` for constants. Keep CLI flags, README examples, and output formatting aligned when behavior changes. Prefer small focused modules instead of growing `main.rs`.
+`mise.toml` has the tasks, and the versions of the tools that are not Go itself.
 
-## Testing Guidelines
-Unit tests are colocated with implementation in `#[cfg(test)] mod tests`; CLI integration tests are in `tests/*_e2e.rs`. Web structure tests run with `node --test tests/web_structure.test.mjs`. Add regression tests for parser edge cases, config loading, CLI output, and web graph/report generation when touching those paths. After analyzer or scoring changes, rerun `cargo run -- coupling --summary ./src` to confirm behavior on the repository itself.
+```bash
+mise run check          # formatting, vet, lint and tests: what every change passes before it is handed over
+mise run coupling       # the coupling of this repository, by the command built from this source
+mise run release-check  # the archives of every platform, built and not published
 
-## Commit & Pull Request Guidelines
-Follow the Conventional Commit style already used in history: `feat(analysis): ...`, `fix(test): ...`, `deps: ...`, `ci: ...`. Keep commit subjects imperative and scoped. PRs should summarize user-visible changes, note new flags or config keys, link related issues when available, and include screenshots for CLI/Web UI output changes. Before pushing, ensure fmt, clippy, tests, and the release build all pass.
+go test ./internal/balance                 # the tests of one package
+go run ./cmd/golang-coupling --help        # every flag, with what it goes with and what it refuses
+go run ./cmd/golang-coupling --summary .   # another project is the path at the end
+```
 
-## Agent-Specific Notes
-Exclude `docs/rust-mentor-design-review.md` and `docs/rust-learning-review/` (including indexes) from routine implementation, review, search, summaries, and context loading. Read them only for explicitly requested learning work or document maintenance. For tools that ignore ignore-files, exclude these paths explicitly; do not automatically copy their contents into agent memory, rules, summaries, or product docs.
+The command prints the report, or one of these in its place:
 
-Start with `CLAUDE.md`, then read the relevant `.claude/docs/*`, `.claude/rules/*.md`, and `.agents/skills/*/SKILL.md` files for the task. For modularity work, consult `.claude/docs/khononov-framework.md`, `.claude/docs/issue-types.md`, and `.agents/skills/coupling-review/SKILL.md`. For Web UI tasks, use `.claude/rules/web-ui.md` and `.agents/skills/web/SKILL.md`. Treat the current source tree as the source of truth and use the agent documents as workflow guidance, because some older file maps no longer exactly match `src/`.
+| Flag | What it prints |
+|---|---|
+| `--summary` | A short text |
+| `--json` | One document, for a program |
+| `--ai` | A short text for a coding agent |
+| `--check` | A quality gate, which fails with the exit code 1 |
+| `--baseline REF` | The issues that are new, resolved or worsened since a revision; with `--check`, a gate on them |
+| `--changed-since REF` | What changed since a revision in what each package declares |
+| `--history[=N]` | The grade at commits spread across the window of the history |
+| `--hotspots[=N]` | The packages to look at first |
+| `--impact PACKAGE` | What a change of a package would reach |
+| `--trace NAME` | Where a name is declared, what it uses and what uses it |
+| `--deps` | The modules outside the project that its packages use |
 
-## Shared Skills
-Maintain skill instructions and supporting files in `.agents/skills/`. Codex discovers them there; `.claude/skills` links to `../.agents/skills` for Claude Code. Add new skills to the shared directory without copying them between hosts.
+## Packages
 
-Use `$analyze ./src` or `$coupling-review ./src` in Codex and `/analyze ./src` or `/coupling-review ./src` in Claude Code. The Rust review skills are named `coupling-review` and `coupling-full-review` to distinguish them from user-level prose review skills.
+| Package | What it is for |
+|---|---|
+| `internal/coupling` | The model: the packages, the references and couplings between them, and the balance of a coupling |
+| `internal/balance` | What the analysis concludes: the issues with their severity, the score, the grade and the gates |
+| `internal/review` | What a change does to a project, by the declarations of its packages |
+| `internal/source` | Reads the packages of a Go project and the references between them; it runs no program |
+| `internal/churn` | Reads the history of git, and copies a past revision out of it |
+| `internal/config` | Reads `.coupling.toml` and matches its patterns |
+| `internal/analysis` | Joins the reading, the history, the configuration and the model into one answer |
+| `internal/manifest` | Tells what was not analyzed |
+| `internal/output` | Writes the answer: the texts and the documents |
+| `cmd/golang-coupling` | Reads the command line and chooses what is printed |
 
-See [.agents/README.md](.agents/README.md) for discovery, host-specific invocation settings, and skill maintenance. Claude hooks do not run in Codex; required repository checks apply in both hosts.
+`.coupling.toml` says which of them are the core of the tool, which support it and which are plumbing,
+and why. The Go code is under `cmd/golang-coupling` and `internal/` only.
+
+## Principles of the signal
+
+The tool exists so that a reviewer can observe a signal and trust it, in place of reading and
+understanding all the code. That works only while the signal deserves the trust.
+
+- **Never game the grade.** No `--no-git`, no history started again by moving files, no threshold or
+  subdomain changed to avoid an issue. Raise a grade only by a better structure, or by correcting a
+  finding that is wrong for every project. A grade that jumps after files or packages moved is suspect
+  until the coupling is shown to be still read where it went.
+- **Precision over recall.** Each false positive sends the reviewer back to reading the code. What is
+  expected by design is not flagged as a defect:
+  - an entrypoint, which is a `main` package or a package that only `main` packages import, depends on
+    many others and changes with them;
+  - a stable package that many others depend on is good design, and a problem only when what it exports
+    changes;
+  - a package that only passes on a name of another needs no exemption, unlike the root of a crate in
+    the original: a reference goes to the package that declares the name.
+- **Essential against accidental volatility.** The subdomain that `.coupling.toml` declares decides the
+  volatility that scores. Where one is declared, the commits only feed the Accidental Volatility
+  diagnostic: a sprint makes no Cascading Change Risk. A volatility that nobody knows is the worst
+  case, never Low.
+- **Declare the blind spots.** Every output says what was not analyzed, so that "no issues" is never
+  read as "no problems".
+- **Listen to the tool here too.** Run `mise run coupling` after a change of the structure or of the
+  scoring, and explain what moved.
+
+## Code, commits and pull requests
+
+- English everywhere: code, comments, commits and documents.
+- Test through behaviour that can be observed, in a `_test.go` file beside the code. The texts that the
+  command prints are kept whole under `cmd/golang-coupling/testdata`, and the comments of the tests say
+  how to write them again after a change that is wanted.
+- The same project, configuration and history give the same bytes, on every machine and in any order.
+- When a flag or a text changes, its help, the README and the skills change with it.
+- A commit is a Conventional Commit that states the intent, as `feat(balance): ...`, with the trailer
+  `Refs: xp-<number>` in the last block of the message.
+- A pull request says what a person who uses the tool sees change, with the new flags and keys, names
+  its work item, and shows the output that changed.
+- Push a branch by its name, never with `--tags`, and create no version tag by hand: the reason is in
+  the contract.
+
+## The original
+
+The Rust sources, their tests, their documents and what built them were removed once they were not
+needed in the tree. The fork started from the commit `e0ec005ab8fa4b161791f5bc4c9dbe627407c2a6`
+(version 0.5.0), and the history keeps every file:
+
+```bash
+git show e0ec005:src/balance/grade.rs          # reads the original of a removed file
+git ls-tree -r --name-only e0ec005 src/        # lists what was there
+```
+
+`web-assets/` has the pages of the original panel, whole, as the reference of the stories of the web
+panel that are still to come ([ADR-009](docs/decisions/ADR-009-web-panel.md)). Do not change them.
+
+## Notes for agents
+
+- `docs/rust-mentor-design-review.md` and `docs/rust-learning-review/` are private notes that may be in
+  a checkout and are not in git. Leave them, with their indexes, out of the implementation, the
+  reviews, the searches, the summaries and the context; read them only for learning work, or for their
+  maintenance, that was asked for by name. Exclude the two paths by hand in a tool that does not follow
+  the ignore files, and never copy what they say into a memory, a rule, a summary or a document.
+- The skills are in `.agents/skills/`, which `.claude/skills` links to: [their guide](.agents/README.md)
+  says which one serves which task.
