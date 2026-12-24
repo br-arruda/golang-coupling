@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/config"
@@ -112,4 +113,44 @@ func load(t *testing.T, analyzed, file string) *config.Config {
 func configured(t *testing.T, content string) *config.Config {
 	t.Helper()
 	return load(t, project(t, map[string]string{".coupling.toml": content}), "")
+}
+
+func TestAFileThatCannotBeReadIsAnErrorThatNamesIt(t *testing.T) {
+	root := project(t, map[string]string{"b/.coupling.toml/a-directory": ""})
+	missing := filepath.Join(root, "missing.toml")
+
+	refused(t, root, missing, "Failed to read config file: ", missing)
+	refused(t, filepath.Join(root, "b"), "", "Failed to read config file: ", filepath.Join(root, "b", ".coupling.toml"))
+}
+
+func TestAFileThatIsNotValidIsAnErrorThatNamesItAndThePlace(t *testing.T) {
+	for content, place := range map[string]string{
+		"invalid = [": ":1:",
+		"[thresholds]\nmax_dependencies = 'ten'\n": ":2:",
+		"[thresholds]\nmax_dependencies = -1\n":    ":2:",
+		"[[thresholds]]\nmax_dependencies = 1\n":   ":1:",
+		"thresholds = 3\n":                         ":1:",
+	} {
+		root := project(t, map[string]string{".coupling.toml": content})
+
+		refused(t, root, "", "Failed to parse config file: ", filepath.Join(root, ".coupling.toml")+place)
+	}
+}
+
+// refused checks that loading fails with an error that starts this way and says each of these.
+func refused(t *testing.T, analyzed, file, start string, says ...string) {
+	t.Helper()
+	settings, err := config.Load(analyzed, file)
+	if err == nil {
+		t.Errorf("read %q, want an error that starts with %q", settings.File(), start)
+		return
+	}
+	if !strings.HasPrefix(err.Error(), start) {
+		t.Errorf("error %q, want it to start with %q", err, start)
+	}
+	for _, want := range says {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q, want it to say %q", err, want)
+		}
+	}
 }

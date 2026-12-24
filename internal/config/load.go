@@ -2,11 +2,18 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 
 	"github.com/pelletier/go-toml/v2"
+)
+
+// How an error starts, as in the original.
+const (
+	notRead   = "Failed to read config file"
+	notParsed = "Failed to parse config file"
 )
 
 // settings is the content of the file, which the keys of ADR-004 name.
@@ -44,10 +51,21 @@ func read(file string) (settings, error) {
 	}
 	content, err := os.ReadFile(file)
 	if err != nil {
-		return declared, err
+		return declared, fmt.Errorf("%s: %w", notRead, err)
 	}
-	err = toml.Unmarshal(content, &declared)
-	return declared, err
+	if err := toml.Unmarshal(content, &declared); err != nil {
+		return declared, fmt.Errorf("%s: %s: %w", notParsed, placeOf(err, file), err)
+	}
+	return declared, nil
+}
+
+// placeOf is the file, with the line and the column when the error of TOML has them.
+func placeOf(err error, file string) string {
+	if at, ok := errors.AsType[*toml.DecodeError](err); ok {
+		line, column := at.Position()
+		return fmt.Sprintf("%s:%d:%d", file, line, column)
+	}
+	return file
 }
 
 // directoryOf is the absolute path of the analyzed directory, or of the directory of an analyzed file.
