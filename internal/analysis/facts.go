@@ -48,7 +48,9 @@ func factsOfFiles(settings rules, found *source.Discovery) manifest.Facts {
 		PartialModule:        partialModule(found),
 		ConfigurationOutside: outside(settings.analyzed, settings.File()),
 		NotCheckedOut:        leftOut(found, source.NotCheckedOut),
-		Submodules:           submodulesIn(found),
+		Submodules:           submodulesIn(found, true),
+		SubmodulesUnused:     submodulesIn(found, false),
+		ModulesUnused:        unusedIn(found),
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),
 		Unreadable:           leftOut(found, source.Unreadable),
@@ -111,11 +113,23 @@ func leftOut(found *source.Discovery, reason source.Reason) []string {
 	return files
 }
 
-// submodulesIn are those that are not checked out and that an analysis would read.
-func submodulesIn(found *source.Discovery) []string {
+// submodulesIn are those that are not checked out and that the configuration does not leave out: the ones with which the project
+// is built, or the others.
+func submodulesIn(found *source.Discovery, isUsed bool) []string {
 	var names []string
 	for _, each := range found.Submodules {
-		if !each.IsExcluded && !each.IsGone {
+		if each.IsUsed == isUsed && !each.IsExcluded && !each.IsGone {
+			names = append(names, pathFrom(found.Root, each.Dir))
+		}
+	}
+	return names
+}
+
+// unusedIn are the directories of the modules of other repositories that would be read if the project were built with them.
+func unusedIn(found *source.Discovery) []string {
+	var names []string
+	for _, each := range found.Unused {
+		if each.HasPackages {
 			names = append(names, pathFrom(found.Root, each.Dir))
 		}
 	}
@@ -178,8 +192,16 @@ func mixed(found *source.Discovery) []string {
 }
 
 // unmatched are the patterns that selected no directory with a Go file and, of exclude, those that left no file out. One
-// whose package could not be read, or would be in a submodule that was not, is no mistake of the configuration.
+// whose package could not be read, or would be in a submodule that was not or in a module that is not used, is no mistake of
+// the configuration.
 func unmatched(settings rules, found *source.Discovery) []string {
+	var notRead []string
+	for _, each := range found.Submodules {
+		notRead = append(notRead, each.Dir)
+	}
+	for _, each := range found.Unused {
+		notRead = append(notRead, each.Dir)
+	}
 	var directories, excluded []string
 	for _, each := range found.Closed {
 		directories = append(directories, strings.TrimSuffix(each, string(filepath.Separator)+"go.mod"))
@@ -198,7 +220,7 @@ func unmatched(settings rules, found *source.Discovery) []string {
 	}
 	var patterns []string
 	for _, each := range settings.Unmatched(directories, excluded) {
-		if slices.ContainsFunc(found.Submodules, func(submodule source.Submodule) bool { return settings.StartsIn(submodule.Dir, each) }) {
+		if slices.ContainsFunc(notRead, func(directory string) bool { return settings.StartsIn(directory, each) }) {
 			continue
 		}
 		patterns = append(patterns, each.Key+": "+each.Pattern)

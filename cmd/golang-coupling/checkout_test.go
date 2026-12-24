@@ -218,24 +218,26 @@ func shopWithASubmodule(t *testing.T, files map[string]string) (whole, clone str
 }
 
 func TestEveryOutputSaysOnceWhichSubmodulesAreNotCheckedOut(t *testing.T) {
-	const note = "1 submodule (lib) is not checked out, so what is in it was not read, and "
+	const start = "1 submodule (lib) is not checked out, and nothing that was read says that the project is built with what is there: a module in it would not be read " +
+		"as one of the project, and "
+	const end = " unknown if any of it is Go with no go.mod of its own; have it with "
+	const unused = "1 module (lib) of another repository, as a submodule is, was not read as one of the project, because "
 	whole, clone := shopWithASubmodule(t, nil)
 	for _, flags := range []string{
 		"", "--summary", "--json", "--check", "--ai", "--hotspots", "--hotspots --json", "--deps", "--deps --json", "--impact web", "--trace Port",
 	} {
 		t.Run(flags, func(t *testing.T) {
 			before := sumsOf(t, clone)
-			wantSaidOnce(t, succeed(t, append(strings.Fields(flags), clone)...), note+"the couplings of the code there are unknown if any of it is Go")
+			wantSaidOnce(t, succeed(t, append(strings.Fields(flags), clone)...), start+"the couplings of the code there are"+end)
+			wantSaidOnce(t, succeed(t, append(strings.Fields(flags), whole)...), unused)
 			if after := sumsOf(t, clone); !maps.Equal(after, before) {
 				t.Errorf("the clone has %d files, and there were %d: want each as it was", len(after), len(before))
 			}
 		})
 	}
 	for _, flags := range []string{"--changed-since v1", "--changed-since v1 --json"} {
-		wantSaidOnce(t, succeed(t, append(strings.Fields(flags), clone)...), note+"what the code there uses and what changed in what it declares are unknown if any of it is Go")
-	}
-	if printed := succeed(t, "--summary", whole); strings.Contains(printed, "submodule") {
-		t.Errorf("a submodule that is checked out is told:\n%s", printed)
+		wantSaidOnce(t, succeed(t, append(strings.Fields(flags), clone)...), start+"what the code there uses and what changed in what it declares are"+end)
+		wantSaidOnce(t, succeed(t, append(strings.Fields(flags), whole)...), unused)
 	}
 }
 
@@ -271,7 +273,7 @@ func TestCodeInASubmoduleThatIsNotCheckedOutKeepsTheGradeAtABAtBest(t *testing.T
 		imports, calls = imports+"\t\"example.com/shop/"+name+"\"\n", calls+"\t"+name+".Do()\n"
 	}
 	files["main.go"] = "package main\n\nimport (\n" + imports + ")\n\nfunc main() {\n" + calls + "}\n"
-	const note = "1 submodule (lib) is not checked out, "
+	const note = "1 submodule (lib) with which the project is built is not checked out, "
 	const capped = "1 submodule(s) with Go code of the project were not read: too little data to certify balance; grade capped at B."
 	t.Run("the project is built with it", func(t *testing.T) {
 		files["go.mod"] = "module example.com/shop\n\nrequire example.com/lib v0.0.0\n\nreplace example.com/lib => ./lib\n"
@@ -290,10 +292,13 @@ func TestCodeInASubmoduleThatIsNotCheckedOutKeepsTheGradeAtABAtBest(t *testing.T
 	})
 	t.Run("nothing says that the project is built with it", func(t *testing.T) {
 		files["go.mod"] = "module example.com/shop\n\nrequire example.com/lib v1.0.0\n"
-		_, clone := shopWithASubmodule(t, files)
+		whole, clone := shopWithASubmodule(t, files)
 
-		wantSaidOnce(t, succeed(t, "--summary", clone), "\nGrade: A | ", note)
-		wantSaidOnce(t, succeed(t, "--baseline", "HEAD", clone), "\nGrade: A -> A\n", note)
-		wantSaidOnce(t, succeed(t, "--history=1", clone), "  A      1.000        14 ", note)
+		for place, note := range map[string]string{whole: "1 module (lib) of another repository, ", clone: "1 submodule (lib) is not checked out, and "} {
+			wantSaidOnce(t, succeed(t, "--summary", place), "\nGrade: A | Balance Score: 1.00/1.00 | Packages: 14\n", note)
+			wantSaidOnce(t, succeed(t, "--baseline", "HEAD", place), "\nGrade: A -> A\n", note)
+			wantSaidOnce(t, succeed(t, "--history=1", place), "  A      1.000        14 ", note)
+			wantSaidOnce(t, succeed(t, "--deps", place), "\n1. example.com/lib (version: v1.0.0; ", note)
+		}
 	})
 }

@@ -69,7 +69,8 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	}
 	reviewer.compare()
 	if reviewer.lookForUses(r.settings, r.root) {
-		made.Unknown.AtRevision = slices.DeleteFunc(append(made.Unknown.AtRevision, r.notesOf(copied, without, taken, taken.reviewed())...), func(each manifest.Note) bool {
+		read := taken.withoutUnused(before.found)
+		made.Unknown.AtRevision = slices.DeleteFunc(append(made.Unknown.AtRevision, r.notesOf(copied, without, read, read.reviewed())...), func(each manifest.Note) bool {
 			return slices.Contains(made.Unknown.Manifest.Notes, each)
 		})
 	}

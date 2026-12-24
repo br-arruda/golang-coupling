@@ -42,7 +42,7 @@ func TestASubmoduleHasCodeOfTheProjectWhenTheProjectIsBuiltWithWhatIsThere(t *te
 			if err != nil {
 				t.Fatal(err)
 			}
-			found.Submodules = []source.Submodule{{Dir: filepath.Join(root, "lib")}, {Dir: filepath.Join(root, "ui"), IsGone: true}, {Dir: filepath.Join(root, "left"), IsExcluded: true}}
+			found.TellSubmodules([]source.Submodule{{Dir: filepath.Join(root, "lib")}, {Dir: filepath.Join(root, "ui"), IsGone: true}, {Dir: filepath.Join(root, "left"), IsExcluded: true}}, readsAll)
 
 			if got := source.Read(found).Project.SubmodulesNotRead(); got != test.want {
 				t.Errorf("%d submodules have code of the project, want %d", got, test.want)
@@ -57,9 +57,11 @@ func TestASubmoduleBelowAPartOfAModuleIsNamedFromTheRootOfTheModule(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	found.Submodules = []source.Submodule{{Dir: filepath.Join(root, "web", "lib")}}
+	found.TellSubmodules([]source.Submodule{{Dir: filepath.Join(root, "web", "lib")}}, readsAll)
 
 	if got := source.Read(found).Project.SubmodulesNotRead(); got != 1 {
 		t.Errorf("%d submodules have code of the project, want 1", got)
 	}
 }
+
+func readsAll(string) bool { return false }

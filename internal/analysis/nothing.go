@@ -3,6 +3,7 @@ package analysis
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/source"
@@ -39,8 +40,12 @@ func nothingIn(path string, found *source.Discovery) error {
 	if count := len(found.Mixed); count > 0 {
 		why += "; the files of " + counted(count, "directory", "directories") + " declare more than one package"
 	}
-	if submodules := submodulesIn(found); len(submodules) > 0 {
+	if submodules := slices.Concat(submodulesIn(found, true), submodulesIn(found, false)); len(submodules) > 0 {
 		why += "; " + counted(len(submodules), "submodule is", "submodules are") + " not checked out (" + source.FirstNames(submodules) + ")"
+	}
+	if unused := unusedIn(found); len(unused) > 0 {
+		why += "; " + counted(len(unused), "module of another repository is", "modules of other repositories are") + " there (" + source.FirstNames(unused) +
+			"), with which nothing says that a project is built: analyze it by its own path, or add a go.work that uses it"
 	}
 	if len(found.Closed) > 0 {
 		why += "; " + source.CouldNotBeRead(found.Root, found.Closed)
