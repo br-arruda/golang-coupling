@@ -103,6 +103,14 @@ func TestAStrongCouplingToADistantPackageIsAsSevereAsItsVolatility(t *testing.T)
 	}
 }
 
+func TestAStrongerReferenceDoesNotHideTheVolatilityOfASourceThatWritesAVariableOfTheTarget(t *testing.T) {
+	got := onlyIssue(t, StrongCouplings(tiedPackages(churned, still, writing, linking)))
+
+	if got.Kind != CascadingChangeRisk || got.Severity != High {
+		t.Errorf("found a %s %s, want a %s %s: %s", got.Severity, got.Kind, High, CascadingChangeRisk, got.Description)
+	}
+}
+
 func TestACouplingThatIsWeakOrNotDistantIsNoFinding(t *testing.T) {
 	weak := tiedPackages(core, core, reading)
 
