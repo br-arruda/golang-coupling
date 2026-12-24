@@ -21,7 +21,7 @@ type Report struct {
 func (r Report) Write(w io.Writer) error {
 	_, err := io.WriteString(w, joined("\n",
 		fmt.Sprintf("# Coupling Analysis Report\n\n**Project**: `%s`\n", r.Name), r.grade(), r.numbers(), r.advice(), r.actions(), r.triage(), r.categories(),
-		r.distribution(),
+		r.distribution(), r.packages(),
 		r.notAnalyzed(markdown),
 	))
 	return err
@@ -61,7 +61,7 @@ func (r Report) numbers() string {
 | Balance Score | %.2f/1.00 |
 | Balanced | %s |
 | Issues Surfaced | %s |
-`, r.Files, len(r.Project.Packages()), len(inside), outside, r.Report.Score, balanced(inside), r.surfaced())
+`, r.Files, len(r.Project.Packages()), len(inside), len(outside), r.Report.Score, balanced(inside), r.surfaced())
 }
 
 // balanced counts the couplings whose score reads as balanced or acceptable. What is not known scores as the worst that it

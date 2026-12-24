@@ -201,6 +201,21 @@ The shares are over the 9 couplings between packages of the project.
 | './internal/billing' | './internal/store' | Model | Different | Low | 1.00 | ✅ Loose Coupling | FieldRead of 'Name' at internal/billing/file.go:7 |
 | './internal/store/sql' | './internal/store' | Model | Adjacent | Low | 1.00 | 🤔 Acceptable | FieldRead of 'Name' at internal/store/sql/file.go:7 |
 
+## Package Statistics
+
+8 of 8 packages, from the one with the most couplings inside the project.
+
+| Package | Subdomain | Functions | Types | Depends On | Depended On By | Uses Outside the Project | Volatility |
+|---|---|---|---|---|---|---|---|
+| './internal/store' | Generic | 130 | 12 | 0 | 4 | 0 | Low (Generic subdomain) |
+| './internal/api' | — | 0 | 0 | 2 | 1 | 0 | Medium (declared) |
+| './internal/order' | Core | 0 | 0 | 2 | 1 | 1 | High (Core subdomain) |
+| './cmd/shop' | — | 0 | 0 | 2 | 0 | 0 | Unknown (at least 3 commits) |
+| './internal/billing' | Supporting | 0 | 0 | 1 | 1 | 0 | Low (Supporting subdomain) |
+| './internal/store/sql' | — | 0 | 0 | 1 | 1 | 1 | Unknown (at least 3 commits) |
+| './internal/order/tax' | Core | 0 | 0 | 0 | 1 | 0 | High (Core subdomain) |
+| './internal/store/memory' | — | 0 | 0 | 1 | 0 | 0 | Unknown (at least 1 commit) |
+
 ## Not Analyzed (blind spots)
 
 Run-specific notes:
