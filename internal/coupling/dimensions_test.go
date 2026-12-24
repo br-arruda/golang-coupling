@@ -44,3 +44,30 @@ func TestACouplingIsInternalUnlessItsTargetIsInAnExternalModule(t *testing.T) {
 		}
 	}
 }
+
+func TestTheNumberOfChangesOfAPackageGivesItsVolatility(t *testing.T) {
+	for changes, want := range map[int]Volatility{
+		0:   LowVolatility,
+		2:   LowVolatility,
+		3:   MediumVolatility,
+		10:  MediumVolatility,
+		11:  HighVolatility,
+		500: HighVolatility,
+	} {
+		if got := VolatilityOfChanges(changes); got != want {
+			t.Errorf("%d changes give the volatility %q, want %q", changes, got, want)
+		}
+	}
+}
+
+func TestOnlyTheCoreSubdomainIsExpectedToChange(t *testing.T) {
+	for subdomain, want := range map[Subdomain]Volatility{
+		Core:       HighVolatility,
+		Supporting: LowVolatility,
+		Generic:    LowVolatility,
+	} {
+		if got := subdomain.Volatility(); got != want {
+			t.Errorf("the subdomain %s gives the volatility %q, want %q", subdomain, got, want)
+		}
+	}
+}

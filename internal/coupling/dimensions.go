@@ -47,3 +47,36 @@ var volatilityValues = map[Volatility]float64{LowVolatility: 0, MediumVolatility
 
 // Value places the volatility between 0 and 1, the most volatile.
 func (v Volatility) Value() float64 { return volatilityValues[v] }
+
+// VolatilityOfChanges is the volatility of a package that changed this number of times.
+func VolatilityOfChanges(changes int) Volatility {
+	switch {
+	case changes <= 2:
+		return LowVolatility
+	case changes <= 10:
+		return MediumVolatility
+	default:
+		return HighVolatility
+	}
+}
+
+// Subdomain is the part a package plays in the business, in the sense of domain-driven design.
+type Subdomain string
+
+// The subdomains.
+const (
+	// Core is what sets the business apart.
+	Core Subdomain = "Core"
+	// Supporting is what the business needs and does not set it apart.
+	Supporting Subdomain = "Supporting"
+	// Generic is a problem already solved, the same for every business.
+	Generic Subdomain = "Generic"
+)
+
+// Volatility is the essential one: that of the business, whatever the history of the code.
+func (s Subdomain) Volatility() Volatility {
+	if s == Core {
+		return HighVolatility
+	}
+	return LowVolatility
+}
