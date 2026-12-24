@@ -38,7 +38,7 @@ func standingOfAll(issues []balance.Issue) string {
 		return standingOf(issues[0])
 	}
 	order := ""
-	if total > 1 {
+	if issues[0].Severity != issues[total-1].Severity {
 		order = "The worst first. "
 	}
 	if graded == total {
