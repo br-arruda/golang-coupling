@@ -62,3 +62,26 @@ func TestARevisionThatDoesNotExistIsSaidSo(t *testing.T) {
 		t.Errorf("the error with no git is %v, want %v", err, churn.ErrNoGit)
 	}
 }
+
+func TestARevisionThatAShallowCloneDoesNotHaveIsToldWithHowToFetchIt(t *testing.T) {
+	r := newRepository(t)
+	for day := range 3 {
+		r.commitChange(daysAgo(9-day), "a.go")
+	}
+	r.git("branch", "before", "HEAD~1")
+	shallow := r.clone("--depth=1")
+	for _, name := range []string{"before", "HEAD~2"} {
+		_, err := churn.RevisionOf(shallow.dir, name)
+
+		want := "the repository is a shallow clone that does not have the revision " + name + "; fetch the whole history with " +
+			"`git fetch --unshallow`, or with `fetch-depth: 0` in the checkout of a GitHub workflow"
+		if !errors.Is(err, churn.ErrShallow) || errors.Is(err, churn.ErrNoRevision) || err.Error() != want {
+			t.Errorf("the error of the revision %s is %v, want %q", name, err, want)
+		}
+	}
+	revisionOf(t, shallow.dir, "HEAD")
+
+	shallow.git("fetch", "--quiet", "--unshallow")
+
+	revisionOf(t, shallow.dir, "HEAD~2")
+}

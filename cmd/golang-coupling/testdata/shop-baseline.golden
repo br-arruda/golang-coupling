@@ -2,12 +2,12 @@ Coupling Baseline Diff
 ═══════════════════════════════════════════════════════════
 Baseline: v1
 Grade: D -> D
-Balance Score delta: +0.000
+Balance Score delta: +0.333
 
 Issues:
   New: 1
   Resolved: 1
-  Worsened: 0
+  Worsened: 1
   Unchanged: 1
 
 New Issues:
@@ -17,7 +17,7 @@ Resolved Issues:
   - [High] Cascading Change Risk: ./internal/old → ./internal/rates
 
 Worsened Issues:
-  (none)
+  - [High] (was Medium) High Afferent Coupling: 3 dependents (was 2) → ./internal/rates
 
 Not Analyzed (blind spots):
 ℹ 8 structural blind spots not analyzed — see --blind-spots.

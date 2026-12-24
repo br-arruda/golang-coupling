@@ -12,18 +12,37 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/output"
 )
 
-// baselineOf analyzes the revision that was asked for as the current analysis was made, and compares the two.
-func baselineOf(asked *request, current *analysis.Analysis) (*output.Baseline, error) {
+// analyzed makes the current analysis, and the comparison with the revision when one was asked for. The revision is looked
+// for first, as the analysis may take long.
+func analyzed(asked *request) (*analysis.Analysis, *output.Baseline, error) {
+	if asked.baseline == "" {
+		current, err := analysis.Run(asked.analysis)
+		return current, nil, err
+	}
+	revision, err := analysis.RevisionOf(asked.analysis, asked.baseline)
+	if err != nil {
+		return nil, nil, err
+	}
+	current, err := analysis.Run(asked.analysis)
+	if err != nil {
+		return nil, nil, err
+	}
+	baseline, err := baselineOf(asked.baseline, revision, current)
+	return current, baseline, err
+}
+
+// baselineOf analyzes the revision, which the person named so, and compares the current analysis with it.
+func baselineOf(name string, revision *analysis.Revision, current *analysis.Analysis) (*output.Baseline, error) {
 	var then *analysis.Analysis
 	err := inTemporaryDirectory(func(directory string) (err error) {
-		then, err = analysis.RunAt(asked.analysis, asked.baseline, directory)
+		then, err = revision.Run(directory)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &output.Baseline{
-		Revision:   asked.baseline,
+		Revision:   name,
 		Project:    then.Project,
 		Manifest:   then.Manifest,
 		CoChanges:  then.CoChanges,

@@ -8,19 +8,21 @@ import (
 )
 
 // changedShop is a repository where the tag v1 has a strong coupling that is gone, and the files of now another one that
-// is not committed. One coupling is in both, and what they are to is in a core subdomain.
+// is not committed. One coupling is in both, and what they are to is in a core subdomain and has one dependent more.
 func changedShop(t *testing.T) string {
 	t.Helper()
 	const writes = "\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Reset() { rates.Current = 0 }\n"
 	root := projectOf(t, shop)
 	write(t, filepath.Join(root, "internal", "old", "old.go"), "package old"+writes)
-	write(t, filepath.Join(root, ".coupling.toml"), "[subdomains]\ncore = ['internal/rates']\n")
+	write(t, filepath.Join(root, ".coupling.toml"), "[subdomains]\ncore = ['internal/rates']\n[thresholds]\nmax_dependents = 1\n")
+	write(t, filepath.Join(root, "internal", "rates", "rate.go"), "package rates\n\ntype Rate int\n")
 	git(t, root, "init", "--quiet", "--initial-branch=main")
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a shop")
 	git(t, root, "tag", "v1")
 	git(t, root, "rm", "--quiet", "-r", "internal/old")
 	write(t, filepath.Join(root, "internal", "fresh", "fresh.go"), "package fresh"+writes)
+	write(t, filepath.Join(root, "internal", "web", "tax", "tax.go"), "package tax\n\nimport \"example.com/shop/internal/rates\"\n\nvar Tax rates.Rate\n")
 	return root
 }
 
@@ -69,7 +71,7 @@ func TestTheFlagsOfTheAnalysisAndOfTheOutputGoWithTheBaseline(t *testing.T) {
 	}{
 		{[]string{"-c", stable}, []string{"\n  New: 1\n  Resolved: 1\n  Worsened: 0\n  Unchanged: 1\n", unlisted}},
 		{[]string{"-c", stable, "--all"}, []string{listed}},
-		{[]string{"--max-dependents", "1"}, []string{"\n  Unchanged: 2\n"}},
+		{[]string{"--max-dependents", "2"}, []string{"\n  New: 2\n  Resolved: 1\n  Worsened: 0\n  Unchanged: 1\n"}},
 		{[]string{"--blind-spots"}, []string{"\nStructural blind spots:\n"}},
 	} {
 		printed := succeed(t, append(test.args, "--baseline=v1", root)...)
@@ -124,7 +126,7 @@ func TestARevisionThatCannotBeComparedIsToldInALineAndLeavesNothing(t *testing.T
 	}
 }
 
-func TestWithABaselineTheGateFailsOnlyOnWhatIsNewOrWorse(t *testing.T) {
+func TestWithABaselineTheGateFailsOnlyOnWhatIsNewOrRose(t *testing.T) {
 	root := changedShop(t)
 	config := func(name, content string) string {
 		file := filepath.Join(root, name)
@@ -132,17 +134,24 @@ func TestWithABaselineTheGateFailsOnlyOnWhatIsNewOrWorse(t *testing.T) {
 		return file
 	}
 	medium := config("medium.toml", "[volatility]\nmedium = ['internal/rates']\n")
-	const blocks = "\nBlocking New/Worsened Issues:\n  - [High] Cascading Change Risk: ./internal/fresh → ./internal/rates\n\nNot Analyzed (blind spots):\n"
+	const blocks = "\nBlocking New/Worsened Issues:\n  - [High] Cascading Change Risk: ./internal/fresh → ./internal/rates\n" +
+		"  - [High] (was Medium) High Afferent Coupling: 4 dependents (was 2) → ./internal/rates\n\nNot Analyzed (blind spots):\n"
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "one that is fresh")
+	git(t, root, "tag", "v2")
+	write(t, filepath.Join(root, "internal", "web", "fee", "fee.go"), "package fee\n\nimport \"example.com/shop/internal/rates\"\n\nvar Fee rates.Rate\n")
 	left := temporary(t)
 	for _, test := range []struct {
 		args   []string
 		status int
 		want   []string
 	}{
-		{[]string{"v1"}, 1, []string{"Coupling Ratchet Gate\n", "\nBaseline: v1\nGrade: D -> D\n", "\nNew issues: 1 (fail-on: High or higher)\nWorsened issues: 0\nStatus: ❌ FAILED\n" + blocks}},
+		{[]string{"v1"}, 1, []string{"Coupling Ratchet Gate\n", "\nBaseline: v1\nGrade: D -> D\n", "\nNew issues: 1 (fail-on: High or higher)\nWorsened issues: 1\nStatus: ❌ FAILED\n" + blocks}},
 		{[]string{"v1", "--fail-on", "critical"}, 0, []string{"(fail-on: Critical or higher)\n", "Status: ✅ PASSED\n\nNot Analyzed (blind spots):\n"}},
 		{[]string{"v1", "-c", medium}, 0, []string{"\nNew issues: 1 (fail-on: High or higher)\n", "Status: ✅ PASSED\n"}},
 		{[]string{"v1", "-c", medium, "--fail-on", "medium"}, 1, []string{"\n  - [Medium] Global Complexity: ./internal/fresh → ./internal/rates\n"}},
+		{[]string{"v2"}, 0, []string{"\nNew issues: 0 (fail-on: High or higher)\nWorsened issues: 1\n" +
+			"Worsened with no failure: 1 already High or higher at the baseline.\nStatus: ✅ PASSED\n\nNot Analyzed (blind spots):\n"}},
 	} {
 		var stdout, stderr strings.Builder
 
@@ -165,13 +174,20 @@ func TestTheDocumentHasTheDifferenceFromTheBaseline(t *testing.T) {
 	for _, want := range []string{
 		"\n  \"diff\": {\n    \"new_issues\": [\n", `"source": "example.com/shop/internal/fresh",`,
 		`"file_path": "internal/old/old.go",`, `
-    "worsened_issues": [],
+        "baseline": {
+          "severity": "Medium",
+          "balance_score": 0.3333,
+          "count": "2 dependents"
+        }
+      }
+    ],
     "unchanged": 1,
-    "score_delta": 0,
+    "score_delta": 0.3333,
     "grade_change": {
       "baseline": "D",
       "current": "D"
-    }
+    },
+    "baseline_notes": []
   }
 }
 `,
@@ -182,5 +198,24 @@ func TestTheDocumentHasTheDifferenceFromTheBaseline(t *testing.T) {
 	}
 	if printed := succeed(t, "--json", root); strings.Contains(printed, `"diff"`) {
 		t.Errorf("golang-coupling --json printed a difference with no baseline:\n%s", printed)
+	}
+}
+
+// The analysis of now would find no package, so the error of the revision shows that it is looked for before.
+func TestTheRevisionIsLookedForBeforeTheAnalysisIsMade(t *testing.T) {
+	root := projectOf(t, map[string]string{"go.mod": "module example.com/shop\n"})
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "nothing yet")
+	for revision, says := range map[string]string{
+		"mian": "the revision mian does not exist in the repository", "main": "no Go package was found in " + root,
+	} {
+		var stdout, stderr strings.Builder
+
+		status := run([]string{"--baseline", revision, root}, present, &stdout, &stderr)
+
+		if want := "golang-coupling: " + says + "\n"; status != 1 || stdout.Len() != 0 || stderr.String() != want {
+			t.Errorf("golang-coupling --baseline %s exited %d, printed %q and says %q; want 1, nothing and %q", revision, status, stdout.String(), stderr.String(), want)
+		}
 	}
 }

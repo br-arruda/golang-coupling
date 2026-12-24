@@ -3,6 +3,7 @@ package output
 import (
 	"cmp"
 	"fmt"
+	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -30,6 +31,31 @@ func (n names) tie(issue balance.Issue, quote string) string {
 }
 
 // line tells an issue in a line of a list of a plain text.
-func (n names) line(issue balance.Issue) string {
-	return fmt.Sprintf("- [%s] %s: %s", issue.Severity, issue.Kind, n.tie(issue, ""))
+func (n names) line(issue balance.Issue) string { return n.change(balance.Change{Issue: issue}) }
+
+// change tells an issue as line does, and each thing of it that is not as it was, unless it is new. A score that follows
+// from a count is not told, as the count is.
+func (n names) change(issue balance.Change) string {
+	severity, tie := fmt.Sprintf("[%s]", issue.Severity), n.tie(issue.Issue, "")
+	was, isNew := issue.Was, issue.Was == balance.Issue{}
+	if !isNew && was.Severity != issue.Severity {
+		severity += fmt.Sprintf(" (was %s)", was.Severity)
+	}
+	switch count := issue.Count(); {
+	case isNew:
+	case count != was.Count():
+		tie = strings.Replace(tie, count, fmt.Sprintf("%s (was %s)", count, withoutUnit(was.Count())), 1)
+	case count == "" && issue.ScoreMoved():
+		now, before := apart(issue.Score, was.Score)
+		tie += fmt.Sprintf(", score %s (was %s)", now, before)
+	}
+	return fmt.Sprintf("- %s %s: %s", severity, issue.Kind, tie)
+}
+
+// withoutUnit is the number of a count such as "145 dependencies", or the whole text of one with two units.
+func withoutUnit(count string) string {
+	if strings.Contains(count, ",") {
+		return count
+	}
+	return count[:strings.LastIndex(count, " ")]
 }

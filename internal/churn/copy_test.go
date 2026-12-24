@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -78,8 +79,10 @@ func TestTheCopyOfARevisionHasWhatAnAnalysisOfADirectoryReads(t *testing.T) {
 		}
 		to := t.TempDir()
 
-		if err := revisionOf(t, r.dir, "v1").Copy(directory, to); err != nil {
-			t.Fatal(err)
+		passedOver, err := revisionOf(t, r.dir, "v1").Copy(directory, to)
+
+		if err != nil || !reflect.DeepEqual(passedOver, churn.PassedOver{}) {
+			t.Fatalf("the copy of %s passed over %+v (error %v), want nothing", directory, passedOver, err)
 		}
 
 		if got := filesIn(t, to); !maps.Equal(got, want) {
@@ -96,7 +99,7 @@ func TestTheCopyOfARevisionHasWhatWasCommittedAndNotWhatACheckoutMakesOfIt(t *te
 	r.commit(daysAgo(8))
 	to := t.TempDir()
 
-	if err := revisionOf(t, r.dir, "HEAD").Copy(".", to); err != nil {
+	if _, err := revisionOf(t, r.dir, "HEAD").Copy(".", to); err != nil {
 		t.Fatal(err)
 	}
 
@@ -110,20 +113,34 @@ func TestALinkAndASubmoduleArePassedOverInTheCopyOfARevision(t *testing.T) {
 	inner.commitChange(daysAgo(9), "inner.go")
 	r := newRepository(t)
 	r.put(map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n"})
-	link := r.git("hash-object", "-w", "a.go")
+	link, commit := r.git("hash-object", "-w", "a.go"), inner.git("rev-parse", "HEAD")
 	r.git("add", "--all")
-	r.git("update-index", "--add", "--cacheinfo", "120000,"+link+",link.go")
-	r.git("update-index", "--add", "--cacheinfo", "160000,"+inner.git("rev-parse", "HEAD")+",sub.go")
-	r.git("commit", "--quiet", "--message", "a link and a submodule")
-	to := t.TempDir()
-
-	if err := revisionOf(t, r.dir, "HEAD").Copy(".", to); err != nil {
-		t.Fatal(err)
+	for entry, mode := range map[string]string{
+		"link.go": "120000," + link, "in/link.go": "120000," + link, "in/other": "120000," + link, "in/sub": "160000," + commit, "sub.go": "160000," + commit,
+	} {
+		r.git("update-index", "--add", "--cacheinfo", mode+","+entry)
 	}
+	r.git("commit", "--quiet", "--message", "links and submodules")
+	for directory, test := range map[string]struct {
+		copied     map[string]string
+		passedOver churn.PassedOver
+	}{
+		".": {
+			map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n"},
+			churn.PassedOver{Links: []string{"in/link.go", "link.go"}, Submodules: []string{"in/sub", "sub.go"}},
+		},
+		"in": {map[string]string{"go.mod": "module example.com/a\n"}, churn.PassedOver{Links: []string{"in/link.go"}, Submodules: []string{"in/sub"}}},
+	} {
+		to := t.TempDir()
 
-	want := map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n"}
-	if got := filesIn(t, to); !maps.Equal(got, want) {
-		t.Errorf("the copy has %q, want %q", got, want)
+		passedOver, err := revisionOf(t, r.dir, "HEAD").Copy(directory, to)
+
+		if err != nil || !reflect.DeepEqual(passedOver, test.passedOver) {
+			t.Errorf("the copy of %s passed over %+v (error %v), want %+v", directory, passedOver, err, test.passedOver)
+		}
+		if got := filesIn(t, to); !maps.Equal(got, test.copied) {
+			t.Errorf("the copy of %s has %q, want %q", directory, got, test.copied)
+		}
 	}
 }
 
@@ -132,11 +149,11 @@ func TestADirectoryThatARevisionDoesNotHaveIsSaidSo(t *testing.T) {
 	r.commitChange(daysAgo(9), "a/a.go", "docs/guide.md", "file")
 	revision := revisionOf(t, r.dir, "HEAD")
 	for _, directory := range []string{"b", "a/b", "doc", "../a", "file"} {
-		if err := revision.Copy(directory, t.TempDir()); !errors.Is(err, churn.ErrNoDirectory) {
+		if _, err := revision.Copy(directory, t.TempDir()); !errors.Is(err, churn.ErrNoDirectory) {
 			t.Errorf("the error of the directory %s is %v, want %v", directory, err, churn.ErrNoDirectory)
 		}
 	}
-	if err := revision.Copy("docs", t.TempDir()); err != nil {
+	if _, err := revision.Copy("docs", t.TempDir()); err != nil {
 		t.Errorf("a directory with no file to read gives the error %v, want none", err)
 	}
 }
@@ -150,7 +167,7 @@ func TestAnObjectThatIsNotInTheRepositoryIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := revision.Copy(".", t.TempDir())
+	_, err := revision.Copy(".", t.TempDir())
 
 	if !errors.Is(err, churn.ErrGitFailed) || !strings.Contains(err.Error(), "a.go") {
 		t.Errorf("the error is %v, want one of git that names the file", err)

@@ -21,15 +21,9 @@ func (g Gate) Write(w io.Writer) error {
 }
 
 func (g Gate) heading() string {
-	heading := fmt.Sprintf("Coupling Quality Gate\n"+
+	return fmt.Sprintf("Coupling Quality Gate\n"+
 		"═══════════════════════════════════════════════════════════\n"+
-		"Grade: %s  %s\n", g.Report.Grade, status(g.Verdict.Passed()))
-	for _, note := range []string{g.Report.Reason.WorstCaseNote, g.Verdict.Cap} {
-		if note != "" {
-			heading += note + "\n"
-		}
-	}
-	return heading
+		"Grade: %s  %s\n", g.Report.Grade, status(g.Verdict.Passed())) + linesOf(g.Report.Reason.WorstCaseNote, g.Verdict.Cap)
 }
 
 func status(passed bool) string {
@@ -45,14 +39,14 @@ func (g Gate) metrics() string {
 		lines = append(lines, fmt.Sprintf("%s issues: %d", severity, g.Report.Count(severity)))
 	}
 	counted := slices.DeleteFunc(slices.Clone(g.Report.Issues), func(issue balance.Issue) bool { return issue.Severity <= balance.Low })
-	if note := diagnosticsNote(counted); note != "" {
+	if note := diagnosticsNote(balance.NewOnes(counted)); note != "" {
 		lines = append(lines, note)
 	}
 	return section("Metrics:", lines...)
 }
 
 // diagnosticsNote says how many of the issues that were counted only ask to be looked into, empty when none does.
-func diagnosticsNote(counted []balance.Issue) string {
+func diagnosticsNote(counted []balance.Change) string {
 	count := 0
 	for _, issue := range counted {
 		if issue.Kind.Diagnostic() {

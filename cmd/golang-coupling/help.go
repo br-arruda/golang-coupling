@@ -24,8 +24,9 @@ when it does not. The gate asks for a grade of C or better and for no Critical i
 
 With --baseline, it analyzes the path also as it was at a revision of git, and prints what changed: the
 grade, the score, and each issue that is new, resolved or worsened. It writes nothing in the repository.
-With --check too, the gate is a ratchet: it fails only on an issue that is new or worsened and has the
-severity of --fail-on or above, High when it is not given.
+With --check too, the gate is a ratchet: it fails only on an issue of the severity of --fail-on or above,
+High when it is not given, that is new or rose to that severity. One that only grew within the severity
+that it had is counted as worsened, and does not fail it.
 
 Flags:
 %s`, name, descriptions(flags))

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,15 +27,17 @@ when it does not. The gate asks for a grade of C or better and for no Critical i
 
 With --baseline, it analyzes the path also as it was at a revision of git, and prints what changed: the
 grade, the score, and each issue that is new, resolved or worsened. It writes nothing in the repository.
-With --check too, the gate is a ratchet: it fails only on an issue that is new or worsened and has the
-severity of --fail-on or above, High when it is not given.
+With --check too, the gate is a ratchet: it fails only on an issue of the severity of --fail-on or above,
+High when it is not given, that is new or rose to that severity. One that only grew within the severity
+that it had is counted as worsened, and does not fail it.
 
 Flags:
   -s, --summary            print a short summary (default: the whole report)
       --json               print one JSON document with all that is known, the Low issues and the
-                           description of each blind spot too (default: the report)
+                           description of each blind spot too (default: the report);
+                           it does not go with --summary
       --baseline REF       print what changed from REF: a commit, a branch or a tag (default: the report);
-                           it does not go with --no-git, --summary, --min-grade nor --max-critical
+                           it does not go with --summary, --no-git, --min-grade nor --max-critical
       --all                list the Low issues too, and the whole lists of the history
                            (default: the number of those issues, and the first ten of each list);
                            with --impact, list every path and every package of the second order
@@ -48,15 +52,16 @@ Flags:
                            (default: the limit of the configuration, or 30)
       --max-dependents N   report a package that more than N others of the project depend on
                            (default: the limit of the configuration, or 20)
-      --check              print the quality gate (default: the report); it does not go with --no-git,
-                           --summary, --json nor --all
+      --check              print the quality gate (default: the report);
+                           it does not go with --summary, --json, --no-git nor --all
       --min-grade GRADE    with --check, ask for this GRADE or a better one: A, B, C, D or F (default: C)
       --max-critical N     with --check, allow up to N Critical issues (default: 0)
       --fail-on SEVERITY   with --check, fail on any issue of this SEVERITY or above: critical, high, medium
-                           or low (default: none, and high with --baseline)
+                           or low (default: none); with --baseline, on one that is new or rose to it
+                           (default: high)
       --impact PACKAGE     print what a change of this PACKAGE would reach (default: the report); it is named as
                            the report names it, by its import path or by the end of either;
-                           it does not go with --baseline, --summary, --check, --max-deps nor --max-dependents
+                           it does not go with --summary, --baseline, --check, --max-deps nor --max-dependents
       --max-depth N        with --impact, look up to N steps away from the package (default: no limit)
   -h, --help               print this help and exit
   -V, --version            print the version and exit
@@ -70,26 +75,29 @@ func TestTheHelpShowsTheUsageAndEachFlagOnStandardOutput(t *testing.T) {
 	}
 }
 
-// What a flag refuses is told in the help of its own, so that nobody learns it from an error.
+// What a flag refuses is told in the help of its own, so that nobody learns it from an error. Of two choices that do not go
+// together, the help and the error of the one that comes later in the table tell it.
 func TestTheHelpOfAFlagNamesEachFlagThatItRefuses(t *testing.T) {
 	_, flags := newRequest(present)
-	values := map[string]string{"baseline": "main", "min-grade": "C", "max-critical": "0", "impact": "store", "max-deps": "9", "max-dependents": "9"}
-	form := func(flag string) string {
-		if value, takesOne := values[flag]; takesOne {
-			return "--" + flag + "=" + value
+	form := func(flag *pflag.Flag) string {
+		if flag.Value.Type() == "bool" {
+			return "--" + flag.Name
 		}
-		return "--" + flag
+		value := map[string]string{"min-grade": "C", "fail-on": "low"}[flag.Name]
+		return "--" + flag.Name + "=" + cmp.Or(value, "1") // which is a number and may be a name
 	}
-	for _, flag := range []string{"check", "baseline", "impact"} {
+	for _, each := range choices {
+		flag := flags.Lookup(each.flag)
 		flags.VisitAll(func(other *pflag.Flag) {
 			asked, given := newRequest(present)
-			err := asked.read(given, []string{form(flag), form(other.Name)})
-			isRefused := err != nil && strings.HasPrefix(err.Error(), "--"+flag+" does not go with ")
+			err := asked.read(given, []string{form(flag), form(other)})
+			isRefused := err != nil && strings.HasPrefix(err.Error(), "--"+flag.Name+" does not go with --"+other.Name+": ")
 
-			_, refusals, _ := strings.Cut(flags.Lookup(flag).Usage, "it does not go with ")
-			if isTold := strings.Contains(strings.ReplaceAll(refusals, "\n", " ")+" ", "--"+other.Name); isTold != isRefused {
+			_, refusals, _ := strings.Cut(flag.Usage, "it does not go with ")
+			isTold := slices.Contains(strings.FieldsFunc(refusals, func(r rune) bool { return strings.ContainsRune(", \n", r) }), "--"+other.Name)
+			if isTold != isRefused {
 				t.Errorf("the help of --%s names --%s among what it does not go with: %t, and the command refuses it: %t (%v)",
-					flag, other.Name, isTold, isRefused, err)
+					flag.Name, other.Name, isTold, isRefused, err)
 			}
 		})
 	}

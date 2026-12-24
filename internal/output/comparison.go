@@ -34,29 +34,31 @@ type Comparison struct {
 func (c Comparison) Write(w io.Writer) error {
 	changed := c.Baseline.Comparison
 	_, err := io.WriteString(w, joined("\n",
-		c.Baseline.heading("Coupling Baseline Diff"),
+		c.heading("Coupling Baseline Diff"),
 		section("Issues:",
 			fmt.Sprintf("New: %d", len(changed.New)),
 			fmt.Sprintf("Resolved: %d", len(changed.Resolved)),
 			fmt.Sprintf("Worsened: %d", len(changed.Worsened)),
 			fmt.Sprintf("Unchanged: %d", changed.Unchanged),
 		),
-		c.list("New Issues:", changed.New),
-		c.list("Resolved Issues:", changed.Resolved),
+		c.list("New Issues:", balance.NewOnes(changed.New)),
+		c.list("Resolved Issues:", balance.NewOnes(changed.Resolved)),
 		c.list("Worsened Issues:", changed.Worsened),
-		c.notAnalyzed(plain, c.Baseline.notes(c.Manifest)),
+		c.closing(),
 	))
 	return err
 }
 
-func (b Baseline) heading(title string) string {
+func (c Comparison) heading(title string) string {
+	changed := c.Baseline.Comparison
 	return fmt.Sprintf("%s\n"+
 		"═══════════════════════════════════════════════════════════\n"+
-		"Baseline: %s\nGrade: %s -> %s\nBalance Score delta: %s\n",
-		title, b.Revision, b.Comparison.Before, b.Comparison.After, deltaText(b.Comparison.ScoreDelta))
+		"Baseline: %s\nGrade: %s -> %s\n%sBalance Score delta: %s\n",
+		title, c.Baseline.Revision, changed.Before, changed.After,
+		linesOf(c.Report.Reason.WorstCaseNote, c.Report.Cap()), deltaText(changed.ScoreDelta, 3))
 }
 
-func (c Comparison) list(title string, issues []balance.Issue) string {
+func (c Comparison) list(title string, issues []balance.Change) string {
 	names := c.names()
 	low := 0
 	var lines []string
@@ -65,7 +67,7 @@ func (c Comparison) list(title string, issues []balance.Issue) string {
 			low++
 			continue
 		}
-		lines = append(lines, names.line(issue))
+		lines = append(lines, names.change(issue))
 	}
 	if low > 0 {
 		lines = append(lines, lowNotListed(low))
@@ -84,8 +86,11 @@ func (c Comparison) names() names {
 }
 
 // notes are those of the analysis of the revision that the current one does not have.
-func (b Baseline) notes(current manifest.Manifest) string {
-	return section("Notes of the baseline:", noteLines(plain, slices.DeleteFunc(slices.Clone(b.Manifest.Notes), func(note manifest.Note) bool {
-		return slices.Contains(current.Notes, note)
-	}))...)
+func (b Baseline) notes(current manifest.Manifest) []manifest.Note {
+	return slices.DeleteFunc(slices.Clone(b.Manifest.Notes), func(note manifest.Note) bool { return slices.Contains(current.Notes, note) })
+}
+
+// closing tells what was not analyzed, now and at the revision.
+func (c Comparison) closing() string {
+	return c.notAnalyzed(plain, section("Notes of the baseline:", noteLines(plain, c.Baseline.notes(c.Manifest))...))
 }

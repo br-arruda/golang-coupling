@@ -105,11 +105,7 @@ type rounded float64
 
 // MarshalJSON writes the number as any other one.
 func (r rounded) MarshalJSON() ([]byte, error) {
-	number := math.Round(float64(r) * 10000)
-	if number == 0 {
-		return []byte("0"), nil // a small number below zero would be "-0"
-	}
-	return json.Marshal(number / 10000)
+	return json.Marshal(math.Round(float64(r)*10000) / 10000)
 }
 
 // Write writes the document at once, indented and with a line break at the end.
@@ -127,7 +123,7 @@ func (j JSON) Write(w io.Writer) error {
 		Issues:          listOf(j.Report.Issues, found.issue),
 		CoChanges:       listOf(balance.MostTogether(j.CoChanges), coChangeOf),
 		Packages:        j.packages(inside),
-		Difference:      j.Baseline.difference(found),
+		Difference:      j.Baseline.difference(found, j.Manifest),
 	})
 }
 
@@ -173,10 +169,12 @@ func manifestOf(unseen manifest.Manifest) manifestDocument {
 		BlindSpots: listOf(unseen.BlindSpots, func(spot manifest.BlindSpot) unseenDocument {
 			return unseenDocument{Area: spot.Name, Description: spot.Description}
 		}),
-		Notes: listOf(unseen.Notes, func(note manifest.Note) unseenDocument {
-			return unseenDocument{Area: note.Name, Description: note.Text}
-		}),
+		Notes: listOf(unseen.Notes, noteDocument),
 	}
+}
+
+func noteDocument(note manifest.Note) unseenDocument {
+	return unseenDocument{Area: note.Name, Description: note.Text}
 }
 
 func historyOf(history balance.History) historyDocument {

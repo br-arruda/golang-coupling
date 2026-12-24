@@ -50,6 +50,17 @@ func joined(between string, parts ...string) string {
 	return strings.Join(slices.DeleteFunc(parts, func(each string) bool { return each == "" }), between)
 }
 
+// linesOf puts each sentence that is not empty in a line of its own.
+func linesOf(sentences ...string) string {
+	var lines strings.Builder
+	for _, sentence := range sentences {
+		if sentence != "" {
+			lines.WriteString(sentence + "\n")
+		}
+	}
+	return lines.String()
+}
+
 // section is a title with its lines below it, or nothing when there is no line.
 func section(title string, lines ...string) string {
 	if len(lines) == 0 {

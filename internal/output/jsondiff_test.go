@@ -21,10 +21,14 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 	hidden := balance.Issue{Kind: balance.HiddenCoupling, Severity: balance.Medium, Source: in("internal/billing").ImportPath, Target: order.ImportPath}
 	document := documentWith(projectWith(48))
 	document.Baseline = &Baseline{Project: projectWith(7), CoChanges: togetherInShop, Comparison: balance.Comparison{
-		New: []balance.Issue{tie(balance.CascadingChangeRisk, balance.High)}, Worsened: []balance.Issue{tie(balance.HiddenCoupling, balance.Low)},
+		New: []balance.Issue{tie(balance.CascadingChangeRisk, balance.High)}, Worsened: []balance.Change{
+			{Issue: tie(balance.GlobalComplexity, balance.High), Was: balance.Issue{Severity: balance.Medium, Score: 0.33333}},
+			{Issue: tie(balance.HighEfferentCoupling, balance.High), Was: balance.Issue{Severity: balance.High, Score: 0.5, Target: "145 dependencies"}},
+		},
 		Resolved:  []balance.Issue{tie(balance.GlobalComplexity, balance.High), hidden},
 		Unchanged: 3, ScoreDelta: -0.01239, Before: balance.GradeB, After: balance.GradeC,
 	}}
+	document.Manifest, document.Baseline.Manifest = changed().Manifest, changed().Baseline.Manifest
 	const (
 		of       = `"source":"example.com/shop/internal/order","target":"example.com/shop/internal/store","description":"","suggestion":"","balance_score":0.25,`
 		evidence = `"kind":"VariableWrite","name":"Limit","inferred_strength":"Functional"}]}`
@@ -38,7 +42,9 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 		`"issue_type":"Global Complexity","severity":"High",` + of +
 			`"counts_for_grade":true,"evidence":[{"file_path":"internal/order/order.go","line":7,` + evidence + `,{`,
 		`"evidence":[{"file_a":"internal/billing/invoice.go","file_b":"internal/order/order.go","co_change_count":9,"coupling_ratio":0.75,"is_strong":true}]}],"worsened_issues":[{`,
-		`],"unchanged":3,"score_delta":-0.0124,"grade_change":{"baseline":"B","current":"C"}}`,
+		`"name":"Limit","inferred_strength":"Functional"}],"baseline":{"severity":"Medium","balance_score":0.3333}},{`,
+		`"baseline":{"severity":"High","balance_score":0.5,"count":"145 dependencies"}}`,
+		`],"unchanged":3,"score_delta":-0.0124,"grade_change":{"baseline":"B","current":"C"},"baseline_notes":[{"area":"b","description":"Only then."}]}`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the difference is\n%s\nwant in it\n%s", got, want)
@@ -48,9 +54,9 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 
 func TestTheDocumentOfNoChangeHasEmptyListsAndThatOfNoBaselineHasNoDifference(t *testing.T) {
 	document := documentOfShop()
-	document.Baseline = &Baseline{Project: analyzed(module), Comparison: balance.Comparison{ScoreDelta: -0.00001, Before: balance.GradeA, After: balance.GradeA}}
+	document.Baseline = &Baseline{Project: analyzed(module), Comparison: balance.Comparison{Before: balance.GradeA, After: balance.GradeA}}
 
-	wantField(t, document, "diff", `{"new_issues":[],"resolved_issues":[],"worsened_issues":[],"unchanged":0,"score_delta":0,"grade_change":{"baseline":"A","current":"A"}}`)
+	wantField(t, document, "diff", `{"new_issues":[],"resolved_issues":[],"worsened_issues":[],"unchanged":0,"score_delta":0,"grade_change":{"baseline":"A","current":"A"},"baseline_notes":[]}`)
 
 	document.Baseline = nil
 	if text := written(t, document); strings.Contains(text, `"diff"`) {

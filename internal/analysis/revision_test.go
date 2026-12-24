@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -42,10 +44,19 @@ func shopThatChanged(t *testing.T) string {
 	return repository
 }
 
+// runIn analyzes the revision from a copy of its files in this directory.
+func runIn(options analysis.Options, revision, directory string) (*analysis.Analysis, error) {
+	found, err := analysis.RevisionOf(options, revision)
+	if err != nil {
+		return nil, err
+	}
+	return found.Run(directory)
+}
+
 func runAt(t *testing.T, options analysis.Options, revision string) *analysis.Analysis {
 	t.Helper()
 	options.Present = present
-	got, err := analysis.RunAt(options, revision, realDirectory(t))
+	got, err := runIn(options, revision, realDirectory(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,16 +208,86 @@ func TestARevisionThatCannotBeAnalyzedIsToldInPlainWords(t *testing.T) {
 	} {
 		above := directoryOf(t, map[string]string{"go.mod": "module example.com/stray\n", "copy/x": ""})
 
-		got, err := analysis.RunAt(analysis.Options{Path: test.path, Present: present}, test.revision, filepath.Join(above, "copy"))
+		got, err := runIn(analysis.Options{Path: test.path, Present: present}, test.revision, filepath.Join(above, "copy"))
 
 		if got != nil || !errors.Is(err, test.is) || err.Error() != test.says {
 			t.Errorf("the analysis of %s at %s gives %+v and the error %v, want only %q", test.path, test.revision, got, err, test.says)
 		}
 	}
-	if _, err := analysis.RunAt(analysis.Options{Path: ".", Months: -1}, "HEAD", t.TempDir()); err == nil || !strings.Contains(err.Error(), "-1 months") {
+	if _, err := runIn(analysis.Options{Path: ".", Months: -1}, "HEAD", t.TempDir()); err == nil || !strings.Contains(err.Error(), "-1 months") {
 		t.Errorf("the error is %v, want one that names the -1 months", err)
 	}
-	if _, err := analysis.RunAt(analysis.Options{Path: "missing"}, "HEAD", t.TempDir()); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := runIn(analysis.Options{Path: "missing"}, "HEAD", t.TempDir()); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the error of a path that does not exist is %v, want %v", err, fs.ErrNotExist)
 	}
+}
+
+// The error of a revision and the note of a history say the same of what the person has to do.
+func TestAShallowCloneWithoutTheRevisionGivesTheRemedyOfTheNoteOfItsHistory(t *testing.T) {
+	repository, clone := shopThatChanged(t), filepath.Join(realDirectory(t), "clone")
+	git(t, repository, "clone", "--quiet", "--no-local", "--depth=1", repository, clone)
+
+	_, err := runIn(analysis.Options{Path: clone, Present: present}, "HEAD~1", t.TempDir())
+
+	if !errors.Is(err, churn.ErrShallow) {
+		t.Fatalf("the error is %v, want %v", err, churn.ErrShallow)
+	}
+	_, remedy, _ := strings.Cut(err.Error(), "; ")
+	notes := run(t, analysis.Options{Path: clone}).Manifest.Notes
+	if !slices.ContainsFunc(notes, func(note manifest.Note) bool {
+		return note.Name == "shallow-history" && strings.HasSuffix(note.Text, "; "+remedy+".")
+	}) {
+		t.Errorf("the notes are %+v, want that of the history to end with %q as the error of the revision", notes, remedy)
+	}
+}
+
+func TestTheLinksAndTheSubmodulesOfARevisionAreToldWithHowMany(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		"shop/go.mod": "module example.com/shop\n", "shop/a.go": "package shop\n", ".coupling.toml": "[analysis]\nexclude = ['shop/left/**']\n",
+	})
+	link, commit := objectOf(t, repository, "HEAD:shop/a.go"), objectOf(t, repository, "HEAD")
+	add := func(mode, object string, files ...string) {
+		for _, file := range files {
+			git(t, repository, "update-index", "--add", "--cacheinfo", mode+","+object+","+file)
+		}
+	}
+	tag := func(name string) {
+		git(t, repository, "commit", "--quiet", "--message", name)
+		git(t, repository, "tag", name)
+	}
+	// None of these is read when it is a file or a directory.
+	add("120000", link, "shop/left/link.go", "shop/link_test.go", "shop/testdata/link.go", "shop/_old/link.go", "other/link.go")
+	add("160000", commit, "shop/vendor/lib", "shop/.tools", "shop/left/lib", "other/lib")
+	tag("none")
+	add("120000", link, "shop/in/link.go")
+	tag("one")
+	add("120000", link, "shop/b.go", "shop/c.go")
+	add("160000", commit, "shop/lib")
+	tag("all")
+	const reads = "; the code there is compared with nothing, so an issue of it reads as new."
+	for revision, want := range map[string]string{
+		"none": "", "one": "Not read of the revision: 1 link to a file (in/link.go)" + reads,
+		"all": "Not read of the revision: 3 links to files (b.go, c.go, in/link.go) and 1 submodule (lib)" + reads,
+	} {
+		var got string
+		for _, note := range runAt(t, analysis.Options{Path: filepath.Join(repository, "shop")}, revision).Manifest.Notes {
+			if note.Name == "links-and-submodules" {
+				got = note.Text
+			}
+		}
+
+		if got != want {
+			t.Errorf("of the revision %s the note says %q, want %q", revision, got, want)
+		}
+	}
+}
+
+// objectOf is the name that git gives to what this expression selects.
+func objectOf(t *testing.T, repository, expression string) string {
+	t.Helper()
+	found, err := exec.Command("git", "-C", repository, "rev-parse", expression).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(found))
 }

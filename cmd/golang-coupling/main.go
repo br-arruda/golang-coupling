@@ -62,15 +62,9 @@ func ownVersion() string {
 
 // analyze prints or saves what was asked for of the path. Only a gate is not passed.
 func analyze(asked *request, stdout io.Writer) (passed bool, err error) {
-	found, err := analysis.Run(asked.analysis)
+	found, baseline, err := analyzed(asked)
 	if err != nil {
 		return false, explain(asked.path, err)
-	}
-	var baseline *output.Baseline
-	if asked.baseline != "" {
-		if baseline, err = baselineOf(asked, found); err != nil {
-			return false, err
-		}
 	}
 	var changed coupling.Package
 	if asked.impact != "" {
