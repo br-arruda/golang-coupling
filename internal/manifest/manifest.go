@@ -25,6 +25,8 @@ type Facts struct {
 	WideCommits int
 	// CountedCommits is the number of those that changed a Go file that is not a test and were not left out.
 	CountedCommits int
+	// MostlyWide says that so many of the commits are wide that the history was not used as evidence.
+	MostlyWide bool
 	// MaxPackages is how many packages a commit that counts changes at most.
 	MaxPackages int
 
