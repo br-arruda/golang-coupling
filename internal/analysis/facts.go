@@ -92,10 +92,10 @@ func mixed(found *source.Discovery) []string {
 	return directories
 }
 
-// unmatched are the patterns that selected no directory with a Go file. One whose package could not be read is no
-// mistake of the configuration.
+// unmatched are the patterns that selected no directory with a Go file and, of exclude, those that left no file out. One
+// whose package could not be read is no mistake of the configuration.
 func unmatched(settings *config.Config, found *source.Discovery) []string {
-	var directories []string
+	var directories, excluded []string
 	for _, each := range found.Packages {
 		directories = append(directories, each.Dir)
 	}
@@ -104,9 +104,12 @@ func unmatched(settings *config.Config, found *source.Discovery) []string {
 	}
 	for _, each := range found.LeftOut {
 		directories = append(directories, filepath.Dir(each.Path))
+		if each.Reason == source.Excluded {
+			excluded = append(excluded, each.Path)
+		}
 	}
 	var patterns []string
-	for _, each := range settings.Unmatched(directories) {
+	for _, each := range settings.Unmatched(directories, excluded) {
 		patterns = append(patterns, each.Key+": "+each.Pattern)
 	}
 	return patterns

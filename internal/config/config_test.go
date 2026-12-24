@@ -421,11 +421,12 @@ high = ["./internal/log", "./internal/old/**"]
 	if subdomain != coupling.Core || level != coupling.HighVolatility || !settings.IsPrelude(log) {
 		t.Errorf("subdomain %q, override %q, prelude %t; want Core, High and true", subdomain, level, settings.IsPrelude(log))
 	}
-	if file := filepath.Join(root, "internal", "pb", "v1", "order.go"); !settings.Excludes(file) {
+	file := filepath.Join(root, "internal", "pb", "v1", "order.go")
+	if !settings.Excludes(file) {
 		t.Errorf("%s is not left out", file)
 	}
 	want := []config.Pattern{{Key: "subdomains.core", Pattern: "./internal/gone"}, {Key: "volatility.high", Pattern: "./internal/old/**"}}
-	if got := settings.Unmatched([]string{log}); !slices.Equal(got, want) {
+	if got := settings.Unmatched([]string{log}, []string{file}); !slices.Equal(got, want) {
 		t.Errorf("patterns that select nothing: %v, want them as written, %v", got, want)
 	}
 }
@@ -445,7 +446,7 @@ core = ["internal/web", "internal/pricing"]
 `})
 	settings := load(t, root, "")
 
-	got := settings.Unmatched([]string{root, filepath.Join(root, "internal", "web")})
+	got := settings.Unmatched([]string{root, filepath.Join(root, "internal", "web")}, nil)
 
 	// "internal/w*" and "**/web" select a package that an earlier list already took: they are not mistakes.
 	want := []config.Pattern{
@@ -470,11 +471,32 @@ prelude_packages = ["internal/log", "./internal/erros", "**/log", "../other/log"
 `})
 	settings := load(t, root, "")
 
-	got := settings.Unmatched([]string{root, filepath.Join(root, "internal", "log")})
+	got := settings.Unmatched([]string{root, filepath.Join(root, "internal", "log")}, nil)
 
 	want := []config.Pattern{{Key: "prelude_packages", Pattern: "./internal/erros"}, {Key: "subdomains.core", Pattern: "internal/lgo"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("patterns that select nothing: %v, want %v", got, want)
+	}
+}
+
+func TestThePatternsOfExcludeThatLeaveNoFileOutAreTold(t *testing.T) {
+	root := project(t, map[string]string{".coupling.toml": `
+[analysis]
+prelude_packages = ["internal/gone"]
+exclude = ["internal/pb/**", "**/*_gne.go", "**/v1/*.go", "internal/web", "../other/**"]
+`})
+	settings := load(t, root, "")
+	web, excluded := filepath.Join(root, "internal", "web"), filepath.Join(root, "internal", "pb", "v1", "order.go")
+
+	want := []config.Pattern{
+		{Key: "analysis.exclude", Pattern: "**/*_gne.go"},
+		{Key: "analysis.exclude", Pattern: "internal/web"}, // it selects a package, and no file of it
+		{Key: "prelude_packages", Pattern: "internal/gone"},
+	}
+	for range 2 {
+		if got := settings.Unmatched([]string{web}, []string{excluded}); !slices.Equal(got, want) {
+			t.Errorf("patterns that select nothing: %v, want %v", got, want)
+		}
 	}
 }
 
@@ -496,7 +518,7 @@ func TestAPatternThatStartsOutsideTheAnalyzedPathIsNotTold(t *testing.T) {
 		settings := load(t, filepath.Join(root, test.analyzed), filepath.Join(root, test.file))
 
 		var got []string
-		for _, pattern := range settings.Unmatched(nil) {
+		for _, pattern := range settings.Unmatched(nil, nil) {
 			got = append(got, pattern.Pattern)
 		}
 
@@ -511,7 +533,7 @@ func TestAPatternThatClimbsIsToldOnlyWhenItStartsInsideTheAnalyzedPath(t *testin
 	root := project(t, map[string]string{"shared/mine.toml": content})
 	settings := load(t, filepath.Join(root, "proj"), filepath.Join(root, "shared", "mine.toml"))
 
-	got := settings.Unmatched([]string{filepath.Join(root, "proj", "web")})
+	got := settings.Unmatched([]string{filepath.Join(root, "proj", "web")}, nil)
 
 	want := []config.Pattern{{Key: "volatility.high", Pattern: "../proj/gone"}, {Key: "volatility.high", Pattern: "../proj/old/**"}}
 	if !slices.Equal(got, want) {
@@ -529,7 +551,7 @@ func TestAnAbsolutePatternSelectsNothingAndIsToldWhenItStartsInsideTheAnalyzedPa
 	}
 	settings := load(t, filepath.Join(root, "a"), "")
 
-	got := settings.Unmatched([]string{web})
+	got := settings.Unmatched([]string{web}, nil)
 
 	if want := []config.Pattern{{Key: "subdomains.core", Pattern: inside}}; !slices.Equal(got, want) {
 		t.Errorf("patterns that select nothing: %v, want %v", got, want)
@@ -537,7 +559,7 @@ func TestAnAbsolutePatternSelectsNothingAndIsToldWhenItStartsInsideTheAnalyzedPa
 }
 
 func TestWithNoConfigurationNoPatternIsTold(t *testing.T) {
-	if got := load(t, project(t, nil), "").Unmatched(nil); len(got) != 0 {
+	if got := load(t, project(t, nil), "").Unmatched(nil, nil); len(got) != 0 {
 		t.Errorf("patterns that select nothing: %v, want none", got)
 	}
 }

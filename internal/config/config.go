@@ -62,20 +62,18 @@ func (c *Config) Excludes(file string) bool {
 	return c.declared.Analysis["exclude"].selects(c.nameOf(file))
 }
 
-// Unmatched are the patterns that select nothing, in the order of the keys in ADR-004: those of the preludes, of
-// subdomains and of volatility that select none of the packages in these directories, given as absolute paths: all those
-// the analysis found, also the ones it could not read. A pattern that starts outside the analyzed path is not among them,
-// because the analysis did not look there.
-func (c *Config) Unmatched(directories []string) []Pattern {
-	names := make([]string, len(directories))
-	for i, directory := range directories {
-		names[i] = c.nameOf(directory)
-	}
+// Unmatched are the patterns that select nothing, in the order of the keys in ADR-004: those of exclude that select none
+// of the files that were left out for it, and the others that select none of the packages in these directories: all those
+// the analysis found, also the ones it could not read. Both are given as absolute paths. A pattern that starts outside
+// the analyzed path is not among them, because the analysis did not look there.
+func (c *Config) Unmatched(directories, excluded []string) []Pattern {
+	packages, files := c.namesOf(directories), c.namesOf(excluded)
 	var unmatched []Pattern
 	for _, each := range c.declared.patterns() {
+		names := packages
 		switch each.Key {
 		case "analysis.exclude":
-			continue
+			names = files
 		case "analysis.prelude_packages":
 			each.Key = "prelude_packages" // as the reports show it
 		}
@@ -84,6 +82,14 @@ func (c *Config) Unmatched(directories []string) []Pattern {
 		}
 	}
 	return unmatched
+}
+
+func (c *Config) namesOf(paths []string) []string {
+	names := make([]string, len(paths))
+	for i, path := range paths {
+		names[i] = c.nameOf(path)
+	}
+	return names
 }
 
 // startsInside says whether what comes before the first wildcard of a pattern is in the analyzed path.

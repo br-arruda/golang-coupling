@@ -46,6 +46,41 @@ low = ["old"]
 	})
 }
 
+func TestAPreludeAndAnExclusionThatSelectNothingAreToldWithTheOtherPatterns(t *testing.T) {
+	root := directoryOf(t, map[string]string{
+		".coupling.toml": `
+[subdomains]
+generic = ["**", "gone"]
+[analysis]
+prelude_packages = ["a", "lgo", "mixed", "broken", "system", "skipped"]
+exclude = ["skipped/**", "mixed/c.go", "**/*_gne.go", "**/*_test.go"]
+`,
+		"go.mod":              "module example.com/shop\n",
+		"a/a.go":              "package a\n",
+		"a/a_test.go":         "package a\n",
+		"broken/broken.go":    "no clause\n",
+		"mixed/a.go":          "package a\n",
+		"mixed/b.go":          "package b\n",
+		"mixed/c.go":          "package c\n",
+		"system/x_windows.go": "package system\n",
+		"skipped/skipped.go":  "package skipped\n",
+	})
+
+	got := run(t, analysis.Options{Path: root, WithoutHistory: true})
+
+	// Test files are never read, so a pattern for them has no effect.
+	wantFacts(t, got, manifest.Facts{
+		NoHistory:  manifest.TurnedOff,
+		NotBuilt:   []string{"system/x_windows.go"},
+		Excluded:   []string{"mixed/c.go", "skipped/skipped.go"},
+		Unreadable: []string{"broken/broken.go"},
+		Mixed:      []string{"mixed"},
+		Unmatched: []string{
+			"analysis.exclude: **/*_gne.go", "analysis.exclude: **/*_test.go", "prelude_packages: lgo", "subdomains.generic: gone",
+		},
+	})
+}
+
 func TestADirectoryInsideAModuleTellsWhatIsAboveIt(t *testing.T) {
 	files := map[string]string{"go.mod": "module example.com/shop\n", "internal/a/a.go": "package a\n", "internal/.coupling.toml": ""}
 	root := directoryOf(t, files)
