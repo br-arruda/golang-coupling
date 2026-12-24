@@ -1,8 +1,10 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -34,19 +36,53 @@ func TestTheSummaryOfAPathOrOfTheCurrentDirectoryIsPrinted(t *testing.T) {
 	}
 }
 
-func TestAnAnalysisThatCannotBeMadeSaysWhyAndPrintsNothingElse(t *testing.T) {
-	root := projectOf(t, map[string]string{"notes/a.go": "package notes\n", "broken/go.mod": "module broken\n", "broken/.coupling.toml": "[subdomain]\n"})
-	for path, reason := range map[string]string{"missing": "missing", "notes": "not in a Go module", "broken": "unknown key subdomain"} {
+func TestAnAnalysisThatCannotBeMadeSaysWhyInPlainWords(t *testing.T) {
+	root := projectOf(t, map[string]string{
+		"notes/a.go": "package notes\n", "broken/go.mod": "module broken\n", "broken/.coupling.toml": "[subdomain]\n",
+	})
+	t.Chdir(root)
+	here, err := os.Getwd() // where the system says that the directory is, which may be through a link
+	if err != nil {
+		t.Fatal(err)
+	}
+	if here, err = filepath.EvalSymlinks(here); err != nil {
+		t.Fatal(err)
+	}
+	file, noModule, broken := filepath.Join("notes", "a.go"), filepath.Join(here, "notes"), filepath.Join(here, "broken", ".coupling.toml")
+	throughAFile, reason := "the path cannot be read: ", ": not a directory"
+	if runtime.GOOS == "windows" { // where a path through a file is one that does not exist
+		throughAFile, reason = "the path does not exist: ", ""
+	}
+	for _, test := range []struct {
+		args []string
+		says string
+	}{
+		{[]string{"missing"}, "the path does not exist: missing"},
+		{[]string{filepath.Join(root, "missing")}, "the path does not exist: " + filepath.Join(root, "missing")},
+		{[]string{file}, "the path is a file, not a directory: " + file},
+		{[]string{"notes"}, noModule + " is not in a Go module"},
+		{[]string{"broken"}, "Failed to parse config file: " + broken + ": unknown key subdomain"},
+		{[]string{filepath.Join(file, "inside")}, throughAFile + filepath.Join(file, "inside") + reason},
+		{[]string{"missing", "-c", "none.toml"}, "the path does not exist: missing"},
+	} {
 		var stdout, stderr strings.Builder
 
-		status := run([]string{filepath.Join(root, path)}, present, &stdout, &stderr)
+		status := run(test.args, present, &stdout, &stderr)
 
-		if status != 1 || stdout.Len() != 0 {
-			t.Errorf("the analysis of %s exited %d and printed %q, want 1 and nothing", path, status, stdout.String())
+		if want := "golang-coupling: " + test.says + "\n"; status != 1 || stdout.Len() != 0 || stderr.String() != want {
+			t.Errorf("golang-coupling %v exited %d, printed %q and says %q; want 1, nothing and %q",
+				test.args, status, stdout.String(), stderr.String(), want)
 		}
-		if said := stderr.String(); !strings.HasPrefix(said, "golang-coupling: ") || !strings.Contains(said, reason) || strings.Contains(said, "Usage:") {
-			t.Errorf("the analysis of %s says %q, want the reason %q with no usage", path, said, reason)
-		}
+	}
+}
+
+func TestAConfigurationThatDoesNotExistIsNotTakenForThePath(t *testing.T) {
+	var stderr strings.Builder
+
+	status := run([]string{projectOf(t, shop), "-c", "none.toml"}, present, io.Discard, &stderr)
+
+	if said := stderr.String(); status != 1 || !strings.HasPrefix(said, "golang-coupling: Failed to read config file: ") || !strings.Contains(said, "none.toml") {
+		t.Errorf("a configuration that does not exist exited %d and says %q, want 1 and that it was not read", status, said)
 	}
 }
 

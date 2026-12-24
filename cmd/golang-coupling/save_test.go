@@ -36,7 +36,7 @@ func TestAFileThatCannotBeWrittenIsAnError(t *testing.T) {
 
 		status := run([]string{root, "-o", file}, present, &stdout, &stderr)
 
-		if said := stderr.String(); status != 1 || stdout.Len() != 0 || !strings.HasPrefix(said, "golang-coupling: cannot write "+file+": ") {
+		if said := stderr.String(); status != 1 || stdout.Len() != 0 || !strings.HasPrefix(said, "golang-coupling: cannot write "+file+": ") || strings.Contains(said, "open") {
 			t.Errorf("writing to %s exited %d, printed %q and says %q; want 1, nothing and the file", file, status, stdout.String(), said)
 		}
 	}
