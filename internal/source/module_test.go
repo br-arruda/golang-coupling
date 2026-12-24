@@ -170,6 +170,36 @@ func TestADirectoryWithAGoModThatDeclaresNoPathIsNotOfTheModuleAboveIt(t *testin
 	}
 }
 
+func TestAnImportPathBelongsToTheModuleWithTheLongestPathThatHoldsIt(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod":       "module example.com/a\n",
+		"api/go.mod":   "module example.com/a/api\n",
+		"other/go.mod": "module example.com/other/v2\n",
+	})
+	project := find(t, root)
+
+	for importPath, want := range map[string]string{
+		"example.com/a":            "example.com/a",
+		"example.com/a/x":          "example.com/a",
+		"example.com/ab/x":         "",
+		"example.com/ab":           "",
+		"example.com/a/api":        "example.com/a/api",
+		"example.com/a/api/v1":     "example.com/a/api",
+		"example.com/a/apis":       "example.com/a",
+		"example.com/other/v2/sql": "example.com/other/v2",
+		"example.com/other":        "",
+		"example.com":              "",
+		"fmt":                      "",
+		"":                         "",
+	} {
+		module, ok := project.ModuleOf(importPath)
+
+		if module.Path != want || ok != (want != "") {
+			t.Errorf("%q belongs to %q, %t, want %q", importPath, module.Path, ok, want)
+		}
+	}
+}
+
 func find(t *testing.T, path string) *source.Project {
 	t.Helper()
 	project, err := source.Find(path, nil)

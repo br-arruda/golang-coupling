@@ -21,6 +21,18 @@ type Module struct {
 	Dir string
 }
 
+// ModuleOf is the module of the project that holds an import path, false when none does: the one with the longest path
+// that is the import path or its start up to a "/".
+func (p *Project) ModuleOf(importPath string) (Module, bool) {
+	var nearest Module
+	for _, each := range p.Modules {
+		if strings.HasPrefix(importPath+"/", each.Path+"/") && len(each.Path) > len(nearest.Path) {
+			nearest = each
+		}
+	}
+	return nearest, nearest.Path != ""
+}
+
 const goModFile = "go.mod"
 
 // errNoPath is the error of a go.mod that declares no path, as an empty one that only keeps a directory out of the module
