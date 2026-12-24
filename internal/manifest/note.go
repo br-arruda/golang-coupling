@@ -99,9 +99,11 @@ func shallowHistory(edges int) string {
 		"commits of the window are at the edge of a shallow clone, so what they changed is not known and commits before them",
 	) + " may be missing: the commits of a package are a lower bound, a volatility that the missing ones would decide is told " +
 		"as not known, and the findings that it weighs are at their worst case; the whole history can only make such a " +
-		"volatility known, and those findings the same or milder; fetch the whole history with `git fetch --unshallow`, " +
-		"or with `fetch-depth: 0` in the checkout of a GitHub workflow."
+		"volatility known, and those findings the same or milder; " + fetchAll + "."
 }
+
+// fetchAll is what gives a shallow clone the rest of the history.
+const fetchAll = "fetch the whole history with `git fetch --unshallow`, or with `fetch-depth: 0` in the checkout of a GitHub workflow"
 
 func mostlyWideHistory(facts Facts) string {
 	if !facts.MostlyWide {

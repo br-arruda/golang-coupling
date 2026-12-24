@@ -1,0 +1,44 @@
+package manifest
+
+import "strconv"
+
+// SeriesFacts are what happened in a series of analyses, of commits of a branch, that no one of them tells.
+type SeriesFacts struct {
+	// Commits is the number of those of the branch in the window, and Taken how many of them the series looked at.
+	Commits, Taken int
+	// CutAt is the first commit, with its date, when it is only where the history of a shallow clone starts.
+	CutAt string
+	// Uncommitted are the files with changes that are not committed.
+	Uncommitted []string
+}
+
+// OfSeries are the notes of a series itself, nil when there is none. The manifest of each analysis has its own.
+func OfSeries(facts SeriesFacts) []Note {
+	var all []Note
+	for _, each := range []Note{
+		{"series-cut", about(facts.CutAt, "The series starts at ", ", inside the window, because this is a shallow clone that does not have "+
+			"the commits before it; "+fetchAll+".")},
+		{"commits-between-points", betweenPoints(facts)},
+		{"files-not-committed", listed(facts.Uncommitted,
+			"file {names} has changes that are not committed, and each point is a commit, so they are at none",
+			"files {names} have changes that are not committed, and each point is a commit, so they are at none")},
+	} {
+		if each.Text != "" {
+			all = append(all, each)
+		}
+	}
+	return all
+}
+
+func betweenPoints(facts SeriesFacts) string {
+	missing := facts.Commits - facts.Taken
+	if missing == 0 {
+		return ""
+	}
+	are := "are"
+	if missing == 1 {
+		are = "is"
+	}
+	return strconv.Itoa(missing) + " of " + counted(facts.Commits, "commit", "commits") + " of the branch in the window " + are +
+		" at no point, so what came and went between two points is not seen; --history=N takes up to N of them."
+}
