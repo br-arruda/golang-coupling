@@ -13,6 +13,9 @@ import (
 // ErrNoDirectory is why there is nothing to copy of a revision.
 var ErrNoDirectory = errors.New("the directory did not exist at the revision")
 
+// ErrIgnoredDirectory is the same of a directory that git is told to ignore.
+var ErrIgnoredDirectory = fmt.Errorf("%w: git is told to ignore it", ErrNoDirectory)
+
 // entry is a file of a revision: the name of its content in the repository, and its path from the root, with "/".
 type entry struct{ object, path string }
 
@@ -120,6 +123,9 @@ func (r Revision) entriesFor(directory string, as writing) (entries []entry, pas
 		}
 	}
 	if !exists {
+		if ignored, err := Ignored(r.Root, []string{directory}); err == nil && len(ignored) > 0 {
+			return nil, PassedOver{}, ErrIgnoredDirectory
+		}
 		return nil, PassedOver{}, ErrNoDirectory
 	}
 	followed, others, err := r.follow(links, files)

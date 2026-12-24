@@ -236,7 +236,8 @@ func (c revisionCopy) prepareIn(directory string, goMod []byte) error {
 // those of the copy, which are gone, nor by where the person has them.
 func (c revisionCopy) explain(err error, asked Options, revision string) error {
 	if errors.Is(err, churn.ErrNoDirectory) {
-		return atRevision{revision, fmt.Sprintf("the directory %s did not exist", asked.typed()), err}
+		_, why, _ := strings.Cut(err.Error(), churn.ErrNoDirectory.Error())
+		return atRevision{revision, fmt.Sprintf("the directory %s did not exist%s", asked.typed(), why), err}
 	}
 	if strings.Contains(err.Error(), c.barrier) {
 		err = fmt.Errorf("the directory %s is %w", asked.typed(), source.ErrNoModule)

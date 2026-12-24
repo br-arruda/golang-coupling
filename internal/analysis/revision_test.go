@@ -227,6 +227,8 @@ func TestARevisionThatCannotBeAnalyzedIsToldInPlainWords(t *testing.T) {
 	git(t, repository, "add", "--all")
 	git(t, repository, "commit", "--quiet", "--message", "a module")
 	write(t, filepath.Join(repository, "new", "new.go"), "package fresh\n")
+	write(t, filepath.Join(repository, "gen", "deep", "gen.go"), "package deep\n")
+	write(t, filepath.Join(repository, ".git", "info", "exclude"), "/gen/\n")
 	inNoRepository := directoryOf(t, writesAVariable)
 	t.Chdir(repository)
 	for _, test := range []struct {
@@ -237,6 +239,8 @@ func TestARevisionThatCannotBeAnalyzedIsToldInPlainWords(t *testing.T) {
 		{".", "mian", churn.ErrNoRevision, "the revision mian does not exist in the repository"},
 		{inNoRepository, "HEAD", churn.ErrNoRepository, inNoRepository + " is not inside a git repository"},
 		{"./new", "HEAD", churn.ErrNoDirectory, "at the revision HEAD, the directory ./new did not exist"},
+		{"./gen", "HEAD", churn.ErrNoDirectory, "at the revision HEAD, the directory ./gen did not exist: git is told to ignore it"},
+		{"gen/deep", "HEAD", churn.ErrNoDirectory, "at the revision HEAD, the directory gen/deep did not exist: git is told to ignore it"},
 		{"docs", "HEAD", analysis.ErrNoPackage, "at the revision HEAD, no Go package was found in docs: 1 Go file was passed over (tests: 1)"},
 		{"notes", "no-module", source.ErrNoModule, "at the revision no-module, the directory notes is not in a Go module"},
 		{"./docs/", "no-module", source.ErrNoModule, "at the revision no-module, the directory ./docs/ is not in a Go module"},
