@@ -29,16 +29,23 @@ test('the first page leads to the issues, and each count to those that it counts
 test('the issues are in the order of the document, and a diagnostic is told apart from what counts for the grade', () => {
     const page = pageOf(shop(), { view: 'issues', value: '' });
     assert.deepEqual(items(page.content, 'list-issues').slice(0, 3), [
-        'Medium Global Complexity ./cmd/shop → ./internal/order', 'Medium Hidden Coupling ./cmd/shop → ./internal/store Diagnostic', 'Low Primitive Obsession ./cmd/shop → a: 4 of 4 parameters']);
-    assert.match(text(page.content), /The worst first\. 1 of 7 counts for the grade, which leaves out the Low ones and the diagnostics, which are places to look into and no verdict\./);
+        'Medium Global Complexity ./cmd/shop → ./internal/order', 'Medium Diagnostic Hidden Coupling ./cmd/shop → ./internal/store', 'Low Primitive Obsession ./cmd/shop → a: 4 of 4 parameters']);
+    assert.match(text(page.content), /The worst first\. 1 of 7 counts for the grade\. Low issues and diagnostics do not\. A diagnostic is a place to look into, and no verdict\./);
     assert.equal(page.said, '7 issues');
+});
+
+test('a row says in its link its severity and that it is a diagnostic, and has a colour only when it counts for the grade', () => {
+    const rows = all(all(at(shop(), 'issues', ''), 'ul').find(each => each.attributes.id === 'list-issues'), 'li');
+    for (const row of rows) assert.equal(text(all(row, 'a')[0]), text(row));
+    assert.deepEqual(rows.slice(0, 3).map(row => all(row, 'span').find(each => /^severity/.test(each.attributes.class)).attributes.class),
+        ['severity severity-medium', 'severity', 'severity']);
 });
 
 test('what the grade leaves out is told only when there is some', () => {
     const told = (...all) => text(at(shop({ issues: all }), 'issues', ''));
     assert.match(told(issue('a'), issue('b')), /The worst first\. All 2 count for the grade\./);
     assert.match(told(issue('a')), /It counts for the grade\./);
-    assert.match(told(issue('a', { counts_for_grade: false, severity: 'Low' })), /0 of 1 count for the grade, which leaves out the Low ones\./);
+    assert.match(told(issue('a', { counts_for_grade: false, severity: 'Low' })), /0 of 1 count for the grade\. Low issues do not\. /);
 });
 
 test('the filter shows the issues of a severity, and says which one is chosen', () => {
@@ -48,7 +55,7 @@ test('the filter shows the issues of a severity, and says which one is chosen', 
     const chosen = all(page, 'a').filter(link => link.attributes['aria-current']);
     assert.deepEqual(chosen.map(text), ['Medium 2']);
     assert.equal(text(all(page, 'h1')[0]), 'Medium issues');
-    assert.match(text(page), /1 of 2 counts for the grade, which leaves out the diagnostics/);
+    assert.match(text(page), /1 of 2 counts for the grade\. Diagnostics do not\./);
     assert.ok(!links(page).some(link => link.startsWith('High')), 'a severity with no issue is no link');
 });
 
@@ -58,7 +65,9 @@ test('a severity with no issue, and a project with none, say so and what to do n
     const clean = at(shop({ issues: [] }), 'issues', '');
     assert.match(text(clean), /No issue was found\. That is no proof that there is none/);
     assert.match(text(clean), /let golang-coupling --check --fail-on medium fail a build that brings one that counts for the grade\./);
-    assert.match(text(at(shop(), 'issues', 'worst')), /There is no such page/);
+    const wrong = at(shop(), 'issues', 'worst');
+    assert.match(text(wrong), /There is no such page/);
+    assert.deepEqual(links(wrong), ['See the issues -> #/issues/']);
 });
 
 test('a long list of issues shows its start, and going back finds it as it was', async () => {
@@ -74,7 +83,7 @@ test('a long list of issues shows its start, and going back finds it as it was',
     await browser.back();
     assert.equal(shown(), 30);
     assert.equal(browser.scroll, 1400);
-    assert.match(browser.focus, /^Global Complexity/);
+    assert.match(browser.focus, /^Medium Global Complexity/);
 });
 
 test('an issue has what was found, why, what to do, its packages and its evidence', () => {
@@ -120,6 +129,8 @@ test('the code of the first evidence is there with no more to do, and the others
     assert.deepEqual(browser.asked, ['/api/lines?file=cmd%2Fshop%2Fmain.go&line=21']);
     const [code] = all(document.getElementById('evidence-0'), 'pre');
     assert.equal(code.textContent, '20\tline 20\n21\tline 21\n22\tline 22\n');
+    assert.deepEqual(all(code, 'span').filter(part => part.attributes.class === 'text').map(part => part.textContent), ['\tline 20\n', '\tline 21\n', '\tline 22\n'], 'the tab of a line counts from the start of the code');
+    assert.equal(browser.said, 'cmd/shop/main.go, lines 20 to 22');
     assert.equal(all(code, 'mark').map(line => line.textContent).join(), '21\tline 21\n');
     assert.equal(code.attributes['aria-label'], 'cmd/shop/main.go, lines 20 to 22');
 
@@ -159,6 +170,7 @@ test('the wait for the lines is seen', async () => {
     const answer = browser.slow();
     await browser.follow('#/issue/worst');
     assert.match(text(document.getElementById('lines-evidence-0')), /^Loading the lines…$/);
+    assert.equal(browser.said, 'Loading the lines of cmd/shop/main.go…');
     answer();
     await browser.settle();
     await browser.settle();
@@ -171,10 +183,17 @@ test('lines that the server refuses, or that do not arrive, are told with what t
     await browser.follow('#/issue/worst');
     assert.match(browser.text, /The lines could not be shown\. cmd\/shop\/main\.go cannot be read: no such file or directory\. Run the command again to analyze the project as it is now: golang-coupling --web Try again/);
 
+    assert.equal(browser.said, 'The lines could not be shown.');
+
     browser.givesLines(() => new Error('Failed to fetch'));
     await browser.press('Try again');
+    assert.match(browser.text, /The lines still could not be shown, after 2 tries\./);
+    assert.equal(browser.said, 'The lines still could not be shown, after 2 tries.');
     assert.match(browser.text, /The command that serves this panel may have ended \(Failed to fetch\)\. Start it again, then try again: golang-coupling --web/);
     assert.equal(browser.focus, 'Try again');
+
+    await browser.press('Try again');
+    assert.equal(browser.said, 'The lines still could not be shown, after 3 tries.');
 
     browser.givesLines(address => around(numberOf(address)));
     const answer = browser.slow();
@@ -186,6 +205,7 @@ test('lines that the server refuses, or that do not arrive, are told with what t
     await browser.settle();
     assert.match(browser.text, /line 21/);
     assert.equal(browser.focused, 'pre');
+    assert.equal(browser.said, 'cmd/shop/main.go, lines 20 to 22');
 });
 
 test('lines that arrive when another issue is shown are not put in it', async () => {

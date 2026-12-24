@@ -127,10 +127,28 @@ tbody th a:focus-visible, .list a:focus-visible { outline: none; }
 tbody th a:focus-visible::after, .list a:focus-visible::after { outline: 2px solid var(--link); outline-offset: -3px; }
 tbody th:hover, .list li:hover { background: var(--raised); }
 
-/* What an issue weighs is told by its word, and its colour only repeats it. */
-.severity { display: inline-block; min-width: 72px; padding: 0 8px; font-size: 14px; font-weight: 600; line-height: 24px; text-align: center; color: #ffffff; background: var(--bad); border-radius: 4px; }
+/* A link in a text is as easy to touch as the others, however short, and moves nothing beside it. */
+p a { position: relative; padding: 14px 0; }
+p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--row); }
+
+/* The name of a page has a link to each directory above it. */
+.title h1 { line-height: var(--row); }
+.title h1 a { padding: 2px 0; text-decoration: none; }
+.title h1 .name { text-decoration: underline; }
+.title nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.title nav a, .numbers a { display: inline-block; min-width: var(--row); padding: calc((var(--row) - 24px) / 2) 0; }
+.numbers { display: flex; flex-wrap: wrap; gap: 0 24px; }
+
+.halves h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.list { border: 1px solid var(--line); border-radius: 6px; }
+.list li { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; padding: 0 12px; }
+.list li + li { border-top: 1px solid var(--line); }
+
+/* What an issue weighs is told by its word, and the colour of one that counts for the grade only repeats it. The width is of
+   the longest word in the widest letters, so that all have it, and no word breaks. */
+.severity { display: inline-block; min-width: 6.5em; padding: 0 8px; font-size: 14px; font-weight: 600; line-height: 24px; text-align: center; white-space: nowrap; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--edge); }
+.severity-critical, .severity-high, .severity-medium { color: #ffffff; background: var(--bad); box-shadow: none; }
 .severity-medium { background: var(--fair); }
-.severity-low { color: var(--text); background: none; box-shadow: inset 0 0 0 1px var(--edge); }
 
 .filter { display: flex; flex-wrap: wrap; gap: 8px; }
 .filter a, .filter span { display: flex; align-items: center; justify-content: center; min-width: var(--row); min-height: var(--row); padding: 0 12px; border: 1px solid var(--edge); border-radius: 6px; font-variant-numeric: tabular-nums; }
@@ -138,13 +156,13 @@ tbody th:hover, .list li:hover { background: var(--raised); }
 .filter span { color: var(--quiet); border-color: transparent; }
 .filter a[aria-current] { color: var(--ground); background: var(--text); border-color: var(--text); text-decoration: none; font-weight: 600; }
 
-/* An issue has its kind above and its packages below, so that both are read down the list. */
-.issues { max-width: 840px; }
-.issues li { display: grid; grid-template-columns: 72px 1fr auto; gap: 0 12px; align-items: start; padding: 8px 12px; }
-.issues li a { padding: 0; text-decoration: none; }
+/* The level of an issue is on the left, with whether it is a diagnostic below it, and its kind has its packages below. */
+.list.issues { max-width: 840px; }
+.list.issues li { display: block; padding: 0; }
+.list.issues a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 8px 12px; text-decoration: none; }
+.level { display: grid; align-content: start; justify-items: center; font-size: 14px; color: var(--text); }
 .issues .kind { display: block; font-weight: 600; text-decoration: underline; }
 .issues .ends { display: block; font-size: 14px; color: var(--text); }
-.issues .quiet { line-height: 24px; }
 
 .standing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
 .reason { display: grid; gap: 8px; max-width: 840px; }
@@ -163,29 +181,15 @@ tbody th:hover, .list li:hover { background: var(--raised); }
 .failure { display: grid; gap: 12px; }
 /* The wait has the height of the fifteen lines that most places have, so that nothing below moves when they arrive. */
 .wait { min-height: 316px; }
-pre { display: grid; grid-template-columns: minmax(100%, max-content); margin: 0; padding: 8px 0; overflow-x: auto; font: 14px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace; tab-size: 4; background: var(--raised); border-radius: 6px; }
-/* A line is as wide as the longest, so that the mark of one goes to the end of what is scrolled. */
-.line { display: block; padding-right: 12px; color: inherit; background: none; border-left: 4px solid transparent; white-space: pre; }
-mark.line { background: var(--marked); border-color: var(--fair); }
-.at { display: inline-block; min-width: 5ch; margin-right: 12px; text-align: right; color: var(--quiet); user-select: none; }
-mark .at { color: var(--text); font-weight: 600; }
-
-/* A link in a text is as easy to touch as the others, however short, and moves nothing beside it. */
-p a { position: relative; padding: 14px 0; }
-p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--row); }
-
-/* The name of a page has a link to each directory above it. */
-.title h1 { line-height: var(--row); }
-.title h1 a { padding: 2px 0; text-decoration: none; }
-.title h1 .name { text-decoration: underline; }
-.title nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
-.title nav a, .numbers a { display: inline-block; min-width: var(--row); padding: calc((var(--row) - 24px) / 2) 0; }
-.numbers { display: flex; flex-wrap: wrap; gap: 0 24px; }
-
-.halves h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.list { border: 1px solid var(--line); border-radius: 6px; }
-.list li { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; padding: 0 12px; }
-.list li + li { border-top: 1px solid var(--line); }
+pre { margin: 0; padding: 8px 0; overflow-x: auto; font: 14px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace; tab-size: 4; background: var(--raised); border-radius: 6px; }
+/* Every line is as wide as the longest, and as the block at least, so that the mark of one goes to the end of what is
+   scrolled. The code has its own column, from whose start the tabs count, and the number stays in sight. */
+.whole { display: block; width: max-content; min-width: 100%; }
+.line { display: grid; grid-template-columns: auto 1fr; color: inherit; background: var(--raised); }
+.line .text { padding: 0 12px; white-space: pre; }
+.at { position: sticky; left: 0; min-width: 7ch; padding-right: 8px; text-align: right; color: var(--quiet); background: inherit; border-left: 4px solid transparent; user-select: none; }
+mark.line { background: var(--marked); }
+mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 
 .facts { display: flex; flex-wrap: wrap; gap: 16px 48px; }
 .facts dt { font-size: 14px; color: var(--quiet); }
@@ -229,8 +233,9 @@ p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width:
     tbody th .quiet, .list .quiet { display: block; margin: -8px 0 0; }
     .list li { display: block; }
     .list .quiet { padding-bottom: 8px; }
-    .issues li { display: grid; grid-template-columns: 72px 1fr; }
-    .issues .quiet { grid-column: 2; padding: 0; margin: 0; }
+    /* The level is above the name, which has the whole width. */
+    .list.issues a { grid-template-columns: minmax(0, 1fr); }
+    .level { display: flex; gap: 12px; }
     .evidence .place { margin: 0; }
     .evidence .what, .evidence .told .quiet, .evidence summary .quiet { display: block; margin: 0; }
 }

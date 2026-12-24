@@ -1,4 +1,4 @@
-import { evidenceAt, keyOf, linesOf, openFirst } from './issues.mjs';
+import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { addressOf, routeOf } from './route.mjs';
 import { search } from './search.mjs';
 import { failurePage, pageOf } from './views.mjs';
@@ -45,10 +45,13 @@ async function read(id) {
     const put = state => {
         code.set(key, state);
         const now = evidenceAt(panel, last.route, id);
-        if (now && keyOf(now) === key) document.getElementById(`lines-${id}`)?.replaceChildren(...[linesOf(evidence, id, state)].flat().filter(Boolean));
+        if (!now || keyOf(now) !== key) return;
+        document.getElementById(`lines-${id}`)?.replaceChildren(...[linesOf(evidence, id, state)].flat().filter(Boolean));
+        said.textContent = saidOf(evidence, state);
     };
+    const tries = (known?.tries ?? 0) + 1;
     put({ ...known, isTrying: true });
-    put(await linesAround(evidence));
+    put({ ...await linesAround(evidence), tries });
 }
 
 async function linesAround({ file, line }) {

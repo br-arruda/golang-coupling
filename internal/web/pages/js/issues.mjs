@@ -8,7 +8,8 @@ const inLowerCase = severity => severity.toLowerCase();
 export const prose = text => withCode(text).map(part => (typeof part === 'string'
     ? part.split(/(\s+)/).map(word => (/[^/]\//.test(word) ? pathParts(word) : word)) : part));
 
-const badge = ({ severity }) => el('span', { class: `severity severity-${inLowerCase(severity)}` }, severity);
+// Its colour is only of what counts for the grade: the others have the word, in an outline.
+const badge = ({ severity, counts_for_grade: counts }) => el('span', { class: counts ? `severity severity-${inLowerCase(severity)}` : 'severity' }, severity);
 
 /** The source and the target of an issue, once when they are the same. Each is a package or a count. */
 function ends(issue, write) {
@@ -22,10 +23,12 @@ export const noIssue = () => el('p', null, 'No issue was found. That is no proof
     el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'see what was not analyzed'),
     '. To keep it so, let ', command('golang-coupling --check --fail-on medium'), ' fail a build that brings one that counts for the grade.');
 
+const toIssues = () => el('a', { href: addressOf('issues') }, 'See the issues');
+
 /** The issues of a severity, or all of them, in the order of the report. The first thing to do there is to open one. */
 export function issuesPage(panel, filter, open) {
     const severity = SEVERITIES.find(each => inLowerCase(each) === filter);
-    if (filter && !severity) return missing(panel);
+    if (filter && !severity) return missing(panel, '', toIssues());
     const all = panel.issues;
     const shown = severity ? all.filter(issue => issue.severity === severity) : all;
     const title = severity ? `${severity} issues` : 'Issues';
@@ -47,13 +50,14 @@ function listIn(shown, severity, all, open) {
 /** How many of these issues the grade has, and which it leaves out. */
 function whatCounts(all) {
     const graded = all.filter(issue => issue.counts_for_grade).length;
-    const left = [
-        all.some(issue => issue.severity === 'Low') && 'the Low ones',
-        all.some(issue => issue.diagnostic) && 'the diagnostics, which are places to look into and no verdict',
-    ].filter(Boolean);
+    const hasLow = all.some(issue => issue.severity === 'Low');
+    const hasDiagnostic = all.some(issue => issue.diagnostic);
     const order = all.length > 1 ? 'The worst first. ' : '';
-    if (left.length === 0) return `${order}${all.length === 1 ? 'It counts' : `All ${all.length} count`} for the grade.`;
-    return `${order}${graded} of ${all.length} ${graded === 1 ? 'counts' : 'count'} for the grade, which leaves out ${left.join(' and ')}.`;
+    if (graded === all.length) return `${order}${all.length === 1 ? 'It counts' : `All ${all.length} count`} for the grade.`;
+    let left = hasLow ? 'Low issues do not.' : 'Diagnostics do not.';
+    if (hasLow && hasDiagnostic) left = 'Low issues and diagnostics do not.';
+    const what = hasDiagnostic ? ' A diagnostic is a place to look into, and no verdict.' : '';
+    return `${order}${graded} of ${all.length} ${graded === 1 ? 'counts' : 'count'} for the grade. ${left}${what}`;
 }
 
 function severityFilter(all, chosen) {
@@ -65,14 +69,15 @@ function severityFilter(all, chosen) {
         SEVERITIES.map(name => choice(name, all.filter(issue => issue.severity === name).length, addressOf('issues', inLowerCase(name)), name === chosen))));
 }
 
-const row = issue => el('li', null, badge(issue),
-    el('a', { href: addressOf('issue', issue.id) }, el('span', { class: 'kind' }, issue.issue_type), el('span', { class: 'ends' }, ends(issue, name => pathParts(name)))),
-    issue.diagnostic ? el('span', { class: 'quiet' }, 'Diagnostic') : null);
+// All that a row says is in its link, for who goes from one link to the next.
+const row = issue => el('li', null, el('a', { href: addressOf('issue', issue.id) },
+    el('span', { class: 'level' }, badge(issue), issue.diagnostic ? [' ', el('span', null, 'Diagnostic')] : null), ' ',
+    el('span', { class: 'named' }, el('span', { class: 'kind' }, issue.issue_type), ' ', el('span', { class: 'ends' }, ends(issue, name => pathParts(name))))));
 
 /** An issue, and what it rests on. The first thing to do there is to read the code of its evidence, so the first is open. */
 export function issuePage(panel, id, open, code) {
     const issue = panel.issues.find(each => each.id === id);
-    if (!issue) return missing(panel, 'This issue', el('a', { href: addressOf('issues') }, 'See the issues'));
+    if (!issue) return missing(panel, 'This issue', toIssues());
     const kind = panel.kinds[issue.issue_type];
     const name = (text, at) => (at === undefined ? text : linkTo(panel, { package: at }));
     return page(panel, `${issue.issue_type}: ${endsInWords(issue)}`, el('div', { class: 'page' },
@@ -130,22 +135,34 @@ export function evidenceAt(panel, route, id) {
 /** What is open in the page of a route that nobody saw yet. */
 export const openFirst = (panel, route) => (evidenceAt(panel, route, 'evidence-0') ? ['evidence-0'] : []);
 
+const rangeOf = ({ lines }) => `lines ${lines[0].number} to ${lines.at(-1).number}`;
+
+/** What happened to the lines, which were tried so many times. */
+const failureOf = tries => (tries > 1 ? `The lines still could not be shown, after ${tries} tries.` : 'The lines could not be shown.');
+
+/** What is said of the lines to a person who does not see them arrive. */
+export function saidOf({ file }, { around, why, isTrying, tries }) {
+    if (isTrying) return `Loading the lines of ${file}…`;
+    return why ? failureOf(tries) : `${file}, ${rangeOf(around)}`;
+}
+
 /** The code around a place: what the server gave, why it gave nothing, or that it is awaited. */
 export function linesOf({ file, line }, id, state = {}) {
-    const { around, why, isRefused, isTrying } = state;
+    const { around, why, isRefused, isTrying, tries } = state;
     if (around) {
         const { lines, changed } = around;
         return [
             changed ? el('p', { class: 'notice' }, 'This file changed after the analysis began, so the line may be another. Run the command again to see it as it is now.') : null,
-            el('pre', { tabindex: '0', role: 'group', 'aria-label': `${file}, lines ${lines[0].number} to ${lines.at(-1).number}` }, lines.map(each => {
+            el('pre', { tabindex: '0', role: 'group', 'aria-label': `${file}, ${rangeOf(around)}` }, el('span', { class: 'whole' }, lines.map(each => {
                 const isIt = each.number === line;
-                return el(isIt ? 'mark' : 'span', { class: 'line' }, el('span', { class: 'at' }, each.number), each.text, each.cut ? el('span', { class: 'quiet' }, ' … the line goes on') : null, '\n');
-            })),
+                return el(isIt ? 'mark' : 'span', { class: 'line' }, el('span', { class: 'at' }, each.number),
+                    el('span', { class: 'text' }, each.text, each.cut ? el('span', { class: 'quiet' }, ' … the line goes on') : null, '\n'));
+            }))),
         ];
     }
     if (!why) return el('p', { class: 'quiet wait' }, 'Loading the lines…');
     return el('div', { class: 'failure' },
-        el('p', null, 'The lines could not be shown. ', isRefused ? prose(why) : `The command that serves this panel may have ended (${why}).`),
+        el('p', null, `${failureOf(tries)} `, isRefused ? prose(why) : `The command that serves this panel may have ended (${why}).`),
         el('p', null, isRefused ? 'Run the command again to analyze the project as it is now: ' : 'Start it again, then try again: ', command('golang-coupling --web')),
         el('button', { type: 'button', 'data-does': 'read', 'data-evidence': id, 'aria-disabled': Boolean(isTrying) }, isTrying ? 'Trying…' : 'Try again'));
 }
