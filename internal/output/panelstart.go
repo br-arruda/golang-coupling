@@ -1,6 +1,7 @@
 package output
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -40,10 +41,9 @@ type panelRanked struct {
 
 // panelTogether has every pair of files that --json has, in its order.
 type panelTogether struct {
-	// About says what the pairs show and what they do not, Order how many they are and in what order, and Issues what those
-	// that are the evidence of an issue lead to. Each is absent when there is nothing for it to be about.
+	// About says what the pairs show and what they do not, and Issues what those that are the evidence of an issue lead to.
+	// Each is absent when there is nothing for it to be about.
 	About  string `json:"about,omitempty"`
-	Order  string `json:"order,omitempty"`
 	Issues string `json:"issues,omitempty"`
 	// None says why there is no pair.
 	None string `json:"none,omitempty"`
@@ -53,6 +53,16 @@ type panelTogether struct {
 	// Total is absent when the history is no evidence.
 	Total *int        `json:"total,omitempty"`
 	Pairs []panelPair `json:"pairs"`
+	// Lists are the ways to read the pairs, the first of them the order that --json has. There is none with no pair.
+	Lists []panelList `json:"lists"`
+}
+
+// panelList is the pairs in an order, by their places. Order says how many they are and which order it is.
+type panelList struct {
+	Name  string `json:"name"`
+	Order string `json:"order"`
+	Total int    `json:"total"`
+	Pairs []int  `json:"pairs"`
 }
 
 type panelPair struct {
@@ -123,7 +133,7 @@ func (p Panel) noteOf(name string) string {
 
 func (p Panel) together() panelTogether {
 	pairs := balance.MostTogether(p.CoChanges)
-	told := panelTogether{Notes: []string{}, Remedy: p.Manifest.ToReadHistory}
+	told := panelTogether{Notes: []string{}, Lists: listsOf(pairs), Remedy: p.Manifest.ToReadHistory}
 	if total := len(pairs); total > 0 || p.hasHistory() {
 		told.Total = &total
 	}
@@ -143,7 +153,7 @@ func (p Panel) together() panelTogether {
 	})
 	switch {
 	case len(pairs) > 0:
-		told.About, told.Order = whatTogetherShows, pairsInOrder(len(pairs))+"."
+		told.About = whatTogetherShows
 	case p.hasHistory():
 		told.None = noneTogether
 	default:
@@ -156,6 +166,23 @@ func (p Panel) together() panelTogether {
 		told.Issues = "A pair that leads to an issue is the evidence of a Hidden Coupling, a diagnostic: a place to look into, and no verdict."
 	}
 	return told
+}
+
+// listsOf gives the lists of these pairs, which come from the highest ratio.
+func listsOf(pairs []balance.CoChange) []panelList {
+	if len(pairs) == 0 {
+		return []panelList{}
+	}
+	places := make([]int, len(pairs))
+	for i := range places {
+		places[i] = i
+	}
+	byCommits := slices.Clone(places)
+	slices.SortStableFunc(byCommits, func(a, b int) int { return cmp.Compare(pairs[b].Commits, pairs[a].Commits) })
+	return []panelList{
+		{"ratio", pairsInOrder(len(pairs)) + ". That is not the order of the commits together: a pair with more of them may be further down.", len(pairs), places},
+		{"commits", pairsOfFiles(len(pairs)) + ", from the most commits together and, among equals, from the highest ratio: " + whatRatioIs + ".", len(pairs), byCommits},
+	}
 }
 
 // shownByPairs are the places of the issues that have a pair of files as their evidence, by its files.

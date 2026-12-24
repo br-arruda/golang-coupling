@@ -30,7 +30,7 @@ export function pageOf(panel, route, open = [], code = new Map(), report = {}) {
     case 'report':
         return reportPage(panel, report, open, route.section);
     case 'start':
-        return startPage(panel, open);
+        return startPage(panel, route.value, open);
     case 'search':
         return searchPage(panel, route.value, open);
     default:

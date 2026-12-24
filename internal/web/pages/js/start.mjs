@@ -1,6 +1,6 @@
 import { el, pathParts } from './dom.mjs';
 import { prose, row } from './issues.mjs';
-import { FIRST_OF_A_LIST, NOT_KNOWN, heading, listOf, isRoot, nameInWords, page, project } from './parts.mjs';
+import { FIRST_OF_A_LIST, NOT_KNOWN, heading, isRoot, listOf, missing, nameInWords, page, project } from './parts.mjs';
 import { addressOf } from './route.mjs';
 import { wideTable } from './table.mjs';
 
@@ -9,16 +9,22 @@ const TOGETHER = { id: 'changed-together', title: 'Files that changed together' 
 
 const ways = (...links) => el('ul', { class: 'ways' }, links.filter(Boolean).map(([text, address]) => el('li', null, el('a', { href: address }, text))));
 
-/** Where to start: the packages that weigh the most, and what the history shows of the files. The first thing to do there is to
- *  open the first package. */
-export function startPage(panel, open) {
+// The ways to read the pairs of files, by their names in the document. The first has no name in the address.
+const LISTS = { ratio: 'Highest ratio first', commits: 'Most commits first' };
+const listAddress = name => addressOf('start', name === 'ratio' ? '' : name, TOGETHER.id);
+
+/** Where to start: the packages that weigh the most, and what the history shows of the files, in the list of this name. The first
+ *  thing to do there is to open the first package. */
+export function startPage(panel, name, open) {
+    if (name && !LISTS[name]) return missing(panel);
     const { ranking, changed_together: together } = panel.start;
-    const link = ({ id, title }, total) => el('a', { href: addressOf('start', '', id) }, `${title} ${total ?? NOT_KNOWN.toLowerCase()}`);
+    const list = together.lists.find(each => each.name === name) ?? together.lists[0];
+    const link = ({ id, title }, total) => el('a', { href: addressOf('start', name, id) }, `${title} ${total ?? NOT_KNOWN.toLowerCase()}`);
     return page(panel, 'Where to start', el('div', { class: 'page start' },
         el('header', { class: 'title' }, project(panel), heading('Where to start'),
             el('p', { class: 'numbers' }, link(FIRST, ranking.total), link(TOGETHER, together.total))),
         section(FIRST, rankingIn(panel, ranking, open)),
-        section(TOGETHER, pairsIn(panel, together, open))));
+        section(TOGETHER, pairsIn(panel, together, list, open))), name && list ? list.order : '');
 }
 
 const section = ({ id, title }, told) => el('section', { 'aria-labelledby': id }, el('h2', { id, tabindex: '-1' }, title), told);
@@ -50,7 +56,7 @@ function rankedIn(panel, { package: at, why, issues, others, others_left_out: le
         leftOut ? el('details', { id, ...(open.includes(id) && { open: '' }) }, el('summary', null, leftOut), list(others, `rest-${i}`)) : null);
 }
 
-function pairsIn(panel, { about, order, issues, none, notes, remedy, total, pairs }, open) {
+function pairsIn(panel, { about, issues, none, notes, remedy, pairs, lists }, list, open) {
     const text = none ? null : { class: 'quiet' };
     const path = file => [{ text: file, code: true }]; // as the report has it
     const cells = ({ file_a: one, file_b: other, commits, ratio, issue: at }) => [path(one), path(other), [{ text: commits }], [{ text: ratio }],
@@ -58,12 +64,16 @@ function pairsIn(panel, { about, order, issues, none, notes, remedy, total, pair
     const table = { header: ['File', 'Changed with', 'Commits together', 'Ratio', ...(issues ? ['Issue'] : [])], numbers: [2, 3], links: [4] };
     return [
         about ? el('p', null, about) : null,
-        order ? el('p', { class: 'quiet' }, order, issues ? ` ${issues}` : '') : null,
+        list ? [listsIn(lists, list), el('p', null, list.order)] : null,
+        issues ? el('p', { class: 'quiet' }, issues) : null,
         none ? el('p', null, none) : null,
-        pairs.length ? listOf(pairs.map(cells), FIRST_OF_A_LIST, 'list-pairs', open, rows => wideTable(table, rows, 'list-pairs', TOGETHER.id, true), total) : null,
+        list ? listOf(list.pairs.map(place => cells(pairs[place])), FIRST_OF_A_LIST, 'list-pairs', open, rows => wideTable(table, rows, 'list-pairs', TOGETHER.id, true), list.total) : null,
         notes.map(note => el('p', text, prose(note))),
         remedy ? el('p', text, prose(remedy)) : null,
     ];
 }
+
+const listsIn = (lists, chosen) => el('nav', { 'aria-label': 'Ways to read the pairs' }, el('ul', { class: 'filter' }, lists.map(each => el('li', null,
+    el('a', { href: listAddress(each.name), ...(each === chosen && { 'aria-current': 'page' }) }, LISTS[each.name])))));
 
 const issueOf = ({ id, issue_type: kind }) => el('a', { href: addressOf('issue', id) }, kind);

@@ -139,8 +139,12 @@ func TestTheFilesThatChangedTogetherAreThoseOfTheDocumentWithTheWordsOfTheReport
 			t.Errorf("the report is\n%s\nwant in it\n%s", report, row)
 		}
 	}
-	if !strings.Contains(report, together.About) || !strings.Contains(report, "of "+together.Order) || !strings.HasPrefix(together.Order, "3 pairs of files") {
-		t.Errorf("the report is\n%s\nwant in it\n%s\nand\n%s", report, together.About, together.Order)
+	order, itsOther, _ := strings.Cut(together.Lists[0].Order, ". ")
+	if !strings.Contains(report, together.About) || !strings.Contains(report, "of "+order+".") || !strings.HasPrefix(order, "3 pairs of files") {
+		t.Errorf("the report is\n%s\nwant in it\n%s\nand\n%s", report, together.About, order)
+	}
+	if want := "That is not the order of the commits together: a pair with more of them may be further down."; itsOther != want {
+		t.Errorf("of the other order it says %q, want %q", itsOther, want)
 	}
 	for i, issue := range []*balance.Issue{&summary.Report.Issues[0], &summary.Report.Issues[1], nil} {
 		switch place := together.Pairs[i].Issue; {
@@ -152,6 +156,34 @@ func TestTheFilesThatChangedTogetherAreThoseOfTheDocumentWithTheWordsOfTheReport
 	}
 	if !strings.Contains(together.Issues, "Hidden Coupling, a diagnostic: a place to look into, and no verdict") {
 		t.Errorf("of the pairs that lead to an issue it says %q, want what the issue is", together.Issues)
+	}
+}
+
+func TestThePairsHaveTheOrderOfTheirCommitsTooInWhichEqualsKeepTheFirst(t *testing.T) {
+	pair := func(file string, commits int, ratio float64) balance.CoChange {
+		return balance.CoChange{First: in("a"), Second: in("b"), FirstFile: file, SecondFile: "b/b.go", Commits: commits, Ratio: ratio}
+	}
+	pairs := []balance.CoChange{pair("few", 3, 1), pair("many", 42, 0.4), pair("z", 9, 0.5), pair("same", 9, 0.9), pair("a", 9, 0.5)}
+	for range 2 {
+		slices.Reverse(pairs)
+
+		start, _, _ := startIn(t, Panel{Summary: documentWith(withHistory()).Summary, CoChanges: pairs})
+
+		var told []string
+		for _, list := range start.Together.Lists {
+			files := make([]string, len(list.Pairs))
+			for i, place := range list.Pairs {
+				files[i] = start.Together.Pairs[place].First
+			}
+			told = append(told, fmt.Sprintf("%s %d: %s", list.Name, list.Total, strings.Join(files, " ")))
+		}
+		if want := []string{"ratio 5: few same a z many", "commits 5: many same a z few"}; !slices.Equal(told, want) {
+			t.Errorf("the lists are %q, want %q", told, want)
+		}
+		if order, want := start.Together.Lists[1].Order, "5 pairs of files of different packages, from the most commits together and, among equals, from the highest ratio: "+
+			"the commits that changed both over those of the file that changed less."; order != want {
+			t.Errorf("the second order is told as\n%s\nwant\n%s", order, want)
+		}
 	}
 }
 
@@ -188,7 +220,7 @@ func TestWithoutAHistoryThePanelSaysWhyAndWhatToDoAndWhatTheRankingRestsOn(t *te
 			start, _, _ := startIn(t, Panel{Summary: summary})
 
 			together := start.Together
-			if together.None != test.none || together.About != "" || together.Order != "" || together.Pairs == nil {
+			if together.None != test.none || together.About != "" || len(together.Lists) > 0 || together.Pairs == nil {
 				t.Errorf("what is told of the files is %+v, want only %q", together, test.none)
 			}
 			if !strings.Contains(start.Ranking.History, test.ranking) || (start.Ranking.History == "") != (test.ranking == "") {

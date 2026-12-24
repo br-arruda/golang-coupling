@@ -56,7 +56,7 @@ test('a long ranking shows its start, and the button that opens it leaves the fo
 test('the other issues of a package are a list of twenty, and then all of them', async () => {
     const issues = Array.from({ length: 32 }, (_, i) => issue(`i${i}`, { target: `target ${i}` }));
     const others = issues.map((_, i) => i).slice(1);
-    const panel = shop({ issues, ...startWith({ total: 1, packages: [{ package: 1, why: 'Weight', issues: [0], others, others_left_out: '31 others do not count for the grade' }] }, { pairs: [] }) });
+    const panel = shop({ issues, ...startWith({ total: 1, packages: [{ package: 1, why: 'Weight', issues: [0], others, others_left_out: '31 others do not count for the grade' }] }, { pairs: [], lists: [] }) });
     const browser = await browserAt('#/start/', panel);
     const shown = () => all(all(document.getElementById('content'), 'details')[0], 'li').length;
     assert.equal(shown(), 20);
@@ -72,25 +72,25 @@ test('a project with no package to look at first says so, and where to go from t
     const low = first(shop(none));
     assert.match(text(low), /No package has an issue that counts for the grade\./);
     assert.deepEqual(links(low), ['See the 7 issues, the worst first -> #/issues/', 'See what was not analyzed -> #/not-analyzed']);
-    assert.deepEqual(links(first(shop({ start: { ranking: none.start.ranking, changed_together: startWith({}, { pairs: [] }).start.changed_together }, total_issues: 0, issues: [] }))), ['See what was not analyzed -> #/not-analyzed']);
+    assert.deepEqual(links(first(shop({ start: { ranking: none.start.ranking, changed_together: startWith({}, { pairs: [], lists: [] }).start.changed_together }, total_issues: 0, issues: [] }))), ['See what was not analyzed -> #/not-analyzed']);
 });
 
 test('the pairs of files are evidence of the history, and lead to an issue only where they are what it rests on', () => {
     const section = together(shop());
-    assert.match(text(section), /This is what the history shows, evidence to confirm and not issues\. 2 pairs of files, from the highest ratio\./);
+    assert.match(text(section), /This is what the history shows, evidence to confirm and not issues\. Highest ratio first Most commits first 2 pairs of files, from the highest ratio\./);
     assert.deepEqual(rows(all(section, 'table')[0]), ['File | Changed with | Commits together | Ratio | Issue',
         'cmd/shop/main.go | internal/store/store.go | at least 3 | 100% | Hidden Coupling', 'cmd/shop/main.go | internal/order/order.go | 4 | 57% | ']);
-    assert.deepEqual(links(section), [`Hidden Coupling -> #/issue/${shop().issues[1].id}`]);
+    assert.deepEqual(links(all(section, 'table')[0]), [`Hidden Coupling -> #/issue/${shop().issues[1].id}`]);
     assert.deepEqual(all(section, 'td').filter(each => each.attributes.class === 'link').map(text), ['Hidden Coupling', '']);
     assert.deepEqual(all(section, 'span').filter(each => /severity/.test(each.attributes.class)), [], 'no pair has a severity');
     assert.match(text(section), /8 commits were left out\.$/);
-    const plain = together(shop(startWith({}, { issues: undefined, pairs: shop().start.changed_together.pairs.slice(1) })));
+    const plain = together(shop(startWith({}, { issues: undefined, pairs: shop().start.changed_together.pairs.slice(1), lists: [{ name: 'ratio', order: '', total: 1, pairs: [0] }] })));
     assert.equal(rows(all(plain, 'table')[0])[0], 'File | Changed with | Commits together | Ratio');
 });
 
 test('with no history the page says why, what to do to have one, and what the ranking rests on', () => {
     const panel = shop(startWith({ history: 'The history gives no evidence here.' }, {
-        about: undefined, order: undefined, issues: undefined, total: undefined, pairs: [], none: 'Which files changed together is not known.',
+        about: undefined, issues: undefined, total: undefined, pairs: [], lists: [], none: 'Which files changed together is not known.',
         notes: ['The history was not read because it was turned off.'], remedy: 'Run the command again without `--no-git`.',
     }));
     const page = start(panel);
@@ -106,9 +106,27 @@ test('a file and a package whose names have HTML in them are texts', () => {
     const odd = '<img src=x onerror=alert(1)>';
     const panel = shop({
         packages: [pkg(odd)], issues: [issue('odd', { source: odd, target: odd })],
-        ...startWith({ total: 1, packages: [{ package: 0, why: odd, issues: [0], others: [] }] }, { pairs: [{ file_a: odd, file_b: odd, commits: '3', ratio: '100%', issue: 0 }] }),
+        ...startWith({ total: 1, packages: [{ package: 0, why: odd, issues: [0], others: [] }] }, { pairs: [{ file_a: odd, file_b: odd, commits: '3', ratio: '100%', issue: 0 }], lists: [{ name: 'ratio', order: '', total: 1, pairs: [0] }] }),
     });
     const page = start(panel);
     assert.deepEqual(all(page, 'img'), []);
     assert.equal(page.textContent.split(odd).length - 1, 5);
+});
+
+test('the pairs have another order, which is a link with an address of its own and stays at the pairs', async () => {
+    const browser = await browserAt('#/start/', shop());
+    const pairs = () => rows(all(document.getElementById('content'), 'table')[0]).slice(1).map(row => row.split(' | ')[1]);
+    const chosen = () => all(document.getElementById('content'), 'a').filter(link => link.attributes['aria-current'] === 'page').map(text);
+    assert.deepEqual([pairs(), chosen()], [['internal/store/store.go', 'internal/order/order.go'], ['Highest ratio first']]);
+    await browser.follow('#/start/commits?changed-together');
+    assert.deepEqual([pairs(), chosen()], [['internal/order/order.go', 'internal/store/store.go'], ['Most commits first']]);
+    assert.match(browser.text, /2 pairs of files, from the most commits together\./);
+    assert.equal(browser.said, '2 pairs of files, from the most commits together.');
+    assert.equal(browser.focused, 'changed-together');
+    assert.ok(browser.links.includes('Packages to look at first 2 -> #/start/commits?look-first'));
+    await browser.follow('#/start/?changed-together');
+    assert.equal(chosen()[0], 'Highest ratio first');
+    assert.match(text(pageOf(shop(), { view: 'start', value: 'zzz' }).content), /There is no such page/);
+    const none = shop(startWith({}, { pairs: [], lists: [], none: 'No two files.' }));
+    assert.match(text(pageOf(none, { view: 'start', value: 'commits' }).content), /No two files\./);
 });

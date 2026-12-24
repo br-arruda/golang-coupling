@@ -88,9 +88,14 @@ const noneTogether = "No two files of different packages changed together often 
 const whatTogetherShows = "This is what the history shows, evidence to confirm and not issues: the two files may share knowledge, or have " +
 	"changed together by chance. Pairs between packages that refer to each other are listed too."
 
+const whatRatioIs = "the commits that changed both over those of the file that changed less"
+
+func pairsOfFiles(count int) string {
+	return numbered(count, "%d pair", "%d pairs") + " of files of different packages"
+}
+
 func pairsInOrder(count int) string {
-	return numbered(count, "%d pair", "%d pairs") + " of files of different packages, from the highest ratio: the commits that changed both over " +
-		"those of the file that changed less"
+	return pairsOfFiles(count) + ", from the highest ratio: " + whatRatioIs
 }
 
 func commitsAndRatio(pair balance.CoChange) (commits, ratio string) {
