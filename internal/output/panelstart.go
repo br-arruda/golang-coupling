@@ -2,6 +2,7 @@ package output
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -162,8 +163,10 @@ func (p Panel) together() panelTogether {
 			told.Remedy = "Each package is in a repository of its own below the analyzed directory: analyze the directory of one to have its history read."
 		}
 	}
-	if len(shownBy) > 0 {
-		told.Issues = "A pair that leads to an issue is the evidence of a Hidden Coupling, a diagnostic: a place to look into, and no verdict."
+	if leading := leadingToIssues(told.Pairs); len(leading) > 0 {
+		told.Issues = numbered(len(leading), "%d of the pairs leads to an issue: it is the evidence", "%d of the pairs lead to an issue: each is the evidence") +
+			" of a Hidden Coupling, a diagnostic: a place to look into, and no verdict."
+		told.Lists = append(told.Lists, panelList{"issues", fmt.Sprintf("%d of %s.", len(leading), pairsInOrder(len(pairs))), len(leading), leading})
 	}
 	return told
 }
@@ -183,6 +186,16 @@ func listsOf(pairs []balance.CoChange) []panelList {
 		{"ratio", pairsInOrder(len(pairs)) + ". That is not the order of the commits together: a pair with more of them may be further down.", len(pairs), places},
 		{"commits", pairsOfFiles(len(pairs)) + ", from the most commits together and, among equals, from the highest ratio: " + whatRatioIs + ".", len(pairs), byCommits},
 	}
+}
+
+func leadingToIssues(pairs []panelPair) []int {
+	var places []int
+	for place, pair := range pairs {
+		if pair.Issue != nil {
+			places = append(places, place)
+		}
+	}
+	return places
 }
 
 // shownByPairs are the places of the issues that have a pair of files as their evidence, by its files.

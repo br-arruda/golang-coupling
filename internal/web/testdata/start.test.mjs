@@ -77,7 +77,7 @@ test('a project with no package to look at first says so, and where to go from t
 
 test('the pairs of files are evidence of the history, and lead to an issue only where they are what it rests on', () => {
     const section = together(shop());
-    assert.match(text(section), /This is what the history shows, evidence to confirm and not issues\. Highest ratio first Most commits first 2 pairs of files, from the highest ratio\./);
+    assert.match(text(section), /This is what the history shows, evidence to confirm and not issues\. Highest ratio first Most commits first Evidence of an issue 1 2 pairs of files, from the highest ratio\./);
     assert.deepEqual(rows(all(section, 'table')[0]), ['File | Changed with | Commits together | Ratio | Issue',
         'cmd/shop/main.go | internal/store/store.go | at least 3 | 100% | Hidden Coupling', 'cmd/shop/main.go | internal/order/order.go | 4 | 57% | ']);
     assert.deepEqual(links(all(section, 'table')[0]), [`Hidden Coupling -> #/issue/${shop().issues[1].id}`]);
@@ -127,6 +127,17 @@ test('the pairs have another order, which is a link with an address of its own a
     await browser.follow('#/start/?changed-together');
     assert.equal(chosen()[0], 'Highest ratio first');
     assert.match(text(pageOf(shop(), { view: 'start', value: 'zzz' }).content), /There is no such page/);
+    const { pairs: both, lists } = shop().start.changed_together;
+    assert.match(text(pageOf(shop(startWith({}, { pairs: both, lists: lists.slice(0, 2) })), { view: 'start', value: 'issues' }).content), /There is no such page/);
     const none = shop(startWith({}, { pairs: [], lists: [], none: 'No two files.' }));
     assert.match(text(pageOf(none, { view: 'start', value: 'commits' }).content), /No two files\./);
+});
+
+test('the pairs that lead to an issue are a list of their own, whose link has their number', async () => {
+    const browser = await browserAt('#/start/', shop());
+    assert.match(browser.text, /1 of the pairs leads to an issue\./);
+    assert.ok(browser.links.includes('Evidence of an issue 1 -> #/start/issues?changed-together'));
+    await browser.follow('#/start/issues?changed-together');
+    assert.deepEqual(rows(all(document.getElementById('content'), 'table')[0]).slice(1), ['cmd/shop/main.go | internal/store/store.go | at least 3 | 100% | Hidden Coupling']);
+    assert.match(browser.text, /1 of 2 pairs of files, from the highest ratio\./);
 });

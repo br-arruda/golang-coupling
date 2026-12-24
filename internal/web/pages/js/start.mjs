@@ -10,15 +10,15 @@ const TOGETHER = { id: 'changed-together', title: 'Files that changed together' 
 const ways = (...links) => el('ul', { class: 'ways' }, links.filter(Boolean).map(([text, address]) => el('li', null, el('a', { href: address }, text))));
 
 // The ways to read the pairs of files, by their names in the document. The first has no name in the address.
-const LISTS = { ratio: 'Highest ratio first', commits: 'Most commits first' };
+const LISTS = { ratio: 'Highest ratio first', commits: 'Most commits first', issues: 'Evidence of an issue' };
 const listAddress = name => addressOf('start', name === 'ratio' ? '' : name, TOGETHER.id);
 
 /** Where to start: the packages that weigh the most, and what the history shows of the files, in the list of this name. The first
  *  thing to do there is to open the first package. */
 export function startPage(panel, name, open) {
-    if (name && !LISTS[name]) return missing(panel);
     const { ranking, changed_together: together } = panel.start;
-    const list = together.lists.find(each => each.name === name) ?? together.lists[0];
+    const list = name ? together.lists.find(each => each.name === name) : together.lists[0];
+    if (name && !list && (!LISTS[name] || together.lists.length > 0)) return missing(panel);
     const link = ({ id, title }, total) => el('a', { href: addressOf('start', name, id) }, `${title} ${total ?? NOT_KNOWN.toLowerCase()}`);
     return page(panel, 'Where to start', el('div', { class: 'page start' },
         el('header', { class: 'title' }, project(panel), heading('Where to start'),
@@ -74,6 +74,6 @@ function pairsIn(panel, { about, issues, none, notes, remedy, pairs, lists }, li
 }
 
 const listsIn = (lists, chosen) => el('nav', { 'aria-label': 'Ways to read the pairs' }, el('ul', { class: 'filter' }, lists.map(each => el('li', null,
-    el('a', { href: listAddress(each.name), ...(each === chosen && { 'aria-current': 'page' }) }, LISTS[each.name])))));
+    el('a', { href: listAddress(each.name), ...(each === chosen && { 'aria-current': 'page' }) }, LISTS[each.name], each.name === 'issues' ? ` ${each.total}` : '')))));
 
 const issueOf = ({ id, issue_type: kind }) => el('a', { href: addressOf('issue', id) }, kind);

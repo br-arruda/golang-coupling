@@ -61,7 +61,7 @@ export const shop = (changes = {}) => ({
         },
         changed_together: {
             about: 'This is what the history shows, evidence to confirm and not issues.', 
-            issues: 'A pair that leads to an issue is the evidence of a Hidden Coupling.', notes: ['8 commits were left out.'], total: 2,
+            issues: '1 of the pairs leads to an issue.', notes: ['8 commits were left out.'], total: 2,
             pairs: [
                 { file_a: 'cmd/shop/main.go', file_b: 'internal/store/store.go', commits: 'at least 3', ratio: '100%', issue: 1 },
                 { file_a: 'cmd/shop/main.go', file_b: 'internal/order/order.go', commits: '4', ratio: '57%' },
@@ -69,6 +69,7 @@ export const shop = (changes = {}) => ({
             lists: [
                 { name: 'ratio', order: '2 pairs of files, from the highest ratio.', total: 2, pairs: [0, 1] },
                 { name: 'commits', order: '2 pairs of files, from the most commits together.', total: 2, pairs: [1, 0] },
+                { name: 'issues', order: '1 of 2 pairs of files, from the highest ratio.', total: 1, pairs: [0] },
             ],
         },
     },
