@@ -1,7 +1,7 @@
 # ADR-005 — The issues and their thresholds when the unit is a package
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22)
+**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on
 
 ## Context
 
@@ -104,8 +104,16 @@ prelude package is not reported.
 
 **A wide commit is no evidence.** A commit that changes Go files that are not tests in more than 8
 packages (directories) counts for nothing: not for the commits of a package, nor for a file, nor for
-a pair of files. The history says how many commits of the window it left out for that, and the
-report shows it.
+a pair of files. A commit changes a directory when it adds, modifies, renames or deletes such a file
+of it, so a removal across nine directories is as wide as an edit across nine. The history says how
+many commits of the window it left out for that, and the report shows it.
+
+**A history made mostly of wide commits is no evidence at all.** When more than half of the commits
+of the window that changed Go files, tests aside, are wide, the width is how the project works and
+not the mark of a sweep: a package that no narrow commit changed is not thereby stable. The history
+then gives no volatility and no pair of files, as if it had not been read, and the report says how
+many of how many commits were wide. A checkout with a single commit is this case: its one commit
+adds every package.
 
 **Volatility from git.** The volatility of a package is given by the distinct commits of the window
 that changed a Go file of it that is not a test, wide commits left out: 0 to 5 Low, 6 to 25 Medium,
@@ -203,7 +211,18 @@ and the reason for the grade says how many volatilities are not known.
   volatility known without it.
 - A grade can still be better without the history when a hidden coupling is what makes it worse with
   it, since that finding needs the history. It is then a B at best, and its reason says that it is
-  capped; a gate that must not pass on a capped grade is for the story of the check to decide.
+  capped.
+- The gate (`--check`) is not refused on a capped grade: it says the cap beside the grade and closes
+  with what was not analyzed, as every report does, so that a pipeline reads why. What it refuses is
+  the flag that asks to look at less, `--no-git`. Each of its flags changes only what it names (a
+  grade of C or better, no Critical issue, and no severity to fail on, unless said otherwise): in
+  the original a flag drops what the others ask by default, so that adding `--fail-on critical`
+  loosens a gate. And a diagnostic, which never counts for a grade, fails no gate: a gate that fails
+  on what no change of the code corrects invites a change of the configuration instead.
+- No detector of this ADR gives a Critical issue, as none of the main report of the original does:
+  its only Critical finding is in its report of dependencies. Until that report is ported, the grades
+  that need one (D by a Critical issue, and F) and the limit of Critical issues of the gate cannot be
+  reached.
 - A large package, a hub or a package with many dependencies that did not change in the window is
   only Low: it is listed when all the issues are asked for and never counts for the grade. That is
   what the model says of code that does not change, and it is the main difference from the original
