@@ -43,10 +43,7 @@ func TestTheSharesAreOverTheCouplingsBetweenPackagesOfTheProject(t *testing.T) {
 }
 
 func TestAVolatilityThatIsNotKnownHasItsShare(t *testing.T) {
-	project := shop()
-	refer(project, in("internal/order"), in("internal/new"), coupling.Call)
-
-	expect(t, Summary{Project: project}, "\n  Volatility: Low 25% / Medium 12% / High 50% / Unknown 12%\n")
+	expect(t, Summary{Project: shop()}, "\n  Volatility: Low 25% / Medium 12% / High 50% / Unknown 12%\n")
 }
 
 func TestAProjectWhosePackagesOnlyUseOthersHasNoShares(t *testing.T) {
@@ -74,6 +71,8 @@ func TestTheBalanceStateCountsEachClassificationThatHasACoupling(t *testing.T) {
 		{tax, coupling.Call, coupling.MediumVolatility, "🤔 Acceptable (strong+far or weak+close, low/medium volatility)"},
 		{store, coupling.Linkname, coupling.HighVolatility, "❌ Global Complexity (strong+far+volatile)"},
 		{tax, coupling.Call, coupling.HighVolatility, "🔍 Local Complexity (weak+close+volatile)"},
+		{store, coupling.Linkname, coupling.UnknownVolatility, "❔ Not Classified (strong+far or weak+close, volatility unknown)"},
+		{tax, coupling.Call, coupling.UnknownVolatility, "❔ Not Classified (strong+far or weak+close, volatility unknown)"},
 	} {
 		project := coupling.NewProject(module)
 		volatile(project, test.target, test.volatility)
@@ -86,11 +85,12 @@ func TestTheBalanceStateCountsEachClassificationThatHasACoupling(t *testing.T) {
 func TestTheClassificationsComeFromTheBestToTheWorstWithTheirShares(t *testing.T) {
 	expect(t, Summary{Project: shop()}, `
 Balance State:
-  ✅ High Cohesion (strong+close): 1 (14%)
-  ✅ Loose Coupling (weak+far): 3 (43%)
-  🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (14%)
-  ❌ Global Complexity (strong+far+volatile): 1 (14%)
-  🔍 Local Complexity (weak+close+volatile): 1 (14%)
+  ✅ High Cohesion (strong+close): 1 (12%)
+  ✅ Loose Coupling (weak+far): 3 (38%)
+  🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (12%)
+  ❌ Global Complexity (strong+far+volatile): 1 (12%)
+  🔍 Local Complexity (weak+close+volatile): 1 (12%)
+  ❔ Not Classified (strong+far or weak+close, volatility unknown): 1 (12%)
 `)
 }
 
@@ -108,6 +108,7 @@ func TestAProjectWithNoCouplingHasNoShares(t *testing.T) {
 func shop() *coupling.Project {
 	command, order, billing := in("cmd/shop"), in("internal/order"), in("internal/billing")
 	store, sql, memory := in("internal/store"), in("internal/store/sql"), in("internal/store/memory")
+	tax := in("internal/order/tax")
 	project := coupling.NewProject(module)
 	volatile(project, command, coupling.LowVolatility)
 	volatile(project, order, coupling.HighVolatility)
@@ -115,6 +116,7 @@ func shop() *coupling.Project {
 	volatile(project, store, coupling.HighVolatility)
 	volatile(project, sql, coupling.LowVolatility)
 	volatile(project, memory, coupling.LowVolatility)
+	project.AddPackage(tax) // its volatility is not known
 	refer(project, command, order, coupling.Call)
 	refer(project, command, billing, coupling.LiteralField)
 	refer(project, order, store, coupling.VariableWrite)
@@ -123,6 +125,7 @@ func shop() *coupling.Project {
 	refer(project, store, sql, coupling.Linkname)
 	refer(project, sql, store, coupling.FieldRead)
 	refer(project, memory, sql, coupling.Call)
+	refer(project, order, tax, coupling.FieldRead)
 	return project
 }
 

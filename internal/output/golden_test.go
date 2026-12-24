@@ -11,21 +11,22 @@ import (
 const golden = `Balanced Coupling Analysis: shop
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: D | Score: 0.46/1.00 | Packages: 6
+Grade: D | Score: 0.44/1.00 | Packages: 7
 Why this grade: Driven by 1 high/critical issue(s), led by Cascading Change Risk (1), God Package (1), Hidden Coupling (1); volatility is the largest contributor. Volatility/churn contributes through 2 issue(s).
 
 3-Dimensional Analysis:
-  Couplings:  7 between packages of the project / 1 to packages outside it, not in the shares below
-  Strength:   Contract 29% / Model 43% / Functional 14% / Intrusive 14%
-  Distance:   Adjacent 43% / Different 57%
-  Volatility: Low 29% / Medium 14% / High 57%
+  Couplings:  8 between packages of the project / 1 to packages outside it, not in the shares below
+  Strength:   Contract 25% / Model 50% / Functional 12% / Intrusive 12%
+  Distance:   Adjacent 50% / Different 50%
+  Volatility: Low 25% / Medium 12% / High 50% / Unknown 12%
 
 Balance State:
-  ✅ High Cohesion (strong+close): 1 (14%)
-  ✅ Loose Coupling (weak+far): 3 (43%)
-  🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (14%)
-  ❌ Global Complexity (strong+far+volatile): 1 (14%)
-  🔍 Local Complexity (weak+close+volatile): 1 (14%)
+  ✅ High Cohesion (strong+close): 1 (12%)
+  ✅ Loose Coupling (weak+far): 3 (38%)
+  🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (12%)
+  ❌ Global Complexity (strong+far+volatile): 1 (12%)
+  🔍 Local Complexity (weak+close+volatile): 1 (12%)
+  ❔ Not Classified (strong+far or weak+close, volatility unknown): 1 (12%)
 
 Detected Issues:
   🟠 High: 1 (should fix)

@@ -65,6 +65,7 @@ var classifications = []struct {
 	{"🤔", coupling.Acceptable, "strong+far or weak+close, low/medium volatility"},
 	{"❌", coupling.GlobalComplexity, "strong+far+volatile"},
 	{"🔍", coupling.LocalComplexity, "weak+close+volatile"},
+	{"❔", coupling.NotClassified, "strong+far or weak+close, volatility unknown"},
 }
 
 // balanceState counts the couplings of each classification that has any.
