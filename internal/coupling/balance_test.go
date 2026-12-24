@@ -62,10 +62,10 @@ func TestAChangeProfileSeparatesPropagationFromTheCostOfAChange(t *testing.T) {
 		{1, 1, 0, ChangeProfile{Classification: Acceptable}},
 		{1, 1, 1, ChangeProfile{GlobalComplexity, true, true, true}},
 
-		{0.5, 0.5, 0.75, ChangeProfile{GlobalComplexity, true, true, true}},
-		{0.499, 0.5, 0.75, ChangeProfile{Classification: LooseCoupling, HighChangeCost: true}},
-		{0.5, 0.499, 0.75, ChangeProfile{Classification: HighCohesion, Unstable: true}},
-		{0.5, 0.5, 0.749, ChangeProfile{Classification: Acceptable}},
+		{0.75, 0.5, 0.75, ChangeProfile{GlobalComplexity, true, true, true}},
+		{0.749, 0.5, 0.75, ChangeProfile{Classification: LooseCoupling, HighChangeCost: true}},
+		{0.75, 0.499, 0.75, ChangeProfile{Classification: HighCohesion, Unstable: true}},
+		{0.75, 0.5, 0.749, ChangeProfile{Classification: Acceptable}},
 		{0.25, 0.25, 0.5, ChangeProfile{Classification: Acceptable}},
 	} {
 		if got := changeProfile(test.strength, test.distance, test.volatility); got != test.want {
@@ -82,10 +82,15 @@ func TestACouplingIsClassifiedByItsThreeDimensions(t *testing.T) {
 		volatility Volatility
 		want       string
 	}{
-		{Model, AdjacentPackage, HighVolatility, "High Cohesion"},
+		{Intrusive, AdjacentPackage, HighVolatility, "High Cohesion"},
+		{Functional, AdjacentPackage, HighVolatility, "High Cohesion"},
+		{Model, DifferentPackage, HighVolatility, "Loose Coupling"},
 		{Contract, DifferentPackage, HighVolatility, "Loose Coupling"},
-		{Model, DifferentPackage, MediumVolatility, "Acceptable"},
-		{Model, DifferentPackage, HighVolatility, "Global Complexity"},
+		{Functional, DifferentPackage, MediumVolatility, "Acceptable"},
+		{Model, AdjacentPackage, MediumVolatility, "Acceptable"},
+		{Functional, DifferentPackage, HighVolatility, "Global Complexity"},
+		{Intrusive, ExternalModule, HighVolatility, "Global Complexity"},
+		{Model, AdjacentPackage, HighVolatility, "Local Complexity"},
 		{Contract, AdjacentPackage, HighVolatility, "Local Complexity"},
 	} {
 		c := Coupling{Strength: test.strength, Distance: test.distance, Volatility: test.volatility}
