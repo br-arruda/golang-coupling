@@ -53,14 +53,34 @@ of_shop init --quiet
 of_shop add --all
 of_shop commit --quiet --message "a shop"
 chmod -R a+rX "$project"
-architecture="$(docker version --format '{{.Server.Arch}}')"
-# So that no line runs an image that Docker fetched for lack of this one.
-docker image inspect "ghcr.io/br-arruda/golang-coupling:v$version-$architecture" >/dev/null || fail "The snapshot left no image"
+# A line of the README runs the image that the snapshot built here, and never one of a registry: not even one that was
+# fetched before, under another tag. The snapshot has an image for each platform, and a release one name for both.
+cat >"$directory/bin/docker" <<'DOCKER'
+#!/usr/bin/env bash
+set -euo pipefail
+refuse() {
+  echo "docker $*: want one 'docker run' of $NAMED, with no --pull" >&2
+  exit 1
+}
+[ "$1" = run ] || refuse "$@"
+arguments=() images=0
+for argument in "${@:2}"; do
+  case "$argument" in
+    "$NAMED") argument="$BUILT" images=$((images + 1)) ;;
+    --pull | --pull=*) refuse "$@" ;;
+  esac
+  arguments+=("$argument")
+done
+[ "$images" = 1 ] || refuse "$@"
+exec "$DOCKER" run --pull never "${arguments[@]}"
+DOCKER
+chmod +x "$directory/bin/docker"
+docker="$(command -v docker)"
+named_image="ghcr.io/br-arruda/golang-coupling:v$version"
+built_image="$named_image-$(docker version --format '{{.Server.Arch}}')"
 lines=0
 while IFS= read -r line; do
-  # The snapshot has an image for each platform, and a release one name for both.
-  line="${line/":v$version "/":v$version-$architecture "}"
-  (cd "$project" && bash -euo pipefail -c "$line") >"$directory/said" 2>"$directory/wrong" </dev/null ||
+  (cd "$project" && PATH="$directory/bin:$PATH" DOCKER="$docker" NAMED="$named_image" BUILT="$built_image" bash -euo pipefail -c "$line") >"$directory/said" 2>"$directory/wrong" </dev/null ||
     fail "The README says '$line', and it fails: $(cat "$directory/wrong")"
   if [ -s "$directory/wrong" ] || ! grep -q '^Not Analyzed' "$directory/said"; then
     fail "The README says '$line', and it answers: $(cat "$directory/wrong" "$directory/said")"

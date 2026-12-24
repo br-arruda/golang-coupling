@@ -241,7 +241,11 @@ func TestTheWorkflowOfTheReadmeFailsOnAnIssueThatIsNew(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The workflow of this repository names each action by its commit, with its version beside it.
-	for _, action := range regexp.MustCompile(`uses: (\S+)@(v\d+)\n`).FindAllStringSubmatch(workflow, -1) {
+	uses := regexp.MustCompile(`uses: (\S+)@(v\d+)\n`).FindAllStringSubmatch(workflow, -1)
+	if all := strings.Count(workflow, "uses:"); len(uses) != all {
+		t.Errorf("the workflow uses %d actions, and names %d by their major version:\n%s", all, len(uses), workflow)
+	}
+	for _, action := range uses {
 		if used := regexp.MustCompile(regexp.QuoteMeta(action[1]) + `@\S+ # ` + action[2] + `\.`); !used.Match(own) {
 			t.Errorf("the README uses %s@%s, and the workflow of this repository another version", action[1], action[2])
 		}
@@ -299,10 +303,8 @@ func TestEveryFlagThatTheReadmeNamesIsOneOfTheCommand(t *testing.T) {
 func TestTheReadmeNamesOneVersionAndTheGoOfTheModule(t *testing.T) {
 	text := readmeText(t)
 	version := versionIn(t, text)
-	for _, named := range regexp.MustCompile(`(?:golang-coupling(?::v|@v|_| v)|/v)(\d+\.\d+\.\d+)`).FindAllStringSubmatch(text, -1) {
-		if "v"+named[1] != version {
-			t.Errorf("the README has %q, and installs %s", named[0], version)
-		}
+	for _, wrong := range otherVersionsIn(text, version) {
+		t.Errorf("the README installs %s, and %s", version, wrong)
 	}
 	module, err := os.ReadFile(filepath.Join("..", "..", "go.mod"))
 	if err != nil {
@@ -311,6 +313,82 @@ func TestTheReadmeNamesOneVersionAndTheGoOfTheModule(t *testing.T) {
 	if needs := regexp.MustCompile(`(?m)^go (\d+\.\d+)`).FindSubmatch(module); !strings.Contains(text, "With Go "+string(needs[1])+" or later") {
 		t.Errorf("the module needs Go %s, and the README does not say so", needs[1])
 	}
+}
+
+// Each of these would have a person run another version than the one that the README installs, or one that moves.
+func TestAnotherVersionInTheReadmeIsSeenInEveryForm(t *testing.T) {
+	text := readmeText(t)
+	version := versionIn(t, text)
+	number := strings.TrimPrefix(version, "v")
+	const image = "ghcr.io/br-arruda/golang-coupling"
+	for _, change := range []struct{ is, becomes string }{
+		{"/releases/download/" + version, "/releases/download/v0.5.9"},
+		{"/releases/download/" + version, "/releases/latest/download"},
+		{"/releases/download/" + version, "/releases/download/" + number},
+		{"golang-coupling_" + number + "_windows", "golang-coupling_0.5.9_windows"},
+		{"golang-coupling_" + number + "_windows", "golang-coupling_" + version + "_windows"},
+		{"golang-coupling_" + number + "_windows", "golang-coupling_windows"},
+		{image + ":" + version, image + ":v0.5.9"},
+		{image + ":" + version, image + ":0.5.9"},
+		{image + ":" + version, image + ":" + number},
+		{image + ":" + version, image + ":latest"},
+		{image + ":" + version, image + ":" + version + "-amd64"},
+		{image + ":" + version, image + "@sha256:" + strings.Repeat("0", 64)},
+		{image + ":" + version, image + ":" + version + "@sha256:" + strings.Repeat("0", 64)},
+		{image + ":" + version, image},
+		{image + ":" + version, "br-arruda/golang-coupling"},
+		{image + ":" + version, "docker.io/br-arruda/golang-coupling:" + version},
+		{"answers `golang-coupling " + version, "answers `golang-coupling v0.5.9"},
+		{"answers `golang-coupling " + version, "answers `golang-coupling " + number},
+		{"run: go install github.com/br-arruda/golang-coupling/cmd/golang-coupling@" + version, "run: go run github.com/br-arruda/golang-coupling/cmd/golang-coupling@latest"},
+		{"git clone https://", "git clone --branch v0.5.9 https://"},
+	} {
+		if !strings.Contains(text, change.is) {
+			t.Errorf("the README does not have %q", change.is)
+		}
+		if changed := strings.Replace(text, change.is, change.becomes, 1); len(otherVersionsIn(changed, version)) == 0 {
+			t.Errorf("no one sees %q in the place of %q", change.becomes, change.is)
+		}
+	}
+}
+
+// otherVersionsIn tells what in the README names the command in a version that is not this one, or in no version where one is
+// needed. The numbers of what the command prints are left to the test that compares it.
+func otherVersionsIn(text, version string) []string {
+	const image = "ghcr.io/br-arruda/golang-coupling"
+	number := strings.TrimPrefix(version, "v")
+	var wrong []string
+	for _, form := range []struct{ what, pattern, want string }{
+		{"the module", "golang-coupling@([^\\s\"'`),]*)", version},
+		{"the address of a release", "golang-coupling/releases/([^\\s\"'`),]*)", "download/" + version},
+		{"the name of an archive", "golang-coupling_([^\\s\"'`),_]*)", number},
+		{"the image", "((?:ghcr\\.io/|[^\\s\"'`(),]*golang-coupling:)[^\\s\"'`),]*)", image + ":" + version},
+		{"the answer of --version", "`golang-coupling --version` answers `([^`]*)`", "golang-coupling " + version},
+	} {
+		named := regexp.MustCompile(form.pattern).FindAllStringSubmatch(text, -1)
+		if len(named) == 0 {
+			wrong = append(wrong, form.what+" is nowhere")
+		}
+		for _, each := range named {
+			if each[1] != form.want {
+				wrong = append(wrong, fmt.Sprintf("%s has %q, want %q", form.what, each[1], form.want))
+			}
+		}
+	}
+	for line := range strings.Lines(text) {
+		if strings.HasPrefix(line, "docker ") && !slices.Contains(strings.Fields(line), image+":"+version) {
+			wrong = append(wrong, fmt.Sprintf("%q does not run %s:%s", line, image, version))
+		}
+	}
+	// Whatever else has the form of a version, but for the one that the original ended with.
+	rest := regexp.MustCompile("(?ms)^```console\n.*?^```$").ReplaceAllString(text, "")
+	rest = strings.Replace(rest, "the last one of the original, 0.5.0.", "", 1)
+	for _, named := range regexp.MustCompile(`\d+\.\d+\.\d+`).FindAllString(rest, -1) {
+		if named != number {
+			wrong = append(wrong, fmt.Sprintf("it has the version %q", named))
+		}
+	}
+	return wrong
 }
 
 // versionIn is the version that the README installs, the same wherever it does.
@@ -324,6 +402,9 @@ func versionIn(t *testing.T, text string) string {
 		if each[0] != installs[0][0] {
 			t.Errorf("the README has %q and %q", installs[0][0], each[0])
 		}
+	}
+	if !regexp.MustCompile(`^v\d+\.\d+\.\d+$`).MatchString(installs[0][2]) {
+		t.Fatalf("the README installs %q, which is not a version", installs[0][2])
 	}
 	return installs[0][2]
 }

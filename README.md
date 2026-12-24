@@ -112,7 +112,7 @@ Run-specific notes:
 
 | Part | What it means |
 |---|---|
-| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best with fewer than 10 couplings, or while the volatility of one is not known |
+| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best with fewer than 10 couplings, while the volatility of one is not known, or when a sparse checkout leaves Go files out |
 | Balance Score | The mean of the couplings, each from 0 to 1. It is 0.99 or 1.00 on the projects that the tool is validated on, and the grade does not come from it |
 | Why this grade | The issues that weigh the most, and what kept the grade from being better |
 | 3-Dimensional Analysis | The couplings by what one package knows of the other, by how far apart they are, and by how often the other changes |
@@ -316,6 +316,10 @@ $ golang-coupling --deps
 The grade at commits spread across the last six months, or those of `--git-months`, each analyzed with
 the configuration of now. `B*` is a B that could not be better, because too little is known.
 
+A change that is not committed is at no point. What no commit has at all, as code that git ignores, of
+a submodule or behind a link, is at each point as it is now, as it is on both sides of `--baseline`,
+and a note says so.
+
 <!-- output in the moving shop; from "  Date"; to "Couplings are" -->
 ```console
 $ golang-coupling --history=4
@@ -416,6 +420,9 @@ jobs:
 - **It needs the whole history.** The action fetches one commit unless told otherwise. The branch to
   compare with is then missing, and so are the commits that say how often a package changes: what is
   not known is taken as the worst case, and never as stable.
+- **It needs every file.** With a `sparse-checkout` in that step, the code that is left out is not read,
+  and no grade is above B. The comparison leaves it out of the revision too, so it is not told as
+  resolved.
 - **It names the version that it runs.** A new version may weigh an issue otherwise, so take one on
   purpose. The ratchet reads both sides with the same version, so an upgrade alone makes nothing new.
 
