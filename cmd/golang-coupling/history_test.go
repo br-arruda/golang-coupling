@@ -105,9 +105,9 @@ func changingShop(t *testing.T) string {
 	return root
 }
 
-// git runs a command of git, which these tests need on the machine, three months before the present. No variable of git
-// reaches it: a hook sets those that name the repository of the person.
-func git(t *testing.T, directory string, arguments ...string) {
+// git gives what a command of git writes, which these tests need on the machine, three months before the present. No
+// variable of git reaches it: a hook sets those that name the repository of the person.
+func git(t *testing.T, directory string, arguments ...string) string {
 	t.Helper()
 	command := exec.Command("git", append([]string{
 		"-c", "user.name=Someone", "-c", "user.email=someone@example.com", "-c", "commit.gpgSign=false", "-c", "core.hooksPath=",
@@ -119,7 +119,9 @@ func git(t *testing.T, directory string, arguments ...string) {
 	date := present.AddDate(0, -3, 0).Format(time.RFC3339)
 	command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
 	command.Env = append(command.Env, "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
-	if output, err := command.CombinedOutput(); err != nil {
+	output, err := command.CombinedOutput()
+	if err != nil {
 		t.Fatalf("this test needs git: git %v: %v\n%s", arguments, err, output)
 	}
+	return string(output)
 }

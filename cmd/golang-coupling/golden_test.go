@@ -1,10 +1,12 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -42,6 +44,32 @@ func TestTheBuiltCommandPrintsTheGatesThatAreKept(t *testing.T) {
 
 	expectPrinted(t, "shop-gate-passed.golden", 0, exec.Command(binary, gate...))
 	expectPrinted(t, "shop-gate-failed.golden", 1, exec.Command(binary, append(gate, "--min-grade", "A")...))
+}
+
+// The command ends its lines with "\n" on every system, and git on Windows may end those of a file that it checks out with
+// "\r\n": without this rule, the texts that are kept differ only there.
+func TestEachFileThatIsKeptIsCheckedOutWithTheSameEndsOfLinesOnEverySystem(t *testing.T) {
+	var kept []string
+	err := filepath.WalkDir("testdata", func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			kept = append(kept, path)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rules := strings.Split(strings.TrimSpace(git(t, ".", append([]string{"check-attr", "eol", "--"}, kept...)...)), "\n")
+
+	if len(kept) == 0 || len(rules) != len(kept) {
+		t.Fatalf("git tells %d rules of %d files, want one of each", len(rules), len(kept))
+	}
+	for _, rule := range rules {
+		if !strings.HasSuffix(rule, ": eol: lf") {
+			t.Errorf("the .gitattributes files say %q, want lf", rule)
+		}
+	}
 }
 
 // expectPrinted runs the command, which has to print the text of this file and to exit with this code.
