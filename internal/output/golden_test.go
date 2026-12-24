@@ -45,8 +45,8 @@ Top Priorities:
 Not Analyzed (blind spots):
 Run-specific notes:
   - 1 commit of the window is at the edge of a shallow clone, so what it changed is not known, commits before it may be missing and the churn may be higher than counted; fetch the whole history with 'git fetch --unshallow', or with 'fetch-depth: 0' in the checkout of a GitHub workflow.
-  - 1 file does not build for linux/amd64 with cgo, so the couplings in it are unknown: internal/store/lock_windows.go.
-  - The volatility of 3 packages is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known: ./cmd/shop, ./internal/store/memory and ./internal/store/sql.
+  - 1 file (internal/store/lock_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
+  - The volatility of 3 packages (./cmd/shop, ./internal/store/memory and ./internal/store/sql) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known.
   - The packages outside the project were not read, so references that pass through their types may be missing.
 ℹ 8 structural blind spots not analyzed — see --blind-spots.
 `
