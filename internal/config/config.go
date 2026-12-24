@@ -5,6 +5,8 @@ package config
 import (
 	"path/filepath"
 	"slices"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 // Config is the configuration of one analysis.
@@ -27,37 +29,27 @@ func (c *Config) File() string {
 	return c.file
 }
 
-// Subdomain is the part of the business a package belongs to.
-type Subdomain string
-
-// The subdomains, in the order in which their patterns are tried.
-const (
-	Core       Subdomain = "core"
-	Supporting Subdomain = "supporting"
-	Generic    Subdomain = "generic"
-)
-
-// Level is how volatile a project says that a package is, in place of what its history tells.
-type Level string
-
-// The levels, in the order in which their patterns are tried.
-const (
-	High   Level = "high"
-	Medium Level = "medium"
-	Low    Level = "low"
+// The terms of the model that the keys of the file stand for.
+var (
+	subdomains = map[string]coupling.Subdomain{
+		"core": coupling.Core, "supporting": coupling.Supporting, "generic": coupling.Generic,
+	}
+	volatilities = map[string]coupling.Volatility{
+		"high": coupling.HighVolatility, "medium": coupling.MediumVolatility, "low": coupling.LowVolatility,
+	}
 )
 
 // Subdomain is the one of the package in this directory, given as an absolute path; false when no pattern selects it.
-func (c *Config) Subdomain(directory string) (Subdomain, bool) {
+func (c *Config) Subdomain(directory string) (coupling.Subdomain, bool) {
 	key, ok := c.declared.Subdomains.first(known["subdomains"], c.nameOf(directory))
-	return Subdomain(key), ok
+	return subdomains[key], ok
 }
 
-// VolatilityOverride is the level declared for the package in this directory, given as an absolute path; false when no
-// pattern selects it.
-func (c *Config) VolatilityOverride(directory string) (Level, bool) {
+// VolatilityOverride is the volatility declared for the package in this directory, given as an absolute path; false
+// when no pattern selects it.
+func (c *Config) VolatilityOverride(directory string) (coupling.Volatility, bool) {
 	key, ok := c.declared.Volatility.first(known["volatility"], c.nameOf(directory))
-	return Level(key), ok
+	return volatilities[key], ok
 }
 
 // IsPrelude says whether the package in this directory, given as an absolute path, is expected to be used everywhere.

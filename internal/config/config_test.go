@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/config"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 func TestTheNearestConfigurationFromTheAnalyzedPathUpwardApplies(t *testing.T) {
@@ -210,11 +211,11 @@ core = ["internal/billing", "internal/pricing"]
 `})
 	settings := load(t, root, "")
 
-	for directory, want := range map[string]config.Subdomain{
-		"internal/billing": config.Core,
-		"internal/pricing": config.Core,
-		"internal/report":  config.Supporting,
-		"internal/web":     config.Generic,
+	for directory, want := range map[string]coupling.Subdomain{
+		"internal/billing": coupling.Core,
+		"internal/pricing": coupling.Core,
+		"internal/report":  coupling.Supporting,
+		"internal/web":     coupling.Generic,
 	} {
 		if got, ok := settings.Subdomain(filepath.Join(root, directory)); got != want || !ok {
 			t.Errorf("subdomain of %s: %q, %t; want %q", directory, got, ok, want)
@@ -278,8 +279,8 @@ func TestAPackageOutsideTheDirectoryOfTheFileIsMatchedByItsAbsolutePath(t *testi
 		"mine.toml": "[subdomains]\ncore = ['" + filepath.ToSlash(root) + "/outside/*']\nsupporting = ['outside/*', '../**']\n",
 	}), "mine.toml"))
 
-	if got, ok := settings.Subdomain(outside); got != config.Core || !ok {
-		t.Errorf("subdomain of %s: %q, %t; want %q", outside, got, ok, config.Core)
+	if got, ok := settings.Subdomain(outside); got != coupling.Core || !ok {
+		t.Errorf("subdomain of %s: %q, %t; want %q", outside, got, ok, coupling.Core)
 	}
 	if got, ok := settings.Subdomain(filepath.Join(root, "other")); ok {
 		t.Errorf("a package outside is in %q through a relative pattern, want none", got)
@@ -308,10 +309,10 @@ core = ["cmd"]
 `})
 	settings := load(t, root, "")
 
-	for directory, want := range map[string]config.Level{
-		"internal/beta": config.High,
-		"internal/api":  config.Medium,
-		"internal/web":  config.Low,
+	for directory, want := range map[string]coupling.Volatility{
+		"internal/beta": coupling.HighVolatility,
+		"internal/api":  coupling.MediumVolatility,
+		"internal/web":  coupling.LowVolatility,
 		"cmd":           "",
 	} {
 		if got, ok := settings.VolatilityOverride(filepath.Join(root, directory)); got != want || ok != (want != "") {
@@ -358,8 +359,8 @@ high = ["./internal/log", "./internal/old/**"]
 
 	subdomain, _ := settings.Subdomain(log)
 	level, _ := settings.VolatilityOverride(log)
-	if subdomain != config.Core || level != config.High || !settings.IsPrelude(log) {
-		t.Errorf("subdomain %q, override %q, prelude %t; want core, high and true", subdomain, level, settings.IsPrelude(log))
+	if subdomain != coupling.Core || level != coupling.HighVolatility || !settings.IsPrelude(log) {
+		t.Errorf("subdomain %q, override %q, prelude %t; want Core, High and true", subdomain, level, settings.IsPrelude(log))
 	}
 	if file := filepath.Join(root, "internal", "pb", "v1", "order.go"); !settings.Excludes(file) {
 		t.Errorf("%s is not left out", file)
