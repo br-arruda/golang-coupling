@@ -1,7 +1,6 @@
 package output
 
 import (
-	"encoding/json"
 	"io"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
@@ -72,10 +71,7 @@ type pathDocument struct {
 
 // Write writes the document at once, indented and with a line break at the end.
 func (i ImpactJSON) Write(w io.Writer) error {
-	encoder := json.NewEncoder(w)
-	encoder.SetEscapeHTML(false)
-	encoder.SetIndent("", "  ")
-	return encoder.Encode(i.document())
+	return writeIndented(w, i.document())
 }
 
 func (i ImpactJSON) document() impactDocument {
