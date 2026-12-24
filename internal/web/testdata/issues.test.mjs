@@ -23,6 +23,7 @@ test('the first page leads to the issues, and each count to those that it counts
     const told = links(at(shop(), 'overview', ''));
     for (const want of ['See the 7 issues, the worst first -> #/issues/', '2 -> #/issues/medium', '5 -> #/issues/low']) assert.ok(told.includes(want), `${want} in ${told}`);
     assert.ok(!told.some(link => /critical|high/.test(link)));
+    assert.doesNotMatch(text(at(shop(), 'overview', '')), /--all/, 'the panel lists every issue, and sends nobody to the terminal for them');
 });
 
 test('the issues are in the order of the document, and a diagnostic is told apart from what counts for the grade', () => {
