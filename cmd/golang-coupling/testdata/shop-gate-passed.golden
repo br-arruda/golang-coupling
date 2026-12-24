@@ -15,4 +15,4 @@ Run-specific notes:
   - 1 file (internal/audit/audit_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
   - The volatility of 5 packages (./cmd/shop, ./internal/audit, ./internal/order, ./internal/store and ./internal/store/memory) is not known, so the findings that it weighs are at their worst case, and, of the couplings that it weighs, only a strong one to a distant package scores as if it were High; declare their subdomains in the configuration to have it known.
   - The packages outside the project were not read, so references that pass through their types may be missing.
-ℹ 10 structural blind spots not analyzed — see --blind-spots.
+ℹ 11 structural blind spots not analyzed — see --blind-spots.
