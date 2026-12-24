@@ -42,6 +42,11 @@ func TestWhatAPartialCloneLacksIsToldWithHowMuchAndWithTheRemedy(t *testing.T) {
 			} else if err != nil {
 				t.Errorf("the lists of the files are there, and to compare them gives the error %v", err)
 			}
+			if _, err := branchOf(t, clone.dir, 6).Changed("a"); test.history != "" {
+				wantPartial(t, err, test.history)
+			} else if err != nil {
+				t.Errorf("the lists of the files are there, and what each commit changed gives the error %v", err)
+			}
 
 			history, err := churn.Read(clone.dir, 6, present)
 			if test.history != "" {

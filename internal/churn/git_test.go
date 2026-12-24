@@ -148,11 +148,13 @@ func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 	history, err := revision.Read(6, present)
 	_, failed := history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
 	_, notCopied := revision.Copy(".", t.TempDir())
-	_, noBranch := churn.BranchOf(r.dir, 6, present)
+	branch, noBranch := churn.BranchOf(r.dir, 6, present)
+	_, noChange := branch.Changed("a")
+	_, notAsked := churn.Ignored(revision.Root, []string{"a/a.go"})
 	_, noStatus := churn.Uncommitted(revision.Root, ".")
 	_, noDifference := revision.Differences()
 	_, noAncestry := revision.Ancestry()
-	if err := errors.Join(err, failed, notCopied, noBranch, noStatus, noDifference, noAncestry); err != nil || missing == nil {
+	if err := errors.Join(err, failed, notCopied, noBranch, noStatus, noDifference, noAncestry, noChange, notAsked); err != nil || missing == nil {
 		t.Fatalf("the errors are %v and, of a revision that is missing, %v", err, missing)
 	}
 
@@ -169,7 +171,8 @@ func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 		seen[strings.Fields(said)[0]] = true
 	}
 	want := []string{
-		"cat-file", "diff-index", "diff-tree", "for-each-ref", "hash-object", "ls-files", "ls-tree", "merge-base", "rev-list", "rev-parse", "status",
+		"cat-file", "check-ignore", "diff-index", "diff-tree", "for-each-ref", "hash-object", "ls-files", "ls-tree", "merge-base", "rev-list",
+		"rev-parse", "status",
 	}
 	if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, want) {
 		t.Errorf("the commands are %q, want %q", got, want)

@@ -46,6 +46,9 @@ func TestMain(m *testing.M) {
 		if command.Stderr == nil {
 			_, _ = os.Stderr.WriteString("fatal: said in other words\n")
 		}
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			os.Exit(exit.ExitCode()) // of some commands, a status is an answer
+		}
 		os.Exit(128)
 	}
 }

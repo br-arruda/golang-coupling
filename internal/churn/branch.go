@@ -89,18 +89,21 @@ func Span(months int) string {
 // are given by their paths from the root.
 func (b Branch) Changed(directory string) ([][]string, error) {
 	var pairs strings.Builder
+	var compared []string
 	places := map[string]int{}
 	for i, each := range b.Commits {
-		pairs.WriteString(strings.TrimSpace(each.Name+" "+each.before) + "\n")
+		pair := strings.Fields(each.Name + " " + each.before)
+		compared = append(compared, pair...)
+		pairs.WriteString(strings.Join(pair, " ") + "\n")
 		places[each.Name] = i
 	}
-	arguments := []string{"--literal-pathspecs", "diff-tree", "--stdin", "-r", "--root", "--name-only", "-z"}
+	arguments := []string{"diff-tree", "--stdin", "-r", "--root", "--name-only", "-z"}
 	if directory != "." {
-		arguments = append(arguments, "--", directory)
+		arguments = append(arguments, "--", ":(literal)"+directory)
 	}
 	output, err := git(b.Root, pairs.String(), arguments...)
 	if err != nil {
-		return nil, err
+		return nil, ofLists(b.Root, err, compared...)
 	}
 	changed := make([][]string, len(b.Commits))
 	at := 0

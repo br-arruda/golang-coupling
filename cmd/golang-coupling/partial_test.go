@@ -74,6 +74,16 @@ func TestWhatAPartialCloneLacksIsToldOnceWithItsRemedy(t *testing.T) {
 			}
 		}
 
+		if filter == "tree:0" { // which commits changed the code is not known, so there is none to analyze
+			var stdout, stderr strings.Builder
+			status := run([]string{"--history=3", clone}, present, &stdout, &stderr)
+			if said := stderr.String(); status != 1 || stdout.Len() != 0 || strings.Count(said, "\n") != 1 ||
+				!strings.HasPrefix(said, "golang-coupling: the repository is a partial clone that lacks lists of the files in directories (at least ") ||
+				!strings.HasSuffix(said, ")"+remedy+"\n") {
+				t.Errorf("with the filter %s, --history exited %d and wrote %q, want 1 and that the lists are missing, with the remedy", filter, status, said)
+			}
+			continue
+		}
 		series := succeed(t, "--history=3", clone)
 		for want, times := range map[string]int{
 			": " + reason + "\n": 2,
