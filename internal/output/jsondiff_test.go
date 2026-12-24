@@ -1,6 +1,7 @@
 package output
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -22,8 +23,12 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 	document := documentWith(projectWith(48))
 	document.Baseline = &Baseline{Project: projectWith(7), CoChanges: togetherInShop, Comparison: balance.Comparison{
 		New: []balance.Issue{tie(balance.CascadingChangeRisk, balance.High)}, Worsened: []balance.Change{
-			{Issue: tie(balance.GlobalComplexity, balance.High), Was: balance.Issue{Severity: balance.Medium, Score: 0.33333}},
-			{Issue: tie(balance.HighEfferentCoupling, balance.High), Was: balance.Issue{Severity: balance.High, Score: 0.5, Target: "145 dependencies"}},
+			{Issue: tie(balance.CascadingChangeRisk, balance.High), Was: balance.Issue{
+				Kind: balance.GlobalComplexity, Severity: balance.Medium, Source: order.ImportPath, Target: store.ImportPath, Score: 0.33333,
+			}},
+			{Issue: tie(balance.HighEfferentCoupling, balance.High), Was: balance.Issue{
+				Kind: balance.HighEfferentCoupling, Severity: balance.High, Score: 0.5, Target: "145 dependencies",
+			}},
 		},
 		Resolved:  []balance.Issue{tie(balance.GlobalComplexity, balance.High), hidden},
 		Unchanged: 3, ScoreDelta: -0.01239, Before: balance.GradeB, After: balance.GradeC,
@@ -42,8 +47,8 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 		`"issue_type":"Global Complexity","severity":"High",` + of +
 			`"counts_for_grade":true,"evidence":[{"file_path":"internal/order/order.go","line":7,` + evidence + `,{`,
 		`"evidence":[{"file_a":"internal/billing/invoice.go","file_b":"internal/order/order.go","co_change_count":9,"coupling_ratio":0.75,"is_strong":true}]}],"worsened_issues":[{`,
-		`"name":"Limit","inferred_strength":"Functional"}],"baseline":{"severity":"Medium","balance_score":0.3333}},{`,
-		`"baseline":{"severity":"High","balance_score":0.5,"count":"145 dependencies"}}`,
+		`"name":"Limit","inferred_strength":"Functional"}],"baseline":{"id":"ba6e3e62ce73a7c1","issue_type":"Global Complexity","severity":"Medium","balance_score":0.3333}},{`,
+		`"issue_type":"High Efferent Coupling","severity":"High","balance_score":0.5,"count":"145 dependencies"}}`,
 		`],"unchanged":3,"score_delta":-0.0124,"grade_change":{"baseline":"B","current":"C"},"baseline_notes":[{"area":"b","description":"Only then."}]}`,
 	} {
 		if !strings.Contains(got, want) {
@@ -61,5 +66,32 @@ func TestTheDocumentOfNoChangeHasEmptyListsAndThatOfNoBaselineHasNoDifference(t 
 	document.Baseline = nil
 	if text := written(t, document); strings.Contains(text, `"diff"`) {
 		t.Errorf("the document with no baseline has a difference:\n%s", text)
+	}
+}
+
+func TestEachIssueOfTheDifferenceSaysWhetherItCountsForTheGrade(t *testing.T) {
+	issue := func(kind balance.Kind) balance.Issue {
+		return balance.Issue{Kind: kind, Severity: balance.High, Source: in("internal/order").ImportPath, Target: in("internal/order").ImportPath}
+	}
+	both := []balance.Issue{issue(balance.GodPackage), issue(balance.AccidentalVolatility)}
+	document := documentWith(analyzed(module))
+	document.Baseline = &Baseline{Project: analyzed(module), Comparison: balance.Comparison{
+		New: both, Resolved: both, Worsened: []balance.Change{{Issue: both[0], Was: both[0]}, {Issue: both[1], Was: both[1]}},
+	}}
+	var lists map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(field(t, document, "diff")), &lists); err != nil {
+		t.Fatal(err)
+	}
+	for _, list := range []string{"new_issues", "resolved_issues", "worsened_issues"} {
+		var issues []struct {
+			Counts *bool `json:"counts_for_grade"`
+		}
+		if err := json.Unmarshal(lists[list], &issues); err != nil {
+			t.Fatal(err)
+		}
+
+		if len(issues) != 2 || issues[0].Counts == nil || !*issues[0].Counts || issues[1].Counts == nil || *issues[1].Counts {
+			t.Errorf("the list %s is\n%s\nwant the first of its two issues to count for the grade, and not the diagnostic", list, lists[list])
+		}
 	}
 }

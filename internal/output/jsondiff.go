@@ -28,8 +28,11 @@ type worsenedDocument struct {
 }
 
 type wasDocument struct {
-	Severity string  `json:"severity"`
-	Score    rounded `json:"balance_score"`
+	// ID and Kind are not those of the issue now when a strong coupling took the other of its two kinds.
+	ID       string       `json:"id"`
+	Kind     balance.Kind `json:"issue_type"`
+	Severity string       `json:"severity"`
+	Score    rounded      `json:"balance_score"`
 	// Count is in the words of the source or the target of the issue, and absent for an issue that is about no count.
 	Count string `json:"count,omitempty"`
 }
@@ -59,7 +62,13 @@ func (b *Baseline) difference(now evidence, current manifest.Manifest) *differen
 func (e evidence) worsened(issue balance.Change) worsenedDocument {
 	return worsenedDocument{
 		issueDocument: e.issue(issue.Issue),
-		Was:           wasDocument{Severity: issue.Was.Severity.String(), Score: rounded(issue.Was.Score), Count: issue.Was.Count()},
+		Was: wasDocument{
+			ID:       identifierOf(issue.Was.Key()),
+			Kind:     issue.Was.Kind,
+			Severity: issue.Was.Severity.String(),
+			Score:    rounded(issue.Was.Score),
+			Count:    issue.Was.Count(),
+		},
 	}
 }
 

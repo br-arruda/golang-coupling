@@ -23,7 +23,7 @@ type Revision struct {
 
 // RevisionOf finds the commit that a person names, by its own name or by a branch, a tag or any other way that git knows,
 // in the repository that holds the path. Its errors are those of Read, ErrNoRevision and
-// ErrShallow.
+// ErrShallow, which say what to do when there is a sign of the revision.
 func RevisionOf(path, name string) (Revision, error) {
 	root, err := rootOf(path)
 	if err != nil {
@@ -35,13 +35,39 @@ func RevisionOf(path, name string) (Revision, error) {
 	}
 	commit, err := git(root, "", "rev-parse", "--verify", "--quiet", name+"^{commit}")
 	if errors.Is(err, ErrGitFailed) {
-		if isShallow(root) {
-			missing = fmt.Errorf("%w %s; fetch the whole history with `git fetch --unshallow`, "+
-				"or with `fetch-depth: 0` in the checkout of a GitHub workflow", ErrShallow, name)
-		}
-		return Revision{}, missing
+		return Revision{}, howToHave(root, name, missing)
 	}
 	return Revision{Root: root, Commit: strings.TrimSpace(commit)}, err
+}
+
+// howToHave adds to the error of a name that git does not know what gives the person the revision, when there is a sign of it.
+func howToHave(root, name string, missing error) error {
+	if remote := remoteBranch(root, name); remote != "" {
+		return fmt.Errorf("%w, but the branch %s of a remote does: give %s in its place", missing, remote, remote)
+	}
+	if isShallow(root) {
+		return fmt.Errorf("%w %s; fetch the whole history with `git fetch --unshallow`, "+
+			"or with `fetch-depth: 0` in the checkout of a GitHub workflow", ErrShallow, name)
+	}
+	return missing
+}
+
+// remoteBranch is the name, as "origin/main", under which the repository has the branch of a remote, and is empty when none
+// has it. That is all there is of the main branch in the checkout of a pull request. The remote named origin goes first.
+func remoteBranch(root, name string) string {
+	list, err := git(root, "", "for-each-ref", "--format=%(refname:lstrip=2)", "refs/remotes")
+	if err != nil {
+		return ""
+	}
+	var found string
+	for branch := range strings.Lines(list) {
+		branch = strings.TrimSpace(branch)
+		remote, ofRemote, _ := strings.Cut(branch, "/")
+		if ofRemote == name && (found == "" || remote == "origin") {
+			found = branch
+		}
+	}
+	return found
 }
 
 // isShallow says whether the repository holds only the last commits of another.

@@ -169,3 +169,49 @@ func TestTheComparisonAndTheRatchetSayWhatTheCurrentGradeRestsOn(t *testing.T) {
 	expect(t, comparison, want)
 	expect(t, ratchetOf(comparison, balance.High), want)
 }
+
+func TestACouplingWhoseKindIsAnotherSaysWhichItWas(t *testing.T) {
+	comparison := changed()
+	now := balance.Issue{
+		Kind: balance.CascadingChangeRisk, Severity: balance.High, Source: in("internal/order").ImportPath, Target: in("internal/store").ImportPath,
+	}
+	was := now
+	was.Kind, was.Severity = balance.GlobalComplexity, balance.Medium
+	comparison.Baseline.Comparison.Worsened = []balance.Change{{Issue: now, Was: was}}
+
+	const line = "  - [High] (was Medium) Cascading Change Risk (was Global Complexity): ./internal/order → ./internal/store\n"
+	expect(t, comparison, "\nWorsened Issues:\n"+line)
+	comparison.Baseline.Comparison.New = nil
+	expect(t, ratchetOf(comparison, balance.High), "\nStatus: ❌ FAILED\n\nBlocking New/Worsened Issues:\n"+line)
+}
+
+func TestEachListOfTheComparisonSaysWhichOfItsIssuesAreDiagnostics(t *testing.T) {
+	order, store := in("internal/order").ImportPath, in("internal/store").ImportPath
+	volatile := func(severity balance.Severity, pkg string) balance.Issue {
+		return balance.Issue{Kind: balance.AccidentalVolatility, Severity: severity, Source: pkg, Target: pkg}
+	}
+	god := balance.Issue{Kind: balance.GodPackage, Severity: balance.High, Source: order, Target: "130 functions, 9 types"}
+	comparison := changed()
+	comparison.Baseline.Comparison.New = []balance.Issue{god, volatile(balance.High, order), volatile(balance.Medium, store), volatile(balance.Low, store)}
+	comparison.Baseline.Comparison.Resolved = []balance.Issue{god}
+	comparison.Baseline.Comparison.Worsened = []balance.Change{{Issue: volatile(balance.High, store), Was: volatile(balance.Medium, store)}}
+
+	expect(t, comparison, `
+New Issues:
+  - [High] God Package: ./internal/order → 130 functions, 9 types
+  - [High] Accidental Volatility (diagnostic): ./internal/order
+  - [Medium] Accidental Volatility (diagnostic): ./internal/store
+  Of these, 2 are diagnostics: places to look into, and no verdict.
+  ⚪ Low: 1 not listed — see --all
+
+Resolved Issues:
+  - [High] God Package: ./internal/order → 130 functions, 9 types
+
+Worsened Issues:
+  - [High] (was Medium) Accidental Volatility (diagnostic): ./internal/store
+  Of these, 1 is a diagnostic: a place to look into, and no verdict.
+
+`)
+	comparison.All = true
+	expect(t, comparison, "\n  Of these, 3 are diagnostics: places to look into, and no verdict.\n\nResolved Issues:\n")
+}

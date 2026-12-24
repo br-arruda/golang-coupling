@@ -2,6 +2,7 @@ package balance
 
 import (
 	"math"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -10,7 +11,7 @@ func TestTheIssuesOfTwoReportsAreComparedByTheirKeys(t *testing.T) {
 	issue := func(kind Kind, severity Severity, source, target string) Issue {
 		return Issue{Kind: kind, Severity: severity, Source: source, Target: target, Score: 0.5, TimesLimit: 1.5}
 	}
-	same, resolved := issue(GodPackage, High, a, "145 functions, 39 types"), issue(GlobalComplexity, High, a, b)
+	same, resolved := issue(GodPackage, High, a, "145 functions, 39 types"), issue(GlobalComplexity, High, a, c)
 	new1, new2 := issue(CascadingChangeRisk, High, a, b), issue(PrimitiveObsession, Low, a, "Save: 3 of 4 parameters")
 	before, after := issue(HighEfferentCoupling, Medium, a, "31 dependencies"), issue(HighEfferentCoupling, High, a, "62 dependencies")
 
@@ -25,6 +26,37 @@ func TestTheIssuesOfTwoReportsAreComparedByTheirKeys(t *testing.T) {
 	}
 	if got.ScoreDelta != -0.25 || got.Before != GradeB || got.After != GradeC {
 		t.Errorf("the score changed by %v from %v to %v, want -0.25 from B to C", got.ScoreDelta, got.Before, got.After)
+	}
+}
+
+func TestAStrongCouplingIsOneIssueWhateverItsKindBecame(t *testing.T) {
+	issue := func(kind Kind, severity Severity, target string) Issue {
+		return Issue{Kind: kind, Severity: severity, Source: a, Target: target}
+	}
+	still, cascading := issue(GlobalComplexity, Medium, b), issue(CascadingChangeRisk, High, b)
+	for name, test := range map[string]struct {
+		then, now Issue
+		want      Comparison
+	}{
+		"rose":      {still, cascading, Comparison{Worsened: []Change{{Issue: cascading, Was: still}}}},
+		"improved":  {cascading, still, Comparison{Unchanged: 1}},
+		"stayed":    {issue(GlobalComplexity, High, b), cascading, Comparison{Unchanged: 1}},
+		"is not it": {issue(GlobalComplexity, High, c), cascading, Comparison{New: []Issue{cascading}, Resolved: []Issue{issue(GlobalComplexity, High, c)}}},
+		"is of another kind": {issue(HiddenCoupling, Medium, b), cascading,
+			Comparison{New: []Issue{cascading}, Resolved: []Issue{issue(HiddenCoupling, Medium, b)}}},
+	} {
+		got := Compare(Report{Issues: []Issue{test.then}}, Report{Issues: []Issue{test.now}})
+
+		if !reflect.DeepEqual(got, test.want) {
+			t.Errorf("of a coupling that %s the comparison is\n%+v, want\n%+v", name, got, test.want)
+		}
+	}
+	rose := Compare(Report{Issues: []Issue{still}}, Report{Issues: []Issue{cascading}})
+	if got := rose.Ratchet(High); !slices.Equal(got.Blocking, rose.Worsened) {
+		t.Errorf("the ratchet is blocked by %+v, want the coupling that rose", got.Blocking)
+	}
+	if still.Key() == cascading.Key() {
+		t.Error("the two kinds have one key, and the identifiers of the document come from it")
 	}
 }
 

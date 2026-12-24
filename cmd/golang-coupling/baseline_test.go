@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -175,6 +177,8 @@ func TestTheDocumentHasTheDifferenceFromTheBaseline(t *testing.T) {
 		"\n  \"diff\": {\n    \"new_issues\": [\n", `"source": "example.com/shop/internal/fresh",`,
 		`"file_path": "internal/old/old.go",`, `
         "baseline": {
+          "id": "2f5fdae7f00708c5",
+          "issue_type": "High Afferent Coupling",
           "severity": "Medium",
           "balance_score": 0.3333,
           "count": "2 dependents"
@@ -217,5 +221,30 @@ func TestTheRevisionIsLookedForBeforeTheAnalysisIsMade(t *testing.T) {
 		if want := "golang-coupling: " + says + "\n"; status != 1 || stdout.Len() != 0 || stderr.String() != want {
 			t.Errorf("golang-coupling --baseline %s exited %d, printed %q and says %q; want 1, nothing and %q", revision, status, stdout.String(), stderr.String(), want)
 		}
+	}
+}
+
+func TestACouplingWhoseVariableStartedToChangeIsWorsenedAndStopsTheGate(t *testing.T) {
+	root := projectOf(t, shop)
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	for change := range 26 {
+		write(t, filepath.Join(root, "internal", "rates", "now.go"), fmt.Sprintf("package rates\n\nvar Current = %d\n", change))
+		git(t, root, "add", "--all")
+		git(t, root, "commit", "--quiet", "--message", "a change")
+		if change == 0 {
+			git(t, root, "tag", "v1")
+		}
+	}
+	const worsened = "- [High] (was Low) Cascading Change Risk (was Global Complexity): ./internal/web → ./internal/rates"
+
+	printed := succeed(t, "--baseline", "v1", root)
+	var gate strings.Builder
+	status := run([]string{"--baseline", "v1", "--check", root}, present, &gate, io.Discard)
+
+	if !strings.Contains(printed, "\n  New: 0\n  Resolved: 0\n  Worsened: 1\n") || !strings.Contains(printed, "\nWorsened Issues:\n  "+worsened) {
+		t.Errorf("the comparison is\n%s\nwant only one issue in it, worsened:\n%s", printed, worsened)
+	}
+	if status != 1 || !strings.Contains(gate.String(), "\nBlocking New/Worsened Issues:\n  "+worsened) {
+		t.Errorf("the gate exited %d and printed\n%s\nwant 1 and, among what blocks,\n%s", status, gate.String(), worsened)
 	}
 }
