@@ -54,12 +54,14 @@ func TestAChangeTogetherThatIsExpectedIsNoHiddenCoupling(t *testing.T) {
 	call := coupling.Reference{Kind: coupling.Call}
 	command := coupling.Traits{Command: true}
 	for name, explain := range map[string]func(*coupling.Project, *CoChange){
-		"the first refers to the second": func(p *coupling.Project, _ *CoChange) { p.AddReference(sales, billing, call) },
-		"the second refers to the first": func(p *coupling.Project, _ *CoChange) { p.AddReference(billing, sales, call) },
-		"the first is an entrypoint":     func(p *coupling.Project, _ *CoChange) { p.Describe(sales, command) },
-		"the second is an entrypoint":    func(p *coupling.Project, _ *CoChange) { p.Describe(billing, command) },
-		"the packages are adjacent":      func(_ *coupling.Project, c *CoChange) { c.Second = appPackage("sales/tax") },
-		"the package is the same":        func(_ *coupling.Project, c *CoChange) { c.Second = sales },
+		"the first refers to the second":         func(p *coupling.Project, _ *CoChange) { p.AddReference(sales, billing, call) },
+		"the second refers to the first":         func(p *coupling.Project, _ *CoChange) { p.AddReference(billing, sales, call) },
+		"a test of the first imports the second": func(p *coupling.Project, _ *CoChange) { p.AddTestImport(sales, billing) },
+		"a test of the second imports the first": func(p *coupling.Project, _ *CoChange) { p.AddTestImport(billing, sales) },
+		"the first is an entrypoint":             func(p *coupling.Project, _ *CoChange) { p.Describe(sales, command) },
+		"the second is an entrypoint":            func(p *coupling.Project, _ *CoChange) { p.Describe(billing, command) },
+		"the packages are adjacent":              func(_ *coupling.Project, c *CoChange) { c.Second = appPackage("sales/tax") },
+		"the package is the same":                func(_ *coupling.Project, c *CoChange) { c.Second = sales },
 	} {
 		project, change := coupling.NewProject(appModule), filesTogether("price.go", "tax.go", 9, 0.9)
 		explain(project, &change)
@@ -162,5 +164,18 @@ func TestTheRatioOfAHiddenCouplingNeverReadsAsMoreThanItIs(t *testing.T) {
 		if !strings.HasSuffix(got.Description, test.want) {
 			t.Errorf("%d commits of %d read %q, want them to end with %q", test.commits, test.of, got.Description, test.want)
 		}
+	}
+}
+
+func TestTheCommitsOfAHiddenCouplingAreALowerBoundWhenTheHistoryIsCut(t *testing.T) {
+	change := filesTogether("price.go", "tax.go", 9, 0.9)
+	change.HistoryCut = true
+
+	got := onlyIssue(t, HiddenCouplings(coupling.NewProject(appModule), []CoChange{change}))
+
+	const want = "Strong temporal co-change without code dependency: billing/tax.go and sales/price.go changed together " +
+		"in at least 9 commits (90% ratio)."
+	if got.Description != want {
+		t.Errorf("the description is\n%q, want\n%q", got.Description, want)
 	}
 }

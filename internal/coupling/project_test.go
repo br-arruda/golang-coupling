@@ -222,6 +222,25 @@ func TestTheNeighboursOfAPackageAreTheOtherPackagesOfTheProjectListedOnce(t *tes
 	}
 }
 
+func TestWhatTheTestsOfAPackageImportIsKnownAndIsNoCoupling(t *testing.T) {
+	project := NewProject(app)
+	server, store, cache := packageIn(app, "server"), packageIn(app, "store"), packageIn(app, "cache")
+	for _, imported := range []Package{store, server, {ImportPath: "testing"}, cache, store} {
+		project.AddTestImport(server, imported)
+	}
+
+	if got, want := project.TestImports(server), []Package{cache, store}; !slices.Equal(got, want) {
+		t.Errorf("the tests of server import %v, want %v", got, want)
+	}
+	if got := project.TestImports(store); len(got) != 0 {
+		t.Errorf("the tests of store import %v, want nothing", got)
+	}
+	if couplings, dependencies, dependents := project.Couplings(), project.Dependencies(server), project.Dependents(store); len(couplings)+len(dependencies)+len(dependents) != 0 {
+		t.Errorf("an import of a test gives the couplings %v, the dependencies %v and the dependents %v, want none",
+			couplings, dependencies, dependents)
+	}
+}
+
 func TestTheVolatilityOfACouplingIsTheOneOfItsTargetAndWithAWriteOfAVariableTheHigherOfTheTwo(t *testing.T) {
 	const low, medium, high, unknown = LowVolatility, MediumVolatility, HighVolatility, UnknownVolatility
 	source, target := packageIn(app, "a"), packageIn(app, "b")

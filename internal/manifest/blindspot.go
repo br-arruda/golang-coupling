@@ -32,6 +32,8 @@ func blindSpots(platform string) []BlindSpot {
 		{"other-platforms", "Only the files that build for " + platform + " are read. The couplings in files for other " +
 			"systems, architectures or build tags are not seen."},
 		{"tests-and-generated-files", "Test files and generated files are no sources of couplings, so what only they " +
-			"depend on is not reported. What a generated file declares is still seen when another package refers to it."},
+			"depend on is not reported. What a generated file declares is still seen when another package refers to it. " +
+			"The imports of the test files are read only to know that the code shows a tie between two packages, which are " +
+			"then no hidden coupling."},
 	}
 }

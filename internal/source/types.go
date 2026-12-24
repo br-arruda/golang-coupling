@@ -44,6 +44,8 @@ type unit struct {
 	unparsed []Unparsed
 	// lacksFiles says that a file of its directory, which it may need, was left out by the caller or could not be read.
 	lacksFiles bool
+	// tests are the absolute paths of the test files of its directory, those of its "_test" twin too.
+	tests []string
 	// mistakes is the number of errors of types that its code has.
 	mistakes int
 }
@@ -53,14 +55,18 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		root: found.Root, project: project, positions: token.NewFileSet(),
 		byPath: map[string]*unit{}, owners: map[*types.Var]string{},
 	}
-	lacking := map[string]bool{}
+	lacking, tests := map[string]bool{}, map[string][]string{}
 	for _, each := range found.LeftOut {
-		if each.Reason == Excluded || each.Reason == Unreadable {
-			lacking[filepath.Dir(each.Path)] = true
+		directory := filepath.Dir(each.Path)
+		switch each.Reason {
+		case Excluded, Unreadable:
+			lacking[directory] = true
+		case TestFile:
+			tests[directory] = append(tests[directory], each.Path)
 		}
 	}
 	for _, each := range found.Packages {
-		pkg := &unit{Package: each, lacksFiles: lacking[each.Dir]}
+		pkg := &unit{Package: each, lacksFiles: lacking[each.Dir], tests: tests[each.Dir]}
 		r.all = append(r.all, pkg)
 		r.byPath[each.ImportPath] = pkg
 	}
@@ -72,6 +78,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 func (r *reader) readAll() {
 	for _, each := range r.all {
 		r.read(each)
+		r.readTestImports(each)
 	}
 	for _, each := range r.all {
 		if each.isCut {

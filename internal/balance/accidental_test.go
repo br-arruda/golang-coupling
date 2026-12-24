@@ -35,11 +35,11 @@ func TestAStableSubdomainThatKeepsChangingHasAccidentalVolatility(t *testing.T) 
 		description string
 	}{
 		{coupling.Supporting, false,
-			"Accidental volatility: the package is Supporting but changed in 9 commits (top-quartile threshold: 8)."},
+			"The package is Supporting but changed in 9 commits (top-quartile threshold: 8)."},
 		{coupling.Generic, false,
-			"Accidental volatility: the package is Generic but changed in 9 commits (top-quartile threshold: 8)."},
+			"The package is Generic but changed in 9 commits (top-quartile threshold: 8)."},
 		{coupling.Generic, true,
-			"Accidental volatility: the package is Generic but changed in at least 9 commits (top-quartile threshold: 8)."},
+			"The package is Generic but changed in at least 9 commits (top-quartile threshold: 8)."},
 	} {
 		// Of the counts 1, 2, 3, 4, 5, 7, 8 and 9, the third quartile is the seventh, at the position 8*3/4 from zero.
 		audited := changedAs(test.subdomain, 9)

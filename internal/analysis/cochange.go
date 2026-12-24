@@ -29,7 +29,7 @@ func coChanges(found *source.Discovery, history churn.History) []balance.CoChang
 			together = append(together, balance.CoChange{
 				First: first.pkg, Second: second.pkg,
 				FirstFile: first.path, SecondFile: second.path,
-				Commits: pair.Commits, Ratio: pair.Ratio,
+				Commits: pair.Commits, HistoryCut: history.IsCut(), Ratio: pair.Ratio,
 			})
 		}
 	}
