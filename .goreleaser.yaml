@@ -1,6 +1,5 @@
 version: 2
 
-# Without a name, GoReleaser takes the one of `Cargo.toml`, the reference in Rust.
 project_name: golang-coupling
 
 builds:
