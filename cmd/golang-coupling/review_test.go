@@ -13,13 +13,14 @@ import (
 func reviewedShop(t *testing.T) string {
 	t.Helper()
 	root := projectOf(t, map[string]string{
-		"go.mod":             "module example.com/shop\n\ngo 1.27\n",
-		".coupling.toml":     "[analysis]\nexclude = ['internal/legacy/**']\n",
-		"main.go":            "package main\n\nimport \"example.com/shop/internal/store\"\n\nfunc main() { store.Open(1) }\n",
-		"internal/tax/a.go":  "package tax\n\nconst Rate = 3\n\nfunc Of(cents int) int { return cents * Rate / 100 }\n\nfunc Round(cents int) int { return cents }\n",
-		"internal/tax/b.go":  "package tax\n",
-		"internal/old/o.go":  "package old\n\nfunc Old() {}\n",
-		"internal/same/s.go": "package same\n\nfunc Same() {}\n",
+		"go.mod":              "module example.com/shop\n\ngo 1.27\n",
+		".coupling.toml":      "[analysis]\nexclude = ['internal/legacy/**']\n[subdomains]\ncore = ['internal/rates']\n",
+		"main.go":             "package main\n\nimport \"example.com/shop/internal/store\"\n\nfunc main() { store.Open(1) }\n",
+		"internal/tax/a.go":   "package tax\n\nconst Rate = 3\n\nfunc Of(cents int) int { return cents * Rate / 100 }\n\nfunc Round(cents int) int { return cents }\n",
+		"internal/tax/b.go":   "package tax\n",
+		"internal/old/o.go":   "package old\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Old() { rates.Current = 0 }\n",
+		"internal/rates/r.go": "package rates\n\nvar Current = 1\n",
+		"internal/same/s.go":  "package same\n\nfunc Same() {}\n",
 		"internal/web/w.go": "package web\n\nimport (\n\t\"example.com/shop/internal/old\"\n\t\"example.com/shop/internal/store\"\n)\n\n" +
 			"func Serve(s *store.Store) string {\n\told.Old()\n\ts.Close()\n\treturn s.Name\n}\n",
 		"internal/api/a.go": "package api\n\nimport \"example.com/shop/internal/web\"\n\nfunc Run() { web.Serve(nil) }\n",
@@ -89,7 +90,7 @@ func fresh() {}
 	git(t, root, "add", "--all")
 	write(t, in("internal/tax/b.go"), "package tax\n\n// Round is here now.\nfunc Round(cents int) int {\n\treturn cents\n}\n")
 	write(t, in("internal/same/s.go"), "package same\n\n// Same does nothing.\nfunc Same() {}\n")
-	write(t, in("internal/fresh/f.go"), "package fresh\n\ntype Fresh struct{ A, B int }\n")
+	write(t, in("internal/fresh/f.go"), "package fresh\n\nimport \"example.com/shop/internal/rates\"\n\ntype Fresh struct{ A, B int }\n\nfunc New() { rates.Current = 2 }\n")
 	write(t, in("internal/broken/b.go"), "package broken\n\nfunc F( {}\n")
 	for _, file := range []string{"internal/store/store_test.go", "internal/store/store_windows.go", "internal/legacy/l.go", "README.md"} {
 		write(t, in(file), "package store\n\nfunc More() {}\n")
@@ -142,7 +143,7 @@ func TestTheOtherFlagsGoWithTheReview(t *testing.T) {
 			t.Errorf("golang-coupling --changed-since v1 %v prints\n%s\nwant in it\n%s", test.args, got, test.want)
 		}
 	}
-	if got, want := succeed(t, "--changed-since", "main", root), " "+root+"\n\nFound in the Code:\n"; !strings.Contains(got, want) {
+	if got, want := succeed(t, "--changed-since", "main", root), " "+root+"\n\nIssues Compared with main:\n"; !strings.Contains(got, want) {
 		t.Errorf("from a revision that is no ancestor the command prints\n%s\nwant the path in the command that it gives:%s", got, want)
 	}
 	file := filepath.Join(t.TempDir(), "review.txt")

@@ -18,6 +18,8 @@ type Review struct {
 	Revision, Commit string
 	// Parted is where the revision and what is checked out parted, nil when the revision is an ancestor.
 	Parted *Parted
+	// Changed are the directories where a Go file changed that is no test, compared or not, in order.
+	Changed []string
 	// Packages are those with a file that was compared, by directory, also the ones where nothing was found.
 	Packages []Package
 	// Tests are the candidates to be run for the change. None was run.

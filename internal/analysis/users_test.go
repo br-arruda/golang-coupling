@@ -167,8 +167,8 @@ func TestNothingIsLookedForWhenNothingThatWasThereIsOtherwise(t *testing.T) {
 	if want := "store [] [] anyone\n"; got != want {
 		t.Errorf("the uses are\n%s\nwant\n%s", got, want)
 	}
-	if notes := of.Unknown.Manifest.Notes; len(notes) > 0 {
-		t.Errorf("the notes are %+v, want none about a reading that was not made", notes)
+	if notes := of.Unknown.Manifest.Notes; len(notes) != 1 || notes[0].Name != "type-errors" || len(of.Unknown.AtRevision) > 0 {
+		t.Errorf("the notes are %+v and of the revision %+v, want the error of types once, as the issues come from a whole reading", notes, of.Unknown.AtRevision)
 	}
 }
 
@@ -222,8 +222,8 @@ func TestTheNotesOfAReviewAreThoseOfAWholeReadingAndThoseOfTheRevisionAreApart(t
 	}
 
 	of := reviewOf(t, repository, "HEAD")
-	if now, then := named(of); now != "type-errors outside-packages-not-read " || then != "" {
-		t.Errorf("the notes are %q and, of the revision that was not read whole, %q; want type-errors, outside-packages-not-read and none", now, then)
+	if now, then := named(of); now != "type-errors outside-packages-not-read " || then != "type-errors files-of-no-revision " {
+		t.Errorf("the notes are %q and, of a revision where no use is looked for, %q; want those of both, as the issues come from both", now, then)
 	}
 
 	write(t, in("api/a.go"), "package api\n\nfunc F() {}\n")
@@ -234,8 +234,8 @@ func TestTheNotesOfAReviewAreThoseOfAWholeReadingAndThoseOfTheRevisionAreApart(t
 	git(t, repository, "rm", "--quiet", "cmd/a.go")
 	write(t, in("web/web.go"), webOfShop+"import \"fmt\"\n\nfunc Serve() { store.Open(); fmt.Println() }\n")
 	of = reviewOf(t, repository, "HEAD")
-	if _, then := named(of); then != "" {
-		t.Errorf("the notes of the revision are %q when only a command is gone, want none, as no use is looked for there", then)
+	if _, then := named(of); then != "type-errors files-of-no-revision " {
+		t.Errorf("the notes of the revision are %q when only a command is gone, want those of its reading that differ", then)
 	}
 
 	write(t, in("api/a.go"), "package api\n\nfunc F() { return 1 }\n")

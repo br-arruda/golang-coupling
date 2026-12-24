@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"cmp"
+	"errors"
 	"maps"
 	"os"
 	"path"
@@ -15,45 +16,41 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
-// Review compares what the changed files of the directory declare in the working tree with what they declared at the
-// revision. The copy of the revision is made as Run makes it, below a directory that the caller makes and removes.
-func (r *Revision) Review(directory string) (*review.Review, error) {
-	now, err := sideOf(rules{r.settings, r.root, r.root}, notCheckedOut(r.root))
-	if err != nil {
-		return nil, err
-	}
-	if len(now.found.Packages) == 0 {
-		return nil, nothingIn(r.options.typed(), now.found)
-	}
-	made := &review.Review{Name: nameOf(now.found), Revision: r.name, Commit: r.at.Commit}
-	facts := factsOfFiles(rules{r.settings, r.root, r.root}, now.found)
-	made.Unknown.Manifest, made.Unknown.OtherPlatform = manifest.OfChange(facts), len(facts.NotBuilt)
+// Review compares what the changed files of the directory declare in the working tree, of which this is the analysis, with what
+// they declared at the revision. It gives the analysis of the revision too, made as Run makes it and from the same reading, so
+// that the issues of the two can be compared. That one is nil when the directory had no package to analyze there.
+func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Analysis, error) {
+	made := &review.Review{Name: now.Name, Revision: r.name, Commit: r.at.Commit}
 	ancestry, err := r.at.Ancestry()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !ancestry.IsAncestor {
 		made.Parted = &review.Parted{At: ancestry.Base, IsCut: ancestry.IsCut}
 	}
 	changed, err := r.at.Differences()
 	if err != nil {
-		return nil, atRevision{r.name, err.Error(), err}
+		return nil, nil, atRevision{r.name, err.Error(), err}
 	}
-	copied, err := copyOf(r.at, r.root, directory)
+	copied, err := r.copied(directory, true)
 	if err != nil {
-		return nil, copied.explain(err, r.options, r.name)
+		return nil, nil, err
 	}
-	made.Unknown.Unversioned = r.unversioned(now, copied, changed)
-	taken, err := r.take(now.found, copied)
+	is := whole{sideOf(now.found, now.absent), now.reading}
+	made.Unknown.Unversioned = r.unversioned(is.side, copied, changed) // before the copy gets files of now
+	there, err := r.treeOf(copied, now.found)
 	if err != nil {
-		return nil, copied.explain(err, r.options, r.name)
+		return nil, nil, err
 	}
-	without := r.notRead(now.found, copied, taken)
-	before, err := sideOf(rules{r.settings, copied.analyzed, r.root}, without)
+	then, err := r.analyzeIn(there)
+	if err != nil && !errors.Is(err, ErrNoPackage) {
+		return nil, nil, err
+	}
+	was, err := r.wholeOf(there, then)
 	if err != nil {
-		return nil, copied.explain(err, r.options, r.name)
+		return nil, nil, err
 	}
-	reviewer := reviewer{review: made, before: before, now: now, packages: map[string][]churn.Difference{}, touched: map[string]touched{}}
+	reviewer := reviewer{review: made, before: was, now: is, packages: map[string][]churn.Difference{}, touched: map[string]touched{}}
 	for _, each := range changed {
 		inside, err := filepath.Rel(r.root, filepath.Join(r.at.Root, filepath.FromSlash(each.Path)))
 		if err != nil || !filepath.IsLocal(inside) {
@@ -67,15 +64,46 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 		each.Path = filepath.ToSlash(inside)
 		reviewer.take(each)
 	}
-	reviewer.compare()
-	if reviewer.lookForUses(r.settings, r.root) {
-		read := taken.withoutUnused(before.found)
-		made.Unknown.AtRevision = slices.DeleteFunc(append(made.Unknown.AtRevision, r.notesOf(copied, without, read, read.reviewed())...), func(each manifest.Note) bool {
-			return slices.Contains(made.Unknown.Manifest.Notes, each)
-		})
+	for _, directory := range slices.Sorted(maps.Keys(reviewer.touched)) {
+		if reviewer.touched[directory].code {
+			made.Changed = append(made.Changed, directory)
+		}
 	}
+	reviewer.compare()
+	reviewer.lookForUses()
 	reviewer.findTests(rules{r.settings, r.root, r.root})
-	return made, nil
+	facts := now.facts
+	facts.PackagesNotRead = slices.DeleteFunc(slices.Clone(facts.PackagesNotRead), reviewer.isRemoved)
+	made.Unknown.Manifest, made.Unknown.OtherPlatform = manifest.OfChange(facts), len(facts.NotBuilt)
+	made.Unknown.AtRevision = slices.DeleteFunc(r.notesOfReview(there, was, then, now), func(each manifest.Note) bool {
+		return slices.Contains(made.Unknown.Manifest.Notes, each)
+	})
+	return made, then, nil
+}
+
+// wholeOf is the tree of the revision with what the analysis read of it. Without one, it has no package.
+func (r *Revision) wholeOf(there tree, then *Analysis) (whole, error) {
+	if then != nil {
+		return whole{sideOf(then.found, there.without), then.reading}, nil
+	}
+	settings := rules{r.settings, there.analyzed, r.root}
+	found, err := source.Find(settings.read, settings.Excludes)
+	if err != nil {
+		return whole{}, there.explain(err, r.options, r.name)
+	}
+	leaveOut(found, there.without, settings)
+	return whole{sideOf(found, there.without), source.Read(found)}, nil
+}
+
+// notesOfReview are those of the analysis of the revision, in the words of a review, and those of the tree.
+func (r *Revision) notesOfReview(there tree, was whole, then, now *Analysis) []manifest.Note {
+	ofTree := r.notesOf(there, was.found, taken.reviewed)
+	if then == nil {
+		return ofTree
+	}
+	told := &Analysis{Manifest: manifest.OfChange(then.facts), facts: then.facts}
+	told.tellNotRead(now.facts.PackagesNotRead)
+	return append(told.Manifest.Notes, ofTree...)
 }
 
 // unversioned are the files of the packages of now that neither the revision has nor git tells as new, and those behind a link
@@ -132,13 +160,8 @@ var reasonsOf = map[source.Reason]review.Reason{
 	source.NotBuilt:       review.NotBuilt,
 }
 
-// sideOf reads the directory without what is absent from it.
-func sideOf(settings rules, absent absent) (*side, error) {
-	found, err := source.Find(settings.read, settings.Excludes)
-	if err != nil {
-		return nil, err
-	}
-	leaveOut(found, absent, settings)
+// sideOf sorts what was found in the directory, which does not have what is absent.
+func sideOf(found *source.Discovery, absent absent) *side {
 	of := &side{found.Root, found, map[string]source.Package{}, map[string]review.Reason{}, map[string]bool{}, map[string]bool{}}
 	for _, pkg := range found.Packages {
 		of.packages[pathFrom(of.root, pkg.Dir)] = pkg
@@ -162,7 +185,7 @@ func sideOf(settings rules, absent absent) (*side, error) {
 	for _, directory := range found.Mixed {
 		of.mixed[pathFrom(of.root, directory.Dir)] = true
 	}
-	return of, nil
+	return of
 }
 
 // pathOf is the absolute path of a file of this side.
@@ -191,7 +214,7 @@ func (s *side) leavesOutOf(directory string) bool {
 // reviewer sorts the changed files into those to compare, by package, and the others.
 type reviewer struct {
 	review      *review.Review
-	before, now *side
+	before, now whole
 	// packages are the changed files to compare, by directory.
 	packages map[string][]churn.Difference
 	// touched are the directories with a changed Go file.
@@ -249,12 +272,12 @@ func (r *reviewer) leaveOut(file string, reason review.Reason) {
 
 // around reads all the files of a package on this side, as what one declares may be told by another. The files with no
 // earlier version count as if they had been as they are.
-func (r *reviewer) around(of *side, directory string) source.Around {
+func (r *reviewer) around(of whole, directory string) source.Around {
 	var read, unread []string
 	for _, file := range of.packages[directory].Files {
 		read = append(read, textOf(file.Path))
 	}
-	if of == r.before {
+	if of.side == r.before.side {
 		for _, file := range r.unversionedIn(directory) {
 			read = append(read, textOf(r.now.pathOf(file)))
 		}
@@ -287,7 +310,7 @@ func textOf(file string) string {
 }
 
 // read gives what the file declares on this side, nothing when it is not there. Its error is told in the review.
-func (r *reviewer) read(from *side, around source.Around, file string, isThere bool) (review.File, bool) {
+func (r *reviewer) read(from whole, around source.Around, file string, isThere bool) (review.File, bool) {
 	if !isThere {
 		return review.File{Path: file}, true
 	}
@@ -298,7 +321,7 @@ func (r *reviewer) read(from *side, around source.Around, file string, isThere b
 	}
 	if err != nil {
 		line, says := source.FirstError(string(text), err)
-		r.review.Unknown.Broken = append(r.review.Unknown.Broken, review.Broken{File: file, AtRevision: from == r.before, Line: line, Error: says})
+		r.review.Unknown.Broken = append(r.review.Unknown.Broken, review.Broken{File: file, AtRevision: from.side == r.before.side, Line: line, Error: says})
 		return review.File{}, false
 	}
 	return review.File{Path: file, Declared: declared}, true

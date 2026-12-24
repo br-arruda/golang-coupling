@@ -19,10 +19,12 @@ type reviewDocument struct {
 	SchemaVersion   int              `json:"schema_version"`
 	AnalyzerVersion string           `json:"analyzer_version"`
 	Revision        revisionDocument `json:"revision"`
-	Found           foundDocument    `json:"found_in_code"`
-	Tests           testsDocument    `json:"test_candidates"`
-	Unknown         unknownDocument  `json:"not_known"`
-	Manifest        manifestDocument `json:"analysis_manifest"`
+	// Issues is null when the directory had no package to analyze at the revision.
+	Issues   *issuesDocument  `json:"issues"`
+	Found    foundDocument    `json:"found_in_code"`
+	Tests    testsDocument    `json:"test_candidates"`
+	Unknown  unknownDocument  `json:"not_known"`
+	Manifest manifestDocument `json:"analysis_manifest"`
 }
 
 type revisionDocument struct {
@@ -174,6 +176,7 @@ func (r ReviewJSON) Write(w io.Writer) error {
 		SchemaVersion:   schemaVersion,
 		AnalyzerVersion: r.Version,
 		Revision:        revision,
+		Issues:          r.issuesDocument(),
 		Found:           foundDocument{listOf(r.Packages, reviewedOf)},
 		Tests: testsDocument{
 			Note: noTestWasRun, Packages: listOf(r.Tests.Packages, candidateOf), Commands: r.testCommands(),
@@ -189,7 +192,7 @@ func (r ReviewJSON) Write(w io.Writer) error {
 			Structs:     listOf(r.Unknown.Structs, func(each review.Struct) structDocument { return structDocument(each) }),
 
 			OtherPlatform: r.Unknown.OtherPlatform,
-			AtRevision:    listOf(r.Unknown.AtRevision, noteDocument),
+			AtRevision:    listOf(r.notesOfRevision(), noteDocument),
 		},
 		Manifest: manifestOf(r.Unknown.Manifest),
 	})

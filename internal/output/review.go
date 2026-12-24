@@ -6,7 +6,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
@@ -14,6 +16,10 @@ import (
 // first, and what is not known is apart from it.
 type Review struct {
 	*review.Review
+	// Issues compares those of now with those of the revision, as a comparison prints them, and is nil when they were not
+	// compared. CoChanges are the pairs of files of now that changed together.
+	Issues    *Comparison
+	CoChanges []balance.CoChange
 	// Path is the analyzed one as the person typed it, for the command that the text may give.
 	Path string
 	// All names what no other package sees and every file, in place of their number.
@@ -57,10 +63,18 @@ func (r Review) limits() []string {
 func (r Review) Write(w io.Writer) error {
 	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
 	_, err := io.WriteString(w, joined("\n",
-		r.heading(), r.parted(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(),
-		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.Revision+":", noteLines(plain, r.Unknown.AtRevision)...)),
+		r.heading(), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(),
+		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.Revision+":", noteLines(plain, r.notesOfRevision())...)),
 	))
 	return err
+}
+
+// notesOfRevision are those of how the issues of now were found at the revision, and those of what was read of it.
+func (r Review) notesOfRevision() []manifest.Note {
+	if r.Issues == nil {
+		return r.Unknown.AtRevision
+	}
+	return append(r.Issues.Baseline.notesOfPairs(r.Issues.Summary, r.Revision), r.Unknown.AtRevision...)
 }
 
 func (r Review) heading() string {
@@ -82,13 +96,13 @@ func (r Review) parted() string {
 	case r.Parted.At == "":
 		return warning + "They have no commit in common to compare with.\n"
 	default:
-		return warning + "To review only what was done since then:\n  " + r.command(ShortCommit(r.Parted.At)) + "\n"
+		return warning + "To review only what was done since then:\n  " + r.command("--changed-since", ShortCommit(r.Parted.At)) + "\n"
 	}
 }
 
-// command is the one that reviews the same path from this revision.
-func (r Review) command(revision string) string {
-	command := "golang-coupling --changed-since " + revision
+// command is one about the same path, with these flags for this revision.
+func (r Review) command(flags, revision string) string {
+	command := "golang-coupling " + flags + " " + forShell(revision)
 	if r.Path == "" || r.Path == "." {
 		return command
 	}

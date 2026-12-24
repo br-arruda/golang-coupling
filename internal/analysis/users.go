@@ -6,55 +6,30 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
-	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/review"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
-// lookForUses finds who uses each declaration that was removed or changed, and who depends on its package. It reads the
-// project whole, as it is now and, only when that has something to tell, as it was at the revision, which it answers.
-func (r *reviewer) lookForUses(settings *config.Config, root string) (atRevision bool) {
-	atRevision = slices.ContainsFunc(r.review.Packages, func(pkg review.Package) bool {
-		return pkg.Is == review.Removed && !pkg.Command || slices.ContainsFunc(pkg.Declarations, func(each review.Declaration) bool {
-			return each.Visible && each.Change == review.Removed
-		})
-	})
-	if !slices.ContainsFunc(r.review.Packages, review.Package.IsTouched) {
-		return false
-	}
-	was := make(chan *source.Reading, 1)
-	if atRevision {
-		go func() { was <- source.Read(r.before.found) }()
-	}
-	now := whole{side: r.now, Reading: source.Read(r.now.found)}
+// lookForUses finds who uses each declaration that was removed or changed, and who depends on its package.
+func (r *reviewer) lookForUses() {
 	unknown := &r.review.Unknown
-	facts := factsOfReading(rules{settings, root, root}, r.now.found, now.Reading)
-	facts.PackagesNotRead = slices.DeleteFunc(facts.PackagesNotRead, r.isRemoved)
-	unknown.Manifest = manifest.OfChange(facts)
-	var before whole
-	if atRevision {
-		before = whole{side: r.before, Reading: <-was}
-		unknown.AtRevision = manifest.OfChange(factsOfReading(rules{settings, r.before.root, root}, r.before.found, before.Reading)).Notes
-	}
 	for i := range r.review.Packages {
 		pkg := &r.review.Packages[i]
 		unknown.Structs = append(unknown.Structs, pkg.Settle(func(name string) bool {
-			return slices.ContainsFunc(now.usesOf(now.packageIn(pkg.Directory), name), func(use coupling.Use) bool {
-				return now.Unkeyed[use] && strings.Count(use.Reference.Name, ".") <= 1
+			return slices.ContainsFunc(r.now.usesOf(r.now.packageIn(pkg.Directory), name), func(use coupling.Use) bool {
+				return r.now.Unkeyed[use] && strings.Count(use.Reference.Name, ".") <= 1
 			})
 		})...)
 		switch {
 		case !pkg.IsTouched() || pkg.Command: // nothing that another package relies on is otherwise
 		case pkg.Is == review.Removed:
-			before.addDependents(pkg)
+			r.before.addDependents(pkg)
 		default:
-			now.addDependents(pkg)
+			r.now.addDependents(pkg)
 		}
-		addUses(pkg, before, now)
+		addUses(pkg, r.before, r.now)
 	}
-	return atRevision
 }
 
 // isRemoved says whether the review tells the package of this name as gone, which is then not one that has to be generated.
@@ -72,9 +47,6 @@ type whole struct {
 
 // packageIn is the one in a directory, as the model names it, empty when this side has none there.
 func (w whole) packageIn(directory string) coupling.Package {
-	if w.side == nil {
-		return coupling.Package{}
-	}
 	found := w.packages[directory]
 	return coupling.Package{ImportPath: found.ImportPath, ModulePath: found.Module.Path}
 }

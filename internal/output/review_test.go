@@ -55,6 +55,9 @@ func TestAReviewTellsWhatWasFoundInTheCodeApartFromWhatIsNotKnown(t *testing.T) 
 From: v1 (commit 0123456789ab)
 To: the working tree, with what is staged, what is not and the new files
 
+Issues Compared with v1:
+  Not compared: the analyzed directory had no Go package to analyze at v1, so every issue of now would read as new.
+
 Found in the Code:
 9 declarations are not as they were at v1, in 2 of the 5 packages whose files were compared:
   - added: 2 (1 of them visible to other packages)
@@ -131,7 +134,7 @@ func TestAReviewNamesEverythingWhenAllIsAskedFor(t *testing.T) {
 }
 
 func TestAReviewWithNothingInAListHasASentenceForIt(t *testing.T) {
-	const heading = "and the new files\n\nFound in the Code:\n"
+	const heading = "would read as new.\n\nFound in the Code:\n"
 	nothing := func() Review {
 		return Review{Review: &review.Review{Name: "shop", Revision: "v1", Commit: commitOfReview}}
 	}
@@ -173,7 +176,7 @@ func TestAReviewFromARevisionThatIsNoAncestorGivesTheCommandWithTheCommitWhereTh
 		of := reviewOfShop()
 		of.Path, of.Parted = test.path, &test.parted
 
-		expect(t, of, "\n\n"+undone+test.want+"\nFound in the Code:\n")
+		expect(t, of, "\n\n"+undone+test.want+"\nIssues Compared with v1:\n")
 	}
 }
 
@@ -231,6 +234,7 @@ func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 
 	want := onOneLine(t, `{"schema_version":1,"analyzer_version":"1.2.3",
 		"revision":{"name":"v1","commit":"`+commitOfReview+`","is_ancestor":false,"merge_base":"`+commitOfReview+`"},
+		"issues":null,
 		"found_in_code":{"packages":[
 			{"package":{"import_path":"example.com/shop","directory":"."},"name":"shop","previous_name":"store","is_command":false,
 				"compared_files":["a.go"],"declarations":[],"has_reach_not_followed":false,"audience":""},
@@ -256,7 +260,7 @@ func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 		t.Errorf("the document is\n%s\nwant\n%s", got, want)
 	}
 	empty := Review{Review: &review.Review{Name: "shop", Revision: "v1", Commit: commitOfReview}}
-	if got := onOneLine(t, written(t, ReviewJSON{Review: empty})); !strings.Contains(got, `"is_ancestor":true},"found_in_code":{"packages":[]},"test_candidates":{`) ||
+	if got := onOneLine(t, written(t, ReviewJSON{Review: empty})); !strings.Contains(got, `"is_ancestor":true},"issues":null,"found_in_code":{"packages":[]},"test_candidates":{`) ||
 		!strings.Contains(got, `"files_not_compared":[],"files_not_read_whole":[],"files_with_no_earlier_version":[],"files_changed_elsewhere":0`) {
 		t.Errorf("the document with no change is\n%s\nwant its lists empty", got)
 	}

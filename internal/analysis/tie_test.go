@@ -236,7 +236,7 @@ func TestAReviewFindsTheUsesInAFileOfNoRevisionWhereItsModuleWas(t *testing.T) {
 			path: "example.com/store", moved: true,
 			uses: "shop/rates [] [] anyone\n  Of\n  Old\nstore/rates [] [] anyone\n",
 			note: "1 file that no revision has (store/gen/g.go) is of a module, or imports one, that the revision has neither in the same directory " +
-				"nor with the same path, so its uses of other packages are not told of the revision.",
+				"nor with the same path, so its uses of other packages are not told of the revision, and its couplings there are told as new.",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
