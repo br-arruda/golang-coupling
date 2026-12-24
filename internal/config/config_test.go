@@ -291,3 +291,49 @@ func TestAPatternThatIsNotValidIsAnErrorThatNamesTheFileAndThePattern(t *testing
 		refused(t, root, "", "Invalid glob pattern: ", filepath.Join(root, ".coupling.toml"), key, "internal/[store")
 	}
 }
+
+func TestAnOverrideOfVolatilityIsTheFirstLevelThatSelectsThePackage(t *testing.T) {
+	root := project(t, map[string]string{".coupling.toml": `
+[volatility]
+low = ["internal/**"]
+medium = ["internal/api", "internal/beta"]
+high = ["internal/beta"]
+[subdomains]
+core = ["cmd"]
+`})
+	settings := load(t, root, "")
+
+	for directory, want := range map[string]config.Level{
+		"internal/beta": config.High,
+		"internal/api":  config.Medium,
+		"internal/web":  config.Low,
+		"cmd":           "",
+	} {
+		if got, ok := settings.VolatilityOverride(filepath.Join(root, directory)); got != want || ok != (want != "") {
+			t.Errorf("override of %s: %q, %t; want %q", directory, got, ok, want)
+		}
+	}
+}
+
+func TestTheFileSaysWhichPackagesAreAPreludeAndWhichFilesAreLeftOut(t *testing.T) {
+	root := project(t, map[string]string{".coupling.toml": `
+[analysis]
+prelude_packages = ["internal/log", "internal/errs/**"]
+exclude = ["internal/pb/**", "**/*_gen.go"]
+`})
+	settings := load(t, root, "")
+
+	for directory, want := range map[string]bool{"internal/log": true, "internal/errs/code": true, "internal/pb": false, "internal/web": false} {
+		if got := settings.IsPrelude(filepath.Join(root, directory)); got != want {
+			t.Errorf("%s is a prelude: %t, want %t", directory, got, want)
+		}
+	}
+	for file, want := range map[string]bool{
+		"internal/pb/v1/order.go": true, "internal/web/routes_gen.go": true, "main_gen.go": true,
+		"internal/web/routes.go": false, "internal/log/log.go": false,
+	} {
+		if got := settings.Excludes(filepath.Join(root, file)); got != want {
+			t.Errorf("%s is left out: %t, want %t", file, got, want)
+		}
+	}
+}

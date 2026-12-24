@@ -33,10 +33,37 @@ const (
 	Generic    Subdomain = "generic"
 )
 
+// Level is how volatile a project says that a package is, in place of what its history tells.
+type Level string
+
+// The levels, in the order in which their patterns are tried.
+const (
+	High   Level = "high"
+	Medium Level = "medium"
+	Low    Level = "low"
+)
+
 // Subdomain is the one of the package in this directory, given as an absolute path; false when no pattern selects it.
 func (c *Config) Subdomain(directory string) (Subdomain, bool) {
 	key, ok := c.declared.Subdomains.first(known["subdomains"], c.nameOf(directory))
 	return Subdomain(key), ok
+}
+
+// VolatilityOverride is the level declared for the package in this directory, given as an absolute path; false when no
+// pattern selects it.
+func (c *Config) VolatilityOverride(directory string) (Level, bool) {
+	key, ok := c.declared.Volatility.first(known["volatility"], c.nameOf(directory))
+	return Level(key), ok
+}
+
+// IsPrelude says whether the package in this directory, given as an absolute path, is expected to be used everywhere.
+func (c *Config) IsPrelude(directory string) bool {
+	return c.declared.Analysis["prelude_packages"].selects(c.nameOf(directory))
+}
+
+// Excludes says whether this file, given as an absolute path, is left out of the analysis.
+func (c *Config) Excludes(file string) bool {
+	return c.declared.Analysis["exclude"].selects(c.nameOf(file))
 }
 
 // nameOf is what the patterns see of an absolute path: with "/", the path from the directory of the configuration file
