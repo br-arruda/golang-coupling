@@ -25,7 +25,7 @@ type Limits struct {
 
 // Structure finds the packages of a project that are too large, that depend on too many others, or that too many others
 // depend on. How far a package is above a limit says how large the problem would be, and its volatility whether there is
-// one (ADR-005).
+// one (ADR-005): for those that depend on it, only that of what it exports.
 func Structure(project *coupling.Project, limits Limits) []Issue {
 	var found []Issue
 	for _, pkg := range project.Packages() {
@@ -82,7 +82,7 @@ func highAfferentCoupling(pkg coupling.Package, traits coupling.Traits, count in
 	if traits.Prelude {
 		return Issue{}
 	}
-	return weigh(Issue{
+	return weighByExports(Issue{
 		Kind:        HighAfferentCoupling,
 		Severity:    severityOfCount(count, limit),
 		Source:      fmt.Sprintf("%d dependents", count),
@@ -91,28 +91,64 @@ func highAfferentCoupling(pkg coupling.Package, traits coupling.Traits, count in
 		Action:      "If it hides volatile knowledge, consider a small interface that offers only what its dependents use.",
 		Score:       scoreOfCount(count, limit),
 		TimesLimit:  timesLimit(count, limit),
-	}, traits.Volatility)
+	}, traits)
 }
 
 // weigh gives an issue about the size of something the severity that the volatility of its package leaves to it, and says
 // what that rests on.
 func weigh(issue Issue, evidence coupling.VolatilityEvidence) Issue {
-	volatility, consequence := evidence.Volatility(), notLowered+"."
+	level := levelOf(evidence)
+	if evidence.Volatility().Known() {
+		level += fmt.Sprintf(" (%s)", basisOf(evidence))
+	}
+	return ground{"Its volatility is " + level, "this package", "the package"}.weigh(issue, evidence.Volatility())
+}
+
+// weighByExports is weigh for an issue about those that depend on a package: a commit reaches them only when it changes what
+// the package exports. What the project declared of the package decides before that.
+func weighByExports(issue Issue, traits coupling.Traits) Issue {
+	exports, isCut := traits.VolatilityOfExports(), traits.Volatility.HistoryCut
+	if !traits.Exports.Read || exports.Basis() != coupling.HistoryBasis {
+		return weigh(issue, traits.Volatility)
+	}
+	noun := "commits"
+	if traits.Volatility.Commits == 1 {
+		noun = "commit"
+	}
+	said := fmt.Sprintf("The package changed in %s %s of the window of the history, and %s of them changed what it exports: "+
+		"the volatility of that is %s", commitsOf(traits.Volatility), noun, countOf(traits.Exports.Commits, isCut), levelOf(exports))
+	return ground{said, "what it exports", "what it exports"}.weigh(issue, exports.Volatility())
+}
+
+// levelOf words a volatility, whether or not it is known.
+func levelOf(evidence coupling.VolatilityEvidence) string {
+	if volatility := evidence.Volatility(); volatility.Known() {
+		return string(volatility)
+	}
+	return notTakenAsStable
+}
+
+// ground is what the severity of an issue rests on, in words.
+type ground struct {
+	// said is the volatility and where it comes from.
+	said string
+	// stable is what has to stay stable for a Low issue to be acceptable, and risky what makes it a risk by becoming volatile.
+	stable, risky string
+}
+
+func (g ground) weigh(issue Issue, volatility coupling.Volatility) Issue {
+	consequence := notLowered + "."
 	switch volatility {
 	case coupling.LowVolatility:
 		issue.Severity = min(issue.Severity, Low)
-		issue.Action = "No action needed while this package stays stable."
-		consequence = "so this is acceptable, and only risky if the package becomes volatile."
+		issue.Action = fmt.Sprintf("No action needed while %s stays stable.", g.stable)
+		consequence = fmt.Sprintf("so this is acceptable, and only risky if %s becomes volatile.", g.risky)
 	case coupling.MediumVolatility:
 		issue.Severity = min(issue.Severity, Medium)
 		consequence = "so the severity is Medium at most."
 	}
-	level := notTakenAsStable
-	if volatility.Known() {
-		level = fmt.Sprintf("%s (%s)", volatility, basisOf(evidence))
-	}
 	issue.atWorstCase = !volatility.Known()
-	issue.Description += fmt.Sprintf(" Its volatility is %s, %s", level, consequence)
+	issue.Description += fmt.Sprintf(" %s, %s", g.said, consequence)
 	return issue
 }
 
