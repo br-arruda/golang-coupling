@@ -74,8 +74,10 @@ func isolateGit(t *testing.T) {
 			}
 		}
 	}
-	settings := filepath.Join(t.TempDir(), "empty.gitconfig")
-	if err := os.WriteFile(settings, nil, 0o600); err != nil {
+	settings := filepath.Join(t.TempDir(), "only.gitconfig")
+	// Git starts no maintenance after a commit or a fetch, with its name of now nor with the one before git 2.29: it goes on
+	// after the command ends and changes the files of the repository under the test.
+	if err := os.WriteFile(settings, []byte("[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("GIT_CONFIG_GLOBAL", settings)

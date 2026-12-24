@@ -105,18 +105,24 @@ func changingShop(t *testing.T) string {
 	return root
 }
 
-// git runs a command of git, which these tests need on the machine, three months before the present. No variable of git
-// reaches it: a hook sets those that name the repository of the person.
-func git(t *testing.T, directory string, arguments ...string) {
+// git gives what a command of git writes, which these tests need on the machine, three months before the present. No
+// variable of git reaches it: a hook sets those that name the repository of the person.
+func git(t *testing.T, directory string, arguments ...string) string {
 	t.Helper()
 	command := exec.Command("git", append([]string{
-		"-c", "user.name=Someone", "-c", "user.email=someone@example.com", "-c", "commit.gpgSign=false", "-c", "core.hooksPath=",
+		"-c", "user.name=Someone", "-c", "user.email=someone@example.com", "-c", "commit.gpgSign=false", "-c", "tag.gpgSign=false",
+		"-c", "core.hooksPath=", "-c", "core.excludesFile=",
+		// Git starts none of these, which go on after the command ends and change the files of the repository under the test:
+		// the maintenance after a commit, its name before git 2.29, and the daemon that watches the files.
+		"-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "core.fsmonitor=false",
 	}, arguments...)...)
 	command.Dir = directory
 	date := present.AddDate(0, -3, 0).Format(time.RFC3339)
 	command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
 	command.Env = append(command.Env, "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
-	if output, err := command.CombinedOutput(); err != nil {
+	output, err := command.CombinedOutput()
+	if err != nil {
 		t.Fatalf("this test needs git: git %v: %v\n%s", arguments, err, output)
 	}
+	return string(output)
 }
