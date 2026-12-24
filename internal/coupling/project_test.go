@@ -63,3 +63,23 @@ func packageIn(module, directory string) Package {
 	}
 	return Package{ImportPath: module + "/" + directory, ModulePath: module}
 }
+
+func TestAPersonReadsAPackageOfTheProjectAsItsDirectoryAndAnyOtherAsItsImportPath(t *testing.T) {
+	workspace := NewProject(app, tools)
+	for _, test := range []struct {
+		pkg  Package
+		want string
+	}{
+		{packageIn(app, "internal/balance"), "./internal/balance"},
+		{packageIn(app, ""), "."},
+		{packageIn(tools, "lint"), "./lint"},
+		{packageIn(tools, ""), "."},
+		{packageIn("example.com/other", "internal/balance"), "example.com/other/internal/balance"},
+		{packageIn("example.com/other", ""), "example.com/other"},
+		{Package{ImportPath: "net/http"}, "net/http"},
+	} {
+		if got := workspace.DisplayName(test.pkg); got != test.want {
+			t.Errorf("%s is shown as %q, want %q", test.pkg.ImportPath, got, test.want)
+		}
+	}
+}
