@@ -30,6 +30,8 @@ type Declared struct {
 	Whole string
 	// Members are the names of them, in the order in which the type has them, when the order can matter.
 	Members []string
+	// Fields is how many fields a struct has, those that are not exported too.
+	Fields int
 	// In is the type that it is written inside of, for a field and for a method of an interface.
 	In string
 	// Line is where it starts.
@@ -42,6 +44,26 @@ func SameOrder(a, b Declared) bool {
 		return slices.DeleteFunc(slices.Clone(members), func(name string) bool { return !slices.Contains(others, name) })
 	}
 	return slices.Equal(inBoth(a.Members, b.Members), inBoth(b.Members, a.Members))
+}
+
+// SameUnkeyed says whether a literal with no keys that another package could write of the first version of a struct has each
+// of its values in the same field of the second, or in one with another name in its place. One can be written only while
+// every field is exported, and only of a type that the other package can name: that a list of others may leave the name out
+// is not followed.
+func SameUnkeyed(was, is Declared) bool {
+	isStruct := is.Fields > 0 || was.Seen == is.Seen
+	if !ast.IsExported(was.Name) || was.Fields != len(was.Members) || was.Fields == 0 || !isStruct {
+		return true
+	}
+	if is.Fields != was.Fields || is.Fields != len(is.Members) {
+		return false
+	}
+	for place, name := range was.Members {
+		if at := slices.Index(is.Members, name); at >= 0 && at != place {
+			return false
+		}
+	}
+	return true
 }
 
 // DeclaredIn gives what the text of a Go file declares, in its order. A text with an error of syntax declares nothing, as a
@@ -99,15 +121,16 @@ func (d *declaration) addFunction(function *ast.FuncDecl) {
 		declared.Name, declared.Kind = owner+"."+name, coupling.MethodDeclaration
 		declared.Visible = declared.Visible && d.around.isReached(owner)
 	}
-	declared.Whole, declared.Seen = texts(function)
+	nameAllByPlace(function)
+	declared.Whole, declared.Seen = printed(function), seen(function)
 	d.add(function.Name.Pos(), declared)
 }
 
-// texts are the whole text of a node and what another package sees of it. The node keeps only the second.
-func texts(node ast.Node) (whole, seen string) {
-	whole = printed(node)
+// seen is the text of what another package sees of a node, which keeps only that. The names of one line share their type, so
+// what is wanted whole of any of them is printed before.
+func seen(node ast.Node) string {
 	ast.Inspect(node, keepWhatIsSeen)
-	return whole, printed(node)
+	return printed(node)
 }
 
 // addGroup adds the types, the constants or the variables that are declared together.
@@ -117,11 +140,9 @@ func (d *declaration) addGroup(group *ast.GenDecl) {
 			d.addType(spec)
 		}
 	}
-	for _, value := range valuesOf(group) {
-		if group.Tok == token.CONST {
-			d.addConstant(value)
-		} else {
-			d.addVariable(value)
-		}
+	if group.Tok == token.CONST {
+		d.addConstants(valuesOf(group))
+	} else {
+		d.addVariables(valuesOf(group))
 	}
 }

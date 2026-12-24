@@ -11,10 +11,12 @@ import (
 	"os/exec"
 	"runtime"
 	"strconv"
+	"time"
 
 	"github.com/spf13/pflag"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/output"
 	"github.com/br-arruda/golang-coupling/internal/web"
 )
@@ -45,14 +47,14 @@ func serve(asked *request, stdout, stderr io.Writer) error {
 		return fmt.Errorf("the port %d cannot be used: %w; choose another with --port", asked.port, causeOfListening(err))
 	}
 	defer func() { _ = listener.Close() }()
-	document, err := panelOf(asked, newProgress(stderr))
+	analyzed, err := panelOf(asked, newProgress(stderr))
 	if err != nil {
 		return explain(asked, err)
 	}
 
 	ended := hearEnding() // before the address is told, so that whoever reads it may end the command
 	failed := make(chan error, 2)
-	go func() { failed <- web.Serve(listener, document) }()
+	go func() { failed <- web.Serve(listener, analyzed) }()
 	address := fmt.Sprintf("http://%s/", listener.Addr()) // NOSONAR go:S5332: served to this machine alone, for whose address no browser trusts a certificate (ADR-009)
 	if _, err := fmt.Fprintf(stdout, "The panel is at %s\nPress Ctrl+C to end it.\n", address); err != nil {
 		return err
@@ -81,17 +83,18 @@ func causeOfListening(err error) error {
 	return err
 }
 
-func panelOf(asked *request, progress *progress) ([]byte, error) {
+func panelOf(asked *request, progress *progress) (web.Analyzed, error) {
 	defer progress.end()
+	since := time.Now()
 	progress.say("analyzing " + cmp.Or(asked.path, "."))
 	found, err := analysis.Run(asked.analysis)
 	if err != nil {
-		return nil, err
+		return web.Analyzed{}, err
 	}
 	var document bytes.Buffer
 	summary := output.Summary{Name: found.Name, Project: found.Project, Report: found.Report, Manifest: found.Manifest}
-	err = output.Panel{Summary: summary, Version: ownVersion()}.Write(&document)
-	return document.Bytes(), err
+	err = output.Panel{Summary: summary, Version: ownVersion(), CoChanges: found.CoChanges, Months: found.History.Months, MostPackages: churn.MaxDirectories}.Write(&document)
+	return web.Analyzed{Document: document.Bytes(), Root: found.Root, Since: since}, err
 }
 
 // open opens the browser of the person, and waits for the program that does it to end.

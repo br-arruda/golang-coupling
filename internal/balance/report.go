@@ -17,10 +17,13 @@ type Report struct {
 	// NotCheckedOut is the number of Go files that the repository has and a sparse checkout does not, so that nothing here is
 	// about them.
 	NotCheckedOut int
+	// SubmodulesNotRead is the number of submodules with Go code of the project that were not read, as one that is not checked
+	// out.
+	SubmodulesNotRead int
 	// Score is the mean of those of the internal couplings, from 0 to 1, the best and that of a project with none.
 	Score float64
 	// Grade follows the issues that are neither diagnostics nor Low. It is an A only when every volatility is known
-	// and the checkout leaves out no file.
+	// and no code of the project is known to be missing.
 	Grade Grade
 	// Reason explains the grade.
 	Reason Reason
@@ -33,7 +36,10 @@ type Report struct {
 // out unless all are asked for, which changes the list and its counts, and never the grade nor what drives it.
 // The history is how much was read for the volatilities, and says only what would make known those that are not.
 func NewReport(project *coupling.Project, found []Issue, history History, all bool) Report {
-	report := Report{Issues: list(found, all), Score: 1, NotCheckedOut: project.NotCheckedOut(), places: project.DisplayNames()}
+	report := Report{
+		Issues: list(found, all), Score: 1, places: project.DisplayNames(),
+		NotCheckedOut: project.NotCheckedOut(), SubmodulesNotRead: project.SubmodulesNotRead(),
+	}
 	report.LowLeftOut = len(list(found, true)) - len(report.Issues)
 	total := 0.0
 	for _, c := range project.Couplings() {
@@ -48,9 +54,13 @@ func NewReport(project *coupling.Project, found []Issue, history History, all bo
 	if report.InternalCouplings > 0 {
 		report.Score = total / float64(report.InternalCouplings)
 	}
-	report.Grade = gradeOf(graded(report.Issues), evidence{report.InternalCouplings, report.UnknownVolatility, report.NotCheckedOut})
+	report.Grade = gradeOf(graded(report.Issues), report.evidence())
 	report.Reason = reasonFor(report.Issues, report.InternalCouplings, report.Cap(), history)
 	return report
+}
+
+func (r Report) evidence() evidence {
+	return evidence{r.InternalCouplings, r.UnknownVolatility, r.NotCheckedOut, r.SubmodulesNotRead}
 }
 
 // Count is the number of listed issues of this severity, with the diagnostics.

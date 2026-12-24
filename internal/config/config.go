@@ -74,7 +74,7 @@ func (c *Config) Unmatched(directories, excluded []string) []Pattern {
 		if each.Key == "analysis.exclude" {
 			names = files
 		}
-		if c.startsInside(each.Pattern) && !slices.ContainsFunc(names, patterns{each.Pattern}.selects) {
+		if c.StartsIn(c.analyzed, each) && !slices.ContainsFunc(names, patterns{each.Pattern}.selects) {
 			unmatched = append(unmatched, each)
 		}
 	}
@@ -89,13 +89,13 @@ func (c *Config) namesOf(paths []string) []string {
 	return names
 }
 
-// startsInside says whether what comes before the first wildcard of a pattern is in the analyzed path.
-func (c *Config) startsInside(pattern string) bool {
-	start := filepath.FromSlash(fixedStart(pattern))
+// StartsIn says whether what comes before the first wildcard of a pattern is in a directory, given as an absolute path.
+func (c *Config) StartsIn(directory string, pattern Pattern) bool {
+	start := filepath.FromSlash(fixedStart(pattern.Pattern))
 	if !filepath.IsAbs(start) {
 		start = filepath.Join(filepath.Dir(c.file), start)
 	}
-	relative, err := filepath.Rel(c.analyzed, start)
+	relative, err := filepath.Rel(directory, start)
 	return err == nil && filepath.IsLocal(relative)
 }
 

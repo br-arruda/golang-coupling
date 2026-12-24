@@ -77,7 +77,11 @@ var onlyToRead = []string{
 	"GIT_OPTIONAL_LOCKS=0",
 }
 
-// gitCommand is the one place that starts git, or any program.
+// gitCommand is the one place that starts git, or any program. What is not asked of git here is as important: no command writes
+// in the repository, takes a lock, fetches, nor starts a program that the repository names. Those are the daemon that watches
+// the files, the transports and what they ask for a password, all closed here; the filters of the files, which gitOnFiles
+// closes; the hooks, which only a command that writes an index starts, and keptInAnotherIndex closes them; and the pager, the
+// aliases, the programs that show a difference and those that check a signature, which no command that is used here starts.
 func gitCommand(directory, input string, arguments ...string) *exec.Cmd {
 	// The daemon that watches the files has its own in the repository, and a command that looks at the files starts it.
 	arguments = append([]string{"-c", "core.fsmonitor=false"}, arguments...)
@@ -87,6 +91,44 @@ func gitCommand(directory, input string, arguments ...string) *exec.Cmd {
 	command.Stdin = strings.NewReader(input)
 	command.Env = append(slices.DeleteFunc(command.Environ(), namesARepository), onlyToRead...)
 	return command
+}
+
+// gitOnFiles is git for a command that looks at the files of the working tree, and the only way to run one. To know whether a
+// file is the one that it has, git gives its content to the program that a filter names, and that may write anywhere, as the
+// one of Git LFS does in the repository. Here every filter is turned off, so a file that goes through one has for git the
+// content that it has on the disk.
+func gitOnFiles(directory, input string, arguments ...string) (string, error) {
+	names, err := filtersOf(directory)
+	if err != nil {
+		return "", err
+	}
+	var off []string
+	for _, name := range names {
+		if strings.Contains(name, "=") {
+			return "", fmt.Errorf("the filter %q of the configuration of git cannot be turned off, for the \"=\" in its name", name)
+		}
+		for _, setting := range []string{"clean=", "smudge=", "process=", "required=false"} {
+			off = append(off, "-c", "filter."+name+"."+setting)
+		}
+	}
+	return git(directory, input, append(off, arguments...)...)
+}
+
+// filtersOf gives the names of the filters that the configuration of git has for this directory, from any of its files.
+func filtersOf(directory string) ([]string, error) {
+	list, err := git(directory, "", "config", "--null", "--name-only", "--get-regexp", `^filter\..*\.`)
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 1 {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for setting := range strings.SplitSeq(strings.TrimSuffix(list, "\x00"), "\x00") {
+		names = append(names, setting[len("filter."):strings.LastIndex(setting, ".")])
+	}
+	slices.Sort(names)
+	return slices.Compact(names), nil
 }
 
 func failure(err error) error {

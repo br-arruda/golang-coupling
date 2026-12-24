@@ -143,7 +143,7 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--web", "--check"}, "--web does not go with --check: the command prints one of the two"},
 		{[]string{"--web", "--history=3"}, "--web does not go with --history: the command prints one of the two"},
 		{[]string{"--web", "--output", "panel.html"}, "--web does not go with --output: it shows the analysis in the browser"},
-		{[]string{"--web", "--all"}, "--web does not go with --all: the panel has everything"},
+		{[]string{"--web", "--all"}, "--web does not go with --all: the panel lists every issue"},
 		{[]string{"--web", "--blind-spots"}, "--web does not go with --blind-spots: the panel has everything"},
 		{[]string{"--port", "3001"}, "--port goes only with --web"},
 		{[]string{"--no-open"}, "--no-open goes only with --web"},

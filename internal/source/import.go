@@ -115,16 +115,16 @@ func (u *user) lose(name *ast.Ident, importPath string, around []ast.Node) {
 // and there only as the type of what is written out.
 func isWrittenAsType(name *ast.Ident, around []ast.Node, declaring ast.Node) bool {
 	spec, ok := declaring.(*ast.ValueSpec)
-	if !ok || spec.Type != nil && isIn(name, spec.Type) {
+	if !ok || spec.Type != nil && isWrittenIn(name, spec.Type) {
 		return true
 	}
 	return slices.ContainsFunc(around, func(node ast.Node) bool {
 		literal, ok := node.(*ast.CompositeLit)
-		return ok && literal.Type != nil && isIn(name, literal.Type)
+		return ok && literal.Type != nil && isWrittenIn(name, literal.Type)
 	})
 }
 
-func isIn(name *ast.Ident, node ast.Node) bool {
+func isWrittenIn(name *ast.Ident, node ast.Node) bool {
 	return node.Pos() <= name.Pos() && name.Pos() < node.End()
 }
 
@@ -218,7 +218,9 @@ func (u *user) attribute(name string, to *imported) {
 func (u *user) addBareImports() {
 	for _, each := range u.imports {
 		if u.isBare(each) {
-			u.add(u.target(each.path), u.referenceAt(coupling.BareImport, "", each.at.Pos()))
+			reference := u.referenceAt(coupling.BareImport, "", each.at.Pos())
+			reference.ForEffect = each.name == blank
+			u.add(u.target(each.path), reference)
 			if pkg := u.byPath[each.path]; pkg != nil && each.name != blank && !u.lacking[each.path] {
 				pkg.unknown++
 			}

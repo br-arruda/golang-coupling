@@ -39,19 +39,47 @@ type taken struct {
 	apart []string
 }
 
+// withoutUnused leaves out the files of the modules with which the revision is not built, as nothing of them was read there.
+func (t taken) withoutUnused(there *source.Discovery) taken {
+	isUnused := func(file string) bool {
+		return slices.ContainsFunc(there.Unused, func(each source.UnusedModule) bool {
+			return strings.HasPrefix(file, pathFrom(there.Root, each.Dir)+"/")
+		})
+	}
+	read := taken{files: map[origin][]string{}, places: t.places, apart: slices.DeleteFunc(slices.Clone(t.apart), isUnused)}
+	for why, files := range t.files {
+		read.files[why] = slices.DeleteFunc(slices.Clone(files), isUnused)
+	}
+	return read
+}
+
+// takenWords are how the files are told: how they were taken, and what of one that is apart, or of many, is so.
+type takenWords struct{ how, ofOne, ofMany, so string }
+
+const (
+	asUnchanged = "as unchanged, with what the checkout has now, so what changed in such a file is not told"
+	couplings   = "couplings there are"
+	uses        = "uses of other packages are"
+)
+
 // compared tells what was taken for a comparison with now, and what could not be, empty when there was nothing.
 func (t taken) compared() string {
-	return t.told("as unchanged, with what the checkout has now, so what changed in such a file is not told", "are told as new")
+	return t.told(takenWords{asUnchanged, "its " + couplings, "their " + couplings, "told as new"})
+}
+
+// reviewed is compared for a review of what changed, which tells the uses of a name and no coupling.
+func (t taken) reviewed() string {
+	return t.told(takenWords{asUnchanged, "its " + uses, "their " + uses, "not told of the revision"})
 }
 
 // atMoment is compared for a moment of a series.
 func (t taken) atMoment() string {
-	return t.told("with what the checkout has now, so what changed in such a file, and whether it was there at the time, is not told", "are not at this point")
+	const how = "with what the checkout has now, so what changed in such a file, and whether it was there at the time, is not told"
+	return t.told(takenWords{how, "its " + couplings, "their " + couplings, "not at this point"})
 }
 
-// told says how the files were taken, and what follows for the couplings of those apart.
-func (t taken) told(how, follows string) string {
-	return strings.TrimSpace(t.toldFiles(how) + " " + t.toldApart(follows))
+func (t taken) told(in takenWords) string {
+	return strings.TrimSpace(t.toldFiles(in.how) + " " + t.toldApart(in))
 }
 
 func (t taken) toldFiles(how string) string {
@@ -69,16 +97,16 @@ func (t taken) toldFiles(how string) string {
 	return counted(all, "file that no revision has was", "files that no revision has were") + " taken " + how + ": " + strings.Join(what, ", ") + "."
 }
 
-func (t taken) toldApart(follows string) string {
+func (t taken) toldApart(in takenWords) string {
 	if len(t.apart) == 0 {
 		return ""
 	}
-	words, their := "files that no revision has (%s) are of a module, or import one,", "their"
+	words, what := "files that no revision has (%s) are of a module, or import one,", in.ofMany
 	if len(t.apart) == 1 {
-		words, their = "file that no revision has (%s) is of a module, or imports one,", "its"
+		words, what = "file that no revision has (%s) is of a module, or imports one,", in.ofOne
 	}
-	return fmt.Sprintf("%d "+words+" that the revision has neither in the same directory nor with the same path, so %s couplings there %s.",
-		len(t.apart), source.FirstNames(t.apart), their, follows)
+	return fmt.Sprintf("%d "+words+" that the revision has neither in the same directory nor with the same path, so %s %s.",
+		len(t.apart), source.FirstNames(t.apart), what, in.so)
 }
 
 // missing is a file of now that the revision does not have.
@@ -88,6 +116,8 @@ type missing struct {
 	// nested is the repository in this one that holds it, by its path from the root, and empty for none.
 	nested string
 	why    origin
+	// isStray says that it is in the directory of a submodule that is not checked out: git passes over it, and does not say so.
+	isStray bool
 	// to is where it goes in the copy, by the path from the root, and content what it has there.
 	to      string
 	content []byte
@@ -108,8 +138,12 @@ func (r *Revision) take(now *source.Discovery, made revisionCopy) (taken, error)
 	for _, place := range made.passedOver.Submodules {
 		found.places[place] = nestedRepository(r.at.Root, filepath.FromSlash(place)) != ""
 	}
+	inputs := slices.Clone(now.Inputs)
+	for _, each := range now.Unused { // the revision may be built with it
+		inputs = append(inputs, each.Inputs...)
+	}
 	var all []missing
-	for _, file := range now.Inputs {
+	for _, file := range inputs {
 		inside, err := filepath.Rel(r.at.Root, file)
 		if err != nil || !filepath.IsLocal(inside) { // the go.mod above the repository, which the copy has as its barrier
 			found.files[outsideRepository] = append(found.files[outsideRepository], pathFrom(r.root, file))
@@ -125,6 +159,8 @@ func (r *Revision) take(now *source.Discovery, made revisionCopy) (taken, error)
 		case leadsWhereItDid(file, filepath.ToSlash(inside), made.passedOver.Links):
 			each.why = behindLink
 			found.places[filepath.ToSlash(inside)] = true
+		default:
+			each.isStray = inNotCheckedOut(now, file)
 		}
 		all = append(all, each)
 	}
@@ -162,6 +198,14 @@ func (r *Revision) take(now *source.Discovery, made revisionCopy) (taken, error)
 	return found, made.add(code)
 }
 
+// inNotCheckedOut says whether a file, by its absolute path, is in the directory of a submodule of these that the checkout does not have.
+func inNotCheckedOut(found *source.Discovery, file string) bool {
+	return slices.ContainsFunc(found.Submodules, func(submodule source.Submodule) bool {
+		inside, err := filepath.Rel(submodule.Dir, file)
+		return !submodule.IsGone && err == nil && filepath.IsLocal(inside)
+	})
+}
+
 // tieWith gives the file its place in the copy, none when nothing ties its module, and the imports that it has there. It says
 // whether every module that the file is about is tied.
 func (m *missing) tieWith(ties *ties) (isTied bool, err error) {
@@ -192,7 +236,7 @@ func leadsWhereItDid(file, place string, links []churn.SymbolicLink) bool {
 func (r *Revision) withoutNew(all []missing) ([]missing, error) {
 	var asked []string
 	for _, each := range all {
-		if each.why == ignored {
+		if each.why == ignored && !each.isStray {
 			asked = append(asked, each.asked())
 		}
 	}
@@ -202,7 +246,7 @@ func (r *Revision) withoutNew(all []missing) ([]missing, error) {
 	for _, each := range answer {
 		isIgnored[each] = true
 	}
-	return slices.DeleteFunc(all, func(each missing) bool { return each.why == ignored && !isIgnored[each.asked()] }), err
+	return slices.DeleteFunc(all, func(each missing) bool { return each.why == ignored && !each.isStray && !isIgnored[each.asked()] }), err
 }
 
 // add writes these files in the copy, and a mark of each other repository that holds one: the

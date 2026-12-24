@@ -145,13 +145,13 @@ func usesIota(values []ast.Expr) bool {
 func keepWhatIsSeen(node ast.Node) bool {
 	switch node := node.(type) {
 	case *ast.FuncDecl:
+		var names []*ast.Ident
 		if node.Recv != nil && len(node.Recv.List) > 0 {
-			_, names := receiverOf(node.Recv.List[0].Type)
-			nameByPlace(names, node.Type)
+			_, names = receiverOf(node.Recv.List[0].Type)
 		}
-		parameters, names := eachAlone(node.Type.TypeParams)
+		parameters, own := eachAlone(node.Type.TypeParams)
 		node.Type.TypeParams = parameters
-		nameByPlace(names, node.Type)
+		nameByPlace(append(names, own...), node.Type) // in one sequence, as a signature may have both
 		node.Recv, node.Body = unnamed(node.Recv), nil
 	case *ast.TypeSpec:
 		parameters, names := eachAlone(node.TypeParams)

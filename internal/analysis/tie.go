@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/source"
@@ -19,34 +20,42 @@ type ties struct {
 	copied string
 	// byPath are the directories of the modules of the copy, by the paths of the modules, and byModule those found for the
 	// modules of now, empty for one that nothing ties.
-	byPath   map[string]string
+	byPath   map[string][]string
 	byModule map[source.Module]string
 }
 
 func newTies(repository string, now *source.Discovery, made revisionCopy) (*ties, error) {
-	found := &ties{repository: repository, now: now, copied: made.root, byPath: map[string]string{}, byModule: map[source.Module]string{}}
+	found := &ties{repository: repository, now: now, copied: made.root, byPath: map[string][]string{}, byModule: map[source.Module]string{}}
 	err := filepath.WalkDir(made.root, func(file string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.IsDir() && file != made.root && source.IsNoPartOfAProject(entry.Name()) {
+			return filepath.SkipDir
+		}
 		if err != nil || entry.Name() != "go.mod" {
 			return err
 		}
 		if module, err := source.NearestModule(filepath.Dir(file)); err == nil {
-			found.byPath[module.Path] = module.Dir
+			found.byPath[module.Path] = append(found.byPath[module.Path], module.Dir)
 		}
 		return nil
 	})
 	return found, err
 }
 
-// directoryOf is where a module of now is in the copy, false when it is not there: the same directory or that of the module
-// with the same path, whichever has more of its packages, and the same directory when they have as many. A module gets
-// another path or goes to another directory, and two may change places.
+// directoryOf is where a module of now is in the copy, false when it is not there: the directory of the module with the same
+// path or the same directory, whichever has more of its packages. A module gets another path or goes to another directory, and
+// two may change places. With as many packages it is the one with the same path, which is what names a module.
 func (t *ties) directoryOf(module source.Module) (string, bool) {
 	if found, isKnown := t.byModule[module]; isKnown {
 		return found, found != ""
 	}
+	here := t.placeOf(module.Dir)
+	places := slices.Clone(t.byPath[module.Path])
+	if slices.Contains(places, here) {
+		places = slices.Insert(places, 0, here) // of many with the path, the one that did not move
+	}
 	var best string
 	most := -1
-	for _, each := range []string{t.placeOf(module.Dir), t.byPath[module.Path]} {
+	for _, each := range append(places, here) {
 		if each == "" || !isDirectory(each) {
 			continue
 		}

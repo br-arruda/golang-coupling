@@ -6,6 +6,10 @@ import "slices"
 func namesOf(facts Facts) map[string][]string {
 	all := map[string][]string{
 		"files-not-checked-out":        directoriesOf(facts.NotCheckedOut),
+		"submodules-not-checked-out":   facts.Submodules,
+		"submodules-unused":            facts.SubmodulesUnused,
+		"files-in-submodules":          facts.InSubmodules,
+		"modules-unused":               facts.ModulesUnused,
 		"files-not-built":              facts.NotBuilt,
 		"files-excluded":               facts.Excluded,
 		"files-unreadable":             facts.Unreadable,

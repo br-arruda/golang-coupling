@@ -1,7 +1,7 @@
 # UX-001 — The measures of the panel: spaces, type, rows, targets and widths
 
 **Date:** 2026-12-24
-**State:** Firmed — by the navigator in the place of the owner, who asked it to decide by itself; the owner may ask for any of these to be looked at again
+**State:** Firmed — by the navigator in the place of the owner, who asked it to decide by itself; the owner may ask for any of these to be looked at again. Its rules 4 and 7 were replaced on 2026-12-24 by [UX-003](UX-003-issues-evidence-and-code-in-the-panel.md), rules 1 and 2
 **Origin:** story 76, the first view of the web panel, and the four looks of the critic of frontends at it
 
 ## Context

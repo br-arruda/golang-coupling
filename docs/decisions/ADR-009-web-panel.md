@@ -56,8 +56,9 @@ them is done.
   reason is derived in the browser.
 - The server is one of a person's machine, and is written as one that a page of another site may
   call: it answers only a request made to its own address, it sends a policy of content that allows
-  no other origin and no script written in the page, it gives lines only of Go files below the
-  analyzed directory, and every name of the project enters the page as text.
+  no other origin and no script written in the page, it gives lines only of a place that an
+  evidence of its document names, in a Go file below the analyzed directory, and every name of the
+  project enters the page as text.
 - The views come one story at a time, each with only the controls that work: the grade, the
   structure and what was not analyzed first, then the issues with their evidence and source, the
   graph, the report, the impact, where to start, and the history.

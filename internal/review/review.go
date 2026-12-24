@@ -3,6 +3,8 @@
 package review
 
 import (
+	"slices"
+
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
@@ -31,17 +33,23 @@ type Parted struct {
 
 // Unknown is what the review does not know of the change.
 type Unknown struct {
-	// NotCompared are the changed files that were not looked into, in the order of the reasons.
+	// NotCompared are the changed files that were not looked into, in the order of the reasons, and those that may have changed.
 	NotCompared []NotCompared
 	// Broken are the changed files that could not be read or do not parse.
 	Broken []Broken
 	// Unversioned are the Go files that an analysis reads and of which nothing tells an earlier version, by the reasons Ignored,
 	// Links and Submodules. Whether they changed is not known.
 	Unversioned []NotCompared
+	// Structs are those that changed only for a literal with no keys, when none was found: "Type" by the directory of its package.
+	Structs []Struct
 	// Elsewhere is how many files changed in the repository out of the directory.
 	Elsewhere int
+	// OtherPlatform is how many files for another platform the project has, whose uses are in no list.
+	OtherPlatform int
 	// Manifest is what was not read of the whole project.
 	Manifest manifest.Manifest
+	// AtRevision has the notes about the revision that the manifest does not have. It is empty when no use was looked for there.
+	AtRevision []manifest.Note
 }
 
 // NotCompared are the changed files that were not compared for one reason.
@@ -49,6 +57,9 @@ type NotCompared struct {
 	Reason Reason
 	Files  []string
 }
+
+// Struct is one of a package, by its directory.
+type Struct struct{ Directory, Name string }
 
 // Reason is why a changed file is not compared. Its text is short, in kebab-case, and never changes.
 type Reason string
@@ -61,17 +72,20 @@ const (
 	Ignored       Reason = "ignored"
 	NotBuilt      Reason = "other-platform"
 	Excluded      Reason = "excluded"
+	NotCheckedOut Reason = "not-checked-out"
 	NeverRead     Reason = "directory-left-out"
 	Links         Reason = "link"
 	Submodules    Reason = "submodule"
+	Filtered      Reason = "filtered"
 	InNoModule    Reason = "no-module"
 	InClosedPlace Reason = "directory-unreadable"
 	InMixedPlace  Reason = "many-packages"
 )
 
-// Reasons are those of the changed files, in the order of a report. No file that git ignores is known to have changed.
+// Reasons are those of the changed files, in the order of a report. No file that git ignores is known to have changed. A
+// Filtered one may be as it was: only a filter of git, which is not started, would tell.
 var Reasons = []Reason{
-	Tests, Generated, NotGo, NotBuilt, Excluded, NeverRead, Links, Submodules, InNoModule, InMixedPlace, InClosedPlace,
+	Tests, Generated, NotGo, NotBuilt, Excluded, NotCheckedOut, NeverRead, Links, Submodules, Filtered, InNoModule, InMixedPlace, InClosedPlace,
 }
 
 // Broken is a changed file that could not be read or does not parse, on one side at least. It is compared on none, as what
@@ -103,7 +117,35 @@ type Package struct {
 	// Declarations are the ones that are not as they were, by change and name. The members of a type that is all new or all gone
 	// are not in it.
 	Declarations []Declaration
+	// Dependents are the packages of the project that depend on it directly, and Further those that do through others: at the
+	// revision, for a package that is gone. They are looked for when a declaration was removed or changed.
+	Dependents, Further []Neighbour
+	// Audience is who may use it besides those that were read.
+	Audience Audience
 }
+
+// IsTouched says whether something that the package had is not as it was.
+func (p Package) IsTouched() bool {
+	return slices.ContainsFunc(p.Declarations, func(each Declaration) bool { return each.Change != Added })
+}
+
+// Neighbour is another package of the project, with its directory as Package has it.
+type Neighbour struct{ ImportPath, Directory string }
+
+// Audience is who may use a package of which no user was found. Its text is short, in kebab-case, and never changes.
+type Audience string
+
+// The audiences.
+const (
+	// Nobody is for a command, which no package imports.
+	Nobody Audience = "nobody"
+	// WithinInternal is for a package below a directory internal, when all that the language lets import it was looked into.
+	WithinInternal Audience = "within-internal"
+	// RestOfModule is for such a package when only a part of its module was looked into.
+	RestOfModule Audience = "rest-of-module"
+	// Anyone is for any other package: who uses it outside the project is not known.
+	Anyone Audience = "anyone"
+)
 
 // Change is what was done to a declaration or to a package.
 type Change string
@@ -132,4 +174,39 @@ type Declaration struct {
 	// File and Line are where it is or, when it was removed, where it was.
 	File string
 	Line int
+	// Unkeyed says that a literal of the struct with no keys, which another package could write, no longer has its values in
+	// the fields that they were in: the order or the number of the fields is not as it was.
+	Unkeyed bool
+	// Otherwise is the change that it has without those literals, empty when it has none.
+	Otherwise Change
+	// Uses is nil for one that was added and for one that no other package can name.
+	Uses *Uses
+}
+
+// Uses are where other packages of the project use a declaration that was removed or changed, by its name or by that of a
+// part of it. They come by package, and the references of each by file and line. When the change is of the literals with no
+// keys, the packages that have one, and the values in it, come before the others.
+type Uses struct {
+	// Found are those of now or, for a declaration that was removed, those of the revision.
+	Found []User
+	// Left are those of now of a declaration that was removed.
+	Left []User
+	// LiteralsUnder is the struct of a field that was removed, when it changed for its literals with no keys: they do not write
+	// the name of the field, so they are told under the struct and not in Left. It is empty for any other.
+	LiteralsUnder string
+	// OfParts is how many are of a part that was removed or changed too, and are told only there.
+	OfParts int
+}
+
+// User is a package that uses a declaration, with its references to it.
+type User struct {
+	Neighbour
+	References []Reference
+}
+
+// Reference is one place where a package uses a declaration.
+type Reference struct {
+	coupling.Reference
+	// Unkeyed says that it is a value in a struct literal with no keys, which its place ties to the field.
+	Unkeyed bool
 }

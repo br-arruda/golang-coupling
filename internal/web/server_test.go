@@ -54,7 +54,7 @@ func TestTheAddressOfThePortOfTheWebNeedsNoPort(t *testing.T) {
 	request.Host = "127.0.0.1"
 	answer := httptest.NewRecorder()
 
-	handler("127.0.0.1:80", nil).ServeHTTP(answer, request)
+	handler("127.0.0.1:80", Analyzed{}).ServeHTTP(answer, request)
 
 	if answer.Code != http.StatusOK {
 		t.Errorf("a request to 127.0.0.1 at the port 80 answers %d, want 200", answer.Code)
@@ -107,7 +107,7 @@ func TestThePanelIsServedAtTheAddressOfTheListenerUntilItCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	ended := make(chan error, 1)
-	go func() { ended <- Serve(listener, []byte(document)) }()
+	go func() { ended <- Serve(listener, Analyzed{Document: []byte(document)}) }()
 
 	answer, err := http.Get("http://" + listener.Addr().String() + "/api/panel")
 	if err != nil {
@@ -133,6 +133,6 @@ func ask(method, host, path string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, "/", nil)
 	request.URL.Path, request.Host = path, host
 	answer := httptest.NewRecorder()
-	handler(address, []byte(document)).ServeHTTP(answer, request)
+	handler(address, Analyzed{Document: []byte(document)}).ServeHTTP(answer, request)
 	return answer
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -154,6 +155,36 @@ many-packages: mixed/a.go, mixed/b.go
 	}
 	if len(got.Packages) != 0 || got.Unknown.Elsewhere != 2 {
 		t.Errorf("the packages are %q and %d files changed elsewhere, want none and 2", packagesIn(got), got.Unknown.Elsewhere)
+	}
+}
+
+// What a filter would give of a file is not known, because it is not started. A Go file is compared all the same, by its text.
+func TestAFileBehindAFilterIsComparedWhenItIsGoAndElseItsChangeIsNotKnown(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		".gitattributes": "* filter=words\n", "shop/go.mod": "module example.com/shop\n", "shop/a.go": "package shop\n\nfunc A() {}\n", "shop/b.go": "package shop\n",
+		"shop/same.go": "package shop\n", "shop/a_test.go": "package shop\n", "shop/notes": "one\n", "notes": "one\n", "same": "one\n",
+	})
+	git(t, repository, "config", "filter.words.clean", "exit 1")
+	git(t, repository, "config", "filter.words.required", "true")
+	for file, content := range map[string]string{
+		"shop/a.go": "package shop\n\nfunc A()   {}\n", "shop/b.go": "package shop\n\nfunc B() {}\n", "shop/a_test.go": "package shop\n\nfunc T() {}\n",
+		"shop/notes": "a word\n", "notes": "a word\n",
+	} {
+		write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
+	}
+	for _, file := range []string{"shop/same.go", "same"} {
+		if err := os.Chtimes(filepath.Join(repository, filepath.FromSlash(file)), present, present); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got := reviewOf(t, filepath.Join(repository, "shop"), "HEAD")
+
+	if told, want := packagesIn(got), ". example.com/shop shop a.go,b.go; added B b.go:3\n"; told != want {
+		t.Errorf("the packages are\n%s\nwant\n%s", told, want)
+	}
+	if told, want := notComparedIn(got), "filtered: ../notes, a_test.go, notes\n"; told != want || got.Unknown.Elsewhere != 0 {
+		t.Errorf("not compared are\n%s\nand %d files elsewhere, want\n%s\nand none", told, got.Unknown.Elsewhere, want)
 	}
 }
 
@@ -375,6 +406,32 @@ func TestWhatAnotherPackageReachesOfATypeThatIsNotExportedIsToldByTheWholePackag
 		}
 		if told := strings.Join(told, " "); told != test.want {
 			t.Errorf("when %s the review tells\n%s\nwant\n%s", name, told, test.want)
+		}
+	}
+}
+
+func TestAnotherNameForATypeParameterChangesNoDeclaration(t *testing.T) {
+	const file = "package kit\n\ntype Box[T any] struct {\n\tValue T\n\tMany, few []T\n}\n\nfunc (b *Box[T]) Get() T { var one T; return one }\n\ntype List[T any] []T\n\n" +
+		"func Map[T any](all []T, f func(T) T) []T { return nil }\n\ntype Reader[T any] interface{ Read() T }\n"
+	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "kit/kit.go": file})
+	write(t, filepath.Join(repository, "kit", "kit.go"), regexp.MustCompile(`\bT\b`).ReplaceAllString(file, "V"))
+
+	if told, want := packagesIn(reviewOf(t, repository, "HEAD")), "kit example.com/shop/kit kit kit/kit.go\n"; told != want {
+		t.Errorf("the packages are\n%s\nwant\n%s", told, want)
+	}
+}
+
+func TestAPackageOfWhichGitHasNoFileYetIsNewOnlyWhenItIgnoresNone(t *testing.T) {
+	for file, want := range map[string]string{
+		"kit/kept.go":  "kit example.com/shop/kit kit kit/kept.go; added Kept kit/kept.go:3\n",
+		"kit2/kept.go": "kit2 example.com/shop/kit2 kit added kit2/kept.go; added Kept kit2/kept.go:3\n",
+	} {
+		repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "a.go": "package shop\n", ".gitignore": "gen.go\n"})
+		write(t, filepath.Join(repository, "kit", "gen.go"), "package kit\n")
+		write(t, filepath.Join(repository, filepath.FromSlash(file)), "package kit\n\nfunc Kept() {}\n")
+
+		if told := packagesIn(reviewOf(t, repository, "HEAD")); told != want {
+			t.Errorf("with %s the packages are\n%s\nwant\n%s", file, told, want)
 		}
 	}
 }

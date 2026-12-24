@@ -23,13 +23,31 @@ type Review struct {
 	BlindSpots bool
 }
 
-// limits are what no review of the declarations tells, each a sentence.
-var limits = []string{
-	"Who uses what changed was not looked for, so nothing here says that a change is safe, nor that it breaks another package.",
+// limitsOfUses are what no list of uses tells, each a sentence.
+var limitsOfUses = []string{
+	"Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is " +
+		"safe: a user may be hidden in a test, in a generated file, in a file for another platform or in a module outside the project, and " +
+		"so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.",
+	"Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.",
+}
+
+// limitsOfTexts are what no comparison of the declarations tells, each a sentence.
+var limitsOfTexts = []string{
 	"The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another " +
 		"that changed, is not told.",
 	"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as " +
 		"not visible, though the interface may call it.",
+	"What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, " +
+		"whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see. Nor is that a " +
+		"struct with no name, inside a type or a variable, got a field that is not exported: who writes that struct out no longer compiles.",
+}
+
+// limits are the sentences that hold for this review.
+func (r Review) limits() []string {
+	if slices.ContainsFunc(r.Packages, review.Package.IsTouched) {
+		return slices.Concat(limitsOfUses, limitsOfTexts)
+	}
+	return limitsOfTexts
 }
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
@@ -37,7 +55,7 @@ func (r Review) Write(w io.Writer) error {
 	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
 	_, err := io.WriteString(w, joined("\n",
 		r.heading(), r.parted(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(),
-		r.notKnown(), closing.notAnalyzed(plain),
+		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.Revision+":", noteLines(plain, r.Unknown.AtRevision)...)),
 	))
 	return err
 }
@@ -175,11 +193,12 @@ func (r Review) changesOf(pkg review.Package) string {
 		for _, each := range pkg.Declarations {
 			if each.Visible && each.Change == change {
 				lines = append(lines, fmt.Sprintf("- %s (%s) - %s", each.Name, each.Kind, r.placeOf(each)))
+				lines = append(lines, r.usesOf(each)...)
 			}
 		}
 		parts = append(parts, listBelow(changeWords[change].title, lines...))
 	}
-	parts = append(parts, r.unseen(pkg))
+	parts = append(parts, r.unseen(pkg), r.reach(pkg))
 	if list := joined("", parts...); list != "" {
 		return titleOf(pkg) + "\n" + list
 	}
@@ -259,9 +278,11 @@ var reasonWords = map[review.Reason][2]string{
 	review.NotGo:         {"%d file that is not Go", "%d files that are not Go"},
 	review.NotBuilt:      {"%d file for another platform", "%d files for another platform"},
 	review.Excluded:      {"%d file that the configuration leaves out", "%d files that the configuration leaves out"},
+	review.NotCheckedOut: {"%d file that is not in this checkout, which is sparse", "%d files that are not in this checkout, which is sparse"},
 	review.NeverRead:     {"%d file in a directory that Go leaves out", "%d files in directories that Go leaves out"},
 	review.Links:         {"%d link in the place of a file", "%d links in the place of files"},
 	review.Submodules:    {"%d submodule", "%d submodules"},
+	review.Filtered:      {"%d file that may be as it was, which only a filter of git tells", "%d files that may be as they were, which only a filter of git tells"},
 	review.InNoModule:    {"%d file in no module", "%d files in no module"},
 	review.InMixedPlace:  {"%d file of a directory with more than one package", "%d files of directories with more than one package"},
 	review.InClosedPlace: {"%d file of a directory that could not be read", "%d files of directories that could not be read"},
@@ -286,7 +307,7 @@ func (r Review) notKnown() string {
 	unknown := r.Unknown
 	var parts []string
 	if len(r.Packages) > 0 {
-		parts = slices.Clone(limits)
+		parts = slices.Clone(r.limits())
 		if len(unknown.NotCompared)+len(unknown.Broken) == 0 {
 			every := "Every changed file was compared."
 			if len(unknown.Unversioned) > 0 {
@@ -304,6 +325,11 @@ func (r Review) notKnown() string {
 		listBelow("Go files that an analysis reads and that have no earlier version here, so whether they changed is not known:",
 			r.counted(unknown.Unversioned, unversionedWords)...),
 	)
+	parts = append(parts, listBelow("Structs with a field more, a field less or their fields in another order, which a literal with no keys depends on. "+
+		"None was found in what was read, and whether there is one elsewhere, or one of a type that another package defines from the struct, is not known:",
+		listOf(unknown.Structs, func(each review.Struct) string {
+			return "- " + each.Name + " - " + coupling.DirectoryName(each.Directory)
+		})...))
 	if unknown.Elsewhere > 0 {
 		parts = append(parts, "  "+numbered(unknown.Elsewhere, "%d file that changed outside the analyzed directory was not looked at.",
 			"%d files that changed outside the analyzed directory were not looked at.")+"\n")

@@ -79,13 +79,19 @@ func higher(one, other Volatility) Volatility {
 	return other
 }
 
+// The most commits with which the volatility of a package is still of a level. More than the last is High.
+const (
+	MostCommitsOfLow    = 5
+	MostCommitsOfMedium = 25
+)
+
 // VolatilityOfCommits is the volatility of a package that this number of commits changed. The limits are for the commits
 // of a whole package, which gathers several files, and not for those of one file (ADR-005).
 func VolatilityOfCommits(commits int) Volatility {
 	switch {
-	case commits <= 5:
+	case commits <= MostCommitsOfLow:
 		return LowVolatility
-	case commits <= 25:
+	case commits <= MostCommitsOfMedium:
 		return MediumVolatility
 	default:
 		return HighVolatility

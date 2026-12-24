@@ -46,6 +46,18 @@ type reviewedDocument struct {
 	Command      bool               `json:"is_command"`
 	Files        []string           `json:"compared_files"`
 	Declarations []declaredDocument `json:"declarations"`
+	// Dependents are absent when nothing that the package had is otherwise, and those of the revision when it is gone.
+	Dependents *dependentsDocument `json:"dependents,omitempty"`
+	// HasUnfollowed says that a declaration that is not visible to others was removed or changed. What that reaches inside the
+	// package was not followed, and the direct dependents are the most that it reaches directly outside it.
+	HasUnfollowed bool `json:"has_reach_not_followed"`
+	// Audience is who may use the package besides those that were read.
+	Audience review.Audience `json:"audience"`
+}
+
+type dependentsDocument struct {
+	Direct  []namedDocument `json:"direct"`
+	Further []namedDocument `json:"through_others"`
 }
 
 // declaredDocument is a declaration that is not as it was. The place of one that was removed is that of the revision.
@@ -56,6 +68,34 @@ type declaredDocument struct {
 	Visible bool                     `json:"is_visible_to_others"`
 	File    string                   `json:"file"`
 	Line    int                      `json:"line"`
+	// Unkeyed is absent when it is false.
+	Unkeyed bool `json:"changes_literals_with_no_keys,omitempty"`
+	// Uses is absent for one that was added and for one that is not visible.
+	Uses *usesDocument `json:"uses,omitempty"`
+}
+
+// usesDocument has the uses of a declaration that was removed as they were at the revision, and those that are left of it.
+type usesDocument struct {
+	AtRevision bool           `json:"at_revision"`
+	Found      []userDocument `json:"found"`
+	// OfParts is how many are of a part that was removed or changed too, and are found only there.
+	OfParts int            `json:"told_under_parts"`
+	Left    []userDocument `json:"left_without_declaration"`
+	// LiteralsUnder is absent but for a removed field whose struct has literals with no keys: those are not in Left.
+	LiteralsUnder string `json:"literals_with_no_keys_told_under,omitempty"`
+}
+
+type userDocument struct {
+	Package    namedDocument `json:"package"`
+	References []useDocument `json:"references"`
+}
+
+// useDocument is a reference with the declaration that it is made in, absent when it is in none.
+type useDocument struct {
+	referenceDocument
+	In string `json:"in,omitempty"`
+	// Unkeyed is absent when it is false.
+	Unkeyed bool `json:"is_in_literal_with_no_keys,omitempty"`
 }
 
 type unknownDocument struct {
@@ -64,6 +104,17 @@ type unknownDocument struct {
 	Broken      []brokenDocument      `json:"files_not_read_whole"`
 	Unversioned []notComparedDocument `json:"files_with_no_earlier_version"`
 	Elsewhere   int                   `json:"files_changed_elsewhere"`
+	// Structs changed only for a literal with no keys, and none was found.
+	Structs []structDocument `json:"structs_with_no_literal_found"`
+	// OtherPlatform is how many files of the project were not read, whose uses are in no list.
+	OtherPlatform int `json:"files_for_other_platforms"`
+	// AtRevision are the notes about the revision that those of the manifest do not have.
+	AtRevision []unseenDocument `json:"notes_of_revision"`
+}
+
+type structDocument struct {
+	Directory string `json:"directory"`
+	Name      string `json:"name"`
 }
 
 type notComparedDocument struct {
@@ -92,20 +143,50 @@ func (r ReviewJSON) Write(w io.Writer) error {
 		Revision:        revision,
 		Found:           foundDocument{listOf(r.Packages, reviewedOf)},
 		Unknown: unknownDocument{
-			Limits:      limits,
+			Limits:      r.limits(),
 			NotCompared: listOf(r.Unknown.NotCompared, files),
 			Broken:      listOf(r.Unknown.Broken, func(each review.Broken) brokenDocument { return brokenDocument(each) }),
 			Unversioned: listOf(r.Unknown.Unversioned, files),
 			Elsewhere:   r.Unknown.Elsewhere,
+			Structs:     listOf(r.Unknown.Structs, func(each review.Struct) structDocument { return structDocument(each) }),
+
+			OtherPlatform: r.Unknown.OtherPlatform,
+			AtRevision:    listOf(r.Unknown.AtRevision, noteDocument),
 		},
 		Manifest: manifestOf(r.Unknown.Manifest),
 	})
 }
 
 func reviewedOf(pkg review.Package) reviewedDocument {
-	return reviewedDocument{
+	document := reviewedDocument{
 		Package: namedDocument{ImportPath: pkg.ImportPath, Directory: pkg.Directory},
 		Name:    pkg.Name, Was: pkg.Was, Is: pkg.Is, Command: pkg.Command, Files: pkg.Files,
-		Declarations: listOf(pkg.Declarations, func(each review.Declaration) declaredDocument { return declaredDocument(each) }),
+		Declarations: listOf(pkg.Declarations, declaredOf), Audience: pkg.Audience, HasUnfollowed: hasUnseenChange(pkg),
 	}
+	if pkg.IsTouched() {
+		document.Dependents = &dependentsDocument{listOf(pkg.Dependents, neighbourNamed), listOf(pkg.Further, neighbourNamed)}
+	}
+	return document
+}
+
+func neighbourNamed(neighbour review.Neighbour) namedDocument { return namedDocument(neighbour) }
+
+func declaredOf(declaration review.Declaration) declaredDocument {
+	document := declaredDocument{
+		Name: declaration.Name, Kind: declaration.Kind, Change: declaration.Change, Visible: declaration.Visible,
+		File: declaration.File, Line: declaration.Line, Unkeyed: declaration.Unkeyed,
+	}
+	if uses := declaration.Uses; uses != nil {
+		document.Uses = &usesDocument{
+			AtRevision: declaration.Change == review.Removed, Found: listOf(uses.Found, userOf), OfParts: uses.OfParts, Left: listOf(uses.Left, userOf),
+			LiteralsUnder: uses.LiteralsUnder,
+		}
+	}
+	return document
+}
+
+func userOf(user review.User) userDocument {
+	return userDocument{Package: namedDocument(user.Neighbour), References: listOf(user.References, func(each review.Reference) useDocument {
+		return useDocument{referenceOf(each.Reference), each.In, each.Unkeyed}
+	})}
 }

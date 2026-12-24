@@ -38,6 +38,10 @@ type reader struct {
 	linked map[string][]string
 	// importsOutside says that a package outside the project was asked for.
 	importsOutside bool
+	// lost are the uses of what no package that was read declares.
+	lost []Lost
+	// unkeyed are the uses of a field that are a value in a struct literal with no keys.
+	unkeyed map[coupling.Use]bool
 	// cycles are the import paths of those that were found.
 	cycles [][]string
 }
@@ -90,6 +94,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
+		unkeyed: map[coupling.Use]bool{},
 	}
 	notRead, tests := map[string][]string{}, map[string][]string{}
 	for _, each := range found.LeftOut {
@@ -153,18 +158,6 @@ func (r *reader) read(pkg *unit) {
 	if !pkg.isCut {
 		r.addReferences(pkg, checked)
 		pkg.mistakes = r.countMistakes(pkg, checked)
-	}
-}
-
-// describe keeps what the files of a package declare.
-func (r *reader) describe(pkg *unit, checked checked) {
-	traits := pkg.traits(checked.files)
-	traits.Signatures = r.signaturesIn(checked)
-	r.project.Describe(pkg.identity(), traits)
-	r.nameOwners(pkg, checked)
-	r.keepGivers(checked)
-	if !pkg.isWhole() {
-		pkg.resting = restingIn(pkg, checked)
 	}
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"maps"
 	"path/filepath"
 	"strings"
@@ -41,6 +42,14 @@ func TestACheckoutThatHasNoLinksAndNoChangeIsToldWithNoChangeAndItsUnreadFilesOn
 	}
 }
 
+// lookOnlyInCommands makes the checkout of a clone sparse, with the files of cmd and those at the root. Before git 2.37 that has
+// to be asked for.
+func lookOnlyInCommands(t *testing.T, clone string) {
+	t.Helper()
+	git(t, clone, "config", "core.sparseCheckoutCone", "true")
+	git(t, clone, "sparse-checkout", "set", "cmd")
+}
+
 // sparseShop is a clone of the changing shop, made with these options, whose sparse checkout has only its command.
 func sparseShop(t *testing.T, options ...string) string {
 	t.Helper()
@@ -50,7 +59,7 @@ func sparseShop(t *testing.T, options ...string) string {
 	git(t, repository, "commit", "--quiet", "--message", "a command")
 	git(t, repository, "config", "uploadpack.allowFilter", "true")
 	clone := checkoutOf(t, repository, append([]string{"--sparse"}, options...)...)
-	git(t, clone, "sparse-checkout", "set", "cmd")
+	lookOnlyInCommands(t, clone)
 	return clone
 }
 
@@ -64,7 +73,7 @@ func TestEveryOutputSaysOnceThatTheCheckoutIsSparse(t *testing.T) {
 			wantSaidOnce(t, succeed(t, append(strings.Fields(flags), clone)...), note+"the couplings of the code there are unknown")
 		})
 	}
-	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", clone), note+"what changed in what the code there declares is unknown")
+	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", clone), note+"what the code there uses and what changed in what it declares are unknown")
 	for _, flags := range []string{"", "--summary", "--check", "--ai", "--json"} {
 		if printed := succeed(t, append(strings.Fields(flags), clone)...); !strings.Contains(printed, "2 Go file(s) are not in the sparse checkout") {
 			t.Errorf("with %q the reason of the grade is not that the checkout is sparse:\n%s", flags, printed)
@@ -132,6 +141,24 @@ func TestTheSeriesOfAShallowCloneSaysThatWhatItsFirstCommitChangedIsNotKnown(t *
 	}
 }
 
+func TestAChangedFileThatASparseCheckoutLeavesOutIsToldOnceWithThatReason(t *testing.T) {
+	repository := changingShop(t)
+	write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nfunc main() {}\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a command")
+	write(t, filepath.Join(repository, "internal", "web", "new.go"), "package web\n\nfunc New() {}\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a change")
+	clone := checkoutOf(t, repository, "--sparse")
+	lookOnlyInCommands(t, clone)
+
+	printed := succeed(t, "--changed-since", "HEAD~1", clone)
+
+	wantSaidOnce(t, printed, "\n  Changed files that were not compared:\n    - 1 file that is not in this checkout, which is sparse: internal/web/new.go\n", "internal/web/new.go")
+	wantSaidOnce(t, strings.Join(strings.Fields(succeed(t, "--changed-since", "HEAD~1", "--json", clone)), ""),
+		`"files_not_compared":[{"reason":"not-checked-out","files":["internal/web/new.go"]}]`)
+}
+
 // In the clone that a workflow makes with a filter and a sparse checkout, the files that the checkout has are all there is.
 func TestASparseCheckoutWithNoChangeIsToldWithNoChange(t *testing.T) {
 	const note = "2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, "
@@ -153,4 +180,136 @@ func TestASparseCheckoutWithNoChangeIsToldWithNoChange(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAReviewTellsWhatChangedOnlyInWhatTheCheckoutHas(t *testing.T) {
+	repository := changingShop(t)
+	git(t, repository, "mv", "internal/web", "internal/site")
+	write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nfunc main() {}\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a move")
+	clone := checkoutOf(t, repository, "--sparse")
+	lookOnlyInCommands(t, clone)
+
+	printed := succeed(t, "--changed-since", "HEAD~1", "--all", clone)
+
+	if strings.Contains(printed, "(the package is gone)") || strings.Contains(printed, "\n./internal/") {
+		t.Errorf("the review tells of a package that the checkout does not have:\n%s", printed)
+	}
+	wantSaidOnce(t, printed, "(internal/rates and internal/site) are not in this checkout, which is sparse, so ")
+}
+
+// shopWithASubmodule is a repository whose library is in a submodule, with its command changed since v1, and a clone of it that
+// does not have the submodule. These files are over those that it has.
+func shopWithASubmodule(t *testing.T, files map[string]string) (whole, clone string) {
+	t.Helper()
+	library, whole := projectOf(t, map[string]string{
+		"go.mod": "module example.com/lib\n", "lib.go": "package lib\n\nimport \"example.com/lib/state\"\n\nfunc Set() { state.X = 1 }\n", "state/state.go": "package state\n\nvar X int\n",
+	}), projectOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "main.go": "package main\n\nfunc main() {}\n", "web/web.go": "package web\n\nvar Port int\n",
+	})
+	for file, content := range files {
+		write(t, filepath.Join(whole, filepath.FromSlash(file)), content)
+	}
+	for _, repository := range []string{library, whole} {
+		git(t, repository, "init", "--quiet", "--initial-branch=main")
+		git(t, repository, "add", "--all")
+		git(t, repository, "commit", "--quiet", "--message", "a start")
+	}
+	git(t, whole, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", library, "lib")
+	git(t, whole, "commit", "--quiet", "--message", "a library")
+	git(t, whole, "tag", "v1")
+	write(t, filepath.Join(whole, "more.go"), "package main\n\nvar more = 1\n")
+	git(t, whole, "add", "--all")
+	git(t, whole, "commit", "--quiet", "--message", "more")
+	return whole, checkoutOf(t, whole)
+}
+
+func TestEveryOutputSaysOnceWhichSubmodulesAreNotCheckedOut(t *testing.T) {
+	const start = "1 submodule (lib) is not checked out, and nothing that was read says that the project is built with what is there: a module in it would not be read " +
+		"as one of the project, and "
+	const end = " unknown if any of it is Go with no go.mod of its own; have it with "
+	const unused = "1 module (lib) of another repository, as a submodule is, was not read as one of the project, because "
+	whole, clone := shopWithASubmodule(t, nil)
+	for _, flags := range []string{
+		"", "--summary", "--json", "--check", "--ai", "--hotspots", "--hotspots --json", "--deps", "--deps --json", "--impact web", "--trace Port",
+	} {
+		t.Run(flags, func(t *testing.T) {
+			before := sumsOf(t, clone)
+			wantSaidOnce(t, succeed(t, append(strings.Fields(flags), clone)...), start+"the couplings of the code there are"+end)
+			wantSaidOnce(t, succeed(t, append(strings.Fields(flags), whole)...), unused)
+			if after := sumsOf(t, clone); !maps.Equal(after, before) {
+				t.Errorf("the clone has %d files, and there were %d: want each as it was", len(after), len(before))
+			}
+		})
+	}
+	for _, flags := range []string{"--changed-since v1", "--changed-since v1 --json"} {
+		wantSaidOnce(t, succeed(t, append(strings.Fields(flags), clone)...), start+"what the code there uses and what changed in what it declares are"+end)
+		wantSaidOnce(t, succeed(t, append(strings.Fields(flags), whole)...), unused)
+	}
+}
+
+// The uses of a name that was removed are those of the revision, which lacks the same submodule as the checkout, and is not built
+// with the one that the checkout has.
+func TestAReviewThatReadsTheRevisionSaysOnceWhichSubmoduleWasNotRead(t *testing.T) {
+	whole, clone := shopWithASubmodule(t, nil)
+	for repository, note := range map[string]string{whole: "1 module (lib) of another repository", clone: "1 submodule (lib) is not checked out"} {
+		write(t, filepath.Join(repository, "web", "web.go"), "package web\n")
+
+		printed := succeed(t, "--changed-since", "v1", repository)
+
+		wantSaidOnce(t, printed, "- Port (variable) - web/web.go:3 at v1\n", note)
+		if strings.Contains(printed, "Notes of v1") {
+			t.Errorf("the review tells of the revision what it tells of now:\n%s", printed)
+		}
+	}
+}
+
+// exits runs the command, which has to end with this code, and gives what it printed.
+func exits(t *testing.T, code int, args ...string) string {
+	t.Helper()
+	var stdout, stderr strings.Builder
+	if status := run(args, present, &stdout, &stderr); status != code || stderr.Len() != 0 {
+		t.Fatalf("golang-coupling %v exited %d, error output %q; want %d and nothing", args, status, stderr.String(), code)
+	}
+	return stdout.String()
+}
+
+// Twelve packages with no issue, and a library with one that is graded, in a submodule.
+func TestCodeInASubmoduleThatIsNotCheckedOutKeepsTheGradeAtABAtBest(t *testing.T) {
+	files, imports, calls := map[string]string{}, "", ""
+	for i := range 12 {
+		name := fmt.Sprintf("p%d", i)
+		files[name+"/p.go"] = "package " + name + "\n\nfunc Do() {}\n"
+		imports, calls = imports+"\t\"example.com/shop/"+name+"\"\n", calls+"\t"+name+".Do()\n"
+	}
+	files["main.go"] = "package main\n\nimport (\n" + imports + ")\n\nfunc main() {\n" + calls + "}\n"
+	const note = "1 submodule (lib) with which the project is built is not checked out, "
+	const capped = "1 submodule(s) with Go code of the project were not read: too little data to certify balance; grade capped at B."
+	t.Run("the project is built with it", func(t *testing.T) {
+		files["go.mod"] = "module example.com/shop\n\nrequire example.com/lib v0.0.0\n\nreplace example.com/lib => ./lib\n"
+		files["web/web.go"] = "package web\n\nimport \"example.com/lib\"\n\nvar Port int\n\nfunc Set() { lib.Set() }\n"
+		whole, clone := shopWithASubmodule(t, files)
+
+		wantSaidOnce(t, succeed(t, "--summary", whole), "\nGrade: D | ", "\n  - [High] Global Complexity: ./lib → ./lib/state\n")
+		exits(t, 1, "--check", whole)
+		wantSaidOnce(t, succeed(t, "--summary", clone), "\nGrade: B | ", "\nWhy this grade: "+capped, note)
+		wantSaidOnce(t, exits(t, 0, "--check", clone), note)
+		wantSaidOnce(t, exits(t, 1, "--check", "--min-grade", "A", clone), note)
+		wantSaidOnce(t, succeed(t, "--baseline", "HEAD", clone), "\nGrade: B -> B\n"+capped+"\nBalance Score delta: 0.000\n",
+			"\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 0\n", note)
+		wantSaidOnce(t, exits(t, 0, "--check", "--baseline", "HEAD", clone), note)
+		wantSaidOnce(t, succeed(t, "--history=1", clone), "  B*     1.000        14 ", "or with code in a submodule that was not read, it is a B at best", note)
+	})
+	t.Run("nothing says that the project is built with it", func(t *testing.T) {
+		files["go.mod"] = "module example.com/shop\n\nrequire example.com/lib v1.0.0\n"
+		whole, clone := shopWithASubmodule(t, files)
+
+		for place, note := range map[string]string{whole: "1 module (lib) of another repository, ", clone: "1 submodule (lib) is not checked out, and "} {
+			wantSaidOnce(t, succeed(t, "--summary", place), "\nGrade: A | Balance Score: 1.00/1.00 | Packages: 14\n", note)
+			wantSaidOnce(t, succeed(t, "--baseline", "HEAD", place), "\nGrade: A -> A\n", note)
+			wantSaidOnce(t, succeed(t, "--history=1", place), "  A      1.000        14 ", note)
+			wantSaidOnce(t, succeed(t, "--deps", place), "\n1. example.com/lib (version: v1.0.0; ", note)
+		}
+	})
 }

@@ -46,7 +46,10 @@ type lost struct{ inOne, inMany, inPlace, inOthers string }
 var (
 	ofCouplings = lost{"the couplings in it are", "the couplings in them are", "the couplings of the code there are", "the couplings of its other packages are"}
 
-	ofDeclarations = lost{"what changed in what it declares is", "what changed in what they declare is", "what changed in what the code there declares is", "what changed in its other packages is"}
+	ofDeclarations = lost{
+		"what it uses and what changed in what it declares are", "what they use and what changed in what they declare are",
+		"what the code there uses and what changed in what it declares are", "what its other packages use and what changed in them are",
+	}
 )
 
 // notes are what these facts have to tell, in the order of a report.
@@ -58,6 +61,22 @@ func notes(facts Facts, unknown lost) []Note {
 		{"wide-commits", wideCommits(facts)},
 		{"exports-not-read", exportsNotRead(facts)},
 		{"files-not-checked-out", notCheckedOut(facts.NotCheckedOut, unknown)},
+		{"submodules-not-checked-out", listed(facts.Submodules,
+			"submodule {names} with which the project is built is not checked out, so "+unknown.inPlace+" unknown; have it "+checkOutSubmodules,
+			"submodules {names} with which the project is built are not checked out, so "+unknown.inPlace+" unknown; have them "+checkOutSubmodules)},
+		{"submodules-unused", listed(facts.SubmodulesUnused,
+			"submodule {names} is not checked out, and "+notBuiltWith+" a module in it would not be read as one of the project, and "+
+				unknown.inPlace+" unknown if any of it is Go with no go.mod of its own; have it "+checkOutSubmodules,
+			"submodules {names} are not checked out, and "+notBuiltWith+" a module in them would not be read as one of the project, and "+
+				unknown.inPlace+" unknown if any of it is Go with no go.mod of its own; have them "+checkOutSubmodules)},
+		{"files-in-submodules", listed(facts.InSubmodules,
+			"Go file {names} is in the directory of a submodule that is not checked out: it is not of the submodule, and was read as one of the project",
+			"Go files {names} are in the directories of submodules that are not checked out: they are not of the submodules, and were read as those of the project")},
+		{"modules-unused", listed(facts.ModulesUnused,
+			"module {names} of another repository, as a submodule is, was not read as one of the project, because "+notBuiltWith+
+				" no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in it",
+			"modules {names} of other repositories, as a submodule is, were not read as those of the project, because "+notBuiltWith+
+				" no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in them")},
 		{"files-not-built", listed(facts.NotBuilt,
 			"file {names} does not build for "+facts.Platform+", so "+unknown.inOne+" unknown",
 			"files {names} do not build for "+facts.Platform+", so "+unknown.inMany+" unknown")},
@@ -187,6 +206,12 @@ func exportsNotRead(facts Facts) string {
 	return reason + ", so what the commits changed of the declarations that other packages use is not known, and every commit " +
 		"of a package that many others depend on, or whose variables others write, counts, the wide ones too" + remedy + "."
 }
+
+// notBuiltWith is what is said of the code of another repository for which there is no sign that the project needs it here.
+const notBuiltWith = "nothing that was read says that the project is built with what is there:"
+
+// checkOutSubmodules is what gives a checkout its submodules.
+const checkOutSubmodules = "with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow"
 
 func notCheckedOut(files []string, unknown lost) string {
 	are := " are"

@@ -1,0 +1,67 @@
+package source_test
+
+import (
+	"maps"
+	"path/filepath"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/source"
+)
+
+// What is in a submodule that is not checked out is known only by what the rest of the project says of it.
+func TestASubmoduleHasCodeOfTheProjectWhenTheProjectIsBuiltWithWhatIsThere(t *testing.T) {
+	importing := func(path string) string { return "package web\n\nimport _ \"" + path + "\"\n" }
+	for name, test := range map[string]struct {
+		files map[string]string
+		want  int
+	}{
+		"nothing speaks of it":                                        {nil, 0},
+		"an import names a package in it by its directory":            {map[string]string{"web/web.go": importing("example.com/shop/lib/in")}, 1},
+		"an import names its directory":                               {map[string]string{"web/web.go": importing("example.com/shop/lib")}, 1},
+		"a test imports a package in it":                              {map[string]string{"web/web_test.go": importing("example.com/shop/lib")}, 1},
+		"an import names the directory beside it":                     {map[string]string{"web/web.go": importing("example.com/shop/library")}, 0},
+		"a go.mod replaces a module with it":                          {map[string]string{"go.mod": "module example.com/shop\n\nreplace example.com/lib => ./lib\n"}, 1},
+		"a go.mod replaces a version with a directory in it":          {map[string]string{"go.mod": "module example.com/shop\n\nreplace (\n\texample.com/lib v1.0.0 => ./lib/in\n)\n"}, 1},
+		"the go.mod of another module replaces a module with it":      {map[string]string{"web/go.mod": "module example.com/web\n\nreplace example.com/lib => ../lib\n"}, 1},
+		"a go.mod replaces a module with another one":                 {map[string]string{"go.mod": "module example.com/shop\n\nreplace example.com/lib => example.com/lib v1.0.1\n"}, 0},
+		"a go.work uses it":                                           {map[string]string{"go.work": "use (\n\t.\n\t./lib\n)\n"}, 1},
+		"a go.work replaces a module with it":                         {map[string]string{"go.work": "use .\n\nreplace example.com/lib => ./lib\n"}, 1},
+		"a go.work uses the others":                                   {map[string]string{"go.work": "use .\n"}, 0},
+		"an import names one that the caller leaves out":              {map[string]string{"web/web.go": importing("example.com/shop/left")}, 0},
+		"both submodules are used":                                    {map[string]string{"go.work": "use ./lib\n", "web/web.go": importing("example.com/shop/ui")}, 2},
+		"one is used in more than one way":                            {map[string]string{"go.work": "use ./lib\n", "web/web.go": importing("example.com/shop/lib")}, 1},
+		"a version of it that was published is required and imported": {map[string]string{"go.mod": "module example.com/shop\n\nrequire example.com/lib v1.0.0\n", "web/web.go": importing("example.com/lib/in")}, 0},
+		"a version is required of a module with the path of its directory": {map[string]string{
+			"go.mod": "module example.com/shop\n\nrequire example.com/shop/lib v1.0.0\n", "web/web.go": importing("example.com/shop/lib/in")}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{"go.mod": "module example.com/shop\n", "a.go": "package shop\n", "web/web.go": "package web\n"}
+			maps.Copy(files, test.files)
+			root := write(t, files)
+			found, err := source.Find(root, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			found.TellSubmodules([]source.Submodule{{Dir: filepath.Join(root, "lib")}, {Dir: filepath.Join(root, "ui"), IsGone: true}, {Dir: filepath.Join(root, "left"), IsExcluded: true}}, readsAll)
+
+			if got := source.Read(found).Project.SubmodulesNotRead(); got != test.want {
+				t.Errorf("%d submodules have code of the project, want %d", got, test.want)
+			}
+		})
+	}
+}
+
+func TestASubmoduleBelowAPartOfAModuleIsNamedFromTheRootOfTheModule(t *testing.T) {
+	root := write(t, map[string]string{"go.mod": "module example.com/shop\n", "web/web.go": "package web\n\nimport _ \"example.com/shop/web/lib\"\n"})
+	found, err := source.Find(filepath.Join(root, "web"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found.TellSubmodules([]source.Submodule{{Dir: filepath.Join(root, "web", "lib")}}, readsAll)
+
+	if got := source.Read(found).Project.SubmodulesNotRead(); got != 1 {
+		t.Errorf("%d submodules have code of the project, want 1", got)
+	}
+}
+
+func readsAll(string) bool { return false }

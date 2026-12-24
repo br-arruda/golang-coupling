@@ -39,6 +39,11 @@ type Reading struct {
 	Missing []Untied
 	// OutsideNotRead says that the project imports packages from outside it, whose types are not known.
 	OutsideNotRead bool
+	// Lost are the uses of a name that the package of the project that should declare it does not, and the values that literals
+	// with no keys have for a struct with no field, by package, file and line.
+	Lost []Lost
+	// Unkeyed are the uses of a field that are a value in a struct literal with no keys, which its place ties to the field.
+	Unkeyed map[coupling.Use]bool
 }
 
 // Unparsed is a file that was not read whole.
@@ -71,6 +76,7 @@ func Read(found *Discovery) *Reading {
 	project := coupling.NewProject(modules...)
 	project.SetRoot(found.Root)
 	project.SetNotCheckedOut(found.notCheckedOut())
+	project.SetSubmodulesNotRead(found.submodulesNotRead())
 	reader := newReader(found, project)
 	reader.readAll()
 	return reader.told()
@@ -78,7 +84,7 @@ func Read(found *Discovery) *Reading {
 
 // told is the answer, with what each package keeps of what could not be read of it.
 func (r *reader) told() *Reading {
-	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside}
+	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), Unkeyed: r.unkeyed}
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
 		reading.Unparsed = append(reading.Unparsed, each.unparsed...)
@@ -121,40 +127,52 @@ func (p Package) identity() coupling.Package {
 	return coupling.Package{ImportPath: p.ImportPath, ModulePath: p.Module.Path}
 }
 
-// traits is what the source files of the package say of it.
-func (p Package) traits(files []syntax) coupling.Traits {
-	traits := coupling.Traits{Directory: p.Dir, Command: p.Name == "main"}
+// describe keeps what the files of a package declare.
+func (r *reader) describe(pkg *unit, checked checked) {
+	traits := coupling.Traits{Directory: pkg.Dir, Command: pkg.Name == "main", Signatures: r.signaturesIn(checked)}
+	counted := r.countedIn(checked.files)
+	for _, each := range counted {
+		if each.Kind == coupling.TypeDeclaration {
+			traits.Types++
+		} else {
+			traits.Functions++
+		}
+	}
+	r.project.Describe(pkg.identity(), traits)
+	r.project.Count(pkg.identity(), counted)
+	r.nameOwners(pkg, checked)
+	r.keepGivers(checked)
+	if !pkg.isWhole() {
+		pkg.resting = restingIn(pkg, checked)
+	}
+}
+
+// countedIn are the functions and the types that the size of a package counts, in the order of the files.
+func (r *reader) countedIn(files []syntax) []coupling.Declaration {
+	var counted []coupling.Declaration
 	for _, file := range files {
 		if file.Generated {
 			continue
 		}
+		add := func(name *ast.Ident, kind coupling.DeclarationKind) {
+			counted = append(counted, coupling.Declaration{
+				Name: name.Name, Kind: kind, File: r.fromRoot(file.Path), Line: r.lineOf(name.Pos()),
+			})
+		}
 		for _, declaration := range file.tree.Decls {
-			traits.Functions += functionsIn(declaration)
-			traits.Types += namedTypesIn(declaration)
+			switch declaration := declaration.(type) {
+			case *ast.FuncDecl:
+				if declaration.Recv == nil { // a method is of its type
+					add(declaration.Name, coupling.FunctionDeclaration)
+				}
+			case *ast.GenDecl:
+				for _, each := range declaration.Specs {
+					if spec, ok := each.(*ast.TypeSpec); ok && !spec.Assign.IsValid() { // an alias is no new type
+						add(spec.Name, coupling.TypeDeclaration)
+					}
+				}
+			}
 		}
 	}
-	return traits
-}
-
-// functionsIn counts the functions of a declaration, and no method.
-func functionsIn(declaration ast.Decl) int {
-	if function, ok := declaration.(*ast.FuncDecl); ok && function.Recv == nil {
-		return 1
-	}
-	return 0
-}
-
-// namedTypesIn counts the types of a declaration, and no alias.
-func namedTypesIn(declaration ast.Decl) int {
-	group, ok := declaration.(*ast.GenDecl)
-	if !ok {
-		return 0
-	}
-	count := 0
-	for _, each := range group.Specs {
-		if spec, ok := each.(*ast.TypeSpec); ok && !spec.Assign.IsValid() {
-			count++
-		}
-	}
-	return count
+	return counted
 }

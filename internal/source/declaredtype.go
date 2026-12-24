@@ -10,24 +10,35 @@ import (
 // struct and the exported methods of an interface.
 func (d *declaration) addType(spec *ast.TypeSpec) {
 	declared := Declared{Name: spec.Name.Name, Kind: coupling.TypeDeclaration, Visible: d.around.isReached(spec.Name.Name)}
+	if _, parameters := eachAlone(spec.TypeParams); len(parameters) > 0 {
+		nameByPlace(parameters, spec.TypeParams, spec.Type)
+	}
+	structure, isStruct := spec.Type.(*ast.StructType)
+	if isStruct {
+		declared.Fields = structure.Fields.NumFields() // before the members are taken out of it
+	}
 	var members []part
 	if declared.Visible {
 		members = membersOf(spec)
 	}
-	if _, isStruct := spec.Type.(*ast.StructType); isStruct {
+	if isStruct {
 		for _, each := range members {
 			declared.Members = append(declared.Members, each.name.Name)
 		}
 	}
-	declared.Whole, declared.Seen = texts(spec)
-	d.add(spec.Name.Pos(), declared)
-	for _, each := range members {
-		own := Declared{Name: declared.Name + "." + each.name.Name, Kind: each.kind, Visible: true, In: declared.Name}
-		own.Whole, own.Seen = texts(each.is)
+	wholes := make([]string, len(members))
+	for i, each := range members {
+		wholes[i] = printed(each.is)
 		if each.tag != nil {
-			own.Whole += " " + each.tag.Value
+			wholes[i] += " " + each.tag.Value
 		}
-		d.add(each.name.Pos(), own)
+	}
+	declared.Whole, declared.Seen = printed(spec), seen(spec)
+	d.add(spec.Name.Pos(), declared)
+	for i, each := range members {
+		d.add(each.name.Pos(), Declared{
+			Name: declared.Name + "." + each.name.Name, Kind: each.kind, Visible: true, In: declared.Name, Whole: wholes[i], Seen: seen(each.is),
+		})
 	}
 }
 

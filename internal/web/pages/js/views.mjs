@@ -1,22 +1,15 @@
 import { el, pathParts, withCode } from './dom.mjs';
+import { issuePage, issuesPage, noIssue } from './issues.mjs';
+import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, showAll } from './parts.mjs';
 import { addressOf } from './route.mjs';
 import { isNamed, nameIn, search } from './search.mjs';
 
-const FIRST_OF_A_LIST = 20;
 const FIRST_OF_A_SEARCH = 50;
-const NOT_KNOWN = 'Not known';
-
-const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
-const packages = number => count(number, 'package');
-const command = text => el('code', { class: 'command' }, text);
-const heading = (...children) => el('h1', { tabindex: '-1' }, children);
-
-// A directory has everywhere this name, and a package the one that the command prints in a terminal.
-const directoryName = path => `./${path}/`;
 
 /** The page of a route: its title, its content, and what is said to a person who does not see that it changed. The lists whose
- *  names are open are shown whole. A button says in data-does what it does, and the panel does it. */
-export function pageOf(panel, route, open = []) {
+ *  names are open are shown whole, and the code has what the server gave of each place that was asked for. A button says in
+ *  data-does what it does, and the panel does it. */
+export function pageOf(panel, route, open = [], code = new Map()) {
     switch (route.view) {
     case 'overview':
         return page(panel, 'Overview', overview(panel, open));
@@ -28,15 +21,15 @@ export function pageOf(panel, route, open = []) {
         const pkg = panel.packages.find(each => each.path === route.value);
         return pkg ? page(panel, nameInWords(pkg), packagePage(panel, pkg, open)) : missing(panel, `./${route.value}`);
     }
+    case 'issues':
+        return issuesPage(panel, route.value, open);
+    case 'issue':
+        return issuePage(panel, route.value, open, code);
     case 'search':
         return searchPage(panel, route.value, open);
     default:
         return missing(panel);
     }
-}
-
-function page(panel, title, content, said = '') {
-    return { title: `${title} · ${panel.project} · golang-coupling`, content, said };
 }
 
 /** The page of an analysis that did not arrive, for this reason. It is tried again when isTrying, and was before when isAgain. */
@@ -53,14 +46,6 @@ export function failurePage({ why, isTrying = false, isAgain = false }) {
     };
 }
 
-function missing(panel, name) {
-    const title = name ? `${name} is not in this analysis` : 'There is no such page';
-    return page(panel, title, el('div', { class: 'page narrow' },
-        name ? heading(pathParts(name), ' is not in this analysis') : heading(title),
-        name ? el('p', null, `The address may be of another project, or of an older analysis. This one is of ${panel.project}.`) : null,
-        el('p', null, el('a', { href: addressOf('overview') }, 'See all the packages'))));
-}
-
 function overview(panel, open) {
     const { summary } = panel;
     return el('div', { class: 'page' },
@@ -74,14 +59,13 @@ function overview(panel, open) {
         el('footer', { class: 'quiet' }, `golang-coupling ${panel.analyzer_version}. The panel shows the project as it was when the command started: run it again to see a change.`));
 }
 
-function gradeSection({ summary, diagnostics, grade_label: label, grade_rationale: rationale }) {
-    const severities = ['Critical', 'High', 'Medium', 'Low'].map(name => {
+function gradeSection(panel) {
+    const { summary, diagnostics, grade_label: label, grade_rationale: rationale } = panel;
+    const severities = SEVERITIES.map(name => {
         const field = `${name.toLowerCase()}_issues`;
         return { name, issues: summary[field], notGraded: diagnostics[field] };
     });
-    const isClean = severities.every(({ issues }) => issues === 0);
     const hasDiagnostics = severities.some(({ notGraded }) => notGraded > 0);
-    const unseen = text => el('a', { href: addressOf('overview', '', 'not-analyzed') }, text);
     return el('section', { class: 'grade', 'aria-labelledby': 'grade' },
         el('h2', { id: 'grade' },
             el('span', { class: 'unseen' }, 'Grade '),
@@ -89,14 +73,14 @@ function gradeSection({ summary, diagnostics, grade_label: label, grade_rational
             el('span', null, label)),
         el('div', { class: 'why' },
             el('p', null, withCode(rationale.summary)),
-            isClean
-                ? el('p', null, 'No issue was found. That is no proof that there is none: ', unseen('see what was not analyzed'),
-                    '. To keep it so, let ', command('golang-coupling --check'), ' fail a build that brings one.')
-                : el('p', null, unseen('See what was not analyzed'), '. To read each issue, run ', command('golang-coupling --all'), ' in the project.')),
+            panel.total_issues === 0
+                ? noIssue()
+                : [el('p', { class: 'next' }, el('a', { href: addressOf('issues') }, panel.total_issues === 1 ? 'See the issue' : `See the ${panel.total_issues} issues, the worst first`)),
+                    el('p', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed'))]),
         el('div', { class: 'counts' },
             el('h3', null, 'Issues'),
             el('dl', null, severities.map(({ name, issues, notGraded }) => el('div', issues === 0 ? { class: 'none' } : null,
-                el('dt', null, name), el('dd', null, issues), notGraded > 0 ? el('dd', { class: 'quiet' }, count(notGraded, 'diagnostic')) : null))),
+                el('dt', null, name), el('dd', null, issues === 0 ? 0 : el('a', { href: addressOf('issues', name.toLowerCase()), 'aria-label': `${issues} ${name}` }, issues)), notGraded > 0 ? el('dd', { class: 'quiet' }, count(notGraded, 'diagnostic')) : null))),
             hasDiagnostics ? el('p', { class: 'quiet' }, 'A diagnostic does not count for the grade.') : null));
 }
 
@@ -131,14 +115,6 @@ function inWords(area) {
     return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** The first of these, or all of them when the list is open, and the button that opens it. */
-function listOf(items, first, id, open, list) {
-    const isWhole = open.includes(id) || items.length <= first;
-    return [list(isWhole ? items : items.slice(0, first)), isWhole ? null : showAll(items.length, id, first)];
-}
-
-const showAll = (number, id, first) => el('p', { class: 'more' }, el('button', { type: 'button', 'data-does': 'open', 'data-list': id, 'data-first': first }, `Show all ${number}`));
-
 /** The table of packages and directories. Its numbers are always of packages. On a narrow screen they are below the name, each
  *  with its heading beside it, and the roles keep it a table for who does not see it. */
 function table(id, caption, places) {
@@ -169,21 +145,6 @@ function packagesSection(panel, directory, open, notice) {
         listOf(places, FIRST_OF_A_LIST, 'list-packages', open, shown => table('list-packages', caption, shown)));
 }
 
-const isRoot = pkg => pkg.path === '.';
-const nameInWords = pkg => (isRoot(pkg) ? '. (package at the root of the project)' : pkg.name);
-
-/** What is said beside the name of a package. The one at the root says in its name what it is. */
-const about = (pkg, more = '') => [!isRoot(pkg) && more, pkg.not_read && 'not analyzed'].filter(Boolean).join(', ');
-
-function linkTo(panel, place) {
-    if (place.package === undefined) {
-        const { path } = panel.directories[place.directory];
-        return el('a', { href: addressOf('directory', path) }, pathParts(directoryName(path)));
-    }
-    const pkg = panel.packages[place.package];
-    return el('a', { href: addressOf('package', pkg.path) }, isRoot(pkg) ? nameInWords(pkg) : pathParts(pkg.name));
-}
-
 function directoryPage(panel, directory, open) {
     const { path, couplings_out: out, couplings_in: used } = directory;
     return el('div', { class: 'page' },
@@ -201,7 +162,7 @@ function directoryPage(panel, directory, open) {
 
 function packagePage(panel, pkg, open) {
     const place = at => ({ package: at });
-    const { level, basis } = pkg.volatility;
+    const { level, basis, subdomain, rests_on: restsOn, for_dependents: forDependents } = pkg.volatility;
     const around = panel.directories.find(({ path }) => path === pkg.path);
     return el('div', { class: 'page' },
         el('header', { class: 'title' },
@@ -213,16 +174,17 @@ function packagePage(panel, pkg, open) {
             numbers('package', pkg.path, pkg.couplings_out, pkg.couplings_in)),
         el('dl', { class: 'facts' },
             el('div', null, el('dt', null, 'Volatility'), el('dd', null, level ?? NOT_KNOWN, el('span', { class: 'quiet' }, basis))),
+            subdomain ? el('div', null, el('dt', null, 'Subdomain'), el('dd', null, subdomain, el('span', { class: 'quiet' }, 'declared in the configuration'))) : null,
             el('div', null, el('dt', null, 'Declares'),
                 el('dd', null, pkg.functions === undefined ? NOT_KNOWN : `${count(pkg.functions, 'function')}, ${count(pkg.types, 'type')}`))),
-        level || pkg.not_read ? null : el('p', null, 'How much this package tends to change is not known. If you know it, name the package under ', command('[subdomains]'), ' in ', command('.coupling.toml'), '.'),
+        el('div', { class: 'reason' },
+            restsOn ? el('p', null, restsOn) : null,
+            forDependents ? el('p', null, forDependents) : null,
+            level || pkg.not_read ? null : el('p', null, 'If you know how much this package tends to change, name the package under ', command('[subdomains]'), ' in ', command('.coupling.toml'), '.')),
         el('div', { class: 'halves' },
             ties(panel, 'Depends on', pkg.couplings_out, pkg.depends_on?.map(place), 'No dependency on another package of the project was found.', open),
             ties(panel, 'Used by', pkg.couplings_in, pkg.depended_on_by.map(place), 'No use by another package of the project was found.', open)));
 }
-
-/** The way back to the whole project, above the name of what is in it. */
-const project = panel => el('nav', { 'aria-label': 'Project' }, el('a', { href: addressOf('overview') }, pathParts(panel.project)));
 
 /** The name of a package or of a directory, in which each directory above it is a link. The "/" at the end of each is told
  *  apart, so that two links do not look like one. */
@@ -250,8 +212,8 @@ const idOf = label => label.toLowerCase().replaceAll(' ', '-');
 function ties(panel, label, number, places, none, open) {
     const id = idOf(label);
     let told = el('p', null, none);
-    if (places === undefined) told = el('p', null, NOT_KNOWN);
-    else if (places.length > 0) {
+    if (number === undefined) told = el('p', null, NOT_KNOWN);
+    else if (number > 0) {
         const items = places.map(place => {
             const more = place.package === undefined || place.packages > 1 ? packages(place.packages) : about(panel.packages[place.package]);
             return el('li', null, linkTo(panel, place), more ? el('span', { class: 'quiet' }, more) : null);
@@ -261,6 +223,15 @@ function ties(panel, label, number, places, none, open) {
     return el('section', { 'aria-labelledby': id },
         el('h2', { id, tabindex: '-1' }, label, number ? el('span', { class: 'quiet' }, packages(number)) : null),
         told);
+}
+
+/** How the packages that a search found are ordered, and what Enter does. */
+function orderOf(found, query) {
+    if (found.length === 1) return 'Enter opens it.';
+    const order = isNamed(found[0], query)
+        ? `Packages named “${nameIn(query)}” come first, the nearest to the root of the project before the others; the rest are in the order of their names.`
+        : 'The packages are in the order of their names.';
+    return `${order} Enter opens the first.`;
 }
 
 function searchPage(panel, query, open) {
@@ -273,12 +244,9 @@ function searchPage(panel, query, open) {
             el('button', { type: 'button', 'data-does': 'clear' }, 'Clear the search')), none);
     }
     const said = `${packages(found.length)} ${found.length === 1 ? 'matches' : 'match'} “${query}”`;
-    const order = isNamed(found[0], query)
-        ? `Packages named “${nameIn(query)}” come first, the nearest to the root of the project before the others; the rest are in the order of their names.`
-        : 'The packages are in the order of their names.';
     const places = found.map(pkg => ({ of: pkg, link: linkTo(panel, { package: panel.packages.indexOf(pkg) }), more: about(pkg) }));
     return page(panel, `Search for ${query}`, el('div', { class: 'page' },
         heading(said),
-        el('p', { class: 'quiet' }, `${order} Enter opens the first. The numbers count packages of the project.`),
+        el('p', { class: 'quiet' }, `${orderOf(found, query)} The numbers count packages of the project.`),
         el('section', null, listOf(places, FIRST_OF_A_SEARCH, 'list-search', open, shown => table('list-search', said, shown)))), said);
 }

@@ -3,13 +3,17 @@ package analysis_test
 import (
 	"errors"
 	"maps"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
@@ -42,11 +46,19 @@ func TestALinkIsUnchangedInACheckoutThatHasNoLinksAndNoChange(t *testing.T) {
 	}
 }
 
+// lookOnlyIn makes the checkout of a clone sparse, with the files of these directories and those directly in the ones above
+// them. Before git 2.37 that has to be asked for.
+func lookOnlyIn(t *testing.T, clone string, directories ...string) {
+	t.Helper()
+	git(t, clone, "config", "core.sparseCheckoutCone", "true")
+	git(t, clone, append([]string{"sparse-checkout", "set"}, directories...)...)
+}
+
 // sparseShop is a sparse checkout, that has only these directories, of a project with a strong coupling between two packages.
 func sparseShop(t *testing.T, repository string, directories ...string) string {
 	t.Helper()
 	clone := checkoutOf(t, repository, "--sparse")
-	git(t, clone, append([]string{"sparse-checkout", "set"}, directories...)...)
+	lookOnlyIn(t, clone, directories...)
 	return clone
 }
 
@@ -106,42 +118,580 @@ func TestASparseCheckoutWithNoPackageSaysHowManyFilesItLeavesOut(t *testing.T) {
 
 // The two sides are read through what the checkout has: a package that moved where nobody looks is neither gone nor new.
 func TestWhatASparseCheckoutLeavesOutIsLeftOutOfTheRevisionToo(t *testing.T) {
+	withEachGit(t, func(t *testing.T) {
+		repository := repositoryOf(t, shopWithACommand)
+		git(t, repository, "mv", "internal/web", "internal/site")
+		write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nfunc main() { println() }\n")
+		git(t, repository, "add", "--all")
+		git(t, repository, "commit", "--quiet", "--message", "a move")
+		for name, clone := range map[string]string{
+			"a clone":         sparseShop(t, repository, "cmd"),
+			"a partial clone": sparsePartialShop(t, repository, "cmd"),
+		} {
+			t.Run(name, func(t *testing.T) {
+				before := stateOf(t, clone)
+
+				wantNoChange(t, clone, 0)
+
+				now, then, _, _ := comparedWith(t, clone, "HEAD")
+				// Whether the patterns select something is about the files of now.
+				if want := now.Manifest.Notes[:2]; !slices.Equal(then.Manifest.Notes, want) || want[0].Name != "files-not-checked-out" {
+					t.Errorf("the notes of the revision are\n%+v\nwant\n%+v", then.Manifest.Notes, want)
+				}
+				if after := stateOf(t, clone); !maps.Equal(after, before) {
+					t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
+				}
+			})
+		}
+
+		_, then, changed, _ := comparedWith(t, sparseShop(t, repository, "cmd"), "HEAD~1")
+
+		if then.Report.NotCheckedOut != 2 || len(changed.New)+len(changed.Resolved) != 0 {
+			t.Errorf("the revision before the move leaves out %d files and the comparison is %+v, want 2 and nothing new nor resolved", then.Report.NotCheckedOut, changed)
+		}
+	})
+}
+
+// Each is told for one reason, which is that of a whole checkout for a file that no review compares.
+func TestAChangedFileThatASparseCheckoutLeavesOutIsToldAsSuch(t *testing.T) {
 	repository := repositoryOf(t, shopWithACommand)
-	git(t, repository, "mv", "internal/web", "internal/site")
-	write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nfunc main() { println() }\n")
-	git(t, repository, "add", "--all")
-	git(t, repository, "commit", "--quiet", "--message", "a move")
-	for name, clone := range map[string]string{
-		"a clone":         sparseShop(t, repository, "cmd"),
-		"a partial clone": sparsePartialShop(t, repository, "cmd"),
+	for _, file := range []string{
+		"cmd/shop/main.go", "internal/gen/gen.go", "internal/gen/x_test.go", "internal/gen/_old.go", "internal/out/out.go", "internal/testdata/no.go", "internal/new/new.go",
 	} {
-		t.Run(name, func(t *testing.T) {
-			before := stateOf(t, clone)
-
-			wantNoChange(t, clone, 0)
-
-			now, then, _, _ := comparedWith(t, clone, "HEAD")
-			// Whether the patterns select something is about the files of now.
-			if want := now.Manifest.Notes[:2]; !slices.Equal(then.Manifest.Notes, want) || want[0].Name != "files-not-checked-out" {
-				t.Errorf("the notes of the revision are\n%+v\nwant\n%+v", then.Manifest.Notes, want)
-			}
-			if after := stateOf(t, clone); !maps.Equal(after, before) {
-				t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
-			}
-		})
+		write(t, filepath.Join(repository, filepath.FromSlash(file)), "package main\n\nfunc main() {}\n\nfunc other() {}\n")
 	}
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a change")
 
-	_, then, changed, _ := comparedWith(t, sparseShop(t, repository, "cmd"), "HEAD~1")
+	got := reviewOf(t, sparseShop(t, repository, "cmd"), "HEAD~1")
 
-	if then.Report.NotCheckedOut != 2 || len(changed.New)+len(changed.Resolved) != 0 {
-		t.Errorf("the revision before the move leaves out %d files and the comparison is %+v, want 2 and nothing new nor resolved", then.Report.NotCheckedOut, changed)
+	want := `test: internal/gen/x_test.go
+excluded: internal/out/out.go
+not-checked-out: internal/gen/_old.go, internal/gen/gen.go, internal/new/new.go
+directory-left-out: internal/testdata/no.go
+`
+	if told := notComparedIn(got); told != want {
+		t.Errorf("not compared are\n%s\nwant\n%s", told, want)
 	}
+	if told, want := packagesIn(got), "cmd/shop example.com/shop/cmd/shop main command cmd/shop/main.go; added other cmd/shop/main.go:5\n"; told != want {
+		t.Errorf("the packages are\n%s\nwant\n%s", told, want)
+	}
+}
+
+// The package still has a file, which the checkout does not have: that it is gone would be untrue.
+func TestAFileRemovedWhereASparseCheckoutDoesNotLookTellsNothingOfItsPackage(t *testing.T) {
+	withEachGit(t, func(t *testing.T) {
+		repository := repositoryOf(t, shopWithACommand)
+		write(t, filepath.Join(repository, "internal", "gen", "more.go"), "package gen\n")
+		git(t, repository, "rm", "--quiet", "internal/gen/gen.go")
+		git(t, repository, "add", "--all")
+		git(t, repository, "commit", "--quiet", "--message", "another file")
+		for name, clone := range map[string]string{
+			"a clone":         sparseShop(t, repository, "cmd"),
+			"a partial clone": sparsePartialShop(t, repository, "cmd"),
+		} {
+			t.Run(name, func(t *testing.T) {
+				before := stateOf(t, clone)
+
+				got := reviewOf(t, clone, "HEAD~1")
+
+				if told, want := notComparedIn(got), "not-checked-out: internal/gen/gen.go, internal/gen/more.go\n"; told != want || len(got.Packages) != 0 {
+					t.Errorf("not compared are\n%s\nwant\n%s\nand the packages are %q, want none", told, want, packagesIn(got))
+				}
+				if after := stateOf(t, clone); !maps.Equal(after, before) {
+					t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
+				}
+			})
+		}
+	})
+}
+
+// withEachGit runs a test with the git of the machine, and with one that does not know the command that tells which files the
+// rules of a sparse checkout leave out, as none before 2.41 does.
+func withEachGit(t *testing.T, test func(t *testing.T)) {
+	t.Helper()
+	t.Run("with the git of the machine", test)
+	t.Run("with a git before 2.41", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("the other git is a script of the shell")
+		}
+		path, err := exec.LookPath("git")
+		if err != nil {
+			t.Fatal(err)
+		}
+		other := filepath.Join(t.TempDir(), "git")
+		write(t, other, "#!/bin/sh\ncase \"$*\" in *check-rules*) echo usage >&2; exit 129 ;; esac\nexec '"+path+"' \"$@\"\n")
+		if err := os.Chmod(other, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", filepath.Dir(other)+string(filepath.ListSeparator)+os.Getenv("PATH"))
+		test(t)
+	})
+}
+
+// The rules may name single files. A package is gone or new only when no file of it is where the checkout does not look.
+func TestAPackageWithAFileThatIsNotCheckedOutIsNeitherGoneNorNew(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "main.go": "package main\n\nfunc main() {}\n",
+		"p/one.go": "package p\n\nfunc One() {}\n", "p/two.go": "package p\n", "q/one.go": "package q\n\nfunc One() {}\n", "q/x_test.go": "package q\n",
+	})
+	for _, remove := range []string{"p/one.go", "q/one.go"} {
+		git(t, repository, "rm", "--quiet", remove)
+	}
+	git(t, repository, "commit", "--quiet", "--message", "a removal")
+	git(t, repository, "tag", "removed")
+	git(t, repository, "revert", "--no-edit", "HEAD")
+	withEachGit(t, func(t *testing.T) {
+		clone := checkoutOf(t, repository, "--sparse")
+		git(t, clone, "sparse-checkout", "set", "--no-cone", "/*", "!/p/two.go", "!/q/x_test.go")
+
+		if told, want := packagesIn(reviewOf(t, clone, "removed")),
+			"p example.com/shop/p p p/one.go; added One p/one.go:3\nq example.com/shop/q q added q/one.go; added One q/one.go:3\n"; told != want {
+			t.Errorf("since the files were not there, the packages are\n%s\nwant\n%s", told, want)
+		}
+		git(t, clone, "checkout", "--quiet", "removed")
+		if told, want := packagesIn(reviewOf(t, clone, "HEAD~1")),
+			"p example.com/shop/p p p/one.go; removed One p/one.go:3\nq example.com/shop/q q removed q/one.go; removed One q/one.go:3\n"; told != want {
+			t.Errorf("since the files were there, the packages are\n%s\nwant\n%s", told, want)
+		}
+	})
+}
+
+// Each changed file has one reason: what the checkout has and only the filter would tell, or that the checkout does not have it.
+func TestAReviewOfASparseCheckoutWithAFilterTellsEachFileForItsOwnReason(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		".gitattributes": "* filter=words\n", "go.mod": "module example.com/shop\n",
+		"a/a.go": "package a\n\nfunc A() {}\n", "a/a_test.go": "package a\n", "a/notes": "one\n", "a/same.go": "package a\n",
+		"b/b.go": "package b\n\nfunc B() {}\n", "b/gone.go": "package b\n", "b/notes": "one\n",
+	})
+	git(t, repository, "rm", "--quiet", "b/gone.go")
+	write(t, filepath.Join(repository, "b", "b.go"), "package b\n")
+	write(t, filepath.Join(repository, "b", "notes"), "two\n")
+	git(t, repository, "commit", "--quiet", "--all", "--message", "a change where nobody looks")
+	withEachGit(t, func(t *testing.T) {
+		clone := sparseShop(t, repository, "a")
+		git(t, clone, "config", "filter.words.clean", "exit 1")
+		git(t, clone, "config", "filter.words.smudge", "exit 1")
+		git(t, clone, "config", "filter.words.required", "true")
+		for file, content := range map[string]string{"a.go": "package a\n\nfunc A(int) {}\n", "a_test.go": "package a\n\nfunc T() {}\n", "notes": "a word\n"} {
+			write(t, filepath.Join(clone, "a", file), content)
+		}
+		before := stateOf(t, clone)
+
+		got := reviewOf(t, clone, "HEAD~1")
+
+		if told, want := packagesIn(got), "a example.com/shop/a a a/a.go; changed-for-others A a/a.go:3\n"; told != want {
+			t.Errorf("the packages are\n%s\nwant\n%s", told, want)
+		}
+		if told, want := notComparedIn(got), "not-go: b/notes\nnot-checked-out: b/b.go, b/gone.go\nfiltered: a/a_test.go, a/notes\n"; told != want || len(got.Unknown.Unversioned) != 0 {
+			t.Errorf("not compared are\n%s\nwant\n%s\nand with no earlier version %+v, want none", told, want, got.Unknown.Unversioned)
+		}
+		if after := stateOf(t, clone); !maps.Equal(after, before) {
+			t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
+		}
+	})
 }
 
 func sparsePartialShop(t *testing.T, repository string, directories ...string) string {
 	t.Helper()
 	git(t, repository, "config", "uploadpack.allowFilter", "true")
 	clone := checkoutOf(t, repository, "--sparse", "--filter=blob:none")
-	git(t, clone, append([]string{"sparse-checkout", "set"}, directories...)...)
+	lookOnlyIn(t, clone, directories...)
 	return clone
+}
+
+func TestAReviewOfACheckoutThatHasNoLinksTellsALinkAsItWas(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "web/web.go": "package web\n", "to": "../web/web.go",
+		"rates/rates.go": "package rates\n\nfunc Of() {}\n\nfunc Old() {}\n",
+		"use/use.go":     "package use\n\nimport \"example.com/shop/rates\"\n\nfunc Use() { rates.Of(); rates.Old() }\n",
+	})
+	git(t, repository, "update-index", "--add", "--cacheinfo", "120000,"+objectOf(t, repository, "HEAD:to")+",rates/link.go")
+	git(t, repository, "commit", "--quiet", "--message", "a link")
+	clone := checkoutOf(t, repository, "-c", "core.symlinks=false")
+
+	got := reviewOf(t, clone, "HEAD")
+	if len(got.Packages) != 0 || len(got.Unknown.NotCompared)+len(got.Unknown.Broken)+len(got.Unknown.Unversioned) != 0 {
+		t.Errorf("the review with no change has the packages\n%s\nand does not know %+v, want nothing", packagesIn(got), got.Unknown)
+	}
+
+	write(t, filepath.Join(clone, "rates", "rates.go"), "package rates\n\nfunc Of() {}\n")
+	got = reviewOf(t, clone, "HEAD")
+	const want = "rates [use] [] anyone\n  Old; by use: Call Old use/use.go:5; left in use: Call Old use/use.go:5\n"
+	if uses := usesIn(got); uses != want {
+		t.Errorf("the uses are\n%s\nwant\n%s", uses, want)
+	}
+	if len(got.Unknown.Unversioned)+len(got.Unknown.AtRevision) != 0 {
+		t.Errorf("no earlier version is told of %+v and the revision has the notes %+v, want none of either", got.Unknown.Unversioned, got.Unknown.AtRevision)
+	}
+}
+
+// The package that moved where nobody looks is neither gone nor new, and what is only there uses nothing on either side.
+func TestAReviewLeavesOutOfTheRevisionWhatASparseCheckoutLeavesOut(t *testing.T) {
+	withEachGit(t, func(t *testing.T) {
+		files := maps.Clone(shopWithACommand)
+		files["cmd/kit/kit.go"] = "package kit\n\nfunc Of() {}\n\nfunc Old() {}\n"
+		files["cmd/shop/main.go"] = "package main\n\nimport \"example.com/shop/cmd/kit\"\n\nfunc main() { kit.Old() }\n"
+		files["internal/web/kit.go"] = "package web\n\nimport \"example.com/shop/cmd/kit\"\n\nfunc init() { kit.Old() }\n"
+		repository := repositoryOf(t, files)
+		git(t, repository, "mv", "internal/web", "internal/site")
+		write(t, filepath.Join(repository, "cmd", "kit", "kit.go"), "package kit\n\nfunc Of() {}\n")
+		git(t, repository, "add", "--all")
+		git(t, repository, "commit", "--quiet", "--message", "a move")
+		partial := sparsePartialShop(t, repository, "cmd") // it has no earlier version of what changed
+		write(t, filepath.Join(partial, "cmd", "kit", "kit.go"), "package kit\n")
+		for name, test := range map[string]struct{ clone, revision, want, leftOut string }{
+			"a clone": {sparseShop(t, repository, "cmd"), "HEAD~1",
+				"cmd/kit [cmd/shop] [] anyone\n  Old; by cmd/shop: Call Old cmd/shop/main.go:5; left in cmd/shop: Call Old cmd/shop/main.go:5\n", "(internal/gen and internal/web)"},
+			"a partial clone": {partial, "HEAD", "cmd/kit [cmd/shop] [] anyone\n  Of\n", ""},
+		} {
+			t.Run(name, func(t *testing.T) {
+				clone := test.clone
+				before := stateOf(t, clone)
+
+				got := reviewOf(t, clone, test.revision)
+
+				if uses := usesIn(got); uses != test.want {
+					t.Errorf("the uses are\n%s\nwant\n%s", uses, test.want)
+				}
+				// The directories of now are internal/gen and internal/site.
+				if notes := got.Unknown.AtRevision; len(notes) != strings.Count(test.leftOut, "(") || len(notes) == 1 && !strings.Contains(notes[0].Text, test.leftOut) {
+					t.Errorf("the revision has the notes %+v, want only one of the directories %q when they are not those of now", notes, test.leftOut)
+				}
+				if told := packagesIn(got); strings.Contains(told, "internal/") {
+					t.Errorf("the packages are\n%s\nwant none that the checkout does not have", told)
+				}
+				if after := stateOf(t, clone); !maps.Equal(after, before) {
+					t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
+				}
+			})
+		}
+
+		got := reviewOf(t, sparseShop(t, repository, "cmd"), "HEAD")
+		if len(got.Packages) != 0 || len(got.Unknown.NotCompared)+len(got.Unknown.Unversioned) != 0 {
+			t.Errorf("the review with no change has the packages\n%s\nand does not know %+v, want nothing", packagesIn(got), got.Unknown)
+		}
+	})
+}
+
+// withSubmodule adds to a repository a submodule with these files, and commits it.
+func withSubmodule(t *testing.T, repository, place string, files map[string]string) {
+	t.Helper()
+	git(t, repository, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", repositoryOf(t, files), place)
+	git(t, repository, "commit", "--quiet", "--message", "a submodule")
+}
+
+// submodulesNote is what the analysis says of the submodules that are not checked out, empty when it says nothing.
+func submodulesNote(of manifest.Manifest) string {
+	return noteNamed(of, "submodules-not-checked-out") + noteNamed(of, "submodules-unused")
+}
+
+func noteNamed(of manifest.Manifest, name string) string {
+	for _, note := range of.Notes {
+		if note.Name == name {
+			return note.Text
+		}
+	}
+	return ""
+}
+
+func TestTheSubmodulesThatAreNotCheckedOutAreToldBelowTheAnalyzedDirectoryAndWhereTheyWouldBeRead(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "web/web.go": "package web\n", ".coupling.toml": "[analysis]\nexclude = ['left/**']\n",
+	})
+	for _, place := range []string{"ui", "web/lib", "left/lib", "vendor/lib", ".tools"} {
+		withSubmodule(t, repository, place, map[string]string{"a.go": "package a\n"})
+	}
+	clone := checkoutOf(t, repository)
+	for path, want := range map[string]string{
+		clone:                            "2 submodules (ui and web/lib) are not checked out, ",
+		filepath.Join(clone, "web"):      "1 submodule (lib) is not checked out, ",
+		repository:                       "",
+		filepath.Join(repository, "web"): "",
+		sparseShop(t, repository, "web"): "2 submodules (ui and web/lib) are not checked out, ",
+	} {
+		if got := submodulesNote(run(t, analysis.Options{Path: path, WithoutHistory: true}).Manifest); !strings.HasPrefix(got, want) || (got == "") != (want == "") {
+			t.Errorf("of %s the note is %q, want it to start with %q", path, got, want)
+		}
+	}
+
+	_, err := analysis.Run(analysis.Options{Path: filepath.Join(clone, "ui"), Typed: "ui"})
+
+	if want := "no Go package was found in ui; 1 submodule is not checked out (.)"; !errors.Is(err, analysis.ErrNoPackage) || err.Error() != want {
+		t.Errorf("the error of a submodule with nothing in it is %q, want %q", err, want)
+	}
+}
+
+// shopBuiltWithSubmodules has a library in a submodule that is in another one, and a strong coupling to it.
+func shopBuiltWithSubmodules(t *testing.T) string {
+	t.Helper()
+	middle := repositoryOf(t, map[string]string{"go.mod": "module example.com/middle\n", "m.go": "package middle\n"})
+	withSubmodule(t, middle, "deep", map[string]string{"go.mod": "module example.com/deep\n", "d.go": "package deep\n\nvar X int\n"})
+	repository := repositoryOf(t, map[string]string{
+		"web/web.go": "package web\n", "go.mod": "module example.com/shop\n\nreplace (\n\texample.com/middle => ./lib\n\texample.com/deep => ./lib/deep\n)\n",
+	})
+	git(t, repository, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", middle, "lib")
+	write(t, filepath.Join(repository, "web", "web.go"), "package web\n\nimport (\n\t\"example.com/deep\"\n\t_ \"example.com/middle\"\n)\n\nfunc Set() { deep.X = 1 }\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a library")
+	git(t, repository, "tag", "with-library")
+	return repository
+}
+
+// Both sides lack the same code, and neither has a finding, a note nor a grade for what the other does not know.
+func TestASubmoduleThatIsNotCheckedOutChangesNothingInACheckoutWithNoChange(t *testing.T) {
+	repository := shopBuiltWithSubmodules(t)
+	update := []string{"-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init"}
+	for name, test := range map[string]struct {
+		update   []string
+		notRead  int
+		wantNote string
+	}{
+		"none is":      {nil, 1, "1 submodule (lib) with which the project is built is not checked out, "},
+		"the first is": {update, 1, "1 submodule (lib/deep) with which the project is built is not checked out, "},
+		"both are":     {append(slices.Clone(update), "--recursive"), 0, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clone := checkoutOf(t, repository)
+			if test.update != nil {
+				git(t, clone, test.update...)
+			}
+
+			wantNoChange(t, clone, map[bool]int{true: 1}[test.notRead == 0])
+
+			now, then, _, _ := comparedWith(t, clone, "HEAD")
+			got, before := submodulesNote(now.Manifest), submodulesNote(then.Manifest)
+			if got != before || !strings.HasPrefix(got, test.wantNote) || (got == "") != (test.wantNote == "") {
+				t.Errorf("the notes are %q and, of the revision, %q; want the same, starting with %q", got, before, test.wantNote)
+			}
+			if now.Report.SubmodulesNotRead != test.notRead {
+				t.Errorf("%d submodules with code of the project were not read, want %d", now.Report.SubmodulesNotRead, test.notRead)
+			}
+			if slices.ContainsFunc(then.Manifest.Notes, func(note manifest.Note) bool { return note.Name == "links-and-submodules" }) {
+				t.Errorf("the notes of the revision are %+v, want nothing of its submodules besides that they are not checked out", then.Manifest.Notes)
+			}
+			moments := seriesOf(t, analysis.Options{Path: clone, Present: present}, 1).Moments
+			moment, err := moments[0].Run(realDirectory(t))
+			if err != nil || !reflect.DeepEqual(moment.Report.Grade, now.Report.Grade) || moment.Report.SubmodulesNotRead != test.notRead || submodulesNote(moment.Manifest) != got {
+				t.Errorf("the newest moment is\n%+v (error %v)\nwant that of now\n%+v", moment, err, now)
+			}
+		})
+	}
+}
+
+// What an editor or a person leaves in the directory of a submodule that is not checked out is not the submodule: the grade and
+// the note are as without it, on both sides of a comparison and at each moment of a series.
+func TestAFileInTheDirectoryOfASubmoduleThatIsNotCheckedOutDoesNotStandForIt(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "web/web.go": writesTheGenerated})
+	withSubmodule(t, repository, "gen", map[string]string{"gen.go": "package gen\n\nvar X int\n"})
+	write(t, filepath.Join(repository, "web", "more.go"), "package web\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a commit of a series")
+	const (
+		notThere = "1 submodule (gen) with which the project is built is not checked out, "
+		stray    = "1 Go file (gen/x.go) is in the directory of a submodule that is not checked out: it is not of the submodule, and was read as one of the project."
+	)
+	for name, test := range map[string]struct {
+		put               func(clone string)
+		inPlace, ofNoSide string
+	}{
+		"nothing": {func(string) {}, "", ""},
+		"a file":  {func(clone string) { write(t, filepath.Join(clone, "gen", ".DS_Store"), "") }, "", ""},
+		"an empty Go file": {func(clone string) { write(t, filepath.Join(clone, "gen", "x.go"), "package gen\n") }, stray,
+			"1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 that git ignores (gen/x.go)."},
+		"its repository with none of its files": {func(clone string) {
+			git(t, clone, "-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init")
+			if err := os.Rename(filepath.Join(clone, "gen", "gen.go"), filepath.Join(clone, "gen", "x.go")); err != nil {
+				t.Fatal(err)
+			}
+			write(t, filepath.Join(clone, "gen", "x.go"), "package gen\n")
+		}, stray, "1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 of submodules (gen/x.go)."},
+		"a file in its place": {func(clone string) {
+			if err := os.Remove(filepath.Join(clone, "gen")); err != nil {
+				t.Fatal(err)
+			}
+			write(t, filepath.Join(clone, "gen"), "")
+		}, "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clone := checkoutOf(t, repository)
+			test.put(clone)
+
+			taken := wantNoChange(t, clone, 0)
+
+			wantNote(t, taken, test.ofNoSide)
+			now, then, _, _ := comparedWith(t, clone, "HEAD")
+			moment, err := seriesOf(t, analysis.Options{Path: clone, Present: present}, 1).Moments[0].Run(realDirectory(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for side, got := range map[string]*analysis.Analysis{"now": now, "the revision": then, "the moment": moment} {
+				if got.Report.SubmodulesNotRead != 1 || !strings.HasPrefix(submodulesNote(got.Manifest), notThere) || noteNamed(got.Manifest, "files-in-submodules") != test.inPlace {
+					t.Errorf("of %s, %d submodules were not read and the notes are %+v, want 1, %q and %q", side, got.Report.SubmodulesNotRead, got.Manifest.Notes, notThere, test.inPlace)
+				}
+			}
+			if got := reviewOf(t, clone, "HEAD"); len(got.Packages) != 0 || !strings.HasPrefix(submodulesNote(got.Unknown.Manifest), notThere) {
+				t.Errorf("the review with no change has the packages\n%s\nand the notes %+v, want none and %q", packagesIn(got), got.Unknown.Manifest.Notes, notThere)
+			}
+		})
+	}
+}
+
+// A submodule that the checkout has no more cannot be had with a command: it is told as what was not read of the revision.
+func TestASubmoduleThatOnlyTheRevisionHasIsToldAsNotReadAndHoldsItsGradeDown(t *testing.T) {
+	repository := shopBuiltWithSubmodules(t)
+	git(t, repository, "rm", "--quiet", "-r", "--force", "lib")
+	git(t, repository, "commit", "--quiet", "--message", "no library")
+
+	now, then, changed, _ := comparedWith(t, checkoutOf(t, repository), "with-library")
+
+	want := manifest.Note{Name: "links-and-submodules", Text: "Not read of the revision: 1 submodule (lib), so the couplings in the code there are unknown."}
+	if !slices.Contains(then.Manifest.Notes, want) || submodulesNote(then.Manifest) != "" || then.Report.SubmodulesNotRead != 1 {
+		t.Errorf("the notes of the revision are %+v with %d submodules not read, want %+v and 1", then.Manifest.Notes, then.Report.SubmodulesNotRead, want)
+	}
+	if submodulesNote(now.Manifest) != "" || now.Report.SubmodulesNotRead != 0 || len(changed.New)+len(changed.Resolved) != 0 {
+		t.Errorf("the analysis of now is %+v and the comparison %+v, want nothing of the submodule", now, changed)
+	}
+}
+
+// Whoever wrote these patterns has the submodule: to remove them would be wrong.
+func TestAPatternForWhatIsInASubmoduleThatIsNotCheckedOutIsNoMistake(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "a.go": "package shop\n",
+		".coupling.toml": "[analysis]\nexclude = ['lib/gen/**', 'ui/**']\n[subdomains]\ncore = ['lib', './lib/in/**', 'library']\n",
+	})
+	withSubmodule(t, repository, "lib", map[string]string{"in/a.go": "package in\n"})
+	withSubmodule(t, repository, "ui", map[string]string{"a.js": ""})
+
+	got := run(t, analysis.Options{Path: checkoutOf(t, repository), WithoutHistory: true}).Manifest
+
+	want := "1 pattern of the configuration (subdomains.core: library) selected nothing, so what it declares is not in effect; correct it or remove it."
+	if !slices.Contains(got.Notes, manifest.Note{Name: "patterns-unmatched", Text: want}) || !strings.HasPrefix(submodulesNote(got), "1 submodule (lib) ") {
+		t.Errorf("the notes are %+v, want %q and the submodule lib", got.Notes, want)
+	}
+}
+
+// builtWithALibrary is a shop whose library is in a submodule: at the tag "built" its go.mod replaces the library with it, and
+// after that it requires the published one.
+func builtWithALibrary(t *testing.T) string {
+	t.Helper()
+	repository := repositoryOf(t, map[string]string{
+		"go.mod":     "module example.com/shop\n\nrequire example.com/lib v1.2.0\n\nreplace example.com/lib => ./lib\n",
+		"web/web.go": "package web\n\nimport \"example.com/lib/in\"\n\nfunc Set() { in.X = 1 }\n",
+		"own/go.mod": "module example.com/shop/own\n", "own/own.go": "package own\n",
+	})
+	withSubmodule(t, repository, "lib", map[string]string{"go.mod": "module example.com/lib\n", "in/in.go": "package in\n\nvar X int\n", "in/in_test.go": "package in\n"})
+	git(t, repository, "tag", "built")
+	write(t, filepath.Join(repository, "go.mod"), "module example.com/shop\n\nrequire (\n\texample.com/lib v1.2.0\n\texample.com/shop/own v1.0.0\n)\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "the published one")
+	return repository
+}
+
+// Whether a submodule that the build does not use is checked out changes nothing but the note.
+func TestASubmoduleWithWhichTheProjectIsNotBuiltGivesTheSameWhetherItIsCheckedOut(t *testing.T) {
+	repository := builtWithALibrary(t)
+	there, notThere := run(t, analysis.Options{Path: repository, AllIssues: true, Present: present}), run(t, analysis.Options{Path: checkoutOf(t, repository), AllIssues: true, Present: present})
+
+	if !reflect.DeepEqual(there.Report, notThere.Report) || there.Files != notThere.Files || !reflect.DeepEqual(there.Outside, notThere.Outside) {
+		t.Errorf("with the submodule the analysis is\n%+v\nand without it\n%+v\nwant the same", there, notThere)
+	}
+	if got := len(there.Project.Packages()); got != 2 {
+		t.Errorf("the project has %d packages, want web and own, whose module is of this repository", got)
+	}
+	if modules := there.Outside.Modules; len(modules) != 1 || modules[0].Path != "example.com/lib" || len(modules[0].Required) != 1 || modules[0].Required[0].Version != "v1.2.0" {
+		t.Errorf("the modules outside the project are %+v, want example.com/lib with its version", modules)
+	}
+	for _, test := range []struct {
+		of         *analysis.Analysis
+		name, want string
+	}{
+		{there, "modules-unused", "1 module (lib) of another repository, "}, {there, "submodules-unused", ""}, {there, "submodules-not-checked-out", ""},
+		{notThere, "modules-unused", ""}, {notThere, "submodules-unused", "1 submodule (lib) is not checked out, and nothing"}, {notThere, "submodules-not-checked-out", ""},
+	} {
+		if got := noteNamed(test.of.Manifest, test.name); !strings.HasPrefix(got, test.want) || (got == "") != (test.want == "") {
+			t.Errorf("the note %s is %q, want it to start with %q", test.name, got, test.want)
+		}
+	}
+	if got := noteNamed(reviewOf(t, repository, "built").Unknown.Manifest, "modules-unused"); !strings.HasPrefix(got, "1 module (lib) ") {
+		t.Errorf("the note of a review is %q, want it to tell the module lib", got)
+	}
+}
+
+// Each side is read by its own go.mod, with the code that the submodule has now.
+func TestTheRevisionIsReadWithTheSubmoduleWithWhichItWasBuilt(t *testing.T) {
+	repository := builtWithALibrary(t)
+
+	now, then, changed, note := comparedWith(t, repository, "built")
+
+	if now.Report.InternalCouplings != 0 || then.Report.InternalCouplings != 1 || len(changed.Resolved) != 1 || len(changed.New) != 0 {
+		t.Errorf("there are %d couplings now and %d at the revision, and the comparison is %+v; want 0, 1 and one issue resolved", now.Report.InternalCouplings, then.Report.InternalCouplings, changed)
+	}
+	if traits, _ := then.Project.Traits(then.Project.Packages()[0]); then.Report.Grade != balance.GradeD || then.Report.UnknownVolatility != 1 || traits.Volatility.Volatility().Known() {
+		t.Errorf("the revision is %+v, want a D with a volatility that is not known, that of the library", then.Report)
+	}
+	wantNote(t, note, "3 files that no revision has were taken as unchanged, with what the checkout has now, so what changed in such a file is not told: "+
+		"3 of submodules (lib/go.mod, lib/in/in.go, lib/in/in_test.go).")
+	if note := wantNoChange(t, repository, 0); note != "" {
+		t.Errorf("the note of a revision that is not built with the submodule is %q, want none", note)
+	}
+	moments := seriesOf(t, analysis.Options{Path: repository, Present: present}, 2).Moments
+	first, last := analyzedAt(t, moments[0]), analyzedAt(t, moments[1])
+	if len(first.Project.Packages()) != 2 || len(last.Project.Packages()) != 2 || noteNamed(last.Manifest, "modules-unused") == "" {
+		t.Errorf("the moments have %d and %d packages, with the notes %+v; want 2 at each and that the module lib is not used",
+			len(first.Project.Packages()), len(last.Project.Packages()), last.Manifest.Notes)
+	}
+}
+
+func TestADirectoryWithOnlyModulesOfOtherRepositoriesSaysWhatToAnalyze(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{"README.md": ""})
+	withSubmodule(t, repository, "lib", map[string]string{"go.mod": "module example.com/lib\n", "lib.go": "package lib\n"})
+
+	_, err := analysis.Run(analysis.Options{Path: repository, Typed: "."})
+
+	want := "no Go package was found in .; 1 module of another repository is there (lib), with which nothing says that a project is built: " +
+		"analyze it by its own path, or add a go.work that uses it"
+	if !errors.Is(err, analysis.ErrNoPackage) || err.Error() != want {
+		t.Errorf("the error is %q, want %q", err, want)
+	}
+	write(t, filepath.Join(repository, "go.work"), "go 1.27\n\nuse ./lib\n")
+	if got := run(t, analysis.Options{Path: repository}); got.Files != 1 {
+		t.Errorf("with a go.work that uses it the analysis reads %d files, want 1", got.Files)
+	}
+}
+
+// Many people keep the go.work out of git, and it may be above what they analyze.
+func TestAGoWorkThatGitIgnoresJoinsTheSubmoduleOnBothSides(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		".gitignore": "go.work\n", "shop/go.mod": "module example.com/shop\n\nrequire example.com/lib v1.2.0\n",
+		"shop/web/web.go": "package web\n\nimport \"example.com/lib/in\"\n\nfunc Set() { in.X = 1 }\n",
+	})
+	withSubmodule(t, repository, "shop/lib", map[string]string{"go.mod": "module example.com/lib\n", "in/in.go": "package in\n\nvar X int\n"})
+	write(t, filepath.Join(repository, "go.work"), "go 1.27\n\nuse (\n\t./shop\n\t./shop/lib\n)\n")
+	clone := checkoutOf(t, repository)
+	write(t, filepath.Join(clone, "go.work"), "go 1.27\n\nuse (\n\t./shop\n\t./shop/lib\n)\n")
+
+	wantNoChange(t, repository, 1)
+	wantNoChange(t, filepath.Join(repository, "shop"), 1)
+	wantNoChange(t, clone, 0)
+	wantNoChange(t, filepath.Join(clone, "shop"), 0)
+
+	if got := run(t, analysis.Options{Path: filepath.Join(clone, "shop"), Present: present}).Report.SubmodulesNotRead; got != 1 {
+		t.Errorf("%d submodules with code of the project were not read, want 1", got)
+	}
+}
+
+// The history that is read is not the one of the library, so only the configuration tells its volatility.
+func TestTheVolatilityOfAModuleOfAnotherRepositoryIsTheDeclaredOne(t *testing.T) {
+	repository := builtWithALibrary(t)
+	git(t, repository, "checkout", "--quiet", "built")
+	for declared, unknown := range map[string]int{"": 1, "[subdomains]\ngeneric = ['lib/**']\n": 0} {
+		write(t, filepath.Join(repository, ".coupling.toml"), declared)
+
+		got := run(t, analysis.Options{Path: repository, Present: present})
+
+		if got.Report.InternalCouplings != 1 || got.Report.UnknownVolatility != unknown || (noteNamed(got.Manifest, "volatility-unknown") == "") != (unknown == 0) {
+			t.Errorf("with %q the report is %+v and the notes %+v, want %d volatility that is not known", declared, got.Report, got.Manifest.Notes, unknown)
+		}
+	}
 }

@@ -14,7 +14,7 @@ import (
 
 // factsOf gathers what this analysis did not look at. The history and the error are the two that churn.Read gave.
 func factsOf(settings rules, found *source.Discovery, reading *source.Reading, history churn.History, noHistory error) manifest.Facts {
-	facts := factsOfFiles(settings, found)
+	facts := factsOfReading(settings, found, reading)
 	facts.NoHistory, facts.GitWords = whyNoHistory(noHistory)
 	facts.LackingHistory = lackingIn(noHistory)
 	facts.Edges = history.Edges
@@ -23,6 +23,13 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 	facts.MostlyWide = !isEvidence(history)
 	facts.ExportsNotRead = exportsNotRead(reading.Project)
 	facts.MaxPackages = churn.MaxDirectories
+	facts.UnknownVolatility = unknownVolatility(reading.Project)
+	return facts
+}
+
+// factsOfReading gathers what was not taken and what could not be read of the code.
+func factsOfReading(settings rules, found *source.Discovery, reading *source.Reading) manifest.Facts {
+	facts := factsOfFiles(settings, found)
 	facts.OutsideNotRead = reading.OutsideNotRead
 	facts.Unreadable = append(facts.Unreadable, unparsed(reading)...)
 	shown := reading.Project.DisplayNames()
@@ -31,7 +38,6 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 	facts.Untied, facts.UntiedNames = untiedIn(reading.Untied)
 	facts.Missing, facts.MissingNames = untiedIn(reading.Missing)
 	facts.UntiedAlone, facts.UntiedAloneNames = untiedIn(reading.Alone)
-	facts.UnknownVolatility = unknownVolatility(reading.Project)
 	return facts
 }
 
@@ -42,6 +48,10 @@ func factsOfFiles(settings rules, found *source.Discovery) manifest.Facts {
 		PartialModule:        partialModule(found),
 		ConfigurationOutside: outside(settings.analyzed, settings.File()),
 		NotCheckedOut:        leftOut(found, source.NotCheckedOut),
+		Submodules:           submodulesIn(found, true),
+		SubmodulesUnused:     submodulesIn(found, false),
+		InSubmodules:         inSubmodules(found),
+		ModulesUnused:        unusedIn(found),
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),
 		Unreadable:           leftOut(found, source.Unreadable),
@@ -104,6 +114,42 @@ func leftOut(found *source.Discovery, reason source.Reason) []string {
 	return files
 }
 
+// submodulesIn are those that are not checked out and that the configuration does not leave out: the ones with which the project
+// is built, or the others.
+func submodulesIn(found *source.Discovery, isUsed bool) []string {
+	var names []string
+	for _, each := range found.Submodules {
+		if each.IsUsed == isUsed && !each.IsExcluded && !each.IsGone {
+			names = append(names, pathFrom(found.Root, each.Dir))
+		}
+	}
+	return names
+}
+
+// inSubmodules are the files that were read in the directories of the submodules that are not checked out.
+func inSubmodules(found *source.Discovery) []string {
+	var files []string
+	for _, pkg := range found.Packages {
+		for _, file := range pkg.Files {
+			if inNotCheckedOut(found, file.Path) {
+				files = append(files, pathFrom(found.Root, file.Path))
+			}
+		}
+	}
+	return files
+}
+
+// unusedIn are the directories of the modules of other repositories that would be read if the project were built with them.
+func unusedIn(found *source.Discovery) []string {
+	var names []string
+	for _, each := range found.Unused {
+		if each.HasPackages {
+			names = append(names, pathFrom(found.Root, each.Dir))
+		}
+	}
+	return names
+}
+
 // unparsed are the files of the packages that were not read whole.
 func unparsed(reading *source.Reading) []string {
 	var files []string
@@ -160,8 +206,16 @@ func mixed(found *source.Discovery) []string {
 }
 
 // unmatched are the patterns that selected no directory with a Go file and, of exclude, those that left no file out. One
-// whose package could not be read is no mistake of the configuration.
+// whose package could not be read, or would be in a submodule that was not or in a module that is not used, is no mistake of
+// the configuration.
 func unmatched(settings rules, found *source.Discovery) []string {
+	var notRead []string
+	for _, each := range found.Submodules {
+		notRead = append(notRead, each.Dir)
+	}
+	for _, each := range found.Unused {
+		notRead = append(notRead, each.Dir)
+	}
 	var directories, excluded []string
 	for _, each := range found.Closed {
 		directories = append(directories, strings.TrimSuffix(each, string(filepath.Separator)+"go.mod"))
@@ -180,6 +234,9 @@ func unmatched(settings rules, found *source.Discovery) []string {
 	}
 	var patterns []string
 	for _, each := range settings.Unmatched(directories, excluded) {
+		if slices.ContainsFunc(notRead, func(directory string) bool { return settings.StartsIn(directory, each) }) {
+			continue
+		}
 		patterns = append(patterns, each.Key+": "+each.Pattern)
 	}
 	return patterns

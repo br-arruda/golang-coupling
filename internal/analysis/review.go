@@ -18,16 +18,16 @@ import (
 // Review compares what the changed files of the directory declare in the working tree with what they declared at the
 // revision. The copy of the revision is made as Run makes it, below a directory that the caller makes and removes.
 func (r *Revision) Review(directory string) (*review.Review, error) {
-	now, err := sideOf(rules{r.settings, r.root, r.root})
+	now, err := sideOf(rules{r.settings, r.root, r.root}, notCheckedOut(r.root))
 	if err != nil {
 		return nil, err
 	}
-	leaveOut(now.found, notCheckedOut(r.root), rules{r.settings, r.root, r.root})
 	if len(now.found.Packages) == 0 {
 		return nil, nothingIn(r.options.typed(), now.found)
 	}
 	made := &review.Review{Name: nameOf(now.found), Revision: r.name, Commit: r.at.Commit}
-	made.Unknown.Manifest = manifest.OfChange(factsOfFiles(rules{r.settings, r.root, r.root}, now.found))
+	facts := factsOfFiles(rules{r.settings, r.root, r.root}, now.found)
+	made.Unknown.Manifest, made.Unknown.OtherPlatform = manifest.OfChange(facts), len(facts.NotBuilt)
 	ancestry, err := r.at.Ancestry()
 	if err != nil {
 		return nil, err
@@ -43,22 +43,37 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
-	before, err := sideOf(rules{r.settings, copied.analyzed, r.root})
+	made.Unknown.Unversioned = r.unversioned(now, copied, changed)
+	taken, err := r.take(now.found, copied)
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
-	made.Unknown.Unversioned = r.unversioned(now, copied, changed)
+	without := r.notRead(now.found, copied, taken)
+	before, err := sideOf(rules{r.settings, copied.analyzed, r.root}, without)
+	if err != nil {
+		return nil, copied.explain(err, r.options, r.name)
+	}
 	reviewer := reviewer{review: made, before: before, now: now, packages: map[string][]churn.Difference{}}
 	for _, each := range changed {
 		inside, err := filepath.Rel(r.root, filepath.Join(r.at.Root, filepath.FromSlash(each.Path)))
 		if err != nil || !filepath.IsLocal(inside) {
-			made.Unknown.Elsewhere++
+			if each.MayBeSame && err == nil { // it is not among those that changed, which are only counted
+				reviewer.leaveOut(filepath.ToSlash(inside), review.Filtered)
+			} else {
+				made.Unknown.Elsewhere++
+			}
 			continue
 		}
 		each.Path = filepath.ToSlash(inside)
 		reviewer.take(each)
 	}
 	reviewer.compare()
+	if reviewer.lookForUses(r.settings, r.root) {
+		read := taken.withoutUnused(before.found)
+		made.Unknown.AtRevision = slices.DeleteFunc(append(made.Unknown.AtRevision, r.notesOf(copied, without, read, read.reviewed())...), func(each manifest.Note) bool {
+			return slices.Contains(made.Unknown.Manifest.Notes, each)
+		})
+	}
 	return made, nil
 }
 
@@ -110,14 +125,17 @@ var reasonsOf = map[source.Reason]review.Reason{
 	source.OutsideModules: review.InNoModule,
 	source.TestFile:       review.Tests,
 	source.Excluded:       review.Excluded,
+	source.NotCheckedOut:  review.NotCheckedOut,
 	source.NotBuilt:       review.NotBuilt,
 }
 
-func sideOf(settings rules) (*side, error) {
+// sideOf reads the directory without what is absent from it.
+func sideOf(settings rules, absent absent) (*side, error) {
 	found, err := source.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return nil, err
 	}
+	leaveOut(found, absent, settings)
 	of := &side{found.Root, found, map[string]source.Package{}, map[string]review.Reason{}, map[string]bool{}}
 	for _, pkg := range found.Packages {
 		of.packages[pathFrom(of.root, pkg.Dir)] = pkg
@@ -126,6 +144,12 @@ func sideOf(settings rules) (*side, error) {
 			if file.Generated {
 				of.reasons[pathFrom(of.root, file.Path)] = review.Generated
 			}
+		}
+	}
+	for _, file := range absent.files {
+		of.reasons[file] = review.NotCheckedOut
+		if strings.HasSuffix(file, "_test.go") {
+			of.reasons[file] = review.Tests
 		}
 	}
 	for _, file := range found.LeftOut {
@@ -153,6 +177,13 @@ func (s *side) reasonOf(file string) review.Reason {
 	}
 }
 
+// leavesOutOf says whether a sparse checkout leaves out a file that the package in this directory has on this side.
+func (s *side) leavesOutOf(directory string) bool {
+	return slices.ContainsFunc(s.found.LeftOut, func(file source.LeftOut) bool {
+		return file.Reason == source.NotCheckedOut && pathFrom(s.root, filepath.Dir(file.Path)) == directory
+	})
+}
+
 // reviewer sorts the changed files into those to compare, by package, and the others.
 type reviewer struct {
 	review      *review.Review
@@ -163,6 +194,9 @@ type reviewer struct {
 
 func (r *reviewer) take(file churn.Difference) {
 	if reason := r.reasonOf(file); reason != "" {
+		if file.MayBeSame {
+			reason = review.Filtered
+		}
 		r.leaveOut(file.Path, reason)
 		return
 	}
@@ -212,11 +246,9 @@ func (r *reviewer) around(of *side, directory string) source.Around {
 	for _, file := range of.packages[directory].Files {
 		read = append(read, textOf(file.Path))
 	}
-	for _, each := range r.review.Unknown.Unversioned {
-		for _, file := range each.Files {
-			if of == r.before && path.Dir(file) == directory {
-				read = append(read, textOf(r.now.pathOf(file)))
-			}
+	if of == r.before {
+		for _, file := range r.unversionedIn(directory) {
+			read = append(read, textOf(r.now.pathOf(file)))
 		}
 	}
 	for _, file := range of.found.LeftOut {
@@ -225,6 +257,19 @@ func (r *reviewer) around(of *side, directory string) source.Around {
 		}
 	}
 	return source.AroundOf(read, unread)
+}
+
+// unversionedIn are the files of a package that have no earlier version.
+func (r *reviewer) unversionedIn(directory string) []string {
+	var files []string
+	for _, each := range r.review.Unknown.Unversioned {
+		for _, file := range each.Files {
+			if path.Dir(file) == directory {
+				files = append(files, file)
+			}
+		}
+	}
+	return files
 }
 
 // textOf is empty for a file that cannot be opened, which is then one that does not parse.
@@ -289,11 +334,13 @@ func (r *reviewer) packageAt(directory string) review.Package {
 	case isBefore && isNow && was.Name != is.Name:
 		made.Was = was.Name
 	case len(made.Files) < len(r.packages[directory]): // a file that could not be read may have it
+	case !isBefore && (len(r.unversionedIn(directory)) > 0 || r.before.leavesOutOf(directory)): // since when it is there is not known
 	case !isBefore:
 		made.Is = review.Added
-	case !isNow:
+	case !isNow && !r.now.leavesOutOf(directory):
 		made.Is = review.Removed
 	}
 	made.Declarations = review.Compare(before, now, !made.Command)
+	made.Audience = audienceOf(shown, made.Command, r.now.found)
 	return made
 }

@@ -1,7 +1,7 @@
 # ADR-008 — The review of a change is told by declarations, and the design review of the original is not ported whole
 
 **Date:** 2026-12-24
-**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed. Revised after the review of round 12: a struct changes for others, by the order or the number of its fields, where a literal of it with no keys was found
 
 ## Context
 
@@ -65,9 +65,19 @@ What follows from it:
 **What another package sees of a declaration.** A change is told as one for others only when what a
 package that uses the declaration depends on is not as it was, and as a change inside otherwise:
 
-- of a function or a method, its signature, with no name of a parameter, and never its body;
+- of a function or a method, its signature, with no name of a parameter, and never its body; the
+  name of a type parameter is no change, and the type parameters of a method follow those of its
+  receiver in one sequence, so that a signature that takes one in place of the other has changed;
 - of a type, what it is, without the members that are declarations of their own: the exported fields
   of a struct and the exported methods of an interface, each compared by itself;
+- of a struct, also the order and the number of its fields, where a literal of it with no keys was
+  found in another package: such a literal stops compiling, or gives another field with no error.
+  Another package can write one only of an exported struct of which every field was exported at the
+  revision, so in any other the order and the number are inside. A field that only has another name
+  in the same place is no change of the struct. The review says the reason and shows those literals
+  first. Where none was found in what was read, the struct is told as if there were none, and is
+  named under what is not known: one may be in a test, in a generated file or outside the project.
+  The order of the methods of an interface is nothing that another package depends on;
 - of a field, its type; a field whose type has no name is one declaration, whole, so a change of a
   part of it is told by the name of the field, where a trace names the part;
 - of a constant, its type and its value as it is written, since the value goes into the packages
@@ -80,6 +90,11 @@ get a value of it. Nothing that a `main` package declares is seen, since no pack
 its changes are counted and listed only with `--all`. How the code is laid out, and its comments, are
 in no comparison. The texts of the declarations are compared, and not their types: a declaration
 whose text is as it was and that rests on another that changed is not told, and the output says so.
+Whether the values of a type can still be compared or be a key of a map, whether it can still be
+converted to another struct type, and its layout in memory are not judged. Nor is it told as a
+change for others that a struct with no name, inside a type or a variable, got a field that is not
+exported, though a package that writes that struct out no longer compiles. The output says both. A
+literal that leaves out the name of a type that is not exported, in a list of them, is not followed.
 
 **What is compared on neither side.** A changed file that could not be read or that does not parse,
 on one side at least, is compared on none, and is told with its first error: what it declares would
@@ -87,7 +102,36 @@ read as all new or all gone. A changed file that the analysis leaves out — a t
 a file for another system, one that the configuration excludes — is told by its reason and not
 compared. And a Go file that the analysis reads and of which nothing tells an earlier version — one
 that git ignores, one behind a link, one of a submodule — is told under what is not known: whether it
-changed cannot be said.
+changed cannot be said. The same holds for a file that a sparse checkout leaves out and for one
+behind a filter of git that only the filter could compare, each with a reason of its own; a file
+under Git LFS is known by the checksum in its pointer.
+
+**Who uses what changed** (story 69). Under each name that was removed or changed and that other
+packages can see are its uses in the other packages of the project, by package, each with the kind
+of the reference, its strength, the file and the line.
+
+- A name that changed only inside has its uses listed too, when other packages can see it: what it
+  does may have changed for them, and its callers are the ones to test.
+- A use is listed once, under the most specific name that changed; the wider name says how many are
+  told under its parts. A use of a part that has no entry of its own is listed under the wider name,
+  and names the part.
+- The uses of a removed name are those at the revision, told as of the revision. One that is still
+  in the working tree is told as found in the code, with nothing left that declares it. It is not
+  told when the name may come from an embedded type outside the project, and it is missed when it
+  goes through a local variable whose type is a struct with no name: the text says "was found".
+- The packages that depend on the package directly are a list, and those reached through others a
+  number, by the walk that `--impact` makes from all the direct dependents. For a change that no
+  other package can see, what it reaches inside its package is not followed, and that number of
+  direct dependents is the bound.
+- "No use was found" always comes with what could hide one: the package is below `internal`, where
+  the users found are all that the language allows — unless only a part of its module was read —
+  or it is a command, or it can have users outside the project; and the files for another platform
+  that were not read.
+- The revision is read whole only when a visible name or a package was removed, and as the checkout
+  writes files (ADR-005): what a sparse checkout leaves out is neither added nor removed, a link is
+  told as it was, and a file of no revision that has no place there has its uses not told of the
+  revision. The notes that hold only for the revision are told apart from those of now, and all of
+  them speak of uses and of declarations, never of couplings, which a review does not tell.
 
 ## Alternatives considered
 
@@ -107,6 +151,12 @@ changed cannot be said.
   rejected: the comparison of the declarations is not misled by formatting or by a declaration that
   moves between files, needs no spans, and tells what other packages see apart from the inside,
   which the lines cannot.
+- **A struct told as changed for others whenever its fields change their order or their number**,
+  whether or not a literal with no keys was found, as first decided after the review of round 12 —
+  rejected by a measurement: in 300 commits of Helm and of Jaeger it told 37 structs, 34 of them for
+  a field added, which is the most common compatible change in Go, and none had such a literal in
+  its project; nor was there one, of a struct of another package, in the code of Helm, Jaeger,
+  Grafana and xp-mcp-server as it was then. Each would have sent a reviewer to read code for nothing.
 - **The declared facts in `.coupling.toml`** — rejected: that file changes what a grade rests on
   (ADR-004), and a reviewer of a pull request has to see at a glance which of the two was touched.
 

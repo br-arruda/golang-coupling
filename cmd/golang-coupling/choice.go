@@ -67,7 +67,7 @@ var choices = []choice{
 	}},
 	{flag: "web", own: []string{"port", "no-open"}, refuses: []refusal{
 		{"output", "it shows the analysis in the browser"},
-		{"all", "the panel has everything"},
+		{"all", "the panel lists every issue"},
 		{"blind-spots", "the panel has everything"},
 	}},
 }

@@ -61,6 +61,14 @@ func TestTheCopyForACheckoutFollowsALinkThatIsThereWhateverTheSettingSays(t *tes
 	}
 }
 
+// lookOnlyIn makes the checkout sparse, with the files of these directories and those directly in the ones above them. Before
+// git 2.37 that has to be asked for.
+func (r repository) lookOnlyIn(directories ...string) {
+	r.t.Helper()
+	r.git("config", "core.sparseCheckoutCone", "true")
+	r.git(append([]string{"sparse-checkout", "set"}, directories...)...)
+}
+
 // sparseClone is a clone of a repository made with these options, whose checkout has the directory a and the files at the root.
 func sparseClone(t *testing.T, options ...string) repository {
 	t.Helper()
@@ -68,7 +76,7 @@ func sparseClone(t *testing.T, options ...string) repository {
 	r.git("config", "uploadpack.allowFilter", "true")
 	r.commitChange(daysAgo(9), "go.mod", "a/a.go", "b/b.go", "b/deep/é.go", "c/c.go")
 	clone := r.clone(append([]string{"--sparse"}, options...)...)
-	clone.git("sparse-checkout", "set", "a")
+	clone.lookOnlyIn("a")
 	return clone
 }
 
@@ -81,9 +89,10 @@ func TestTheFilesThatASparseCheckoutLeavesOutAreListed(t *testing.T) {
 			clone.put(map[string]string{"c/c.go": "package here\n"}) // a file that is there is read, whatever the patterns say
 			before := filesIn(t, clone.dir)
 			for directory, want := range map[string][]string{".": {"b/b.go", "b/deep/é.go"}, "a": nil} {
-				root, got, err := churn.NotCheckedOut(filepath.Join(clone.dir, directory))
+				root, absent, err := churn.NotCheckedOut(filepath.Join(clone.dir, directory))
 
-				if same, _ := os.Stat(root); err != nil || !slices.Equal(got, want) || !os.SameFile(same, stat(t, clone.dir)) {
+				got := absent.Files
+				if same, _ := os.Stat(root); err != nil || !slices.Equal(got, want) || len(absent.Submodules) != 0 || !os.SameFile(same, stat(t, clone.dir)) {
 					t.Errorf("below %s, the checkout of %s lacks %q (error %v), want %q in %s", directory, root, got, err, want, clone.dir)
 				}
 			}
@@ -102,8 +111,94 @@ func TestACheckoutThatIsNotSparseLeavesOutNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, got, err := churn.NotCheckedOut(r.dir); err != nil || len(got) != 0 {
+	if _, got, err := churn.NotCheckedOut(r.dir); err != nil || len(got.Files)+len(got.Submodules) != 0 {
 		t.Errorf("the checkout lacks %q (error %v), want nothing: a file that the person removed is a change", got, err)
+	}
+}
+
+// A clone has the place of each submodule, and what is in it only when that was asked for.
+func TestTheSubmodulesThatAreNotCheckedOutAreListedAlsoBelowAnother(t *testing.T) {
+	deep, middle, r := newRepository(t), newRepository(t), newRepository(t)
+	deep.commitChange(daysAgo(9), "d.go")
+	middle.commitChange(daysAgo(9), "m.go")
+	r.commitChange(daysAgo(9), "go.mod", "in/a.go")
+	add := func(to repository, from, place string) {
+		to.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", from, place)
+		to.git("commit", "--quiet", "--message", "a submodule")
+	}
+	add(middle, deep.dir, "deep")
+	add(r, middle.dir, "in/lib")
+	add(r, deep.dir, "ui")
+	update := func(clone repository, options ...string) {
+		clone.git(append([]string{"-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init"}, options...)...)
+	}
+	clone := r.clone()
+	want := func(directory string, places ...string) {
+		t.Helper()
+		before := filesIn(t, clone.dir)
+		if _, got, err := churn.NotCheckedOut(filepath.Join(clone.dir, directory)); err != nil || !slices.Equal(got.Submodules, places) || len(got.Files) != 0 {
+			t.Errorf("below %s, the checkout lacks %+v (error %v), want the submodules %q", directory, got, err, places)
+		}
+		if after := filesIn(t, clone.dir); !maps.Equal(after, before) {
+			t.Errorf("there are %d files in the clone, and there were %d: want each as it was", len(after), len(before))
+		}
+	}
+
+	want(".", "in/lib", "ui")
+	want("in", "in/lib")
+	update(clone, "in/lib")
+	want(".", "in/lib/deep", "ui")
+	update(clone, "--recursive")
+	want(".")
+	clone.git("submodule", "--quiet", "deinit", "--force", "ui")
+	want(".", "ui")
+	// Where only the mark of the repository is left, nothing is there to read.
+	if err := os.Remove(filepath.Join(clone.dir, "in", "lib", "deep", "d.go")); err != nil {
+		t.Fatal(err)
+	}
+	want(".", "in/lib/deep", "ui")
+	// Whatever else is in the directory of a submodule is not what the commit names, with the mark of a repository or not.
+	clone.put(map[string]string{"ui/ui": "", "ui/ui.go": "package ui\n", "in/lib/deep/.DS_Store": ""})
+	want(".", "in/lib/deep", "ui")
+	want("ui", "ui")
+	clone.put(map[string]string{"ui/.git/x": ""}) // git takes it for no repository
+	want(".", "in/lib/deep", "ui")
+	if err := os.RemoveAll(filepath.Join(clone.dir, "ui")); err != nil {
+		t.Fatal(err)
+	}
+	clone.put(map[string]string{"ui": "a file\n"})
+	want(".", "in/lib/deep", "ui")
+	if err := os.Remove(filepath.Join(clone.dir, "ui")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(deep.dir, filepath.Join(clone.dir, "ui")); err != nil {
+		t.Skipf("this system does not let the tests make a link: %v", err)
+	}
+	// No directory behind a link is read.
+	if _, got, err := churn.NotCheckedOut(clone.dir); err != nil || !slices.Equal(got.Submodules, []string{"in/lib/deep", "ui"}) {
+		t.Errorf("with a link to a repository the checkout lacks %+v (error %v), want also the submodule ui", got, err)
+	}
+}
+
+// Nobody would be right to say that what is there is missing: git refuses to look into what belongs to another person.
+func TestASubmoduleOfWhichGitDoesNotTellIsCheckedOutWhenItHasFiles(t *testing.T) {
+	library, r := newRepository(t), newRepository(t)
+	library.commitChange(daysAgo(9), "l.go")
+	r.commitChange(daysAgo(9), "go.mod")
+	r.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", library.dir, "lib")
+	r.git("commit", "--quiet", "--message", "a submodule")
+	clone := r.clone()
+	for file, want := range map[string][]string{"": {"lib"}, "lib/l.go": nil} {
+		clone.put(map[string]string{"lib/.git": "gitdir: ../nowhere\n"})
+		if file != "" {
+			clone.put(map[string]string{file: "package lib\n"})
+		}
+		if _, got, err := churn.NotCheckedOut(clone.dir); err != nil || !slices.Equal(got.Submodules, want) {
+			t.Errorf("with the file %q the checkout lacks %+v (error %v), want the submodules %q", file, got, err, want)
+		}
+		if err := os.RemoveAll(filepath.Join(clone.dir, "lib")); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -130,7 +225,7 @@ func TestTheCopyForASparseCheckoutHasNoneOfWhatTheCheckoutLeavesOut(t *testing.T
 			r.git("rm", "--quiet", "--cached", "-r", "a/gone", "b/old")
 			r.git("commit", "--quiet", "--message", "gone")
 			clone := r.clone(append([]string{"--sparse"}, options...)...)
-			clone.git("sparse-checkout", "set", "a")
+			clone.lookOnlyIn("a")
 			revision, to := churn.Revision{Root: clone.dir, Commit: first}, t.TempDir()
 			before := filesIn(t, clone.dir)
 
@@ -142,7 +237,7 @@ func TestTheCopyForASparseCheckoutHasNoneOfWhatTheCheckoutLeavesOut(t *testing.T
 				if _, isPartial := errors.AsType[churn.Partial](err); !isPartial || !strings.Contains(err.Error(), "files to read (1 of 3)") {
 					t.Errorf("the error is %v, want that the clone lacks the file that was removed from a", err)
 				}
-			} else if want := (churn.PassedOver{NotCheckedOut: []string{"b/b.go", "b/link.go", "b/old/o.go"}}); err != nil || !reflect.DeepEqual(passedOver, want) {
+			} else if want := (churn.PassedOver{Submodules: []string{"b/sub"}, NotCheckedOut: []string{"b/b.go", "b/link.go", "b/old/o.go"}}); err != nil || !reflect.DeepEqual(passedOver, want) {
 				t.Errorf("the copy passed over %+v (error %v), want %+v", passedOver, err, want)
 			} else if got := slices.Sorted(maps.Keys(filesIn(t, to))); !slices.Equal(got, []string{"a/a.go", "a/gone/x.go", "go.mod"}) {
 				t.Errorf("the copy has %q, want what the checkout would have", got)
@@ -151,5 +246,87 @@ func TestTheCopyForASparseCheckoutHasNoneOfWhatTheCheckoutLeavesOut(t *testing.T
 				t.Errorf("there are %d files in the clone, and there were %d: want each as it was", len(after), len(before))
 			}
 		})
+	}
+}
+
+// Every git answers the same about the files that the revision has and the checkout has no more, for rules of both kinds, and
+// none leaves anything in the repository nor starts a hook of it.
+func TestWhatTheRulesOfACheckoutLeaveOutOfARevisionIsTheSameWithAnyGit(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "root.go", "a/a.go", "a/deep/x.go", "b/b.go", "b/one.go", "b/old/é o.go", "c/d/d.go", "c/kept.go")
+	first := r.git("rev-parse", "HEAD")
+	r.git("rm", "--quiet", "root.go", "a/deep/x.go", "b/one.go", "b/old/é o.go", "c/d/d.go")
+	r.git("commit", "--quiet", "--message", "gone")
+	notInA := []string{"b/b.go", "b/old/é o.go", "b/one.go", "c/d/d.go", "c/kept.go"}
+	for name, test := range map[string]struct {
+		makeSparse func(clone repository)
+		leftOut    []string
+	}{
+		"a directory":             {func(clone repository) { clone.lookOnlyIn("a") }, notInA},
+		"a directory in another":  {func(clone repository) { clone.lookOnlyIn("c/d") }, []string{"a/a.go", "a/deep/x.go", "b/b.go", "b/old/é o.go", "b/one.go"}},
+		"an index of directories": {func(clone repository) { clone.git("config", "index.sparse", "true"); clone.lookOnlyIn("a") }, notInA},
+		"patterns": {func(clone repository) {
+			clone.git("config", "core.sparseCheckoutCone", "false")
+			clone.git("sparse-checkout", "set", "--no-cone", "/*", "!/b/*", "/b/one.go", "!d.go")
+		}, []string{"b/b.go", "b/old/é o.go", "c/d/d.go"}},
+		"a file by hand": {func(clone repository) {
+			clone.git("update-index", "--skip-worktree", "b/b.go")
+			if err := os.Remove(filepath.Join(clone.dir, "b", "b.go")); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"b/b.go"}},
+	} {
+		for _, does := range []string{"", knowsNoCheckRules} {
+			t.Run(name+" "+does, func(t *testing.T) {
+				clone := r.clone()
+				test.makeSparse(clone)
+				clone.put(map[string]string{"hooks/post-index-change": "#!/bin/sh\n: >'" + filepath.ToSlash(clone.dir) + "/ran'\n"})
+				if err := os.Chmod(filepath.Join(clone.dir, "hooks", "post-index-change"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				clone.git("config", "core.hooksPath", filepath.Join(clone.dir, "hooks"))
+				if name != "an index of directories" { // git has not both
+					clone.git("config", "core.splitIndex", "true")
+				}
+				before, to := filesIn(t, clone.dir), t.TempDir()
+				if does != "" {
+					replaceGit(t, does)
+				}
+
+				passedOver, err := churn.Revision{Root: clone.dir, Commit: first}.CopyAsCheckedOut(".", to)
+
+				if err != nil || !slices.Equal(passedOver.NotCheckedOut, test.leftOut) {
+					t.Errorf("left out are %q (error %v), want %q", passedOver.NotCheckedOut, err, test.leftOut)
+				}
+				if got := len(filesIn(t, to)); got != 8-len(test.leftOut) {
+					t.Errorf("the copy has %d files, want the other %d", got, 8-len(test.leftOut))
+				}
+				if after := filesIn(t, clone.dir); !maps.Equal(after, before) {
+					t.Errorf("there are %d files in the clone, and there were %d: want each as it was", len(after), len(before))
+				}
+			})
+		}
+	}
+}
+
+// A file that was removed and one that the checkout never had would look the same.
+func TestARevisionIsNotCopiedWhenGitDoesNotSayWhatTheRulesOfTheCheckoutLeaveOut(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "a/a.go", "b/b.go", "b/gone.go")
+	first := r.git("rev-parse", "HEAD")
+	clone := r.clone()
+	clone.lookOnlyIn("a")
+	revision := churn.Revision{Root: clone.dir, Commit: first}
+	replaceGit(t, knowsNoSparse)
+
+	if _, err := revision.CopyAsCheckedOut(".", t.TempDir()); err != nil {
+		t.Errorf("with no file that is gone the error is %v, want none: the index has the answer", err)
+	}
+	clone.git("rm", "--quiet", "--cached", "--sparse", "b/gone.go")
+	_, err := revision.CopyAsCheckedOut(".", t.TempDir())
+
+	const want = "which files of the revision this checkout, which is sparse, would leave out is not known: "
+	if !errors.Is(err, churn.ErrGitFailed) || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("the error is %v, want one of git that starts with %q", err, want)
 	}
 }

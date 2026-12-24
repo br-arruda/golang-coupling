@@ -13,8 +13,8 @@ import (
 
 // addReview declares the flag of the review of a change.
 func (r *request) addReview(flags *pflag.FlagSet) {
-	flags.Func("changed-since", "print what changed from `REF` in what each package declares, and whether other packages\n"+
-		"can see it: REF is as for --baseline (default: the report)", func(revision string) error {
+	flags.Func("changed-since", "print what changed from `REF` in what each package declares, and which other\n"+
+		"packages use it: REF is as for --baseline (default: the report)", func(revision string) error {
 		if revision == "" {
 			return errors.New("it takes a revision of git: a commit, a branch or a tag")
 		}

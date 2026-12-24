@@ -44,12 +44,15 @@ nothing in the repository.
 
 With --changed-since, it tells what the working tree changed from a revision of git, with what is staged, what
 is not and the new files: for each package, the functions, types, methods, fields, constants and variables that
-were added, removed, changed in what other packages see, or changed only inside. It does not say who uses them.
+were added, removed, changed in what other packages see, or changed only inside. Under each that is not new and
+that other packages can see are its uses in them: those of now or, for one that was removed, those at the
+revision and those that are left. Where no use was found, it says what could hide one.
 It writes nothing in the repository.
 
-With --web, it shows the analysis in the browser: the grade with its reason, the packages by directory with what
-ties them, and what was not analyzed. The panel is served by the command itself, on this machine alone and with
-no network, until Ctrl+C ends it. It shows the project as it was when the command started.
+With --web, it shows the analysis in the browser: the grade with its reason, every issue with the lines of code
+that it rests on, the packages by directory with what ties them, and what was not analyzed. The panel is served
+by the command itself, on this machine alone and with no network, until Ctrl+C ends it. It shows the project as
+it was when the command started.
 
 Flags:
   -s, --summary             print a short summary (default: the whole report)
@@ -66,8 +69,8 @@ Flags:
                             with --hotspots, list the issues that do not count for the grade
                             (default: their number);
                             with --deps, list every package that uses each module (default: the first five);
-                            with --changed-since, name what no other package sees and every file
-                            (default: their number, and the first five files)
+                            with --changed-since, name what no other package sees, the packages reached
+                            through others and every file (default: their number, and the first five files)
       --blind-spots         describe each thing that no analysis can see (default: only their number)
   -o, --output FILE         write to FILE (default: the standard output)
   -c, --config FILE         read the configuration in FILE (default: the nearest .coupling.toml or
@@ -113,8 +116,8 @@ Flags:
                             each analyzed as on its day (default: the report; without N, 12 commits);
                             it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
                             --deps, --no-git nor --all
-      --changed-since REF   print what changed from REF in what each package declares, and whether other packages
-                            can see it: REF is as for --baseline (default: the report);
+      --changed-since REF   print what changed from REF in what each package declares, and which other
+                            packages use it: REF is as for --baseline (default: the report);
                             it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
                             --deps, --history, --no-git, --max-deps, --max-dependents nor --git-months
       --web                 show the analysis in the browser, from this machine alone, until Ctrl+C

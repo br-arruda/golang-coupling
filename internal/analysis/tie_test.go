@@ -1,9 +1,13 @@
 package analysis_test
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
 // The generated file is ignored by git and imports the package whose variable it writes, always by the path of now.
@@ -102,6 +106,132 @@ func TestAFileOfNoRevisionMeansAtTheBaselineWhatItMeansNow(t *testing.T) {
 				t.Errorf("the baseline has the couplings %v, want %v; now there is %d, want 1", couplings, test.couplings, now.Report.InternalCouplings)
 			}
 			wantNote(t, note, test.note)
+		})
+	}
+}
+
+// Each module has a package that writes a variable of another whose code git ignores. When its directory is one that another
+// module had, with as many packages, the module of the revision with its path is the one that it was.
+func TestAModuleThatTakesTheDirectoryOfAnotherOneKeepsItsIssues(t *testing.T) {
+	type module struct{ directory, path, variable string }
+	for name, test := range map[string]struct {
+		before []module
+		// removed and moved are the directories of now.
+		removed []string
+		moved   [][2]string
+		now     []module
+	}{
+		"the one below takes the root": {
+			before:  []module{{".", "example.com/m", "X"}, {"v2", "example.com/m/v2", "Y"}},
+			removed: []string{"go.mod", "web"}, moved: [][2]string{{"v2/go.mod", "go.mod"}, {"v2/web", "web"}},
+			now: []module{{".", "example.com/m/v2", "Y"}},
+		},
+		"the one at the root goes below": {
+			before:  []module{{".", "example.com/m", "X"}, {"v2", "example.com/m/v2", "Y"}},
+			removed: []string{"v2/go.mod", "v2/web"}, moved: [][2]string{{"go.mod", "v2/go.mod"}, {"web", "v2/web"}},
+			now: []module{{"v2", "example.com/m", "X"}},
+		},
+		"the first takes the place of the second": {
+			before:  []module{{"api", "example.com/api", "X"}, {"old", "example.com/old", "Y"}},
+			removed: []string{"old"}, moved: [][2]string{{"api", "old"}},
+			now: []module{{"old", "example.com/api", "X"}},
+		},
+		"the second takes the place of the first": {
+			before:  []module{{"api", "example.com/api", "X"}, {"old", "example.com/old", "Y"}},
+			removed: []string{"api"}, moved: [][2]string{{"old", "api"}},
+			now: []module{{"api", "example.com/old", "Y"}},
+		},
+		"the two change places": {
+			before: []module{{"api", "example.com/api", "X"}, {"old", "example.com/old", "Y"}},
+			moved:  [][2]string{{"api", "third"}, {"old", "api"}, {"third", "old"}},
+			now:    []module{{"api", "example.com/old", "Y"}, {"old", "example.com/api", "X"}},
+		},
+		"another one has its path in a directory that is not read": {
+			before: []module{{"a/testdata", "example.com/api", "Y"}, {"api", "example.com/api", "X"}},
+			moved:  [][2]string{{"api", "new"}},
+			now:    []module{{"new", "example.com/api", "X"}},
+		},
+		"another one has its path too": {
+			before: []module{{"a", "example.com/api", "Y"}, {"api", "example.com/api", "X"}},
+			now:    []module{{"api", "example.com/api", "X"}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{".gitignore": "gen/\n", ".coupling.toml": "[subdomains]\ncore = ['**']\n"}
+			for _, each := range test.before {
+				files[each.directory+"/go.mod"] = "module " + each.path + "\n"
+				files[each.directory+"/web/web.go"] = "package web\n\nimport \"" + each.path + "/gen\"\n\nfunc Set() { gen." + each.variable + " = 1 }\n"
+			}
+			repository := repositoryOf(t, files)
+			if len(test.removed) > 0 {
+				git(t, repository, append([]string{"rm", "--quiet", "-r"}, test.removed...)...)
+			}
+			for _, each := range test.moved {
+				if err := os.MkdirAll(filepath.Dir(filepath.Join(repository, each[1])), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				git(t, repository, "mv", each[0], each[1])
+			}
+			for _, each := range test.now {
+				write(t, filepath.Join(repository, each.directory, "gen", "gen.go"), "package gen\n\nvar "+each.variable+" int\n")
+			}
+
+			now, then, changed, _ := comparedWith(t, repository, "HEAD")
+
+			if len(now.Report.Issues) < len(test.now) || len(changed.New)+len(changed.Worsened) != 0 || changed.Unchanged != len(now.Report.Issues) {
+				t.Errorf("the issues of now are\n%+v\nthose of the revision\n%+v\nand the comparison %+v, want each as it was", now.Report.Issues, then.Report.Issues, changed)
+			}
+			for _, note := range then.Manifest.Notes {
+				if note.Name == "type-errors" {
+					t.Errorf("the revision has the note %q, want none: its code is right", note.Text)
+				}
+			}
+		})
+	}
+}
+
+// The generated file, which git ignores, is the only user of what was removed from the package.
+func TestAReviewFindsTheUsesInAFileOfNoRevisionWhereItsModuleWas(t *testing.T) {
+	const user = "package gen\n\nimport \"%s/rates\"\n\nfunc Set() { rates.Old() }\n"
+	for name, test := range map[string]struct {
+		path, uses, note string
+		moved            bool
+	}{
+		"a module with another path": {
+			path: "example.com/shop/v2",
+			uses: "shop/rates [shop/gen] [] anyone\n  Old; by shop/gen: Call Old shop/gen/g.go:5; left in shop/gen: Call Old shop/gen/g.go:5\n",
+			note: "1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 that git ignores (shop/gen/g.go).",
+		},
+		"a module in another directory with another path": {
+			path: "example.com/store", moved: true,
+			uses: "shop/rates [] [] anyone\n  Of\n  Old\nstore/rates [] [] anyone\n",
+			note: "1 file that no revision has (store/gen/g.go) is of a module, or imports one, that the revision has neither in the same directory " +
+				"nor with the same path, so its uses of other packages are not told of the revision.",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repository := repositoryOf(t, map[string]string{
+				".gitignore": "gen/\n", "go.mod": "module example.com/all\n", "all.go": "package all\n",
+				"shop/go.mod": "module example.com/shop\n", "shop/rates/r.go": "package rates\n\nfunc Of() {}\n\nfunc Old() {}\n",
+			})
+			place := "shop"
+			if test.moved {
+				place = "store"
+				git(t, repository, "mv", "shop", place)
+			}
+			in := func(file string) string { return filepath.Join(repository, place, filepath.FromSlash(file)) }
+			write(t, in("go.mod"), "module "+test.path+"\n")
+			write(t, in("rates/r.go"), "package rates\n\nfunc Of() {}\n")
+			write(t, in("gen/g.go"), fmt.Sprintf(user, test.path))
+
+			got := reviewOf(t, repository, "HEAD")
+
+			if uses := usesIn(got); uses != test.uses {
+				t.Errorf("the uses are\n%s\nwant\n%s", uses, test.uses)
+			}
+			if !slices.ContainsFunc(got.Unknown.AtRevision, func(note manifest.Note) bool { return note.Text == test.note }) {
+				t.Errorf("the notes of the revision are\n%+v\nwant in them\n%s", got.Unknown.AtRevision, test.note)
+			}
 		})
 	}
 }

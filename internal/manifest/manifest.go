@@ -54,6 +54,14 @@ type Facts struct {
 	NotBuilt []string
 	// NotCheckedOut are the Go files that the repository has and a sparse checkout does not.
 	NotCheckedOut []string
+	// Submodules are those that are not checked out and with which the project is built.
+	Submodules []string
+	// SubmodulesUnused are the others that are not checked out, of which nobody knows here what is in them.
+	SubmodulesUnused []string
+	// InSubmodules are the Go files that were read in the directories of these, and are not of them.
+	InSubmodules []string
+	// ModulesUnused are the directories of the modules of other repositories with which the project is not built.
+	ModulesUnused []string
 	// Excluded are the files that the configuration leaves out.
 	Excluded []string
 	// Unreadable are the files that could not be read or did not parse.

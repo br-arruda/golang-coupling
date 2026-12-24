@@ -107,6 +107,26 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 		{"directories-of-many-packages", Facts{Mixed: one}, Facts{Mixed: two},
 			"1 directory (a) has files of more than one package, which Go does not allow, so it was not read.",
 			"2 directories (a and b) have files of more than one package, which Go does not allow, so they were not read."},
+		{"submodules-not-checked-out", Facts{Submodules: one}, Facts{Submodules: two},
+			"1 submodule (a) with which the project is built is not checked out, so the couplings of the code there are unknown; " +
+				"have it with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow.",
+			"2 submodules (a and b) with which the project is built are not checked out, so the couplings of the code there are unknown; " +
+				"have them with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
+		{"submodules-unused", Facts{SubmodulesUnused: one}, Facts{SubmodulesUnused: two},
+			"1 submodule (a) is not checked out, and nothing that was read says that the project is built with what is there: a module in it would " +
+				"not be read as one of the project, and the couplings of the code there are unknown if any of it is Go with no go.mod of its own; " +
+				"have it with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow.",
+			"2 submodules (a and b) are not checked out, and nothing that was read says that the project is built with what is there: a module in them would " +
+				"not be read as one of the project, and the couplings of the code there are unknown if any of it is Go with no go.mod of its own; " +
+				"have them with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
+		{"files-in-submodules", Facts{InSubmodules: one}, Facts{InSubmodules: two},
+			"1 Go file (a) is in the directory of a submodule that is not checked out: it is not of the submodule, and was read as one of the project.",
+			"2 Go files (a and b) are in the directories of submodules that are not checked out: they are not of the submodules, and were read as those of the project."},
+		{"modules-unused", Facts{ModulesUnused: one}, Facts{ModulesUnused: two},
+			"1 module (a) of another repository, as a submodule is, was not read as one of the project, because nothing that was read says that the project is built " +
+				"with what is there: no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in it.",
+			"2 modules (a and b) of other repositories, as a submodule is, were not read as those of the project, because nothing that was read says that the project is " +
+				"built with what is there: no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in them."},
 		{"files-in-no-module", Facts{OutsideModules: one}, Facts{OutsideModules: two},
 			"1 Go file (a) is in no module that a go.mod defines, so it was not read.",
 			"2 Go files (a and b) are in no module that a go.mod defines, so they were not read."},
@@ -208,12 +228,13 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
-		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "files-not-built", "files-excluded", "files-unreadable",
+		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "modules-unused", "files-not-built", "files-excluded", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
 		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
-	facts.NotCheckedOut = []string{"m/m.go"}
+	facts.NotCheckedOut, facts.Submodules, facts.SubmodulesUnused, facts.ModulesUnused = []string{"m/m.go"}, []string{"n"}, []string{"o"}, []string{"p"}
+	facts.InSubmodules = []string{"n/a.go"}
 	first := New(facts).Notes
 	slices.Reverse(facts.Excluded)
 	slices.Reverse(facts.TypeErrors)
@@ -285,21 +306,27 @@ func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
 func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplings(t *testing.T) {
 	one, two := []string{"a.go"}, []string{"a.go", "b.go"}
 
-	got := append(OfChange(Facts{Platform: platform, NotBuilt: one, Excluded: one, Unreadable: one, PartialModule: "example.com/all", OutsideModules: one, NotCheckedOut: []string{"a/a.go"}}).Notes,
+	got := append(OfChange(Facts{Platform: platform, NotBuilt: one, Excluded: one, Unreadable: one, PartialModule: "example.com/all", OutsideModules: one, NotCheckedOut: []string{"a/a.go"},
+		Submodules: []string{"lib"}, SubmodulesUnused: []string{"ui"}}).Notes,
 		OfChange(Facts{Platform: platform, NotBuilt: two, Excluded: two, Unreadable: two}).Notes...)
 
 	want := []Note{
-		{"files-not-checked-out", "1 Go file in 1 directory (a) is not in this checkout, which is sparse, so what changed in what the code there declares is unknown; " +
+		{"files-not-checked-out", "1 Go file in 1 directory (a) is not in this checkout, which is sparse, so what the code there uses and what changed in what it declares are unknown; " +
 			"have the whole of it with `git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow."},
-		{"files-not-built", "1 file (a.go) does not build for linux/amd64 with cgo, so what changed in what it declares is unknown."},
-		{"files-excluded", "1 file (a.go) was left out by the configuration, so what changed in what it declares is unknown."},
-		{"files-unreadable", "1 file (a.go) could not be read or parsed, so what changed in what it declares is unknown."},
+		{"submodules-not-checked-out", "1 submodule (lib) with which the project is built is not checked out, so what the code there uses and what changed in what it declares are unknown; " +
+			"have it with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
+		{"submodules-unused", "1 submodule (ui) is not checked out, and nothing that was read says that the project is built with what is there: a module in it would " +
+			"not be read as one of the project, and what the code there uses and what changed in what it declares are unknown if any of it is Go with no go.mod of its own; " +
+			"have it with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
+		{"files-not-built", "1 file (a.go) does not build for linux/amd64 with cgo, so what it uses and what changed in what it declares are unknown."},
+		{"files-excluded", "1 file (a.go) was left out by the configuration, so what it uses and what changed in what it declares are unknown."},
+		{"files-unreadable", "1 file (a.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown."},
 		{"files-in-no-module", "1 Go file (a.go) is in no module that a go.mod defines, so it was not read."},
 		{"module-partly-read", "Only a part of the module example.com/all was read, as its go.mod is above the analyzed directory, and what " +
-			"changed in its other packages is unknown; analyze the directory of that go.mod to read all of it."},
-		{"files-not-built", "2 files (a.go and b.go) do not build for linux/amd64 with cgo, so what changed in what they declare is unknown."},
-		{"files-excluded", "2 files (a.go and b.go) were left out by the configuration, so what changed in what they declare is unknown."},
-		{"files-unreadable", "2 files (a.go and b.go) could not be read or parsed, so what changed in what they declare is unknown."},
+			"its other packages use and what changed in them are unknown; analyze the directory of that go.mod to read all of it."},
+		{"files-not-built", "2 files (a.go and b.go) do not build for linux/amd64 with cgo, so what they use and what changed in what they declare are unknown."},
+		{"files-excluded", "2 files (a.go and b.go) were left out by the configuration, so what they use and what changed in what they declare are unknown."},
+		{"files-unreadable", "2 files (a.go and b.go) could not be read or parsed, so what they use and what changed in what they declare are unknown."},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the notes are\n%q, want\n%q", got, want)

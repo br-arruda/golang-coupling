@@ -106,7 +106,8 @@ func (r *Revision) run(directory string, now *source.Discovery, told func(taken)
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
-	got, err := r.options.analyze(rules{r.settings, made.analyzed, r.root}, fromAnalyzed(r.at.Root, r.root, made.passedOver.NotCheckedOut), func(months int, present time.Time) (churn.History, error) {
+	without := r.notRead(now, made, what)
+	got, err := r.options.analyze(rules{r.settings, made.analyzed, r.root}, without, func(months int, present time.Time) (churn.History, error) {
 		history, err := r.at.Read(months, present)
 		history.Root = made.root // where the packages that were read are
 		return history, err
@@ -114,32 +115,55 @@ func (r *Revision) run(directory string, now *source.Discovery, told func(taken)
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
-	for _, each := range []manifest.Note{
-		{Name: "files-of-no-revision", Text: told(what)},
-		{Name: "links-and-submodules", Text: r.notRead(made.passedOver, what)},
-	} {
-		if each.Text != "" {
-			got.Manifest.Notes = append(got.Manifest.Notes, each)
-		}
-	}
+	read := what.withoutUnused(got.found)
+	got.Manifest.Notes = append(got.Manifest.Notes, r.notesOf(made, without, read, told(read))...)
 	return got, nil
 }
 
-// notRead tells the links and the submodules of which nothing was taken and that an analysis of now would read, empty when
-// there is none.
-func (r *Revision) notRead(passedOver churn.PassedOver, taken taken) string {
+// notesOf tell what the copy has that the revision had not, in these words, and what it does not have of the revision.
+func (r *Revision) notesOf(made revisionCopy, without absent, what taken, told string) []manifest.Note {
+	return slices.DeleteFunc([]manifest.Note{
+		{Name: "files-of-no-revision", Text: told},
+		{Name: "links-and-submodules", Text: r.notReadOf(made.passedOver.Links, without.gone, what)},
+	}, func(each manifest.Note) bool { return each.Text == "" })
+}
+
+// notRead is what the copy does not have. A submodule that is not checked out now, or that is below one that is, is told as
+// now, and any other of which nothing was taken is one that the checkout has no more.
+func (r *Revision) notRead(now *source.Discovery, made revisionCopy, taken taken) absent {
+	found := absent{files: fromAnalyzed(r.at.Root, r.root, made.passedOver.NotCheckedOut)}
+	isOfNow := map[string]bool{}
+	if now != nil {
+		for _, each := range now.Submodules {
+			place := pathFrom(r.at.Root, each.Dir)
+			outermost := func(submodule string) bool {
+				return place == submodule || taken.places[submodule] && strings.HasPrefix(place, submodule+"/")
+			}
+			if slices.ContainsFunc(made.passedOver.Submodules, outermost) {
+				isOfNow[place] = true
+				found.submodules = append(found.submodules, pathFrom(r.root, each.Dir))
+			}
+		}
+	}
+	gone := slices.DeleteFunc(slices.Clone(made.passedOver.Submodules), func(place string) bool { return taken.places[place] || isOfNow[place] })
+	found.gone = shown(r.settings, r.at.Root, r.root, gone, "any.go")
+	return found
+}
+
+// notReadOf tells the links of which nothing was taken and that an analysis of now would read, and these submodules, empty
+// when there is none.
+func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, taken taken) string {
 	var paths []string
-	for _, each := range passedOver.Links {
+	for _, each := range ofLinks {
 		if !taken.places[each.Path] {
 			paths = append(paths, each.Path)
 		}
 	}
-	passedOver.Submodules = slices.DeleteFunc(passedOver.Submodules, func(place string) bool { return taken.places[place] })
 	var what []string
 	if links := shown(r.settings, r.at.Root, r.root, paths, ""); len(links) > 0 {
 		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), source.FirstNames(links)))
 	}
-	if submodules := shown(r.settings, r.at.Root, r.root, passedOver.Submodules, "any.go"); len(submodules) > 0 {
+	if len(submodules) > 0 {
 		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), source.FirstNames(submodules)))
 	}
 	if len(what) == 0 {
@@ -179,9 +203,9 @@ type revisionCopy struct {
 	passedOver churn.PassedOver
 }
 
-// copyOf copies what was committed for the analyzed directory below another.
+// copyOf copies what was committed for the analyzed directory below another, as this checkout writes it.
 func copyOf(at churn.Revision, analyzed, directory string) (revisionCopy, error) {
-	return copyWith(at.Copy, at, analyzed, directory)
+	return copyWith(at.CopyAsCheckedOut, at, analyzed, directory)
 }
 
 // copyWith is copyOf with the function of the revision that copies.
@@ -236,6 +260,10 @@ func (c revisionCopy) prepareIn(directory string, goMod []byte) error {
 	}
 	if err == nil {
 		err = within.WriteFile(filepath.Join("revision", "go.mod"), goMod, 0o600)
+	}
+	if inside, failed := filepath.Rel(directory, c.root); err == nil && failed == nil {
+		// The mark of the repository, from which the others in it are told apart as in the checkout.
+		err = within.WriteFile(filepath.Join(inside, ".git"), nil, 0o600)
 	}
 	return errors.Join(err, within.Close())
 }

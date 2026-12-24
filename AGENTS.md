@@ -67,7 +67,7 @@ The command prints the report, or one of these in its place:
 | `internal/analysis` | Joins the reading, the history, the configuration and the model into one answer |
 | `internal/manifest` | Tells what was not analyzed |
 | `internal/output` | Writes the answer: the texts and the documents |
-| `internal/web` | Serves the web panel: its pages, which are in the binary, and the document that they show |
+| `internal/web` | Serves the web panel: its pages, which are in the binary, the document that they show, and the lines of code around a place that the evidence of an issue names |
 | `cmd/golang-coupling` | Reads the command line and chooses what is printed |
 
 `.coupling.toml` says which of them are the core of the tool, which support it and which are plumbing,

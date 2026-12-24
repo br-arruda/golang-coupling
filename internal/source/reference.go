@@ -26,12 +26,14 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 			switch node := node.(type) {
 			case *ast.Ident:
 				in.addUse(node, around)
+				in.addLostName(node, around)
 				in.addAlone(node, around)
 				in.addMember(node, around)
 			case *ast.CompositeLit:
 				in.addPositions(node)
 			case *ast.SelectorExpr:
 				in.addOutside(node, around)
+				in.addLostSelection(node, around)
 			}
 			return true
 		})
@@ -102,13 +104,18 @@ func (u *user) addPositions(literal *ast.CompositeLit) {
 	if structure == nil {
 		return
 	}
+	if structure.NumFields() == 0 {
+		u.addExcess(literal)
+	}
 	for i, value := range literal.Elts {
 		if _, keyed := value.(*ast.KeyValueExpr); keyed || i >= structure.NumFields() {
 			return
 		}
 		field := structure.Field(i)
 		if target := u.otherPackageOf(field); target != nil {
-			u.add(target.identity(), u.referenceAt(coupling.LiteralField, u.nameOf(field), value.Pos()))
+			reference := u.referenceAt(coupling.LiteralField, u.nameOf(field), value.Pos())
+			u.add(target.identity(), reference)
+			u.unkeyed[coupling.Use{Package: u.pkg.identity(), Reference: reference}] = true
 		}
 	}
 }
