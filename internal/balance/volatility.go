@@ -41,7 +41,7 @@ func commitsOf(evidence coupling.VolatilityEvidence) string {
 	return countOf(evidence.Commits, evidence.HistoryCut)
 }
 
-// countOf words a number of commits, a lower bound when the history is cut.
+// countOf words a number of commits, or of days with one, a lower bound when the history is cut.
 func countOf(commits int, historyCut bool) string {
 	if historyCut {
 		return fmt.Sprintf("at least %d", commits)
