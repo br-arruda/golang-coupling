@@ -17,13 +17,16 @@ import (
 // present is the moment at which the tests read a history, whatever the clock of the machine says.
 var present = time.Date(2026, time.August, 31, 12, 0, 0, 0, time.UTC)
 
-func TestAPackageIsFoundInTheHistoryThroughALinkWhereverItsModuleIs(t *testing.T) {
+func TestAPackageIsFoundInTheHistoryWhereverItsModuleIsAlsoThroughALink(t *testing.T) {
 	for name, test := range map[string]struct {
 		module           string
+		throughLink      bool
 		commitsOfPricing int
 	}{
-		"the module at the root of the repository": {".", 3},
-		"the module below the root":                {"services/shop", 2},
+		"the module at the root of the repository":  {".", false, 3},
+		"the module below the root":                 {"services/shop", false, 2},
+		"the module at the root, through a link":    {".", true, 3},
+		"the module below the root, through a link": {"services/shop", true, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repository := t.TempDir()
@@ -32,8 +35,11 @@ func TestAPackageIsFoundInTheHistoryThroughALinkWhereverItsModuleIs(t *testing.T
 			commitChange(t, repository, filepath.Join(below, "main.go"), filepath.Join(below, "pricing", "rules.go"))
 			commitChange(t, repository, filepath.Join(below, "pricing", "rules.go"))
 			commitChange(t, repository, filepath.Join(repository, "pricing", "of_another_module.go"))
-			link := linkTo(t, repository)
-			analyzed := filepath.Join(link, filepath.FromSlash(test.module))
+			given := repository
+			if test.throughLink {
+				given = linkTo(t, repository)
+			}
+			analyzed := filepath.Join(given, filepath.FromSlash(test.module))
 			write(t, filepath.Join(below, ".coupling.toml"), "[subdomains]\ncore = ['pricing']\n")
 			project := projectIn(t, analyzed, ".", "pricing", "quiet")
 			history, err := churn.Read(analyzed, churn.DefaultMonths, present)
