@@ -24,7 +24,8 @@
         "highest_severity": "High"
       }
     ],
-    "note": "Volatility/churn contributes through 1 issue(s)."
+    "note": "Volatility/churn contributes through 1 issue(s).",
+    "issues_at_worst_case": 0
   },
   "analysis_manifest": {
     "blind_spots": [
