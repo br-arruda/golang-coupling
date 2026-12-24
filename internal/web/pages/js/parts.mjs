@@ -3,6 +3,9 @@ import { addressOf } from './route.mjs';
 
 export const FIRST_OF_A_LIST = 20;
 export const NOT_KNOWN = 'Not known';
+
+/** A name with its number, or set apart from what says that nobody knows it. */
+export const withNumber = (name, number) => (number === undefined ? `${name}: ${NOT_KNOWN}` : `${name} ${number}`);
 export const SEVERITIES = ['Critical', 'High', 'Medium', 'Low'];
 
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;

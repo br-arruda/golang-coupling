@@ -180,6 +180,7 @@ test('what is not known is told as not known', () => {
     const store = text(at(panel, 'package', 'internal/store'));
     assert.match(store, /This package was not analyzed/);
     assert.match(store, /Declares Not known/);
+    assert.match(store, /Depends on: Not known Used by 1 /);
     assert.match(store, /Depends on Not known/);
     assert.doesNotMatch(store, /undefined|NaN|null|\b0\b/);
     assert.ok(rows(at(panel, 'directory', 'internal')).includes('./internal/store not analyzed | Not known | 1'));

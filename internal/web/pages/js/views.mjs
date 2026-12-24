@@ -1,6 +1,6 @@
 import { el, pathParts, withCode } from './dom.mjs';
 import { issuePage, issuesOf, issuesPage, noIssue } from './issues.mjs';
-import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, showAll, ways, withSectionOf } from './parts.mjs';
+import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, showAll, ways, withNumber, withSectionOf } from './parts.mjs';
 import { reportPage } from './report.mjs';
 import { addressOf } from './route.mjs';
 import { isNamed, nameIn, search } from './search.mjs';
@@ -228,7 +228,7 @@ function nameWithLinks(panel, name, path) {
 
 /** How many packages the page is tied to, each number a link to the section that names them. */
 function numbers(view, path, out, used) {
-    const link = (label, number) => el('a', { href: addressOf(view, path, idOf(label)) }, `${label} ${number ?? NOT_KNOWN.toLowerCase()}`);
+    const link = (label, number) => el('a', { href: addressOf(view, path, idOf(label)) }, withNumber(label, number));
     return el('p', { class: 'numbers' }, link('Depends on', out), link('Used by', used));
 }
 

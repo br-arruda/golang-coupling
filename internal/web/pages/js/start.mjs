@@ -1,6 +1,6 @@
 import { el, pathParts } from './dom.mjs';
 import { issuesOf, prose } from './issues.mjs';
-import { FIRST_OF_A_LIST, NOT_KNOWN, heading, isRoot, listOf, missing, nameInWords, page, project, ways } from './parts.mjs';
+import { FIRST_OF_A_LIST, heading, isRoot, listOf, missing, nameInWords, page, project, ways, withNumber } from './parts.mjs';
 import { addressOf } from './route.mjs';
 import { wideTable } from './table.mjs';
 
@@ -17,7 +17,7 @@ export function startPage(panel, name, open) {
     const { ranking, changed_together: together } = panel.start;
     const list = name ? together.lists.find(each => each.name === name) : together.lists[0];
     if (name && !list && (!LISTS[name] || together.lists.length > 0)) return missing(panel);
-    const link = ({ id, title }, total) => el('a', { href: addressOf('start', name, id) }, `${title} ${total ?? NOT_KNOWN.toLowerCase()}`);
+    const link = ({ id, title }, total) => el('a', { href: addressOf('start', name, id) }, withNumber(title, total));
     return page(panel, 'Where to start', el('div', { class: 'page start' },
         el('header', { class: 'title' }, project(panel), heading('Where to start'),
             el('p', { class: 'numbers' }, link(FIRST, ranking.total), link(TOGETHER, together.total))),

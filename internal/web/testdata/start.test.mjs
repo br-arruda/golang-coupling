@@ -96,7 +96,7 @@ test('with no history the page says why, what to do to have one, and what the ra
         notes: ['The history was not read because it was turned off.'], remedy: 'Run the command again without `--no-git`.',
     }));
     const page = start(panel);
-    assert.ok(links(page).includes('Files that changed together not known -> #/start/?changed-together'));
+    assert.ok(links(page).includes('Files that changed together: Not known -> #/start/?changed-together'));
     assert.equal(text(together(panel)), 'Files that changed together Which files changed together is not known. The history was not read because it was turned off. Run the command again without --no-git .');
     assert.deepEqual(all(together(panel), 'table'), []);
     assert.match(text(first(panel)), /The history gives no evidence here\. See why/);
