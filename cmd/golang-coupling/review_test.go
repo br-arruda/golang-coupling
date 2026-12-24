@@ -137,6 +137,9 @@ func TestTheOtherFlagsGoWithTheReview(t *testing.T) {
 			t.Errorf("golang-coupling --changed-since v1 %v prints\n%s\nwant in it\n%s", test.args, got, test.want)
 		}
 	}
+	if got, want := succeed(t, "--changed-since", "main", root), " "+root+"\n\nFound in the Code:\n"; !strings.Contains(got, want) {
+		t.Errorf("from a revision that is no ancestor the command prints\n%s\nwant the path in the command that it gives:%s", got, want)
+	}
 	file := filepath.Join(t.TempDir(), "review.txt")
 	if printed := succeed(t, "--changed-since", "v1", "-o", file, root); printed != "" {
 		t.Errorf("a review that is saved printed %q", printed)

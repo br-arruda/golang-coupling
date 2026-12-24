@@ -144,6 +144,7 @@ func TestTheTextsOfADeclarationTellWhatOthersSeeFromTheInside(t *testing.T) {
 		"an expression":                 {"var V = a + b", "var V = a + c", "V", ""},
 		"one of two values":             {"var V, W = 1, 2", "var V, W = 1, \"2\"", "W", ""},
 		"a call that gives two":         {"var V, W = f(1)", "var V, W = f(2)", "", "V W"},
+		"variables declared apart":      {"var V, W int", "var V int\nvar W int", "", ""},
 		"the places of the two":         {"var V, W = f()", "var W, V = f()", "V W", ""},
 	} {
 		before, after := declaredIn(t, test.before), declaredIn(t, test.after)

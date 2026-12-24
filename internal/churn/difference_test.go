@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -39,7 +40,7 @@ func TestTheWorkingTreeDiffersInWhatIsStagedInWhatIsNotAndInTheNewFiles(t *testi
 		t.Errorf("a clean tree differs in %q, want nothing", got)
 	}
 	r.commitChange(daysAgo(7), "a/committed.go")
-	r.change("a/changed.go", "a/staged.go", "a/both.go", "README.md", "new/with space é.go", "new/\"quoted\".go", "ignored.go")
+	r.change("a/changed.go", "a/staged.go", "a/both.go", "README.md", "new/with space é.go", "ignored.go")
 	r.git("add", "a/staged.go", "a/both.go")
 	r.change("a/both.go")
 	r.git("rm", "--quiet", "a/gone.go")
@@ -55,7 +56,7 @@ func TestTheWorkingTreeDiffersInWhatIsStagedInWhatIsNotAndInTheNewFiles(t *testi
 
 	want := []string{
 		"README.md is is", "a/both.go is is", "a/changed.go is is", "a/committed.go - is", "a/file is -", "a/file/in.go - is", "a/gone.go is -", "a/moved.go is -",
-		"a/removed.go is -", "a/staged.go is is", "a/to.go - is", "new/\"quoted\".go - is", "new/with space é.go - is",
+		"a/removed.go is -", "a/staged.go is is", "a/to.go - is", "new/with space é.go - is",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the working tree differs in\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -107,6 +108,23 @@ func TestAFileOfAMergeThatIsNotSolvedIsToldOnce(t *testing.T) {
 	}
 
 	if got, want := differences(t, r, "main"), []string{"both.go is is", "gone.go is -"}; !slices.Equal(got, want) {
+		t.Errorf("the working tree differs in %q, want %q", got, want)
+	}
+}
+
+func TestAFileWithAnyCharacterInItsNameIsComparedByItsContent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not allow these names")
+	}
+	r := newRepository(t)
+	same, changed := "a/\"same\" \\n\nof all.go", "a/\"changed\" \\n\nof all.go"
+	r.commitChange(daysAgo(9), same, changed)
+	r.change(changed)
+	if err := os.Chtimes(filepath.Join(r.dir, same), present, present); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := differences(t, r, "HEAD"), []string{changed + " is is"}; !slices.Equal(got, want) {
 		t.Errorf("the working tree differs in %q, want %q", got, want)
 	}
 }

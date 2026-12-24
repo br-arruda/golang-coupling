@@ -34,7 +34,7 @@ const (
 // otherwise, as with other ends of lines, does not differ. Git writes nothing in the repository.
 func (r Revision) Differences() ([]Difference, error) {
 	// This command may name a file that is the same, when its date changed, because it does not write what it learned.
-	list, err := git(r.Root, "", quietly("diff-index", "-z", "--no-renames", "--ignore-submodules=dirty", r.Commit, "--")...)
+	list, err := git(r.Root, "", quietly("diff-index", "-z", "--ignore-submodules=dirty", r.Commit, "--")...)
 	if err != nil {
 		return nil, err
 	}
