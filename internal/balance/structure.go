@@ -15,13 +15,22 @@ const (
 const splitByResponsibility = "If its responsibilities evolve independently, consider a package for each, named after what " +
 	"it provides, as net/http leaves cookies to net/http/cookiejar."
 
-// Structure finds the packages of a project that are too large.
-func Structure(project *coupling.Project) []Issue {
+// Limits are the numbers above which a package has too many couplings.
+type Limits struct {
+	// Dependencies is for the packages that one depends on.
+	Dependencies uint
+	// Dependents is for the packages that depend on one.
+	Dependents uint
+}
+
+// Structure finds the packages of a project that are too large, or that depend on too many others.
+func Structure(project *coupling.Project, limits Limits) []Issue {
 	var found []Issue
 	for _, pkg := range project.Packages() {
 		traits, _ := project.Traits(pkg)
 		for _, issue := range []Issue{
 			godPackage(pkg, traits),
+			highEfferentCoupling(pkg, len(project.Dependencies(pkg)), limits.Dependencies, project.IsEntrypoint(pkg)),
 		} {
 			if issue.Severity > 0 {
 				found = append(found, issue)
@@ -44,14 +53,38 @@ func godPackage(pkg coupling.Package, traits coupling.Traits) Issue {
 	}
 }
 
+func highEfferentCoupling(pkg coupling.Package, count int, limit uint, entrypoint bool) Issue {
+	issue := Issue{
+		Kind:        HighEfferentCoupling,
+		Severity:    severityOfCount(count, limit),
+		Source:      pkg.ImportPath,
+		Target:      fmt.Sprintf("%d dependencies", count),
+		Description: fmt.Sprintf("The package depends on %d other packages of the project (threshold: %d).", count, limit),
+		Action:      splitByResponsibility,
+		Score:       scoreOfCount(count, limit),
+	}
+	if entrypoint {
+		issue.Severity = min(issue.Severity, Low)
+		issue.Description = fmt.Sprintf("The entrypoint wires %d packages of the project (threshold: %d): "+
+			"expected where a program starts, not a defect.", count, limit)
+		issue.Action = "No action needed: an entrypoint is expected to depend on many packages."
+	}
+	return issue
+}
+
 // severityOfCount is the severity of a count before anything else is known, and none when the count is within its limit.
-func severityOfCount(count, limit int) Severity {
-	switch {
-	case count <= limit:
+func severityOfCount(count int, limit uint) Severity {
+	switch counted := uint(count); {
+	case counted <= limit:
 		return 0
-	case count-limit <= limit:
+	case counted-limit <= limit:
 		return Medium
 	default:
 		return High
 	}
+}
+
+// scoreOfCount falls from 1 with no coupling to 0 at three times the limit.
+func scoreOfCount(count int, limit uint) float64 {
+	return max(0, 1-float64(count)/(3*float64(limit)))
 }

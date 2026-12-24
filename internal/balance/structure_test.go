@@ -1,6 +1,8 @@
 package balance
 
 import (
+	"fmt"
+	"math"
 	"slices"
 	"testing"
 
@@ -8,6 +10,8 @@ import (
 )
 
 const structureModule = "example.com/app"
+
+var defaultLimits = Limits{Dependencies: 30, Dependents: 20}
 
 func packageOfStructure(name string) coupling.Package {
 	return coupling.Package{ImportPath: structureModule + "/" + name, ModulePath: structureModule}
@@ -33,7 +37,7 @@ func TestAPackageWithTooManyFunctionsOrTypesIsAGodPackage(t *testing.T) {
 		project.Describe(store, coupling.Traits{Functions: test.functions, Types: test.types})
 
 		var got Severity
-		for _, issue := range Structure(project) {
+		for _, issue := range Structure(project, defaultLimits) {
 			got = issue.Severity
 		}
 
@@ -60,7 +64,108 @@ func TestAGodPackageGivesItsCountsAgainstTheirLimits(t *testing.T) {
 			"as net/http leaves cookies to net/http/cookiejar.",
 		Score: 0.5,
 	}}
-	if got := Structure(project); !slices.Equal(got, want) {
+	if got := Structure(project, defaultLimits); !slices.Equal(got, want) {
 		t.Errorf("the issues are\n%+v, want\n%+v", got, want)
+	}
+}
+
+// wiredTo makes a project in which a package, named app, refers to this many others, more than once and to itself too.
+func wiredTo(dependencies int) *coupling.Project {
+	project, app := coupling.NewProject(structureModule), packageOfStructure("app")
+	for i := range dependencies {
+		refer(project, app, packageOfStructure(fmt.Sprintf("dependency%d", i)))
+	}
+	refer(project, app, app)
+	refer(project, app, coupling.Package{ImportPath: "net/http"})
+	return project
+}
+
+// refer puts two references from a package to another in a project, and the packages of the project themselves.
+func refer(project *coupling.Project, source, target coupling.Package) {
+	for _, pkg := range []coupling.Package{source, target} {
+		if pkg.ModulePath == structureModule {
+			project.AddPackage(pkg)
+		}
+	}
+	for line := range 2 {
+		project.AddReference(source, target, coupling.Reference{Kind: coupling.Call, Line: line})
+	}
+}
+
+// expectSeverity checks the only issue that there should be, and that there is none when no severity is wanted.
+func expectSeverity(t *testing.T, found []Issue, want Severity, score float64) {
+	t.Helper()
+	if want == 0 && len(found) == 0 {
+		return
+	}
+	if len(found) != 1 || found[0].Severity != want || math.Abs(found[0].Score-score) > 1e-12 {
+		t.Errorf("the issues are %+v, want one, %q with the score %v", found, want, score)
+	}
+}
+
+func TestAPackageThatDependsOnTooManyOthersHasHighEfferentCoupling(t *testing.T) {
+	const none Severity = 0
+	for _, test := range []struct {
+		limit        uint
+		dependencies int
+		want         Severity
+		score        float64
+	}{
+		{30, 30, none, 0},
+		{30, 45, Medium, 0.5},
+		{30, 60, Medium, 1 - 60.0/90},
+		{30, 61, High, 1 - 61.0/90},
+		{4, 4, none, 0},
+		{4, 6, Medium, 0.5},
+		{4, 9, High, 0.25},
+		{4, 12, High, 0},
+		{4, 13, High, 0},
+		{0, 1, High, 0},
+		{math.MaxUint, 40, none, 0},
+	} {
+		expectSeverity(t, Structure(wiredTo(test.dependencies), Limits{test.limit, 20}), test.want, test.score)
+	}
+}
+
+func TestHighEfferentCouplingCountsTheDependencies(t *testing.T) {
+	want := []Issue{{
+		Kind:        HighEfferentCoupling,
+		Severity:    Medium,
+		Source:      "example.com/app/app",
+		Target:      "45 dependencies",
+		Description: "The package depends on 45 other packages of the project (threshold: 30).",
+		Action: "If its responsibilities evolve independently, consider a package for each, named after what it provides, " +
+			"as net/http leaves cookies to net/http/cookiejar.",
+		Score: 0.5,
+	}}
+	if got := Structure(wiredTo(45), defaultLimits); !slices.Equal(got, want) {
+		t.Errorf("the issues are\n%+v, want\n%+v", got, want)
+	}
+}
+
+func TestTheWiringOfAnEntrypointIsExpected(t *testing.T) {
+	want := []Issue{{
+		Kind:        HighEfferentCoupling,
+		Severity:    Low,
+		Source:      "example.com/app/app",
+		Target:      "90 dependencies",
+		Description: "The entrypoint wires 90 packages of the project (threshold: 30): expected where a program starts, not a defect.",
+		Action:      "No action needed: an entrypoint is expected to depend on many packages.",
+		Score:       0,
+	}}
+	app, command := packageOfStructure("app"), packageOfStructure("cmd/app")
+	volatile := coupling.VolatilityEvidence{Subdomain: coupling.Core}
+
+	itself := wiredTo(90)
+	itself.Describe(app, coupling.Traits{Command: true, Volatility: volatile})
+	calledByACommand := wiredTo(90)
+	calledByACommand.Describe(app, coupling.Traits{Volatility: volatile})
+	calledByACommand.Describe(command, coupling.Traits{Command: true})
+	refer(calledByACommand, command, app)
+
+	for name, project := range map[string]*coupling.Project{"a command": itself, "what a command calls": calledByACommand} {
+		if got := Structure(project, defaultLimits); !slices.Equal(got, want) {
+			t.Errorf("with %s, the issues are\n%+v, want\n%+v", name, got, want)
+		}
 	}
 }
