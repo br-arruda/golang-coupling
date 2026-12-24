@@ -1,7 +1,7 @@
 # ADR-008 — The review of a change is told by declarations, and the design review of the original is not ported whole
 
 **Date:** 2026-12-24
-**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed. Revised after the review of round 12: a struct changes for others, by the order or the number of its fields, where a literal of it with no keys was found
 
 ## Context
 
@@ -70,6 +70,14 @@ package that uses the declaration depends on is not as it was, and as a change i
   receiver in one sequence, so that a signature that takes one in place of the other has changed;
 - of a type, what it is, without the members that are declarations of their own: the exported fields
   of a struct and the exported methods of an interface, each compared by itself;
+- of a struct, also the order and the number of its fields, where a literal of it with no keys was
+  found in another package: such a literal stops compiling, or gives another field with no error.
+  Another package can write one only of an exported struct of which every field was exported at the
+  revision, so in any other the order and the number are inside. A field that only has another name
+  in the same place is no change of the struct. The review says the reason and shows those literals
+  first. Where none was found in what was read, the struct is told as if there were none, and is
+  named under what is not known: one may be in a test, in a generated file or outside the project.
+  The order of the methods of an interface is nothing that another package depends on;
 - of a field, its type; a field whose type has no name is one declaration, whole, so a change of a
   part of it is told by the name of the field, where a trace names the part;
 - of a constant, its type and its value as it is written, since the value goes into the packages
@@ -82,6 +90,11 @@ get a value of it. Nothing that a `main` package declares is seen, since no pack
 its changes are counted and listed only with `--all`. How the code is laid out, and its comments, are
 in no comparison. The texts of the declarations are compared, and not their types: a declaration
 whose text is as it was and that rests on another that changed is not told, and the output says so.
+Whether the values of a type can still be compared or be a key of a map, whether it can still be
+converted to another struct type, and its layout in memory are not judged. Nor is it told as a
+change for others that a struct with no name, inside a type or a variable, got a field that is not
+exported, though a package that writes that struct out no longer compiles. The output says both. A
+literal that leaves out the name of a type that is not exported, in a list of them, is not followed.
 
 **What is compared on neither side.** A changed file that could not be read or that does not parse,
 on one side at least, is compared on none, and is told with its first error: what it declares would
@@ -138,6 +151,12 @@ of the reference, its strength, the file and the line.
   rejected: the comparison of the declarations is not misled by formatting or by a declaration that
   moves between files, needs no spans, and tells what other packages see apart from the inside,
   which the lines cannot.
+- **A struct told as changed for others whenever its fields change their order or their number**,
+  whether or not a literal with no keys was found, as first decided after the review of round 12 —
+  rejected by a measurement: in 300 commits of Helm and of Jaeger it told 37 structs, 34 of them for
+  a field added, which is the most common compatible change in Go, and none had such a literal in
+  its project; nor was there one, of a struct of another package, in the code of Helm, Jaeger,
+  Grafana and xp-mcp-server as it was then. Each would have sent a reviewer to read code for nothing.
 - **The declared facts in `.coupling.toml`** — rejected: that file changes what a grade rests on
   (ADR-004), and a reviewer of a pull request has to see at a glance which of the two was touched.
 
