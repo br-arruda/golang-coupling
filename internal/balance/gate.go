@@ -23,6 +23,8 @@ const (
 type Verdict struct {
 	// Blocking are the reasons for which the project does not pass, none when it passes.
 	Blocking []string
+	// Cap says what keeps the grade from being better than a B whatever the issues, empty when nothing does.
+	Cap string
 }
 
 // Passed says whether nothing blocks the project.
@@ -34,7 +36,7 @@ func (g Gate) Judge(report Report) Verdict {
 		most := DefaultMaxCritical
 		g = Gate{MinGrade: DefaultMinGrade, MaxCritical: &most}
 	}
-	var verdict Verdict
+	verdict := Verdict{Cap: capOf(report)}
 	block := func(format string, values ...any) {
 		verdict.Blocking = append(verdict.Blocking, fmt.Sprintf(format, values...))
 	}
@@ -48,6 +50,15 @@ func (g Gate) Judge(report Report) Verdict {
 		block("%s at %v severity or higher", counted(severe, "issue"), g.FailOn)
 	}
 	return verdict
+}
+
+// capOf is the sentence with which the reason for the grade tells the same.
+func capOf(report Report) string {
+	on := evidence{report.InternalCouplings, report.UnknownVolatility}
+	if report.Grade != GradeB || on.certifies() {
+		return ""
+	}
+	return on.shortage()
 }
 
 // failing is the number of issues of the severity to fail on or above, with the Low ones that the list leaves out.

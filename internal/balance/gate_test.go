@@ -63,3 +63,28 @@ func expectVerdict(t *testing.T, gate Gate, report Report, blocks []string) {
 			gate, report.Grade, len(report.Issues), got.Passed(), got.Blocking, blocks)
 	}
 }
+
+func TestTheVerdictSaysWhatCapsTheGradeWhetherTheProjectPassesOrNot(t *testing.T) {
+	for _, test := range []struct {
+		internal, unknown int
+		found             map[Severity]int
+		want              string
+	}{
+		{internal: 40, unknown: 3,
+			want: "The volatility of 3 of 40 internal coupling(s) is not known: too little data to certify balance; grade capped at B."},
+		{internal: 7, unknown: 2,
+			want: "7 internal coupling(s): fewer than 10, and the volatility of 2 is not known, too little data to certify balance; grade capped at B."},
+		{internal: 7, unknown: 0,
+			want: "7 internal coupling(s): fewer than 10, too little data to certify balance; grade capped at B."},
+		{internal: 40, unknown: 0},
+		{internal: 40, unknown: 3, found: map[Severity]int{High: 1}}, // a C, which is not capped
+	} {
+		report := NewReport(projectKnownBut(test.unknown, test.internal), issuesWith(test.found), false)
+		for _, gate := range []Gate{{}, {MinGrade: GradeA}} {
+			if got := gate.Judge(report).Cap; got != test.want {
+				t.Errorf("with %d of %d couplings of a volatility that is not known and the grade %v, the gate %+v says %q, want %q",
+					test.unknown, test.internal, report.Grade, gate, got, test.want)
+			}
+		}
+	}
+}
