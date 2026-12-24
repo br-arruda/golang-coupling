@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -19,10 +20,19 @@ type Package struct {
 	Files []File
 }
 
-// addPackage puts in the project the package of a directory of this module, when it has one, and the files that are
-// left out.
+// Mixed is a directory whose files to read declare more than one package name, which no Go program can import.
+type Mixed struct {
+	// Dir is the absolute path of the directory.
+	Dir string
+	// Names are those that its files declare, in alphabetical order.
+	Names []string
+}
+
+// addPackage puts in the project what a directory of this module has: a package or a mix of them, when a file of it is
+// read, and the files that are left out.
 func (p *Project) addPackage(d directory, module Module, excludes func(file string) bool) {
-	pkg := Package{ImportPath: module.importPathOf(d.path), Dir: d.path, Module: module}
+	var files []File
+	var names []string
 	for _, name := range d.files {
 		file := filepath.Join(d.path, name)
 		clause, reason := readFile(d.path, name, excludes)
@@ -30,11 +40,18 @@ func (p *Project) addPackage(d directory, module Module, excludes func(file stri
 			p.LeftOut = append(p.LeftOut, LeftOut{Path: file, Reason: reason})
 			continue
 		}
-		pkg.Name = clause.Name.Name
-		pkg.Files = append(pkg.Files, File{Path: file, Generated: ast.IsGenerated(clause)})
+		names = append(names, clause.Name.Name)
+		files = append(files, File{Path: file, Generated: ast.IsGenerated(clause)})
 	}
-	if len(pkg.Files) > 0 {
-		p.Packages = append(p.Packages, pkg)
+	slices.Sort(names)
+	switch names = slices.Compact(names); len(names) {
+	case 0:
+	case 1:
+		p.Packages = append(p.Packages, Package{
+			ImportPath: module.importPathOf(d.path), Name: names[0], Dir: d.path, Module: module, Files: files,
+		})
+	default:
+		p.Mixed = append(p.Mixed, Mixed{Dir: d.path, Names: names})
 	}
 }
 

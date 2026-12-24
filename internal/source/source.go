@@ -15,6 +15,8 @@ type Project struct {
 	Packages []Package
 	// LeftOut are the Go files that are not read, each with the reason.
 	LeftOut []LeftOut
+	// Mixed are the directories that are no package because their files declare more than one name.
+	Mixed []Mixed
 	// Partial says that the analyzed directory is inside its module, and that the rest of the module was not read.
 	Partial bool
 }
