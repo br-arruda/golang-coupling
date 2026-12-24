@@ -132,3 +132,43 @@ func TestTheStrongCouplingsAreTheSameWhateverTheOrderOfTheReferences(t *testing.
 		t.Errorf("added backwards, the findings are\n%v, want the same 3\n%v", got, want)
 	}
 }
+
+func TestAStrongCouplingNamesWhatMakesItStrongAndWhatToDoAboutIt(t *testing.T) {
+	const (
+		offerAFunction = "If ./api has to change this state, consider a function of ./store that sets it, " +
+			"so that ./store alone changes its state"
+		exportOrMove = "If ./api needs what it reaches in ./store, consider exporting it from ./store, " +
+			"or moving the code next to what it reaches"
+	)
+	for _, test := range []struct {
+		name                string
+		references          []coupling.Reference
+		description, action string
+	}{
+		{"a written variable", []coupling.Reference{writing},
+			"Functional coupling to the distant package ./store: writes the variable store.Limit at api/api.go:12 " +
+				"(medium volatility)",
+			offerAFunction},
+		{"a linkname", []coupling.Reference{linking},
+			"Intrusive coupling to the distant package ./store: a //go:linkname to store.now at api/clock.go:7 " +
+				"(medium volatility)",
+			exportOrMove},
+		{"a conversion", []coupling.Reference{converted},
+			"Intrusive coupling to the distant package ./store: a conversion through unsafe of store.Item at api/raw.go:30 " +
+				"(medium volatility)",
+			exportOrMove},
+		{"the strongest of several references", []coupling.Reference{reading, writing, converted, linking},
+			"Intrusive coupling to the distant package ./store: a //go:linkname to store.now at api/clock.go:7, " +
+				"one of 3 strong references (medium volatility)",
+			exportOrMove},
+	} {
+		got := onlyIssue(t, StrongCouplings(tiedPackages(changing, changing, test.references...)))
+
+		if got.Description != test.description {
+			t.Errorf("with %s, the description is\n%q, want\n%q", test.name, got.Description, test.description)
+		}
+		if got.Action != test.action {
+			t.Errorf("with %s, the action is\n%q, want\n%q", test.name, got.Action, test.action)
+		}
+	}
+}
