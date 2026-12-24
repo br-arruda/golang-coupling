@@ -29,8 +29,8 @@ type Coupling struct {
 	// Strength is the strongest among the references.
 	Strength Strength
 	Distance Distance
-	// Volatility is the one of the target or, when the strength is Functional, the higher of the two packages. It may be
-	// not known.
+	// Volatility is the one of the target or, when a reference writes a variable of the target, the higher of the two
+	// packages. It may be not known.
 	Volatility Volatility
 	References []Reference
 }
