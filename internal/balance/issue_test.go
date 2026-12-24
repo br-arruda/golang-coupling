@@ -45,6 +45,64 @@ func TestTheLowIssuesAreListedOnlyWhenAllAreAskedFor(t *testing.T) {
 	}
 }
 
+func TestIssuesOfTheSameKindSourceAndTargetAreOneTheWorst(t *testing.T) {
+	worst := Issue{Kind: GlobalComplexity, Severity: High, Source: a, Target: b, Score: 0.2, Description: "x", Action: "x"}
+	with := func(change func(*Issue)) Issue {
+		other := worst
+		change(&other)
+		return other
+	}
+	for _, other := range []Issue{
+		with(func(i *Issue) { i.Severity, i.Score = Medium, 0.1 }),
+		with(func(i *Issue) { i.Score, i.Description = 0.3, "a" }),
+		with(func(i *Issue) { i.Description, i.Action = "y", "a" }),
+		with(func(i *Issue) { i.Action = "y" }),
+	} {
+		expectOne(t, worst, other)
+	}
+	for _, other := range []Issue{
+		with(func(i *Issue) { i.Kind = HiddenCoupling }),
+		with(func(i *Issue) { i.Source = c }),
+		with(func(i *Issue) { i.Target = c }),
+	} {
+		expectBoth(t, worst, other)
+	}
+}
+
+func TestTheNumberOfDependenciesOrOfDependentsDoesNotTellIssuesApart(t *testing.T) {
+	efferent := func(source, target string, score float64) Issue {
+		return Issue{Kind: HighEfferentCoupling, Severity: High, Source: source, Target: target, Score: score}
+	}
+	afferent := func(source, target string, score float64) Issue {
+		return Issue{Kind: HighAfferentCoupling, Severity: High, Source: source, Target: target, Score: score}
+	}
+
+	expectOne(t, efferent(a, "61 dependencies", 0.1), efferent(a, "9 dependencies", 0.2))
+	expectOne(t, afferent("41 dependents", a, 0.1), afferent("9 dependents", a, 0.2))
+
+	expectBoth(t, efferent(a, "61 dependencies", 0.1), efferent(b, "61 dependencies", 0.1))
+	expectBoth(t, afferent("41 dependents", a, 0.1), afferent("41 dependents", b, 0.1))
+	expectBoth(t, efferent(a, "61 dependencies", 0.1), efferent(a, "61 functions", 0.1))
+	expectBoth(t, efferent(a, "61 dependencies", 0.1), efferent(a, "many dependencies", 0.1))
+	expectBoth(t, efferent(a, "61 dependencies", 0.1), efferent(a, "dependencies", 0.1))
+}
+
+func expectOne(t *testing.T, worst, other Issue) {
+	t.Helper()
+	for _, found := range [][]Issue{{worst, other}, {other, worst}} {
+		if got := issuesOf(found); !slices.Equal(got, []Issue{worst}) {
+			t.Errorf("of %v the issues are %v, want only %v", found, got, worst)
+		}
+	}
+}
+
+func expectBoth(t *testing.T, one, other Issue) {
+	t.Helper()
+	if got := issuesOf([]Issue{one, other}); len(got) != 2 {
+		t.Errorf("the issues are %v, want both %v and %v", got, one, other)
+	}
+}
+
 func issuesOf(found []Issue) []Issue {
 	return NewReport(coupling.NewProject("example.com/app"), found, true).Issues
 }

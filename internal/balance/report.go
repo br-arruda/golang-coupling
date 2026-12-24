@@ -14,8 +14,8 @@ type Report struct {
 	Score float64
 }
 
-// NewReport concludes on a project from its couplings and the issues found in it, in any order. The Low
-// issues are left out unless all are asked for.
+// NewReport concludes on a project from its couplings and the issues found in it, in any order. The Low issues are left
+// out unless all are asked for.
 func NewReport(project *coupling.Project, found []Issue, all bool) Report {
 	report := Report{Issues: list(found, all), Score: 1}
 	total := 0.0
