@@ -91,9 +91,7 @@ func (r *reach) seenIn(written ...ast.Expr) {
 				}
 				return false
 			case *ast.Ident:
-				if declared, isDeclared := r.declared[node.Name]; !isDeclared || len(declared.types) > 0 { // not the length of an array
-					r.follow(node.Name)
-				}
+				r.follow(node.Name)
 			}
 			return true
 		})

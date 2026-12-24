@@ -160,11 +160,11 @@ many-packages: mixed/a.go, mixed/b.go
 func TestAFileThatDoesNotParseIsToldAndTheRestOfItsPackageIsCompared(t *testing.T) {
 	repository := repositoryOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", "a.go": "package shop\n\nfunc A() {}\n", "b.go": "package shop\n\nfunc B() {}\n",
-		"c.go": "package shop\n\nfunc C( {}\n", "d.go": "packag shop\n", "new/n.go": "package\n",
+		"c.go": "package shop\n\nfunc C( {}\n", "d.go": "packag shop\n", "new/n.go": "package\n", "b/b.go": "package\n",
 	})
 	for file, content := range map[string]string{
 		"a.go": "package shop\n\nfunc A() {}\n\nfunc New() {}\n", "b.go": "package shop\n\nfunc B() {\n", "c.go": "package shop\n\nfunc C() {}\n",
-		"d.go": "package shop\n\nfunc D() {}\n", "new/n.go": "package fresh\n", "new/m.go": "package fresh\n\nfunc M() {}\n",
+		"d.go": "package shop\n\nfunc D() {}\n", "new/n.go": "package fresh\n", "b/b.go": "package b\n", "new/m.go": "package fresh\n\nfunc M() {}\n",
 	} {
 		write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
 	}
@@ -177,6 +177,7 @@ func TestAFileThatDoesNotParseIsToldAndTheRestOfItsPackageIsCompared(t *testing.
 	}
 	broken := []review.Broken{
 		{File: "b.go", Line: 4, Error: "expected '}', found 'EOF'"},
+		{File: "b/b.go", AtRevision: true, Line: 2, Error: "expected 'IDENT', found 'EOF'"},
 		{File: "c.go", AtRevision: true, Line: 3, Error: "expected ')', found '{'"},
 		{File: "d.go", AtRevision: true, Line: 1, Error: "expected 'package', found packag"},
 		{File: "new/n.go", AtRevision: true, Line: 2, Error: "expected 'IDENT', found 'EOF'"},
@@ -308,6 +309,18 @@ func TestTheGoFilesThatNoRevisionCanHaveAreToldAndNeverCountAsCompared(t *testin
 	}
 	if told := packagesIn(got); told != ". example.com/shop shop added new.go\n" {
 		t.Errorf("the packages are %q, want only the one of the new file", told)
+	}
+}
+
+func TestAnAliasInAFileThatGitIgnoresNamesAReceiverOnBothSides(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "kit/kit.go": "package kit\n\ntype Kit int\n\nfunc (Generated) M(a int) {}\n", ".gitignore": "ignored.go\n",
+	})
+	write(t, filepath.Join(repository, "kit", "ignored.go"), "package kit\n\ntype Generated = Kit\n")
+	write(t, filepath.Join(repository, "kit", "kit.go"), "package kit\n\ntype Kit int\n\nfunc (Generated) M(a string) {}\n")
+
+	if got, want := packagesIn(reviewOf(t, repository, "HEAD")), "kit example.com/shop/kit kit kit/kit.go; changed-for-others Kit.M kit/kit.go:5\n"; got != want {
+		t.Errorf("the packages are\n%s\nwant\n%s", got, want)
 	}
 }
 

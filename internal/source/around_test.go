@@ -116,6 +116,9 @@ func TestTheMembersOfATypeThatIsNotExportedAreVisibleWhenAnotherPackageGetsAValu
 			"a method of a variable":                      "var V = v.get()\nvar v other\ntype other int\nfunc (other) get() hidden { return hidden{} }",
 			"a field of a variable":                       "var V = v.h\nvar v other\ntype other struct{ h hidden }",
 			"what a list has":                             "var V = v[0]\nvar v []hidden",
+			"a field of a type for which another is made": "var V = v.h\nvar v other[hidden]\ntype other[T any] struct{ h T }",
+			"by an alias that is not exported":            "type other int\ntype o = other\nfunc New() other { return 0 }\nfunc (o) Get() (h hidden) { return }",
+			"a type of which only a method was read":      "func (elsewhere) M() {}\nfunc New() (e elsewhere) { return }",
 			"what a pointer is to":                        "var V = *v\nvar v *hidden",
 			"what is asserted":                            "var V = v.(hidden)\nvar v any",
 			"what another package makes of it":            "var V = sync.OnceValue(get)\nfunc get() hidden { return hidden{} }",
@@ -148,6 +151,8 @@ func TestTheMembersOfATypeThatIsNotExportedAreVisibleWhenAnotherPackageGetsAValu
 			"types of others and of the language":    "func F(a int, b io.Reader, c [size]byte) (error, any) { return nil, nil }\nconst size = 1",
 			"values of others and of the language":   "var V, W, X, Y = 1, errors.New(\"a\"), nil == nil, len(os.Args)",
 			"a type parameter":                       "func F[T any](T) (t T) { return }\ntype L[P any] struct{ A P }\nfunc (l L[Q]) Get() (q Q) { return }",
+			"what is asserted of it":                 "var V = any(hidden{}).(int)",
+			"a conversion to a type that hides it":   "var V = []struct{ h hidden }(nil)",
 			"two values that hold each other":        "var V = v\nvar v = w\nvar w = v",
 		},
 	} {
@@ -188,7 +193,8 @@ func TestATypeThatWasReachedOnOneSideOfAChangeIsReachedOnBoth(t *testing.T) {
 	const text = "package shop\ntype hidden struct{ F int }\n"
 	alone, given := source.AroundOf([]string{text}, nil), source.AroundOf([]string{text, "package shop\nvar V hidden\n"}, nil)
 	broken := source.AroundOf([]string{text, "package shop\nvar ("}, nil)
-	for name, around := range map[string]source.Around{"before": alone.With(given), "after": given.With(alone), "broken": alone.With(broken), "it is": broken.With(alone)} {
+	for name, around := range map[string]source.Around{"before": alone.With(given), "after": given.With(alone), "broken": alone.With(broken), "it is": broken.With(alone),
+		"before the others": source.AroundOf([]string{"package shop\nvar (", text}, nil)} {
 		if all, err := around.DeclaredIn(text); err != nil || len(all) != 2 || !all[0].Visible || !all[1].Visible {
 			t.Errorf("reached %s, it declares %+v (error %v), want the type and its field visible", name, all, err)
 		}
