@@ -124,7 +124,7 @@ func TestAPackageOfThePanelThatWasNotReadIsToldAsSuchWhereAnotherUsesIt(t *testi
 	fields := panelFields(t, panelOf(project))
 
 	want := `,{"path":"example.com/shop/internal/order/tax","name":"example.com/shop/internal/order/tax","import_path":"example.com/shop/internal/order/tax",` +
-		`"not_read":true,"volatility":{"basis":"no evidence"},"couplings_out":0,"couplings_in":1,"depends_on":[],"depended_on_by":[0]}]`
+		`"not_read":true,"volatility":{"basis":"no evidence"},"couplings_in":1,"depended_on_by":[0]}]`
 	if got := fields["packages"]; !strings.Contains(got, `"couplings_out":1,"couplings_in":0,"depends_on":[1],`) || !strings.HasSuffix(got, want) {
 		t.Errorf("the packages are\n%s\nwant them to end with\n%s", got, want)
 	}

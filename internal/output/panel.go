@@ -47,9 +47,9 @@ type panelPackage struct {
 	Volatility panelVolatility `json:"volatility"`
 	Functions  *int            `json:"functions,omitempty"`
 	Types      *int            `json:"types,omitempty"`
-	Out        int             `json:"couplings_out"`
+	Out        *int            `json:"couplings_out,omitempty"`
 	In         int             `json:"couplings_in"`
-	DependsOn  []int           `json:"depends_on"`
+	DependsOn  []int           `json:"depends_on,omitzero"`
 	Dependents []int           `json:"depended_on_by"`
 }
 
@@ -98,8 +98,11 @@ func (p Panel) packages() []panelPackage {
 			Path: p.pathOf(pkg), Name: p.Project.DisplayName(pkg), ImportPath: pkg.ImportPath,
 			NotRead:    !wasRead[pkg],
 			Volatility: panelVolatility{Basis: basisOf(traits.Volatility)},
-			Out:        len(dependencies), In: len(dependents),
-			DependsOn: placesOf(dependencies), Dependents: placesOf(dependents),
+			In:         len(dependents), Dependents: placesOf(dependents),
+		}
+		if wasRead[pkg] {
+			out := len(dependencies)
+			told.Out, told.DependsOn = &out, placesOf(dependencies)
 		}
 		if level := traits.Volatility.Volatility(); level.Known() {
 			told.Volatility.Level = level

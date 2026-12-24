@@ -77,6 +77,9 @@ func TestAPackageThatWasNotReadIsInItsDirectoryAndNotInItsCount(t *testing.T) {
 	if got := directoriesTold(t, project); !slices.Equal(got, want) {
 		t.Errorf("the directories are %q, want %q", got, want)
 	}
+	if told := directoriesOf(t, project).Directories[0].NotRead; told != 1 {
+		t.Errorf("%d packages are told as not read, want 1", told)
+	}
 }
 
 func TestTheDocumentOfThePanelIsTheSameOnEveryRun(t *testing.T) {
@@ -116,6 +119,7 @@ type toldPanel struct {
 	Directories []struct {
 		Path       string      `json:"path"`
 		Packages   int         `json:"packages"`
+		NotRead    int         `json:"not_read"`
 		Entries    []toldPlace `json:"entries"`
 		Out        int         `json:"couplings_out"`
 		In         int         `json:"couplings_in"`

@@ -14,6 +14,8 @@ type panelDirectory struct {
 	Path string `json:"path"`
 	// Packages is how many were read below it, its own with them.
 	Packages int `json:"packages"`
+	// NotRead is how many more there are of which nothing but what uses them is known, so that Out may be more than told.
+	NotRead int `json:"not_read,omitempty"`
 	// Entries are its own package, if it has one, and then what is below it, by name.
 	Entries []panelEntry `json:"entries"`
 	// Out is how many packages outside the directory those below it depend on, and In how many depend on them.
@@ -109,7 +111,9 @@ func (t *directoryTree) add(path string, node *directoryNode) (place int, below 
 		of := &t.directories[place]
 		for _, pkg := range packages {
 			t.steps[pkg] = append([]step{{place, len(of.Entries)}}, t.steps[pkg]...)
-			if !t.packages[pkg].NotRead {
+			if t.packages[pkg].NotRead {
+				of.NotRead++
+			} else {
 				of.Packages++
 			}
 		}
