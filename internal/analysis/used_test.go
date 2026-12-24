@@ -281,7 +281,7 @@ func TestWhatOthersUseOfAHubIsNotToldByAHistoryThatIsNoEvidence(t *testing.T) {
 }
 
 func TestTheEarlierFilesThatTheRepositoryLacksAreToldInANoteAndInTheIssuesThatNeedThem(t *testing.T) {
-	const why = "very commit counts, because the earlier versions of the files of the"
+	const why = ", because the earlier versions of the files of the"
 	repository := repositoryOf(t, writesAVariable)
 	for range 26 {
 		commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"))

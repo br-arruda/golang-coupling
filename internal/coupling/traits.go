@@ -20,11 +20,21 @@ type Traits struct {
 	Used UseEvidence
 }
 
-// VolatilityForDependents is the evidence of how volatile is what the dependents of the package use of it: what the project
-// declared of the package, or else the commits that changed a declaration that one of them uses. Where nobody looked at
-// them, it is that of the package.
-func (t Traits) VolatilityForDependents() VolatilityEvidence {
+// VolatilityForWriters is the evidence of how volatile the package is for those that write its variables: that of the
+// package. Where nobody could read what its commits changed, the wide ones are of it too, as each may have changed one.
+func (t Traits) VolatilityForWriters() VolatilityEvidence {
 	evidence := t.Volatility
+	if t.Used.Unreadable {
+		evidence.Commits = t.CommitsWithWide()
+	}
+	return evidence
+}
+
+// VolatilityForDependents is the evidence of how volatile is what the dependents of the package use of it: what the project
+// declared of the package, or else the commits that changed a declaration that one of them uses. Where nobody could read
+// that, all of them may have, the wide ones too, and where nobody looked at it, it is that of the package.
+func (t Traits) VolatilityForDependents() VolatilityEvidence {
+	evidence := t.VolatilityForWriters()
 	if t.Used.Read {
 		evidence.Commits = len(t.Used.Changes)
 	}

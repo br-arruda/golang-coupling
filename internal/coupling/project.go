@@ -209,7 +209,7 @@ func (p *Project) volatility(tied pair, references []Reference) (level Volatilit
 	if len(written) == 0 {
 		return target.Volatility.Volatility(), 0
 	}
-	level = higher(target.Volatility.Volatility(), source.Volatility.Volatility())
+	level = higher(target.VolatilityForWriters().Volatility(), source.Volatility.Volatility())
 	isDeclared := source.Volatility.IsDeclaredHigh() || target.Volatility.IsDeclaredHigh()
 	if level != HighVolatility || isDeclared || strongest(references) != VariableWrite.Strength() || !target.LeftUnchanged(written...) {
 		return level, 0

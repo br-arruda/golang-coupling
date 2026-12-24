@@ -66,8 +66,12 @@ func TestTheCommitsThatWereTooWideAreToldWithHowManyOfHowManyAndWhy(t *testing.T
 		facts := Facts{WideCommits: test.wide, CountedCommits: test.counted, MaxPackages: 8}
 		expectNotes(t, facts, Note{"wide-commits", test.want + why + strings.Replace(still, "they still count: what they", test.count, 1)})
 		facts.ExportsNotRead = true
-		if got := New(facts).Notes[0]; got.Text != test.want+why {
-			t.Errorf("where the earlier versions of the files could not be read, the note is %q, want it to say no more than %q", got.Text, test.want+why)
+		unread := " They still count in a package that many others depend on or whose variables others write, because what they changed of it could not be read."
+		if test.wide == 1 {
+			unread = strings.Replace(strings.Replace(unread, "They still count", "It still counts", 1), "they", "it", 1)
+		}
+		if got := New(facts).Notes[0]; got.Text != test.want+why+unread {
+			t.Errorf("where the earlier versions of the files could not be read, the note is\n%q, want\n%q", got.Text, test.want+why+unread)
 		}
 	}
 
@@ -256,7 +260,7 @@ func everything() Facts {
 
 func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
 	const follows = ", so what the commits changed of what a package exports is not known, and every commit of a package that " +
-		"many others depend on, or whose variables others write, counts"
+		"many others depend on, or whose variables others write, counts, the wide ones too"
 
 	expectNotes(t, Facts{ExportsNotRead: true},
 		Note{"exports-not-read", "The earlier versions of the files could not be read from the repository" + follows + "."})

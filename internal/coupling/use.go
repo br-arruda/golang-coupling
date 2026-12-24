@@ -7,7 +7,8 @@ import "slices"
 type UseEvidence struct {
 	// Read says whether the commits were looked at.
 	Read bool
-	// Wide is the number of wide commits that changed the package. They are not among the Commits of its volatility.
+	// Wide is the number of wide commits that changed the package, known also when what they changed is not. They are not
+	// among the Commits of its volatility.
 	Wide int
 	// Changes are those of the commits, the wide ones too, that changed one of these declarations or may have, the last
 	// commit first. When the history is cut there may be more.

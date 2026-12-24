@@ -72,6 +72,7 @@ func TestTheCommitsOfAHistoryThatIsCutAreALowerBound(t *testing.T) {
 
 func TestTheVolatilityForTheDependentsCountsOnlyTheCommitsThatChangedWhatTheyUse(t *testing.T) {
 	history, cut := VolatilityEvidence{HistoryRead: true, Commits: 423}, VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 423}
+	few := VolatilityEvidence{HistoryRead: true, Commits: 1}
 	for _, test := range []struct {
 		name  string
 		whole VolatilityEvidence
@@ -83,6 +84,9 @@ func TestTheVolatilityForTheDependentsCountsOnlyTheCommitsThatChangedWhatTheyUse
 		{"25 commits", history, altering(slices.Repeat([]string{"New"}, 25)...), MediumVolatility},
 		{"26 commits", history, altering(slices.Repeat([]string{"New"}, 26)...), HighVolatility},
 		{"no commit that was looked at", history, UseEvidence{}, HighVolatility},
+		{"commits of which nobody could read what they changed", few, UseEvidence{Unreadable: true, Wide: 4}, LowVolatility},
+		{"wide commits of which nobody could read what they changed", few, UseEvidence{Unreadable: true, Wide: 5}, MediumVolatility},
+		{"wide commits of a package that nobody looked at", few, UseEvidence{Wide: 5}, LowVolatility},
 		{"25 commits of a history that is cut", cut, altering(slices.Repeat([]string{"New"}, 25)...), UnknownVolatility},
 		{"26 commits of a history that is cut", cut, altering(slices.Repeat([]string{"New"}, 26)...), HighVolatility},
 		{"a subdomain", VolatilityEvidence{Subdomain: Core, HistoryRead: true, Commits: 423}, UseEvidence{Read: true}, HighVolatility},

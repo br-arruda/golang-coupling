@@ -136,21 +136,22 @@ func mostlyWideHistory(facts Facts) string {
 }
 
 // wideCommits is for a history that is still evidence: the note of one that is not has the same numbers. What these commits
-// changed is told as counted only where it was read.
+// changed tells whether they count, and where it could not be read they do.
 func wideCommits(facts Facts) string {
 	if facts.WideCommits == 0 || facts.MostlyWide {
 		return ""
 	}
-	leftOut, still := "they were", "they still count: what they"
+	leftOut, they, count := "they were", "they", "still count"
 	if facts.WideCommits == 1 {
-		leftOut, still = "it was", "it still counts: what it"
+		leftOut, they, count = "it was", "it", "still counts"
 	}
 	text := shareOfWideCommits(facts) + ", so " + leftOut + " left out by design: a commit that wide, such as a sweep of a " +
 		"linter or a change across the project, says nothing of one package nor of a tie between two."
 	if facts.ExportsNotRead {
-		return text
+		return text + " " + strings.ToUpper(they[:1]) + they[1:] + " " + count + " in a package that many others depend on or whose " +
+			"variables others write, because what " + they + " changed of it could not be read."
 	}
-	return text + " For one thing " + still + " changed of the declarations that other packages use, in a package that many " +
+	return text + " For one thing " + they + " " + count + ": what " + they + " changed of the declarations that other packages use, in a package that many " +
 		"others depend on or whose variables others write."
 }
 
@@ -168,7 +169,7 @@ func exportsNotRead(facts Facts) string {
 		reason, remedy = "The repository is a partial clone that lacks "+facts.LackingVersions, "; "+fetchMissing
 	}
 	return reason + ", so what the commits changed of what a package exports is not known, and every commit of a package " +
-		"that many others depend on, or whose variables others write, counts" + remedy + "."
+		"that many others depend on, or whose variables others write, counts, the wide ones too" + remedy + "."
 }
 
 func untied(facts Facts) string {

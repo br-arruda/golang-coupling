@@ -28,6 +28,11 @@ func usedAfter(changes, wide int) coupling.UseEvidence {
 // unreadable is what is known of a package whose files had earlier versions that could not be read.
 var unreadable = coupling.UseEvidence{Unreadable: true}
 
+// unreadableAfter is unreadable for a package that so many wide commits changed besides those of its volatility.
+func unreadableAfter(wide int) coupling.UseEvidence {
+	return coupling.UseEvidence{Unreadable: true, Wide: wide}
+}
+
 // unparsed is a commit with a version of a file that could not be parsed.
 var unparsed = coupling.UseChange{Unparsed: true}
 
@@ -104,28 +109,36 @@ func TestTheSeverityOfAHubFollowsTheCommitsThatChangedWhatOthersUse(t *testing.T
 }
 
 func TestAHubSaysWhyWhatOthersUseOfItWasNotRead(t *testing.T) {
-	const failed = " Every commit counts, because the earlier versions of the files of the package could not be read, " +
+	const failed = " because the earlier versions of the files of the package could not be read, " +
 		"and neither could what its commits changed of what others use."
+	const every = " Every commit counts," + failed
 	for _, test := range []struct {
 		volatility coupling.VolatilityEvidence
+		used       coupling.UseEvidence
 		want       Severity
 		rests      string
 	}{
-		{churned, High, "Its volatility is High (commits in the window of the history: 31), so the severity is not lowered." + failed},
-		{still, Low, "Its volatility is Low (commits in the window of the history: 1), " +
-			"so this is acceptable, and only risky if the package becomes volatile." + failed},
-		{core, High, "Its volatility is High (Core subdomain), so the severity is not lowered."},
+		{churned, unreadable, High, "Its volatility is High (commits in the window of the history: 31), so the severity is not lowered." + every},
+		{still, unreadable, Low, "Its volatility is Low (commits in the window of the history: 1), " +
+			"so this is acceptable, and only risky if the package becomes volatile." + every},
+		{still, unreadableAfter(5), Medium, "Its volatility is Medium (commits in the window of the history: 6), so the severity is Medium at most. " +
+			"Every commit counts, the 5 wide ones too," + failed},
+		{still, unreadableAfter(1), Low, "Its volatility is Low (commits in the window of the history: 2), " +
+			"so this is acceptable, and only risky if the package becomes volatile. Every commit counts, the wide one too," + failed},
+		{core, unreadableAfter(5), High, "Its volatility is High (Core subdomain), so the severity is not lowered."},
 	} {
-		for kind, got := range hubDescribed(20, coupling.Traits{Volatility: test.volatility, Used: unreadable}) {
-			if got.Severity != test.want {
+		others := hubDescribed(20, coupling.Traits{Volatility: test.volatility})
+		for kind, got := range hubDescribed(20, coupling.Traits{Volatility: test.volatility, Used: test.used}) {
+			if kind != HighAfferentCoupling && got != others[kind] {
+				t.Errorf("the %s is\n%+v, want what it is where nobody looked at what others use\n%+v", kind, got, others[kind])
+			}
+			if kind == HighAfferentCoupling && got.Severity != test.want {
 				t.Errorf("with %+v, the %s is %s, want %s", test.volatility, kind, got.Severity, test.want)
 			}
 			if kind == HighAfferentCoupling {
 				if want := "45 other packages of the project depend on this one (threshold: 20). " + test.rests; got.Description != want {
 					t.Errorf("the description is\n%q, want\n%q", got.Description, want)
 				}
-			} else if strings.Contains(got.Description, "Every commit") {
-				t.Errorf("the description of the %s is %q, which does not rest on what others use", kind, got.Description)
 			}
 		}
 	}
@@ -153,7 +166,7 @@ func TestAWriteOfAVariableIsACascadeOnlyWhenTheHistoryChangedTheVariable(t *test
 		ofTarget  = "high volatility of the other package, commits in the window of the history: 31"
 		unchanged = "; no commit of the window, the wide ones included, changed the type or the initial value of the variable, so the severity is Medium at most)."
 		changed   = " of the window changed the type or the initial value of the variable)."
-		failed    = "; every commit counts, because the earlier versions of the files of the other package could not be read, " +
+		failed    = " because the earlier versions of the files of the other package could not be read, " +
 			"and neither could what its commits changed of what others use"
 	)
 	again := coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 13, Name: "Limit"}
@@ -200,13 +213,26 @@ func TestAWriteOfAVariableIsACascadeOnlyWhenTheHistoryChangedTheVariable(t *test
 			written + " (high volatility of the other package, Core subdomain)."},
 		{"of a target whose commits were not looked at", still, churned, unread, []coupling.Reference{writing}, true, written + " (" + ofTarget + ")."},
 		{"of a target whose earlier files could not be read", still, churned, unreadable, []coupling.Reference{writing}, true,
-			written + " (" + ofTarget + failed + ")."},
+			written + " (" + ofTarget + "; every commit of the other package counts (31)," + failed + ")."},
+		{"of a target whose earlier files could not be read, which only the wide commits make volatile", still, still, unreadableAfter(25), []coupling.Reference{writing}, true,
+			written + " (high volatility of the other package, commits in the window of the history: 26; " +
+				"every commit of the other package counts (26), the 25 wide ones too," + failed + ")."},
+		{"of a target whose earlier files could not be read, that wide commits changed", still, still, unreadableAfter(5), []coupling.Reference{writing}, false,
+			written + " (medium volatility; every commit of the other package counts (6), the 5 wide ones too," + failed + ")."},
 		{"of a target whose earlier files could not be read, by a source that changed often", churned, still, unreadable, []coupling.Reference{writing}, true,
-			written + " (" + ofSource + failed + ")."},
+			written + " (" + ofSource + "; every commit of the other package counts (1)," + failed + ")."},
+		{"of a target whose earlier files could not be read, by a source declared volatile", declared, still, unreadable, []coupling.Reference{writing}, true,
+			written + " (high volatility of the package, declared by the project)."},
+		{"of a target whose earlier files could not be read, in a history that is cut", still, cut, unreadableAfter(1), []coupling.Reference{writing}, true,
+			written + " (high volatility of the other package, commits in the window of the history: at least 32; " +
+				"every commit of the other package counts (at least 32), the wide one too," + failed + ")."},
 		{"of a Core target whose earlier files could not be read", still, core, unreadable, []coupling.Reference{writing}, true,
 			written + " (high volatility of the other package, Core subdomain)."},
 		{"of a target whose earlier files could not be read, beside a linkname", still, churned, unreadable, []coupling.Reference{writing, linking}, true,
-			"Intrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7, one of 2 strong references (" + ofTarget + ")."},
+			"Intrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7, one of 2 strong references (" + ofTarget +
+				"; every commit of the other package counts (31)," + failed + ")."},
+		{"of a target whose earlier files could not be read, that a linkname reaches and nobody writes", still, churned, unreadableAfter(3), []coupling.Reference{linking}, true,
+			"Intrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7 (" + ofTarget + ")."},
 		{"that no commit changed, by a source declared volatile", declared, churned, none, []coupling.Reference{writing}, true,
 			written + " (both packages are volatile; " + ofTarget + "; high volatility of the package, declared by the project)."},
 		{"that no commit changed, of a Core target", still, core, none, []coupling.Reference{writing}, true,

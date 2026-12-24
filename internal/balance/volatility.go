@@ -28,13 +28,19 @@ func basisOf(evidence coupling.VolatilityEvidence) string {
 	}
 }
 
-// whyNotRead says why every commit of a package is the evidence, and not only those that changed what others use of it: the
-// earlier versions of its files could not be read. It is empty for any other package.
-func whyNotRead(used coupling.UseEvidence, pkg string) string {
-	if !used.Unreadable {
+// whyAllCount says why every commit of a package is the evidence, the wide ones too, and not only those that changed what
+// others use of it: the earlier versions of its files could not be read. It is empty for any other package.
+func whyAllCount(used coupling.UseEvidence, pkg string) string {
+	wide := ""
+	switch {
+	case !used.Unreadable:
 		return ""
+	case used.Wide == 1:
+		wide = "the wide one too, "
+	case used.Wide > 1:
+		wide = fmt.Sprintf("the %d wide ones too, ", used.Wide)
 	}
-	return fmt.Sprintf("because the earlier versions of the files of %s could not be read, "+
+	return wide + fmt.Sprintf("because the earlier versions of the files of %s could not be read, "+
 		"and neither could what its commits changed of what others use", pkg)
 }
 

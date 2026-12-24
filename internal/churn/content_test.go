@@ -101,7 +101,7 @@ func TestTheSameContentHasTheSameIdentityWhereverItIs(t *testing.T) {
 	}
 }
 
-func TestAWideCommitGivesItsChangesTooAndIsToldApart(t *testing.T) {
+func TestAWideCommitGivesItsChangesTooAndIsCountedApart(t *testing.T) {
 	r := newRepository(t)
 	r.write("a/one.go", "too old")
 	r.commit(daysAgo(400))
@@ -118,12 +118,8 @@ func TestAWideCommitGivesItsChangesTooAndIsToldApart(t *testing.T) {
 		map[string][2]string{"a/one.go": {"text: of a wide commit", "text: of another commit"}},
 		map[string][2]string{"a/one.go": {"text: too old", "text: of a wide commit"}},
 	)
-	changes, err := history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
-	if err != nil || len(changes) != 2 || changes[0].Wide || !changes[1].Wide {
-		t.Errorf("the changes are %+v and the error %v, want only the older one to be of a wide commit", changes, err)
-	}
-	if got := history.DirectoryCommits["a"]; got != 1 {
-		t.Errorf("the directory has %d commits, want 1: a wide one is not among them", got)
+	if narrow, wide := history.DirectoryCommits["a"], history.WideDirectoryCommits["a"]; narrow != 1 || wide != 1 {
+		t.Errorf("the directory has %d commits and %d wide ones, want 1 of each", narrow, wide)
 	}
 }
 

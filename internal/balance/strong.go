@@ -40,7 +40,7 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 	case coupling.HighVolatility:
 		issue.Kind = CascadingChangeRisk
 		issue.volatileByHistory = isVolatileByHistory(project, c)
-		note = originsOfVolatility(project, c) + whyCascade(project, c)
+		note = originsOfVolatility(project, c)
 	case coupling.MediumVolatility:
 		issue.Severity = Medium
 		note = whyMedium(project, c)
@@ -49,7 +49,7 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 		opening = "Acceptable: " + strings.ToLower(opening)
 		note = "low volatility neutralizes the distance"
 	}
-	issue.Description = fmt.Sprintf("%s to a distant package: %s (%s).", opening, strong, note+changesOfVariables(project, c))
+	issue.Description = fmt.Sprintf("%s to a distant package: %s (%s).", opening, strong, note+whyAllOfTargetCount(project, c)+changesOfVariables(project, c))
 	return issue
 }
 
@@ -70,17 +70,17 @@ func volatileBySource(project *coupling.Project, c coupling.Coupling, level coup
 	return write, writes && volatilityOf(project, c.Source).Volatility() == level
 }
 
-// whyCascade is what a High volatility that only the history shows rests on when the variables that the source writes are all
-// that makes the coupling strong, and nobody could look at whether a commit changed them. It is empty for any other coupling.
-func whyCascade(project *coupling.Project, c coupling.Coupling) string {
-	if c.Strength != coupling.VariableWrite.Strength() || !isVolatileByHistory(project, c) {
+// whyAllOfTargetCount says which commits of the target count for a source that writes one of its variables when nobody could
+// read whether they changed it. It is empty for any other coupling, and where what the project declared decides, or a
+// volatility that is not known.
+func whyAllOfTargetCount(project *coupling.Project, c coupling.Coupling) string {
+	target, _ := project.Traits(c.Target)
+	evidence, because := target.VolatilityForWriters(), whyAllCount(target.Used, "the other package")
+	isDeclared := evidence.Basis() != coupling.HistoryBasis || c.Volatility == coupling.HighVolatility && !isVolatileByHistory(project, c)
+	if because == "" || isDeclared || !c.Volatility.Known() || len(c.VariablesWritten()) == 0 {
 		return ""
 	}
-	target, _ := project.Traits(c.Target)
-	if because := whyNotRead(target.Used, "the other package"); because != "" {
-		return "; every commit counts, " + because
-	}
-	return ""
+	return fmt.Sprintf("; every commit of the other package counts (%s), %s", commitsOf(evidence), because)
 }
 
 // changesOfVariables says how many commits changed the variables that the source writes, when these are all that makes the
@@ -170,6 +170,10 @@ var strongKinds = map[coupling.Kind]struct{ use, action string }{
 // judge whether to act now.
 func originsOfVolatility(project *coupling.Project, c coupling.Coupling) string {
 	source, target := volatilityOf(project, c.Source), volatilityOf(project, c.Target)
+	if len(c.VariablesWritten()) > 0 {
+		described, _ := project.Traits(c.Target)
+		target = described.VolatilityForWriters()
+	}
 	ofSource := originOfVolatility("the package", source)
 	ofTarget := originOfVolatility("the other package", target)
 	_, bySource := volatileBySource(project, c, coupling.HighVolatility)

@@ -14,8 +14,8 @@ import (
 
 // describeUsed gives the packages that the detectors weigh by it what the commits of the history did to what other packages
 // use of them. The others are not looked at, because the old texts of the files have to be read for it. A package that does not
-// get it, because the repository does not have the old texts, as a partial clone, keeps all its commits as the evidence, and
-// that is the error.
+// get it, because the repository does not have the old texts, as a partial clone, has all its commits as the evidence, the
+// wide ones too, and that is the error.
 func describeUsed(project *coupling.Project, history churn.History, maxDependents uint) error {
 	packages, used := map[string]coupling.Package{}, map[string]namesOfToday{}
 	for pkg, names := range sharedPackages(project, maxDependents) {
@@ -29,7 +29,8 @@ func describeUsed(project *coupling.Project, history churn.History, maxDependent
 	evidence := texts.changesTo(used, changes)
 	for place, pkg := range packages {
 		traits, _ := project.Traits(pkg)
-		traits.Used = evidence[place]
+		traits.Used.Changes = evidence[place]
+		traits.Used.Wide = history.WideDirectoryCommits[place]
 		traits.Used.Read = err == nil
 		traits.Used.Unreadable = err != nil
 		project.Describe(pkg, traits)
@@ -83,20 +84,15 @@ func (e exportsOfTexts) read(version churn.Version, text string) {
 	e[version], _ = source.Exports(text) // nil with an error
 }
 
-// changesTo gives, by the place of a package in the repository, what the commits did to what others use of it. The changes go
+// changesTo gives, by the place of a package in the repository, the commits that changed what others use of it. The changes go
 // from the last commit back, and the names go back with them.
-func (e exportsOfTexts) changesTo(used map[string]namesOfToday, changes []churn.Change) map[string]coupling.UseEvidence {
-	found := map[string]coupling.UseEvidence{}
+func (e exportsOfTexts) changesTo(used map[string]namesOfToday, changes []churn.Change) map[string][]coupling.UseChange {
+	found := map[string][]coupling.UseChange{}
 	for _, change := range changes {
 		for place, files := range byDirectory(change) {
-			evidence := found[place]
-			if change.Wide {
-				evidence.Wide++
-			}
 			if did := e.changeIn(files, used[place]); did.Unparsed || len(did.Altered)+len(did.Renamed) > 0 {
-				evidence.Changes = append(evidence.Changes, did)
+				found[place] = append(found[place], did)
 			}
-			found[place] = evidence
 		}
 	}
 	return found
