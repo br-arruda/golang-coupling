@@ -4,6 +4,7 @@ package churn
 import (
 	"cmp"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 )
@@ -15,6 +16,9 @@ type History struct {
 	Root string
 	// Commits is the number of commits that changed each file, under its path from the root of the repository, with "/".
 	Commits map[string]int
+	// DirectoryCommits is the number of distinct commits that changed at least one file of each directory, those of the
+	// directories below it left out. The root is ".". It is not the sum of Commits, which counts a commit once per file.
+	DirectoryCommits map[string]int
 	// Pairs are the files that changed together, the most often first.
 	Pairs []Pair
 }
@@ -42,20 +46,30 @@ func Read(path string, months int) (History, error) {
 	if err != nil {
 		return History{}, err
 	}
-	history := History{Root: root, Commits: map[string]int{}}
+	history := History{Root: root, Commits: map[string]int{}, DirectoryCommits: map[string]int{}}
 	together := map[[2]string]int{}
 	for _, goFiles := range changesOf(log) {
 		isSweep := len(goFiles) > maxGoFilesOfPairs
 		files := slices.DeleteFunc(goFiles, isTest)
-		for _, file := range files {
-			history.Commits[file]++
-		}
+		history.count(files)
 		if !isSweep {
 			countPairs(together, files)
 		}
 	}
 	history.Pairs = pairsOf(together, history.Commits)
 	return history, nil
+}
+
+// count adds one commit to each file that it changed and to each directory that holds one of them.
+func (h *History) count(files []string) {
+	directories := map[string]bool{}
+	for _, file := range files {
+		h.Commits[file]++
+		directories[path.Dir(file)] = true
+	}
+	for directory := range directories {
+		h.DirectoryCommits[directory]++
+	}
 }
 
 // changesOf gives the Go files, tests included, that each commit of the log changed.

@@ -152,6 +152,26 @@ func TestTheCommitsOfABranchThatEndedWhereItStartedCountToo(t *testing.T) {
 	wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 3})
 }
 
+func TestEachDirectoryGetsTheNumberOfDistinctCommitsThatChangedItsGoFiles(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "main.go", "internal/a/one.go", "internal/a/two.go", "internal/a/three.go")
+	r.commitChange(daysAgo(8), "internal/a/one.go", "internal/a/sql/query.go")
+	r.commitChange(daysAgo(7), "internal/a/two.go", "docs/guide.md")
+	r.commitChange(daysAgo(6), "internal/a/one_test.go", "internal/onlytests/one_test.go")
+	var sweep []string
+	for i := range 51 {
+		sweep = append(sweep, fmt.Sprintf("internal/wide/file%d.go", i))
+	}
+	r.commitChange(daysAgo(5), sweep...)
+
+	history := read(t, r.dir, 6)
+
+	want := map[string]int{".": 1, "internal/a": 3, "internal/a/sql": 1, "internal/wide": 1}
+	if !maps.Equal(history.DirectoryCommits, want) {
+		t.Errorf("commits of each directory = %v, want %v", history.DirectoryCommits, want)
+	}
+}
+
 func TestTheSettingsOfGitDoNotChangeWhatIsRead(t *testing.T) {
 	r := newRepository(t)
 	r.commitChange(daysAgo(9), "main.go", "internal/a/store.go")
