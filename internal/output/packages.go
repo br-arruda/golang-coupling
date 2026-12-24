@@ -69,17 +69,16 @@ func basisOf(evidence coupling.VolatilityEvidence) string {
 	case coupling.OverrideBasis:
 		return "declared"
 	case coupling.HistoryBasis:
-		return commitsOf(evidence)
+		return atLeast(evidence) + numbered(evidence.Commits, "%d commit", "%d commits")
 	default:
 		return "no history"
 	}
 }
 
-// commitsOf gives the commits of a package, a lower bound when the history is cut.
-func commitsOf(evidence coupling.VolatilityEvidence) string {
-	commits := numbered(evidence.Commits, "%d commit", "%d commits")
+// atLeast comes before a number of commits when the history is cut, which makes it a lower bound.
+func atLeast(evidence coupling.VolatilityEvidence) string {
 	if evidence.HistoryCut {
-		return "at least " + commits
+		return "at least "
 	}
-	return commits
+	return ""
 }

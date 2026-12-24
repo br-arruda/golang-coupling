@@ -15,13 +15,17 @@ type Report struct {
 	Summary
 	// Files is the number of Go files that were read.
 	Files int
+	// CoChanges are the files of two packages of the project that changed together.
+	CoChanges []balance.CoChange
+	// All asks for everything that the history shows, in place of the first of it.
+	All bool
 }
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (r Report) Write(w io.Writer) error {
 	_, err := io.WriteString(w, joined("\n",
 		fmt.Sprintf("# Coupling Analysis Report\n\n**Project**: `%s`\n", r.Name), r.grade(), r.numbers(), r.advice(), r.actions(), r.triage(), r.categories(),
-		r.distribution(), r.packages(),
+		r.distribution(), r.packages(), r.history(),
 		r.notAnalyzed(markdown),
 	))
 	return err

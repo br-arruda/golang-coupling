@@ -216,6 +216,28 @@ The shares are over the 9 couplings between packages of the project.
 | './internal/order/tax' | Core | 0 | 0 | 0 | 1 | 0 | High (Core subdomain) |
 | './internal/store/memory' | — | 0 | 0 | 1 | 0 | 0 | Unknown (at least 1 commit) |
 
+## Change History
+
+### Packages with High Volatility
+
+2 of 2 packages, from the one with the most commits of the window.
+
+| Package | Commits | Rests On |
+|---|---|---|
+| './internal/order' | at least 14 | Core subdomain |
+| './internal/order/tax' | at least 2 | Core subdomain |
+
+### Files That Changed Together
+
+This is what the history shows, evidence to confirm and not issues: the two files may share knowledge, or have changed together by chance. Pairs between packages that refer to each other are listed too.
+
+2 of 2 pairs of files of different packages, from the highest ratio: the commits that changed both over those of the file that changed less.
+
+| File | File | Commits Together | Ratio |
+|---|---|---|---|
+| 'internal/api/order.go' | 'internal/order/order.go' | 3 | 100% |
+| 'internal/order/order.go' | 'internal/billing/invoice.go' | 9 | 75% |
+
 ## Not Analyzed (blind spots)
 
 Run-specific notes:
@@ -244,7 +266,7 @@ func TestTheWholeSummaryAndTheWholeReportOfASmallProject(t *testing.T) {
 		if got, want := written(t, summary), backquoted(golden); got != want {
 			t.Fatalf("the summary is\n%s\nwant\n%s", got, want)
 		}
-		if got, want := written(t, Report{Summary: summary, Files: 21}), backquoted(goldenReport); got != want {
+		if got, want := written(t, Report{Summary: summary, Files: 21, CoChanges: togetherInShop}), backquoted(goldenReport); got != want {
 			t.Fatalf("the report is\n%s\nwant\n%s", got, want)
 		}
 	}
@@ -288,17 +310,20 @@ func shop() *coupling.Project {
 	return project
 }
 
+// togetherInShop has a pair of packages that refer to each other, which is no hidden coupling.
+var togetherInShop = []balance.CoChange{
+	{First: in("internal/api"), Second: in("internal/order"),
+		FirstFile: "internal/api/order.go", SecondFile: "internal/order/order.go", Commits: 3, Ratio: 1},
+	{First: in("internal/order"), Second: in("internal/billing"),
+		FirstFile: "internal/order/order.go", SecondFile: "internal/billing/invoice.go", Commits: 9, Ratio: 0.75},
+}
+
 // issuesOfShop are those that the detectors give, so that the text is one that the tool can print.
 func issuesOfShop(project *coupling.Project) []balance.Issue {
-	together := []balance.CoChange{{
-		First: in("internal/order"), Second: in("internal/billing"),
-		FirstFile: "internal/order/order.go", SecondFile: "internal/billing/invoice.go",
-		Commits: 9, Ratio: 0.75,
-	}}
 	return slices.Concat(
 		balance.Structure(project, balance.Limits{Dependencies: 30, Dependents: 20}),
 		balance.StrongCouplings(project),
-		balance.HiddenCouplings(project, together),
+		balance.HiddenCouplings(project, togetherInShop),
 		balance.AccidentalVolatilities(project),
 	)
 }

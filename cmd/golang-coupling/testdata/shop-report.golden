@@ -112,6 +112,10 @@ The shares are over the 9 couplings between packages of the project.
 | `./internal/store/memory` | Generic | 1 | 1 | 1 | 1 | 0 | Low (Generic subdomain) |
 | `./internal/audit` | — | 1 | 0 | 0 | 1 | 1 | Unknown (no history) |
 
+## Change History
+
+No history was read, so how often the packages changed, and which files changed together, is not known.
+
 ## Not Analyzed (blind spots)
 
 Run-specific notes:
