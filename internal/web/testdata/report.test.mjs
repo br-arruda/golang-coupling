@@ -246,13 +246,20 @@ test('a section that is opened by its address has its entry in sight in the cont
 
 test('a path in a table breaks only when it is long, and then in a column with a least width', () => {
     const long = './pkg/registry/apps/alerting/notifications';
-    const cells = [[{ text: './pkg/kube', code: true }], [{ text: long, code: true }], [{ text: 'VariableWrite of ' }, { text: 'Env', code: true }, { text: ' at cmd/helm/helm.go:36' }],
+    const cells = [[{ text: './pkg/chart/v2/util', code: true }], [{ text: long, code: true }], [{ text: 'VariableWrite of ' }, { text: 'Env', code: true }, { text: ' at cmd/helm/helm.go:36' }],
         [{ text: 'VariableWrite at pkg/registry/apps/register.go:260' }]];
     const told = reportOfShop({ sections: [section(2, 'Worst', 'worst', { kind: 'table', header: ['a', 'b', 'c', 'd'], rows: [cells] })] });
     const [row] = all(all(pageAt(told).content, 'tbody')[0], 'tr');
     assert.deepEqual(row.children.map(cell => [byClass(cell, 'span', 'path').length, all(cell, 'wbr').length]), [[0, 0], [1, 5], [0, 0], [1, 3]]);
-    assert.deepEqual(row.children.map(cell => cell.textContent), ['./pkg/kube', long, 'VariableWrite of Env at cmd/helm/helm.go:36', 'VariableWrite at pkg/registry/apps/register.go:260']);
-    assert.deepEqual(byClass(row.children[0], 'span', 'part').map(text), ['./pkg/kube']);
+    assert.deepEqual(row.children.map(cell => cell.textContent), ['./pkg/chart/v2/util', long, 'VariableWrite of Env at cmd/helm/helm.go:36', 'VariableWrite at pkg/registry/apps/register.go:260']);
+    assert.deepEqual(byClass(row.children[0], 'span', 'part').map(text), ['./pkg/chart/v2/util']);
+});
+
+test('a path of 21 letters is a long one, as the least width has room for 20', () => {
+    const cells = [[{ text: './a/2345678901234567', code: true }], [{ text: './a/23456789012345678', code: true }]];
+    const told = reportOfShop({ sections: [section(2, 'Worst', 'worst', { kind: 'table', header: ['a', 'b'], rows: [cells] })] });
+    const [row] = all(pageAt(told).content, 'tbody')[0].children;
+    assert.deepEqual(row.children.map(cell => byClass(cell, 'span', 'path').length), [0, 1]);
 });
 
 test('a table with one column of paths has no least width for it, and its paths break after each directory', () => {

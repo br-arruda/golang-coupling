@@ -52,9 +52,9 @@ test('the source and the target of a coupling have one size also where a row is 
     assert.equal(declared('.wide td::before', narrow)['font-size'], '14px');
 });
 
-test('a column of long paths is 216 px wide at least where a row is a line, and has no least width where it is a block', () => {
+test('a column of long paths is 180 px wide at least where a row is a line, and has no least width where it is a block', () => {
     const wide = sheet.split(/\n@media \(min-width: 768px\) \{/)[1].split('\n}')[0];
-    assert.deepEqual(declared('.wide .path', wide), { display: 'block', 'min-width': '216px' });
+    assert.deepEqual(declared('.wide .path', wide), { display: 'block', 'min-width': '180px' });
     assert.deepEqual([declared('.wide .path'), declared('.wide .path', narrow)], [{}, {}]);
 });
 

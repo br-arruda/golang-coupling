@@ -25,7 +25,7 @@ export const isPath = word => /[^/]\//.test(word);
 export const withPaths = (text, parts = pathParts) => text.split(/(\s+)/).map(word => (isPath(word) ? parts(word) : word));
 
 // A path of this length is in one piece in the cell of a table, and a longer one breaks in a column that is as wide as this.
-const FITS_A_CELL = 24;
+const FITS_A_CELL = 20;
 export const isLongPath = word => isPath(word) && word.length > FITS_A_CELL;
 export const cellParts = path => (isLongPath(path) ? pathParts(path) : el('span', { class: 'part' }, path));
 
