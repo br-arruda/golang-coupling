@@ -15,6 +15,8 @@ type Project struct {
 	traits     map[Package]Traits
 	// The other packages of the project that each package refers to, and those that refer to it.
 	dependencies, dependents neighbours
+	// The other packages of the project that the tests of each package import.
+	testImports neighbours
 }
 
 type neighbours map[Package]map[Package]bool
@@ -42,6 +44,7 @@ func NewProject(modulePaths ...string) *Project {
 		traits:       map[Package]Traits{},
 		dependencies: neighbours{},
 		dependents:   neighbours{},
+		testImports:  neighbours{},
 	}
 	for _, path := range modulePaths {
 		project.modules[path] = true
@@ -139,6 +142,14 @@ func (p *Project) AddReference(source, target Package, reference Reference) {
 	}
 }
 
+// AddTestImport tells that a test file of a package of the project imports another package. It shows that the two are tied,
+// and is no reference: it makes no coupling and no dependency. An import from outside the project is not kept.
+func (p *Project) AddTestImport(source, target Package) {
+	if source.ImportPath != target.ImportPath && p.contains(target) {
+		p.testImports.add(source, target)
+	}
+}
+
 // Couplings lists the couplings by source and target, each with its references by file and line.
 func (p *Project) Couplings() []Coupling {
 	couplings := make([]Coupling, 0, len(p.references))
@@ -173,6 +184,9 @@ func (p *Project) Dependencies(pkg Package) []Package { return p.dependencies.of
 
 // Dependents lists by import path the other packages of the project that refer to the package.
 func (p *Project) Dependents(pkg Package) []Package { return p.dependents.of(pkg) }
+
+// TestImports lists by import path the other packages of the project that the test files of the package import.
+func (p *Project) TestImports(pkg Package) []Package { return p.testImports.of(pkg) }
 
 // IsEntrypoint says whether the package is where a program starts: a command, or a package that only commands refer to,
 // as the main of a Go program is often thin and leaves the wiring to a package that it calls.
