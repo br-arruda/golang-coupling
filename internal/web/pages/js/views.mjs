@@ -162,7 +162,7 @@ function directoryPage(panel, directory, open) {
 
 function packagePage(panel, pkg, open) {
     const place = at => ({ package: at });
-    const { level, basis, subdomain, rests_on: restsOn, for_dependents: forDependents } = pkg.volatility;
+    const { level, basis, subdomain, rests_on: restsOn, for_dependents: forDependents, left_out: leftOut } = pkg.volatility;
     const around = panel.directories.find(({ path }) => path === pkg.path);
     return el('div', { class: 'page' },
         el('header', { class: 'title' },
@@ -180,7 +180,8 @@ function packagePage(panel, pkg, open) {
         el('div', { class: 'reason' },
             restsOn ? el('p', null, restsOn) : null,
             forDependents ? el('p', null, forDependents) : null,
-            level || pkg.not_read ? null : el('p', null, 'If you know how much this package tends to change, name the package under ', command('[subdomains]'), ' in ', command('.coupling.toml'), '.')),
+            level || pkg.not_read ? null : el('p', null, 'If you know how much this package tends to change, name the package under ', command('[subdomains]'), ' in ', command('.coupling.toml'), '.'),
+            leftOut ? el('p', { class: 'quiet' }, leftOut) : null),
         el('div', { class: 'halves' },
             ties(panel, 'Depends on', pkg.couplings_out, pkg.depends_on?.map(place), 'No dependency on another package of the project was found.', open),
             ties(panel, 'Used by', pkg.couplings_in, pkg.depended_on_by.map(place), 'No use by another package of the project was found.', open)));

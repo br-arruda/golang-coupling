@@ -249,12 +249,14 @@ test('a file that changed and a line that goes on are told as such, and the code
 test('a package says how volatile it is, why, and what counts for those that depend on it', () => {
     const packages = [
         pkg('declared', { volatility: { level: 'High', basis: 'Core subdomain', subdomain: 'Core', rests_on: 'The configuration declares it.' } }),
-        pkg('used', { volatility: { level: 'High', basis: '30 commits', rests_on: 'It comes from the commits.', for_dependents: 'The volatility of what others use of it is Low.' } }),
+        pkg('used', { volatility: { level: 'High', basis: '30 commits', rests_on: 'It comes from the commits.', for_dependents: 'The volatility of what others use of it is Low.', left_out: 'Some commits are left out.' } }),
         pkg('unknown', { volatility: { basis: 'no evidence', rests_on: 'No history was read.', for_dependents: 'Its volatility is not known, and counts as High.' } }),
     ];
     const told = name => text(at(shop({ packages }), 'package', name));
     assert.match(told('declared'), /Volatility High Core subdomain Subdomain Core declared in the configuration .* The configuration declares it\./);
-    assert.match(told('used'), /Volatility High 30 commits Declares .* It comes from the commits\. The volatility of what others use of it is Low\./);
+    assert.match(told('used'), /Volatility High 30 commits Declares .* It comes from the commits\. The volatility of what others use of it is Low\. Some commits are left out\./);
+    const reason = all(at(shop({ packages }), 'package', 'used'), 'div').find(each => each.attributes.class === 'reason');
+    assert.deepEqual(all(reason, 'p').map(p => p.attributes.class), [undefined, undefined, 'quiet'], 'what is left out is last, and secondary');
     assert.match(told('unknown'), /Volatility Not known no evidence .* No history was read\. Its volatility is not known, and counts as High\. If you know how much/);
     assert.doesNotMatch(told('used'), /Subdomain|If you know/);
 });
