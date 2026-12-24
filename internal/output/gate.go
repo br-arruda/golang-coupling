@@ -3,6 +3,7 @@ package output
 import (
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 )
@@ -20,13 +21,9 @@ func (g Gate) Write(w io.Writer) error {
 }
 
 func (g Gate) heading() string {
-	status := "✅ PASSED"
-	if !g.Verdict.Passed() {
-		status = "❌ FAILED"
-	}
 	heading := fmt.Sprintf("Coupling Quality Gate\n"+
 		"═══════════════════════════════════════════════════════════\n"+
-		"Grade: %s  %s\n", g.Report.Grade, status)
+		"Grade: %s  %s\n", g.Report.Grade, status(g.Verdict.Passed()))
 	for _, note := range []string{g.Report.Reason.WorstCaseNote, g.Verdict.Cap} {
 		if note != "" {
 			heading += note + "\n"
@@ -35,27 +32,37 @@ func (g Gate) heading() string {
 	return heading
 }
 
+func status(passed bool) string {
+	if passed {
+		return "✅ PASSED"
+	}
+	return "❌ FAILED"
+}
+
 func (g Gate) metrics() string {
 	lines := []string{"Balance Score: " + g.balanceScore()}
 	for _, severity := range []balance.Severity{balance.Critical, balance.High, balance.Medium} {
 		lines = append(lines, fmt.Sprintf("%s issues: %d", severity, g.Report.Count(severity)))
 	}
-	if count := g.diagnostics(); count > 0 {
-		lines = append(lines, numbered(count, "Of these, %d is a diagnostic, and no gate fails on it.",
-			"Of these, %d are diagnostics, and no gate fails on them."))
+	counted := slices.DeleteFunc(slices.Clone(g.Report.Issues), func(issue balance.Issue) bool { return issue.Severity <= balance.Low })
+	if note := diagnosticsNote(counted); note != "" {
+		lines = append(lines, note)
 	}
 	return section("Metrics:", lines...)
 }
 
-// diagnostics is how many of the issues counted above only ask to be looked into.
-func (g Gate) diagnostics() int {
+// diagnosticsNote says how many of the issues that were counted only ask to be looked into, empty when none does.
+func diagnosticsNote(counted []balance.Issue) string {
 	count := 0
-	for _, issue := range g.Report.Issues {
-		if issue.Kind.Diagnostic() && issue.Severity > balance.Low {
+	for _, issue := range counted {
+		if issue.Kind.Diagnostic() {
 			count++
 		}
 	}
-	return count
+	if count == 0 {
+		return ""
+	}
+	return numbered(count, "Of these, %d is a diagnostic, and no gate fails on it.", "Of these, %d are diagnostics, and no gate fails on them.")
 }
 
 // maxBlocking is how many of the issues that block for one reason are shown.
