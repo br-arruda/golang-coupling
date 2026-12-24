@@ -1,6 +1,10 @@
 package balance
 
-import "github.com/br-arruda/golang-coupling/internal/coupling"
+import (
+	"slices"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+)
 
 // RestsOnHistory says whether only the commits of the window show the issue: it may leave with them, with no change of
 // the code. An issue that does not is there until the code, or what the project declares of it, is changed.
@@ -16,7 +20,8 @@ func (i Issue) AtWorstCase() bool { return i.atWorstCase }
 // packages that the volatility follows.
 func isVolatileByHistory(project *coupling.Project, c coupling.Coupling) bool {
 	evidence := project.Evidence(c)
-	return !isDeclaredHigh(evidence.Target) && !isDeclaredHigh(evidence.Source)
+	return !isDeclaredHigh(evidence.Target) && !isDeclaredHigh(evidence.Source) &&
+		!slices.ContainsFunc(evidence.Types, func(each coupling.TypeEvidence) bool { return each.IsDeclaredHigh() })
 }
 
 func isDeclaredHigh(evidence *coupling.VolatilityEvidence) bool {

@@ -21,7 +21,11 @@ type owner struct {
 func (r *reader) nameOwners(pkg *unit, checked checked) {
 	pkg.parts = nil
 	for spec := range typesDeclaredIn(checked.files) {
-		r.ownPartsOf(checked.info.TypeOf(spec.Type), owner{spec.Name.Name, 1}, pkg)
+		written := checked.info.TypeOf(spec.Type)
+		r.ownPartsOf(written, owner{spec.Name.Name, 1}, pkg)
+		if name, ok := checked.info.Defs[spec.Name].(*types.TypeName); ok && !isWrittenOut(spec.Type) {
+			r.definitions[name] = written
+		}
 	}
 	scope := pkg.types.Scope()
 	for _, name := range scope.Names() {
@@ -30,6 +34,16 @@ func (r *reader) nameOwners(pkg *unit, checked checked) {
 		for method := range methodsOf(object) {
 			r.ownPartsOfValue(method, pkg)
 		}
+	}
+}
+
+// isWrittenOut says whether a type is a struct or an interface with all of its members in the declaration.
+func isWrittenOut(written ast.Expr) bool {
+	switch ast.Unparen(written).(type) {
+	case *ast.StructType, *ast.InterfaceType:
+		return true
+	default:
+		return false
 	}
 }
 

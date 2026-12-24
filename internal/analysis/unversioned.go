@@ -116,6 +116,8 @@ type missing struct {
 	// nested is the repository in this one that holds it, by its path from the root, and empty for none.
 	nested string
 	why    origin
+	// isStray says that it is in the directory of a submodule that is not checked out: git passes over it, and does not say so.
+	isStray bool
 	// to is where it goes in the copy, by the path from the root, and content what it has there.
 	to      string
 	content []byte
@@ -157,6 +159,8 @@ func (r *Revision) take(now *source.Discovery, made revisionCopy) (taken, error)
 		case leadsWhereItDid(file, filepath.ToSlash(inside), made.passedOver.Links):
 			each.why = behindLink
 			found.places[filepath.ToSlash(inside)] = true
+		default:
+			each.isStray = inNotCheckedOut(now, file)
 		}
 		all = append(all, each)
 	}
@@ -194,6 +198,14 @@ func (r *Revision) take(now *source.Discovery, made revisionCopy) (taken, error)
 	return found, made.add(code)
 }
 
+// inNotCheckedOut says whether a file, by its absolute path, is in the directory of a submodule of these that the checkout does not have.
+func inNotCheckedOut(found *source.Discovery, file string) bool {
+	return slices.ContainsFunc(found.Submodules, func(submodule source.Submodule) bool {
+		inside, err := filepath.Rel(submodule.Dir, file)
+		return !submodule.IsGone && err == nil && filepath.IsLocal(inside)
+	})
+}
+
 // tieWith gives the file its place in the copy, none when nothing ties its module, and the imports that it has there. It says
 // whether every module that the file is about is tied.
 func (m *missing) tieWith(ties *ties) (isTied bool, err error) {
@@ -224,7 +236,7 @@ func leadsWhereItDid(file, place string, links []churn.SymbolicLink) bool {
 func (r *Revision) withoutNew(all []missing) ([]missing, error) {
 	var asked []string
 	for _, each := range all {
-		if each.why == ignored {
+		if each.why == ignored && !each.isStray {
 			asked = append(asked, each.asked())
 		}
 	}
@@ -234,7 +246,7 @@ func (r *Revision) withoutNew(all []missing) ([]missing, error) {
 	for _, each := range answer {
 		isIgnored[each] = true
 	}
-	return slices.DeleteFunc(all, func(each missing) bool { return each.why == ignored && !isIgnored[each.asked()] }), err
+	return slices.DeleteFunc(all, func(each missing) bool { return each.why == ignored && !each.isStray && !isIgnored[each.asked()] }), err
 }
 
 // add writes these files in the copy, and a mark of each other repository that holds one: the

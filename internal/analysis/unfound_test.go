@@ -12,7 +12,7 @@ import (
 )
 
 // In each project the packages of the test use the hub in thirty commits, and a file of it is read, left out by the
-// configuration or left out by the checkout.
+// configuration, left out by the checkout, or built only with a tag or for another platform.
 func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 	const (
 		dependents = "21 other packages of the project depend on this one (threshold: 20). The package changed in 30 commits of the " +
@@ -28,6 +28,8 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 		unchanged = "Acceptable: f" + writes + "no commit of the window, the wide ones included, changed the type or the initial value of the variable"
 		neutral   = ": its volatility is Low, which neutralizes the distance)."
 		lacks     = "1 name that others use of the other package was not found in what was read"
+
+		client = "\ntype Client struct{}\n\nfunc New() *Client { return nil }\n"
 	)
 	// The declaration changes in 25 of the commits, and the inside of the hub in all.
 	changing := func(commit int) int { return min(max(commit, 0), 25) }
@@ -78,6 +80,27 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 			},
 			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25 of them changed a declaration that it offers; " +
 				"any such change counts, as 1 declaration that others use of it (New) rests on a type that was not found in what was read" + medium}},
+		"a method, in a file of its own, of a type that was read": {usersOfHub(21, "var X = hub.New().Do()"),
+			func(commit int) string { return kept(commit) + client },
+			func(commit int) string {
+				return fmt.Sprintf("package hub\n\nfunc (*Client) Do() [%d]int { panic(0) }\n", changing(commit))
+			},
+			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25" + offered + medium}},
+		"a method that a commit takes away and another brings back": {usersOfHub(21, "var X = hub.New().Do()"),
+			func(commit int) string { return kept(commit) + client },
+			func(commit int) string {
+				return "package hub\n" + map[bool]string{false: "\nfunc (*Client) Do() int { panic(0) }\n"}[commit == 3]
+			},
+			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "none" + used + low, dependents + "1" + offered + low}},
+		"a method of a type that embeds one from outside the project": {usersOfHub(21, "var X = hub.New().Do()"),
+			func(commit int) string {
+				return "package hub\n\nimport \"example.org/outside\"\n\ntype Client struct{ outside.Meta }\n\nfunc New() *Client { return nil }\n" +
+					fmt.Sprintf("\nvar inside = %d\n", commit)
+			},
+			func(commit int) string {
+				return fmt.Sprintf("package hub\n\nfunc (*Client) Do() [%d]int { panic(0) }\n", changing(commit))
+			},
+			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25" + offered + medium}},
 		"a variable that changes": {writerOfHub,
 			kept, func(commit int) string { return fmt.Sprintf("package hub\n\nvar Now = %d\n", changing(commit)) },
 			[2]balance.Severity{balance.High, balance.High}, [2]string{altered, altered}},
@@ -110,8 +133,17 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 			write(t, settings, "[analysis]\nexclude = ['hub/gone.go']\n")
 			sparse := checkoutOf(t, repository, "--sparse")
 			git(t, sparse, "sparse-checkout", "set", "--no-cone", "/*", "!/hub/gone.go")
+			tagged := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
+				files := hub(commit)
+				files["hub/gone.go"] = "//go:build enterprise\n\n" + files["hub/gone.go"]
+				return files
+			})
+			elsewhere := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
+				return map[string]string{"hub/hub.go": test.read(commit), "hub/gone_windows.go": test.not(commit)}
+			})
 			for how, options := range map[string]analysis.Options{
 				"read": {Path: repository}, "left out": {Path: repository, ConfigurationFile: settings}, "not checked out": {Path: sparse},
+				"behind a tag": {Path: tagged}, "for another platform": {Path: elsewhere},
 			} {
 				at := 1
 				if how == "read" {

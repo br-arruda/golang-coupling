@@ -80,8 +80,8 @@ var onlyToRead = []string{
 // gitCommand is the one place that starts git, or any program. What is not asked of git here is as important: no command writes
 // in the repository, takes a lock, fetches, nor starts a program that the repository names. Those are the daemon that watches
 // the files, the transports and what they ask for a password, all closed here; the filters of the files, which gitOnFiles
-// closes; and the hooks, the pager, the aliases, the programs that show a difference and those that check a signature, which
-// no command that is used here starts.
+// closes; the hooks, which only a command that writes an index starts, and keptInAnotherIndex closes them; and the pager, the
+// aliases, the programs that show a difference and those that check a signature, which no command that is used here starts.
 func gitCommand(directory, input string, arguments ...string) *exec.Cmd {
 	// The daemon that watches the files has its own in the repository, and a command that looks at the files starts it.
 	arguments = append([]string{"-c", "core.fsmonitor=false"}, arguments...)

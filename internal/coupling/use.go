@@ -20,6 +20,9 @@ type UseEvidence struct {
 // UseChange is what one commit did to the declarations of a package that others use. They have the names of today, "Name" or
 // "Type.Method", in alphabetical order.
 type UseChange struct {
+	// Commit is the number of the commit in the window, from 1 for the last one, the same for each package that it changed. It
+	// is 0 when that is not known.
+	Commit int
 	// Altered are those that it changed.
 	Altered []string
 	// Renamed are those that it gave another name and changed in nothing else.
@@ -37,7 +40,8 @@ type UseChange struct {
 // Unfound is what is not known of how the other packages of the project use a package. With any of it, a declaration that no
 // reference names may be one that they use.
 type Unfound struct {
-	// Names are those that they use and that were not found in what was read of the package, in alphabetical order.
+	// Names are those that they use and that were not found in what was read of the package, in alphabetical order. A field or
+	// a method has the name of its type in front, as a reference names it.
 	Names []string
 	// Resting are the declarations that they use and that rest on a type which was not found in what was read of the package, by
 	// their names in alphabetical order: what they reach through a value of that type is of no reference.
@@ -54,28 +58,8 @@ func (e UseEvidence) Uncertain() int {
 	return countOf(e.Changes, func(change UseChange) bool { return len(change.Altered)+len(change.Renamed) == 0 && !change.Offered })
 }
 
-// Altering is the number of commits that changed one of these declarations. One that only gave it another name did not.
-func (e UseEvidence) Altering(names ...string) int {
-	return countOf(e.Changes, func(change UseChange) bool { return change.altersAny(names) })
-}
-
 func (c UseChange) altersAny(names []string) bool {
 	return isAnyOf(names, c.Altered)
-}
-
-// MayAlter is the number of the other commits that may have changed one of these declarations, because a version of the file
-// that declares it could not be parsed or because it was not found in what was read of today.
-func (e UseEvidence) MayAlter(names ...string) int {
-	return countOf(e.Changes, func(change UseChange) bool {
-		return !change.altersAny(names) && isAnyOf(names, change.Doubtful)
-	})
-}
-
-// MayAlterUnparsed is the number of those of MayAlter that count because of a version that could not be parsed.
-func (e UseEvidence) MayAlterUnparsed(names ...string) int {
-	return countOf(e.Changes, func(change UseChange) bool {
-		return change.Unparsed && !change.altersAny(names) && isAnyOf(names, change.Doubtful)
-	})
 }
 
 func isAnyOf(names, others []string) bool {

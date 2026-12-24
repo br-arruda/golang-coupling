@@ -50,6 +50,7 @@ func factsOfFiles(settings rules, found *source.Discovery) manifest.Facts {
 		NotCheckedOut:        leftOut(found, source.NotCheckedOut),
 		Submodules:           submodulesIn(found, true),
 		SubmodulesUnused:     submodulesIn(found, false),
+		InSubmodules:         inSubmodules(found),
 		ModulesUnused:        unusedIn(found),
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),
@@ -123,6 +124,19 @@ func submodulesIn(found *source.Discovery, isUsed bool) []string {
 		}
 	}
 	return names
+}
+
+// inSubmodules are the files that were read in the directories of the submodules that are not checked out.
+func inSubmodules(found *source.Discovery) []string {
+	var files []string
+	for _, pkg := range found.Packages {
+		for _, file := range pkg.Files {
+			if inNotCheckedOut(found, file.Path) {
+				files = append(files, pathFrom(found.Root, file.Path))
+			}
+		}
+	}
+	return files
 }
 
 // unusedIn are the directories of the modules of other repositories that would be read if the project were built with them.

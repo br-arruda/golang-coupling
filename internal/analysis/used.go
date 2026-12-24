@@ -43,18 +43,25 @@ func describeUsed(project *coupling.Project, history churn.History, maxDependent
 // with the one of today.
 type namesOfToday map[string]string
 
-// sharedPackages are the hubs, which more than so many other packages depend on, and those whose variables others write, each
-// with what others use of it. Who uses a field or a method uses its type too.
+// sharedPackages are the hubs, which more than so many other packages depend on, those whose variables others write and those
+// of the types that these writes go through, each with what others use of it. Who uses a field or a method uses its type too.
 func sharedPackages(project *coupling.Project, maxDependents uint) map[coupling.Package]namesOfToday {
 	written, used := map[coupling.Package]bool{}, map[coupling.Package]namesOfToday{}
-	for _, c := range project.Couplings() {
-		if used[c.Target] == nil {
-			used[c.Target] = namesOfToday{}
+	use := func(pkg coupling.Package, name string) {
+		if used[pkg] == nil {
+			used[pkg] = namesOfToday{}
 		}
+		owner := ownerIn(name)
+		used[pkg][name], used[pkg][owner] = name, owner
+	}
+	for _, c := range project.Couplings() {
 		for _, reference := range c.References {
-			owner := ownerIn(reference.Name)
-			used[c.Target][reference.Name], used[c.Target][owner] = reference.Name, owner
+			use(c.Target, reference.Name)
 			written[c.Target] = written[c.Target] || reference.Kind == coupling.VariableWrite
+		}
+		for _, each := range project.WrittenTypes(c) {
+			use(each.Package, each.Name)
+			written[each.Package] = true
 		}
 	}
 	maps.DeleteFunc(used, func(pkg coupling.Package, _ namesOfToday) bool {
@@ -89,10 +96,10 @@ func (e exportsOfTexts) read(version churn.Version, text string) {
 // from the last commit back, and the names go back with them. Of a package of whose use something was not found, a commit that
 // changed any declaration may have changed what they use.
 func (e exportsOfTexts) changesTo(used map[string]namesOfToday, unfound map[string]coupling.Unfound, changes []churn.Change) map[string][]coupling.UseChange {
-	commits := map[string][][]churn.FileChange{}
-	for _, change := range changes {
+	commits, numbers := map[string][][]churn.FileChange{}, map[string][]int{}
+	for i, change := range changes {
 		for place, files := range byDirectory(change) {
-			commits[place] = append(commits[place], files)
+			commits[place], numbers[place] = append(commits[place], files), append(numbers[place], i+1)
 		}
 	}
 	found := map[string][]coupling.UseChange{}
@@ -101,8 +108,9 @@ func (e exportsOfTexts) changesTo(used map[string]namesOfToday, unfound map[stri
 		for at, files := range commits {
 			did := e.changeIn(files, used[place], hidden, at)
 			if unfound[place].Any() {
-				e.addUnfound(&did, files, used[place], unfound[place].Names)
+				e.addUnfound(&did, files, used[place], unfound[place])
 			}
+			did.Commit = numbers[place][at]
 			if did.Unparsed || did.Offered || len(did.Altered)+len(did.Renamed) > 0 {
 				found[place] = append(found[place], did)
 			}

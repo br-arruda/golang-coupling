@@ -110,32 +110,6 @@ func (u *user) valueOf(expression ast.Expr) types.Object {
 	}
 }
 
-// holdersOf are the declared types that may give a field or a method to a type: itself and those that it embeds. It is not
-// known when one of them is of a package that was not read.
-func (u *user) holdersOf(of types.Type) (holders []types.Object, isKnown bool) {
-	seen := map[types.Type]bool{}
-	left := []types.Type{of}
-	for len(left) > 0 {
-		next := types.Unalias(left[0])
-		left = left[1:]
-		if next == nil || next == types.Typ[types.Invalid] {
-			return nil, false
-		}
-		if seen[next] {
-			continue
-		}
-		seen[next] = true
-		if holder := declaredBehind(next); holder != nil {
-			if holder.Pkg() != nil && holder.Pkg() != u.pkg.types && u.byPath[holder.Pkg().Path()] == nil {
-				return nil, false
-			}
-			holders = append(holders, holder)
-		}
-		left = append(left, membersFrom(next)...)
-	}
-	return holders, true
-}
-
 // declaredBehind is the name of a type, or of the one that it points to, nil when it has none.
 func declaredBehind(of types.Type) types.Object {
 	if pointer, ok := types.Unalias(of).(*types.Pointer); ok {

@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"maps"
 	"slices"
 	"strings"
 )
@@ -29,10 +28,9 @@ func restingIn(pkg *unit, checked checked) *resting {
 	return &resting{namesOf(treesOf(checked.files), Around{}), checked.info, pkg.types.Scope(), map[string]bool{}}
 }
 
-// among are those of these names, as a reference has them, that rest on such a type, in alphabetical order. Who uses a field or
-// a method has a value of its type too.
-func (r *resting) among(used map[string]bool) []string {
-	found := map[string]bool{}
+// among adds to those that were found the ones of these names, as a reference has them, that rest on such a type. Who uses a
+// field or a method has a value of its type too.
+func (r *resting) among(used, found map[string]bool) {
 	for name := range used {
 		owner, _, _ := strings.Cut(name, ".")
 		for _, each := range []string{name, owner} {
@@ -41,7 +39,6 @@ func (r *resting) among(used map[string]bool) []string {
 			}
 		}
 	}
-	return slices.Sorted(maps.Keys(found))
 }
 
 // rests says whether the declaration with this name does.
