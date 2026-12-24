@@ -88,7 +88,7 @@ func (o Options) open() (string, *config.Config, error) {
 }
 
 // analyze analyzes the tree of the rules, whose history the function reads.
-func (o Options) analyze(settings rules, read historyReader) (*Analysis, error) {
+func (o Options) analyze(settings rules, reader historyReader) (*Analysis, error) {
 	found, err := source.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return nil, err
@@ -98,17 +98,18 @@ func (o Options) analyze(settings rules, read historyReader) (*Analysis, error) 
 	}
 	reading := source.Read(found)
 	project := reading.Project
-	history, noHistory := o.readHistory(read)
+	history, noHistory := o.readHistory(reader)
 	DescribeVolatility(project, settings, history, noHistory)
 	together := coChanges(found, history)
+	read := balance.History{
+		Read: noHistory == nil, Months: o.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
+	}
 	return &Analysis{
-		Name:    nameOf(found),
-		Files:   filesOf(found),
-		Project: project,
-		Report:  balance.NewReport(project, issuesOf(project, o.limits(settings.Config), together), o.AllIssues),
-		History: balance.History{
-			Read: noHistory == nil, Months: o.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
-		},
+		Name:              nameOf(found),
+		Files:             filesOf(found),
+		Project:           project,
+		Report:            balance.NewReport(project, issuesOf(project, o.limits(settings.Config), together), read, o.AllIssues),
+		History:           read,
 		CoChanges:         together,
 		Manifest:          manifest.New(factsOf(settings, found, reading, history, noHistory)),
 		ConfigurationFile: settings.File(),

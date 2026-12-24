@@ -44,10 +44,10 @@ func TestTheLowIssuesAreListedOnlyWhenAllAreAskedFor(t *testing.T) {
 	medium := Issue{Kind: GodPackage, Severity: Medium, Source: a, Target: a}
 	project, found := coupling.NewProject("example.com/app"), []Issue{low, medium}
 
-	if got, want := NewReport(project, found, false).Issues, []Issue{medium}; !slices.Equal(got, want) {
+	if got, want := NewReport(project, found, History{}, false).Issues, []Issue{medium}; !slices.Equal(got, want) {
 		t.Errorf("by default the issues are %v, want %v", got, want)
 	}
-	if got, want := NewReport(project, found, true).Issues, []Issue{medium, low}; !slices.Equal(got, want) {
+	if got, want := NewReport(project, found, History{}, true).Issues, []Issue{medium, low}; !slices.Equal(got, want) {
 		t.Errorf("when all are asked for, the issues are %v, want %v", got, want)
 	}
 }
@@ -133,7 +133,7 @@ func expectBoth(t *testing.T, one, other Issue) {
 }
 
 func issuesOf(found []Issue) []Issue {
-	return NewReport(coupling.NewProject("example.com/app"), found, true).Issues
+	return NewReport(coupling.NewProject("example.com/app"), found, History{}, true).Issues
 }
 
 func TestASeverityAndAKindReadAsTheirNames(t *testing.T) {

@@ -230,6 +230,7 @@ func TestTheEdgeOfAShallowCloneIsTold(t *testing.T) {
 	got := run(t, analysis.Options{Path: clone})
 
 	wantFacts(t, got, manifest.Facts{Edges: 1, UnknownVolatility: []string{"./internal/rates", "./internal/web"}})
+	wantSettledBy(t, got, "the whole history or declared subdomains")
 	if want := (balance.History{Read: true, Months: 6, Cut: true}); got.History != want {
 		t.Errorf("the history is %+v, want %+v", got.History, want)
 	}
@@ -297,9 +298,25 @@ func TestAProjectWhoseCommitsAreMostlyWideIsNotReadAsStable(t *testing.T) {
 	if len(most.CoChanges) != 0 {
 		t.Errorf("the files that changed together are %+v, want none of a history that is no evidence", most.CoChanges)
 	}
+	wantSettledBy(t, half, "")
+	wantSettledBy(t, most, "declared subdomains")
+
 	options.WithoutHistory = true
-	if without := run(t, options); !reflect.DeepEqual(most.Report, without.Report) {
+	without := run(t, options)
+	wantSettledBy(t, without, "the history or declared subdomains")
+	without.Report.Reason = most.Report.Reason // which says why the volatility is not known
+	if !reflect.DeepEqual(most.Report, without.Report) {
 		t.Errorf("the report is\n%+v\nwant that of a history that was not read\n%+v", most.Report, without.Report)
+	}
+}
+
+// wantSettledBy looks at what would show that an issue is milder, empty when none is at its worst case.
+func wantSettledBy(t *testing.T, got *analysis.Analysis, what string) {
+	t.Helper()
+	const before, after = "for a volatility that is not known: ", " would settle this."
+	_, settles, _ := strings.Cut(got.Report.Reason.WorstCaseNote, before)
+	if settles != "" && what == "" || what != "" && settles != what+after {
+		t.Errorf("what would settle the worst case is %q, want %q", settles, what)
 	}
 }
 

@@ -232,5 +232,5 @@ func TestAFailureToWriteTheReportIsReturned(t *testing.T) {
 
 // reportOf is the report of a project with the issues that the detectors give for the shop.
 func reportOf(project *coupling.Project) Report {
-	return Report{Summary: Summary{Name: "shop", Project: project, Report: balance.NewReport(project, issuesOfShop(project), false)}}
+	return Report{Summary: Summary{Name: "shop", Project: project, Report: balance.NewReport(project, issuesOfShop(project), balance.History{Read: true, Cut: true}, false)}}
 }

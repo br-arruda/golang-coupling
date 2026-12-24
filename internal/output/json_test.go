@@ -75,7 +75,7 @@ func TestTheDocumentExplainsTheGrade(t *testing.T) {
 		"issues_at_worst_case":1}`)
 
 	project := coupling.NewProject(module)
-	capped := JSON{Summary: Summary{Project: project, Report: balance.NewReport(project, nil, true)}}
+	capped := JSON{Summary: Summary{Project: project, Report: balance.NewReport(project, nil, balance.History{Read: true, Cut: true}, true)}}
 	const cap = "0 internal couplings: too little data to certify balance; grade capped at B."
 	wantField(t, capped, "grade_rationale", `{"summary":"`+cap+`","top_issue_types":[],"issues_at_worst_case":0,"grade_cap":"`+cap+`"}`)
 }
@@ -121,7 +121,7 @@ func TestADocumentThatCannotBeWrittenIsAnError(t *testing.T) {
 func documentOfShop() JSON {
 	project := shop()
 	return JSON{
-		Summary: Summary{Name: "shop", Project: project, Report: balance.NewReport(project, issuesOfShop(project), true)},
+		Summary: Summary{Name: "shop", Project: project, Report: balance.NewReport(project, issuesOfShop(project), balance.History{Read: true, Cut: true}, true)},
 		Version: "1.2.3", CoChanges: togetherInShop,
 	}
 }

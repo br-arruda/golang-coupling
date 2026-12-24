@@ -255,7 +255,7 @@ func TestThePackagesFurthestAboveTheirLimitComeFirst(t *testing.T) {
 		}
 
 		var got []string
-		for _, issue := range NewReport(project, Structure(project, limits), false).Issues {
+		for _, issue := range NewReport(project, Structure(project, limits), History{}, false).Issues {
 			got = append(got, issue.Source)
 		}
 

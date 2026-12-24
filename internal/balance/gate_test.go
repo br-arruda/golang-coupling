@@ -106,7 +106,7 @@ func TestTheVerdictSaysWhatCapsTheGradeWhetherTheProjectPassesOrNot(t *testing.T
 		{internal: 40, unknown: 0},
 		{internal: 40, unknown: 3, found: map[Severity]int{High: 1}}, // a C, which is not capped
 	} {
-		report := NewReport(projectKnownBut(test.unknown, test.internal), issuesWith(test.found), false)
+		report := NewReport(projectKnownBut(test.unknown, test.internal), issuesWith(test.found), History{}, false)
 		for _, gate := range []Gate{{}, {MinGrade: GradeA}} {
 			if got := gate.Judge(report).Cap; got != test.want {
 				t.Errorf("with %d of %d couplings of a volatility that is not known and the grade %v, the gate %+v says %q, want %q",
