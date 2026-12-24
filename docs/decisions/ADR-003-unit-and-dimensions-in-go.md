@@ -1,7 +1,7 @@
 # ADR-003 — The unit of the analysis and the three dimensions in Go
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-23: the package at the root of a module is adjacent to no other, and in a workspace a person reads import paths. Revised on 2026-12-24: a coupling is one per pair of packages, a volatility that is not known is not Low, and what is strong is in ADR-007; and again after the review of the model: the volatility of a coupling follows a write of a variable, and a coupling of unknown volatility is not classified; and after the first runs on the corpus: a generated file is told also by the phrases of the tools that do not follow the line of Go; and after the first summaries of projects of several modules: a person reads a package by its directory from the analyzed directory, in every project
+**Status:** Accepted — revised in place on 2026-12-23: the package at the root of a module is adjacent to no other, and in a workspace a person reads import paths. Revised on 2026-12-24: a coupling is one per pair of packages, a volatility that is not known is not Low, and what is strong is in ADR-007; and again after the review of the model: the volatility of a coupling follows a write of a variable, and a coupling of unknown volatility is not classified; and after the first runs on the corpus: a generated file is told also by the phrases of the tools that do not follow the line of Go; and after the first summaries of projects of several modules: a person reads a package by its directory from the analyzed directory, in every project; and after spike 33: the score of a coupling follows the two sides of its classification
 
 ## Context
 
@@ -85,14 +85,28 @@ and the higher of its two packages when one of its references writes a variable 
 (ADR-007). A volatility that is not known is not Low: where the original takes Low for what it did
 not read, the port scores the coupling as if it were High, and says that it does not know.
 
-**The balance** is unchanged: `score = max(|strength - distance|, 1 - volatility)`, with the same
-five interpretations as the original, and its five classifications, in which a coupling is strong
-from Functional on (ADR-007), far from `DifferentPackage` on, and volatile when High. A sixth is
-added, `Not Classified`, for a coupling whose volatility is not known where the classification
-depends on it (strong and far, or weak and close): the score takes what is not known as the worst
-case, and a classification would state it as a fact. High Cohesion and Loose Coupling do not depend
-on the volatility, and stay. In a summary the strong, far and volatile couplings read `Pain Zone`, as
-in the original, since an issue of the kind Global Complexity is another thing (ADR-005).
+**The balance.** The five classifications of the original stay: a coupling is strong from
+Functional on (ADR-007), far from `DifferentPackage` on, and volatile when High. A sixth is added,
+`Not Classified`, for a coupling whose volatility is not known where the classification depends on
+it (strong and far, or weak and close): the score takes what is not known as the worst case, and a
+classification would state it as a fact. High Cohesion and Loose Coupling do not depend on the
+volatility, and stay. In a summary the strong, far and volatile couplings read `Pain Zone`, as in
+the original, since an issue of the kind Global Complexity is another thing (ADR-005).
+
+**The score follows the classification.** The score of a coupling is 1 when it is strong and near or
+weak and far, and otherwise what its volatility leaves: 1 for Low, 0.5 for Medium, 0 for High and
+for one that is not known. It is the binary expression of the model, modular when the strength and
+the distance differ, or stable, with the volatility in three levels. The original computes
+`max(|strength - distance|, 1 - volatility)` over the values of its levels, in which Model and a
+different module are both 0.5, so that a weak coupling to a far package scores only what its
+volatility leaves: on five projects that score contradicted the classification in 2,430 of 7,835
+couplings, and this repository read a grade A beside a score of 0.40 with every coupling classified
+Loose Coupling (spike 33). The values of the levels stay, because the strongest reference of a
+coupling is chosen by them; only the formula changed. The five interpretations that the original
+gives to a score are not carried, since a coupling now scores 1, 0.5 or 0. The number is the balance
+score of the couplings, and is named so beside the grade, which comes from the issues: no scale
+makes the two one. A score that is not 1 is never shown as 1.00. The version of the scoring that a
+document carries counts from the first release, and no score was released before this one.
 
 **Cycles are not analyzed.** The Go compiler refuses a cycle of imports, so the detection of the
 original, its section in the reports and its gate (`--max-circular`) are not carried. The reports say
@@ -110,6 +124,13 @@ that Go forbids them.
   which would also exempt every pair from the finding of hidden coupling.
 - Only the import path as the name, also for a person — rejected: the prefix of the module repeats on
   every line and hides the part that tells packages apart.
+- The formula of the original for the score, or another scale for it — rejected on what spike 33
+  measured. The scale of the book, brought to the range of one project, still leaves 430 to 1,054
+  balanced couplings of Grafana below the cut for balanced, by where a different package is placed
+  in it, and the book calls that scale arbitrary. A graded scale (Model 0.25, Functional 0.75, near
+  0, far 1) agrees with the classification, but lowers the score of a project for sharing models
+  and not contracts between far packages, with no issue that says where, and whoever is told to
+  raise the number would add accessors, against the idiom of Go.
 
 ## Consequences
 

@@ -88,9 +88,10 @@ strength.**
   it is reliable.
 - The co-change of two packages as evidence of Functional strength — rejected by the rules of the
   project.
-- The scale of the book in place of the values of the original — left for a spike on the corpus, once
-  the reports exist: the book calls its scale arbitrary, and the evenly spaced values of the original
-  give the same score to different situations at the middle distance.
+- The scale of the book in place of the values of the original — measured by spike 33 and not
+  taken: where it puts a different package decides the result, and the book calls it arbitrary. The
+  values of the levels stay as an order of the strengths, and the score of a coupling no longer
+  uses them (ADR-003, "The score follows the classification").
 
 ## Consequences
 
