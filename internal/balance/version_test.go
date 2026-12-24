@@ -10,7 +10,7 @@ import (
 func TestVersionsComeInTheirOwnOrderAndWhatIsNoVersionAfterThem(t *testing.T) {
 	inOrder := []string{
 		"v0.0.0-20230301143203-a9d515a09cc2", "v0.0.0-20261219071304-dc464b17feec", "v0.9.0",
-		"v1.0.0-alpha", "v1.0.0-alpha.1", "v1.0.0-alpha.beta", "v1.0.0-beta", "v1.0.0-beta.2", "v1.0.0-beta.11", "v1.0.0-rc.1", "v1.0.0",
+		"v1.0.0-2", "v1.0.0-10a", "v1.0.0-alpha", "v1.0.0-alpha.1", "v1.0.0-alpha.beta", "v1.0.0-beta", "v1.0.0-beta.2", "v1.0.0-beta.11", "v1.0.0-rc.1", "v1.0.0",
 		"v1.2.0", "v1.9.0", "v1.10.0-0.20250410182021-5632d67cd46e", "v1.10.0", "v1.10.2", "v1.10.10",
 		"v2.0.0+incompatible", "v2.0.1", "v10.0.0", "v18446744073709551616.0.0",
 		"../a", "1.0.0", "main", "v1", "v1.02.0", "v1.2.0-", "v1.2.0.4",
