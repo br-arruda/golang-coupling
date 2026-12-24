@@ -127,3 +127,20 @@ func TestASeverityAndAKindReadAsTheirNames(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyAccidentalVolatilityIsADiagnostic(t *testing.T) {
+	for kind, want := range map[Kind]bool{
+		GlobalComplexity:     false,
+		CascadingChangeRisk:  false,
+		HighEfferentCoupling: false,
+		HighAfferentCoupling: false,
+		GodPackage:           false,
+		PrimitiveObsession:   false,
+		HiddenCoupling:       false,
+		AccidentalVolatility: true,
+	} {
+		if got := kind.Diagnostic(); got != want {
+			t.Errorf("%s is a diagnostic: %t, want %t", kind, got, want)
+		}
+	}
+}

@@ -38,6 +38,9 @@ const (
 	AccidentalVolatility Kind = "Accidental Volatility"
 )
 
+// Diagnostic says whether the issues of this kind are only to be looked into: they are listed and never graded.
+func (k Kind) Diagnostic() bool { return k == AccidentalVolatility }
+
 // Issue is one finding of the analysis.
 type Issue struct {
 	Kind     Kind

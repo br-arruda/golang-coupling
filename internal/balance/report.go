@@ -12,6 +12,8 @@ type Report struct {
 	InternalCouplings int
 	// Score is the mean of those of the internal couplings, from 0 to 1, the best and that of a project with none.
 	Score float64
+	// Grade follows the listed issues that are not diagnostics.
+	Grade Grade
 }
 
 // NewReport concludes on a project from its couplings and the issues found in it, in any order. The Low issues are left
@@ -28,6 +30,7 @@ func NewReport(project *coupling.Project, found []Issue, all bool) Report {
 	if report.InternalCouplings > 0 {
 		report.Score = total / float64(report.InternalCouplings)
 	}
+	report.Grade = gradeOf(graded(report.Issues), report.InternalCouplings)
 	return report
 }
 
