@@ -67,37 +67,6 @@ func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 	}
 }
 
-// skipped is what a name of an imported package stands for where the check did not look, as in an assertion on a value whose
-// type is not known; nil when it is no such name.
-func (u *user) skipped(name *ast.Ident, around []ast.Node) types.Object {
-	selector, ok := around[len(around)-1].(*ast.SelectorExpr)
-	if !ok || selector.Sel != name {
-		return nil
-	}
-	qualifier, ok := selector.X.(*ast.Ident)
-	if !ok {
-		return nil
-	}
-	imported, ok := u.meaningOf(qualifier).(*types.PkgName)
-	if !ok {
-		return nil
-	}
-	return imported.Imported().Scope().Lookup(name.Name)
-}
-
-// meaningOf is what a name stands for in its place, nil when nothing declares it.
-func (u *user) meaningOf(name *ast.Ident) types.Object {
-	if object := u.info.Uses[name]; object != nil {
-		return object
-	}
-	scope := u.pkg.types.Scope().Innermost(name.Pos())
-	if scope == nil {
-		return nil // the check left the file out, as it is no longer of the package that was found
-	}
-	_, object := scope.LookupParent(name.Name, name.Pos())
-	return object
-}
-
 // addPositions adds the references of a struct literal that gives its fields by their position.
 func (u *user) addPositions(literal *ast.CompositeLit) {
 	structure := structOf(u.info.TypeOf(literal))

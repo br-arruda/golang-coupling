@@ -79,9 +79,10 @@ func (r *reader) read(pkg *unit) {
 func (r *reader) check(pkg *unit) ([]syntax, *types.Info) {
 	files := r.parse(pkg.Files)
 	info := &types.Info{
-		Defs:  map[*ast.Ident]types.Object{},
-		Uses:  map[*ast.Ident]types.Object{},
-		Types: map[ast.Expr]types.TypeAndValue{},
+		Defs:   map[*ast.Ident]types.Object{},
+		Uses:   map[*ast.Ident]types.Object{},
+		Types:  map[ast.Expr]types.TypeAndValue{},
+		Scopes: map[ast.Node]*types.Scope{},
 	}
 	config := types.Config{
 		Importer:    importer{r, pkg},

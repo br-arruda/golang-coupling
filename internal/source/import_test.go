@@ -65,17 +65,19 @@ func TestANameOfAPackageOutsideTheProjectIsAReferenceToIt(t *testing.T) {
 
 func TestTheImportOfANameIsFoundAndNeverGuessed(t *testing.T) {
 	importCases(t, map[string][2]string{
-		"by the name it is given":           {"import h \"net/http\"\n\nvar x h.Client", "TypeUse net/http Client"},
-		"by its path without the version":   {"import (\n\"example.org/client/v2\"\n\"gopkg.in/yaml.v3\"\n)\n\nvar x client.T\n\nvar y yaml.Node", "TypeUse example.org/client/v2 T, TypeUse gopkg.in/yaml.v3 Node"},
-		"by being the only one left":        {"import (\n\"net/http\"\n\"example.org/go-foo\"\n)\n\nvar x http.Client\n\nvar y, z foo.T", "TypeUse net/http Client, TypeUse example.org/go-foo T"},
-		"not when two are left":             {"import (\n\"example.org/go-foo\"\n\"example.org/go-bar\"\n)\n\nvar x foo.T\n\nvar y bar.T", ""},
-		"not when two names are left":       {"import \"example.org/go-foo\"\n\nvar x foo.T\n\nvar y bar.T", ""},
-		"not when two paths give it":        {"import (\n\"example.org/foo\"\n\"example.com/foo\"\n)\n\nvar x foo.T", ""},
-		"not for what the package declares": {"import \"example.org/go-foo\"\n\nvar x = own.F + foo.F()", "Call example.org/go-foo F"},
-		"nor for what the file declares":    {"import \"example.org/go-foo\"\n\nfunc f(own declared) { var v declared; _ = foo.M{own.F: v.F} }", "TypeUse example.org/go-foo M"},
-		"nor for what the project imports":  {"import (\n\"example.org/go-foo\"\n\"example.com/a/kit\"\n)\n\nfunc f() { tools.F(); foo.F() }", "Call example.com/a/kit F, Call example.org/go-foo F"},
-		"also with a name of Go":            {"import \"example.org/max\"\n\nvar x max.T", "TypeUse example.org/max T"},
-		"also with the name of the project": {"import (\n\"example.org/tools\"\n\"example.com/a/kit\"\n)\n\nfunc f() { tools.F() }", "Call example.com/a/kit F, BareImport example.org/tools"},
+		"by the name it is given":                                        {"import h \"net/http\"\n\nvar x h.Client", "TypeUse net/http Client"},
+		"by its path without the version":                                {"import (\n\"example.org/client/v2\"\n\"gopkg.in/yaml.v3\"\n)\n\nvar x client.T\n\nvar y yaml.Node", "TypeUse example.org/client/v2 T, TypeUse gopkg.in/yaml.v3 Node"},
+		"by being the only one left":                                     {"import (\n\"net/http\"\n\"example.org/go-foo\"\n)\n\nvar x http.Client\n\nvar y, z foo.T", "TypeUse net/http Client, TypeUse example.org/go-foo T"},
+		"not when two are left":                                          {"import (\n\"example.org/go-foo\"\n\"example.org/go-bar\"\n)\n\nvar x foo.T\n\nvar y bar.T", ""},
+		"not when two names are left":                                    {"import \"example.org/go-foo\"\n\nvar x foo.T\n\nvar y bar.T", ""},
+		"not when two paths give it":                                     {"import (\n\"example.org/foo\"\n\"example.com/foo\"\n)\n\nvar x foo.T", ""},
+		"not for what the package declares":                              {"import \"example.org/go-foo\"\n\nvar x = own.F + foo.F()", "Call example.org/go-foo F"},
+		"nor for what the file declares":                                 {"import \"example.org/go-foo\"\n\nfunc f(own declared) { var v declared; _ = foo.M{own.F: v.F} }", "TypeUse example.org/go-foo M"},
+		"nor for what the project imports":                               {"import (\n\"example.org/go-foo\"\n\"example.com/a/kit\"\n)\n\nfunc f() { tools.F(); foo.F() }", "Call example.com/a/kit F, Call example.org/go-foo F"},
+		"nor for what a function declares where the check does not look": {"import \"example.org/foo\"\n\nvar x = map[string]foo.F{foo.K: func(own any) {\nvar v declared\nfor k, foo := range own.M {\nw := v.F + k.F + foo.F\n_ = w.F\n}\n}}", "TypeUse example.org/foo F, TypeUse example.org/foo K"},
+		"but for what it uses there":                                     {"import \"example.org/foo\"\n\nvar x = map[string]foo.F{foo.K: func() { foo.G() }}", "TypeUse example.org/foo F, TypeUse example.org/foo K, Call example.org/foo G"},
+		"also with a name of Go":                                         {"import \"example.org/max\"\n\nvar x max.T", "TypeUse example.org/max T"},
+		"also with the name of the project":                              {"import (\n\"example.org/tools\"\n\"example.com/a/kit\"\n)\n\nfunc f() { tools.F() }", "Call example.com/a/kit F, BareImport example.org/tools"},
 	})
 }
 

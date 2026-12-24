@@ -61,7 +61,7 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 		return
 	}
 	reference := u.referenceAt(u.outsideKind(place{selector, around}.withoutParentheses()), selector.Sel.Name, selector.Sel.Pos())
-	meaning := u.meaningOf(qualifier)
+	meaning := u.meaningOf(qualifier, around)
 	if meaning == nil || meaning.Parent() == types.Universe {
 		u.undeclared[qualifier.Name] = append(u.undeclared[qualifier.Name], reference)
 		return
