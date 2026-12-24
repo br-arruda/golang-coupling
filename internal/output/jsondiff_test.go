@@ -2,6 +2,8 @@ package output
 
 import (
 	"encoding/json"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,18 +38,18 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 	document.Manifest, document.Baseline.Manifest = changed().Manifest, changed().Baseline.Manifest
 	const (
 		of       = `"source":"example.com/shop/internal/order","target":"example.com/shop/internal/store","description":"","suggestion":"","balance_score":0.25,`
-		evidence = `"kind":"VariableWrite","name":"Limit","inferred_strength":"Functional"}]}`
+		evidence = `"kind":"VariableWrite","name":"Limit","inferred_strength":"Functional"}],"source_name":"./internal/order","target_name":"./internal/store"`
 	)
 
 	got := field(t, document, "diff")
 
 	for _, want := range []string{
 		`{"baseline":{"revision":"v1","commit":"0123456789abcdef0123456789abcdef01234567"},"new_issues":[{"id":"09943fc028f80a08","issue_type":"Cascading Change Risk","severity":"High",` + of +
-			`"counts_for_grade":true,"evidence":[{"file_path":"internal/order/order.go","line":48,` + evidence + `],"resolved_issues":[{`,
+			`"counts_for_grade":true,"evidence":[{"file_path":"internal/order/order.go","line":48,` + evidence + `}],"resolved_issues":[{`,
 		`"issue_type":"Global Complexity","severity":"High",` + of +
-			`"counts_for_grade":true,"evidence":[{"file_path":"internal/order/order.go","line":7,` + evidence + `,{`,
-		`"evidence":[{"file_a":"internal/billing/invoice.go","file_b":"internal/order/order.go","co_change_count":9,"coupling_ratio":0.75,"is_strong":true}]}],"worsened_issues":[{`,
-		`"name":"Limit","inferred_strength":"Functional"}],"baseline":{"id":"ba6e3e62ce73a7c1","issue_type":"Global Complexity","severity":"Medium","balance_score":0.3333}},{`,
+			`"counts_for_grade":true,"evidence":[{"file_path":"internal/order/order.go","line":7,` + evidence + `},{`,
+		`"evidence":[{"file_a":"internal/billing/invoice.go","file_b":"internal/order/order.go","co_change_count":9,"coupling_ratio":0.75,"is_strong":true}],"source_name":"example.com/shop/internal/billing","target_name":"./internal/order"}],"worsened_issues":[{`,
+		evidence + `,"baseline":{"id":"ba6e3e62ce73a7c1","issue_type":"Global Complexity","severity":"Medium","balance_score":0.3333}},{`,
 		`"issue_type":"High Efferent Coupling","severity":"High","balance_score":0.5,"count":"145 dependencies"}}`,
 		`],"unchanged":3,"score_delta":-0.0124,"grade_change":{"baseline":"B","current":"C"},"baseline_notes":[{"area":"b","description":"Only then."}]}`,
 	} {
@@ -94,4 +96,50 @@ func TestEachIssueOfTheDifferenceSaysWhetherItCountsForTheGrade(t *testing.T) {
 			t.Errorf("the list %s is\n%s\nwant the first of its two issues to count for the grade, and not the diagnostic", list, lists[list])
 		}
 	}
+}
+
+func TestEachIssueOfTheDifferenceIsNamedInTheDocumentAsInTheText(t *testing.T) {
+	then, now := analyzed("x"), analyzed("x/v2")
+	for project, path := range map[*coupling.Project]string{then: "x", now: "x/v2"} {
+		for _, directory := range []string{"", "/store", "/old"} {
+			pkg := coupling.Package{ImportPath: path + directory, ModulePath: path}
+			project.AddPackage(pkg)
+			project.Describe(pkg, coupling.Traits{Directory: filepath.FromSlash("/src/shop" + directory)})
+		}
+	}
+	issue := func(source, target string) balance.Issue {
+		return balance.Issue{Kind: balance.GlobalComplexity, Severity: balance.High, Source: source, Target: target}
+	}
+	document := documentWith(now)
+	document.Baseline = &Baseline{Project: then, Comparison: balance.Comparison{
+		New:      []balance.Issue{issue("x/v2", "x/v2/store"), issue("25 dependents", "x/v2")},
+		Resolved: []balance.Issue{issue("x/old", "x/store")},
+		Worsened: []balance.Change{{Issue: issue("x/v2/store", "Save: 4 of 4 parameters"), Was: issue("x/store", "Save: 3 of 4 parameters")}},
+	}}
+	var got struct {
+		New      []shownIssue `json:"new_issues"`
+		Resolved []shownIssue `json:"resolved_issues"`
+		Worsened []shownIssue `json:"worsened_issues"`
+	}
+	if err := json.Unmarshal([]byte(field(t, document, "diff")), &got); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, list := range []struct{ got, want []shownIssue }{
+		{got.New, []shownIssue{{"x/v2", "x/v2/store", ".", "./store"}, {"25 dependents", "x/v2", "25 dependents", "."}}},
+		{got.Resolved, []shownIssue{{"x/old", "x/store", "./old", "./store"}}},
+		{got.Worsened, []shownIssue{{"x/v2/store", "Save: 4 of 4 parameters", "./store", "Save: 4 of 4 parameters"}}},
+	} {
+		if !slices.Equal(list.got, list.want) {
+			t.Errorf("the issues are named %+v, want %+v", list.got, list.want)
+		}
+	}
+}
+
+// shownIssue is what names an issue of the difference in the document.
+type shownIssue struct {
+	Source string `json:"source"`
+	Target string `json:"target"`
+	From   string `json:"source_name"`
+	To     string `json:"target_name"`
 }

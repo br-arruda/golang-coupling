@@ -3,8 +3,8 @@ package output
 import (
 	"fmt"
 	"io"
-	"maps"
 	"slices"
+	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -43,9 +43,9 @@ func (c Comparison) Write(w io.Writer) error {
 			fmt.Sprintf("Worsened: %d", len(changed.Worsened)),
 			fmt.Sprintf("Unchanged: %d", changed.Unchanged),
 		),
-		c.list("New Issues:", balance.NewOnes(changed.New)),
-		c.list("Resolved Issues:", balance.NewOnes(changed.Resolved)),
-		c.list("Worsened Issues:", changed.Worsened),
+		c.list("New Issues:", namesOf(c.Project), balance.NewOnes(changed.New)),
+		c.list("Resolved Issues:", namesOf(c.Baseline.Project), balance.NewOnes(changed.Resolved)),
+		c.list("Worsened Issues:", namesOf(c.Project), changed.Worsened),
 		c.closing(),
 	))
 	return err
@@ -60,8 +60,9 @@ func (c Comparison) heading(title string) string {
 		linesOf(c.Report.Reason.WorstCaseNote, c.Report.Cap()), deltaText(changed.ScoreDelta, 3))
 }
 
-func (c Comparison) list(title string, issues []balance.Change) string {
-	names := c.names()
+// list tells issues of now or of the revision, with the names that the packages have there: an import path may be that of
+// another directory since then.
+func (c Comparison) list(title string, names names, issues []balance.Change) string {
 	low, diagnostics := 0, 0
 	var lines []string
 	for _, issue := range issues {
@@ -86,19 +87,67 @@ func (c Comparison) list(title string, issues []balance.Change) string {
 	return section(title, lines...)
 }
 
-// names has the packages of now and those that only the revision had.
-func (c Comparison) names() names {
-	all := namesOf(c.Baseline.Project)
-	maps.Copy(all, namesOf(c.Project))
-	return all
+// notes are how the issues of now were found in the analysis of the revision, when the packages are not where they were or not
+// of the modules that they were, and the notes of that analysis that the current one does not have.
+func (b Baseline) notes(current Summary) []manifest.Note {
+	var notes []manifest.Note
+	if changes := current.Project.ModuleChanges(b.Project); len(changes) > 0 {
+		notes = append(notes, manifest.Note{Name: "module-path", Text: toldChanges(changes)})
+	}
+	if moves := current.Project.PackageMoves(b.Project); len(moves) > 0 {
+		notes = append(notes, manifest.Note{Name: "moved-packages", Text: toldMoves(moves)})
+	}
+	for _, note := range b.Manifest.Notes {
+		if !slices.Contains(current.Manifest.Notes, note) {
+			notes = append(notes, note)
+		}
+	}
+	return notes
 }
 
-// notes are those of the analysis of the revision that the current one does not have.
-func (b Baseline) notes(current manifest.Manifest) []manifest.Note {
-	return slices.DeleteFunc(slices.Clone(b.Manifest.Notes), func(note manifest.Note) bool { return slices.Contains(current.Notes, note) })
+func toldChanges(changes []coupling.ModuleChange) string {
+	all := 0
+	for _, each := range changes {
+		all += each.Packages
+	}
+	named := startOf(changes, "%d more path", "%d more paths", func(each coupling.ModuleChange) string {
+		text := fmt.Sprintf("%s where it was %s", each.Now, each.Was)
+		if len(changes) > 1 {
+			text += numbered(each.Packages, " (%d package)", " (%d packages)")
+		}
+		return text
+	})
+	return fmt.Sprintf("The module path of %s is not the one of the baseline: %s. "+
+		"An issue is looked for at the baseline by the directories of its packages first.",
+		numbered(all, "%d package", "%d packages"), named)
+}
+
+// toldMoves has the directories in brackets, so that the full stop never touches one: the analyzed directory is ".".
+func toldMoves(moves []coupling.PackageMove) string {
+	return numbered(len(moves), "%d package is in another directory than at the baseline, with the same import path",
+		"%d packages are in other directories than at the baseline, with the same import paths") +
+		" (" + startOf(moves, "%d more", "%d more", func(each coupling.PackageMove) string {
+		return fmt.Sprintf("%s where it was %s", each.Now, each.Was)
+	}) + "). An issue that the directories do not find there is looked for by the import paths of its packages."
+}
+
+// maxOfNote is how many of the things that changed a note names.
+const maxOfNote = 3
+
+// startOf enumerates the first of these things, 1 or more, and counts the others in the words given.
+func startOf[T any](all []T, oneMore, manyMore string, told func(T) string) string {
+	names := listOf(all[:min(maxOfNote, len(all))], told)
+	if more := len(all) - maxOfNote; more > 0 {
+		names = append(names, numbered(more, oneMore, manyMore))
+	}
+	last := len(names) - 1
+	if last == 0 {
+		return names[0]
+	}
+	return strings.Join(names[:last], ", ") + " and " + names[last]
 }
 
 // closing tells what was not analyzed, now and at the revision.
 func (c Comparison) closing() string {
-	return c.notAnalyzed(plain, section("Notes of the baseline:", noteLines(plain, c.Baseline.notes(c.Manifest))...))
+	return c.notAnalyzed(plain, section("Notes of the baseline:", noteLines(plain, c.Baseline.notes(c.Summary))...))
 }

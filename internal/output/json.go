@@ -130,7 +130,7 @@ func (j JSON) Write(w io.Writer) error {
 		CoChanges:       listOf(balance.MostTogether(j.CoChanges), coChangeOf),
 		Packages:        j.packages(inside),
 		Hotspots:        j.hotspots(maxHotspotsDocument),
-		Difference:      j.Baseline.difference(found, j.Manifest),
+		Difference:      j.Baseline.difference(found, j.Summary),
 	})
 }
 

@@ -116,6 +116,15 @@ func (p *Project) DisplayName(pkg Package) string {
 	}
 }
 
+// DisplayNames has the DisplayName of each package of the project by its import path.
+func (p *Project) DisplayNames() map[string]string {
+	names := make(map[string]string, len(p.packages))
+	for path, pkg := range p.packages {
+		names[path] = p.DisplayName(pkg)
+	}
+	return names
+}
+
 // AddPackage puts a package of its modules in the project. Adding it again changes nothing.
 func (p *Project) AddPackage(pkg Package) { p.packages[pkg.ImportPath] = pkg }
 

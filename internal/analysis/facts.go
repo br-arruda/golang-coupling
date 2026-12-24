@@ -25,7 +25,7 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 	facts.MaxPackages = churn.MaxDirectories
 	facts.OutsideNotRead = reading.OutsideNotRead
 	facts.Unreadable = append(facts.Unreadable, unparsed(reading)...)
-	shown := namesIn(reading.Project)
+	shown := reading.Project.DisplayNames()
 	facts.TypeErrors = typeErrors(reading, shown)
 	facts.ImportCycles = importCycles(reading, shown)
 	facts.Untied, facts.UntiedNames = untiedIn(reading)
@@ -117,15 +117,6 @@ func untiedIn(reading *source.Reading) (files []string, names int) {
 		names += each.Names
 	}
 	return files, names
-}
-
-// namesIn are the names of the packages as a report shows them, by import path.
-func namesIn(project *coupling.Project) map[string]string {
-	names := map[string]string{}
-	for _, pkg := range project.Packages() {
-		names[pkg.ImportPath] = project.DisplayName(pkg)
-	}
-	return names
 }
 
 func typeErrors(reading *source.Reading, shown map[string]string) []string {

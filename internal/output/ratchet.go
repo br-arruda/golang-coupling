@@ -45,5 +45,5 @@ func (r Ratchet) letThrough() string {
 }
 
 func (r Ratchet) blocking() string {
-	return section("Blocking New/Worsened Issues:", listOf(r.Verdict.Blocking, r.names().change)...)
+	return section("Blocking New/Worsened Issues:", listOf(r.Verdict.Blocking, namesOf(r.Project).change)...)
 }

@@ -149,3 +149,68 @@ func TestARatchetIsBlockedByWhatIsNewAtItsSeverityOrRoseToIt(t *testing.T) {
 		}
 	}
 }
+
+// placed is a report with an issue about each of these packages, told by their directories and their import paths, in this
+// order. The description of each issue has its directory.
+func placed(packages ...[2]string) Report {
+	report := Report{places: map[string]string{}}
+	for _, pkg := range packages {
+		report.places[pkg[1]] = pkg[0]
+		report.Issues = append(report.Issues, Issue{Kind: GodPackage, Severity: High, Source: pkg[1], Target: "145 functions, 9 types", Description: pkg[0]})
+	}
+	return report
+}
+
+func TestAnIssueIsFoundByItsDirectoryAndThenByItsImportPathInAnyOrder(t *testing.T) {
+	at := func(directory, path string) [2]string { return [2]string{directory, path} }
+	for name, test := range map[string]struct {
+		then, now     [][2]string
+		new, resolved []string // the directories
+	}{
+		"the path changed":      {then: [][2]string{at("./a", "a"), at("./b", "b")}, now: [][2]string{at("./a", "a/v2"), at("./b", "b")}},
+		"the directory changed": {then: [][2]string{at("./a", "a"), at("./b", "b")}, now: [][2]string{at("./c", "a"), at("./b", "b")}},
+		"both changed": {then: [][2]string{at("./a", "a"), at("./b", "b")}, now: [][2]string{at("./c", "c"), at("./b", "b")},
+			new: []string{"./c"}, resolved: []string{"./a"}},
+		"two swapped, each with the path of the other": {then: [][2]string{at("./a", "a"), at("./b", "b")}, now: [][2]string{at("./a", "b"), at("./b", "a")}},
+		"one that has the path of another that is in its directory": {then: [][2]string{at("./a", "a")}, now: [][2]string{at("./a", "a/v2"), at("./c", "a")},
+			new: []string{"./c"}},
+		"two of now for one of then, by the directory and by the path": {then: [][2]string{at("./a", "a"), at("./b", "b")}, now: [][2]string{at("./a", "b"), at("./c", "a")},
+			new: []string{"./c"}, resolved: []string{"./b"}},
+	} {
+		for _, isTurned := range []bool{false, true} {
+			then, now := slices.Clone(test.then), slices.Clone(test.now)
+			if isTurned {
+				slices.Reverse(then)
+				slices.Reverse(now)
+			}
+			before, after := placed(then...), placed(now...)
+
+			got := Compare(before, after)
+
+			if !slices.Equal(directoriesOf(got.New), test.new) || !slices.Equal(directoriesOf(got.Resolved), test.resolved) ||
+				len(got.Worsened)+got.Unchanged != len(now)-len(test.new) {
+				t.Errorf("%s (turned: %t): new are %v, resolved %v and %d in both, want %v, %v and %d", name, isTurned, directoriesOf(got.New),
+					directoriesOf(got.Resolved), len(got.Worsened)+got.Unchanged, test.new, test.resolved, len(now)-len(test.new))
+			}
+		}
+	}
+}
+
+func directoriesOf(issues []Issue) []string {
+	var directories []string
+	for _, issue := range issues {
+		directories = append(directories, issue.Description)
+	}
+	return directories
+}
+
+func TestAnIssueInTheDirectoryOfItsPairIsThatOneAndNotTheOneOfItsImportPath(t *testing.T) {
+	then, now := placed([2]string{"./a", "a"}, [2]string{"./b", "b"}), placed([2]string{"./b", "a"}, [2]string{"./a", "b"})
+	then.Issues[0].TimesLimit, then.Issues[1].TimesLimit, now.Issues[0].TimesLimit, now.Issues[1].TimesLimit = 1, 2, 3, 3
+
+	got := Compare(then, now)
+
+	if len(got.Worsened) != 2 || got.Worsened[0].Description != got.Worsened[0].Was.Description || got.Worsened[1].Description != got.Worsened[1].Was.Description {
+		t.Errorf("two issues that swapped their import paths are compared as %+v, want each with that of its directory", got.Worsened)
+	}
+}

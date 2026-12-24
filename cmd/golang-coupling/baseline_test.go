@@ -181,7 +181,7 @@ func TestTheDocumentHasTheDifferenceFromTheBaseline(t *testing.T) {
       "commit": "79baf0424b0f4ab1faacde6d05c3772e251b4eda"
     },
     "new_issues": [
-`, `"source": "example.com/shop/internal/fresh",`,
+`, `"source": "example.com/shop/internal/fresh",`, `"source_name": "./internal/fresh",`, `"source_name": "./internal/old",`,
 		`"file_path": "internal/old/old.go",`, `
         "baseline": {
           "id": "2f5fdae7f00708c5",

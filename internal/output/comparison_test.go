@@ -2,6 +2,7 @@ package output
 
 import (
 	"math"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -215,4 +216,74 @@ Worsened Issues:
 `)
 	comparison.All = true
 	expect(t, comparison, "\n  Of these, 3 are diagnostics: places to look into, and no verdict.\n\nResolved Issues:\n")
+}
+
+func TestTheComparisonSaysWhichModulePathsWereOthersAtTheBaseline(t *testing.T) {
+	const area, end = `{"area":"module-path","description":"`, " An issue is looked for at the baseline by the directories of its packages first."
+	// of gives a project of one package in each of the directories a, b, c, …, each in the module with this path.
+	of := func(modules ...string) *coupling.Project {
+		project := analyzed(modules...)
+		for i, path := range modules {
+			directory := string(rune('a' + i))
+			pkg := coupling.Package{ImportPath: path + "/" + directory, ModulePath: path}
+			project.AddPackage(pkg)
+			project.Describe(pkg, coupling.Traits{Directory: filepath.Join(filepath.FromSlash("/src/shop"), directory)})
+		}
+		return project
+	}
+	for _, test := range []struct {
+		was, now *coupling.Project
+		want     string
+	}{
+		{of("x", "y"), of("x", "y/v2"), "The module path of 1 package is not the one of the baseline: y/v2 where it was y."},
+		{of("x", "x", "y"), of("x/v2", "x/v2", "y/v2"), "The module path of 3 packages is not the one of the baseline: " +
+			"x/v2 where it was x (2 packages) and y/v2 where it was y (1 package)."},
+		{of("1", "2", "3", "4", "5", "6", "7"), of("a", "b", "c", "d", "e", "f", "7"), "The module path of 6 packages is not the one of the " +
+			"baseline: a where it was 1 (1 package), b where it was 2 (1 package), c where it was 3 (1 package) and 3 more paths."},
+		{of("1", "2", "3", "4"), of("a", "b", "c", "d"), "The module path of 4 packages is not the one of the " +
+			"baseline: a where it was 1 (1 package), b where it was 2 (1 package), c where it was 3 (1 package) and 1 more path."},
+	} {
+		comparison := changed()
+		comparison.Project, comparison.Baseline.Project = test.now, test.was
+		document := documentWith(test.now)
+		document.Manifest, document.Baseline = comparison.Manifest, &comparison.Baseline
+
+		lines := "\nNotes of the baseline:\n  - " + test.want + end + "\n  - Only then.\n"
+		expect(t, comparison, lines)
+		expect(t, ratchetOf(comparison, balance.High), lines)
+		if got := field(t, document, "diff"); !strings.Contains(got, `"baseline_notes":[`+area+test.want+end+`"},{"area":"b",`) {
+			t.Errorf("the difference is\n%s\nwant in its notes\n%s", got, test.want)
+		}
+	}
+}
+
+func TestTheComparisonSaysWhichPackagesAreInAnotherDirectoryWithTheirImportPaths(t *testing.T) {
+	of := func(directories ...string) *coupling.Project {
+		project := analyzed("x")
+		for i, directory := range directories {
+			pkg := coupling.Package{ImportPath: "x/" + string(rune('a'+i)), ModulePath: "x"}
+			project.AddPackage(pkg)
+			project.Describe(pkg, coupling.Traits{Directory: filepath.Join(filepath.FromSlash("/src/shop"), directory)})
+		}
+		return project
+	}
+	for _, test := range []struct {
+		was, now *coupling.Project
+		want     string
+	}{
+		{of("x", "y"), of("", "y"), "1 package is in another directory than at the baseline, with the same import path (. where it was ./x)."},
+		{of("1", "2", "3", "4"), of("a", "b", "c", "d"), "4 packages are in other directories than at the baseline, with the same import paths " +
+			"(./a where it was ./1, ./b where it was ./2, ./c where it was ./3 and 1 more)."},
+	} {
+		comparison := changed()
+		comparison.Project, comparison.Baseline.Project = test.now, test.was
+		document := documentWith(test.now)
+		document.Manifest, document.Baseline = comparison.Manifest, &comparison.Baseline
+		text := test.want + " An issue that the directories do not find there is looked for by the import paths of its packages."
+
+		expect(t, comparison, "\nNotes of the baseline:\n  - "+text+"\n  - Only then.\n")
+		if got := field(t, document, "diff"); !strings.Contains(got, `"baseline_notes":[{"area":"moved-packages","description":"`+text+`"},{"area":"b",`) {
+			t.Errorf("the difference is\n%s\nwant in its notes\n%s", got, text)
+		}
+	}
 }

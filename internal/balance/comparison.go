@@ -54,43 +54,73 @@ func Compare(before, after Report) Comparison {
 	if !isSameScore(before.Score, after.Score) {
 		comparison.ScoreDelta = after.Score - before.Score
 	}
-	earlier, later := byKey(before.Issues), byKey(after.Issues)
-	for _, issue := range after.Issues {
-		switch old, isOld := earlier[issue.compared()]; {
-		case !isOld:
+	pairs := pairsOf(before, after)
+	isThere := map[int]bool{}
+	for at, issue := range after.Issues {
+		was, isOld := pairs[at]
+		if !isOld {
 			comparison.New = append(comparison.New, issue)
-		case issue.isWorseThan(old):
+			continue
+		}
+		isThere[was] = true
+		if old := before.Issues[was]; issue.isWorseThan(old) {
 			comparison.Worsened = append(comparison.Worsened, Change{Issue: issue, Was: old})
-		default:
+		} else {
 			comparison.Unchanged++
 		}
 	}
-	for _, issue := range before.Issues {
-		if _, isThere := later[issue.compared()]; !isThere {
+	for at, issue := range before.Issues {
+		if !isThere[at] {
 			comparison.Resolved = append(comparison.Resolved, issue)
 		}
 	}
 	return comparison
 }
 
-// compared is the key by which an issue is found in another report. A strong coupling to a distant package is one issue, a
-// cascading change risk or a global complexity by what the history shows of it, and never both: one that takes the other
-// kind did not go away, and has to be told as what it became. Its Key, from which its identifier in a document comes, keeps
-// the kind.
-func (i Issue) compared() Key {
-	key := i.Key()
-	if key.Kind == CascadingChangeRisk {
-		key.Kind = GlobalComplexity
+// pairsOf gives, by its place in the later report, the place in the earlier one of each issue that is in both. An issue is
+// looked for by the directories of its packages, and only when every one was, by their import paths among the issues that are
+// left: the directories stay when a module gets another path, and the import paths when a module goes to another directory.
+func pairsOf(before, after Report) map[int]int {
+	pairs, isPaired := map[int]int{}, map[int]bool{}
+	for _, by := range []struct{ before, after map[string]string }{{before.places, after.places}, {}} {
+		earlier := map[Key]int{}
+		for at, issue := range before.Issues {
+			if !isPaired[at] {
+				earlier[issue.compared(by.before)] = at
+			}
+		}
+		for at, issue := range after.Issues {
+			if _, isDone := pairs[at]; isDone {
+				continue
+			}
+			if was, isThere := earlier[issue.compared(by.after)]; isThere {
+				pairs[at], isPaired[was] = was, true
+			}
+		}
 	}
-	return key
+	return pairs
 }
 
-func byKey(issues []Issue) map[Key]Issue {
-	all := map[Key]Issue{}
-	for _, issue := range issues {
-		all[issue.compared()] = issue
+// compared is the key by which an issue is found in another report, with the places of its packages where they are given, and
+// their import paths where not. A strong coupling to a distant package is one issue, a cascading change risk or a global
+// complexity by what the history shows of it, and never both: one that takes the other kind did not go away, and has to be
+// told as what it became. The two packages of a hidden coupling have no order, as the first is the one whose import path
+// sorts first. Its Key, from which its identifier in a document comes, keeps the kind and the import paths.
+func (i Issue) compared(places map[string]string) Key {
+	key := i.Key()
+	if place, isPackage := places[i.Source]; isPackage {
+		key.Source = place
 	}
-	return all
+	if place, isPackage := places[i.Target]; isPackage {
+		key.Target = place
+	}
+	switch key.Kind {
+	case CascadingChangeRisk:
+		key.Kind = GlobalComplexity
+	case HiddenCoupling:
+		key.Source, key.Target = min(key.Source, key.Target), max(key.Source, key.Target)
+	}
+	return key
 }
 
 // sameScore is how far two scores may be for their difference to come from the order of the sums alone.
