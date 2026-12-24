@@ -207,14 +207,16 @@ func TestTheEarlierFilesThatTheRepositoryLacksAreToldInANoteAndInTheIssuesThatNe
 	for _, test := range []struct {
 		path    string
 		lacks   bool
+		facts   manifest.Facts
 		exports coupling.ExportEvidence
 	}{
-		{repository, false, coupling.ExportEvidence{Read: true, Commits: 1, Changed: []string{"Current"}}},
-		{partial, true, coupling.ExportEvidence{Unreadable: true}},
+		{repository, false, manifest.Facts{}, coupling.ExportEvidence{Read: true, Commits: 1, Changed: []string{"Current"}}},
+		{partial, true, manifest.Facts{ExportsNotRead: true, LackingVersions: "versions of the files that the commits changed (26 of 27)"},
+			coupling.ExportEvidence{Unreadable: true}},
 	} {
 		got := run(t, analysis.Options{Path: test.path, AllIssues: true, MaxDependents: &none})
 
-		wantFacts(t, got, manifest.Facts{ExportsNotRead: test.lacks})
+		wantFacts(t, got, test.facts)
 		wantExports(t, got, "internal/rates", test.exports)
 		if traits, _ := got.Project.Traits(packageOf("internal/rates")); traits.Volatility.Commits != 27 {
 			t.Errorf("the package has %d commits, want 27: they are read without the earlier files", traits.Volatility.Commits)

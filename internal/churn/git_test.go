@@ -119,8 +119,10 @@ func TestAGitThatDoesNotKnowHowToForgoTheFetchMakesNoneEither(t *testing.T) {
 				_, notRead = history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
 			}
 
-			if notCopied == nil || notRead == nil {
-				t.Errorf("the errors of the copy and of the history are %v and %v, want both: the clone has neither", notCopied, notRead)
+			for _, err := range []error{notCopied, notRead} {
+				if _, isPartial := errors.AsType[churn.Partial](err); !isPartial {
+					t.Errorf("the error is %v, want that of a partial clone", err)
+				}
 			}
 			if after := filesIn(t, clone.dir); !maps.Equal(after, before) {
 				t.Errorf("the clone has %d files, and had %d", len(after), len(before))

@@ -13,8 +13,8 @@ import (
 // describeExports gives the packages that the detectors weigh by it what the commits of the history did to what they export.
 // The others are not looked at, because the old texts of the files have to be read for it. A package that does not get it
 // keeps all its commits as the evidence, and says why: one that is mostly generated, whose other files say little of what it
-// exports, and every one where the repository does not give the old texts, as a partial clone.
-func describeExports(project *coupling.Project, found *source.Discovery, history churn.History, maxDependents uint) {
+// exports, and every one where the repository does not give the old texts, as a partial clone, which is the error.
+func describeExports(project *coupling.Project, found *source.Discovery, history churn.History, maxDependents uint) error {
 	generated, packages := mostlyGenerated(found), map[string]coupling.Package{}
 	for _, pkg := range sharedPackages(project, maxDependents) {
 		traits, _ := project.Traits(pkg)
@@ -40,6 +40,7 @@ func describeExports(project *coupling.Project, found *source.Discovery, history
 		}
 		project.Describe(pkg, traits)
 	}
+	return err
 }
 
 // mostlyGenerated has, by import path, the packages of which a tool wrote more than half of the files, with the numbers of

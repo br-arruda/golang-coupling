@@ -83,7 +83,7 @@ func Uncommitted(root, directory string) ([]string, error) {
 	list, err := git(filepath.Join(root, filepath.FromSlash(directory)), "",
 		"status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=all", "--", ".")
 	if err != nil {
-		return nil, err
+		return nil, ofLists(root, err, "HEAD")
 	}
 	var files []string
 	for record := range strings.SplitSeq(strings.TrimSuffix(list, "\x00"), "\x00") {

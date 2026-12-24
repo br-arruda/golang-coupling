@@ -28,7 +28,7 @@ type Version string
 // ChangesIn gives what the commits of the history did to the Go files of these directories, those of the directories below
 // them left out, the last commit first. The directories are named as in DirectoryCommits, and the commits are those that
 // count there. Before that it gives the text of each version to read, once and in no order, and keeps none, because together
-// they are large. A text that the repository does not have, as in a partial clone, is an error: it is not asked of another one.
+// they are large. A text that the repository does not have is an error, which is a Partial in a partial clone.
 func (h History) ChangesIn(directories []string, read func(version Version, text string)) ([]Change, error) {
 	var changes []Change
 	wanted := map[Version]bool{}
@@ -68,31 +68,33 @@ func readTexts(root string, wanted map[Version]bool, read func(version Version, 
 	if err := command.Start(); err != nil {
 		return failure(err)
 	}
-	missing := splitTexts(bufio.NewReader(output), read)
+	const what = "versions of the files that the commits changed"
+	missing, lost := splitTexts(bufio.NewReader(output), read)
 	if err := command.Wait(); err != nil {
-		return failure(err)
+		return ofContents(root, failure(err), what, 0, 0)
 	}
-	return missing
+	return ofContents(root, lost, what, missing, len(wanted))
 }
 
 // splitTexts takes apart what git writes of each text: a line with its identity, its kind and its size, then the text and
-// the end of a line. It goes on after a text that is missing, because git waits while nobody reads what it writes.
-func splitTexts(output *bufio.Reader, read func(version Version, text string)) error {
-	var missing error
+// the end of a line. It goes on after a text that is missing, because git waits while nobody reads what it writes, and gives
+// how many are and the error of the last.
+func splitTexts(output *bufio.Reader, read func(version Version, text string)) (missing int, lost error) {
 	for {
 		header, err := output.ReadString('\n')
 		if errors.Is(err, io.EOF) {
-			return missing
+			return missing, lost
 		}
 		id, about, _ := strings.Cut(strings.TrimSpace(header), " ")
 		size, err := strconv.Atoi(about[strings.LastIndex(about, " ")+1:])
 		if err != nil {
-			missing = fmt.Errorf("%w: the repository does not have the text %s: %s", ErrGitFailed, id, about)
+			missing++
+			lost = fmt.Errorf("%w: the repository does not have the text %s: %s", ErrGitFailed, id, about)
 			continue
 		}
 		text := make([]byte, size+1)
 		if _, err := io.ReadFull(output, text); err != nil {
-			return fmt.Errorf("%w: the text %s: %w", ErrGitFailed, id, err)
+			return missing, fmt.Errorf("%w: the text %s: %w", ErrGitFailed, id, err)
 		}
 		read(Version(id), string(text[:size]))
 	}
