@@ -43,6 +43,10 @@ func TestTheListedIssuesAreCountedBySeverity(t *testing.T) {
 		{issuesOf(balance.Medium, 2), "  🟡 Medium: 2\n"},
 		{slices.Concat(issuesOf(balance.Medium, 1), diagnosticsOf(balance.Medium), issuesOf(balance.Low, 1)),
 			"  🟡 Medium: 2\n  ⚪ Low: 1\n  Of these, 1 is a diagnostic: a place to look into, and no verdict.\n"},
+		{diagnosticsOf(balance.High, balance.High, balance.High),
+			"  🟠 High: 3\n  Of these, 3 are diagnostics: places to look into, and no verdict.\n"},
+		{slices.Concat(issuesOf(balance.High, 1), diagnosticsOf(balance.High)),
+			"  🟠 High: 2 (should fix)\n  Of these, 1 is a diagnostic: a place to look into, and no verdict.\n"},
 	} {
 		summary := Summary{Project: coupling.NewProject(module), Report: balance.Report{Issues: test.issues}}
 

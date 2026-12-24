@@ -28,7 +28,7 @@ func (s Summary) Write(w io.Writer) error {
 	inside, outside := s.couplings()
 	_, err := io.WriteString(w, joined("\n",
 		s.heading(), dimensions(inside, len(outside)), balanceState(inside),
-		s.issues(), s.priorities(), s.notAnalyzed(plain),
+		s.issues(""), s.priorities(), s.notAnalyzed(plain),
 	))
 	return err
 }
@@ -80,7 +80,7 @@ var severityMarks = map[balance.Severity]string{
 	balance.Critical: "🔴", balance.High: "🟠", balance.Medium: "🟡", balance.Low: "⚪",
 }
 
-// The severities, from the worst, with what a person has to do about each.
+// The severities, from the worst, with what a person has to do about the issues of each that count for the grade.
 var severities = []struct {
 	is     balance.Severity
 	advice string
@@ -91,11 +91,16 @@ var severities = []struct {
 	{balance.Low, ""},
 }
 
-func (s Summary) issues() string {
+// issues counts what was detected. The pointer ends the line that says how to see the Low ones that are not listed.
+func (s Summary) issues(pointer string) string {
 	var lines []string
 	for _, each := range severities {
 		if count := s.Report.Count(each.is); count > 0 {
-			lines = append(lines, fmt.Sprintf("%s %s: %d%s", severityMarks[each.is], each.is, count, each.advice))
+			line := fmt.Sprintf("%s %s: %d", severityMarks[each.is], each.is, count)
+			if slices.ContainsFunc(s.Report.Issues, func(issue balance.Issue) bool { return issue.Severity == each.is && issue.Graded() }) {
+				line += each.advice
+			}
+			lines = append(lines, line)
 		}
 	}
 	if note := s.placesToLookInto(); note != "" {
@@ -109,7 +114,7 @@ func (s Summary) issues() string {
 		title += " None"
 	}
 	if s.Report.LowLeftOut > 0 {
-		lines = append(lines, lowNotListed(s.Report.LowLeftOut))
+		lines = append(lines, lowNotListed(s.Report.LowLeftOut)+pointer)
 	}
 	if len(lines) == 0 {
 		return title + "\n"

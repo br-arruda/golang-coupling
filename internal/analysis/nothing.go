@@ -44,16 +44,6 @@ func nothingIn(path string, found *source.Discovery) error {
 	return fmt.Errorf("%w in %s%s", ErrNoPackage, path, why)
 }
 
-// maxNames is how many names a sentence writes.
-const maxNames = 5
-
-func firstOf(names []string) string {
-	if more := len(names) - maxNames; more > 0 {
-		return fmt.Sprintf("%s and %d more", strings.Join(names[:maxNames], ", "), more)
-	}
-	return strings.Join(names, ", ")
-}
-
 func counted(count int, one, many string) string {
 	if count == 1 {
 		return "1 " + one

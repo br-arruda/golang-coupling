@@ -163,12 +163,13 @@ func untied(facts Facts) string {
 		counted(facts.UntiedNames, "name of a package", "names of packages")+" in ", "")
 }
 
+// unknownVolatility says also what it leaves as it is: a coupling that is weak or near scores the same whatever changes.
 func unknownVolatility(packages []string) string {
+	const follows = " is not known, so the findings that it weighs are at their worst case, and, of the couplings that it weighs, only " +
+		"a strong one to a distant package scores as if it were High; "
 	return about(listed(packages,
-		"package {names} is not known, so its findings keep their base severity and the couplings to it score as if it were High; "+
-			"declare its subdomain in the configuration to have it known",
-		"packages {names} is not known, so their findings keep their base severity and the couplings to them score as if it were "+
-			"High; declare their subdomains in the configuration to have it known"), "The volatility of ", "")
+		"package {names}"+follows+"declare its subdomain in the configuration to have it known",
+		"packages {names}"+follows+"declare their subdomains in the configuration to have it known"), "The volatility of ", "")
 }
 
 func outsideNotRead(happened bool) string {

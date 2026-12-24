@@ -60,13 +60,14 @@ func (a AI) heading(issues []balance.Issue) string {
 // maxToActOn is how many issues are given to an agent, from the worst.
 const maxToActOn = 10
 
+// toActOn tells the first issues that count for the grade. With none, it says what the summary says of the others.
 func (a AI) toActOn(issues []balance.Issue) string {
-	low := ""
-	if a.Report.LowLeftOut > 0 {
-		low = lowNotListed(a.Report.LowLeftOut) + ", without --ai\n"
-	}
-	if len(issues) == 0 {
-		return "✅ No coupling issues detected.\n" + low
+	const pointer = ", without --ai" // which refuses --all
+	switch {
+	case len(a.Report.Issues) == 0 && a.Report.LowLeftOut == 0:
+		return "✅ No coupling issues detected.\n"
+	case len(issues) == 0:
+		return a.issues(pointer)
 	}
 	names, parts := namesOf(a.Project), []string{"Issues:\n"}
 	for at, issue := range issues[:min(maxToActOn, len(issues))] {
@@ -76,7 +77,10 @@ func (a AI) toActOn(issues []balance.Issue) string {
 	if more := len(issues) - maxToActOn; more > 0 {
 		parts = append(parts, numbered(more, "... and %d more issue\n", "... and %d more issues\n"))
 	}
-	return joined("\n", append(parts, low)...)
+	if a.Report.LowLeftOut > 0 {
+		parts = append(parts, lowNotListed(a.Report.LowLeftOut)+pointer+"\n")
+	}
+	return joined("\n", parts...)
 }
 
 // maxOfEvidence is how many of each kind of evidence of the history an agent is given.

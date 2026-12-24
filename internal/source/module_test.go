@@ -110,6 +110,15 @@ func TestAPathThatIsInNoGoModuleIsAnErrorThatSaysSo(t *testing.T) {
 	}
 }
 
+func TestAListOfNamesIsCutAfterTheFifth(t *testing.T) {
+	names := []string{"e", "a", "c", "b", "d", "g", "f"}
+	for count, want := range map[int]string{0: "", 1: "e", 5: "e, a, c, b, d", 6: "e, a, c, b, d and 1 more", 7: "e, a, c, b, d and 2 more"} {
+		if got := source.FirstNames(names[:count]); got != want {
+			t.Errorf("of %d names the first are %q, want %q", count, got, want)
+		}
+	}
+}
+
 func TestTheErrorOfAPathInNoModuleNamesWhatCouldNotBeReadBelowIt(t *testing.T) {
 	for name, test := range map[string]struct {
 		closes []string

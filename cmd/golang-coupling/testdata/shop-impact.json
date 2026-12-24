@@ -131,6 +131,10 @@
         "description": "Reflection, `unsafe` where it names no type of the other package, the names of `C` and assembly reach other code with no reference that can be read. A coupling through them is not reported."
       },
       {
+        "area": "interface-satisfaction",
+        "description": "A type satisfies an interface of another package with no declaration that says so, and often no reference ties the two packages. A method added to the interface, or a type that stops satisfying it, breaks the code that uses one as the other: that coupling of the two is not reported."
+      },
+      {
         "area": "domain-or-integration-type",
         "description": "The code does not say whether a struct is the model of a domain or a type made for integration, such as options or a request. The use of its fields is always read as Model, the stronger of the two readings."
       },
@@ -162,7 +166,7 @@
       },
       {
         "area": "volatility-unknown",
-        "description": "The volatility of 2 packages (./cmd/shop and ./internal/audit) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known."
+        "description": "The volatility of 2 packages (./cmd/shop and ./internal/audit) is not known, so the findings that it weighs are at their worst case, and, of the couplings that it weighs, only a strong one to a distant package scores as if it were High; declare their subdomains in the configuration to have it known."
       },
       {
         "area": "outside-packages-not-read",

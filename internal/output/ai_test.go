@@ -68,17 +68,36 @@ func TestTheNumbersForAnAgentHaveTheCriticalIssuesWhenThereAreAny(t *testing.T) 
 	expect(t, aiOf(balance.Report{Issues: issues}), " | Issues: 1 Critical, 2 High, 3 Medium\n")
 }
 
-func TestWithNoIssueThatCountsTheAgentIsToldSo(t *testing.T) {
-	const none = " | Issues: 0 High, 0 Medium\nWhy this grade: \n\n✅ No coupling issues detected.\n"
+func TestWithNoIssueToActOnTheAgentIsToldWhatTheSummaryTells(t *testing.T) {
+	const none = " | Issues: 0 High, 0 Medium\nWhy this grade: \n\n"
 	for _, test := range []struct {
 		report balance.Report
 		want   string
 	}{
-		{balance.Report{}, none + "\nNot Analyzed"},
-		{balance.Report{Issues: diagnosticsOf(balance.Medium)}, none},
-		{balance.Report{LowLeftOut: 7}, none + "⚪ Low: 7 not listed — see --all, without --ai\n\nNot Analyzed"},
+		{balance.Report{}, "✅ No coupling issues detected.\n"},
+		{balance.Report{LowLeftOut: 7}, "Detected Issues: None above Low\n  ⚪ Low: 7 not listed — see --all"},
+		{balance.Report{Issues: diagnosticsOf(balance.High, balance.Medium)},
+			"Detected Issues:\n  🟠 High: 1\n  🟡 Medium: 1\n  Of these, 2 are diagnostics: places to look into, and no verdict.\n"},
+		{balance.Report{Issues: diagnosticsOf(balance.High), LowLeftOut: 7},
+			"Detected Issues:\n  🟠 High: 1\n  Of these, 1 is a diagnostic: a place to look into, and no verdict.\n  ⚪ Low: 7 not listed — see --all"},
 	} {
-		expect(t, aiOf(test.report), test.want)
+		text := aiOf(test.report)
+		withoutFlag := ""
+		if test.report.LowLeftOut > 0 {
+			withoutFlag = ", without --ai\n" // as --ai refuses --all
+		}
+
+		got := written(t, text)
+
+		if !strings.Contains(got, none+test.want+withoutFlag+"\n") {
+			t.Errorf("the text is\n%s\nwant in it\n%s", got, none+test.want+withoutFlag)
+		}
+		if isClean := len(test.report.Issues) == 0 && test.report.LowLeftOut == 0; strings.Contains(got, "✅") != isClean {
+			t.Errorf("the text is\n%s\nand says that nothing was detected, or does not, of %+v", got, test.report)
+		}
+		if summary := written(t, text.Summary); test.report.LowLeftOut+len(test.report.Issues) > 0 && !strings.Contains(summary, "\n"+test.want+"\n") {
+			t.Errorf("the summary is\n%s\nwant it to say the same\n%s", summary, test.want)
+		}
 	}
 	expect(t, aiOf(balance.Report{Issues: issuesOf(balance.Medium, 1), LowLeftOut: 7}), "   Fix: \n\n⚪ Low: 7 not listed — see --all, without --ai\n\n")
 }
@@ -136,7 +155,9 @@ func TestTheFilesThatChangedTogetherAreEvidenceForAnAgentAndNoIssue(t *testing.T
 	got := written(t, AI{Summary: Summary{Project: project, Report: report}, CoChanges: together})
 
 	const want = `
-✅ No coupling issues detected.
+Detected Issues:
+  🟡 Medium: 1
+  Of these, 1 is a diagnostic: a place to look into, and no verdict.
 
 Temporal Coupling (implicit dependencies):
   Evidence of the history for a person or an agent to look into, and no finding.
@@ -174,7 +195,9 @@ func TestAnAccidentalVolatilityIsToldApartFromThePairsOfFilesAndIsNoIssueEither(
 	}}}
 
 	expect(t, AI{Summary: Summary{Project: project, Report: report}, CoChanges: togetherInShop[:1]}, `
-✅ No coupling issues detected.
+Detected Issues:
+  🟡 Medium: 1
+  Of these, 1 is a diagnostic: a place to look into, and no verdict.
 
 Temporal Coupling (implicit dependencies):
   Evidence of the history for a person or an agent to look into, and no finding.

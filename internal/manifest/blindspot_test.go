@@ -17,6 +17,7 @@ func TestEveryAnalysisListsWhatNoRunCanSee(t *testing.T) {
 		{"distance-axes", []string{"teams", "deployed"}},
 		{"local-complexity", []string{"cohesion inside a package", "neighbouring packages that share little or nothing", "are not looked for"}},
 		{"untyped-access", []string{"Reflection", "`unsafe`", "names no type", "`C`", "assembly"}},
+		{"interface-satisfaction", []string{"with no declaration", "method added to the interface", "stops satisfying", "no reference", "not reported"}},
 		{"domain-or-integration-type", []string{"struct", "domain", "integration", "Model"}},
 		{"indirect-writes", []string{"address", "method with a pointer receiver"}},
 		{"other-platforms", []string{platform, "other systems"}},
