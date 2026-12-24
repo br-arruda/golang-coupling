@@ -67,16 +67,53 @@ func TestTheProjectIsNamedByTheImportPathOfTheDirectoryAndElseByItsName(t *testi
 func TestTheModuleThatHoldsTheDirectoryNamesItAlsoWithNoPackageOfItsOwn(t *testing.T) {
 	root := directoryOf(t, map[string]string{
 		"ws/go.mod": "module example.com/root\n", "ws/a/go.mod": "module example.com/a\n", "ws/a/a.go": "package a\n",
-		"onlytests/go.mod": "module example.com/tests\n", "onlytests/a_test.go": "package tests\n",
-		"sub/go.mod": "module example.com/shop\n", "sub/shop.go": "package shop\n", "sub/docs/guide.md": "",
+		"sub/go.mod": "module example.com/shop\n", "sub/docs/tool/go.mod": "module example.com/tool\n", "sub/docs/tool/t.go": "package tool\n",
 	})
 	for directory, want := range map[string]string{
-		"ws": "example.com/root", "onlytests": "example.com/tests", "sub/docs": "example.com/shop/docs",
+		"ws": "example.com/root", "sub/docs": "example.com/shop/docs",
 	} {
 		path := filepath.Join(root, filepath.FromSlash(directory))
 		if got := run(t, analysis.Options{Path: path, WithoutHistory: true}); got.Name != want {
 			t.Errorf("the project in %s is named %q, want %q", directory, got.Name, want)
 		}
+	}
+}
+
+func TestADirectoryWithNoPackageToReadCannotBeAnalyzed(t *testing.T) {
+	root := directoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", ".coupling.toml": "[analysis]\nexclude = ['old/**']\n", "docs/guide.md": "",
+		"tests/a_test.go": "package tests\n", "tests/b_test.go": "package tests\n", "windows/a_windows.go": "package windows\n",
+		"old/a.go": "package old\n", "broken/a.go": "pakage broken\n", "mixed/a.go": "package a\n", "mixed/b.go": "package b\n",
+		"some/a_test.go": "package some\n", "some/b_windows.go": "package some\n", "some/mixed/a.go": "package a\n", "some/mixed/b.go": "package b\n",
+	})
+	t.Chdir(root)
+	write(t, filepath.Join(root, "apart", "go.mod"), "")
+	write(t, filepath.Join(root, "apart", "a.go"), "package apart\n")
+	write(t, filepath.Join(root, "apart", "inside", "go.mod"), "module example.com/inside\n")
+	for path, why := range map[string]string{
+		"docs":    "",
+		"./tests": ": 2 Go files were passed over (tests: 2)",
+		"windows": ": 1 Go file was passed over (not built for linux/amd64 with cgo: 1)",
+		"old":     ": 1 Go file was passed over (left out by the configuration: 1)",
+		"broken":  ": 1 Go file was passed over (with a package clause that cannot be read: 1)",
+		"apart":   ": 1 Go file was passed over (in no module: 1)",
+		"mixed":   "; the files of 1 directory declare more than one package",
+		"some": ": 2 Go files were passed over (tests: 1, not built for linux/amd64 with cgo: 1)" +
+			"; the files of 1 directory declare more than one package",
+	} {
+		got, err := analysis.Run(analysis.Options{Path: path, WithoutHistory: true})
+
+		if want := "no Go package was found in " + path + why; got != nil || !errors.Is(err, analysis.ErrNoPackage) || err.Error() != want {
+			t.Errorf("the analysis of %s gives %+v and the error %v, want only %q", path, got, err, want)
+		}
+	}
+}
+
+func TestAProjectOfOnePackageAndNoCouplingIsAnalyzed(t *testing.T) {
+	root := directoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "shop.go": "package shop\n"})
+
+	if got := run(t, analysis.Options{Path: root, WithoutHistory: true}); got.Files != 1 || got.Report.Grade != balance.GradeB {
+		t.Errorf("the project has %d files and the grade %v, want 1 and B", got.Files, got.Report.Grade)
 	}
 }
 

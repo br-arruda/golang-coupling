@@ -52,7 +52,8 @@ type Analysis struct {
 	Months int
 }
 
-// Run analyzes a directory. A path that is no directory of a Go module and a configuration that cannot be read are errors.
+// Run analyzes a directory. A path that is no directory of a Go module, one with no package to read and a configuration that
+// cannot be read are errors.
 func Run(options Options) (*Analysis, error) {
 	if options.Months < 0 {
 		return nil, fmt.Errorf("a history of %d months: the number cannot be negative", options.Months)
@@ -68,6 +69,9 @@ func Run(options Options) (*Analysis, error) {
 	found, err := source.Find(root, settings.Excludes)
 	if err != nil {
 		return nil, err
+	}
+	if len(found.Packages) == 0 {
+		return nil, nothingIn(options.Path, found)
 	}
 	reading := source.Read(found)
 	project := reading.Project
