@@ -3,6 +3,7 @@ package source
 import (
 	"go/ast"
 	"go/types"
+	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -15,7 +16,7 @@ func (u *user) kindOf(object types.Object, at place) coupling.Kind {
 	case *types.Func:
 		return functionKind(at)
 	case *types.Var:
-		return coupling.VariableRead
+		return u.variableKind(at)
 	default:
 		return coupling.TypeUse
 	}
@@ -27,6 +28,45 @@ func functionKind(at place) coupling.Kind {
 		return coupling.Call
 	}
 	return coupling.FunctionValue
+}
+
+// variableKind tells a variable that is written, itself or through what it holds. Its address and a method that is called
+// on it are no writes: most of them write nothing (ADR-007).
+func (u *user) variableKind(at place) coupling.Kind {
+	for held := true; held; at, held = at.holder() {
+		if isAssigned(at) || u.isEmptied(at) {
+			return coupling.VariableWrite
+		}
+	}
+	return coupling.VariableRead
+}
+
+// isAssigned says whether an expression gets a value: by an assignment, by "++" or "--", or by a loop.
+func isAssigned(at place) bool {
+	switch parent := at.parent().(type) {
+	case *ast.AssignStmt:
+		return slices.ContainsFunc(parent.Lhs, func(left ast.Expr) bool { return left == at.node })
+	case *ast.IncDecStmt:
+		return true
+	case *ast.RangeStmt:
+		return parent.Key == at.node || parent.Value == at.node
+	default:
+		return false
+	}
+}
+
+// isEmptied says whether the delete or the clear of Go takes elements out of an expression.
+func (u *user) isEmptied(at place) bool {
+	call, ok := at.parent().(*ast.CallExpr)
+	if !ok || len(call.Args) == 0 || call.Args[0] != at.node {
+		return false
+	}
+	name, ok := call.Fun.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	_, ofGo := u.info.Uses[name].(*types.Builtin)
+	return ofGo && (name.Name == "delete" || name.Name == "clear")
 }
 
 // place is an expression in the tree of its file.
@@ -59,6 +99,19 @@ func (p place) withoutParentheses() place {
 			return p
 		}
 		p = p.outward()
+	}
+}
+
+// holder is the place of the field, of the element or of the value pointed to that is reached through this one, false when
+// it is used in another way.
+func (p place) holder() (place, bool) {
+	switch parent := p.parent().(type) {
+	case *ast.SelectorExpr, *ast.StarExpr:
+		return p.outward().withoutParentheses(), true
+	case *ast.IndexExpr:
+		return p.outward().withoutParentheses(), parent.X == p.node
+	default:
+		return p, false
 	}
 }
 
