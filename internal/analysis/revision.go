@@ -180,7 +180,12 @@ type revisionCopy struct {
 	passedOver churn.PassedOver
 }
 
-// copyWith copies what the revision has of the analyzed directory below another, with this function of the revision.
+// copyOf copies what was committed for the analyzed directory below another, as this checkout writes it.
+func copyOf(at churn.Revision, analyzed, directory string) (revisionCopy, error) {
+	return copyWith(at.CopyAsCheckedOut, at, analyzed, directory)
+}
+
+// copyWith is copyOf with the function of the revision that copies.
 func copyWith(copies func(directory, to string) (churn.PassedOver, error), at churn.Revision, analyzed, directory string) (revisionCopy, error) {
 	directory, err := resolve(directory)
 	if err != nil {
