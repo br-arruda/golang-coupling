@@ -10,7 +10,8 @@ import (
 )
 
 type issueDocument struct {
-	// ID is the same in every analysis that finds the issue, whatever its severity and its counts are.
+	// ID is the same in every analysis that finds the issue, whatever its severity and its counts are, for as long as the path
+	// of its module is the same.
 	ID             string       `json:"id"`
 	Kind           balance.Kind `json:"issue_type"`
 	Severity       string       `json:"severity"`

@@ -174,7 +174,7 @@ func TestWithABaselineTheGateFailsOnlyOnWhatIsNewOrRose(t *testing.T) {
 func TestTheDocumentHasTheDifferenceFromTheBaseline(t *testing.T) {
 	root := changedShop(t)
 	for _, want := range []string{
-		"\n  \"diff\": {\n    \"new_issues\": [\n", `"source": "example.com/shop/internal/fresh",`,
+		"\n  \"diff\": {\n    \"new_issues\": [\n", `"source": "example.com/shop/internal/fresh",`, `"source_name": "./internal/fresh",`, `"source_name": "./internal/old",`,
 		`"file_path": "internal/old/old.go",`, `
         "baseline": {
           "id": "2f5fdae7f00708c5",

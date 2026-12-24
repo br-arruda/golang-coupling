@@ -14,14 +14,16 @@ type names map[string]string
 
 func namesOf(project *coupling.Project) names { return project.DisplayNames() }
 
-// tie names the source and the target of an issue between these quotes, once when they are the same. What is no package of
-// the project, as a count, stays as it is.
+// of names the source or the target of an issue. What is no package of the project, as a count, stays as it is.
+func (n names) of(sourceOrTarget string) string { return cmp.Or(n[sourceOrTarget], sourceOrTarget) }
+
+// tie names the source and the target of an issue between these quotes, once when they are the same.
 func (n names) tie(issue balance.Issue, quote string) string {
-	source := quote + cmp.Or(n[issue.Source], issue.Source) + quote
+	source := quote + n.of(issue.Source) + quote
 	if issue.Target == issue.Source {
 		return source
 	}
-	return source + " → " + quote + cmp.Or(n[issue.Target], issue.Target) + quote
+	return source + " → " + quote + n.of(issue.Target) + quote
 }
 
 // line tells an issue in a line of a list of a plain text.
