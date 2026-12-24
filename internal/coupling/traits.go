@@ -47,15 +47,6 @@ func (t Traits) VolatilityForDependents() VolatilityEvidence {
 // CommitsWithWide is the number of commits of the window that changed the package, those that are wide too.
 func (t Traits) CommitsWithWide() int { return t.Volatility.Commits + t.Used.Wide }
 
-// VolatilityOfVariables is the evidence of how volatile are these variables of the package: what the project declared of the
-// package, or else the commits that changed the type or the initial value of one of them, the wide ones too, or that may have
-// because a version of its file could not be parsed. It is only for a package whose commits were looked at.
-func (t Traits) VolatilityOfVariables(names ...string) VolatilityEvidence {
-	evidence := t.Volatility
-	evidence.Commits = t.Used.Altering(names...) + t.Used.MayAlter(names...)
-	return evidence
-}
-
 // Signature is what a function or a method takes, and where it is declared. Its receiver is no parameter.
 type Signature struct {
 	// Name is the one of the function, with the name of its type in front when it is a method: "Client.Do".

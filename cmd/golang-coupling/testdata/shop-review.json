@@ -505,8 +505,8 @@
         "description": "1 file (internal/broken/b.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown."
       },
       {
-        "area": "type-errors",
-        "description": "1 package (./internal/web) has errors of types, so some of its references may be missing."
+        "area": "names-not-found",
+        "description": "1 name in 1 file (internal/web/w.go) could not be found in what was read of the package of the project that may declare it, so the references through it are missing, but for the writes of a variable; an import left with none is told as one Contract reference with no name, which says only that the package is used."
       },
       {
         "area": "outside-packages-not-read",
