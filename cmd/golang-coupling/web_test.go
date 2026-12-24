@@ -1,0 +1,287 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+func TestThePanelIsServedAtThePortUntilTheCommandIsEnded(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no signal that a program sends to another")
+	}
+	binary, root := built(t), projectOf(t, shop)
+	before := filesOf(t, root)
+	for signal, code := range map[syscall.Signal]int{syscall.SIGINT: 130, syscall.SIGTERM: 143, syscall.SIGHUP: 129} {
+		served := serving(t, exec.Command(binary, "--web", "--no-open", "--port", freePort(t), root))
+
+		if page := served.get(t, "/"); !strings.HasPrefix(page, "<!DOCTYPE html>") {
+			t.Errorf("the panel starts with\n%s\nwant a page", page)
+		}
+		if status, said := served.end(t, signal); status != code || said != "" {
+			t.Errorf("a command that got %v exited %d and said %q, want %d and nothing", signal, status, said, code)
+		}
+	}
+	if after := filesOf(t, root); !reflect.DeepEqual(after, before) {
+		t.Errorf("the analyzed directory has %v, and it had %v", after, before)
+	}
+}
+
+func TestThePanelTellsWhatTheDocumentTellsForTheSameFlags(t *testing.T) {
+	root := projectOf(t, shop)
+	stable := filepath.Join(root, "stable.toml")
+	write(t, stable, "[subdomains]\ngeneric = ['**']\n")
+	binary := built(t)
+	for _, flags := range [][]string{
+		{"--no-git"}, {"--config", stable}, {"--no-git", "--max-dependents", "1", "--max-deps", "1"}, {"--git-months", "2"},
+	} {
+		printed, err := exec.Command(binary, append(flags, "--json", root)...).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		served := serving(t, exec.Command(binary, append(flags, "--web", "--no-open", "--port", freePort(t), root)...))
+
+		want, got := fieldsOf(t, string(printed)), fieldsOf(t, served.get(t, "/api/panel"))
+
+		for _, name := range []string{"summary", "grade_rationale", "analysis_manifest", "analyzer_version"} {
+			if got[name] == nil || !reflect.DeepEqual(got[name], want[name]) {
+				t.Errorf("with %v the panel has as %s\n%v\nand the document has\n%v", flags, name, got[name], want[name])
+			}
+		}
+	}
+}
+
+func TestAPortInUseIsToldWithHowToChooseAnother(t *testing.T) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	var stdout, stderr strings.Builder
+
+	status := run([]string{"--web", "--no-open", "--port", port, projectOf(t, shop)}, present, &stdout, &stderr)
+
+	said := stderr.String()
+	if status != 1 || stdout.Len() != 0 || strings.Count(said, "\n") != 1 ||
+		!strings.HasPrefix(said, "golang-coupling: the port "+port+" cannot be used: ") || !strings.HasSuffix(said, "; choose another with --port\n") {
+		t.Errorf("the command exited %d and printed %q, error output %q; want 1, nothing and how to choose a port", status, stdout.String(), said)
+	}
+}
+
+func TestAPathThatCannotBeAnalyzedHasNoPanel(t *testing.T) {
+	var stdout, stderr strings.Builder
+
+	status := run([]string{"--web", "--no-open", "--port", freePort(t), filepath.Join(t.TempDir(), "none")}, present, &stdout, &stderr)
+
+	if status != 1 || stdout.Len() != 0 || !strings.HasPrefix(stderr.String(), "golang-coupling: the path does not exist: ") {
+		t.Errorf("the command exited %d and printed %q, error output %q; want 1, nothing and the reason", status, stdout.String(), stderr.String())
+	}
+}
+
+func TestTheBrowserIsOpenedAtTheAddressOfThePanel(t *testing.T) {
+	opened := filepath.Join(t.TempDir(), "opened")
+	served := serving(t, withOpener(t, fmt.Sprintf("echo \"$@\" > '%[1]s.new' && /bin/mv '%[1]s.new' '%[1]s'", opened)))
+
+	waitFor(t, opened)
+	if text, err := os.ReadFile(opened); err != nil || string(text) != served.address+"\n" {
+		t.Errorf("the browser was opened at %q (error %v), want %s", text, err, served.address)
+	}
+	if status, said := served.end(t, syscall.SIGTERM); status != 143 || said != "" {
+		t.Errorf("the command exited %d and said %q, want 143 and nothing", status, said)
+	}
+}
+
+func TestABrowserThatDoesNotOpenIsToldInALineAndStopsNothing(t *testing.T) {
+	for name, script := range map[string]string{"it fails": "exit 3", "there is none": ""} {
+		t.Run(name, func(t *testing.T) {
+			served := serving(t, withOpener(t, script))
+
+			said := served.waitForError(t)
+
+			if !strings.HasPrefix(said, "golang-coupling: the browser was not opened: ") || !strings.HasSuffix(said, "; open the address yourself\n") ||
+				strings.Count(said, "\n") != 1 {
+				t.Errorf("the command said %q, want a line that says so", said)
+			}
+			if page := served.get(t, "/"); page == "" {
+				t.Error("the panel is empty")
+			}
+		})
+	}
+}
+
+// Ctrl+C in a terminal goes to every program of its group, and the browser may be one that the command started.
+func TestTheBrowserIsNotOfTheGroupThatTheTerminalEnds(t *testing.T) {
+	groups := filepath.Join(t.TempDir(), "groups")
+	serving(t, withOpener(t, fmt.Sprintf("/bin/ps -o pgid= -p $$,$PPID > '%[1]s.new' && /bin/mv '%[1]s.new' '%[1]s'", groups)))
+
+	waitFor(t, groups)
+
+	text, err := os.ReadFile(groups)
+	if found := strings.Fields(string(text)); err != nil || len(found) != 2 || found[0] == found[1] {
+		t.Errorf("the groups of the command and of the browser are %q (error %v), want two", found, err)
+	}
+}
+
+func TestEachSystemOpensAnAddressInItsOwnWay(t *testing.T) {
+	const at = "http://127.0.0.1:3000/"
+	for system, want := range map[string]string{
+		"linux": "xdg-open " + at, "freebsd": "xdg-open " + at, "darwin": "open " + at, "windows": "rundll32 url.dll,FileProtocolHandler " + at,
+	} {
+		if got := strings.Join(opener(system, at), " "); got != want {
+			t.Errorf("on %s the browser is opened by %q, want %q", system, got, want)
+		}
+	}
+}
+
+// withOpener is a command that may open the browser, by this script. No other program is found, and none at all when the
+// script is empty.
+func withOpener(t *testing.T, script string) *exec.Cmd {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the browser of these tests is a script of sh")
+	}
+	tools := t.TempDir()
+	if script != "" {
+		if err := os.WriteFile(filepath.Join(tools, opener(runtime.GOOS, "")[0]), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	command := exec.Command(built(t), "--web", "--no-git", "--port", freePort(t), projectOf(t, shop))
+	command.Env = append(os.Environ(), "PATH="+tools)
+	return command
+}
+
+func freePort(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	return port
+}
+
+// served is a command that serves the panel.
+type served struct {
+	command *exec.Cmd
+	address string
+	errors  string // the file of its error output
+}
+
+// serving starts the command, which has to print the address of the panel and how to end it, and ends it with the test.
+func serving(t *testing.T, command *exec.Cmd) served {
+	t.Helper()
+	output, err := command.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	said, err := os.Create(filepath.Join(t.TempDir(), "errors"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	command.Stderr = said
+	if err := errors.Join(command.Start(), said.Close()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = command.Process.Kill()
+		_, _ = command.Process.Wait()
+	})
+	lines := bufio.NewReader(output)
+	first, _ := lines.ReadString('\n')
+	second, _ := lines.ReadString('\n')
+	address, isTold := strings.CutPrefix(strings.TrimSpace(first), "The panel is at ")
+	port := ""
+	for i, each := range command.Args {
+		if each == "--port" {
+			port = command.Args[i+1]
+		}
+	}
+	if !isTold || address != "http://127.0.0.1:"+port+"/" || second != "Press Ctrl+C to end it.\n" {
+		text, _ := os.ReadFile(said.Name())
+		t.Fatalf("%v printed\n%s%s\nand said %q; want the address of the panel and how to end it", command.Args, first, second, text)
+	}
+	return served{command, address, said.Name()}
+}
+
+func (s served) get(t *testing.T, path string) string {
+	t.Helper()
+	answer, err := http.Get(strings.TrimSuffix(s.address, "/") + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = answer.Body.Close() }()
+	text, err := io.ReadAll(answer.Body)
+	if err != nil || answer.StatusCode != http.StatusOK {
+		t.Fatalf("%s answers %d (error %v)", path, answer.StatusCode, err)
+	}
+	return string(text)
+}
+
+// end sends the signal, and gives the exit code and the error output.
+func (s served) end(t *testing.T, signal os.Signal) (int, string) {
+	t.Helper()
+	err := s.command.Process.Signal(signal)
+	state, waited := s.command.Process.Wait()
+	said, unread := os.ReadFile(s.errors)
+	if err := errors.Join(err, waited, unread); err != nil {
+		t.Fatal(err)
+	}
+	return state.ExitCode(), string(said)
+}
+
+// waitForError waits until the command says something in the error output.
+func (s served) waitForError(t *testing.T) string {
+	t.Helper()
+	for range 1000 {
+		if said, err := os.ReadFile(s.errors); err == nil && strings.HasSuffix(string(said), "\n") {
+			return string(said)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("the command said nothing in ten seconds")
+	return ""
+}
+
+func filesOf(t *testing.T, root string) map[string]time.Time {
+	t.Helper()
+	files := map[string]time.Time{}
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err == nil {
+			files[path] = info.ModTime()
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+func fieldsOf(t *testing.T, document string) map[string]any {
+	t.Helper()
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(document), &fields); err != nil {
+		t.Fatalf("%v in\n%s", err, document)
+	}
+	return fields
+}

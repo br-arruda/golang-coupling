@@ -37,6 +37,10 @@ With --history, it analyzes the path at commits spread across the window of --gi
 branch that is checked out: the oldest, the newest and others between them. Each has the configuration of now
 and the history that it had on its day. What is not committed is in none. It writes nothing in the repository.
 
+With --web, it shows the analysis in the browser: the grade with its reason, the packages by directory with what
+ties them, and what was not analyzed. The panel is served by the command itself, on this machine alone and with
+no network, until Ctrl+C ends it. It shows the project as it was when the command started.
+
 Flags:
 %s`, name, descriptions(flags))
 }

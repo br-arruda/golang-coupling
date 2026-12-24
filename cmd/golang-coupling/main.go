@@ -69,6 +69,9 @@ func analyze(asked *request, stdout, stderr io.Writer) (passed bool, err error) 
 		}
 		return true, writeTo(asked.output, stdout, write)
 	}
+	if asked.web {
+		return true, serve(asked, stdout, stderr)
+	}
 	found, baseline, err := analyzed(asked)
 	if err != nil {
 		return false, explain(asked, err)

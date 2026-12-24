@@ -37,9 +37,12 @@ type request struct {
 	// deps asks for what the project uses outside it.
 	deps bool
 	// history is how many commits to take for the series, nil when none is asked for and 0 when no number was given.
-	history  *int
-	analysis analysis.Options
-	gate     balance.Gate
+	history *int
+	// web asks for the panel in the browser, at this port of the machine, and notOpen for the browser to be left alone.
+	web, notOpen bool
+	port         int
+	analysis     analysis.Options
+	gate         balance.Gate
 }
 
 // newRequest gives a request with every default, and the flags that change it.
@@ -79,6 +82,7 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	flags.BoolVar(&asked.deps, "deps", false,
 		"print the modules outside the project that its packages use, the one that the most of\nthem use first (default: the report)")
 	asked.addHistory(flags)
+	asked.addWeb(flags)
 	flags.BoolVarP(&asked.help, "help", "h", false, "print this help and exit")
 	flags.BoolVarP(&asked.version, "version", "V", false, "print the version and exit")
 	tellRefusals(flags)
@@ -110,8 +114,8 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 	}
 	// The document has each issue with its severity, for the program to choose. A gate judges the Low ones too, and shows them
 	// only when they block. In a comparison, one that became a Medium one is worsened, and not new. A hotspot
-	// and a series count them.
-	r.analysis.AllIssues = r.all || r.json || r.check || r.baseline != "" || r.hotspots != nil || r.history != nil
+	// and a series count them, and so does the panel.
+	r.analysis.AllIssues = r.all || r.json || r.check || r.baseline != "" || r.hotspots != nil || r.history != nil || r.web
 	switch flags.NArg() {
 	case 0:
 		return nil

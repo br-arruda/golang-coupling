@@ -40,6 +40,10 @@ With --history, it analyzes the path at commits spread across the window of --gi
 branch that is checked out: the oldest, the newest and others between them. Each has the configuration of now
 and the history that it had on its day. What is not committed is in none. It writes nothing in the repository.
 
+With --web, it shows the analysis in the browser: the grade with its reason, the packages by directory with what
+ties them, and what was not analyzed. The panel is served by the command itself, on this machine alone and with
+no network, until Ctrl+C ends it. It shows the project as it was when the command started.
+
 Flags:
   -s, --summary            print a short summary (default: the whole report)
       --json               print one JSON document with all that is known, the Low issues and the
@@ -100,6 +104,12 @@ Flags:
                            its day (default: the report; without N, 12 commits);
                            it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
                            --deps, --no-git nor --all
+      --web                show the analysis in the browser, from this machine alone, until Ctrl+C
+                           (default: the report);
+                           it does not go with --summary, --json, --baseline, --check, --impact, --trace, --ai,
+                           --hotspots, --deps, --history, --output, --all nor --blind-spots
+      --port N             with --web, serve the panel at this port N (default: 3000)
+      --no-open            with --web, print the address and do not open the browser (default: it is opened)
   -h, --help               print this help and exit
   -V, --version            print the version and exit
 `
