@@ -34,7 +34,9 @@ type Declared struct {
 	Types []string
 	// IsStruct says that it is a type written as a struct, and Fields how many fields that has, those that are not exported too.
 	IsStruct bool
-	Fields   int
+	// HasLiteral says whether another package can write a literal of a type, by its name or by one that leads to it.
+	HasLiteral bool
+	Fields     int
 	// In is the type that it is written inside of, for a field and for a method of an interface.
 	In string
 	// Line is where it starts.
@@ -51,10 +53,9 @@ func SameOrder(a, b Declared) bool {
 
 // SameUnkeyed says whether a literal with no keys that another package could write of the first version of a struct has each
 // of its values in the same field of the second, or in one of the same type with another name in its place. One can be written
-// only while every field is exported, and only of a type that the other package can name: that a list of others may leave the
-// name out is not followed.
+// only while every field is exported, and only of a type that the other package can name, or that such a name leads to.
 func SameUnkeyed(was, is Declared) bool {
-	if !ast.IsExported(was.Name) || was.Fields != len(was.Members) || was.Fields == 0 {
+	if !was.HasLiteral || was.Fields != len(was.Members) || was.Fields == 0 {
 		return true
 	}
 	if is.Fields != was.Fields || is.Fields != len(is.Members) || !slices.Equal(was.Types, is.Types) {

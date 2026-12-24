@@ -9,7 +9,8 @@ import (
 // addType adds a type and, when it is visible, the members that are declarations of their own: the exported fields of a
 // struct and the exported methods of an interface.
 func (d *declaration) addType(spec *ast.TypeSpec) {
-	declared := Declared{Name: spec.Name.Name, Kind: coupling.TypeDeclaration, Visible: d.around.isReached(spec.Name.Name)}
+	declared := Declared{Name: spec.Name.Name, Kind: coupling.TypeDeclaration, Visible: d.around.isReached(spec.Name.Name),
+		HasLiteral: d.around.hasLiteral(spec.Name.Name)}
 	if _, parameters := eachAlone(spec.TypeParams); len(parameters) > 0 {
 		nameByPlace(parameters, spec.TypeParams, spec.Type)
 	}

@@ -64,6 +64,50 @@ func (r *reach) followType(name string) {
 	}
 }
 
+// literalsLedTo are the types that a literal of an exported one may be of, or have in it with no name: what an alias stands for,
+// what a type is defined from, and what a list or a map has. No other place lets a literal leave its type out.
+func (r *reach) literalsLedTo() map[string]bool {
+	found := map[string]bool{}
+	var lead func(ast.Expr)
+	follow := func(name string) {
+		if !found[name] {
+			found[name] = true
+			for _, spec := range r.declared[name].types {
+				lead(spec.Type)
+			}
+		}
+	}
+	lead = func(written ast.Expr) {
+		switch written := written.(type) {
+		case *ast.Ident:
+			follow(written.Name)
+		case *ast.ParenExpr:
+			lead(written.X)
+		case *ast.StarExpr:
+			lead(written.X)
+		case *ast.ArrayType:
+			lead(written.Elt)
+		case *ast.MapType:
+			lead(written.Key)
+			lead(written.Value)
+		case *ast.IndexExpr:
+			lead(written.X)
+			lead(written.Index)
+		case *ast.IndexListExpr:
+			lead(written.X)
+			for _, each := range written.Indices {
+				lead(each)
+			}
+		}
+	}
+	for name := range r.declared {
+		if ast.IsExported(name) {
+			follow(name)
+		}
+	}
+	return found
+}
+
 func (r *reach) followValue(value valueSpec) {
 	if value.typed != nil {
 		r.seenIn(value.typed)

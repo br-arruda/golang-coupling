@@ -78,6 +78,40 @@ func TestALiteralWithNoKeysIsToldWithItsStructWhateverChangedOfTheFields(t *test
 	}
 }
 
+// Another package writes a literal of a struct whose name it cannot write by a name that leads to it.
+func TestALiteralWithNoKeysIsToldForAStructThatAnotherNameLeadsTo(t *testing.T) {
+	const pair, swapped = "type p struct { From, To string }\n", "type p struct { To, From string }\n"
+	for name, test := range map[string]struct {
+		others, use       string
+		isFound, isListed bool
+	}{
+		"an alias":                       {"type A = p", `var V = hub.A{"x", "y"}`, true, false},
+		"an alias of an alias":           {"type a = p\ntype A = a", `var V = hub.A{"x", "y"}`, true, false},
+		"an alias, with keys":            {"type A = p", `var V = hub.A{From: "x"}`, false, true},
+		"a type defined from it":         {"type A p", `var V = hub.A{"x", "y"}`, true, false},
+		"a list":                         {"type A []p", `var V = hub.A{{"x", "y"}}`, true, false},
+		"a list of lists of pointers":    {"type A [][2]*p", `var V = hub.A{{{"x", "y"}}}`, true, false},
+		"the key of a map":               {"type A map[p]int", `var V = hub.A{{"x", "y"}: 1}`, true, false},
+		"what a type is made for":        {"type A = list[p]\ntype list[T any] []T", `var V = hub.A{{"x", "y"}}`, true, false},
+		"only a function that gives one": {"func F() p { return p{} }", "var V = hub.F()", false, false},
+		"only a field":                   {"type O struct { P p }", "var V = hub.O{}.P", false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			printed := reviewOfHub(t, pair+test.others, swapped+test.others, test.use)
+
+			if isTold := strings.HasPrefix(toldForOthers(printed), "    - p (type) - hub/hub.go:3\n"+dependsOnThem+"      Used by 1 package, 2 times:\n"); isTold != test.isFound {
+				t.Errorf("the review is\n%s\nwant p for others: %v", printed, test.isFound)
+			}
+			if isInside := strings.Contains(printed, "\n  Changed only inside:\n    - p (type)"); isInside == test.isFound {
+				t.Errorf("the review is\n%s\nwant p as changed only inside: %v", printed, !test.isFound)
+			}
+			if isListed := slices.Contains(strings.Split(printed, "\n"), "    - p - ./hub"); isListed != test.isListed {
+				t.Errorf("the review is\n%s\nwant p under what is not known: %v", printed, test.isListed)
+			}
+		})
+	}
+}
+
 // The literal is of a name that stands for another type now, which has other fields.
 func TestATypeThatIsGoneDoesNotSayThatNoLiteralWithNoKeysOfItIsLeft(t *testing.T) {
 	for use, isLiteral := range map[string]bool{`var V = hub.A{"x", "y"}`: true, `var V = hub.A{From: "x"}`: false} {
