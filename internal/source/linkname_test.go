@@ -17,6 +17,7 @@ func TestALinknameIsAReferenceToThePackageOfItsSecondName(t *testing.T) {
 		"with an escaped path":          {"//go:linkname f gopkg.in/yaml%2ev3.decode" + f, "Linkname gopkg.in/yaml.v3 decode"},
 		"among other comments":          {"// f is fast.\n//\n//go:linkname f runtime.nanotime" + f, "Linkname runtime nanotime"},
 		"not with a single name":        {"//go:linkname f" + f, ""},
+		"nor with three names":          {"//go:linkname f runtime.nanotime runtime.walltime" + f, ""},
 		"nor to a name with no package": {"//go:linkname f nanotime" + f, ""},
 		"nor to one that has no name":   {"//go:linkname f .nanotime" + f, ""},
 		"nor when it is only a comment": {"// //go:linkname f runtime.nanotime\n// go:linkname f runtime.nanotime" + f, ""},

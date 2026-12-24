@@ -22,6 +22,9 @@ type Discovery struct {
 	Packages []Package
 	// LeftOut are the Go files that are not read, each with the reason.
 	LeftOut []LeftOut
+	// Closed are the absolute paths of the directories that could not be read, of which nothing is known, nor of those below
+	// them.
+	Closed []string
 	// Mixed are the directories that are no package because their files declare more than one name.
 	Mixed []Mixed
 	// Partial says that the go.mod of the first module is above the analyzed directory, and that the rest of that module
@@ -40,7 +43,7 @@ func Find(path string, excludes func(file string) bool) (*Discovery, error) {
 	if err != nil {
 		return nil, err
 	}
-	directories, err := walk(root, "")
+	directories, closed, err := walk(root)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +51,7 @@ func Find(path string, excludes func(file string) bool) (*Discovery, error) {
 	if err != nil {
 		return nil, err
 	}
-	found := &Discovery{Root: root, Enclosing: homes[directories[0].home]}
+	found := &Discovery{Root: root, Enclosing: homes[directories[0].home], Closed: closed}
 	found.addPackages(directories, homes, excludes)
 	found.addModules(directories, homes)
 	return found, nil

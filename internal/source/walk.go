@@ -1,6 +1,7 @@
 package source
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,28 +17,42 @@ type directory struct {
 	files []string
 }
 
-// walk lists this directory and those below it that are part of a project, in the order of their names.
-func walk(path, home string) ([]directory, error) {
-	entries, err := os.ReadDir(path)
+// walk lists the analyzed directory and those below it that are part of a project, in the order of their names, and the paths
+// of those that could not be read, which it passes over. When it is the analyzed one there is nothing to analyze.
+func walk(root string) (directories []directory, closed []string, err error) {
+	entries, err := os.ReadDir(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, fmt.Errorf("%s cannot be read: %w", root, causeOf(err))
 	}
+	w := walker{}
+	w.enter(root, "", entries)
+	return w.directories, w.closed, nil
+}
+
+// walker keeps what a walk finds.
+type walker struct {
+	directories []directory
+	closed      []string
+}
+
+// enter adds a directory with these entries, and goes on to those below it.
+func (w *walker) enter(path, home string, entries []os.DirEntry) {
 	if hasGoMod(path) {
 		home = path
 	}
-	directories := []directory{{path: path, home: home, files: goFilesOf(path, entries)}}
+	w.directories = append(w.directories, directory{path: path, home: home, files: goFilesOf(path, entries)})
 	for _, entry := range entries {
 		// A symbolic link to a directory is no directory here.
 		if !entry.IsDir() || isNoPartOfAProject(entry.Name()) {
 			continue
 		}
-		below, err := walk(filepath.Join(path, entry.Name()), home)
-		if err != nil {
-			return nil, err
+		below := filepath.Join(path, entry.Name())
+		if inside, err := os.ReadDir(below); err == nil {
+			w.enter(below, home, inside)
+		} else {
+			w.closed = append(w.closed, below)
 		}
-		directories = append(directories, below...)
 	}
-	return directories, nil
 }
 
 // goFilesOf are the names of the entries that are Go files, or symbolic links to one.

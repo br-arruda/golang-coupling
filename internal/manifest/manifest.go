@@ -46,6 +46,8 @@ type Facts struct {
 	Excluded []string
 	// Unreadable are the files that could not be read or did not parse.
 	Unreadable []string
+	// Closed are the directories that could not be read.
+	Closed []string
 	// Mixed are the directories whose files declare more than one package name.
 	Mixed []string
 	// OutsideModules are the Go files in no module.
@@ -54,6 +56,10 @@ type Facts struct {
 	TypeErrors []string
 	// ImportCycles are the cycles of imports, each as "a -> b -> a".
 	ImportCycles []string
+	// Untied are the files with names of packages that could not be tied to one of their imports, and UntiedNames is the
+	// number of these names.
+	Untied      []string
+	UntiedNames int
 	// Unmatched are the patterns of the configuration that selected nothing, each with its key, as "subdomains.core: a/**".
 	Unmatched []string
 	// UnknownVolatility are the packages whose volatility is not known.

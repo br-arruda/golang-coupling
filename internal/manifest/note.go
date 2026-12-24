@@ -41,6 +41,9 @@ func notes(facts Facts) []Note {
 		{"files-unreadable", listed(facts.Unreadable,
 			"file {names} could not be read or parsed, so the couplings in it are unknown",
 			"files {names} could not be read or parsed, so the couplings in them are unknown")},
+		{"directories-unreadable", listed(facts.Closed,
+			"directory {names} could not be read, so the packages in it, if any, were not analyzed",
+			"directories {names} could not be read, so the packages in them, if any, were not analyzed")},
 		{"directories-of-many-packages", listed(facts.Mixed,
 			"directory {names} has files of more than one package, which Go does not allow, so it was not read",
 			"directories {names} have files of more than one package, which Go does not allow, so they were not read")},
@@ -56,6 +59,7 @@ func notes(facts Facts) []Note {
 		{"import-cycles", listed(facts.ImportCycles,
 			"cycle of imports {names} was found, which Go does not compile, so references between and through its packages may be missing",
 			"cycles of imports {names} were found, which Go does not compile, so references between and through their packages may be missing")},
+		{"package-names-untied", untied(facts)},
 		{"patterns-unmatched", listed(facts.Unmatched,
 			"pattern of the configuration {names} selected nothing, so what it declares is not in effect; correct it or remove it",
 			"patterns of the configuration {names} selected nothing, so what they declare is not in effect; correct them or remove them")},
@@ -120,6 +124,18 @@ func wideCommits(facts Facts) string {
 func shareOfWideCommits(facts Facts) string {
 	return strconv.Itoa(facts.WideCommits) + " of " + counted(facts.WideCommits+facts.CountedCommits, "commit", "commits") +
 		" of the window that changed Go files, tests aside, did so in more than " + strconv.Itoa(facts.MaxPackages) + " packages"
+}
+
+func untied(facts Facts) string {
+	through := "them"
+	if facts.UntiedNames == 1 {
+		through = "it"
+	}
+	missing := ", so the references through " + through + " are missing"
+	return about(listed(facts.Untied,
+		"file {names} could not be tied to one of its imports"+missing,
+		"files {names} could not be tied to one of their imports"+missing),
+		counted(facts.UntiedNames, "name of a package", "names of packages")+" in ", "")
 }
 
 func unknownVolatility(packages []string) string {

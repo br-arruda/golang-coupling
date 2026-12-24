@@ -86,6 +86,9 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 		{"files-unreadable", Facts{Unreadable: one}, Facts{Unreadable: two},
 			"1 file (a) could not be read or parsed, so the couplings in it are unknown.",
 			"2 files (a and b) could not be read or parsed, so the couplings in them are unknown."},
+		{"directories-unreadable", Facts{Closed: one}, Facts{Closed: two},
+			"1 directory (a) could not be read, so the packages in it, if any, were not analyzed.",
+			"2 directories (a and b) could not be read, so the packages in them, if any, were not analyzed."},
 		{"directories-of-many-packages", Facts{Mixed: one}, Facts{Mixed: two},
 			"1 directory (a) has files of more than one package, which Go does not allow, so it was not read.",
 			"2 directories (a and b) have files of more than one package, which Go does not allow, so they were not read."},
@@ -98,6 +101,9 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 		{"import-cycles", Facts{ImportCycles: one}, Facts{ImportCycles: two},
 			"1 cycle of imports (a) was found, which Go does not compile, so references between and through its packages may be missing.",
 			"2 cycles of imports (a and b) were found, which Go does not compile, so references between and through their packages may be missing."},
+		{"package-names-untied", Facts{Untied: one, UntiedNames: 1}, Facts{Untied: two, UntiedNames: 3},
+			"1 name of a package in 1 file (a) could not be tied to one of its imports, so the references through it are missing.",
+			"3 names of packages in 2 files (a and b) could not be tied to one of their imports, so the references through them are missing."},
 		{"patterns-unmatched", Facts{Unmatched: one}, Facts{Unmatched: two},
 			"1 pattern of the configuration (a) selected nothing, so what it declares is not in effect; correct it or remove it.",
 			"2 patterns of the configuration (a and b) selected nothing, so what they declare is not in effect; correct them or remove them."},
@@ -110,6 +116,11 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 		expectNotes(t, test.one, Note{test.name, test.wantOne})
 		expectNotes(t, test.many, Note{test.name, test.wantMany})
 	}
+}
+
+func TestTheNamesThatAreTiedToNoImportAreCountedApartFromTheirFiles(t *testing.T) {
+	expectNotes(t, Facts{Untied: []string{"a"}, UntiedNames: 2}, Note{"package-names-untied",
+		"2 names of packages in 1 file (a) could not be tied to one of its imports, so the references through them are missing."})
 }
 
 func TestANoteNamesTheFirstFiveAndSaysHowManyMoreThereAre(t *testing.T) {
@@ -162,8 +173,8 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
 		"history-not-read", "shallow-history", "wide-commits", "files-not-built", "files-excluded", "files-unreadable",
-		"directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
-		"patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
+		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
+		"package-names-untied", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
 	first := New(facts).Notes
@@ -193,6 +204,7 @@ func everything() Facts {
 		Platform: platform, NoHistory: TurnedOff, Edges: 1, WideCommits: 1, PartialModule: "example.com/app",
 		ConfigurationOutside: "../.coupling.toml", OutsideNotRead: true,
 		NotBuilt: []string{"a.go"}, Excluded: []string{"b.go", "c.go"}, Unreadable: []string{"d.go"}, Mixed: []string{"e"},
+		Closed: []string{"m"}, Untied: []string{"n.go"}, UntiedNames: 1,
 		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, ImportCycles: []string{"./i -> ./j -> ./i"},
 		Unmatched: []string{"subdomains.core: k"}, UnknownVolatility: []string{"./l"},
 	}

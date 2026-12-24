@@ -128,3 +128,53 @@ func TestTheErrorsOfTypesThatAFileNotReadMayCauseAreNotTold(t *testing.T) {
 		})
 	}
 }
+
+func TestAnErrorOfTypesThatAValueFromOutsideMayCauseIsNotTold(t *testing.T) {
+	const names = "package names\n\nimport \"net/http\"\n\nconst (\n\tGet string = http.MethodGet\n\tPost string = http.MethodPost\n)\n\n" +
+		"const (\n\tOne int = http.StatusOK + iota\n\tTwo\n)\n\ntype Row [len(Get)]int\n\nconst A, B, Max int8 = 1, 1, 100\n"
+	const again = "package again\n\nimport \"m/names\"\n\nconst (\n\tGet = names.Get + \"!\"\n\tPost = names.Post + \"!\"\n)\n"
+	const none = 0
+	for name, test := range map[string]struct {
+		code string
+		want int
+	}{
+		"keys of a map":                                   {"var x = map[string]string{names.Get: \"\", names.Post: \"\"}", none},
+		"through another package":                         {"var x = map[string]string{again.Get: \"\", again.Post: \"\"}", none},
+		"through its own constants":                       {"const (\n\tget = again.Get\n\tpost = again.Post\n)\n\nvar x = map[string]string{get: \"\", post: \"\"}", none},
+		"through constants declared later":                {"var x = map[string]string{c: \"\", d: \"\"}\n\nconst c, d = e, f\n\nconst e, f = names.Get, names.Post", none},
+		"through those of a function":                     {"func f() {\n\tconst get, post = names.Get, names.Post\n\t_ = map[string]string{get: \"\", post: \"\"}\n}", none},
+		"with the value of the one before":                {"var x = map[int]string{names.One: \"\", names.Two: \"\"}", none},
+		"a length of the one before":                      {"const (\n\tone = len(names.Get) + iota\n\ttwo\n)\n\nfunc f() { _ = \"\"[two] }", none},
+		"cases of a switch":                               {"func f(x string) {\n\tswitch x {\n\tcase names.Get:\n\tcase names.Post:\n\t}\n}", none},
+		"an index":                                        {"var x = [3]int{}[len(names.Get)-1]", none},
+		"the length of an array":                          {"var a [len(names.Get)]int\n\nfunc f() { _ = a[2] }", none},
+		"the length of one of a package":                  {"func f(r names.Row) { _ = r[2] }", none},
+		"the length that a constant takes":                {"var a [len(names.Get)]int\n\nconst last = len(a) - 1\n\nfunc f() { _ = \"abc\"[last] }", none},
+		"the length that a key gives":                     {"var a = [...]int{len(names.Get): 1}\n\nfunc f() { _ = a[2] }", none},
+		"an overflow":                                     {"func f() { _ = int8(len(names.Get) - 200) }", none},
+		"a division":                                      {"func f() { _ = 1 / len(names.Get) }", none},
+		"the size of a type from outside":                 {"type own struct{ outside.T }\n\nconst size = unsafe.Sizeof(own{})\n\nfunc f() { _ = [size]int{}[300] }", none},
+		"a value that is missing":                         {"const a, b string = missing, other\n\nvar x = map[string]int{a: 1, b: 2}", 2},
+		"but for two known keys":                          {"var x = map[string]string{\"a\": \"\", \"a\": \"\"}", 1},
+		"but for two known constants":                     {"var x = map[int8]string{names.A: \"\", names.B: \"\"}", 1},
+		"but for a known length":                          {"var a [2]int\n\nfunc f() { _ = a[2] }", 1},
+		"but for a known overflow":                        {"const x int8 = names.Max * 2", 1},
+		"but for a known length of keys":                  {"var a = [...]int{1: 1}\n\nfunc f() { _ = a[2] }", 1},
+		"a wrong type, not told apart from a wrong value": {"var x int = names.Get", none},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := write(t, map[string]string{
+				"go.mod": "module m\n", "names/names.go": names, "again/again.go": again,
+				"use/use.go": "package use\n\nimport (\n\t\"m/again\"\n\t\"m/names\"\n\t\"unsafe\"\n\n\t\"example.org/outside\"\n)\n\n" + test.code + "\n",
+			})
+
+			var want []source.TypeErrors
+			if test.want > 0 {
+				want = []source.TypeErrors{{Package: "m/use", Count: test.want}}
+			}
+			if got := source.Read(find(t, root)).TypeErrors; !reflect.DeepEqual(got, want) {
+				t.Errorf("%s\nhas the errors %+v, want %+v", test.code, got, want)
+			}
+		})
+	}
+}

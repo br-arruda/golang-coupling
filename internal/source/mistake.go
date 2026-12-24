@@ -146,11 +146,20 @@ func (j *judge) knowsAll(in ast.Node) bool {
 			qualifier, ok := node.X.(*ast.Ident)
 			known = known && (!ok || j.info.Uses[qualifier] != nil)
 		case *ast.Ident:
-			known = known && j.knowsObject(j.info.ObjectOf(node))
+			known = known && j.knowsName(node)
 		}
 		return known
 	})
 	return known
+}
+
+// knowsName says whether what a name stands for is known. Where a constant is declared, its value is what the declaration
+// gives, right or wrong.
+func (j *judge) knowsName(name *ast.Ident) bool {
+	if declared, ok := j.info.Defs[name].(*types.Const); ok {
+		return j.knows(declared.Type(), partsOf)
+	}
+	return j.knowsObject(j.info.ObjectOf(name))
 }
 
 func (j *judge) knowsObject(object types.Object) bool {
@@ -159,6 +168,8 @@ func (j *judge) knowsObject(object types.Object) bool {
 		return true
 	case *types.PkgName:
 		return j.isTrusted(object.Imported().Path())
+	case *types.Const:
+		return !j.unsureConstants[object] && j.isOfTrusted(object) && j.knows(object.Type(), partsOf)
 	default:
 		return j.isOfTrusted(object) && j.knows(object.Type(), partsOf)
 	}
@@ -208,6 +219,8 @@ func (j *judge) knowsAlone(of types.Type) bool {
 		return of.Kind() != types.Invalid
 	case *types.Named:
 		return j.isOfTrusted(of.Obj())
+	case *types.Array:
+		return !j.unsureArrays[of]
 	default:
 		return true
 	}
