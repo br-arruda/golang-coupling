@@ -7,6 +7,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
 const module = "example.com/shop"
@@ -26,6 +27,33 @@ func TestTheSummaryStartsWithTheGradeAndTheReasonForIt(t *testing.T) {
 		"Why this grade: Because of that.\n"
 	if !strings.HasPrefix(got, want) {
 		t.Errorf("the summary is\n%s\nwant it to start with\n%s", got, want)
+	}
+}
+
+func TestWhatWasNotLookedAtClosesTheSummary(t *testing.T) {
+	unseen := manifest.Manifest{
+		BlindSpots: []manifest.BlindSpot{{Name: "teams", Description: "Teams are not known."}, {Name: "timing", Description: "Nor is time."}},
+		Notes:      []manifest.Note{{Name: "lost", Text: "1 file was lost."}, {Name: "cut", Text: "The history is cut."}},
+	}
+	clean := manifest.Manifest{BlindSpots: unseen.BlindSpots}
+	const notes = "Run-specific notes:\n  - 1 file was lost.\n  - The history is cut.\n"
+	const pointer = "ℹ 2 structural blind spots not analyzed — see --blind-spots.\n"
+	const inFull = "Structural blind spots:\n  - teams: Teams are not known.\n  - timing: Nor is time.\n"
+	for _, test := range []struct {
+		manifest manifest.Manifest
+		inFull   bool
+		want     string
+	}{
+		{unseen, false, notes + pointer},
+		{unseen, true, notes + inFull},
+		{clean, false, pointer},
+		{clean, true, inFull},
+	} {
+		got := written(t, Summary{Project: shop(), Manifest: test.manifest, BlindSpots: test.inFull})
+
+		if want := "\n\nNot Analyzed (blind spots):\n" + test.want; !strings.HasSuffix(got, want) {
+			t.Errorf("the summary is\n%s\nwant it to end with\n%s", got, want)
+		}
 	}
 }
 

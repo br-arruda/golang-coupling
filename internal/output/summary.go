@@ -28,7 +28,7 @@ type Summary struct {
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (s Summary) Write(w io.Writer) error {
 	couplings := s.Project.Couplings()
-	sections := []string{s.heading(), dimensions(couplings), balanceState(couplings)}
+	sections := []string{s.heading(), dimensions(couplings), balanceState(couplings), s.notAnalyzed()}
 	sections = slices.DeleteFunc(sections, func(each string) bool { return each == "" })
 	_, err := io.WriteString(w, strings.Join(sections, "\n"))
 	return err
@@ -47,4 +47,21 @@ func (s Summary) heading() string {
 		"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"+
 		"Grade: %s | Score: %.2f/1.00 | Packages: %d\nWhy this grade: %s\n",
 		s.Name, s.Report.Grade, s.Report.Score, len(s.Project.Packages()), s.Report.Reason.Summary)
+}
+
+// notAnalyzed tells what this run lost and what no run sees, so that no issue is not read as no problem.
+func (s Summary) notAnalyzed() string {
+	text := "Not Analyzed (blind spots):\n"
+	var notes, blindSpots []string
+	for _, each := range s.Manifest.Notes {
+		notes = append(notes, "- "+each.Text)
+	}
+	text += section("Run-specific notes:", notes...)
+	if !s.BlindSpots {
+		return text + fmt.Sprintf("ℹ %d structural blind spots not analyzed — see --blind-spots.\n", len(s.Manifest.BlindSpots))
+	}
+	for _, each := range s.Manifest.BlindSpots {
+		blindSpots = append(blindSpots, "- "+each.Name+": "+each.Description)
+	}
+	return text + section("Structural blind spots:", blindSpots...)
 }
