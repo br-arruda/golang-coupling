@@ -3,6 +3,7 @@ package source
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/scanner"
 	"io/fs"
@@ -90,6 +91,11 @@ func (r *reader) unparsed(file File, tree *ast.File, err error) Unparsed {
 		told.Line, told.Error = read.PositionFor(read.Pos(first.Pos.Offset), false).Line, first.Msg
 	}
 	return told
+}
+
+// unreadable is the error of a file or a directory that cannot be read, in plain words.
+func unreadable(path string, err error) error {
+	return fmt.Errorf("%s cannot be read: %w", path, causeOf(err))
 }
 
 // causeOf is an error without the name of the system call and the path on the machine, when it has them.

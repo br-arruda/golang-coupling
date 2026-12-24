@@ -46,7 +46,7 @@ type Facts struct {
 	Excluded []string
 	// Unreadable are the files that could not be read or did not parse.
 	Unreadable []string
-	// Closed are the directories that could not be read.
+	// Closed are the directories, and the go.mod files, that could not be read.
 	Closed []string
 	// Mixed are the directories whose files declare more than one package name.
 	Mixed []string

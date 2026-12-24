@@ -3,7 +3,6 @@ package analysis
 import (
 	"errors"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
@@ -156,7 +155,10 @@ func mixed(found *source.Discovery) []string {
 // unmatched are the patterns that selected no directory with a Go file and, of exclude, those that left no file out. One
 // whose package could not be read is no mistake of the configuration.
 func unmatched(settings *config.Config, found *source.Discovery) []string {
-	directories, excluded := slices.Clone(found.Closed), []string(nil)
+	var directories, excluded []string
+	for _, each := range found.Closed {
+		directories = append(directories, strings.TrimSuffix(each, string(filepath.Separator)+"go.mod"))
+	}
 	for _, each := range found.Packages {
 		directories = append(directories, each.Dir)
 	}

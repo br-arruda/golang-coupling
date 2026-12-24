@@ -96,25 +96,36 @@ func TestTheNamesOfPackagesThatNoImportExplainsAreTold(t *testing.T) {
 	})
 }
 
-func TestADirectoryThatCannotBeReadIsToldAndItsPatternIsNoMistake(t *testing.T) {
-	root := directoryOf(t, map[string]string{
-		".coupling.toml": "[subdomains]\ngeneric = ['a']\nsupporting = ['data/db']\n",
-		"go.mod":         "module example.com/shop\n",
-		"a/a.go":         "package a\n",
-		"data/db/db.go":  "package db\n",
-	})
-	closed := filepath.Join(root, "data", "db")
-	if err := os.Chmod(closed, 0); err != nil {
+func TestADirectoryOrAGoModThatCannotBeReadIsToldAndItsPatternIsNoMistake(t *testing.T) {
+	for _, closed := range []string{"data/db", "data/db/go.mod"} {
+		t.Run(closed, func(t *testing.T) {
+			root := directoryOf(t, map[string]string{
+				".coupling.toml": "[subdomains]\ngeneric = ['a']\nsupporting = ['data/db']\n",
+				"go.mod":         "module example.com/shop\n",
+				"a/a.go":         "package a\n",
+				"data/db/go.mod": "module example.com/db\n",
+				"data/db/db.go":  "package db\n",
+			})
+			closeTo(t, filepath.Join(root, filepath.FromSlash(closed)))
+
+			wantFacts(t, run(t, analysis.Options{Path: root, WithoutHistory: true}), manifest.Facts{
+				NoHistory: manifest.TurnedOff, Closed: []string{closed},
+			})
+		})
+	}
+}
+
+// closeTo makes a file or a directory one that the person who runs the tests cannot open, where the system obeys.
+func closeTo(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Chmod(path, 0); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(closed, 0o700) }) // so that the directory of the test can be removed
-	if _, err := os.ReadDir(closed); err == nil {
-		t.Skip("this system lets the person who runs the tests read any directory")
+	t.Cleanup(func() { _ = os.Chmod(path, 0o700) }) // so that the directory of the test can be removed
+	if opened, err := os.Open(path); err == nil {
+		_ = opened.Close()
+		t.Skip("this system lets the person who runs the tests open anything")
 	}
-
-	wantFacts(t, run(t, analysis.Options{Path: root, WithoutHistory: true}), manifest.Facts{
-		NoHistory: manifest.TurnedOff, Closed: []string{"data/db"},
-	})
 }
 
 func TestAPreludeAndAnExclusionThatSelectNothingAreToldWithTheOtherPatterns(t *testing.T) {

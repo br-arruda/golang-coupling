@@ -22,8 +22,8 @@ type Discovery struct {
 	Packages []Package
 	// LeftOut are the Go files that are not read, each with the reason.
 	LeftOut []LeftOut
-	// Closed are the absolute paths of the directories that could not be read, of which nothing is known, nor of those below
-	// them.
+	// Closed are the absolute paths of the directories that could not be read, and of the go.mod files that could not. Nothing
+	// is known of such a directory, or of the one of such a file, nor of those below them.
 	Closed []string
 	// Mixed are the directories that are no package because their files declare more than one name.
 	Mixed []Mixed

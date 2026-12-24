@@ -86,11 +86,20 @@ func hasGoMod(directory string) bool {
 	return err == nil && !info.IsDir()
 }
 
+// hasClosedGoMod says whether a directory has a go.mod that cannot be read, so that nobody knows of which module it is.
+func hasClosedGoMod(directory string) bool {
+	if !hasGoMod(directory) {
+		return false
+	}
+	_, err := readModule(directory)
+	return err != nil && !errors.Is(err, errNoPath)
+}
+
 func readModule(directory string) (Module, error) {
 	file := filepath.Join(directory, goModFile)
 	content, err := os.ReadFile(file)
 	if err != nil {
-		return Module{}, err
+		return Module{}, unreadable(file, err)
 	}
 	path := declaredPath(string(content))
 	if path == "" {
