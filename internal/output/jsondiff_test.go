@@ -53,7 +53,7 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 
 func TestTheDocumentOfNoChangeHasEmptyListsAndThatOfNoBaselineHasNoDifference(t *testing.T) {
 	document := documentOfShop()
-	document.Baseline = &Baseline{Project: analyzed(module), Comparison: balance.Comparison{ScoreDelta: -0.00001, Before: balance.GradeA, After: balance.GradeA}}
+	document.Baseline = &Baseline{Project: analyzed(module), Comparison: balance.Comparison{Before: balance.GradeA, After: balance.GradeA}}
 
 	wantField(t, document, "diff", `{"new_issues":[],"resolved_issues":[],"worsened_issues":[],"unchanged":0,"score_delta":0,"grade_change":{"baseline":"A","current":"A"}}`)
 

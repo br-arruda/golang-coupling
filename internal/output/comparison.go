@@ -53,7 +53,7 @@ func (b Baseline) heading(title string) string {
 	return fmt.Sprintf("%s\n"+
 		"═══════════════════════════════════════════════════════════\n"+
 		"Baseline: %s\nGrade: %s -> %s\nBalance Score delta: %s\n",
-		title, b.Revision, b.Comparison.Before, b.Comparison.After, deltaText(b.Comparison.ScoreDelta))
+		title, b.Revision, b.Comparison.Before, b.Comparison.After, deltaText(b.Comparison.ScoreDelta, 3))
 }
 
 func (c Comparison) list(title string, issues []balance.Change) string {

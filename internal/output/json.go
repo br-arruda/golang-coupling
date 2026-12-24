@@ -105,11 +105,7 @@ type rounded float64
 
 // MarshalJSON writes the number as any other one.
 func (r rounded) MarshalJSON() ([]byte, error) {
-	number := math.Round(float64(r) * 10000)
-	if number == 0 {
-		return []byte("0"), nil // a small number below zero would be "-0"
-	}
-	return json.Marshal(number / 10000)
+	return json.Marshal(math.Round(float64(r)*10000) / 10000)
 }
 
 // Write writes the document at once, indented and with a line break at the end.

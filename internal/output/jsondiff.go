@@ -1,6 +1,11 @@
 package output
 
-import "github.com/br-arruda/golang-coupling/internal/balance"
+import (
+	"encoding/json"
+	"strconv"
+
+	"github.com/br-arruda/golang-coupling/internal/balance"
+)
 
 // differenceDocument is what changed from a revision. Its lists have the documents of the issues, the resolved ones with the
 // evidence of the revision.
@@ -9,7 +14,7 @@ type differenceDocument struct {
 	Resolved   []issueDocument     `json:"resolved_issues"`
 	Worsened   []worsenedDocument  `json:"worsened_issues"`
 	Unchanged  int                 `json:"unchanged"`
-	ScoreDelta rounded             `json:"score_delta"`
+	ScoreDelta deltaNumber         `json:"score_delta"`
 	Grades     gradeChangeDocument `json:"grade_change"`
 }
 
@@ -42,7 +47,7 @@ func (b *Baseline) difference(now evidence) *differenceDocument {
 		Resolved:   listOf(changed.Resolved, evidenceOf(b.Project, b.CoChanges).issue),
 		Worsened:   listOf(changed.Worsened, now.worsened),
 		Unchanged:  changed.Unchanged,
-		ScoreDelta: rounded(changed.ScoreDelta),
+		ScoreDelta: deltaNumber(changed.ScoreDelta),
 		Grades:     gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()},
 	}
 }
@@ -52,4 +57,16 @@ func (e evidence) worsened(issue balance.Change) worsenedDocument {
 		issueDocument: e.issue(issue.Issue),
 		Was:           wasDocument{Severity: issue.Was.Severity.String(), Score: rounded(issue.Was.Score), Count: issue.Was.Count()},
 	}
+}
+
+// deltaNumber is a difference of scores with the four decimals of any other number, or as many as show that there is one.
+type deltaNumber float64
+
+// MarshalJSON writes the number as any other one.
+func (d deltaNumber) MarshalJSON() ([]byte, error) {
+	number, err := strconv.ParseFloat(deltaText(float64(d), 4), 64)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(number)
 }

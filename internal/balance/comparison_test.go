@@ -28,6 +28,14 @@ func TestTheIssuesOfTwoReportsAreComparedByTheirKeys(t *testing.T) {
 	}
 }
 
+func TestADifferenceThatOnlyTheOrderOfTheSumsMakesIsNone(t *testing.T) {
+	for score, want := range map[float64]float64{math.Nextafter(0.5, 0): 0, math.Nextafter(0.5, 1): 0, 0.75: 0.25} {
+		if got := Compare(Report{Score: 0.5}, Report{Score: score}).ScoreDelta; got != want {
+			t.Errorf("from 0.5 to %v the score changes by %v, want %v", score, got, want)
+		}
+	}
+}
+
 func TestAnIssueIsWorsenedByItsSeverityItsScoreOrItsCount(t *testing.T) {
 	before := Issue{Kind: HighEfferentCoupling, Severity: Medium, Source: a, Target: "31 dependencies", Score: 0.5, TimesLimit: 1.5}
 	for name, test := range map[string]struct {

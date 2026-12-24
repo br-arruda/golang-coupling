@@ -2,7 +2,7 @@ package output
 
 import (
 	"fmt"
-	"math"
+	"strings"
 )
 
 // scoreText is a score with two decimals, as every text shows it. Only a score that is at an end of the scale is shown as
@@ -17,12 +17,19 @@ func scoreText(score float64) string {
 // balanceScore is the mean of the scores of the couplings. It is not the grade, which rests on the issues.
 func (s Summary) balanceScore() string { return scoreText(s.Report.Score) + "/1.00" }
 
-// deltaText is the difference of two scores with its sign and three decimals, for what one change does is often small.
-func deltaText(delta float64) string {
-	if math.Abs(delta) < 0.0005 {
-		delta = 0 // or a small loss would show as "-0.000"
+// deltaText is the difference of two scores with its sign and this many decimals, or as many as it takes to show a digit
+// that is not zero, for what one change does is often small. No difference has no sign.
+func deltaText(delta float64, decimals int) string {
+	if delta == 0 {
+		return fmt.Sprintf("%.*f", decimals, delta)
 	}
-	return fmt.Sprintf("%+.3f", delta)
+	for {
+		text := fmt.Sprintf("%+.*f", decimals, delta)
+		if strings.ContainsAny(text, "123456789") {
+			return text
+		}
+		decimals++
+	}
 }
 
 // apart gives two scores that are not the same, with two decimals or as many as it takes to tell one from the other.

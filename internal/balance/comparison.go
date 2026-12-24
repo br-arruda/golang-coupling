@@ -28,7 +28,7 @@ type Change struct {
 }
 
 // ScoreMoved says whether the score is another one, and not only the same with its parts summed in another order.
-func (c Change) ScoreMoved() bool { return math.Abs(c.Score-c.Was.Score) > sameScore }
+func (c Change) ScoreMoved() bool { return !isSameScore(c.Score, c.Was.Score) }
 
 // NewOnes gives new issues as changes from nothing.
 func NewOnes(issues []Issue) []Change {
@@ -50,7 +50,10 @@ func (i Issue) Count() string {
 // Compare says what changed between two reports, both with all the issues: a Low one that is not listed would look new when
 // it becomes a Medium one.
 func Compare(before, after Report) Comparison {
-	comparison := Comparison{ScoreDelta: after.Score - before.Score, Before: before.Grade, After: after.Grade}
+	comparison := Comparison{Before: before.Grade, After: after.Grade}
+	if !isSameScore(before.Score, after.Score) {
+		comparison.ScoreDelta = after.Score - before.Score
+	}
 	earlier, later := byKey(before.Issues), byKey(after.Issues)
 	for _, issue := range after.Issues {
 		switch old, isOld := earlier[issue.Key()]; {
@@ -80,6 +83,8 @@ func byKey(issues []Issue) map[Key]Issue {
 
 // sameScore is how far two scores may be for their difference to come from the order of the sums alone.
 const sameScore = 1e-9
+
+func isSameScore(one, other float64) bool { return math.Abs(one-other) <= sameScore }
 
 func (i Issue) isWorseThan(before Issue) bool {
 	return i.Severity > before.Severity || i.Score < before.Score-sameScore || i.TimesLimit > before.TimesLimit

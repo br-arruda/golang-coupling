@@ -2,6 +2,7 @@ package output
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
@@ -102,9 +103,9 @@ Resolved Issues:
 
 func TestAComparisonWithNoChangeHasNoIssueInItsLists(t *testing.T) {
 	comparison := changed()
-	comparison.Baseline.Comparison = balance.Comparison{ScoreDelta: -0.0001, Before: balance.GradeA, After: balance.GradeA}
+	comparison.Baseline.Comparison = balance.Comparison{Before: balance.GradeA, After: balance.GradeA}
 
-	expect(t, comparison, "Grade: A -> A\nBalance Score delta: +0.000\n")
+	expect(t, comparison, "Grade: A -> A\nBalance Score delta: 0.000\n")
 	expect(t, comparison, "\nNew Issues:\n  (none)\n\nResolved Issues:\n  (none)\n\nWorsened Issues:\n  (none)\n\nNot Analyzed")
 }
 
@@ -133,5 +134,23 @@ func TestAWorsenedIssueSaysWhatItWas(t *testing.T) {
 
 		comparison.All = true
 		expect(t, comparison, "\nWorsened Issues:\n  - "+test.want+"\n\n")
+	}
+}
+
+func TestTheDifferenceOfTheScoreNeverHidesItsSign(t *testing.T) {
+	for delta, want := range map[float64][2]string{ // in the text and in the document
+		0: {"0.000", "0"}, 0.25: {"+0.250", "0.25"}, -0.0124: {"-0.012", "-0.0124"}, -0.0126: {"-0.013", "-0.0126"},
+		-0.0002: {"-0.0002", "-0.0002"}, 0.0004: {"+0.0004", "0.0004"}, 0.0007: {"+0.001", "0.0007"},
+		-0.00001234: {"-0.00001", "-0.00001"}, 0.0000002: {"+0.0000002", "2e-7"},
+	} {
+		comparison := changed()
+		comparison.Baseline.Comparison.ScoreDelta = delta
+		document := documentOfShop()
+		document.Baseline = &comparison.Baseline
+
+		expect(t, comparison, "\nBalance Score delta: "+want[0]+"\n")
+		if got := field(t, document, "diff"); !strings.Contains(got, `"score_delta":`+want[1]+`,`) {
+			t.Errorf("the difference of a score of %v is\n%s\nwant the number %s", delta, got, want[1])
+		}
 	}
 }
