@@ -20,7 +20,9 @@ type Review struct {
 	Parted *Parted
 	// Packages are those with a file that was compared, by directory, also the ones where nothing was found.
 	Packages []Package
-	Unknown  Unknown
+	// Tests are the candidates to be run for the change. None was run.
+	Tests   TestCandidates
+	Unknown Unknown
 }
 
 // Parted is the last commit that the revision and what is checked out both have.

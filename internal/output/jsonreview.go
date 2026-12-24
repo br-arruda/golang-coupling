@@ -20,6 +20,7 @@ type reviewDocument struct {
 	AnalyzerVersion string           `json:"analyzer_version"`
 	Revision        revisionDocument `json:"revision"`
 	Found           foundDocument    `json:"found_in_code"`
+	Tests           testsDocument    `json:"test_candidates"`
 	Unknown         unknownDocument  `json:"not_known"`
 	Manifest        manifestDocument `json:"analysis_manifest"`
 }
@@ -53,6 +54,38 @@ type reviewedDocument struct {
 	HasUnfollowed bool `json:"has_reach_not_followed"`
 	// Audience is who may use the package besides those that were read.
 	Audience review.Audience `json:"audience"`
+}
+
+// testsDocument are the packages whose tests may cover the change. None was run.
+type testsDocument struct {
+	Note     string              `json:"note"`
+	Packages []candidateDocument `json:"packages"`
+	// Commands run all of them but for those that are not built.
+	Commands []string `json:"commands"`
+	// Without have no test file in their directory, and of Unread it is not known.
+	Without []namedDocument    `json:"changed_with_no_test_file"`
+	Unread  []namedDocument    `json:"changed_with_test_files_not_read"`
+	Files   []testFileDocument `json:"changed_test_files"`
+}
+
+// candidateDocument is a directory with test files and all the reasons that make it a candidate.
+type candidateDocument struct {
+	Package namedDocument   `json:"package"`
+	Changed bool            `json:"is_changed"`
+	Uses    []usedDocument  `json:"uses_changed_names"`
+	Imports []namedDocument `json:"tests_import_changed_packages"`
+	// IsRun is false when its test files need a tag or another platform, so that no command has it.
+	IsRun bool `json:"is_in_commands"`
+}
+
+type usedDocument struct {
+	Package namedDocument `json:"package"`
+	Names   []string      `json:"names"`
+}
+
+type testFileDocument struct {
+	File   string `json:"file"`
+	Change string `json:"change"`
 }
 
 type dependentsDocument struct {
@@ -142,6 +175,11 @@ func (r ReviewJSON) Write(w io.Writer) error {
 		AnalyzerVersion: r.Version,
 		Revision:        revision,
 		Found:           foundDocument{listOf(r.Packages, reviewedOf)},
+		Tests: testsDocument{
+			Note: noTestWasRun, Packages: listOf(r.Tests.Packages, candidateOf), Commands: r.testCommands(),
+			Without: listOf(r.Tests.Without, neighbourNamed), Unread: listOf(r.Tests.Unread, neighbourNamed),
+			Files: listOf(r.Tests.Files, func(each review.TestFile) testFileDocument { return testFileDocument{each.Path, changeOfFile(each)} }),
+		},
 		Unknown: unknownDocument{
 			Limits:      r.limits(),
 			NotCompared: listOf(r.Unknown.NotCompared, files),
@@ -167,6 +205,14 @@ func reviewedOf(pkg review.Package) reviewedDocument {
 		document.Dependents = &dependentsDocument{listOf(pkg.Dependents, neighbourNamed), listOf(pkg.Further, neighbourNamed)}
 	}
 	return document
+}
+
+func candidateOf(candidate review.Candidate) candidateDocument {
+	return candidateDocument{
+		Package: namedDocument(candidate.Neighbour), Changed: candidate.Changed, Imports: listOf(candidate.Imports, neighbourNamed),
+		Uses:  listOf(candidate.Uses, func(each review.Used) usedDocument { return usedDocument{namedDocument(each.Neighbour), each.Names} }),
+		IsRun: !candidate.NotBuilt,
+	}
 }
 
 func neighbourNamed(neighbour review.Neighbour) namedDocument { return namedDocument(neighbour) }
