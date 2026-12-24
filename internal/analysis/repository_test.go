@@ -69,7 +69,8 @@ func git(t *testing.T, directory string, arguments ...string) {
 func gitAt(t *testing.T, directory string, at time.Time, arguments ...string) {
 	t.Helper()
 	command := exec.Command("git", append([]string{
-		"-c", "user.name=Someone", "-c", "user.email=someone@example.com", "-c", "commit.gpgSign=false", "-c", "core.hooksPath=",
+		"-c", "user.name=Someone", "-c", "user.email=someone@example.com", "-c", "commit.gpgSign=false", "-c", "tag.gpgSign=false",
+		"-c", "core.hooksPath=", "-c", "core.excludesFile=",
 		// Git starts none of these, which go on after the command ends and change the files of the repository under the test:
 		// the maintenance after a commit, its name before git 2.29, and the daemon that watches the files.
 		"-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "core.fsmonitor=false",
