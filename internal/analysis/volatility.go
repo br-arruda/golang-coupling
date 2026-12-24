@@ -14,6 +14,9 @@ import (
 type VolatilitySources struct {
 	// NoHistory is why no package has commits, as churn.Read gave it, or nil when the history was read.
 	NoHistory error
+	// Edges is the number of commits of the window at the edge of a shallow clone. With any, the commits of every package
+	// are a lower bound.
+	Edges int
 }
 
 // DescribeVolatility gives each package of the project whose directory is known all the evidence there is of its
@@ -32,7 +35,7 @@ func DescribeVolatility(project *coupling.Project, settings *config.Config, hist
 		}
 		project.Describe(pkg, traits)
 	}
-	return VolatilitySources{NoHistory: noHistory}
+	return VolatilitySources{NoHistory: noHistory, Edges: history.Edges}
 }
 
 func declaredFor(directory string, settings *config.Config) coupling.VolatilityEvidence {
@@ -45,6 +48,7 @@ func declaredFor(directory string, settings *config.Config) coupling.VolatilityE
 func addCommits(evidence *coupling.VolatilityEvidence, directory string, history churn.History) {
 	if place, covered := placeIn(history.Root, directory); covered {
 		evidence.HistoryRead = true
+		evidence.HistoryCut = history.IsCut()
 		evidence.Commits = history.DirectoryCommits[place]
 	}
 }

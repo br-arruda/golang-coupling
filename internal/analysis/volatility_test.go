@@ -94,6 +94,25 @@ func TestWithNoHistoryOnlyADeclaredVolatilityIsKnownAndTheReasonIsTold(t *testin
 	}
 }
 
+func TestTheCommitsOfAShallowCloneAreALowerBoundAndItsEdgeIsTold(t *testing.T) {
+	root := directoryWith(t, ".coupling.toml", "")
+	project := projectIn(t, root, "busy", "store")
+	history := churn.History{Root: root, Edges: 2, DirectoryCommits: map[string]int{"busy": 26, "store": 25}}
+
+	sources := analysis.DescribeVolatility(project, load(t, root), history, nil)
+
+	if sources.Edges != 2 {
+		t.Errorf("the answer tells %d commits at the edge, want 2", sources.Edges)
+	}
+	wantTraits(t, project, root, "busy", false, coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 26})
+	wantTraits(t, project, root, "store", false, coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 25})
+	for directory, want := range map[string]coupling.Volatility{"busy": coupling.HighVolatility, "store": coupling.UnknownVolatility} {
+		if traits, _ := project.Traits(packageOf(directory)); traits.Volatility.Volatility() != want {
+			t.Errorf("%s is %s, want %s", directory, traits.Volatility.Volatility(), want)
+		}
+	}
+}
+
 // directoryWith makes a temporary directory with one file, and gives its path as the history of git names it.
 func directoryWith(t *testing.T, file, content string) string {
 	t.Helper()
