@@ -18,6 +18,9 @@ core = [
     "internal/coupling",
     # The findings, their severity and the grade: the design judgments.
     "internal/balance",
+    # What a change does to the declarations of a package, and who can see it: the judgments of the review of a
+    # change, which is where the tool goes beyond the original (ADR-008) and what its next stories change.
+    "internal/review",
 ]
 
 # Supporting: the machinery around the model. It changes with the core, but it is not what makes the tool different.
