@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/output"
 	"github.com/br-arruda/golang-coupling/internal/web"
 )
@@ -92,7 +93,7 @@ func panelOf(asked *request, progress *progress) (web.Analyzed, error) {
 	}
 	var document bytes.Buffer
 	summary := output.Summary{Name: found.Name, Project: found.Project, Report: found.Report, Manifest: found.Manifest}
-	err = output.Panel{Summary: summary, Version: ownVersion(), CoChanges: found.CoChanges, Months: found.History.Months}.Write(&document)
+	err = output.Panel{Summary: summary, Version: ownVersion(), CoChanges: found.CoChanges, Months: found.History.Months, MostPackages: churn.MaxDirectories}.Write(&document)
 	return web.Analyzed{Document: document.Bytes(), Root: found.Root, Since: since}, err
 }
 

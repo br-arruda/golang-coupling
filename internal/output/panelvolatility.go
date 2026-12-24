@@ -50,8 +50,9 @@ func (p Panel) restsOn(evidence coupling.VolatilityEvidence) string {
 			return "The history lacks commits, so there may be more than these, and they do not tell the level. " + countsAsHigh
 		}
 		return fmt.Sprintf("The level comes from the commits that changed the package in %s: up to %d is Low, up to %d is Medium, "+
-			"and more is High. The wide ones, which changed so many packages at once that they say nothing of one, are left out.",
-			p.window(), coupling.MostCommitsOfLow, coupling.MostCommitsOfMedium)
+			"and more is High. Commits that changed more than %d packages are left out: they say little about any one of them. "+
+			"They still count for one thing: a change of what many packages use, or of a variable that another one writes.",
+			p.window(), coupling.MostCommitsOfLow, coupling.MostCommitsOfMedium, p.MostPackages)
 	default:
 		return "No history was read, and the configuration declares nothing of the package. " + countsAsHigh
 	}

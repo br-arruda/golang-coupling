@@ -93,6 +93,19 @@ func TestThePanelTellsWhatTheDocumentTellsForTheSameFlags(t *testing.T) {
 	}
 }
 
+// What a package says of its volatility rests on numbers that only the reading of the history knows.
+func TestThePanelSaysHowFarBackAndHowWideTheHistoryWasRead(t *testing.T) {
+	served := serving(t, exec.Command(built(t), "--git-months", "600", "--web", "--no-open", "--port", freePort(t), changingShop(t)))
+
+	text := served.get(t, "/api/panel")
+
+	for _, want := range []string{"the last 600 months", "Commits that changed more than 8 packages are left out"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the document of the panel is\n%s\nwant in it %q", text, want)
+		}
+	}
+}
+
 func ofEach(list any, field string) []any {
 	var values []any
 	for _, each := range list.([]any) {

@@ -20,6 +20,8 @@ type Panel struct {
 	CoChanges []balance.CoChange
 	// Months is the window of the history, 0 when none was read.
 	Months int
+	// MostPackages is how many packages a commit changes at most to count for how often each of them changes.
+	MostPackages int
 }
 
 // panelVersion is of this document alone, which changes with the pages that read it.
