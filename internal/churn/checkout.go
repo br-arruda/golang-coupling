@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 )
 
@@ -84,7 +83,7 @@ func (c checkout) leavesOut(files []string) map[string]bool {
 type Absent struct {
 	// Files are those that a sparse checkout leaves out.
 	Files []string
-	// Submodules are those with nothing in their directory, also the ones of a submodule that has something there.
+	// Submodules are those that are not checked out, also the ones of a submodule that is.
 	Submodules []string
 }
 
@@ -104,31 +103,42 @@ func submodulesNotIn(root string, places []string) []string {
 	var absent []string
 	for _, place := range places {
 		directory := filepath.Join(root, filepath.FromSlash(place))
-		switch {
-		case hasNothingToRead(directory):
+		index, isCheckedOut := checkedOut(directory)
+		if !isCheckedOut {
 			absent = append(absent, place)
-		case isRepository(directory):
-			// What cannot be listed there is not known to be missing.
-			index, _ := indexOf(directory, directory)
-			for _, each := range submodulesNotIn(directory, index.submodules) {
-				absent = append(absent, place+"/"+each)
-			}
+		}
+		for _, each := range submodulesNotIn(directory, index.submodules) {
+			absent = append(absent, place+"/"+each)
 		}
 	}
 	return absent
 }
 
-// hasNothingToRead is true also for a directory that is not there, and for one with only the mark of its repository.
-func hasNothingToRead(directory string) bool {
-	entries, err := os.ReadDir(directory)
-	return errors.Is(err, os.ErrNotExist) ||
-		err == nil && !slices.ContainsFunc(entries, func(each os.DirEntry) bool { return each.Name() != ".git" })
-}
-
-// isRepository says whether a directory is the root of one: for any other, git answers about the one above it.
-func isRepository(directory string) bool {
+// checkedOut says whether a submodule has its files in its directory, and gives its index when it has. The directory has to be
+// the root of a repository, with a file of the index: what else is there, as an editor leaves, is not what the commit names.
+func checkedOut(directory string) (index, bool) {
+	info, err := os.Lstat(directory)
+	if err != nil || !info.IsDir() { // a link to one is not read either
+		return index{}, errors.Is(err, os.ErrPermission)
+	}
 	inside, err := git(directory, "", "rev-parse", "--show-prefix")
-	return err == nil && strings.TrimSpace(inside) == ""
+	if err == nil && strings.TrimSpace(inside) != "" {
+		return index{}, false // it is a directory of the repository above
+	}
+	var found index
+	if err == nil {
+		found, err = indexOf(directory, directory)
+	}
+	if err != nil { // git tells nothing of a repository of another person, nor of a directory that cannot be read, which is told as such
+		entries, err := os.ReadDir(directory)
+		return index{}, err != nil || len(entries) > 1 // more than the mark of the repository
+	}
+	for file := range found.files {
+		if isThere(directory, file) {
+			return found, true
+		}
+	}
+	return index{}, false
 }
 
 // index is what a repository has for the next commit.

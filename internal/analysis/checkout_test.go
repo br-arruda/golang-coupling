@@ -3,6 +3,7 @@ package analysis_test
 import (
 	"errors"
 	"maps"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -371,6 +372,64 @@ func TestASubmoduleThatIsNotCheckedOutChangesNothingInACheckoutWithNoChange(t *t
 			moment, err := moments[0].Run(realDirectory(t))
 			if err != nil || !reflect.DeepEqual(moment.Report.Grade, now.Report.Grade) || moment.Report.SubmodulesNotRead != test.notRead || submodulesNote(moment.Manifest) != got {
 				t.Errorf("the newest moment is\n%+v (error %v)\nwant that of now\n%+v", moment, err, now)
+			}
+		})
+	}
+}
+
+// What an editor or a person leaves in the directory of a submodule that is not checked out is not the submodule: the grade and
+// the note are as without it, on both sides of a comparison and at each moment of a series.
+func TestAFileInTheDirectoryOfASubmoduleThatIsNotCheckedOutDoesNotStandForIt(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "web/web.go": writesTheGenerated})
+	withSubmodule(t, repository, "gen", map[string]string{"gen.go": "package gen\n\nvar X int\n"})
+	write(t, filepath.Join(repository, "web", "more.go"), "package web\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a commit of a series")
+	const (
+		notThere = "1 submodule (gen) with which the project is built is not checked out, "
+		stray    = "1 Go file (gen/x.go) is in the directory of a submodule that is not checked out: it is not of the submodule, and was read as one of the project."
+	)
+	for name, test := range map[string]struct {
+		put               func(clone string)
+		inPlace, ofNoSide string
+	}{
+		"nothing": {func(string) {}, "", ""},
+		"a file":  {func(clone string) { write(t, filepath.Join(clone, "gen", ".DS_Store"), "") }, "", ""},
+		"an empty Go file": {func(clone string) { write(t, filepath.Join(clone, "gen", "x.go"), "package gen\n") }, stray,
+			"1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 that git ignores (gen/x.go)."},
+		"its repository with none of its files": {func(clone string) {
+			git(t, clone, "-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init")
+			if err := os.Rename(filepath.Join(clone, "gen", "gen.go"), filepath.Join(clone, "gen", "x.go")); err != nil {
+				t.Fatal(err)
+			}
+			write(t, filepath.Join(clone, "gen", "x.go"), "package gen\n")
+		}, stray, "1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 of submodules (gen/x.go)."},
+		"a file in its place": {func(clone string) {
+			if err := os.Remove(filepath.Join(clone, "gen")); err != nil {
+				t.Fatal(err)
+			}
+			write(t, filepath.Join(clone, "gen"), "")
+		}, "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clone := checkoutOf(t, repository)
+			test.put(clone)
+
+			taken := wantNoChange(t, clone, 0)
+
+			wantNote(t, taken, test.ofNoSide)
+			now, then, _, _ := comparedWith(t, clone, "HEAD")
+			moment, err := seriesOf(t, analysis.Options{Path: clone, Present: present}, 1).Moments[0].Run(realDirectory(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for side, got := range map[string]*analysis.Analysis{"now": now, "the revision": then, "the moment": moment} {
+				if got.Report.SubmodulesNotRead != 1 || !strings.HasPrefix(submodulesNote(got.Manifest), notThere) || noteNamed(got.Manifest, "files-in-submodules") != test.inPlace {
+					t.Errorf("of %s, %d submodules were not read and the notes are %+v, want 1, %q and %q", side, got.Report.SubmodulesNotRead, got.Manifest.Notes, notThere, test.inPlace)
+				}
+			}
+			if got := reviewOf(t, clone, "HEAD"); len(got.Packages) != 0 || !strings.HasPrefix(submodulesNote(got.Unknown.Manifest), notThere) {
+				t.Errorf("the review with no change has the packages\n%s\nand the notes %+v, want none and %q", packagesIn(got), got.Unknown.Manifest.Notes, notThere)
 			}
 		})
 	}

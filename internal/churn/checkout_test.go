@@ -149,9 +149,49 @@ func TestTheSubmodulesThatAreNotCheckedOutAreListedAlsoBelowAnother(t *testing.T
 		t.Fatal(err)
 	}
 	want(".", "in/lib/deep", "ui")
-	// A place that is no repository but has files is read as any directory is.
-	clone.put(map[string]string{"ui/ui.go": "package ui\n"})
-	want(".", "in/lib/deep")
+	// Whatever else is in the directory of a submodule is not what the commit names, with the mark of a repository or not.
+	clone.put(map[string]string{"ui/ui": "", "ui/ui.go": "package ui\n", "in/lib/deep/.DS_Store": ""})
+	want(".", "in/lib/deep", "ui")
+	want("ui", "ui")
+	clone.put(map[string]string{"ui/.git/x": ""}) // git takes it for no repository
+	want(".", "in/lib/deep", "ui")
+	if err := os.RemoveAll(filepath.Join(clone.dir, "ui")); err != nil {
+		t.Fatal(err)
+	}
+	clone.put(map[string]string{"ui": "a file\n"})
+	want(".", "in/lib/deep", "ui")
+	if err := os.Remove(filepath.Join(clone.dir, "ui")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(deep.dir, filepath.Join(clone.dir, "ui")); err != nil {
+		t.Skipf("this system does not let the tests make a link: %v", err)
+	}
+	// No directory behind a link is read.
+	if _, got, err := churn.NotCheckedOut(clone.dir); err != nil || !slices.Equal(got.Submodules, []string{"in/lib/deep", "ui"}) {
+		t.Errorf("with a link to a repository the checkout lacks %+v (error %v), want also the submodule ui", got, err)
+	}
+}
+
+// Nobody would be right to say that what is there is missing: git refuses to look into what belongs to another person.
+func TestASubmoduleOfWhichGitDoesNotTellIsCheckedOutWhenItHasFiles(t *testing.T) {
+	library, r := newRepository(t), newRepository(t)
+	library.commitChange(daysAgo(9), "l.go")
+	r.commitChange(daysAgo(9), "go.mod")
+	r.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", library.dir, "lib")
+	r.git("commit", "--quiet", "--message", "a submodule")
+	clone := r.clone()
+	for file, want := range map[string][]string{"": {"lib"}, "lib/l.go": nil} {
+		clone.put(map[string]string{"lib/.git": "gitdir: ../nowhere\n"})
+		if file != "" {
+			clone.put(map[string]string{file: "package lib\n"})
+		}
+		if _, got, err := churn.NotCheckedOut(clone.dir); err != nil || !slices.Equal(got.Submodules, want) {
+			t.Errorf("with the file %q the checkout lacks %+v (error %v), want the submodules %q", file, got, err, want)
+		}
+		if err := os.RemoveAll(filepath.Join(clone.dir, "lib")); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func stat(t *testing.T, path string) os.FileInfo {
