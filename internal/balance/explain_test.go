@@ -89,6 +89,26 @@ func TestACheckoutThatLeavesOutFilesGivesABAtBest(t *testing.T) {
 	}
 }
 
+func TestAPackageThatIsImportedAndWasNotReadGivesABAtBest(t *testing.T) {
+	const notRead = " package(s) of the project that the code imports were not read: too little data to certify balance; grade capped at B."
+	for want, count := range map[string]struct{ submodules, packages int }{
+		"":            {0, 0},
+		"2" + notRead: {0, 2},
+		"1 submodule(s) with Go code of the project were not read, and 2" + notRead: {1, 2},
+	} {
+		project := projectKnownBut(0, 20)
+		project.SetSubmodulesNotRead(count.submodules)
+		project.SetPackagesNotRead(count.packages)
+
+		report := NewReport(project, nil, History{}, true)
+
+		grade := map[bool]Grade{true: GradeA, false: GradeB}[want == ""]
+		if got := report.Cap(); got != want || report.Grade != grade {
+			t.Errorf("the cap of the grade %s is %q, want %q for %s", report.Grade, got, want, grade)
+		}
+	}
+}
+
 func TestAHiddenCouplingTellsThePairOfFilesThatItIsAbout(t *testing.T) {
 	best := filesTogether("price.go", "tax.go", 9, 0.9)
 	together := []CoChange{

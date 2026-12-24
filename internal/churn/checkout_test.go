@@ -180,6 +180,57 @@ func TestTheSubmodulesThatAreNotCheckedOutAreListedAlsoBelowAnother(t *testing.T
 	}
 }
 
+// Git leaves the mark of a repository alone when the commit of the submodule is not where it asked for it.
+func TestASubmoduleIsCheckedOutWhenAFileOfItsIndexIsThere(t *testing.T) {
+	deep, middle, r := newRepository(t), newRepository(t), newRepository(t)
+	deep.commitChange(daysAgo(9), "d.go")
+	middle.commitChange(daysAgo(9), "m.go")
+	r.commitChange(daysAgo(9), "go.mod")
+	for _, each := range []struct {
+		to          repository
+		from, place string
+	}{{middle, deep.dir, "deep"}, {r, middle.dir, "lib"}} {
+		each.to.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", each.from, each.place)
+		each.to.git("commit", "--quiet", "--message", "a submodule")
+	}
+	for name, test := range map[string]struct {
+		prepare func(clone repository)
+		want    []string
+	}{
+		"a repository with no file of its index": {func(clone repository) { clone.git("init", "--quiet", "lib") }, []string{"lib"}},
+		"a repository whose index has nothing": {func(clone repository) {
+			clone.git("init", "--quiet", "lib")
+			clone.git("-C", "lib", "read-tree", "--empty")
+		}, []string{"lib"}},
+		"a repository with nothing in its index and a stray file": {func(clone repository) {
+			clone.git("clone", "--quiet", "--no-checkout", middle.dir, "lib")
+			clone.put(map[string]string{"lib/stray.go": "package stray\n"})
+		}, []string{"lib"}},
+		"only the submodule inside it has its files": {func(clone repository) {
+			clone.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init", "--recursive")
+			for _, file := range []string{"m.go", ".gitmodules"} {
+				if err := os.Remove(filepath.Join(clone.dir, "lib", file)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}, []string{"lib"}},
+		"one of its files is there": {func(clone repository) {
+			clone.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init", "--recursive")
+			if err := os.Remove(filepath.Join(clone.dir, "lib", "m.go")); err != nil {
+				t.Fatal(err)
+			}
+		}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clone := r.clone()
+			test.prepare(clone)
+			if _, got, err := churn.NotCheckedOut(clone.dir); err != nil || !slices.Equal(got.Submodules, test.want) || len(got.Files) != 0 {
+				t.Errorf("the checkout lacks %+v (error %v), want the submodules %q", got, err, test.want)
+			}
+		})
+	}
+}
+
 // Nobody would be right to say that what is there is missing: git refuses to look into what belongs to another person.
 func TestASubmoduleOfWhichGitDoesNotTellIsCheckedOutWhenItHasFiles(t *testing.T) {
 	library, r := newRepository(t), newRepository(t)

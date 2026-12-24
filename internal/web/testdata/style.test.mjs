@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { all, text } from './dom.mjs';
+import { shop } from './shop.mjs';
+import { pageOf } from '../pages/js/views.mjs';
+
+// The measures that the stylesheet gives, for what no browser is needed to tell.
+const sheet = readFileSync(new URL('../pages/css/panel.css', import.meta.url), 'utf8').replace(/\/\*[^]*?\*\//g, '');
+const [whole] = sheet.split(/\n@media \(min-width: 768px\)/); // what holds at every width
+const [, narrow] = sheet.split(/\n@media \(max-width: 767px\) \{/);
+
+/** What the rules with exactly this selector declare, at every width or in this part of the sheet. */
+function declared(selector, part = whole) {
+    const found = {};
+    for (const [, selectors, body] of part.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!selectors.split(',').some(each => each.trim() === selector)) continue;
+        for (const [, name, value] of body.matchAll(/([a-z-]+):\s*([^;]+);/g)) found[name] = value;
+    }
+    return found;
+}
+
+test('the links of the first page are rows of a list, each as high as a row and none over another', () => {
+    const why = panel => all(pageOf(panel, { view: 'overview', value: '' }).content, 'div').find(each => each.attributes.class === 'why');
+    const waysOf = panel => all(why(panel), 'ul').find(each => each.attributes.class === 'ways').children.map(text);
+    assert.deepEqual(waysOf(shop()), ['See the 7 issues, the worst first', 'See what was not analyzed', 'Read the whole report']);
+    const clean = shop({ total_issues: 0, issues: [] });
+    assert.deepEqual(waysOf(clean), ['See what was not analyzed', 'Read the whole report']);
+    assert.equal(all(why(clean), 'a').length, 2, 'no link in the text above the rows, whose area would be over theirs');
+    const { display, 'min-height': height } = declared('.ways a');
+    assert.deepEqual([display, height], ['inline-flex', 'var(--row)']);
+});
+
+test('an entry of the contents is a row, with 8 px above and below its lines', () => {
+    const { padding, 'min-height': height, 'line-height': line } = declared('.contents a');
+    assert.deepEqual([height, padding, line], ['var(--row)', '8px 8px 8px 12px', '20px'], 'one of one line stays 36 px high, and one of two is 56');
+});
+
+test('code is one step of the scale below the text around it, and never between two steps', () => {
+    assert.match(declared('code').font, /^14px /);
+    for (const small of ['.quiet', '.not-analyzed .note', '.not-analyzed details']) {
+        assert.equal(declared(small)['font-size'], '14px');
+        assert.equal(declared(`${small} code`)['font-size'], '12px');
+    }
+    assert.doesNotMatch(sheet, /font(-size)?: [\d.]+r?em/);
+});
+
+test('the source and the target of a coupling have one size also where a row is a block', () => {
+    assert.equal(declared('.wide tbody th', narrow)['font-size'], undefined);
+    for (const cell of ['.wide td', '.wide td.number']) assert.equal(declared(cell, narrow)['font-size'], '16px');
+    assert.equal(declared('.wide td::before', narrow)['font-size'], '14px');
+});
+
+test('a column of long paths is 216 px wide at least where a row is a line, and has no least width where it is a block', () => {
+    const wide = sheet.split(/\n@media \(min-width: 768px\) \{/)[1].split('\n}')[0];
+    assert.deepEqual(declared('.wide .path', wide), { display: 'block', 'min-width': '216px' });
+    assert.deepEqual([declared('.wide .path'), declared('.wide .path', narrow)], [{}, {}]);
+});
+
+test('the edge where a table is cut has a line and a shade, only while more is out of sight there', () => {
+    for (const [side, edge] of [['left', '::before'], ['right', '::after']]) {
+        const sign = declared(`.cut[data-more~="${side}"]${edge}`);
+        assert.equal(sign[side], '0');
+        assert.equal(sign[`border-${side}`], '2px solid var(--edge)');
+        assert.match(sign.background, /^linear-gradient\(.*var\(--shade\), transparent\)$/);
+        assert.equal(sign.width, '24px');
+        assert.equal(sign['pointer-events'], 'none');
+    }
+    assert.equal(sheet.match(/--shade:/g).length, 2, 'one of each theme');
+});
+
+test('the entry of the section that is read has a bar before it, and not only another colour', () => {
+    assert.equal(declared('.contents a').position, 'relative');
+    const { content, 'border-left': bar } = declared('.contents a[aria-current]::before');
+    assert.deepEqual([content, bar], ['""', '4px solid var(--link)']);
+});

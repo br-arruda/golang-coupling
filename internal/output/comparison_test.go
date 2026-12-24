@@ -257,6 +257,26 @@ func TestTheComparisonSaysWhichModulePathsWereOthersAtTheBaseline(t *testing.T) 
 	}
 }
 
+func TestTheComparisonSaysHowManyResolvedIssuesMayBeOutsideASparseCheckout(t *testing.T) {
+	for count, want := range map[int]string{
+		0: "", 1: "1 issue of the baseline is told as resolved, and may be in the Go files that are not in this checkout, which is sparse.",
+		2: "2 issues of the baseline are told as resolved, and may be in the Go files that are not in this checkout, which is sparse.",
+	} {
+		for notCheckedOut := range 2 {
+			comparison := changed()
+			comparison.Report.NotCheckedOut = notCheckedOut
+			comparison.Baseline.Comparison.Resolved = make([]balance.Issue, count)
+			lines := "\nNotes of the baseline:\n  - Only then.\n"
+			if notCheckedOut > 0 && count > 0 {
+				lines = "\nNotes of the baseline:\n  - " + want + "\n  - Only then.\n"
+			}
+
+			expect(t, comparison, lines)
+			expect(t, ratchetOf(comparison, balance.High), lines)
+		}
+	}
+}
+
 func TestTheComparisonSaysWhichPackagesAreInAnotherDirectoryWithTheirImportPaths(t *testing.T) {
 	of := func(directories ...string) *coupling.Project {
 		project := analyzed("x")

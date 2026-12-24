@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -91,6 +92,95 @@ func TestThePanelTellsWhatTheDocumentTellsForTheSameFlags(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The panel is given neither --all nor --blind-spots, as it shows what both ask for.
+func TestTheReportOfThePanelIsTheWholeOneThatTheCommandPrints(t *testing.T) {
+	root := projectOf(t, shop)
+	for _, flags := range [][]string{{"--no-git"}, {"--no-git", "--max-dependents", "1", "--max-deps", "1"}} {
+		printed, err := exec.Command(built(t), append(flags, "--all", "--blind-spots", root)...).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		served := serving(t, exec.Command(built(t), append(flags, "--web", "--no-open", "--port", freePort(t), root)...))
+
+		var document reportOfPanel
+		if err := json.Unmarshal([]byte(served.get(t, "/api/report")), &document); err != nil {
+			t.Fatal(err)
+		}
+		told := document.String()
+
+		if got, want := wordsOfReport(told), wordsOfReport(string(printed)); !reflect.DeepEqual(got, want) {
+			t.Errorf("with %v the words of the report of the panel are\n%q\nand those of the command\n%q", flags, got, want)
+		}
+		for _, cut := range []string{"--all", "--blind-spots"} {
+			if strings.Contains(told, cut) {
+				t.Errorf("with %v the report of the panel sends the person to %s, which the panel does not take", flags, cut)
+			}
+		}
+	}
+}
+
+// reportOfPanel has the texts of the document, in their order.
+type reportOfPanel struct {
+	Title    string
+	Blocks   []blockOfReport
+	Sections []struct {
+		Title  string
+		Blocks []blockOfReport
+	}
+}
+
+type blockOfReport struct {
+	Text  textOfReport
+	Items []struct {
+		Text  textOfReport
+		Items []struct{ Text textOfReport }
+	}
+	Header []string
+	Rows   [][]textOfReport
+}
+
+type textOfReport []struct{ Text string }
+
+func (t textOfReport) String() string {
+	var text strings.Builder
+	for _, each := range t {
+		text.WriteString(each.Text)
+	}
+	return text.String() + "\n"
+}
+
+func (r reportOfPanel) String() string {
+	var text strings.Builder
+	write := func(blocks []blockOfReport) {
+		for _, block := range blocks {
+			text.WriteString(block.Text.String())
+			for _, item := range block.Items {
+				text.WriteString(item.Text.String())
+				for _, below := range item.Items {
+					text.WriteString(below.Text.String())
+				}
+			}
+			text.WriteString(strings.Join(block.Header, " ") + "\n")
+			for _, cell := range slices.Concat(block.Rows...) {
+				text.WriteString(cell.String())
+			}
+		}
+	}
+	text.WriteString(r.Title + "\n")
+	write(r.Blocks)
+	for _, section := range r.Sections {
+		text.WriteString(section.Title + "\n")
+		write(section.Blocks)
+	}
+	return text.String()
+}
+
+// wordsOfReport leaves out the marks of Markdown.
+func wordsOfReport(text string) []string {
+	words := strings.Fields(strings.NewReplacer("**", "", "`", "", "|", " ", `\`, "").Replace(text))
+	return slices.DeleteFunc(words, func(word string) bool { return strings.Trim(word, "-#>") == "" })
 }
 
 // What a package says of its volatility rests on numbers that only the reading of the history knows.

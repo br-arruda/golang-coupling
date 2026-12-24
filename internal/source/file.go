@@ -59,13 +59,16 @@ func Platform() string {
 	return platform.GOOS + "/" + platform.GOARCH + " " + cgo[platform.CgoEnabled]
 }
 
+// testSuffix ends the names of the test files.
+const testSuffix = "_test.go"
+
 // notAPackage is the name that go/build keeps for a file that only documents a directory.
 const notAPackage = "documentation"
 
 // readFile reads a Go file up to its package clause, or gives the reason why it is left out.
 func readFile(directory, name string, excludes func(file string) bool) (*ast.File, Reason) {
 	file := filepath.Join(directory, name)
-	if strings.HasSuffix(name, "_test.go") {
+	if strings.HasSuffix(name, testSuffix) {
 		return nil, TestFile
 	}
 	if excludes(file) {

@@ -38,6 +38,8 @@ type reader struct {
 	linked map[string][]string
 	// importsOutside says that a package outside the project was asked for.
 	importsOutside bool
+	// asked are the imports of the packages that were not read.
+	asked map[asked]bool
 	// lost are the uses of what no package that was read declares.
 	lost []Lost
 	// unkeyed are the uses of a field that are a value in a struct literal with no keys.
@@ -94,7 +96,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
-		unkeyed: map[coupling.Use]bool{},
+		unkeyed: map[coupling.Use]bool{}, asked: map[asked]bool{},
 	}
 	notRead, tests := map[string][]string{}, map[string][]string{}
 	for _, each := range found.LeftOut {
@@ -245,6 +247,7 @@ func (i importer) Import(importPath string) (*types.Package, error) {
 		return emptyPackage(importPath, pkg.Name), nil
 	}
 	i.importsOutside = true
+	i.asked[asked{i.to.identity(), importPath}] = true
 	return emptyPackage(importPath, "not read: "+importPath), nil
 }
 

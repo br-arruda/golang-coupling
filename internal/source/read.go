@@ -37,6 +37,9 @@ type Reading struct {
 	// type of one was not found to have, when a package was not read whole or is maybe not in the version that is used. The
 	// references through these names are missing.
 	Missing []Untied
+	// Unread are the absolute paths of the directories of the packages of the project that what was read imports and of which no
+	// file was found, but for those that the discovery tells otherwise.
+	Unread []string
 	// OutsideNotRead says that the project imports packages from outside it, whose types are not known.
 	OutsideNotRead bool
 	// Lost are the uses of a name that the package of the project that should declare it does not, and the values that literals
@@ -79,7 +82,9 @@ func Read(found *Discovery) *Reading {
 	project.SetSubmodulesNotRead(found.submodulesNotRead())
 	reader := newReader(found, project)
 	reader.readAll()
-	return reader.told()
+	reading := reader.told()
+	reading.Unread = reader.unreadIn(found)
+	return reading
 }
 
 // told is the answer, with what each package keeps of what could not be read of it.

@@ -1,15 +1,16 @@
 import { el, pathParts, withCode } from './dom.mjs';
 import { issuePage, issuesPage, noIssue } from './issues.mjs';
 import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, showAll } from './parts.mjs';
+import { reportPage } from './report.mjs';
 import { addressOf } from './route.mjs';
 import { isNamed, nameIn, search } from './search.mjs';
 
 const FIRST_OF_A_SEARCH = 50;
 
 /** The page of a route: its title, its content, and what is said to a person who does not see that it changed. The lists whose
- *  names are open are shown whole, and the code has what the server gave of each place that was asked for. A button says in
- *  data-does what it does, and the panel does it. */
-export function pageOf(panel, route, open = [], code = new Map()) {
+ *  names are open are shown whole, and the code and the report have what the server gave of each place that was asked for and of
+ *  the report. A button says in data-does what it does, and the panel does it. */
+export function pageOf(panel, route, open = [], code = new Map(), report = {}) {
     switch (route.view) {
     case 'overview':
         return page(panel, 'Overview', overview(panel, open));
@@ -25,6 +26,8 @@ export function pageOf(panel, route, open = [], code = new Map()) {
         return issuesPage(panel, route.value, open);
     case 'issue':
         return issuePage(panel, route.value, open, code);
+    case 'report':
+        return reportPage(panel, report, open, route.section);
     case 'search':
         return searchPage(panel, route.value, open);
     default:
@@ -73,10 +76,12 @@ function gradeSection(panel) {
             el('span', null, label)),
         el('div', { class: 'why' },
             el('p', null, withCode(rationale.summary)),
-            panel.total_issues === 0
-                ? noIssue()
-                : [el('p', { class: 'next' }, el('a', { href: addressOf('issues') }, panel.total_issues === 1 ? 'See the issue' : `See the ${panel.total_issues} issues, the worst first`)),
-                    el('p', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed'))]),
+            panel.total_issues === 0 ? noIssue(false) : null,
+            el('ul', { class: 'ways' },
+                panel.total_issues === 0 ? null : el('li', { class: 'next' },
+                    el('a', { href: addressOf('issues') }, panel.total_issues === 1 ? 'See the issue' : `See the ${panel.total_issues} issues, the worst first`)),
+                el('li', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed')),
+                el('li', null, el('a', { href: addressOf('report') }, 'Read the whole report')))),
         el('div', { class: 'counts' },
             el('h3', null, 'Issues'),
             el('dl', null, severities.map(({ name, issues, notGraded }) => el('div', issues === 0 ? { class: 'none' } : null,
@@ -162,7 +167,7 @@ function directoryPage(panel, directory, open) {
 
 function packagePage(panel, pkg, open) {
     const place = at => ({ package: at });
-    const { level, basis, subdomain, rests_on: restsOn, for_dependents: forDependents } = pkg.volatility;
+    const { level, basis, subdomain, rests_on: restsOn, for_dependents: forDependents, left_out: leftOut } = pkg.volatility;
     const around = panel.directories.find(({ path }) => path === pkg.path);
     return el('div', { class: 'page' },
         el('header', { class: 'title' },
@@ -180,7 +185,8 @@ function packagePage(panel, pkg, open) {
         el('div', { class: 'reason' },
             restsOn ? el('p', null, restsOn) : null,
             forDependents ? el('p', null, forDependents) : null,
-            level || pkg.not_read ? null : el('p', null, 'If you know how much this package tends to change, name the package under ', command('[subdomains]'), ' in ', command('.coupling.toml'), '.')),
+            level || pkg.not_read ? null : el('p', null, 'If you know how much this package tends to change, name the package under ', command('[subdomains]'), ' in ', command('.coupling.toml'), '.'),
+            leftOut ? el('p', { class: 'quiet' }, leftOut) : null),
         el('div', { class: 'halves' },
             ties(panel, 'Depends on', pkg.couplings_out, pkg.depends_on?.map(place), 'No dependency on another package of the project was found.', open),
             ties(panel, 'Used by', pkg.couplings_in, pkg.depended_on_by.map(place), 'No use by another package of the project was found.', open)));

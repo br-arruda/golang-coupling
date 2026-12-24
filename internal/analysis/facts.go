@@ -31,6 +31,7 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 func factsOfReading(settings rules, found *source.Discovery, reading *source.Reading) manifest.Facts {
 	facts := factsOfFiles(settings, found)
 	facts.OutsideNotRead = reading.OutsideNotRead
+	facts.PackagesNotRead = notFound(settings, found.Root, reading.Unread)
 	facts.Unreadable = append(facts.Unreadable, unparsed(reading)...)
 	shown := reading.Project.DisplayNames()
 	facts.TypeErrors = typeErrors(reading, shown)
@@ -137,6 +138,17 @@ func inSubmodules(found *source.Discovery) []string {
 		}
 	}
 	return files
+}
+
+// notFound are the names of the packages in these directories, but for those that the configuration would leave out.
+func notFound(settings rules, root string, directories []string) []string {
+	var names []string
+	for _, each := range directories {
+		if !settings.Excludes(filepath.Join(each, "any.go")) {
+			names = append(names, coupling.DirectoryName(pathFrom(root, each)))
+		}
+	}
+	return names
 }
 
 // unusedIn are the directories of the modules of other repositories that would be read if the project were built with them.
