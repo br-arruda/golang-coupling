@@ -33,6 +33,18 @@ func TestADirectoryGivesItsProjectAndItsReport(t *testing.T) {
 	wantIssues(t, got, "High Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates")
 }
 
+func TestTheFilesOfAnAnalysisAreThoseOfItsPackages(t *testing.T) {
+	root := directoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "shop.go": "package shop\n", "price/price.go": "package price\n",
+		"price/tax.go": "package price\n", "price/tax_test.go": "package price\n", "price/tax_windows.go": "package price\n",
+		"mixed/a.go": "package a\n", "mixed/b.go": "package b\n",
+	})
+
+	if got := run(t, analysis.Options{Path: root, WithoutHistory: true}); got.Files != 3 {
+		t.Errorf("the analysis read %d files, want 3: shop.go, price.go and tax.go", got.Files)
+	}
+}
+
 func TestTheProjectIsNamedByTheImportPathOfTheDirectoryAndElseByItsName(t *testing.T) {
 	held := directoryOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", "shop.go": "package shop\n", "pkg/cmd/cmd.go": "package cmd\n",

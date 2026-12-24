@@ -39,7 +39,9 @@ type Options struct {
 type Analysis struct {
 	// Name is the import path of the analyzed directory in the module that holds it, or the name of the directory when no
 	// module does.
-	Name    string
+	Name string
+	// Files is the number of Go files that the packages of the project are made of.
+	Files   int
 	Project *coupling.Project
 	Report  balance.Report
 	// Manifest is what was not looked at.
@@ -72,6 +74,7 @@ func Run(options Options) (*Analysis, error) {
 	DescribeVolatility(project, settings, history, noHistory)
 	return &Analysis{
 		Name:              nameOf(found),
+		Files:             filesOf(found),
 		Project:           project,
 		Report:            balance.NewReport(project, issuesOf(project, options.limits(settings), coChanges(found, history)), options.AllIssues),
 		Manifest:          manifest.New(factsOf(settings, found, project, history, noHistory)),
@@ -136,6 +139,14 @@ func nameOf(found *source.Discovery) string {
 		}
 	}
 	return filepath.Base(found.Root)
+}
+
+func filesOf(found *source.Discovery) int {
+	files := 0
+	for _, each := range found.Packages {
+		files += len(each.Files)
+	}
+	return files
 }
 
 func issuesOf(project *coupling.Project, limits balance.Limits, together []balance.CoChange) []balance.Issue {
