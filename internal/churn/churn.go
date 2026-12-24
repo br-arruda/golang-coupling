@@ -17,7 +17,8 @@ type History struct {
 	// Edges is the number of commits of the window at the edge of a shallow clone, which holds only the last commits of
 	// each branch. What an edge changed is not known, so it counts for nothing, and commits before it may be missing.
 	Edges int
-	// Commits is the number of commits that changed each file, under its path from the root of the repository, with "/".
+	// Commits is the number of commits that changed each file, under its path from the root of the repository, with "/". A
+	// wide commit, which changed files in too many directories to be evidence of one, counts here and below for nothing.
 	Commits map[string]int
 	// DirectoryCommits is the number of distinct commits that changed at least one file of each directory, those of the
 	// directories below it left out. The root is ".". It is not the sum of Commits, which counts a commit once per file.
@@ -28,6 +29,13 @@ type History struct {
 
 // IsCut tells whether the counts may be lower than those of the whole history.
 func (h History) IsCut() bool { return h.Edges > 0 }
+
+// maxDirectories is the number of directories with changed Go files, tests left out, above which a commit is wide and
+// says nothing of any of them. It is a sweep, of a linter or of a version of Go, or one change made across the project,
+// and neither shows that one package is volatile or that two are tied. ADR-005 decides the number from spike 22, which
+// read the commits of four projects: nearly all are of 8 directories or fewer, all those of Helm above it are sweeps, and
+// a limit of 5 loses true ties while one of 15 brings the sweeps back.
+const maxDirectories = 8
 
 // DefaultMonths is the window when none is given.
 const DefaultMonths = 6
@@ -56,7 +64,11 @@ func Read(path string, months int, present time.Time) (History, error) {
 	for _, goFiles := range changes {
 		isSweep := len(goFiles) > maxGoFilesOfPairs
 		files := slices.DeleteFunc(goFiles, isTest)
-		history.count(files)
+		directories := directoriesOf(files)
+		if len(directories) > maxDirectories {
+			continue
+		}
+		history.count(files, directories)
 		if !isSweep {
 			countPairs(together, files)
 		}
@@ -66,13 +78,21 @@ func Read(path string, months int, present time.Time) (History, error) {
 }
 
 // count adds one commit to each file that it changed and to each directory that holds one of them.
-func (h *History) count(files []string) {
-	directories := map[string]bool{}
+func (h *History) count(files, directories []string) {
 	for _, file := range files {
 		h.Commits[file]++
-		directories[path.Dir(file)] = true
 	}
-	for directory := range directories {
+	for _, directory := range directories {
 		h.DirectoryCommits[directory]++
 	}
+}
+
+// directoriesOf gives each directory that holds one of the files, once.
+func directoriesOf(files []string) []string {
+	var directories []string
+	for _, file := range files {
+		directories = append(directories, path.Dir(file))
+	}
+	slices.Sort(directories)
+	return slices.Compact(directories)
 }

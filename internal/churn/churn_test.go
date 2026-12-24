@@ -244,6 +244,53 @@ func TestEachDirectoryGetsTheNumberOfDistinctCommitsThatChangedItsGoFiles(t *tes
 	}
 }
 
+// inDirectories gives one file of that name in each of so many directories.
+func inDirectories(count int, name string) []string {
+	files := make([]string, count)
+	for i := range files {
+		files[i] = fmt.Sprintf("internal/p%d/%s", i, name)
+	}
+	return files
+}
+
+func TestACommitThatChangesMoreThanEightDirectoriesCountsForNothing(t *testing.T) {
+	const one, other = "internal/p0/a.go", "internal/p1/a.go"
+	for name, test := range map[string]struct {
+		changed        []string
+		commits, files int
+	}{
+		"8 directories":                           {inDirectories(8, "a.go"), 6, 8},
+		"8 directories, with two files in each":   {append(inDirectories(8, "a.go"), inDirectories(8, "b.go")...), 6, 16},
+		"8 directories, and more with only tests": {append(inDirectories(8, "a.go"), inDirectories(20, "a_test.go")...), 6, 8},
+		"8 directories, and more with no Go file": {append(inDirectories(8, "a.go"), inDirectories(20, "README.md")...), 6, 8},
+		"9 directories":                           {inDirectories(9, "a.go"), 3, 2},
+		"9 directories, with the root":            {append(inDirectories(8, "a.go"), "main.go"), 3, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRepository(t)
+			for day := range 3 {
+				r.commitChange(daysAgo(20-day), one, other)
+				r.commitChange(daysAgo(10-day), test.changed...)
+			}
+
+			history := read(t, r.dir, 6)
+
+			if got := len(history.Commits); got != test.files {
+				t.Errorf("the history has %d files, want %d", got, test.files)
+			}
+			if got := history.Commits[one]; got != test.commits {
+				t.Errorf("the file has %d commits, want %d", got, test.commits)
+			}
+			if got := history.DirectoryCommits["internal/p0"]; got != test.commits {
+				t.Errorf("the directory has %d commits, want %d", got, test.commits)
+			}
+			if want := (churn.Pair{First: one, Second: other, Commits: test.commits, Ratio: 1}); !slices.Contains(history.Pairs, want) {
+				t.Errorf("the pairs are %+v, want %+v among them", history.Pairs, want)
+			}
+		})
+	}
+}
+
 // newRepositoryOfFiveCommits has two files that all of its commits changed, one commit a month, the last one a month ago.
 func newRepositoryOfFiveCommits(t *testing.T) repository {
 	t.Helper()

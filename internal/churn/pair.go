@@ -19,7 +19,8 @@ const (
 type Pair struct {
 	// First comes before Second in the order of the paths.
 	First, Second string
-	// Commits is the number of commits that changed both, those of more than 50 Go files, tests included, left out.
+	// Commits is the number of commits that changed both, the wide ones and those of more than 50 Go files, tests included,
+	// left out.
 	Commits int
 	// Ratio is Commits over the commits of the file that changed less: 1 when it never changed without the other.
 	Ratio float64
