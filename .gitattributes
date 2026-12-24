@@ -1,0 +1,2 @@
+# A test compares this text byte for byte with what the command prints, which ends its lines with "\n" on every system.
+*.golden text eol=lf
