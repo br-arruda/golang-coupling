@@ -1,7 +1,7 @@
 # ADR-003 — The unit of the analysis and the three dimensions in Go
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-23: the package at the root of a module is adjacent to no other, and in a workspace a person reads import paths. Revised on 2026-12-24: a coupling is one per pair of packages, a volatility that is not known is not Low, and what is strong is in ADR-007; and again after the review of the model: the volatility of a coupling follows a write of a variable, and a coupling of unknown volatility is not classified; and after the first runs on the corpus: a generated file is told also by the phrases of the tools that do not follow the line of Go; and after the first summaries of projects of several modules: a person reads a package by its directory from the analyzed directory, in every project; and after spike 33: the score of a coupling follows the two sides of its classification; and after spike 41: a file named `zz_*` is generated
+**Status:** Accepted — revised in place on 2026-12-23: the package at the root of a module is adjacent to no other, and in a workspace a person reads import paths. Revised on 2026-12-24: a coupling is one per pair of packages, a volatility that is not known is not Low, and what is strong is in ADR-007; and again after the review of the model: the volatility of a coupling follows a write of a variable, and a coupling of unknown volatility is not classified; and after the first runs on the corpus: a generated file is told also by the phrases of the tools that do not follow the line of Go; and after the first summaries of projects of several modules: a person reads a package by its directory from the analyzed directory, in every project; and after spike 33: the score of a coupling follows the two sides of its classification; and after spike 41: a file named `zz_*` is generated; and after spike 54: a weak coupling is loose wherever its packages sit
 
 ## Context
 
@@ -90,18 +90,35 @@ and the higher of its two packages when one of its references writes a variable 
 (ADR-007). A volatility that is not known is not Low: where the original takes Low for what it did
 not read, the port scores the coupling as if it were High, and says that it does not know.
 
-**The balance.** The five classifications of the original stay: a coupling is strong from
-Functional on (ADR-007), far from `DifferentPackage` on, and volatile when High. A sixth is added,
-`Not Classified`, for a coupling whose volatility is not known where the classification depends on
-it (strong and far, or weak and close): the score takes what is not known as the worst case, and a
-classification would state it as a fact. High Cohesion and Loose Coupling do not depend on the
-volatility, and stay. In a summary the strong, far and volatile couplings read `Pain Zone`, as in
-the original, since an issue of the kind Global Complexity is another thing (ADR-005).
+**The balance.** A coupling is strong from Functional on (ADR-007) and far from `DifferentPackage`
+on, and its classification says what the tool can stand behind between two packages:
 
-**The score follows the classification.** The score of a coupling is 1 when it is strong and near or
-weak and far, and otherwise what its volatility leaves: 1 for Low, 0.5 for Medium, 0 for High and
-for one that is not known. It is the binary expression of the model, modular when the strength and
-the distance differ, or stable, with the volatility in three levels. The original computes
+- strong and near is `High Cohesion`, whatever the volatility;
+- weak is `Loose Coupling`, whether its packages are neighbours or not;
+- strong and far is `Acceptable` when its target is stable, `Global Complexity` when its volatility
+  is Medium or High — the High ones read `Pain Zone` in a summary, as in the original — and
+  `Not Classified` when the volatility is not known: the score takes what is not known as the worst
+  case, and a classification would state it as a fact.
+
+No coupling between packages is classified `Local Complexity`. The model names so two things that
+share little and sit together, and the original classifies so a weak coupling between neighbours
+whose target is volatile. Between Go packages that is not what such a coupling shows: of twenty drawn
+from Grafana and Jaeger, fourteen were parts of one thing kept in neighbouring directories, as an
+implementation below the package of its interface, six were two of the 78 directories of one folder
+of services, and none was a problem to report (spike 54). A neighbouring directory is a weak sign of
+nearness in Go, where the packages of a module are released together whatever their directories; and
+the clearest case of what the model means, two neighbours with no reference between them, is one
+that a tool which reads references never lists. Every output declares it as a blind spot. A
+neighbouring directory stays near for what nearness is good for: a strong coupling between
+neighbours is cohesion and no finding, and two neighbours that change together are no hidden
+coupling (ADR-005).
+
+**The score follows the classification.** The score of a coupling is 1 unless it is strong and far,
+and then what its volatility leaves: 1 for Low, 0.5 for Medium, 0 for High and for one that is not
+known. Every classification that reads as fine scores 1, and every other scores below 1. It is the
+binary expression of the model, modular when the strength and the distance differ, or stable, with
+the volatility in three levels, on three of its four sides; on the fourth, weak and near, the tool
+does not judge. The original computes
 `max(|strength - distance|, 1 - volatility)` over the values of its levels, in which Model and a
 different module are both 0.5, so that a weak coupling to a far package scores only what its
 volatility leaves: on five projects that score contradicted the classification in 2,430 of 7,835
@@ -110,8 +127,11 @@ Loose Coupling (spike 33). The values of the levels stay, because the strongest 
 coupling is chosen by them; only the formula changed. The five interpretations that the original
 gives to a score are not carried, since a coupling now scores 1, 0.5 or 0. The number is the balance
 score of the couplings, and is named so beside the grade, which comes from the issues: no scale
-makes the two one. A score that is not 1 is never shown as 1.00. The version of the scoring that a
-document carries counts from the first release, and no score was released before this one.
+makes the two one. A score that is not 1 is never shown as 1.00. The score of a project is then
+nearly constant, 0.99 or 1.00 on the five projects that the port is validated on: every coupling
+below 1 is one that an issue is made of, and the short list of those is what a person can use. The
+version of the scoring that a document carries counts from the first release, and no score was
+released before this one.
 
 **Cycles are not analyzed.** The Go compiler refuses a cycle of imports, so the detection of the
 original, its section in the reports and its gate (`--max-circular`) are not carried. The reports say
@@ -136,6 +156,17 @@ that Go forbids them.
   0, far 1) agrees with the classification, but lowers the score of a project for sharing models
   and not contracts between far packages, with no issue that says where, and whoever is told to
   raise the number would add accessors, against the idiom of Go.
+- A weak coupling between neighbours that lowers the score when its target is volatile, as the
+  expression of the model and the original have it — rejected on what spike 54 read: 431 of the 436
+  couplings below 1 on five projects were of that kind and none of the thirty that were read was a
+  problem, and equal uses of one package scored 1 or 0 by the directory of the user, so that moving a
+  package away from what it uses would raise the score.
+- Another rule of what is near — rejected: each of the six that were measured still leaves couplings
+  that are no problem among the worst.
+- No nearness at all between packages — not taken: it gives the same scores and keeps the expression
+  of the model whole, but tells a strong coupling between neighbours as a finding, and sixteen more
+  hidden couplings that nobody read. It is the one to take if the step away from the model weighs
+  more than those.
 
 ## Consequences
 
@@ -145,6 +176,8 @@ that Go forbids them.
   packages of the project with a reference from one to the other, not the number of references.
 - The identities in JSON are stable across machines and revisions, which the baseline and the history
   need.
+- The tool tells no local complexity: a project whose neighbouring packages share nothing reads as
+  one whose neighbours are parts of one thing, and every output says that this is not looked for.
 - `internal`, `pkg` and `cmd` are the only names with a meaning for the distance. A project with
   another layout gets `DifferentPackage` where a person might see closeness; that errs to the side of
   not exempting a pair from a finding.
