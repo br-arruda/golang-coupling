@@ -47,3 +47,51 @@ func TestEachReadingOfAScoreStartsAtItsLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestAChangeProfileSeparatesPropagationFromTheCostOfAChange(t *testing.T) {
+	for _, test := range []struct {
+		strength, distance, volatility float64
+		want                           ChangeProfile
+	}{
+		{0, 0, 0, ChangeProfile{Classification: Acceptable}},
+		{0, 0, 1, ChangeProfile{Classification: LocalComplexity}},
+		{0, 1, 0, ChangeProfile{Classification: LooseCoupling}},
+		{0, 1, 1, ChangeProfile{Classification: LooseCoupling, HighChangeCost: true}},
+		{1, 0, 0, ChangeProfile{Classification: HighCohesion}},
+		{1, 0, 1, ChangeProfile{Classification: HighCohesion, Unstable: true}},
+		{1, 1, 0, ChangeProfile{Classification: Acceptable}},
+		{1, 1, 1, ChangeProfile{GlobalComplexity, true, true, true}},
+
+		{0.5, 0.5, 0.75, ChangeProfile{GlobalComplexity, true, true, true}},
+		{0.499, 0.5, 0.75, ChangeProfile{Classification: LooseCoupling, HighChangeCost: true}},
+		{0.5, 0.499, 0.75, ChangeProfile{Classification: HighCohesion, Unstable: true}},
+		{0.5, 0.5, 0.749, ChangeProfile{Classification: Acceptable}},
+		{0.25, 0.25, 0.5, ChangeProfile{Classification: Acceptable}},
+	} {
+		if got := changeProfile(test.strength, test.distance, test.volatility); got != test.want {
+			t.Errorf("strength %v, distance %v, volatility %v: got %+v, want %+v",
+				test.strength, test.distance, test.volatility, got, test.want)
+		}
+	}
+}
+
+func TestACouplingIsClassifiedByItsThreeDimensions(t *testing.T) {
+	for _, test := range []struct {
+		strength   Strength
+		distance   Distance
+		volatility Volatility
+		want       string
+	}{
+		{Model, AdjacentPackage, HighVolatility, "High Cohesion"},
+		{Contract, DifferentPackage, HighVolatility, "Loose Coupling"},
+		{Model, DifferentPackage, MediumVolatility, "Acceptable"},
+		{Model, DifferentPackage, HighVolatility, "Global Complexity"},
+		{Contract, AdjacentPackage, HighVolatility, "Local Complexity"},
+	} {
+		c := Coupling{Strength: test.strength, Distance: test.distance, Volatility: test.volatility}
+		if got := c.ChangeProfile().Classification; string(got) != test.want {
+			t.Errorf("%s at %s with %s is classified as %q, want %q",
+				test.strength, test.distance, test.volatility, got, test.want)
+		}
+	}
+}
