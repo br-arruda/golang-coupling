@@ -1,0 +1,134 @@
+package output
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
+)
+
+func TestTheTextForAnAgentHasEachIssueWithItsProblemAndItsFix(t *testing.T) {
+	order, store := in("internal/order").ImportPath, in("internal/store").ImportPath
+	report := balance.Report{
+		Grade: balance.GradeC, Score: 0.816, Reason: balance.Reason{Summary: "Because of that."},
+		Issues: []balance.Issue{
+			{Kind: balance.CascadingChangeRisk, Severity: balance.High, Source: order, Target: store, Description: "It is tied.", Action: "Untie it."},
+			{Kind: balance.HiddenCoupling, Severity: balance.High, Source: order, Target: store, Description: "They moved.", Action: "Look."},
+			{Kind: balance.GodPackage, Severity: balance.Medium, Source: store, Target: "130 functions, 12 types", Description: "It is big.", Action: "Split it."},
+		},
+	}
+
+	got := written(t, AI{Summary: Summary{Name: "shop", Project: shop(), Report: report}})
+
+	const want = `Coupling Issues in shop:
+────────────────────────────────────────────────────────────
+
+Grade: C | Balance Score: 0.82 | Issues: 1 High, 1 Medium
+Why this grade: Because of that.
+
+Issues:
+
+1. 🟠 ./internal/order → ./internal/store
+   Type: Cascading Change Risk
+   Problem: It is tied.
+   Fix: Untie it.
+
+2. 🟡 ./internal/store → 130 functions, 12 types
+   Type: God Package
+   Problem: It is big.
+   Fix: Split it.
+
+`
+	if !strings.HasPrefix(got, want) || strings.Contains(got, "\n3. ") {
+		t.Errorf("the text is\n%s\nwant it to start with\n%s\nand to number no other issue", got, want)
+	}
+}
+
+func TestAnAgentIsToldOfTenIssuesAndOfHowManyMoreThereAre(t *testing.T) {
+	for count, want := range map[int]string{10: "", 11: "\n... and 1 more issue\n\n", 12: "\n... and 2 more issues\n\n"} {
+		got := written(t, aiOf(balance.Report{Issues: issuesOf(balance.Medium, count)}))
+
+		if !strings.Contains(got, "\n10. 🟡 ") || strings.Contains(got, "\n11. ") || !strings.Contains(got, want) {
+			t.Errorf("with %d issues the text is\n%s\nwant ten of them and %q", count, got, want)
+		}
+		if want == "" && strings.Contains(got, "... and ") {
+			t.Errorf("with %d issues the text says that there are more:\n%s", count, got)
+		}
+	}
+}
+
+// No detector gives a Critical issue today, and one that is left out of the numbers would read as none.
+func TestTheNumbersForAnAgentHaveTheCriticalIssuesWhenThereAreAny(t *testing.T) {
+	issues := slices.Concat(issuesOf(balance.Critical, 1), issuesOf(balance.High, 2), issuesOf(balance.Medium, 3))
+
+	expect(t, aiOf(balance.Report{Issues: issues}), " | Issues: 1 Critical, 2 High, 3 Medium\n")
+}
+
+func TestWithNoIssueThatCountsTheAgentIsToldSo(t *testing.T) {
+	const none = " | Issues: 0 High, 0 Medium\nWhy this grade: \n\n✅ No coupling issues detected.\n"
+	for _, test := range []struct {
+		report balance.Report
+		want   string
+	}{
+		{balance.Report{}, none + "\nNot Analyzed"},
+		{balance.Report{Issues: diagnosticsOf(balance.Medium)}, none},
+		{balance.Report{LowLeftOut: 7}, none + "⚪ Low: 7 not listed — see --all, without --ai\n\nNot Analyzed"},
+	} {
+		expect(t, aiOf(test.report), test.want)
+	}
+	expect(t, aiOf(balance.Report{Issues: issuesOf(balance.Medium, 1), LowLeftOut: 7}), "   Fix: \n\n⚪ Low: 7 not listed — see --all, without --ai\n\n")
+}
+
+func TestWhatWasNotLookedAtClosesTheTextForAnAgentAsItDoesTheSummary(t *testing.T) {
+	unseen := manifest.Manifest{
+		BlindSpots: []manifest.BlindSpot{{Name: "teams", Description: "Teams are not known."}},
+		Notes:      []manifest.Note{{Name: "lost", Text: "The history was not read."}},
+	}
+	for inFull, last := range map[bool]string{
+		false: "ℹ 1 structural blind spots not analyzed — see --blind-spots.\n",
+		true:  "Structural blind spots:\n  - teams: Teams are not known.\n",
+	} {
+		for _, issues := range [][]balance.Issue{nil, issuesOf(balance.Medium, 1)} {
+			text := aiOf(balance.Report{Issues: issues})
+			text.Manifest, text.BlindSpots = unseen, inFull
+			got, want := written(t, text), "\n\nNot Analyzed (blind spots):\nRun-specific notes:\n  - The history was not read.\n"+last
+
+			if !strings.HasSuffix(got, want) || !strings.HasSuffix(written(t, text.Summary), want) {
+				t.Errorf("the text is\n%s\nwant it, and the summary, to end with\n%s", got, want)
+			}
+		}
+	}
+}
+
+func TestAnAgentIsToldWhatTheGradeRestsOnWhenAVolatilityIsNotKnown(t *testing.T) {
+	project := shop()
+	report := balance.NewReport(project, issuesOfShop(project), balance.History{Read: true, Cut: true}, false)
+	if report.Reason.WorstCaseNote == "" {
+		t.Fatal("no issue of this test is at its worst case")
+	}
+	_, why, _ := strings.Cut(written(t, AI{Summary: Summary{Project: project, Report: report}}), "\nWhy this grade: ")
+	if why, _, _ = strings.Cut(why, "\n"); !strings.Contains(why, report.Reason.WorstCaseNote) {
+		t.Errorf("the reason is %q, want in it %q", why, report.Reason.WorstCaseNote)
+	}
+
+	capped := balance.NewReport(project, nil, balance.History{}, false)
+	if capped.Cap() == "" {
+		t.Fatal("the grade of this test is not capped")
+	}
+	expect(t, aiOf(capped), fmt.Sprintf("\nWhy this grade: %s\n\n✅ No coupling issues detected.\n", capped.Cap()))
+}
+
+func TestAFailureToWriteTheTextForAnAgentIsReturned(t *testing.T) {
+	broken := errors.New("no space left")
+
+	if err := aiOf(balance.Report{}).Write(brokenWriter{broken}); !errors.Is(err, broken) {
+		t.Errorf("the error is %v, want %v", err, broken)
+	}
+}
+
+// aiOf is the text for an agent about a project that lost nothing, with no pair of files that changed together.
+func aiOf(report balance.Report) AI { return AI{Summary: Summary{Project: shop(), Report: report}} }
