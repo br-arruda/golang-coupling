@@ -21,6 +21,40 @@ func TestAGateThatAsksForNothingAsksForACAndNoCriticalIssue(t *testing.T) {
 	}
 }
 
+// A person who names one thing to ask for asks for nothing else, as with the original: a number of Critical issues to allow
+// would never allow one below a minimum grade of C.
+func TestAGateAsksOnlyForWhatItNames(t *testing.T) {
+	bad := Report{Grade: GradeF, Issues: issuesWith(map[Severity]int{Critical: 4, High: 2, Medium: 1}), LowLeftOut: 5}
+	for _, test := range []struct {
+		gate   Gate
+		blocks []string
+	}{
+		{Gate{MinGrade: GradeF}, nil},
+		{Gate{MinGrade: GradeD}, []string{"Grade F is below minimum D"}},
+		{Gate{MaxCritical: atMost(4)}, nil},
+		{Gate{MaxCritical: atMost(3)}, []string{"4 critical issues (max: 3)"}},
+		{Gate{MaxCritical: atMost(0)}, []string{"4 critical issues (max: 0)"}},
+		{Gate{FailOn: Critical}, []string{"4 issues at Critical severity or higher"}},
+		{Gate{FailOn: High}, []string{"6 issues at High severity or higher"}},
+		{Gate{FailOn: Medium}, []string{"7 issues at Medium severity or higher"}},
+		{Gate{FailOn: Low}, []string{"12 issues at Low severity or higher"}},
+		{Gate{GradeA, atMost(1), High},
+			[]string{"Grade F is below minimum A", "4 critical issues (max: 1)", "6 issues at High severity or higher"}},
+	} {
+		expectVerdict(t, test.gate, bad, test.blocks)
+	}
+}
+
+func TestAGateFailsOnASeverityOnlyWhenAnIssueReachesIt(t *testing.T) {
+	low := issuesWith(map[Severity]int{Low: 1})
+	expectVerdict(t, Gate{FailOn: Low}, Report{Issues: low}, []string{"1 issue at Low severity or higher"})
+	expectVerdict(t, Gate{FailOn: Low}, Report{LowLeftOut: 1}, []string{"1 issue at Low severity or higher"})
+	expectVerdict(t, Gate{FailOn: Medium}, Report{Issues: low, LowLeftOut: 1}, nil)
+	expectVerdict(t, Gate{FailOn: Low}, Report{}, nil)
+}
+
+func atMost(n uint) *uint { return &n }
+
 func expectVerdict(t *testing.T, gate Gate, report Report, blocks []string) {
 	t.Helper()
 	got := gate.Judge(report)

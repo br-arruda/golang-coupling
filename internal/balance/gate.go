@@ -2,13 +2,21 @@ package balance
 
 import "fmt"
 
-// Gate is what a project has to reach to pass. The zero Gate asks for the defaults.
-type Gate struct{}
+// Gate is what a project has to reach to pass. It asks only for the fields that are set, and with none of them for the
+// defaults.
+type Gate struct {
+	// MinGrade is the worst grade that passes.
+	MinGrade Grade
+	// MaxCritical is the greatest number of Critical issues that passes.
+	MaxCritical *uint
+	// FailOn is the severity from which an issue blocks, whatever its kind.
+	FailOn Severity
+}
 
-// What a gate asks for when nothing else is asked.
+// What a gate asks for when none of its fields is set.
 const (
-	DefaultMinGrade    = GradeC
-	DefaultMaxCritical = 0
+	DefaultMinGrade         = GradeC
+	DefaultMaxCritical uint = 0
 )
 
 // Verdict is what a gate says of a project.
@@ -20,16 +28,38 @@ type Verdict struct {
 // Passed says whether nothing blocks the project.
 func (v Verdict) Passed() bool { return len(v.Blocking) == 0 }
 
-// Judge says whether a project passes, from the report on it.
+// Judge says whether a project passes, from the report on it, which may leave the Low issues out of its list.
 func (g Gate) Judge(report Report) Verdict {
-	var verdict Verdict
-	if report.Grade < DefaultMinGrade {
-		verdict.Blocking = append(verdict.Blocking, fmt.Sprintf("Grade %v is below minimum %v", report.Grade, DefaultMinGrade))
+	if g == (Gate{}) {
+		most := DefaultMaxCritical
+		g = Gate{MinGrade: DefaultMinGrade, MaxCritical: &most}
 	}
-	if critical := report.Count(Critical); critical > DefaultMaxCritical {
-		verdict.Blocking = append(verdict.Blocking, fmt.Sprintf("%s (max: %d)", counted(critical, "critical issue"), DefaultMaxCritical))
+	var verdict Verdict
+	block := func(format string, values ...any) {
+		verdict.Blocking = append(verdict.Blocking, fmt.Sprintf(format, values...))
+	}
+	if report.Grade < g.MinGrade {
+		block("Grade %v is below minimum %v", report.Grade, g.MinGrade)
+	}
+	if critical := report.Count(Critical); g.MaxCritical != nil && uint(critical) > *g.MaxCritical {
+		block("%s (max: %d)", counted(critical, "critical issue"), *g.MaxCritical)
+	}
+	if severe := g.failing(report); severe > 0 {
+		block("%s at %v severity or higher", counted(severe, "issue"), g.FailOn)
 	}
 	return verdict
+}
+
+// failing is the number of issues of the severity to fail on or above, with the Low ones that the list leaves out.
+func (g Gate) failing(report Report) int {
+	if g.FailOn == 0 {
+		return 0
+	}
+	severe := countIf(report.Issues, func(issue Issue) bool { return issue.Severity >= g.FailOn })
+	if g.FailOn == Low {
+		severe += report.LowLeftOut
+	}
+	return severe
 }
 
 // counted is a number with what it counts, in the plural unless it is one.
