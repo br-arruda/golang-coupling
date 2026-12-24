@@ -120,7 +120,7 @@ const goldenReport = `# Coupling Analysis Report
 - **Hidden Coupling** './internal/billing' → './internal/order'
 - **Accidental Volatility** './internal/billing'
 
-> Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low. 1 Low issue is not listed here — see --all.
+> An issue is Low when it is expected by design (the many dependencies of an entrypoint), when the code that it is about is stable, as it hardly changed in the window or the project declares it so (a large package, one with many dependencies or dependents, a strong coupling), or when it is a Primitive Obsession, always Low because only a person can say whether its parameters hide a meaning. 1 Low issue is not listed here — see --all.
 
 ## Issues by Category
 
