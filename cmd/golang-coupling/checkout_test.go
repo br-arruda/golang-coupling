@@ -253,11 +253,17 @@ func TestCodeInASubmoduleThatIsNotCheckedOutKeepsTheGradeAtABAtBest(t *testing.T
 		wantSaidOnce(t, succeed(t, "--summary", clone), "\nGrade: B | ", "\nWhy this grade: "+capped, note)
 		wantSaidOnce(t, exits(t, 0, "--check", clone), note)
 		wantSaidOnce(t, exits(t, 1, "--check", "--min-grade", "A", clone), note)
+		wantSaidOnce(t, succeed(t, "--baseline", "HEAD", clone), "\nGrade: B -> B\n"+capped+"\nBalance Score delta: 0.000\n",
+			"\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 0\n", note)
+		wantSaidOnce(t, exits(t, 0, "--check", "--baseline", "HEAD", clone), note)
+		wantSaidOnce(t, succeed(t, "--history=1", clone), "  B*     1.000        14 ", "or with code in a submodule that was not read, it is a B at best", note)
 	})
 	t.Run("nothing says that the project is built with it", func(t *testing.T) {
 		files["go.mod"] = "module example.com/shop\n\nrequire example.com/lib v1.0.0\n"
 		_, clone := shopWithASubmodule(t, files)
 
 		wantSaidOnce(t, succeed(t, "--summary", clone), "\nGrade: A | ", note)
+		wantSaidOnce(t, succeed(t, "--baseline", "HEAD", clone), "\nGrade: A -> A\n", note)
+		wantSaidOnce(t, succeed(t, "--history=1", clone), "  A      1.000        14 ", note)
 	})
 }

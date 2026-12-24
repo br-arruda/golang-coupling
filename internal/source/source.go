@@ -25,6 +25,8 @@ type Discovery struct {
 	// Submodules are the absolute paths of those that are not checked out, so that nothing is known of what is in them. The
 	// search does not see them: the caller that knows of them adds them, before the packages are read.
 	Submodules []string
+	// GoneSubmodules are, of a revision, those that were not read and that the checkout of now has no more.
+	GoneSubmodules []string
 	// Closed are the absolute paths of the directories that could not be read, and of the go.mod files that could not. Nothing
 	// is known of such a directory, or of the one of such a file, nor of those below them.
 	Closed []string

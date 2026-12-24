@@ -241,3 +241,77 @@ func TestTheSubmodulesThatAreNotCheckedOutAreToldBelowTheAnalyzedDirectoryAndWhe
 		t.Errorf("the error of a submodule with nothing in it is %q, want %q", err, want)
 	}
 }
+
+// shopBuiltWithSubmodules has a library in a submodule that is in another one, and a strong coupling to it.
+func shopBuiltWithSubmodules(t *testing.T) string {
+	t.Helper()
+	middle := repositoryOf(t, map[string]string{"go.mod": "module example.com/middle\n", "m.go": "package middle\n"})
+	withSubmodule(t, middle, "deep", map[string]string{"go.mod": "module example.com/deep\n", "d.go": "package deep\n\nvar X int\n"})
+	repository := repositoryOf(t, map[string]string{
+		"web/web.go": "package web\n", "go.mod": "module example.com/shop\n\nreplace (\n\texample.com/middle => ./lib\n\texample.com/deep => ./lib/deep\n)\n",
+	})
+	git(t, repository, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", middle, "lib")
+	write(t, filepath.Join(repository, "web", "web.go"), "package web\n\nimport (\n\t\"example.com/deep\"\n\t_ \"example.com/middle\"\n)\n\nfunc Set() { deep.X = 1 }\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a library")
+	git(t, repository, "tag", "with-library")
+	return repository
+}
+
+// Both sides lack the same code, and neither has a finding, a note nor a grade for what the other does not know.
+func TestASubmoduleThatIsNotCheckedOutChangesNothingInACheckoutWithNoChange(t *testing.T) {
+	repository := shopBuiltWithSubmodules(t)
+	update := []string{"-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init"}
+	for name, test := range map[string]struct {
+		update   []string
+		notRead  int
+		wantNote string
+	}{
+		"none is":      {nil, 1, "1 submodule (lib) is not checked out, "},
+		"the first is": {update, 1, "1 submodule (lib/deep) is not checked out, "},
+		"both are":     {append(slices.Clone(update), "--recursive"), 0, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clone := checkoutOf(t, repository)
+			if test.update != nil {
+				git(t, clone, test.update...)
+			}
+
+			wantNoChange(t, clone, map[bool]int{true: 1}[test.notRead == 0])
+
+			now, then, _, _ := comparedWith(t, clone, "HEAD")
+			got, before := submodulesNote(now.Manifest), submodulesNote(then.Manifest)
+			if got != before || !strings.HasPrefix(got, test.wantNote) || (got == "") != (test.wantNote == "") {
+				t.Errorf("the notes are %q and, of the revision, %q; want the same, starting with %q", got, before, test.wantNote)
+			}
+			if now.Report.SubmodulesNotRead != test.notRead {
+				t.Errorf("%d submodules with code of the project were not read, want %d", now.Report.SubmodulesNotRead, test.notRead)
+			}
+			if slices.ContainsFunc(then.Manifest.Notes, func(note manifest.Note) bool { return note.Name == "links-and-submodules" }) {
+				t.Errorf("the notes of the revision are %+v, want nothing of its submodules besides that they are not checked out", then.Manifest.Notes)
+			}
+			moments := seriesOf(t, analysis.Options{Path: clone, Present: present}, 1).Moments
+			moment, err := moments[0].Run(realDirectory(t))
+			if err != nil || !reflect.DeepEqual(moment.Report.Grade, now.Report.Grade) || moment.Report.SubmodulesNotRead != test.notRead || submodulesNote(moment.Manifest) != got {
+				t.Errorf("the newest moment is\n%+v (error %v)\nwant that of now\n%+v", moment, err, now)
+			}
+		})
+	}
+}
+
+// A submodule that the checkout has no more cannot be had with a command: it is told as what was not read of the revision.
+func TestASubmoduleThatOnlyTheRevisionHasIsToldAsNotReadAndHoldsItsGradeDown(t *testing.T) {
+	repository := shopBuiltWithSubmodules(t)
+	git(t, repository, "rm", "--quiet", "-r", "--force", "lib")
+	git(t, repository, "commit", "--quiet", "--message", "no library")
+
+	now, then, changed, _ := comparedWith(t, checkoutOf(t, repository), "with-library")
+
+	want := manifest.Note{Name: "links-and-submodules", Text: "Not read of the revision: 1 submodule (lib), so the couplings in the code there are unknown."}
+	if !slices.Contains(then.Manifest.Notes, want) || submodulesNote(then.Manifest) != "" || then.Report.SubmodulesNotRead != 1 {
+		t.Errorf("the notes of the revision are %+v with %d submodules not read, want %+v and 1", then.Manifest.Notes, then.Report.SubmodulesNotRead, want)
+	}
+	if submodulesNote(now.Manifest) != "" || now.Report.SubmodulesNotRead != 0 || len(changed.New)+len(changed.Resolved) != 0 {
+		t.Errorf("the analysis of now is %+v and the comparison %+v, want nothing of the submodule", now, changed)
+	}
+}

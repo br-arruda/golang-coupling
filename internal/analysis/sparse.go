@@ -14,6 +14,8 @@ type absent struct {
 	files []string
 	// submodules are those that are not checked out.
 	submodules []string
+	// gone are, of a revision, those that were not read and that the checkout has no more.
+	gone []string
 }
 
 // notCheckedOut is what the checkout does not have at or below the analyzed directory. It is empty where git does not tell
@@ -23,7 +25,7 @@ func notCheckedOut(analyzed string) absent {
 	if err != nil {
 		return absent{}
 	}
-	return absent{fromAnalyzed(root, analyzed, found.Files), fromAnalyzed(root, analyzed, found.Submodules)}
+	return absent{files: fromAnalyzed(root, analyzed, found.Files), submodules: fromAnalyzed(root, analyzed, found.Submodules)}
 }
 
 // fromAnalyzed gives the paths from the analyzed directory of those from the root of its repository, with "/".
@@ -49,10 +51,18 @@ func leaveOut(found *source.Discovery, absent absent, settings rules) {
 		}
 		found.LeftOut = append(found.LeftOut, file)
 	}
-	for _, each := range absent.submodules {
-		directory := filepath.Join(found.Root, filepath.FromSlash(each))
+	found.Submodules = wouldBeRead(found.Root, absent.submodules, settings)
+	found.GoneSubmodules = wouldBeRead(found.Root, absent.gone, settings)
+}
+
+// wouldBeRead gives the absolute paths of those of these directories, given from the root, that an analysis reads.
+func wouldBeRead(root string, directories []string, settings rules) []string {
+	var all []string
+	for _, each := range directories {
+		directory := filepath.Join(root, filepath.FromSlash(each))
 		if (each == "." || !isNeverRead(each)) && !settings.Excludes(filepath.Join(directory, "any.go")) {
-			found.Submodules = append(found.Submodules, directory)
+			all = append(all, directory)
 		}
 	}
+	return all
 }

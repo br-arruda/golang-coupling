@@ -6,12 +6,13 @@ import (
 	"strings"
 )
 
-// submodulesOfTheProject is how many of the submodules that are not checked out have Go code that the project is built with,
+// submodulesOfTheProject is how many of the submodules that were not read have Go code that the project is built with,
 // by what was read: a go.mod or a go.work puts a module in one, or a package that was not found, given by its import path,
 // would be in one. A version of a module that a go.mod requires is built from what was published of it, wherever its
 // repository is checked out, so it says nothing of a submodule (ADR-005).
 func (d *Discovery) submodulesOfTheProject(notFound map[string]bool) int {
-	if len(d.Submodules) == 0 {
+	submodules := slices.Concat(d.Submodules, d.GoneSubmodules)
+	if len(submodules) == 0 {
 		return 0
 	}
 	modules := slices.Clone(d.Modules)
@@ -36,7 +37,7 @@ func (d *Discovery) submodulesOfTheProject(notFound map[string]bool) int {
 		}
 	}
 	count := 0
-	for _, submodule := range d.Submodules {
+	for _, submodule := range submodules {
 		if slices.ContainsFunc(places, func(place string) bool { return isIn(submodule, place) }) {
 			count++
 		}
