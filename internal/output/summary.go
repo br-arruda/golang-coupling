@@ -28,7 +28,7 @@ type Summary struct {
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (s Summary) Write(w io.Writer) error {
 	couplings := s.Project.Couplings()
-	sections := []string{s.heading(), dimensions(couplings), balanceState(couplings), s.notAnalyzed()}
+	sections := []string{s.heading(), dimensions(couplings), balanceState(couplings), s.issues(), s.notAnalyzed()}
 	sections = slices.DeleteFunc(sections, func(each string) bool { return each == "" })
 	_, err := io.WriteString(w, strings.Join(sections, "\n"))
 	return err
@@ -47,6 +47,35 @@ func (s Summary) heading() string {
 		"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"+
 		"Grade: %s | Score: %.2f/1.00 | Packages: %d\nWhy this grade: %s\n",
 		s.Name, s.Report.Grade, s.Report.Score, len(s.Project.Packages()), s.Report.Reason.Summary)
+}
+
+// The severities, from the worst, with what a person has to do about each.
+var severities = []struct {
+	symbol string
+	is     balance.Severity
+	advice string
+}{
+	{"🔴", balance.Critical, " (must fix)"},
+	{"🟠", balance.High, " (should fix)"},
+	{"🟡", balance.Medium, ""},
+	{"⚪", balance.Low, ""},
+}
+
+func (s Summary) issues() string {
+	var lines []string
+	for _, each := range severities {
+		if count := s.Report.Count(each.is); count > 0 {
+			lines = append(lines, fmt.Sprintf("%s %s: %d%s", each.symbol, each.is, count, each.advice))
+		}
+	}
+	switch {
+	case len(lines) > 0:
+		return section("Detected Issues:", lines...)
+	case s.AllIssues:
+		return "Detected Issues: None\n"
+	default:
+		return "Detected Issues: None (use --all to see Low severity)\n"
+	}
 }
 
 // notAnalyzed tells what this run lost and what no run sees, so that no issue is not read as no problem.

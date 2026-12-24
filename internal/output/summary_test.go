@@ -2,6 +2,7 @@ package output
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,6 +31,26 @@ func TestTheSummaryStartsWithTheGradeAndTheReasonForIt(t *testing.T) {
 	}
 }
 
+func TestTheListedIssuesAreCountedBySeverity(t *testing.T) {
+	for _, test := range []struct {
+		issues []balance.Issue
+		want   string
+	}{
+		{slices.Concat(issuesOf(balance.Critical, 1), issuesOf(balance.High, 2), issuesOf(balance.Medium, 3), issuesOf(balance.Low, 4)),
+			"  🔴 Critical: 1 (must fix)\n  🟠 High: 2 (should fix)\n  🟡 Medium: 3\n  ⚪ Low: 4\n"},
+		{issuesOf(balance.Medium, 2), "  🟡 Medium: 2\n"},
+	} {
+		summary := Summary{Project: coupling.NewProject(module), Report: balance.Report{Issues: test.issues}}
+
+		expect(t, summary, "\nDetected Issues:\n"+test.want+"\n")
+	}
+}
+
+func TestWithNoIssueListedTheSummarySaysSoAndHowToSeeThoseLeftOut(t *testing.T) {
+	expect(t, Summary{Project: coupling.NewProject(module)}, "\nDetected Issues: None (use --all to see Low severity)\n")
+	expect(t, Summary{Project: coupling.NewProject(module), AllIssues: true}, "\nDetected Issues: None\n")
+}
+
 func TestWhatWasNotLookedAtClosesTheSummary(t *testing.T) {
 	unseen := manifest.Manifest{
 		BlindSpots: []manifest.BlindSpot{{Name: "teams", Description: "Teams are not known."}, {Name: "timing", Description: "Nor is time."}},
@@ -55,6 +76,10 @@ func TestWhatWasNotLookedAtClosesTheSummary(t *testing.T) {
 			t.Errorf("the summary is\n%s\nwant it to end with\n%s", got, want)
 		}
 	}
+}
+
+func issuesOf(severity balance.Severity, count int) []balance.Issue {
+	return slices.Repeat([]balance.Issue{{Kind: balance.GodPackage, Severity: severity}}, count)
 }
 
 func TestAFailureToWriteIsReturned(t *testing.T) {
