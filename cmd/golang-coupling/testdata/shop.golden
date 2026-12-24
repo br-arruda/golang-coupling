@@ -13,7 +13,7 @@ Why this grade: Driven by 1 high/critical issue(s), led by Cascading Change Risk
 Balance State:
   ✅ Loose Coupling (weak+far): 7 (78%)
   🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (11%)
-  ❌ Global Complexity (strong+far+volatile): 1 (11%)
+  ❌ Pain Zone (strong+far+volatile): 1 (11%)
 
 Detected Issues:
   🟠 High: 1 (should fix)
