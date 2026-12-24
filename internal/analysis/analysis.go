@@ -79,13 +79,15 @@ func Run(options Options) (*Analysis, error) {
 	reading := source.Read(found)
 	project := reading.Project
 	history, noHistory := options.readHistory(root)
+	limits := options.limits(settings)
 	DescribeVolatility(project, settings, history, noHistory)
+	describeExports(project, history, limits.Dependents)
 	together := coChanges(found, history)
 	return &Analysis{
 		Name:    nameOf(found),
 		Files:   filesOf(found),
 		Project: project,
-		Report:  balance.NewReport(project, issuesOf(project, options.limits(settings), together), options.AllIssues),
+		Report:  balance.NewReport(project, issuesOf(project, limits, together), options.AllIssues),
 		History: balance.History{
 			Read: noHistory == nil, Months: options.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
 		},

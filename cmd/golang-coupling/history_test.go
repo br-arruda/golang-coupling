@@ -89,16 +89,14 @@ func TestTheFilesThatChangedTogetherReachTheReportAndTheDocument(t *testing.T) {
 	}
 }
 
-// changingShop is a project whose history has 26 commits to the package that the other writes to, three months before the
-// present.
+// changingShop is a project whose history has 26 commits to the variable that the other package writes, three months before
+// the present.
 func changingShop(t *testing.T) string {
 	t.Helper()
 	root := projectOf(t, shop)
 	git(t, root, "init", "--quiet", "--initial-branch=main")
-	content := shop["internal/rates/now.go"]
-	for range 26 {
-		content += "// one more line\n"
-		write(t, filepath.Join(root, "internal", "rates", "now.go"), content)
+	for value := range 26 {
+		write(t, filepath.Join(root, "internal", "rates", "now.go"), fmt.Sprintf("package rates\n\nvar Current = %d\n", value))
 		git(t, root, "add", "--all")
 		git(t, root, "commit", "--quiet", "--message", "a change")
 	}

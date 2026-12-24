@@ -43,10 +43,10 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 		if still := unchangedVariables(project, c); still != "" {
 			issue.Severity = Medium
 			note += "; no commit of the window changed " + still + ", " + mediumAtMost
-			break
+		} else {
+			issue.Kind = CascadingChangeRisk
+			issue.volatileByHistory = isVolatileByHistory(project, c)
 		}
-		issue.Kind = CascadingChangeRisk
-		issue.volatileByHistory = isVolatileByHistory(project, c)
 	case coupling.MediumVolatility:
 		issue.Severity = Medium
 		note = "medium volatility"
