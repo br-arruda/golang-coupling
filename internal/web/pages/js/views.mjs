@@ -201,9 +201,10 @@ function packagePage(panel, pkg, open) {
 
 /** The issues of a package, below why it is one of those to look at first when it is. */
 function issuesSection(panel, { issues, ranked, not_read: isNotRead }, open) {
-    const { total } = panel.start.ranking;
+    const { total, review } = panel.start.ranking;
     return el('section', { class: 'of-package', 'aria-labelledby': 'issues' }, el('h2', { id: 'issues', tabindex: '-1' }, 'Issues'),
         ranked ? [el('p', null, `${total === 1 ? 'The only package' : `Number ${ranked.place} of the ${total} packages`} to look at first. ${ranked.why}.`),
+            el('p', null, review),
             ways(['See the ranking', addressOf('start', '', 'look-first')])] : null,
         issues && issues.counted.length === 0 ? el('p', null, `${issues.others_left_out}.`) : null,
         issues ? el('div', { class: 'grouped' }, issuesOf(panel, issues, '', open)) : null,

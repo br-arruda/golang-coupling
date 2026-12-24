@@ -19,11 +19,12 @@ type panelStart struct {
 
 // panelRanking has every package that the command ranks for --hotspots, in its order.
 type panelRanking struct {
-	// Order says what the ranking rests on and what is not in it, and Review what to do about any of the packages. When there is
-	// none, only None is told, which says why.
-	Order  string `json:"order,omitempty"`
-	Review string `json:"review,omitempty"`
-	None   string `json:"none,omitempty"`
+	// Order says in a sentence what the ranking rests on, NotHere what is not in it, and Review what to do about any of the
+	// packages. When there is none, only None is told, which says why.
+	Order   string `json:"order,omitempty"`
+	NotHere string `json:"not_here,omitempty"`
+	Review  string `json:"review,omitempty"`
+	None    string `json:"none,omitempty"`
 	// History says what the ranking lacks for want of a whole history, absent when it lacks nothing.
 	History  string `json:"history,omitempty"`
 	Total    int    `json:"total"`
@@ -55,6 +56,8 @@ type panelTogether struct {
 	// Notes are what the history lacks and why, and Remedy what to do about it when no note says it.
 	Notes  []string `json:"notes"`
 	Remedy string   `json:"remedy,omitempty"`
+	// BaseSeverity says what the severities rest on when the history is no evidence.
+	BaseSeverity string `json:"base_severity,omitempty"`
 	// Total is absent when the history is no evidence.
 	Total *int        `json:"total,omitempty"`
 	Pairs []panelPair `json:"pairs"`
@@ -99,9 +102,9 @@ func (p Panel) rank(packages []panelPackage) panelRanking {
 	told := panelRanking{Total: len(ranked), Packages: []int{}}
 	switch {
 	case len(ranked) > 0:
-		told.Order = "First come " + whatRanks + ". Low issues and diagnostics do not count for the grade and weigh nothing, so a package " +
-			"with no other issue is not here."
-		told.Review, told.History = "What to review in a package of the ranking: "+whatToReview, p.historyOfRanking()
+		told.Order = "First come " + whatRanks + "."
+		told.NotHere = "Low issues and diagnostics do not count for the grade and weigh nothing, so a package with no other issue is not here."
+		told.Review, told.History = "What to review: "+whatToReview, p.historyOfRanking()
 	case len(p.Report.Issues) > 0:
 		told.None = "No package is ranked, because no issue counts for the grade: Low issues and diagnostics weigh nothing."
 	default:
@@ -140,8 +143,7 @@ func issuesIn(issues []balance.Issue, places map[balance.Issue]int) *panelIssues
 func (p Panel) historyOfRanking() string {
 	switch {
 	case !p.hasHistory():
-		return "The history gives no evidence here, so the order rests on the code alone: " + manifest.OnlyDeclared +
-			". A finding that the volatility weighs is there at its worst case: a volatility only lowers a severity, and only when it is known."
+		return "The history gives no evidence here, so the order rests on the code alone: " + manifest.OnlyDeclared + "."
 	case p.noteOf("shallow-history") != "":
 		return "The history lacks commits: " + manifest.AtWorstCase + "."
 	default:
@@ -185,6 +187,8 @@ func (p Panel) together() panelTogether {
 		told.None = noneTogether
 	default:
 		told.None = noEvidence
+		told.BaseSeverity = "Where the volatility is not known, the base severity of a finding that it weighs is its worst case: a volatility only " +
+			"lowers a severity, and only when it is known."
 		if len(told.Notes) == 0 {
 			told.Remedy = "Each package is in a repository of its own below the analyzed directory: analyze the directory of one to have its history read."
 		}

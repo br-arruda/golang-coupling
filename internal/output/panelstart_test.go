@@ -40,6 +40,9 @@ func TestThePanelRanksThePackagesOfTheHotspotsInTheirOrderWithTheSameWords(t *te
 
 	start, packages, _ := startIn(t, panel)
 
+	if want := "Low issues and diagnostics do not count for the grade and weigh nothing, so a package with no other issue is not here."; start.Ranking.NotHere != want {
+		t.Errorf("of the packages that are not ranked it says %q, want %q", start.Ranking.NotHere, want)
+	}
 	at := 0
 	for i, place := range start.Ranking.Packages {
 		pkg := packages[place]
@@ -63,7 +66,7 @@ func TestThePanelRanksThePackagesOfTheHotspotsInTheirOrderWithTheSameWords(t *te
 	if total := strings.Count(text, "\n#"); total != 4 || start.Ranking.Total != total || len(start.Ranking.Packages) != total {
 		t.Errorf("%d packages are ranked and %d are listed, want the %d of the text, which are four", start.Ranking.Total, len(start.Ranking.Packages), total)
 	}
-	words, isAboutEach := strings.CutPrefix(start.Ranking.Review, "What to review in a package of the ranking: ")
+	words, isAboutEach := strings.CutPrefix(start.Ranking.Review, "What to review: ")
 	if !isAboutEach || !strings.Contains(text, "→ Review: "+words+"\n") {
 		t.Errorf("what to review is %q, and the text is\n%s", start.Ranking.Review, text)
 	}
@@ -132,7 +135,7 @@ func TestARankingWithNoPackageSaysWhyAndNothingOfAnOrder(t *testing.T) {
 	} {
 		start, _, _ := startIn(t, Panel{Summary: documentWith(shop(), issues...).Summary})
 
-		if got := start.Ranking; got.None != want || got.Order+got.Review+got.History != "" || got.Packages == nil {
+		if got := start.Ranking; got.None != want || got.Order+got.NotHere+got.Review+got.History != "" || got.Packages == nil {
 			t.Errorf("the ranking is %+v, want only %q and an empty list", got, want)
 		}
 	}
@@ -233,7 +236,8 @@ func TestASinglePairHasNoOtherOrderAndNoListOfThoseThatLeadToAnIssue(t *testing.
 func TestWithoutAHistoryThePanelSaysWhyAndWhatToDoAndWhatTheRankingRestsOn(t *testing.T) {
 	const evidence = "The history gives no evidence here, so how often the packages changed, and which files changed together, is not known."
 	const alone = "The history gives no evidence here, so the order rests on the code alone: the volatility is known only where the project declared it, " +
-		"and elsewhere a finding keeps its base severity. A finding that the volatility weighs is there at its worst case: a volatility only lowers a severity, and only when it is known."
+		"and elsewhere a finding keeps its base severity."
+	const base = "Where the volatility is not known, the base severity of a finding that it weighs is its worst case: a volatility only lowers a severity, and only when it is known."
 	unread, read := analyzed(module), withHistory()
 	unread.AddPackage(in("still"))
 	ranked := balance.Issue{Kind: balance.GlobalComplexity, Severity: balance.High, Source: in("still").ImportPath, Target: in("internal/order").ImportPath}
@@ -269,6 +273,14 @@ func TestWithoutAHistoryThePanelSaysWhyAndWhatToDoAndWhatTheRankingRestsOn(t *te
 			}
 			if !strings.Contains(start.Ranking.History, test.ranking) || (start.Ranking.History == "") != (test.ranking == "") {
 				t.Errorf("the ranking says of the history %q, want %q", start.Ranking.History, test.ranking)
+			}
+			for _, words := range []string{start.Ranking.Order, start.Ranking.History} {
+				if strings.Contains(words, ". ") {
+					t.Errorf("before the ranking it says %q, want one sentence", words)
+				}
+			}
+			if said := together.BaseSeverity; said != base && test.none == evidence || said != "" && test.none != evidence {
+				t.Errorf("of the base severity it says %q, want %q only where the history is no evidence", said, base)
 			}
 			if isKnown := together.Total != nil; isKnown != (test.none != evidence) {
 				t.Errorf("the number of pairs is told: %t, want it only where the history is evidence", isKnown)

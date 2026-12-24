@@ -54,7 +54,7 @@ export const shop = (changes = {}) => ({
     issue_standings: { all: '1 of 7 counts for the grade.', medium: '1 of 2 counts for the grade.', low: '0 of 5 count for the grade.' },
     start: {
         ranking: {
-            order: 'First come those whose issues weigh the most.', review: 'Confirm the shared reason for change.', total: 2,
+            order: 'First come those whose issues weigh the most.', not_here: 'A package with no such issue is not here.', review: 'Confirm the shared reason for change.', total: 2,
             packages: [1, 0],
         },
         changed_together: {

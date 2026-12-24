@@ -27,17 +27,18 @@ export function startPage(panel, name, open) {
 
 const section = ({ id, title }, told) => el('section', { 'aria-labelledby': id }, el('h2', { id, tabindex: '-1' }, title), told);
 
-function rankingIn(panel, { order, review, none, history, total, packages }, open) {
+/** Before the first package there is only the sentence on the order, and what the history lacks. */
+function rankingIn(panel, { order, not_here: notHere, none, history, total, packages }, open) {
     const number = panel.total_issues;
     return [
         order ? el('p', { class: 'quiet' }, order) : null,
         history ? [el('p', null, prose(history)), ways(['See why', addressOf('start', '', TOGETHER.id)])] : null,
-        review ? el('p', null, review) : null,
         none ? [el('p', null, none), ways(
             number > 0 && [number === 1 ? 'See the issue' : `See the ${number} issues, the worst first`, addressOf('issues')],
             ['See what was not analyzed', addressOf('overview', '', 'not-analyzed')])] : null,
         packages.length ? listOf(packages.map(at => rankedIn(panel, panel.packages[at], open)), FIRST_OF_A_LIST, 'list-ranking', open,
             shown => el('ol', { id: 'list-ranking', class: 'ranking' }, shown), total) : null,
+        notHere ? el('p', { class: 'quiet' }, notHere) : null,
     ];
 }
 
@@ -50,7 +51,7 @@ function rankedIn(panel, pkg, open) {
         issuesOf(panel, pkg.issues, `-${place}`, open));
 }
 
-function pairsIn(panel, { about, issues, none, notes, remedy, pairs, lists }, list, open) {
+function pairsIn(panel, { about, issues, none, notes, remedy, base_severity: baseSeverity, pairs, lists }, list, open) {
     const text = none ? null : { class: 'quiet' };
     const path = file => [{ text: file, code: true }]; // as the report has it
     const cells = ({ file_a: one, file_b: other, commits, ratio, issue: at }) => [path(one), path(other), [{ text: commits }], [{ text: ratio }],
@@ -64,6 +65,7 @@ function pairsIn(panel, { about, issues, none, notes, remedy, pairs, lists }, li
         list ? listOf(list.pairs.map(place => cells(pairs[place])), FIRST_OF_A_LIST, 'list-pairs', open, rows => wideTable(table, rows, 'list-pairs', TOGETHER.id, true), list.total) : null,
         notes.map(note => el('p', text, prose(note))),
         remedy ? el('p', text, prose(remedy)) : null,
+        baseSeverity ? el('p', text, baseSeverity) : null,
     ];
 }
 
