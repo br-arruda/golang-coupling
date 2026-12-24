@@ -39,7 +39,9 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	flags.BoolVar(&asked.json, "json", false,
 		"print one JSON document with all that is known, the Low issues and the\ndescription of each blind spot too (default: the report)")
 	flags.BoolVar(&asked.analysis.AllIssues, "all", false,
-		"list the Low issues too, and the whole lists of the history\n(default: the number of those issues, and the first ten of each list)")
+		"list the Low issues too, and the whole lists of the history\n(default: the number of those issues, and the first ten of each list);\n"+
+			"with --impact, list every path and every package of the second order\n"+
+			"(default: the first twenty paths and the first five of those packages)")
 	flags.BoolVar(&asked.blindSpots, "blind-spots", false, "describe each thing that no analysis can see (default: only their number)")
 	flags.StringVarP(&asked.output, "output", "o", "", "write to `FILE` (default: the standard output)")
 	flags.StringVarP(&asked.analysis.ConfigurationFile, "config", "c", "",

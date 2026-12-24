@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -67,6 +69,26 @@ func TestTheOtherFlagsGoWithAnImpact(t *testing.T) {
 			t.Errorf("with a file, golang-coupling %v printed %q, want nothing", args, saved)
 		}
 		wantOnly(t, file, printed)
+	}
+}
+
+func TestAllThatAChangeReachesIsListedWhenItIsAskedFor(t *testing.T) {
+	files := maps.Clone(chain)
+	for at := range 20 {
+		files[fmt.Sprintf("internal/user%02d/user.go", at)] = fmt.Sprintf(
+			"package user%02d\n\nimport \"example.com/shop/internal/web\"\n\nfunc Use() { web.Reset() }\n", at)
+	}
+	root := projectOf(t, files)
+	const last, more = "    ./internal/rates -> ./internal/web -> ./internal/user19\n", "    ... and 3 more — see --all\n"
+
+	if printed := succeed(t, "--impact", "rates", root); !strings.Contains(printed, more) || strings.Contains(printed, last) {
+		t.Errorf("the impact is\n%s\nwant it to contain %q and not %q", printed, more, last)
+	}
+	if printed := succeed(t, "--impact", "rates", "--all", root); strings.Contains(printed, "see --all") || !strings.Contains(printed, last) {
+		t.Errorf("with --all, the impact is\n%s\nwant it to contain %q and nothing left out", printed, last)
+	}
+	if document := succeed(t, "--impact", "rates", "--json", root); document != succeed(t, "--impact", "rates", "--json", "--all", root) {
+		t.Error("the document is another one with --all, want the same")
 	}
 }
 

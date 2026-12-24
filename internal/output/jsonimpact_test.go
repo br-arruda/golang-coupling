@@ -59,6 +59,14 @@ func TestTheDocumentOfAnImpactSaysWhereTheSearchStopped(t *testing.T) {
 	}
 }
 
+func TestTheDocumentOfAnImpactAlwaysHasEveryPath(t *testing.T) {
+	got := onOneLine(t, written(t, ImpactJSON{Impact: impactOn(hub(10, 35), "internal/store")}))
+
+	if paths := strings.Count(got, `"path":[`); paths != 45 {
+		t.Errorf("the document has %d paths, want 45:\n%s", paths, got)
+	}
+}
+
 func TestTheListsOfAnImpactThatAreEmptyAreNotNull(t *testing.T) {
 	project := analyzed(module)
 	project.AddPackage(in("alone"))

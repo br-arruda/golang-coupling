@@ -116,7 +116,37 @@ func hub(direct, through int) *coupling.Project {
 func TestTheFirstFiveOfTheSecondOrderAreNamedAndTheOthersCounted(t *testing.T) {
 	const five = "\n  2nd-order affected:\n    - ./far/0\n    - ./far/1\n    - ./far/2\n    - ./far/3\n    - ./far/4\n"
 	expect(t, impactOn(hub(1, 5), "internal/store"), five+"  Traversal: ")
-	expect(t, impactOn(hub(1, 7), "internal/store"), five+"    ... and 2 more\n  Traversal: ")
+	expect(t, impactOn(hub(1, 7), "internal/store"), five+"    ... and 2 more — see --all\n  Traversal: ")
+
+	all := impactOn(hub(1, 7), "internal/store")
+	all.All = true
+	expect(t, all, five+"    - ./far/5\n    - ./far/6\n  Traversal: ")
+}
+
+func TestTheFirstTwentyPathsAreListedAndTheOthersCountedUnlessAllAreAskedFor(t *testing.T) {
+	// The second order comes by name: ./far/9 is the last one of any number of them.
+	const last, end = "\n    ./internal/store -> ./near/0 -> ./far/9\n", "\nNot Analyzed"
+	for _, test := range []struct {
+		through int
+		all     bool
+		listed  int
+		end     string
+	}{
+		{10, false, 20, last + end},
+		{11, false, 20, "\n    ./internal/store -> ./near/0 -> ./far/8\n    ... and 1 more — see --all\n" + end},
+		{35, false, 20, "    ... and 25 more — see --all\n" + end},
+		{35, true, 45, last + end},
+	} {
+		impact := impactOn(hub(10, test.through), "internal/store")
+		impact.All = test.all
+
+		got := written(t, impact)
+
+		if listed := strings.Count(got, "\n    ./internal/store -> "); listed != test.listed || !strings.Contains(got, test.end) {
+			t.Errorf("of %d paths, with all asked for: %t, the text lists %d:\n%s\nwant %d, and then\n%s",
+				10+test.through, test.all, listed, got, test.listed, test.end)
+		}
+	}
 }
 
 func TestThePackagesBeyondTheSecondOrderAreCounted(t *testing.T) {

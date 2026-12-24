@@ -19,6 +19,8 @@ type Impact struct {
 	Of coupling.Package
 	// MaxDepth is how many steps away from it the search goes, 0 for no limit.
 	MaxDepth int
+	// All asks for every path and for every package of the second order, in place of the first ones.
+	All bool
 }
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
@@ -116,8 +118,11 @@ func strengthsOf(c coupling.Coupling) string {
 	}), ", ")
 }
 
-// maxSecondOrder is how many of the packages that a change reaches in two steps are named.
-const maxSecondOrder = 5
+// How many of the packages that a change reaches in two steps are named, and how many of the paths are shown.
+const (
+	maxSecondOrder = 5
+	maxPaths       = 20
+)
 
 // cascading tells the packages that a change may reach, with the path to each.
 func (i Impact) cascading(reach coupling.Reach) string {
@@ -126,21 +131,26 @@ func (i Impact) cascading(reach coupling.Reach) string {
 		numbered(affected, "%d package", "%d packages"), percentage(affected, len(i.Project.Packages())))}
 	if len(second) > 0 {
 		lines = append(lines, "2nd-order affected:")
-	}
-	for _, each := range second[:min(maxSecondOrder, len(second))] {
-		lines = append(lines, "  - "+i.Project.DisplayName(each))
-	}
-	if more := len(second) - maxSecondOrder; more > 0 {
-		lines = append(lines, fmt.Sprintf("  ... and %d more", more))
+		lines = append(lines, i.first(maxSecondOrder, listOf(second, func(pkg coupling.Package) string {
+			return "  - " + i.Project.DisplayName(pkg)
+		}))...)
 	}
 	if beyond := affected - len(reach.At(1)) - len(second); beyond > 0 {
 		lines = append(lines, "Beyond the 2nd order: "+numbered(beyond, "%d package", "%d packages"))
 	}
 	lines = append(lines, "Traversal: "+i.traversal(reach.Cut))
-	for _, path := range reach.Paths {
-		lines = append(lines, "  "+strings.Join(listOf(path, i.Project.DisplayName), " -> "))
-	}
+	lines = append(lines, i.first(maxPaths, listOf(reach.Paths, func(path []coupling.Package) string {
+		return "  " + strings.Join(listOf(path, i.Project.DisplayName), " -> ")
+	}))...)
 	return section("Cascading Impact:", lines...)
+}
+
+// first leaves out the lines beyond this number, unless all are asked for, and says how many they are.
+func (i Impact) first(limit int, lines []string) []string {
+	if i.All || len(lines) <= limit {
+		return lines
+	}
+	return append(lines[:limit:limit], fmt.Sprintf("  ... and %d more — see --all", len(lines)-limit))
 }
 
 func (i Impact) traversal(cut bool) string {

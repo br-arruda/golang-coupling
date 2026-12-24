@@ -25,7 +25,9 @@ Flags:
       --json               print one JSON document with all that is known, the Low issues and the
                            description of each blind spot too (default: the report)
       --all                list the Low issues too, and the whole lists of the history
-                           (default: the number of those issues, and the first ten of each list)
+                           (default: the number of those issues, and the first ten of each list);
+                           with --impact, list every path and every package of the second order
+                           (default: the first twenty paths and the first five of those packages)
       --blind-spots        describe each thing that no analysis can see (default: only their number)
   -o, --output FILE        write to FILE (default: the standard output)
   -c, --config FILE        read the configuration in FILE (default: the nearest .coupling.toml or
@@ -44,7 +46,7 @@ Flags:
                            or low (default: none)
       --impact PACKAGE     print what a change of this PACKAGE would reach (default: the report); it is named as
                            the report names it, by its import path or by the end of either, and the flag does
-                           not go with --summary, --check, --all, --max-deps nor --max-dependents
+                           not go with --summary, --check, --max-deps nor --max-dependents
       --max-depth N        with --impact, look up to N steps away from the package (default: no limit)
   -h, --help               print this help and exit
   -V, --version            print the version and exit

@@ -42,7 +42,6 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--impact", "store", "--summary"}, "--impact does not go with --summary: it prints the impact alone"},
 		{[]string{"--impact", "store", "--check"}, "--impact does not go with --check: it prints the impact alone"},
 		{[]string{"--impact", "store", "--check", "--no-git"}, "--impact does not go with --check: it prints the impact alone"},
-		{[]string{"--impact", "store", "--all"}, "--impact does not go with --all: it prints the impact alone"},
 		{[]string{"--impact", "store", "--json", "--max-deps", "9"}, "--impact does not go with --max-deps: it prints the impact alone"},
 		{[]string{"--impact", "store", "--max-dependents", "9"}, "--impact does not go with --max-dependents: it prints the impact alone"},
 		{[]string{"--impact", "store", "--min-grade", "C"}, "--min-grade goes only with --check"},
