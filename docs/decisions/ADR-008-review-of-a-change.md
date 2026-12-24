@@ -1,0 +1,99 @@
+# ADR-008 — The review of a change is told by declarations, and the design review of the original is not ported whole
+
+**Date:** 2026-12-24
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest
+
+## Context
+
+The original has a design review beside its report. Five flags read one assessment of nineteen
+sections: `--design` prints all of it for the whole project, `--agent` gives a bounded JSON document
+to a coding agent, `--focus MODULE` reviews one module and what it reaches, `--changed-since REF`
+reviews what the working tree changed from a revision, and `--context PATH` adds facts that a person
+declares in `.coupling-context.toml`. The vision asks for every command and every output of the
+original, and nothing of this was ported.
+
+Spike 62 read it, about 4,300 lines with their tests, against the port. Three things came out.
+
+The review of the original is about modules: for a change it lists every module that a changed one
+reaches. On the last commits of Helm and of Jaeger that could be placed (41 and 54), that list is 11
+and 34 other packages at the median, where the packages that import a changed one are 6 and 3, and
+those that use a name that the commit touched are 2 and 1. A list of a third of a project for a small
+commit is one that a person stops reading.
+
+The port can say the last number, and the original cannot: each reference of the port has the name
+that it uses and the declaration that it is made in, the project can be read as it was at a revision
+(ADR-005), and what a file exports is already compared between two versions of it.
+
+Several sections of the assessment state what nothing backs. The alternatives of design carry scores
+that are four constants put in the formula, the same for every pair. The scenarios are scores from
+numbers that a person typed. The priorities multiply the findings by a value of the business that a
+person declares. And four findings of abstractions (bodies that are equal, records with equal fields,
+functions that only forward, a private type in a public signature) are normal Go, with no test of the
+original that shows one as a defect.
+
+The rules of the project apply to all of it: a declared fact is never shown as an observed one, what
+is missing is a question and never a claim of safety, and a candidate of a test is no passing check.
+
+## Decision
+
+**The port reviews a change, and tells it by declarations.** `--changed-since REF` compares what the
+files of each package declare at the revision and in the working tree, and says of each declaration
+whether it was added, removed, changed in what other packages see, or changed only inside. Under
+each name that changed or was removed it lists who uses it, and where. It gives the packages whose
+tests may cover the change, as candidates, and the issues that the change made, worsened or resolved,
+from the comparison that `--baseline` makes. `--agent` gives the same as one bounded document, for a
+change or for the package that an agent is about to edit (`--focus PACKAGE`).
+
+What follows from it:
+
+- The revision is taken as it is given, as `--baseline` takes it, so that one name means one commit
+  in every flag; when it is no ancestor of `HEAD` the text says so and gives the command with the
+  merge base.
+- Four lists never mix: what was found in the code, what was seen in the history, what a person
+  declared, and what is not known. An empty list has its sentence, "none in what was read", with what
+  was not read. A test is a candidate, and the document says that nothing was run.
+- What a person declares — the rules that packages share, the decisions that were recorded, the
+  owners — is read from `.coupling-context.toml`, the file of the original. It is a second file by
+  intent: nothing in it can change a score, a severity or a grade, and a file that can and one that
+  cannot are easy to tell apart. These come after the review of a change was used on a real project,
+  since they are worth what people declare, and the original has no evidence that anyone does.
+- Not ported: `--design` as one output of nineteen sections; the alternatives with scores; the
+  scenarios; the priorities with a value and an effort; the exposures; the four findings of
+  abstractions; the hierarchy; and the absolute path, the state of the tree and the fingerprints of
+  the provenance, which the rule of the same bytes on every machine forbids.
+
+## Alternatives considered
+
+- **The assessment of the original, whole.** It would keep the parity and the single command. Against
+  it: its scope is every module that a change reaches, which the measurement shows to be unreadable
+  at the size of a Go project; a third of its sections give a number or a judgment that nothing in
+  the code backs, which the first rule of the project forbids to show as a finding; and its
+  priorities, its external interfaces and its comparison are in the port already (`--hotspots`,
+  `--deps`, `--baseline`). It stays possible on top of what is decided here.
+- **A review by packages**, with the list of all that a changed package reaches — rejected on the
+  same measurement. The reach stays in the review as a number, and as a list when it is asked for.
+- **The merge base as the revision**, since the original compares with the tip of a branch and so
+  shows as changed what that branch gained meanwhile — rejected: the comparison with a baseline
+  takes a revision as given, and two meanings for one argument are worse than a warning that names
+  the command.
+- **The changed lines of git with the spans of the declarations**, as the original reads a change —
+  rejected: the comparison of the declarations is not misled by formatting or by a declaration that
+  moves between files, needs no spans, and tells what other packages see apart from the inside,
+  which the lines cannot.
+- **The declared facts in `.coupling.toml`** — rejected: that file changes what a grade rests on
+  (ADR-004), and a reviewer of a pull request has to see at a glance which of the two was touched.
+
+## Consequences
+
+- The parity that the vision asks for does not hold for `--design` nor for the sections left out.
+  What a person loses with each is in the report of spike 62; the owner is told, and may ask for any
+  of them as a story.
+- A change inside a function that is not exported is the most common change and the weakest answer:
+  no reference inside a package is read (ADR-003), so the review gives the packages that depend on
+  the package directly as a bound, and says that it is one.
+- A review that finds no user of a changed name is no proof that the change is safe. The text says
+  so, with what could hide a user: a file for another platform, a module outside the project, a type
+  that satisfies an interface with no declaration.
+- The comparison of declarations needs what a file declares and does not export, and the bodies,
+  which the reading of the exports (story 50) leaves out.
+- The view of the web panel that plans a change waits for these stories (ADR-009).

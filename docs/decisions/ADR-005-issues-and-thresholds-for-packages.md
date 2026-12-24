@@ -1,7 +1,7 @@
 # ADR-005 — The issues and their thresholds when the unit is a package
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed; and after spike 53 and the review of round 6: a hidden coupling is a diagnostic, and a project with no coupling between its packages is still graded by its issues; and with the comparison with a baseline: what is compared, and what a ratchet fails on
+**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed; and after spike 53 and the review of round 6: a hidden coupling is a diagnostic, and a project with no coupling between its packages is still graded by its issues; and with the comparison with a baseline: what is compared, and what a ratchet fails on; and with the lists of the navigation: how the packages to look at first are ranked, and that the outside modules are listed and none is flagged
 
 ## Context
 
@@ -222,6 +222,17 @@ so. The code of the original fails on every worsened issue, though its documenta
 ratchet fails only on new ones: on Grafana, 200 commits back, that fails for one more dependency in
 a package that was already High.
 
+**The packages to look at first.** `--hotspots` ranks the packages that have an issue which counts
+for the grade: first by the weight of those issues, 8 for a Critical one, 4 for a High and 2 for a
+Medium, as in the original, then by the number of packages that a change of the package may reach,
+and then by name. The two numbers are shown apart and are never added. A Low issue and a diagnostic
+weigh nothing, since neither counts for a grade.
+
+**The modules outside the project.** `--deps` lists the modules that the packages of the project
+use, the one that the most packages use first, and flags none: the list is for a person who plans
+an upgrade or a replacement of a module, with the packages that it would reach. No finding of the
+port is Critical.
+
 **Not carried:**
 
 - Public Field Exposure: exported fields are how Go publishes a record, and the original itself says
@@ -286,6 +297,14 @@ a package that was already High.
   rejected: days for every volatility, and leaving out the first 14 or 30 days of a package, each
   take xp-mcp-server from C to A by lowering findings that were judged true; a volatility that is
   not known for a package born in the window takes Jaeger from A to B for one false finding.
+- The sum of the weight of the issues and of the reach of a package for its place among the
+  hotspots, as the original has it — rejected on what story 44 measured: on Grafana the sums are 499
+  to 692, of which the issues weigh 2 to 10, so the order is that of the reach alone, and a High
+  issue in a package that few depend on never surfaces. The original has tens of modules, where the
+  two numbers are of one size.
+- A finding for an outside module that many packages use, Critical as in the original — rejected on
+  spike 47: of the 58 such modules of four projects, 4 were judged a problem, and a module that many
+  packages use is most often used so by design.
 
 ## Consequences
 

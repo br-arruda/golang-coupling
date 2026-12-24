@@ -61,6 +61,12 @@ for CI, and the output for AI agents.
 - Changing the analyzed code. The tool reports and suggests; it does not refactor.
 - A hosted service. The tool runs on the machine of who uses it and in CI.
 - The Japanese output of the original (`--japanese`), until someone asks for it.
+- The design review of the original as one output (`--design`), and the sections of it that give a
+  number or a judgment that nothing in the code backs: the review of a change takes its place
+  (ADR-008). Decided in the place of the owner, who may ask for the rest.
+- Of the web panel of the original: `--api-endpoint`, the views in three dimensions, the items inside
+  a package, and what has no meaning for a Go package (ADR-009). Decided in the place of the owner,
+  who may ask for the rest.
 
 # Architecture
 
@@ -95,7 +101,8 @@ local web server for the interactive panel.
 - **Technology:** the `git` program.
 - **Runs on:** a process the tool starts.
 - **Responsibility:** how often each file changed, which files change together, and the reading of
-  past revisions in disposable worktrees.
+  past revisions from the objects of git into a temporary copy that is removed, with nothing written
+  in the repository.
 - **Talks to:** `git`, by its command line.
 
 ### Model and balance
@@ -111,17 +118,21 @@ local web server for the interactive panel.
 - **Technology:** Go, `encoding/json` for the JSON.
 - **Runs on:** the same process.
 - **Responsibility:** the report and the summary in the terminal, the JSON, the output for AI agents,
-  the gate for CI, and the jobs (hotspots, impact, trace, history, baseline).
+  the gate for CI, and the jobs (hotspots, impact, trace, dependencies, history, baseline, and the
+  review of a change).
 - **Talks to:** the model and balance, from which every output takes the same findings.
 
 ### Web panel
 
 - **Technology:** `net/http` and `embed` of the standard library for the server; the static frontend
-  of the original in `web-assets/` (HTML, CSS and ES modules, with no build step), which loads
-  Cytoscape, 3d-force-graph and marked from a CDN.
-- **Runs on:** the browser of who uses it, served from the local machine.
-- **Responsibility:** the graph of the packages, the inspectors, the timeline and the report.
-- **Talks to:** the Go program, by HTTP and JSON.
+  of the original in `web-assets/` (HTML, CSS and ES modules, with no build step), carried in the
+  binary with the one library that it keeps, Cytoscape. Nothing is loaded from another host
+  (ADR-009).
+- **Runs on:** the browser of who uses it, served from the local machine alone.
+- **Responsibility:** the structure of the packages, the issues with their evidence and their source,
+  the graph, the report, the impact of a change, where to start, and the timeline. It shows what the
+  server gives and judges nothing.
+- **Talks to:** the Go program, by HTTP and a JSON document written for it.
 
 ## External integrations
 
@@ -130,7 +141,6 @@ local web server for the interactive panel.
 | `git` program | History, co-change and past revisions | Command line |
 | GitHub Actions | The checks of each pull request and push | Workflow in `.github/workflows` |
 | SonarQube Cloud | Static analysis and coverage of this repository | Scan step of the workflow |
-| unpkg CDN | The JavaScript libraries of the web panel | The browser loads them |
 
 ## Diagram
 
@@ -160,3 +170,5 @@ flowchart TD
 | [ADR-005](decisions/ADR-005-issues-and-thresholds-for-packages.md) | The issues and their thresholds when the unit is a package |
 | [ADR-006](decisions/ADR-006-reading-a-go-project.md) | How a Go project is read: types from source, with nothing compiled |
 | [ADR-007](decisions/ADR-007-strength-of-a-reference-in-go.md) | The strength of a reference in Go: what a package knows of another |
+| [ADR-008](decisions/ADR-008-review-of-a-change.md) | The review of a change is told by declarations, and the design review of the original is not ported whole |
+| [ADR-009](decisions/ADR-009-web-panel.md) | The web panel: the pages of the original in the binary, fed by a document of its own |
