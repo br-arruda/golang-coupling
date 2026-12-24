@@ -38,6 +38,24 @@ func TestAHistoryCutByAShallowCloneIsToldWithHowToFetchTheRest(t *testing.T) {
 		"what they changed is not known, commits before them may be missing and the churn may be higher than counted" + remedy})
 }
 
+func TestTheCommitsThatWereTooWideAreToldWithHowManyOfHowManyAndWhy(t *testing.T) {
+	const why = "left out by design: a commit that wide, such as a sweep of a linter or a change across the project, says " +
+		"nothing of one package nor of a tie between two."
+	for _, test := range []struct {
+		wide, counted int
+		want          string
+	}{
+		{8, 63, "8 of 71 commits of the window that changed Go files, tests aside, did so in more than 8 packages, so they were "},
+		{1, 70, "1 of 71 commits of the window that changed Go files, tests aside, did so in more than 8 packages, so it was "},
+		{1, 0, "1 of 1 commit of the window that changed Go files, tests aside, did so in more than 8 packages, so it was "},
+	} {
+		facts := Facts{WideCommits: test.wide, CountedCommits: test.counted, MaxPackages: 8}
+		expectNotes(t, facts, Note{"wide-commits", test.want + why})
+	}
+
+	expectNotes(t, Facts{CountedCommits: 71, MaxPackages: 8})
+}
+
 func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 	one, two := []string{"a"}, []string{"b", "a"}
 	for _, test := range []struct {
@@ -130,7 +148,7 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
-		"history-not-read", "shallow-history", "files-not-built", "files-excluded", "files-unreadable",
+		"history-not-read", "shallow-history", "wide-commits", "files-not-built", "files-excluded", "files-unreadable",
 		"directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
 		"patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
@@ -155,7 +173,7 @@ func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 // everything is a run in which all that a note tells happened.
 func everything() Facts {
 	return Facts{
-		Platform: platform, NoHistory: TurnedOff, Edges: 1, PartialModule: "example.com/app",
+		Platform: platform, NoHistory: TurnedOff, Edges: 1, WideCommits: 1, PartialModule: "example.com/app",
 		ConfigurationOutside: "../.coupling.toml", OutsideNotRead: true,
 		NotBuilt: []string{"a.go"}, Excluded: []string{"b.go", "c.go"}, Unreadable: []string{"d.go"}, Mixed: []string{"e"},
 		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, ImportCycles: []string{"./i -> ./j -> ./i"},

@@ -244,6 +244,101 @@ func TestEachDirectoryGetsTheNumberOfDistinctCommitsThatChangedItsGoFiles(t *tes
 	}
 }
 
+// inDirectories gives one file of that name in each of so many directories.
+func inDirectories(count int, name string) []string {
+	files := make([]string, count)
+	for i := range files {
+		files[i] = fmt.Sprintf("internal/p%d/%s", i, name)
+	}
+	return files
+}
+
+func TestACommitThatChangesMoreThanEightDirectoriesCountsForNothing(t *testing.T) {
+	const one, other = "internal/p0/a.go", "internal/p1/a.go"
+	for name, test := range map[string]struct {
+		changed        []string
+		commits, files int
+	}{
+		"8 directories":                           {inDirectories(8, "a.go"), 6, 8},
+		"8 directories, with two files in each":   {append(inDirectories(8, "a.go"), inDirectories(8, "b.go")...), 6, 16},
+		"8 directories, and more with only tests": {append(inDirectories(8, "a.go"), inDirectories(20, "a_test.go")...), 6, 8},
+		"8 directories, and more with no Go file": {append(inDirectories(8, "a.go"), inDirectories(20, "README.md")...), 6, 8},
+		"9 directories":                           {inDirectories(9, "a.go"), 3, 2},
+		"9 directories, with the root":            {append(inDirectories(8, "a.go"), "main.go"), 3, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRepository(t)
+			for day := range 3 {
+				r.commitChange(daysAgo(20-day), one, other)
+				r.commitChange(daysAgo(10-day), test.changed...)
+			}
+
+			history := read(t, r.dir, 6)
+
+			if got := len(history.Commits); got != test.files {
+				t.Errorf("the history has %d files, want %d", got, test.files)
+			}
+			if got := history.Commits[one]; got != test.commits {
+				t.Errorf("the file has %d commits, want %d", got, test.commits)
+			}
+			if got := history.DirectoryCommits["internal/p0"]; got != test.commits {
+				t.Errorf("the directory has %d commits, want %d", got, test.commits)
+			}
+			if want := (churn.Pair{First: one, Second: other, Commits: test.commits, Ratio: 1}); !slices.Contains(history.Pairs, want) {
+				t.Errorf("the pairs are %+v, want %+v among them", history.Pairs, want)
+			}
+		})
+	}
+}
+
+func wantNumbers(t *testing.T, history churn.History, counted, wide int) {
+	t.Helper()
+	if history.Counted != counted || history.Wide != wide {
+		t.Errorf("the history counted %d commits and left out %d wide ones, want %d and %d", history.Counted, history.Wide, counted, wide)
+	}
+}
+
+func TestTheHistorySaysHowManyCommitsItCountedAndHowManyItLeftOutForBeingWide(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(present.AddDate(-1, 0, 0), inDirectories(9, "a.go")...) // before the window
+	r.commitChange(daysAgo(9), inDirectories(9, "a.go")...)
+	r.commitChange(daysAgo(8), inDirectories(8, "a.go")...)
+	r.commitChange(daysAgo(7), inDirectories(12, "a.go")...)
+	r.commitChange(daysAgo(6), "main.go")
+	r.commitChange(daysAgo(5), "main.go", "README.md")
+	r.commitChange(daysAgo(4), inDirectories(9, "a_test.go")...) // no Go file that is not a test: neither of the two
+	r.commitChange(daysAgo(3), "README.md")
+
+	wantNumbers(t, read(t, r.dir, 6), 3, 2)
+}
+
+func TestTheFirstCommitOfARepositoryIsWideAsAnyOther(t *testing.T) {
+	for directories, want := range map[int]struct{ counted, wide int }{8: {1, 0}, 9: {0, 1}} {
+		r := newRepository(t)
+		r.commitChange(daysAgo(9), inDirectories(directories, "a.go")...)
+
+		wantNumbers(t, read(t, r.dir, 6), want.counted, want.wide)
+	}
+}
+
+func TestAMergeAndTheEdgeOfAShallowCloneAreNeitherCountedNorWide(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), inDirectories(9, "a.go")...)
+	r.commitChange(daysAgo(8), inDirectories(9, "a.go")...)
+	r.git("checkout", "--quiet", "-b", "feature")
+	r.commitChange(daysAgo(7), inDirectories(9, "a.go")...)
+	r.git("checkout", "--quiet", "main")
+	r.commitChange(daysAgo(6), "main.go")
+	r.git("merge", "--quiet", "--no-commit", "feature")
+	r.commitChange(daysAgo(5), inDirectories(9, "merge.go")...)
+
+	wantNumbers(t, read(t, r.dir, 6), 1, 3)
+
+	clone := read(t, r.clone("--depth", "3").dir, 6) // its edge is the commit of eight days ago
+	wantEdges(t, clone, 1)
+	wantNumbers(t, clone, 1, 1)
+}
+
 // newRepositoryOfFiveCommits has two files that all of its commits changed, one commit a month, the last one a month ago.
 func newRepositoryOfFiveCommits(t *testing.T) repository {
 	t.Helper()
