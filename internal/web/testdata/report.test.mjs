@@ -282,9 +282,17 @@ test('a table that is cut says on which side more is out of sight, to who sees i
     const box = document.getElementById('content').querySelectorAll('.wide')[1];
     await browser.scrollBox(box, 0, 80);
     assert.deepEqual(cutAt(), ['left right', 'More of this table is out of sight on the left and on the right.']);
-    await browser.scrollBox(box, 0, 159.5);
+    await browser.scrollBox(box, 0, 152);
     assert.deepEqual(cutAt(), ['left', 'More of this table is out of sight on the left.']);
     await browser.scrollBox(box, 0, 0);
+    width = 992; // what is out of sight is the space beside the text of the last column
+    browser.resize();
+    assert.deepEqual(cutAt(), [null, '']);
+    await browser.scrollBox(box, 0, 8);
+    assert.deepEqual(cutAt(), [null, '']);
+    width = 991;
+    await browser.scrollBox(box, 0, 0);
+    assert.deepEqual(cutAt()[0], 'right');
     width = 1000;
     browser.resize();
     assert.deepEqual(cutAt(), [null, '']);

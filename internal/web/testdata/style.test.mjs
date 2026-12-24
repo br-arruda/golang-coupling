@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 import { all, text } from './dom.mjs';
 import { shop } from './shop.mjs';
+import { BESIDE_A_CELL } from '../pages/js/place.mjs';
 import { pageOf } from '../pages/js/views.mjs';
 
 // The measures that the stylesheet gives, for what no browser is needed to tell.
@@ -92,7 +93,7 @@ test('a table that moves in a box is 840 px wide at most, as any other', () => {
     assert.equal(declared('.cut')['max-width'], '840px');
     // Its cells have less space beside them than those of the others, for its columns to fit.
     const medium = sheet.split('\n@media (min-width: 768px) {')[1].split('\n}')[0];
-    for (const cell of ['.wide thead th', '.wide tbody th']) assert.equal(declared(cell, medium).padding, '8px');
+    for (const cell of ['.wide thead th', '.wide tbody th']) assert.equal(declared(cell, medium).padding, `${BESIDE_A_CELL}px`);
 });
 
 test('what is wider than its place moves or breaks there, and the page never moves sideways', () => {
