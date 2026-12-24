@@ -48,7 +48,7 @@ func (h History) ChangesIn(directories []string, read func(version Version, text
 	if len(wanted) == 0 {
 		return changes, nil
 	}
-	if err := readTexts(h.Root, wanted, read); err != nil {
+	if err := readTexts(h.repository, wanted, read); err != nil {
 		return nil, err
 	}
 	return changes, nil

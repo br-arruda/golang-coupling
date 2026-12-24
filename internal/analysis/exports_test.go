@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
@@ -193,4 +194,38 @@ func TestWhatAHubExportsIsNotToldWhenTheRepositoryLacksItsOldFiles(t *testing.T)
 	if traits, _ := got.Project.Traits(packageOf("kit")); traits.Volatility.Commits != 2 {
 		t.Errorf("the package has %d commits, want 2: they are read without the old files", traits.Volatility.Commits)
 	}
+}
+
+func TestWhatAPackageSharesIsWeighedAtARevisionAsInTheCheckout(t *testing.T) {
+	files := maps.Clone(writesAVariable)
+	for i := range 8 {
+		files[fmt.Sprintf("p%d/p.go", i)] = fmt.Sprintf("package p%d\n\nimport \"example.com/shop/internal/rates\"\n\nvar Rate = rates.Current\n", i)
+	}
+	repository := repositoryOf(t, files) // in one commit, which is wide: that it made the variable is no evidence
+	rates := filepath.Join(repository, "internal", "rates", "now.go")
+	for range 26 {
+		commitChange(t, repository, rates)
+	}
+	git(t, repository, "tag", "v1")
+	commitChange(t, repository, rates)
+	two := uint(2)
+	options := analysis.Options{Path: repository, AllIssues: true, MaxDependents: &two}
+
+	then, now := runAt(t, options, "v1"), run(t, options)
+
+	for _, got := range []*analysis.Analysis{then, now} {
+		wantExports(t, got, "internal/rates", coupling.ExportEvidence{Read: true})
+		wantIssues(t, got,
+			"Medium Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
+			"Low High Afferent Coupling: 9 dependents -> example.com/shop/internal/rates",
+		)
+	}
+	if got := balance.Compare(then.Report, now.Report); len(got.New)+len(got.Resolved)+len(got.Worsened) > 0 || got.Unchanged != 2 {
+		t.Errorf("only the inside of the package changed since v1, and the comparison is %+v, want 2 issues unchanged", got)
+	}
+
+	commitFiles(t, repository, map[string]string{"internal/rates/now.go": "package rates\n\nvar Current int = 1\n"})
+
+	wantExports(t, runAt(t, options, "v1"), "internal/rates", coupling.ExportEvidence{Read: true})
+	wantExports(t, runAt(t, options, "HEAD"), "internal/rates", coupling.ExportEvidence{Read: true, Commits: 1, Changed: []string{"Current"}})
 }

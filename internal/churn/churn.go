@@ -12,7 +12,8 @@ import (
 // History is what the commits of a window say about the Go files of a repository, tests left out.
 type History struct {
 	// Root is the absolute path of the root of the repository, in the form of this system and with its symbolic links
-	// resolved: resolve those of a file too before taking its path from here.
+	// resolved: resolve those of a file too before taking its path from here. A caller that has the files of the repository in
+	// another place, as a copy of a revision, may put that place here.
 	Root string
 	// Edges is the number of commits of the window at the edge of a shallow clone, which holds only the last commits of
 	// each branch. What an edge changed is not known, so it counts for nothing, and commits before it may be missing.
@@ -34,6 +35,8 @@ type History struct {
 	// Pairs are the files that changed together, the most often first.
 	Pairs []Pair
 
+	// repository is the root of the one that was read, which has the texts of the files wherever Root is.
+	repository string
 	// changes are those of the counted commits, the last commit first.
 	changes []Change
 }
@@ -75,7 +78,10 @@ func readFrom(root, last string, months int, present time.Time) (History, error)
 	if err != nil {
 		return History{}, err
 	}
-	history := History{Root: root, Edges: edges, Commits: map[string]int{}, DirectoryCommits: map[string]int{}, DirectoryDays: map[string]int{}}
+	history := History{
+		Root: root, Edges: edges, Commits: map[string]int{}, DirectoryCommits: map[string]int{}, DirectoryDays: map[string]int{},
+		repository: root,
+	}
 	together, seen := map[[2]string]int{}, map[directoryOnDay]bool{}
 	for _, each := range changes {
 		isSweep := len(each.written) > maxGoFilesOfPairs
