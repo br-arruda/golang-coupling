@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-func TestTheHistoryOfTheWindowReachesTheSummary(t *testing.T) {
+func TestTheHistoryOfTheWindowReachesTheSummaryAndTheDocument(t *testing.T) {
 	root := projectOf(t, shop)
 	git(t, root, "init", "--quiet", "--initial-branch=main")
 	content := shop["internal/rates/now.go"]
@@ -32,6 +32,14 @@ func TestTheHistoryOfTheWindowReachesTheSummary(t *testing.T) {
 		if printed := succeed(t, append(test.args, "--summary", root)...); !strings.Contains(printed, test.want) {
 			t.Errorf("golang-coupling %v printed\n%s\nwant it to contain %q", test.args, printed, test.want)
 		}
+	}
+	const inDocument = `"basis": "History",
+        "history": {
+          "commits": 26,
+          "is_cut": false
+        }`
+	if printed := succeed(t, "--json", root); !strings.Contains(printed, inDocument) {
+		t.Errorf("golang-coupling --json printed\n%s\nwant it to contain\n%s", printed, inDocument)
 	}
 }
 

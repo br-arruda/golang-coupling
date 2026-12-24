@@ -37,8 +37,7 @@ func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 	case asked.help:
 		_, err = fmt.Fprint(stdout, usage(flags))
 	case asked.version:
-		info, _ := debug.ReadBuildInfo()
-		_, err = fmt.Fprintln(stdout, name, versionOf(version, info))
+		_, err = fmt.Fprintln(stdout, name, ownVersion())
 	default:
 		err = analyze(asked, stdout)
 	}
@@ -49,12 +48,27 @@ func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 	return exitSuccess
 }
 
-// analyze prints or saves the report of the path, or its summary.
+// ownVersion is the one of this build.
+func ownVersion() string {
+	info, _ := debug.ReadBuildInfo()
+	return versionOf(version, info)
+}
+
+// analyze prints or saves what was asked for of the path.
 func analyze(asked *request, stdout io.Writer) error {
 	found, err := analysis.Run(asked.analysis)
 	if err != nil {
 		return explain(asked.path, err)
 	}
+	write := answer(asked, found)
+	if asked.output != "" {
+		return save(asked.output, write)
+	}
+	return write(stdout)
+}
+
+// answer is what writes the report, its summary or the document for a program.
+func answer(asked *request, found *analysis.Analysis) func(io.Writer) error {
 	summary := output.Summary{
 		Name:       found.Name,
 		Project:    found.Project,
@@ -62,12 +76,12 @@ func analyze(asked *request, stdout io.Writer) error {
 		Manifest:   found.Manifest,
 		BlindSpots: asked.blindSpots,
 	}
-	write := output.Report{Summary: summary, Files: found.Files}.Write
-	if asked.summary {
-		write = summary.Write
+	switch {
+	case asked.json:
+		return output.JSON{Summary: summary, Version: ownVersion()}.Write
+	case asked.summary:
+		return summary.Write
+	default:
+		return output.Report{Summary: summary, Files: found.Files}.Write
 	}
-	if asked.output != "" {
-		return save(asked.output, write)
-	}
-	return write(stdout)
 }

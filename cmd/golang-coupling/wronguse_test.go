@@ -23,6 +23,8 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--max-dependents", "0"}, `"0" for "--max-dependents"`},
 		{[]string{"--max-dependents", "-3"}, `"-3" for "--max-dependents"`},
 		{[]string{"--max-deps"}, "--max-deps"},
+		{[]string{"--json", "--summary"}, "--json does not go with --summary"},
+		{[]string{"-s", "--json", "--all"}, "--json does not go with --summary"},
 		{[]string{"one", "two"}, "one path at most, and it got 2: one two"},
 	} {
 		var stdout, stderr strings.Builder

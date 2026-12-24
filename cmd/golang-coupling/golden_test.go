@@ -13,9 +13,12 @@ import (
 //
 //	go run . --no-git --summary --output testdata/shop.golden testdata/shop
 //	go run . --no-git --output testdata/shop-report.golden testdata/shop
+//	go run -ldflags "-X main.version=1.2.3" . --no-git --json --output testdata/shop.json testdata/shop
 func TestTheBuiltCommandPrintsTheTextsThatAreKept(t *testing.T) {
-	binary := built(t)
-	for file, args := range map[string][]string{"shop.golden": {"--summary"}, "shop-report.golden": nil} {
+	binary := built(t, "-ldflags", "-X main.version=1.2.3")
+	for file, args := range map[string][]string{
+		"shop.golden": {"--summary"}, "shop-report.golden": nil, "shop.json": {"--json"},
+	} {
 		want, err := os.ReadFile(filepath.Join("testdata", file))
 		if err != nil {
 			t.Fatal(err)
