@@ -61,6 +61,7 @@ const (
 	Ignored       Reason = "ignored"
 	NotBuilt      Reason = "other-platform"
 	Excluded      Reason = "excluded"
+	NotCheckedOut Reason = "not-checked-out"
 	NeverRead     Reason = "directory-left-out"
 	Links         Reason = "link"
 	Submodules    Reason = "submodule"
@@ -71,7 +72,7 @@ const (
 
 // Reasons are those of the changed files, in the order of a report. No file that git ignores is known to have changed.
 var Reasons = []Reason{
-	Tests, Generated, NotGo, NotBuilt, Excluded, NeverRead, Links, Submodules, InNoModule, InMixedPlace, InClosedPlace,
+	Tests, Generated, NotGo, NotBuilt, Excluded, NotCheckedOut, NeverRead, Links, Submodules, InNoModule, InMixedPlace, InClosedPlace,
 }
 
 // Broken is a changed file that could not be read or does not parse, on one side at least. It is compared on none, as what

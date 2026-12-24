@@ -138,6 +138,32 @@ func TestWhatASparseCheckoutLeavesOutIsLeftOutOfTheRevisionToo(t *testing.T) {
 	}
 }
 
+// Each is told for one reason, which is that of a whole checkout for a file that no review compares.
+func TestAChangedFileThatASparseCheckoutLeavesOutIsToldAsSuch(t *testing.T) {
+	repository := repositoryOf(t, shopWithACommand)
+	for _, file := range []string{
+		"cmd/shop/main.go", "internal/gen/gen.go", "internal/gen/x_test.go", "internal/gen/_old.go", "internal/out/out.go", "internal/testdata/no.go", "internal/new/new.go",
+	} {
+		write(t, filepath.Join(repository, filepath.FromSlash(file)), "package main\n\nfunc main() {}\n\nfunc other() {}\n")
+	}
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a change")
+
+	got := reviewOf(t, sparseShop(t, repository, "cmd"), "HEAD~1")
+
+	want := `test: internal/gen/x_test.go
+excluded: internal/out/out.go
+not-checked-out: internal/gen/_old.go, internal/gen/gen.go, internal/new/new.go
+directory-left-out: internal/testdata/no.go
+`
+	if told := notComparedIn(got); told != want {
+		t.Errorf("not compared are\n%s\nwant\n%s", told, want)
+	}
+	if told, want := packagesIn(got), "cmd/shop example.com/shop/cmd/shop main command cmd/shop/main.go; added other cmd/shop/main.go:5\n"; told != want {
+		t.Errorf("the packages are\n%s\nwant\n%s", told, want)
+	}
+}
+
 func sparsePartialShop(t *testing.T, repository string, directories ...string) string {
 	t.Helper()
 	git(t, repository, "config", "uploadpack.allowFilter", "true")
