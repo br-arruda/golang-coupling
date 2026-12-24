@@ -52,12 +52,12 @@ func TestTheLowIssuesLeftOutAreCountedWithHowToSeeThem(t *testing.T) {
 		listed []balance.Issue
 		want   string
 	}{
-		{issuesOf(balance.Medium, 1), "  🟡 Medium: 1\n" + line},
-		{nil, line},
+		{issuesOf(balance.Medium, 1), "\n  🟡 Medium: 1\n" + line},
+		{nil, " None\n" + line},
 	} {
 		summary := Summary{Project: coupling.NewProject(module), Report: balance.Report{Issues: test.listed, LowLeftOut: 10}}
 
-		expect(t, summary, "\nDetected Issues:\n"+test.want+"\n")
+		expect(t, summary, "\nDetected Issues:"+test.want+"\n")
 	}
 }
 

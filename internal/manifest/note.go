@@ -31,32 +31,32 @@ func notes(facts Facts) []Note {
 		{"history-not-read", historyNotRead(facts)},
 		{"shallow-history", shallowHistory(facts.Edges)},
 		{"files-not-built", listed(facts.NotBuilt,
-			"file does not build for "+facts.Platform+", so the couplings in it are unknown",
-			"files do not build for "+facts.Platform+", so the couplings in them are unknown")},
+			"file {names} does not build for "+facts.Platform+", so the couplings in it are unknown",
+			"files {names} do not build for "+facts.Platform+", so the couplings in them are unknown")},
 		{"files-excluded", listed(facts.Excluded,
-			"file was left out by the configuration, so the couplings in it are unknown",
-			"files were left out by the configuration, so the couplings in them are unknown")},
+			"file {names} was left out by the configuration, so the couplings in it are unknown",
+			"files {names} were left out by the configuration, so the couplings in them are unknown")},
 		{"files-unreadable", listed(facts.Unreadable,
-			"file could not be read or parsed, so the couplings in it are unknown",
-			"files could not be read or parsed, so the couplings in them are unknown")},
+			"file {names} could not be read or parsed, so the couplings in it are unknown",
+			"files {names} could not be read or parsed, so the couplings in them are unknown")},
 		{"directories-of-many-packages", listed(facts.Mixed,
-			"directory has files of more than one package, which Go does not allow, so it was not read",
-			"directories have files of more than one package, which Go does not allow, so they were not read")},
+			"directory {names} has files of more than one package, which Go does not allow, so it was not read",
+			"directories {names} have files of more than one package, which Go does not allow, so they were not read")},
 		{"files-in-no-module", listed(facts.OutsideModules,
-			"Go file is in no module that a go.mod defines, so it was not read",
-			"Go files are in no module that a go.mod defines, so they were not read")},
+			"Go file {names} is in no module that a go.mod defines, so it was not read",
+			"Go files {names} are in no module that a go.mod defines, so they were not read")},
 		{"module-partly-read", about(facts.PartialModule,
 			"Only a part of the module ", " was read, as its go.mod is above the analyzed directory, and the couplings of its "+
 				"other packages are unknown; analyze the directory of that go.mod to read all of it.")},
 		{"type-errors", listed(facts.TypeErrors,
-			"package has errors of types, so some of its references may be missing",
-			"packages have errors of types, so some of their references may be missing")},
+			"package {names} has errors of types, so some of its references may be missing",
+			"packages {names} have errors of types, so some of their references may be missing")},
 		{"import-cycles", listed(facts.ImportCycles,
-			"cycle of imports was found, which Go does not compile, so references between its packages may be missing",
-			"cycles of imports were found, which Go does not compile, so references between their packages may be missing")},
+			"cycle of imports {names} was found, which Go does not compile, so references between and through its packages may be missing",
+			"cycles of imports {names} were found, which Go does not compile, so references between and through their packages may be missing")},
 		{"patterns-unmatched", listed(facts.Unmatched,
-			"pattern of the configuration selected nothing, so what it declares is not in effect; correct it or remove it",
-			"patterns of the configuration selected nothing, so what they declare is not in effect; correct them or remove them")},
+			"pattern of the configuration {names} selected nothing, so what it declares is not in effect; correct it or remove it",
+			"patterns of the configuration {names} selected nothing, so what they declare is not in effect; correct them or remove them")},
 		{"configuration-outside", about(facts.ConfigurationOutside,
 			"The configuration file ", " is outside the analyzed directory, so its patterns start at the directory of that "+
 				"file and those for what was not analyzed are not checked.")},
@@ -94,9 +94,9 @@ func shallowHistory(edges int) string {
 
 func unknownVolatility(packages []string) string {
 	return about(listed(packages,
-		"package is not known, so its findings keep their base severity and the couplings to it score as if it were High; "+
+		"package {names} is not known, so its findings keep their base severity and the couplings to it score as if it were High; "+
 			"declare its subdomain in the configuration to have it known",
-		"packages is not known, so their findings keep their base severity and the couplings to them score as if it were "+
+		"packages {names} is not known, so their findings keep their base severity and the couplings to them score as if it were "+
 			"High; declare their subdomains in the configuration to have it known"), "The volatility of ", "")
 }
 
@@ -115,13 +115,13 @@ func about(text, before, after string) string {
 	return before + text + after
 }
 
-// listed is a sentence that starts with the number of these names and ends with the first of them, or nothing when there
-// is none.
+// listed is a sentence that starts with the number of these names and has the first of them in place of "{names}", or
+// nothing when there is none. They are in brackets, so that the full stop never touches one: the root of a project is ".".
 func listed(names []string, one, many string) string {
 	if len(names) == 0 {
 		return ""
 	}
-	return counted(len(names), one, many) + ": " + enumerated(names) + "."
+	return strings.Replace(counted(len(names), one, many), "{names}", "("+enumerated(names)+")", 1) + "."
 }
 
 // maxNames is how many names a note writes.
