@@ -1,7 +1,7 @@
 # ADR-005 — The issues and their thresholds when the unit is a package
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A
+**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22)
 
 ## Context
 
@@ -37,6 +37,29 @@ with test files and generated files left out. What it found, in the order Helm, 
   and 4 with no import between the packages. Several of those are explained by something explicit:
   in Jaeger, the files that implement one interface changed with it; in Helm, 5 of the 7 come from
   sweeps of a linter or of the Go version that stayed under the limit of 50 files.
+
+Spike 22 (2026-12-24) read the commits behind the hidden couplings that the first run of the whole
+analysis gave (6 in Helm, 21 in Jaeger, 81 in Grafana, 1 in `xp-mcp-server`):
+
+- **Sweeps.** Four of five pairs of Helm rest only on commits of a linter, a formatter or a version
+  of Go, each over 12 to 37 files. The same commits count for every package they touch: `pkg/cmd` of
+  Helm had 29 commits, 8 of them sweeps, and its one High issue was High for that.
+- **No measure tells a sweep from a change that people decided.** The number of packages that a
+  commit changes tells a wide change from a focused one, and most sweeps are wide: a commit changes 1
+  or 2 packages at the median and 3 at the third quartile in the four projects, and all 8 commits of
+  Helm above 8 packages are sweeps (3 of 13 in Jaeger, 24 of 96 in Grafana; the others are wide
+  changes that people decided, as an interface changed in all its implementations). The number of
+  files, the share of the packages of the project and the lines changed in each file separate them
+  worse, and the last costs 43 s in Grafana against 1 s.
+- **With the commits of more than 8 packages left out,** the hidden couplings become 1, 3, 37 and 1,
+  the one of Helm being true (a fix made twice in two loaders), and the packages in High become 0%,
+  3.6%, 4.4% and 28.6%, close to the shares the thresholds were taken from. Every limit from 7 to 12
+  gives Helm the same findings; 5 loses 8 of the 12 pairs of Grafana that were judged true, and 15
+  brings the sweeps of Helm back.
+- **Tests.** The pair of `xp-mcp-server`, one of Jaeger and 7 of Grafana are between a package and
+  another that its test files import; none of them was judged true.
+- **A package that both refer to explains nothing:** code that is written twice uses the same types
+  in both places, and leaving such pairs out removes 11 of the 13 that were judged true.
 
 The original states as a principle that "a stable central abstraction is good design, not a defect",
 and that a high number of dependents "is only dangerous when the hub is volatile"; its code applies
@@ -79,16 +102,23 @@ a package that only `main` packages import.
 `max_dependents`, 20 by default, has a base severity of Medium, and of High above twice that. A
 prelude package is not reported.
 
+**A wide commit is no evidence.** A commit that changes Go files that are not tests in more than 8
+packages (directories) counts for nothing: not for the commits of a package, nor for a file, nor for
+a pair of files. The history says how many commits of the window it left out for that, and the
+report shows it.
+
 **Volatility from git.** The volatility of a package is given by the distinct commits of the window
-that changed a Go file of it that is not a test: 0 to 5 Low, 6 to 25 Medium, 26 or more High. When
-the history is cut by the edge of a shallow clone, that number is a lower bound: 26 or more is still
-High, and with fewer the volatility is not known. It is not known either when no history was read.
+that changed a Go file of it that is not a test, wide commits left out: 0 to 5 Low, 6 to 25 Medium,
+26 or more High. When the history is cut by the edge of a shallow clone, that number is a lower
+bound: 26 or more is still High, and with fewer the volatility is not known. It is not known either
+when no history was read.
 
 **Hidden coupling.** The numbers of the original stay: a pair of files of two packages that changed
-together in at least 3 commits, with a ratio of at least 0.5, in commits of at most 50 Go files; High
-when the ratio is at least 0.8 over at least 8 commits, Medium otherwise. A pair is not reported when
-its packages are adjacent, when either refers to the other, or when either is an entrypoint. It is
-reported once per pair of packages, with its worst pair of files. Only the source files that the
+together in at least 3 commits, with a ratio of at least 0.5, in commits of at most 8 packages and
+50 Go files; High when the ratio is at least 0.8 over at least 8 commits, Medium otherwise. A pair is
+not reported when its packages are adjacent, when either refers to the other, when a test file of
+one imports the other, or when either is an entrypoint: a tie that the code shows is not hidden. It
+is reported once per pair of packages, with its worst pair of files. Only the source files that the
 project has now make a pair: a generated file, a file that was left out and a file that no longer
 exists do not, because two files that a tool writes together say nothing of the code that people
 write.
@@ -141,6 +171,15 @@ and the reason for the grade says how many volatilities are not known.
   hub that changes; the volatility does.
 - Reporting a pair that changes together only when no path of imports joins its packages — left for
   the validation on the corpus: the spike counted, and read no pair to judge it.
+- Other limits and measures for a wide commit — rejected on what spike 22 measured: 5 packages loses
+  most of the true pairs of Grafana and 15 keeps the sweeps of Helm; a limit in files, a share of the
+  packages of the project and the lines changed in each file separate worse; a weight in place of a
+  limit loses the true pair of Helm, and a report could no longer say in how many commits two files
+  changed together.
+- Leaving the wide commits out of the pairs only — rejected: the commits of a package would still
+  count the sweeps, which is what made the one High issue of Helm.
+- Not reporting a pair when a package that both refer to changed in the same commits — rejected: it
+  removes 11 of the 13 pairs that were judged true, since code written twice uses the same types.
 - Medium for a strong coupling to a distant package whose volatility is not known, as first decided
   here — rejected: run without the history, the one High issue of Helm became Medium and its grade
   went from C to A, which is what the original forbids as gaming the grade.
@@ -173,4 +212,9 @@ and the reason for the grade says how many volatilities are not known.
   the diagnostic of accidental volatility.
 - An absolute number of commits follows the pace and the habits of a project: small commits that are
   not squashed count more than one commit per pull request.
+- A wide change that people decided is left out with the sweeps (about 72 commits of Grafana and 10
+  of Jaeger in six months), so what it says of the volatility of what changed is lost; a sweep of 8
+  packages or fewer still counts, and a project of fewer than 9 packages gets nothing from the rule.
+- After the two rules, 12 of the 30 hidden couplings of Grafana were judged true by one reader, and 4
+  more name a file that a tool wrote: a hidden coupling is still a place to look, not a verdict.
 - A change of any number here needs evidence over the whole corpus, never one project (contract).
