@@ -2,6 +2,7 @@ package output
 
 import (
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 
@@ -149,9 +150,9 @@ func refer(project *coupling.Project, source, target coupling.Package, kind coup
 	project.AddReference(source, target, coupling.Reference{Kind: kind})
 }
 
-func expect(t *testing.T, summary Summary, want string) {
+func expect(t *testing.T, output interface{ Write(io.Writer) error }, want string) {
 	t.Helper()
-	if got := written(t, summary); !strings.Contains(got, want) {
-		t.Errorf("the summary is\n%s\nwant in it\n%s", got, want)
+	if got := written(t, output); !strings.Contains(got, want) {
+		t.Errorf("the text is\n%s\nwant in it\n%s", got, want)
 	}
 }
