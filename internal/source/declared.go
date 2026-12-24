@@ -12,8 +12,8 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// Declared is a declaration at the top of a file, or a member of a type that is exported, as its text has it. Two versions
-// of a file are compared by it: how the code is laid out and the comments are in none of its texts.
+// Declared is a declaration at the top of a file, or a member of a type that another package reaches, as its
+// text has it. Two versions of a file are compared by it: how the code is laid out and the comments are in none of its texts.
 type Declared struct {
 	// Name is the one that a trace gives it: "Func", "Type.Method" or "Type.Field".
 	Name string
