@@ -68,6 +68,8 @@ type declaredDocument struct {
 	Visible bool                     `json:"is_visible_to_others"`
 	File    string                   `json:"file"`
 	Line    int                      `json:"line"`
+	// Unkeyed is absent when it is false.
+	Unkeyed bool `json:"changes_literals_with_no_keys,omitempty"`
 	// Uses is absent for one that was added and for one that is not visible.
 	Uses *usesDocument `json:"uses,omitempty"`
 }
@@ -90,6 +92,8 @@ type userDocument struct {
 type useDocument struct {
 	referenceDocument
 	In string `json:"in,omitempty"`
+	// Unkeyed is absent when it is false.
+	Unkeyed bool `json:"is_in_literal_with_no_keys,omitempty"`
 }
 
 type unknownDocument struct {
@@ -160,7 +164,7 @@ func neighbourNamed(neighbour review.Neighbour) namedDocument { return namedDocu
 func declaredOf(declaration review.Declaration) declaredDocument {
 	document := declaredDocument{
 		Name: declaration.Name, Kind: declaration.Kind, Change: declaration.Change, Visible: declaration.Visible,
-		File: declaration.File, Line: declaration.Line,
+		File: declaration.File, Line: declaration.Line, Unkeyed: declaration.Unkeyed,
 	}
 	if uses := declaration.Uses; uses != nil {
 		document.Uses = &usesDocument{
@@ -171,7 +175,7 @@ func declaredOf(declaration review.Declaration) declaredDocument {
 }
 
 func userOf(user review.User) userDocument {
-	return userDocument{Package: namedDocument(user.Neighbour), References: listOf(user.References, func(each coupling.Reference) useDocument {
-		return useDocument{referenceOf(each), each.In}
+	return userDocument{Package: namedDocument(user.Neighbour), References: listOf(user.References, func(each review.Reference) useDocument {
+		return useDocument{referenceOf(each.Reference), each.In, each.Unkeyed}
 	})}
 }

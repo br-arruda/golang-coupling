@@ -185,3 +185,39 @@ func TestAReviewThatCannotBeMadeIsToldInALineAsAComparisonIs(t *testing.T) {
 		wantEmpty(t, left)
 	}
 }
+
+// The first change compiles and gives another field, and the second does not compile.
+func TestAReviewShowsTheLiteralWithNoKeysThatAChangeOfItsStructReaches(t *testing.T) {
+	const pair = "package a\n\ntype P struct {\n\tFrom string\n\tTo   string\n}\n"
+	for name, after := range map[string]string{
+		"the order":                    "package a\n\ntype P struct {\n\tTo   string\n\tFrom string\n}\n",
+		"a field that is not exported": "package a\n\ntype P struct {\n\tFrom string\n\tTo   string\n\tat   int\n}\n",
+	} {
+		root := projectOf(t, map[string]string{
+			"go.mod": "module example.com/pair\n\ngo 1.27\n", "a/a.go": pair,
+			"b/b.go": "package b\n\nimport \"example.com/pair/a\"\n\nfunc From() string { return a.P{\"x\", \"y\"}.From }\n",
+		})
+		git(t, root, "init", "--quiet", "--initial-branch=main")
+		git(t, root, "add", "--all")
+		git(t, root, "commit", "--quiet", "--message", "a pair")
+		write(t, filepath.Join(root, "a", "a.go"), after)
+
+		printed := succeed(t, "--changed-since", "HEAD", root)
+
+		const want = `
+./a
+  Changed in what other packages see:
+    - P (type) - a/a.go:3
+      A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.
+      Used by 1 package, 4 times:
+        ./b
+          🟡 From (LiteralField, Model) - b/b.go:5, of P.From, in a literal with no keys
+          🟡 From (LiteralField, Model) - b/b.go:5, of P.To, in a literal with no keys
+          🟡 From (FieldRead, Model) - b/b.go:5, of P.From
+          🟢 From (TypeUse, Contract) - b/b.go:5
+`
+		if !strings.Contains(printed, want) {
+			t.Errorf("with a change of %s, the review is\n%s\nwant in it\n%s", name, printed, want)
+		}
+	}
+}

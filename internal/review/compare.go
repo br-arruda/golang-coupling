@@ -25,7 +25,9 @@ func Compare(before, after []File, importable bool) []Declaration {
 				found = append(found, was.changed(Removed, importable))
 			}
 		} else if change := changeOf(was, is, importable); change != "" {
-			found = append(found, is.changed(change, importable))
+			told := is.changed(change, importable)
+			told.Unkeyed = change == Visible && !source.SameUnkeyed(was[0].Declared, is[0].Declared)
+			found = append(found, told)
 		}
 	}
 	for name, is := range are {
@@ -75,7 +77,7 @@ func changeOf(was, is named, importable bool) Change {
 	seen := func(d declared) string { return d.Seen }
 	whole := func(d declared) string { return d.Whole }
 	switch {
-	case importable && is[0].Visible && !sameTexts(was, is, seen):
+	case importable && is[0].Visible && (!sameTexts(was, is, seen) || !source.SameUnkeyed(was[0].Declared, is[0].Declared)):
 		return Visible
 	case !sameTexts(was, is, whole) || !source.SameOrder(was[0].Declared, is[0].Declared):
 		return Inside

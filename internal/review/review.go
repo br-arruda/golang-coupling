@@ -169,12 +169,16 @@ type Declaration struct {
 	// File and Line are where it is or, when it was removed, where it was.
 	File string
 	Line int
+	// Unkeyed says that a literal of the struct with no keys, which another package could write, no longer has its values in
+	// the fields that they were in: the order or the number of the fields is not as it was.
+	Unkeyed bool
 	// Uses is nil for one that was added and for one that no other package can name.
 	Uses *Uses
 }
 
 // Uses are where other packages of the project use a declaration that was removed or changed, by its name or by that of a
-// part of it. They come by package, and the references of each by file and line.
+// part of it. They come by package, and the references of each by file and line. When the change is of the literals with no
+// keys, the packages that have one, and the values in it, come before the others.
 type Uses struct {
 	// Found are those of now or, for a declaration that was removed, those of the revision.
 	Found []User
@@ -187,5 +191,12 @@ type Uses struct {
 // User is a package that uses a declaration, with its references to it.
 type User struct {
 	Neighbour
-	References []coupling.Reference
+	References []Reference
+}
+
+// Reference is one place where a package uses a declaration.
+type Reference struct {
+	coupling.Reference
+	// Unkeyed says that it is a value in a struct literal with no keys, which its place ties to the field.
+	Unkeyed bool
 }

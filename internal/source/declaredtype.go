@@ -13,11 +13,15 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 	if _, parameters := eachAlone(spec.TypeParams); len(parameters) > 0 {
 		nameByPlace(parameters, spec.TypeParams, spec.Type)
 	}
+	structure, isStruct := spec.Type.(*ast.StructType)
+	if isStruct {
+		declared.Fields = structure.Fields.NumFields() // before the members are taken out of it
+	}
 	var members []part
 	if declared.Visible {
 		members = membersOf(spec)
 	}
-	if _, isStruct := spec.Type.(*ast.StructType); isStruct {
+	if isStruct {
 		for _, each := range members {
 			declared.Members = append(declared.Members, each.name.Name)
 		}

@@ -37,6 +37,8 @@ var limitsOfTexts = []string{
 		"that changed, is not told.",
 	"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as " +
 		"not visible, though the interface may call it.",
+	"What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, " +
+		"whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see.",
 }
 
 // limits are the sentences that hold for this review.

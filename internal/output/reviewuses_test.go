@@ -11,12 +11,12 @@ import (
 
 // usersOfShop are two packages with these uses of a name, and one of its parts.
 func usersOfShop(name string) []review.User {
-	at := func(file string, line int, kind coupling.Kind, name, in string) coupling.Reference {
-		return coupling.Reference{Kind: kind, File: file, Line: line, Name: name, In: in}
+	at := func(file string, line int, kind coupling.Kind, name, in string) review.Reference {
+		return review.Reference{Reference: coupling.Reference{Kind: kind, File: file, Line: line, Name: name, In: in}}
 	}
 	return []review.User{
-		{Neighbour: review.Neighbour{ImportPath: "example.com/shop", Directory: "."}, References: []coupling.Reference{at("a.go", 9, coupling.Call, name, "Run")}},
-		{Neighbour: review.Neighbour{ImportPath: "example.com/shop/web", Directory: "web"}, References: []coupling.Reference{
+		{Neighbour: review.Neighbour{ImportPath: "example.com/shop", Directory: "."}, References: []review.Reference{at("a.go", 9, coupling.Call, name, "Run")}},
+		{Neighbour: review.Neighbour{ImportPath: "example.com/shop/web", Directory: "web"}, References: []review.Reference{
 			at("web/a.go", 7, coupling.VariableWrite, name, "Serve"), at("web/b.go", 3, coupling.FieldRead, name+".Name", "Get"),
 		}},
 	}
@@ -62,6 +62,30 @@ func TestEachDeclarationHasItsUsesBelowItOrASentence(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			expect(t, reviewWith(review.Package{}, changedWith(test.change, test.declared, test.kind, test.uses)), test.want)
 		})
+	}
+}
+
+func TestAStructWhoseLiteralsWithNoKeysChangedSaysItAndWhichUsesTheyAre(t *testing.T) {
+	uses := review.Uses{Found: usersOfShop("Shop")[1:]}
+	uses.Found[0].References[1].Unkeyed = true
+	declared := changedWith(review.Visible, "Shop", coupling.TypeDeclaration, uses)
+	declared.Unkeyed = true
+	of := reviewWith(review.Package{}, declared)
+
+	expect(t, of, `    - Shop (type) - store/a.go:5
+      A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.
+      Used by 1 package, 2 times:
+        ./web
+          🟠 Serve (VariableWrite, Functional) - web/a.go:7
+          🟡 Get (FieldRead, Model) - web/b.go:3, of Shop.Name, in a literal with no keys
+`)
+	got := onOneLine(t, written(t, ReviewJSON{Review: of}))
+	for _, want := range []string{
+		`"line":5,"changes_literals_with_no_keys":true,"uses":`, `"in":"Get","is_in_literal_with_no_keys":true}`, `"in":"Serve"}`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the document is\n%s\nwant in it\n%s", got, want)
+		}
 	}
 }
 

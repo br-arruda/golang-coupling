@@ -97,7 +97,7 @@ Why this grade: No graded coupling issues across 25 internal coupling(s); grade 
 
 3-Dimensional Analysis:
   Couplings:  25 between packages of the project / 134 to packages outside it, not in the shares below
-  Strength:   Contract 20% / Model 80% / Functional 0% / Intrusive 0%
+  Strength:   Contract 16% / Model 84% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 48% / Medium 0% / High 52%
 

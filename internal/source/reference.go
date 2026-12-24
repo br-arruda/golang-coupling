@@ -104,7 +104,9 @@ func (u *user) addPositions(literal *ast.CompositeLit) {
 		}
 		field := structure.Field(i)
 		if target := u.otherPackageOf(field); target != nil {
-			u.add(target.identity(), u.referenceAt(coupling.LiteralField, u.nameOf(field), value.Pos()))
+			reference := u.referenceAt(coupling.LiteralField, u.nameOf(field), value.Pos())
+			u.add(target.identity(), reference)
+			u.unkeyed[coupling.Use{Package: u.pkg.identity(), Reference: reference}] = true
 		}
 	}
 }
