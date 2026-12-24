@@ -105,7 +105,7 @@ func TestAStructOfWhichNoLiteralWithNoKeysWasFoundIsNamedInWhatIsNotKnown(t *tes
 	of := reviewWith(review.Package{})
 	of.Unknown.Structs = []review.Struct{{Directory: "store", Name: "Shop"}, {Directory: ".", Name: "Size"}}
 
-	expect(t, of, "whether there is one elsewhere is not known:\n    - Shop - ./store\n    - Size - .\n")
+	expect(t, of, "whether there is one elsewhere, or one of a type that another package defines from the struct, is not known:\n    - Shop - ./store\n    - Size - .\n")
 	const want = `"structs_with_no_literal_found":[{"directory":"store","name":"Shop"},{"directory":".","name":"Size"}]`
 	if got := onOneLine(t, written(t, ReviewJSON{Review: of})); !strings.Contains(got, want) {
 		t.Errorf("the document is\n%s\nwant in it\n%s", got, want)

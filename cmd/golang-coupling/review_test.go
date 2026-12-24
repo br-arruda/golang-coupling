@@ -244,7 +244,7 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
       Still used in the working tree, where nothing declares it any more, by 1 package, 1 time:
 `
 		notKnown = "\n  Structs with a field more, a field less or their fields in another order, which a literal with no keys depends on. " +
-			"None was found in what was read, and whether there is one elsewhere is not known:\n    - P - ./a\n"
+			"None was found in what was read, and whether there is one elsewhere, or one of a type that another package defines from the struct, is not known:\n    - P - ./a\n"
 	)
 	for name, test := range map[string]struct {
 		after, literal, want string
@@ -275,6 +275,53 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
 			}
 			if strings.Contains(printed, notKnown) == test.isFound {
 				t.Errorf("the review is\n%s\nwant the struct under what is not known only where no literal was found: %v", printed, !test.isFound)
+			}
+		})
+	}
+}
+
+// No field is left to tie the values of these literals to, and none of them compiles.
+func TestALiteralWithNoKeysOfAStructThatLostItsLastFieldIsFound(t *testing.T) {
+	const of = "      A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.\n"
+	const other = "        ./c\n          🟢 W (TypeUse, Contract) - c/c.go:5\n"
+	for name, test := range map[string]struct {
+		code, uses string
+		isFound    bool
+	}{
+		"by itself": {`var V = a.P{"x"}`, "      Used by 2 packages, 3 times:\n        ./b\n" +
+			"          🟡 V (LiteralField, Model) - b/b.go:5, in a literal with no keys\n          🟢 V (TypeUse, Contract) - b/b.go:5\n", true},
+		"in a list": {`var V = []*a.P{{"x"}}`, "      Used by 2 packages, 3 times:\n        ./b\n" +
+			"          🟡 V (LiteralField, Model) - b/b.go:5, in a literal with no keys\n          🟢 V (TypeUse, Contract) - b/b.go:5\n", true},
+		"in a list with a name of its own": {`var V = a.List{{"x"}}`, "      Used by 2 packages, 2 times:\n        ./b\n" +
+			"          🟡 V (LiteralField, Model) - b/b.go:5, in a literal with no keys\n", true},
+		"with a key":     {`var V = a.P{From: "x"}`, "", false},
+		"with no values": {`var V = a.P{}`, "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := projectOf(t, map[string]string{
+				"go.mod": "module example.com/pair\n\ngo 1.27\n", "a/a.go": "package a\n\ntype P struct{ From string }\n\ntype List []P\n",
+				"b/b.go": "package b\n\nimport \"example.com/pair/a\"\n\n" + test.code + "\n",
+				"c/c.go": "package c\n\nimport \"example.com/pair/a\"\n\nvar W a.P\n",
+			})
+			git(t, root, "init", "--quiet", "--initial-branch=main")
+			git(t, root, "add", "--all")
+			git(t, root, "commit", "--quiet", "--message", "a pair")
+			write(t, filepath.Join(root, "a", "a.go"), "package a\n\ntype P struct{}\n\ntype List []P\n")
+
+			printed := succeed(t, "--changed-since", "HEAD", root)
+
+			told := "\n  Changed in what other packages see:\n    - P (type) - a/a.go:3\n" + of + test.uses + other
+			if test.isFound != strings.Contains(printed, told) {
+				t.Errorf("the review is\n%s\nwant in it, only with such a literal: %v\n%s", printed, test.isFound, told)
+			}
+			if test.isFound != strings.Contains(printed, "The literals of P with no keys, which write none, are told under P.") {
+				t.Errorf("the review is\n%s\nwant the field to say where the literals are told: %v", printed, test.isFound)
+			}
+			if test.isFound && strings.Contains(printed, "to be left without it") {
+				t.Errorf("the review is\n%s\nwant nothing about none being left", printed)
+			}
+			if test.isFound == strings.Contains(printed, "None was found in what was read") {
+				t.Errorf("the review is\n%s\nwant P under what is not known: %v", printed, !test.isFound)
 			}
 		})
 	}

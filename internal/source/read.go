@@ -38,7 +38,8 @@ type Reading struct {
 	Missing []Untied
 	// OutsideNotRead says that the project imports packages from outside it, whose types are not known.
 	OutsideNotRead bool
-	// Lost are the uses of a name that the package of the project that should declare it does not, by package, file and line.
+	// Lost are the uses of a name that the package of the project that should declare it does not, and the values that literals
+	// with no keys have for a struct with no field, by package, file and line.
 	Lost []Lost
 	// Unkeyed are the uses of a field that are a value in a struct literal with no keys, which its place ties to the field.
 	Unkeyed map[coupling.Use]bool
