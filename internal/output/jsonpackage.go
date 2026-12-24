@@ -25,10 +25,10 @@ type packageDocument struct {
 type volatilityDocument struct {
 	Level   coupling.Volatility `json:"level"`
 	Basis   coupling.Basis      `json:"basis"`
-	History *historyDocument    `json:"history,omitempty"`
+	History *commitsDocument    `json:"history,omitempty"`
 }
 
-type historyDocument struct {
+type commitsDocument struct {
 	Commits int `json:"commits"`
 	// Cut says that the history lacks commits, so that there may be more than these.
 	Cut bool `json:"is_cut"`
@@ -70,7 +70,7 @@ func (j JSON) directoryOf(pkg coupling.Package) string {
 func volatilityDocumentOf(evidence coupling.VolatilityEvidence) volatilityDocument {
 	told := volatilityDocument{Level: evidence.Volatility(), Basis: evidence.Basis()}
 	if evidence.HistoryRead {
-		told.History = &historyDocument{Commits: evidence.Commits, Cut: evidence.HistoryCut}
+		told.History = &commitsDocument{Commits: evidence.Commits, Cut: evidence.HistoryCut}
 	}
 	return told
 }

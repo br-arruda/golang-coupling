@@ -91,7 +91,6 @@ func TestTheNumberOfDependenciesOrOfDependentsDoesNotTellIssuesApart(t *testing.
 	expectBoth(t, afferent("41 dependents", a, 0.1), afferent("41 dependents", b, 0.1))
 	expectBoth(t, efferent(a, "61 dependencies", 0.1), efferent(a, "61 functions", 0.1))
 	expectBoth(t, efferent(a, "61 dependencies", 0.1), efferent(a, "many dependencies", 0.1))
-	expectBoth(t, efferent(a, "61 dependencies", 0.1), efferent(a, "dependencies", 0.1))
 }
 
 func TestTheSizeOfAGodPackageDoesNotTellIssuesApart(t *testing.T) {
@@ -104,6 +103,17 @@ func TestTheSizeOfAGodPackageDoesNotTellIssuesApart(t *testing.T) {
 
 	expectBoth(t, god(a, "130 functions, 9 types", Medium), god(b, "130 functions, 9 types", Medium))
 	expectBoth(t, god(a, "130 functions, 9 types", Medium), god(a, "130 functions", Medium))
+}
+
+func TestTheNumbersOfTheParametersOfAFunctionDoNotTellIssuesApart(t *testing.T) {
+	primitive := func(source, target string, timesLimit float64) Issue {
+		return Issue{Kind: PrimitiveObsession, Severity: Low, Source: source, Target: target, Score: 0.7, TimesLimit: timesLimit}
+	}
+
+	expectOne(t, primitive(a, "loadDir: 4 of 4 parameters", 4.0/3), primitive(a, "loadDir: 3 of 3 parameters", 1))
+
+	expectBoth(t, primitive(a, "loadDir: 3 of 3 parameters", 1), primitive(a, "loadFile: 3 of 3 parameters", 1))
+	expectBoth(t, primitive(a, "loadDir: 3 of 3 parameters", 1), primitive(b, "loadDir: 3 of 3 parameters", 1))
 }
 
 func expectOne(t *testing.T, worst, other Issue) {

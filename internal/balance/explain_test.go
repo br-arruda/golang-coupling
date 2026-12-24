@@ -84,3 +84,29 @@ func TestFilesThatChangeTogetherHalfOfTheTimesAreStronglyTied(t *testing.T) {
 		}
 	}
 }
+
+func TestTheFilesThatChangedTogetherComeFromTheHighestRatio(t *testing.T) {
+	pair := func(first, second string, commits int, ratio float64) CoChange {
+		return CoChange{FirstFile: first, SecondFile: second, Commits: commits, Ratio: ratio}
+	}
+	want := []CoChange{
+		pair("a/3.go", "b/1.go", 9, 1), pair("a/2.go", "b/1.go", 5, 1), pair("a/2.go", "b/2.go", 5, 1), pair("a/9.go", "b/1.go", 5, 1),
+		pair("a/1.go", "b/1.go", 30, 0.4),
+	}
+	given := []CoChange{want[4], want[3], want[2], want[1], want[0]}
+
+	if got := MostTogether(given); !slices.Equal(got, want) {
+		t.Errorf("the pairs are\n%v, want\n%v", got, want)
+	}
+	if given[0] != want[4] {
+		t.Errorf("the pairs that were given are now %v, want them as they were", given)
+	}
+}
+
+func TestThePercentageOfARatioIsRoundedDown(t *testing.T) {
+	for _, test := range []struct{ commits, of, want int }{{2, 3, 66}, {57, 100, 57}, {29, 100, 29}, {199, 200, 99}, {3, 3, 100}, {1, 200, 0}} {
+		if got := (CoChange{Ratio: float64(test.commits) / float64(test.of)}).Percentage(); got != test.want {
+			t.Errorf("%d of %d commits are %d%%, want %d%%", test.commits, test.of, got, test.want)
+		}
+	}
+}

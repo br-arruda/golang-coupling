@@ -2,6 +2,8 @@ package balance
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -15,16 +17,21 @@ const (
 // PrimitiveObsessions finds the functions and methods of a project that take mostly parameters of basic types. Each is Low:
 // only a person can say whether the values have a meaning that their types hide.
 func PrimitiveObsessions(project *coupling.Project) []Issue {
-	var found []Issue
+	return slices.SortedFunc(maps.Keys(FunctionsOfIssues(project)), compareIssues)
+}
+
+// FunctionsOfIssues gives the function that each Primitive Obsession of a project is about.
+func FunctionsOfIssues(project *coupling.Project) map[Issue]coupling.Signature {
+	functions := map[Issue]coupling.Signature{}
 	for _, pkg := range project.Packages() {
 		traits, _ := project.Traits(pkg)
 		for _, function := range traits.Signatures {
 			if isMostlyBasic(function) {
-				found = append(found, primitiveObsession(pkg, function))
+				functions[primitiveObsession(pkg, function)] = function
 			}
 		}
 	}
-	return found
+	return functions
 }
 
 func isMostlyBasic(function coupling.Signature) bool {
@@ -41,6 +48,7 @@ func primitiveObsession(pkg coupling.Package, function coupling.Signature) Issue
 			function.Name, function.File, function.Line, function.Parameters, function.Basic),
 		Action: "Consider a defined type for each value that has a meaning of its own, as time.Duration in place of an int of " +
 			"seconds, or a struct for those that travel together, as net.TCPAddr for an address and its port.",
-		Score: 0.7,
+		Score:      0.7,
+		TimesLimit: timesLimit(function.Basic, minBasicParameters),
 	}
 }

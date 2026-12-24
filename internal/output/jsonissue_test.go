@@ -48,6 +48,38 @@ func TestAHiddenCouplingHasItsFilesAsEvidence(t *testing.T) {
 		"co_change_count":9,"coupling_ratio":0.75,"is_strong":true}]}]`)
 }
 
+func TestAnIssueAboutAFunctionHasWhereItIsDeclaredAsEvidence(t *testing.T) {
+	project := analyzed(module)
+	for _, directory := range []string{"internal/order", "internal/store"} {
+		project.AddPackage(in(directory))
+		project.Describe(in(directory), coupling.Traits{Signatures: []coupling.Signature{
+			{Name: "_", File: directory + "/assert.go", Line: 3, Parameters: 3, Basic: 3},
+			{Name: "Save", File: directory + "/save.go", Line: 7, Parameters: 3, Basic: 3},
+			{Name: "Store.Save", File: directory + "/store.go", Line: 12, Parameters: 4, Basic: 3},
+			{Name: "_", File: directory + "/assert.go", Line: 5, Parameters: 4, Basic: 4},
+		}})
+	}
+	document := JSON{Summary: Summary{Project: project, Report: balance.NewReport(project, balance.PrimitiveObsessions(project), true)}}
+
+	text := field(t, document, "issues")
+
+	last := 0
+	for _, want := range []string{
+		`{"file_path":"internal/order/assert.go","line":5,"name":"_"}`,
+		`{"file_path":"internal/store/assert.go","line":5,"name":"_"}`,
+		`{"file_path":"internal/order/save.go","line":7,"name":"Save"}`,
+		`{"file_path":"internal/order/store.go","line":12,"name":"Store.Save"}`,
+		`{"file_path":"internal/store/save.go","line":7,"name":"Save"}`,
+		`{"file_path":"internal/store/store.go","line":12,"name":"Store.Save"}`,
+	} {
+		at := strings.Index(text, `"evidence":[`+want+`]}`)
+		if at <= last {
+			t.Errorf("the issues are\n%s\nwant in them, after the one before it, the evidence %s", text, want)
+		}
+		last = at
+	}
+}
+
 func TestAnIssueOfOnePackageHasNoEvidenceAndAnIdentifierWithNoCount(t *testing.T) {
 	billing, store := in("internal/billing").ImportPath, in("internal/store").ImportPath
 	for _, test := range []struct {
@@ -82,32 +114,23 @@ func TestTheIssuesAreInTheOrderOfTheReport(t *testing.T) {
 	wantField(t, documentWith(shop()), "issues", `[]`)
 }
 
-func TestTheFilesThatChangedTogetherTheMostOftenComeFirstAndAreTwentyAtMost(t *testing.T) {
-	pair := func(first, second string, commits int, ratio float64) balance.CoChange {
-		return balance.CoChange{First: in("a"), Second: in("b"), FirstFile: first, SecondFile: second, Commits: commits, Ratio: ratio}
-	}
+func TestTheDocumentHasEveryPairOfFilesThatChangedTogetherInTheOrderOfTheReport(t *testing.T) {
 	document := documentWith(shop())
 	wantField(t, document, "temporal_couplings", `[]`)
 
 	document.CoChanges = []balance.CoChange{
-		pair("a/2.go", "b/1.go", 5, 0.5), pair("a/1.go", "b/2.go", 5, 0.5), pair("a/1.go", "b/1.go", 5, 0.5),
-		pair("a/3.go", "b/1.go", 5, 0.625), pair("a/4.go", "b/1.go", 9, 0.4285714),
+		{FirstFile: "a/4.go", SecondFile: "b/1.go", Commits: 9, Ratio: 0.4285714},
+		{FirstFile: "a/3.go", SecondFile: "b/1.go", Commits: 5, Ratio: 0.625},
 	}
 	wantField(t, document, "temporal_couplings", `[
-		{"file_a":"a/4.go","file_b":"b/1.go","co_change_count":9,"coupling_ratio":0.4286,"is_strong":false},
 		{"file_a":"a/3.go","file_b":"b/1.go","co_change_count":5,"coupling_ratio":0.625,"is_strong":true},
-		{"file_a":"a/1.go","file_b":"b/1.go","co_change_count":5,"coupling_ratio":0.5,"is_strong":true},
-		{"file_a":"a/1.go","file_b":"b/2.go","co_change_count":5,"coupling_ratio":0.5,"is_strong":true},
-		{"file_a":"a/2.go","file_b":"b/1.go","co_change_count":5,"coupling_ratio":0.5,"is_strong":true}]`)
-	if document.CoChanges[0].FirstFile != "a/2.go" {
-		t.Errorf("the pairs that were given are now %v, want them as they were", document.CoChanges)
-	}
+		{"file_a":"a/4.go","file_b":"b/1.go","co_change_count":9,"coupling_ratio":0.4286,"is_strong":false}]`)
 
-	for i := range 30 {
-		document.CoChanges = append(document.CoChanges, pair("a/x.go", "b/x.go", 100+i, 1))
+	for range 700 {
+		document.CoChanges = append(document.CoChanges, balance.CoChange{FirstFile: "a/x.go", SecondFile: "b/x.go", Commits: 3, Ratio: 1})
 	}
-	if got := strings.Count(field(t, document, "temporal_couplings"), `"file_a"`); got != 20 {
-		t.Errorf("of 35 pairs the document has %d, want 20", got)
+	if got := strings.Count(field(t, document, "temporal_couplings"), `"file_a"`); got != 702 {
+		t.Errorf("of 702 pairs the document has %d, want all", got)
 	}
 }
 

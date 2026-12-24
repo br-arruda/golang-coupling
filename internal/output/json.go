@@ -16,6 +16,8 @@ type JSON struct {
 	Summary
 	// Version is the one of the tool.
 	Version string
+	// History is how much of it was read; its zero value says that none was.
+	History balance.History
 	// CoChanges are the pairs of files that changed together.
 	CoChanges []balance.CoChange
 }
@@ -32,6 +34,7 @@ type document struct {
 	Summary         totalsDocument     `json:"summary"`
 	Rationale       rationaleDocument  `json:"grade_rationale"`
 	Manifest        manifestDocument   `json:"analysis_manifest"`
+	History         historyDocument    `json:"history"`
 	Issues          []issueDocument    `json:"issues"`
 	CoChanges       []coChangeDocument `json:"temporal_couplings"`
 	Packages        []packageDocument  `json:"packages"`
@@ -77,6 +80,21 @@ type unseenDocument struct {
 	Description string `json:"description"`
 }
 
+// historyDocument has nothing but its first field when no history was read.
+type historyDocument struct {
+	Read bool `json:"was_read"`
+	*windowDocument
+}
+
+type windowDocument struct {
+	Months int `json:"months"`
+	// Cut says that the history lacks commits, so that every number of commits in the document is a lower bound.
+	Cut     bool `json:"is_cut"`
+	Counted int  `json:"counted_commits"`
+	// Wide is how many commits count for nothing, as they changed too many packages at once.
+	Wide int `json:"wide_commits"`
+}
+
 // rounded is a number with four decimals at most, so that the last bits, which may depend on the processor, never show.
 type rounded float64
 
@@ -98,8 +116,9 @@ func (j JSON) Write(w io.Writer) error {
 		Summary:         j.totals(len(inside), len(outside)),
 		Rationale:       j.rationale(),
 		Manifest:        manifestOf(j.Manifest),
+		History:         historyOf(j.History),
 		Issues:          j.issues(inside),
-		CoChanges:       mostTogether(j.CoChanges),
+		CoChanges:       listOf(balance.MostTogether(j.CoChanges), coChangeOf),
 		Packages:        j.packages(inside),
 	})
 }
@@ -141,6 +160,15 @@ func manifestOf(unseen manifest.Manifest) manifestDocument {
 			return unseenDocument{Area: note.Name, Description: note.Text}
 		}),
 	}
+}
+
+func historyOf(history balance.History) historyDocument {
+	if !history.Read {
+		return historyDocument{}
+	}
+	return historyDocument{Read: true, windowDocument: &windowDocument{
+		Months: history.Months, Cut: history.Cut, Counted: history.Counted, Wide: history.Wide,
+	}}
 }
 
 // listOf gives what the function makes of each part, and an empty list, which is not null in JSON, for no part.

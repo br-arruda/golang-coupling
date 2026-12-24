@@ -22,7 +22,7 @@ func TestAFunctionWithMostlyParametersOfBasicTypesIsPrimitiveObsession(t *testin
 	)))
 
 	want := Issue{
-		Kind: PrimitiveObsession, Severity: Low, Score: 0.7,
+		Kind: PrimitiveObsession, Severity: Low, Score: 0.7, TimesLimit: 4.0 / 3,
 		Source:      appPackage("server").ImportPath,
 		Target:      "Client.Do: 4 of 5 parameters",
 		Description: "The function Client.Do at server/client.go:12 has 5 parameters, 4 of them of basic types.",
@@ -50,6 +50,30 @@ func TestPrimitiveObsessionTakesThreeParametersOfBasicTypesThatAreThreeOfFive(t 
 	}
 }
 
+func TestTheFunctionWithTheMostParametersOfBasicTypesComesFirst(t *testing.T) {
+	project := serverWith(coupling.NewProject(appModule),
+		coupling.Signature{Name: "A", Parameters: 3, Basic: 3},
+		coupling.Signature{Name: "B", Parameters: 6, Basic: 4},
+		coupling.Signature{Name: "C", Parameters: 10, Basic: 9},
+		coupling.Signature{Name: "D", Parameters: 4, Basic: 4},
+	)
+
+	got := targetsOf(NewReport(project, PrimitiveObsessions(project), true).Issues)
+
+	want := []string{"C: 9 of 10 parameters", "B: 4 of 6 parameters", "D: 4 of 4 parameters", "A: 3 of 3 parameters"}
+	if !slices.Equal(got, want) {
+		t.Errorf("the issues are %q, want %q", got, want)
+	}
+}
+
+func targetsOf(issues []Issue) []string {
+	targets := make([]string, len(issues))
+	for i, issue := range issues {
+		targets[i] = issue.Target
+	}
+	return targets
+}
+
 func TestEachFunctionWithPrimitiveObsessionIsToldAndNoneCountsForTheGrade(t *testing.T) {
 	project := serverWith(projectWith(enoughCouplings),
 		coupling.Signature{Name: "A.Do", Parameters: 3, Basic: 3},
@@ -60,10 +84,7 @@ func TestEachFunctionWithPrimitiveObsessionIsToldAndNoneCountsForTheGrade(t *tes
 
 	all, some, none := NewReport(project, found, true), NewReport(project, found, false), NewReport(project, nil, true)
 
-	targets := make([]string, len(all.Issues))
-	for i, issue := range all.Issues {
-		targets[i] = issue.Target
-	}
+	targets := targetsOf(all.Issues)
 	if want := []string{"A.Do: 3 of 3 parameters", "B.Do: 3 of 3 parameters"}; !slices.Equal(targets, want) || all.LowLeftOut != 0 {
 		t.Errorf("all the issues are %q and %d left out, want %q and none", targets, all.LowLeftOut, want)
 	}
