@@ -1,6 +1,7 @@
 package output
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -109,10 +110,35 @@ func TestWhatIsInTheCodeIsToldApartFromWhatRestsOnTheHistory(t *testing.T) {
 
 Of these, 2 are diagnostics: places to look into, and no verdict.
 
-> An issue is Low when it is expected by design (the many dependencies of an entrypoint), when the code that it is about is stable, as it hardly changed in the window or the project declares it so (a large package, one with many dependencies or dependents, a strong coupling), or when it is a Primitive Obsession, always Low because only a person can say whether its parameters hide a meaning.
+> An issue is Low when it is expected by design (the many dependencies of an entrypoint), when what it is about is stable, as it hardly changed in the window or the project declares it so (a large package, one with many dependencies, what a package with many dependents exports, the target of a strong coupling, and its source too when that writes a variable of the target), or when it is a Primitive Obsession, always Low because only a person can say whether its parameters hide a meaning.
 
 ## Issues by Category
 `))
+}
+
+func TestAHubThatKeepsChangingIsLowForWhatItExports(t *testing.T) {
+	project, hub := analyzed(module), in("flags")
+	project.AddPackage(hub)
+	for user := range 21 {
+		project.AddPackage(in(fmt.Sprintf("user%02d", user)))
+		refer(project, in(fmt.Sprintf("user%02d", user)), hub, coupling.Call)
+	}
+	project.Describe(hub, coupling.Traits{
+		Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 426},
+		Exports:    coupling.ExportEvidence{Read: true, Commits: 4},
+	})
+	issues := balance.Structure(project, balance.Limits{Dependencies: 30, Dependents: 20})
+	if len(issues) != 1 || issues[0].Severity != balance.Low {
+		t.Fatalf("the issues are %+v, want one that is Low", issues)
+	}
+
+	got := written(t, Report{Summary: Summary{Project: project, Report: balance.Report{Issues: issues}}})
+
+	_, legend, _ := strings.Cut(got, "\n> An issue is Low when ")
+	legend, _, _ = strings.Cut(legend, "\n")
+	if !strings.Contains(legend, "what a package with many dependents exports") || strings.Contains(legend, "dependencies or dependents") {
+		t.Errorf("of a package that 426 commits changed, 4 of them in what it exports, what is Low is said to be\n%s", legend)
+	}
 }
 
 func TestAGroupOfTheTriageWithNoIssueIsToldToo(t *testing.T) {

@@ -41,7 +41,7 @@
 
 ### From the history — may leave with the commits of the window (0)
 
-> An issue is Low when it is expected by design (the many dependencies of an entrypoint), when the code that it is about is stable, as it hardly changed in the window or the project declares it so (a large package, one with many dependencies or dependents, a strong coupling), or when it is a Primitive Obsession, always Low because only a person can say whether its parameters hide a meaning. 1 Low issue is not listed here — see --all.
+> An issue is Low when it is expected by design (the many dependencies of an entrypoint), when what it is about is stable, as it hardly changed in the window or the project declares it so (a large package, one with many dependencies, what a package with many dependents exports, the target of a strong coupling, and its source too when that writes a variable of the target), or when it is a Primitive Obsession, always Low because only a person can say whether its parameters hide a meaning. 1 Low issue is not listed here — see --all.
 
 ## Issues by Category
 
