@@ -245,3 +245,31 @@ func TestTheVolatilityOfACouplingIsTheOneOfItsTargetAndOfAFunctionalOneTheHigher
 		}
 	}
 }
+
+func TestAnEntrypointIsACommandOrAPackageThatOnlyCommandsReferTo(t *testing.T) {
+	project := NewProject(app)
+	main, admin := packageIn(app, "cmd/app"), packageIn(app, "cmd/admin")
+	wiring, shared, store, alone := packageIn(app, "wiring"), packageIn(app, "shared"), packageIn(app, "store"), packageIn(app, "alone")
+	project.Describe(main, Traits{Command: true})
+	project.Describe(admin, Traits{Command: true})
+	project.Describe(wiring, Traits{})
+	for _, tied := range []pair{{main, wiring}, {admin, wiring}, {main, shared}, {wiring, shared}, {wiring, store}} {
+		project.AddReference(tied.source, tied.target, Reference{Kind: Call})
+	}
+
+	for _, test := range []struct {
+		name string
+		pkg  Package
+		want bool
+	}{
+		{"a command", main, true},
+		{"a package that only commands refer to", wiring, true},
+		{"a package that a command and another package refer to", shared, false},
+		{"a package that no command refers to", store, false},
+		{"a package that nothing refers to", alone, false},
+	} {
+		if got := project.IsEntrypoint(test.pkg); got != test.want {
+			t.Errorf("%s is an entrypoint: %t, want %t", test.name, got, test.want)
+		}
+	}
+}

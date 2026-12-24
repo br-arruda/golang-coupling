@@ -174,3 +174,17 @@ func (p *Project) Dependencies(pkg Package) []Package { return p.dependencies.of
 
 // Dependents lists by import path the other packages of the project that refer to the package.
 func (p *Project) Dependents(pkg Package) []Package { return p.dependents.of(pkg) }
+
+// IsEntrypoint says whether the package is where a program starts: a command, or a package that only commands refer to,
+// as the main of a Go program is often thin and leaves the wiring to a package that it calls.
+func (p *Project) IsEntrypoint(pkg Package) bool {
+	if p.traits[pkg].Command {
+		return true
+	}
+	for dependent := range p.dependents[pkg] {
+		if !p.traits[dependent].Command {
+			return false
+		}
+	}
+	return len(p.dependents[pkg]) > 0
+}
