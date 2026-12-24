@@ -20,6 +20,11 @@ With --check, it prints a quality gate, for a pipeline: it exits with 0 when the
 when it does not. The gate asks for a grade of C or better and for no Critical issue. Each of --min-grade,
 --max-critical and --fail-on changes only what it names; --min-grade F accepts every grade.
 
+With --trace, it follows a function, a type, a constant, a variable, or a method or a field with its type in
+front, across the packages: Client.Do. A name that several packages declare is told for each. With its package
+in front it means one: ./internal/store.Client.Do or example.com/shop/internal/store.Client.Do. The command
+exits with 1 when nothing declares the name.
+
 Flags:
   -s, --summary            print a short summary (default: the whole report)
       --json               print one JSON document with all that is known, the Low issues and the
@@ -42,6 +47,8 @@ Flags:
       --max-critical N     with --check, allow up to N Critical issues (default: 0)
       --fail-on SEVERITY   with --check, fail on any issue of this SEVERITY or above: critical, high, medium
                            or low (default: none)
+      --trace NAME         follow this NAME across the packages: where it is declared, what it uses and
+                           what uses it (default: the report)
   -h, --help               print this help and exit
   -V, --version            print the version and exit
 `

@@ -21,7 +21,9 @@ type request struct {
 	// path is the one to analyze, as the person typed it.
 	path string
 	// output is the file to write, empty for the standard output.
-	output   string
+	output string
+	// trace is the name to follow, empty when none is.
+	trace    string
 	analysis analysis.Options
 	gate     balance.Gate
 }
@@ -48,6 +50,8 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	flags.Var(limit(1, &asked.analysis.MaxDependents), "max-dependents",
 		"report a package that more than `N` others of the project depend on\n(default: the limit of the configuration, or 20)")
 	asked.addGate(flags)
+	flags.Func("trace", "follow this `NAME` across the packages: where it is declared, what it uses and\nwhat uses it (default: the report)",
+		asked.follow)
 	flags.BoolVarP(&asked.help, "help", "h", false, "print this help and exit")
 	flags.BoolVarP(&asked.version, "version", "V", false, "print the version and exit")
 	return asked, flags
@@ -71,6 +75,9 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 		return err
 	}
 	if err := r.checkGate(flags); err != nil {
+		return err
+	}
+	if err := r.checkTrace(); err != nil {
 		return err
 	}
 	if r.json {
@@ -102,21 +109,57 @@ func (r *request) checkGate(flags *pflag.FlagSet) error {
 		return nil
 	}
 	const alone = "it prints the gate alone"
-	for _, other := range []struct {
-		name  string
-		asked bool
-		why   string
-	}{
+	if err := goesWithout("check", []companion{
 		{"no-git", r.analysis.WithoutHistory, "a gate does not pass on what it was asked not to look at"},
 		{"summary", r.summary, alone},
 		{"json", r.json, alone},
 		{"all", r.analysis.AllIssues, alone},
-	} {
-		if other.asked {
-			return fmt.Errorf("--check does not go with --%s: %s", other.name, other.why)
-		}
+		{"trace", r.trace != "", alone},
+	}); err != nil {
+		return err
 	}
 	r.analysis.AllIssues = true // the gate judges the Low ones too, and shows them only when they block
+	return nil
+}
+
+// follow takes the name to trace.
+func (r *request) follow(name string) error {
+	if name == "" {
+		return errors.New("it takes the name of a declaration")
+	}
+	r.trace = name
+	return nil
+}
+
+// checkTrace refuses what a trace cannot go with.
+func (r *request) checkTrace() error {
+	if r.trace == "" {
+		return nil
+	}
+	const alone, noIssue = "it prints the trace alone", "it lists no issue"
+	return goesWithout("trace", []companion{
+		{"summary", r.summary, alone},
+		{"json", r.json, alone},
+		{"all", r.analysis.AllIssues, "it lists every place"},
+		{"max-deps", r.analysis.MaxDependencies != nil, noIssue},
+		{"max-dependents", r.analysis.MaxDependents != nil, noIssue},
+	})
+}
+
+// companion is a flag that another cannot go with, whether it was asked for, and why the two do not go together.
+type companion struct {
+	name  string
+	asked bool
+	why   string
+}
+
+// goesWithout is the error of a flag that was asked for with one of these.
+func goesWithout(flag string, others []companion) error {
+	for _, other := range others {
+		if other.asked {
+			return fmt.Errorf("--%s does not go with --%s: %s", flag, other.name, other.why)
+		}
+	}
 	return nil
 }
 

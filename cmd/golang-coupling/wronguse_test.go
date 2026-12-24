@@ -39,6 +39,15 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--json", "--check", "--all"}, "--check does not go with --json: it prints the gate alone"},
 		{[]string{"--check", "--all"}, "--check does not go with --all: it prints the gate alone"},
 
+		{[]string{"--trace"}, "--trace"},
+		{[]string{"--trace", ""}, `"" for "--trace" flag: it takes the name of a declaration`},
+		{[]string{"--trace", "New", "--summary"}, "--trace does not go with --summary: it prints the trace alone"},
+		{[]string{"--json", "--trace", "New"}, "--trace does not go with --json: it prints the trace alone"},
+		{[]string{"--trace", "New", "--all"}, "--trace does not go with --all: it lists every place"},
+		{[]string{"--trace", "New", "--max-deps", "3"}, "--trace does not go with --max-deps: it lists no issue"},
+		{[]string{"--trace", "New", "--max-dependents", "3"}, "--trace does not go with --max-dependents: it lists no issue"},
+		{[]string{"--trace", "New", "--check"}, "--check does not go with --trace: it prints the gate alone"},
+
 		{[]string{"--json", "--summary"}, "--json does not go with --summary"},
 		{[]string{"-s", "--json", "--all"}, "--json does not go with --summary"},
 		{[]string{"one", "two"}, "one path at most, and it got 2: one two"},

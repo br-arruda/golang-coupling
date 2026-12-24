@@ -22,6 +22,11 @@ With --check, it prints a quality gate, for a pipeline: it exits with 0 when the
 when it does not. The gate asks for a grade of C or better and for no Critical issue. Each of --min-grade,
 --max-critical and --fail-on changes only what it names; --min-grade F accepts every grade.
 
+With --trace, it follows a function, a type, a constant, a variable, or a method or a field with its type in
+front, across the packages: Client.Do. A name that several packages declare is told for each. With its package
+in front it means one: ./internal/store.Client.Do or example.com/shop/internal/store.Client.Do. The command
+exits with 1 when nothing declares the name.
+
 Flags:
 %s`, name, descriptions(flags))
 }

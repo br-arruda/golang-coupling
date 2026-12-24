@@ -17,7 +17,7 @@ const name = "golang-coupling"
 const (
 	exitSuccess   = 0
 	exitError     = 1
-	exitNotPassed = 1 // told from an error by the gate, which is on the standard output
+	exitNotPassed = 1 // told from an error by the gate or the trace, which is on the standard output
 	exitWrongUse  = 2
 )
 
@@ -59,7 +59,7 @@ func ownVersion() string {
 	return versionOf(version, info)
 }
 
-// analyze prints or saves what was asked for of the path. Only a gate is not passed.
+// analyze prints or saves what was asked for of the path. Only a gate, or a name that was not found, is not passed.
 func analyze(asked *request, stdout io.Writer) (passed bool, err error) {
 	found, err := analysis.Run(asked.analysis)
 	if err != nil {
@@ -72,7 +72,7 @@ func analyze(asked *request, stdout io.Writer) (passed bool, err error) {
 	return passed, write(stdout)
 }
 
-// answer is what writes the text that was asked for, and whether the project passes.
+// answer is what writes the text that was asked for, and whether the project passes or has the name to trace.
 func answer(asked *request, found *analysis.Analysis) (write func(io.Writer) error, passed bool) {
 	summary := output.Summary{
 		Name:       found.Name,
@@ -85,6 +85,9 @@ func answer(asked *request, found *analysis.Analysis) (write func(io.Writer) err
 	case asked.check:
 		verdict := asked.gate.Judge(found.Report)
 		return output.Gate{Summary: summary, Verdict: verdict}.Write, verdict.Passed()
+	case asked.trace != "":
+		traces := found.Project.Trace(asked.trace)
+		return output.Trace{Summary: summary, Of: asked.trace, Found: traces}.Write, len(traces) > 0
 	case asked.json:
 		return output.JSON{Summary: summary, Version: ownVersion(), History: found.History, CoChanges: found.CoChanges}.Write, true
 	case asked.summary:
