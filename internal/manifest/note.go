@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -141,18 +142,19 @@ func wideCommits(facts Facts) string {
 	if facts.WideCommits == 0 || facts.MostlyWide {
 		return ""
 	}
-	leftOut, they, count := "they were", "they", "still count"
+	they, count := "they", "count"
 	if facts.WideCommits == 1 {
-		leftOut, they, count = "it was", "it", "still counts"
+		they, count = "it", "counts"
 	}
-	text := shareOfWideCommits(facts) + ", so " + leftOut + " left out by design: a commit that wide, such as a sweep of a " +
-		"linter or a change across the project, says nothing of one package nor of a tie between two."
+	text := fmt.Sprintf("%d of %s that changed Go code, tests aside, did so in more than %d packages, so %s %s neither for how often a "+
+		"package changes nor for what changes together. %s still %s", facts.WideCommits,
+		counted(facts.WideCommits+facts.CountedCommits, "commit", "commits"), facts.MaxPackages, they, count,
+		strings.ToUpper(they[:1])+they[1:], count)
 	if facts.ExportsNotRead {
-		return text + " " + strings.ToUpper(they[:1]) + they[1:] + " " + count + " in a package that many others depend on or whose " +
-			"variables others write, because what " + they + " changed of it could not be read."
+		return text + " in a package that many others use or whose variables another one writes, as what " + they +
+			" changed of it could not be read."
 	}
-	return text + " For one thing " + they + " " + count + ": what " + they + " changed of the declarations that other packages use, in a package that many " +
-		"others depend on, and of the variables that others write."
+	return text + " for one thing: a change of what many packages use, or of a variable that another one writes."
 }
 
 func shareOfWideCommits(facts Facts) string {

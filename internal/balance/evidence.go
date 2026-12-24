@@ -16,5 +16,9 @@ func (i Issue) AtWorstCase() bool { return i.atWorstCase }
 // packages that the volatility follows.
 func isVolatileByHistory(project *coupling.Project, c coupling.Coupling) bool {
 	evidence := project.Evidence(c)
-	return !evidence.Target.IsDeclaredHigh() && (evidence.Source == nil || !evidence.Source.IsDeclaredHigh())
+	return !isDeclaredHigh(evidence.Target) && !isDeclaredHigh(evidence.Source)
+}
+
+func isDeclaredHigh(evidence *coupling.VolatilityEvidence) bool {
+	return evidence != nil && evidence.IsDeclaredHigh()
 }

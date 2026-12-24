@@ -60,15 +60,15 @@ func TestTheSeriesOfASmallRepositoryIsTheOneThatIsKept(t *testing.T) {
 }
 
 func TestTheSeriesTakesTwelveCommitsWithNoNumberAndGoesWithTheOtherFlags(t *testing.T) {
-	root := changingShop(t) // of 27 commits
+	root := changingShop(t) // of 26 commits
 	stable := filepath.Join(root, "stable.toml")
 	write(t, stable, "[subdomains]\ngeneric = ['**']\n")
 	for _, test := range []struct {
 		args []string
 		want string
 	}{
-		{nil, "\n12 of 27 commits of the branch in the last 6 months that changed a Go file or a go.mod, "},
-		{[]string{"--git-months", "4"}, "\n12 of 27 commits of the branch in the last 4 months that changed a Go file or a go.mod, "},
+		{nil, "\n12 of 26 commits of the branch in the last 6 months that changed a Go file or a go.mod, "},
+		{[]string{"--git-months", "4"}, "\n12 of 26 commits of the branch in the last 4 months that changed a Go file or a go.mod, "},
 		{[]string{"--config", stable}, "\n  High: 0 -> 0 (0)\n"},
 		{[]string{"--max-deps", "1"}, "\n  High: 0 -> 1 (+1)\n"},
 		{[]string{"--blind-spots"}, "\n  - dynamic-connascence: "},

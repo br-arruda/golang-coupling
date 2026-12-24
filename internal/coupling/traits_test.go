@@ -110,16 +110,16 @@ func TestTheVolatilityForTheDependentsCountsOnlyTheCommitsThatChangedWhatTheyUse
 func TestACommitIsUncertainWhenOnlyAFileThatCouldNotBeParsedMakesItCount(t *testing.T) {
 	limit, rate := []string{"Limit"}, []string{"Rate"}
 	used := UseEvidence{Read: true, Changes: []UseChange{
-		{Altered: limit}, {Renamed: rate}, {Altered: rate, Unparsed: true}, {Unparsed: true}, {Altered: []string{"Limit", "Rate"}, Renamed: []string{"Total"}},
+		{Altered: limit}, {Renamed: rate}, {Altered: rate, Unparsed: true, Doubtful: []string{"Limit", "Rate"}}, {Unparsed: true, Doubtful: limit}, {Unparsed: true}, {Altered: []string{"Limit", "Rate"}, Renamed: []string{"Total"}},
 	}}
 
-	if uncertain := used.Uncertain(); uncertain != 1 {
-		t.Errorf("%d commits are uncertain, want 1", uncertain)
+	if uncertain := used.Uncertain(); uncertain != 2 {
+		t.Errorf("%d commits are uncertain, want 2", uncertain)
 	}
 	for _, test := range []struct {
 		names        []string
 		did, mayHave int
-	}{{limit, 2, 2}, {rate, 2, 1}, {[]string{"Limit", "Rate"}, 3, 1}, {[]string{"Total"}, 0, 2}} {
+	}{{limit, 2, 2}, {rate, 2, 0}, {[]string{"Limit", "Rate"}, 3, 1}, {[]string{"Total"}, 0, 0}} {
 		if did, mayHave := used.Altering(test.names...), used.MayAlter(test.names...); did != test.did || mayHave != test.mayHave {
 			t.Errorf("%d commits changed one of %q and %d may have, want %d and %d", did, test.names, mayHave, test.did, test.mayHave)
 		}

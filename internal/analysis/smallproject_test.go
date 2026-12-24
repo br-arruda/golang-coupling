@@ -49,9 +49,9 @@ func TestSmallProjectsAreWeighedByWhatTheirCommitsChanged(t *testing.T) {
 		high       = "the volatility of what they use is High, so the severity is not lowered."
 		none       = "none of them changed a declaration that another package uses today: "
 		all        = "30 of them changed a declaration that another package uses today: "
-		writes     = "unctional coupling to a distant package: writes the variable Now at w/w.go:5 ("
-		changed    = " of the window, the wide ones included, changed the type or the initial value of the variable: its volatility is "
-		neutral    = "Low, which neutralizes the distance)."
+		writes     = "Functional coupling to a distant package: writes the variable Now at w/w.go:5 (high volatility of the other package, " +
+			"commits in the window of the history: "
+		counted = " of the window, the wide ones included, changed the type or the initial value of the variable: its volatility is "
 	)
 	hub := func(declarations string) map[string]string {
 		return map[string]string{"hub/hub.go": "package hub\n\n" + declarations + "\n"}
@@ -81,7 +81,7 @@ func TestSmallProjectsAreWeighedByWhatTheirCommitsChanged(t *testing.T) {
 			together(map[string]string{"hub/hub.go": hubFunction, "hub/now.go": hubGenerated + "var Now = -1\n"}, writerOfHub),
 			func(commit int) map[string]string {
 				return map[string]string{"hub/now.go": hubGenerated + fmt.Sprintf("var Now = %d\n", commit)}
-			}, balance.CascadingChangeRisk, balance.High, "F" + writes + "30 commits" + changed + "High, so the severity is not lowered)."},
+			}, balance.CascadingChangeRisk, balance.High, writes + "30; 30 commits of the window changed the type or the initial value of the variable)."},
 		"the commits change the inside, and a wide one a written variable": {
 			together(hub("func Use() int { return -1 }\n\nvar Now = 0"), writerOfHub),
 			func(commit int) map[string]string {
@@ -92,17 +92,36 @@ func TestSmallProjectsAreWeighedByWhatTheirCommitsChanged(t *testing.T) {
 					}
 				}
 				return files
-			}, balance.GlobalComplexity, balance.Low, "Acceptable: f" + writes + "1 commit" + changed + neutral},
-		"twelve commits change a written variable, and the others the inside": {
-			together(hub("func Use() int { return -1 }\n\nvar Now = -1"), writerOfHub),
-			func(commit int) map[string]string {
-				return hub(fmt.Sprintf("func Use() int { return %d }\n\nvar Now = %d", commit, min(commit, 11)))
-			}, balance.GlobalComplexity, balance.Medium, "F" + writes + "12 commits" + changed + "Medium, so the severity is Medium at most)."},
+			}, balance.CascadingChangeRisk, balance.High, writes + "29; 1 commit of the window changed the type or the initial value of the variable)."},
 		"the commits change the inside, and the first of them adds a written variable": {
 			together(hub("func Use() int { return 1 }"), writerOfHub),
 			func(commit int) map[string]string {
 				return hub(fmt.Sprintf("func Use() int { return %d }\n\nvar Now = -1", commit))
-			}, balance.GlobalComplexity, balance.Low, "Acceptable: f" + writes + "no commit" + changed + neutral},
+			}, balance.GlobalComplexity, balance.Low, "Acceptable: functional coupling to a distant package: writes the variable Now at w/w.go:5 (no commit" +
+				counted + "Low, which neutralizes the distance)."},
+		"twelve wide commits change a written variable of a package that no other commit changes": {
+			together(hub("var Now = -1"), writerOfHub),
+			func(commit int) map[string]string {
+				files := map[string]string{"other0/o.go": fmt.Sprintf("package other0\n\nconst O = %d\n", commit)}
+				if commit < 12 {
+					files["hub/hub.go"] = fmt.Sprintf("package hub\n\nvar Now = %d\n", commit)
+					for i := range 8 {
+						files[fmt.Sprintf("other%d/o.go", i)] = fmt.Sprintf("package other%d\n\nconst O = %d\n", i, commit)
+					}
+				}
+				return files
+			}, balance.GlobalComplexity, balance.Medium, "Functional coupling to a distant package: writes the variable Now at w/w.go:5 (12 commits" +
+				counted + "Medium, so the severity is Medium at most)."},
+		"two commits leave and mend a file that cannot be parsed, beside the one of a written variable": {
+			together(hub("func Use() int { return 1 }"), map[string]string{"hub/now.go": "package hub\n\nvar Now = -1\n"}, writerOfHub),
+			func(commit int) map[string]string {
+				text := fmt.Sprintf("func Use() int { return %d }", commit)
+				if commit == 28 {
+					text += "\n<<<<<<< ours"
+				}
+				return hub(text)
+			}, balance.GlobalComplexity, balance.Low, "Acceptable: functional coupling to a distant package: writes the variable Now at w/w.go:5 (no commit" +
+				counted + "Low, which neutralizes the distance)."},
 		"two commits leave and mend a file that cannot be parsed, beside a written variable that is the same before and after": {
 			together(hub("func Use() int { return 1 }\n\nvar Now = -1"), writerOfHub),
 			func(commit int) map[string]string {
@@ -111,8 +130,8 @@ func TestSmallProjectsAreWeighedByWhatTheirCommitsChanged(t *testing.T) {
 					text += "\n<<<<<<< ours"
 				}
 				return hub(text)
-			}, balance.GlobalComplexity, balance.Low, "Acceptable: f" + writes + "2 commits of the window, the wide ones included, may have changed the type or " +
-				"the initial value of the variable, as a version of a file could not be parsed: its volatility is " + neutral},
+			}, balance.CascadingChangeRisk, balance.High,
+			writes + "30; 2 commits of the window may have changed the variable, as a version of a file could not be parsed)."},
 		"every other commit gives another name to a function that all use, with them": { // were it each one, most would be wide
 			together(hub("func Use99() int { return 1 }"), usersOfHub(21, "var X = hub.Use99()")),
 			func(commit int) map[string]string {

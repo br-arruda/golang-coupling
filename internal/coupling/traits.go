@@ -46,7 +46,7 @@ func (t Traits) CommitsWithWide() int { return t.Volatility.Commits + t.Used.Wid
 
 // VolatilityOfVariables is the evidence of how volatile are these variables of the package: what the project declared of the
 // package, or else the commits that changed the type or the initial value of one of them, the wide ones too, or that may have
-// because a version of a file could not be parsed. It is only for a package whose commits were looked at.
+// because a version of its file could not be parsed. It is only for a package whose commits were looked at.
 func (t Traits) VolatilityOfVariables(names ...string) VolatilityEvidence {
 	evidence := t.Volatility
 	evidence.Commits = t.Used.Altering(names...) + t.Used.MayAlter(names...)

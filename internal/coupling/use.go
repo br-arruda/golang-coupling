@@ -26,6 +26,8 @@ type UseChange struct {
 	Renamed []string
 	// Unparsed says that a version of a file could not be parsed, so that the commit may have changed any of them.
 	Unparsed bool
+	// Doubtful are those that it may have changed in a file with such a version, as they are declared there on one side of it.
+	Doubtful []string
 }
 
 // Uncertain is the number of commits that count only because a version of a file could not be parsed.
@@ -39,13 +41,19 @@ func (e UseEvidence) Altering(names ...string) int {
 }
 
 func (c UseChange) altersAny(names []string) bool {
-	return slices.ContainsFunc(names, func(name string) bool { return slices.Contains(c.Altered, name) })
+	return isAnyOf(names, c.Altered)
 }
 
-// MayAlter is the number of the other commits that may have changed one of these declarations, because a version of a file
-// could not be parsed.
+// MayAlter is the number of the other commits that may have changed one of these declarations, because a version of the file
+// that declares it could not be parsed.
 func (e UseEvidence) MayAlter(names ...string) int {
-	return countOf(e.Changes, func(change UseChange) bool { return change.Unparsed && !change.altersAny(names) })
+	return countOf(e.Changes, func(change UseChange) bool {
+		return !change.altersAny(names) && isAnyOf(names, change.Doubtful)
+	})
+}
+
+func isAnyOf(names, others []string) bool {
+	return slices.ContainsFunc(names, func(name string) bool { return slices.Contains(others, name) })
 }
 
 func countOf(changes []UseChange, counts func(UseChange) bool) int {

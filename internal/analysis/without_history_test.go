@@ -17,20 +17,21 @@ func TestWithoutTheHistoryNoFindingIsMilder(t *testing.T) {
 	files["internal/legacy/large.go"] = "package legacy\n\n" + functions(241)
 	files["internal/legacy/user.go"] = "package legacy\n\nimport \"example.com/shop/internal/rates\"\n\nvar Rate = rates.Current\n"
 	repository := repositoryOf(t, files)
-	commits := 1
+	// With a commit that changed the variable, the coupling of the one that writes it can be High.
+	commitFiles(t, repository, map[string]string{
+		"internal/rates/now.go": "package rates\n\nvar Current int = 1\n", "internal/legacy/large.go": files["internal/legacy/large.go"] + "\n",
+	})
+	commits := 2
 	for _, test := range []struct {
 		commits        int
 		strong, sizeOf balance.Severity
 	}{
 		{2, balance.Low, balance.Low},
-		{7, balance.Medium, balance.Medium},
-		{27, balance.High, balance.High},
+		{6, balance.Medium, balance.Medium},
+		{26, balance.High, balance.High},
 	} {
 		for ; commits < test.commits; commits++ {
-			commitFiles(t, repository, map[string]string{ // each changes the variable, which the first commit added
-				"internal/rates/now.go":    fmt.Sprintf("package rates\n\nvar Current int = %d\n", commits),
-				"internal/legacy/large.go": files["internal/legacy/large.go"] + fmt.Sprintf("\n// %d\n", commits),
-			})
+			commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"), filepath.Join(repository, "internal", "legacy", "large.go"))
 		}
 		none := uint(0)
 		options := analysis.Options{Path: repository, AllIssues: true, MaxDependencies: &none, MaxDependents: &none}

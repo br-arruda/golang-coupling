@@ -297,11 +297,13 @@ func altering(names ...string) UseEvidence {
 	return evidence
 }
 
-func TestAWriteOfAVariableIsAsVolatileAsTheVariableWhereItsCommitsWereRead(t *testing.T) {
+func TestAWriteOfAVariableThatNoCommitChangedIsStableAndACommitOnlyRaisesWhatThePackagesGive(t *testing.T) {
 	const low, medium, high, unknown = LowVolatility, MediumVolatility, HighVolatility, UnknownVolatility
 	source, target := packageIn(app, "a"), packageIn(app, "b")
 	commits := func(count int) VolatilityEvidence { return VolatilityEvidence{HistoryRead: true, Commits: count} }
-	cut := VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 40}
+	cut := func(count int) VolatilityEvidence {
+		return VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: count}
+	}
 	override := func(level Volatility) VolatilityEvidence {
 		return VolatilityEvidence{Override: level, HistoryRead: true, Commits: 40}
 	}
@@ -311,42 +313,61 @@ func TestAWriteOfAVariableIsAsVolatileAsTheVariableWhereItsCommitsWereRead(t *te
 	still := changed(30, "Limits")
 	both := changed(5, "Limit")
 	both.Changes = append(both.Changes, UseChange{Altered: []string{"Rate"}}, UseChange{Altered: []string{"Limit", "Rate"}})
+	doubtful := UseChange{Unparsed: true, Doubtful: []string{"Limit"}}
 	mayHave := changed(4, "Limit")
-	mayHave.Changes = append(mayHave.Changes, UseChange{Altered: []string{"Limit"}, Unparsed: true}, UseChange{Altered: []string{"Rate"}, Unparsed: true})
+	mayHave.Changes = append(mayHave.Changes, UseChange{Altered: []string{"Limit"}, Unparsed: true, Doubtful: []string{"Limit"}}, doubtful)
+	elsewhere := UseEvidence{Read: true, Changes: []UseChange{{Altered: []string{"Limits"}, Unparsed: true, Doubtful: []string{"Limits"}}}}
 	renamed := UseEvidence{Read: true, Changes: slices.Repeat([]UseChange{{Renamed: []string{"Limit"}}}, 6)}
 	wide := UseEvidence{Unreadable: true, Wide: 5}
+	alone, two := []Reference{limit}, []Reference{limit, rate, twice}
 	for name, test := range map[string]struct {
 		ofSource, ofTarget VolatilityEvidence
 		used               UseEvidence
 		references         []Reference
 		want               Volatility
 	}{
-		"that no commit changed, of a target that changes often":     {commits(1), commits(40), still, []Reference{limit}, low},
-		"that no commit changed, by a source that changes often":     {commits(40), commits(1), still, []Reference{limit}, low},
-		"that 5 commits changed":                                     {commits(40), commits(40), changed(5, "Limit"), []Reference{limit}, low},
-		"that 6 commits changed, of a target that few narrow did":    {commits(1), commits(1), changed(6, "Limit"), []Reference{limit}, medium},
-		"that 25 commits changed":                                    {commits(1), commits(40), changed(25, "Limit"), []Reference{limit, {Kind: Call}}, medium},
-		"that 26 commits changed":                                    {commits(1), commits(1), changed(26, "Limit"), []Reference{limit}, high},
-		"and another, which 7 commits changed together":              {commits(1), commits(1), both, []Reference{limit, rate, twice}, medium},
-		"which 6 commits of those of another changed":                {commits(1), commits(1), both, []Reference{limit}, medium},
-		"and not the other, which 2 commits changed":                 {commits(1), commits(1), both, []Reference{rate}, low},
-		"that 5 commits changed and 1 may have":                      {commits(1), commits(1), mayHave, []Reference{limit}, medium},
-		"that only got other names":                                  {commits(40), commits(40), renamed, []Reference{limit}, low},
-		"by a source of which nothing is known":                      {VolatilityEvidence{}, commits(40), still, []Reference{limit}, low},
-		"in a history that is cut":                                   {commits(1), cut, changed(25, "Limit"), []Reference{limit}, unknown},
-		"that 26 commits changed, in a history that is cut":          {commits(1), cut, changed(26, "Limit"), []Reference{limit}, high},
-		"that no commit changed, of a target declared volatile":      {commits(1), override(high), still, []Reference{limit}, high},
-		"that many commits changed, of a target declared stable":     {commits(40), override(low), changed(26, "Limit"), []Reference{limit}, low},
-		"that no commit changed, by a source declared volatile":      {override(high), commits(1), still, []Reference{limit}, high},
-		"that no commit changed, by a source of a Core subdomain":    {VolatilityEvidence{Subdomain: Core}, commits(1), still, []Reference{limit}, high},
-		"that many commits changed, by a source declared stable":     {override(low), commits(1), changed(26, "Limit"), []Reference{limit}, high},
-		"of a target that was not looked at":                         {commits(1), commits(40), UseEvidence{}, []Reference{limit}, high},
-		"by a source that changes often, of one not looked at":       {commits(40), commits(1), UseEvidence{}, []Reference{limit}, high},
-		"of a target whose earlier versions could not be read":       {commits(1), commits(1), wide, []Reference{limit}, medium},
-		"by a source that changes often, of one that cannot be read": {commits(40), commits(1), wide, []Reference{limit}, high},
+		"that no commit changed, of a target that changes often":        {commits(1), commits(40), still, alone, low},
+		"that no commit changed, by a source that changes often":        {commits(40), commits(1), still, alone, low},
+		"that only got other names":                                     {commits(40), commits(40), renamed, alone, low},
+		"that no commit changed, by a source of which nothing is known": {VolatilityEvidence{}, commits(40), still, alone, low},
+		"beside a version that cannot be parsed, of another file":       {commits(1), commits(40), elsewhere, alone, low},
+		"that no commit changed, in a history that is cut":              {commits(1), cut(40), still, alone, unknown},
+
+		"that a commit changed, of a target that changes often":        {commits(1), commits(40), changed(1, "Limit"), alone, high},
+		"that a commit changed, by a source that changes often":        {commits(40), commits(1), changed(1, "Limit"), alone, high},
+		"that a commit changed, of a target that changes":              {commits(1), commits(6), changed(1, "Limit"), alone, medium},
+		"that a commit changed, by a source of which nothing is known": {VolatilityEvidence{}, commits(1), changed(1, "Limit"), alone, unknown},
+		"with another that a commit changed":                           {commits(1), commits(40), changed(1, "Rate"), two, high},
+		"that a commit may have changed":                               {commits(1), commits(40), UseEvidence{Read: true, Changes: []UseChange{doubtful}}, alone, high},
+		"that a commit changed, in a history that is cut":              {commits(1), cut(40), changed(1, "Limit"), alone, high},
+
+		"that 5 commits changed, of packages that seldom do":  {commits(1), commits(1), changed(5, "Limit"), alone, low},
+		"that 6 commits changed, of packages that seldom do":  {commits(1), commits(1), changed(6, "Limit"), alone, medium},
+		"that 25 commits changed, of packages that seldom do": {commits(1), commits(1), changed(25, "Limit"), []Reference{limit, {Kind: Call}}, medium},
+		"that 26 commits changed, of packages that seldom do": {commits(1), commits(1), changed(26, "Limit"), alone, high},
+		"and another, which 7 commits changed together":       {commits(1), commits(1), both, two, medium},
+		"which 6 commits of those of another changed":         {commits(1), commits(1), both, alone, medium},
+		"and not the other, which 2 commits changed":          {commits(1), commits(1), both, []Reference{rate}, low},
+		"that 5 commits changed and 1 may have":               {commits(1), commits(1), mayHave, alone, medium},
+		"that 25 commits changed, in a history that is cut":   {commits(1), cut(1), changed(25, "Limit"), alone, unknown},
+		"that 26 commits changed, in a history that is cut":   {commits(1), cut(1), changed(26, "Limit"), alone, high},
+
+		"that no commit changed, of a target declared volatile":                              {commits(1), override(high), still, alone, high},
+		"that no commit changed, of a target declared stable":                                {commits(40), override(low), still, alone, low},
+		"that no commit changed, by a source declared volatile":                              {override(high), commits(1), still, alone, high},
+		"that no commit changed, by a source of a Core subdomain":                            {VolatilityEvidence{Subdomain: Core}, commits(1), still, alone, high},
+		"that many commits changed, of a target declared stable":                             {commits(1), override(low), changed(26, "Limit"), alone, low},
+		"that a commit changed, of a target declared stable, by a source that changes often": {commits(40), override(low), changed(1, "Limit"), alone, high},
+		"that a commit changed, of a target that changes often, by a source declared stable": {override(low), commits(40), changed(1, "Limit"), alone, high},
+		"that many commits changed, by a source declared stable":                             {override(low), commits(1), changed(26, "Limit"), alone, high},
+
+		"of a target that was not looked at":                         {commits(1), commits(40), UseEvidence{}, alone, high},
+		"by a source that changes often, of one not looked at":       {commits(40), commits(1), UseEvidence{}, alone, high},
+		"of a target whose earlier versions could not be read":       {commits(1), commits(1), wide, alone, medium},
+		"by a source that changes often, of one that cannot be read": {commits(40), commits(1), wide, alone, high},
 		"that no commit changed, with what is stronger":              {commits(1), commits(40), still, []Reference{limit, {Kind: Linkname}}, high},
 		"by a source that changes often, with what is stronger":      {commits(40), commits(1), still, []Reference{limit, {Kind: Linkname}}, high},
-		"of a target of which nothing is known":                      {commits(1), VolatilityEvidence{}, UseEvidence{}, []Reference{limit}, unknown},
+		"of a target of which nothing is known":                      {commits(1), VolatilityEvidence{}, UseEvidence{}, alone, unknown},
 		"in no write, where the commits are evidence":                {commits(1), commits(40), still, []Reference{{Kind: FieldRead, Name: "Limit"}}, high},
 	} {
 		project := NewProject(app)

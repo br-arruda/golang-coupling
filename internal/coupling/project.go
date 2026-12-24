@@ -194,22 +194,24 @@ func (p *Project) Couplings() []Coupling {
 	return couplings
 }
 
-// CouplingEvidence is what the volatility of a coupling rests on.
+// CouplingEvidence is what the volatility of a coupling rests on, nil for each part that does not count.
 type CouplingEvidence struct {
-	// Target is the evidence of the target.
-	Target VolatilityEvidence
-	// OfVariables says that the commits of Target are only those that changed a variable that the source writes, or may have.
-	OfVariables bool
-	// Source is the evidence of the source, nil where it does not count.
-	Source *VolatilityEvidence
+	// Target and Source are the evidence of the two packages.
+	Target, Source *VolatilityEvidence
+	// Variables is the evidence of the variables of the target that the source writes: its commits are only those that changed
+	// one of them, or may have.
+	Variables *VolatilityEvidence
 }
 
-// Volatility is the higher of the two that count.
+// Volatility is the highest of those that count.
 func (e CouplingEvidence) Volatility() Volatility {
-	if e.Source == nil {
-		return e.Target.Volatility()
+	highest := LowVolatility
+	for _, each := range []*VolatilityEvidence{e.Target, e.Source, e.Variables} {
+		if each != nil {
+			highest = higher(highest, each.Volatility())
+		}
 	}
-	return higher(e.Target.Volatility(), e.Source.Volatility())
+	return highest
 }
 
 // Evidence is what the volatility of a coupling between two packages of the project rests on.
@@ -220,22 +222,33 @@ func (p *Project) Evidence(c Coupling) CouplingEvidence {
 // evidence is the one of the target. When the source writes a variable of the target the two share a state, and a change of
 // either reaches the other: the evidence of the source counts too, whatever else ties them.
 //
-// When nothing stronger ties them, the state that they share is only the variables. So where the history says which commits
-// changed these, it is those that count, and no other commit of the two packages (ADR-005). What the project declared of
-// either decides as for any other write.
+// When nothing stronger ties them, the state that they share is only the variables (ADR-005). So where the history says that
+// no commit changed these, no commit of the two packages counts. Where one did, those that did count too, and may only raise
+// what the packages give. What the project declared of a package stands in for its commits, in both cases.
 func (p *Project) evidence(tied pair, references []Reference) CouplingEvidence {
 	source, target := p.traits[tied.source], p.traits[tied.target]
 	written := variablesWritten(references)
-	switch {
-	case len(written) == 0:
-		return CouplingEvidence{Target: target.Volatility}
-	case !target.Used.Read || strongest(references) != VariableWrite.Strength():
-		return CouplingEvidence{Target: target.VolatilityForWriters(), Source: &source.Volatility}
+	if len(written) == 0 {
+		return CouplingEvidence{Target: &target.Volatility}
 	}
-	found := CouplingEvidence{Target: target.VolatilityOfVariables(written...)}
-	found.OfVariables = found.Target.Basis() == HistoryBasis
-	if source.Volatility.IsDeclared() {
-		found.Source = &source.Volatility
+	ofTarget := target.VolatilityForWriters()
+	found := CouplingEvidence{Target: &ofTarget, Source: &source.Volatility}
+	if !target.Used.Read || strongest(references) != VariableWrite.Strength() {
+		return found
+	}
+	ofVariables := target.VolatilityOfVariables(written...)
+	isDeclared := target.Volatility.IsDeclared()
+	if !isDeclared {
+		found.Variables = &ofVariables
+	}
+	if target.Used.Altering(written...)+target.Used.MayAlter(written...) > 0 {
+		return found
+	}
+	if !isDeclared {
+		found.Target = nil
+	}
+	if !source.Volatility.IsDeclared() {
+		found.Source = nil
 	}
 	return found
 }
