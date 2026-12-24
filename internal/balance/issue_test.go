@@ -87,6 +87,18 @@ func TestTheNumberOfDependenciesOrOfDependentsDoesNotTellIssuesApart(t *testing.
 	expectBoth(t, efferent(a, "61 dependencies", 0.1), efferent(a, "dependencies", 0.1))
 }
 
+func TestTheSizeOfAGodPackageDoesNotTellIssuesApart(t *testing.T) {
+	god := func(source, target string, severity Severity) Issue {
+		return Issue{Kind: GodPackage, Severity: severity, Source: source, Target: target, Score: 0.5}
+	}
+
+	expectOne(t, god(a, "241 functions, 9 types", High), god(a, "130 functions, 12 types", Medium))
+	expectOne(t, god(a, "130 functions, 9 types", Medium), god(a, "131 functions, 9 types", Medium))
+
+	expectBoth(t, god(a, "130 functions, 9 types", Medium), god(b, "130 functions, 9 types", Medium))
+	expectBoth(t, god(a, "130 functions, 9 types", Medium), god(a, "130 functions", Medium))
+}
+
 func expectOne(t *testing.T, worst, other Issue) {
 	t.Helper()
 	for _, found := range [][]Issue{{worst, other}, {other, worst}} {
