@@ -1,0 +1,126 @@
+# ADR-005 — The issues and their thresholds when the unit is a package
+
+**Date:** 2026-12-23
+**Status:** Accepted
+
+## Context
+
+The detectors of the original count things per module, and there a module is one Rust file. In the
+port the unit is a Go package (ADR-003), which gathers several files, so every number that counts
+per unit had to be looked at again.
+
+Spike 2 (2026-12-23) measured Helm, Jaeger, Grafana, `xp-mcp-server` and the standard library of Go,
+with test files and generated files left out. What it found, in the order Helm, Jaeger, Grafana,
+`xp-mcp-server`:
+
+- **Size.** The thresholds of the original for a god module (more than 30 functions or 15 types)
+  flag 17%, 8%, 17% and 29% of the packages, and 33% of the public standard library. They follow the
+  number of files: in Grafana they flag 67 of the 72 packages with 10 files or more. Applied to a
+  file, the same numbers flag 1.0%, 0.6%, 1.6% and 0.6% of the files. Four times the numbers flag
+  1.4%, 0%, 1.9% and 9.5% of the packages. The third criterion of the original, more than 20 impl
+  blocks, read as types with methods, flags no package the other two miss.
+- **Fan-out.** More than 15 packages of the same project imported is ordinary: 10% of the packages of
+  Grafana and 15% of the public standard library. More than 30 is as rare for a package (0% to 1.7%)
+  as more than 15 is for a file (0% to 2.1%). No `main` package imports more than 13: in Go the `main`
+  is thin and the wiring lives in a package it calls, as `pkg/cmd` in Helm (39 imports, imported only
+  by `cmd/helm`).
+- **Fan-in.** More than 20 importing packages finds the foundations (`errors`, `io` and `fmt` in the
+  standard library; `pkg/setting` in Grafana), and so does any number up to 80. Of the 36 such
+  packages of Grafana, 14 changed in 2 commits or fewer in six months and 11 in more than 10.
+- **Churn.** With the numbers of the original (0 to 2 commits Low, 3 to 10 Medium, 11 or more High),
+  the commits of a package put 5.6%, 9.3%, 16.4% and 47.6% of the packages in High, against 0.3%, 4.3%,
+  5.6% and 25.3% of the files. With 0 to 5, 6 to 25 and 26 or more, the packages in High are 1.4%,
+  4.9%, 5.5% and 28.6%. The largest count of one file of the package misses a change that is spread
+  (`ngalert/models` of Grafana: 25 commits, 7 in its busiest file) and takes one hot file for the
+  whole package. `xp-mcp-server` was 10 days old, with one author and small commits.
+- **Co-change.** 18, 98, 394 and 27 strong pairs of files of different packages, of which 7, 33, 74
+  and 4 with no import between the packages. Several of those are explained by something explicit:
+  in Jaeger, the files that implement one interface changed with it; in Helm, 5 of the 7 come from
+  sweeps of a linter or of the Go version that stayed under the limit of 50 files.
+
+The original states as a principle that "a stable central abstraction is good design, not a defect",
+and that a high number of dependents "is only dangerous when the hub is volatile"; its code applies
+that only to a package the project classified.
+
+## Decision
+
+**God package** (the God Module of the original). A package with more than 120 package-level
+functions or more than 60 named types is Medium; with more than 240 functions or more than 120 types
+it is High. Methods are not functions here, as in the original, and an alias is not a type. The count
+of impl blocks is not carried.
+
+**High efferent coupling.** A package that depends on more distinct packages of the project than
+`max_dependencies`, 30 by default (ADR-004), is Medium, and High above twice that. An entrypoint is
+only Low. In Go an entrypoint is a `main` package, or a package that only `main` packages import.
+
+**High afferent coupling.** A package with more distinct packages of the project depending on it than
+`max_dependents`, 20 by default, has a base severity of Medium, and High above twice that. A prelude
+package is not reported. Then the severity follows the volatility of the package:
+
+| What is known of the package | Severity |
+|---|---|
+| Subdomain Supporting or Generic | Low |
+| Subdomain Core | The base |
+| Not classified, volatility Low from an override or from the history | Low |
+| Not classified, volatility Medium | Medium at most |
+| Not classified, volatility High | The base |
+| Not classified, and no history was read | The base: what is not known is not stable |
+
+**Volatility from git.** The volatility of a package is given by the distinct commits of the window
+that changed a Go file of it that is not a test: 0 to 5 Low, 6 to 25 Medium, 26 or more High.
+
+**Hidden coupling.** The numbers of the original stay: a pair of files of two packages that changed
+together in at least 3 commits, with a ratio of at least 0.5, in commits of at most 50 Go files; High
+when the ratio is at least 0.8 over at least 8 commits, Medium otherwise. A pair is not reported when
+its packages are adjacent, when either refers to the other, or when either is an entrypoint. It is
+reported once per pair of packages, with its worst pair of files.
+
+**Accidental volatility.** A package of a Supporting or Generic subdomain whose commits reach the
+third quartile of the packages that changed, and at least 6, when at least 4 packages changed. It is
+Medium and a diagnostic: listed, and not counted for the grade, as in the original.
+
+**Primitive obsession.** As in the original: a function with at least 3 parameters of basic types that
+are at least 60% of its parameters is Low.
+
+**Global complexity and cascading change risk.** The conditions of the original: an Intrusive coupling
+at the distance `DifferentPackage`, with the severity of its volatility. What is Intrusive in Go is the
+subject of the decision about strengths.
+
+**The grade** is computed as in the original, from the issues that are not diagnostics, after the
+default filter and the removal of duplicates, over the number of internal couplings.
+
+**Not carried:**
+
+- Public Field Exposure: exported fields are how Go publishes a record, and the original itself says
+  that "public fields are not automatically an encapsulation defect".
+- Inappropriate Intimacy: in the original it needs a score below 0.5 for a case whose score is never
+  below 0.5, so it can never be reported.
+- Circular Dependency (ADR-003), and the four kinds the original declares and never reports:
+  Unnecessary Abstraction, Shallow Module, Pass-Through Method and High Cognitive Load.
+
+## Alternatives considered
+
+- The numbers of the original as they are — rejected: they would report a third of the standard
+  library of Go as god packages and a tenth of Grafana for ordinary imports.
+- Counting per file — rejected: a file is no unit in Go (ADR-003).
+- Thresholds relative to each project, as a percentile — rejected: the same package would be reported
+  or not according to its neighbours, and a project could change its findings by adding packages.
+- The largest count of one file as the volatility of a package — rejected: it does not see a change
+  that is spread over the files, and sees a list that grows every day as the whole package.
+- A higher threshold for the dependents — rejected: no number separates a stable foundation from a
+  hub that changes; the volatility does.
+- Reporting a pair that changes together only when no path of imports joins its packages — left for
+  the validation on the corpus: the spike counted, and read no pair to judge it.
+
+## Consequences
+
+- The numbers were chosen so that what was rare per file stays as rare per package. That assumes the
+  share of the original per file is right, which the spike did not prove; the validation on the
+  corpus reads what each number reports.
+- A project with no history and no classification gets the base severity for a hub, and Low for none.
+  Turning the history off cannot lower that finding.
+- A project that classifies its packages is judged by what it declared, and the history only shows as
+  the diagnostic of accidental volatility.
+- An absolute number of commits follows the pace and the habits of a project: small commits that are
+  not squashed count more than one commit per pull request.
+- A change of any number here needs evidence over the whole corpus, never one project (contract).

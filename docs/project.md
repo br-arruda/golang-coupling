@@ -151,3 +151,4 @@ flowchart TD
 | [ADR-002](decisions/ADR-002-command-layout-and-checks.md) | The command, the layout of the module and its checks |
 | [ADR-003](decisions/ADR-003-unit-and-dimensions-in-go.md) | The unit of the analysis and the three dimensions in Go |
 | [ADR-004](decisions/ADR-004-configuration-file.md) | The configuration file |
+| [ADR-005](decisions/ADR-005-issues-and-thresholds-for-packages.md) | The issues and their thresholds when the unit is a package |
