@@ -2,6 +2,7 @@ package output
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -82,6 +83,16 @@ func TestACouplingIsCountedAsBalancedOnlyWhenThatIsKnown(t *testing.T) {
 			t.Errorf("with a coupling %s, the report is\n%s\nwant in it %s", test.name, got, want)
 		}
 	}
+}
+
+func TestTheBalancedCouplingsAreNeverSaidToBeAllWhenOneIsNot(t *testing.T) {
+	project := coupling.NewProject(module)
+	refer(project, in("internal/order"), in("internal/store"), coupling.Linkname)
+	for i := range 245 {
+		refer(project, in("internal/order"), in(fmt.Sprintf("internal/p%d", i)), coupling.Call)
+	}
+
+	expect(t, reportOf(project), "\n| Balanced | 245 (>99%) |\n")
 }
 
 func TestTheReportSaysWhatToDoByTheWorstSeverity(t *testing.T) {
