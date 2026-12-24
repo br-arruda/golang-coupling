@@ -43,9 +43,9 @@ const (
 func (k Kind) Diagnostic() bool { return k == AccidentalVolatility }
 
 // Why says why the issues of this kind matter, in whole sentences.
-func (k Kind) Why() string { return reasons[k] }
+func (k Kind) Why() string { return importance[k] }
 
-var reasons = map[Kind]string{
+var importance = map[Kind]string{
 	GlobalComplexity: "Strong coupling to a distant package increases cognitive load and makes the system harder to " +
 		"understand and modify.",
 	CascadingChangeRisk: "Strong coupling to a distant package where changes are frequent means that they will cascade " +

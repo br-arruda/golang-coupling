@@ -2,7 +2,6 @@
 package output
 
 import (
-	"cmp"
 	"fmt"
 	"io"
 	"slices"
@@ -26,15 +25,24 @@ type Summary struct {
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (s Summary) Write(w io.Writer) error {
-	all := s.Project.Couplings()
-	inside := slices.DeleteFunc(slices.Clone(all), func(c coupling.Coupling) bool { return !c.Internal() })
-	sections := []string{
-		s.heading(), dimensions(inside, len(all)-len(inside)), balanceState(inside),
-		s.issues(), s.priorities(), s.notAnalyzed(),
-	}
-	sections = slices.DeleteFunc(sections, func(each string) bool { return each == "" })
-	_, err := io.WriteString(w, strings.Join(sections, "\n"))
+	inside, outside := s.couplings()
+	_, err := io.WriteString(w, joined("\n",
+		s.heading(), dimensions(inside, outside), balanceState(inside),
+		s.issues(), s.priorities(), s.notAnalyzed(plain),
+	))
 	return err
+}
+
+// couplings gives those between packages of the project, and how many go to packages outside it.
+func (s Summary) couplings() (inside []coupling.Coupling, outside int) {
+	all := s.Project.Couplings()
+	inside = slices.DeleteFunc(slices.Clone(all), func(c coupling.Coupling) bool { return !c.Internal() })
+	return inside, len(all) - len(inside)
+}
+
+// joined puts this text between the parts that are not empty.
+func joined(between string, parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(each string) bool { return each == "" }), between)
 }
 
 // section is a title with its lines below it, or nothing when there is no line.
@@ -88,37 +96,44 @@ func (s Summary) issues() string {
 const maxPriorities = 3
 
 func (s Summary) priorities() string {
-	names := map[string]string{}
-	for _, pkg := range s.Project.Packages() {
-		names[pkg.ImportPath] = s.Project.DisplayName(pkg)
-	}
+	names := namesOf(s.Project)
 	var lines []string
 	for _, issue := range s.Report.Issues[:min(maxPriorities, len(s.Report.Issues))] {
-		about := cmp.Or(names[issue.Source], issue.Source)
-		if issue.Target != issue.Source {
-			about += " → " + cmp.Or(names[issue.Target], issue.Target)
-		}
-		lines = append(lines, fmt.Sprintf("- [%s] %s: %s", issue.Severity, issue.Kind, about))
+		lines = append(lines, fmt.Sprintf("- [%s] %s: %s", issue.Severity, issue.Kind, names.tie(issue, "")))
 	}
 	return section("Top Priorities:", lines...)
 }
 
-// notAnalyzed tells what this run lost and what no run sees, so that no issue is not read as no problem.
-func (s Summary) notAnalyzed() string {
-	var notes []string
-	for _, each := range s.Manifest.Notes {
-		notes = append(notes, "- "+each.Text)
-	}
-	return "Not Analyzed (blind spots):\n" + section("Run-specific notes:", notes...) + s.blindSpots()
+// style is how a text shows what was not looked at.
+type style struct {
+	title string
+	// between is what separates the parts below the title.
+	between string
+	// mark is around the name of a blind spot.
+	mark string
+	list func(title string, lines ...string) string
+	// text prepares a sentence that has names in it.
+	text func(string) string
 }
 
-func (s Summary) blindSpots() string {
+var plain = style{title: "Not Analyzed (blind spots):\n", list: section, text: func(text string) string { return text }}
+
+// notAnalyzed tells what this run lost and what no run sees, so that no issue is not read as no problem.
+func (s Summary) notAnalyzed(in style) string {
+	var notes []string
+	for _, each := range s.Manifest.Notes {
+		notes = append(notes, "- "+in.text(each.Text))
+	}
+	return joined(in.between, in.title, in.list("Run-specific notes:", notes...), s.blindSpots(in))
+}
+
+func (s Summary) blindSpots(in style) string {
 	if !s.BlindSpots {
 		return fmt.Sprintf("ℹ %d structural blind spots not analyzed — see --blind-spots.\n", len(s.Manifest.BlindSpots))
 	}
 	var lines []string
 	for _, each := range s.Manifest.BlindSpots {
-		lines = append(lines, "- "+each.Name+": "+each.Description)
+		lines = append(lines, "- "+in.mark+each.Name+in.mark+": "+in.text(each.Description))
 	}
-	return section("Structural blind spots:", lines...)
+	return in.list("Structural blind spots:", lines...)
 }
