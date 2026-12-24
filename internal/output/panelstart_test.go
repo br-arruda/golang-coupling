@@ -1,0 +1,210 @@
+package output
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
+)
+
+// startIn is the part of the document of the panel about where to start, with the names in the place of the numbers.
+func startIn(t *testing.T, panel Panel) (start panelStart, packages []string, issues []string) {
+	t.Helper()
+	fields := panelFields(t, panel)
+	var named []struct{ Name string }
+	var identified []struct{ ID string }
+	for name, into := range map[string]any{"start": &start, "packages": &named, "issues": &identified} {
+		if err := json.Unmarshal([]byte(fields[name]), into); err != nil {
+			t.Fatalf("%s: %v in %s", name, err, fields[name])
+		}
+	}
+	for _, each := range named {
+		packages = append(packages, each.Name)
+	}
+	for _, each := range identified {
+		issues = append(issues, each.ID)
+	}
+	return start, packages, issues
+}
+
+func panelOfShop() Panel {
+	document := documentOfShop()
+	return Panel{Summary: document.Summary, Version: document.Version, CoChanges: document.CoChanges}
+}
+
+func TestThePanelRanksThePackagesOfTheHotspotsInTheirOrderWithTheSameWords(t *testing.T) {
+	panel := panelOfShop()
+	text := written(t, Hotspots{Summary: panel.Summary, Count: 1000})
+
+	start, packages, _ := startIn(t, panel)
+
+	at := 0
+	for i, each := range start.Ranking.Packages {
+		line := fmt.Sprintf("#%d %s (%s)\n", i+1, packages[each.Package], strings.ToLower(each.Why[:1])+each.Why[1:])
+		found := strings.Index(text[at:], line)
+		if found < 0 {
+			t.Fatalf("the text is\n%s\nwant after %d in it\n%s", text, at, line)
+		}
+		at += found
+		if left := each.OthersLeftOut; left != "" && !strings.Contains(text[at:], " "+left+" — see --all\n") {
+			t.Errorf("the text is\n%s\nwant in it\n%s", text, left)
+		}
+	}
+	if total := strings.Count(text, "\n#"); total != 4 || start.Ranking.Total != total || len(start.Ranking.Packages) != total {
+		t.Errorf("%d packages are ranked and %d are listed, want the %d of the text, which are four", start.Ranking.Total, len(start.Ranking.Packages), total)
+	}
+	if !strings.Contains(text, "→ Review: "+start.Ranking.Review+"\n") {
+		t.Errorf("what to review is %q, and the text is\n%s", start.Ranking.Review, text)
+	}
+}
+
+func TestAPackageOfTheRankingLeadsToItsIssuesThoseThatCountApart(t *testing.T) {
+	panel := panelOfShop()
+	document := HotspotsJSON{Hotspots: Hotspots{Summary: panel.Summary, Count: 1000}}
+	var want struct{ Hotspots []hotspotDocument }
+	if err := json.Unmarshal([]byte(written(t, document)), &want); err != nil {
+		t.Fatal(err)
+	}
+
+	start, _, issues := startIn(t, panel)
+
+	for i, each := range start.Ranking.Packages {
+		var counted, others []string
+		for _, issue := range want.Hotspots[i].Issues {
+			if issue.CountsForGrade {
+				counted = append(counted, issue.ID)
+			} else {
+				others = append(others, issue.ID)
+			}
+		}
+		named := func(places []int) (names []string) {
+			for _, place := range places {
+				names = append(names, issues[place])
+			}
+			return names
+		}
+		if got := named(each.Issues); !slices.Equal(got, counted) {
+			t.Errorf("the issues of the package %d that count are %q, want %q", i, got, counted)
+		}
+		if got := named(each.Others); !slices.Equal(got, others) {
+			t.Errorf("the other issues of the package %d are %q, want %q", i, got, others)
+		}
+	}
+}
+
+func TestARankingWithNoPackageSaysSoWithTheWordsOfTheHotspots(t *testing.T) {
+	low := balance.Issue{Kind: balance.GodPackage, Severity: balance.Low, Source: in("internal/order").ImportPath, Target: "130 functions"}
+
+	start, _, _ := startIn(t, Panel{Summary: documentWith(shop(), low).Summary})
+
+	if want := "No package has an issue that counts for the grade. No matching findings in the analyzed scope; check coverage before concluding safety."; start.Ranking.None != want {
+		t.Errorf("the ranking says %q, want %q", start.Ranking.None, want)
+	}
+	if start.Ranking.Review != "" || start.Ranking.Packages == nil {
+		t.Errorf("the ranking is %+v, want nothing to review and an empty list", start.Ranking)
+	}
+	text := strings.Join(strings.Fields(written(t, hotspotsOf(shop(), low))), " ")
+	if _, words, _ := strings.Cut(start.Ranking.None, "grade. "); !strings.Contains(text, words) {
+		t.Errorf("the text is\n%s\nwant in it %q", text, words)
+	}
+}
+
+func TestTheFilesThatChangedTogetherAreThoseOfTheDocumentWithTheWordsOfTheReport(t *testing.T) {
+	document := documentOfShop()
+	document.CoChanges = append(slices.Clone(document.CoChanges), balance.CoChange{First: in("a"), Second: in("b"), FirstFile: "a/a.go", SecondFile: "b/b.go", Commits: 14, Ratio: 0.28})
+	project := withHistory()
+	summary := documentWith(project, balance.HiddenCouplings(project, togetherInShop)...).Summary
+	var want []coChangeDocument
+	if err := json.Unmarshal([]byte(field(t, document, "temporal_couplings")), &want); err != nil {
+		t.Fatal(err)
+	}
+	report := written(t, Report{Summary: summary, CoChanges: document.CoChanges, All: true})
+
+	start, _, issues := startIn(t, Panel{Summary: summary, CoChanges: document.CoChanges})
+
+	together := start.Together
+	if len(together.Pairs) != len(want) || together.Total != len(want) || len(want) != 3 {
+		t.Fatalf("the pairs are %+v, want the three of %+v", together, want)
+	}
+	for i, pair := range together.Pairs {
+		if pair.First != want[i].FirstFile || pair.Second != want[i].SecondFile {
+			t.Errorf("the pair %d is %+v, want the files of %+v", i, pair, want[i])
+		}
+		if row := fmt.Sprintf("| `%s` | `%s` | %s | %s |\n", pair.First, pair.Second, pair.Commits, pair.Ratio); !strings.Contains(report, row) {
+			t.Errorf("the report is\n%s\nwant in it\n%s", report, row)
+		}
+	}
+	if !strings.Contains(report, together.About) || !strings.Contains(report, "of "+together.Order) || !strings.HasPrefix(together.Order, "3 pairs of files") {
+		t.Errorf("the report is\n%s\nwant in it\n%s\nand\n%s", report, together.About, together.Order)
+	}
+	for i, issue := range []*balance.Issue{&summary.Report.Issues[0], &summary.Report.Issues[1], nil} {
+		switch place := together.Pairs[i].Issue; {
+		case issue == nil && place != nil:
+			t.Errorf("the pair %d leads to the issue %d, want none", i, *place)
+		case issue != nil && (place == nil || issues[*place] != identifierOf(issue.Key())):
+			t.Errorf("the pair %d is %+v, want it to lead to %+v", i, together.Pairs[i], *issue)
+		}
+	}
+	if !strings.Contains(together.Issues, "Hidden Coupling, a diagnostic: a place to look into, and no verdict") {
+		t.Errorf("of the pairs that lead to an issue it says %q, want what the issue is", together.Issues)
+	}
+}
+
+func TestWithoutAHistoryThePanelSaysWhyAndWhatToDoAndWhatTheRankingRestsOn(t *testing.T) {
+	const evidence = "The history gives no evidence here, so how often the packages changed, and which files changed together, is not known."
+	const alone = "The history gives no evidence here, so the order rests on the code alone: the volatility is known only where the project declared it, " +
+		"and elsewhere a finding keeps its base severity."
+	unread, read := analyzed(module), withHistory()
+	unread.AddPackage(in("still"))
+	for _, test := range []struct {
+		name          string
+		project       *coupling.Project
+		facts         manifest.Facts
+		none, ranking string
+		notes         []string
+		remedy        string
+	}{
+		{"turned off", unread, manifest.Facts{NoHistory: manifest.TurnedOff}, evidence, alone, []string{"it was turned off"}, "without `--no-git`"},
+		{"no repository", unread, manifest.Facts{NoHistory: manifest.NoRepository}, evidence, alone, []string{"not in a git repository"}, "analyze a clone"},
+		{"git failed", unread, manifest.Facts{NoHistory: manifest.GitFailed, GitWords: "bad object"}, evidence, alone, []string{"git failed (bad object)"}, "correct what git says"},
+		{"no git", unread, manifest.Facts{NoHistory: manifest.NoGit}, evidence, alone, []string{"install git to have it read"}, ""},
+		{"a partial clone", unread, manifest.Facts{NoHistory: manifest.PartialClone, LackingHistory: "files"}, evidence, alone, []string{"git fetch --refetch"}, ""},
+		{"mostly wide", unread, manifest.Facts{MostlyWide: true, WideCommits: 9, CountedCommits: 1, MaxPackages: 8}, evidence, alone, []string{"9 of 10 commits"}, ""},
+		{"repositories below", unread, manifest.Facts{}, evidence, alone, nil, "repository of its own"},
+		{"nothing together", read, manifest.Facts{}, "No two files of different packages changed together often enough to tell.", "", nil, ""},
+		{"a shallow clone", read, manifest.Facts{Edges: 1, WideCommits: 1, CountedCommits: 9, MaxPackages: 8},
+			"No two files of different packages changed together often enough to tell.", "at their worst case", []string{"git fetch --unshallow", "1 of 10 commits"}, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			test.facts.Platform = "linux/amd64"
+			summary := documentWith(test.project).Summary
+			summary.Manifest = manifest.New(test.facts)
+
+			start, _, _ := startIn(t, Panel{Summary: summary})
+
+			together := start.Together
+			if together.None != test.none || together.About != "" || together.Order != "" || together.Pairs == nil {
+				t.Errorf("what is told of the files is %+v, want only %q", together, test.none)
+			}
+			if !strings.Contains(start.Ranking.History, test.ranking) || (start.Ranking.History == "") != (test.ranking == "") {
+				t.Errorf("the ranking says of the history %q, want %q", start.Ranking.History, test.ranking)
+			}
+			if len(together.Notes) != len(test.notes) {
+				t.Fatalf("the notes are %q, want those with %q", together.Notes, test.notes)
+			}
+			for i, words := range test.notes {
+				if !strings.Contains(together.Notes[i], words) {
+					t.Errorf("the note %d is %q, want in it %q", i, together.Notes[i], words)
+				}
+			}
+			if !strings.Contains(together.Remedy, test.remedy) || (together.Remedy == "") != (test.remedy == "") {
+				t.Errorf("what to do is %q, want in it %q", together.Remedy, test.remedy)
+			}
+		})
+	}
+}

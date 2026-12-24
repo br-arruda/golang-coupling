@@ -50,6 +50,7 @@ type panelDocument struct {
 	// Issues are those of the report in its order, and Kinds what is said of all those of a kind.
 	Issues []panelIssue               `json:"issues"`
 	Kinds  map[balance.Kind]panelKind `json:"kinds"`
+	Start  panelStart                 `json:"start"`
 }
 
 // panelPackage is a package of the project. The others are told by their places in the list of the packages, from 0.
@@ -98,6 +99,7 @@ func (p Panel) Write(w io.Writer) error {
 		Directories:     directoriesWith(packages),
 		Issues:          p.issues(packages),
 		Kinds:           p.kinds(),
+		Start:           panelStart{p.ranking(packages), p.together()},
 	})
 }
 

@@ -39,6 +39,13 @@ const (
 	TurnedOff    NoHistory = "it was turned off"
 )
 
+// toReadHistory is for the reasons whose note has no remedy.
+var toReadHistory = map[NoHistory]string{
+	TurnedOff:    "To have it read, run the command again without `--no-git`.",
+	NoRepository: "To have it read, analyze a clone of the repository of the project: a copy of its files alone has no history.",
+	GitFailed:    "To have it read, correct what git says and run the command again.",
+}
+
 // lost is what nobody knows of a file, of many, of the code of a place and of the other packages of a module that were not
 // read, in words that "unknown" follows.
 type lost struct{ inOne, inMany, inPlace, inOthers string }
@@ -116,8 +123,8 @@ func notes(facts Facts, unknown lost) []Note {
 	return slices.DeleteFunc(all, func(each Note) bool { return each.Text == "" })
 }
 
-// onlyDeclared is what follows for a reader from a history that gives no evidence.
-const onlyDeclared = "the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity"
+// OnlyDeclared is what follows for a reader from a history that gives no evidence.
+const OnlyDeclared = "the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity"
 
 func historyNotRead(facts Facts) string {
 	if facts.NoHistory == "" {
@@ -133,7 +140,7 @@ func historyNotRead(facts Facts) string {
 	case PartialClone:
 		reason, remedy = thatLacks(facts.LackingHistory), "; "+fetchMissing
 	}
-	return "The history was not read because " + reason + ", so churn and co-change are unknown: " + onlyDeclared + remedy + "."
+	return "The history was not read because " + reason + ", so churn and co-change are unknown: " + OnlyDeclared + remedy + "."
 }
 
 func shallowHistory(edges int) string {
@@ -143,10 +150,12 @@ func shallowHistory(edges int) string {
 	return counted(edges,
 		"commit of the window is at the edge of a shallow clone, so what it changed is not known and commits before it",
 		"commits of the window are at the edge of a shallow clone, so what they changed is not known and commits before them",
-	) + " may be missing: the commits of a package are a lower bound, a volatility that the missing ones would decide is told " +
-		"as not known, and the findings that it weighs are at their worst case; the whole history can only make such a " +
+	) + " may be missing: the commits of a package are a lower bound, " + AtWorstCase + "; the whole history can only make such a " +
 		"volatility known, and those findings the same or milder; " + fetchAll + "."
 }
+
+// AtWorstCase is what follows for a reader from a history that lacks commits.
+const AtWorstCase = "a volatility that the missing ones would decide is told as not known, and the findings that it weighs are at their worst case"
 
 // fetchAll is what gives a shallow clone the rest of the history.
 const fetchAll = "fetch the whole history with `git fetch --unshallow`, or with `fetch-depth: 0` in the checkout of a GitHub workflow"
@@ -163,7 +172,7 @@ func mostlyWideHistory(facts Facts) string {
 		return ""
 	}
 	return shareOfWideCommits(facts) + ", which is more than half, so neither the volatility nor the ties between packages " +
-		"were read from the history: " + onlyDeclared + "."
+		"were read from the history: " + OnlyDeclared + "."
 }
 
 // wideCommits is for a history that is still evidence: the note of one that is not has the same numbers. What these commits

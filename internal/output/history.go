@@ -19,12 +19,22 @@ func (r Report) history() string {
 	switch {
 	case len(packages) == 0:
 		return ""
-	case !slices.ContainsFunc(packages, func(pkg coupling.Package) bool { return r.evidence(pkg).HistoryRead }):
-		return title + "\nThe history gives no evidence here, so how often the packages changed, and which files changed together, is not known.\n"
+	case !r.hasHistory():
+		return title + "\n" + noEvidence + "\n"
 	}
 	return joined("\n", title,
 		"### Packages with High Volatility\n", r.volatile(packages),
 		"### Files That Changed Together\n", r.together())
+}
+
+const noEvidence = "The history gives no evidence here, so how often the packages changed, and which files changed together, is not known."
+
+// hasHistory says whether the history gives evidence of a package.
+func (s Summary) hasHistory() bool {
+	return slices.ContainsFunc(s.Project.Packages(), func(pkg coupling.Package) bool {
+		traits, _ := s.Project.Traits(pkg)
+		return traits.Volatility.HistoryRead
+	})
 }
 
 func (r Report) volatile(packages []coupling.Package) string {
@@ -61,21 +71,30 @@ func commitsAndBasis(evidence coupling.VolatilityEvidence) []string {
 
 func (r Report) together() string {
 	if len(r.CoChanges) == 0 {
-		return "No two files of different packages changed together often enough to tell.\n"
+		return noneTogether + "\n"
 	}
 	var rows [][]string
 	for _, each := range firstOf(balance.MostTogether(r.CoChanges), r.All) {
-		rows = append(rows, []string{
-			"`" + each.FirstFile + "`", "`" + each.SecondFile + "`",
-			atLeast(each.HistoryCut) + fmt.Sprint(each.Commits), fmt.Sprintf("%d%%", each.Percentage()),
-		})
+		commits, ratio := commitsAndRatio(each)
+		rows = append(rows, []string{"`" + each.FirstFile + "`", "`" + each.SecondFile + "`", commits, ratio})
 	}
-	return "This is what the history shows, evidence to confirm and not issues: the two files may share knowledge, or have " +
-		"changed together by chance. Pairs between packages that refer to each other are listed too.\n\n" +
-		fmt.Sprintf("%d of %s of files of different packages, from the highest ratio: the commits that changed both over "+
-			"those of the file that changed less%s.\n\n", len(rows),
-			numbered(len(r.CoChanges), "%d pair", "%d pairs"), seeAll(len(rows), len(r.CoChanges))) +
+	return whatTogetherShows + "\n\n" +
+		fmt.Sprintf("%d of %s%s.\n\n", len(rows), pairsInOrder(len(r.CoChanges)), seeAll(len(rows), len(r.CoChanges))) +
 		table([]string{"File", "File", "Commits Together", "Ratio"}, rows)
+}
+
+const noneTogether = "No two files of different packages changed together often enough to tell."
+
+const whatTogetherShows = "This is what the history shows, evidence to confirm and not issues: the two files may share knowledge, or have " +
+	"changed together by chance. Pairs between packages that refer to each other are listed too."
+
+func pairsInOrder(count int) string {
+	return numbered(count, "%d pair", "%d pairs") + " of files of different packages, from the highest ratio: the commits that changed both over " +
+		"those of the file that changed less"
+}
+
+func commitsAndRatio(pair balance.CoChange) (commits, ratio string) {
+	return atLeast(pair.HistoryCut) + fmt.Sprint(pair.Commits), fmt.Sprintf("%d%%", pair.Percentage())
 }
 
 func firstOf[T any](each []T, all bool) []T {

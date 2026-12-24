@@ -30,8 +30,10 @@ const (
 const whatToReview = "Confirm the shared reason for change and expected future changes; compare retaining the boundary, hiding knowledge, " +
 	"and moving related responsibilities."
 
-const noHotspot = "✅ No significant hotspots detected.\n" +
-	"   No matching findings in the analyzed scope; check coverage before concluding safety.\n"
+// noFinding is said where no package is ranked, which proves nothing.
+const noFinding = "No matching findings in the analyzed scope; check coverage before concluding safety."
+
+const noHotspot = "✅ No significant hotspots detected.\n   " + noFinding + "\n"
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (h Hotspots) Write(w io.Writer) error {
@@ -40,8 +42,7 @@ func (h Hotspots) Write(w io.Writer) error {
 		"═══════════════════════════════════════════════════════════\n", count)}
 	names, ranked := namesOf(h.Project), h.ranked(count)
 	for at, each := range ranked {
-		parts = append(parts, fmt.Sprintf("#%d %s (weight of its issues: %d; a change may reach %s)\n%s", at+1,
-			h.Project.DisplayName(each.Package), each.Weight, numbered(each.Reach, "%d package", "%d packages"), h.issuesOf(each, names)))
+		parts = append(parts, fmt.Sprintf("#%d %s (%s)\n%s", at+1, h.Project.DisplayName(each.Package), whyRanked(each), h.issuesOf(each, names)))
 	}
 	switch {
 	case len(ranked) == 0:
@@ -51,6 +52,19 @@ func (h Hotspots) Write(w io.Writer) error {
 	}
 	_, err := io.WriteString(w, joined("\n", append(parts, h.notAnalyzed(plain))...))
 	return err
+}
+
+// whyRanked says what puts a hotspot in its place.
+func whyRanked(each balance.Hotspot) string {
+	return fmt.Sprintf("weight of its issues: %d; a change may reach %s", each.Weight, numbered(each.Reach, "%d package", "%d packages"))
+}
+
+// leftOut says how many issues do not count for the grade, empty for none.
+func leftOut(others int) string {
+	if others == 0 {
+		return ""
+	}
+	return numbered(others, "%d other does not", "%d others do not") + " count for the grade"
 }
 
 // ranked are the first hotspots, up to this number.
@@ -70,8 +84,7 @@ func (h Hotspots) issuesOf(hotspot balance.Hotspot, names names) string {
 		text += h.issue(issue, names)
 	}
 	if others > 0 {
-		text += fmt.Sprintf("   %s %s count for the grade — see --all\n", severityMarks[balance.Low],
-			numbered(others, "%d other does not", "%d others do not"))
+		text += fmt.Sprintf("   %s %s — see --all\n", severityMarks[balance.Low], leftOut(others))
 	}
 	return strings.TrimRight(text, "\n") + "\n"
 }
