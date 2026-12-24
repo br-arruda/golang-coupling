@@ -36,8 +36,8 @@ func withEveryIssue(t *testing.T) analysis.Options {
 	for range 2 {
 		commitChange(t, repository, in("web/web.go"), in("billing/sum.go"))
 	}
-	for range 6 {
-		commitChange(t, repository, in("legacy/large.go"))
+	for day := range 6 {
+		commitChangeAt(t, repository, present.AddDate(0, 0, -day), in("legacy/large.go"))
 	}
 	none := uint(0)
 	return analysis.Options{Path: repository, AllIssues: true, MaxDependencies: &none, MaxDependents: &none}

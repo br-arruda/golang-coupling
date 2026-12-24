@@ -1,6 +1,7 @@
 package analysis_test
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -166,6 +167,38 @@ func analyzedAfterChangingTogether(t *testing.T, repository, analyzed string, fi
 		}
 	}
 	return run(t, analysis.Options{Path: full(analyzed)})
+}
+
+func TestAPackageWrittenInManyCommitsOfOneDayHasNoAccidentalVolatility(t *testing.T) {
+	files := maps.Clone(writesAVariable)
+	files["internal/legacy/large.go"], files["internal/tax/tax.go"] = "package legacy\n", "package tax\n"
+	files[".coupling.toml"] = "[subdomains]\ngeneric = ['internal/legacy']\n"
+	repository := repositoryOf(t, files)
+	legacy := filepath.Join(repository, "internal", "legacy", "large.go")
+	found := func() []string {
+		var descriptions []string
+		for _, issue := range run(t, analysis.Options{Path: repository}).Report.Issues {
+			if issue.Kind == balance.AccidentalVolatility {
+				descriptions = append(descriptions, issue.Description)
+			}
+		}
+		return descriptions
+	}
+	for range 11 {
+		commitChange(t, repository, legacy)
+	}
+
+	if got := found(); len(got) != 0 {
+		t.Errorf("after 12 commits of one day the accidental volatilities are %q, want none", got)
+	}
+
+	for day := range 5 {
+		commitChangeAt(t, repository, present.AddDate(0, 0, -day), legacy)
+	}
+	want := []string{"The package is Generic but changed on 6 days, in 17 commits (top-quartile threshold: 6 days)."}
+	if got := found(); !slices.Equal(got, want) {
+		t.Errorf("after commits of 5 more days they are %q, want %q", got, want)
+	}
 }
 
 func TestADirectoryWithNoHistoryIsStillAnalyzed(t *testing.T) {
