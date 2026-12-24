@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -286,7 +287,13 @@ func serving(t *testing.T, command *exec.Cmd) served {
 		t.Fatal(err)
 	}
 	command.Stderr = said
-	if err := errors.Join(command.Start(), said.Close()); err != nil {
+	// These tests may have been told to pass over a signal, as nohup tells them, and would pass that on to the command: what
+	// they hear while they start it, it does not get.
+	heard := make(chan os.Signal, 1)
+	signal.Notify(heard, endingSignals...)
+	err = command.Start()
+	signal.Stop(heard)
+	if err := errors.Join(err, said.Close()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -324,11 +331,14 @@ func (s served) get(t *testing.T, path string) string {
 	return string(text)
 }
 
-// end sends the signal, and gives the exit code and the error output.
-func (s served) end(t *testing.T, signal os.Signal) (int, string) {
+// end sends this signal, and gives the exit code and the error output. A command that does not end is killed after a while, and
+// its exit code is then -1.
+func (s served) end(t *testing.T, sent os.Signal) (int, string) {
 	t.Helper()
-	err := s.command.Process.Signal(signal)
+	err := s.command.Process.Signal(sent)
+	late := time.AfterFunc(20*time.Second, func() { _ = s.command.Process.Kill() })
 	state, waited := s.command.Process.Wait()
+	late.Stop()
 	said, unread := os.ReadFile(s.errors)
 	if err := errors.Join(err, waited, unread); err != nil {
 		t.Fatal(err)
