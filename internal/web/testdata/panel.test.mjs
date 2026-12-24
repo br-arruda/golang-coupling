@@ -84,7 +84,7 @@ test('every name that a note leaves out can be read', () => {
     assert.deepEqual(all(page, 'button').map(text), ['Show all 6']);
     assert.doesNotMatch(text(page), /f\.go/);
     const whole = at(panel, 'overview', '', ['wide-commits']);
-    assert.deepEqual(all(all(whole, 'ul')[0], 'li').map(text), names);
+    assert.deepEqual(all(all(whole, 'ul').find(list => list.attributes.class === 'names'), 'li').map(text), names);
     assert.deepEqual(all(whole, 'button'), []);
 });
 

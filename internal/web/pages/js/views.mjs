@@ -76,11 +76,12 @@ function gradeSection(panel) {
             el('span', null, label)),
         el('div', { class: 'why' },
             el('p', null, withCode(rationale.summary)),
-            panel.total_issues === 0
-                ? noIssue()
-                : [el('p', { class: 'next' }, el('a', { href: addressOf('issues') }, panel.total_issues === 1 ? 'See the issue' : `See the ${panel.total_issues} issues, the worst first`)),
-                    el('p', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed'))],
-            el('p', null, el('a', { href: addressOf('report') }, 'Read the whole report'))),
+            panel.total_issues === 0 ? noIssue(false) : null,
+            el('ul', { class: 'ways' },
+                panel.total_issues === 0 ? null : el('li', { class: 'next' },
+                    el('a', { href: addressOf('issues') }, panel.total_issues === 1 ? 'See the issue' : `See the ${panel.total_issues} issues, the worst first`)),
+                el('li', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed')),
+                el('li', null, el('a', { href: addressOf('report') }, 'Read the whole report')))),
         el('div', { class: 'counts' },
             el('h3', null, 'Issues'),
             el('dl', null, severities.map(({ name, issues, notGraded }) => el('div', issues === 0 ? { class: 'none' } : null,

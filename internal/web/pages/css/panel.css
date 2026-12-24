@@ -91,6 +91,8 @@ button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); c
 .letter-d, .letter-f { background: var(--bad); }
 .why { display: grid; gap: 8px; align-content: center; }
 .next { font-weight: 600; }
+/* Each link has a row of its own, and none is over another. */
+.ways a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); }
 .counts { max-width: 360px; }
 .counts dl { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .counts p { margin-top: 4px; }
