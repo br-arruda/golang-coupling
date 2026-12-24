@@ -9,11 +9,12 @@ import { pageOf } from '../pages/js/views.mjs';
 // The measures that the stylesheet gives, for what no browser is needed to tell.
 const sheet = readFileSync(new URL('../pages/css/panel.css', import.meta.url), 'utf8').replace(/\/\*[^]*?\*\//g, '');
 const [whole] = sheet.split(/\n@media \(min-width: 768px\)/); // what holds at every width
+const [, narrow] = sheet.split(/\n@media \(max-width: 767px\) \{/);
 
-/** What the rules with exactly this selector declare at every width, the last of them first in force. */
-function declared(selector) {
+/** What the rules with exactly this selector declare, at every width or in this part of the sheet. */
+function declared(selector, part = whole) {
     const found = {};
-    for (const [, selectors, body] of whole.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    for (const [, selectors, body] of part.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         if (!selectors.split(',').some(each => each.trim() === selector)) continue;
         for (const [, name, value] of body.matchAll(/([a-z-]+):\s*([^;]+);/g)) found[name] = value;
     }
@@ -34,4 +35,19 @@ test('the links of the first page are rows of a list, each as high as a row and 
 test('an entry of the contents is a row, with 8 px above and below its lines', () => {
     const { padding, 'min-height': height, 'line-height': line } = declared('.contents a');
     assert.deepEqual([height, padding, line], ['var(--row)', '8px 8px 8px 0', '20px'], 'one of one line stays 36 px high, and one of two is 56');
+});
+
+test('code is one step of the scale below the text around it, and never between two steps', () => {
+    assert.match(declared('code').font, /^14px /);
+    for (const small of ['.quiet', '.not-analyzed .note', '.not-analyzed details']) {
+        assert.equal(declared(small)['font-size'], '14px');
+        assert.equal(declared(`${small} code`)['font-size'], '12px');
+    }
+    assert.doesNotMatch(sheet, /font(-size)?: [\d.]+r?em/);
+});
+
+test('the source and the target of a coupling have one size also where a row is a block', () => {
+    assert.equal(declared('.wide tbody th', narrow)['font-size'], undefined);
+    for (const cell of ['.wide td', '.wide td.number']) assert.equal(declared(cell, narrow)['font-size'], '16px');
+    assert.equal(declared('.wide td::before', narrow)['font-size'], '14px');
 });
