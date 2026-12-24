@@ -25,7 +25,7 @@ const commitMark = "COMMIT"
 const DefaultMonths = 6
 
 // Read reads the commits of the last months of the whole repository that holds the path. Zero months stand for none
-// given.
+// given. A history that cannot be read whole is an error, ErrNoRepository, ErrNoGit or ErrGitFailed when git is why.
 func Read(path string, months int) (History, error) {
 	root, err := rootOf(path)
 	if err != nil {

@@ -1,11 +1,15 @@
 package churn_test
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -245,5 +249,81 @@ func TestThePairsComeInTheSameOrderOnEveryRun(t *testing.T) {
 			churn.Pair{First: "c.go", Second: "d.go", Commits: 3, Ratio: 1},
 			churn.Pair{First: "a.go", Second: "m.go", Commits: 3, Ratio: 0.75},
 		)
+	}
+}
+
+func wantFailure(t *testing.T, path string, want error, message string) {
+	t.Helper()
+	history, err := churn.Read(path, 6)
+	for _, kind := range []error{churn.ErrNoRepository, churn.ErrNoGit, churn.ErrGitFailed} {
+		if got := errors.Is(err, kind); got != (kind == want) {
+			t.Errorf("the error %q is %q: %v, want %v", err, kind, got, kind == want)
+		}
+	}
+	if err == nil || !strings.Contains(err.Error(), message) {
+		t.Errorf("the error is %v, want it to contain %q", err, message)
+	}
+	if !reflect.DeepEqual(history, churn.History{}) {
+		t.Errorf("the failure %v came with the history %+v, want none", err, history)
+	}
+}
+
+func TestAPathOutsideOfARepositoryIsSaidSo(t *testing.T) {
+	isolateGit(t)
+	directory := t.TempDir()
+
+	wantFailure(t, directory, churn.ErrNoRepository, directory+" is not inside a git repository")
+}
+
+func TestAGitThatIsNotInstalledIsSaidSo(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "main.go")
+	t.Setenv("PATH", t.TempDir())
+
+	wantFailure(t, r.dir, churn.ErrNoGit, "git is not installed")
+}
+
+func TestAGitCommandThatFailsIsSaidSoWithTheReasonOfGit(t *testing.T) {
+	r := newRepository(t)
+
+	wantFailure(t, r.dir, churn.ErrGitFailed, "does not have any commits yet")
+}
+
+func TestARepositoryThatGitRefusesToReadIsNotTakenForADirectoryWithoutOne(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "main.go")
+	r.git("config", "core.repositoryFormatVersion", "99")
+
+	wantFailure(t, r.dir, churn.ErrGitFailed, "repo version")
+}
+
+func TestAWorktreeWhoseRepositoryIsGoneIsNotTakenForADirectoryWithoutOne(t *testing.T) {
+	isolateGit(t)
+	directory := t.TempDir()
+	if err := os.WriteFile(filepath.Join(directory, ".git"), []byte("gitdir: gone\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	wantFailure(t, directory, churn.ErrGitFailed, "gone")
+}
+
+func TestAHistoryThatBreaksInTheMiddleGivesNoPartOfIt(t *testing.T) {
+	r := newRepository(t)
+	for day := range 4 {
+		r.commitChange(daysAgo(9-day), "main.go")
+	}
+	lost := r.git("rev-parse", "HEAD~2^{tree}")
+	if err := os.Remove(filepath.Join(r.dir, ".git", "objects", lost[:2], lost[2:])); err != nil {
+		t.Fatal(err)
+	}
+
+	wantFailure(t, r.dir, churn.ErrGitFailed, lost)
+}
+
+func TestAPathThatDoesNotExistIsNotAFailureOfGit(t *testing.T) {
+	_, err := churn.Read(filepath.Join(t.TempDir(), "nothing"), 6)
+
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the error is %v, want one that says that the path does not exist", err)
 	}
 }
