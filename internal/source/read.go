@@ -2,47 +2,27 @@ package source
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// Read puts in the model the packages that the discovery found.
+// Read puts in the model the packages that the discovery found and the references between them. It compiles nothing and
+// runs no program: the types come from the files of the project alone.
 func Read(found *Discovery) *coupling.Project {
 	modules := make([]string, len(found.Modules))
 	for i, each := range found.Modules {
 		modules[i] = each.Path
 	}
-	project := coupling.NewProject(modules...)
-	for _, each := range found.Packages {
-		project.AddPackage(each.identity())
-		project.Describe(each.identity(), each.traits(parse(token.NewFileSet(), each.Files)))
+	reader := newReader(found, coupling.NewProject(modules...))
+	for _, each := range reader.all {
+		reader.read(each)
 	}
-	return project
+	return reader.project
 }
 
 // identity is the package as the model names it.
 func (p Package) identity() coupling.Package {
 	return coupling.Package{ImportPath: p.ImportPath, ModulePath: p.Module.Path}
-}
-
-// syntax is a file of a package after its parsing.
-type syntax struct {
-	File
-	tree *ast.File
-}
-
-// parse reads the whole files. One with errors of syntax keeps the declarations that could be read, and one that can no
-// longer be opened is left out.
-func parse(positions *token.FileSet, files []File) []syntax {
-	var parsed []syntax
-	for _, file := range files {
-		if tree, _ := parser.ParseFile(positions, file.Path, nil, parser.SkipObjectResolution|parser.AllErrors); tree != nil {
-			parsed = append(parsed, syntax{File: file, tree: tree})
-		}
-	}
-	return parsed
 }
 
 // traits is what the source files of the package say of it.
