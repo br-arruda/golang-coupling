@@ -137,9 +137,13 @@ func answer(asked *request, found *analysis.Analysis, baseline *output.Baseline,
 	case asked.summary:
 		return summary.Write, true
 	default:
-		report := output.Report{Summary: summary, Files: found.Files, CoChanges: found.CoChanges, All: asked.all}
-		return report.Write, true
+		return reportOf(summary, found, asked.all).Write, true
 	}
+}
+
+// reportOf is the whole report, the same in the terminal and in the panel.
+func reportOf(summary output.Summary, found *analysis.Analysis, all bool) output.Report {
+	return output.Report{Summary: summary, Files: found.Files, CoChanges: found.CoChanges, All: all}
 }
 
 // outsideOf is what writes the dependencies outside the project, as a text or as a document.
