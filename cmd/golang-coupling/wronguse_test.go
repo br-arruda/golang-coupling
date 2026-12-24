@@ -5,11 +5,14 @@ import (
 	"testing"
 )
 
-func TestAWrongUseIsToldWithTheUsage(t *testing.T) {
+func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 	for _, test := range []struct {
 		args []string
 		says string
 	}{
+		{[]string{"--bogus"}, "unknown flag: --bogus"},
+		{[]string{"--version", "--bogus"}, "unknown flag: --bogus"},
+		{[]string{"-z"}, "unknown shorthand flag: 'z' in -z"},
 		{[]string{"--git-months", "six"}, `"six" for "--git-months"`},
 		{[]string{"--git-months", "0"}, `"0" for "--git-months"`},
 		{[]string{"--git-months", "-1", "--no-git"}, `"-1" for "--git-months"`},
@@ -29,9 +32,9 @@ func TestAWrongUseIsToldWithTheUsage(t *testing.T) {
 		if status != 2 || stdout.Len() != 0 {
 			t.Errorf("golang-coupling %v exited %d and printed %q, want 2 and nothing", test.args, status, stdout.String())
 		}
-		said, isFollowed := strings.CutSuffix(stderr.String(), "\n\n"+succeed(t, "--help"))
-		if !isFollowed || !strings.Contains(said, test.says) {
-			t.Errorf("golang-coupling %v says %q, want it to say %q and then the usage", test.args, stderr.String(), test.says)
+		said, isFollowed := strings.CutSuffix(stderr.String(), "\nRun 'golang-coupling --help' for the flags.\n")
+		if !isFollowed || !strings.HasPrefix(said, "golang-coupling: ") || !strings.Contains(said, test.says) || strings.Contains(said, "\n") {
+			t.Errorf("golang-coupling %v says %q, want one line with %q and then how to see the flags", test.args, stderr.String(), test.says)
 		}
 		if strings.HasPrefix(test.says, `"`) && !strings.HasSuffix(said, ": it takes a whole number from 1 to 2147483647") {
 			t.Errorf("golang-coupling %v says %q, want it to say what the flag takes", test.args, said)
