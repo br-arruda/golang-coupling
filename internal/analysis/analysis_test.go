@@ -3,7 +3,9 @@ package analysis_test
 import (
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -126,6 +128,28 @@ func TestADirectoryWithNoPackageToReadCannotBeAnalyzed(t *testing.T) {
 	}
 }
 
+func TestADirectoryWhosePackagesCannotBeReadSaysSo(t *testing.T) {
+	root := directoryOf(t, map[string]string{
+		"one/go.mod": "module example.com/one\n", "one/data/a.go": "package data\n",
+		"many/go.mod": "module example.com/many\n", "many/a_test.go": "package many\n",
+		"many/1/a.go": "", "many/2/a.go": "", "many/3/a.go": "", "many/4/a.go": "", "many/5/a.go": "", "many/6/a.go": "",
+	})
+	t.Chdir(root)
+	for _, directory := range []string{"one/data", "many/1", "many/2", "many/3", "many/4", "many/5", "many/6"} {
+		closeTo(t, filepath.Join(root, filepath.FromSlash(directory)), 0)
+	}
+	for path, why := range map[string]string{
+		"one":  "; 1 directory could not be read (data)",
+		"many": ": 1 Go file was passed over (tests: 1); 6 directories could not be read (1, 2, 3, 4, 5 and 1 more)",
+	} {
+		_, err := analysis.Run(analysis.Options{Path: path, WithoutHistory: true})
+
+		if want := "no Go package was found in " + path + why; !errors.Is(err, analysis.ErrNoPackage) || err.Error() != want {
+			t.Errorf("the error of %s is %v, want %q", path, err, want)
+		}
+	}
+}
+
 func TestAProjectOfOnePackageAndNoCouplingIsAnalyzed(t *testing.T) {
 	root := directoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "shop.go": "package shop\n"})
 
@@ -164,6 +188,18 @@ func TestAPathThatCannotBeAnalyzedIsAnErrorThatSaysWhich(t *testing.T) {
 			}
 		}
 	}
+}
+
+// closeTo takes rights to a file or to a directory from everyone until the test ends, or skips it where that stops nobody.
+func closeTo(t *testing.T, path string, mode fs.FileMode) {
+	t.Helper()
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("the permissions of a file stop neither root nor, as they are set here, a program on Windows")
+	}
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o700) }) // so that the directory of the test can be removed
 }
 
 // directoryOf makes a temporary directory with these files, whose names use "/", and gives its path with no link in it.
