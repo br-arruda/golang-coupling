@@ -1,7 +1,7 @@
 # ADR-003 — The unit of the analysis and the three dimensions in Go
 
 **Date:** 2026-12-23
-**Status:** Accepted
+**Status:** Accepted — revised in place on 2026-12-23: the package at the root of a module is adjacent to no other, and in a workspace a person reads import paths
 
 ## Context
 
@@ -35,7 +35,9 @@ each reference for inspection. References inside one package are not couplings.
 - The identity of a package is its import path. Outputs for a machine use it whole. Outputs for a
   person show a package of the analyzed project as its directory from the root of its module, with
   `./` in front (`./internal/balance`, and `.` for the package at the root), and every other package
-  by its import path, so that the two never read alike.
+  by its import path, so that the two never read alike. When the project is a workspace of several
+  modules, a person reads the import path of every package, because two modules may have the same
+  directories.
 - Test files (`_test.go`) and generated files (a line matching `^// Code generated .* DO NOT EDIT\.$`
   before the package clause) are not sources of couplings and do not count in the size of a package.
   A package made only of generated files still exists as a target. Every report says that tests and
@@ -58,9 +60,12 @@ taken on the evidence of spike 1.
 
 Two packages are adjacent when, after the layout directories `internal`, `pkg` and `cmd` are taken
 out of both paths, one path is equal to or a prefix of the other, or both have the same parent and
-that parent is not the root of the module. So `./internal/store/sql` is adjacent to
-`./internal/store/mem` and to `./internal/store`; `./cmd/server` is adjacent to `./internal/server`;
-and `./internal/a` is not adjacent to `./internal/b`.
+that parent is not the root of the module. A package whose path is then empty (the one at the root
+of the module, or one that sits in a layout directory itself, as `./internal`) is adjacent to no
+other: the root is no ancestor, as the root of a crate is none in the original. So
+`./internal/store/sql` is adjacent to `./internal/store/mem` and to `./internal/store`;
+`./cmd/server` is adjacent to `./internal/server`; `./internal/a` is not adjacent to `./internal/b`;
+and `.` is not adjacent to `./store`.
 
 "Internal" keeps the meaning of the original: a coupling whose distance is not `ExternalModule`.
 
