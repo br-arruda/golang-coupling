@@ -10,13 +10,13 @@ import (
 )
 
 // addReferences puts in the model what the source files of a package refer to in the others.
-func (r *reader) addReferences(pkg *unit, files []syntax, info *types.Info) {
-	for _, file := range files {
+func (r *reader) addReferences(pkg *unit, checked checked) {
+	for _, file := range checked.files {
 		if file.Generated {
 			continue
 		}
 		in := &user{
-			reader: r, pkg: pkg, file: r.fromRoot(file.Path), info: info,
+			reader: r, pkg: pkg, file: r.fromRoot(file.Path), info: checked.info,
 			imports: r.importsOf(file.tree), used: map[string]bool{}, undeclared: map[string][]coupling.Reference{},
 		}
 		ast.PreorderStack(file.tree, nil, func(node ast.Node, around []ast.Node) bool {

@@ -18,6 +18,9 @@ type Reading struct {
 	Project *coupling.Project
 	// Unparsed are the files with errors of syntax, of which only a part was read, and those that could not be opened.
 	Unparsed []Unparsed
+	// TypeErrors are the packages with errors of types that the code itself has. Those that a package that was not read may
+	// cause are not told, so none here is no proof that there are none.
+	TypeErrors []TypeErrors
 	// Cycles are the cycles of imports, which Go forbids: the import paths of the packages of each one in the order in which
 	// they import each other, from the one that sorts first. When cycles share packages, no cycle is without an import of
 	// one that is here.
@@ -32,6 +35,12 @@ type Unparsed struct {
 	// Line and Error are those of the first error, and Line is 0 for a file that could not be opened.
 	Line  int
 	Error string
+}
+
+// TypeErrors is how many errors of types the package with this import path has.
+type TypeErrors struct {
+	Package string
+	Count   int
 }
 
 // Read reads the packages that the discovery found and the references that they make. It compiles nothing and runs no
@@ -52,6 +61,9 @@ func (r *reader) told() *Reading {
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
 		reading.Unparsed = append(reading.Unparsed, each.unparsed...)
+		if each.mistakes > 0 {
+			reading.TypeErrors = append(reading.TypeErrors, TypeErrors{Package: each.ImportPath, Count: each.mistakes})
+		}
 	}
 	return reading
 }

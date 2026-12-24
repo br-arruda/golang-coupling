@@ -75,6 +75,7 @@ func TestTheImportOfANameIsFoundAndNeverGuessed(t *testing.T) {
 		"nor for what the file declares":                                 {"import \"example.org/go-foo\"\n\nfunc f(own declared) { var v declared; _ = foo.M{own.F: v.F} }", "TypeUse example.org/go-foo M"},
 		"nor for what the project imports":                               {"import (\n\"example.org/go-foo\"\n\"example.com/a/kit\"\n)\n\nfunc f() { tools.F(); foo.F() }", "Call example.com/a/kit F, Call example.org/go-foo F"},
 		"nor for what a function declares where the check does not look": {"import \"example.org/foo\"\n\nvar x = map[string]foo.F{foo.K: func(own any) {\nvar v declared\nfor k, foo := range own.M {\nw := v.F + k.F + foo.F\n_ = w.F\n}\n}}", "TypeUse example.org/foo F, TypeUse example.org/foo K"},
+		"but for what is declared only after it is used":                 {"import \"example.org/foo\"\n\nvar x = func() {\nfoo.G()\nfoo := 1\n_ = foo\n}", "Call example.org/foo G"},
 		"but for what it uses there":                                     {"import \"example.org/foo\"\n\nvar x = map[string]foo.F{foo.K: func() { foo.G() }}", "TypeUse example.org/foo F, TypeUse example.org/foo K, Call example.org/foo G"},
 		"also with a name of Go":                                         {"import \"example.org/max\"\n\nvar x max.T", "TypeUse example.org/max T"},
 		"also with the name of the project":                              {"import (\n\"example.org/tools\"\n\"example.com/a/kit\"\n)\n\nfunc f() { tools.F() }", "Call example.com/a/kit F, BareImport example.org/tools"},

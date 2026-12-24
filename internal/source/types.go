@@ -1,11 +1,14 @@
 package source
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"go/types"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -39,6 +42,10 @@ type unit struct {
 	isCut bool
 	// unparsed are its files that were not read whole.
 	unparsed []Unparsed
+	// lacksFiles says that a file of its directory, which it may need, was left out by the caller or could not be read.
+	lacksFiles bool
+	// mistakes is the number of errors of types that its code has.
+	mistakes int
 }
 
 func newReader(found *Discovery, project *coupling.Project) *reader {
@@ -46,8 +53,14 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		root: found.Root, project: project, positions: token.NewFileSet(),
 		byPath: map[string]*unit{}, owners: map[*types.Var]string{},
 	}
+	lacking := map[string]bool{}
+	for _, each := range found.LeftOut {
+		if each.Reason == Excluded || each.Reason == Unreadable {
+			lacking[filepath.Dir(each.Path)] = true
+		}
+	}
 	for _, each := range found.Packages {
-		pkg := &unit{Package: each}
+		pkg := &unit{Package: each, lacksFiles: lacking[each.Dir]}
 		r.all = append(r.all, pkg)
 		r.byPath[each.ImportPath] = pkg
 	}
@@ -62,8 +75,7 @@ func (r *reader) readAll() {
 	}
 	for _, each := range r.all {
 		if each.isCut {
-			files, info := r.check(each)
-			r.addReferences(each, files, info)
+			r.addReferences(each, r.check(each))
 		}
 	}
 }
@@ -74,18 +86,26 @@ func (r *reader) read(pkg *unit) {
 		return
 	}
 	pkg.started = true
-	files, info := r.check(pkg)
+	checked := r.check(pkg)
 	r.project.AddPackage(pkg.identity())
-	r.project.Describe(pkg.identity(), pkg.traits(files))
-	r.nameOwners(files, info)
+	r.project.Describe(pkg.identity(), pkg.traits(checked.files))
+	r.nameOwners(checked.files, checked.info)
 	if !pkg.isCut {
-		r.addReferences(pkg, files, info)
+		r.addReferences(pkg, checked)
+		pkg.mistakes = r.countMistakes(pkg, checked)
 	}
 }
 
-// check gives the files of a package and what their names stand for. The errors of types stop nothing: most of them come
-// from the packages that are outside the project.
-func (r *reader) check(pkg *unit) ([]syntax, *types.Info) {
+// checked is what the check of a package gives: its files, what their names stand for, and the errors of types.
+type checked struct {
+	files  []syntax
+	info   *types.Info
+	errors []types.Error
+}
+
+// check checks a package. The errors of types stop nothing: most of them come from the packages that are outside the
+// project.
+func (r *reader) check(pkg *unit) checked {
 	files := r.parse(pkg)
 	info := &types.Info{
 		Defs:   map[*ast.Ident]types.Object{},
@@ -93,14 +113,20 @@ func (r *reader) check(pkg *unit) ([]syntax, *types.Info) {
 		Types:  map[ast.Expr]types.TypeAndValue{},
 		Scopes: map[ast.Node]*types.Scope{},
 	}
+	var mistakes []types.Error
 	config := types.Config{
 		Importer:    importer{r, pkg},
 		FakeImportC: true,
-		Error:       func(error) {},
-		Sizes:       types.SizesFor(platform.Compiler, platform.GOARCH),
+		Error: func(err error) {
+			// A line that starts with a tab only goes on with the error before it.
+			if mistake, ok := errors.AsType[types.Error](err); ok && !strings.HasPrefix(mistake.Msg, "\t") {
+				mistakes = append(mistakes, mistake)
+			}
+		},
+		Sizes: types.SizesFor(platform.Compiler, platform.GOARCH),
 	}
 	pkg.types, _ = config.Check(pkg.ImportPath, r.positions, treesOf(files), info)
-	return files, info
+	return checked{files, info, mistakes}
 }
 
 // importer gives to a package those that it imports.
