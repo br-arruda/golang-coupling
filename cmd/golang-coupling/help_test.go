@@ -70,7 +70,8 @@ Flags:
       --max-depth N        with --impact, look up to N steps away from the package (default: no limit)
       --trace NAME         follow this NAME across the packages: where it is declared, what it uses and
                            what uses it (default: the report);
-                           it does not go with --summary, --json, --baseline, --check, --impact, --all, --max-deps nor --max-dependents
+                           it does not go with --summary, --json, --baseline, --check, --impact, --all, --max-deps
+                           nor --max-dependents
   -h, --help               print this help and exit
   -V, --version            print the version and exit
 `

@@ -98,7 +98,24 @@ func tellRefusals(flags *pflag.FlagSet) {
 			if last > 0 {
 				told = strings.Join(names[:last], ", ") + " nor " + told
 			}
-			flags.Lookup(each.flag).Usage += ";\nit does not go with " + told
+			flags.Lookup(each.flag).Usage += ";\n" + wrapped("it does not go with "+told)
 		}
 	}
+}
+
+// helpWidth is how long a line of the description of a flag may be.
+const helpWidth = 88
+
+// wrapped breaks a sentence of the help into lines, between two words.
+func wrapped(sentence string) string {
+	var lines []string
+	line := ""
+	for word := range strings.FieldsSeq(sentence) {
+		if line != "" && len(line)+1+len(word) > helpWidth {
+			lines = append(lines, line)
+			line = ""
+		}
+		line = strings.TrimPrefix(line+" "+word, " ")
+	}
+	return strings.Join(append(lines, line), "\n")
 }
