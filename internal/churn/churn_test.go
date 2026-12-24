@@ -168,6 +168,15 @@ func TestOnlyTheCommitsOfTheWindowCount(t *testing.T) {
 	}
 }
 
+func TestACommitWithAnOldDateDoesNotHideTheOnesBeforeIt(t *testing.T) {
+	r := newRepository(t)
+	for _, days := range []int{30, 20, 400, 5} {
+		r.commitChange(daysAgo(days), "main.go")
+	}
+
+	wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 3})
+}
+
 func TestTheCommitsOfABranchThatEndedWhereItStartedCountToo(t *testing.T) {
 	r := newRepository(t)
 	r.commitChange(daysAgo(9), "main.go")

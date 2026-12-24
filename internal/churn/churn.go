@@ -42,7 +42,8 @@ func Read(path string, months int) (History, error) {
 		"--full-history",
 		// A renamed or copied file is an added one here: the same paths, without the cost of comparing contents.
 		"--no-renames", "--diff-filter=AM",
-		fmt.Sprintf("--since=%d months ago", cmp.Or(months, DefaultMonths)), "--", "*.go")
+		// Unlike --since, it does not stop at the first commit with an older date. It takes git 2.37 or later.
+		fmt.Sprintf("--since-as-filter=%d months ago", cmp.Or(months, DefaultMonths)), "--", "*.go")
 	if err != nil {
 		return History{}, err
 	}
