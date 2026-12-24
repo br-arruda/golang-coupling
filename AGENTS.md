@@ -29,6 +29,7 @@ what you change. When the code and a decision disagree, say so: one of the two i
 mise run check          # formatting, vet, lint and tests: what every change passes before it is handed over
 mise run coupling       # the coupling of this repository, by the command built from this source
 mise run release-check  # the archives of every platform, built and not published
+mise run install-check  # the command installed from this commit, as `go install` does from GitHub
 
 go test ./internal/balance                 # the tests of one package
 go run ./cmd/golang-coupling --help        # every flag, with what it goes with and what it refuses
