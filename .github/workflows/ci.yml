@@ -8,6 +8,7 @@ on:
 permissions:
   contents: read
 
+# No job asks the remote for more after its checkout, so none leaves the token where the steps that follow would find it.
 jobs:
   check:
     name: Check
@@ -17,10 +18,14 @@ jobs:
         with:
           # GoReleaser reads the history.
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          # The linters too, which are of one task: only this step has a token to download with, and a cache.
+          install_args: --include-task-tools
       # The same command a person runs, so the workflow and a local check never disagree.
       - run: mise run check
       # The tool listens to its own code. This only shows the summary: no grade fails the job.
@@ -54,6 +59,8 @@ jobs:
         os: [macos-26-intel, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -71,6 +78,19 @@ jobs:
           grep -E '^ *--- SKIP: ' "$RUNNER_TEMP/tests.txt" || echo "none"
           exit "$status"
 
+  oldest-git:
+    name: Test with the oldest git
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # The git of the runner is a new one, whatever its Ubuntu. A person runs the same script.
+      - run: scripts/oldest-git-test.sh
+
   sonarqube:
     name: SonarQube
     needs: check
@@ -84,6 +104,7 @@ jobs:
         with:
           # Sonar tells new code from old by the history.
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.sonar/cache
