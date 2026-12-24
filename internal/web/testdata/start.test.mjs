@@ -147,7 +147,7 @@ test('the page of a package has why it is among the first, and its issues as the
     const issuesOf = (panel, value, open) => sectionOf(pageOf(panel, { view: 'package', value }, open).content, 'issues');
     const order = issuesOf(shop(), 'internal/order');
     assert.match(text(order), /^Issues Number 1 of the 2 packages to look at first\. Weight of its issues: 2; a change may reach 1 package\. Confirm the shared reason for change\. See the ranking Medium Global Complexity/);
-    assert.deepEqual(all(order, 'a').map(link => link.attributes.href), ['#/start/?look-first', '#/issue/worst', `#/issue/${shop().issues[1].id}`]);
+    assert.deepEqual(all(order, 'a').map(link => link.attributes.href), ['#/start/?package/internal/order', '#/issue/worst', `#/issue/${shop().issues[1].id}`]);
     assert.equal(text(all(order, 'summary')[0]), '1 other issue does not count for the grade');
 
     const packages = [pkg('low', { issues: { counted: [], others: [1], others_left_out: '1 issue does not count for the grade' } }), pkg('none'), pkg('gone', { not_read: true }),
@@ -185,4 +185,34 @@ test('a single pair of files has no links to other orders', () => {
     const { pairs, lists } = shop().start.changed_together;
     const section = together(shop(startWith({}, { pairs: pairs.slice(0, 1), lists: [{ ...lists[0], total: 1, pairs: [0] }] })));
     assert.deepEqual([all(section, 'nav').length, rows(all(section, 'table')[0]).length], [0, 2]);
+});
+
+const manyRanked = () => {
+    const packages = Array.from({ length: 30 }, (_, i) => pkg(`p/${i}?`, { ranked: { place: i + 1, why: 'Weight' }, issues: { counted: [0], others: [1], others_left_out: '1 other' } }));
+    return shop({ packages, ...startWith({ total: 30, packages: packages.map((_, i) => i) }) });
+};
+const rankedNow = () => all(document.getElementById('content'), 'ol')[0].children.length;
+
+test('the link from a package to the ranking leads to its row there, which is shown, and going back returns to the package', async () => {
+    const browser = await browserAt('#/packages/p/25%3F', manyRanked());
+    await browser.follow('#/start/?package/p/25%3F');
+    assert.equal(rankedNow(), 30);
+    assert.equal(browser.focus, '26 ./p/25? Weight');
+    assert.equal(document.shownFrom, 'package/p/25?');
+    assert.equal(document.activeElement.attributes.tabindex, undefined, 'the row is a link, which the keyboard reaches');
+    assert.doesNotMatch(browser.text, /no such section/);
+    await browser.back();
+    assert.equal(browser.focus, 'See the ranking');
+    await browser.forward();
+    assert.deepEqual([rankedNow(), browser.hash], [30, '#/start/?package/p/25%3F']);
+
+    const early = await browserAt('#/start/?package/p/3%3F', manyRanked());
+    assert.deepEqual([rankedNow(), early.focus], [20, '4 ./p/3? Weight']);
+    const none = await browserAt('#/start/?package/gone', manyRanked());
+    assert.match(none.text, /The page “Where to start” has no such section\./);
+    assert.equal(rankedNow(), 20);
+});
+
+test('an address that somebody cut in the name of its section still opens its view', () => {
+    assert.deepEqual(routeOf('#/start/?package/%'), { view: 'start', value: '', section: 'package/%' });
 });

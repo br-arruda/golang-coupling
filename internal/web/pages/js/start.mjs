@@ -11,6 +11,15 @@ const TOGETHER = { id: 'changed-together', title: 'Files that changed together' 
 const LISTS = { ratio: 'Highest ratio first', commits: 'Most commits first', issues: 'Evidence of an issue' };
 const listAddress = name => addressOf('start', name === 'ratio' ? '' : name, TOGETHER.id);
 
+const LIST = 'list-ranking';
+
+/** What an address names a package of the ranking by. */
+export const inRanking = pkg => `package/${pkg.path}`;
+
+/** The lists that have to be open for what an address names in this page to be shown. */
+export const openFor = (panel, { view, section }) => (view === 'start'
+    && panel.start.ranking.packages.slice(FIRST_OF_A_LIST).some(at => inRanking(panel.packages[at]) === section) ? [LIST] : []);
+
 /** Where to start: the packages that weigh the most, and what the history shows of the files, in the list of this name. The first
  *  thing to do there is to open the first package. */
 export function startPage(panel, name, open) {
@@ -36,8 +45,8 @@ function rankingIn(panel, { order, not_here: notHere, none, history, total, pack
         none ? [el('p', null, none), ways(
             number > 0 && [number === 1 ? 'See the issue' : `See the ${number} issues, the worst first`, addressOf('issues')],
             ['See what was not analyzed', addressOf('overview', '', 'not-analyzed')])] : null,
-        packages.length ? listOf(packages.map(at => rankedIn(panel, panel.packages[at], open)), FIRST_OF_A_LIST, 'list-ranking', open,
-            shown => el('ol', { id: 'list-ranking', class: 'ranking' }, shown), total) : null,
+        packages.length ? listOf(packages.map(at => rankedIn(panel, panel.packages[at], open)), FIRST_OF_A_LIST, LIST, open,
+            shown => el('ol', { id: LIST, class: 'ranking' }, shown), total) : null,
         notHere ? el('p', { class: 'quiet' }, notHere) : null,
     ];
 }
@@ -46,7 +55,7 @@ function rankingIn(panel, { order, not_here: notHere, none, history, total, pack
 function rankedIn(panel, pkg, open) {
     const { place, why } = pkg.ranked;
     return el('li', { class: 'grouped' },
-        el('a', { class: 'ranked', href: addressOf('package', pkg.path) }, el('span', { class: 'rank' }, place), ' ',
+        el('a', { id: inRanking(pkg), class: 'ranked', href: addressOf('package', pkg.path) }, el('span', { class: 'rank' }, place), ' ',
             el('span', { class: 'named' }, el('span', { class: 'kind' }, isRoot(pkg) ? nameInWords(pkg) : pathParts(pkg.name)), ' ', el('span', { class: 'why-first' }, why))),
         issuesOf(panel, pkg.issues, `-${place}`, open));
 }

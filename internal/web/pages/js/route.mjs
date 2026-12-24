@@ -3,13 +3,24 @@
 const views = { directory: 'directories', package: 'packages', issues: 'issues', issue: 'issue', report: 'report', start: 'start', search: 'search' };
 const NOT_ANALYZED = '#/not-analyzed';
 
+const encoded = value => value.split('/').map(encodeURIComponent).join('/');
+
 export function addressOf(view, value = '', section = '') {
     if (view === 'overview') return section ? NOT_ANALYZED : '#/';
-    return `#/${views[view]}/${value.split('/').map(encodeURIComponent).join('/')}${section && `?${section}`}`;
+    return `#/${views[view]}/${encoded(value)}${section && `?${encoded(section)}`}`;
+}
+
+function sectionOf(named) {
+    try {
+        return decodeURIComponent(named);
+    } catch {
+        return named; // which is of no section
+    }
 }
 
 export function routeOf(hash) {
-    const [typed, section = ''] = hash.split('?');
+    const [typed, named = ''] = hash.split('?');
+    const section = sectionOf(named);
     if (['', '#', '#/', '#/search/'].includes(typed)) return { view: 'overview', value: '', section };
     if (hash === NOT_ANALYZED) return { view: 'overview', value: '', section: 'not-analyzed' };
     const address = ['#/issues', '#/report', '#/start'].includes(typed) ? `${typed}/` : typed;

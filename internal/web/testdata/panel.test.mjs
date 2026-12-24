@@ -147,7 +147,7 @@ test('a package has its facts, what it depends on and what uses it', () => {
     assert.equal(text(all(page, 'h1')[0]), './internal/order');
     assert.deepEqual(links(page), ['example.com/shop -> #/', './internal/ -> #/directories/internal', './internal/order/ -> #/directories/internal/order',
         'Depends on 2 -> #/packages/internal/order?depends-on', 'Used by 1 -> #/packages/internal/order?used-by',
-        'See the ranking -> #/start/?look-first', 'Medium Global Complexity ./cmd/shop → ./internal/order -> #/issue/worst',
+        'See the ranking -> #/start/?package/internal/order', 'Medium Global Complexity ./cmd/shop → ./internal/order -> #/issue/worst',
         'Medium Diagnostic Hidden Coupling ./cmd/shop → ./internal/store -> #/issue/hidden',
         './internal/order/tax -> #/packages/internal/order/tax', './internal/store -> #/packages/internal/store', './cmd/shop -> #/packages/cmd/shop']);
 });

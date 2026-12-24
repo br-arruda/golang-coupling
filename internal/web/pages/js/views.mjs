@@ -4,7 +4,7 @@ import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, director
 import { reportPage } from './report.mjs';
 import { addressOf } from './route.mjs';
 import { isNamed, nameIn, search } from './search.mjs';
-import { startPage } from './start.mjs';
+import { inRanking, startPage } from './start.mjs';
 
 const FIRST_OF_A_SEARCH = 50;
 
@@ -200,12 +200,13 @@ function packagePage(panel, pkg, open) {
 }
 
 /** The issues of a package, below why it is one of those to look at first when it is. */
-function issuesSection(panel, { issues, ranked, not_read: isNotRead }, open) {
+function issuesSection(panel, pkg, open) {
+    const { issues, ranked, not_read: isNotRead } = pkg;
     const { total, review } = panel.start.ranking;
     return el('section', { class: 'of-package', 'aria-labelledby': 'issues' }, el('h2', { id: 'issues', tabindex: '-1' }, 'Issues'),
         ranked ? [el('p', null, `${total === 1 ? 'The only package' : `Number ${ranked.place} of the ${total} packages`} to look at first. ${ranked.why}.`),
             el('p', null, review),
-            ways(['See the ranking', addressOf('start', '', 'look-first')])] : null,
+            ways(['See the ranking', addressOf('start', '', inRanking(pkg))])] : null,
         issues && issues.counted.length === 0 ? el('p', null, `${issues.others_left_out}.`) : null,
         issues ? el('div', { class: 'grouped' }, issuesOf(panel, issues, '', open)) : null,
         issues || !isNotRead ? null : el('p', null, NOT_KNOWN),

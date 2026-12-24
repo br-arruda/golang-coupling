@@ -26,8 +26,9 @@ export function page(panel, title, content, said = '') {
 /** A page in the place of the one that the address is of, whose sections are not known to be missing. */
 export const withoutParts = drawn => ({ ...drawn, hasNoParts: true });
 
-/** The title of the section of a page that an address names. A page has other elements with a name, which are of no section. */
-export const sectionIn = (content, name) => ['h2', 'h3'].flatMap(tag => [...content.querySelectorAll(tag)]).find(title => title.getAttribute('id') === name);
+/** What an address names in a page: the title of a section, or a package of the ranking. A page has other elements with a name,
+ *  which no address leads to. */
+export const sectionIn = (content, name) => ['h2', 'h3', '.ranked'].flatMap(which => [...content.querySelectorAll(which)]).find(each => each.getAttribute('id') === name);
 
 const VIEWS = {
     overview: 'The first page', directory: 'The page of this directory', package: 'The page of this package', issues: 'The list of issues',

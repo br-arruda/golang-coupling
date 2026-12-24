@@ -3,6 +3,7 @@ import { sectionIn } from './parts.mjs';
 import { contentsAt, elementAt, markSection, placeOf, putContents, showInContents, signCuts } from './place.mjs';
 import { addressOf, routeOf } from './route.mjs';
 import { search } from './search.mjs';
+import { openFor } from './start.mjs';
 import { failurePage, pageOf } from './views.mjs';
 
 const content = document.getElementById('content');
@@ -100,15 +101,16 @@ const isSamePage = (a, b) => a.view === b.view && a.value === b.value;
 function render(how) {
     if (!panel) return;
     const route = routeOf(location.hash);
-    if (!history.state?.open) keep({ open: openFirst(panel, route) });
-    const { open, scroll, focus, contents } = history.state;
+    const open = history.state?.open ?? openFirst(panel, route);
+    keep({ open: [...open, ...openFor(panel, route).filter(id => !open.includes(id))] });
+    const { scroll, focus, contents } = history.state;
     const isWriting = document.activeElement === query;
     last = { route };
     if (route.view === 'report' && !report.told) {
         reached = { how, scroll, focus, contents };
         if (!report.isTrying) readReport();
     }
-    draw(open);
+    draw(history.state.open);
     if (!isWriting || route.view !== 'search') query.value = route.view === 'search' ? route.value : '';
     const isNew = how === 'followed' || how === 'tried' || scroll === undefined;
     if (isNew && route.section && !isWriting) {
@@ -128,7 +130,7 @@ function render(how) {
 
 function reach(section) {
     const heading = sectionIn(content, section) ?? content.querySelector('h1');
-    heading.setAttribute('tabindex', '-1'); // for a section to which no page has a link
+    if (heading.localName !== 'a') heading.setAttribute('tabindex', '-1'); // for a section to which no page has a link
     heading.scrollIntoView();
     heading.focus({ preventScroll: true });
     markSection(content, section);
