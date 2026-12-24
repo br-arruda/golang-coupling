@@ -49,7 +49,7 @@ func ParseGrade(letter string) (Grade, bool) {
 // enoughCouplings is the number of internal couplings below which the absence of issues is no evidence of balance.
 const enoughCouplings = 10
 
-// gradeOf follows the graded issues over the number of internal couplings. The Low ones never count.
+// gradeOf follows the graded issues over the number of internal couplings.
 func gradeOf(graded []Issue, internalCouplings int) Grade {
 	critical, high, medium := count(graded, Critical), count(graded, High), count(graded, Medium)
 	over := func(issues int, share float64) bool { return float64(issues)/float64(internalCouplings) > share }
@@ -69,7 +69,9 @@ func gradeOf(graded []Issue, internalCouplings int) Grade {
 	}
 }
 
-// graded leaves the diagnostics out of a list of issues.
+// graded leaves out of a list the issues that never count for the grade: the diagnostics and the Low ones.
 func graded(listed []Issue) []Issue {
-	return slices.DeleteFunc(slices.Clone(listed), func(issue Issue) bool { return issue.Kind.Diagnostic() })
+	return slices.DeleteFunc(slices.Clone(listed), func(issue Issue) bool {
+		return issue.Kind.Diagnostic() || issue.Severity == Low
+	})
 }
