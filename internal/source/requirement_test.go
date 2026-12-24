@@ -32,6 +32,7 @@ func TestARequirementIsReadInEveryFormThatAGoModAllows(t *testing.T) {
 		"quoted":                 "require \"x.io/log\" `v1.2.3`\n",
 		"beside other blocks":    "exclude (\n\tx.io/log v1.2.4\n)\nretract (\n\tv0.1.0\n\t[v0.2.0, v0.3.0]\n)\ntool x.io/log\nrequire x.io/log v1.2.3\nexclude x.io/log v1.2.5\n",
 		"beside a word like it":  "requires x.io/log v9.0.0\nrequire x.io/log v1.2.3\n",
+		"half of a replace":      "require x.io/log v1.2.3\nreplace x.io/log =>\n",
 		"replaced for a version": "require x.io/log v1.2.3\nreplace x.io/log v1.0.0 => ../log\n",
 	} {
 		if got, _ := requiredBy(t, map[string]string{"go.mod": start + text}, "x.io/log"); got != want {
@@ -40,7 +41,7 @@ func TestARequirementIsReadInEveryFormThatAGoModAllows(t *testing.T) {
 	}
 	for name, text := range map[string]string{
 		"nothing": "", "only a comment": "// require x.io/log v1.2.3\n", "another block": "exclude (\n\tx.io/log v1.2.3\n)\n",
-		"half of one": "require x.io/log\n", "a broken quote": "require \"x.io/log v1.2.3\n",
+		"half of one": "require x.io/log\n", "a word too many": "require x.io/log v1.2.3 v1.2.4\n", "a broken quote": "require \"x.io/log v1.2.3\n",
 		"words that are missing": "require\nreplace\nreplace x.io/log\n",
 	} {
 		if got, own := requiredBy(t, map[string]string{"go.mod": start + text}, "x.io/log"); got != (coupling.Requirement{}) || own {

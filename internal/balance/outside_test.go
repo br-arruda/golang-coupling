@@ -64,6 +64,24 @@ func TestTheOutsideModulesAreListedByHowManyPackagesUseThem(t *testing.T) {
 	}
 }
 
+func TestModulesThatAsManyPackagesUseComeByPathAfterTheOnesThatMoreUse(t *testing.T) {
+	project := coupling.NewProject(appModule)
+	for _, path := range []string{"g.io", "c.io", "a.io", "f.io", "b.io", "e.io", "d.io"} {
+		use(project, "api", path, coupling.Call)
+	}
+	use(project, "api", "z.io", coupling.Call)
+	use(project, "web", "z.io", coupling.Call)
+
+	var got []string
+	for _, module := range OutsideOf(project, required).Modules {
+		got = append(got, module.Path)
+	}
+
+	if got, want := strings.Join(got, " "), "z.io a.io b.io c.io d.io e.io f.io g.io"; got != want {
+		t.Errorf("the modules come as %s, want %s", got, want)
+	}
+}
+
 func TestTheStrengthOfAModuleIsTheOneOfMostOfItsReferencesAndTheStrongerOnATie(t *testing.T) {
 	const contract, model, functional, intrusive = coupling.Call, coupling.FieldRead, coupling.VariableWrite, coupling.Linkname
 	for _, test := range []struct {

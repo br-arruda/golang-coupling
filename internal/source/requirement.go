@@ -83,7 +83,6 @@ func directives(goMod, word string) [][]string {
 			block = ""
 		case block == word:
 			found = append(found, words)
-		case block != "":
 		case len(words) > 1 && words[1] == "(":
 			block = words[0]
 		case words[0] == word:
