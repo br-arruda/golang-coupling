@@ -96,7 +96,7 @@ const goldenReport = `# Coupling Analysis Report
 
 **3. 🟡 './internal/billing' → './internal/order'**
 
-- **Issue**: Hidden Coupling - Strong temporal co-change without code dependency: internal/billing/invoice.go and internal/order/order.go changed together in 9 commits (75% ratio).
+- **Issue**: Hidden Coupling - Strong temporal co-change without code dependency: internal/billing/invoice.go and internal/order/order.go changed together in at least 9 commits (75% ratio).
 - **Why**: Files of two packages frequently change together with no reference between the packages. This suggests implicit shared knowledge or a missing abstraction.
 - **Action**: Confirm a shared change requirement before choosing a shared abstraction or retaining separate implementations.
 - **Balance Score**: 0.25
@@ -235,8 +235,8 @@ This is what the history shows, evidence to confirm and not issues: the two file
 
 | File | File | Commits Together | Ratio |
 |---|---|---|---|
-| 'internal/api/order.go' | 'internal/order/order.go' | 3 | 100% |
-| 'internal/order/order.go' | 'internal/billing/invoice.go' | 9 | 75% |
+| 'internal/api/order.go' | 'internal/order/order.go' | at least 3 | 100% |
+| 'internal/order/order.go' | 'internal/billing/invoice.go' | at least 9 | 75% |
 
 ## Balance Guidelines
 
@@ -329,12 +329,13 @@ func shop() *coupling.Project {
 	return project
 }
 
-// togetherInShop has a pair of packages that refer to each other, which is no hidden coupling.
+// togetherInShop has a pair of packages that refer to each other, which is no hidden coupling. The history is cut, as that
+// of the packages.
 var togetherInShop = []balance.CoChange{
 	{First: in("internal/api"), Second: in("internal/order"),
-		FirstFile: "internal/api/order.go", SecondFile: "internal/order/order.go", Commits: 3, Ratio: 1},
+		FirstFile: "internal/api/order.go", SecondFile: "internal/order/order.go", Commits: 3, HistoryCut: true, Ratio: 1},
 	{First: in("internal/order"), Second: in("internal/billing"),
-		FirstFile: "internal/order/order.go", SecondFile: "internal/billing/invoice.go", Commits: 9, Ratio: 0.75},
+		FirstFile: "internal/order/order.go", SecondFile: "internal/billing/invoice.go", Commits: 9, HistoryCut: true, Ratio: 0.75},
 }
 
 // issuesOfShop are those that the detectors give, so that the text is one that the tool can print.
