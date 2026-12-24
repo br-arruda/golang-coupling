@@ -34,7 +34,7 @@ type document struct {
 	Manifest        manifestDocument   `json:"analysis_manifest"`
 	Issues          []issueDocument    `json:"issues"`
 	CoChanges       []coChangeDocument `json:"temporal_couplings"`
-	Packages        []struct{}         `json:"packages"`
+	Packages        []packageDocument  `json:"packages"`
 }
 
 type totalsDocument struct {
@@ -100,7 +100,7 @@ func (j JSON) Write(w io.Writer) error {
 		Manifest:        manifestOf(j.Manifest),
 		Issues:          j.issues(inside),
 		CoChanges:       mostTogether(j.CoChanges),
-		Packages:        []struct{}{},
+		Packages:        j.packages(inside),
 	})
 }
 
