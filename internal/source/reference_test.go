@@ -62,6 +62,7 @@ var (
 	Index   map[string]*Item
 	List    []Item
 	Total   int
+	Queue   chan *Item
 	Source  Reader
 	Closer  interface{ Close() }
 )
@@ -97,13 +98,23 @@ func uses(t *testing.T, code string) []string {
 	return lines
 }
 
-// references describes each reference of a project in a line, in the order of the model.
+// references describes in a line each reference that uses a name of another package of the project, in the order of the
+// model.
 func references(t *testing.T, root string) []string {
 	t.Helper()
+	return referencesOf(t, root, func(tied coupling.Coupling, reference coupling.Reference) bool {
+		return tied.Internal() && reference.Kind != coupling.BareImport
+	})
+}
+
+func referencesOf(t *testing.T, root string, kept func(coupling.Coupling, coupling.Reference) bool) []string {
+	t.Helper()
 	var lines []string
-	for _, each := range source.Read(find(t, root)).Couplings() {
+	for _, each := range source.Read(find(t, root)).Project.Couplings() {
 		for _, reference := range each.References {
-			lines = append(lines, describe(each.Target, reference))
+			if kept(each, reference) {
+				lines = append(lines, describe(each.Target, reference))
+			}
 		}
 	}
 	return lines
@@ -142,7 +153,7 @@ func TestAReferenceSaysWhereItIsMade(t *testing.T) {
 	got := references(t, write(t, files))
 
 	want := []string{
-		"TypeUse store/store.go:46 deep.Sizer",
+		"TypeUse store/store.go:47 deep.Sizer",
 		"Call use/dot.go:5 store.New",
 		"ConstantUse use/dot.go:5 store.Limit",
 		"ConstantUse use/below/a.go:6 store.Limit",
@@ -189,6 +200,9 @@ func TestAConstantAndATypeAreUsedByTheirNames(t *testing.T) {
 		"in make and new":       {"var x, y = make([]store.Item, 1), new(store.Part)", "TypeUse store.Item, TypeUse store.Part"},
 		"as a type argument":    {"var x store.Keyed[store.Code]", "TypeUse store.Keyed, TypeUse store.Code"},
 		"in an assertion":       {"func f(a any) { _ = a.(store.Item) }", "TypeUse store.Item"},
+		"of an unknown value":   {"var x = outside.F().(store.Item)", "TypeUse store.Item"},
+		"as an unknown key":     {"var x = outside.M{store.Limit: 1}", "ConstantUse store.Limit"},
+		"of a hidden package":   {"func f(store struct{ Limit int }) { _ = outside.M{store.Limit: 1} }", ""},
 		"in a type switch":      {"func f(a any) { switch a.(type) { case store.Item, *store.Part: } }", "TypeUse store.Item, TypeUse store.Part"},
 		"in an empty literal":   {"var x = store.Item{}", "TypeUse store.Item"},
 		"in a literal of other": {"var x = []store.Item{{}, {}}", "TypeUse store.Item"},
@@ -214,22 +228,29 @@ func TestAVariableOfAnotherPackageIsRead(t *testing.T) {
 
 func TestAVariableOfAnotherPackageIsWritten(t *testing.T) {
 	useCases(t, map[string][2]string{
-		"assigned":                 {"func f() { store.Total = 1 }", "VariableWrite store.Total"},
-		"among others":             {"func f() { a, (store.Total) = 1, 2; _ = a }", "VariableWrite store.Total"},
-		"with an operation":        {"func f() { store.Total += 1 }", "VariableWrite store.Total"},
-		"incremented":              {"func f() { store.Total++; store.Total-- }", "VariableWrite store.Total, VariableWrite store.Total"},
-		"by a loop":                {"func f() { for store.Total = range 3 {} }", "VariableWrite store.Total"},
-		"as the value of a loop":   {"func f(x []int) { for _, store.Total = range x {} }", "VariableWrite store.Total"},
-		"by a receive":             {"func f(c chan int) { select { case store.Total = <-c: } }", "VariableWrite store.Total"},
-		"what it points to":        {"func f() { *store.Shared = store.Default }", "VariableWrite store.Shared, VariableRead store.Default"},
-		"an element":               {"func f() { store.Index[\"a\"] = nil }", "VariableWrite store.Index"},
-		"by delete":                {"func f() { delete(store.Index, \"a\") }", "VariableWrite store.Index"},
-		"by clear":                 {"func f() { clear((store.Index)) }", "VariableWrite store.Index"},
-		"appended to":              {"func f() { store.List = append(store.List, store.Default) }", "VariableWrite store.List, VariableRead store.List, VariableRead store.Default"},
-		"not by another delete":    {"func f() { delete := func(any) {}; delete(store.Index) }", "VariableRead store.Index"},
-		"not by another call":      {"func f() { func(any) {}(store.Index) }", "VariableRead store.Index"},
-		"not as the deleted key":   {"func f(x map[int]int) { delete(x, store.Total) }", "VariableRead store.Total"},
-		"not as the key it writes": {"func f(x map[int]int) { x[store.Total]++ }", "VariableRead store.Total"},
+		"assigned":                  {"func f() { store.Total = 1 }", "VariableWrite store.Total"},
+		"among others":              {"func f() { a, (store.Total) = 1, 2; _ = a }", "VariableWrite store.Total"},
+		"with an operation":         {"func f() { store.Total += 1 }", "VariableWrite store.Total"},
+		"incremented":               {"func f() { store.Total++; store.Total-- }", "VariableWrite store.Total, VariableWrite store.Total"},
+		"by a loop":                 {"func f() { for store.Total = range 3 {} }", "VariableWrite store.Total"},
+		"as the value of a loop":    {"func f(x []int) { for _, store.Total = range x {} }", "VariableWrite store.Total"},
+		"by a receive":              {"func f(c chan int) { select { case store.Total = <-c: } }", "VariableWrite store.Total"},
+		"what it points to":         {"func f() { *store.Shared = store.Default }", "VariableWrite store.Shared, VariableRead store.Default"},
+		"an element":                {"func f() { store.Index[\"a\"] = nil }", "VariableWrite store.Index"},
+		"by delete":                 {"func f() { delete(store.Index, \"a\") }", "VariableWrite store.Index"},
+		"by clear":                  {"func f() { clear((store.Index)) }", "VariableWrite store.Index"},
+		"appended to":               {"func f() { store.List = append(store.List, store.Default) }", "VariableWrite store.List, VariableRead store.List, VariableRead store.Default"},
+		"through a slice of it":     {"func f() { store.List[1:][0] = store.Default }", "VariableWrite store.List, VariableRead store.Default"},
+		"through its address":       {"func f() { (&store.Default).ID = 1; *(&store.Total) = 1 }", "VariableWrite store.Default, FieldWrite store.Item.ID, VariableWrite store.Total"},
+		"by copy":                   {"func f() { copy(store.List, store.List[1:]) }", "VariableWrite store.List, VariableRead store.List"},
+		"by copy, in part":          {"func f() { copy(store.List[1:], nil) }", "VariableWrite store.List"},
+		"not by its address given":  {"func f(g func(*int), x map[*int]int) { g(&store.Total); x[&store.Total] = 1 }", "VariableRead store.Total, VariableRead store.Total"},
+		"not as a limit of a slice": {"func f(x []int) { x[store.Total:][0] = 1 }", "VariableRead store.Total"},
+		"not by what it gives":      {"func f() { (<-store.Queue).ID = 1 }", "VariableRead store.Queue, FieldWrite store.Item.ID"},
+		"not by another delete":     {"func f() { delete := func(any) {}; delete(store.Index) }", "VariableRead store.Index"},
+		"not by another call":       {"func f() { func(any) {}(store.Index) }", "VariableRead store.Index"},
+		"not as the deleted key":    {"func f(x map[int]int) { delete(x, store.Total) }", "VariableRead store.Total"},
+		"not as the key it writes":  {"func f(x map[int]int) { x[store.Total]++ }", "VariableRead store.Total"},
 	})
 }
 

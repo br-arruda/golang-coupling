@@ -67,7 +67,8 @@ func Run(options Options) (*Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
-	project := source.Read(found)
+	reading := source.Read(found)
+	project := reading.Project
 	history, noHistory := options.readHistory(root)
 	DescribeVolatility(project, settings, history, noHistory)
 	return &Analysis{

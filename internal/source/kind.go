@@ -83,22 +83,46 @@ func isUnsafePointer(of types.Type) bool {
 }
 
 func functionKind(at place) coupling.Kind {
-	at = at.withoutArguments()
-	if call, ok := at.parent().(*ast.CallExpr); ok && call.Fun == at.node {
+	if isCalled(at) {
 		return coupling.Call
 	}
 	return coupling.FunctionValue
 }
 
-// variableKind tells a variable that is written, itself or through what it holds. Its address and a method that is called
-// on it are no writes: most of them write nothing (ADR-007).
+func isCalled(at place) bool {
+	at = at.withoutArguments()
+	call, ok := at.parent().(*ast.CallExpr)
+	return ok && call.Fun == at.node
+}
+
+// outsideKind is how a name of a package that was not read is used. What it stands for is not known, so all that is not a
+// call nor a write is the use of what the package offers.
+func (u *user) outsideKind(at place) coupling.Kind {
+	if isCalled(at) {
+		return coupling.Call
+	}
+	if u.isWritten(at) {
+		return coupling.VariableWrite
+	}
+	return coupling.TypeUse
+}
+
 func (u *user) variableKind(at place) coupling.Kind {
-	for held := true; held; at, held = at.holder() {
-		if isAssigned(at) || u.isEmptied(at) {
-			return coupling.VariableWrite
-		}
+	if u.isWritten(at) {
+		return coupling.VariableWrite
 	}
 	return coupling.VariableRead
+}
+
+// isWritten says whether a variable is written, itself or through what it holds. Its address given away and a method that is
+// called on it are no writes: most of them write nothing (ADR-007).
+func (u *user) isWritten(at place) bool {
+	for held := true; held; at, held = at.holder() {
+		if isAssigned(at) || u.isWrittenByGo(at) {
+			return true
+		}
+	}
+	return false
 }
 
 func fieldKind(at place) coupling.Kind {
@@ -128,8 +152,8 @@ func isAssigned(at place) bool {
 	}
 }
 
-// isEmptied says whether the delete or the clear of Go takes elements out of an expression.
-func (u *user) isEmptied(at place) bool {
+// isWrittenByGo says whether a function of Go puts elements in an expression or takes them out of it.
+func (u *user) isWrittenByGo(at place) bool {
 	call, ok := at.parent().(*ast.CallExpr)
 	if !ok || len(call.Args) == 0 || call.Args[0] != at.node {
 		return false
@@ -139,7 +163,7 @@ func (u *user) isEmptied(at place) bool {
 		return false
 	}
 	_, ofGo := u.info.Uses[name].(*types.Builtin)
-	return ofGo && (name.Name == "delete" || name.Name == "clear")
+	return ofGo && slices.Contains([]string{"clear", "copy", "delete"}, name.Name)
 }
 
 // place is an expression in the tree of its file.
@@ -175,14 +199,18 @@ func (p place) withoutParentheses() place {
 	}
 }
 
-// holder is the place of the field, of the element or of the value pointed to that is reached through this one, false when
-// it is used in another way.
+// holder is the place of the field, of the elements, of the value pointed to or of the address that is reached through this
+// one, false when it is used in another way.
 func (p place) holder() (place, bool) {
 	switch parent := p.parent().(type) {
 	case *ast.SelectorExpr, *ast.StarExpr:
 		return p.outward().withoutParentheses(), true
 	case *ast.IndexExpr:
 		return p.outward().withoutParentheses(), parent.X == p.node
+	case *ast.SliceExpr:
+		return p.outward().withoutParentheses(), parent.X == p.node
+	case *ast.UnaryExpr:
+		return p.outward().withoutParentheses(), parent.Op == token.AND
 	default:
 		return p, false
 	}
