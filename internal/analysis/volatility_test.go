@@ -126,14 +126,19 @@ func TestThePatternsThatSelectNoPackageOfTheProjectAreTold(t *testing.T) {
 	}
 }
 
-// directoryWith makes a temporary directory with one file, and gives its path as the history of git names it.
+// directoryWith makes a temporary directory with one file, and gives its path.
 func directoryWith(t *testing.T, file, content string) string {
+	t.Helper()
+	return directoryOf(t, map[string]string{file: content})
+}
+
+// realDirectory makes a temporary directory and gives its path with no link in it, as the history of git names it.
+func realDirectory(t *testing.T) string {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(root, file), content)
 	return root
 }
 
