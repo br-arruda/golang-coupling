@@ -42,13 +42,16 @@ export const rows = node => all(node, 'tr').map(row => row.children.map(text).jo
 const later = () => new Promise(done => setTimeout(done, 0));
 
 /** A stand-in for the browser at this address, with the panel running in it: what a person does is a call, and what they see is
- *  a text. The answers are what the server gives to each request of the document, the last of them for good. */
+ *  a text. The answers are what the server gives to each request of the document, the last of them for good. What it gives of the
+ *  code is told with givesLines. */
 export async function browserAt(hash, ...answers) {
     const ids = Object.fromEntries(['content', 'query', 'said', 'search', 'skip'].map(id => [id, new Node(id)]));
     const listeners = {};
     const entries = [{ hash, state: null }];
     let now = 0;
     let scroll = 0;
+    const asked = [];
+    let lines = () => new Error('no lines');
     const moveTo = place => { now = place; setTimeout(() => listeners.popstate({}), 0); };
     ids.query.value = '';
     ids.query.disabled = true;
@@ -68,11 +71,12 @@ export async function browserAt(hash, ...answers) {
             replaceState(state, _, value = entries[now].hash) { entries[now] = { hash: value, state }; },
             back() { moveTo(now - 1); },
         },
-        fetch: async () => {
+        fetch: async address => {
+            if (address !== '/api/panel') asked.push(address);
             await wait;
-            const answer = answers.length > 1 ? answers.shift() : answers[0];
+            const answer = address !== '/api/panel' ? lines(address) : (answers.length > 1 ? answers.shift() : answers[0]);
             if (answer instanceof Error) throw answer;
-            return { ok: answer.status === undefined, status: answer.status ?? 200, json: async () => answer };
+            return { ok: answer.status === undefined, status: answer.status ?? 200, json: async () => answer, text: async () => answer.text };
         },
     });
     await import(`../pages/js/main.mjs?${browsers++}`);
@@ -87,6 +91,10 @@ export async function browserAt(hash, ...answers) {
         /** What has the focus: its text, or its name when it has none. */
         get focus() { return document.activeElement && (text(document.activeElement) || document.activeElement.tag); },
         scrollTo: y => { scroll = y; listeners.scroll({}); return new Promise(done => setTimeout(done, 160)); },
+        /** What the server answers to a request of lines, by its address: an answer, or an error. */
+        givesLines: answer => { lines = answer; },
+        /** The addresses of the lines that were asked for. */
+        get asked() { return asked; },
         slow: () => { let answer; wait = new Promise(done => { answer = done; }); return answer; },
         settle: later,
         get hash() { return location.hash; },

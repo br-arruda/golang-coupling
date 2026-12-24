@@ -11,6 +11,7 @@
     --good: #1a7f37;
     --fair: #9a6700;
     --bad: #cf222e;
+    --marked: #fff3c4;
     --row: 36px;
 }
 
@@ -23,6 +24,7 @@
         --line: #3d444d;
         --edge: #7d8590;
         --link: #6cb0ff;
+        --marked: #4a3a10;
     }
 }
 
@@ -88,6 +90,7 @@ button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); c
 .letter-a, .letter-b { background: var(--good); }
 .letter-d, .letter-f { background: var(--bad); }
 .why { display: grid; gap: 8px; align-content: center; }
+.next { font-weight: 600; }
 .counts { max-width: 360px; }
 .counts dl { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .counts p { margin-top: 4px; }
@@ -95,6 +98,11 @@ button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); c
 .counts dd { font-size: 20px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .counts dd + dd { font-size: 14px; font-weight: 400; color: var(--quiet); }
 .counts .none dd { color: var(--quiet); font-weight: 400; }
+/* The name and the number of a severity answer together for the link to its issues. */
+.counts dl > div { position: relative; min-width: 44px; min-height: 44px; }
+.counts dd a::after { content: ""; position: absolute; inset: 0; border-radius: 4px; }
+.counts dd a:focus-visible { outline: none; }
+.counts dd a:focus-visible::after { outline: 2px solid var(--link); outline-offset: 2px; }
 
 /* Two sections are 24 px apart when one is above the other, as any two are, and 32 px when they are side by side. */
 .columns, .halves { display: grid; gap: 24px 32px; }
@@ -119,6 +127,49 @@ tbody th a:focus-visible, .list a:focus-visible { outline: none; }
 tbody th a:focus-visible::after, .list a:focus-visible::after { outline: 2px solid var(--link); outline-offset: -3px; }
 tbody th:hover, .list li:hover { background: var(--raised); }
 
+/* What an issue weighs is told by its word, and its colour only repeats it. */
+.severity { display: inline-block; min-width: 72px; padding: 0 8px; font-size: 14px; font-weight: 600; line-height: 24px; text-align: center; color: #ffffff; background: var(--bad); border-radius: 4px; }
+.severity-medium { background: var(--fair); }
+.severity-low { color: var(--text); background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+
+.filter { display: flex; flex-wrap: wrap; gap: 8px; }
+.filter a, .filter span { display: flex; align-items: center; justify-content: center; min-width: var(--row); min-height: var(--row); padding: 0 12px; border: 1px solid var(--edge); border-radius: 6px; font-variant-numeric: tabular-nums; }
+.filter a:hover { border-color: var(--text); }
+.filter span { color: var(--quiet); border-color: transparent; }
+.filter a[aria-current] { color: var(--ground); background: var(--text); border-color: var(--text); text-decoration: none; font-weight: 600; }
+
+/* An issue has its kind above and its packages below, so that both are read down the list. */
+.issues { max-width: 840px; }
+.issues li { display: grid; grid-template-columns: 72px 1fr auto; gap: 0 12px; align-items: start; padding: 8px 12px; }
+.issues li a { padding: 0; text-decoration: none; }
+.issues .kind { display: block; font-weight: 600; text-decoration: underline; }
+.issues .ends { display: block; font-size: 14px; color: var(--text); }
+.issues .quiet { line-height: 24px; }
+
+.standing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+.reason { display: grid; gap: 8px; max-width: 840px; }
+.reason:empty { display: none; }
+
+.evidence { border: 1px solid var(--line); border-radius: 6px; }
+.evidence li + li { border-top: 1px solid var(--line); }
+.evidence summary, .evidence .told { min-height: var(--row); padding: calc((var(--row) - 24px) / 2) 12px; }
+.evidence summary { cursor: pointer; }
+.evidence summary:hover { background: var(--raised); }
+.evidence summary:focus-visible { outline-offset: -2px; border-radius: 4px; }
+.evidence .place { margin-right: 12px; font: 14px/24px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.evidence summary .quiet, .evidence .told .quiet { margin-left: 12px; }
+.code { display: grid; gap: 12px; padding: 0 12px 12px; }
+.code > * { min-width: 0; }
+.failure { display: grid; gap: 12px; }
+/* The wait has the height of the fifteen lines that most places have, so that nothing below moves when they arrive. */
+.wait { min-height: 316px; }
+pre { display: grid; grid-template-columns: minmax(100%, max-content); margin: 0; padding: 8px 0; overflow-x: auto; font: 14px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace; tab-size: 4; background: var(--raised); border-radius: 6px; }
+/* A line is as wide as the longest, so that the mark of one goes to the end of what is scrolled. */
+.line { display: block; padding-right: 12px; color: inherit; background: none; border-left: 4px solid transparent; white-space: pre; }
+mark.line { background: var(--marked); border-color: var(--fair); }
+.at { display: inline-block; min-width: 5ch; margin-right: 12px; text-align: right; color: var(--quiet); user-select: none; }
+mark .at { color: var(--text); font-weight: 600; }
+
 /* A link in a text is as easy to touch as the others, however short, and moves nothing beside it. */
 p a { position: relative; padding: 14px 0; }
 p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--row); }
@@ -127,6 +178,7 @@ p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width:
 .title h1 { line-height: var(--row); }
 .title h1 a { padding: 2px 0; text-decoration: none; }
 .title h1 .name { text-decoration: underline; }
+.title nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .title nav a, .numbers a { display: inline-block; min-width: var(--row); padding: calc((var(--row) - 24px) / 2) 0; }
 .numbers { display: flex; flex-wrap: wrap; gap: 0 24px; }
 
@@ -177,4 +229,8 @@ p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width:
     tbody th .quiet, .list .quiet { display: block; margin: -8px 0 0; }
     .list li { display: block; }
     .list .quiet { padding-bottom: 8px; }
+    .issues li { display: grid; grid-template-columns: 72px 1fr; }
+    .issues .quiet { grid-column: 2; padding: 0; margin: 0; }
+    .evidence .place { margin: 0; }
+    .evidence .what, .evidence .told .quiet, .evidence summary .quiet { display: block; margin: 0; }
 }
