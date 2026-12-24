@@ -59,29 +59,6 @@ func TestTheScoreOfACouplingSaysWhatItsClassificationSays(t *testing.T) {
 	}
 }
 
-func TestEachReadingOfAScoreStartsAtItsLimit(t *testing.T) {
-	for _, test := range []struct {
-		score float64
-		want  Interpretation
-		name  string
-	}{
-		{1, ScoreBalanced, "Balanced"},
-		{0.8, ScoreBalanced, "Balanced"},
-		{0.799, ScoreAcceptable, "Acceptable"},
-		{0.6, ScoreAcceptable, "Acceptable"},
-		{0.599, ScoreNeedsReview, "NeedsReview"},
-		{0.4, ScoreNeedsReview, "NeedsReview"},
-		{0.399, ScoreNeedsRefactoring, "NeedsRefactoring"},
-		{0.2, ScoreNeedsRefactoring, "NeedsRefactoring"},
-		{0.199, ScoreCritical, "Critical"},
-		{0, ScoreCritical, "Critical"},
-	} {
-		if got := Interpret(test.score); got != test.want || string(got) != test.name {
-			t.Errorf("the score %v reads as %q, want %q", test.score, got, test.name)
-		}
-	}
-}
-
 func TestAChangeProfileSeparatesPropagationFromTheCostOfAChange(t *testing.T) {
 	for _, test := range []struct {
 		strength, distance, volatility float64

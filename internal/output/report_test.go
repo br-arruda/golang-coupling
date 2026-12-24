@@ -64,10 +64,12 @@ func TestACouplingIsCountedAsBalancedOnlyWhenThatIsKnown(t *testing.T) {
 		volatility coupling.Volatility
 		want       string
 	}{
-		{"weak and stable", store, coupling.Call, coupling.LowVolatility, "1 (100%)"},
+		{"weak and far, of a volatile target", store, coupling.Call, coupling.HighVolatility, "1 (100%)"},
+		{"weak and near, of a stable target", tax, coupling.Call, coupling.LowVolatility, "1 (100%)"},
+		{"strong and far, of a stable target", store, coupling.Linkname, coupling.LowVolatility, "1 (100%)"},
 		{"at the middle of the scale", tax, coupling.FieldRead, coupling.MediumVolatility, "0 (0%)"},
-		{"weak, near and of a volatility that is not known", tax, coupling.FieldRead, coupling.UnknownVolatility, "0 (0%)"},
-		{"balanced whatever the volatility is", tax, coupling.Linkname, coupling.UnknownVolatility, "1 (100%)"},
+		{"weak and near, of a volatility that is not known", tax, coupling.FieldRead, coupling.UnknownVolatility, "0 (0%)"},
+		{"strong and near, of a volatility that is not known", tax, coupling.Linkname, coupling.UnknownVolatility, "1 (100%)"},
 		{"to a package outside the project", coupling.Package{ImportPath: "net/http"}, coupling.Call, "", "0"},
 	} {
 		project := coupling.NewProject(module)
