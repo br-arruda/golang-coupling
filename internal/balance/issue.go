@@ -78,4 +78,7 @@ type Issue struct {
 	Action string
 	// Score is the balance of what was found, from 0 to 1, the best.
 	Score float64
+
+	// volatileByHistory says of a cascading change risk whether only commits show its volatility.
+	volatileByHistory bool
 }

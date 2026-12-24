@@ -37,6 +37,7 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 	switch c.Volatility {
 	case coupling.HighVolatility:
 		issue.Kind = CascadingChangeRisk
+		issue.volatileByHistory = isVolatileByHistory(project, c)
 		note = originsOfVolatility(project, c)
 	case coupling.MediumVolatility:
 		issue.Severity = Medium
