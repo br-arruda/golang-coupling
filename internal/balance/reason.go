@@ -12,9 +12,10 @@ import (
 type Reason struct {
 	// Summary is the whole explanation, in one line.
 	Summary string
-	// Leading are the kinds of issue that weigh most, three at most.
+	// Leading are the kinds of the issues that drive the grade, those that weigh most, three at most. With a High or a
+	// Critical issue, the Medium ones drive nothing and are not counted here.
 	Leading []Contribution
-	// Dimension is the one whose issues weigh most, empty when no issue counts.
+	// Dimension is the one that weighs most among the issues that drive the grade, empty when no issue counts.
 	Dimension Dimension
 	// VolatilityNote says how much volatility has to do with the grade, empty when it has nothing.
 	VolatilityNote string
@@ -59,15 +60,27 @@ func reasonFor(listed []Issue, internalCouplings int) Reason {
 		return Reason{Summary: lackOfIssues(internalCouplings) +
 			notGraded(diagnostics, "diagnostic(s)") + notGraded(len(listed)-diagnostics, "low issue(s)")}
 	}
+	drivers := driving(issues)
 	reason := Reason{
-		Leading:        leadingKinds(issues),
-		Dimension:      dominantDimension(issues),
+		Leading:        leadingKinds(drivers),
+		Dimension:      dominantDimension(drivers),
 		VolatilityNote: volatilityNote(issues, diagnostics),
 	}
 	reason.Summary = strings.TrimSpace(fmt.Sprintf("Driven by %s, led by %s; %s is the largest contributor. %s",
-		severityPhrase(issues), kindsPhrase(reason.Leading), reason.Dimension, reason.VolatilityNote))
+		severityPhrase(drivers), kindsPhrase(reason.Leading), reason.Dimension, reason.VolatilityNote))
 	return reason
 }
+
+// driving gives the issues that make the grade what it is: the High and the Critical ones, or the Medium ones when there
+// is none of those.
+func driving(graded []Issue) []Issue {
+	if !slices.ContainsFunc(graded, isSevere) {
+		return graded
+	}
+	return slices.DeleteFunc(slices.Clone(graded), func(issue Issue) bool { return !isSevere(issue) })
+}
+
+func isSevere(issue Issue) bool { return issue.Severity >= High }
 
 func leadingKinds(issues []Issue) []Contribution {
 	contributions, weights := map[Kind]Contribution{}, map[Kind]int{}
@@ -109,11 +122,11 @@ func volatilityNote(issues []Issue, diagnostics int) string {
 	}
 }
 
-func severityPhrase(issues []Issue) string {
-	if severe := count(issues, Critical) + count(issues, High); severe > 0 {
-		return fmt.Sprintf("%d high/critical issue(s)", severe)
+func severityPhrase(drivers []Issue) string {
+	if isSevere(drivers[0]) {
+		return fmt.Sprintf("%d high/critical issue(s)", len(drivers))
 	}
-	return fmt.Sprintf("%d medium issue(s)", len(issues))
+	return fmt.Sprintf("%d medium issue(s)", len(drivers))
 }
 
 func kindsPhrase(contributions []Contribution) string {
