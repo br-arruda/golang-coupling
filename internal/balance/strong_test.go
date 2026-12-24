@@ -16,16 +16,16 @@ func appPackage(directory string) coupling.Package {
 
 // The evidence that gives a package each volatility.
 var (
-	core      = coupling.VolatilityEvidence{Subdomain: coupling.Core}
-	declared  = coupling.VolatilityEvidence{Override: coupling.HighVolatility}
-	churned   = coupling.VolatilityEvidence{HistoryRead: true, Commits: 31}
-	changing  = coupling.VolatilityEvidence{HistoryRead: true, Commits: 12}
-	still     = coupling.VolatilityEvidence{HistoryRead: true, Commits: 1}
-	notKnown  = coupling.VolatilityEvidence{}
-	writing   = coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 12, Name: "store.Limit"}
-	linking   = coupling.Reference{Kind: coupling.Linkname, File: "api/clock.go", Line: 7, Name: "store.now"}
-	converted = coupling.Reference{Kind: coupling.UnsafeConversion, File: "api/raw.go", Line: 30, Name: "store.Item"}
-	reading   = coupling.Reference{Kind: coupling.FieldRead, File: "api/api.go", Line: 3, Name: "store.Item.ID"}
+	core         = coupling.VolatilityEvidence{Subdomain: coupling.Core}
+	declared     = coupling.VolatilityEvidence{Override: coupling.HighVolatility}
+	churned      = coupling.VolatilityEvidence{HistoryRead: true, Commits: 31}
+	changing     = coupling.VolatilityEvidence{HistoryRead: true, Commits: 12}
+	still        = coupling.VolatilityEvidence{HistoryRead: true, Commits: 1}
+	nothingKnown = coupling.VolatilityEvidence{}
+	writing      = coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 12, Name: "store.Limit"}
+	linking      = coupling.Reference{Kind: coupling.Linkname, File: "api/clock.go", Line: 7, Name: "store.now"}
+	converted    = coupling.Reference{Kind: coupling.UnsafeConversion, File: "api/raw.go", Line: 30, Name: "store.Item"}
+	reading      = coupling.Reference{Kind: coupling.FieldRead, File: "api/api.go", Line: 3, Name: "store.Item.ID"}
 )
 
 // tiedPackages is a project in which the package api makes these references to the package store.
@@ -59,6 +59,8 @@ func TestAStrongCouplingToADistantPackageIsAsSevereAsItsVolatility(t *testing.T)
 	}{
 		{"of a Core target", still, core, linking, CascadingChangeRisk, High, 0.5,
 			"(essential volatility: ./store is of a Core subdomain, which genuinely evolves)"},
+		{"that is Intrusive, of a Core target and a Core source", core, core, linking, CascadingChangeRisk, High, 0.5,
+			"to store.now at api/clock.go:7 (essential volatility: ./store is of a Core subdomain, which genuinely evolves)"},
 		{"of a target declared volatile", still, declared, linking, CascadingChangeRisk, High, 0.5,
 			"(declared volatility: the project declares that ./store changes often)"},
 		{"of a target that changed often", still, churned, linking, CascadingChangeRisk, High, 0.5,
@@ -72,7 +74,7 @@ func TestAStrongCouplingToADistantPackageIsAsSevereAsItsVolatility(t *testing.T)
 			"(medium volatility)"},
 		{"of a target that changed", still, changing, writing, GlobalComplexity, Medium, 0.5,
 			"(medium volatility)"},
-		{"of a target of which nothing is known", still, notKnown, linking, GlobalComplexity, Medium, 0.5,
+		{"of a target of which nothing is known", still, nothingKnown, linking, GlobalComplexity, Medium, 0.5,
 			"(volatility not known)"},
 		{"of a stable target", still, still, writing, GlobalComplexity, Low, 1,
 			"(low volatility neutralizes the distance)"},
