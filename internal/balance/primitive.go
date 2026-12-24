@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -26,7 +27,7 @@ func FunctionsOfIssues(project *coupling.Project) map[Issue]coupling.Signature {
 	for _, pkg := range project.Packages() {
 		traits, _ := project.Traits(pkg)
 		for _, function := range traits.Signatures {
-			if isMostlyBasic(function) {
+			if isMostlyBasic(function) && !isBlank(function) {
 				functions[primitiveObsession(pkg, function)] = function
 			}
 		}
@@ -36,6 +37,12 @@ func FunctionsOfIssues(project *coupling.Project) map[Issue]coupling.Signature {
 
 func isMostlyBasic(function coupling.Signature) bool {
 	return function.Basic >= minBasicParameters && 100*function.Basic >= minBasicPercentage*function.Parameters
+}
+
+// isBlank says whether the function or method is named with the blank identifier: nothing can call it, and a package may
+// have many of them.
+func isBlank(function coupling.Signature) bool {
+	return function.Name == "_" || strings.HasSuffix(function.Name, "._")
 }
 
 func primitiveObsession(pkg coupling.Package, function coupling.Signature) Issue {
