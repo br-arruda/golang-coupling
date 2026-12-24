@@ -1,5 +1,7 @@
 # Coupling Analysis Report
 
+**Project**: `example.com/shop`
+
 ## Executive Summary
 
 **Health Grade**: 🟠 D
@@ -10,7 +12,8 @@
 |--------|-------|
 | Files Analyzed | 7 |
 | Total Packages | 7 |
-| Couplings Between Packages | 9 |
+| Couplings Between Packages of the Project | 9 |
+| Couplings to Packages Outside It | 2 |
 | Balance Score | 0.67/1.00 |
 | Balanced | 5 (56%) |
 | Issues Surfaced | 1 |

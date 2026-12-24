@@ -20,7 +20,7 @@ type Report struct {
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (r Report) Write(w io.Writer) error {
 	_, err := io.WriteString(w, joined("\n",
-		"# Coupling Analysis Report\n", r.grade(), r.numbers(), r.advice(), r.actions(), r.triage(), r.categories(),
+		fmt.Sprintf("# Coupling Analysis Report\n\n**Project**: `%s`\n", r.Name), r.grade(), r.numbers(), r.advice(), r.actions(), r.triage(), r.categories(),
 		r.notAnalyzed(markdown),
 	))
 	return err
@@ -50,16 +50,17 @@ func (r Report) grade() string {
 }
 
 func (r Report) numbers() string {
-	inside, _ := r.couplings()
+	inside, outside := r.couplings()
 	return fmt.Sprintf(`| Metric | Value |
 |--------|-------|
 | Files Analyzed | %d |
 | Total Packages | %d |
-| Couplings Between Packages | %d |
+| Couplings Between Packages of the Project | %d |
+| Couplings to Packages Outside It | %d |
 | Balance Score | %.2f/1.00 |
 | Balanced | %s |
 | Issues Surfaced | %s |
-`, r.Files, len(r.Project.Packages()), len(inside), r.Report.Score, balanced(inside), r.surfaced())
+`, r.Files, len(r.Project.Packages()), len(inside), outside, r.Report.Score, balanced(inside), r.surfaced())
 }
 
 // balanced counts the couplings whose score reads as balanced or acceptable. What is not known scores as the worst that it

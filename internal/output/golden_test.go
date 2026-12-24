@@ -53,6 +53,8 @@ Run-specific notes:
 
 const goldenReport = `# Coupling Analysis Report
 
+**Project**: 'shop'
+
 ## Executive Summary
 
 **Health Grade**: 🟠 D
@@ -63,7 +65,8 @@ const goldenReport = `# Coupling Analysis Report
 |--------|-------|
 | Files Analyzed | 21 |
 | Total Packages | 8 |
-| Couplings Between Packages | 9 |
+| Couplings Between Packages of the Project | 9 |
+| Couplings to Packages Outside It | 2 |
 | Balance Score | 0.53/1.00 |
 | Balanced | 3 (33%) |
 | Issues Surfaced | 4 (1 Low not listed — see --all) |

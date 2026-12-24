@@ -17,8 +17,7 @@ func TestTheReportStartsWithTheGradeAndTheNumbersBehindIt(t *testing.T) {
 
 	got := written(t, report)
 
-	want := `# Coupling Analysis Report
-
+	want := "# Coupling Analysis Report\n\n**Project**: `shop`\n" + `
 ## Executive Summary
 
 **Health Grade**: 🟠 D
@@ -29,7 +28,8 @@ func TestTheReportStartsWithTheGradeAndTheNumbersBehindIt(t *testing.T) {
 |--------|-------|
 | Files Analyzed | 21 |
 | Total Packages | 8 |
-| Couplings Between Packages | 9 |
+| Couplings Between Packages of the Project | 9 |
+| Couplings to Packages Outside It | 2 |
 | Balance Score | 0.53/1.00 |
 | Balanced | 3 (33%) |
 | Issues Surfaced | 4 |
@@ -162,10 +162,19 @@ func TestThePrioritiesAreTheFirstFiveIssuesThatAreNotLow(t *testing.T) {
 	}
 }
 
-func TestWithNothingAboveLowTheReportSaysThatNoActionIsNeeded(t *testing.T) {
-	for _, issues := range [][]balance.Issue{nil, issuesOf(balance.Low, 2)} {
-		expect(t, Report{Summary: Summary{Project: shop(), Report: balance.Report{Issues: issues}}},
-			"\n## 🔧 Refactoring Priorities\n\n### Immediate Actions\n\nNo immediate refactoring actions required.\n")
+func TestThePrioritiesAreHeadedByTheWorstSeverityThatIsListed(t *testing.T) {
+	for _, test := range []struct {
+		issues []balance.Issue
+		want   string
+	}{
+		{slices.Concat(issuesOf(balance.Critical, 1), issuesOf(balance.Medium, 1)), "Immediate Actions\n\n**1."},
+		{slices.Concat(issuesOf(balance.High, 1), issuesOf(balance.Medium, 1)), "Immediate Actions\n\n**1."},
+		{slices.Concat(issuesOf(balance.Medium, 1), issuesOf(balance.Low, 1)), "To Review\n\n**1."},
+		{issuesOf(balance.Low, 2), "To Review\n\nNo issue above Low is listed, so nothing here asks for action.\n"},
+		{nil, "To Review\n\nNo issue above Low is listed, so nothing here asks for action.\n"},
+	} {
+		expect(t, Report{Summary: Summary{Project: shop(), Report: balance.Report{Issues: test.issues}}},
+			"\n## 🔧 Refactoring Priorities\n\n### "+test.want)
 	}
 }
 
