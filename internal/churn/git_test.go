@@ -138,6 +138,8 @@ func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(r.dir, "a", "a.go"), []byte("package a\n\n// Changed.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	r.git("config", "filter.f.clean", "cat")
+	const noFilter = "-c filter.f.clean= -c filter.f.smudge= -c filter.f.process= -c filter.f.required=false "
 	told := filepath.Join(t.TempDir(), "told")
 	t.Setenv(toldGit, told)
 	replaceGit(t, tellsWhatItIsTold)
@@ -169,10 +171,16 @@ func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 		if !isTold {
 			t.Errorf("a command of git was told only %q", command)
 		}
-		seen[strings.Fields(said)[0]] = true
+		// Those that look at the files are told also to start no filter.
+		said, hasNone := strings.CutPrefix(said, noFilter)
+		name := strings.Fields(said)[0]
+		if looks := slices.Contains([]string{"diff-index", "hash-object", "status"}, name); looks != hasNone {
+			t.Errorf("git %s was told to start no filter: %t, want %t", name, hasNone, looks)
+		}
+		seen[name] = true
 	}
 	want := []string{
-		"cat-file", "check-ignore", "diff-index", "diff-tree", "for-each-ref", "hash-object", "ls-files", "ls-tree", "merge-base", "rev-list",
+		"cat-file", "check-attr", "check-ignore", "config", "diff-index", "diff-tree", "for-each-ref", "hash-object", "ls-files", "ls-tree", "merge-base", "rev-list",
 		"rev-parse", "status",
 	}
 	if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, want) {

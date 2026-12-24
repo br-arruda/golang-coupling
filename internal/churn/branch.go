@@ -118,9 +118,10 @@ func (b Branch) Changed(directory string) ([][]string, error) {
 }
 
 // Uncommitted lists the files of a directory of the repository, given with "/", that are not as the last commit has them,
-// among those that an analysis of it reads: changed, new or removed. They are given by their paths from the root.
+// among those that an analysis of it reads: changed, new or removed. They are given by their paths from the root. A file that goes through a filter of git is
+// among them when it does not have the text that was committed.
 func Uncommitted(root, directory string) ([]string, error) {
-	list, err := git(filepath.Join(root, filepath.FromSlash(directory)), "",
+	list, err := gitOnFiles(filepath.Join(root, filepath.FromSlash(directory)), "",
 		"status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=all", "--", ".")
 	if err != nil {
 		return nil, ofLists(root, err, "HEAD")
