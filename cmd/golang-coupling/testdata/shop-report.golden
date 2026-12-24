@@ -53,6 +53,51 @@
 
 - 🟠 **High** `./internal/web` → `./internal/pricing` — told above as priority 1
 
+## Coupling Distribution
+
+The shares are over the 9 couplings between packages of the project.
+
+### By Integration Strength
+
+| Strength | Count | % | What the source relies on |
+|---|---|---|---|
+| Contract | 5 | 56% | What the other package offers: its functions, types, constants and interfaces |
+| Model | 3 | 33% | The shape of its data: the fields of its structs |
+| Functional | 1 | 11% | A state that the two share: it writes a variable of the other package |
+| Intrusive | 0 | 0% | What the other package does not offer, reached with go:linkname or unsafe |
+
+### By Distance
+
+| Distance | Count | % | Where the target is |
+|---|---|---|---|
+| Adjacent | 1 | 11% | Above, below or beside the source, in the directories of one module |
+| Different | 8 | 89% | Anywhere else in the project |
+
+### By Volatility
+
+| Volatility | Count | % | Effect on the balance |
+|---|---|---|---|
+| Low | 5 | 56% | What does not change makes up for any strength and distance |
+| Medium | 1 | 11% | Makes up for them in part |
+| High | 2 | 22% | Makes up for nothing: the strength and the distance have to |
+| Unknown | 1 | 11% | Not known, so it weighs as High |
+
+### Worst Balanced Couplings
+
+9 of 9 couplings between packages of the project, from the lowest score.
+
+| Source | Target | Strength | Distance | Volatility | Score | Classification | Strongest Reference |
+|---|---|---|---|---|---|---|---|
+| `./internal/order` | `./internal/pricing` | Model | Different | High | 0.00 | ✅ Loose Coupling | FieldRead of `Price.Cents` at internal/order/order.go:15 |
+| `./internal/web` | `./internal/audit` | Contract | Different | Unknown | 0.25 | ✅ Loose Coupling | Call of `Note` at internal/web/web.go:16 |
+| `./internal/web` | `./internal/pricing` | Functional | Different | High | 0.25 | ❌ Pain Zone | VariableWrite of `Discount` at internal/web/web.go:15 |
+| `./cmd/shop` | `./internal/web` | Contract | Different | Medium | 0.50 | ✅ Loose Coupling | Call of `Serve` at cmd/shop/main.go:11 |
+| `./cmd/shop` | `./internal/order` | Model | Different | Low | 1.00 | ✅ Loose Coupling | LiteralField of `Book.Orders` at cmd/shop/main.go:11 |
+| `./cmd/shop` | `./internal/store/memory` | Contract | Different | Low | 1.00 | ✅ Loose Coupling | Call of `New` at cmd/shop/main.go:11 |
+| `./internal/order` | `./internal/store` | Model | Different | Low | 1.00 | ✅ Loose Coupling | LiteralField of `Record.Cents` at internal/order/order.go:15 |
+| `./internal/store/memory` | `./internal/store` | Contract | Adjacent | Low | 1.00 | 🤔 Acceptable | TypeUse of `Record` at internal/store/memory/memory.go:7 |
+| `./internal/web` | `./internal/order` | Contract | Different | Low | 1.00 | ✅ Loose Coupling | TypeUse of `Book` at internal/web/web.go:13 |
+
 ## Not Analyzed (blind spots)
 
 Run-specific notes:

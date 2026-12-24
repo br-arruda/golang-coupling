@@ -147,7 +147,8 @@ func volatile(project *coupling.Project, pkg coupling.Package, volatility coupli
 }
 
 func refer(project *coupling.Project, source, target coupling.Package, kind coupling.Kind) {
-	project.AddReference(source, target, coupling.Reference{Kind: kind})
+	file := strings.TrimPrefix(source.ImportPath, module+"/") + "/file.go"
+	project.AddReference(source, target, coupling.Reference{Kind: kind, File: file, Line: 7, Name: "Name"})
 }
 
 func expect(t *testing.T, output interface{ Write(io.Writer) error }, want string) {

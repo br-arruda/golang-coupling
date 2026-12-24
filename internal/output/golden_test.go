@@ -156,6 +156,51 @@ const goldenReport = `# Coupling Analysis Report
 
 - 🟡 **Medium** './internal/billing' → './internal/order' — told above as priority 3
 
+## Coupling Distribution
+
+The shares are over the 9 couplings between packages of the project.
+
+### By Integration Strength
+
+| Strength | Count | % | What the source relies on |
+|---|---|---|---|
+| Contract | 3 | 33% | What the other package offers: its functions, types, constants and interfaces |
+| Model | 3 | 33% | The shape of its data: the fields of its structs |
+| Functional | 3 | 33% | A state that the two share: it writes a variable of the other package |
+| Intrusive | 0 | 0% | What the other package does not offer, reached with go:linkname or unsafe |
+
+### By Distance
+
+| Distance | Count | % | Where the target is |
+|---|---|---|---|
+| Adjacent | 3 | 33% | Above, below or beside the source, in the directories of one module |
+| Different | 6 | 67% | Anywhere else in the project |
+
+### By Volatility
+
+| Volatility | Count | % | Effect on the balance |
+|---|---|---|---|
+| Low | 3 | 33% | What does not change makes up for any strength and distance |
+| Medium | 1 | 11% | Makes up for them in part |
+| High | 3 | 33% | Makes up for nothing: the strength and the distance have to |
+| Unknown | 2 | 22% | Not known, so it weighs as High |
+
+### Worst Balanced Couplings
+
+9 of 9 couplings between packages of the project, from the lowest score.
+
+| Source | Target | Strength | Distance | Volatility | Score | Classification | Strongest Reference |
+|---|---|---|---|---|---|---|---|
+| './internal/order' | './internal/order/tax' | Contract | Adjacent | High | 0.00 | 🔍 Local Complexity | Call of 'Name' at internal/order/file.go:7 |
+| './cmd/shop' | './internal/store/sql' | Functional | Different | Unknown | 0.25 | ❔ Not Classified | VariableWrite of 'Address' at cmd/shop/main.go:21 |
+| './internal/api' | './internal/order' | Contract | Different | High | 0.25 | ✅ Loose Coupling | Call of 'Name' at internal/api/file.go:7 |
+| './internal/order' | './internal/store' | Functional | Different | High | 0.25 | ❌ Pain Zone | VariableWrite of 'Limit' at internal/order/order.go:48 |
+| './cmd/shop' | './internal/api' | Contract | Different | Medium | 0.50 | ✅ Loose Coupling | Call of 'Name' at cmd/shop/file.go:7 |
+| './internal/store/memory' | './internal/store' | Functional | Adjacent | Unknown | 0.50 | ✅ High Cohesion | VariableWrite of 'Name' at internal/store/memory/file.go:7 |
+| './internal/api' | './internal/billing' | Model | Different | Low | 1.00 | ✅ Loose Coupling | LiteralField of 'Name' at internal/api/file.go:7 |
+| './internal/billing' | './internal/store' | Model | Different | Low | 1.00 | ✅ Loose Coupling | FieldRead of 'Name' at internal/billing/file.go:7 |
+| './internal/store/sql' | './internal/store' | Model | Adjacent | Low | 1.00 | 🤔 Acceptable | FieldRead of 'Name' at internal/store/sql/file.go:7 |
+
 ## Not Analyzed (blind spots)
 
 Run-specific notes:

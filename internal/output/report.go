@@ -21,6 +21,7 @@ type Report struct {
 func (r Report) Write(w io.Writer) error {
 	_, err := io.WriteString(w, joined("\n",
 		fmt.Sprintf("# Coupling Analysis Report\n\n**Project**: `%s`\n", r.Name), r.grade(), r.numbers(), r.advice(), r.actions(), r.triage(), r.categories(),
+		r.distribution(),
 		r.notAnalyzed(markdown),
 	))
 	return err

@@ -17,12 +17,9 @@ func dimensions(inside []coupling.Coupling, outside int) string {
 	case len(inside) > 0:
 		return section(title,
 			counts+", not in the shares below",
-			"Strength:   "+shares(inside, []string{"Contract", "Model", "Functional", "Intrusive"},
-				func(c coupling.Coupling) string { return string(c.Strength) }),
-			"Distance:   "+shares(inside, []string{"Adjacent", "Different"},
-				func(c coupling.Coupling) string { return distanceNames[c.Distance] }),
-			"Volatility: "+shares(inside, volatilityLevels(inside),
-				func(c coupling.Coupling) string { return string(c.Volatility) }),
+			"Strength:   "+strengths.shares(inside),
+			"Distance:   "+distances.shares(inside),
+			"Volatility: "+volatilities(inside).shares(inside),
 		)
 	case outside > 0:
 		return section(title, counts)
@@ -31,41 +28,58 @@ func dimensions(inside []coupling.Coupling, outside int) string {
 	}
 }
 
+// dimension is one of the three, with its levels in the order in which a person reads them.
+type dimension struct {
+	levels  []string
+	levelOf func(coupling.Coupling) string
+}
+
+var (
+	strengths = dimension{[]string{"Contract", "Model", "Functional", "Intrusive"},
+		func(c coupling.Coupling) string { return string(c.Strength) }}
+	distances = dimension{[]string{"Adjacent", "Different"},
+		func(c coupling.Coupling) string { return distanceNames[c.Distance] }}
+)
+
 var distanceNames = map[coupling.Distance]string{
 	coupling.AdjacentPackage:  "Adjacent",
 	coupling.DifferentPackage: "Different",
 }
 
-// volatilityLevels has the one that is not known only when a coupling has it.
-func volatilityLevels(couplings []coupling.Coupling) []string {
+// volatilities has the level that is not known only when a coupling has it.
+func volatilities(couplings []coupling.Coupling) dimension {
 	levels := []string{"Low", "Medium", "High"}
 	if slices.ContainsFunc(couplings, func(c coupling.Coupling) bool { return !c.Volatility.Known() }) {
 		levels = append(levels, string(coupling.UnknownVolatility))
 	}
-	return levels
+	return dimension{levels, func(c coupling.Coupling) string { return string(c.Volatility) }}
 }
 
-func shares(couplings []coupling.Coupling, levels []string, levelOf func(coupling.Coupling) string) string {
-	counts := countBy(couplings, levelOf)
-	parts := make([]string, len(levels))
-	for i, level := range levels {
+func (d dimension) shares(couplings []coupling.Coupling) string {
+	counts := countBy(couplings, d.levelOf)
+	parts := make([]string, len(d.levels))
+	for i, level := range d.levels {
 		parts[i] = level + " " + percentage(counts[level], len(couplings))
 	}
 	return strings.Join(parts, " / ")
 }
 
+type classification struct {
+	is   coupling.Classification
+	name string
+	// dimensions are those that make it.
+	dimensions string
+}
+
 // The classifications, in the order in which a person reads them. The one that is volatile has the name of the original:
 // an issue of the kind Global Complexity is of a coupling that is not known to be volatile, and one summary has both.
-var classifications = []struct {
-	is   coupling.Classification
-	text string
-}{
-	{coupling.HighCohesion, "✅ High Cohesion (strong+close)"},
-	{coupling.LooseCoupling, "✅ Loose Coupling (weak+far)"},
-	{coupling.Acceptable, "🤔 Acceptable (strong+far or weak+close, low/medium volatility)"},
-	{coupling.GlobalComplexity, "❌ Pain Zone (strong+far+volatile)"},
-	{coupling.LocalComplexity, "🔍 Local Complexity (weak+close+volatile)"},
-	{coupling.NotClassified, "❔ Not Classified (strong+far or weak+close, volatility unknown)"},
+var classifications = []classification{
+	{coupling.HighCohesion, "✅ High Cohesion", "(strong+close)"},
+	{coupling.LooseCoupling, "✅ Loose Coupling", "(weak+far)"},
+	{coupling.Acceptable, "🤔 Acceptable", "(strong+far or weak+close, low/medium volatility)"},
+	{coupling.GlobalComplexity, "❌ Pain Zone", "(strong+far+volatile)"},
+	{coupling.LocalComplexity, "🔍 Local Complexity", "(weak+close+volatile)"},
+	{coupling.NotClassified, "❔ Not Classified", "(strong+far or weak+close, volatility unknown)"},
 }
 
 // balanceState counts the couplings of each classification that has any.
@@ -74,7 +88,7 @@ func balanceState(couplings []coupling.Coupling) string {
 	var lines []string
 	for _, each := range classifications {
 		if count := counts[each.is]; count > 0 {
-			lines = append(lines, fmt.Sprintf("%s: %d (%s)", each.text, count, percentage(count, len(couplings))))
+			lines = append(lines, fmt.Sprintf("%s %s: %d (%s)", each.name, each.dimensions, count, percentage(count, len(couplings))))
 		}
 	}
 	return section("Balance State:", lines...)
