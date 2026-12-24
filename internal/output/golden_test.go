@@ -187,19 +187,13 @@ The shares are over the 9 couplings between packages of the project.
 
 ### Worst Balanced Couplings
 
-9 of 9 couplings between packages of the project, from the lowest score.
+Below a score of 1: 3 of 9 couplings between packages of the project, from the lowest score.
 
 | Source | Target | Strength | Distance | Volatility | Score | Classification | Strongest Reference |
 |---|---|---|---|---|---|---|---|
 | './cmd/shop' | './internal/store/sql' | Functional | Different | Unknown | 0.00 | ❔ Not Classified | VariableWrite of 'Address' at cmd/shop/main.go:21 |
 | './internal/order' | './internal/order/tax' | Contract | Adjacent | High | 0.00 | 🔍 Local Complexity | Call of 'Name' at internal/order/file.go:7 |
 | './internal/order' | './internal/store' | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of 'Limit' at internal/order/order.go:48 |
-| './cmd/shop' | './internal/api' | Contract | Different | Medium | 1.00 | ✅ Loose Coupling | Call of 'Name' at cmd/shop/file.go:7 |
-| './internal/api' | './internal/billing' | Model | Different | Low | 1.00 | ✅ Loose Coupling | LiteralField of 'Name' at internal/api/file.go:7 |
-| './internal/api' | './internal/order' | Contract | Different | High | 1.00 | ✅ Loose Coupling | Call of 'Name' at internal/api/file.go:7 |
-| './internal/billing' | './internal/store' | Model | Different | Low | 1.00 | ✅ Loose Coupling | FieldRead of 'Name' at internal/billing/file.go:7 |
-| './internal/store/memory' | './internal/store' | Functional | Adjacent | Unknown | 1.00 | ✅ High Cohesion | VariableWrite of 'Name' at internal/store/memory/file.go:7 |
-| './internal/store/sql' | './internal/store' | Model | Adjacent | Low | 1.00 | 🤔 Acceptable | FieldRead of 'Name' at internal/store/sql/file.go:7 |
 
 ## Package Statistics
 
