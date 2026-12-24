@@ -54,7 +54,8 @@ type ranked struct {
 	place int
 }
 
-// categories tells every listed issue under its kind, the kind with the worst issue first.
+// categories tells every listed issue under its kind, the kind with the worst issue first and, among those of one
+// severity, the kinds that count for the grade before the diagnostics.
 func (r Report) categories() string {
 	if len(r.Report.Issues) == 0 {
 		return ""
@@ -64,7 +65,7 @@ func (r Report) categories() string {
 		byKind[issue.Kind] = append(byKind[issue.Kind], ranked{issue, i + 1})
 	}
 	kinds := slices.SortedFunc(maps.Keys(byKind), func(a, b balance.Kind) int {
-		return cmp.Or(cmp.Compare(byKind[b][0].Severity, byKind[a][0].Severity), cmp.Compare(a, b))
+		return cmp.Or(cmp.Compare(byKind[b][0].Severity, byKind[a][0].Severity), balance.DiagnosticsLast(a, b), cmp.Compare(a, b))
 	})
 	parts := []string{"## Issues by Category\n"}
 	for _, kind := range kinds {

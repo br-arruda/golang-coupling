@@ -21,7 +21,7 @@ func list(found []Issue, all bool) []Issue {
 func compareIssues(a, b Issue) int {
 	return cmp.Or(
 		cmp.Compare(b.Severity, a.Severity),
-		diagnosticsLast(a.Kind, b.Kind),
+		DiagnosticsLast(a.Kind, b.Kind),
 		cmp.Compare(a.Score, b.Score),
 		cmp.Compare(b.TimesLimit, a.TimesLimit),
 		cmp.Compare(a.Kind, b.Kind),
@@ -32,7 +32,8 @@ func compareIssues(a, b Issue) int {
 	)
 }
 
-func diagnosticsLast(a, b Kind) int {
+// DiagnosticsLast compares two kinds only by whether one of them is a diagnostic, which then comes after the other.
+func DiagnosticsLast(a, b Kind) int {
 	switch {
 	case a.Diagnostic() == b.Diagnostic():
 		return 0

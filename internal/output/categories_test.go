@@ -35,14 +35,6 @@ func TestEachIssueIsToldInFullOnlyOnce(t *testing.T) {
 - ⚪ **Low** './internal/order' → './internal/order/tax'
   - **Issue**: D7.
 
-### Accidental Volatility (1 instance)
-
-> `+balance.AccidentalVolatility.Why()+` This is a diagnostic: a place to look into, and no verdict. It does not count for the grade.
-
-**Action**: A4.
-
-- 🟡 **Medium** './internal/store' — told above as priority 4
-
 ### God Package (3 instances)
 
 > `+balance.GodPackage.Why()+`
@@ -52,6 +44,14 @@ func TestEachIssueIsToldInFullOnlyOnce(t *testing.T) {
 - 🟡 **Medium** './internal/order/tax' → '1 functions, 70 types'
   - **Issue**: D6 of a/\*\* and b/\*\*.
   - **Action**: A6 of \*T.
+
+### Accidental Volatility (1 instance)
+
+> `+balance.AccidentalVolatility.Why()+` This is a diagnostic: a place to look into, and no verdict. It does not count for the grade.
+
+**Action**: A4.
+
+- 🟡 **Medium** './internal/store' — told above as priority 4
 `))
 }
 
