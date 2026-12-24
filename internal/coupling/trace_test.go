@@ -111,16 +111,51 @@ func TestANameWithItsPackageInFrontIsOfThatPackageAlone(t *testing.T) {
 		"./store.Item.ID":                  {store},
 		"example.com/app/store/memory.New": {memory},
 		"store/memory.New":                 {memory},
-		"app/store/memory.New":             nil,
+		"app/store/memory.New":             {memory},
 		"..Run":                            {root},
 		"example.com/app.Run":              {root},
-		"store.New":                        nil, // which reads as a part New of a type store
+		"store.New":                        {store},
+		"memory.New":                       {memory},
+		"store.Item.ID":                    {store},
+		"tore.New":                         nil,
+		"store.new":                        nil,
+		".Run":                             nil,
 		"./store":                          nil,
 		"./store.":                         nil,
 		"./web.New":                        nil,
 		"new":                              nil,
 		"Ne":                               nil,
 		"ID.New":                           nil,
+	} {
+		var got []Package
+		for _, each := range project.Trace(name) {
+			got = append(got, each.Package)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s is traced in %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestAPackageInFrontOfANameIsTheOneOfAnImpact(t *testing.T) {
+	project := NewProject(app)
+	declare := func(directory string, names ...string) Package {
+		pkg := packageIn(app, directory)
+		project.AddPackage(pkg)
+		for _, name := range names {
+			project.Declare(pkg, []Declaration{{Name: name, Kind: FunctionDeclaration}})
+		}
+		return pkg
+	}
+	kubeA, kubeB := declare("a/kube", "New"), declare("b/kube", "New")
+	declare("c/kube", "Newer")
+	typed := declare("client", "kube.New") // a method of the type kube
+	whole := declare("yaml.v3", "Node")
+
+	for name, want := range map[string][]Package{
+		"kube.New":     {kubeA, kubeB, typed},
+		"a/kube.New":   {kubeA},
+		"yaml.v3.Node": {whole},
 	} {
 		var got []Package
 		for _, each := range project.Trace(name) {

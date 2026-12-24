@@ -32,8 +32,8 @@ High when it is not given, that is new or rose to that severity. One that only g
 that it had is counted as worsened, and does not fail it.
 
 With --trace, it follows a function, a type, a constant, a variable, or a method or a field with its type in
-front, across the packages: Client.Do. A name that several packages declare is told for each. With its package
-in front it means one: internal/store.Client.Do, ./store.New or example.com/shop/internal/store.Client.Do.
+front, across the packages: Client.Do. A name that several packages declare is told for each. Its package may
+be in front, named as for --impact: store.New, internal/store.Client.Do or example.com/shop/internal/store.New.
 The command exits with 1 when nothing declares the name.
 
 Flags:
