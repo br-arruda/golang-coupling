@@ -15,7 +15,7 @@ import (
 // factsOf gathers what this analysis did not look at. The history and the error are the two that churn.Read gave.
 func factsOf(settings rules, found *source.Discovery, reading *source.Reading, history churn.History, noHistory error) manifest.Facts {
 	reason, words := whyNoHistory(noHistory)
-	shown := namesIn(reading.Project)
+	shown := reading.Project.DisplayNames()
 	untied, untiedNames := untiedIn(reading)
 	return manifest.Facts{
 		Platform:             source.Platform(),
@@ -105,15 +105,6 @@ func untiedIn(reading *source.Reading) (files []string, names int) {
 		names += each.Names
 	}
 	return files, names
-}
-
-// namesIn are the names of the packages as a report shows them, by import path.
-func namesIn(project *coupling.Project) map[string]string {
-	names := map[string]string{}
-	for _, pkg := range project.Packages() {
-		names[pkg.ImportPath] = project.DisplayName(pkg)
-	}
-	return names
 }
 
 func typeErrors(reading *source.Reading, shown map[string]string) []string {

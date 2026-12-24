@@ -12,13 +12,7 @@ import (
 // names has, by import path, what a person reads for each package of a project.
 type names map[string]string
 
-func namesOf(project *coupling.Project) names {
-	all := names{}
-	for _, pkg := range project.Packages() {
-		all[pkg.ImportPath] = project.DisplayName(pkg)
-	}
-	return all
-}
+func namesOf(project *coupling.Project) names { return project.DisplayNames() }
 
 // tie names the source and the target of an issue between these quotes, once when they are the same. What is no package of
 // the project, as a count, stays as it is.
