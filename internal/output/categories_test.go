@@ -65,7 +65,7 @@ func TestACategoryLeavesNoInstanceOut(t *testing.T) {
 func TestWhatTheStructureCausesIsToldApartFromWhatMaySettle(t *testing.T) {
 	core, hot, mild := in("internal/core"), in("internal/hot"), in("internal/mild")
 	quiet, writer := in("internal/quiet"), in("internal/writer")
-	project := coupling.NewProject(module)
+	project := analyzed(module)
 	for pkg, evidence := range map[coupling.Package]coupling.VolatilityEvidence{
 		core:   {Subdomain: coupling.Core, HistoryRead: true, Commits: 40},
 		hot:    {HistoryRead: true, Commits: 40},
@@ -74,7 +74,7 @@ func TestWhatTheStructureCausesIsToldApartFromWhatMaySettle(t *testing.T) {
 		writer: {Override: coupling.HighVolatility, HistoryRead: true},
 	} {
 		project.AddPackage(pkg)
-		project.Describe(pkg, coupling.Traits{Volatility: evidence})
+		project.Describe(pkg, coupling.Traits{Directory: directoryOf(pkg), Volatility: evidence})
 	}
 	refer(project, quiet, core, coupling.Linkname)       // declared volatile
 	refer(project, quiet, hot, coupling.Linkname)        // volatile by its commits
