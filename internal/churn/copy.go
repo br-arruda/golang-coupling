@@ -54,7 +54,7 @@ func (r Revision) copyInto(to, directory string, as writing) (PassedOver, error)
 	if err != nil {
 		return PassedOver{}, err
 	}
-	contents, err := r.contentsOf(entries)
+	contents, err := r.contentsOf(entries, "files to read")
 	if err != nil {
 		return PassedOver{}, err
 	}
@@ -129,7 +129,7 @@ func (r Revision) entriesFor(directory string, as writing) (entries []entry, pas
 
 // follow gives the links that lead to one of these files with the content of that file, and the others.
 func (r Revision) follow(links []entry, files map[string]string) (followed []entry, others []SymbolicLink, err error) {
-	written, err := r.contentsOf(links)
+	written, err := r.contentsOf(links, "symbolic links to read")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -153,8 +153,8 @@ func isRead(file, directory string, inside bool) bool {
 	}
 }
 
-// contentsOf gives the content of each entry.
-func (r Revision) contentsOf(entries []entry) ([]string, error) {
+// contentsOf gives the content of each entry. What they are is for the error of a partial clone, which counts them.
+func (r Revision) contentsOf(entries []entry, what string) ([]string, error) {
 	if len(entries) == 0 {
 		return nil, nil
 	}
@@ -162,7 +162,6 @@ func (r Revision) contentsOf(entries []entry) ([]string, error) {
 	for _, each := range entries {
 		objects.WriteString(each.object + "\n")
 	}
-	const what = "files to read"
 	output, err := git(r.Root, objects.String(), "cat-file", "--batch")
 	if err != nil {
 		return nil, ofContents(r.Root, err, what, 0, 0)
