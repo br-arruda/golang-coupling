@@ -1,22 +1,23 @@
 package balance
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 )
 
-// Gate is what a project has to reach to pass. It asks only for the fields that are set, and with none of them for the
-// defaults.
+// Gate is what a project has to reach to pass. Each field changes only what it names: one that is not set asks for its
+// default.
 type Gate struct {
-	// MinGrade is the worst grade that passes.
+	// MinGrade is the worst grade that passes, DefaultMinGrade when it is not set. With GradeF, every grade does.
 	MinGrade Grade
-	// MaxCritical is the greatest number of Critical issues that passes.
+	// MaxCritical is the greatest number of Critical issues that passes, DefaultMaxCritical when it is nil.
 	MaxCritical *uint
-	// FailOn is the severity from which an issue blocks, whatever its kind.
+	// FailOn is the severity from which an issue blocks. When it is not set, no issue does for its severity.
 	FailOn Severity
 }
 
-// What a gate asks for when none of its fields is set.
+// What a gate asks for by itself.
 const (
 	DefaultMinGrade         = GradeC
 	DefaultMaxCritical uint = 0
@@ -35,19 +36,19 @@ func (v Verdict) Passed() bool { return len(v.Blocking) == 0 }
 
 // Judge says whether a project passes, from the report on it, which may leave the Low issues out of its list.
 func (g Gate) Judge(report Report) Verdict {
-	if g == (Gate{}) {
-		most := DefaultMaxCritical
-		g = Gate{MinGrade: DefaultMinGrade, MaxCritical: &most}
+	minGrade, maxCritical := cmp.Or(g.MinGrade, DefaultMinGrade), DefaultMaxCritical
+	if g.MaxCritical != nil {
+		maxCritical = *g.MaxCritical
 	}
 	verdict := Verdict{Cap: capOf(report)}
 	block := func(format string, values ...any) {
 		verdict.Blocking = append(verdict.Blocking, fmt.Sprintf(format, values...))
 	}
-	if report.Grade < g.MinGrade {
-		block("Grade %v is below minimum %v", report.Grade, g.MinGrade)
+	if report.Grade < minGrade {
+		block("Grade %v is below minimum %v", report.Grade, minGrade)
 	}
-	if critical := report.Count(Critical); g.MaxCritical != nil && uint(critical) > *g.MaxCritical {
-		block("%s (max: %d)", counted(critical, "critical issue"), *g.MaxCritical)
+	if critical := report.Count(Critical); uint(critical) > maxCritical {
+		block("%s (max: %d)", counted(critical, "critical issue"), maxCritical)
 	}
 	if severe := g.failing(report); severe > 0 {
 		block("%s at %v severity or higher", counted(severe, "issue"), g.FailOn)

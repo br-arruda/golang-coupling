@@ -25,9 +25,10 @@ func TestTheGateIsPrintedAndAProjectBelowItExitsWithOne(t *testing.T) {
 		{[]string{"--min-grade", "D"}, 0, ""},
 		{[]string{"--min-grade=d"}, 0, ""},
 		{[]string{"--min-grade", "B"}, 1, "Blocking Issues:\n  - Grade D is below minimum B\n"},
-		{[]string{"--max-critical", "0"}, 0, ""},
-		{[]string{"--fail-on", "critical"}, 0, ""},
-		{[]string{"--fail-on", "HIGH"}, 1, "Blocking Issues:\n  - 1 issue at High severity or higher\n"},
+		{[]string{"--min-grade", "F"}, 0, ""},
+		{[]string{"--max-critical", "7"}, 1, "Blocking Issues:\n  - Grade D is below minimum C\n"},
+		{[]string{"--fail-on", "critical"}, 1, "Blocking Issues:\n  - Grade D is below minimum C\n"},
+		{[]string{"--fail-on", "HIGH"}, 1, "Blocking Issues:\n  - Grade D is below minimum C\n  - 1 issue at High severity or higher\n"},
 		{[]string{"--fail-on", "medium", "-c", lenient}, 0, ""},
 		{[]string{"--fail-on", "low", "-c", lenient}, 1, "Blocking Issues:\n  - 1 issue at Low severity or higher\n"},
 		{[]string{"--min-grade", "a", "--max-critical", "0", "--fail-on", "high"}, 1,
@@ -73,7 +74,7 @@ func TestTheGateJudgesTheAnalysisThatTheOtherFlagsAskFor(t *testing.T) {
 	} {
 		var stdout, stderr strings.Builder
 
-		run([]string{"--check", "--fail-on", "low", test.flag, root}, present, &stdout, &stderr)
+		run([]string{"--check", "--min-grade", "F", "--fail-on", "low", test.flag, root}, present, &stdout, &stderr)
 
 		want := "\nMetrics:\n" + test.metrics + "\nBlocking Issues:\n  - " + test.blocks + " at Low severity or higher\n"
 		if !strings.HasSuffix(stdout.String(), want) || stderr.Len() != 0 {
