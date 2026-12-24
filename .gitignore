@@ -1,5 +1,4 @@
 # Build artifacts
-/target/
 /bin/
 /dist/
 # A bare `go build ./cmd/golang-coupling` writes the binary here.
@@ -17,8 +16,6 @@
 Thumbs.db
 
 # Test artifacts
-*.profraw
-lcov.info
 coverage/
 # `mise run test` writes the coverage profile here for the scanner.
 /coverage/
@@ -32,10 +29,3 @@ coverage/
 # Local Rust learning notes
 /docs/rust-mentor-design-review.md
 /docs/rust-learning-review/
-
-# Mutation testing output
-mutants.out/
-mutants.out.old/
-
-# Litho caches and intermediate model responses
-/.litho/

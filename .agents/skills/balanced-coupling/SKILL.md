@@ -1,52 +1,50 @@
 ---
 name: balanced-coupling
-description: Interpret coupling tradeoffs using Khononov's strength, distance, and volatility model. Use for conceptual questions; use analyze to run reports and coupling-review to inspect module boundaries.
+description: Interpret coupling between Go packages with Khononov's model of strength, distance and volatility. Use for conceptual questions; use analyze to run a report and coupling-review to inspect the boundaries of packages.
 user-invocable: false
 ---
 
-# Balanced Coupling Model
+# The model of balanced coupling
 
-Use the model to judge the cost of coordinated change. It is a conceptual lens;
-exact detection conditions and reported severities come from the current source.
-Use the supplied relationship or finding as input. Explain the shared knowledge,
-the three dimensions, the tradeoff and any evidence missing for that judgment.
+The model, of Vlad Khononov's "Balancing Coupling in Software Design", weighs what it costs that two
+packages have to change together. It is a lens for a person: the exact conditions and the severities of
+the tool are in the code and in the decisions that [model-reference.md](model-reference.md) names.
 
 ```text
 BALANCE = (STRENGTH XOR DISTANCE) OR NOT VOLATILITY
 ```
 
-## Qualitative Severity Table
+| Strength | Distance | Volatility | The tool says | What it means |
+|---|---|---|---|---|
+| Strong | Near | Any | High Cohesion | What changes together sits together |
+| Weak | Any | Any | Loose Coupling | The two share little, wherever they sit |
+| Strong | Far | Low | Acceptable | Costly if it changed, and it hardly does |
+| Strong | Far | Medium | Global Complexity | Look at it when either side changes |
+| Strong | Far | High | Pain Zone | Look at it first |
+| Strong | Far | Not known | Not Classified | Scored as the worst case until it is known |
 
-| Pattern | Strength | Distance | Volatility | Interpretation |
-|---------|----------|----------|------------|----------------|
-| High Cohesion | Strong | Close | Any | Usually appropriate |
-| Loose Coupling | Weak | Far | Any | Usually appropriate |
-| Acceptable | Strong | Far | Low | Minor concern |
-| Global Complexity | Strong | Far | High | Prioritize investigation |
-| Local Complexity | Weak | Close | Any | Check whether indirection helps |
+The model also names a weak coupling between things that sit together, the local complexity. The tool
+reads references between packages, which do not show it, and declares it as a blind spot.
 
-## Recognition Rules
+## When you interpret
 
-- State the abstraction level and the concrete knowledge that must evolve together.
-  Numeric categories are deterministic heuristics; syntax is not a semantic proof.
-- A generic function can be stable while its provider changes. Ask about plausible
-  implementation changes or deliberately deferred work when it affects the decision.
-- Where configured, subdomain volatility represents essential, business-driven
-  change and governs scoring. Raw Git churn feeds accidental-volatility diagnostics;
-  it must not manufacture cascading-change risk for a low-essential-volatility target.
-- Binary entrypoints normally have high fan-out and co-change with wired modules.
-- Crate-root re-export facades provide a stable interface; their consumers do not
-  automatically depend on volatile implementation details.
-- High afferent coupling to a stable central abstraction can be good design.
-- Hidden Coupling is temporal co-change without an AST edge. Investigate shared
-  rules or assumptions before diagnosing a defect.
-- Async transport does not establish weak shared knowledge. Compare coordinated
-  change cost with build/test/release independence before moving boundaries.
+- Name the level (packages of a module, modules of a workspace) and the knowledge that both sides
+  share. The levels of the tool are fixed rules over the syntax; they are clues to that knowledge and
+  no proof of it.
+- The volatility of the business (the subdomain, in `.coupling.toml`) decides where it is declared. The
+  commits of the history count where it is not, and a sprint of commits is no evidence that the
+  business is volatile.
+- Few commits may also mean that a change is put off because it is hard. And a generic function may
+  stay the same while its supplier changes.
+- An entrypoint depends on many packages by design; a stable package that many others depend on is
+  good design.
+- Two packages that change together with no reference between them are a place to look into. Find the
+  rule or the assumption that they share before calling it a defect.
+- Moving code nearer makes a joint change cheaper, and ties the build, the tests and the release of
+  both. An asynchronous message removes neither the schema nor the rule that two sides share.
 
-Preserve these distinctions when reviewing or changing detectors. Keep history,
-thresholds, and subdomain settings comparable; never manipulate them to improve
-a grade. Include the analysis manifest when interpreting a clean report.
+Keep the history, the limits and the subdomains the same when two results are compared, and give what
+was not analyzed beside a report with no issue.
 
-Read [model-reference.md](model-reference.md) only for dimension definitions,
-subdomain reasoning, or connascence examples. For a particular detector, use
-[explain-issue](../explain-issue/SKILL.md) to locate the implementation.
+Read [model-reference.md](model-reference.md) for the levels in Go, the distance and the volatility,
+and [explain-issue](../explain-issue/SKILL.md) for one detector.

@@ -15,15 +15,6 @@
         "digest"
       ],
       "groupName": "GitHub Actions maintenance"
-    },
-    {
-      "matchManagers": [
-        "cargo"
-      ],
-      "matchUpdateTypes": [
-        "patch"
-      ],
-      "groupName": "Cargo patches"
     }
   ]
 }
