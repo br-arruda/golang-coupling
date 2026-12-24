@@ -197,3 +197,49 @@ test('a report that does not arrive is told with what to do, and each try answer
     assert.equal(browser.focus, 'Coupling Analysis Report');
     assert.deepEqual(browser.asked, ['/api/report', '/api/report', '/api/report']);
 });
+
+// The contents are a box from 16 to 116 px of the window, with an entry in each 40 px of what is in it.
+const layContents = browser => browser.lays(node => {
+    const box = browser.element('.contents');
+    if (node === box) return { top: 16, bottom: 116 };
+    const i = box ? box.querySelectorAll('a').indexOf(node) : -1;
+    return i < 0 ? {} : { top: 16 + i * 40 - box.scrollTop, bottom: 56 + i * 40 - box.scrollTop };
+});
+
+test('the contents stay where they were when a section is chosen in them, and are there again on the way back', async () => {
+    const browser = await loaded('#/');
+    layContents(browser);
+    await browser.follow('#/report/');
+    await browser.scrollBox(browser.element('.contents'), 110);
+    await browser.follow('#/report/?worst');
+    assert.equal(browser.element('.contents').scrollTop, 110);
+    await browser.scrollBox(browser.element('.contents'), 120);
+    await browser.follow('#/');
+    await browser.back();
+    assert.equal(browser.element('.contents').scrollTop, 120, 'left by a link of another page');
+    await browser.scrollBox(browser.element('.contents'), 115);
+    await browser.back();
+    assert.equal(browser.element('.contents').scrollTop, 110);
+    assert.equal(browser.focus, 'Worst');
+});
+
+test('a link of the contents that has the focus again is in sight, whatever became of the window', async () => {
+    const browser = await loaded('#/report/');
+    layContents(browser);
+    await browser.press('Try again');
+    await browser.settle();
+    await browser.follow('#/report/?worst');
+    await browser.back();
+    assert.equal(browser.focus, 'Worst');
+    assert.equal(browser.element('.contents').scrollTop, 100);
+});
+
+test('a section that is opened by its address has its entry in sight in the contents', async () => {
+    const browser = await browserAt('#/report/?worst', shop());
+    layContents(browser);
+    browser.givesLines(() => reportOfShop());
+    await browser.press('Try again');
+    await browser.settle();
+    assert.equal(browser.focused, 'worst');
+    assert.equal(browser.element('.contents').scrollTop, 100);
+});

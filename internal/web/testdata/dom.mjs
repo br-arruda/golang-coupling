@@ -5,6 +5,7 @@ class Node {
         this.attributes = {};
         this.children = [];
         this.listeners = {};
+        this.scrollTop = 0;
     }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     append(...children) { this.children.push(...children); }
@@ -14,8 +15,15 @@ class Node {
     scrollIntoView() { document.shownFrom = this.attributes.id ?? this.tag; }
     getAttribute(name) { return this.attributes[name] ?? null; }
     get dataset() { return Object.fromEntries(Object.entries(this.attributes).filter(([name]) => name.startsWith('data-')).map(([name, value]) => [name.slice(5), value])); }
-    querySelector(tag) { return all(this, tag)[0] ?? null; }
-    querySelectorAll(tag) { return all(this, tag); }
+    /** Where the page has it, as the test lays the page out: at the top of the window, with no height, when it does not. */
+    getBoundingClientRect() { return { top: 0, bottom: 0, ...layout(this) }; }
+    querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+    /** The selector is a tag, a class, or a class of a tag. */
+    querySelectorAll(selector) {
+        const [tag, name] = selector.split('.');
+        return within(this, node => (!tag || node.tag === tag) && (!name || (node.attributes.class ?? '').split(' ').includes(name)));
+    }
+    contains(node) { return within(this, each => each === node).length > 0; }
     blur() { document.activeElement = null; }
     closest(tag) { return this.tag === tag ? this : null; }
     set textContent(value) { this.children = [value]; }
@@ -24,10 +32,12 @@ class Node {
 
 globalThis.document = { createElement: tag => new Node(tag) };
 
-export function all(node, tag) {
+function within(node, isWanted) {
     if (typeof node === 'string') return [];
-    return [...(node.tag === tag ? [node] : []), ...node.children.flatMap(child => all(child, tag))];
+    return [...(isWanted(node) ? [node] : []), ...node.children.flatMap(child => within(child, isWanted))];
 }
+
+export const all = (node, tag) => within(node, each => each.tag === tag);
 
 // text is what a person reads, with a space between two elements.
 export function text(node) {
@@ -56,6 +66,7 @@ export async function browserAt(hash, ...answers) {
     ids.query.value = '';
     ids.query.disabled = true;
     wait = null;
+    layout = () => ({});
     Object.assign(document, { activeElement: null, title: '', getElementById: id => ids[id] ?? find(ids.content, id) });
     Object.defineProperty(globalThis, 'scrollY', { configurable: true, get: () => scroll });
     Object.assign(globalThis, {
@@ -90,7 +101,12 @@ export async function browserAt(hash, ...answers) {
         get canSearch() { return !ids.query.disabled; },
         /** What has the focus: its text, or its name when it has none. */
         get focus() { return document.activeElement && (text(document.activeElement) || document.activeElement.tag); },
-        scrollTo: y => { scroll = y; listeners.scroll({}); return new Promise(done => setTimeout(done, 160)); },
+        /** Lays the page out: what the function gives of each element is where it is. */
+        lays: where => { layout = where; },
+        element: selector => ids.content.querySelector(selector),
+        /** The box of an element is scrolled by the person. */
+        scrollBox: (box, y) => { box.scrollTop = y; listeners.scroll({ target: box }); return new Promise(done => setTimeout(done, 160)); },
+        scrollTo: y => { scroll = y; listeners.scroll({ target: document }); return new Promise(done => setTimeout(done, 160)); },
         /** What the server answers to a request of lines, by its address: an answer, or an error. */
         givesLines: answer => { lines = answer; },
         /** The addresses of the lines that were asked for. */
@@ -119,6 +135,7 @@ export async function browserAt(hash, ...answers) {
 
 let browsers = 0;
 let wait = null;
+let layout = () => ({});
 
 const find = (node, id) => {
     if (typeof node === 'string') return null;

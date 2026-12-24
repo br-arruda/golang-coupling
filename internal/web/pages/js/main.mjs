@@ -1,4 +1,5 @@
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
+import { contentsAt, entryOf, putContents, showInContents } from './place.mjs';
 import { addressOf, routeOf } from './route.mjs';
 import { search } from './search.mjs';
 import { failurePage, pageOf } from './views.mjs';
@@ -15,19 +16,23 @@ const code = new Map(); // the lines around each place that was asked for, or wh
 let report = {}; // the report, once its view was opened, or why there is none
 let reached; // how the page of the report was reached while the report is awaited, and where it was left
 
-// Each entry of the history keeps how its page was left: the lists that were open, where it was scrolled to and which of its
-// links was used. The page is drawn again on a way back, so the panel puts it as it was, and not the browser.
+// Each entry of the history keeps how its page was left: the lists that were open, where it was scrolled to, with the contents of
+// the report, and which of its links was used. The page is drawn again on a way back, so the panel puts it as it was, and not the
+// browser.
 history.scrollRestoration = 'manual';
 const keep = more => history.replaceState({ ...history.state, ...more }, '');
+const keepPlace = more => keep({ scroll: scrollY, contents: contentsAt(content), ...more });
 
 function leave(link) {
     clearTimeout(settled);
-    keep({ scroll: scrollY, link });
+    keepPlace({ link });
 }
 
 function show(page) {
+    const contents = contentsAt(content);
     document.title = page.title;
     content.replaceChildren(page.content);
+    putContents(content, contents);
     said.textContent = page.said;
 }
 
@@ -87,11 +92,11 @@ function render(how) {
     if (!panel) return;
     const route = routeOf(location.hash);
     if (!history.state?.open) keep({ open: openFirst(panel, route) });
-    const { open, scroll, link } = history.state;
+    const { open, scroll, link, contents } = history.state;
     const isWriting = document.activeElement === query;
     last = { route };
     if (route.view === 'report' && !report.told) {
-        reached = { how, scroll, link };
+        reached = { how, scroll, link, contents };
         if (!report.isTrying) readReport();
     }
     draw(open);
@@ -99,14 +104,18 @@ function render(how) {
     const isNew = how === 'followed' || how === 'tried' || scroll === undefined;
     if (isNew && route.section && !isWriting) return reach(route.section);
     scrollTo(0, isNew ? 0 : scroll);
+    if (!isNew) putContents(content, contents ?? 0);
     if (isWriting || how === 'opened') return;
-    (how === 'back' && linksOf(content)[link] || content.querySelector('h1')).focus({ preventScroll: true });
+    const used = how === 'back' && linksOf(content)[link];
+    (used || content.querySelector('h1')).focus({ preventScroll: true });
+    showInContents(content, used);
 }
 
 function reach(section) {
     const heading = document.getElementById(section) ?? content.querySelector('h1');
     heading.scrollIntoView();
     heading.focus({ preventScroll: true });
+    showInContents(content, entryOf(content, section));
 }
 
 /** An entry of the history that was never shown is a link that was followed; any other is a way back. */
@@ -120,10 +129,11 @@ addEventListener('popstate', () => {
     render(how);
 });
 
+// The scroll of a box in the page, as the contents are, does not bubble.
 addEventListener('scroll', () => {
     clearTimeout(settled);
-    settled = setTimeout(() => keep({ scroll: scrollY }), 150);
-});
+    settled = setTimeout(keepPlace, 150);
+}, true);
 
 function leaveSearch() {
     query.value = '';
