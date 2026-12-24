@@ -1,0 +1,134 @@
+package balance
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+)
+
+const appModule = "example.com/app"
+
+func appPackage(directory string) coupling.Package {
+	return coupling.Package{ImportPath: appModule + "/" + directory, ModulePath: appModule}
+}
+
+// The evidence that gives a package each volatility.
+var (
+	core      = coupling.VolatilityEvidence{Subdomain: coupling.Core}
+	declared  = coupling.VolatilityEvidence{Override: coupling.HighVolatility}
+	churned   = coupling.VolatilityEvidence{HistoryRead: true, Commits: 31}
+	changing  = coupling.VolatilityEvidence{HistoryRead: true, Commits: 12}
+	still     = coupling.VolatilityEvidence{HistoryRead: true, Commits: 1}
+	notKnown  = coupling.VolatilityEvidence{}
+	writing   = coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 12, Name: "store.Limit"}
+	linking   = coupling.Reference{Kind: coupling.Linkname, File: "api/clock.go", Line: 7, Name: "store.now"}
+	converted = coupling.Reference{Kind: coupling.UnsafeConversion, File: "api/raw.go", Line: 30, Name: "store.Item"}
+	reading   = coupling.Reference{Kind: coupling.FieldRead, File: "api/api.go", Line: 3, Name: "store.Item.ID"}
+)
+
+// tiedPackages is a project in which the package api makes these references to the package store.
+func tiedPackages(api, store coupling.VolatilityEvidence, references ...coupling.Reference) *coupling.Project {
+	project := coupling.NewProject(appModule)
+	project.Describe(appPackage("api"), coupling.Traits{Volatility: api})
+	project.Describe(appPackage("store"), coupling.Traits{Volatility: store})
+	for _, reference := range references {
+		project.AddReference(appPackage("api"), appPackage("store"), reference)
+	}
+	return project
+}
+
+func onlyIssue(t *testing.T, found []Issue) Issue {
+	t.Helper()
+	if len(found) != 1 {
+		t.Fatalf("found %d issues, want 1: %v", len(found), found)
+	}
+	return found[0]
+}
+
+func TestAStrongCouplingToADistantPackageIsAsSevereAsItsVolatility(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		api, store coupling.VolatilityEvidence
+		reference  coupling.Reference
+		kind       Kind
+		severity   Severity
+		score      float64
+		note       string
+	}{
+		{"of a Core target", still, core, linking, CascadingChangeRisk, High, 0.5,
+			"(essential volatility: ./store is of a Core subdomain, which genuinely evolves)"},
+		{"of a target declared volatile", still, declared, linking, CascadingChangeRisk, High, 0.5,
+			"(declared volatility: the project declares that ./store changes often)"},
+		{"of a target that changed often", still, churned, linking, CascadingChangeRisk, High, 0.5,
+			"(accidental volatility: driven by recent churn, 31 commits of ./store, and may settle as development stabilizes)"},
+		{"of a state shared with a Core source", core, still, writing, CascadingChangeRisk, High, 0.25,
+			"(essential volatility: ./api is of a Core subdomain, which genuinely evolves)"},
+		{"of a state shared by two volatile packages", churned, core, writing, CascadingChangeRisk, High, 0.25,
+			"(essential volatility: ./store is of a Core subdomain, which genuinely evolves; " +
+				"accidental volatility: driven by recent churn, 31 commits of ./api, and may settle as development stabilizes)"},
+		{"that is Intrusive, whatever its source", core, changing, converted, GlobalComplexity, Medium, 0.5,
+			"(medium volatility)"},
+		{"of a target that changed", still, changing, writing, GlobalComplexity, Medium, 0.5,
+			"(medium volatility)"},
+		{"of a target of which nothing is known", still, notKnown, linking, GlobalComplexity, Medium, 0.5,
+			"(volatility not known)"},
+		{"of a stable target", still, still, writing, GlobalComplexity, Low, 1,
+			"(low volatility neutralizes the distance)"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := onlyIssue(t, StrongCouplings(tiedPackages(test.api, test.store, test.reference)))
+
+			if got.Kind != test.kind || got.Severity != test.severity || got.Score != test.score {
+				t.Errorf("found a %s %s of score %v, want a %s %s of score %v",
+					got.Severity, got.Kind, got.Score, test.severity, test.kind, test.score)
+			}
+			if got.Source != appPackage("api").ImportPath || got.Target != appPackage("store").ImportPath {
+				t.Errorf("found from %s to %s, want from api to store", got.Source, got.Target)
+			}
+			if !strings.HasSuffix(got.Description, test.note) {
+				t.Errorf("the description is %q, want it to end with %q", got.Description, test.note)
+			}
+			if acceptable := strings.HasPrefix(got.Description, "Acceptable: "); acceptable != (test.severity == Low) {
+				t.Errorf("a %s issue is described as acceptable: %t, in %q", test.severity, acceptable, got.Description)
+			}
+		})
+	}
+}
+
+func TestACouplingThatIsWeakOrNotDistantIsNoFinding(t *testing.T) {
+	weak := tiedPackages(core, core, reading)
+
+	project := coupling.NewProject(appModule)
+	project.Describe(appPackage("store/sql"), coupling.Traits{Volatility: core})
+	project.AddReference(appPackage("store"), appPackage("store/sql"), writing)
+	project.AddReference(appPackage("store"), coupling.Package{ImportPath: "runtime"}, linking)
+
+	for name, project := range map[string]*coupling.Project{"weak": weak, "adjacent or external": project} {
+		if found := StrongCouplings(project); len(found) != 0 {
+			t.Errorf("a coupling that is %s gives %v, want no finding", name, found)
+		}
+	}
+}
+
+func TestTheStrongCouplingsAreTheSameWhateverTheOrderOfTheReferences(t *testing.T) {
+	type tie struct {
+		target    string
+		reference coupling.Reference
+	}
+	ties := []tie{{"store", writing}, {"store", linking}, {"store", converted}, {"bill", writing}, {"clock", linking}}
+	find := func(ties []tie) []Issue {
+		project := coupling.NewProject(appModule)
+		for _, each := range ties {
+			project.AddReference(appPackage("api"), appPackage(each.target), each.reference)
+		}
+		return StrongCouplings(project)
+	}
+
+	want := find(ties)
+	slices.Reverse(ties)
+	if got := find(ties); len(want) != 3 || !slices.Equal(got, want) {
+		t.Errorf("added backwards, the findings are\n%v, want the same 3\n%v", got, want)
+	}
+}
