@@ -148,10 +148,10 @@ func TestAPairOfPackagesIsOneCouplingWithTheStrongestOfItsReferences(t *testing.
 	project.AddReference(server, server, write)
 
 	want := []Coupling{
-		{server, store, Functional, DifferentPackage, UnknownVolatility, []Reference{call, write, read}},
-		{server, http, Model, ExternalModule, UnknownVolatility, []Reference{read}},
-		{store, server, Model, DifferentPackage, UnknownVolatility, []Reference{read}},
-		{store, sql, Contract, AdjacentPackage, UnknownVolatility, []Reference{call}},
+		{server, store, Functional, DifferentPackage, UnknownVolatility, 0, []Reference{call, write, read}},
+		{server, http, Model, ExternalModule, UnknownVolatility, 0, []Reference{read}},
+		{store, server, Model, DifferentPackage, UnknownVolatility, 0, []Reference{read}},
+		{store, sql, Contract, AdjacentPackage, UnknownVolatility, 0, []Reference{call}},
 	}
 	if got := project.Couplings(); !reflect.DeepEqual(got, want) {
 		t.Errorf("the couplings are\n%v, want\n%v", got, want)
@@ -284,6 +284,56 @@ func TestTheVolatilityOfACouplingIsTheOneOfItsTargetAndWithAWriteOfAVariableTheH
 		if got := project.Couplings()[0].Volatility; got != test.want {
 			t.Errorf("%v from a package with the volatility %s to one with %s makes a coupling with %s, want %s",
 				test.kinds, test.ofSource, test.target, got, test.want)
+		}
+	}
+}
+
+func TestAVariableThatNoCommitChangedMakesTheCouplingOfThoseThatWriteItMediumAtMost(t *testing.T) {
+	const low, medium, high, unknown = LowVolatility, MediumVolatility, HighVolatility, UnknownVolatility
+	source, target := packageIn(app, "a"), packageIn(app, "b")
+	commits := func(count int) VolatilityEvidence { return VolatilityEvidence{HistoryRead: true, Commits: count} }
+	override := func(level Volatility) VolatilityEvidence {
+		return VolatilityEvidence{Override: level, HistoryRead: true, Commits: 40}
+	}
+	limit, rate := Reference{Kind: VariableWrite, Name: "Limit"}, Reference{Kind: VariableWrite, Name: "Rate"}
+	twice := Reference{Kind: VariableWrite, Name: "Limit", Line: 9}
+	still, moved := ExportEvidence{Read: true, Commits: 1, Changed: []string{"Limits"}}, ExportEvidence{Read: true, Commits: 1, Changed: []string{"Rate"}}
+	for name, test := range map[string]struct {
+		ofSource, ofTarget VolatilityEvidence
+		exports            ExportEvidence
+		references         []Reference
+		want               Volatility
+		unchanged          int
+	}{
+		"of a target that changes often":              {commits(1), commits(40), still, []Reference{limit}, medium, 1},
+		"by a source that changes often":              {commits(40), commits(1), still, []Reference{limit}, medium, 1},
+		"by a source of which nothing is known":       {VolatilityEvidence{}, commits(40), still, []Reference{limit}, medium, 1},
+		"of a target declared stable":                 {commits(40), override(low), still, []Reference{limit}, medium, 1},
+		"with what is weaker":                         {commits(1), commits(40), still, []Reference{limit, {Kind: Call}}, medium, 1},
+		"with another, and one of them twice":         {commits(1), commits(40), still, []Reference{limit, rate, twice}, medium, 2},
+		"with another that a commit changed":          {commits(1), commits(40), moved, []Reference{limit, rate}, high, 0},
+		"of a target that was not looked at":          {commits(1), commits(40), ExportEvidence{}, []Reference{limit}, high, 0},
+		"of a target declared volatile":               {commits(1), override(high), still, []Reference{limit}, high, 0},
+		"by a source declared volatile":               {override(high), commits(40), still, []Reference{limit}, high, 0},
+		"in a history that is cut":                    {commits(1), VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 40}, still, []Reference{limit}, high, 0},
+		"with what is stronger":                       {commits(1), commits(40), still, []Reference{limit, {Kind: Linkname}}, high, 0},
+		"of packages that seldom change":              {commits(1), commits(5), still, []Reference{limit}, low, 0},
+		"of packages that change":                     {commits(1), commits(6), still, []Reference{limit}, medium, 0},
+		"of a target of which nothing is known":       {commits(1), VolatilityEvidence{}, still, []Reference{limit}, unknown, 0},
+		"in no write, where the commits are evidence": {commits(1), commits(40), still, []Reference{{Kind: FieldRead, Name: "Limit"}}, high, 0},
+	} {
+		project := NewProject(app)
+		project.Describe(source, Traits{Volatility: test.ofSource})
+		project.Describe(target, Traits{Volatility: test.ofTarget, Exports: test.exports})
+		for _, reference := range test.references {
+			project.AddReference(source, target, reference)
+		}
+
+		got := project.Couplings()[0]
+
+		if got.Volatility != test.want || got.UnchangedVariables != test.unchanged {
+			t.Errorf("a variable that no commit changed, written %s, makes a coupling of %s volatility and %d unchanged variables, want %s and %d",
+				name, got.Volatility, got.UnchangedVariables, test.want, test.unchanged)
 		}
 	}
 }

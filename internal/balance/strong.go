@@ -2,14 +2,13 @@ package balance
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 // StrongCouplings finds the strong couplings to a distant package of the project. Each one is High unless its volatility
-// is known to be less than that (ADR-005), or the history shows that the state that the two packages share does not change.
+// is known to be less than that (ADR-005).
 func StrongCouplings(project *coupling.Project) []Issue {
 	var found []Issue
 	for _, c := range project.Couplings() {
@@ -23,7 +22,7 @@ func StrongCouplings(project *coupling.Project) []Issue {
 func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 	named, _ := firstReference(c, func(kind coupling.Kind) bool { return kind.Strength() == c.Strength })
 	strong := whatIsStrong(c, named)
-	if write, volatile := volatileBySource(project, c); volatile && write != named {
+	if write, volatile := volatileBySource(project, c, c.Volatility); volatile && write != named {
 		strong += "; it also " + withPlace(write)
 	}
 	issue := Issue{
@@ -39,17 +38,12 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 	opening, note := string(c.Strength)+" coupling", "its volatility is "+notTakenAsStable+", "+notLowered
 	switch c.Volatility {
 	case coupling.HighVolatility:
-		still, why := stateInHistory(project, c)
-		note = originsOfVolatility(project, c) + why
-		if still {
-			issue.Severity = Medium
-		} else {
-			issue.Kind = CascadingChangeRisk
-			issue.volatileByHistory = isVolatileByHistory(project, c)
-		}
+		issue.Kind = CascadingChangeRisk
+		issue.volatileByHistory = isVolatileByHistory(project, c)
+		note = originsOfVolatility(project, c) + whyCascade(project, c)
 	case coupling.MediumVolatility:
 		issue.Severity = Medium
-		note = "medium volatility"
+		note = whyMedium(project, c)
 	case coupling.LowVolatility:
 		issue.Severity = Low
 		opening = "Acceptable: " + strings.ToLower(opening)
@@ -69,38 +63,38 @@ func firstReference(c coupling.Coupling, wanted func(coupling.Kind) bool) (coupl
 	return coupling.Reference{}, false
 }
 
-// volatileBySource says whether the coupling is as volatile as its source, which counts only when the source writes a
-// variable of the target (ADR-007), and gives that write.
-func volatileBySource(project *coupling.Project, c coupling.Coupling) (coupling.Reference, bool) {
+// volatileBySource says whether the source gives the coupling this volatility, which it does only when it writes a variable of
+// the target (ADR-007), and gives that write.
+func volatileBySource(project *coupling.Project, c coupling.Coupling, level coupling.Volatility) (coupling.Reference, bool) {
 	write, writes := firstReference(c, func(kind coupling.Kind) bool { return kind == coupling.VariableWrite })
-	return write, writes && volatilityOf(project, c.Source).Volatility() == c.Volatility
+	return write, writes && volatilityOf(project, c.Source).Volatility() == level
 }
 
-// stateInHistory says whether the variables of the target that the source writes are all that makes the coupling strong and
-// the history, which alone shows its volatility, shows that none of them changed: the packages change often, and the state
-// that they share does not, so nothing cascades through it. It gives the words for that, or for why nobody looked.
-func stateInHistory(project *coupling.Project, c coupling.Coupling) (isUnchanged bool, why string) {
+// whyCascade is what a High volatility that only the history shows rests on when the variables that the source writes are all
+// that makes the coupling strong, and nobody could look at whether a commit changed them. It is empty for any other coupling.
+func whyCascade(project *coupling.Project, c coupling.Coupling) string {
 	if c.Strength != coupling.VariableWrite.Strength() || !isVolatileByHistory(project, c) {
-		return false, ""
+		return ""
 	}
 	target, _ := project.Traits(c.Target)
 	if because := whyNotRead(target.Exports, "the other package"); because != "" {
-		return false, "; every commit counts, " + because
+		return "; every commit counts, " + because
 	}
-	var written []string
-	for _, reference := range c.References {
-		if reference.Kind == coupling.VariableWrite && !slices.Contains(written, reference.Name) {
-			written = append(written, reference.Name)
-		}
+	return ""
+}
+
+// whyMedium says on what a Medium volatility rests: the packages change often when only the variables that the source writes
+// make it less than High.
+func whyMedium(project *coupling.Project, c coupling.Coupling) string {
+	switch c.UnchangedVariables {
+	case 0:
+		return "medium volatility"
+	case 1:
+		return originsOfVolatility(project, c) + "; no commit of the window changed the variable, " + mediumAtMost
+	default:
+		return fmt.Sprintf("%s; no commit of the window changed any of the %d variables, %s",
+			originsOfVolatility(project, c), c.UnchangedVariables, mediumAtMost)
 	}
-	if !target.LeftUnchanged(written...) {
-		return false, ""
-	}
-	unchanged := "the variable"
-	if len(written) > 1 {
-		unchanged = fmt.Sprintf("any of the %d variables", len(written))
-	}
-	return true, "; no commit of the window changed " + unchanged + ", " + mediumAtMost
 }
 
 func volatilityOf(project *coupling.Project, pkg coupling.Package) coupling.VolatilityEvidence {
@@ -149,17 +143,17 @@ var strongKinds = map[coupling.Kind]struct{ use, action string }{
 	},
 }
 
-// originsOfVolatility says on what evidence the volatility of the coupling is High, so that the reader can judge whether
-// to act now.
+// originsOfVolatility says on what evidence the volatility that the packages give the coupling is High, so that the reader can
+// judge whether to act now.
 func originsOfVolatility(project *coupling.Project, c coupling.Coupling) string {
 	source, target := volatilityOf(project, c.Source), volatilityOf(project, c.Target)
 	ofSource := originOfVolatility("the package", source)
 	ofTarget := originOfVolatility("the other package", target)
-	_, bySource := volatileBySource(project, c)
+	_, bySource := volatileBySource(project, c, coupling.HighVolatility)
 	switch {
 	case !bySource:
 		return ofTarget
-	case target.Volatility() == c.Volatility:
+	case target.Volatility() == coupling.HighVolatility:
 		return "both packages are volatile; " + ofTarget + "; " + ofSource
 	default:
 		return ofSource

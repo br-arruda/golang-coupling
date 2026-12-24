@@ -3,6 +3,7 @@ package analysis
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
@@ -24,6 +25,7 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 		WideCommits:          history.Wide,
 		CountedCommits:       history.Counted,
 		MostlyWide:           !isEvidence(history),
+		ExportsNotRead:       exportsNotRead(reading.Project),
 		MaxPackages:          churn.MaxDirectories,
 		PartialModule:        partialModule(found),
 		ConfigurationOutside: outside(settings.analyzed, settings.File()),
@@ -175,6 +177,13 @@ func unmatched(settings rules, found *source.Discovery) []string {
 		patterns = append(patterns, each.Key+": "+each.Pattern)
 	}
 	return patterns
+}
+
+func exportsNotRead(project *coupling.Project) bool {
+	return slices.ContainsFunc(project.Packages(), func(pkg coupling.Package) bool {
+		traits, _ := project.Traits(pkg)
+		return traits.Exports.Unreadable
+	})
 }
 
 func unknownVolatility(project *coupling.Project) []string {

@@ -12,8 +12,8 @@ import (
 
 // describeExports gives the packages that the detectors weigh by it what the commits of the history did to what they export.
 // The others are not looked at, because the old texts of the files have to be read for it. A package that does not get it
-// keeps all its commits as the evidence: one that is mostly generated, whose other files say little of what it exports, and
-// every one where the repository does not have the old texts, as a partial clone.
+// keeps all its commits as the evidence, and says why: one that is mostly generated, whose other files say little of what it
+// exports, and every one where the repository does not give the old texts, as a partial clone.
 func describeExports(project *coupling.Project, found *source.Discovery, history churn.History, maxDependents uint) {
 	generated, packages := mostlyGenerated(found), map[string]coupling.Package{}
 	for _, pkg := range sharedPackages(project, maxDependents) {
@@ -31,13 +31,13 @@ func describeExports(project *coupling.Project, found *source.Discovery, history
 	}
 	texts := exportsOfTexts{}
 	changes, err := history.ChangesIn(slices.Collect(maps.Keys(packages)), texts.read)
-	if err != nil {
-		return
-	}
 	evidence := texts.changedBy(changes)
 	for place, pkg := range packages {
 		traits, _ := project.Traits(pkg)
 		traits.Exports = evidence.of(place)
+		if err != nil {
+			traits.Exports = coupling.ExportEvidence{Unreadable: true}
+		}
 		project.Describe(pkg, traits)
 	}
 }

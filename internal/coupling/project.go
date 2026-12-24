@@ -164,13 +164,16 @@ func (p *Project) AddTestImport(source, target Package) {
 func (p *Project) Couplings() []Coupling {
 	couplings := make([]Coupling, 0, len(p.references))
 	for tied, references := range p.references {
+		volatility, unchanged := p.volatility(tied, references)
 		couplings = append(couplings, Coupling{
 			Source:     tied.source,
 			Target:     tied.target,
 			Strength:   strongest(references),
 			Distance:   p.Distance(tied.source, tied.target),
-			Volatility: p.volatility(tied, references),
+			Volatility: volatility,
 			References: slices.SortedFunc(slices.Values(references), compareReferences),
+
+			UnchangedVariables: unchanged,
 		})
 	}
 	slices.SortFunc(couplings, func(a, b Coupling) int {
@@ -181,12 +184,33 @@ func (p *Project) Couplings() []Coupling {
 
 // volatility is the one of the target. When the source writes a variable of the target the two share a state, and a change
 // of either reaches the other: it is then the higher of the two, whatever else ties them.
-func (p *Project) volatility(tied pair, references []Reference) Volatility {
-	ofTarget := p.traits[tied.target].Volatility.Volatility()
-	if !slices.ContainsFunc(references, func(reference Reference) bool { return reference.Kind == VariableWrite }) {
-		return ofTarget
+//
+// When nothing stronger ties them, the state that they share is only the variables. So where the commits alone, and nothing
+// that the project declared, make that volatility High, and none of them changed one of these variables, it is Medium: the
+// packages change often, and not what a change would go through (ADR-007). It then gives the number of these variables.
+func (p *Project) volatility(tied pair, references []Reference) (level Volatility, unchangedVariables int) {
+	source, target := p.traits[tied.source], p.traits[tied.target]
+	written := variablesWritten(references)
+	if len(written) == 0 {
+		return target.Volatility.Volatility(), 0
 	}
-	return higher(ofTarget, p.traits[tied.source].Volatility.Volatility())
+	level = higher(target.Volatility.Volatility(), source.Volatility.Volatility())
+	isDeclared := source.Volatility.IsDeclaredHigh() || target.Volatility.IsDeclaredHigh()
+	if level != HighVolatility || isDeclared || strongest(references) != VariableWrite.Strength() || !target.LeftUnchanged(written...) {
+		return level, 0
+	}
+	return MediumVolatility, len(written)
+}
+
+// variablesWritten has the name of each variable that the references write, once.
+func variablesWritten(references []Reference) []string {
+	var names []string
+	for _, reference := range references {
+		if reference.Kind == VariableWrite && !slices.Contains(names, reference.Name) {
+			names = append(names, reference.Name)
+		}
+	}
+	return names
 }
 
 // Dependencies lists by import path the other packages of the project that the package refers to.

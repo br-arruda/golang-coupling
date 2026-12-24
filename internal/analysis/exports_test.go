@@ -5,11 +5,13 @@ import (
 	"maps"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
 // commitFiles makes one commit that gives these files, whose names use "/", this content, and removes those with none.
@@ -117,6 +119,7 @@ func TestAPackageThatOftenChangesInsideIsNoRiskForThoseThatShareWhatDoesNotChang
 		"Medium Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
 		"Low High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
 	)
+	wantOnlyCoupling(t, run(t, options), 0.5, coupling.Acceptable)
 
 	commitFiles(t, repository, map[string]string{"internal/rates/now.go": "package rates\n\nvar Current int = 1\n"})
 
@@ -124,6 +127,15 @@ func TestAPackageThatOftenChangesInsideIsNoRiskForThoseThatShareWhatDoesNotChang
 		"High Cascading Change Risk: example.com/shop/internal/web -> example.com/shop/internal/rates",
 		"Low High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
 	)
+	wantOnlyCoupling(t, run(t, options), 0, coupling.GlobalComplexity)
+}
+
+// wantOnlyCoupling compares the balance of a project of one coupling, which is that of the coupling.
+func wantOnlyCoupling(t *testing.T, got *analysis.Analysis, score float64, as coupling.Classification) {
+	t.Helper()
+	if is := got.Project.Couplings()[0].ChangeProfile().Classification; got.Report.Score != score || is != as {
+		t.Errorf("the project scores %v and its coupling is %s, want %v and %s", got.Report.Score, is, score, as)
+	}
 }
 
 func TestOnlyTheHubsAndThePackagesWhoseVariablesAreWrittenAreLookedAt(t *testing.T) {
@@ -181,19 +193,87 @@ func TestWhatAHubExportsIsNotToldByAHistoryThatIsNoEvidence(t *testing.T) {
 	wantExports(t, analyzedAfter(t, wide, again), "kit", coupling.ExportEvidence{})
 }
 
-func TestWhatAHubExportsIsNotToldWhenTheRepositoryLacksItsOldFiles(t *testing.T) {
-	repository := repositoryOf(t, aHub)
-	commitFiles(t, repository, map[string]string{"kit/kit.go": "package kit\n\nfunc Make() int { return 2 }\n"})
+func TestTheEarlierFilesThatTheRepositoryLacksAreToldInANoteAndInTheIssuesThatNeedThem(t *testing.T) {
+	const why = "very commit counts, because the earlier versions of the files of the"
+	repository := repositoryOf(t, writesAVariable)
+	for range 26 {
+		commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"))
+	}
 	git(t, repository, "config", "uploadpack.allowFilter", "true")
 	partial := filepath.Join(realDirectory(t), "partial")
 	git(t, repository, "clone", "--quiet", "--no-local", "--filter=blob:none", repository, partial)
 	none := uint(0)
 
-	got := run(t, analysis.Options{Path: partial, MaxDependents: &none})
+	for _, test := range []struct {
+		path    string
+		lacks   bool
+		exports coupling.ExportEvidence
+	}{
+		{repository, false, coupling.ExportEvidence{Read: true, Commits: 1, Changed: []string{"Current"}}},
+		{partial, true, coupling.ExportEvidence{Unreadable: true}},
+	} {
+		got := run(t, analysis.Options{Path: test.path, AllIssues: true, MaxDependents: &none})
 
-	wantExports(t, got, "kit", coupling.ExportEvidence{})
-	if traits, _ := got.Project.Traits(packageOf("kit")); traits.Volatility.Commits != 2 {
-		t.Errorf("the package has %d commits, want 2: they are read without the old files", traits.Volatility.Commits)
+		wantFacts(t, got, manifest.Facts{ExportsNotRead: test.lacks})
+		wantExports(t, got, "internal/rates", test.exports)
+		if traits, _ := got.Project.Traits(packageOf("internal/rates")); traits.Volatility.Commits != 27 {
+			t.Errorf("the package has %d commits, want 27: they are read without the earlier files", traits.Volatility.Commits)
+		}
+		if len(got.Report.Issues) != 2 {
+			t.Errorf("found %+v, want the hub and the write of its variable", got.Report.Issues)
+		}
+		for _, issue := range got.Report.Issues {
+			if strings.Contains(issue.Description, why) != test.lacks {
+				t.Errorf("when the repository lacks the earlier files: %t, the %s says %q", test.lacks, issue.Kind, issue.Description)
+			}
+		}
+	}
+}
+
+func TestInAShallowCloneNoVariableAndNoHubIsToldAsStable(t *testing.T) {
+	const (
+		write = "Functional coupling to a distant package: writes the variable Current at internal/web/web.go:5 " +
+			"(high volatility of the other package, commits in the window of the history: at least 27)."
+		hub = "1 other packages of the project depend on this one (threshold: 0). The package changed in at least 27 commits of " +
+			"the window of the history, and at least %d of them changed what it exports: the volatility of that is not known, " +
+			"and what is not known is not taken as stable, so the severity is not lowered."
+	)
+	for name, test := range map[string]struct {
+		last    string
+		exports coupling.ExportEvidence
+	}{
+		"that no commit there changed": {"package rates\n\n// Current is a rate.\nvar Current int\n", coupling.ExportEvidence{Read: true}},
+		"that a commit there changed": {"package rates\n\nvar Current int = 1\n",
+			coupling.ExportEvidence{Read: true, Commits: 1, Changed: []string{"Current"}}},
+	} {
+		t.Run("a variable "+name, func(t *testing.T) {
+			repository := repositoryOf(t, writesAVariable)
+			for range 27 {
+				commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"))
+			}
+			commitFiles(t, repository, map[string]string{"internal/rates/now.go": test.last})
+			clone := filepath.Join(realDirectory(t), "clone")
+			git(t, repository, "clone", "--quiet", "--no-local", "--depth=28", repository, clone) // 27 commits and the edge
+			none := uint(0)
+
+			got := run(t, analysis.Options{Path: clone, MaxDependents: &none})
+
+			wantExports(t, got, "internal/rates", test.exports)
+			wantIssues(t, got,
+				"High High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
+				"High Cascading Change Risk: example.com/shop/internal/web -> example.com/shop/internal/rates",
+			)
+			for _, issue := range got.Report.Issues {
+				want := write
+				if issue.Kind == balance.HighAfferentCoupling {
+					want = fmt.Sprintf(hub, test.exports.Commits)
+				}
+				if issue.Description != want {
+					t.Errorf("the description is\n%q, want\n%q", issue.Description, want)
+				}
+			}
+			wantOnlyCoupling(t, got, 0, coupling.GlobalComplexity)
+		})
 	}
 }
 

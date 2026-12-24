@@ -34,6 +34,8 @@ type ExportEvidence struct {
 	// Generated and Files say of a package that was not looked at because a tool wrote most of its files how many of them it
 	// wrote, and how many there are. They are 0 for any other.
 	Generated, Files int
+	// Unreadable says of a package to look at that the repository did not give the earlier versions of its files.
+	Unreadable bool
 }
 
 // VolatilityOfExports is the evidence of how volatile is what the dependents of the package see: what the project declared
@@ -121,6 +123,11 @@ func (e VolatilityEvidence) Volatility() Volatility {
 	default:
 		return UnknownVolatility
 	}
+}
+
+// IsDeclaredHigh says whether the project itself declares the package volatile, by its subdomain or by its level.
+func (e VolatilityEvidence) IsDeclaredHigh() bool {
+	return e.Volatility() == HighVolatility && e.Basis() != HistoryBasis
 }
 
 // ofHistory is the one that the commits give. When some may be missing, only High is certain: no further commit lowers it.
