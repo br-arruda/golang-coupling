@@ -171,7 +171,7 @@
       },
       {
         "area": "files-not-committed",
-        "description": "1 file (internal/fresh/fresh.go) has changes that are not committed, and each point is a commit, so they are at none."
+        "description": "1 file (internal/fresh/fresh.go) has changes that are not committed, and each point is a commit, so it is at none as it is now."
       },
       {
         "area": "configuration-outside",

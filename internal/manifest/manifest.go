@@ -32,7 +32,7 @@ type Facts struct {
 	// MostlyWide says that so many of the commits are wide that the history was not used as evidence.
 	MostlyWide bool
 	// ExportsNotRead says that the earlier versions of the files could not be read, which tell what the commits changed of
-	// what a package exports.
+	// the declarations that other packages use.
 	ExportsNotRead bool
 	// LackingHistory and LackingVersions are what a partial clone does not have, with how much of it, of the history and of
 	// the earlier versions of the files: "files (2 of 3)". They are empty when that is not why.
@@ -52,6 +52,8 @@ type Facts struct {
 
 	// NotBuilt are the files that do not build for the platform.
 	NotBuilt []string
+	// NotCheckedOut are the Go files that the repository has and a sparse checkout does not.
+	NotCheckedOut []string
 	// Excluded are the files that the configuration leaves out.
 	Excluded []string
 	// Unreadable are the files that could not be read or did not parse.
@@ -70,6 +72,14 @@ type Facts struct {
 	// number of these names.
 	Untied      []string
 	UntiedNames int
+	// UntiedAlone are the files with exported names that stand alone and that could not be tied to their package nor to one of
+	// their imports with a dot, and UntiedAloneNames is the number of these names.
+	UntiedAlone      []string
+	UntiedAloneNames int
+	// Missing are the files with names that were not found in what was read of the packages of the project that declare them,
+	// and MissingNames is the number of these names.
+	Missing      []string
+	MissingNames int
 	// Unmatched are the patterns of the configuration that selected nothing, each with its key, as "subdomains.core: a/**".
 	Unmatched []string
 	// UnknownVolatility are the packages whose volatility is not known.

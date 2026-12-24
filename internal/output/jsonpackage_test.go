@@ -29,6 +29,9 @@ func TestAPackageTellsWhatIsKnownOfItAndLeavesOutWhatIsNot(t *testing.T) {
 		{"no commit that changed what others use",
 			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 9, Days: 5}, Used: usedAfter(0, 0)},
 			`"volatility":{"level":"Medium","basis":"History","history":{"commits":9,"days":5,"wide_commits":0,"commits_changing_what_others_use":0,"is_cut":false}},"functions":0,"types":0`},
+		{"wide commits of which nobody could read what they changed",
+			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 1, Days: 1}, Used: coupling.UseEvidence{Unreadable: true, Wide: 7}},
+			`"volatility":{"level":"Low","basis":"History","history":{"commits":1,"days":1,"wide_commits":7,"is_cut":false}},"functions":0,"types":0`},
 		{"nothing that says how volatile it is",
 			coupling.Traits{}, `"volatility":{"level":"Unknown","basis":"None"},"functions":0,"types":0`},
 	} {

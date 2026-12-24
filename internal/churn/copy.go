@@ -13,6 +13,9 @@ import (
 // ErrNoDirectory is why there is nothing to copy of a revision.
 var ErrNoDirectory = errors.New("the directory did not exist at the revision")
 
+// ErrIgnoredDirectory is the same of a directory that git is told to ignore.
+var ErrIgnoredDirectory = fmt.Errorf("%w: git is told to ignore it", ErrNoDirectory)
+
 // entry is a file of a revision: the name of its content in the repository, and its path from the root, with "/".
 type entry struct{ object, path string }
 
@@ -22,6 +25,8 @@ type PassedOver struct {
 	Links []SymbolicLink
 	// Submodules are all of those in the directory, whatever is in them.
 	Submodules []string
+	// NotCheckedOut are the files and the links that a sparse checkout would leave out.
+	NotCheckedOut []string
 }
 
 // SymbolicLink is a symbolic link of a revision, and what it leads to as it is written in it, which starts at its directory.
@@ -33,11 +38,26 @@ type SymbolicLink struct{ Path, To string }
 // no filter of a checkout. A link to a file of the revision is a copy of that file; any other one and a submodule are passed
 // over, and told. Nothing is written in the repository.
 func (r Revision) Copy(directory, to string) (PassedOver, error) {
-	entries, passedOver, err := r.entriesFor(directory)
+	return r.copyInto(to, directory, asCommitted{})
+}
+
+// CopyAsCheckedOut is Copy with the files as git writes them in this checkout, to compare the two: where the checkout has no
+// symbolic links, each one is a file with the path that it leads to, and what a sparse checkout leaves out is passed over, also
+// where the revision has files that are not there now.
+func (r Revision) CopyAsCheckedOut(directory, to string) (PassedOver, error) {
+	as, err := checkoutOf(r.Root)
 	if err != nil {
 		return PassedOver{}, err
 	}
-	contents, err := r.contentsOf(entries)
+	return r.copyInto(to, directory, as)
+}
+
+func (r Revision) copyInto(to, directory string, as writing) (PassedOver, error) {
+	entries, passedOver, err := r.entriesFor(directory, as)
+	if err != nil {
+		return PassedOver{}, err
+	}
+	contents, err := r.contentsOf(entries, "files to read")
 	if err != nil {
 		return PassedOver{}, err
 	}
@@ -62,21 +82,33 @@ func writeIn(root *os.Root, file, content string) error {
 }
 
 // entriesFor lists the files to copy for a directory, and what is passed over.
-func (r Revision) entriesFor(directory string) (entries []entry, passedOver PassedOver, err error) {
+func (r Revision) entriesFor(directory string, as writing) (entries []entry, passedOver PassedOver, err error) {
 	list, err := git(r.Root, "", "ls-tree", "-r", "-z", "--full-tree", r.Commit)
 	if err != nil {
 		return nil, PassedOver{}, ofLists(r.Root, err, r.Commit)
 	}
+	records := strings.Split(strings.TrimSuffix(list, "\x00"), "\x00")
+	paths := make([]string, len(records))
+	for i, each := range records {
+		_, paths[i], _ = strings.Cut(each, "\t")
+	}
+	leftOut := as.leavesOut(paths)
 	exists := false
 	files := map[string]string{} // the object of each file of the revision, by its path
 	var links []entry
-	for record := range strings.SplitSeq(strings.TrimSuffix(list, "\x00"), "\x00") {
+	for _, record := range records {
 		description, file, _ := strings.Cut(record, "\t")
 		object := description[strings.LastIndex(description, " ")+1:]
 		inside := directory == "." || strings.HasPrefix(file, directory+"/")
 		exists = exists || inside
 		// A file is "100644 blob <object>"; the mode of a link starts with 12 and that of a submodule with 16.
 		kind := description[:min(2, len(description))]
+		if leftOut[file] {
+			if kind != "16" && isRead(file, directory, inside) {
+				passedOver.NotCheckedOut = append(passedOver.NotCheckedOut, file)
+			}
+			continue
+		}
 		if kind == "10" {
 			files[file] = object
 		}
@@ -84,13 +116,16 @@ func (r Revision) entriesFor(directory string) (entries []entry, passedOver Pass
 		case kind == "16" && inside:
 			passedOver.Submodules = append(passedOver.Submodules, file)
 		case !isRead(file, directory, inside):
-		case kind == "12":
+		case kind == "12" && as.isLink(file):
 			links = append(links, entry{object, file})
-		case kind == "10":
+		case kind == "10" || kind == "12":
 			entries = append(entries, entry{object, file})
 		}
 	}
 	if !exists {
+		if ignored, err := Ignored(r.Root, []string{directory}); err == nil && len(ignored) > 0 {
+			return nil, PassedOver{}, ErrIgnoredDirectory
+		}
 		return nil, PassedOver{}, ErrNoDirectory
 	}
 	followed, others, err := r.follow(links, files)
@@ -100,7 +135,7 @@ func (r Revision) entriesFor(directory string) (entries []entry, passedOver Pass
 
 // follow gives the links that lead to one of these files with the content of that file, and the others.
 func (r Revision) follow(links []entry, files map[string]string) (followed []entry, others []SymbolicLink, err error) {
-	written, err := r.contentsOf(links)
+	written, err := r.contentsOf(links, "symbolic links to read")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -124,8 +159,8 @@ func isRead(file, directory string, inside bool) bool {
 	}
 }
 
-// contentsOf gives the content of each entry.
-func (r Revision) contentsOf(entries []entry) ([]string, error) {
+// contentsOf gives the content of each entry. What they are is for the error of a partial clone, which counts them.
+func (r Revision) contentsOf(entries []entry, what string) ([]string, error) {
 	if len(entries) == 0 {
 		return nil, nil
 	}
@@ -133,7 +168,6 @@ func (r Revision) contentsOf(entries []entry) ([]string, error) {
 	for _, each := range entries {
 		objects.WriteString(each.object + "\n")
 	}
-	const what = "files to read"
 	output, err := git(r.Root, objects.String(), "cat-file", "--batch")
 	if err != nil {
 		return nil, ofContents(r.Root, err, what, 0, 0)

@@ -5,6 +5,7 @@ import "slices"
 // namesOf are all the names, sorted, of the notes that write only the first of them, by the name of the note.
 func namesOf(facts Facts) map[string][]string {
 	all := map[string][]string{
+		"files-not-checked-out":        directoriesOf(facts.NotCheckedOut),
 		"files-not-built":              facts.NotBuilt,
 		"files-excluded":               facts.Excluded,
 		"files-unreadable":             facts.Unreadable,
@@ -14,6 +15,8 @@ func namesOf(facts Facts) map[string][]string {
 		"type-errors":                  facts.TypeErrors,
 		"import-cycles":                facts.ImportCycles,
 		"package-names-untied":         facts.Untied,
+		"names-alone-untied":           facts.UntiedAlone,
+		"names-not-found":              facts.Missing,
 		"patterns-unmatched":           facts.Unmatched,
 		"volatility-unknown":           facts.UnknownVolatility,
 	}

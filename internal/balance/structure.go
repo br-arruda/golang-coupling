@@ -112,8 +112,8 @@ func weighByUse(issue Issue, traits coupling.Traits) Issue {
 		return weigh(issue, traits.Volatility)
 	}
 	if !traits.Used.Read {
-		issue = weigh(issue, traits.Volatility)
-		if why := whyNotRead(traits.Used, "the package"); why != "" {
+		issue = weigh(issue, evidence)
+		if why := whyAllCount(traits.Used, "the package"); why != "" {
 			issue.Description += " Every commit counts, " + why + "."
 		}
 		return issue

@@ -81,6 +81,34 @@ func TestAModuleWithAnotherPathKeepsItsIssues(t *testing.T) {
 	}
 }
 
+// The file that git ignores imports a package by the path of now, and the revision has its module with another one.
+func TestCodeThatGitIgnoresKeepsItsIssuesInAModuleWithAnotherPath(t *testing.T) {
+	root := projectOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", ".gitignore": "gen/\n", ".coupling.toml": "[subdomains]\ncore = ['rates']\n",
+		"rates/r.go": "package rates\n\nvar Current int\n",
+	})
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "a shop")
+	write(t, filepath.Join(root, "gen", "g.go"), "package gen\n\nimport \"example.com/shop/rates\"\n\nfunc Set() { rates.Current = 1 }\n")
+	rename(t, root, "example.com/shop", "example.com/shop/v2")
+
+	printed := succeed(t, "--baseline", "HEAD", root)
+	gate := succeed(t, "--check", "--baseline", "HEAD", root)
+
+	for _, want := range []string{
+		"\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 1\n",
+		"\n  - 1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 that git ignores (gen/g.go).\n",
+	} {
+		if !strings.Contains(printed, want) {
+			t.Errorf("the comparison is\n%s\nwant it to contain\n%s", printed, want)
+		}
+	}
+	if !strings.Contains(gate, "Status: ✅ PASSED\n") {
+		t.Errorf("the gate printed\n%s\nwant that it passed", gate)
+	}
+}
+
 func TestAPackageInAnotherDirectoryIsAnotherPackage(t *testing.T) {
 	for name, test := range map[string]struct {
 		change func(t *testing.T, root string)

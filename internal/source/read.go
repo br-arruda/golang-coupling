@@ -30,6 +30,12 @@ type Reading struct {
 	// Untied are the files that use names of packages which could not be tied to one of their imports, because the package
 	// alone tells its name. The references through these names are missing.
 	Untied []Untied
+	// Alone are the files that use exported names which stand alone and that nothing declares, when more than one import with a
+	// dot may give them, or the package itself, which was not read whole. The references through these names are missing.
+	Alone []Untied
+	// Missing are the files that use names of packages of the project where they were not found, when a package was not read
+	// whole or is maybe not in the version that is used. The references through these names are missing.
+	Missing []Untied
 	// OutsideNotRead says that the project imports packages from outside it, whose types are not known.
 	OutsideNotRead bool
 }
@@ -42,7 +48,7 @@ type Unparsed struct {
 	Error string
 }
 
-// Untied is how many names of packages of a file are of no certain import.
+// Untied is how many names of a file are tied to nothing.
 type Untied struct {
 	File  string
 	Names int
@@ -63,6 +69,7 @@ func Read(found *Discovery) *Reading {
 	}
 	project := coupling.NewProject(modules...)
 	project.SetRoot(found.Root)
+	project.SetNotCheckedOut(found.notCheckedOut())
 	reader := newReader(found, project)
 	reader.readAll()
 	return reader.told()
@@ -75,6 +82,8 @@ func (r *reader) told() *Reading {
 	for _, each := range r.all {
 		reading.Unparsed = append(reading.Unparsed, each.unparsed...)
 		reading.Untied = append(reading.Untied, each.untied...)
+		reading.Alone = append(reading.Alone, each.alone...)
+		reading.Missing = append(reading.Missing, each.missing...)
 		if each.mistakes > 0 {
 			reading.TypeErrors = append(reading.TypeErrors, TypeErrors{Package: each.ImportPath, Count: each.mistakes})
 		}

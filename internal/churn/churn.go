@@ -21,7 +21,8 @@ type History struct {
 	// Counted is the number of commits of the window that changed a Go file and are not wide.
 	Counted int
 	// Wide is the number of commits of the window that changed Go files in more than MaxDirectories directories. They are
-	// no evidence of any of those, so they count for nothing below; ChangesIn still gives what they changed.
+	// no evidence of any of those, so they count for nothing below but in WideDirectoryCommits; ChangesIn still gives what
+	// they changed.
 	Wide int
 	// Commits is the number of commits that added or modified each file, under its path from the root of the repository,
 	// with "/".
@@ -30,6 +31,8 @@ type History struct {
 	// directories below it left out. A removal is a change too, so a directory that is gone may be here. The root is ".".
 	// It is not the sum of Commits, which counts a commit once per file.
 	DirectoryCommits map[string]int
+	// WideDirectoryCommits is the same number of the wide commits, which DirectoryCommits does not count.
+	WideDirectoryCommits map[string]int
 	// DirectoryDays is the number of distinct days, in UTC, on which the commits of DirectoryCommits were made.
 	DirectoryDays map[string]int
 	// Pairs are the files that changed together, the most often first.
@@ -80,7 +83,7 @@ func readFrom(root, last string, months int, present time.Time) (History, error)
 	}
 	history := History{
 		Root: root, Edges: edges, Commits: map[string]int{}, DirectoryCommits: map[string]int{}, DirectoryDays: map[string]int{},
-		repository: root,
+		WideDirectoryCommits: map[string]int{}, repository: root,
 	}
 	together, seen := map[[2]string]int{}, map[directoryOnDay]bool{}
 	for _, each := range changes {
@@ -88,9 +91,12 @@ func readFrom(root, last string, months int, present time.Time) (History, error)
 		files := slices.DeleteFunc(each.written, isTest)
 		directories := directoriesOf(slices.DeleteFunc(each.touched, isTest))
 		isWide := len(directories) > MaxDirectories
-		history.changes = append(history.changes, Change{Wide: isWide, Files: each.versions})
+		history.changes = append(history.changes, Change{Files: each.versions})
 		if isWide {
 			history.Wide++
+			for _, directory := range directories {
+				history.WideDirectoryCommits[directory]++
+			}
 			continue
 		}
 		history.count(files, directories)

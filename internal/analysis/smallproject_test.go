@@ -51,7 +51,7 @@ func TestSmallProjectsAreWeighedByWhatTheirCommitsChanged(t *testing.T) {
 		all        = "30 of them changed a declaration that another package uses today: "
 		writes     = "Functional coupling to a distant package: writes the variable Now at w/w.go:5 (high volatility of the other package, " +
 			"commits in the window of the history: "
-		unchanged = "; no commit of the window, the wide ones included, changed the type or the initial value of the variable, so the severity is Medium at most)."
+		counted = " of the window, the wide ones included, changed the type or the initial value of the variable: its volatility is "
 	)
 	hub := func(declarations string) map[string]string {
 		return map[string]string{"hub/hub.go": "package hub\n\n" + declarations + "\n"}
@@ -97,7 +97,31 @@ func TestSmallProjectsAreWeighedByWhatTheirCommitsChanged(t *testing.T) {
 			together(hub("func Use() int { return 1 }"), writerOfHub),
 			func(commit int) map[string]string {
 				return hub(fmt.Sprintf("func Use() int { return %d }\n\nvar Now = -1", commit))
-			}, balance.GlobalComplexity, balance.Medium, writes + "30" + unchanged},
+			}, balance.GlobalComplexity, balance.Low, "Acceptable: functional coupling to a distant package: writes the variable Now at w/w.go:5 (no commit" +
+				counted + "Low, which neutralizes the distance)."},
+		"twelve wide commits change a written variable of a package that no other commit changes": {
+			together(hub("var Now = -1"), writerOfHub),
+			func(commit int) map[string]string {
+				files := map[string]string{"other0/o.go": fmt.Sprintf("package other0\n\nconst O = %d\n", commit)}
+				if commit < 12 {
+					files["hub/hub.go"] = fmt.Sprintf("package hub\n\nvar Now = %d\n", commit)
+					for i := range 8 {
+						files[fmt.Sprintf("other%d/o.go", i)] = fmt.Sprintf("package other%d\n\nconst O = %d\n", i, commit)
+					}
+				}
+				return files
+			}, balance.GlobalComplexity, balance.Medium, "Functional coupling to a distant package: writes the variable Now at w/w.go:5 (12 commits" +
+				counted + "Medium, so the severity is Medium at most)."},
+		"two commits leave and mend a file that cannot be parsed, beside the one of a written variable": {
+			together(hub("func Use() int { return 1 }"), map[string]string{"hub/now.go": "package hub\n\nvar Now = -1\n"}, writerOfHub),
+			func(commit int) map[string]string {
+				text := fmt.Sprintf("func Use() int { return %d }", commit)
+				if commit == 28 {
+					text += "\n<<<<<<< ours"
+				}
+				return hub(text)
+			}, balance.GlobalComplexity, balance.Low, "Acceptable: functional coupling to a distant package: writes the variable Now at w/w.go:5 (no commit" +
+				counted + "Low, which neutralizes the distance)."},
 		"two commits leave and mend a file that cannot be parsed, beside a written variable that is the same before and after": {
 			together(hub("func Use() int { return 1 }\n\nvar Now = -1"), writerOfHub),
 			func(commit int) map[string]string {

@@ -1,0 +1,134 @@
+package analysis_test
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/analysis"
+)
+
+func TestACommitMayHaveChangedAVariableOnlyWhenAVersionOfTheFileThatDeclaresItCannotBeParsed(t *testing.T) {
+	const (
+		one, two = "package hub\n\nvar Now = 1\n", "package hub\n\nvar Now = 2\n"
+		old, was = "package hub\n\nvar Old = 1\n", "package hub\n\nvar Old = 2\n"
+		none     = "package hub\n\nfunc Use() {}\n"
+		broken   = "package hub\n\n<<<<<<< ours\n"
+	)
+	for name, test := range map[string]struct {
+		commits      []map[string]string
+		did, mayHave int
+	}{
+		"beside the one that does": {[]map[string]string{
+			{"hub/now.go": one, "hub/use.go": none}, {"hub/use.go": broken}, {"hub/use.go": none + "\nfunc More() {}\n"},
+		}, 0, 0},
+		"beside the one that does, which the commits change elsewhere": {[]map[string]string{
+			{"hub/now.go": one, "hub/use.go": none}, {"hub/now.go": one + "\nconst A = 1\n", "hub/use.go": broken}, {"hub/now.go": one, "hub/use.go": none},
+		}, 0, 0},
+		"beside the one that does, which a commit changes too": {[]map[string]string{
+			{"hub/now.go": one, "hub/use.go": none}, {"hub/now.go": two, "hub/use.go": broken}, {"hub/use.go": none},
+		}, 1, 0},
+		"twice before its repair": {[]map[string]string{
+			{"hub/now.go": one}, {"hub/now.go": broken}, {"hub/now.go": broken + "\nvar Now = 3\n"}, {"hub/now.go": one},
+		}, 0, 3},
+		"and a commit from before did": {[]map[string]string{
+			{"hub/now.go": one}, {"hub/now.go": two}, {"hub/now.go": broken}, {"hub/now.go": two},
+		}, 1, 2},
+		"and is removed, beside a change around it": {[]map[string]string{
+			{"hub/now.go": one, "hub/use.go": none}, {"hub/use.go": broken}, {"hub/now.go": one + "\nconst A = 1\n", "hub/use.go": ""},
+		}, 0, 0},
+		"and is new, beside a change around it": {[]map[string]string{
+			{"hub/now.go": one}, {"hub/now.go": one + "\nconst A = 1\n", "hub/use.go": broken}, {"hub/use.go": none},
+		}, 0, 0},
+		"where it got its name, and later one beside it": {[]map[string]string{
+			{"hub/now.go": old, "hub/use.go": none}, {"hub/now.go": broken}, {"hub/now.go": one}, {"hub/use.go": broken}, {"hub/use.go": none},
+		}, 0, 2},
+		"to which it goes from one that is as it was, with another name": {[]map[string]string{
+			{"hub/now.go": old, "hub/use.go": none}, {"hub/now.go": was}, {"hub/now.go": none, "hub/use.go": broken}, {"hub/now.go": "", "hub/use.go": two},
+		}, 0, 3},
+		"in which another gets its name, after a change of that one": {[]map[string]string{
+			{"hub/now.go": one + "\nvar Old = 1\n"}, {"hub/now.go": one + "\nvar Old = 2\n"}, {"hub/now.go": broken},
+			{"hub/now.go": one + "\nvar New = 2\n", "use/use.go": "package use\n\nimport \"example.com/shop/hub\"\n\nfunc Set() { hub.New = 1 }\n"},
+		}, 0, 2},
+		"to which it goes": {[]map[string]string{
+			{"hub/now.go": one, "hub/use.go": none}, {"hub/now.go": none, "hub/use.go": broken}, {"hub/now.go": "", "hub/use.go": two},
+		}, 0, 2},
+		"from which it goes": {[]map[string]string{
+			{"hub/use.go": one}, {"hub/use.go": broken}, {"hub/now.go": two, "hub/use.go": none},
+		}, 0, 2},
+		"that another file replaces": {[]map[string]string{
+			{"hub/now.go": one, "hub/use.go": none}, {"hub/now.go": "", "hub/use.go": broken}, {"hub/use.go": "", "hub/new.go": two},
+		}, 0, 2},
+		"that replaces another": {[]map[string]string{
+			{"hub/now.go": one}, {"hub/now.go": "", "hub/use.go": broken}, {"hub/use.go": none, "hub/new.go": two},
+		}, 0, 2},
+		"and never can again, beside the one that does": {[]map[string]string{
+			{"hub/now.go": one, "hub/use.go": none}, {"hub/use.go": broken}, {"hub/use.go": broken + "\n"},
+		}, 0, 0},
+		"and never can again, when it goes to another": {[]map[string]string{
+			{"hub/use.go": one}, {"hub/use.go": broken, "hub/now.go": one}, {"hub/use.go": broken + "\n"},
+		}, 0, 2},
+		"when it gets its name there, after a change under the older one and one of something else": {[]map[string]string{
+			{"hub/now.go": old}, {"hub/now.go": was}, {"hub/now.go": was + "\nfunc use() {}\n"}, {"hub/now.go": broken}, {"hub/now.go": two},
+		}, 0, 3},
+		"when a commit from before changed what is still beside it": {[]map[string]string{
+			{"hub/now.go": one + "\nvar Old = 1\n"}, {"hub/now.go": one + "\nvar Old = 2\n"}, {"hub/now.go": broken}, {"hub/now.go": one},
+		}, 0, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repository := repositoryOf(t, together(map[string]string{"go.mod": "module example.com/shop\n"}, writerOfHub))
+			for _, files := range test.commits {
+				commitFiles(t, repository, files)
+			}
+
+			traits, _ := run(t, analysis.Options{Path: repository}).Project.Traits(packageOf("hub"))
+
+			if did, mayHave := traits.Used.Altering("Now"), traits.Used.MayAlter("Now"); !traits.Used.Read || did != test.did || mayHave != test.mayHave {
+				t.Errorf("%d commits changed the variable and %d may have, want %d and %d, in %+v", did, mayHave, test.did, test.mayHave, traits.Used)
+			}
+		})
+	}
+}
+
+func TestAFileThatAMergeBrokeOrMendedIsReadFromTheCommitsAroundTheMerge(t *testing.T) {
+	const none, now, broken = "package hub\n", "package hub\n\nvar Now = 1\n", "package hub\n\n<<<<<<< ours\n"
+	type step struct {
+		text    string
+		isMerge bool   // no commit that is read has what a merge did
+		beside  string // what another file has
+	}
+	for name, test := range map[string]struct {
+		steps   []step
+		mayHave int
+	}{
+		"broke it, and a commit mended it":                {[]step{{none, false, ""}, {broken, true, ""}, {now, false, ""}}, 1},
+		"broke it twice, and the last repair has another": {[]step{{none, false, ""}, {broken, true, ""}, {none + "\nfunc Use() {}\n", false, ""}, {broken, true, ""}, {now, false, ""}}, 1},
+		"broke it twice, once without the variable": {[]step{
+			{none, false, ""}, {broken, true, ""}, {now, false, ""}, {none, false, now}, {broken, true, ""}, {none + "\nfunc Use() {}\n", false, ""},
+		}, 1},
+		"mended it, before it was broken again": {[]step{{none, false, ""}, {broken, false, ""}, {none, true, ""}, {broken, false, ""}, {now, false, ""}}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repository := repositoryOf(t, together(map[string]string{"go.mod": "module example.com/shop\n"}, writerOfHub))
+			for at, step := range test.steps {
+				if step.isMerge {
+					branch := fmt.Sprintf("side%d", at)
+					git(t, repository, "checkout", "--quiet", "-b", branch)
+					commitFiles(t, repository, map[string]string{branch + "/a.go": "package " + branch + "\n"})
+					git(t, repository, "checkout", "--quiet", "-")
+					git(t, repository, "merge", "--quiet", "--no-ff", "--no-commit", branch)
+				}
+				files := map[string]string{"hub/use.go": step.text}
+				if step.beside != "" {
+					files["hub/now.go"] = step.beside
+				}
+				commitFiles(t, repository, files)
+			}
+
+			traits, _ := run(t, analysis.Options{Path: repository}).Project.Traits(packageOf("hub"))
+
+			if did, mayHave := traits.Used.Altering("Now"), traits.Used.MayAlter("Now"); did != 0 || mayHave != test.mayHave {
+				t.Errorf("%d commits changed the variable and %d may have, want 0 and %d, in %+v", did, mayHave, test.mayHave, traits.Used)
+			}
+		})
+	}
+}

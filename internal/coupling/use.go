@@ -7,7 +7,8 @@ import "slices"
 type UseEvidence struct {
 	// Read says whether the commits were looked at.
 	Read bool
-	// Wide is the number of wide commits that changed the package. They are not among the Commits of its volatility.
+	// Wide is the number of wide commits that changed the package, known also when what they changed is not. They are not
+	// among the Commits of its volatility.
 	Wide int
 	// Changes are those of the commits, the wide ones too, that changed one of these declarations or may have, the last
 	// commit first. When the history is cut there may be more.
@@ -25,6 +26,8 @@ type UseChange struct {
 	Renamed []string
 	// Unparsed says that a version of a file could not be parsed, so that the commit may have changed any of them.
 	Unparsed bool
+	// Doubtful are those that it may have changed in a file with such a version, as they are declared there on one side of it.
+	Doubtful []string
 }
 
 // Uncertain is the number of commits that count only because a version of a file could not be parsed.
@@ -34,14 +37,23 @@ func (e UseEvidence) Uncertain() int {
 
 // Altering is the number of commits that changed one of these declarations. One that only gave it another name did not.
 func (e UseEvidence) Altering(names ...string) int {
+	return countOf(e.Changes, func(change UseChange) bool { return change.altersAny(names) })
+}
+
+func (c UseChange) altersAny(names []string) bool {
+	return isAnyOf(names, c.Altered)
+}
+
+// MayAlter is the number of the other commits that may have changed one of these declarations, because a version of the file
+// that declares it could not be parsed.
+func (e UseEvidence) MayAlter(names ...string) int {
 	return countOf(e.Changes, func(change UseChange) bool {
-		return slices.ContainsFunc(names, func(name string) bool { return slices.Contains(change.Altered, name) })
+		return !change.altersAny(names) && isAnyOf(names, change.Doubtful)
 	})
 }
 
-// Unparsed is the number of commits with a version of a file that could not be parsed.
-func (e UseEvidence) Unparsed() int {
-	return countOf(e.Changes, func(change UseChange) bool { return change.Unparsed })
+func isAnyOf(names, others []string) bool {
+	return slices.ContainsFunc(names, func(name string) bool { return slices.Contains(others, name) })
 }
 
 func countOf(changes []UseChange, counts func(UseChange) bool) int {

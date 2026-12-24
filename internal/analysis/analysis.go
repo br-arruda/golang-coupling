@@ -62,8 +62,8 @@ type Analysis struct {
 	Manifest manifest.Manifest
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
 	ConfigurationFile string
-	// inputs are the absolute paths of the files on which the project depends.
-	inputs []string
+	// found is what there was to read.
+	found *source.Discovery
 }
 
 // Run analyzes a directory. A path that is no directory of a Go module, one with no package to read and a configuration that
@@ -73,7 +73,7 @@ func Run(options Options) (*Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
-	return options.analyze(rules{settings, root, root}, func(months int, present time.Time) (churn.History, error) {
+	return options.analyze(rules{settings, root, root}, notCheckedOut(root), func(months int, present time.Time) (churn.History, error) {
 		return churn.Read(root, months, present)
 	})
 }
@@ -94,12 +94,14 @@ func (o Options) open() (string, *config.Config, error) {
 	return root, settings, nil
 }
 
-// analyze analyzes the tree of the rules, whose history the function reads.
-func (o Options) analyze(settings rules, reader historyReader) (*Analysis, error) {
+// analyze analyzes the tree of the rules, which does not have these files because of a sparse checkout, given as notCheckedOut
+// does. The function reads its history.
+func (o Options) analyze(settings rules, absent []string, reader historyReader) (*Analysis, error) {
 	found, err := source.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return nil, err
 	}
+	leaveOut(found, absent, settings)
 	if len(found.Packages) == 0 {
 		return nil, nothingIn(o.typed(), found)
 	}
@@ -126,7 +128,7 @@ func (o Options) analyze(settings rules, reader historyReader) (*Analysis, error
 		Outside:           balance.OutsideOf(project, found.Requirements().For),
 		Manifest:          manifest.New(facts),
 		ConfigurationFile: settings.File(),
-		inputs:            found.Inputs,
+		found:             found,
 	}, nil
 }
 

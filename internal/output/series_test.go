@@ -118,6 +118,14 @@ func TestAnIssueAtItsWorstCaseMarksTheGrade(t *testing.T) {
 	expect(t, marked, "\n  2026-07-10  eeeeeeeeeeee  D* ")
 }
 
+func TestAGradeIsHeldDownAlsoByTheFilesOfASparseCheckout(t *testing.T) {
+	sparse := Series{Points: []Point{pointOf(1, "aaaaaaaaaaaaaaaaaaaa", balance.Report{Grade: balance.GradeB, InternalCouplings: 12, NotCheckedOut: 2}, []string{"a"})}, Commits: 1, Months: 6}
+
+	expect(t, sparse, "  aaaaaaaaaaaa  B*  ")
+	expect(t, sparse, "\n* Too little is known for a better grade: with few couplings, with a volatility that is not known, or with files that a sparse checkout "+
+		"leaves out, it is a B at best, and an issue that such a volatility weighs is at its worst case.\n")
+}
+
 func TestTheScoresOfAChangeAreToldApartWithTheirDifference(t *testing.T) {
 	for scores, want := range map[[2]float64]string{
 		{0.9, 0.9}: "0.900 -> 0.900 (0.000)", {0.9164, 0.9056}: "0.916 -> 0.906 (-0.010)", {0.90001, 0.90004}: "0.90001 -> 0.90004 (+0.00003)",

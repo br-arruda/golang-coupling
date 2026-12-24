@@ -33,7 +33,11 @@ that is not a version above `v0.5.0`, or whose commit is not in the history of t
 and none for a preview such as `v0.6.0-rc.1`, which the scheme does not have. It publishes nothing
 either for a tag whose version is not the one that the README of its commit installs: the lines of
 the README that install, download or run a version are what a person copies, and a release that
-they do not name would send that person to the one before.
+they do not name would send that person to the one before. `scripts/release-tag.sh` holds that
+the version in the `go install` lines of the README is the tag, and the test of the README, which
+`mise run check` runs on the commit of the tag before anything is published, holds that every
+other line that downloads, runs or names a version has that same one, in any form; so the two
+together refuse a tag that differs from any of them.
 
 **The tag publishes, and only after the check of every change.** The workflow of the release runs
 on a tag that the owner pushes. Before anything is built it refuses a tag that is no version of the
@@ -111,6 +115,9 @@ decided then, with what was learned.
   that a clone of the fork has. The navigator created it with the yes of the owner, who can remove
   it in the settings of the repository; it is no file of this repository, so nothing here notices
   when it is gone.
+- The image is also tagged `latest`, and that tag follows the last release that ran: running the
+  workflow of an older version again moves it back. The README names the version in every line and
+  a test refuses `latest` there, so nothing of the repository tells a person to run it.
 - A version `v2.0.0` needs `/v2` at the end of the path of the module, or `go install` refuses it;
   nothing checks that yet, and it is decided with `v1.0.0`.
 - `analyzer_version` in a document of a released binary starts with `v`, as the version that

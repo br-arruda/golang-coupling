@@ -27,8 +27,7 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-    # The README still describes the original in Rust, and GoReleaser would add it by default.
-    files: [LICENSE]
+    files: [LICENSE, README.md]
 
 dockers_v2:
   - images: [ghcr.io/br-arruda/golang-coupling]

@@ -53,6 +53,36 @@ func TestTheCapOfAGradeSaysWhatIsMissingForABetterOne(t *testing.T) {
 	}
 }
 
+// A checkout that hides a package must not make a project look better than it is.
+func TestACheckoutThatLeavesOutFilesGivesABAtBest(t *testing.T) {
+	high := []Issue{{Kind: GodPackage, Severity: High, Source: a, Target: "260 functions, 12 types"}}
+	const capped = " are not in the sparse checkout: too little data to certify balance; grade capped at B."
+	for _, test := range []struct {
+		name                       string
+		leftOut, unknown, internal int
+		found                      []Issue
+		grade                      Grade
+		want                       string
+	}{
+		{"nothing left out", 0, 0, 20, nil, GradeA, ""},
+		{"one file left out", 1, 0, 20, nil, GradeB, "1 Go file(s)" + capped},
+		{"no coupling", 7, 0, 0, nil, GradeB, "0 internal couplings, and 7 Go file(s)" + capped},
+		{"few couplings", 7, 0, 9, nil, GradeB, "9 internal coupling(s): fewer than 10, and 7 Go file(s)" + capped},
+		{"volatilities that are not known", 7, 2, 20, nil, GradeB, "The volatility of 2 of 20 internal coupling(s) is not known, and 7 Go file(s)" + capped},
+		{"a grade below the cap", 7, 0, 20, high, GradeC, ""},
+	} {
+		project := projectKnownBut(test.unknown, test.internal)
+		project.SetNotCheckedOut(test.leftOut)
+
+		report := NewReport(project, test.found, History{}, true)
+
+		if got := report.Cap(); got != test.want || report.Grade != test.grade || !strings.Contains(report.Reason.Summary, got) {
+			t.Errorf("with %s the cap of the grade %s is %q, want %q for %s, which is in the reason %q",
+				test.name, report.Grade, got, test.want, test.grade, report.Reason.Summary)
+		}
+	}
+}
+
 func TestAHiddenCouplingTellsThePairOfFilesThatItIsAbout(t *testing.T) {
 	best := filesTogether("price.go", "tax.go", 9, 0.9)
 	together := []CoChange{

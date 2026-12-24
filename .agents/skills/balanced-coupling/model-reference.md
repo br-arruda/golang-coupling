@@ -40,7 +40,8 @@ make a distance: ask about them when they matter, and do not infer them from the
 [ADR-003](../../../docs/decisions/ADR-003-unit-and-dimensions-in-go.md),
 [ADR-004](../../../docs/decisions/ADR-004-configuration-file.md) and
 [ADR-005](../../../docs/decisions/ADR-005-issues-and-thresholds-for-packages.md): it is that of the
-target, or the higher of the two sides when the source writes a variable of the target. For each
+target, or the highest of the two sides and of the written variables when the source writes a
+variable of the target; Low when it only writes and no commit changed them. For each
 package, it is the first of these that there is:
 
 1. the subdomain: Core is High, Supporting and Generic are Low;
