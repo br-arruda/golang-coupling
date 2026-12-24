@@ -79,19 +79,19 @@ func TestAHiddenCouplingIsReportedOnceWithItsWorstFilesWhateverTheOrder(t *testi
 		{"the severity before the ratio", filesTogether("b.go", "b.go", 8, 0.8),
 			[]CoChange{filesTogether("a.go", "a.go", 7, 1)},
 			"Strong temporal co-change without code dependency: billing/b.go and sales/b.go changed together " +
-				"in 8 commits (80% ratio)"},
+				"in 8 commits (80% ratio)."},
 		{"the ratio before the commits", filesTogether("b.go", "b.go", 9, 0.9),
 			[]CoChange{filesTogether("a.go", "a.go", 20, 0.85)},
 			"Strong temporal co-change without code dependency: billing/b.go and sales/b.go changed together " +
-				"in 9 commits (90% ratio)"},
+				"in 9 commits (90% ratio)."},
 		{"the commits before the names", filesTogether("b.go", "b.go", 5, 0.5),
 			[]CoChange{filesTogether("a.go", "a.go", 4, 0.5)},
 			"Strong temporal co-change without code dependency: billing/b.go and sales/b.go changed together " +
-				"in 5 commits (50% ratio)"},
+				"in 5 commits (50% ratio)."},
 		{"the names at last", filesTogether("b.go", "a.go", 4, 0.5),
 			[]CoChange{filesTogether("a.go", "b.go", 4, 0.5), filesTogether("c.go", "a.go", 4, 0.5)},
 			"Strong temporal co-change without code dependency: billing/a.go and sales/b.go changed together " +
-				"in 4 commits (50% ratio)"},
+				"in 4 commits (50% ratio)."},
 	} {
 		together := append([]CoChange{test.worst}, test.others...)
 		backwards := slices.Clone(together)
@@ -106,7 +106,7 @@ func TestAHiddenCouplingIsReportedOnceWithItsWorstFilesWhateverTheOrder(t *testi
 				t.Errorf("%s: the description is\n%q, want\n%q", test.name, got.Description, test.description)
 			}
 			const action = "Confirm a shared change requirement before choosing a shared abstraction " +
-				"or retaining separate implementations"
+				"or retaining separate implementations."
 			if got.Action != action {
 				t.Errorf("%s: the action is\n%q, want\n%q", test.name, got.Action, action)
 			}

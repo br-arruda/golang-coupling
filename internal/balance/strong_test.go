@@ -22,10 +22,10 @@ var (
 	changing     = coupling.VolatilityEvidence{HistoryRead: true, Commits: 12}
 	still        = coupling.VolatilityEvidence{HistoryRead: true, Commits: 1}
 	nothingKnown = coupling.VolatilityEvidence{}
-	writing      = coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 12, Name: "store.Limit"}
-	linking      = coupling.Reference{Kind: coupling.Linkname, File: "api/clock.go", Line: 7, Name: "store.now"}
-	converted    = coupling.Reference{Kind: coupling.UnsafeConversion, File: "api/raw.go", Line: 30, Name: "store.Item"}
-	reading      = coupling.Reference{Kind: coupling.FieldRead, File: "api/api.go", Line: 3, Name: "store.Item.ID"}
+	writing      = coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 12, Name: "Limit"}
+	linking      = coupling.Reference{Kind: coupling.Linkname, File: "api/clock.go", Line: 7, Name: "now"}
+	converted    = coupling.Reference{Kind: coupling.UnsafeConversion, File: "api/raw.go", Line: 30, Name: "Item"}
+	reading      = coupling.Reference{Kind: coupling.FieldRead, File: "api/api.go", Line: 3, Name: "Item.ID"}
 )
 
 // tiedPackages is a project in which the package api makes these references to the package store.
@@ -58,26 +58,27 @@ func TestAStrongCouplingToADistantPackageIsAsSevereAsItsVolatility(t *testing.T)
 		note       string
 	}{
 		{"of a Core target", still, core, linking, CascadingChangeRisk, High, 0.5,
-			"(essential volatility: ./store is of a Core subdomain, which genuinely evolves)"},
+			"(essential volatility: the other package is of a Core subdomain, which genuinely evolves)."},
 		{"that is Intrusive, of a Core target and a Core source", core, core, linking, CascadingChangeRisk, High, 0.5,
-			"to store.now at api/clock.go:7 (essential volatility: ./store is of a Core subdomain, which genuinely evolves)"},
+			"to now at api/clock.go:7 (essential volatility: the other package is of a Core subdomain, which genuinely evolves)."},
 		{"of a target declared volatile", still, declared, linking, CascadingChangeRisk, High, 0.5,
-			"(declared volatility: the project declares that ./store changes often)"},
+			"(declared volatility: the project declares that the other package changes often)."},
 		{"of a target that changed often", still, churned, linking, CascadingChangeRisk, High, 0.5,
-			"(accidental volatility: driven by recent churn, 31 commits of ./store, and may settle as development stabilizes)"},
+			"(volatility from the history: 31 commits in the window; the project did not classify the other package)."},
 		{"of a state shared with a Core source", core, still, writing, CascadingChangeRisk, High, 0.25,
-			"(essential volatility: ./api is of a Core subdomain, which genuinely evolves)"},
+			"(essential volatility: the package is of a Core subdomain, which genuinely evolves)."},
 		{"of a state shared by two volatile packages", churned, core, writing, CascadingChangeRisk, High, 0.25,
-			"(essential volatility: ./store is of a Core subdomain, which genuinely evolves; " +
-				"accidental volatility: driven by recent churn, 31 commits of ./api, and may settle as development stabilizes)"},
+			"(both packages are volatile; " +
+				"essential volatility: the other package is of a Core subdomain, which genuinely evolves; " +
+				"volatility from the history: 31 commits in the window; the project did not classify the package)."},
 		{"that is Intrusive, whatever its source", core, changing, converted, GlobalComplexity, Medium, 0.5,
-			"(medium volatility)"},
+			"(medium volatility)."},
 		{"of a target that changed", still, changing, writing, GlobalComplexity, Medium, 0.5,
-			"(medium volatility)"},
+			"(medium volatility)."},
 		{"of a target of which nothing is known", still, nothingKnown, linking, GlobalComplexity, Medium, 0.5,
-			"(volatility not known)"},
+			"(volatility not known)."},
 		{"of a stable target", still, still, writing, GlobalComplexity, Low, 1,
-			"(low volatility neutralizes the distance)"},
+			"(low volatility neutralizes the distance)."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got := onlyIssue(t, StrongCouplings(tiedPackages(test.api, test.store, test.reference)))
@@ -137,10 +138,10 @@ func TestTheStrongCouplingsAreTheSameWhateverTheOrderOfTheReferences(t *testing.
 
 func TestAStrongCouplingNamesWhatMakesItStrongAndWhatToDoAboutIt(t *testing.T) {
 	const (
-		offerAFunction = "If ./api has to change this state, consider a function of ./store that sets it, " +
-			"so that ./store alone changes its state"
-		exportOrMove = "If ./api needs what it reaches in ./store, consider exporting it from ./store, " +
-			"or moving the code next to what it reaches"
+		offerAFunction = "If the package has to change this state, consider a function of the other package that sets it, " +
+			"so that only its owner changes it."
+		exportOrMove = "If the package needs what it reaches in the other package, consider exporting it there, " +
+			"or moving the code next to what it reaches."
 	)
 	for _, test := range []struct {
 		name                string
@@ -148,20 +149,20 @@ func TestAStrongCouplingNamesWhatMakesItStrongAndWhatToDoAboutIt(t *testing.T) {
 		description, action string
 	}{
 		{"a written variable", []coupling.Reference{writing},
-			"Functional coupling to the distant package ./store: writes the variable store.Limit at api/api.go:12 " +
-				"(medium volatility)",
+			"Functional coupling to a distant package: writes the variable Limit at api/api.go:12 " +
+				"(medium volatility).",
 			offerAFunction},
 		{"a linkname", []coupling.Reference{linking},
-			"Intrusive coupling to the distant package ./store: a //go:linkname to store.now at api/clock.go:7 " +
-				"(medium volatility)",
+			"Intrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7 " +
+				"(medium volatility).",
 			exportOrMove},
 		{"a conversion", []coupling.Reference{converted},
-			"Intrusive coupling to the distant package ./store: a conversion through unsafe of store.Item at api/raw.go:30 " +
-				"(medium volatility)",
+			"Intrusive coupling to a distant package: a conversion through unsafe of Item at api/raw.go:30 " +
+				"(medium volatility).",
 			exportOrMove},
 		{"the strongest of several references", []coupling.Reference{reading, writing, converted, linking},
-			"Intrusive coupling to the distant package ./store: a //go:linkname to store.now at api/clock.go:7, " +
-				"one of 3 strong references (medium volatility)",
+			"Intrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7, " +
+				"one of 3 strong references (medium volatility).",
 			exportOrMove},
 	} {
 		got := onlyIssue(t, StrongCouplings(tiedPackages(changing, changing, test.references...)))

@@ -34,7 +34,7 @@ func AccidentalVolatilities(project *coupling.Project) []Issue {
 		subdomain := pkg.evidence.Subdomain
 		stable := subdomain == coupling.Supporting || subdomain == coupling.Generic
 		if stable && pkg.evidence.Commits >= threshold {
-			found = append(found, accidentalVolatility(pkg, project.DisplayName(pkg.Package), threshold))
+			found = append(found, accidentalVolatility(pkg, threshold))
 		}
 	}
 	return found
@@ -61,16 +61,16 @@ func topQuartile(changed []changedPackage) int {
 	return max(commits[len(commits)*3/4], minAccidentalCommits)
 }
 
-func accidentalVolatility(pkg changedPackage, name string, threshold int) Issue {
+func accidentalVolatility(pkg changedPackage, threshold int) Issue {
 	return Issue{
 		Kind:     AccidentalVolatility,
 		Severity: Medium,
 		Source:   pkg.ImportPath,
 		Target:   pkg.ImportPath,
 		Description: fmt.Sprintf(
-			"Accidental volatility: %s is %s but changed in %d commits (top-quartile threshold: %d)",
-			name, pkg.evidence.Subdomain, pkg.evidence.Commits, threshold),
-		Action: "Separate volatile policy from stable supporting/generic implementation",
+			"Accidental volatility: the package is %s but changed in %d commits (top-quartile threshold: %d).",
+			pkg.evidence.Subdomain, pkg.evidence.Commits, threshold),
+		Action: "Separate volatile policy from stable supporting/generic implementation.",
 		Score:  0.5,
 	}
 }

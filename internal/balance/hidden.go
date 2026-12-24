@@ -98,10 +98,10 @@ func hiddenCoupling(change CoChange) Issue {
 		Source:   change.First.ImportPath,
 		Target:   change.Second.ImportPath,
 		Description: fmt.Sprintf(
-			"Strong temporal co-change without code dependency: %s and %s changed together in %d commits (%.0f%% ratio)",
+			"Strong temporal co-change without code dependency: %s and %s changed together in %d commits (%.0f%% ratio).",
 			change.FirstFile, change.SecondFile, change.Commits, change.Ratio*100),
 		Action: "Confirm a shared change requirement before choosing a shared abstraction " +
-			"or retaining separate implementations",
+			"or retaining separate implementations.",
 		Score: 1 - change.Ratio,
 	}
 }

@@ -31,7 +31,7 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 		Severity: Medium,
 		Source:   c.Source.ImportPath,
 		Target:   c.Target.ImportPath,
-		Action:   actionOnStrong(project, c),
+		Action:   actionOnStrong(c.Strength),
 		Score:    c.Score(),
 	}
 	opening, note := string(c.Strength)+" coupling", "volatility not known"
@@ -46,8 +46,7 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 		opening = "Acceptable: " + strings.ToLower(opening)
 		note = "low volatility neutralizes the distance"
 	}
-	issue.Description = fmt.Sprintf("%s to the distant package %s: %s (%s)",
-		opening, project.DisplayName(c.Target), whatIsStrong(c), note)
+	issue.Description = fmt.Sprintf("%s to a distant package: %s (%s).", opening, whatIsStrong(c), note)
 	return issue
 }
 
@@ -77,31 +76,30 @@ var strongUses = map[coupling.Kind]string{
 	coupling.UnsafeConversion: "a conversion through unsafe of",
 }
 
-func actionOnStrong(project *coupling.Project, c coupling.Coupling) string {
-	source, target := project.DisplayName(c.Source), project.DisplayName(c.Target)
-	if c.Strength == coupling.Functional {
-		return fmt.Sprintf("If %s has to change this state, consider a function of %s that sets it, "+
-			"so that %s alone changes its state", source, target, target)
+func actionOnStrong(strength coupling.Strength) string {
+	if strength == coupling.Functional {
+		return "If the package has to change this state, consider a function of the other package that sets it, " +
+			"so that only its owner changes it."
 	}
-	return fmt.Sprintf("If %s needs what it reaches in %s, consider exporting it from %s, "+
-		"or moving the code next to what it reaches", source, target, target)
+	return "If the package needs what it reaches in the other package, consider exporting it there, " +
+		"or moving the code next to what it reaches."
 }
 
-// originsOfVolatility says on what evidence each package that makes the coupling volatile is High, so that the reader can
-// judge whether to act now.
+// originsOfVolatility says on what evidence the volatility of the coupling is High, so that the reader can judge whether
+// to act now.
 func originsOfVolatility(project *coupling.Project, c coupling.Coupling) string {
-	upstream := []coupling.Package{c.Target}
-	if c.Strength == coupling.Functional {
-		upstream = append(upstream, c.Source)
+	source, _ := project.Traits(c.Source)
+	target, _ := project.Traits(c.Target)
+	ofSource := originOfVolatility("the package", source.Volatility)
+	ofTarget := originOfVolatility("the other package", target.Volatility)
+	switch {
+	case target.Volatility.Volatility() != coupling.HighVolatility:
+		return ofSource
+	case c.Strength == coupling.Functional && source.Volatility.Volatility() == coupling.HighVolatility:
+		return "both packages are volatile; " + ofTarget + "; " + ofSource
+	default:
+		return ofTarget
 	}
-	var origins []string
-	for _, pkg := range upstream {
-		traits, _ := project.Traits(pkg)
-		if traits.Volatility.Volatility() == coupling.HighVolatility {
-			origins = append(origins, originOfVolatility(project.DisplayName(pkg), traits.Volatility))
-		}
-	}
-	return strings.Join(origins, "; ")
 }
 
 func originOfVolatility(name string, evidence coupling.VolatilityEvidence) string {
@@ -111,7 +109,7 @@ func originOfVolatility(name string, evidence coupling.VolatilityEvidence) strin
 	case coupling.OverrideBasis:
 		return fmt.Sprintf("declared volatility: the project declares that %s changes often", name)
 	default:
-		return fmt.Sprintf("accidental volatility: driven by recent churn, %d commits of %s, "+
-			"and may settle as development stabilizes", evidence.Commits, name)
+		return fmt.Sprintf("volatility from the history: %d commits in the window; the project did not classify %s",
+			evidence.Commits, name)
 	}
 }
