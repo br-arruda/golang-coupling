@@ -1,7 +1,7 @@
 # ADR-003 — The unit of the analysis and the three dimensions in Go
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-23: the package at the root of a module is adjacent to no other, and in a workspace a person reads import paths. Revised on 2026-12-24: a coupling is one per pair of packages, a volatility that is not known is not Low, and what is strong is in ADR-007; and again after the review of the model: the volatility of a coupling follows a write of a variable, and a coupling of unknown volatility is not classified; and after the first runs on the corpus: a generated file is told also by the phrases of the tools that do not follow the line of Go
+**Status:** Accepted — revised in place on 2026-12-23: the package at the root of a module is adjacent to no other, and in a workspace a person reads import paths. Revised on 2026-12-24: a coupling is one per pair of packages, a volatility that is not known is not Low, and what is strong is in ADR-007; and again after the review of the model: the volatility of a coupling follows a write of a variable, and a coupling of unknown volatility is not classified; and after the first runs on the corpus: a generated file is told also by the phrases of the tools that do not follow the line of Go; and after the first summaries of projects of several modules: a person reads a package by its directory from the analyzed directory, in every project
 
 ## Context
 
@@ -34,11 +34,12 @@ every reference of the first to the second is kept as its evidence, with its kin
 and the name referred to. References inside one package are not couplings.
 
 - The identity of a package is its import path. Outputs for a machine use it whole. Outputs for a
-  person show a package of the analyzed project as its directory from the root of its module, with
-  `./` in front (`./internal/balance`, and `.` for the package at the root), and every other package
-  by its import path, so that the two never read alike. When the project is a workspace of several
-  modules, a person reads the import path of every package, because two modules may have the same
-  directories.
+  person show a package of the analyzed project as its directory from the analyzed directory, with
+  `./` in front (`./internal/balance`, and `.` for the analyzed directory itself), and every other
+  package by its import path, so that the two never read alike. The directory from the analyzed
+  directory is one for each package also when the project has several modules, which its directory
+  inside its module is not; it is what a person walks, and how the file of a reference is told. A
+  package of the project whose directory is not known is shown by its import path.
 - Test files (`_test.go`) and generated files are not sources of couplings and do not count in the
   size of a package. A file is generated when a comment before its package clause says so: with the
   line that Go defines (`^// Code generated .* DO NOT EDIT\.$`), or, in any case of letters, with
