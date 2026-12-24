@@ -1,25 +1,29 @@
 ---
 name: hotspots
-description: Rank a Rust project's refactoring candidates using cargo-coupling hotspots. Use when asked where to start or which modules deserve investigation first.
+description: Rank the packages of a Go project to look at first with golang-coupling. Use when asked where to start a refactoring or which packages deserve investigation first.
 argument-hint: "[path] [--hotspots=N] [--verbose]"
 ---
 
-# Refactoring Hotspots
+# Hotspots
 
-Run the built-in ranking for the requested path (default `./src`). Use the
-requested limit; the CLI default is five:
+Run the ranking on the requested path (default `.`), with the requested number of packages; without
+one, the text shows five and `--json` ten:
 
 ```bash
-rtk proxy cargo run -- coupling --hotspots ./src
-rtk proxy cargo run -- coupling --hotspots=10 --verbose ./src
+go run ./cmd/golang-coupling --hotspots .
+go run ./cmd/golang-coupling --hotspots=10 --verbose .
 ```
 
-Use the returned scores and issue lists. If the scoring needs explanation, inspect
-[hotspots.rs](../../../src/cli_output/hotspots.rs); do not maintain a separate
-formula or recompute scores from AI prose output.
+`--verbose` explains each issue: what it means, why it matters and what to check before changing the
+code. The packages come by the weight of their issues that count for the grade (8 for each Critical
+one, 4 for a High, 2 for a Medium) and, among equals, by how many packages a change of them may
+reach. The two numbers are shown apart and never added: keep them so, and compute no score of your
+own. A package with only Low issues or diagnostics is not in the ranking.
 
-Check the leading candidates in source and explain their likely change impact,
-business volatility, and a concrete next action. A high score or cycle is a signal
-to investigate, not automatic justification for an abstraction. Distinguish the
-CLI ranking from any adjusted recommendation and give the reason for it.
-Report scope and missing evidence; apply refactors when also requested.
+Open the first packages in the source. For each, say what a change of it would reach
+(`--impact PACKAGE` lists it), whether its business is expected to change, and one next action. A
+place in the ranking is a reason to look, and none to add an interface or to split a package. When
+you recommend another order, give it apart from the ranking, with the reason.
+
+"No significant hotspots" means that no issue counts for the grade in what was read. Report it with
+what was not analyzed.

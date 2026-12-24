@@ -1,30 +1,41 @@
 ---
 name: explain-issue
-description: Explain a specific cargo-coupling issue type or finding, its detection limits, and possible remedies. Use for interpretation without requiring a full analysis run.
-argument-hint: "[issue type or finding]"
+description: Explain a kind of issue of golang-coupling, or one finding, with how it is detected, its limits and its possible remedies. Use for interpretation without a full analysis.
+argument-hint: "[kind of issue or finding]"
 ---
 
-# Explain a Coupling Issue
+# Explain an issue
 
-Explain what the requested finding means, what change it could make difficult,
-and whether the available evidence supports acting on it. Use a small Rust example
-when it clarifies the user's question; do not require a before/after example for
-every explanation.
+Say what the finding means, which change it could make hard, and whether the evidence supports acting
+on it. A small example in Go helps when the question is about the kind and not about one finding.
 
-For names and descriptions, inspect
-[issue_type.rs](../../../src/balance/issue_type.rs). Read only the relevant detector
-when explaining exact conditions or severity:
+The rules, the numbers and why they are so are in
+[ADR-005](../../../docs/decisions/ADR-005-issues-and-thresholds-for-packages.md); the code decides the
+exact condition. Read only the detector that the question is about:
 
-- [coupling.rs](../../../src/balance/coupling.rs): strength, distance, volatility.
-- [patterns.rs](../../../src/balance/patterns.rs): module-level structural patterns.
-- [signals.rs](../../../src/balance/signals.rs): temporal and volatility diagnostics.
-- [external_crates.rs](../../../src/balance/external_crates.rs): external dependencies.
+| Kind | Detector |
+|---|---|
+| Global Complexity, Cascading Change Risk | [strong.go](../../../internal/balance/strong.go) |
+| God Package, High Efferent Coupling, High Afferent Coupling | [structure.go](../../../internal/balance/structure.go) |
+| Primitive Obsession (always Low) | [primitive.go](../../../internal/balance/primitive.go) |
+| Hidden Coupling (a diagnostic) | [hidden.go](../../../internal/balance/hidden.go) |
+| Accidental Volatility (a diagnostic) | [accidental.go](../../../internal/balance/accidental.go) |
 
-Use current thresholds and the target project's configuration. The
-[balance model](../balanced-coupling/SKILL.md) explains the conceptual tradeoffs;
-its qualitative table is not a replacement for detection code.
+The texts that a report shows for each kind are in
+[explanation.go](../../../internal/balance/explanation.go), and `--hotspots --verbose` prints them
+beside the findings.
 
-Include relevant exceptions such as entrypoints, stable hubs, and re-export
-facades. Recommend a remedy only when it addresses the demonstrated problem;
-traits, facades, and module splits are options, not default fixes. No analysis run
-is needed for a conceptual question that the available evidence already answers.
+What changes a severity, and belongs in the explanation when it applies:
+
+- The severity follows the volatility: the same count is Low in a package that is stable, and the
+  worst case stands when the volatility is not known.
+- A package with many dependents is weighed by the commits that changed what it exports, and not by
+  all of its commits.
+- The many dependencies of an entrypoint are Low: a `main` package, or a package that only `main`
+  packages import.
+- The project may have its own limits and its own subdomains in `.coupling.toml`.
+
+Recommend a remedy only for a problem that was shown. An interface, a facade or a package that is
+split is an option and no default, and keeping the boundary is a valid answer.
+[The model](../balanced-coupling/SKILL.md) explains the trade-off. A question about a concept needs no
+analysis.

@@ -1,0 +1,91 @@
+# Commands
+
+Run them from the root of this repository, with the requested path in the place of `.`. Choose the one
+that answers the question: this is no sequence to run.
+
+## Reports
+
+```bash
+go run ./cmd/golang-coupling .
+go run ./cmd/golang-coupling --summary .
+go run ./cmd/golang-coupling --ai .
+go run ./cmd/golang-coupling --json .
+go run ./cmd/golang-coupling --all --blind-spots .
+go run ./cmd/golang-coupling --output report.md .
+```
+
+The texts give only the number of the Low issues; `--all` lists them, and `--json` always has them.
+Every output closes with what was not analyzed, and `--blind-spots` describes each structural blind
+spot in place of their number. The command prints one thing at a time, and refuses two outputs
+together.
+
+## Where to look
+
+```bash
+go run ./cmd/golang-coupling --hotspots=10 --verbose .
+go run ./cmd/golang-coupling --impact internal/coupling .
+go run ./cmd/golang-coupling --trace Coupling.Score .
+go run ./cmd/golang-coupling --deps .
+```
+
+`--impact` takes a package as the reports name it, by its import path or by the end of either.
+`--trace` takes a function, a type, a constant, a variable, or a method or a field with its type in
+front, with the package before it when the name is in several.
+
+## The history, a baseline and a change
+
+```bash
+go run ./cmd/golang-coupling --history=8 --git-months 12 .
+go run ./cmd/golang-coupling --baseline HEAD~1 .
+go run ./cmd/golang-coupling --changed-since HEAD~1 .
+```
+
+Each reads the revisions into a temporary copy and writes nothing in the repository. The commits that
+`--history` could not analyze are listed as skipped: tell them. A revision older than the `go.mod` of
+the project cannot be a baseline.
+
+## Gates
+
+```bash
+go run ./cmd/golang-coupling --check .
+go run ./cmd/golang-coupling --check --min-grade B .
+go run ./cmd/golang-coupling --check --baseline HEAD~1 --fail-on high .
+```
+
+What each asks for, and the exit codes, are in [check-balance](../check-balance/SKILL.md).
+
+## Configuration
+
+`.coupling.toml`, or `coupling.toml`, is searched from the analyzed path upward; `--config FILE` names
+another. An example with every key; keep the choices that the project already made:
+
+```toml
+[analysis]
+exclude = ["internal/legacy/**"]          # files that are not analyzed
+prelude_packages = ["internal/log"]       # packages that every other is expected to use
+
+[subdomains]                              # how much the business is expected to change
+core = ["internal/pricing/**"]
+supporting = ["internal/report"]
+generic = ["internal/config", "cmd/*"]
+
+[volatility]                              # for a package that is in no subdomain
+low = ["internal/geometry"]
+
+[thresholds]
+max_dependencies = 30
+max_dependents = 20
+```
+
+- A pattern is rooted at the directory of the file. `*` stays inside one element of the path, and `**`
+  matches any number of them: `internal/pricing/**` is that package and every one below it.
+- `[volatility]` also has `high` and `medium`. The volatility comes from the subdomain, then from
+  `[volatility]`, then from the history of git.
+- A key that the tool does not know is an error, and a pattern that selects nothing is told among
+  what was not analyzed.
+- `--max-deps` and `--max-dependents` win over the file.
+
+`--no-git` analyzes without the history, for a project that has none. The volatility is then not known
+where the project declares none: every finding that it weighs keeps its worst case, and the grade is
+no A, so the flag improves no result. Never use an exclusion, a limit or a subdomain to make a grade
+look better.
