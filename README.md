@@ -101,7 +101,7 @@ Grade: A | Balance Score: 1.00/1.00 | Packages: 11
 Why this grade: No graded coupling issues across 25 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  25 between packages of the project / 135 to packages outside it, not in the shares below
+  Couplings:  25 between packages of the project / 137 to packages outside it, not in the shares below
   Strength:   Contract 16% / Model 84% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 48% / Medium 0% / High 52%
@@ -366,8 +366,9 @@ $ golang-coupling --history=4
 
 The grade with its reason, the packages by directory with a search, and what was not analyzed. It
 lists every issue, the worst first, and leads from each to its evidence and to the lines of code around
-it. The page of a package says how volatile it is, and what that rests on. The other views, as the
-graph and the history, are still to come.
+it. The page of a package says how volatile it is, and what that rests on. The whole report is there
+too, as `--all` and `--blind-spots` print it, with a table of contents. The other views, as the graph
+and the history, are still to come.
 
 The command serves the pages itself, from the binary and with no network, to this machine alone, until
 Ctrl+C. It opens the browser unless you say `--no-open`, and uses the port 3000 unless you say

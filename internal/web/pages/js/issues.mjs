@@ -1,12 +1,11 @@
-import { el, pathParts, withCode } from './dom.mjs';
+import { el, pathParts, withCode, withPaths } from './dom.mjs';
 import { FIRST_OF_A_LIST, SEVERITIES, command, count, heading, linkTo, listOf, missing, page, project } from './parts.mjs';
 import { addressOf } from './route.mjs';
 
 const inLowerCase = severity => severity.toLowerCase();
 
 /** A text of the analysis, whose paths break as those of a list do. */
-export const prose = text => withCode(text).map(part => (typeof part === 'string'
-    ? part.split(/(\s+)/).map(word => (/[^/]\//.test(word) ? pathParts(word) : word)) : part));
+export const prose = text => withCode(text).map(part => (typeof part === 'string' ? withPaths(part) : part));
 
 // Its colour is only of what counts for the grade: the others have the word, in an outline.
 const badge = ({ severity, counts_for_grade: counts }) => el('span', { class: counts ? `severity severity-${inLowerCase(severity)}` : 'severity' }, severity);
@@ -18,9 +17,9 @@ function ends(issue, write) {
 }
 const endsInWords = issue => [ends(issue, name => name)].flat().join('');
 
-/** What to do in a project of which no issue was found, which proves nothing. */
-export const noIssue = () => el('p', null, 'No issue was found. That is no proof that there is none: ',
-    el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'see what was not analyzed'),
+/** What to do in a project of which no issue was found, which proves nothing. The first page has the link in its own list. */
+export const noIssue = (hasLink = true) => el('p', null, 'No issue was found. That is no proof that there is none',
+    hasLink ? [': ', el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'see what was not analyzed')] : null,
     '. To keep it so, let ', command('golang-coupling --check --fail-on medium'), ' fail a build that brings one that counts for the grade.');
 
 const toIssues = () => el('a', { href: addressOf('issues') }, 'See the issues');

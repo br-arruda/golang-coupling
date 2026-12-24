@@ -16,6 +16,8 @@ type panelVolatility struct {
 	Subdomain coupling.Subdomain `json:"subdomain,omitempty"`
 	// RestsOn says how the basis gives the level, or why it does not. It is absent for a package that was not read.
 	RestsOn string `json:"rests_on,omitempty"`
+	// LeftOut says which commits do not count for a level that comes from the commits.
+	LeftOut string `json:"left_out,omitempty"`
 	// ForDependents says, as --impact does, how volatile is what others use of the package, when that is what its dependents
 	// are weighed by.
 	ForDependents string `json:"for_dependents,omitempty"`
@@ -32,6 +34,10 @@ func (p Panel) volatilityOf(pkg coupling.Package, wasRead bool) panelVolatility 
 		return told
 	}
 	told.RestsOn = p.restsOn(evidence)
+	if told.Level != "" && evidence.Basis() == coupling.HistoryBasis {
+		told.LeftOut = fmt.Sprintf("Commits that changed more than %d packages are left out: they say little about any one of them. "+
+			"They still count for one thing: a change of what many packages use, or of a variable that another one writes.", p.MostPackages)
+	}
 	if ofUse, isOfUse := strings.CutPrefix(Impact{Summary: p.Summary, Of: pkg}.basis(), "; the volatility of what others use"); isOfUse {
 		told.RestsOn += " This level weighs God Package and High Efferent Coupling, the issues of a large package and of many dependencies."
 		told.ForDependents = "The volatility of what others use" + ofUse + ". This level weighs High Afferent Coupling, the issue of many dependents."
@@ -53,9 +59,7 @@ func (p Panel) restsOn(evidence coupling.VolatilityEvidence) string {
 			return "The history lacks commits, so there may be more than these, and they do not tell the level. " + countsAsHigh
 		}
 		return fmt.Sprintf("The level comes from the commits that changed the package in %s: up to %d is Low, up to %d is Medium, "+
-			"and more is High. Commits that changed more than %d packages are left out: they say little about any one of them. "+
-			"They still count for one thing: a change of what many packages use, or of a variable that another one writes.",
-			p.window(), coupling.MostCommitsOfLow, coupling.MostCommitsOfMedium, p.MostPackages)
+			"and more is High.", p.window(), coupling.MostCommitsOfLow, coupling.MostCommitsOfMedium)
 	default:
 		return "No history was read, and the configuration declares nothing of the package. " + countsAsHigh
 	}

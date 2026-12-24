@@ -5,29 +5,51 @@ class Node {
         this.attributes = {};
         this.children = [];
         this.listeners = {};
+        this.scrollTop = 0;
+        this.scrollLeft = 0;
     }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     append(...children) { this.children.push(...children); }
     replaceChildren(...children) { this.children = children; }
     addEventListener(name, listener) { this.listeners[name] = listener; }
-    focus() { document.activeElement = this; }
-    scrollIntoView() { document.shownFrom = this.attributes.id ?? this.tag; }
+    get localName() { return this.tag; }
+    focus() {
+        document.activeElement = this;
+        const content = document.getElementById?.('content');
+        if (content?.contains(this)) content.listeners.focusin?.({ target: this });
+    }
+    scrollIntoView() {
+        document.shownFrom = this.attributes.id ?? this.tag;
+        layout(this).reach?.();
+    }
+    removeAttribute(name) { delete this.attributes[name]; }
     getAttribute(name) { return this.attributes[name] ?? null; }
     get dataset() { return Object.fromEntries(Object.entries(this.attributes).filter(([name]) => name.startsWith('data-')).map(([name, value]) => [name.slice(5), value])); }
-    querySelector(tag) { return all(this, tag)[0] ?? null; }
-    querySelectorAll(tag) { return all(this, tag); }
+    /** Where the page has it, as the test lays the page out: at the top of the window, with no height, when it does not. */
+    getBoundingClientRect() { return { top: 0, bottom: 0, ...layout(this) }; }
+    get scrollWidth() { return layout(this).scrollWidth ?? 0; }
+    get clientWidth() { return layout(this).clientWidth ?? 0; }
+    querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+    /** The selector is a tag, a class, or a class of a tag. */
+    querySelectorAll(selector) {
+        const [tag, name] = selector.split('.');
+        return within(this, node => (!tag || node.tag === tag) && (!name || (node.attributes.class ?? '').split(' ').includes(name)));
+    }
+    contains(node) { return within(this, each => each === node).length > 0; }
     blur() { document.activeElement = null; }
     closest(tag) { return this.tag === tag ? this : null; }
-    set textContent(value) { this.children = [value]; }
+    set textContent(value) { this.children = [value]; this.told?.push(value); }
     get textContent() { return this.children.map(child => (typeof child === 'string' ? child : child.textContent)).join(''); }
 }
 
 globalThis.document = { createElement: tag => new Node(tag) };
 
-export function all(node, tag) {
+function within(node, isWanted) {
     if (typeof node === 'string') return [];
-    return [...(node.tag === tag ? [node] : []), ...node.children.flatMap(child => all(child, tag))];
+    return [...(isWanted(node) ? [node] : []), ...node.children.flatMap(child => within(child, isWanted))];
 }
+
+export const all = (node, tag) => within(node, each => each.tag === tag);
 
 // text is what a person reads, with a space between two elements.
 export function text(node) {
@@ -46,6 +68,7 @@ const later = () => new Promise(done => setTimeout(done, 0));
  *  code is told with givesLines. */
 export async function browserAt(hash, ...answers) {
     const ids = Object.fromEntries(['content', 'query', 'said', 'search', 'skip'].map(id => [id, new Node(id)]));
+    ids.said.told = [];
     const listeners = {};
     const entries = [{ hash, state: null }];
     let now = 0;
@@ -56,9 +79,13 @@ export async function browserAt(hash, ...answers) {
     ids.query.value = '';
     ids.query.disabled = true;
     wait = null;
+    layout = () => ({});
     Object.assign(document, { activeElement: null, title: '', getElementById: id => ids[id] ?? find(ids.content, id) });
+    let height = 0;
+    document.documentElement = { get scrollHeight() { return height; } };
     Object.defineProperty(globalThis, 'scrollY', { configurable: true, get: () => scroll });
     Object.assign(globalThis, {
+        innerHeight: 800,
         addEventListener: (name, listener) => { listeners[name] = listener; },
         scrollTo: (x, y) => { scroll = y; },
         location: {
@@ -81,7 +108,7 @@ export async function browserAt(hash, ...answers) {
     });
     await import(`../pages/js/main.mjs?${browsers++}`);
     await later();
-    const press = button => { document.activeElement = button; ids.content.listeners.click({ target: button, preventDefault() { button.isStopped = true; } }); };
+    const press = button => { button.focus(); ids.content.listeners.click({ target: button, preventDefault() { button.isStopped = true; } }); };
     const act = async action => { action(); await later(); await later(); };
     return {
         get scroll() { return scroll; },
@@ -90,7 +117,15 @@ export async function browserAt(hash, ...answers) {
         get canSearch() { return !ids.query.disabled; },
         /** What has the focus: its text, or its name when it has none. */
         get focus() { return document.activeElement && (text(document.activeElement) || document.activeElement.tag); },
-        scrollTo: y => { scroll = y; listeners.scroll({}); return new Promise(done => setTimeout(done, 160)); },
+        /** Lays the page out: what the function gives of each element is where it is. */
+        lays: where => { layout = where; },
+        /** How high the whole page is, in a window of 800 px. */
+        isHigh: value => { height = value; },
+        resize: () => listeners.resize({}),
+        element: selector => ids.content.querySelector(selector),
+        /** The box of an element is scrolled by the person. */
+        scrollBox: (box, y, x = 0) => { Object.assign(box, { scrollTop: y, scrollLeft: x }); listeners.scroll({ target: box }); return new Promise(done => setTimeout(done, 160)); },
+        scrollTo: y => { scroll = y; listeners.scroll({ target: document }); return new Promise(done => setTimeout(done, 160)); },
         /** What the server answers to a request of lines, by its address: an answer, or an error. */
         givesLines: answer => { lines = answer; },
         /** The addresses of the lines that were asked for. */
@@ -100,6 +135,8 @@ export async function browserAt(hash, ...answers) {
         get hash() { return location.hash; },
         get entries() { return entries.length; },
         get text() { return text(ids.content); },
+        /** All that was put in the element that a reader of screens says, also what it had already. */
+        get told() { return ids.said.told; },
         get said() { return ids.said.textContent; },
         get written() { return ids.query.value; },
         get focused() { return document.activeElement?.attributes.id ?? document.activeElement?.tag ?? null; },
@@ -110,6 +147,7 @@ export async function browserAt(hash, ...answers) {
             if (!link.isStopped) location.hash = address;
         }),
         back: () => act(() => history.back()),
+        forward: () => act(() => moveTo(now + 1)),
         write: words => act(() => { ids.query.focus(); ids.query.value = words; ids.query.listeners.input({}); }),
         enter: () => act(() => ids.search.listeners.submit({ preventDefault() {} })),
         press: label => act(() => press(all(ids.content, 'button').find(each => text(each) === label))),
@@ -119,6 +157,7 @@ export async function browserAt(hash, ...answers) {
 
 let browsers = 0;
 let wait = null;
+let layout = () => ({});
 
 const find = (node, id) => {
     if (typeof node === 'string') return null;
