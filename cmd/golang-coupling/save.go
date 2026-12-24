@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -9,17 +10,14 @@ import (
 	"path/filepath"
 )
 
-// save puts in the file what is written, whole: when it fails, the file stays as it was.
+// save puts in the file what is written, in place, so that a link stays a link and a file that the person protected stays
+// as it was. The whole text is made before the file is opened. A failure before its first byte leaves the file as it was,
+// and one after it, as of a disk that fills up, leaves only the part that was written: the error is what tells that.
 func save(file string, write func(io.Writer) error) error {
-	target := file
-	if resolved, err := filepath.EvalSymlinks(file); err == nil {
-		target = resolved // so that a link stays a link
-	}
-	var err error
-	if info, missing := os.Stat(target); missing == nil && !info.Mode().IsRegular() {
-		err = fill(target, os.O_WRONLY, write) // a device or a pipe, which no other file can stand for
-	} else {
-		err = replace(target, info, write)
+	var text bytes.Buffer
+	err := write(&text)
+	if err == nil {
+		err = overwrite(file, text.Bytes())
 	}
 	if err != nil {
 		return fmt.Errorf("cannot write %s: %w", file, cause(err))
@@ -27,27 +25,36 @@ func save(file string, write func(io.Writer) error) error {
 	return nil
 }
 
-// replace writes another file beside this one and then gives it the name. The information is nil when there is no file yet.
-func replace(target string, before fs.FileInfo, write func(io.Writer) error) error {
-	partial := fmt.Sprintf("%s.%d.partial", target, os.Getpid())
-	err := fill(partial, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, write)
-	if err == nil && before != nil {
-		err = os.Chmod(partial, before.Mode().Perm())
-	}
-	if err == nil {
-		err = os.Rename(partial, target)
-	}
+func overwrite(file string, text []byte) error {
+	_, before := os.Stat(file)
+	// A new file gets the permissions that the person gives to every new file.
+	opened, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE, 0o666)
 	if err != nil {
-		_ = os.Remove(partial) // the first error is the one to tell
+		return err
+	}
+	written, err := opened.Write(text)
+	if written > 0 {
+		err = errors.Join(err, endAt(opened, written))
+	}
+	err = errors.Join(err, opened.Close())
+	if written == 0 && errors.Is(before, fs.ErrNotExist) {
+		remove(file)
 	}
 	return err
 }
 
-func fill(file string, flags int, write func(io.Writer) error) error {
-	// A new file gets the permissions that the person gives to every new file.
-	opened, err := os.OpenFile(file, flags, 0o666)
-	if err != nil {
+// endAt leaves out what the file had after what was written. A device and a pipe have no end to set.
+func endAt(opened *os.File, written int) error {
+	info, err := opened.Stat()
+	if err != nil || !info.Mode().IsRegular() {
 		return err
 	}
-	return errors.Join(write(opened), opened.Close())
+	return opened.Truncate(int64(written))
+}
+
+// remove takes away a file that was made and got nothing, and leaves the link to it. The error to tell is the first one.
+func remove(file string) {
+	if target, err := filepath.EvalSymlinks(file); err == nil {
+		_ = os.Remove(target)
+	}
 }
