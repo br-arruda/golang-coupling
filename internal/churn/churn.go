@@ -14,6 +14,9 @@ type History struct {
 	// Root is the absolute path of the root of the repository, in the form of this system and with its symbolic links
 	// resolved: resolve those of a file too before taking its path from here.
 	Root string
+	// Cut tells that commits of the window are missing, because its repository is a clone with only the last commits:
+	// the counts are lower than those of the whole history.
+	Cut bool
 	// Commits is the number of commits that changed each file, under its path from the root of the repository, with "/".
 	Commits map[string]int
 	// DirectoryCommits is the number of distinct commits that changed at least one file of each directory, those of the
@@ -37,7 +40,7 @@ func Read(path string, months int, present time.Time) (History, error) {
 	if err != nil {
 		return History{}, err
 	}
-	commits, err := commitsSince(root, present.AddDate(0, -cmp.Or(months, DefaultMonths), 0))
+	commits, cut, err := commitsSince(root, present.AddDate(0, -cmp.Or(months, DefaultMonths), 0))
 	if err != nil {
 		return History{}, err
 	}
@@ -45,7 +48,7 @@ func Read(path string, months int, present time.Time) (History, error) {
 	if err != nil {
 		return History{}, err
 	}
-	history := History{Root: root, Commits: map[string]int{}, DirectoryCommits: map[string]int{}}
+	history := History{Root: root, Cut: cut, Commits: map[string]int{}, DirectoryCommits: map[string]int{}}
 	together := map[[2]string]int{}
 	for _, goFiles := range changes {
 		isSweep := len(goFiles) > maxGoFilesOfPairs

@@ -1,28 +1,62 @@
 package churn
 
 import (
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// commitsSince gives the commits made at that moment or after it, among the last one and all those before it. The date
-// of every one is read, because a commit with an old date may come after others with a recent one.
-func commitsSince(root string, start time.Time) ([]string, error) {
+// commitsSince gives the commits made at that moment or after it, among the last one and all those before it, and
+// whether some may be missing. The date of every one is read, because a commit with an old date may come after others
+// with a recent one.
+func commitsSince(root string, start time.Time) (commits []string, cut bool, err error) {
 	// The two dashes keep a file with the name HEAD from being taken for it.
-	list, err := git(root, "", "rev-list", "--timestamp", "HEAD", "--")
+	list, err := git(root, "", "rev-list", "--timestamp", "--parents", "HEAD", "--")
+	if err != nil {
+		return nil, false, err
+	}
+	var parentless []string
+	for line := range strings.Lines(list) {
+		date, family, _ := strings.Cut(strings.TrimSpace(line), " ")
+		// Git always writes a number, and one too large for a date is still after the start.
+		if seconds, _ := strconv.ParseInt(date, 10, 64); seconds < start.Unix() {
+			continue
+		}
+		commit, _, hasParents := strings.Cut(family, " ")
+		commits = append(commits, commit)
+		if !hasParents {
+			parentless = append(parentless, commit)
+		}
+	}
+	edges, err := edgesAmong(root, parentless)
+	if err != nil {
+		return nil, false, err
+	}
+	commits = slices.DeleteFunc(commits, func(commit string) bool { return slices.Contains(edges, commit) })
+	return commits, len(edges) > 0, nil
+}
+
+// writtenWithParent finds, in what git writes of its commits, each one that names a parent.
+var writtenWithParent = regexp.MustCompile(`(?m)^([0-9a-f]+) commit \d+\ntree [0-9a-f]+\nparent `)
+
+// edgesAmong gives the commits at the edge of a shallow clone, among those that git shows without parents: what was
+// written in them still names the parents that the clone does not have. Git shows such a commit as adding every file.
+// The list that git keeps of the edges is not enough, because the first commit of the repository can be in it.
+func edgesAmong(root string, parentless []string) ([]string, error) {
+	if len(parentless) == 0 {
+		return nil, nil
+	}
+	written, err := git(root, strings.Join(parentless, "\n")+"\n", "cat-file", "--batch")
 	if err != nil {
 		return nil, err
 	}
-	var commits []string
-	for line := range strings.Lines(list) {
-		date, commit, _ := strings.Cut(strings.TrimSpace(line), " ")
-		// Git always writes a number, and one too large for a date is still after the start.
-		if seconds, _ := strconv.ParseInt(date, 10, 64); seconds >= start.Unix() {
-			commits = append(commits, commit)
-		}
+	var edges []string
+	for _, match := range writtenWithParent.FindAllStringSubmatch(written, -1) {
+		edges = append(edges, match[1])
 	}
-	return commits, nil
+	return edges, nil
 }
 
 // goFilesOf gives the Go files, tests included, that each of the commits added or modified. A renamed or copied file is

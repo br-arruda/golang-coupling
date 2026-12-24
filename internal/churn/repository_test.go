@@ -130,6 +130,14 @@ func (r repository) commitChange(at time.Time, files ...string) {
 	r.commit(at)
 }
 
+// clone copies the repository as from another machine, with these options of git.
+func (r repository) clone(options ...string) repository {
+	r.t.Helper()
+	copied := repository{t: r.t, dir: filepath.Join(r.t.TempDir(), "clone")}
+	r.git(append(append([]string{"clone", "--quiet", "--no-local"}, options...), r.dir, copied.dir)...)
+	return copied
+}
+
 // present is the moment at which the tests read a history, whatever the clock of the machine says.
 var present = time.Date(2026, time.August, 31, 12, 0, 0, 0, time.UTC)
 
