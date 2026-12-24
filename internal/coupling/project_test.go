@@ -1,6 +1,7 @@
 package coupling
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -114,60 +115,161 @@ func TestThePackagesAreListedInOneOrderWhateverTheOrderTheyWereAddedIn(t *testin
 	}
 }
 
-func TestTheCouplingsAreListedInOneOrderWhateverTheOrderTheyWereAddedIn(t *testing.T) {
-	a, b, c := packageIn(app, "a"), packageIn(app, "b"), packageIn(app, "c")
+func TestAPairOfPackagesIsOneCouplingWithTheStrongestOfItsReferences(t *testing.T) {
+	project := NewProject(app)
+	server, store, sql := packageIn(app, "server"), packageIn(app, "store"), packageIn(app, "store/sql")
+	http := Package{ImportPath: "net/http"}
+	call := Reference{Kind: Call, File: "a.go", Line: 1, Name: "store.Open"}
+	read := Reference{Kind: FieldRead, File: "a.go", Line: 3, Name: "store.Item.ID"}
+	write := Reference{Kind: VariableWrite, File: "a.go", Line: 2, Name: "store.Limit"}
+
+	project.AddReference(server, store, call)
+	project.AddReference(server, store, write)
+	project.AddReference(server, store, read)
+	project.AddReference(store, server, read)
+	project.AddReference(store, sql, call)
+	project.AddReference(server, http, read)
+	project.AddReference(server, server, write)
+
 	want := []Coupling{
-		{Source: a, Target: b, File: "a/x.go", Line: 9, Strength: Contract, Distance: DifferentPackage, Volatility: LowVolatility},
-		{Source: a, Target: b, File: "a/x.go", Line: 10, Strength: Contract, Distance: AdjacentPackage, Volatility: HighVolatility},
-		{Source: a, Target: b, File: "a/x.go", Line: 10, Strength: Contract, Distance: DifferentPackage, Volatility: HighVolatility},
-		{Source: a, Target: b, File: "a/x.go", Line: 10, Strength: Contract, Distance: DifferentPackage, Volatility: LowVolatility},
-		{Source: a, Target: b, File: "a/x.go", Line: 10, Strength: Model, Distance: DifferentPackage, Volatility: LowVolatility},
-		{Source: a, Target: b, File: "a/y.go", Line: 1, Strength: Contract, Distance: DifferentPackage, Volatility: LowVolatility},
-		{Source: a, Target: c, File: "a/x.go", Line: 1, Strength: Contract, Distance: DifferentPackage, Volatility: LowVolatility},
-		{Source: b, Target: a, File: "a/x.go", Line: 1, Strength: Contract, Distance: DifferentPackage, Volatility: LowVolatility},
+		{server, store, Functional, DifferentPackage, UnknownVolatility, []Reference{call, write, read}},
+		{server, http, Model, ExternalModule, UnknownVolatility, []Reference{read}},
+		{store, server, Model, DifferentPackage, UnknownVolatility, []Reference{read}},
+		{store, sql, Contract, AdjacentPackage, UnknownVolatility, []Reference{call}},
+	}
+	if got := project.Couplings(); !reflect.DeepEqual(got, want) {
+		t.Errorf("the couplings are\n%v, want\n%v", got, want)
+	}
+}
+
+func TestTheCouplingsAndTheirReferencesAreListedInOneOrderWhateverTheOrderTheyWereAddedIn(t *testing.T) {
+	a, b, c := packageIn(app, "a"), packageIn(app, "b"), packageIn(app, "c")
+	type reference struct {
+		source, target Package
+		Reference
+	}
+	want := []reference{
+		{a, b, Reference{Call, "a/x.go", 9, "b.F"}},
+		{a, b, Reference{Call, "a/x.go", 10, "b.E"}},
+		{a, b, Reference{Call, "a/x.go", 10, "b.F"}},
+		{a, b, Reference{TypeUse, "a/x.go", 10, "b.A"}},
+		{a, b, Reference{Call, "a/y.go", 1, "b.F"}},
+		{a, c, Reference{Call, "a/x.go", 1, "c.F"}},
+		{b, a, Reference{Call, "a/x.go", 1, "a.F"}},
 	}
 	for first := range want {
 		project := NewProject(app)
 		for i := range want {
-			project.AddCoupling(want[(first+len(want)-i)%len(want)])
+			added := want[(first+len(want)-i)%len(want)]
+			project.AddReference(added.source, added.target, added.Reference)
 		}
 
-		if got := project.Couplings(); !slices.Equal(got, want) {
-			t.Errorf("added backwards from %d, the couplings are\n%v, want\n%v", first, got, want)
+		var got []reference
+		for _, coupling := range project.Couplings() {
+			for _, each := range coupling.References {
+				got = append(got, reference{coupling.Source, coupling.Target, each})
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("added backwards from %d, the references are\n%v, want\n%v", first, got, want)
 		}
 	}
 }
 
-func TestThePackagesAPackageDependsOnAndItsDependentsAreCountedOnce(t *testing.T) {
+func TestTheNeighboursOfAPackageAreTheOtherPackagesOfTheProjectListedOnce(t *testing.T) {
 	project := NewProject(app)
 	server, store, cache := packageIn(app, "server"), packageIn(app, "store"), packageIn(app, "cache")
-	refer := func(source, target Package, line int) {
-		project.AddCoupling(Coupling{Source: source, Target: target, Distance: project.Distance(source, target), Line: line})
-	}
-	expect := func(after string, pkg Package, dependencies, dependents int) {
-		t.Helper()
-		if got := project.DependencyCount(pkg); got != dependencies {
-			t.Errorf("after %s, %s depends on %d packages, want %d", after, pkg.ImportPath, got, dependencies)
-		}
-		if got := project.DependentCount(pkg); got != dependents {
-			t.Errorf("after %s, %d packages depend on %s, want %d", after, got, pkg.ImportPath, dependents)
-		}
-	}
-
-	refer(server, server, 1)
-	refer(server, Package{ImportPath: "net/http"}, 2)
-	expect("references to itself and outside the project", server, 0, 0)
-	expect("a reference from the project", Package{ImportPath: "net/http"}, 0, 0)
-
+	http := Package{ImportPath: "net/http"}
+	project.AddReference(server, server, Reference{Line: 1})
+	project.AddReference(server, http, Reference{Line: 2})
 	for line := range 10 {
-		refer(server, store, line)
+		project.AddReference(server, store, Reference{Line: line})
 	}
-	expect("ten references to one package", server, 1, 0)
-	expect("ten references from one package", store, 0, 1)
+	project.AddReference(server, cache, Reference{Line: 1})
+	project.AddReference(cache, store, Reference{Line: 1})
 
-	refer(server, cache, 1)
-	refer(cache, store, 1)
-	expect("a reference to a second package", server, 2, 0)
-	expect("a reference from a second package", store, 0, 2)
-	expect("one reference each way", cache, 1, 1)
+	for _, test := range []struct {
+		pkg                      Package
+		dependencies, dependents []Package
+	}{
+		{server, []Package{cache, store}, nil},
+		{cache, []Package{store}, []Package{server}},
+		{store, nil, []Package{cache, server}},
+		{http, nil, nil},
+	} {
+		if got := project.Dependencies(test.pkg); !slices.Equal(got, test.dependencies) {
+			t.Errorf("%s depends on %v, want %v", test.pkg.ImportPath, got, test.dependencies)
+		}
+		if got := project.Dependents(test.pkg); !slices.Equal(got, test.dependents) {
+			t.Errorf("the packages that depend on %s are %v, want %v", test.pkg.ImportPath, got, test.dependents)
+		}
+	}
+}
+
+func TestTheVolatilityOfACouplingIsTheOneOfItsTargetAndOfAFunctionalOneTheHigherOfTheTwo(t *testing.T) {
+	const low, medium, high, unknown = LowVolatility, MediumVolatility, HighVolatility, UnknownVolatility
+	source, target := packageIn(app, "a"), packageIn(app, "b")
+	for _, test := range []struct {
+		kind             Kind
+		ofSource, target Volatility
+		want             Volatility
+	}{
+		{Call, high, low, low},
+		{FieldRead, low, medium, medium},
+		{Linkname, high, medium, medium},
+		{Call, high, unknown, unknown},
+		{Call, unknown, low, low},
+
+		{VariableWrite, high, low, high},
+		{VariableWrite, low, medium, medium},
+		{VariableWrite, medium, low, medium},
+		{VariableWrite, low, low, low},
+		{VariableWrite, unknown, low, unknown},
+		{VariableWrite, medium, unknown, unknown},
+		{VariableWrite, unknown, high, high},
+		{VariableWrite, high, unknown, high},
+	} {
+		project := NewProject(app)
+		describe := func(pkg Package, volatility Volatility) {
+			if volatility != unknown {
+				project.Describe(pkg, Traits{Volatility: VolatilityEvidence{Override: volatility}})
+			}
+		}
+		describe(target, test.target)
+		project.AddReference(source, target, Reference{Kind: test.kind})
+		describe(source, test.ofSource)
+
+		if got := project.Couplings()[0].Volatility; got != test.want {
+			t.Errorf("a %s from a package with the volatility %s to one with %s makes a coupling with %s, want %s",
+				test.kind, test.ofSource, test.target, got, test.want)
+		}
+	}
+}
+
+func TestAnEntrypointIsACommandOrAPackageThatOnlyCommandsReferTo(t *testing.T) {
+	project := NewProject(app)
+	main, admin := packageIn(app, "cmd/app"), packageIn(app, "cmd/admin")
+	wiring, shared, store, alone := packageIn(app, "wiring"), packageIn(app, "shared"), packageIn(app, "store"), packageIn(app, "alone")
+	project.Describe(main, Traits{Command: true})
+	project.Describe(admin, Traits{Command: true})
+	project.Describe(wiring, Traits{})
+	for _, tied := range []pair{{main, wiring}, {admin, wiring}, {main, shared}, {wiring, shared}, {wiring, store}} {
+		project.AddReference(tied.source, tied.target, Reference{Kind: Call})
+	}
+
+	for _, test := range []struct {
+		name string
+		pkg  Package
+		want bool
+	}{
+		{"a command", main, true},
+		{"a package that only commands refer to", wiring, true},
+		{"a package that a command and another package refer to", shared, false},
+		{"a package that no command refers to", store, false},
+		{"a package that nothing refers to", alone, false},
+	} {
+		if got := project.IsEntrypoint(test.pkg); got != test.want {
+			t.Errorf("%s is an entrypoint: %t, want %t", test.name, got, test.want)
+		}
+	}
 }

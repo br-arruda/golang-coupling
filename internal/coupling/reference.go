@@ -1,0 +1,105 @@
+package coupling
+
+import "cmp"
+
+// Reference is one place where a package uses another.
+type Reference struct {
+	Kind Kind
+	// File and Line are where the reference is made.
+	File string
+	Line int
+	// Name is what the reference is to, as the source names it.
+	Name string
+}
+
+// compareReferences leaves no tie between two references that differ, so that the order in which they were added never
+// shows.
+func compareReferences(a, b Reference) int {
+	return cmp.Or(
+		cmp.Compare(a.File, b.File),
+		cmp.Compare(a.Line, b.Line),
+		cmp.Compare(a.Kind, b.Kind),
+		cmp.Compare(a.Name, b.Name),
+	)
+}
+
+// strongest is the greatest strength that the references show.
+func strongest(references []Reference) Strength {
+	var most Strength
+	for _, reference := range references {
+		if strength := reference.Kind.Strength(); strength.Value() > most.Value() {
+			most = strength
+		}
+	}
+	return most
+}
+
+// Kind is how a reference uses the other package, which says what the source knows of it. Its text is its name.
+type Kind string
+
+// The kinds that rely only on what the other package offers.
+const (
+	// Call is a call of a function or of a method.
+	Call Kind = "Call"
+	// TypeUse names a type.
+	TypeUse Kind = "TypeUse"
+	// ConstantUse names a constant.
+	ConstantUse Kind = "ConstantUse"
+	// FunctionValue names a function or a method without calling it.
+	FunctionValue Kind = "FunctionValue"
+	// VariableRead reads a package-level variable.
+	VariableRead Kind = "VariableRead"
+	// InterfaceEmbedding embeds an interface.
+	InterfaceEmbedding Kind = "InterfaceEmbedding"
+	// BareImport is an import of which no name is used.
+	BareImport Kind = "BareImport"
+)
+
+// The kinds that know the shape of the data of the other package.
+const (
+	// FieldRead reads a field of a struct.
+	FieldRead Kind = "FieldRead"
+	// FieldWrite writes a field of a struct.
+	FieldWrite Kind = "FieldWrite"
+	// FieldAddress takes the address of a field of a struct.
+	FieldAddress Kind = "FieldAddress"
+	// LiteralField gives a field in a struct literal.
+	LiteralField Kind = "LiteralField"
+	// StructEmbedding embeds a struct.
+	StructEmbedding Kind = "StructEmbedding"
+	// StructDefinition defines a type from a struct.
+	StructDefinition Kind = "StructDefinition"
+)
+
+// VariableWrite writes a package-level variable of the other package: the two share a state.
+const VariableWrite Kind = "VariableWrite"
+
+// The kinds that use what the other package did not offer.
+const (
+	// Linkname is a "//go:linkname" to the other package.
+	Linkname Kind = "Linkname"
+	// UnsafeConversion is a conversion through unsafe that names a type.
+	UnsafeConversion Kind = "UnsafeConversion"
+)
+
+var kindStrengths = map[Kind]Strength{
+	Call:               Contract,
+	TypeUse:            Contract,
+	ConstantUse:        Contract,
+	FunctionValue:      Contract,
+	VariableRead:       Contract,
+	InterfaceEmbedding: Contract,
+	BareImport:         Contract,
+	FieldRead:          Model,
+	FieldWrite:         Model,
+	FieldAddress:       Model,
+	LiteralField:       Model,
+	StructEmbedding:    Model,
+	StructDefinition:   Model,
+	VariableWrite:      Functional,
+	Linkname:           Intrusive,
+	UnsafeConversion:   Intrusive,
+}
+
+// Strength is the integration strength that a reference of this kind shows.
+func (k Kind) Strength() Strength { return kindStrengths[k] }

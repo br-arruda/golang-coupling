@@ -9,27 +9,37 @@ import (
 
 // Project is the set of modules that are analyzed together: one module, or the modules of a workspace.
 type Project struct {
-	modules   map[string]bool
-	packages  map[string]Package
-	couplings []Coupling
-	// By import path: the other packages of the project that each package refers to, and those that refer to it.
+	modules    map[string]bool
+	packages   map[string]Package
+	references map[pair][]Reference
+	traits     map[Package]Traits
+	// The other packages of the project that each package refers to, and those that refer to it.
 	dependencies, dependents neighbours
 }
 
-type neighbours map[string]map[string]bool
+type neighbours map[Package]map[Package]bool
 
 func (n neighbours) add(pkg, neighbour Package) {
-	if n[pkg.ImportPath] == nil {
-		n[pkg.ImportPath] = map[string]bool{}
+	if n[pkg] == nil {
+		n[pkg] = map[Package]bool{}
 	}
-	n[pkg.ImportPath][neighbour.ImportPath] = true
+	n[pkg][neighbour] = true
 }
+
+func (n neighbours) of(pkg Package) []Package {
+	return slices.SortedFunc(maps.Keys(n[pkg]), comparePackages)
+}
+
+// pair is what a coupling ties.
+type pair struct{ source, target Package }
 
 // NewProject makes a project of the modules with these paths.
 func NewProject(modulePaths ...string) *Project {
 	project := &Project{
 		modules:      map[string]bool{},
 		packages:     map[string]Package{},
+		references:   map[pair][]Reference{},
+		traits:       map[Package]Traits{},
 		dependencies: neighbours{},
 		dependents:   neighbours{},
 	}
@@ -96,43 +106,85 @@ func (p *Project) DisplayName(pkg Package) string {
 // AddPackage puts a package of its modules in the project. Adding it again changes nothing.
 func (p *Project) AddPackage(pkg Package) { p.packages[pkg.ImportPath] = pkg }
 
-// Packages lists the packages by import path.
-func (p *Project) Packages() []Package {
-	return slices.SortedFunc(maps.Values(p.packages), func(a, b Package) int {
-		return cmp.Compare(a.ImportPath, b.ImportPath)
-	})
-}
-
-// AddCoupling puts in the project a coupling whose source is one of its packages.
-func (p *Project) AddCoupling(c Coupling) {
-	p.couplings = append(p.couplings, c)
-	if c.Internal() && c.Source.ImportPath != c.Target.ImportPath {
-		p.dependencies.add(c.Source, c.Target)
-		p.dependents.add(c.Target, c.Source)
+// Describe keeps what was learned of a package, in place of what the project knew of it. Of a package outside the project
+// nothing is kept.
+func (p *Project) Describe(pkg Package, traits Traits) {
+	if p.contains(pkg) {
+		p.traits[pkg] = traits
 	}
 }
 
-// Couplings lists the couplings by source, target, file and line.
+// Traits is what was learned of a package; false when it was not described.
+func (p *Project) Traits(pkg Package) (Traits, bool) {
+	traits, described := p.traits[pkg]
+	return traits, described
+}
+
+// Packages lists the packages by import path.
+func (p *Project) Packages() []Package {
+	return slices.SortedFunc(maps.Values(p.packages), comparePackages)
+}
+
+// AddReference puts in the project a reference that one of its packages makes to another package, of the project or not.
+// What a package refers to inside itself is no coupling, and is not kept.
+func (p *Project) AddReference(source, target Package, reference Reference) {
+	if source.ImportPath == target.ImportPath {
+		return
+	}
+	tied := pair{source, target}
+	p.references[tied] = append(p.references[tied], reference)
+	if p.contains(target) {
+		p.dependencies.add(source, target)
+		p.dependents.add(target, source)
+	}
+}
+
+// Couplings lists the couplings by source and target, each with its references by file and line.
 func (p *Project) Couplings() []Coupling {
-	return slices.SortedFunc(slices.Values(p.couplings), compareCouplings)
+	couplings := make([]Coupling, 0, len(p.references))
+	for tied, references := range p.references {
+		strength := strongest(references)
+		couplings = append(couplings, Coupling{
+			Source:     tied.source,
+			Target:     tied.target,
+			Strength:   strength,
+			Distance:   p.Distance(tied.source, tied.target),
+			Volatility: p.volatility(tied, strength),
+			References: slices.SortedFunc(slices.Values(references), compareReferences),
+		})
+	}
+	slices.SortFunc(couplings, func(a, b Coupling) int {
+		return cmp.Or(comparePackages(a.Source, b.Source), comparePackages(a.Target, b.Target))
+	})
+	return couplings
 }
 
-// compareCouplings leaves no tie between two couplings that differ, so that the order in which they were added never
-// shows.
-func compareCouplings(a, b Coupling) int {
-	return cmp.Or(
-		cmp.Compare(a.Source.ImportPath, b.Source.ImportPath),
-		cmp.Compare(a.Target.ImportPath, b.Target.ImportPath),
-		cmp.Compare(a.File, b.File),
-		cmp.Compare(a.Line, b.Line),
-		cmp.Compare(a.Strength, b.Strength),
-		cmp.Compare(a.Distance, b.Distance),
-		cmp.Compare(a.Volatility, b.Volatility),
-	)
+// volatility is the one of the target. A functional coupling is a dependency both ways, so that a change of either
+// package reaches the other: its volatility is the higher of the two.
+func (p *Project) volatility(tied pair, strength Strength) Volatility {
+	ofTarget := p.traits[tied.target].Volatility.Volatility()
+	if strength != Functional {
+		return ofTarget
+	}
+	return higher(ofTarget, p.traits[tied.source].Volatility.Volatility())
 }
 
-// DependencyCount is the number of other packages of the project that the package refers to.
-func (p *Project) DependencyCount(pkg Package) int { return len(p.dependencies[pkg.ImportPath]) }
+// Dependencies lists by import path the other packages of the project that the package refers to.
+func (p *Project) Dependencies(pkg Package) []Package { return p.dependencies.of(pkg) }
 
-// DependentCount is the number of other packages of the project that refer to the package.
-func (p *Project) DependentCount(pkg Package) int { return len(p.dependents[pkg.ImportPath]) }
+// Dependents lists by import path the other packages of the project that refer to the package.
+func (p *Project) Dependents(pkg Package) []Package { return p.dependents.of(pkg) }
+
+// IsEntrypoint says whether the package is where a program starts: a command, or a package that only commands refer to,
+// as the main of a Go program is often thin and leaves the wiring to a package that it calls.
+func (p *Project) IsEntrypoint(pkg Package) bool {
+	if p.traits[pkg].Command {
+		return true
+	}
+	for dependent := range p.dependents[pkg] {
+		if !p.traits[dependent].Command {
+			return false
+		}
+	}
+	return len(p.dependents[pkg]) > 0
+}

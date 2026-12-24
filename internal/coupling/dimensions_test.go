@@ -45,8 +45,8 @@ func TestACouplingIsInternalUnlessItsTargetIsInAnExternalModule(t *testing.T) {
 	}
 }
 
-func TestTheNumberOfChangesOfAPackageGivesItsVolatility(t *testing.T) {
-	for changes, want := range map[int]Volatility{
+func TestTheNumberOfCommitsOfAPackageGivesItsVolatility(t *testing.T) {
+	for commits, want := range map[int]Volatility{
 		0:   LowVolatility,
 		5:   LowVolatility,
 		6:   MediumVolatility,
@@ -54,8 +54,8 @@ func TestTheNumberOfChangesOfAPackageGivesItsVolatility(t *testing.T) {
 		26:  HighVolatility,
 		500: HighVolatility,
 	} {
-		if got := VolatilityOfChanges(changes); got != want {
-			t.Errorf("%d changes give the volatility %q, want %q", changes, got, want)
+		if got := VolatilityOfCommits(commits); got != want {
+			t.Errorf("%d commits give the volatility %q, want %q", commits, got, want)
 		}
 	}
 }
@@ -69,5 +69,29 @@ func TestOnlyTheCoreSubdomainIsExpectedToChange(t *testing.T) {
 		if got := subdomain.Volatility(); got != want {
 			t.Errorf("the subdomain %s gives the volatility %q, want %q", subdomain, got, want)
 		}
+	}
+}
+
+func TestAVolatilityThatIsNotKnownWeighsAsTheHighest(t *testing.T) {
+	for _, volatility := range []Volatility{UnknownVolatility, ""} {
+		if volatility.Known() || volatility.Value() != HighVolatility.Value() {
+			t.Errorf("the volatility %q is known: %t, with the value %v; want it not known, with the value of High",
+				volatility, volatility.Known(), volatility.Value())
+		}
+		c := Coupling{Strength: Functional, Distance: DifferentPackage, Volatility: volatility}
+		if got := c.Score(); got != 0.25 {
+			t.Errorf("the score with the volatility %q is %v, want 0.25", volatility, got)
+		}
+		if got := c.ChangeProfile().Classification; got != GlobalComplexity {
+			t.Errorf("with the volatility %q the coupling is classified as %q, want %q", volatility, got, GlobalComplexity)
+		}
+	}
+	for _, volatility := range []Volatility{LowVolatility, MediumVolatility, HighVolatility} {
+		if !volatility.Known() {
+			t.Errorf("the volatility %s is not known", volatility)
+		}
+	}
+	if got := Subdomain("").Volatility(); got != UnknownVolatility {
+		t.Errorf("no subdomain gives the volatility %q, want %q", got, UnknownVolatility)
 	}
 }

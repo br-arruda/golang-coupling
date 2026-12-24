@@ -41,20 +41,41 @@ const (
 	LowVolatility    Volatility = "Low"
 	MediumVolatility Volatility = "Medium"
 	HighVolatility   Volatility = "High"
+	// UnknownVolatility is none of the levels: nothing says how much the package is expected to change.
+	UnknownVolatility Volatility = "Unknown"
 )
 
 var volatilityValues = map[Volatility]float64{LowVolatility: 0, MediumVolatility: 0.5, HighVolatility: 1}
 
-// Value places the volatility between 0 and 1, the most volatile.
-func (v Volatility) Value() float64 { return volatilityValues[v] }
+// Value places the volatility between 0 and 1, the most volatile. What is not known is not stable: it weighs as High.
+func (v Volatility) Value() float64 {
+	if !v.Known() {
+		return volatilityValues[HighVolatility]
+	}
+	return volatilityValues[v]
+}
 
-// VolatilityOfChanges is the volatility of a package that this number of commits changed. The limits are for the commits
+// Known says whether the volatility is one of the levels.
+func (v Volatility) Known() bool {
+	_, known := volatilityValues[v]
+	return known
+}
+
+// higher is the greater of two volatilities. What is not known gives way only to High, which nothing exceeds.
+func higher(one, other Volatility) Volatility {
+	if one.Value() > other.Value() || one.Value() == other.Value() && one.Known() {
+		return one
+	}
+	return other
+}
+
+// VolatilityOfCommits is the volatility of a package that this number of commits changed. The limits are for the commits
 // of a whole package, which gathers several files, and not for those of one file (ADR-005).
-func VolatilityOfChanges(changes int) Volatility {
+func VolatilityOfCommits(commits int) Volatility {
 	switch {
-	case changes <= 5:
+	case commits <= 5:
 		return LowVolatility
-	case changes <= 25:
+	case commits <= 25:
 		return MediumVolatility
 	default:
 		return HighVolatility
@@ -76,8 +97,12 @@ const (
 
 // Volatility is the essential one: that of the business, whatever the history of the code.
 func (s Subdomain) Volatility() Volatility {
-	if s == Core {
+	switch s {
+	case Core:
 		return HighVolatility
+	case Supporting, Generic:
+		return LowVolatility
+	default:
+		return UnknownVolatility
 	}
-	return LowVolatility
 }

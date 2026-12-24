@@ -7,34 +7,36 @@ import (
 )
 
 func TestTheScoreOfAProjectIsTheMeanOfThoseOfItsInternalCouplings(t *testing.T) {
-	scoring := func(want float64, strength coupling.Strength, distance coupling.Distance) coupling.Coupling {
-		t.Helper()
-		c := coupling.Coupling{Strength: strength, Distance: distance, Volatility: coupling.HighVolatility}
-		if got := c.Score(); got != want {
-			t.Fatalf("the score of %s at %s is %v, want %v", strength, distance, got, want)
-		}
-		return c
+	const module = "example.com/app"
+	in := func(directory string) coupling.Package {
+		return coupling.Package{ImportPath: module + "/" + directory, ModulePath: module}
 	}
-	external := scoring(0, coupling.Intrusive, coupling.ExternalModule)
+	// No volatility is known here, so each coupling scores as if it were High: the distance between its strength and its
+	// distance.
+	type tie struct {
+		target coupling.Package
+		kind   coupling.Kind
+	}
+	external := tie{coupling.Package{ImportPath: "net/http"}, coupling.Linkname}
 	for _, test := range []struct {
-		name      string
-		couplings []coupling.Coupling
-		internal  int
-		want      float64
+		name     string
+		ties     []tie
+		internal int
+		want     float64
 	}{
 		{"no coupling", nil, 0, 1},
-		{"only external couplings", []coupling.Coupling{external}, 0, 1},
-		{"internal and external couplings", []coupling.Coupling{
-			scoring(0.75, coupling.Intrusive, coupling.AdjacentPackage),
+		{"only external couplings", []tie{external}, 0, 1},
+		{"internal and external couplings", []tie{
+			{in("store/sql"), coupling.Linkname}, // 0.75
 			external,
-			scoring(0.25, coupling.Functional, coupling.DifferentPackage),
-			scoring(0.5, coupling.Intrusive, coupling.DifferentPackage),
-			scoring(0, coupling.Model, coupling.DifferentPackage),
+			{in("a"), coupling.VariableWrite}, // 0.25
+			{in("b"), coupling.Linkname},      // 0.5
+			{in("c"), coupling.FieldRead},     // 0
 		}, 4, 0.375},
 	} {
-		project := coupling.NewProject("example.com/app")
-		for _, c := range test.couplings {
-			project.AddCoupling(c)
+		project := coupling.NewProject(module)
+		for _, tie := range test.ties {
+			project.AddReference(in("store"), tie.target, coupling.Reference{Kind: tie.kind})
 		}
 
 		got := NewReport(project, nil, false)
