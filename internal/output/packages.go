@@ -71,7 +71,7 @@ func basisOf(evidence coupling.VolatilityEvidence) string {
 	case coupling.HistoryBasis:
 		return atLeast(evidence.HistoryCut) + numbered(evidence.Commits, "%d commit", "%d commits")
 	default:
-		return "no history"
+		return "no evidence"
 	}
 }
 

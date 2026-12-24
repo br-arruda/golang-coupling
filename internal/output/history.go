@@ -20,7 +20,7 @@ func (r Report) history() string {
 	case len(packages) == 0:
 		return ""
 	case !slices.ContainsFunc(packages, func(pkg coupling.Package) bool { return r.evidence(pkg).HistoryRead }):
-		return title + "\nNo history was read, so how often the packages changed, and which files changed together, is not known.\n"
+		return title + "\nThe history gives no evidence here, so how often the packages changed, and which files changed together, is not known.\n"
 	}
 	return joined("\n", title,
 		"### Packages with High Volatility\n", r.volatile(packages),

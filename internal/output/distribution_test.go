@@ -60,20 +60,17 @@ func TestAProjectWithNoCouplingBetweenItsPackagesHasNoDistribution(t *testing.T)
 	}
 }
 
+const worstHeader = "| Source | Target | Strength | Distance | Volatility | Score | Classification | Strongest Reference |\n" +
+	"|---|---|---|---|---|---|---|---|\n"
+
 func TestTheWorstBalancedCouplingsAreTheTenOfTheLowestScore(t *testing.T) {
 	project := analyzed(module)
-	describe := func(directory string, volatility coupling.Volatility) coupling.Package {
-		pkg := in(directory)
-		project.AddPackage(pkg)
-		project.Describe(pkg, coupling.Traits{Directory: directoryOf(pkg), Volatility: coupling.VolatilityEvidence{Override: volatility}})
-		return pkg
-	}
-	web, stable := describe("internal/web", coupling.LowVolatility), describe("internal/a", coupling.LowVolatility)
-	refer(project, web, stable, coupling.Call)
+	web, store := declared(project, "internal/web", coupling.LowVolatility), declared(project, "store", coupling.HighVolatility)
+	refer(project, web, declared(project, "internal/a", coupling.LowVolatility), coupling.Call)
+	refer(project, web, declared(project, "internal/b", coupling.MediumVolatility), coupling.VariableWrite)
 	for i := range 9 {
-		refer(project, web, describe(fmt.Sprintf("internal/m%d", 8-i), coupling.HighVolatility), coupling.VariableWrite)
+		refer(project, web, declared(project, fmt.Sprintf("internal/m%d", 8-i), coupling.HighVolatility), coupling.VariableWrite)
 	}
-	store := describe("store", coupling.HighVolatility)
 	for _, each := range []coupling.Reference{
 		{Kind: coupling.FieldRead, File: "internal/web/a.go", Line: 1, Name: "Item.ID"},
 		{Kind: coupling.UnsafeConversion, File: "internal/web/b.go", Line: 9, Name: "Item"},
@@ -83,20 +80,44 @@ func TestTheWorstBalancedCouplingsAreTheTenOfTheLowestScore(t *testing.T) {
 	}
 	refer(project, web, coupling.Package{ImportPath: "net/http"}, coupling.Linkname)
 
-	const header = "\n### Worst Balanced Couplings\n\n10 of 11 couplings between packages of the project, from the lowest score.\n\n" +
-		"| Source | Target | Strength | Distance | Volatility | Score | Classification | Strongest Reference |\n" +
-		"|---|---|---|---|---|---|---|---|\n"
+	const start = "\n### Worst Balanced Couplings\n\n" +
+		"Below a score of 1: 11 of 12 couplings between packages of the project; the first 10 are listed, from the lowest score.\n\n"
 	var rows strings.Builder
 	for i := range 9 {
-		_, _ = fmt.Fprintf(&rows, "| `./internal/web` | `./internal/m%d` | Functional | Different | High | 0.25 | ❌ Pain Zone | VariableWrite of `Name` at internal/web/file.go:7 |\n", i)
+		_, _ = fmt.Fprintf(&rows, "| `./internal/web` | `./internal/m%d` | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of `Name` at internal/web/file.go:7 |\n", i)
 	}
-	expect(t, Report{Summary: Summary{Project: project}}, header+rows.String()+
-		"| `./internal/web` | `./store` | Intrusive | Different | High | 0.50 | ❌ Pain Zone | Linkname of `now` at internal/web/b.go:7 |\n\n")
+	expect(t, Report{Summary: Summary{Project: project}}, start+worstHeader+rows.String()+
+		"| `./internal/web` | `./store` | Intrusive | Different | High | 0.00 | ❌ Pain Zone | Linkname of `now` at internal/web/b.go:7 |\n\n")
+}
+
+func TestACouplingThatScoresOneIsNotAmongTheWorst(t *testing.T) {
+	project := analyzed(module)
+	web := declared(project, "internal/web", coupling.LowVolatility)
+	refer(project, web, declared(project, "internal/a", coupling.HighVolatility), coupling.Call)
+
+	expect(t, Report{Summary: Summary{Project: project}},
+		"\n### Worst Balanced Couplings\n\nEvery coupling between packages of the project scores 1, so none is listed.\n\n## Package Statistics\n")
+
+	refer(project, web, declared(project, "internal/b", coupling.MediumVolatility), coupling.VariableWrite)
+	refer(project, web, declared(project, "internal/c", coupling.HighVolatility), coupling.VariableWrite)
+
+	expect(t, Report{Summary: Summary{Project: project}}, "\n### Worst Balanced Couplings\n\n"+
+		"Below a score of 1: 2 of 3 couplings between packages of the project, from the lowest score.\n\n"+worstHeader+
+		"| `./internal/web` | `./internal/c` | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of `Name` at internal/web/file.go:7 |\n"+
+		"| `./internal/web` | `./internal/b` | Functional | Different | Medium | 0.50 | 🤔 Acceptable | VariableWrite of `Name` at internal/web/file.go:7 |\n\n")
+}
+
+// declared is the package of this directory, for which the project declares this volatility.
+func declared(project *coupling.Project, directory string, volatility coupling.Volatility) coupling.Package {
+	pkg := in(directory)
+	project.AddPackage(pkg)
+	project.Describe(pkg, coupling.Traits{Directory: directoryOf(pkg), Volatility: coupling.VolatilityEvidence{Override: volatility}})
+	return pkg
 }
 
 func TestAReferenceWithNoNameIsShownByItsPlace(t *testing.T) {
 	project := coupling.NewProject(module)
-	project.AddReference(in("internal/order"), in("internal/store"), coupling.Reference{Kind: coupling.BareImport, File: "internal/order/a.go", Line: 3})
+	project.AddReference(in("internal/order"), in("internal/order/tax"), coupling.Reference{Kind: coupling.BareImport, File: "internal/order/a.go", Line: 3})
 
 	expect(t, Report{Summary: Summary{Project: project}}, " | BareImport at internal/order/a.go:3 |\n")
 }

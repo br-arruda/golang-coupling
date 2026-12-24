@@ -19,9 +19,10 @@ func TestTheGateShowsTheGradeTheNumbersAndWhatBlocks(t *testing.T) {
 	}{
 		{balance.Verdict{}, `Coupling Quality Gate
 ═══════════════════════════════════════════════════════════
-Grade: D (82%)  ✅ PASSED
+Grade: D  ✅ PASSED
 
 Metrics:
+  Balance Score: 0.82/1.00
   Critical issues: 1
   High issues: 2
   Medium issues: 3
@@ -31,10 +32,11 @@ Not Analyzed (blind spots):
 `},
 		{balance.Verdict{Blocking: []balance.Blocker{{Reason: "This is wrong"}, {Reason: "That too"}}, Cap: "Capped by that."}, `Coupling Quality Gate
 ═══════════════════════════════════════════════════════════
-Grade: D (82%)  ❌ FAILED
+Grade: D  ❌ FAILED
 Capped by that.
 
 Metrics:
+  Balance Score: 0.82/1.00
   Critical issues: 1
   High issues: 2
   Medium issues: 3

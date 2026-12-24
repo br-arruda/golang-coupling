@@ -26,7 +26,7 @@ func TestTheSummaryStartsWithTheGradeAndTheReasonForIt(t *testing.T) {
 	want := "Balanced Coupling Analysis: shop\n" +
 		"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n" +
 		"\n" +
-		"Grade: B | Score: 0.82/1.00 | Packages: 2\n" +
+		"Grade: B | Balance Score: 0.82/1.00 | Packages: 2\n" +
 		"Why this grade: Because of that.\n"
 	if !strings.HasPrefix(got, want) {
 		t.Errorf("the summary is\n%s\nwant it to start with\n%s", got, want)

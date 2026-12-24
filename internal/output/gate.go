@@ -26,7 +26,7 @@ func (g Gate) heading() string {
 	}
 	heading := fmt.Sprintf("Coupling Quality Gate\n"+
 		"═══════════════════════════════════════════════════════════\n"+
-		"Grade: %s (%.0f%%)  %s\n", g.Report.Grade, g.Report.Score*100, status)
+		"Grade: %s  %s\n", g.Report.Grade, status)
 	if g.Verdict.Cap != "" {
 		heading += g.Verdict.Cap + "\n"
 	}
@@ -34,7 +34,7 @@ func (g Gate) heading() string {
 }
 
 func (g Gate) metrics() string {
-	var lines []string
+	lines := []string{"Balance Score: " + g.balanceScore()}
 	for _, severity := range []balance.Severity{balance.Critical, balance.High, balance.Medium} {
 		lines = append(lines, fmt.Sprintf("%s issues: %d", severity, g.Report.Count(severity)))
 	}

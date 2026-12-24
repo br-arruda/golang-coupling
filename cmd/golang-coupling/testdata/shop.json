@@ -4,7 +4,7 @@
   "scoring_version": "1",
   "summary": {
     "health_grade": "D",
-    "health_score": 0.6667,
+    "health_score": 0.8889,
     "total_packages": 7,
     "total_couplings": 11,
     "internal_couplings": 9,
@@ -97,7 +97,7 @@
       "target": "example.com/shop/internal/pricing",
       "description": "Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).",
       "suggestion": "If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.",
-      "balance_score": 0.25,
+      "balance_score": 0,
       "counts_for_grade": true,
       "evidence": [
         {
@@ -141,7 +141,7 @@
       "types": 0,
       "couplings_out": 3,
       "couplings_in": 0,
-      "balance_score": 0.8333
+      "balance_score": 1
     },
     {
       "import_path": "example.com/shop/internal/audit",
@@ -167,7 +167,7 @@
       "types": 1,
       "couplings_out": 2,
       "couplings_in": 2,
-      "balance_score": 0.5
+      "balance_score": 1
     },
     {
       "import_path": "example.com/shop/internal/pricing",
@@ -220,7 +220,7 @@
       "types": 0,
       "couplings_out": 3,
       "couplings_in": 1,
-      "balance_score": 0.5
+      "balance_score": 0.6667
     }
   ]
 }

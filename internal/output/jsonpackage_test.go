@@ -33,14 +33,14 @@ func TestAPackageTellsWhatIsKnownOfItAndLeavesOutWhatIsNot(t *testing.T) {
 		project.Describe(tax, coupling.Traits{Volatility: coupling.VolatilityEvidence{Override: coupling.HighVolatility}})
 		project.Describe(store, coupling.Traits{Volatility: coupling.VolatilityEvidence{Override: coupling.HighVolatility}})
 		refer(project, order, tax, coupling.Call)   // scores 0
-		refer(project, order, store, coupling.Call) // scores 0.25
+		refer(project, order, store, coupling.Call) // scores 1
 		refer(project, order, store, coupling.Call) // the same coupling
 		refer(project, store, order, coupling.Call) // of another package
 		refer(project, order, coupling.Package{ImportPath: "net/http"}, coupling.Call)
 
 		t.Run(test.name, func(t *testing.T) {
 			wantField(t, documentWith(project), "packages", `[{"import_path":"example.com/shop/internal/order","directory":"internal/order",`+
-				test.want+`,"couplings_out":2,"couplings_in":1,"balance_score":0.125}]`)
+				test.want+`,"couplings_out":2,"couplings_in":1,"balance_score":0.5}]`)
 		})
 	}
 }

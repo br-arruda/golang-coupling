@@ -79,9 +79,7 @@ func TestAVolatilityThatIsNotKnownWeighsAsTheHighestInTheScore(t *testing.T) {
 				volatility, volatility.Known(), volatility.Value())
 		}
 		c := Coupling{Strength: Functional, Distance: DifferentPackage, Volatility: volatility}
-		if got := c.Score(); got != 0.25 {
-			t.Errorf("the score with the volatility %q is %v, want 0.25", volatility, got)
-		}
+		wantScore(t, c, 0)
 	}
 	for _, volatility := range []Volatility{LowVolatility, MediumVolatility, HighVolatility} {
 		if !volatility.Known() {

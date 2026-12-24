@@ -62,23 +62,33 @@ func table(header []string, rows [][]string) string {
 	return text
 }
 
-// maxWorst is how many of the worst balanced couplings are shown.
+// maxWorst is how many of the couplings that score below 1 are listed.
 const maxWorst = 10
 
 func (r Report) worstBalanced(inside []coupling.Coupling) string {
+	const title = "### Worst Balanced Couplings\n"
+	total := len(inside)
+	worst := slices.DeleteFunc(inside, isBalanced)
+	if len(worst) == 0 {
+		return joined("\n", title, "Every coupling between packages of the project scores 1, so none is listed.\n")
+	}
 	// They come by the names of their packages, which is how those of the same score stay.
-	slices.SortStableFunc(inside, func(a, b coupling.Coupling) int { return cmp.Compare(a.Score(), b.Score()) })
+	slices.SortStableFunc(worst, func(a, b coupling.Coupling) int { return cmp.Compare(a.Score(), b.Score()) })
+	listed := ""
+	if len(worst) > maxWorst {
+		listed = fmt.Sprintf("; the first %d are listed", maxWorst)
+	}
 	var rows [][]string
-	for _, each := range inside[:min(maxWorst, len(inside))] {
+	for _, each := range worst[:min(maxWorst, len(worst))] {
 		rows = append(rows, []string{
 			r.quoted(each.Source), r.quoted(each.Target),
 			strengths.levelOf(each), distances.levelOf(each), string(each.Volatility),
-			fmt.Sprintf("%.2f", each.Score()), classificationOf(each), strongestReference(each),
+			scoreText(each.Score()), classificationOf(each), strongestReference(each),
 		})
 	}
-	return joined("\n", "### Worst Balanced Couplings\n",
-		fmt.Sprintf("%d of %s between packages of the project, from the lowest score.\n",
-			len(rows), numbered(len(inside), "%d coupling", "%d couplings")),
+	return joined("\n", title,
+		fmt.Sprintf("Below a score of 1: %d of %s between packages of the project%s, from the lowest score.\n",
+			len(worst), numbered(total, "%d coupling", "%d couplings"), listed),
 		table([]string{"Source", "Target", "Strength", "Distance", "Volatility", "Score", "Classification", "Strongest Reference"}, rows))
 }
 

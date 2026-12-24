@@ -61,8 +61,8 @@ func section(title string, lines ...string) string {
 func (s Summary) heading() string {
 	return fmt.Sprintf("Balanced Coupling Analysis: %s\n"+
 		"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"+
-		"Grade: %s | Score: %.2f/1.00 | Packages: %d\nWhy this grade: %s\n",
-		s.Name, s.Report.Grade, s.Report.Score, len(s.Project.Packages()), s.Report.Reason.Summary)
+		"Grade: %s | Balance Score: %s | Packages: %d\nWhy this grade: %s\n",
+		s.Name, s.Report.Grade, s.balanceScore(), len(s.Project.Packages()), s.Report.Reason.Summary)
 }
 
 var severityMarks = map[balance.Severity]string{

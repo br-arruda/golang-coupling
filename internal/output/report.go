@@ -62,22 +62,24 @@ func (r Report) numbers() string {
 | Total Packages | %d |
 | Couplings Between Packages of the Project | %d |
 | Couplings to Packages Outside It | %d |
-| Balance Score | %.2f/1.00 |
+| Balance Score | %s |
 | Balanced | %s |
 | Issues Surfaced | %s |
-`, r.Files, len(r.Project.Packages()), len(inside), len(outside), r.Report.Score, balanced(inside), r.surfaced())
+`, r.Files, len(r.Project.Packages()), len(inside), len(outside), r.balanceScore(), balanced(inside), r.surfaced())
 }
 
-// balanced counts the couplings whose score reads as balanced or acceptable. What is not known scores as the worst that it
-// may be, so a coupling of a volatility that is not known is counted only when no volatility would change that.
+// balanced counts the couplings that score 1: the modular ones, and the complex ones whose target is stable. What is not
+// known scores as the worst that it may be, so a coupling of a volatility that is not known is counted only when no
+// volatility would change that.
 func balanced(couplings []coupling.Coupling) string {
 	if len(couplings) == 0 {
 		return "0"
 	}
-	readings := countBy(couplings, func(c coupling.Coupling) coupling.Interpretation { return coupling.Interpret(c.Score()) })
-	count := readings[coupling.ScoreBalanced] + readings[coupling.ScoreAcceptable]
+	count := countBy(couplings, isBalanced)[true]
 	return fmt.Sprintf("%d (%s)", count, percentage(count, len(couplings)))
 }
+
+func isBalanced(c coupling.Coupling) bool { return c.Score() == 1 }
 
 func (r Report) surfaced() string {
 	if r.Report.LowLeftOut == 0 {

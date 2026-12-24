@@ -121,13 +121,13 @@ func TestAHistoryWithNothingToShowSaysSo(t *testing.T) {
 		"No two files of different packages changed together often enough to tell.\n\n")
 }
 
-func TestAReportWithNoHistorySaysSoInItsPlace(t *testing.T) {
+func TestAReportWithNoEvidenceFromTheHistorySaysSoInItsPlace(t *testing.T) {
 	project := coupling.NewProject(module)
 	volatile(project, in("internal/store"), coupling.HighVolatility)
 
 	got := written(t, Report{Summary: Summary{Project: project}})
 
-	const want = "\n## Change History\n\nNo history was read, so how often the packages changed, and which files changed together, is not known.\n\n"
+	const want = "\n## Change History\n\nThe history gives no evidence here, so how often the packages changed, and which files changed together, is not known.\n\n"
 	if !strings.Contains(got, want) || strings.Contains(got, "\n### Files That Changed Together") {
 		t.Errorf("the report is\n%s\nwant in it only\n%s", got, want)
 	}
