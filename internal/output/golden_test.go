@@ -192,8 +192,8 @@ Below a score of 1: 3 of 9 couplings between packages of the project, from the l
 | Source | Target | Strength | Distance | Volatility | Score | Classification | Strongest Reference |
 |---|---|---|---|---|---|---|---|
 | './cmd/shop' | './internal/store/sql' | Functional | Different | Unknown | 0.00 | ❔ Not Classified | VariableWrite of 'Address' at cmd/shop/main.go:21 |
-| './internal/order' | './internal/order/tax' | Contract | Adjacent | High | 0.00 | 🔍 Local Complexity | Call of 'Name' at internal/order/file.go:7 |
 | './internal/order' | './internal/store' | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of 'Limit' at internal/order/order.go:48 |
+| './internal/order' | './internal/order/tax' | Contract | Adjacent | High | 0.00 | 🔍 Local Complexity | Call of 'Name' at internal/order/file.go:7 |
 
 ## Package Statistics
 
