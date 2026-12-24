@@ -67,7 +67,7 @@ type change struct {
 	// touched are all the files that it changed in any way, and written those that it added or modified.
 	touched, written []string
 	// versions are what it did to the files that are not tests.
-	versions Change
+	versions []FileChange
 }
 
 // changesOf gives the change of each of the commits. A renamed file is a removed one and an added one, because git is not

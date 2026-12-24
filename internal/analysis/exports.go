@@ -94,9 +94,9 @@ func (e exportChanges) of(place string) coupling.ExportEvidence {
 	return coupling.ExportEvidence{Read: true, Commits: e.commits[place], Changed: slices.Sorted(maps.Keys(e.names[place]))}
 }
 
-func byDirectory(change churn.Change) map[string]churn.Change {
-	directories := map[string]churn.Change{}
-	for _, file := range change {
+func byDirectory(change churn.Change) map[string][]churn.FileChange {
+	directories := map[string][]churn.FileChange{}
+	for _, file := range change.Files {
 		directory := path.Dir(file.Path)
 		directories[directory] = append(directories[directory], file)
 	}
@@ -113,6 +113,9 @@ func (e exportsOfTexts) read(version churn.Version, text string) {
 func (e exportsOfTexts) changedBy(changes []churn.Change) exportChanges {
 	found := exportChanges{map[string]int{}, map[string]map[string]bool{}}
 	for _, change := range changes {
+		if change.Wide {
+			continue
+		}
 		for place, files := range byDirectory(change) {
 			if names, isChanged := e.changedIn(files); isChanged {
 				found.add(place, names)
@@ -125,7 +128,7 @@ func (e exportsOfTexts) changedBy(changes []churn.Change) exportChanges {
 // changedIn says whether one commit changed what these files of a package export together, and which declarations: one that
 // only goes from a file to another did not change. A text that cannot be read counts as a change, whatever it had, and what
 // happens to a file with the name of a generated one does not.
-func (e exportsOfTexts) changedIn(files churn.Change) (names []string, isChanged bool) {
+func (e exportsOfTexts) changedIn(files []churn.FileChange) (names []string, isChanged bool) {
 	before, after := offer{}, offer{}
 	for _, file := range files {
 		if source.IsGeneratedName(path.Base(file.Path)) {
