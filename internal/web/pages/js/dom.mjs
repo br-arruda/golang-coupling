@@ -9,7 +9,7 @@ export function el(tag, attributes, ...children) {
 
 // What fits in a line of a screen of 320 px, in the letters of a title and in those of the text.
 const FITS_A_TITLE = 22;
-const FITS_A_LINE = 30;
+export const FITS_A_LINE = 30;
 
 /** The parts of a path, between which a line may break and nowhere else. One that fits in no line breaks where it must. */
 export function pathParts(path) {

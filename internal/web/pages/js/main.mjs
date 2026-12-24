@@ -1,3 +1,4 @@
+import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { addressOf, routeOf } from './route.mjs';
 import { search } from './search.mjs';
 import { failurePage, pageOf } from './views.mjs';
@@ -10,6 +11,7 @@ let panel = null;
 let failure = null;
 let last = null; // the route of the page that is shown, and the lists that are open in it
 let settled; // the wait for the end of a scroll
+const code = new Map(); // the lines around each place that was asked for, or why there are none
 
 // Each entry of the history keeps how its page was left: the lists that were open, where it was scrolled to and which of its
 // links was used. The page is drawn again on a way back, so the panel puts it as it was, and not the browser.
@@ -27,6 +29,40 @@ function show(page) {
     said.textContent = page.said;
 }
 
+/** Draws the page that was reached, with these lists open. */
+function draw(open) {
+    show(pageOf(panel, last.route, open, code));
+    last.open = open;
+    open.forEach(read);
+}
+
+/** Asks for the lines of an evidence of the page, once, or again when they did not arrive. */
+async function read(id) {
+    const evidence = evidenceAt(panel, last.route, id);
+    const key = evidence && keyOf(evidence);
+    const known = code.get(key);
+    if (!evidence || known && (known.around || known.isTrying)) return;
+    const put = state => {
+        code.set(key, state);
+        const now = evidenceAt(panel, last.route, id);
+        if (!now || keyOf(now) !== key) return;
+        document.getElementById(`lines-${id}`)?.replaceChildren(...[linesOf(evidence, id, state)].flat().filter(Boolean));
+        said.textContent = saidOf(evidence, state);
+    };
+    const tries = (known?.tries ?? 0) + 1;
+    put({ ...known, isTrying: true });
+    put({ ...await linesAround(evidence), tries });
+}
+
+async function linesAround({ file, line }) {
+    try {
+        const answer = await fetch(`/api/lines?file=${encodeURIComponent(file)}&line=${line}`);
+        return answer.ok ? { around: await answer.json() } : { isRefused: true, why: (await answer.text()).trim() };
+    } catch (error) {
+        return { why: error.message };
+    }
+}
+
 const isSamePage = (a, b) => a.view === b.view && a.value === b.value;
 
 /** Shows the page of the address. It was just opened, a link was followed to it, the person came back to it, or it arrived
@@ -34,10 +70,11 @@ const isSamePage = (a, b) => a.view === b.view && a.value === b.value;
 function render(how) {
     if (!panel) return;
     const route = routeOf(location.hash);
-    const { open = [], scroll, link } = history.state;
+    if (!history.state?.open) keep({ open: openFirst(panel, route) });
+    const { open, scroll, link } = history.state;
     const isWriting = document.activeElement === query;
-    show(pageOf(panel, route, open));
-    last = { route, open };
+    last = { route };
+    draw(open);
     if (!isWriting || route.view !== 'search') query.value = route.view === 'search' ? route.value : '';
     const isNew = how === 'followed' || how === 'tried' || scroll === undefined;
     if (isNew && route.section && !isWriting) return reach(route.section);
@@ -58,7 +95,7 @@ addEventListener('popstate', () => {
     const how = history.state ? 'back' : 'followed';
     if (how === 'followed') {
         const isSame = last && isSamePage(last.route, routeOf(location.hash));
-        keep({ open: isSame ? last.open : [] });
+        keep(isSame ? { open: last.open } : {});
     }
     render(how);
 });
@@ -107,11 +144,17 @@ const does = {
         leave();
         keep({ open });
         const { scroll } = history.state;
-        show(pageOf(panel, last.route, open));
-        last.open = open;
+        draw(open);
         scrollTo(0, scroll);
         const whole = document.getElementById(list);
-        (linksOf(whole)[first] ?? whole.querySelectorAll('li')[first]).focus({ preventScroll: true });
+        (linksOf(whole)[first] ?? whole.querySelectorAll('summary')[first] ?? whole.querySelectorAll('li')[first]).focus({ preventScroll: true });
+    },
+    async read({ evidence: id }) {
+        const again = () => document.getElementById(`lines-${id}`)?.querySelector('button');
+        const reading = read(id);
+        again()?.focus();
+        await reading;
+        (again() ?? document.getElementById(`lines-${id}`)?.querySelector('pre'))?.focus({ preventScroll: true });
     },
     async try() {
         if (failure.isTrying) return;
@@ -141,6 +184,7 @@ content.addEventListener('toggle', ({ target }) => {
     const others = last.open.filter(id => id !== target.id);
     last.open = target.open ? [...others, target.id] : others;
     keep({ open: last.open });
+    if (target.open) read(target.id);
 }, true);
 
 document.getElementById('skip').addEventListener('click', event => {
@@ -164,7 +208,6 @@ async function load(how) {
     }
     failure = null;
     query.disabled = false;
-    if (!history.state) keep({ open: [] });
     render(how);
 }
 

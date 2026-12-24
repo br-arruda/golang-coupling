@@ -49,9 +49,10 @@ that other packages can see are its uses in them: those of now or, for one that 
 revision and those that are left. Where no use was found, it says what could hide one.
 It writes nothing in the repository.
 
-With --web, it shows the analysis in the browser: the grade with its reason, the packages by directory with what
-ties them, and what was not analyzed. The panel is served by the command itself, on this machine alone and with
-no network, until Ctrl+C ends it. It shows the project as it was when the command started.
+With --web, it shows the analysis in the browser: the grade with its reason, every issue with the lines of code
+that it rests on, the packages by directory with what ties them, and what was not analyzed. The panel is served
+by the command itself, on this machine alone and with no network, until Ctrl+C ends it. It shows the project as
+it was when the command started.
 
 Flags:
   -s, --summary             print a short summary (default: the whole report)

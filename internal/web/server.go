@@ -1,4 +1,5 @@
-// Package web serves the web panel: its pages, which are in the binary, and the document that they show.
+// Package web serves the web panel: its pages, which are in the binary, the document that they show and the lines of code that
+// its evidence names.
 package web
 
 import (
@@ -16,9 +17,9 @@ import (
 //go:embed pages
 var pages embed.FS
 
-// Serve answers with the pages and with this document at the address of the listener. It returns only when it fails.
-func Serve(listener net.Listener, document []byte) error {
-	server := http.Server{Handler: handler(listener.Addr().String(), document), ReadHeaderTimeout: 10 * time.Second}
+// Serve answers with the pages and with this analysis at the address of the listener. It returns only when it fails.
+func Serve(listener net.Listener, analyzed Analyzed) error {
+	server := http.Server{Handler: handler(listener.Addr().String(), analyzed), ReadHeaderTimeout: 10 * time.Second}
 	return server.Serve(listener)
 }
 
@@ -33,12 +34,13 @@ type file struct {
 type panel struct {
 	address string
 	files   map[string]file
+	code    code
 }
 
-func handler(address string, document []byte) http.Handler {
+func handler(address string, analyzed Analyzed) http.Handler {
 	files := pagesByPath()
-	files["/api/panel"] = file{"application/json", document}
-	return panel{address, files}
+	files["/api/panel"] = file{"application/json", analyzed.Document}
+	return panel{address, files, codeOf(analyzed)}
 }
 
 // kinds are those of the pages, told here because what the system says of an extension changes from one machine to another.
@@ -89,13 +91,19 @@ func (p panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method != http.MethodGet && r.Method != http.MethodHead:
 		w.Header().Set("Allow", "GET, HEAD")
 		refuse(w, http.StatusMethodNotAllowed, "The panel can only be read.")
+	case r.URL.Path == "/api/lines":
+		p.code.answer(w, r.URL.RawQuery)
 	case !isThere:
 		refuse(w, http.StatusNotFound, fmt.Sprintf("The panel has no such page. It starts at http://%s/", p.address))
 	default:
-		w.Header().Set("Content-Type", found.kind)
-		w.Header().Set("Content-Length", strconv.Itoa(len(found.text)))
-		_, _ = w.Write(found.text) // a browser that left is told to nobody
+		give(w, found)
 	}
+}
+
+func give(w http.ResponseWriter, found file) {
+	w.Header().Set("Content-Type", found.kind)
+	w.Header().Set("Content-Length", strconv.Itoa(len(found.text)))
+	_, _ = w.Write(found.text) // a browser that left is told to nobody
 }
 
 func refuse(w http.ResponseWriter, status int, why string) {

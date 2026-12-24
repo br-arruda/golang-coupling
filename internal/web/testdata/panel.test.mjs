@@ -2,37 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { all, browserAt, links, rows, text } from './dom.mjs';
+import { pkg, shop } from './shop.mjs';
 import { pathParts } from '../pages/js/dom.mjs';
 import { addressOf, routeOf } from '../pages/js/route.mjs';
 import { search } from '../pages/js/search.mjs';
 import { failurePage, pageOf } from '../pages/js/views.mjs';
 
-const pkg = (path, facts = {}) => ({
-    path, name: path === '.' ? '.' : `./${path}`, import_path: path === '.' ? 'example.com/shop' : `example.com/shop/${path}`,
-    volatility: { level: 'High', basis: '14 commits' }, functions: 3, types: 1,
-    couplings_out: 0, couplings_in: 0, depends_on: [], depended_on_by: [], ...facts,
-});
-
-// A project with cmd/shop, internal/order, internal/order/tax and internal/store.
-const shop = (changes = {}) => ({
-    schema_version: 1, analyzer_version: '1.2.3', project: 'example.com/shop', grade_label: 'Healthy',
-    summary: { health_grade: 'B', total_packages: 4, internal_couplings: 3, critical_issues: 0, high_issues: 0, medium_issues: 2, low_issues: 5 },
-    grade_rationale: { summary: 'Driven by 1 medium issue(s).' },
-    diagnostics: { critical_issues: 0, high_issues: 0, medium_issues: 1, low_issues: 0 },
-    analysis_manifest: { notes: [{ area: 'wide-commits', description: '8 commits were left out.' }], blind_spots: [{ area: 'local-complexity', description: 'It is not looked for.' }] },
-    packages: [
-        pkg('cmd/shop', { couplings_out: 1, depends_on: [1] }),
-        pkg('internal/order', { couplings_out: 2, couplings_in: 1, depends_on: [2, 3], depended_on_by: [0] }),
-        pkg('internal/order/tax', { couplings_in: 1, depended_on_by: [1], volatility: { basis: 'no evidence' } }),
-        pkg('internal/store', { couplings_in: 1, depended_on_by: [1] }),
-    ],
-    directories: [
-        { path: '', packages: 4, couplings_out: 0, couplings_in: 0, depends_on: [], depended_on_by: [], entries: [{ package: 0 }, { directory: 1 }] },
-        { path: 'internal', packages: 3, couplings_out: 0, couplings_in: 1, depends_on: [], depended_on_by: [{ package: 0, packages: 1 }], entries: [{ directory: 2 }, { package: 3 }] },
-        { path: 'internal/order', packages: 2, couplings_out: 1, couplings_in: 1, depends_on: [{ package: 3, packages: 1 }], depended_on_by: [{ package: 0, packages: 1 }], entries: [{ package: 1 }, { package: 2 }] },
-    ],
-    ...changes,
-});
 const at = (panel, view, value, open) => pageOf(panel, { view, value }, open).content;
 
 test('an address leads to its page and back', () => {
@@ -65,6 +40,12 @@ test('the search speaks of the packages of exactly this name only when there is 
         assert.match(told, /The packages are in the order of their names\. Enter opens the first\./, query);
         assert.doesNotMatch(told, /come first/, query);
     }
+});
+
+test('a search that finds one package explains no order', () => {
+    const told = text(at(shop(), 'search', 'store'));
+    assert.match(told, /1 package matches “store” Enter opens it\. The numbers count/);
+    assert.doesNotMatch(told, /order|first/);
 });
 
 test('the search finds an import path, and the name of the project does not find every package before those that have it', () => {
@@ -119,7 +100,7 @@ test('a project with no issue says that it is no proof, and what to do next', ()
     const none = { ...shop().summary, critical_issues: 0, high_issues: 0, medium_issues: 0, low_issues: 0 };
     const told = text(at(shop({ summary: none }), 'overview', ''));
     assert.match(told, /No issue was found\. That is no proof that there is none/);
-    assert.match(told, /golang-coupling --check/);
+    assert.match(told, /let golang-coupling --check --fail-on medium fail a build that brings one that counts for the grade\./);
     assert.doesNotMatch(text(at(shop(), 'overview', '')), /No issue was found/);
 });
 

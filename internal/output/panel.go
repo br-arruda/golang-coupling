@@ -16,6 +16,12 @@ type Panel struct {
 	Summary
 	// Version is the one of the tool.
 	Version string
+	// CoChanges are the pairs of files that the same commits changed, the evidence of a hidden coupling.
+	CoChanges []balance.CoChange
+	// Months is the window of the history, 0 when none was read.
+	Months int
+	// MostPackages is how many packages a commit changes at most to count for how often each of them changes.
+	MostPackages int
 }
 
 // panelVersion is of this document alone, which changes with the pages that read it.
@@ -37,6 +43,9 @@ type panelDocument struct {
 	Names       map[string][]string `json:"names_not_analyzed,omitempty"`
 	Packages    []panelPackage      `json:"packages"`
 	Directories []panelDirectory    `json:"directories"`
+	// Issues are those of the report in its order, and Kinds what is said of all those of a kind.
+	Issues []panelIssue               `json:"issues"`
+	Kinds  map[balance.Kind]panelKind `json:"kinds"`
 }
 
 // panelPackage is a package of the project. The others are told by their places in the list of the packages, from 0.
@@ -65,18 +74,11 @@ type countsDocument struct {
 	Low      int `json:"low_issues"`
 }
 
-type panelVolatility struct {
-	// Level is absent when it is not known.
-	Level coupling.Volatility `json:"level,omitempty"`
-	// Basis is what the level rests on, or what is not enough to tell it.
-	Basis string `json:"basis"`
-}
-
-// Write writes the document at once, indented and with a line break at the end.
+// Write writes the document at once, on one line, as only the pages read it: indented, it is half as large again.
 func (p Panel) Write(w io.Writer) error {
 	inside, outside := p.couplings()
 	packages := p.packages()
-	return writeIndented(w, panelDocument{
+	return writeOnOneLine(w, panelDocument{
 		PanelVersion:    panelVersion,
 		AnalyzerVersion: p.Version,
 		Project:         p.Name,
@@ -88,6 +90,8 @@ func (p Panel) Write(w io.Writer) error {
 		Names:           p.Manifest.Names,
 		Packages:        packages,
 		Directories:     directoriesWith(packages),
+		Issues:          p.issues(packages),
+		Kinds:           p.kinds(),
 	})
 }
 
@@ -119,15 +123,12 @@ func (p Panel) packages() []panelPackage {
 		told := panelPackage{
 			Path: p.pathOf(pkg), Name: p.Project.DisplayName(pkg), ImportPath: pkg.ImportPath,
 			NotRead:    !wasRead[pkg],
-			Volatility: panelVolatility{Basis: basisOf(traits.Volatility)},
+			Volatility: p.volatilityOf(pkg, wasRead[pkg]),
 			In:         len(dependents), Dependents: placesOf(dependents),
 		}
 		if wasRead[pkg] {
 			out := len(dependencies)
 			told.Out, told.DependsOn = &out, placesOf(dependencies)
-		}
-		if level := traits.Volatility.Volatility(); level.Known() {
-			told.Volatility.Level = level
 		}
 		if described {
 			told.Functions, told.Types = &traits.Functions, &traits.Types

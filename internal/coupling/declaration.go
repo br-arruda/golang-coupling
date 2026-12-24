@@ -53,3 +53,9 @@ func (p *Project) Declare(pkg Package, declarations []Declaration) {
 
 // Declarations lists by name what a package of the project declares and another can name.
 func (p *Project) Declarations(pkg Package) []Declaration { return p.declarations[pkg] }
+
+// Count keeps the functions and the types that the size of a package counts, those that no other package can name among them.
+func (p *Project) Count(pkg Package, counted []Declaration) { p.counted[pkg] = slices.Clone(counted) }
+
+// Counted lists what the size of a package counts, as Count was given it.
+func (p *Project) Counted(pkg Package) []Declaration { return p.counted[pkg] }

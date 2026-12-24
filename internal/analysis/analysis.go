@@ -44,6 +44,9 @@ type Analysis struct {
 	// Name is the import path of the analyzed directory in the module that holds it, or the name of the directory when no
 	// module does.
 	Name string
+	// Root is the absolute path of the directory whose files were read, with no link in it. Every file of the project is told
+	// by its path from there.
+	Root string
 	// Files is the number of Go files that the packages of the project are made of.
 	Files   int
 	Project *coupling.Project
@@ -115,6 +118,7 @@ func (o Options) analyze(settings rules, absent absent, reader historyReader) (*
 	facts.LackingVersions = lackingIn(notDescribed)
 	return &Analysis{
 		Name:              nameOf(found),
+		Root:              settings.read,
 		Files:             filesOf(found),
 		Project:           project,
 		Report:            balance.NewReport(project, issuesOf(project, limits, together), read, o.AllIssues),

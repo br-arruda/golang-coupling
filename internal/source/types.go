@@ -129,14 +129,6 @@ func (r *reader) read(pkg *unit) {
 	}
 }
 
-// describe keeps what the files of a package declare.
-func (r *reader) describe(pkg *unit, checked checked) {
-	traits := pkg.traits(checked.files)
-	traits.Signatures = r.signaturesIn(checked)
-	r.project.Describe(pkg.identity(), traits)
-	r.nameOwners(pkg, checked)
-}
-
 // checked is what the check of a package gives: its files, what their names stand for, and the errors of types.
 type checked struct {
 	files  []syntax
