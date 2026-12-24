@@ -1,5 +1,9 @@
 # Build artifacts
 /target/
+/bin/
+/dist/
+# A bare `go build ./cmd/golang-coupling` writes the binary here.
+/golang-coupling
 
 # IDE
 .idea/
@@ -16,6 +20,10 @@ Thumbs.db
 *.profraw
 lcov.info
 coverage/
+# `mise run test` writes the coverage profile here for the scanner.
+/coverage/
+# The scanner keeps its working files here.
+/.scannerwork/
 
 # Generated files
 *.bak

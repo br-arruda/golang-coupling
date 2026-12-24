@@ -1,0 +1,28 @@
+[tools]
+golangci-lint = "2.16.0"
+
+[tasks.check]
+description = "Check formatting, vet, lint and tests without rewriting any file"
+run = [
+  { task = "lint" },
+  { task = "test" },
+]
+
+[tasks.lint]
+description = "Check formatting, vet and lint without rewriting any file"
+# `golangci-lint run` reads only the files that this system builds; `fmt` reads every Go file, with the formatter
+# that .golangci.yml enables, gofmt.
+run = [
+  "golangci-lint fmt --diff",
+  "go vet ./...",
+  "golangci-lint run",
+]
+
+[tasks.test]
+description = "Run the tests and write the coverage profile that Sonar reads"
+# With `-coverpkg=./...` a line counts as covered when any test of the module runs it; otherwise a helper used only
+# by the tests of other packages counts as 0%.
+run = [
+  "mkdir -p coverage",
+  "go test -coverpkg=./... -coverprofile=coverage/go.out ./...",
+]
