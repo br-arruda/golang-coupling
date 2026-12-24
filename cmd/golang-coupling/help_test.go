@@ -49,7 +49,8 @@ Flags:
                            with --impact, list every path and every package of the second order
                            (default: the first twenty paths and the first five of those packages);
                            with --hotspots, list the issues that do not count for the grade
-                           (default: their number)
+                           (default: their number);
+                           with --deps, list every package that uses each module (default: the first five)
       --blind-spots        describe each thing that no analysis can see (default: only their number)
   -o, --output FILE        write to FILE (default: the standard output)
   -c, --config FILE        read the configuration in FILE (default: the nearest .coupling.toml or
@@ -86,6 +87,10 @@ Flags:
       --verbose            with --hotspots, explain each issue in the text: what it means, why it is a problem
                            and what to check before changing the code;
                            it does not go with --json
+      --deps               print the modules outside the project that its packages use, the one that the most of
+                           them use first (default: the report);
+                           it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
+                           --max-deps nor --max-dependents
   -h, --help               print this help and exit
   -V, --version            print the version and exit
 `

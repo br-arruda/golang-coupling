@@ -92,6 +92,16 @@
   "history": {
     "was_read": false
   },
+  "external_dependencies": {
+    "total_modules": 0,
+    "total_references": 0,
+    "standard_library": {
+      "packages_used": 2,
+      "breadth": 2
+    },
+    "own_packages_not_read": 0,
+    "dependencies": []
+  },
   "issues": [
     {
       "id": "c33258c6903d3db1",

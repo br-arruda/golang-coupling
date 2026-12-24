@@ -34,10 +34,14 @@ func compareIssues(a, b Issue) int {
 
 // DiagnosticsLast compares two kinds only by whether one of them is a diagnostic, which then comes after the other.
 func DiagnosticsLast(a, b Kind) int {
+	return falseFirst(a.Diagnostic(), b.Diagnostic())
+}
+
+func falseFirst(a, b bool) int {
 	switch {
-	case a.Diagnostic() == b.Diagnostic():
+	case a == b:
 		return 0
-	case b.Diagnostic():
+	case b:
 		return -1
 	default:
 		return 1

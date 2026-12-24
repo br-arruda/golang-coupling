@@ -20,6 +20,8 @@ type JSON struct {
 	History balance.History
 	// CoChanges are the pairs of files that changed together.
 	CoChanges []balance.CoChange
+	// Outside is what the packages of the project use outside it.
+	Outside balance.Outside
 	// Baseline is what the analysis is compared with, nil when it is with nothing.
 	Baseline *Baseline
 }
@@ -37,6 +39,7 @@ type document struct {
 	Rationale       rationaleDocument   `json:"grade_rationale"`
 	Manifest        manifestDocument    `json:"analysis_manifest"`
 	History         historyDocument     `json:"history"`
+	Outside         outsideDocument     `json:"external_dependencies"`
 	Issues          []issueDocument     `json:"issues"`
 	CoChanges       []coChangeDocument  `json:"temporal_couplings"`
 	Packages        []packageDocument   `json:"packages"`
@@ -121,6 +124,7 @@ func (j JSON) Write(w io.Writer) error {
 		Rationale:       j.rationale(),
 		Manifest:        manifestOf(j.Manifest),
 		History:         historyOf(j.History),
+		Outside:         outsideOf(j.Outside, len(j.Project.Packages())),
 		Issues:          listOf(j.Report.Issues, found.issue),
 		CoChanges:       listOf(balance.MostTogether(j.CoChanges), coChangeOf),
 		Packages:        j.packages(inside),

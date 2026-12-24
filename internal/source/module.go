@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -19,6 +17,8 @@ type Module struct {
 	Path string
 	// Dir is the absolute path of its directory.
 	Dir string
+	// goMod is the text of its go.mod.
+	goMod string
 }
 
 // ModuleOf is the module of the project that holds an import path, false when none does: the one with the longest path
@@ -135,28 +135,15 @@ func readModule(directory string) (Module, error) {
 	if path == "" {
 		return Module{}, fmt.Errorf("%s %w", file, errNoPath)
 	}
-	return Module{Path: path, Dir: directory}, nil
+	return Module{Path: path, Dir: directory, goMod: string(content)}, nil
 }
-
-var (
-	comment = regexp.MustCompile(`//.*`)
-	// The path may be alone in a block: module ( path ).
-	moduleDirective = regexp.MustCompile(`(?m)^[ \t]*module(?:[ \t]+|[ \t]*\(\s*)([^\s()]+)`)
-)
 
 // declaredPath is the path of the module directive of a go.mod, or empty when it has none that can be read.
 func declaredPath(goMod string) string {
-	directive := moduleDirective.FindStringSubmatch(comment.ReplaceAllString(goMod, ""))
-	if directive == nil {
-		return ""
+	for _, words := range directives(goMod, "module") {
+		if len(words) > 0 && !strings.ContainsAny(words[0], "\"`") { // a quote that is left was never closed
+			return words[0]
+		}
 	}
-	path := directive[1]
-	if !strings.HasPrefix(path, `"`) && !strings.HasPrefix(path, "`") {
-		return path
-	}
-	path, err := strconv.Unquote(path)
-	if err != nil {
-		return ""
-	}
-	return path
+	return ""
 }

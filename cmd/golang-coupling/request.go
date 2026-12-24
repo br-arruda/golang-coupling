@@ -34,6 +34,8 @@ type request struct {
 	// verbose, each of their issues is explained.
 	hotspots *int
 	verbose  bool
+	// deps asks for what the project uses outside it.
+	deps     bool
 	analysis analysis.Options
 	gate     balance.Gate
 }
@@ -52,7 +54,8 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 		"list the Low issues too, and the whole lists of the history\n(default: the number of those issues, and the first ten of each list);\n"+
 			"with --impact, list every path and every package of the second order\n"+
 			"(default: the first twenty paths and the first five of those packages);\n"+
-			"with --hotspots, list the issues that do not count for the grade\n(default: their number)")
+			"with --hotspots, list the issues that do not count for the grade\n(default: their number);\n"+
+			"with --deps, list every package that uses each module (default: the first five)")
 	flags.BoolVar(&asked.blindSpots, "blind-spots", false, "describe each thing that no analysis can see (default: only their number)")
 	flags.StringVarP(&asked.output, "output", "o", "", "write to `FILE` (default: the standard output)")
 	flags.StringVarP(&asked.analysis.ConfigurationFile, "config", "c", "",
@@ -71,6 +74,8 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	flags.BoolVar(&asked.ai, "ai", false,
 		"print a short text for a coding agent: the ten worst issues, each with its problem\nand its fix, and a prompt to copy (default: the report)")
 	asked.addHotspots(flags)
+	flags.BoolVar(&asked.deps, "deps", false,
+		"print the modules outside the project that its packages use, the one that the most of\nthem use first (default: the report)")
 	flags.BoolVarP(&asked.help, "help", "h", false, "print this help and exit")
 	flags.BoolVarP(&asked.version, "version", "V", false, "print the version and exit")
 	tellRefusals(flags)

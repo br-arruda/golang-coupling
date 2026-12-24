@@ -53,6 +53,8 @@ type Analysis struct {
 	// CoChanges are the source files of two packages of the project that the same commits changed, the most often first,
 	// whether or not the packages refer to each other. There is none when no history was read.
 	CoChanges []balance.CoChange
+	// Outside is what the packages of the project use outside it.
+	Outside balance.Outside
 	// Manifest is what was not looked at.
 	Manifest manifest.Manifest
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
@@ -113,6 +115,7 @@ func (o Options) analyze(settings rules, reader historyReader) (*Analysis, error
 		Report:            balance.NewReport(project, issuesOf(project, limits, together), read, o.AllIssues),
 		History:           read,
 		CoChanges:         together,
+		Outside:           balance.OutsideOf(project, found.Requirements().For),
 		Manifest:          manifest.New(factsOf(settings, found, reading, history, noHistory)),
 		ConfigurationFile: settings.File(),
 	}, nil

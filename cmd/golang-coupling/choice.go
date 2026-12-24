@@ -47,6 +47,10 @@ var choices = []choice{
 	}},
 	{flag: "ai", refuses: []refusal{{"all", "it gives the ten worst issues at most"}}},
 	{flag: "hotspots", with: []string{"json"}, own: []string{"verbose"}},
+	{flag: "deps", with: []string{"json"}, refuses: []refusal{
+		{"max-deps", "it lists no issue"},
+		{"max-dependents", "it lists no issue"},
+	}},
 }
 
 // ownRefuses are the flags that one which goes only with a choice does not go with, though the choice does.
