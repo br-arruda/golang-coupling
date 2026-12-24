@@ -70,9 +70,9 @@ test('the other issues of a package are a list of twenty, and then all of them',
 });
 
 test('a project with no package to look at first says so, and where to go from there', () => {
-    const none = startWith({ total: 0, packages: [], review: undefined, none: 'No package has an issue that counts for the grade.' });
+    const none = startWith({ total: 0, packages: [], order: undefined, review: undefined, none: 'No package has an issue that counts for the grade.' });
     const low = first(shop(none));
-    assert.match(text(low), /No package has an issue that counts for the grade\./);
+    assert.equal(text(low), 'Packages to look at first No package has an issue that counts for the grade. See the 7 issues, the worst first See what was not analyzed');
     assert.deepEqual(links(low), ['See the 7 issues, the worst first -> #/issues/', 'See what was not analyzed -> #/not-analyzed']);
     assert.deepEqual(links(first(shop({ start: { ranking: none.start.ranking, changed_together: startWith({}, { pairs: [], lists: [] }).start.changed_together }, total_issues: 0, issues: [] }))), ['See what was not analyzed -> #/not-analyzed']);
 });

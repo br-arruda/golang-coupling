@@ -30,7 +30,7 @@ const section = ({ id, title }, told) => el('section', { 'aria-labelledby': id }
 function rankingIn(panel, { order, review, none, history, total, packages }, open) {
     const number = panel.total_issues;
     return [
-        el('p', { class: 'quiet' }, order),
+        order ? el('p', { class: 'quiet' }, order) : null,
         history ? [el('p', null, prose(history)), ways(['See why', addressOf('start', '', TOGETHER.id)])] : null,
         none ? [el('p', null, none), ways(
             number > 0 && [number === 1 ? 'See the issue' : `See the ${number} issues, the worst first`, addressOf('issues')],

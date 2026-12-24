@@ -19,9 +19,9 @@ type panelStart struct {
 
 // panelRanking has every package that the command ranks for --hotspots, in its order.
 type panelRanking struct {
-	// Order says what the ranking rests on and what is not in it.
-	Order string `json:"order"`
-	// Review is what to do about any of the packages, and None is said when there is none. One of the two is absent.
+	// Order says what the ranking rests on and what is not in it, and Review what to do about any of the packages. When there is
+	// none, only None is told, which says why.
+	Order  string `json:"order,omitempty"`
 	Review string `json:"review,omitempty"`
 	None   string `json:"none,omitempty"`
 	// History says what the ranking lacks for want of a whole history, absent when it lacks nothing.
@@ -96,13 +96,16 @@ func (p Panel) rank(packages []panelPackage) panelRanking {
 		pkg.Issues = issuesIn(issuesOf[pkg.ImportPath], placeOfIssue)
 	}
 	ranked := balance.Hotspots(p.Project, p.Report.Issues)
-	told := panelRanking{
-		Order: "First come " + whatRanks + ". Low issues and diagnostics do not count for the grade and weigh nothing, so a package " +
-			"with no other issue is not here.",
-		Review: whatToReview, History: p.historyOfRanking(), Total: len(ranked), Packages: []int{},
-	}
-	if len(ranked) == 0 {
-		told.Review, told.None = "", "No package has an issue that counts for the grade. "+noFinding
+	told := panelRanking{Total: len(ranked), Packages: []int{}}
+	switch {
+	case len(ranked) > 0:
+		told.Order = "First come " + whatRanks + ". Low issues and diagnostics do not count for the grade and weigh nothing, so a package " +
+			"with no other issue is not here."
+		told.Review, told.History = whatToReview, p.historyOfRanking()
+	case len(p.Report.Issues) > 0:
+		told.None = "No package is ranked, because no issue counts for the grade: Low issues and diagnostics weigh nothing."
+	default:
+		told.None = "No package is ranked, because no issue was found. " + noFinding
 	}
 	for i, each := range ranked {
 		place, why := placeOfPackage[each.Package.ImportPath], whyRanked(each)

@@ -123,20 +123,17 @@ func TestAPackageThatIsNotRankedHasItsIssuesTooAndOneWithNoneHasNoList(t *testin
 	}
 }
 
-func TestARankingWithNoPackageSaysSoWithTheWordsOfTheHotspots(t *testing.T) {
+func TestARankingWithNoPackageSaysWhyAndNothingOfAnOrder(t *testing.T) {
 	low := balance.Issue{Kind: balance.GodPackage, Severity: balance.Low, Source: in("internal/order").ImportPath, Target: "130 functions"}
+	for want, issues := range map[string][]balance.Issue{
+		"No package is ranked, because no issue counts for the grade: Low issues and diagnostics weigh nothing.": {low},
+		"No package is ranked, because no issue was found. " + noFinding:                                         nil,
+	} {
+		start, _, _ := startIn(t, Panel{Summary: documentWith(shop(), issues...).Summary})
 
-	start, _, _ := startIn(t, Panel{Summary: documentWith(shop(), low).Summary})
-
-	if want := "No package has an issue that counts for the grade. No matching findings in the analyzed scope; check coverage before concluding safety."; start.Ranking.None != want {
-		t.Errorf("the ranking says %q, want %q", start.Ranking.None, want)
-	}
-	if start.Ranking.Review != "" || start.Ranking.Packages == nil {
-		t.Errorf("the ranking is %+v, want nothing to review and an empty list", start.Ranking)
-	}
-	text := strings.Join(strings.Fields(written(t, hotspotsOf(shop(), low))), " ")
-	if _, words, _ := strings.Cut(start.Ranking.None, "grade. "); !strings.Contains(text, words) {
-		t.Errorf("the text is\n%s\nwant in it %q", text, words)
+		if got := start.Ranking; got.None != want || got.Order+got.Review+got.History != "" || got.Packages == nil {
+			t.Errorf("the ranking is %+v, want only %q and an empty list", got, want)
+		}
 	}
 }
 
@@ -223,6 +220,7 @@ func TestWithoutAHistoryThePanelSaysWhyAndWhatToDoAndWhatTheRankingRestsOn(t *te
 		"and elsewhere a finding keeps its base severity."
 	unread, read := analyzed(module), withHistory()
 	unread.AddPackage(in("still"))
+	ranked := balance.Issue{Kind: balance.GlobalComplexity, Severity: balance.High, Source: in("still").ImportPath, Target: in("internal/order").ImportPath}
 	for _, test := range []struct {
 		name          string
 		project       *coupling.Project
@@ -244,7 +242,7 @@ func TestWithoutAHistoryThePanelSaysWhyAndWhatToDoAndWhatTheRankingRestsOn(t *te
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			test.facts.Platform = "linux/amd64"
-			summary := documentWith(test.project).Summary
+			summary := documentWith(test.project, ranked).Summary
 			summary.Manifest = manifest.New(test.facts)
 
 			start, _, _ := startIn(t, Panel{Summary: summary})
