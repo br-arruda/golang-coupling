@@ -23,7 +23,11 @@ type Module struct {
 
 const goModFile = "go.mod"
 
-// modulesOf are the modules whose go.mod is in one of these directories.
+// errNoPath is the error of a go.mod that declares no path, as an empty one that only keeps a directory out of the module
+// above it.
+var errNoPath = errors.New("declares no module path")
+
+// modulesOf are the modules whose go.mod is in one of these directories and declares a path.
 func modulesOf(directories []directory) ([]Module, error) {
 	var modules []Module
 	for _, each := range directories {
@@ -31,6 +35,9 @@ func modulesOf(directories []directory) ([]Module, error) {
 			continue
 		}
 		module, err := readModule(each.path)
+		if errors.Is(err, errNoPath) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -64,7 +71,7 @@ func readModule(directory string) (Module, error) {
 	}
 	path := declaredPath(string(content))
 	if path == "" {
-		return Module{}, fmt.Errorf("%s declares no module path", file)
+		return Module{}, fmt.Errorf("%s %w", file, errNoPath)
 	}
 	return Module{Path: path, Dir: directory}, nil
 }

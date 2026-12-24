@@ -29,7 +29,9 @@ type Reason string
 
 // The reasons, in the order in which they are tried: a file is told with the first that applies.
 const (
-	TestFile Reason = "test file"
+	// OutsideModules is a file with no go.mod of the project at or above it, or whose nearest one declares no path.
+	OutsideModules Reason = "in no module of the project"
+	TestFile       Reason = "test file"
 	// Excluded is a file that the rule of the caller leaves out.
 	Excluded Reason = "excluded"
 	// NotBuilt is a file that its name, its build constraint or its package clause leaves out of the build.

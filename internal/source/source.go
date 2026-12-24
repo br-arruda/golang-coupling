@@ -62,7 +62,17 @@ func (p *Project) addPackages(directories []directory, excludes func(file string
 		homes[""] = p.Modules[0]
 	}
 	for _, each := range directories {
-		p.addPackage(each, homes[each.home], excludes)
+		if module, ok := homes[each.home]; ok {
+			p.addPackage(each, module, excludes)
+		} else {
+			p.leaveOut(each, OutsideModules)
+		}
+	}
+}
+
+func (p *Project) leaveOut(d directory, reason Reason) {
+	for _, name := range d.files {
+		p.LeftOut = append(p.LeftOut, LeftOut{Path: filepath.Join(d.path, name), Reason: reason})
 	}
 }
 

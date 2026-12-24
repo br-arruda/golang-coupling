@@ -123,6 +123,53 @@ func TestAPathThatIsNoDirectoryIsAnError(t *testing.T) {
 	}
 }
 
+func TestTheFilesThatAreInNoModuleOfTheProjectAreTold(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod":              "module example.com/outer\n",
+		"a/script.go":         "package main\n",
+		"a/script_test.go":    "package main\n",
+		"a/tool/go.mod":       "module example.com/tool\n",
+		"a/tool/tool.go":      "package tool\n",
+		"a/tool/skip/go.mod":  "",
+		"a/tool/skip/x/x.go":  "package x\n",
+		"a/tool/skip/y/y.txt": "",
+	})
+
+	project := find(t, filepath.Join(root, "a"))
+
+	if got := modules(t, root, project); !slices.Equal(got, []string{"example.com/tool in a/tool"}) || project.Partial {
+		t.Errorf("the modules are %q, partial %t, want only the one below the directory, whole", got, project.Partial)
+	}
+	if got := packages(t, root, project); !slices.Equal(got, []string{"example.com/tool: tool in a/tool of example.com/tool: tool.go"}) {
+		t.Errorf("the packages are %q, want only the one of the module", got)
+	}
+	reason := ": " + string(source.OutsideModules)
+	want := []string{"a/script.go" + reason, "a/script_test.go" + reason, "a/tool/skip/x/x.go" + reason}
+	if got := leftOut(t, root, project); !slices.Equal(got, want) {
+		t.Errorf("the files left out are %q, want %q", got, want)
+	}
+}
+
+func TestADirectoryWithAGoModThatDeclaresNoPathIsNotOfTheModuleAboveIt(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod":               "module example.com/a\n",
+		"a/a.go":               "package a\n",
+		"a/separate/go.mod":    "",
+		"a/separate/file.go":   "package separate\n",
+		"a/separate/b/file.go": "package b\n",
+	})
+
+	project := find(t, filepath.Join(root, "a"))
+
+	if got := packages(t, root, project); !slices.Equal(got, []string{"example.com/a/a: a in a of example.com/a: a.go"}) || !project.Partial {
+		t.Errorf("the packages are %q, partial %t, want only the one of the module above, partial", got, project.Partial)
+	}
+	reason := ": " + string(source.OutsideModules)
+	if got, want := leftOut(t, root, project), []string{"a/separate/file.go" + reason, "a/separate/b/file.go" + reason}; !slices.Equal(got, want) {
+		t.Errorf("the files left out are %q, want %q", got, want)
+	}
+}
+
 func find(t *testing.T, path string) *source.Project {
 	t.Helper()
 	project, err := source.Find(path, nil)
