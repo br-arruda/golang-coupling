@@ -41,6 +41,7 @@ func primitiveObsession(pkg coupling.Package, function coupling.Signature) Issue
 			function.Name, function.File, function.Line, function.Parameters, function.Basic),
 		Action: "Consider a defined type for each value that has a meaning of its own, as time.Duration in place of an int of " +
 			"seconds, or a struct for those that travel together, as net.TCPAddr for an address and its port.",
-		Score: 0.7,
+		Score:      0.7,
+		TimesLimit: timesLimit(function.Basic, minBasicParameters),
 	}
 }
