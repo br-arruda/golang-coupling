@@ -69,9 +69,10 @@ strength.**
 - **A coupling with a write to a variable of the other package has both packages as upstream,** so
   its volatility is the higher of the two, also when another of its references makes it Intrusive: the
   state that the two share does not go away because something stronger was added. For a coupling that
-  is strong only for such writes, that volatility makes a Cascading Change Risk only when a commit of
-  the window changed the declaration of a variable that it writes (ADR-005): the shared state is the
-  variable, and the commits elsewhere in the two packages do not move it.
+  is strong only for such writes, the commits of the two packages count only when a commit of the
+  window changed one of the variables, or may have; the number of these commits counts as a third,
+  and the highest holds. When no commit changed them the volatility is Low (ADR-005): the shared
+  state is the variable, and the commits elsewhere in the two packages do not move it.
 - The values of the four strengths stay those of ADR-003.
 
 **What the syntax of Go does not show is declared in every report,** never guessed:
