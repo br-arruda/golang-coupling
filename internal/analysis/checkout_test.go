@@ -164,6 +164,32 @@ directory-left-out: internal/testdata/no.go
 	}
 }
 
+// The package still has a file, which the checkout does not have: that it is gone would be untrue.
+func TestAFileRemovedWhereASparseCheckoutDoesNotLookTellsNothingOfItsPackage(t *testing.T) {
+	repository := repositoryOf(t, shopWithACommand)
+	write(t, filepath.Join(repository, "internal", "gen", "more.go"), "package gen\n")
+	git(t, repository, "rm", "--quiet", "internal/gen/gen.go")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "another file")
+	for name, clone := range map[string]string{
+		"a clone":         sparseShop(t, repository, "cmd"),
+		"a partial clone": sparsePartialShop(t, repository, "cmd"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			before := stateOf(t, clone)
+
+			got := reviewOf(t, clone, "HEAD~1")
+
+			if told, want := notComparedIn(got), "not-checked-out: internal/gen/gen.go, internal/gen/more.go\n"; told != want || len(got.Packages) != 0 {
+				t.Errorf("not compared are\n%s\nwant\n%s\nand the packages are %q, want none", told, want, packagesIn(got))
+			}
+			if after := stateOf(t, clone); !maps.Equal(after, before) {
+				t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
+			}
+		})
+	}
+}
+
 func sparsePartialShop(t *testing.T, repository string, directories ...string) string {
 	t.Helper()
 	git(t, repository, "config", "uploadpack.allowFilter", "true")

@@ -42,7 +42,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
-	before, err := sideOf(rules{r.settings, copied.analyzed, r.root}, nil)
+	before, err := sideOf(rules{r.settings, copied.analyzed, r.root}, fromAnalyzed(r.at.Root, r.root, copied.passedOver.NotCheckedOut))
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
