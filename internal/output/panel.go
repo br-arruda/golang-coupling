@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
@@ -30,8 +31,12 @@ type panelDocument struct {
 	GradeLabel      string            `json:"grade_label"`
 	Rationale       rationaleDocument `json:"grade_rationale"`
 	Manifest        manifestDocument  `json:"analysis_manifest"`
-	Packages        []panelPackage    `json:"packages"`
-	Directories     []panelDirectory  `json:"directories"`
+	// Diagnostics are how many of the issues that the summary counts are listed and not graded.
+	Diagnostics countsDocument `json:"diagnostics"`
+	// Names are all of those of a note of the manifest that has only the first of them, by its area.
+	Names       map[string][]string `json:"names_not_analyzed,omitempty"`
+	Packages    []panelPackage      `json:"packages"`
+	Directories []panelDirectory    `json:"directories"`
 }
 
 // panelPackage is a package of the project. The others are told by their places in the list of the packages, from 0.
@@ -53,6 +58,13 @@ type panelPackage struct {
 	Dependents []int           `json:"depended_on_by"`
 }
 
+type countsDocument struct {
+	Critical int `json:"critical_issues"`
+	High     int `json:"high_issues"`
+	Medium   int `json:"medium_issues"`
+	Low      int `json:"low_issues"`
+}
+
 type panelVolatility struct {
 	// Level is absent when it is not known.
 	Level coupling.Volatility `json:"level,omitempty"`
@@ -72,9 +84,19 @@ func (p Panel) Write(w io.Writer) error {
 		GradeLabel:      p.Report.Grade.Label(),
 		Rationale:       p.rationale(),
 		Manifest:        manifestOf(p.Manifest),
+		Diagnostics:     countsOfDiagnostics(p.Report),
+		Names:           p.Manifest.Names,
 		Packages:        packages,
 		Directories:     directoriesWith(packages),
 	})
+}
+
+func countsOfDiagnostics(report balance.Report) countsDocument {
+	report.Issues = slices.DeleteFunc(slices.Clone(report.Issues), func(issue balance.Issue) bool { return !issue.Kind.Diagnostic() })
+	return countsDocument{
+		Critical: report.Count(balance.Critical), High: report.Count(balance.High),
+		Medium: report.Count(balance.Medium), Low: report.Count(balance.Low),
+	}
 }
 
 func (p Panel) packages() []panelPackage {

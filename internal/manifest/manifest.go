@@ -10,6 +10,8 @@ type Manifest struct {
 	BlindSpots []BlindSpot
 	// Notes are what this run lost, always in the same order.
 	Notes []Note
+	// Names are all of those of a note that writes only the first, by the name of the note.
+	Names map[string][]string
 }
 
 // Facts are what happened in one analysis that a report has to tell. A field with its zero value tells that nothing did.
@@ -73,7 +75,7 @@ type Facts struct {
 
 // New writes the manifest of the analysis with these facts.
 func New(facts Facts) Manifest {
-	return Manifest{BlindSpots: blindSpots(facts.Platform), Notes: notes(facts)}
+	return Manifest{BlindSpots: blindSpots(facts.Platform), Notes: notes(facts), Names: namesOf(facts)}
 }
 
 // OfReading leaves out the notes about the history and the volatility, for an output with no finding and no score, which are

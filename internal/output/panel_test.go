@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
@@ -14,6 +15,7 @@ func TestThePanelHasTheGradeItsReasonTheCountsAndWhatWasNotAnalyzedOfTheDocument
 	document := documentOfShop()
 	document.Manifest = manifest.Manifest{
 		BlindSpots: []manifest.BlindSpot{{Name: "teams", Description: "Teams <are> not known."}},
+		Names:      map[string][]string{"type-errors": {"./a", "./b"}},
 		Notes:      []manifest.Note{{Name: "type-errors", Text: "One has errors."}},
 	}
 	panel := panelFields(t, Panel{Summary: document.Summary, Version: "1.2.3"})
@@ -23,10 +25,26 @@ func TestThePanelHasTheGradeItsReasonTheCountsAndWhatWasNotAnalyzedOfTheDocument
 			t.Errorf("the panel has as %s\n%s\nwant that of the document\n%s", name, panel[name], want)
 		}
 	}
-	for name, want := range map[string]string{"schema_version": `1`, "project": `"shop"`, "grade_label": `"Attention needed"`} {
+	for name, want := range map[string]string{"schema_version": `1`, "project": `"shop"`, "grade_label": `"Attention needed"`,
+		"names_not_analyzed": `{"type-errors":["./a","./b"]}`} {
 		if panel[name] != want {
 			t.Errorf("the panel has as %s %s, want %s", name, panel[name], want)
 		}
+	}
+}
+
+// The reason of the grade counts what is graded, and the counts have the diagnostics too.
+func TestThePanelTellsHowManyIssuesOfEachSeverityAreDiagnostics(t *testing.T) {
+	project := analyzed(module)
+	report := balance.Report{Issues: []balance.Issue{
+		{Kind: balance.HiddenCoupling, Severity: balance.Medium}, {Kind: balance.GlobalComplexity, Severity: balance.Medium},
+		{Kind: balance.AccidentalVolatility, Severity: balance.Low}, {Kind: balance.HiddenCoupling, Severity: balance.Low},
+	}}
+
+	got := panelFields(t, Panel{Summary: Summary{Project: project, Report: report}})["diagnostics"]
+
+	if want := `{"critical_issues":0,"high_issues":0,"medium_issues":1,"low_issues":2}`; got != want {
+		t.Errorf("the diagnostics are %s, want %s", got, want)
 	}
 }
 
