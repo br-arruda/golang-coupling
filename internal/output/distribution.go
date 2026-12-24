@@ -73,9 +73,7 @@ func (r Report) worstBalanced(inside []coupling.Coupling) string {
 		return joined("\n", title, "Every coupling between packages of the project scores 1, so none is listed.\n")
 	}
 	// They come by the names of their packages, which is how those that are equal here stay.
-	slices.SortStableFunc(worst, func(a, b coupling.Coupling) int {
-		return cmp.Or(cmp.Compare(a.Score(), b.Score()), strongAndFarFirst(a, b))
-	})
+	slices.SortStableFunc(worst, func(a, b coupling.Coupling) int { return cmp.Compare(a.Score(), b.Score()) })
 	listed := ""
 	if len(worst) > maxWorst {
 		listed = fmt.Sprintf("; the first %d are listed", maxWorst)
@@ -94,20 +92,6 @@ func (r Report) worstBalanced(inside []coupling.Coupling) string {
 		table([]string{"Source", "Target", "Strength", "Distance", "Volatility", "Score", "Classification", "Strongest Reference"}, rows))
 }
 
-// strongAndFarFirst puts the couplings that issues are made of before those that are weak and near, which a large project
-// has many of.
-func strongAndFarFirst(a, b coupling.Coupling) int {
-	isBoth := func(c coupling.Coupling) bool { return c.Strength.IsStrong() && c.Distance.IsFar() }
-	switch {
-	case isBoth(a) == isBoth(b):
-		return 0
-	case isBoth(a):
-		return -1
-	default:
-		return 1
-	}
-}
-
 func (r Report) quoted(pkg coupling.Package) string { return "`" + r.Project.DisplayName(pkg) + "`" }
 
 func classificationOf(c coupling.Coupling) string {
@@ -115,13 +99,10 @@ func classificationOf(c coupling.Coupling) string {
 	return classifications[at].name
 }
 
-// strongestReference names the first of the strongest kind, the one that the description of an issue names too.
+// strongestReference names the first of the strongest kind, the one that the description of an issue names too. A coupling
+// that scores below 1 is strong, and the references that make one strong all have a name.
 func strongestReference(c coupling.Coupling) string {
 	at := slices.IndexFunc(c.References, func(each coupling.Reference) bool { return each.Kind.Strength() == c.Strength })
 	reference := c.References[at]
-	text := string(reference.Kind)
-	if reference.Name != "" {
-		text += " of `" + reference.Name + "`"
-	}
-	return fmt.Sprintf("%s at %s:%d", text, reference.File, reference.Line)
+	return fmt.Sprintf("%s of `%s` at %s:%d", reference.Kind, reference.Name, reference.File, reference.Line)
 }

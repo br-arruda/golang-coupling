@@ -11,8 +11,7 @@ Why this grade: Driven by 1 high/critical issue(s), led by Cascading Change Risk
   Volatility: Low 56% / Medium 11% / High 22% / Unknown 11%
 
 Balance State:
-  ✅ Loose Coupling (weak+far): 7 (78%)
-  🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (11%)
+  ✅ Loose Coupling (weak): 8 (89%)
   ❌ Pain Zone (strong+far+volatile): 1 (11%)
 
 Detected Issues:

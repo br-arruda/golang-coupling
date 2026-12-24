@@ -31,8 +31,8 @@ func TestTheReportStartsWithTheGradeAndTheNumbersBehindIt(t *testing.T) {
 | Total Packages | 8 |
 | Couplings Between Packages of the Project | 9 |
 | Couplings to Packages Outside It | 2 |
-| Balance Score | 0.67/1.00 |
-| Balanced | 6 (67%) |
+| Balance Score | 0.78/1.00 |
+| Balanced | 7 (78%) |
 | Issues Surfaced | 4 |
 `
 	if !strings.HasPrefix(got, want) {
@@ -66,10 +66,10 @@ func TestACouplingIsCountedAsBalancedOnlyWhenThatIsKnown(t *testing.T) {
 		want       string
 	}{
 		{"weak and far, of a volatile target", store, coupling.Call, coupling.HighVolatility, "1 (100%)"},
-		{"weak and near, of a stable target", tax, coupling.Call, coupling.LowVolatility, "1 (100%)"},
+		{"weak and near, of a volatile target", tax, coupling.Call, coupling.HighVolatility, "1 (100%)"},
 		{"strong and far, of a stable target", store, coupling.Linkname, coupling.LowVolatility, "1 (100%)"},
-		{"at the middle of the scale", tax, coupling.FieldRead, coupling.MediumVolatility, "0 (0%)"},
-		{"weak and near, of a volatility that is not known", tax, coupling.FieldRead, coupling.UnknownVolatility, "0 (0%)"},
+		{"at the middle of the scale", store, coupling.VariableWrite, coupling.MediumVolatility, "0 (0%)"},
+		{"strong and far, of a volatility that is not known", store, coupling.Linkname, coupling.UnknownVolatility, "0 (0%)"},
 		{"strong and near, of a volatility that is not known", tax, coupling.Linkname, coupling.UnknownVolatility, "1 (100%)"},
 		{"to a package outside the project", coupling.Package{ImportPath: "net/http"}, coupling.Call, "", "0"},
 	} {

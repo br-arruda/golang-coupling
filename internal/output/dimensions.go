@@ -75,11 +75,10 @@ type classification struct {
 // an issue of the kind Global Complexity is of a coupling that is not known to be volatile, and one summary has both.
 var classifications = []classification{
 	{coupling.HighCohesion, "✅ High Cohesion", "(strong+close)"},
-	{coupling.LooseCoupling, "✅ Loose Coupling", "(weak+far)"},
-	{coupling.Acceptable, "🤔 Acceptable", "(strong+far or weak+close, low/medium volatility)"},
+	{coupling.LooseCoupling, "✅ Loose Coupling", "(weak)"},
+	{coupling.Acceptable, "🤔 Acceptable", "(strong+far, low/medium volatility)"},
 	{coupling.GlobalComplexity, "❌ Pain Zone", "(strong+far+volatile)"},
-	{coupling.LocalComplexity, "🔍 Local Complexity", "(weak+close+volatile)"},
-	{coupling.NotClassified, "❔ Not Classified", "(strong+far or weak+close, volatility unknown)"},
+	{coupling.NotClassified, "❔ Not Classified", "(strong+far, volatility unknown)"},
 }
 
 // balanceState counts the couplings of each classification that has any.

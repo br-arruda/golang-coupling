@@ -73,9 +73,8 @@ func TestAShareIsShownAsNothingOrAsTheWholeOnlyWhenItIs(t *testing.T) {
   Volatility: Low 99% / Medium 0% / High 1%
 
 Balance State:
-  ✅ Loose Coupling (weak+far): 198 (99%)
+  ✅ Loose Coupling (weak): 199 (>99%)
   ❌ Pain Zone (strong+far+volatile): 1 (<1%)
-  🔍 Local Complexity (weak+close+volatile): 1 (<1%)
 `)
 }
 
@@ -103,13 +102,13 @@ func TestTheBalanceStateCountsEachClassificationThatHasACoupling(t *testing.T) {
 		want       string
 	}{
 		{tax, coupling.Linkname, coupling.HighVolatility, "✅ High Cohesion (strong+close)"},
-		{store, coupling.Call, coupling.HighVolatility, "✅ Loose Coupling (weak+far)"},
-		{store, coupling.Linkname, coupling.LowVolatility, "🤔 Acceptable (strong+far or weak+close, low/medium volatility)"},
-		{tax, coupling.Call, coupling.MediumVolatility, "🤔 Acceptable (strong+far or weak+close, low/medium volatility)"},
+		{store, coupling.Call, coupling.HighVolatility, "✅ Loose Coupling (weak)"},
+		{store, coupling.Linkname, coupling.LowVolatility, "🤔 Acceptable (strong+far, low/medium volatility)"},
+		{tax, coupling.Call, coupling.MediumVolatility, "✅ Loose Coupling (weak)"},
 		{store, coupling.Linkname, coupling.HighVolatility, "❌ Pain Zone (strong+far+volatile)"},
-		{tax, coupling.Call, coupling.HighVolatility, "🔍 Local Complexity (weak+close+volatile)"},
-		{store, coupling.Linkname, coupling.UnknownVolatility, "❔ Not Classified (strong+far or weak+close, volatility unknown)"},
-		{tax, coupling.Call, coupling.UnknownVolatility, "❔ Not Classified (strong+far or weak+close, volatility unknown)"},
+		{tax, coupling.Call, coupling.HighVolatility, "✅ Loose Coupling (weak)"},
+		{store, coupling.Linkname, coupling.UnknownVolatility, "❔ Not Classified (strong+far, volatility unknown)"},
+		{tax, coupling.Call, coupling.UnknownVolatility, "✅ Loose Coupling (weak)"},
 	} {
 		project := coupling.NewProject(module)
 		volatile(project, test.target, test.volatility)
@@ -120,14 +119,24 @@ func TestTheBalanceStateCountsEachClassificationThatHasACoupling(t *testing.T) {
 }
 
 func TestTheClassificationsComeFromTheBestToTheWorstWithTheirShares(t *testing.T) {
-	expect(t, Summary{Project: shop()}, `
+	project, order, tax := coupling.NewProject(module), in("internal/order"), in("internal/order/tax")
+	refer(project, order, tax, coupling.VariableWrite)
+	refer(project, tax, order, coupling.Call)
+	refer(project, tax, in("internal/store"), coupling.Call)
+	for name, volatility := range map[string]coupling.Volatility{
+		"still": coupling.LowVolatility, "hot": coupling.HighVolatility, "unseen": coupling.UnknownVolatility,
+	} {
+		volatile(project, in(name), volatility)
+		refer(project, order, in(name), coupling.Linkname)
+	}
+
+	expect(t, Summary{Project: project}, `
 Balance State:
-  ✅ High Cohesion (strong+close): 1 (11%)
-  ✅ Loose Coupling (weak+far): 4 (44%)
-  🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (11%)
-  ❌ Pain Zone (strong+far+volatile): 1 (11%)
-  🔍 Local Complexity (weak+close+volatile): 1 (11%)
-  ❔ Not Classified (strong+far or weak+close, volatility unknown): 1 (11%)
+  ✅ High Cohesion (strong+close): 1 (17%)
+  ✅ Loose Coupling (weak): 2 (33%)
+  🤔 Acceptable (strong+far, low/medium volatility): 1 (17%)
+  ❌ Pain Zone (strong+far+volatile): 1 (17%)
+  ❔ Not Classified (strong+far, volatility unknown): 1 (17%)
 `)
 }
 

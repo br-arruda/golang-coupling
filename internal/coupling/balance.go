@@ -6,10 +6,10 @@ package coupling
 const ScoringVersion = "1"
 
 // Score is the balance of the coupling, from 0 to 1, the best, by the same two cuts as its classification. A coupling that
-// is strong and near, or weak and far, is whole whatever its volatility; of any other it is what the volatility leaves.
-// The values of the levels of these two only order them, so how far apart they are is no part of the score.
+// is weak, or near, is whole whatever its volatility; of one that is strong and far it is what the volatility leaves. The
+// values of the levels of these two only order them, so how far apart they are is no part of the score.
 func (c Coupling) Score() float64 {
-	if c.Strength.IsStrong() != c.Distance.IsFar() {
+	if !c.Strength.IsStrong() || !c.Distance.IsFar() {
 		return 1
 	}
 	return 1 - c.Volatility.Value()
@@ -22,15 +22,14 @@ type Classification string
 const (
 	// HighCohesion is strong and near.
 	HighCohesion Classification = "High Cohesion"
-	// LooseCoupling is weak and far.
+	// LooseCoupling is weak, wherever its packages are. The model calls local complexity what is weak, near and volatile, two
+	// things that share little and sit together, but a reference between neighbouring directories does not show that.
 	LooseCoupling Classification = "Loose Coupling"
-	// Acceptable is a complexity, global or local, that a stable target makes up for.
+	// Acceptable is a global complexity that a stable target makes up for.
 	Acceptable Classification = "Acceptable"
 	// GlobalComplexity is strong, far and volatile.
 	GlobalComplexity Classification = "Global Complexity"
-	// LocalComplexity is weak, near and volatile.
-	LocalComplexity Classification = "Local Complexity"
-	// NotClassified is a complexity, global or local, of which nobody knows whether a stable target makes up for it.
+	// NotClassified is a global complexity of which nobody knows whether a stable target makes up for it.
 	NotClassified Classification = "Not Classified"
 )
 
@@ -74,15 +73,13 @@ func changeProfile(strength, distance, volatility float64) ChangeProfile {
 
 func classify(strong, far, volatile bool) Classification {
 	switch {
-	case strong && !far:
-		return HighCohesion
-	case !strong && far:
+	case !strong:
 		return LooseCoupling
+	case !far:
+		return HighCohesion
 	case !volatile:
 		return Acceptable
-	case strong:
-		return GlobalComplexity
 	default:
-		return LocalComplexity
+		return GlobalComplexity
 	}
 }

@@ -5,25 +5,20 @@ import (
 	"testing"
 )
 
-func TestTheScoreIsWholeOnOppositeSidesOfTheCutsAndElseWhatTheVolatilityLeaves(t *testing.T) {
+func TestTheScoreFallsOnlyForAStrongCouplingToAFarPackageByItsVolatility(t *testing.T) {
 	left := map[Volatility]float64{LowVolatility: 1, MediumVolatility: 0.5, HighVolatility: 0, UnknownVolatility: 0, "": 0}
-	near, far := []Distance{SameFunction, AdjacentPackage}, []Distance{DifferentPackage, ExternalModule}
-	for _, side := range []struct {
-		strengths []Strength
-		opposite  []Distance
-		same      []Distance
-	}{
-		{[]Strength{Intrusive, Functional}, near, far},
-		{[]Strength{Model, Contract}, far, near},
-	} {
-		for _, strength := range side.strengths {
-			for volatility, rest := range left {
-				for _, distance := range side.opposite {
-					wantScore(t, Coupling{Strength: strength, Distance: distance, Volatility: volatility}, 1)
-				}
-				for _, distance := range side.same {
-					wantScore(t, Coupling{Strength: strength, Distance: distance, Volatility: volatility}, rest)
-				}
+	for volatility, rest := range left {
+		for _, distance := range []Distance{SameFunction, AdjacentPackage, DifferentPackage, ExternalModule} {
+			for _, weak := range []Strength{Model, Contract} {
+				wantScore(t, Coupling{Strength: weak, Distance: distance, Volatility: volatility}, 1)
+			}
+		}
+		for _, strong := range []Strength{Intrusive, Functional} {
+			for _, near := range []Distance{SameFunction, AdjacentPackage} {
+				wantScore(t, Coupling{Strength: strong, Distance: near, Volatility: volatility}, 1)
+			}
+			for _, far := range []Distance{DifferentPackage, ExternalModule} {
+				wantScore(t, Coupling{Strength: strong, Distance: far, Volatility: volatility}, rest)
 			}
 		}
 	}
@@ -38,7 +33,7 @@ func wantScore(t *testing.T, c Coupling, want float64) {
 
 func TestTheScoreOfACouplingSaysWhatItsClassificationSays(t *testing.T) {
 	said := map[Classification][]float64{
-		HighCohesion: {1}, LooseCoupling: {1}, Acceptable: {0.5, 1}, GlobalComplexity: {0}, LocalComplexity: {0}, NotClassified: {0},
+		HighCohesion: {1}, LooseCoupling: {1}, Acceptable: {0.5, 1}, GlobalComplexity: {0}, NotClassified: {0},
 	}
 	reached := map[Classification]bool{}
 	for _, strength := range []Strength{Intrusive, Functional, Model, Contract} {
@@ -64,8 +59,8 @@ func TestAChangeProfileSeparatesPropagationFromTheCostOfAChange(t *testing.T) {
 		strength, distance, volatility float64
 		want                           ChangeProfile
 	}{
-		{0, 0, 0, ChangeProfile{Classification: Acceptable}},
-		{0, 0, 1, ChangeProfile{Classification: LocalComplexity}},
+		{0, 0, 0, ChangeProfile{Classification: LooseCoupling}},
+		{0, 0, 1, ChangeProfile{Classification: LooseCoupling}},
 		{0, 1, 0, ChangeProfile{Classification: LooseCoupling}},
 		{0, 1, 1, ChangeProfile{Classification: LooseCoupling, HighChangeCost: true}},
 		{1, 0, 0, ChangeProfile{Classification: HighCohesion}},
@@ -77,7 +72,7 @@ func TestAChangeProfileSeparatesPropagationFromTheCostOfAChange(t *testing.T) {
 		{0.749, 0.5, 0.75, ChangeProfile{Classification: LooseCoupling, HighChangeCost: true}},
 		{0.75, 0.499, 0.75, ChangeProfile{Classification: HighCohesion, Unstable: true}},
 		{0.75, 0.5, 0.749, ChangeProfile{Classification: Acceptable}},
-		{0.25, 0.25, 0.5, ChangeProfile{Classification: Acceptable}},
+		{0.25, 0.25, 0.5, ChangeProfile{Classification: LooseCoupling}},
 	} {
 		if got := changeProfile(test.strength, test.distance, test.volatility); got != test.want {
 			t.Errorf("strength %v, distance %v, volatility %v: got %+v, want %+v",
@@ -98,11 +93,11 @@ func TestACouplingIsClassifiedByItsThreeDimensions(t *testing.T) {
 		{Model, DifferentPackage, HighVolatility, "Loose Coupling"},
 		{Contract, DifferentPackage, HighVolatility, "Loose Coupling"},
 		{Functional, DifferentPackage, MediumVolatility, "Acceptable"},
-		{Model, AdjacentPackage, MediumVolatility, "Acceptable"},
+		{Model, AdjacentPackage, MediumVolatility, "Loose Coupling"},
 		{Functional, DifferentPackage, HighVolatility, "Global Complexity"},
 		{Intrusive, ExternalModule, HighVolatility, "Global Complexity"},
-		{Model, AdjacentPackage, HighVolatility, "Local Complexity"},
-		{Contract, AdjacentPackage, HighVolatility, "Local Complexity"},
+		{Model, AdjacentPackage, HighVolatility, "Loose Coupling"},
+		{Contract, AdjacentPackage, HighVolatility, "Loose Coupling"},
 	} {
 		c := Coupling{Strength: test.strength, Distance: test.distance, Volatility: test.volatility}
 		if got := c.ChangeProfile().Classification; string(got) != test.want {
@@ -121,7 +116,7 @@ func TestACouplingIsNotClassifiedByAVolatilityThatIsNotKnown(t *testing.T) {
 		{Functional, AdjacentPackage, "High Cohesion"},
 		{Model, DifferentPackage, "Loose Coupling"},
 		{Functional, DifferentPackage, "Not Classified"},
-		{Model, AdjacentPackage, "Not Classified"},
+		{Model, AdjacentPackage, "Loose Coupling"},
 	} {
 		for _, volatility := range []Volatility{UnknownVolatility, ""} {
 			c := Coupling{Strength: test.strength, Distance: test.distance, Volatility: volatility}
