@@ -105,8 +105,20 @@ func TestTheTextsOfADeclarationTellWhatOthersSeeFromTheInside(t *testing.T) {
 		"a field that is not exported":  {"type T struct{ A int; b int }", "type T struct{ A int; b string }", "", "T"},
 		"the type of a field":           {"type T struct{ A int; b int }", "type T struct{ A string; b int }", "T.A", ""},
 		"the tag of a field":            {"type T struct{ A int }", "type T struct{ A int `json:\"a\"` }", "", "T.A"},
-		"the order of the fields":       {"type T struct{ A, B int }", "type T struct{ B, A int }", "", "T"},
-		"a field more":                  {"type T struct{ A, C int }", "type T struct{ A, B, C int }", "+T.B", ""},
+		"the order of the fields":       {"type T struct{ A, B int }", "type T struct{ B, A int }", "T", ""},
+		"the order beside a hidden one": {"type T struct{ A, B, c int }", "type T struct{ B, A, c int }", "", "T"},
+		"the order of a hidden type":    {"type t struct{ A, B int }", "type t struct{ B, A int }", "", "t"},
+		"a field more":                  {"type T struct{ A, C int }", "type T struct{ A, B, C int }", "T +T.B", ""},
+		"one more at the end":           {"type T struct{ A int }", "type T struct{ A, B int }", "T +T.B", ""},
+		"one more that is hidden":       {"type T struct{ A int }", "type T struct{ A, b int }", "T", ""},
+		"one more that is blank":        {"type T struct{ A int }", "type T struct{ A, _ int }", "T", ""},
+		"one more beside a hidden one":  {"type T struct{ A, b int }", "type T struct{ A, b, C int }", "+T.C", ""},
+		"the first field":               {"type T struct{}", "type T struct{ A int }", "+T.A", ""},
+		"a field less":                  {"type T struct{ A, B int }", "type T struct{ A int }", "T -T.B", ""},
+		"all its fields":                {"type T struct{ A int }", "type T struct{}", "T -T.A", ""},
+		"another field in its place":    {"type T struct{ A, B int }", "type T struct{ C, B int }", "+T.C -T.A", ""},
+		"another field in another":      {"type T struct{ A, B int }", "type T struct{ B, C int }", "T +T.C -T.A", ""},
+		"a struct that is none":         {"type T struct{ A int }", "type T int", "T -T.A", ""},
 		"an embedded type":              {"type T struct{ io.Reader }", "type T struct{ *io.Reader }", "T.Reader", ""},
 		"one that is not exported":      {"type T struct{ base }", "type T struct{ other }", "T", ""},
 		"a method of an interface":      {"type T interface{ F(a int) }", "type T interface{ F(b string) }", "T.F", ""},
@@ -171,7 +183,7 @@ func TestTheTextsOfADeclarationTellWhatOthersSeeFromTheInside(t *testing.T) {
 				seen = append(seen, "+"+each)
 			case isBefore != isAfter:
 				seen = append(seen, "-"+each)
-			case was.Seen != is.Seen:
+			case was.Seen != is.Seen || !source.SameUnkeyed(was, is):
 				seen = append(seen, each)
 			case was.Whole != is.Whole || !source.SameOrder(was, is):
 				inside = append(inside, each)

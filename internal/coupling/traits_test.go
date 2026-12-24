@@ -120,8 +120,14 @@ func TestACommitIsUncertainWhenOnlyAFileThatCouldNotBeParsedMakesItCount(t *test
 		names        []string
 		did, mayHave int
 	}{{limit, 2, 2}, {rate, 2, 0}, {[]string{"Limit", "Rate"}, 3, 1}, {[]string{"Total"}, 0, 0}} {
-		if did, mayHave := used.Altering(test.names...), used.MayAlter(test.names...); did != test.did || mayHave != test.mayHave {
-			t.Errorf("%d commits changed one of %q and %d may have, want %d and %d", did, test.names, mayHave, test.did, test.mayHave)
+		project := NewProject(app)
+		source, target := packageIn(app, "a"), packageIn(app, "b")
+		project.Describe(target, Traits{Used: used})
+		for _, name := range test.names {
+			project.AddReference(source, target, Reference{Kind: VariableWrite, Name: name})
+		}
+		if got := project.Writes(project.Couplings()[0]); got.Altered != test.did || got.MayAlter != test.mayHave {
+			t.Errorf("%d commits changed one of %q and %d may have, want %d and %d", got.Altered, test.names, got.MayAlter, test.did, test.mayHave)
 		}
 	}
 }

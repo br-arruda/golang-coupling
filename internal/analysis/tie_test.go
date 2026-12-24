@@ -2,6 +2,7 @@ package analysis_test
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -105,6 +106,116 @@ func TestAFileOfNoRevisionMeansAtTheBaselineWhatItMeansNow(t *testing.T) {
 				t.Errorf("the baseline has the couplings %v, want %v; now there is %d, want 1", couplings, test.couplings, now.Report.InternalCouplings)
 			}
 			wantNote(t, note, test.note)
+		})
+	}
+}
+
+// Each module has a package that writes a variable of another whose code git ignores. When its directory or its path is one that
+// another module had, with as many packages, it is the module of the revision that has its files, whatever they import and though
+// one of them was edited.
+func TestAModuleThatTakesTheDirectoryOrThePathOfAnotherOneKeepsItsIssues(t *testing.T) {
+	type module struct{ directory, path, variable string }
+	for name, test := range map[string]struct {
+		before []module
+		// removed and moved are the directories of now.
+		removed []string
+		moved   [][2]string
+		now     []module
+		// everyFile says that every file was edited, and not only one.
+		everyFile bool
+	}{
+		"the one below takes the root": {
+			before:  []module{{".", "example.com/m", "X"}, {"v2", "example.com/m/v2", "Y"}},
+			removed: []string{"go.mod", "web"}, moved: [][2]string{{"v2/go.mod", "go.mod"}, {"v2/web", "web"}},
+			now: []module{{".", "example.com/m/v2", "Y"}},
+		},
+		"the one at the root goes below": {
+			before:  []module{{".", "example.com/m", "X"}, {"v2", "example.com/m/v2", "Y"}},
+			removed: []string{"v2/go.mod", "v2/web"}, moved: [][2]string{{"go.mod", "v2/go.mod"}, {"web", "v2/web"}},
+			now: []module{{"v2", "example.com/m", "X"}},
+		},
+		"the first takes the place of the second": {
+			before:  []module{{"api", "example.com/api", "X"}, {"old", "example.com/old", "Y"}},
+			removed: []string{"old"}, moved: [][2]string{{"api", "old"}},
+			now: []module{{"old", "example.com/api", "X"}},
+		},
+		"the second takes the place of the first": {
+			before:  []module{{"api", "example.com/api", "X"}, {"old", "example.com/old", "Y"}},
+			removed: []string{"api"}, moved: [][2]string{{"old", "api"}},
+			now: []module{{"api", "example.com/old", "Y"}},
+		},
+		"the two change places": {
+			before: []module{{"api", "example.com/api", "X"}, {"old", "example.com/old", "Y"}},
+			moved:  [][2]string{{"api", "third"}, {"old", "api"}, {"third", "old"}},
+			now:    []module{{"api", "example.com/old", "Y"}, {"old", "example.com/api", "X"}},
+		},
+		"the first takes the path of the second": {
+			before:  []module{{"api", "example.com/api", "X"}, {"old", "example.com/old", "Y"}},
+			removed: []string{"old"},
+			now:     []module{{"api", "example.com/old", "X"}},
+		},
+		"the second takes the path of the first": {
+			before:  []module{{"api", "example.com/api", "X"}, {"old", "example.com/old", "Y"}},
+			removed: []string{"api"},
+			now:     []module{{"old", "example.com/api", "Y"}},
+		},
+		"the two exchange their paths": {
+			before: []module{{"api", "example.com/api", "X"}, {"old", "example.com/old", "Y"}},
+			now:    []module{{"api", "example.com/old", "X"}, {"old", "example.com/api", "Y"}},
+		},
+		"another one has its path in a directory that is not read": {
+			before: []module{{"a/testdata", "example.com/api", "Y"}, {"api", "example.com/api", "X"}},
+			moved:  [][2]string{{"api", "new"}},
+			now:    []module{{"new", "example.com/api", "X"}},
+		},
+		"another one has its path and neither has its files": {
+			before: []module{{"a", "example.com/api", "Y"}, {"api", "example.com/api", "X"}},
+			now:    []module{{"api", "example.com/api", "X"}}, everyFile: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			filesOf := func(modules []module) map[string]string {
+				files := map[string]string{}
+				for _, each := range modules {
+					files[each.directory+"/go.mod"] = "module " + each.path + "\n"
+					files[each.directory+"/web/web.go"] = "package web\n\nimport \"" + each.path + "/gen\"\n\nfunc Set() { gen." + each.variable + " = 1 }\n"
+					files[each.directory+"/web/edited.go"] = "package web\n"
+				}
+				return files
+			}
+			files := filesOf(test.before)
+			files[".gitignore"], files[".coupling.toml"] = "gen/\n", "[subdomains]\ncore = ['**']\n"
+			repository := repositoryOf(t, files)
+			if len(test.removed) > 0 {
+				git(t, repository, append([]string{"rm", "--quiet", "-r"}, test.removed...)...)
+			}
+			for _, each := range test.moved {
+				if err := os.MkdirAll(filepath.Dir(filepath.Join(repository, each[1])), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				git(t, repository, "mv", each[0], each[1])
+			}
+			for file, content := range filesOf(test.now) {
+				if test.everyFile {
+					content += "\n// Edited.\n"
+				}
+				write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
+			}
+			for _, each := range test.now {
+				write(t, filepath.Join(repository, each.directory, "web", "edited.go"), "package web\n\n// Edited.\n")
+				write(t, filepath.Join(repository, each.directory, "gen", "gen.go"), "package gen\n\nvar "+each.variable+" int\n")
+			}
+
+			now, then, changed, _ := comparedWith(t, repository, "HEAD")
+
+			if len(now.Report.Issues) < len(test.now) || len(changed.New)+len(changed.Worsened) != 0 || changed.Unchanged != len(now.Report.Issues) {
+				t.Errorf("the issues of now are\n%+v\nthose of the revision\n%+v\nand the comparison %+v, want each as it was", now.Report.Issues, then.Report.Issues, changed)
+			}
+			for _, note := range then.Manifest.Notes {
+				if note.Name == "type-errors" {
+					t.Errorf("the revision has the note %q, want none: its code is right", note.Text)
+				}
+			}
 		})
 	}
 }

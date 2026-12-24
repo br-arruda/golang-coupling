@@ -22,6 +22,9 @@ func (r Review) usesOf(declaration review.Declaration) []string {
 		when = " at " + r.Revision
 	}
 	var lines []string
+	if declaration.Unkeyed {
+		lines = append(lines, "  A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.")
+	}
 	switch {
 	case len(uses.Found) > 0:
 		lines = append(lines, fmt.Sprintf("  Used%s by %s, %s:", when,
@@ -42,6 +45,9 @@ func (r Review) usesOf(declaration review.Declaration) []string {
 		lines = append(lines, fmt.Sprintf("  Still used in the working tree, where nothing declares it any more, by %s, %s:",
 			numbered(len(uses.Left), "%d package", "%d packages"), numbered(referencesOf(uses.Left), "%d time", "%d times")))
 		lines = append(lines, of.users(uses.Left)...)
+	case uses.LiteralsUnder != "":
+		lines = append(lines, fmt.Sprintf("  No use that writes this name was found to be left in the working tree. "+
+			"The literals of %[1]s with no keys, which write none, are told under %[1]s.", uses.LiteralsUnder))
 	case isGone && len(uses.Found) > 0:
 		lines = append(lines, "  No use in the working tree was found to be left without it.")
 	}
@@ -74,9 +80,12 @@ func (n changedName) users(users []review.User) []string {
 	for _, each := range users {
 		lines = append(lines, "    "+coupling.DirectoryName(each.Directory))
 		for _, reference := range each.References {
-			line := "      " + useLine(reference.In, reference)
+			line := "      " + useLine(reference.In, reference.Reference)
 			if reference.Name != n.name {
 				line += ", of " + reference.Name
+			}
+			if reference.Unkeyed {
+				line += ", in a literal with no keys"
 			}
 			lines = append(lines, line)
 		}

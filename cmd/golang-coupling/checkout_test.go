@@ -42,6 +42,14 @@ func TestACheckoutThatHasNoLinksAndNoChangeIsToldWithNoChangeAndItsUnreadFilesOn
 	}
 }
 
+// lookOnlyInCommands makes the checkout of a clone sparse, with the files of cmd and those at the root. Before git 2.37 that has
+// to be asked for.
+func lookOnlyInCommands(t *testing.T, clone string) {
+	t.Helper()
+	git(t, clone, "config", "core.sparseCheckoutCone", "true")
+	git(t, clone, "sparse-checkout", "set", "cmd")
+}
+
 // sparseShop is a clone of the changing shop, made with these options, whose sparse checkout has only its command.
 func sparseShop(t *testing.T, options ...string) string {
 	t.Helper()
@@ -51,7 +59,7 @@ func sparseShop(t *testing.T, options ...string) string {
 	git(t, repository, "commit", "--quiet", "--message", "a command")
 	git(t, repository, "config", "uploadpack.allowFilter", "true")
 	clone := checkoutOf(t, repository, append([]string{"--sparse"}, options...)...)
-	git(t, clone, "sparse-checkout", "set", "cmd")
+	lookOnlyInCommands(t, clone)
 	return clone
 }
 
@@ -142,7 +150,7 @@ func TestAChangedFileThatASparseCheckoutLeavesOutIsToldOnceWithThatReason(t *tes
 	git(t, repository, "add", "--all")
 	git(t, repository, "commit", "--quiet", "--message", "a change")
 	clone := checkoutOf(t, repository, "--sparse")
-	git(t, clone, "sparse-checkout", "set", "cmd")
+	lookOnlyInCommands(t, clone)
 
 	printed := succeed(t, "--changed-since", "HEAD~1", clone)
 
@@ -181,7 +189,7 @@ func TestAReviewTellsWhatChangedOnlyInWhatTheCheckoutHas(t *testing.T) {
 	git(t, repository, "add", "--all")
 	git(t, repository, "commit", "--quiet", "--message", "a move")
 	clone := checkoutOf(t, repository, "--sparse")
-	git(t, clone, "sparse-checkout", "set", "cmd")
+	lookOnlyInCommands(t, clone)
 
 	printed := succeed(t, "--changed-since", "HEAD~1", "--all", clone)
 
@@ -189,6 +197,31 @@ func TestAReviewTellsWhatChangedOnlyInWhatTheCheckoutHas(t *testing.T) {
 		t.Errorf("the review tells of a package that the checkout does not have:\n%s", printed)
 	}
 	wantSaidOnce(t, printed, "(internal/rates and internal/site) are not in this checkout, which is sparse, so ")
+}
+
+// The package has its issue where it is now, which the checkout does not have.
+func TestAnIssueToldAsResolvedMayBeInTheFilesThatASparseCheckoutLeavesOut(t *testing.T) {
+	const note = "  - 1 issue of the baseline is told as resolved, and may be in the Go files that are not in this checkout, which is sparse.\n"
+	repository := changingShop(t)
+	git(t, repository, "mv", "internal/web", "site")
+	git(t, repository, "commit", "--quiet", "--message", "a move")
+	sparse, inPlace := checkoutOf(t, repository), checkoutOf(t, repository)
+	git(t, sparse, "config", "core.sparseCheckoutCone", "true")
+	git(t, sparse, "sparse-checkout", "set", "internal")
+	git(t, inPlace, "rm", "--quiet", "-r", "site")
+
+	diff := succeed(t, "--baseline", "HEAD~1", "--all", sparse)
+	wantSaidOnce(t, diff, "\n  Resolved: 1\n", "\nNotes of the baseline:\n"+note)
+	wantSaidOnce(t, succeed(t, "--check", "--baseline", "HEAD~1", sparse), "\nNotes of the baseline:\n"+note)
+	wantSaidOnce(t, succeed(t, "--baseline", "HEAD~1", "--json", sparse), strings.TrimPrefix(strings.TrimSpace(note), "- "))
+	for _, printed := range []string{
+		succeed(t, "--baseline", "HEAD~1", "--all", inPlace), // the whole of it was read
+		succeed(t, "--baseline", "HEAD", "--all", sparse),    // and here nothing is resolved
+	} {
+		if strings.Contains(printed, "told as resolved") {
+			t.Errorf("an issue is told as one that may be elsewhere, want none:\n%s", printed)
+		}
+	}
 }
 
 // shopWithASubmodule is a repository whose library is in a submodule, with its command changed since v1, and a clone of it that
@@ -255,6 +288,27 @@ func TestAReviewThatReadsTheRevisionSaysOnceWhichSubmoduleWasNotRead(t *testing.
 			t.Errorf("the review tells of the revision what it tells of now:\n%s", printed)
 		}
 	}
+}
+
+func TestEveryOutputSaysOnceWhichPackageThatIsImportedWasNotRead(t *testing.T) {
+	const start = "1 package of the project (./gen) that the code imports was not read, because no Go file of it was found to read, so "
+	root := projectOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "main.go": "package main\n\nimport \"example.com/shop/web\"\n\nfunc main() { web.Set() }\n",
+		"web/web.go": "package web\n\nimport \"example.com/shop/gen\"\n\nvar Port int\n\nfunc Set() { gen.X = Port }\n",
+	})
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "a start")
+	for _, flags := range []string{
+		"", "--summary", "--json", "--check", "--ai", "--hotspots", "--hotspots --json", "--deps", "--deps --json", "--impact web", "--trace Port",
+		"--baseline HEAD", "--baseline HEAD --json", "--check --baseline HEAD",
+	} {
+		t.Run(flags, func(t *testing.T) {
+			wantSaidOnce(t, succeed(t, append(strings.Fields(flags), root)...), start+"the couplings of the code there are unknown; generate it, or ")
+		})
+	}
+	write(t, filepath.Join(root, "web", "web.go"), "package web\n\nimport \"example.com/shop/gen\"\n\nfunc Set() { gen.X = 1 }\n")
+	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", root), start+"what the code there uses and what changed in what it declares are unknown; ")
 }
 
 // exits runs the command, which has to end with this code, and gives what it printed.

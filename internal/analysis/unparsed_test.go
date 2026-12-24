@@ -2,9 +2,11 @@ package analysis_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 func TestACommitMayHaveChangedAVariableOnlyWhenAVersionOfTheFileThatDeclaresItCannotBeParsed(t *testing.T) {
@@ -80,9 +82,11 @@ func TestACommitMayHaveChangedAVariableOnlyWhenAVersionOfTheFileThatDeclaresItCa
 				commitFiles(t, repository, files)
 			}
 
-			traits, _ := run(t, analysis.Options{Path: repository}).Project.Traits(packageOf("hub"))
+			project := run(t, analysis.Options{Path: repository}).Project
+			traits, _ := project.Traits(packageOf("hub"))
+			written := writesOf(t, project)
 
-			if did, mayHave := traits.Used.Altering("Now"), traits.Used.MayAlter("Now"); !traits.Used.Read || did != test.did || mayHave != test.mayHave {
+			if did, mayHave := written.Altered, written.MayAlter; !traits.Used.Read || did != test.did || mayHave != test.mayHave {
 				t.Errorf("%d commits changed the variable and %d may have, want %d and %d, in %+v", did, mayHave, test.did, test.mayHave, traits.Used)
 			}
 		})
@@ -124,11 +128,25 @@ func TestAFileThatAMergeBrokeOrMendedIsReadFromTheCommitsAroundTheMerge(t *testi
 				commitFiles(t, repository, files)
 			}
 
-			traits, _ := run(t, analysis.Options{Path: repository}).Project.Traits(packageOf("hub"))
+			project := run(t, analysis.Options{Path: repository}).Project
+			traits, _ := project.Traits(packageOf("hub"))
+			written := writesOf(t, project)
 
-			if did, mayHave := traits.Used.Altering("Now"), traits.Used.MayAlter("Now"); did != 0 || mayHave != test.mayHave {
+			if did, mayHave := written.Altered, written.MayAlter; did != 0 || mayHave != test.mayHave {
 				t.Errorf("%d commits changed the variable and %d may have, want 0 and %d, in %+v", did, mayHave, test.mayHave, traits.Used)
 			}
 		})
 	}
+}
+
+// writesOf is what the package that writes the variable Now does to it.
+func writesOf(t *testing.T, project *coupling.Project) coupling.Writes {
+	t.Helper()
+	for _, c := range project.Couplings() {
+		if written := project.Writes(c); slices.Equal(written.Variables, []string{"Now"}) {
+			return written
+		}
+	}
+	t.Fatal("no package writes the variable alone")
+	return coupling.Writes{}
 }

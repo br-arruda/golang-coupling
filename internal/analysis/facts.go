@@ -31,6 +31,7 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 func factsOfReading(settings rules, found *source.Discovery, reading *source.Reading) manifest.Facts {
 	facts := factsOfFiles(settings, found)
 	facts.OutsideNotRead = reading.OutsideNotRead
+	facts.PackagesNotRead = notFound(settings, found.Root, reading.Unread)
 	facts.Unreadable = append(facts.Unreadable, unparsed(reading)...)
 	shown := reading.Project.DisplayNames()
 	facts.TypeErrors = typeErrors(reading, shown)
@@ -50,6 +51,7 @@ func factsOfFiles(settings rules, found *source.Discovery) manifest.Facts {
 		NotCheckedOut:        leftOut(found, source.NotCheckedOut),
 		Submodules:           submodulesIn(found, true),
 		SubmodulesUnused:     submodulesIn(found, false),
+		InSubmodules:         inSubmodules(found),
 		ModulesUnused:        unusedIn(found),
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),
@@ -127,6 +129,30 @@ func submodulesIn(found *source.Discovery, isUsed bool) []string {
 	for _, each := range found.Submodules {
 		if each.IsUsed == isUsed && !each.IsExcluded && !each.IsGone {
 			names = append(names, pathFrom(found.Root, each.Dir))
+		}
+	}
+	return names
+}
+
+// inSubmodules are the files that were read in the directories of the submodules that are not checked out.
+func inSubmodules(found *source.Discovery) []string {
+	var files []string
+	for _, pkg := range found.Packages {
+		for _, file := range pkg.Files {
+			if inNotCheckedOut(found, file.Path) {
+				files = append(files, pathFrom(found.Root, file.Path))
+			}
+		}
+	}
+	return files
+}
+
+// notFound are the names of the packages in these directories, but for those that the configuration would leave out.
+func notFound(settings rules, root string, directories []string) []string {
+	var names []string
+	for _, each := range directories {
+		if !settings.Excludes(filepath.Join(each, "any.go")) {
+			names = append(names, coupling.DirectoryName(pathFrom(root, each)))
 		}
 	}
 	return names

@@ -11,12 +11,12 @@ import (
 
 // usersOfShop are two packages with these uses of a name, and one of its parts.
 func usersOfShop(name string) []review.User {
-	at := func(file string, line int, kind coupling.Kind, name, in string) coupling.Reference {
-		return coupling.Reference{Kind: kind, File: file, Line: line, Name: name, In: in}
+	at := func(file string, line int, kind coupling.Kind, name, in string) review.Reference {
+		return review.Reference{Reference: coupling.Reference{Kind: kind, File: file, Line: line, Name: name, In: in}}
 	}
 	return []review.User{
-		{Neighbour: review.Neighbour{ImportPath: "example.com/shop", Directory: "."}, References: []coupling.Reference{at("a.go", 9, coupling.Call, name, "Run")}},
-		{Neighbour: review.Neighbour{ImportPath: "example.com/shop/web", Directory: "web"}, References: []coupling.Reference{
+		{Neighbour: review.Neighbour{ImportPath: "example.com/shop", Directory: "."}, References: []review.Reference{at("a.go", 9, coupling.Call, name, "Run")}},
+		{Neighbour: review.Neighbour{ImportPath: "example.com/shop/web", Directory: "web"}, References: []review.Reference{
 			at("web/a.go", 7, coupling.VariableWrite, name, "Serve"), at("web/b.go", 3, coupling.FieldRead, name+".Name", "Get"),
 		}},
 	}
@@ -62,6 +62,53 @@ func TestEachDeclarationHasItsUsesBelowItOrASentence(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			expect(t, reviewWith(review.Package{}, changedWith(test.change, test.declared, test.kind, test.uses)), test.want)
 		})
+	}
+}
+
+func TestAStructWhoseLiteralsWithNoKeysChangedSaysItAndWhichUsesTheyAre(t *testing.T) {
+	uses := review.Uses{Found: usersOfShop("Shop")[1:]}
+	uses.Found[0].References[1].Unkeyed = true
+	declared := changedWith(review.Visible, "Shop", coupling.TypeDeclaration, uses)
+	declared.Unkeyed = true
+	of := reviewWith(review.Package{}, declared)
+
+	expect(t, of, `    - Shop (type) - store/a.go:5
+      A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.
+      Used by 1 package, 2 times:
+        ./web
+          🟠 Serve (VariableWrite, Functional) - web/a.go:7
+          🟡 Get (FieldRead, Model) - web/b.go:3, of Shop.Name, in a literal with no keys
+`)
+	got := onOneLine(t, written(t, ReviewJSON{Review: of}))
+	for _, want := range []string{
+		`"line":5,"changes_literals_with_no_keys":true,"uses":`, `"in":"Get","is_in_literal_with_no_keys":true}`, `"in":"Serve"}`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the document is\n%s\nwant in it\n%s", got, want)
+		}
+	}
+}
+
+func TestARemovedFieldSaysWhereTheLiteralsWithNoKeysOfItsStructAreTold(t *testing.T) {
+	uses := review.Uses{Found: usersOfShop("Shop.Name")[:1], LiteralsUnder: "Shop"}
+	of := reviewWith(review.Package{}, changedWith(review.Removed, "Shop.Name", coupling.FieldDeclaration, uses))
+
+	expect(t, of, "a.go:9\n      No use that writes this name was found to be left in the working tree. "+
+		"The literals of Shop with no keys, which write none, are told under Shop.\n")
+	const want = `"told_under_parts":0,"left_without_declaration":[],"literals_with_no_keys_told_under":"Shop"}`
+	if got := onOneLine(t, written(t, ReviewJSON{Review: of})); !strings.Contains(got, want) {
+		t.Errorf("the document is\n%s\nwant in it\n%s", got, want)
+	}
+}
+
+func TestAStructOfWhichNoLiteralWithNoKeysWasFoundIsNamedInWhatIsNotKnown(t *testing.T) {
+	of := reviewWith(review.Package{})
+	of.Unknown.Structs = []review.Struct{{Directory: "store", Name: "Shop"}, {Directory: ".", Name: "Size"}}
+
+	expect(t, of, "whether there is one elsewhere, or one of a type that another package defines from the struct, is not known:\n    - Shop - ./store\n    - Size - .\n")
+	const want = `"structs_with_no_literal_found":[{"directory":"store","name":"Shop"},{"directory":".","name":"Size"}]`
+	if got := onOneLine(t, written(t, ReviewJSON{Review: of})); !strings.Contains(got, want) {
+		t.Errorf("the document is\n%s\nwant in it\n%s", got, want)
 	}
 }
 

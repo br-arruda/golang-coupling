@@ -87,7 +87,7 @@ func TestAnImportWhoseNamesCouldNotBeTiedStillTellsThePackageAndItsModule(t *tes
 		}},
 		{[]string{"--impact", "b", lacking}, []string{"./a"}},
 		{[]string{"--summary", lacking}, []string{
-			"  - 1 name in 1 file (a/a.go) could not be found in what was read of the package of the project that declares it, so the references through it are missing, but for the writes; " +
+			"  - 1 name in 1 file (a/a.go) could not be found in what was read of the package of the project that may declare it, so the references through it are missing, but for the writes of a variable; " +
 				"an import left with none is told as one Contract reference with no name, which says only that the package is used.\n",
 		}},
 	} {

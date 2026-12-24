@@ -165,14 +165,16 @@ func TestTheCouplingsAndTheirReferencesAreListedInOneOrderWhateverTheOrderTheyWe
 		Reference
 	}
 	want := []reference{
-		{a, b, Reference{Call, "a/x.go", 9, "F", ""}},
-		{a, b, Reference{Call, "a/x.go", 10, "E", ""}},
-		{a, b, Reference{Call, "a/x.go", 10, "F", ""}},
-		{a, b, Reference{Call, "a/x.go", 10, "F", "G"}},
-		{a, b, Reference{TypeUse, "a/x.go", 10, "A", ""}},
-		{a, b, Reference{Call, "a/y.go", 1, "F", ""}},
-		{a, c, Reference{Call, "a/x.go", 1, "F", ""}},
-		{b, a, Reference{Call, "a/x.go", 1, "F", ""}},
+		{a, b, Reference{Call, "a/x.go", 9, "F", "", false}},
+		{a, b, Reference{Call, "a/x.go", 10, "E", "", false}},
+		{a, b, Reference{Call, "a/x.go", 10, "F", "", false}},
+		{a, b, Reference{Call, "a/x.go", 10, "F", "G", false}},
+		{a, b, Reference{TypeUse, "a/x.go", 10, "A", "", false}},
+		{a, b, Reference{BareImport, "a/y.go", 1, "", "", false}},
+		{a, b, Reference{BareImport, "a/y.go", 1, "", "", true}},
+		{a, b, Reference{Call, "a/y.go", 1, "F", "", false}},
+		{a, c, Reference{Call, "a/x.go", 1, "F", "", false}},
+		{b, a, Reference{Call, "a/x.go", 1, "F", "", false}},
 	}
 	for first := range want {
 		project := NewProject(app)

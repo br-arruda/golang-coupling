@@ -83,6 +83,11 @@ In a directory of a Go module, or with modules below it:
 golang-coupling --summary
 ```
 
+The project is every module there. One in a repository of its own, as a git submodule is, counts only
+where the project is built with it: by a local `replace`, a `go.work` or an import of a directory in
+it. Its volatility is then not known unless `.coupling.toml` declares it, as the history that is read
+is not its own. Any other is left out, and a note says so.
+
 This is what it says of this repository. The history of git changes with every commit, so `--no-git`
 leaves it out of this example; leave the flag out on your project.
 
@@ -96,8 +101,8 @@ Grade: A | Balance Score: 1.00/1.00 | Packages: 11
 Why this grade: No graded coupling issues across 25 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  25 between packages of the project / 136 to packages outside it, not in the shares below
-  Strength:   Contract 20% / Model 80% / Functional 0% / Intrusive 0%
+  Couplings:  25 between packages of the project / 137 to packages outside it, not in the shares below
+  Strength:   Contract 16% / Model 84% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 48% / Medium 0% / High 52%
 
@@ -105,7 +110,7 @@ Balance State:
   ✅ Loose Coupling (weak): 25 (100%)
 
 Detected Issues: None above Low
-  ⚪ Low: 22 not listed — see --all
+  ⚪ Low: 23 not listed — see --all
 
 Not Analyzed (blind spots):
 Run-specific notes:
@@ -117,7 +122,7 @@ Run-specific notes:
 
 | Part | What it means |
 |---|---|
-| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best with fewer than 10 couplings, while the volatility of one is not known, or while the checkout lacks code of the project: files that a sparse one leaves out, or a submodule that the project is built with |
+| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in three cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out; or the project is built with the code of a git submodule that is not checked out |
 | Balance Score | The mean of the couplings, each from 0 to 1. It is 0.99 or 1.00 on the projects that the tool is validated on, and the grade does not come from it |
 | Why this grade | The issues that weigh the most, and what kept the grade from being better |
 | 3-Dimensional Analysis | The couplings by what one package knows of the other, by how far apart they are, and by how often the other changes |
@@ -221,7 +226,10 @@ Blocking New/Worsened Issues:
 ### What a change declares: `--changed-since REF`
 
 The functions, types, fields and other names that the working tree added, removed or changed since a
-revision, and whether other packages can see them.
+revision, and whether other packages can see them. Under each name that was removed or changed, and
+that other packages can see, are the places where they use it: those of now or, for one that was
+removed, those at the revision and those that are left. Where none was found, it says what could hide
+one.
 
 <!-- output in the reviewed shop; from "./internal/store"; to "./internal/tax" -->
 ```console
@@ -356,11 +364,14 @@ $ golang-coupling --history=4
 
 ### In the browser: `--web`
 
-The grade with its reason, the packages by directory with a search, and what was not analyzed. The
-command serves the pages itself, from the binary and with no network, to this machine alone, until
+The grade with its reason, the packages by directory with a search, and what was not analyzed. It
+lists every issue, the worst first, and leads from each to its evidence and to the lines of code around
+it. The page of a package says how volatile it is, and what that rests on. The other views, as the
+graph and the history, are still to come.
+
+The command serves the pages itself, from the binary and with no network, to this machine alone, until
 Ctrl+C. It opens the browser unless you say `--no-open`, and uses the port 3000 unless you say
-`--port N`. It shows the project as it was when the command started. The other views of the panel are
-still to come.
+`--port N`. It shows the project as it was when the command started.
 
 <!-- served in the shop -->
 ```console
@@ -445,7 +456,8 @@ jobs:
   not known is taken as the worst case, and never as stable.
 - **It needs every file.** With a `sparse-checkout` in that step, the code that is left out is not read,
   and no grade is above B. The comparison leaves it out of the revision too, so it is not told as
-  resolved.
+  resolved. The limit is the same for a git submodule that the project is built with: the action
+  fetches none unless you add `submodules: recursive`.
 - **It names the version that it runs.** A new version may weigh an issue otherwise, so take one on
   purpose. The ratchet reads both sides with the same version, so an upgrade alone makes nothing new.
 

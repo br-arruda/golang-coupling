@@ -68,6 +68,8 @@ type declaredDocument struct {
 	Visible bool                     `json:"is_visible_to_others"`
 	File    string                   `json:"file"`
 	Line    int                      `json:"line"`
+	// Unkeyed is absent when it is false.
+	Unkeyed bool `json:"changes_literals_with_no_keys,omitempty"`
 	// Uses is absent for one that was added and for one that is not visible.
 	Uses *usesDocument `json:"uses,omitempty"`
 }
@@ -79,6 +81,8 @@ type usesDocument struct {
 	// OfParts is how many are of a part that was removed or changed too, and are found only there.
 	OfParts int            `json:"told_under_parts"`
 	Left    []userDocument `json:"left_without_declaration"`
+	// LiteralsUnder is absent but for a removed field whose struct has literals with no keys: those are not in Left.
+	LiteralsUnder string `json:"literals_with_no_keys_told_under,omitempty"`
 }
 
 type userDocument struct {
@@ -90,6 +94,8 @@ type userDocument struct {
 type useDocument struct {
 	referenceDocument
 	In string `json:"in,omitempty"`
+	// Unkeyed is absent when it is false.
+	Unkeyed bool `json:"is_in_literal_with_no_keys,omitempty"`
 }
 
 type unknownDocument struct {
@@ -98,10 +104,17 @@ type unknownDocument struct {
 	Broken      []brokenDocument      `json:"files_not_read_whole"`
 	Unversioned []notComparedDocument `json:"files_with_no_earlier_version"`
 	Elsewhere   int                   `json:"files_changed_elsewhere"`
+	// Structs changed only for a literal with no keys, and none was found.
+	Structs []structDocument `json:"structs_with_no_literal_found"`
 	// OtherPlatform is how many files of the project were not read, whose uses are in no list.
 	OtherPlatform int `json:"files_for_other_platforms"`
 	// AtRevision are the notes about the revision that those of the manifest do not have.
 	AtRevision []unseenDocument `json:"notes_of_revision"`
+}
+
+type structDocument struct {
+	Directory string `json:"directory"`
+	Name      string `json:"name"`
 }
 
 type notComparedDocument struct {
@@ -135,6 +148,7 @@ func (r ReviewJSON) Write(w io.Writer) error {
 			Broken:      listOf(r.Unknown.Broken, func(each review.Broken) brokenDocument { return brokenDocument(each) }),
 			Unversioned: listOf(r.Unknown.Unversioned, files),
 			Elsewhere:   r.Unknown.Elsewhere,
+			Structs:     listOf(r.Unknown.Structs, func(each review.Struct) structDocument { return structDocument(each) }),
 
 			OtherPlatform: r.Unknown.OtherPlatform,
 			AtRevision:    listOf(r.Unknown.AtRevision, noteDocument),
@@ -160,18 +174,19 @@ func neighbourNamed(neighbour review.Neighbour) namedDocument { return namedDocu
 func declaredOf(declaration review.Declaration) declaredDocument {
 	document := declaredDocument{
 		Name: declaration.Name, Kind: declaration.Kind, Change: declaration.Change, Visible: declaration.Visible,
-		File: declaration.File, Line: declaration.Line,
+		File: declaration.File, Line: declaration.Line, Unkeyed: declaration.Unkeyed,
 	}
 	if uses := declaration.Uses; uses != nil {
 		document.Uses = &usesDocument{
 			AtRevision: declaration.Change == review.Removed, Found: listOf(uses.Found, userOf), OfParts: uses.OfParts, Left: listOf(uses.Left, userOf),
+			LiteralsUnder: uses.LiteralsUnder,
 		}
 	}
 	return document
 }
 
 func userOf(user review.User) userDocument {
-	return userDocument{Package: namedDocument(user.Neighbour), References: listOf(user.References, func(each coupling.Reference) useDocument {
-		return useDocument{referenceOf(each), each.In}
+	return userDocument{Package: namedDocument(user.Neighbour), References: listOf(user.References, func(each review.Reference) useDocument {
+		return useDocument{referenceOf(each.Reference), each.In, each.Unkeyed}
 	})}
 }

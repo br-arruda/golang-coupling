@@ -36,6 +36,7 @@ func wantUsed(t *testing.T, got *analysis.Analysis, directory string, want coupl
 	used.Changes = slices.Clone(used.Changes)
 	for i := range used.Changes {
 		used.Changes[i].Doubtful = nil // unparsed_test.go has the tests of these
+		used.Changes[i].Commit = 0     // and written_test.go of this
 	}
 	if !reflect.DeepEqual(used, want) {
 		t.Errorf("of what others use of %s the project knows %+v, want %+v", directory, used, want)

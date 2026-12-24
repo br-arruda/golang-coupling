@@ -40,6 +40,8 @@ type Unknown struct {
 	// Unversioned are the Go files that an analysis reads and of which nothing tells an earlier version, by the reasons Ignored,
 	// Links and Submodules. Whether they changed is not known.
 	Unversioned []NotCompared
+	// Structs are those that changed only for a literal with no keys, when none was found: "Type" by the directory of its package.
+	Structs []Struct
 	// Elsewhere is how many files changed in the repository out of the directory.
 	Elsewhere int
 	// OtherPlatform is how many files for another platform the project has, whose uses are in no list.
@@ -55,6 +57,9 @@ type NotCompared struct {
 	Reason Reason
 	Files  []string
 }
+
+// Struct is one of a package, by its directory.
+type Struct struct{ Directory, Name string }
 
 // Reason is why a changed file is not compared. Its text is short, in kebab-case, and never changes.
 type Reason string
@@ -169,17 +174,26 @@ type Declaration struct {
 	// File and Line are where it is or, when it was removed, where it was.
 	File string
 	Line int
+	// Unkeyed says that a literal of the struct with no keys, which another package could write, no longer has its values in
+	// the fields that they were in: the order or the number of the fields is not as it was.
+	Unkeyed bool
+	// Otherwise is the change that it has without those literals, empty when it has none.
+	Otherwise Change
 	// Uses is nil for one that was added and for one that no other package can name.
 	Uses *Uses
 }
 
 // Uses are where other packages of the project use a declaration that was removed or changed, by its name or by that of a
-// part of it. They come by package, and the references of each by file and line.
+// part of it. They come by package, and the references of each by file and line. When the change is of the literals with no
+// keys, the packages that have one, and the values in it, come before the others.
 type Uses struct {
 	// Found are those of now or, for a declaration that was removed, those of the revision.
 	Found []User
 	// Left are those of now of a declaration that was removed.
 	Left []User
+	// LiteralsUnder is the struct of a field that was removed, when it changed for its literals with no keys: they do not write
+	// the name of the field, so they are told under the struct and not in Left. It is empty for any other.
+	LiteralsUnder string
 	// OfParts is how many are of a part that was removed or changed too, and are told only there.
 	OfParts int
 }
@@ -187,5 +201,12 @@ type Uses struct {
 // User is a package that uses a declaration, with its references to it.
 type User struct {
 	Neighbour
-	References []coupling.Reference
+	References []Reference
+}
+
+// Reference is one place where a package uses a declaration.
+type Reference struct {
+	coupling.Reference
+	// Unkeyed says that it is a value in a struct literal with no keys, which its place ties to the field.
+	Unkeyed bool
 }

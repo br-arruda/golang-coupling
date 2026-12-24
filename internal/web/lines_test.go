@@ -16,7 +16,7 @@ import (
 
 // The evidence of the document names a line, and that is what a page asks for.
 func TestTheLinesAroundAPlaceOfTheEvidenceAreGiven(t *testing.T) {
-	root := t.TempDir()
+	root := newDirectory(t)
 	put(t, root, "store/store.go", numberedLines(30))
 
 	for line, want := range map[int][2]int{1: {1, 8}, 12: {5, 19}, 30: {23, 30}} {
@@ -35,7 +35,7 @@ func TestTheLinesAroundAPlaceOfTheEvidenceAreGiven(t *testing.T) {
 
 // The document names nothing that the configuration excludes nor that was not analyzed, so none of it can be asked for.
 func TestOnlyAPlaceThatTheEvidenceNamesIsGiven(t *testing.T) {
-	root := t.TempDir()
+	root := newDirectory(t)
 	for _, file := range []string{"store/store.go", "store/other.go", "excluded/keys.go", "ignored.go", ".env", "go.mod"} {
 		put(t, root, file, numberedLines(30))
 	}
@@ -53,7 +53,7 @@ func TestOnlyAPlaceThatTheEvidenceNamesIsGiven(t *testing.T) {
 }
 
 func TestARequestThatNamesNoPlaceIsWrong(t *testing.T) {
-	root := t.TempDir()
+	root := newDirectory(t)
 	put(t, root, "a.go", numberedLines(30))
 	for _, query := range []string{
 		"", "file=a.go", "line=7", "file=a.go&line=", "file=a.go&line=x", "file=a.go&line=0", "file=a.go&line=-7", "file=a.go&line=7.0",
@@ -67,25 +67,29 @@ func TestARequestThatNamesNoPlaceIsWrong(t *testing.T) {
 // The evidence comes from the source of a project that may be of somebody else, and its files may have changed since: what it
 // names is looked at as if anybody had named it.
 func TestAPlaceOutsideTheAnalyzedDirectoryIsRefusedEvenWhenTheEvidenceNamesIt(t *testing.T) {
-	above := t.TempDir()
+	above := newDirectory(t)
 	root := filepath.Join(above, "project")
 	put(t, above, "secret.go", "package secret\n")
 	put(t, root, "a.go", "package a\n")
 	for _, file := range []string{"../secret.go", "a/../../secret.go", filepath.ToSlash(filepath.Join(above, "secret.go")), "/secret.go", ".."} {
-		wantRefused(t, askLines(naming(root, file, 1), file, 1), http.StatusForbidden, "package")
+		answer := askLines(naming(root, file, 1), file, 1)
+		wantRefused(t, answer, http.StatusForbidden, "package")
+		wantWhy(t, answer, "it is outside the analyzed directory")
 	}
 }
 
 func TestAFileThatIsNoGoFileIsRefusedEvenWhenTheEvidenceNamesIt(t *testing.T) {
-	root := t.TempDir()
+	root := newDirectory(t)
 	for _, file := range []string{".env", "go.mod", "keys.go.txt", "go", "a.GO"} {
 		put(t, root, file, "SECRET\n")
-		wantRefused(t, askLines(naming(root, file, 1), file, 1), http.StatusForbidden, root)
+		answer := askLines(naming(root, file, 1), file, 1)
+		wantRefused(t, answer, http.StatusForbidden, root)
+		wantWhy(t, answer, "it is not a Go file")
 	}
 }
 
 func TestALinkIsFollowedOnlyToAGoFileOfTheAnalyzedDirectory(t *testing.T) {
-	above := t.TempDir()
+	above := newDirectory(t)
 	root := filepath.Join(above, "project")
 	put(t, above, "secret.go", "SECRET\n")
 	put(t, above, "outside/secret.go", "SECRET\n")
@@ -119,26 +123,66 @@ func TestALinkIsFollowedOnlyToAGoFileOfTheAnalyzedDirectory(t *testing.T) {
 	}
 }
 
+// The server goes on while the person works, and what is then in the place of the project was not analyzed.
+func TestAfterTheAnalyzedDirectoryIsReplacedNothingIsGiven(t *testing.T) {
+	for name, replace := range map[string]struct {
+		by  func(t *testing.T, root, other string)
+		why string
+	}{
+		"by a link": {func(t *testing.T, root, other string) { link(t, other, root) }, "it is outside the analyzed directory"},
+		"by another directory": {func(t *testing.T, root, other string) {
+			if err := os.Rename(other, root); err != nil {
+				t.Fatal(err)
+			}
+		}, "another directory is now in the place of the analyzed one"},
+		"by nothing": {func(*testing.T, string, string) {}, "cannot be read"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			above := newDirectory(t)
+			root, other := filepath.Join(above, "project"), filepath.Join(above, "other")
+			put(t, root, "a.go", "package a\n")
+			put(t, other, "a.go", "SECRET\n")
+			server := handler(address, naming(root, "a.go", 1))
+			given(t, askOf(server, "file=a.go&line=1"))
+
+			if err := os.Rename(root, filepath.Join(above, "moved")); err != nil {
+				t.Fatal(err)
+			}
+			replace.by(t, root, other)
+
+			answer := askOf(server, "file=a.go&line=1")
+			if answer.Code == http.StatusOK || strings.Contains(answer.Body.String(), "SECRET") || strings.Contains(answer.Body.String(), above) {
+				t.Errorf("the answer is %d and\n%s\nwant a refusal with no path of the machine", answer.Code, answer.Body)
+			}
+			wantWhy(t, answer, replace.why)
+		})
+	}
+}
+
 func TestADirectoryAndAFileThatIsNotThereAreRefused(t *testing.T) {
-	root := t.TempDir()
+	root := newDirectory(t)
 	put(t, root, "directory.go/a.go", "package a\n")
 
-	wantRefused(t, askLines(naming(root, "directory.go", 1), "directory.go", 1), http.StatusForbidden, root)
+	answer := askLines(naming(root, "directory.go", 1), "directory.go", 1)
+	wantRefused(t, answer, http.StatusForbidden, root)
+	wantWhy(t, answer, "it is not a file")
 	wantRefused(t, askLines(naming(root, "gone.go", 1), "gone.go", 1), http.StatusNotFound, root)
 }
 
 func TestAFileThatIsTooLargeIsRefusedAndItsSizeIsNotRead(t *testing.T) {
-	root := t.TempDir()
+	root := newDirectory(t)
 	put(t, root, "large.go", "package a\n")
 	if err := os.Truncate(filepath.Join(root, "large.go"), mostBytes+1); err != nil {
 		t.Fatal(err)
 	}
 
-	wantRefused(t, askLines(naming(root, "large.go", 1), "large.go", 1), http.StatusForbidden, root)
+	answer := askLines(naming(root, "large.go", 1), "large.go", 1)
+	wantRefused(t, answer, http.StatusForbidden, root)
+	wantWhy(t, answer, "it is too large")
 }
 
 func TestALongLineIsCutAndSaysSo(t *testing.T) {
-	root := t.TempDir()
+	root := newDirectory(t)
 	put(t, root, "a.go", strings.Repeat("é", mostOfALine)+"\n"+strings.Repeat("é", mostOfALine+1)+"\r\nend")
 
 	got := given(t, askLines(naming(root, "a.go", 1), "a.go", 1)).Lines
@@ -151,7 +195,7 @@ func TestALongLineIsCutAndSaysSo(t *testing.T) {
 
 // A letter that turns the text around shows a code that is not the one that runs.
 func TestALetterThatIsNotSeenIsWritten(t *testing.T) {
-	root := t.TempDir()
+	root := newDirectory(t)
 	put(t, root, "a.go", "\tif x \u202e{ // <b>\x00\x1b[31m\xff é 世界\u200b\n")
 
 	got := given(t, askLines(naming(root, "a.go", 1), "a.go", 1)).Lines[0].Text
@@ -162,7 +206,7 @@ func TestALetterThatIsNotSeenIsWritten(t *testing.T) {
 }
 
 func TestAFileThatChangedSinceTheAnalysisIsToldAsSuch(t *testing.T) {
-	root := t.TempDir()
+	root := newDirectory(t)
 	put(t, root, "a.go", numberedLines(9))
 	analyzed := naming(root, "a.go", 7)
 	later := analyzed.Since.Add(time.Hour)
@@ -183,7 +227,7 @@ func TestAFileThatChangedSinceTheAnalysisIsToldAsSuch(t *testing.T) {
 }
 
 func TestTheLinesAreForThePanelAlone(t *testing.T) {
-	root := t.TempDir()
+	root := newDirectory(t)
 	put(t, root, "a.go", "package secret\n")
 	analyzed := naming(root, "a.go", 1)
 	for _, test := range []struct {
@@ -214,10 +258,14 @@ func askLines(analyzed Analyzed, file string, line int) *httptest.ResponseRecord
 }
 
 func askQuery(analyzed Analyzed, query string) *httptest.ResponseRecorder {
+	return askOf(handler(address, analyzed), query)
+}
+
+func askOf(server http.Handler, query string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, "/api/lines", nil)
 	request.URL.RawQuery, request.Host = query, address
 	answer := httptest.NewRecorder()
-	handler(address, analyzed).ServeHTTP(answer, request)
+	server.ServeHTTP(answer, request)
 	return answer
 }
 
@@ -237,6 +285,25 @@ func wantRefused(t *testing.T, answer *httptest.ResponseRecorder, status int, se
 	if answer.Code != status || strings.Count(text, "\n") != 1 || strings.Contains(text, secret) || strings.Contains(text, "// line") {
 		t.Errorf("the answer is %d and\n%s\nwant %d and a line with the reason", answer.Code, text, status)
 	}
+}
+
+// wantWhy wants this reason, as one refusal has the status of another.
+func wantWhy(t *testing.T, answer *httptest.ResponseRecorder, why string) {
+	t.Helper()
+	if text := answer.Body.String(); !strings.Contains(text, why) {
+		t.Errorf("the answer is\n%s\nwant the reason that %s", text, why)
+	}
+}
+
+// newDirectory gives a directory by its path with no link in it, as the analysis gives the analyzed one. The temporary
+// directory of macOS is below a link, and that of Windows may have a short name.
+func newDirectory(t *testing.T) string {
+	t.Helper()
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return directory
 }
 
 func numberedLines(count int) string {

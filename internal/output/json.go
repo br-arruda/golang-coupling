@@ -134,13 +134,14 @@ func (j JSON) Write(w io.Writer) error {
 	})
 }
 
-// writeIndented writes a document as every one is written: its texts as they are, and a line break at the end.
+// writeOnOneLine writes a document that only the pages of the panel read: its texts as they are, and a line break at the end.
 func writeOnOneLine(w io.Writer, document any) error {
 	encoder := json.NewEncoder(w)
 	encoder.SetEscapeHTML(false)
 	return encoder.Encode(document)
 }
 
+// writeIndented writes a document as every other is written: its texts as they are, and a line break at the end.
 func writeIndented(w io.Writer, document any) error {
 	encoder := json.NewEncoder(w)
 	encoder.SetEscapeHTML(false)

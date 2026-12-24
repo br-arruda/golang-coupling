@@ -33,13 +33,20 @@ type Reading struct {
 	// Alone are the files that use exported names which stand alone and that nothing declares, when more than one import with a
 	// dot may give them, or the package itself, which was not read whole. The references through these names are missing.
 	Alone []Untied
-	// Missing are the files that use names of packages of the project where they were not found, when a package was not read
-	// whole or is maybe not in the version that is used. The references through these names are missing.
+	// Missing are the files that use names of packages of the project where they were not found, or fields and methods that a
+	// type of one was not found to have, when a package was not read whole or is maybe not in the version that is used. The
+	// references through these names are missing.
 	Missing []Untied
+	// Unread are the absolute paths of the directories of the packages of the project that what was read imports and of which no
+	// file was found, but for those that the discovery tells otherwise.
+	Unread []string
 	// OutsideNotRead says that the project imports packages from outside it, whose types are not known.
 	OutsideNotRead bool
-	// Lost are the uses of a name that the package of the project that should declare it does not, by package, file and line.
+	// Lost are the uses of a name that the package of the project that should declare it does not, and the values that literals
+	// with no keys have for a struct with no field, by package, file and line.
 	Lost []Lost
+	// Unkeyed are the uses of a field that are a value in a struct literal with no keys, which its place ties to the field.
+	Unkeyed map[coupling.Use]bool
 }
 
 // Unparsed is a file that was not read whole.
@@ -75,12 +82,14 @@ func Read(found *Discovery) *Reading {
 	project.SetSubmodulesNotRead(found.submodulesNotRead())
 	reader := newReader(found, project)
 	reader.readAll()
-	return reader.told()
+	reading := reader.told()
+	reading.Unread = reader.unreadIn(found)
+	return reading
 }
 
 // told is the answer, with what each package keeps of what could not be read of it.
 func (r *reader) told() *Reading {
-	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost)}
+	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), Unkeyed: r.unkeyed}
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
 		reading.Unparsed = append(reading.Unparsed, each.unparsed...)

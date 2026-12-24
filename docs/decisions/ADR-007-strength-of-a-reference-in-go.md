@@ -62,9 +62,12 @@ strength.**
   imports whose package names are not sure, a name that is declared in a file that was not read —
   the import gives one reference with no name, Contract, the weakest claim, and a note counts the
   names that were not tied. A write is the exception: only a variable of another package can be
-  written, so a write of a name that was not found is a reference to that variable, Functional.
-  Before the review of round 12 such an import gave nothing, and
-  `--deps` did not list a module that was imported with a dot.
+  written, so a write of a name that was not found, written with the name of its package
+  (`kit.Gone = 1`), is a reference to that variable, Functional. A write through an import with a
+  dot is of a name that stands alone, which may be of the file's own package: it is not told as a
+  write, and the note counts the name. An import that is written only for its effect, with `_`, is
+  known to use no name, and the evidence says the two apart. Before the review of round 12 such an
+  import gave nothing, and `--deps` did not list a module that was imported with a dot.
 - **The coupling of two packages has the strongest strength among its references** (ADR-003).
 - **A coupling is strong when it is Functional or Intrusive, and weak when it is Model or Contract.**
   The five classifications of a coupling use this cut.

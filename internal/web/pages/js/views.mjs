@@ -65,7 +65,6 @@ function gradeSection(panel) {
         const field = `${name.toLowerCase()}_issues`;
         return { name, issues: summary[field], notGraded: diagnostics[field] };
     });
-    const isClean = severities.every(({ issues }) => issues === 0);
     const hasDiagnostics = severities.some(({ notGraded }) => notGraded > 0);
     return el('section', { class: 'grade', 'aria-labelledby': 'grade' },
         el('h2', { id: 'grade' },
@@ -74,9 +73,9 @@ function gradeSection(panel) {
             el('span', null, label)),
         el('div', { class: 'why' },
             el('p', null, withCode(rationale.summary)),
-            isClean
+            panel.total_issues === 0
                 ? noIssue()
-                : [el('p', { class: 'next' }, el('a', { href: addressOf('issues') }, panel.issues.length === 1 ? 'See the issue' : `See the ${panel.issues.length} issues, the worst first`)),
+                : [el('p', { class: 'next' }, el('a', { href: addressOf('issues') }, panel.total_issues === 1 ? 'See the issue' : `See the ${panel.total_issues} issues, the worst first`)),
                     el('p', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed'))]),
         el('div', { class: 'counts' },
             el('h3', null, 'Issues'),
@@ -213,8 +212,8 @@ const idOf = label => label.toLowerCase().replaceAll(' ', '-');
 function ties(panel, label, number, places, none, open) {
     const id = idOf(label);
     let told = el('p', null, none);
-    if (places === undefined) told = el('p', null, NOT_KNOWN);
-    else if (places.length > 0) {
+    if (number === undefined) told = el('p', null, NOT_KNOWN);
+    else if (number > 0) {
         const items = places.map(place => {
             const more = place.package === undefined || place.packages > 1 ? packages(place.packages) : about(panel.packages[place.package]);
             return el('li', null, linkTo(panel, place), more ? el('span', { class: 'quiet' }, more) : null);

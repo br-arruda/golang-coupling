@@ -30,7 +30,7 @@ test('the issues are in the order of the document, and a diagnostic is told apar
     const page = pageOf(shop(), { view: 'issues', value: '' });
     assert.deepEqual(items(page.content, 'list-issues').slice(0, 3), [
         'Medium Global Complexity ./cmd/shop → ./internal/order', 'Medium Diagnostic Hidden Coupling ./cmd/shop → ./internal/store', 'Low Primitive Obsession ./cmd/shop → a: 4 of 4 parameters']);
-    assert.match(text(page.content), /The worst first\. 1 of 7 counts for the grade\. Low issues and diagnostics do not\. A diagnostic is a place to look into, and no verdict\./);
+    assert.match(text(page.content), /1 of 7 counts for the grade\./);
     assert.equal(page.said, '7 issues');
 });
 
@@ -41,11 +41,26 @@ test('a row says in its link its severity and that it is a diagnostic, and has a
         ['severity severity-medium', 'severity', 'severity']);
 });
 
-test('what the grade leaves out is told only when there is some', () => {
-    const told = (...all) => text(at(shop({ issues: all }), 'issues', ''));
-    assert.match(told(issue('a'), issue('b')), /The worst first\. All 2 count for the grade\./);
-    assert.match(told(issue('a')), /It counts for the grade\./);
-    assert.match(told(issue('a', { counts_for_grade: false, severity: 'Low' })), /0 of 1 count for the grade\. Low issues do not\. /);
+// The document concludes, and the pages only show it. These numbers and words are of no list that the pages have.
+test('every number and reason of the issues is the one of the document, also when its list is not whole', () => {
+    const summary = { ...shop().summary, critical_issues: 0, high_issues: 1, medium_issues: 41, low_issues: 58 };
+    const issue_standings = { all: 'Told of all.', high: 'Told of the High one.', medium: 'Told of the Medium ones.', low: 'Told of the Low ones.' };
+    const few = Array.from({ length: 21 }, (_, i) => issue(`i${i}`, { counts_for_grade: i > 3, standing: 'Told of this one.' }));
+    const panel = shop({ summary, total_issues: 100, issue_standings, issues: few });
+
+    const filter = ['All 100', 'Critical 0', 'High 1', 'Medium 41', 'Low 58'];
+    for (const [value, said, told, button] of [['', '100 issues', 'Told of all.', 'Show all 100'], ['high', '1 High issue', 'Told of the High one.'],
+        ['medium', '41 Medium issues', 'Told of the Medium ones.', 'Show all 41'], ['low', '58 Low issues', 'Told of the Low ones.']]) {
+        const page = pageOf(panel, { view: 'issues', value });
+        assert.equal(page.said, said);
+        assert.deepEqual(items(page.content, undefined), filter);
+        assert.deepEqual(all(page.content, 'p').filter(p => p.attributes.class === 'quiet').map(text), [told]);
+        assert.deepEqual(all(page.content, 'button').map(text), button ? [button] : []);
+        assert.doesNotMatch(text(page.content), /No issue/);
+    }
+    assert.match(text(at(panel, 'issues', 'critical')), /No issue of this project is Critical\. See all 100 issues/);
+    assert.ok(links(at(panel, 'overview', '')).includes('See the 100 issues, the worst first -> #/issues/'));
+    assert.match(text(at(panel, 'issue', 'i0')), /Medium Told of this one\./);
 });
 
 test('the filter shows the issues of a severity, and says which one is chosen', () => {
@@ -55,14 +70,14 @@ test('the filter shows the issues of a severity, and says which one is chosen', 
     const chosen = all(page, 'a').filter(link => link.attributes['aria-current']);
     assert.deepEqual(chosen.map(text), ['Medium 2']);
     assert.equal(text(all(page, 'h1')[0]), 'Medium issues');
-    assert.match(text(page), /1 of 2 counts for the grade\. Diagnostics do not\./);
+    assert.match(text(page), /1 of 2 counts for the grade\./);
     assert.ok(!links(page).some(link => link.startsWith('High')), 'a severity with no issue is no link');
 });
 
 test('a severity with no issue, and a project with none, say so and what to do next', () => {
     const none = at(shop(), 'issues', 'high');
     assert.match(text(none), /No issue of this project is High\. See all 7 issues/);
-    const clean = at(shop({ issues: [] }), 'issues', '');
+    const clean = at(shop({ issues: [], total_issues: 0, issue_standings: {} }), 'issues', '');
     assert.match(text(clean), /No issue was found\. That is no proof that there is none/);
     assert.match(text(clean), /let golang-coupling --check --fail-on medium fail a build that brings one that counts for the grade\./);
     const wrong = at(shop(), 'issues', 'worst');
@@ -72,7 +87,7 @@ test('a severity with no issue, and a project with none, say so and what to do n
 
 test('a long list of issues shows its start, and going back finds it as it was', async () => {
     const issues = Array.from({ length: 30 }, (_, i) => issue(`i${i}`, { evidence: [] }));
-    const browser = await browserAt('#/issues/', shop({ issues }));
+    const browser = await browserAt('#/issues/', shop({ issues, total_issues: 30 }));
     const shown = () => browser.links.filter(link => link.includes('#/issue/')).length;
     assert.equal(shown(), 20);
     await browser.press('Show all 30');
