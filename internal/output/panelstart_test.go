@@ -215,6 +215,21 @@ func TestThePairsHaveTheOrderOfTheirCommitsTooInWhichEqualsKeepTheFirst(t *testi
 	}
 }
 
+func TestASinglePairHasNoOtherOrderAndNoListOfThoseThatLeadToAnIssue(t *testing.T) {
+	project := withHistory()
+	summary := documentWith(project, balance.HiddenCouplings(project, togetherInShop[:1])...).Summary
+
+	start, _, _ := startIn(t, Panel{Summary: summary, CoChanges: togetherInShop[:1]})
+
+	lists := start.Together.Lists
+	if len(lists) != 1 || lists[0].Name != "ratio" || strings.Contains(lists[0].Order, "further down") {
+		t.Errorf("the lists are %+v, want only the first order, with nothing of another", lists)
+	}
+	if want := "It leads to an issue: it is the evidence of a Hidden Coupling, "; !strings.HasPrefix(start.Together.Issues, want) {
+		t.Errorf("of the pair that leads to an issue it says %q, want %q", start.Together.Issues, want)
+	}
+}
+
 func TestWithoutAHistoryThePanelSaysWhyAndWhatToDoAndWhatTheRankingRestsOn(t *testing.T) {
 	const evidence = "The history gives no evidence here, so how often the packages changed, and which files changed together, is not known."
 	const alone = "The history gives no evidence here, so the order rests on the code alone: the volatility is known only where the project declared it, " +

@@ -189,15 +189,19 @@ func (p Panel) together() panelTogether {
 			told.Remedy = "Each package is in a repository of its own below the analyzed directory: analyze the directory of one to have its history read."
 		}
 	}
-	if leading := leadingToIssues(told.Pairs); len(leading) > 0 {
-		told.Issues = numbered(len(leading), "%d of the pairs leads to an issue: it is the evidence", "%d of the pairs lead to an issue: each is the evidence") +
-			" of a Hidden Coupling, a diagnostic: a place to look into, and no verdict."
+	const evidence = " the evidence of a Hidden Coupling, a diagnostic: a place to look into, and no verdict."
+	switch leading := leadingToIssues(told.Pairs); {
+	case len(leading) == 0:
+	case len(pairs) == 1:
+		told.Issues = "It leads to an issue: it is" + evidence
+	default:
+		told.Issues = numbered(len(leading), "%d of the pairs leads to an issue: it is", "%d of the pairs lead to an issue: each is") + evidence
 		told.Lists = append(told.Lists, panelList{"issues", fmt.Sprintf("%d of %s.", len(leading), pairsInOrder(len(pairs))), len(leading), leading})
 	}
 	return told
 }
 
-// listsOf gives the lists of these pairs, which come from the highest ratio.
+// listsOf gives the lists of these pairs, which come from the highest ratio. A single pair has no other order.
 func listsOf(pairs []balance.CoChange) []panelList {
 	if len(pairs) == 0 {
 		return []panelList{}
@@ -205,6 +209,9 @@ func listsOf(pairs []balance.CoChange) []panelList {
 	places := make([]int, len(pairs))
 	for i := range places {
 		places[i] = i
+	}
+	if len(pairs) == 1 {
+		return []panelList{{"ratio", pairsInOrder(1) + ".", 1, places}}
 	}
 	byCommits := slices.Clone(places)
 	slices.SortStableFunc(byCommits, func(a, b int) int { return cmp.Compare(pairs[b].Commits, pairs[a].Commits) })

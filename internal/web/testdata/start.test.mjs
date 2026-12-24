@@ -165,3 +165,9 @@ test('what to review in the packages is said before the first of them', () => {
     const { review } = shop().start.ranking;
     assert.ok(told.includes(review) && told.indexOf(review) < told.indexOf('Weight of its issues'), told);
 });
+
+test('a single pair of files has no links to other orders', () => {
+    const { pairs, lists } = shop().start.changed_together;
+    const section = together(shop(startWith({}, { pairs: pairs.slice(0, 1), lists: [{ ...lists[0], total: 1, pairs: [0] }] })));
+    assert.deepEqual([all(section, 'nav').length, rows(all(section, 'table')[0]).length], [0, 2]);
+});

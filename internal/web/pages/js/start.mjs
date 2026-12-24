@@ -58,7 +58,7 @@ function pairsIn(panel, { about, issues, none, notes, remedy, pairs, lists }, li
     const table = { header: ['File', 'Changed with', 'Commits together', 'Ratio', ...(issues ? ['Issue'] : [])], numbers: [2, 3], links: [4] };
     return [
         about ? el('p', null, about) : null,
-        list ? [listsIn(lists, list), el('p', null, list.order)] : null,
+        list ? [lists.length > 1 ? listsIn(lists, list) : null, el('p', null, list.order)] : null,
         issues ? el('p', { class: 'quiet' }, issues) : null,
         none ? el('p', null, none) : null,
         list ? listOf(list.pairs.map(place => cells(pairs[place])), FIRST_OF_A_LIST, 'list-pairs', open, rows => wideTable(table, rows, 'list-pairs', TOGETHER.id, true), list.total) : null,
