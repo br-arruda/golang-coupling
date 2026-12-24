@@ -12,12 +12,14 @@ import (
 // AI is the short text that a coding agent acts on: each issue with its problem and its fix. It closes as the summary does.
 type AI struct {
 	Summary
+	// CoChanges are the pairs of files that changed together, in any order.
+	CoChanges []balance.CoChange
 }
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (a AI) Write(w io.Writer) error {
 	issues := slices.DeleteFunc(slices.Clone(a.Report.Issues), func(issue balance.Issue) bool { return !issue.Graded() })
-	_, err := io.WriteString(w, joined("\n", a.heading(issues), a.toActOn(issues), a.notAnalyzed(plain)))
+	_, err := io.WriteString(w, joined("\n", a.heading(issues), a.toActOn(issues), a.together(), a.changing(), a.notAnalyzed(plain)))
 	return err
 }
 
@@ -56,4 +58,73 @@ func (a AI) toActOn(issues []balance.Issue) string {
 		parts = append(parts, numbered(more, "... and %d more issue\n", "... and %d more issues\n"))
 	}
 	return joined("\n", append(parts, low)...)
+}
+
+// maxOfEvidence is how many of each kind of evidence of the history an agent is given.
+const maxOfEvidence = 5
+
+// evidenceToLookInto tells what the history shows apart from the issues, or nothing when it shows nothing of the kind.
+func evidenceToLookInto(title string, all []string, oneMore, manyMore string) string {
+	if len(all) == 0 {
+		return ""
+	}
+	lines := append([]string{"Evidence of the history for a person or an agent to look into, and no finding."}, all[:min(maxOfEvidence, len(all))]...)
+	if more := len(all) - maxOfEvidence; more > 0 {
+		lines = append(lines, numbered(more, oneMore, manyMore))
+	}
+	return section(title, lines...)
+}
+
+// together has first the files that show each hidden coupling best, which no reference explains, and then the other pairs
+// that changed together at least half of the times.
+func (a AI) together() string {
+	var pairs []balance.CoChange
+	told := map[[2]string]bool{}
+	for _, issue := range a.Report.Issues {
+		if pair, ok := issue.FilesTogether(a.CoChanges); ok {
+			pairs = append(pairs, pair)
+			told[filesOf(pair)] = true
+		}
+	}
+	for _, pair := range balance.MostTogether(a.CoChanges) {
+		if pair.IsStrong() && !told[filesOf(pair)] {
+			pairs = append(pairs, pair)
+		}
+	}
+	return evidenceToLookInto("Temporal Coupling (implicit dependencies):", listOf(pairs, a.pairText), "... and %d more pair", "... and %d more pairs")
+}
+
+func (a AI) pairText(pair balance.CoChange) string {
+	text := fmt.Sprintf("%s ↔ %s (%s%d co-changes, %d%% ratio)",
+		pair.FirstFile, pair.SecondFile, atLeast(pair.HistoryCut), pair.Commits, pair.Percentage())
+	if a.isOfHiddenCoupling(pair) {
+		text += " — Hidden Coupling: no reference between their packages"
+	}
+	return text
+}
+
+// isOfHiddenCoupling says whether an issue is about the packages of these files, though others may show it better.
+func (a AI) isOfHiddenCoupling(pair balance.CoChange) bool {
+	return slices.ContainsFunc(a.Report.Issues, func(issue balance.Issue) bool {
+		_, isAbout := issue.FilesTogether([]balance.CoChange{pair})
+		return isAbout
+	})
+}
+
+// filesOf are the two files of a pair, whatever their order in it.
+func filesOf(pair balance.CoChange) [2]string {
+	return [2]string{min(pair.FirstFile, pair.SecondFile), max(pair.FirstFile, pair.SecondFile)}
+}
+
+// changing has the packages that keep changing though they are declared stable. It is apart from the pairs of files, as it is
+// about one package and implies no dependency.
+func (a AI) changing() string {
+	names := namesOf(a.Project)
+	var lines []string
+	for _, issue := range a.Report.Issues {
+		if issue.Kind == balance.AccidentalVolatility {
+			lines = append(lines, names.tie(issue, "")+": "+issue.Description)
+		}
+	}
+	return evidenceToLookInto("Accidental Volatility (packages that should be stable):", lines, "... and %d more package", "... and %d more packages")
 }

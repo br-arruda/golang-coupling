@@ -122,6 +122,80 @@ func TestAnAgentIsToldWhatTheGradeRestsOnWhenAVolatilityIsNotKnown(t *testing.T)
 	expect(t, aiOf(capped), fmt.Sprintf("\nWhy this grade: %s\n\n✅ No coupling issues detected.\n", capped.Cap()))
 }
 
+func TestTheFilesThatChangedTogetherAreEvidenceForAnAgentAndNoIssue(t *testing.T) {
+	project, api, order := shop(), in("internal/api"), in("internal/order") // api refers to order, and order not to billing
+	together := []balance.CoChange{
+		{First: api, Second: order, FirstFile: "a/a.go", SecondFile: "b/b.go", Commits: 14, Ratio: 0.49},
+		{First: api, Second: order, FirstFile: "a/a.go", SecondFile: "c/c.go", Commits: 4, HistoryCut: true, Ratio: 0.57},
+		{First: api, Second: order, FirstFile: "a/a.go", SecondFile: "d/d.go", Commits: 3, Ratio: 1},
+		togetherInShop[1],
+		{First: order, Second: in("internal/billing"), FirstFile: "internal/order/a.go", SecondFile: "internal/billing/a.go", Commits: 3, Ratio: 0.6},
+	}
+	report := balance.Report{Issues: balance.HiddenCouplings(project, together)}
+
+	got := written(t, AI{Summary: Summary{Project: project, Report: report}, CoChanges: together})
+
+	const want = `
+✅ No coupling issues detected.
+
+Temporal Coupling (implicit dependencies):
+  Evidence of the history for a person or an agent to look into, and no finding.
+  internal/billing/invoice.go ↔ internal/order/order.go (at least 9 co-changes, 75% ratio) — Hidden Coupling: no reference between their packages
+  a/a.go ↔ d/d.go (3 co-changes, 100% ratio)
+  internal/order/a.go ↔ internal/billing/a.go (3 co-changes, 60% ratio) — Hidden Coupling: no reference between their packages
+  a/a.go ↔ c/c.go (at least 4 co-changes, 57% ratio)
+
+Not Analyzed`
+	if !strings.Contains(got, want) {
+		t.Errorf("the text is\n%s\nwant in it\n%s", got, want)
+	}
+}
+
+func TestAnAgentIsToldOfFivePairsOfFilesAndOfHowManyMoreThereAre(t *testing.T) {
+	for count, want := range map[int]string{
+		5: "↔ b4.go (3 co-changes, 100% ratio)\n\nNot Analyzed",
+		6: "↔ b4.go (3 co-changes, 100% ratio)\n  ... and 1 more pair\n\nNot Analyzed",
+		7: "↔ b4.go (3 co-changes, 100% ratio)\n  ... and 2 more pairs\n\nNot Analyzed",
+	} {
+		text := aiOf(balance.Report{})
+		for at := range count {
+			text.CoChanges = append(text.CoChanges, balance.CoChange{FirstFile: "a.go", SecondFile: fmt.Sprintf("b%d.go", at), Commits: 3, Ratio: 1})
+		}
+
+		expect(t, text, want)
+	}
+}
+
+func TestAnAccidentalVolatilityIsToldApartFromThePairsOfFilesAndIsNoIssueEither(t *testing.T) {
+	project := shop()
+	report := balance.Report{Issues: []balance.Issue{{
+		Kind: balance.AccidentalVolatility, Severity: balance.Medium, Source: in("internal/store").ImportPath, Target: in("internal/store").ImportPath,
+		Description: "The package is Generic subdomain but changed on 12 days.", Action: "Separate them.",
+	}}}
+
+	expect(t, AI{Summary: Summary{Project: project, Report: report}, CoChanges: togetherInShop[:1]}, `
+✅ No coupling issues detected.
+
+Temporal Coupling (implicit dependencies):
+  Evidence of the history for a person or an agent to look into, and no finding.
+  internal/api/order.go ↔ internal/order/order.go (at least 3 co-changes, 100% ratio)
+
+Accidental Volatility (packages that should be stable):
+  Evidence of the history for a person or an agent to look into, and no finding.
+  ./internal/store: The package is Generic subdomain but changed on 12 days.
+
+Not Analyzed`)
+	report.Issues = slices.Repeat(report.Issues, 6)
+	expect(t, AI{Summary: Summary{Project: project, Report: report}}, "changed on 12 days.\n  ... and 1 more package\n\nNot Analyzed")
+}
+
+func TestAnAgentIsToldOfNoEvidenceOfTheHistoryWhenThereIsNone(t *testing.T) {
+	text := aiOf(balance.Report{})
+	text.CoChanges = []balance.CoChange{{FirstFile: "a.go", SecondFile: "b.go", Commits: 9, Ratio: 0.49}}
+
+	expect(t, text, "\n✅ No coupling issues detected.\n\nNot Analyzed")
+}
+
 func TestAFailureToWriteTheTextForAnAgentIsReturned(t *testing.T) {
 	broken := errors.New("no space left")
 
