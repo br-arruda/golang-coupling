@@ -36,7 +36,7 @@ test('the packages to look at first are in the order of the document, each with 
     assert.deepEqual(list.children.map(each => all(each, 'a').map(link => link.attributes.href)),
         [['#/packages/internal/order', '#/issue/worst', `#/issue/${shop().issues[1].id}`], ['#/packages/cmd/shop', '#/issue/worst']]);
     const [others, ...none] = all(section, 'details');
-    assert.equal(text(all(others, 'summary')[0]), '1 other does not count for the grade');
+    assert.equal(text(all(others, 'summary')[0]), '1 other issue does not count for the grade');
     assert.deepEqual([others.attributes.open, none.length], [undefined, 0]);
     assert.equal(all(first(shop(), ['others-0']), 'details')[0].attributes.open, '');
     assert.match(text(section), /Confirm the shared reason for change\.$/);
@@ -56,7 +56,7 @@ test('a long ranking shows its start, and the button that opens it leaves the fo
 test('the other issues of a package are a list of twenty, and then all of them', async () => {
     const issues = Array.from({ length: 32 }, (_, i) => issue(`i${i}`, { target: `target ${i}` }));
     const others = issues.map((_, i) => i).slice(1);
-    const panel = shop({ issues, ...startWith({ total: 1, packages: [{ package: 1, why: 'Weight', issues: [0], others, others_left_out: '31 others do not count for the grade' }] }, { pairs: [], lists: [] }) });
+    const panel = shop({ issues, ...startWith({ total: 1, packages: [{ package: 1, why: 'Weight', issues: [0], others, others_left_out: '31 other issues do not count for the grade' }] }, { pairs: [], lists: [] }) });
     const browser = await browserAt('#/start/', panel);
     const shown = () => all(all(document.getElementById('content'), 'details')[0], 'li').length;
     assert.equal(shown(), 20);

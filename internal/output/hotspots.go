@@ -59,14 +59,6 @@ func whyRanked(each balance.Hotspot) string {
 	return fmt.Sprintf("weight of its issues: %d; a change may reach %s", each.Weight, numbered(each.Reach, "%d package", "%d packages"))
 }
 
-// leftOut says how many issues do not count for the grade, empty for none.
-func leftOut(others int) string {
-	if others == 0 {
-		return ""
-	}
-	return numbered(others, "%d other does not", "%d others do not") + " count for the grade"
-}
-
 // ranked are the first hotspots, up to this number.
 func (s Summary) ranked(count int) []balance.Hotspot {
 	all := balance.Hotspots(s.Project, s.Report.Issues)
@@ -84,7 +76,8 @@ func (h Hotspots) issuesOf(hotspot balance.Hotspot, names names) string {
 		text += h.issue(issue, names)
 	}
 	if others > 0 {
-		text += fmt.Sprintf("   %s %s — see --all\n", severityMarks[balance.Low], leftOut(others))
+		text += fmt.Sprintf("   %s %s count for the grade — see --all\n", severityMarks[balance.Low],
+			numbered(others, "%d other does not", "%d others do not"))
 	}
 	return strings.TrimRight(text, "\n") + "\n"
 }

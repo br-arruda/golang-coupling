@@ -51,8 +51,12 @@ func TestThePanelRanksThePackagesOfTheHotspotsInTheirOrderWithTheSameWords(t *te
 			t.Fatalf("the text is\n%s\nwant after %d in it\n%s", text, at, line)
 		}
 		at += found
-		if left := each.OthersLeftOut; left != "" && !strings.Contains(text[at:], " "+left+" — see --all\n") {
-			t.Errorf("the text is\n%s\nwant in it\n%s", text, left)
+		want := ""
+		if others := len(each.Others); others > 0 {
+			want = numbered(others, "%d other issue does not count for the grade", "%d other issues do not count for the grade")
+		}
+		if each.OthersLeftOut != want {
+			t.Errorf("of the other issues of the package %d it says %q, want %q", i, each.OthersLeftOut, want)
 		}
 	}
 	if total := strings.Count(text, "\n#"); total != 4 || start.Ranking.Total != total || len(start.Ranking.Packages) != total {

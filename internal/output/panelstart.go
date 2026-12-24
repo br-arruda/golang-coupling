@@ -105,10 +105,17 @@ func (p Panel) ranking(packages []panelPackage) panelRanking {
 		why := whyRanked(each)
 		return panelRanked{
 			Package: placeOfPackage[each.Package.ImportPath], Why: strings.ToUpper(why[:1]) + why[1:],
-			Issues: places(onlyThose(each.Issues, balance.Issue.Graded)), Others: places(others), OthersLeftOut: leftOut(len(others)),
+			Issues: places(onlyThose(each.Issues, balance.Issue.Graded)), Others: places(others), OthersLeftOut: othersLeftOut(len(others)),
 		}
 	})
 	return told
+}
+
+func othersLeftOut(count int) string {
+	if count == 0 {
+		return ""
+	}
+	return numbered(count, "%d other issue does not", "%d other issues do not") + " count for the grade"
 }
 
 // historyOfRanking has the words of the notes of the manifest.

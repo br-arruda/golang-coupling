@@ -55,7 +55,7 @@ export const shop = (changes = {}) => ({
         ranking: {
             order: 'First come those whose issues weigh the most.', review: 'Confirm the shared reason for change.', total: 2,
             packages: [
-                { package: 1, why: 'Weight of its issues: 2; a change may reach 1 package', issues: [0], others: [1], others_left_out: '1 other does not count for the grade' },
+                { package: 1, why: 'Weight of its issues: 2; a change may reach 1 package', issues: [0], others: [1], others_left_out: '1 other issue does not count for the grade' },
                 { package: 0, why: 'Weight of its issues: 2; a change may reach 0 packages', issues: [0], others: [] },
             ],
         },
