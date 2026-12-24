@@ -78,6 +78,28 @@ Top Priorities:
 	}
 }
 
+func TestAPriorityNamesAPackageAsAPersonReadsIt(t *testing.T) {
+	const tools = "example.com/tools"
+	root := coupling.Package{ImportPath: module, ModulePath: module}
+	for _, test := range []struct {
+		name    string
+		project *coupling.Project
+		want    string
+	}{
+		{"the root of the module and a package that it does not hold", coupling.NewProject(module), ". → net/http"},
+		{"a workspace of two modules", coupling.NewProject(module, tools), module + " → net/http"},
+	} {
+		test.project.AddPackage(root)
+		issue := balance.Issue{Kind: balance.HiddenCoupling, Severity: balance.High, Source: module, Target: "net/http"}
+
+		got := written(t, Summary{Project: test.project, Report: balance.Report{Issues: []balance.Issue{issue}}})
+
+		if want := "  - [High] Hidden Coupling: " + test.want + "\n"; !strings.Contains(got, want) {
+			t.Errorf("with %s, the summary is\n%s\nwant in it\n%s", test.name, got, want)
+		}
+	}
+}
+
 func TestWhatWasNotLookedAtClosesTheSummary(t *testing.T) {
 	unseen := manifest.Manifest{
 		BlindSpots: []manifest.BlindSpot{{Name: "teams", Description: "Teams are not known."}, {Name: "timing", Description: "Nor is time."}},

@@ -97,17 +97,20 @@ func (s Summary) priorities() string {
 
 // notAnalyzed tells what this run lost and what no run sees, so that no issue is not read as no problem.
 func (s Summary) notAnalyzed() string {
-	text := "Not Analyzed (blind spots):\n"
-	var notes, blindSpots []string
+	var notes []string
 	for _, each := range s.Manifest.Notes {
 		notes = append(notes, "- "+each.Text)
 	}
-	text += section("Run-specific notes:", notes...)
+	return "Not Analyzed (blind spots):\n" + section("Run-specific notes:", notes...) + s.blindSpots()
+}
+
+func (s Summary) blindSpots() string {
 	if !s.BlindSpots {
-		return text + fmt.Sprintf("ℹ %d structural blind spots not analyzed — see --blind-spots.\n", len(s.Manifest.BlindSpots))
+		return fmt.Sprintf("ℹ %d structural blind spots not analyzed — see --blind-spots.\n", len(s.Manifest.BlindSpots))
 	}
+	var lines []string
 	for _, each := range s.Manifest.BlindSpots {
-		blindSpots = append(blindSpots, "- "+each.Name+": "+each.Description)
+		lines = append(lines, "- "+each.Name+": "+each.Description)
 	}
-	return text + section("Structural blind spots:", blindSpots...)
+	return section("Structural blind spots:", lines...)
 }
