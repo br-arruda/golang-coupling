@@ -83,9 +83,14 @@ func (r *Revision) Commit() string { return r.at.Commit }
 
 // Run analyzes the directory as it was, with a window of the history that ends at the same moment as that of now. The files
 // of the revision are copied below another directory, which has to be there and empty: the caller makes it and removes it.
-// To compare it with the analysis of now, that one is given, and what it read that no revision can have counts as unchanged.
+// To compare it with the analysis of now, that one is given: the files of the revision are then as this checkout writes them,
+// and what the analysis read that no revision can have counts as unchanged. Without it, they are as they were committed.
 func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
-	made, err := copyOf(r.at, r.root, directory)
+	copies := r.at.Copy
+	if now != nil {
+		copies = r.at.CopyAsCheckedOut
+	}
+	made, err := copyWith(copies, r.at, r.root, directory)
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
@@ -166,7 +171,13 @@ type revisionCopy struct {
 	passedOver churn.PassedOver
 }
 
+// copyOf copies what was committed for the analyzed directory below another.
 func copyOf(at churn.Revision, analyzed, directory string) (revisionCopy, error) {
+	return copyWith(at.Copy, at, analyzed, directory)
+}
+
+// copyWith is copyOf with the function of the revision that copies.
+func copyWith(copies func(directory, to string) (churn.PassedOver, error), at churn.Revision, analyzed, directory string) (revisionCopy, error) {
 	directory, err := resolve(directory)
 	if err != nil {
 		return revisionCopy{}, err
@@ -187,7 +198,7 @@ func copyOf(at churn.Revision, analyzed, directory string) (revisionCopy, error)
 	if err := made.prepareIn(directory, goMod); err != nil {
 		return made, err
 	}
-	made.passedOver, err = at.Copy(filepath.ToSlash(inside), root)
+	made.passedOver, err = copies(filepath.ToSlash(inside), root)
 	return made, err
 }
 

@@ -33,7 +33,17 @@ type SymbolicLink struct{ Path, To string }
 // no filter of a checkout. A link to a file of the revision is a copy of that file; any other one and a submodule are passed
 // over, and told. Nothing is written in the repository.
 func (r Revision) Copy(directory, to string) (PassedOver, error) {
-	entries, passedOver, err := r.entriesFor(directory)
+	return r.copyInto(to, directory, asCommitted{})
+}
+
+// CopyAsCheckedOut is Copy with the files as git writes them in this checkout, to compare the two: where the checkout has no
+// symbolic links, each one is a file with the path that it leads to.
+func (r Revision) CopyAsCheckedOut(directory, to string) (PassedOver, error) {
+	return r.copyInto(to, directory, checkoutOf(r.Root))
+}
+
+func (r Revision) copyInto(to, directory string, as writing) (PassedOver, error) {
+	entries, passedOver, err := r.entriesFor(directory, as)
 	if err != nil {
 		return PassedOver{}, err
 	}
@@ -62,7 +72,7 @@ func writeIn(root *os.Root, file, content string) error {
 }
 
 // entriesFor lists the files to copy for a directory, and what is passed over.
-func (r Revision) entriesFor(directory string) (entries []entry, passedOver PassedOver, err error) {
+func (r Revision) entriesFor(directory string, as writing) (entries []entry, passedOver PassedOver, err error) {
 	list, err := git(r.Root, "", "ls-tree", "-r", "-z", "--full-tree", r.Commit)
 	if err != nil {
 		return nil, PassedOver{}, ofLists(r.Root, err, r.Commit)
@@ -84,9 +94,9 @@ func (r Revision) entriesFor(directory string) (entries []entry, passedOver Pass
 		case kind == "16" && inside:
 			passedOver.Submodules = append(passedOver.Submodules, file)
 		case !isRead(file, directory, inside):
-		case kind == "12":
+		case kind == "12" && as.isLink(file):
 			links = append(links, entry{object, file})
-		case kind == "10":
+		case kind == "10" || kind == "12":
 			entries = append(entries, entry{object, file})
 		}
 	}
