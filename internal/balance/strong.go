@@ -39,10 +39,10 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 	opening, note := string(c.Strength)+" coupling", "its volatility is "+notTakenAsStable+", "+notLowered
 	switch c.Volatility {
 	case coupling.HighVolatility:
-		note = originsOfVolatility(project, c)
-		if still := unchangedVariables(project, c); still != "" {
+		still, why := stateInHistory(project, c)
+		note = originsOfVolatility(project, c) + why
+		if still {
 			issue.Severity = Medium
-			note += "; no commit of the window changed " + still + ", " + mediumAtMost
 		} else {
 			issue.Kind = CascadingChangeRisk
 			issue.volatileByHistory = isVolatileByHistory(project, c)
@@ -76,12 +76,16 @@ func volatileBySource(project *coupling.Project, c coupling.Coupling) (coupling.
 	return write, writes && volatilityOf(project, c.Source).Volatility() == c.Volatility
 }
 
-// unchangedVariables names the variables of the target that the source writes, when they are all that makes the coupling
-// strong and the history, which alone shows its volatility, shows that none of them changed: the packages change often, and
-// the state that they share does not, so nothing cascades through it. Otherwise it is empty.
-func unchangedVariables(project *coupling.Project, c coupling.Coupling) string {
+// stateInHistory says whether the variables of the target that the source writes are all that makes the coupling strong and
+// the history, which alone shows its volatility, shows that none of them changed: the packages change often, and the state
+// that they share does not, so nothing cascades through it. It gives the words for that, or for why nobody looked.
+func stateInHistory(project *coupling.Project, c coupling.Coupling) (isUnchanged bool, why string) {
 	if c.Strength != coupling.VariableWrite.Strength() || !isVolatileByHistory(project, c) {
-		return ""
+		return false, ""
+	}
+	target, _ := project.Traits(c.Target)
+	if because := whyNotRead(target.Exports, "the other package"); because != "" {
+		return false, "; every commit counts, " + because
 	}
 	var written []string
 	for _, reference := range c.References {
@@ -89,15 +93,14 @@ func unchangedVariables(project *coupling.Project, c coupling.Coupling) string {
 			written = append(written, reference.Name)
 		}
 	}
-	target, _ := project.Traits(c.Target)
-	switch {
-	case !target.LeftUnchanged(written...):
-		return ""
-	case len(written) == 1:
-		return "the variable"
-	default:
-		return fmt.Sprintf("any of the %d variables", len(written))
+	if !target.LeftUnchanged(written...) {
+		return false, ""
 	}
+	unchanged := "the variable"
+	if len(written) > 1 {
+		unchanged = fmt.Sprintf("any of the %d variables", len(written))
+	}
+	return true, "; no commit of the window changed " + unchanged + ", " + mediumAtMost
 }
 
 func volatilityOf(project *coupling.Project, pkg coupling.Package) coupling.VolatilityEvidence {

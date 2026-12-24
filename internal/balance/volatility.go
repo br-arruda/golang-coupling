@@ -26,6 +26,16 @@ func basisOf(evidence coupling.VolatilityEvidence) string {
 	}
 }
 
+// whyNotRead says why every commit of a package is the evidence, and not only those that changed what it exports, when a
+// tool wrote most of its files. It is empty for any other package.
+func whyNotRead(exports coupling.ExportEvidence, pkg string) string {
+	if exports.Generated == 0 {
+		return ""
+	}
+	return fmt.Sprintf("because most files of %s are generated (%d of %d), "+
+		"and what its commits changed of what it exports was not read", pkg, exports.Generated, exports.Files)
+}
+
 // commitsOf gives the number of commits of a package.
 func commitsOf(evidence coupling.VolatilityEvidence) string {
 	return countOf(evidence.Commits, evidence.HistoryCut)

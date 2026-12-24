@@ -19,9 +19,15 @@ func describeExports(project *coupling.Project, found *source.Discovery, history
 	for _, pkg := range sharedPackages(project, maxDependents) {
 		traits, _ := project.Traits(pkg)
 		place, covered := placeIn(history.Root, traits.Directory)
-		if covered && traits.Volatility.HistoryRead && !generated[pkg.ImportPath] {
-			packages[place] = pkg
+		if !covered || !traits.Volatility.HistoryRead {
+			continue
 		}
+		if evidence, isGenerated := generated[pkg.ImportPath]; isGenerated {
+			traits.Exports = evidence
+			project.Describe(pkg, traits)
+			continue
+		}
+		packages[place] = pkg
 	}
 	texts := exportsOfTexts{}
 	changes, err := history.ChangesIn(slices.Collect(maps.Keys(packages)), texts.read)
@@ -36,9 +42,10 @@ func describeExports(project *coupling.Project, found *source.Discovery, history
 	}
 }
 
-// mostlyGenerated has the import paths of the packages of which a tool wrote more than half of the files.
-func mostlyGenerated(found *source.Discovery) map[string]bool {
-	generated := map[string]bool{}
+// mostlyGenerated has, by import path, the packages of which a tool wrote more than half of the files, with the numbers of
+// them, which are all that is told of what such a package exports.
+func mostlyGenerated(found *source.Discovery) map[string]coupling.ExportEvidence {
+	generated := map[string]coupling.ExportEvidence{}
 	for _, each := range found.Packages {
 		count := 0
 		for _, file := range each.Files {
@@ -46,7 +53,9 @@ func mostlyGenerated(found *source.Discovery) map[string]bool {
 				count++
 			}
 		}
-		generated[each.ImportPath] = 2*count > len(each.Files)
+		if 2*count > len(each.Files) {
+			generated[each.ImportPath] = coupling.ExportEvidence{Generated: count, Files: len(each.Files)}
+		}
 	}
 	return generated
 }

@@ -108,8 +108,15 @@ func weigh(issue Issue, evidence coupling.VolatilityEvidence) Issue {
 // the package exports. What the project declared of the package decides before that.
 func weighByExports(issue Issue, traits coupling.Traits) Issue {
 	exports, isCut := traits.VolatilityOfExports(), traits.Volatility.HistoryCut
-	if !traits.Exports.Read || exports.Basis() != coupling.HistoryBasis {
+	if exports.Basis() != coupling.HistoryBasis {
 		return weigh(issue, traits.Volatility)
+	}
+	if !traits.Exports.Read {
+		issue = weigh(issue, traits.Volatility)
+		if why := whyNotRead(traits.Exports, "the package"); why != "" {
+			issue.Description += " Every commit counts, " + why + "."
+		}
+		return issue
 	}
 	noun := "commits"
 	if traits.Volatility.Commits == 1 {

@@ -162,7 +162,7 @@ func TestWhatAPackageMostlyWrittenByAToolExportsIsNotTold(t *testing.T) {
 	most := analyzedAfter(t, made("kit/a.go", "kit/b.go"))
 
 	wantExports(t, half, "kit", coupling.ExportEvidence{Read: true, Commits: 1, Changed: []string{"Make"}})
-	wantExports(t, most, "kit", coupling.ExportEvidence{})
+	wantExports(t, most, "kit", coupling.ExportEvidence{Generated: 2, Files: 3})
 }
 
 func TestWhatAHubExportsIsNotToldByAHistoryThatIsNoEvidence(t *testing.T) {

@@ -12,6 +12,9 @@ func exported(commits int, names ...string) coupling.ExportEvidence {
 	return coupling.ExportEvidence{Read: true, Commits: commits, Changed: names}
 }
 
+// mostlyGenerated is what is known of the exports of a package that was not read because a tool wrote most of its files.
+var mostlyGenerated = coupling.ExportEvidence{Generated: 9, Files: 11}
+
 func TestTheSeverityOfAHubFollowsTheCommitsThatChangedWhatItExports(t *testing.T) {
 	const (
 		stable  = "Low, so this is acceptable, and only risky if what it exports becomes volatile."
@@ -61,6 +64,34 @@ func TestTheSeverityOfAHubFollowsTheCommitsThatChangedWhatItExports(t *testing.T
 	}
 }
 
+func TestAHubSaysWhenWhatItExportsWasNotReadBecauseAToolWroteMostOfIt(t *testing.T) {
+	const why = " Every commit counts, because most files of the package are generated (9 of 11), " +
+		"and what its commits changed of what it exports was not read."
+	for _, test := range []struct {
+		volatility coupling.VolatilityEvidence
+		want       Severity
+		rests      string
+	}{
+		{churned, High, "Its volatility is High (commits in the window of the history: 31), so the severity is not lowered." + why},
+		{still, Low, "Its volatility is Low (commits in the window of the history: 1), " +
+			"so this is acceptable, and only risky if the package becomes volatile." + why},
+		{core, High, "Its volatility is High (Core subdomain), so the severity is not lowered."},
+	} {
+		for kind, got := range hubDescribed(20, coupling.Traits{Volatility: test.volatility, Exports: mostlyGenerated}) {
+			if got.Severity != test.want {
+				t.Errorf("with %+v, the %s is %s, want %s", test.volatility, kind, got.Severity, test.want)
+			}
+			if kind == HighAfferentCoupling {
+				if want := "45 other packages of the project depend on this one (threshold: 20). " + test.rests; got.Description != want {
+					t.Errorf("the description is\n%q, want\n%q", got.Description, want)
+				}
+			} else if strings.Contains(got.Description, "generated") {
+				t.Errorf("the description of the %s is %q, which does not rest on what the package exports", kind, got.Description)
+			}
+		}
+	}
+}
+
 func TestOnlyTheDependentsOfAPackageAreWeighedByWhatItExports(t *testing.T) {
 	for kind, got := range hubDescribed(20, coupling.Traits{Volatility: churned, Exports: exported(0)}) {
 		want := High
@@ -81,6 +112,8 @@ func TestAWriteOfAVariableIsACascadeOnlyWhenTheHistoryChangedTheVariable(t *test
 		written  = "Functional coupling to a distant package: writes the variable Limit at api/api.go:12"
 		ofSource = "high volatility of the package, commits in the window of the history: 31"
 		ofTarget = "high volatility of the other package, commits in the window of the history: 31"
+		notRead  = "; every commit counts, because most files of the other package are generated (9 of 11), " +
+			"and what its commits changed of what it exports was not read"
 	)
 	again := coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 13, Name: "Limit"}
 	other := coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 14, Name: "Rate"}
@@ -108,6 +141,14 @@ func TestAWriteOfAVariableIsACascadeOnlyWhenTheHistoryChangedTheVariable(t *test
 		{"and of another, which a commit changed", churned, still, exported(1, "Rate"), []coupling.Reference{writing, other}, true,
 			written + ", one of 2 strong references (" + ofSource + ")."},
 		{"of a target whose commits were not looked at", still, churned, unread, []coupling.Reference{writing}, true, written + " (" + ofTarget + ")."},
+		{"of a target that is mostly generated", still, churned, mostlyGenerated, []coupling.Reference{writing}, true,
+			written + " (" + ofTarget + notRead + ")."},
+		{"of a target that is mostly generated, by a source that changed often", churned, still, mostlyGenerated, []coupling.Reference{writing}, true,
+			written + " (" + ofSource + notRead + ")."},
+		{"of a Core target that is mostly generated", still, core, mostlyGenerated, []coupling.Reference{writing}, true,
+			written + " (high volatility of the other package, Core subdomain)."},
+		{"of a target that is mostly generated, beside a linkname", still, churned, mostlyGenerated, []coupling.Reference{writing, linking}, true,
+			"Intrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7, one of 2 strong references (" + ofTarget + ")."},
 		{"that no commit changed, by a source declared volatile", declared, churned, exported(0), []coupling.Reference{writing}, true,
 			written + " (both packages are volatile; " + ofTarget + "; high volatility of the package, declared by the project)."},
 		{"that no commit changed, of a Core target", still, core, exported(0), []coupling.Reference{writing}, true,
