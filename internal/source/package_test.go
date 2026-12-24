@@ -94,6 +94,9 @@ func packages(t *testing.T, root string, project *source.Project) []string {
 				t.Errorf("the file %s is not in the directory of its package, %s", file.Path, each.Dir)
 			}
 			line += " " + filepath.Base(file.Path)
+			if file.Generated {
+				line += " (generated)"
+			}
 		}
 		lines = append(lines, line)
 	}

@@ -13,13 +13,19 @@ import (
 type Project struct {
 	Modules  []Module
 	Packages []Package
+	// LeftOut are the Go files that are not read, each with the reason.
+	LeftOut []LeftOut
 	// Partial says that the analyzed directory is inside its module, and that the rest of the module was not read.
 	Partial bool
 }
 
 // Find walks the analyzed directory. The symbolic links in its path are kept as they are given, so every path of the
-// answer starts with the absolute form of this one.
+// answer starts with the absolute form of this one. The rule says, for the absolute path of a file, whether the caller
+// leaves it out; nil leaves out none.
 func Find(path string, excludes func(file string) bool) (*Project, error) {
+	if excludes == nil {
+		excludes = func(string) bool { return false }
+	}
 	root, err := directoryAt(path)
 	if err != nil {
 		return nil, err
@@ -40,12 +46,12 @@ func Find(path string, excludes func(file string) bool) (*Project, error) {
 		}
 		project.Modules, project.Partial = []Module{above}, true
 	}
-	project.addPackages(directories)
+	project.addPackages(directories, excludes)
 	return project, nil
 }
 
 // addPackages puts in the project the packages of these directories.
-func (p *Project) addPackages(directories []directory) {
+func (p *Project) addPackages(directories []directory, excludes func(file string) bool) {
 	homes := map[string]Module{}
 	for _, each := range p.Modules {
 		homes[each.Dir] = each
@@ -54,9 +60,7 @@ func (p *Project) addPackages(directories []directory) {
 		homes[""] = p.Modules[0]
 	}
 	for _, each := range directories {
-		if pkg, ok := readPackage(each, homes[each.home]); ok {
-			p.Packages = append(p.Packages, pkg)
-		}
+		p.addPackage(each, homes[each.home], excludes)
 	}
 }
 
