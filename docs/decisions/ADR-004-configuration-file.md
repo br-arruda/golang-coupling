@@ -1,7 +1,7 @@
 # ADR-004 — The configuration file
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-23: a package may have 30 dependencies by default, after spike 2; a pattern may start with `./`. Revised on 2026-12-24: what is outside the directory of the file is seen by its path from there, never by its absolute path
+**Status:** Accepted — revised in place on 2026-12-23: a package may have 30 dependencies by default, after spike 2; a pattern may start with `./`. Revised on 2026-12-24, twice: a wildcard never leaves the directory of the file, and what is outside it is selected only by a pattern that starts with `..`
 
 ## Context
 
@@ -37,9 +37,11 @@ the grade.
 - A pattern is rooted at the directory of the configuration file and uses `/`. A pattern that selects
   packages is matched against the directory of each package (`internal/balance`; `.` for the root);
   one that selects files against the path of each file. A pattern may start with `./`, as the reports
-  show a package, and that start is ignored. A package or a file outside the directory of the
-  configuration file is seen by its path from that directory, which starts with `..`: what a pattern
-  selects depends on where the project is from the file, never on where both are on the machine.
+  show a package, and that start is ignored. A wildcard never leaves the directory of the
+  configuration file: what is outside that directory is selected only by a pattern that itself starts
+  with the `..` elements that lead to it, as `../other/internal/**`, and what cannot be reached from
+  there (another volume of Windows) by no pattern. So where a project was checked out never changes
+  what `**/build/**` selects.
 - Patterns have the usual meaning of Go tools and of `.gitignore`: `*` matches inside one element of
   the path, `**` matches any number of elements, `?` one character, `[...]` a class and `{a,b}`
   alternatives. `internal/store/**` selects `internal/store` and every package below it, and `*`
@@ -70,9 +72,11 @@ the grade.
   would have nothing to turn off.
 - Letting `*` match a `/`, as the original does — rejected: no Go tool does, and `internal/web/*`
   selecting packages three levels down would surprise who writes it.
-- Matching what is outside the directory of the file by its absolute path, as the original does —
-  rejected: the review of the first stories showed `**/build/**` selecting every package of a project
-  only because it was checked out under a directory named `build`.
+- Matching what is outside the directory of the file by its absolute path, as the original does, or
+  by its path from that directory with `..` open to the wildcards — both rejected: the two reviews of
+  the first stories showed `**/build/**` selecting every package of a project only because it was
+  checked out under a directory named `build`, first by the absolute path and then by the directories
+  between the file and the project.
 - The package patterns of the `go` command (`./internal/...`) for packages and globs for files —
   rejected for now: two languages of patterns in one file, where `internal/store/**` already says the
   same.
