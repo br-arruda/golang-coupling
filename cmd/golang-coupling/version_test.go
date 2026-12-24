@@ -33,7 +33,7 @@ func TestTheVersionIsPrintedAloneOnOneLine(t *testing.T) {
 	for _, flag := range []string{"--version", "-V"} {
 		var stdout, stderr strings.Builder
 
-		status := run([]string{flag}, &stdout, &stderr)
+		status := run([]string{flag}, present, &stdout, &stderr)
 
 		if want := "golang-coupling 1.2.3\n"; status != 0 || stdout.String() != want || stderr.Len() != 0 {
 			t.Errorf("golang-coupling %s exited %d, printed %q, error output %q; want 0, %q and nothing",

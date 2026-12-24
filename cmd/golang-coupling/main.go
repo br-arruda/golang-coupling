@@ -2,13 +2,14 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"runtime/debug"
+	"time"
 
-	"github.com/spf13/pflag"
+	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/output"
 )
 
 const name = "golang-coupling"
@@ -20,27 +21,26 @@ const (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], time.Now(), os.Stdout, os.Stderr))
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
-	flags := pflag.NewFlagSet(name, pflag.ContinueOnError)
-	showHelp := flags.BoolP("help", "h", false, "print this help and exit")
-	showVersion := flags.BoolP("version", "V", false, "print the version and exit")
-	if err := flags.Parse(args); err != nil {
+// run answers the command line as at that moment, at which the window of the history ends.
+func run(args []string, present time.Time, stdout, stderr io.Writer) int {
+	asked, flags := newRequest(present)
+	if err := asked.read(flags, args); err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s: %v\n\n%s", name, err, usage(flags))
 		return exitWrongUse
 	}
 
 	var err error
 	switch {
-	case *showHelp:
+	case asked.help:
 		_, err = fmt.Fprint(stdout, usage(flags))
-	case *showVersion:
+	case asked.version:
 		info, _ := debug.ReadBuildInfo()
 		_, err = fmt.Fprintln(stdout, name, versionOf(version, info))
 	default:
-		err = errors.New("the analysis is not available in this build yet")
+		err = summarize(asked, stdout)
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s: %v\n", name, err)
@@ -49,6 +49,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return exitSuccess
 }
 
-func usage(flags *pflag.FlagSet) string {
-	return fmt.Sprintf("Usage:\n  %s [flags] [path]\n\nFlags:\n%s", name, flags.FlagUsages())
+func summarize(asked *request, stdout io.Writer) error {
+	found, err := analysis.Run(asked.analysis)
+	if err != nil {
+		return err
+	}
+	return output.Summary{Name: found.Name, Project: found.Project, Report: found.Report, Manifest: found.Manifest}.Write(stdout)
 }
