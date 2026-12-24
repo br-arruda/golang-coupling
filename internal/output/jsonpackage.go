@@ -35,8 +35,8 @@ type commitsDocument struct {
 	Days int `json:"days"`
 	// Wide is how many wide commits changed the package besides, and Used how many of all these changed a declaration that
 	// another package uses today. Both are absent for a package of which nobody looked at that, and Used where the earlier
-	// versions of its files could not be read, so that all these commits count. Where something of how others use the package was not found in what was read, Used is how
-	// many changed any declaration that it offers.
+	// versions of its files could not be read, so that all these commits count. Where something of how others use the
+	// package was not found in what was read, Used is how many changed any declaration that it offers.
 	Wide *int `json:"wide_commits,omitempty"`
 	Used *int `json:"commits_changing_what_others_use,omitempty"`
 	// Cut says that the history lacks commits, so that there may be more than these, and more days.
