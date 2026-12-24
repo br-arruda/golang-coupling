@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -67,7 +69,7 @@ func Run(options Options) (*Analysis, error) {
 	}
 	settings, err := loadConfiguration(root, options.ConfigurationFile)
 	if err != nil {
-		return nil, err
+		return nil, cmp.Or(closedTo(root), err)
 	}
 	found, err := source.Find(root, settings.Excludes)
 	if err != nil {
@@ -118,6 +120,19 @@ func loadConfiguration(root, named string) (*config.Config, error) {
 		}
 	}
 	return config.Load(root, named)
+}
+
+// closedTo is the error of a directory that cannot be read or entered, and nil for any other. The search for the
+// configuration is the first to meet one, and takes it for a file that cannot be read.
+func closedTo(directory string) error {
+	_, err := os.ReadDir(directory)
+	if err == nil {
+		_, err = os.Stat(directory + string(filepath.Separator) + ".")
+	}
+	if failed, ok := errors.AsType[*fs.PathError](err); ok {
+		return fmt.Errorf("%s cannot be read: %w", directory, failed.Err)
+	}
+	return nil
 }
 
 // readHistory gives the history, or the error that says why there is none, which does not stop the analysis.

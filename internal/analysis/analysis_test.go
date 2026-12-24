@@ -150,6 +150,39 @@ func TestADirectoryWhosePackagesCannotBeReadSaysSo(t *testing.T) {
 	}
 }
 
+func TestADirectoryThatCannotBeReadIsNotTakenForAConfigurationThatCannotBe(t *testing.T) {
+	const file = "[subdomains]\n"
+	for name, test := range map[string]struct {
+		mode   fs.FileMode
+		closes string // from the analyzed directory
+		wrong  string
+	}{
+		"closed":                    {0, ".", "."},
+		"that no one can enter":     {0o600, ".", "."},
+		"with a file that is":       {0, ".coupling.toml", ".coupling.toml"},
+		"with an entry that is not": {0, "data", ""},
+	} {
+		root := directoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "shop.go": "package shop\n", ".coupling.toml": file, "data/x.go": ""})
+		closeTo(t, filepath.Join(root, test.closes), test.mode)
+
+		_, err := analysis.Run(analysis.Options{Path: root, WithoutHistory: true})
+
+		if test.wrong == "" {
+			if err != nil {
+				t.Errorf("a directory %s gives the error %v, want none", name, err)
+			}
+			continue
+		}
+		said := filepath.Join(root, test.wrong) + " cannot be read: "
+		if !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), said) || strings.Contains(err.Error(), "stat ") {
+			t.Errorf("the error of a directory %s is %v, want it to say %q", name, err, said)
+		}
+		if test.wrong == "." && strings.Contains(err.Error(), "configuration") {
+			t.Errorf("the error of a directory %s is %v, and it has no word on a configuration to say", name, err)
+		}
+	}
+}
+
 func TestAProjectOfOnePackageAndNoCouplingIsAnalyzed(t *testing.T) {
 	root := directoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "shop.go": "package shop\n"})
 
