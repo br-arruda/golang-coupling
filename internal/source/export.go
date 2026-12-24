@@ -9,8 +9,9 @@ import (
 	"strings"
 )
 
-// Exports gives what the text of a Go file offers to other packages: a text for each exported declaration, and for each
-// exported method of an exported type, by its name, "Name" or "Type.Method". Two versions of a declaration have the same
+// Exports gives what the text of a Go file offers to other packages: a text for each exported declaration, for each type and
+// for each exported method, by its name, "Name" or "Type.Method". A type that is not exported is here too, as another package
+// that gets a value of it from a function or a variable can name its fields and its methods. Two versions of a declaration have the same
 // text when nothing that another package can see of it differs: bodies, comments, tags, the names of parameters, of types
 // too, and the fields that are not exported are not in it, nor how the code is laid out. Of a constant and of a variable it
 // has the value as it is written. A generated file is read like any other: those who use what it declares depend
@@ -34,7 +35,7 @@ func Exports(text string) (map[string]string, error) {
 	return found, nil
 }
 
-// exports is the text of each exported declaration, by its name.
+// exports is the text of each declaration that Exports gives, by its name.
 type exports map[string]string
 
 func (e exports) addFunction(function *ast.FuncDecl) {
@@ -44,7 +45,7 @@ func (e exports) addFunction(function *ast.FuncDecl) {
 	}
 	if function.Recv != nil && len(function.Recv.List) > 0 {
 		owner, _ := receiverOf(function.Recv.List[0].Type)
-		if owner == nil || !owner.IsExported() {
+		if owner == nil {
 			return
 		}
 		name = owner.Name + "." + name
@@ -58,9 +59,7 @@ func (e exports) addGroup(group *ast.GenDecl) {
 	for place, spec := range group.Specs {
 		switch spec := spec.(type) {
 		case *ast.TypeSpec:
-			if spec.Name.IsExported() {
-				e[spec.Name.Name] = printed(spec)
-			}
+			e[spec.Name.Name] = printed(spec)
 		case *ast.ValueSpec:
 			// A constant with neither a type nor a value has those of the one before it.
 			if spec.Type != nil || spec.Values != nil {

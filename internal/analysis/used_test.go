@@ -103,6 +103,43 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 		"a method of a used type that nobody calls": {"var _ kit.Tool", []map[string]string{
 			kit("type Tool int\nfunc (Tool) Run() {}"), kit("type Tool int\nfunc (Tool) Run() error { return nil }"),
 		}, of()},
+		"a method, a field and an embedded method of types that are not exported, which a function gives": {"var _, _, _ = kit.New().Run(), kit.New().Size, kit.New().Stop()", []map[string]string{
+			kit("type base int\ntype tool struct{ base; Size int }\nfunc New() *tool { return nil }\nfunc (base) Stop() int { return 0 }\nfunc (*tool) Run() int { return 0 }"),
+			kit("type base int\ntype tool struct{ base; Size int }\nfunc New() *tool { return nil }\nfunc (base) Stop() int { return 0 }\nfunc (*tool) Run() any { return 0 }"),
+			kit("type base int\ntype tool struct{ base; Size any }\nfunc New() *tool { return nil }\nfunc (base) Stop() int { return 0 }\nfunc (*tool) Run() any { return 0 }"),
+			kit("type base int\ntype tool struct{ base; Size any }\nfunc New() *tool { return nil }\nfunc (base) Stop() any { return 0 }\nfunc (*tool) Run() any { return 0 }"),
+		}, altered("base.Stop", "tool", "tool.Run")},
+		"a method of an interface that is not exported, which a variable has": {"func _() { kit.Default.Run() }", []map[string]string{
+			kit("type runner interface{ Run() }\nvar Default runner"), kit("type runner interface{ Run() error }\nvar Default runner"),
+		}, altered("runner")},
+		"a body, a field and a method that no other package can name, of a type that is not exported": {"var _ = kit.New().Run()", []map[string]string{
+			kit("type tool struct{}\nfunc New() *tool { return nil }\nfunc (*tool) Run() int { return 0 }"),
+			kit("type tool struct{ size int }\nfunc New() *tool { return nil }\nfunc (t *tool) Run() int { return t.size }\nfunc (*tool) step() {}"),
+		}, of()},
+		"another name for a type that is not exported, after a change of its method": {"var _, _ = kit.New(1).Run()", []map[string]string{
+			kit("type thing int\nfunc New(int) interface{} { return nil }\nfunc (thing) Run() int { return 0 }"),
+			kit("type thing int\nfunc New(int) interface{} { return nil }\nfunc (thing) Run() (int, error) { return 0, nil }"),
+			kit("type tool int\nfunc New(int) interface{} { return nil }\nfunc (tool) Run() (int, error) { return 0, nil }"),
+			kit("type tool int\nfunc New(int, ...int) tool { return 0 }\nfunc (tool) Run() (int, error) { return 0, nil }"),
+		}, altered("New", "tool.Run")},
+		"another name for a method of a type that is not exported": {"var _ = kit.New().Run()", []map[string]string{
+			kit("type tool int\nfunc New() tool { return 0 }\nfunc (tool) Do() int { return 0 }"),
+			kit("type tool int\nfunc New() tool { return 0 }\nfunc (tool) Run() int { return 0 }"),
+		}, of(coupling.UseChange{Renamed: []string{"tool.Run"}})},
+		"a type that is no longer exported, with its method": {"var _ = kit.New(1).Run()", []map[string]string{
+			kit("type Tool int\nfunc New(int) any { return 0 }\nfunc (Tool) Run() int { return 0 }"),
+			kit("type tool int\nfunc New(int) any { return 0 }\nfunc (tool) Run() int { return 0 }"),
+			kit("type tool int\nfunc New(int) tool { return 0 }\nfunc (tool) Run() int { return 0 }"),
+		}, of(coupling.UseChange{Altered: []string{"New"}}, coupling.UseChange{Renamed: []string{"tool", "tool.Run"}})},
+		"a type that is now exported, after a change of its method": {"var _ = kit.New(1).Run()", []map[string]string{
+			kit("type tool int\nfunc New(int) any { return 0 }\nfunc (tool) Run() any { return 0 }"),
+			kit("type tool int\nfunc New(int) any { return 0 }\nfunc (tool) Run() int { return 0 }"),
+			kit("type Tool int\nfunc New(int) any { return 0 }\nfunc (Tool) Run() int { return 0 }"),
+			kit("type Tool int\nfunc New(int) Tool { return 0 }\nfunc (Tool) Run() int { return 0 }"),
+		}, altered("New", "Tool.Run")},
+		"a function that is now exported, after a change of it": {"var _ = kit.Build()", []map[string]string{
+			kit("func build() any { return 0 }"), kit("func build() int { return 0 }"), kit("func Build() int { return 0 }"),
+		}, of()},
 		"another name, after a change under the older one": {"var _, _ = kit.Build()", []map[string]string{
 			kit("func Make() (int, error) { return 1, nil }"), kit("func Build() (int, error) { return 1, nil }"),
 		}, of(coupling.UseChange{Renamed: []string{"Build"}}, coupling.UseChange{Altered: []string{"Build"}})},

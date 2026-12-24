@@ -18,7 +18,7 @@ func exportsOf(t *testing.T, declarations string) map[string]string {
 	return exports
 }
 
-func TestAFileExportsItsExportedDeclarationsAndTheMethodsOfItsExportedTypes(t *testing.T) {
+func TestAFileExportsItsTypesWithTheirExportedMethodsAndItsOtherExportedDeclarations(t *testing.T) {
 	exports := exportsOf(t, `
 import "io"
 
@@ -44,7 +44,7 @@ var Out, in io.Writer
 var _ io.Closer = Order{}
 `)
 
-	want := []string{"Alias", "Limit", "List", "List.Add", "New", "Order", "Order.Close", "Order.Reopen", "Order.Total", "Out", "Pair", "Pair.Key"}
+	want := []string{"Alias", "Limit", "List", "List.Add", "New", "Order", "Order.Close", "Order.Reopen", "Order.Total", "Out", "Pair", "Pair.Key", "line", "line.Total"}
 	if got := slices.Sorted(maps.Keys(exports)); !slices.Equal(got, want) {
 		t.Errorf("the file exports %q, want %q", got, want)
 	}
@@ -75,7 +75,7 @@ func TestWhatADeclarationExportsIsTheSameWhenOnlyWhatOthersCannotSeeChanges(t *t
 			"type T struct{ A []struct{ B, c int } }", "type T struct{ A []struct{ B int } }"},
 		"the tag of a field": {"type T struct {\n\tA int `json:\"a\"`\n}", "type T struct {\n\tA int `json:\"a,omitempty\"`\n}"},
 		"what is not exported": {
-			"type t int\nfunc f() {}\nfunc (t) F() {}\nconst a = 1\nvar b = 1", "type t string\nfunc f(int) {}\nfunc (t) G() {}\nconst a = 2\nvar b = 2"},
+			"type T int\ntype t int\nfunc f() {}\nfunc (T) f() {}\nfunc (t) g() {}\nconst a = 1\nvar b = 1", "type T int\ntype t int\nfunc f(int) {}\nfunc (T) f(int) {}\nfunc (t) g(int) {}\nconst a = 2\nvar b = 2"},
 		"the name of a type parameter": {
 			"type L[E any] []E\nfunc (l *L[E]) Add(item E) L[E] { return nil }\nfunc F[K comparable, V []K](k K, v V) map[K]V { return nil }",
 			"type L[T any] []T\nfunc (l *L[Item]) Add(item Item) L[Item] { return nil }\nfunc F[Key comparable, Value []Key](k Key, v Value) map[Key]Value { return nil }"},

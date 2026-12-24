@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"go/ast"
 	"maps"
 	"path"
 	"regexp"
@@ -126,7 +127,9 @@ func (e exportsOfTexts) changeIn(files []churn.FileChange, used namesOfToday, hi
 		}
 	}
 	for old, name := range renamed(before, after, used) {
-		did.Renamed = append(did.Renamed, used[name])
+		if isSeenByOthers(old, name) {
+			did.Renamed = append(did.Renamed, used[name])
+		}
 		used[old] = used[name] // also when a declaration of today has the older name: it came after this commit
 	}
 	did.Altered, did.Renamed = inOrder(did.Altered), inOrder(did.Renamed)
@@ -174,6 +177,12 @@ func (o offer) add(texts exportsOfTexts, version churn.Version) bool {
 // hasAsIn says whether a declaration is the same in the other one.
 func (o offer) hasAsIn(other offer, name string) bool {
 	return slices.Equal(slices.Sorted(slices.Values(o[name])), slices.Sorted(slices.Values(other[name])))
+}
+
+// isSeenByOthers says whether another package may have to change for a new name. The one of a type that was not exported was
+// written by none, by itself or in front of a field or of a method.
+func isSeenByOthers(old, name string) bool {
+	return ast.IsExported(old) || strings.TrimPrefix(old, ownerIn(old)) != strings.TrimPrefix(name, ownerIn(name))
 }
 
 // isLostIn says whether the other one lacks a declaration of this one or has another text for it.
