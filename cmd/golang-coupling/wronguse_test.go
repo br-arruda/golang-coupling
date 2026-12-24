@@ -63,6 +63,14 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--trace", "New", "--baseline", "main"}, "--trace does not go with --baseline: the command prints one of the two"},
 		{[]string{"--trace", "New", "--impact", "main"}, "--trace does not go with --impact: the command prints one of the two"},
 
+		{[]string{"--ai", "--summary"}, "--ai does not go with --summary: the command prints one of the two"},
+		{[]string{"--json", "--ai"}, "--ai does not go with --json: the command prints one of the two"},
+		{[]string{"--ai", "--baseline", "main"}, "--ai does not go with --baseline: the command prints one of the two"},
+		{[]string{"--ai", "--check"}, "--ai does not go with --check: the command prints one of the two"},
+		{[]string{"--ai", "--impact", "store"}, "--ai does not go with --impact: the command prints one of the two"},
+		{[]string{"--ai", "--trace", "New"}, "--ai does not go with --trace: the command prints one of the two"},
+		{[]string{"--ai", "--all"}, "--ai does not go with --all: it gives the ten worst issues at most"},
+
 		{[]string{"--json", "--summary"}, "--json does not go with --summary: the command prints one of the two"},
 		{[]string{"-s", "--json", "--all"}, "--json does not go with --summary: the command prints one of the two"},
 		{[]string{"--baseline"}, "flag needs an argument: --baseline"},

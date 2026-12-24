@@ -104,6 +104,8 @@ func answer(asked *request, found *analysis.Analysis, baseline *output.Baseline,
 	case asked.trace != "":
 		traces := found.Project.Trace(asked.trace)
 		return output.Trace{Summary: summary, Of: asked.trace, Found: traces}.Write, len(traces) > 0
+	case asked.ai:
+		return output.AI{Summary: summary, CoChanges: found.CoChanges}.Write, true
 	case asked.summary:
 		return summary.Write, true
 	default:

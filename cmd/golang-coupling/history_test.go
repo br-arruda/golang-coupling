@@ -49,7 +49,7 @@ func TestTheHistoryOfTheWindowReachesTheSummaryAndTheDocument(t *testing.T) {
 	}
 }
 
-func TestTheFilesThatChangedTogetherReachTheReportAndTheDocument(t *testing.T) {
+func TestTheFilesThatChangedTogetherReachEachOutputThatTellsThem(t *testing.T) {
 	root := projectOf(t, shop)
 	git(t, root, "init", "--quiet", "--initial-branch=main")
 	const pages = 11 // one more than the report shows when not all are asked for
@@ -86,6 +86,14 @@ func TestTheFilesThatChangedTogetherReachTheReportAndTheDocument(t *testing.T) {
       "coupling_ratio": 1,
       "is_strong": true
     },`
+	const forAgent = `
+Temporal Coupling (implicit dependencies):
+  Evidence of the history for a person or an agent to look into, and no finding.
+  internal/rates/now.go ↔ internal/web/page00.go (3 co-changes, 100% ratio)
+`
+	if printed := succeed(t, "--ai", root); !strings.Contains(printed, forAgent) || !strings.Contains(printed, "\n  ... and 6 more pairs\n") {
+		t.Errorf("golang-coupling --ai printed\n%s\nwant it to contain\n%s\nand to count the pairs beyond the fifth", printed, forAgent)
+	}
 	if printed := succeed(t, "--json", root); !strings.Contains(printed, inDocument) {
 		t.Errorf("golang-coupling --json printed\n%s\nwant it to contain\n%s", printed, inDocument)
 	}

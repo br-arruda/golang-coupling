@@ -73,6 +73,9 @@ Flags:
                            what uses it (default: the report);
                            it does not go with --summary, --json, --baseline, --check, --impact, --all, --max-deps
                            nor --max-dependents
+      --ai                 print a short text for a coding agent: the ten worst issues, each with its problem
+                           and its fix, and a prompt to copy (default: the report);
+                           it does not go with --summary, --json, --baseline, --check, --impact, --trace nor --all
   -h, --help               print this help and exit
   -V, --version            print the version and exit
 `
