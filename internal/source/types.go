@@ -83,7 +83,7 @@ func (r *reader) readAll() {
 	for _, each := range r.all {
 		if each.isCut {
 			checked := r.check(each)
-			r.nameOwners(checked.files, checked.info)
+			r.describe(each, checked)
 			r.addReferences(each, checked)
 		}
 	}
@@ -97,12 +97,19 @@ func (r *reader) read(pkg *unit) {
 	pkg.started = true
 	checked := r.check(pkg)
 	r.project.AddPackage(pkg.identity())
-	r.project.Describe(pkg.identity(), pkg.traits(checked.files))
-	r.nameOwners(checked.files, checked.info)
+	r.describe(pkg, checked)
 	if !pkg.isCut {
 		r.addReferences(pkg, checked)
 		pkg.mistakes = r.countMistakes(pkg, checked)
 	}
+}
+
+// describe keeps what the files of a package declare.
+func (r *reader) describe(pkg *unit, checked checked) {
+	traits := pkg.traits(checked.files)
+	traits.Signatures = r.signaturesIn(checked)
+	r.project.Describe(pkg.identity(), traits)
+	r.nameOwners(checked.files, checked.info)
 }
 
 // checked is what the check of a package gives: its files, what their names stand for, and the errors of types.

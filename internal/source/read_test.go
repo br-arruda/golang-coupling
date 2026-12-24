@@ -2,6 +2,7 @@ package source_test
 
 import (
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -35,7 +36,7 @@ func TestEachPackageIsInTheModelWithWhatItsSourceFilesDeclare(t *testing.T) {
 		t.Errorf("the packages are %v, want %d", got, len(want))
 	}
 	for pkg, traits := range want {
-		if got, described := project.Traits(pkg); got != traits || !described {
+		if got, described := project.Traits(pkg); !reflect.DeepEqual(got, traits) || !described {
 			t.Errorf("%s has %+v, want %+v", pkg.ImportPath, got, traits)
 		}
 	}

@@ -10,10 +10,24 @@ type Traits struct {
 	Functions int
 	// Types is the number of its named types.
 	Types int
+	// Signatures are those of its functions and of its methods that have parameters.
+	Signatures []Signature
 	// Prelude says whether the project declared that the package is expected to be used everywhere.
 	Prelude bool
 	// Volatility is what is known of how much the package is expected to change.
 	Volatility VolatilityEvidence
+}
+
+// Signature is what a function or a method takes, and where it is declared. Its receiver is no parameter.
+type Signature struct {
+	// Name is the one of the function, with the name of its type in front when it is a method: "Client.Do".
+	Name string
+	// File is the path from the analyzed directory, with "/".
+	File string
+	Line int
+	// Parameters is the number of them, and Basic of those whose type is one that Go predeclares for a boolean, a number or
+	// a string, or a pointer to it, a slice of it or an array of it.
+	Parameters, Basic int
 }
 
 // VolatilityEvidence gathers all that says how volatile a package is. The strongest evidence decides, and the others stay

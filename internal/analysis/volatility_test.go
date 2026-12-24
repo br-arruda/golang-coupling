@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
@@ -47,7 +48,7 @@ func TestAPackageWithNoKnownDirectoryIsLeftAsItIs(t *testing.T) {
 
 	analysis.DescribeVolatility(project, load(t, root), churn.History{Root: root}, nil)
 
-	if got, _ := project.Traits(described); got != want {
+	if got, _ := project.Traits(described); !reflect.DeepEqual(got, want) {
 		t.Errorf("of a package with no directory the project knows %+v, want %+v", got, want)
 	}
 	if got, known := project.Traits(undescribed); known {
@@ -163,7 +164,7 @@ func wantTraits(t *testing.T, project *coupling.Project, root, directory string,
 	t.Helper()
 	want := read(filepath.Join(root, filepath.FromSlash(directory)))
 	want.Prelude, want.Volatility = prelude, evidence
-	if got, _ := project.Traits(packageOf(directory)); got != want {
+	if got, _ := project.Traits(packageOf(directory)); !reflect.DeepEqual(got, want) {
 		t.Errorf("of the package in %q the project knows\n%+v, want\n%+v", directory, got, want)
 	}
 }

@@ -17,6 +17,7 @@ Balance State:
 
 Detected Issues:
   🟠 High: 1 (should fix)
+  ⚪ Low: 1 not listed — see --all
 
 Top Priorities:
   - [High] Cascading Change Risk: ./internal/web → ./internal/pricing

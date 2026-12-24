@@ -98,9 +98,11 @@ func (u *user) add(target coupling.Package, reference coupling.Reference) {
 }
 
 func (u *user) referenceAt(kind coupling.Kind, name string, at token.Pos) coupling.Reference {
-	// The line is the one of this file, whatever a "//line" says.
-	return coupling.Reference{Kind: kind, File: u.file, Line: u.positions.PositionFor(at, false).Line, Name: name}
+	return coupling.Reference{Kind: kind, File: u.file, Line: u.lineOf(at), Name: name}
 }
+
+// lineOf is the line in the file itself, whatever a "//line" says.
+func (r *reader) lineOf(at token.Pos) int { return r.positions.PositionFor(at, false).Line }
 
 // structOf is the struct that a type is, or points to, nil when it is another.
 func structOf(of types.Type) *types.Struct {

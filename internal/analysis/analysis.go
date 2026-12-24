@@ -155,5 +155,6 @@ func issuesOf(project *coupling.Project, limits balance.Limits, together []balan
 		balance.StrongCouplings(project),
 		balance.HiddenCouplings(project, together),
 		balance.AccidentalVolatilities(project),
+		balance.PrimitiveObsessions(project),
 	)
 }

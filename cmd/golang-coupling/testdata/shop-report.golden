@@ -13,7 +13,7 @@
 | Couplings Between Packages | 9 |
 | Balance Score | 0.67/1.00 |
 | Balanced | 5 (56%) |
-| Issues Surfaced | 1 |
+| Issues Surfaced | 1 (1 Low not listed — see --all) |
 
 **⚠️ Action Required**
 
@@ -38,7 +38,7 @@
 
 ### Volatility-driven — may settle (0)
 
-> Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low.
+> Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low. 1 Low issue is not listed here — see --all.
 
 ## Issues by Category
 
