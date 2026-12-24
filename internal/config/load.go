@@ -13,13 +13,6 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-// How an error starts, as in the original.
-const (
-	notRead    = "Failed to read config file"
-	notParsed  = "Failed to parse config file"
-	notPattern = "Invalid glob pattern"
-)
-
 // settings is the content of the file, which the keys of ADR-004 name.
 type settings struct {
 	Analysis   table      `toml:"analysis"`
@@ -68,34 +61,63 @@ func read(file string) (settings, error) {
 	if file == "" {
 		return declared, nil
 	}
-	content, err := os.ReadFile(file)
-	if err != nil {
-		return declared, fmt.Errorf("%s: %w", notRead, err)
-	}
-	if err := decode(content, &declared); err != nil {
-		return declared, fmt.Errorf("%s: %s: %w", notParsed, placeOf(err, file), err)
-	}
-	for _, each := range declared.patterns() {
-		if !doublestar.ValidatePattern(each.Pattern) {
-			return declared, fmt.Errorf("%s: %s: %s: %s", notPattern, file, each.Key, each.Pattern)
-		}
+	if err := declared.fill(file); err != nil {
+		return declared, fmt.Errorf("the configuration file %s %w", file, err)
 	}
 	return declared, nil
+}
+
+// notThere is fs.ErrNotExist for who asks with errors.Is, in the words of the command.
+type notThere struct{}
+
+func (notThere) Error() string { return "does not exist" }
+func (notThere) Unwrap() error { return fs.ErrNotExist }
+
+// fill puts in the settings what the file declares. Its errors, and those of what it calls, go on from the name of the
+// file, as "does not exist".
+func (s *settings) fill(file string) error {
+	content, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return notThere{}
+	}
+	if err != nil {
+		if failed, ok := errors.AsType[*fs.PathError](err); ok {
+			err = failed.Err // without the name of the system call and the path
+		}
+		return fmt.Errorf("cannot be read: %w", err)
+	}
+	if err := s.decode(content); err != nil {
+		return err
+	}
+	for _, each := range s.patterns() {
+		if !doublestar.ValidatePattern(each.Pattern) {
+			return fmt.Errorf("has a pattern that is not valid: %s: %s", each.Key, each.Pattern)
+		}
+	}
+	return nil
 }
 
 func (s settings) patterns() []Pattern {
 	return slices.Concat(s.Analysis.patterns("analysis"), s.Subdomains.patterns("subdomains"), s.Volatility.patterns("volatility"))
 }
 
-func decode(content []byte, declared *settings) error {
+// decode reads the content twice: first as any TOML, so that what remains to be wrong in the second is a value.
+func (s *settings) decode(content []byte) error {
 	var document map[string]any
 	if err := toml.Unmarshal(content, &document); err != nil {
-		return err
+		return fmt.Errorf("does not parse: %s%s", placeOf(err), strings.TrimPrefix(err.Error(), "toml: "))
 	}
-	if unknown := unknownKeys(nil, document); len(unknown) > 0 {
-		return fmt.Errorf("unknown key %s", strings.Join(unknown, ", "))
+	switch unknown := unknownKeys(nil, document); len(unknown) {
+	case 0:
+	case 1:
+		return fmt.Errorf("has the unknown key %s", unknown[0])
+	default:
+		return fmt.Errorf("has the unknown keys %s", strings.Join(unknown, ", "))
 	}
-	return toml.Unmarshal(content, declared)
+	if err := toml.Unmarshal(content, s); err != nil {
+		return fmt.Errorf("has a value that is not valid: %s%s", placeOf(err), whatItTakes(err))
+	}
+	return nil
 }
 
 // unknownKeys are the names, in alphabetical order, of the keys below this path of the document that are not known.
@@ -119,18 +141,31 @@ func isKnown(path []string) bool {
 	return ok && (len(path) == 1 || len(path) == 2 && slices.Contains(keys, path[1]))
 }
 
-// placeOf is the file, with the line, the column and the key when the error of TOML has them.
-func placeOf(err error, file string) string {
+// placeOf is the line and the column of an error of TOML, to be put before what is wrong there.
+func placeOf(err error) string {
 	at, ok := errors.AsType[*toml.DecodeError](err)
 	if !ok {
-		return file
+		return ""
 	}
 	line, column := at.Position()
-	place := fmt.Sprintf("%s:%d:%d", file, line, column)
-	if key := at.Key(); len(key) > 0 {
-		place += ": " + strings.Join(key, ".")
+	return fmt.Sprintf("line %d, column %d: ", line, column)
+}
+
+// whatItTakes says which values the key of an error takes, in place of the words of the library, which name types of Go.
+// For a value inside an inline table the library gives only the name of the table.
+func whatItTakes(err error) string {
+	wrong, ok := errors.AsType[*toml.DecodeError](err)
+	if !ok || len(wrong.Key()) == 0 {
+		return err.Error()
 	}
-	return place
+	key, takes := wrong.Key(), "a list of patterns"
+	if key[0] == "thresholds" {
+		takes = "a whole number that is not negative"
+	}
+	if len(key) == 1 {
+		takes += " in each of its keys"
+	}
+	return strings.Join(key, ".") + " takes " + takes
 }
 
 // directoryOf is the absolute path of the analyzed directory, or of the directory of an analyzed file.

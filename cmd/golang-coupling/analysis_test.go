@@ -86,7 +86,7 @@ func TestAnAnalysisThatCannotBeMadeSaysWhyInPlainWords(t *testing.T) {
 		{[]string{filepath.Join(root, "missing")}, "the path does not exist: " + filepath.Join(root, "missing")},
 		{[]string{file}, "the path is a file, not a directory: " + file},
 		{[]string{"notes"}, noModule + " is not in a Go module"},
-		{[]string{"broken"}, "Failed to parse config file: " + broken + ": unknown key subdomain"},
+		{[]string{"broken"}, "the configuration file " + broken + " has the unknown key subdomain"},
 		{[]string{filepath.Join(file, "inside")}, throughAFile + filepath.Join(file, "inside") + reason},
 		{[]string{"missing", "-c", "none.toml"}, "the path does not exist: missing"},
 	} {
@@ -106,8 +106,8 @@ func TestAConfigurationThatDoesNotExistIsNotTakenForThePath(t *testing.T) {
 
 	status := run([]string{projectOf(t, shop), "-c", "none.toml"}, present, io.Discard, &stderr)
 
-	if said := stderr.String(); status != 1 || !strings.HasPrefix(said, "golang-coupling: Failed to read config file: ") || !strings.Contains(said, "none.toml") {
-		t.Errorf("a configuration that does not exist exited %d and says %q, want 1 and that it was not read", status, said)
+	if said := stderr.String(); status != 1 || !strings.HasPrefix(said, "golang-coupling: the configuration file ") || !strings.HasSuffix(said, "none.toml does not exist\n") {
+		t.Errorf("a configuration that does not exist exited %d and says %q, want 1 and that it does not exist", status, said)
 	}
 }
 
