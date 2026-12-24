@@ -25,6 +25,25 @@ for CI, and the output for AI agents.
 - The owner's team at work, in code review and in CI.
 - AI agents and CI pipelines, which consume the result (JSON, the output for AI, the exit code).
 
+## Interface
+
+The web panel is the only screen of the product. This section is what its usability is judged
+against; the navigator wrote it from the vision and from the spike on the panel, and the owner
+confirms or corrects it.
+
+- **Kind of product:** a tool on the machine of a developer, dense and organized as a code host is,
+  and no page that presents a product.
+- **Who uses it:** a person who writes or reviews Go code, looking at one project at a time.
+- **Device:** the browser of a desktop or a laptop, served from the same machine. A phone is rare,
+  and the panel has to stay readable there.
+- **How often:** now and then — when a project is first looked at, before a refactoring, during a
+  review — so nothing may depend on what the person learned the time before.
+- **What a person comes to do:** say the grade of the project and why; find the worst issue and read
+  the code that it is about; see what a package depends on and what depends on it; know what was not
+  analyzed.
+
+The rules that were settled for it are in [the UX contract](ux-contract.md).
+
 ## Goals
 
 - [ ] **It runs on real Go projects.** The whole analysis runs without failing on the owner's

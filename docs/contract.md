@@ -63,6 +63,10 @@
   input); ADR-004 and ADR-006_
 - **Hand over a change only with `mise run check` passing: formatting, vet, lint and tests.**
   _Source: ADR-002_
+- **Make every screen respect `docs/ux-contract.md`, and call none ready before the `frontend-critic`
+  agent answers APPROVED for it.**
+  _Source: the usability skill of the owner, which asks for this rule in a project that has an
+  interface; ADR-009_
 
 ## Security
 
