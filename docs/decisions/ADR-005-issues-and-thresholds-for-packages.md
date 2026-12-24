@@ -1,7 +1,7 @@
 # ADR-005 — The issues and their thresholds when the unit is a package
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed; and after spike 53 and the review of round 6: a hidden coupling is a diagnostic, and a project with no coupling between its packages is still graded by its issues
+**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed; and after spike 53 and the review of round 6: a hidden coupling is a diagnostic, and a project with no coupling between its packages is still graded by its issues; and with the comparison with a baseline: what is compared, and what a ratchet fails on
 
 ## Context
 
@@ -203,6 +203,25 @@ A project with no coupling between its packages is a B at best, since there is n
 issues against, and its issues still lower the grade: a C with a High issue that counts, a D with a
 Critical one, an F with more than three. The original answers B before it looks at the issues.
 
+**The comparison with a baseline.** `--baseline REF` analyzes the same directory as it was at a
+revision, with the options, the configuration and the present moment of the current analysis, and
+tells the issues that are new, resolved and worsened. Two issues are the same when their kind, their
+source and their target are, and one is worsened when its severity is higher, its score lower or its
+count larger, as in the original; a worsened issue is told with what it was, and the comparison
+says which of its issues are diagnostics. A strong coupling is one issue to the comparison whatever
+its kind became: a Global Complexity that became a Cascading Change Risk is told as worsened, and not
+as one issue resolved and another new. The revision is read from a copy of its Go files, written
+from the objects of git into a temporary directory that is removed at the end: the original adds a
+worktree to the repository of the person, and a tool that reads writes nothing there.
+
+**The ratchet.** With `--check`, the comparison is a gate that fails only on an issue of the severity
+of `--fail-on` or above, High when it is not given, that is new or that rose to that severity since
+the revision; a diagnostic never fails it. An issue that only grew in its count, or fell in its
+score, within the severity that it had is listed as worsened and does not fail the gate, which says
+so. The code of the original fails on every worsened issue, though its documentation says that the
+ratchet fails only on new ones: on Grafana, 200 commits back, that fails for one more dependency in
+a package that was already High.
+
 **Not carried:**
 
 - Public Field Exposure: exported fields are how Go publishes a record, and the original itself says
@@ -248,6 +267,12 @@ Critical one, an F with more than three. The original answers B before it looks 
   what the original already gives when it has too little to certify.
 - The cap only when most volatilities are not known — rejected: any share is arbitrary, and an A says
   that the three dimensions were looked at for every coupling.
+- A ratchet that fails on every worsened issue, as the code of the original — rejected: it fails a
+  pipeline for one more import, or one more function, in a package that is already told, which is
+  where the work of a project is, and a gate that fails there is turned off. A flag for the stricter
+  rule waits for someone to ask for it.
+- A worktree of git for the revision of a baseline, as the original — rejected: it writes in the
+  repository of the person, and is left behind when the command is interrupted.
 - Every commit of a package for the severity of its hub and for a write of its variables, as first
   decided — rejected on what spike 41 read: of the 15 High issues of Grafana, 7 were judged false, six
   of them findings about what a package shares that were weighed by every commit of the package.

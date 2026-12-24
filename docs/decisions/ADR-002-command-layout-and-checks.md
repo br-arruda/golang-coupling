@@ -1,7 +1,7 @@
 # ADR-002 — The command, the layout of the module and its checks
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24: which git commands are used and what they ask of git, the release check, and the finding of SonarQube about the `PATH`
+**Status:** Accepted — revised in place on 2026-12-24: which git commands are used and what they ask of git, the release check, and the finding of SonarQube about the `PATH`; and what the command prints is one thing at a time, by one table of its flags
 
 ## Context
 
@@ -22,6 +22,13 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   with `github.com/spf13/pflag`; there is one command, so no command framework.
 - The exit codes are those of the original: 0 for success, 1 for a gate that failed or an error while
   running, 2 for a wrong use of the command line.
+- The command prints one thing at a time: the report, or what one flag chooses in its place (the
+  summary, the document, the gate, the comparison with a revision, the impact, the trace, and those
+  that follow). Two such flags together are a wrong use, told in a line, unless the pair has a
+  meaning of its own, as the comparison with its gate, or a document of what has one. One table of
+  the command holds the flags that choose, what each goes with and what it refuses; the refusals and
+  the sentence of the help of each flag come from it, so that the help cannot say what the command
+  does not do.
 
 **The layout**
 
