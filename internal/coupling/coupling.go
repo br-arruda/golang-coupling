@@ -3,11 +3,18 @@
 // Software Design".
 package coupling
 
+import "strings"
+
 // Package is a Go package. Its import path is its identity.
 type Package struct {
 	ImportPath string
-	// ModulePath is the path that the go.mod of its module declares.
+	// ModulePath is the path that the go.mod of its module declares. A package of the standard library has none.
 	ModulePath string
+}
+
+// directory is where the package is from the root of its module, empty at the root.
+func (p Package) directory() string {
+	return strings.TrimPrefix(strings.TrimPrefix(p.ImportPath, p.ModulePath), "/")
 }
 
 // Coupling is one reference from a package to another.
