@@ -160,7 +160,7 @@ p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width:
 .list.issues { max-width: 840px; }
 .list.issues li { display: block; padding: 0; }
 .list.issues a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 8px 12px; text-decoration: none; }
-.level { display: grid; align-content: start; justify-items: center; font-size: 14px; color: var(--text); }
+.level { display: grid; align-content: start; justify-items: center; gap: 4px; font-size: 14px; color: var(--text); }
 .issues .kind { display: block; font-weight: 600; text-decoration: underline; }
 .issues .ends { display: block; font-size: 14px; color: var(--text); }
 
@@ -234,7 +234,7 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
     .list li { display: block; }
     .list .quiet { padding-bottom: 8px; }
     /* The level is above the name, which has the whole width. */
-    .list.issues a { grid-template-columns: minmax(0, 1fr); }
+    .list.issues a { grid-template-columns: minmax(0, 1fr); gap: 4px 12px; }
     .level { display: flex; gap: 12px; }
     .evidence .place { margin: 0; }
     .evidence .what, .evidence .told .quiet, .evidence summary .quiet { display: block; margin: 0; }
