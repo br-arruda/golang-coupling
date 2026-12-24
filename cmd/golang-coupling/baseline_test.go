@@ -248,3 +248,30 @@ func TestACouplingWhoseVariableStartedToChangeIsWorsenedAndStopsTheGate(t *testi
 		t.Errorf("the gate exited %d and printed\n%s\nwant 1 and, among what blocks,\n%s", status, gate.String(), worsened)
 	}
 }
+
+func TestTheGatePassesOnGeneratedCodeThatGitIgnoresUntilAChangeWritesInIt(t *testing.T) {
+	const writes = "package web\n\nimport \"example.com/shop/gen\"\n\nfunc Set() { gen.X = 1 }\n"
+	root := projectOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "web/web.go": writes, ".gitignore": "/gen/\n", ".coupling.toml": "[subdomains]\ncore = ['gen']\n",
+	})
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "a shop")
+	write(t, filepath.Join(root, "gen", "gen.go"), "package gen\n\nvar X int\n") // as a step of the pipeline does
+	gate := func() (int, string) {
+		var stdout strings.Builder
+		status := run([]string{"--check", "--baseline", "HEAD", root}, present, &stdout, io.Discard)
+		return status, stdout.String()
+	}
+
+	const note = "\nNotes of the baseline:\n  - 1 file that no revision has was taken as unchanged, with what the checkout has now, " +
+		"so what changed in such a file is not told: 1 that git ignores (gen/gen.go).\n"
+	if status, printed := gate(); status != 0 || !strings.Contains(printed, "\nNew issues: 0 ") || !strings.Contains(printed, note) {
+		t.Errorf("with no change the gate exited %d and printed\n%s\nwant 0, no new issue and\n%s", status, printed, note)
+	}
+	write(t, filepath.Join(root, "api", "api.go"), strings.Replace(writes, "package web", "package api", 1))
+	const blocks = "\nBlocking New/Worsened Issues:\n  - [High] Cascading Change Risk: ./api → ./gen\n\n"
+	if status, printed := gate(); status != 1 || !strings.Contains(printed, blocks) {
+		t.Errorf("with a new coupling the gate exited %d and printed\n%s\nwant 1 and\n%s", status, printed, blocks)
+	}
+}

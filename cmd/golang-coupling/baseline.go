@@ -35,7 +35,7 @@ func analyzed(asked *request) (*analysis.Analysis, *output.Baseline, error) {
 func baselineOf(name string, revision *analysis.Revision, current *analysis.Analysis) (*output.Baseline, error) {
 	var then *analysis.Analysis
 	err := inTemporaryDirectory(func(directory string) (err error) {
-		then, err = revision.Run(directory)
+		then, err = revision.Run(directory, current)
 		return err
 	})
 	if err != nil {

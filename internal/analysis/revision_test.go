@@ -50,7 +50,7 @@ func runIn(options analysis.Options, revision, directory string) (*analysis.Anal
 	if err != nil {
 		return nil, err
 	}
-	return found.Run(directory)
+	return found.Run(directory, nil)
 }
 
 func runAt(t *testing.T, options analysis.Options, revision string) *analysis.Analysis {
@@ -267,7 +267,7 @@ func TestTheLinksAndTheSubmodulesOfARevisionAreToldWithHowMany(t *testing.T) {
 	add("120000", link, "shop/b.go", "shop/c.go")
 	add("160000", commit, "shop/lib")
 	tag("all")
-	const reads = "; the code there is compared with nothing, so an issue of it reads as new."
+	const reads = ", so the couplings in the code there are unknown."
 	for revision, want := range map[string]string{
 		"none": "", "one": "Not read of the revision: 1 link to a file (in/link.go)" + reads,
 		"all": "Not read of the revision: 3 links to files (b.go, c.go, in/link.go) and 1 submodule (lib)" + reads,

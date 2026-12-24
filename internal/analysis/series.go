@@ -55,8 +55,7 @@ func SeriesOf(options Options, points int) (*Series, error) {
 		options.Present = commit.Date
 		series.Moments = append(series.Moments, Moment{commit, &Revision{
 			options: options, name: commit.Name, root: root, settings: settings,
-			at:     churn.Revision{Root: branch.Root, Commit: commit.Name},
-			unread: ", so the couplings in the code there are unknown.",
+			at: churn.Revision{Root: branch.Root, Commit: commit.Name},
 		}})
 	}
 	series.Uncommitted = series.Moments[0].revision.shown(uncommitted, "")
@@ -78,7 +77,7 @@ func spread(length, points int) []int {
 
 // Run analyzes the directory as it was, as Revision.Run does. Its error does not name the commit, for a list that does.
 func (m Moment) Run(directory string) (*Analysis, error) {
-	found, err := m.revision.Run(directory)
+	found, err := m.revision.Run(directory, nil)
 	if at, ok := errors.AsType[atRevision](err); ok {
 		at.revision = ""
 		return nil, at

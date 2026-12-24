@@ -108,15 +108,18 @@ func TestTheCopyOfARevisionHasWhatWasCommittedAndNotWhatACheckoutMakesOfIt(t *te
 	}
 }
 
-func TestALinkAndASubmoduleArePassedOverInTheCopyOfARevision(t *testing.T) {
+func TestALinkOutOfTheRevisionAndASubmoduleArePassedOverInTheCopyAndAnyOtherLinkIsItsFile(t *testing.T) {
 	inner := newRepository(t)
 	inner.commitChange(daysAgo(9), "inner.go")
 	r := newRepository(t)
 	r.put(map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n"})
-	link, commit := r.git("hash-object", "-w", "a.go"), inner.git("rev-parse", "HEAD")
+	r.put(map[string]string{"outside": "../../a.go", "to-a": "a.go", "to-text": "../notes/text", "notes/text": "package text\n"})
+	link, commit := r.git("hash-object", "-w", "outside"), inner.git("rev-parse", "HEAD")
+	toA, toText := r.git("hash-object", "-w", "to-a"), r.git("hash-object", "-w", "to-text")
 	r.git("add", "--all")
 	for entry, mode := range map[string]string{
 		"link.go": "120000," + link, "in/link.go": "120000," + link, "in/other": "120000," + link, "in/sub": "160000," + commit, "sub.go": "160000," + commit,
+		"b.go": "120000," + toA, "in/a.go": "120000," + toA, "in/text.go": "120000," + toText,
 	} {
 		r.git("update-index", "--add", "--cacheinfo", mode+","+entry)
 	}
@@ -126,10 +129,13 @@ func TestALinkAndASubmoduleArePassedOverInTheCopyOfARevision(t *testing.T) {
 		passedOver churn.PassedOver
 	}{
 		".": {
-			map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n"},
-			churn.PassedOver{Links: []string{"in/link.go", "link.go"}, Submodules: []string{"in/sub", "sub.go"}},
+			map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n", "b.go": "package a\n", "in/text.go": "package text\n"},
+			churn.PassedOver{Links: []churn.Link{{"in/a.go", "a.go"}, {"in/link.go", "../../a.go"}, {"link.go", "../../a.go"}}, Submodules: []string{"in/sub", "sub.go"}},
 		},
-		"in": {map[string]string{"go.mod": "module example.com/a\n"}, churn.PassedOver{Links: []string{"in/link.go"}, Submodules: []string{"in/sub"}}},
+		"in": {
+			map[string]string{"go.mod": "module example.com/a\n", "in/text.go": "package text\n"},
+			churn.PassedOver{Links: []churn.Link{{"in/a.go", "a.go"}, {"in/link.go", "../../a.go"}}, Submodules: []string{"in/sub"}},
+		},
 	} {
 		to := t.TempDir()
 

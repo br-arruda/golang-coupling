@@ -18,16 +18,20 @@ type entry struct{ object, path string }
 
 // PassedOver are what a copy of a directory does not have, by their paths from the root of the repository.
 type PassedOver struct {
-	// Links are the symbolic links in the place of a file that would be copied.
-	Links []string
+	// Links are the symbolic links in the place of a file that would be copied which lead to no file of the revision.
+	Links []Link
 	// Submodules are all of those in the directory, whatever is in them.
 	Submodules []string
 }
 
+// Link is a symbolic link of a revision, and what it leads to as it is written in it, which starts at its directory.
+type Link struct{ Path, To string }
+
 // Copy writes below a directory that exists, under their paths from the root of the repository, the files of the revision
 // that an analysis of this directory of the repository, given with "/", reads: the Go files, go.mod and go.work at or below
 // it, and the go.mod and go.work above it, which say of which module it is. They have the content that was committed, with
-// no filter of a checkout. A link and a submodule are passed over, and told. Nothing is written in the repository.
+// no filter of a checkout. A link to a file of the revision is a copy of that file; any other one and a submodule are passed
+// over, and told. Nothing is written in the repository.
 func (r Revision) Copy(directory, to string) (PassedOver, error) {
 	entries, passedOver, err := r.entriesFor(directory)
 	if err != nil {
@@ -64,25 +68,50 @@ func (r Revision) entriesFor(directory string) (entries []entry, passedOver Pass
 		return nil, PassedOver{}, err
 	}
 	exists := false
+	files := map[string]string{} // the object of each file of the revision, by its path
+	var links []entry
 	for record := range strings.SplitSeq(strings.TrimSuffix(list, "\x00"), "\x00") {
 		description, file, _ := strings.Cut(record, "\t")
+		object := description[strings.LastIndex(description, " ")+1:]
 		inside := directory == "." || strings.HasPrefix(file, directory+"/")
 		exists = exists || inside
 		// A file is "100644 blob <object>"; the mode of a link starts with 12 and that of a submodule with 16.
-		switch kind := description[:min(2, len(description))]; {
+		kind := description[:min(2, len(description))]
+		if kind == "10" {
+			files[file] = object
+		}
+		switch {
 		case kind == "16" && inside:
 			passedOver.Submodules = append(passedOver.Submodules, file)
 		case !isRead(file, directory, inside):
 		case kind == "12":
-			passedOver.Links = append(passedOver.Links, file)
+			links = append(links, entry{object, file})
 		case kind == "10":
-			entries = append(entries, entry{object: description[strings.LastIndex(description, " ")+1:], path: file})
+			entries = append(entries, entry{object, file})
 		}
 	}
 	if !exists {
 		return nil, PassedOver{}, ErrNoDirectory
 	}
-	return entries, passedOver, nil
+	followed, others, err := r.follow(links, files)
+	passedOver.Links = others
+	return append(entries, followed...), passedOver, err
+}
+
+// follow gives the links that lead to one of these files with the content of that file, and the others.
+func (r Revision) follow(links []entry, files map[string]string) (followed []entry, others []Link, err error) {
+	written, err := r.contentsOf(links)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i, each := range links {
+		if object, isThere := files[path.Join(path.Dir(each.path), written[i])]; isThere && !path.IsAbs(written[i]) {
+			followed = append(followed, entry{object, each.path})
+		} else {
+			others = append(others, Link{Path: each.path, To: written[i]})
+		}
+	}
+	return followed, others, nil
 }
 
 // isRead says whether an analysis of the directory reads the file, which is inside it or not.
