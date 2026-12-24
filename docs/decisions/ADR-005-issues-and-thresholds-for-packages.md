@@ -1,7 +1,7 @@
 # ADR-005 — The issues and their thresholds when the unit is a package
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound
+**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A
 
 ## Context
 
@@ -104,12 +104,20 @@ are at least 60% of its parameters is Low.
 is strong (Functional or Intrusive, ADR-007) at the distance `DifferentPackage`. With High volatility
 it is a Cascading Change Risk, High, and its description says whether that volatility was declared
 (a Core subdomain) or comes from the history. Otherwise it is Global Complexity: Medium with Medium
-volatility or when the volatility is not known, and Low, as acceptable, with Low volatility. The
+volatility, Low, as acceptable, with Low volatility, and High when the volatility is not known. The
 exemption of the original for the facade at the root of a crate is not carried: in Go a name that a
 package only passes on is referred to where it is declared.
 
+**A volatility only lowers a severity when it is known.** Every finding that is weighed by the
+volatility has the severity of its worst case when the volatility is not known: the base of a
+structural finding, and High for a strong coupling to a distant package. So a run without history,
+or on a shallow clone, never gives a milder finding than the same run with the history.
+
 **The grade** is computed as in the original, from the issues that are not diagnostics, after the
-default filter and the removal of duplicates, over the number of internal couplings.
+default filter and the removal of duplicates, over the number of internal couplings. One rule is
+added: the grade is an A only when the volatility of every coupling between packages of the project
+is known. Otherwise it is a B at best, as it already is when there are too few couplings to judge,
+and the reason for the grade says how many volatilities are not known.
 
 **Not carried:**
 
@@ -133,6 +141,14 @@ default filter and the removal of duplicates, over the number of internal coupli
   hub that changes; the volatility does.
 - Reporting a pair that changes together only when no path of imports joins its packages — left for
   the validation on the corpus: the spike counted, and read no pair to judge it.
+- Medium for a strong coupling to a distant package whose volatility is not known, as first decided
+  here — rejected: run without the history, the one High issue of Helm became Medium and its grade
+  went from C to A, which is what the original forbids as gaming the grade.
+- A grade of C at best, or no grade, without a known volatility — rejected: a project that cannot
+  give its history, as an archive of its sources, would be told of problems that nobody saw. B is
+  what the original already gives when it has too little to certify.
+- The cap only when most volatilities are not known — rejected: any share is arbitrary, and an A says
+  that the three dimensions were looked at for every coupling.
 
 ## Consequences
 
@@ -140,8 +156,15 @@ default filter and the removal of duplicates, over the number of internal coupli
   share of the original per file is right, which the spike did not prove; the validation on the
   corpus reads what each number reports.
 - A project with no history and no classification gets the base severity for every structural
-  finding, and Low for none. Turning the history off, or giving a shallow clone, cannot lower a
-  finding: the original takes Low for what it did not read, and the port does not.
+  finding, High for every strong coupling to a distant package, and Low for none. Turning the history
+  off, or giving a shallow clone, cannot lower a finding: the original takes Low for what it did not
+  read, and the port does not.
+- The checkout of a workflow that fetches a single commit therefore gets no A and its strong
+  couplings as High. The report says how to fetch the history, and declaring the subdomains makes the
+  volatility known without it.
+- A grade can still be better without the history when a hidden coupling is what makes it worse with
+  it, since that finding needs the history. It is then a B at best, and its reason says that it is
+  capped; a gate that must not pass on a capped grade is for the story of the check to decide.
 - A large package, a hub or a package with many dependencies that did not change in the window is
   only Low: it is listed when all the issues are asked for and never counts for the grade. That is
   what the model says of code that does not change, and it is the main difference from the original
