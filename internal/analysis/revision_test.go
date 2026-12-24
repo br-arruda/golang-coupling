@@ -175,8 +175,11 @@ func stateOf(t *testing.T, root string) map[string]string {
 			return err
 		}
 		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
 		state[path] = info.Mode().String() + " " + info.ModTime().String()
-		return err
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
