@@ -1,7 +1,7 @@
 # ADR-003 — The unit of the analysis and the three dimensions in Go
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-23: the package at the root of a module is adjacent to no other, and in a workspace a person reads import paths. Revised on 2026-12-24: a coupling is one per pair of packages, a volatility that is not known is not Low, and what is strong is in ADR-007; and again after the review of the model: the volatility of a coupling follows a write of a variable, and a coupling of unknown volatility is not classified; and after the first runs on the corpus: a generated file is told also by the phrases of the tools that do not follow the line of Go; and after the first summaries of projects of several modules: a person reads a package by its directory from the analyzed directory, in every project; and after spike 33: the score of a coupling follows the two sides of its classification
+**Status:** Accepted — revised in place on 2026-12-23: the package at the root of a module is adjacent to no other, and in a workspace a person reads import paths. Revised on 2026-12-24: a coupling is one per pair of packages, a volatility that is not known is not Low, and what is strong is in ADR-007; and again after the review of the model: the volatility of a coupling follows a write of a variable, and a coupling of unknown volatility is not classified; and after the first runs on the corpus: a generated file is told also by the phrases of the tools that do not follow the line of Go; and after the first summaries of projects of several modules: a person reads a package by its directory from the analyzed directory, in every project; and after spike 33: the score of a coupling follows the two sides of its classification; and after spike 41: a file named `zz_*` is generated
 
 ## Context
 
@@ -49,6 +49,11 @@ and the name referred to. References inside one package are not couplings.
   Grafana that a tool wrote as written by a person, and 35 of its 81 hidden couplings named one. The
   price is known: a file that a person wrote and whose header quotes those words is taken for
   generated; none of the four projects of the corpus has one.
+  One name counts as the header does: a file whose name starts with `zz_`, as the code generators
+  of Kubernetes name theirs so that they sort last. Four such files of Grafana have no header, one of
+  them holding 91 of the 127 functions of a package that was told as too large, and all 65 files of
+  that name in the corpus are generated (spike 41). No other name is evidence: `*_gen.go` and
+  `*.pb.go` are generated only by their header.
   A package made only of generated files still exists as a target. Every report says that tests and
   generated files were left out.
 - `vendor`, `testdata` and directories whose name starts with `.` or `_` are not part of a project,
