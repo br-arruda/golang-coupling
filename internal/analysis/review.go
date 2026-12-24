@@ -16,7 +16,8 @@ import (
 )
 
 // Review compares what the changed files of the directory declare in the working tree with what they declared at the
-// revision. The copy of the revision is made as Run makes it, below a directory that the caller makes and removes.
+// revision. The copy of the revision is made as Run makes it to compare it with now, below a directory that the caller makes
+// and removes.
 func (r *Revision) Review(directory string) (*review.Review, error) {
 	now, err := sideOf(rules{r.settings, r.root, r.root})
 	if err != nil {
@@ -40,7 +41,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	if err != nil {
 		return nil, atRevision{r.name, err.Error(), err}
 	}
-	copied, err := copyOf(r.at, r.root, directory)
+	copied, err := copyWith(r.at.CopyAsCheckedOut, r.at, r.root, directory)
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
@@ -53,6 +54,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
+	leaveOut(before.found, fromAnalyzed(r.at.Root, r.root, copied.passedOver.NotCheckedOut), rules{r.settings, copied.analyzed, r.root})
 	reviewer := reviewer{review: made, before: before, now: now, packages: map[string][]churn.Difference{}}
 	for _, each := range changed {
 		inside, err := filepath.Rel(r.root, filepath.Join(r.at.Root, filepath.FromSlash(each.Path)))
@@ -65,7 +67,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	}
 	reviewer.compare()
 	if reviewer.lookForUses(r.settings, r.root) {
-		made.Unknown.AtRevision = slices.DeleteFunc(append(made.Unknown.AtRevision, r.notesOf(copied, taken, taken.compared())...), func(each manifest.Note) bool {
+		made.Unknown.AtRevision = slices.DeleteFunc(append(made.Unknown.AtRevision, r.notesOf(copied, taken, taken.reviewed())...), func(each manifest.Note) bool {
 			return slices.Contains(made.Unknown.Manifest.Notes, each)
 		})
 	}

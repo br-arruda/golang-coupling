@@ -154,3 +154,20 @@ func TestASparseCheckoutWithNoChangeIsToldWithNoChange(t *testing.T) {
 		})
 	}
 }
+
+func TestAReviewTellsWhatChangedOnlyInWhatTheCheckoutHas(t *testing.T) {
+	repository := changingShop(t)
+	git(t, repository, "mv", "internal/web", "internal/site")
+	write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nfunc main() {}\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a move")
+	clone := checkoutOf(t, repository, "--sparse")
+	git(t, clone, "sparse-checkout", "set", "cmd")
+
+	printed := succeed(t, "--changed-since", "HEAD~1", "--all", clone)
+
+	if strings.Contains(printed, "(the package is gone)") || strings.Contains(printed, "\n./internal/") {
+		t.Errorf("the review tells of a package that the checkout does not have:\n%s", printed)
+	}
+	wantSaidOnce(t, printed, "(internal/rates and internal/site) are not in this checkout, which is sparse, so ")
+}

@@ -39,19 +39,27 @@ type taken struct {
 	apart []string
 }
 
+const asUnchanged = "as unchanged, with what the checkout has now, so what changed in such a file is not told"
+
 // compared tells what was taken for a comparison with now, and what could not be, empty when there was nothing.
 func (t taken) compared() string {
-	return t.told("as unchanged, with what the checkout has now, so what changed in such a file is not told", "are told as new")
+	return t.told(asUnchanged, "its couplings there are", "their couplings there are", "told as new")
+}
+
+// reviewed is compared for a review of what changed, which tells the uses of a name and no coupling.
+func (t taken) reviewed() string {
+	return t.told(asUnchanged, "its uses of other packages are", "their uses of other packages are", "not told of the revision")
 }
 
 // atMoment is compared for a moment of a series.
 func (t taken) atMoment() string {
-	return t.told("with what the checkout has now, so what changed in such a file, and whether it was there at the time, is not told", "are not at this point")
+	return t.told("with what the checkout has now, so what changed in such a file, and whether it was there at the time, is not told",
+		"its couplings there are", "their couplings there are", "not at this point")
 }
 
-// told says how the files were taken, and what follows for the couplings of those apart.
-func (t taken) told(how, follows string) string {
-	return strings.TrimSpace(t.toldFiles(how) + " " + t.toldApart(follows))
+// told says how the files were taken, and what follows for what is in one apart, or in many.
+func (t taken) told(how, inOne, inMany, follows string) string {
+	return strings.TrimSpace(t.toldFiles(how) + " " + t.toldApart(inOne, inMany, follows))
 }
 
 func (t taken) toldFiles(how string) string {
@@ -69,16 +77,16 @@ func (t taken) toldFiles(how string) string {
 	return counted(all, "file that no revision has was", "files that no revision has were") + " taken " + how + ": " + strings.Join(what, ", ") + "."
 }
 
-func (t taken) toldApart(follows string) string {
+func (t taken) toldApart(inOne, inMany, follows string) string {
 	if len(t.apart) == 0 {
 		return ""
 	}
-	words, their := "files that no revision has (%s) are of a module, or import one,", "their"
+	words, what := "files that no revision has (%s) are of a module, or import one,", inMany
 	if len(t.apart) == 1 {
-		words, their = "file that no revision has (%s) is of a module, or imports one,", "its"
+		words, what = "file that no revision has (%s) is of a module, or imports one,", inOne
 	}
-	return fmt.Sprintf("%d "+words+" that the revision has neither in the same directory nor with the same path, so %s couplings there %s.",
-		len(t.apart), source.FirstNames(t.apart), their, follows)
+	return fmt.Sprintf("%d "+words+" that the revision has neither in the same directory nor with the same path, so %s %s.",
+		len(t.apart), source.FirstNames(t.apart), what, follows)
 }
 
 // missing is a file of now that the revision does not have.

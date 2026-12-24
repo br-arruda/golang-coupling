@@ -145,3 +145,75 @@ func sparsePartialShop(t *testing.T, repository string, directories ...string) s
 	git(t, clone, append([]string{"sparse-checkout", "set"}, directories...)...)
 	return clone
 }
+
+func TestAReviewOfACheckoutThatHasNoLinksTellsALinkAsItWas(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "web/web.go": "package web\n", "to": "../web/web.go",
+		"rates/rates.go": "package rates\n\nfunc Of() {}\n\nfunc Old() {}\n",
+		"use/use.go":     "package use\n\nimport \"example.com/shop/rates\"\n\nfunc Use() { rates.Of(); rates.Old() }\n",
+	})
+	git(t, repository, "update-index", "--add", "--cacheinfo", "120000,"+objectOf(t, repository, "HEAD:to")+",rates/link.go")
+	git(t, repository, "commit", "--quiet", "--message", "a link")
+	clone := checkoutOf(t, repository, "-c", "core.symlinks=false")
+
+	got := reviewOf(t, clone, "HEAD")
+	if len(got.Packages) != 0 || len(got.Unknown.NotCompared)+len(got.Unknown.Broken)+len(got.Unknown.Unversioned) != 0 {
+		t.Errorf("the review with no change has the packages\n%s\nand does not know %+v, want nothing", packagesIn(got), got.Unknown)
+	}
+
+	write(t, filepath.Join(clone, "rates", "rates.go"), "package rates\n\nfunc Of() {}\n")
+	got = reviewOf(t, clone, "HEAD")
+	const want = "rates [use] [] anyone\n  Old; by use: Call Old use/use.go:5; left in use: Call Old use/use.go:5\n"
+	if uses := usesIn(got); uses != want {
+		t.Errorf("the uses are\n%s\nwant\n%s", uses, want)
+	}
+	if len(got.Unknown.Unversioned)+len(got.Unknown.AtRevision) != 0 {
+		t.Errorf("no earlier version is told of %+v and the revision has the notes %+v, want none of either", got.Unknown.Unversioned, got.Unknown.AtRevision)
+	}
+}
+
+// The package that moved where nobody looks is neither gone nor new, and what is only there uses nothing on either side.
+func TestAReviewLeavesOutOfTheRevisionWhatASparseCheckoutLeavesOut(t *testing.T) {
+	files := maps.Clone(shopWithACommand)
+	files["cmd/kit/kit.go"] = "package kit\n\nfunc Of() {}\n\nfunc Old() {}\n"
+	files["cmd/shop/main.go"] = "package main\n\nimport \"example.com/shop/cmd/kit\"\n\nfunc main() { kit.Old() }\n"
+	files["internal/web/kit.go"] = "package web\n\nimport \"example.com/shop/cmd/kit\"\n\nfunc init() { kit.Old() }\n"
+	repository := repositoryOf(t, files)
+	git(t, repository, "mv", "internal/web", "internal/site")
+	write(t, filepath.Join(repository, "cmd", "kit", "kit.go"), "package kit\n\nfunc Of() {}\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a move")
+	partial := sparsePartialShop(t, repository, "cmd") // it has no earlier version of what changed
+	write(t, filepath.Join(partial, "cmd", "kit", "kit.go"), "package kit\n")
+	for name, test := range map[string]struct{ clone, revision, want, leftOut string }{
+		"a clone": {sparseShop(t, repository, "cmd"), "HEAD~1",
+			"cmd/kit [cmd/shop] [] anyone\n  Old; by cmd/shop: Call Old cmd/shop/main.go:5; left in cmd/shop: Call Old cmd/shop/main.go:5\n", "(internal/gen and internal/web)"},
+		"a partial clone": {partial, "HEAD", "cmd/kit [cmd/shop] [] anyone\n  Of\n", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clone := test.clone
+			before := stateOf(t, clone)
+
+			got := reviewOf(t, clone, test.revision)
+
+			if uses := usesIn(got); uses != test.want {
+				t.Errorf("the uses are\n%s\nwant\n%s", uses, test.want)
+			}
+			// The directories of now are internal/gen and internal/site.
+			if notes := got.Unknown.AtRevision; len(notes) != strings.Count(test.leftOut, "(") || len(notes) == 1 && !strings.Contains(notes[0].Text, test.leftOut) {
+				t.Errorf("the revision has the notes %+v, want only one of the directories %q when they are not those of now", notes, test.leftOut)
+			}
+			if told := packagesIn(got); strings.Contains(told, "internal/") {
+				t.Errorf("the packages are\n%s\nwant none that the checkout does not have", told)
+			}
+			if after := stateOf(t, clone); !maps.Equal(after, before) {
+				t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
+			}
+		})
+	}
+
+	got := reviewOf(t, sparseShop(t, repository, "cmd"), "HEAD")
+	if len(got.Packages) != 0 || len(got.Unknown.NotCompared)+len(got.Unknown.Unversioned) != 0 {
+		t.Errorf("the review with no change has the packages\n%s\nand does not know %+v, want nothing", packagesIn(got), got.Unknown)
+	}
+}
