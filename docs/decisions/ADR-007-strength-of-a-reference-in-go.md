@@ -1,0 +1,106 @@
+# ADR-007 — The strength of a reference in Go: what a package knows of another
+
+**Date:** 2026-12-24
+**Status:** Accepted
+
+## Context
+
+The original gives a strength to each use by the syntax and the visibility of Rust: the access to a
+field or the construction of a type that is not public is Intrusive, a call is Functional, the use of
+a type is Model, the implementation of a trait is Contract. Go has no such visibilities: a package
+can only use what another package exports, so the rules of the original have nothing to hold on to,
+and this decision had to be taken anew.
+
+The model comes from Vlad Khononov's book, "Balancing Coupling in Software Design", which the owner
+gave as the reference of its logic on 2026-12-24. The book defines the four levels by the knowledge
+that two modules share, not by syntax (chapter 7):
+
+- **Intrusive:** the downstream uses what the upstream did not offer for integration; the book's
+  words are the aspects "not originally intended for integration". Its examples are private members
+  reached by reflection and the database of another service.
+- **Functional:** the functionalities of the two modules are interrelated: they share business rules,
+  an order of execution, a transaction, or state. No side is upstream: a change of either reaches the
+  other. The book places here what structured design calls common, external and control coupling;
+  its example of external coupling is a variable that one class writes and another reads.
+- **Model:** the modules share the model of the domain, that is, the shape of its data.
+- **Contract:** the modules share only a model made for integration, which hides how the upstream
+  works. A method that an object offers is such a contract: in the book's own example (chapter 13),
+  reading a field of another object is model coupling, and it becomes contract coupling when the
+  object exposes a method that answers the same question.
+
+The book also places contract and model at the low end of its scale and functional and intrusive at
+the high end, calls that scale arbitrary, and says that a level is a kind of knowledge, never the
+number of connections.
+
+Spike 1 counted the references between packages of one project in Helm, Jaeger, Grafana and
+`xp-mcp-server`, 157,426 in all: fields are 40% of them, calls of methods 16%, types in signatures
+14%, calls of functions 9%. A variable of another package is assigned in 15 places, each a real
+assignment; its address is taken in 39, of which 25 are descriptions of gRPC services that nobody
+writes. Twelve conversions through `unsafe` name a type of another package, one `//go:linkname`
+reaches another package, and no struct of another package is built with an unkeyed literal.
+
+The rules of the project forbid the co-change of git from establishing a strength: it is evidence of
+the history, reported as a finding of its own.
+
+## Decision
+
+**A reference has a kind, which says what the source knows of the target, and the kind gives the
+strength.**
+
+| Strength | What the source knows | Kinds of reference in Go |
+|----------|-----------------------|--------------------------|
+| Intrusive | What was not offered for integration | A `//go:linkname` that names a symbol of the other package; a conversion through `unsafe` that names one of its types, which depends on how its memory is laid out |
+| Functional | State that both packages change | A write to a variable of the other package: an assignment, `++`, `--`, an operation with assignment, or a write to a field or an element reached through it |
+| Model | The shape of its data | The read, the write or the address of a field of a struct it declares; a field given in a literal of such a struct; the embedding of such a struct; a type defined from such a struct |
+| Contract | What it promises to do | Everything else: a call of a function or of a method, on a concrete type or through an interface; the use of a type, of a constant or of the value of a function; the read of a variable; the embedding of an interface; an import with no name used |
+
+- A reference belongs to the package that declares what is referred to: a field or a method reached
+  through an embedded type is of the package that declares that field or method.
+- **The coupling of two packages has the strongest strength among its references** (ADR-003).
+- **A coupling is strong when it is Functional or Intrusive, and weak when it is Model or Contract.**
+  The five classifications of a coupling use this cut.
+- **In a Functional coupling both packages are upstream,** so its volatility is the higher of the two.
+- The values of the four strengths stay those of ADR-003.
+
+**What the syntax of Go does not show is declared in every report,** never guessed:
+
+- functional coupling with no reference: an order of calls, a transaction, a rule written twice.
+  The history may show it as a hidden coupling (ADR-005);
+- reflection and `unsafe` that reach unexported members without naming a type of the other package;
+- whether a struct is the model of a domain or a type made for integration, such as options or a
+  request: both read as Model, the stronger of the two readings;
+- a write through an address that was taken or by a method with a pointer receiver.
+
+## Alternatives considered
+
+- The mapping of the original carried over (a call is Functional, a type is Model, a field of a type
+  of an `internal` package is Intrusive) — rejected: the book's own example calls a method a contract
+  and the read of a field model coupling, and Go would be reported as intrusive for the one way it
+  has to share a record between packages.
+- An unkeyed literal of a struct of another package as Intrusive — rejected: in the book the order of
+  the values is a degree inside a level, not a level; the corpus has none; and `go vet` reports them.
+- The address of a variable, or a call of a method with a pointer receiver on it, as a write —
+  rejected: most of the places in the corpus write nothing, and a finding that is wrong sends the
+  reviewer back to the code.
+- Telling a domain model from an integration type by its methods or its name — rejected: no sign of
+  it is reliable.
+- The co-change of two packages as evidence of Functional strength — rejected by the rules of the
+  project.
+- The scale of the book in place of the values of the original — left for a spike on the corpus, once
+  the reports exist: the book calls its scale arbitrary, and the evenly spaced values of the original
+  give the same score to different situations at the middle distance.
+
+## Consequences
+
+- In Go almost every coupling between packages is weak, because the language lets a package use only
+  what another exports. Of 157,426 references in the corpus, 28 are strong. Global Complexity and
+  Cascading Change Risk will be rare, and each one is a place a person can read in a minute.
+- What carries the signal in a Go project is then how the structure meets the volatility (ADR-005):
+  the hubs, the packages with many dependencies and the large ones that change often, and the pairs
+  that change together with no reference between them.
+- The shares of Contract and Model say how much of the coupling of a project is knowledge of the
+  shape of data, which is what a change of a struct breaks.
+- Nothing of the model depends on the visibility rules of Rust any more, so a reader of the original
+  will find fewer strong couplings here than there for code that does the same.
+- A new kind of reference is added in one place, with its strength and the passage of the book that
+  supports it.

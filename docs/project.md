@@ -40,6 +40,10 @@ for CI, and the output for AI agents.
 
 - The tool is written in Go; `cargo-coupling` is the reference of behaviour. See the recorded
   decisions.
+- The model is the one of Vlad Khononov's book, "Balancing Coupling in Software Design", which the
+  owner gave as the reference of its logic. Where the original and the book disagree, the book
+  decides what a strength, a distance and a volatility mean, and the original decides the commands
+  and the outputs.
 - It derives from `nwiizo/cargo-coupling`, under the MIT license: the license and the notice of the
   original copyright stay.
 - One maintainer. AI agents write the code, working on their own; the owner decides the stories, the
@@ -77,12 +81,14 @@ local web server for the interactive panel.
 
 ### Reading of the project
 
-- **Technology:** To be defined. Spike 1 decides between reading with the Go toolchain, reading with
-  types but without it, and reading syntax only.
+- **Technology:** Go, with `go/parser`, `go/types` and `go/build` of the standard library: the types
+  come from the source, and nothing is compiled (ADR-006).
 - **Runs on:** the same process.
-- **Responsibility:** finds the packages of the project and records each reference a package makes to
-  another, with its kind and its place in the source.
-- **Talks to:** the file system.
+- **Responsibility:** finds the modules, the packages and the files of the project by walking its
+  directories, for a fixed platform, and records each reference a package makes to another, with its
+  kind and its place in the source; says which files it left out, and why.
+- **Talks to:** the file system. A later step asks the `go` command for the list of the packages
+  outside the project, when it is at hand.
 
 ### History
 
@@ -96,8 +102,8 @@ local web server for the interactive panel.
 
 - **Technology:** Go, with no dependency.
 - **Runs on:** the same process.
-- **Responsibility:** the strength, the distance and the volatility of each coupling, the balance
-  score, the issues and the grade.
+- **Responsibility:** the kinds of reference and their strength, the coupling of each pair of
+  packages with its distance and its volatility, the balance score, the issues and the grade.
 - **Talks to:** the configuration, `.coupling.toml`, read from the project.
 
 ### Outputs
@@ -152,3 +158,5 @@ flowchart TD
 | [ADR-003](decisions/ADR-003-unit-and-dimensions-in-go.md) | The unit of the analysis and the three dimensions in Go |
 | [ADR-004](decisions/ADR-004-configuration-file.md) | The configuration file |
 | [ADR-005](decisions/ADR-005-issues-and-thresholds-for-packages.md) | The issues and their thresholds when the unit is a package |
+| [ADR-006](decisions/ADR-006-reading-a-go-project.md) | How a Go project is read: types from source, with nothing compiled |
+| [ADR-007](decisions/ADR-007-strength-of-a-reference-in-go.md) | The strength of a reference in Go: what a package knows of another |

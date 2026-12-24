@@ -1,7 +1,7 @@
 # ADR-003 — The unit of the analysis and the three dimensions in Go
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-23: the package at the root of a module is adjacent to no other, and in a workspace a person reads import paths
+**Status:** Accepted — revised in place on 2026-12-23: the package at the root of a module is adjacent to no other, and in a workspace a person reads import paths. Revised on 2026-12-24: a coupling is one per pair of packages, a volatility that is not known is not Low, and what is strong is in ADR-007
 
 ## Context
 
@@ -29,8 +29,9 @@ its siblings, which is how every Go package is written.
 
 ## Decision
 
-**The unit is the Go package.** A coupling connects two packages, and keeps the file and the line of
-each reference for inspection. References inside one package are not couplings.
+**The unit is the Go package.** A coupling connects two packages: there is one per ordered pair, and
+every reference of the first to the second is kept as its evidence, with its kind, its file, its line
+and the name referred to. References inside one package are not couplings.
 
 - The identity of a package is its import path. Outputs for a machine use it whole. Outputs for a
   person show a package of the analyzed project as its directory from the root of its module, with
@@ -46,8 +47,8 @@ each reference for inspection. References inside one package are not couplings.
   as for the `go` command. A directory with its own `go.mod` is another module.
 
 **Integration strength** keeps the four levels and values of the original: Intrusive 1.0, Functional
-0.75, Model 0.5, Contract 0.25. Which reference gets which level is the subject of its own decision,
-taken on the evidence of spike 1.
+0.75, Model 0.5, Contract 0.25. Which reference gets which level, that a coupling has the strongest
+of its references, and that it is strong from Functional on, is ADR-007.
 
 **Distance** keeps the four values of the original, with names of Go:
 
@@ -71,10 +72,14 @@ and `.` is not adjacent to `./store`.
 
 **Volatility** keeps the three levels and values of the original (Low 0.0, Medium 0.5, High 1.0) and
 the mapping of the subdomains (Core is High, Supporting and Generic are Low). How the history of git
-turns into a level for a package is decided with the evidence of spike 2.
+turns into a level for a package is in ADR-005. The volatility of a coupling is the one of its target,
+and of a Functional coupling the higher of its two packages (ADR-007). A volatility that is not known
+is not Low: where the original takes Low for what it did not read, the port scores the coupling as if
+it were High, and says that it does not know.
 
 **The balance** is unchanged: `score = max(|strength - distance|, 1 - volatility)`, with the same
-five interpretations and the same five classifications as the original.
+five interpretations as the original, and its five classifications, in which a coupling is strong
+from Functional on (ADR-007), far from `DifferentPackage` on, and volatile when High.
 
 **Cycles are not analyzed.** The Go compiler refuses a cycle of imports, so the detection of the
 original, its section in the reports and its gate (`--max-circular`) are not carried. The reports say
@@ -97,6 +102,8 @@ that Go forbids them.
 
 - Fan-in, fan-out and the size of a unit are now per package, and a package is larger than a Rust
   file: the thresholds of the original for them cannot be carried as they are. Spike 2 measures this.
+- The number of internal couplings, which the grade divides its issues by, is the number of pairs of
+  packages of the project with a reference from one to the other, not the number of references.
 - The identities in JSON are stable across machines and revisions, which the baseline and the history
   need.
 - `internal`, `pkg` and `cmd` are the only names with a meaning for the distance. A project with

@@ -1,7 +1,7 @@
 # ADR-005 — The issues and their thresholds when the unit is a package
 
 **Date:** 2026-12-23
-**Status:** Accepted
+**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound
 
 ## Context
 
@@ -42,20 +42,19 @@ The original states as a principle that "a stable central abstraction is good de
 and that a high number of dependents "is only dangerous when the hub is volatile"; its code applies
 that only to a package the project classified.
 
+The book the model comes from, which the owner gave as the reference of its logic on 2026-12-24,
+says the same of every finding. Its balance is one expression: a coupling is balanced when it is
+modular, or when what it depends on does not change. It gives no number for how many functions,
+dependencies or dependents are too many, says that the size of a system is not its complexity, and
+names many dependents and many dependencies only as counts. So a count measures how large a problem
+would be, and the volatility says whether there is one.
+
 ## Decision
 
-**God package** (the God Module of the original). A package with more than 120 package-level
-functions or more than 60 named types is Medium; with more than 240 functions or more than 120 types
-it is High. Methods are not functions here, as in the original, and an alias is not a type. The count
-of impl blocks is not carried.
-
-**High efferent coupling.** A package that depends on more distinct packages of the project than
-`max_dependencies`, 30 by default (ADR-004), is Medium, and High above twice that. An entrypoint is
-only Low. In Go an entrypoint is a `main` package, or a package that only `main` packages import.
-
-**High afferent coupling.** A package with more distinct packages of the project depending on it than
-`max_dependents`, 20 by default, has a base severity of Medium, and High above twice that. A prelude
-package is not reported. Then the severity follows the volatility of the package:
+**The severity of a structural finding follows the volatility.** Each of the three findings about one
+package (a god package, high efferent coupling, high afferent coupling) has a base severity, given by
+how far the package is above the threshold, and the volatility of that package then decides how much
+of it stands:
 
 | What is known of the package | Severity |
 |---|---|
@@ -64,10 +63,26 @@ package is not reported. Then the severity follows the volatility of the package
 | Not classified, volatility Low from an override or from the history | Low |
 | Not classified, volatility Medium | Medium at most |
 | Not classified, volatility High | The base |
-| Not classified, and no history was read | The base: what is not known is not stable |
+| Not classified, and its volatility is not known | The base: what is not known is not stable |
+
+**God package** (the God Module of the original). A package with more than 120 package-level
+functions or more than 60 named types has a base severity of Medium; with more than 240 functions or
+more than 120 types, of High. Methods are not functions here, as in the original, and an alias is not
+a type. The count of impl blocks is not carried.
+
+**High efferent coupling.** A package that depends on more distinct packages of the project than
+`max_dependencies`, 30 by default (ADR-004), has a base severity of Medium, and of High above twice
+that. An entrypoint is only Low, whatever its volatility. In Go an entrypoint is a `main` package, or
+a package that only `main` packages import.
+
+**High afferent coupling.** A package with more distinct packages of the project depending on it than
+`max_dependents`, 20 by default, has a base severity of Medium, and of High above twice that. A
+prelude package is not reported.
 
 **Volatility from git.** The volatility of a package is given by the distinct commits of the window
-that changed a Go file of it that is not a test: 0 to 5 Low, 6 to 25 Medium, 26 or more High.
+that changed a Go file of it that is not a test: 0 to 5 Low, 6 to 25 Medium, 26 or more High. When
+the history is cut by the edge of a shallow clone, that number is a lower bound: 26 or more is still
+High, and with fewer the volatility is not known. It is not known either when no history was read.
 
 **Hidden coupling.** The numbers of the original stay: a pair of files of two packages that changed
 together in at least 3 commits, with a ratio of at least 0.5, in commits of at most 50 Go files; High
@@ -82,9 +97,13 @@ Medium and a diagnostic: listed, and not counted for the grade, as in the origin
 **Primitive obsession.** As in the original: a function with at least 3 parameters of basic types that
 are at least 60% of its parameters is Low.
 
-**Global complexity and cascading change risk.** The conditions of the original: an Intrusive coupling
-at the distance `DifferentPackage`, with the severity of its volatility. What is Intrusive in Go is the
-subject of the decision about strengths.
+**Global complexity and cascading change risk.** The quadrants of the original, for a coupling that
+is strong (Functional or Intrusive, ADR-007) at the distance `DifferentPackage`. With High volatility
+it is a Cascading Change Risk, High, and its description says whether that volatility was declared
+(a Core subdomain) or comes from the history. Otherwise it is Global Complexity: Medium with Medium
+volatility or when the volatility is not known, and Low, as acceptable, with Low volatility. The
+exemption of the original for the facade at the root of a crate is not carried: in Go a name that a
+package only passes on is referred to where it is declared.
 
 **The grade** is computed as in the original, from the issues that are not diagnostics, after the
 default filter and the removal of duplicates, over the number of internal couplings.
@@ -117,8 +136,13 @@ default filter and the removal of duplicates, over the number of internal coupli
 - The numbers were chosen so that what was rare per file stays as rare per package. That assumes the
   share of the original per file is right, which the spike did not prove; the validation on the
   corpus reads what each number reports.
-- A project with no history and no classification gets the base severity for a hub, and Low for none.
-  Turning the history off cannot lower that finding.
+- A project with no history and no classification gets the base severity for every structural
+  finding, and Low for none. Turning the history off, or giving a shallow clone, cannot lower a
+  finding: the original takes Low for what it did not read, and the port does not.
+- A large package, a hub or a package with many dependencies that did not change in the window is
+  only Low: it is listed when all the issues are asked for and never counts for the grade. That is
+  what the model says of code that does not change, and it is the main difference from the original
+  for a mature project.
 - A project that classifies its packages is judged by what it declared, and the history only shows as
   the diagnostic of accidental volatility.
 - An absolute number of commits follows the pace and the habits of a project: small commits that are

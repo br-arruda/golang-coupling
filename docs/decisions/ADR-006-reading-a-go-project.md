@@ -1,0 +1,110 @@
+# ADR-006 — How a Go project is read: types from source, with nothing compiled
+
+**Date:** 2026-12-24
+**Status:** Accepted
+
+## Context
+
+A coupling is a reference of a package to something another package declares (ADR-003), and its
+strength depends on what that something is: a field, a method, a variable (ADR-007). Telling them
+apart needs the types of Go, not only its syntax.
+
+Spike 1 (2026-12-23 and 24) measured seven ways of reading Helm, Jaeger, Grafana and
+`xp-mcp-server`, and took the reading of the Go toolchain as the reference:
+
+- **With the toolchain** (`golang.org/x/tools/go/packages`, the dependencies from export data) every
+  reference is found, and the first run compiles everything: 5 minutes for Helm, 21 for Grafana, with
+  up to 6.1 GB of temporary space and a build cache of 6.2 GB. One month back in the history of Helm
+  costs 97 seconds more, because what changed in the dependencies is compiled again. It fails as a
+  whole when the project asks for a newer Go than the machine has, and a tool built with an older Go
+  marks every package of a newer project as unsound.
+- **From source, with the go command only listing the packages** (`go list -deps -json`, then
+  `go/parser` and `go/types` over everything, without the function bodies outside the project): the
+  same references as the toolchain, in 18 seconds for Helm and 27 for Jaeger with nothing built, and
+  up to 2.7 GB of memory on Grafana. It needs the go command and the modules downloaded.
+- **From source, with no program run** (the packages of the project type-checked, every other package
+  an empty stub): 97.6% to 99.7% of the references between packages of the project, none attributed
+  wrongly, in 0.3 to 3.2 seconds and at most 645 MB. What it misses passes through a type of another
+  module.
+- **Syntax only:** 43% to 60%. Every `pkg.Name` is found; no field read, field write or method call.
+
+The spike also showed that a package whose files are all excluded by build constraints disappears
+from what the go command lists, with no error, so a tool that declares what it did not read has to
+walk the directories itself whatever reads the types.
+
+The vision asks for a command a person installs with one line and turns on in the check of a pull
+request, and for the history of the grade over several revisions.
+
+## Decision
+
+**The tool finds the packages itself, by walking the analyzed directory.**
+
+- The modules of the project are the directories with a `go.mod` at or below the analyzed directory.
+  When there is none there and the directory is inside a module, that module is the project and only
+  the packages at or below the directory are read; the report says that the rest was not.
+- `vendor`, `testdata` and the directories whose name starts with `.` or `_` are not walked, and a
+  symbolic link to a directory is not followed, as for the go command.
+- `go.work`, `replace` and `require` are not read: every module at or below the analyzed directory is
+  of the project, and every other package is outside it. An import path belongs to the module of the
+  project with the longest path that is its prefix up to a `/`.
+- Each Go file is a source, a generated file (kept with its package, because the others refer to what
+  it declares; it is no source of couplings, ADR-003), a test file, a file that does not build for the
+  platform of the analysis, a file that the configuration leaves out, or a file that cannot be read.
+  The last four are left out, and each is told with its reason.
+
+**The platform of the analysis is fixed: linux/amd64 with cgo,** and the release tags of the Go that
+built the tool. It is never the platform of the machine, so that the same project gives the same
+answer on a laptop and in the check of a pull request (contract). A file that imports `C` is read
+with the names of `C` unknown.
+
+**The types come from the source.** Every package of the project is parsed with `go/parser` and
+checked with `go/types`, in the order of their imports. Nothing is compiled, and no program is run to
+read the code.
+
+**A package outside the project is read in two steps, delivered one after the other.**
+
+1. First it is not read: an empty package stands in its place. What the code names of it directly
+   (`pkg.Name`) is still a reference to it; what passes through its types is not seen. This is the
+   reading that needs nothing on the machine, and the one the tests of the tool run on.
+2. Then, when the `go` command is at hand and can list the dependencies of the project, the standard
+   library and the modules are read from source too, without their function bodies, and the reading
+   finds what the toolchain finds. When it cannot (no `go`, modules not downloaded, a project that
+   asks for a newer Go), the first reading stands.
+
+**An error of types never stops a reading.** The references that were resolved are kept.
+
+**Every report says what the reading left out:** the platform; the files left out, by reason; the
+directories with more than one package name; the part of a module outside the analyzed directory;
+and whether the packages outside the project were read, with the warning that references through
+their types may be missing when they were not.
+
+## Alternatives considered
+
+- The toolchain reading — rejected: a first run of minutes and gigabytes makes the check of a pull
+  request and the history unaffordable, and it fails whole on the version of Go.
+- Only the reading that asks the go command for the list of packages — kept as the second step, not
+  the only one: every run and every test would need the go command and the modules, and a history
+  offline would read nothing.
+- Syntax only — rejected: it sees no field and no method, which is where the strengths differ.
+- The platform of the machine — rejected: a commit would get different findings from two people, and
+  a baseline recorded on one system would not compare on another. A flag to choose another platform
+  or build tags is a later story.
+- Every platform at once — rejected for now: the type checker needs one consistent set of files.
+- `go.work` as the definition of the project — rejected for now: only one project of the corpus has
+  one, and the modules below the analyzed directory are the same set when a person analyzes the root
+  of the workspace.
+
+## Consequences
+
+- A reading costs seconds and needs nothing installed, so the history over twelve revisions costs
+  about as much as one reading with the toolchain cache warm.
+- The loader of packages is ours to maintain; in the spike it was about 150 lines.
+- Until the second step is delivered, up to 2.4% of the references between packages of a project may
+  be missing (the corpus measured 0.3% to 2.4%), and a type of the project defined from a type of
+  another module is not known to be a struct. None is attributed wrongly.
+- A project that only builds for another platform has files left out, which the report lists; the
+  person sees why a package is missing instead of a silent absence.
+- Syntax newer than the Go that built the tool does not parse: a release has to be built with a
+  current Go.
+- The references to packages outside the project are fewer than the real ones in the first step.
+  They count for no issue (ADR-005), only for the shares that a report shows.

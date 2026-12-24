@@ -20,6 +20,13 @@
 - **Treat what changed together in git as evidence of history only: it never sets a strength, a
   volatility or a balance.**
   _Source: `.claude/rules/grading-integrity.md`_
+- **Give a reference its strength by its kind alone, as ADR-007 lists them; what the syntax of Go does
+  not show is declared in the report, never guessed.**
+  _Source: ADR-007_
+- **Never read a volatility that is not known as Low: the coupling scores as if it were High, a
+  finding keeps its base severity, and the report says what was not known.**
+  _Source: ADR-003, ADR-005; `.claude/rules/grading-integrity.md` (no grade raised by turning the
+  history off)_
 
 ## Infra
 
@@ -49,8 +56,10 @@
 ## Quality
 
 - **Make every output deterministic: the same project, configuration and history give the same bytes,
-  whatever the order of the files and the number of threads.**
-  _Source: ADR-001 (parity with the original, which tests the independence of the order of the input)_
+  whatever the order of the files, the number of threads, the system of the machine and the place of
+  the checkout.**
+  _Source: ADR-001 (parity with the original, which tests the independence of the order of the
+  input); ADR-004 and ADR-006_
 - **Hand over a change only with `mise run check` passing: formatting, vet, lint and tests.**
   _Source: ADR-002_
 
