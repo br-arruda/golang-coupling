@@ -19,7 +19,11 @@ type sourceFile struct {
 
 // coChanges are the pairs of files that changed together and that are sources of two packages of the project. A generated
 // file changes when a tool runs, which says nothing of the code that people write.
+// A history that is no evidence gives none.
 func coChanges(found *source.Discovery, history churn.History) []balance.CoChange {
+	if !isEvidence(history) {
+		return nil
+	}
 	sources := sourcesIn(history.Root, found)
 	var together []balance.CoChange
 	for _, pair := range history.Pairs {

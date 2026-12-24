@@ -30,6 +30,7 @@ func notes(facts Facts) []Note {
 	all := []Note{
 		{"history-not-read", historyNotRead(facts)},
 		{"shallow-history", shallowHistory(facts.Edges)},
+		{"mostly-wide-history", mostlyWideHistory(facts)},
 		{"wide-commits", wideCommits(facts)},
 		{"files-not-built", listed(facts.NotBuilt,
 			"file {names} does not build for "+facts.Platform+", so the couplings in it are unknown",
@@ -67,6 +68,9 @@ func notes(facts Facts) []Note {
 	return slices.DeleteFunc(all, func(each Note) bool { return each.Text == "" })
 }
 
+// onlyDeclared is what follows for a reader from a history that gives no evidence.
+const onlyDeclared = "the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity"
+
 func historyNotRead(facts Facts) string {
 	if facts.NoHistory == "" {
 		return ""
@@ -78,8 +82,7 @@ func historyNotRead(facts Facts) string {
 	if facts.NoHistory == NoGit {
 		remedy = "; install git to have it read"
 	}
-	return "The history was not read because " + reason + ", so churn and co-change are unknown: the volatility is known " +
-		"only where the project declared it, and elsewhere a finding keeps its base severity" + remedy + "."
+	return "The history was not read because " + reason + ", so churn and co-change are unknown: " + onlyDeclared + remedy + "."
 }
 
 func shallowHistory(edges int) string {
@@ -93,18 +96,30 @@ func shallowHistory(edges int) string {
 		"or with `fetch-depth: 0` in the checkout of a GitHub workflow."
 }
 
+func mostlyWideHistory(facts Facts) string {
+	if !facts.MostlyWide {
+		return ""
+	}
+	return shareOfWideCommits(facts) + ", which is more than half, so neither the volatility nor the ties between packages " +
+		"were read from the history: " + onlyDeclared + "."
+}
+
+// wideCommits is for a history that is still evidence: the note of one that is not has the same numbers.
 func wideCommits(facts Facts) string {
-	if facts.WideCommits == 0 {
+	if facts.WideCommits == 0 || facts.MostlyWide {
 		return ""
 	}
 	leftOut := "they were"
 	if facts.WideCommits == 1 {
 		leftOut = "it was"
 	}
+	return shareOfWideCommits(facts) + ", so " + leftOut + " left out by design: a commit that wide, such as a sweep of a " +
+		"linter or a change across the project, says nothing of one package nor of a tie between two."
+}
+
+func shareOfWideCommits(facts Facts) string {
 	return strconv.Itoa(facts.WideCommits) + " of " + counted(facts.WideCommits+facts.CountedCommits, "commit", "commits") +
-		" of the window that changed Go files, tests aside, did so in more than " + strconv.Itoa(facts.MaxPackages) +
-		" packages, so " + leftOut + " left out by design: a commit that wide, such as a sweep of a linter or a change " +
-		"across the project, says nothing of one package nor of a tie between two."
+		" of the window that changed Go files, tests aside, did so in more than " + strconv.Itoa(facts.MaxPackages) + " packages"
 }
 
 func unknownVolatility(packages []string) string {

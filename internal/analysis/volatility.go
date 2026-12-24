@@ -12,7 +12,8 @@ import (
 
 // DescribeVolatility gives each package of the project whose directory is known all the evidence there is of its
 // volatility: what the configuration declares for it, and its commits. What the reading of the code learned of it stays.
-// The history and the error are the two that churn.Read gave.
+// The history and the error are the two that churn.Read gave. One that is no evidence counts for no package, as if it had
+// not been read.
 func DescribeVolatility(project *coupling.Project, settings *config.Config, history churn.History, noHistory error) {
 	for _, pkg := range project.Packages() {
 		traits, _ := project.Traits(pkg)
@@ -21,11 +22,22 @@ func DescribeVolatility(project *coupling.Project, settings *config.Config, hist
 		}
 		traits.Prelude = settings.IsPrelude(traits.Directory)
 		traits.Volatility = declaredFor(traits.Directory, settings)
-		if noHistory == nil {
+		if noHistory == nil && isEvidence(history) {
 			addCommits(&traits.Volatility, traits.Directory, history)
 		}
 		project.Describe(pkg, traits)
 	}
+}
+
+// maxWideShare is the share of wide commits, of all those that changed Go files, above which a history is no evidence. A
+// wide commit is left out as the exception, a sweep. Where most commits are wide the width is how the project works, and a
+// package that the few others did not change is not stable for that. Half is where the exception becomes the rule.
+const maxWideShare = 0.5
+
+// isEvidence says whether the commits that a history counted tell which packages change and which change together. A
+// history with no commit does: nothing changed in its window.
+func isEvidence(history churn.History) bool {
+	return float64(history.Wide) <= maxWideShare*float64(history.Wide+history.Counted)
 }
 
 func declaredFor(directory string, settings *config.Config) coupling.VolatilityEvidence {

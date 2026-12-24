@@ -22,10 +22,12 @@ type History struct {
 	// Wide is the number of commits of the window that changed Go files in more than MaxDirectories directories. They are
 	// no evidence of any of those, so they count for nothing below.
 	Wide int
-	// Commits is the number of commits that changed each file, under its path from the root of the repository, with "/".
+	// Commits is the number of commits that added or modified each file, under its path from the root of the repository,
+	// with "/".
 	Commits map[string]int
 	// DirectoryCommits is the number of distinct commits that changed at least one file of each directory, those of the
-	// directories below it left out. The root is ".". It is not the sum of Commits, which counts a commit once per file.
+	// directories below it left out. A removal is a change too, so a directory that is gone may be here. The root is ".".
+	// It is not the sum of Commits, which counts a commit once per file.
 	DirectoryCommits map[string]int
 	// Pairs are the files that changed together, the most often first.
 	Pairs []Pair
@@ -35,10 +37,10 @@ type History struct {
 func (h History) IsCut() bool { return h.Edges > 0 }
 
 // MaxDirectories is the number of directories with changed Go files, tests left out, above which a commit is wide and
-// says nothing of any of them. It is a sweep, of a linter or of a version of Go, or one change made across the project,
-// and neither shows that one package is volatile or that two are tied. ADR-005 decides the number from spike 22, which
-// read the commits of four projects: nearly all are of 8 directories or fewer, all those of Helm above it are sweeps, and
-// a limit of 5 loses true ties while one of 15 brings the sweeps back.
+// says nothing of any of them. A removed file is a changed one. A wide commit is a sweep, of a linter or of a version of
+// Go, or one change made across the project, and neither shows that one package is volatile or that two are tied. ADR-005
+// decides the number from spike 22, which read the commits of four projects: nearly all are of 8 directories or fewer,
+// all those of Helm above it are sweeps, and a limit of 5 loses true ties while one of 15 brings the sweeps back.
 const MaxDirectories = 8
 
 // DefaultMonths is the window when none is given.
@@ -59,16 +61,16 @@ func Read(path string, months int, present time.Time) (History, error) {
 	if err != nil {
 		return History{}, err
 	}
-	changes, err := goFilesOf(root, commits)
+	changes, err := changesOf(root, commits)
 	if err != nil {
 		return History{}, err
 	}
 	history := History{Root: root, Edges: edges, Commits: map[string]int{}, DirectoryCommits: map[string]int{}}
 	together := map[[2]string]int{}
-	for _, goFiles := range changes {
-		isSweep := len(goFiles) > maxGoFilesOfPairs
-		files := slices.DeleteFunc(goFiles, isTest)
-		directories := directoriesOf(files)
+	for _, each := range changes {
+		isSweep := len(each.written) > maxGoFilesOfPairs
+		files := slices.DeleteFunc(each.written, isTest)
+		directories := directoriesOf(slices.DeleteFunc(each.touched, isTest))
 		if len(directories) > MaxDirectories {
 			history.Wide++
 			continue
@@ -82,10 +84,10 @@ func Read(path string, months int, present time.Time) (History, error) {
 	return history, nil
 }
 
-// count adds one commit to the history, to each file that it changed and to each directory that holds one of them. One
-// that changed no file, as a commit of only tests, adds nothing.
+// count adds one commit to the history, to each file that it wrote and to each directory that it changed. One that changed
+// no directory, as a commit of only tests, adds nothing.
 func (h *History) count(files, directories []string) {
-	if len(files) > 0 {
+	if len(directories) > 0 {
 		h.Counted++
 	}
 	for _, file := range files {

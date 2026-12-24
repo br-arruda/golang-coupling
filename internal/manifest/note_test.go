@@ -56,6 +56,19 @@ func TestTheCommitsThatWereTooWideAreToldWithHowManyOfHowManyAndWhy(t *testing.T
 	expectNotes(t, Facts{CountedCommits: 71, MaxPackages: 8})
 }
 
+func TestAHistoryMadeMostlyOfWideCommitsIsToldInPlaceOfItsWideCommits(t *testing.T) {
+	const follows = "of the window that changed Go files, tests aside, did so in more than 8 packages, which is more than " +
+		"half, so neither the volatility nor the ties between packages were read from the history: the volatility is known " +
+		"only where the project declared it, and elsewhere a finding keeps its base severity."
+	for _, test := range []struct {
+		wide, counted int
+		want          string
+	}{{6, 4, "6 of 10 commits "}, {1, 0, "1 of 1 commit "}} {
+		facts := Facts{WideCommits: test.wide, CountedCommits: test.counted, MaxPackages: 8, MostlyWide: true}
+		expectNotes(t, facts, Note{"mostly-wide-history", test.want + follows})
+	}
+}
+
 func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 	one, two := []string{"a"}, []string{"b", "a"}
 	for _, test := range []struct {
@@ -164,6 +177,10 @@ func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the notes are\n%q, want\n%q", got, want)
+	}
+	facts.MostlyWide = true
+	if in := slices.IndexFunc(New(facts).Notes, func(note Note) bool { return note.Name == "mostly-wide-history" }); in != 2 {
+		t.Errorf("the note of a history made mostly of wide commits is at %d, want 2, the place of the one of the wide commits", in)
 	}
 	if !slices.Equal(again, first) {
 		t.Errorf("with the names in another order the notes are\n%q, want\n%q", again, first)
