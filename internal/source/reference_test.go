@@ -110,9 +110,32 @@ func references(t *testing.T, root string) []string {
 func referencesOf(t *testing.T, root string, kept func(coupling.Coupling, coupling.Reference) bool) []string {
 	t.Helper()
 	var lines []string
-	for _, each := range source.Read(find(t, root)).Project.Couplings() {
+	project := source.Read(find(t, root)).Project
+	for _, each := range project.Couplings() {
 		for _, reference := range each.References {
 			if kept(each, reference) {
+				lines = append(lines, describe(each.Target, reference))
+			}
+		}
+	}
+	for _, each := range undeclared(project) {
+		t.Errorf("no declaration of its package has the name of the reference %s", each)
+	}
+	return lines
+}
+
+// undeclared lists the references inside the project that name what no declaration has, so that no one can follow them. An
+// import with no name used names nothing, and a linkname says what the code writes, whether or not something has that name.
+func undeclared(project *coupling.Project) []string {
+	var lines []string
+	for _, each := range project.Couplings() {
+		names := map[string]bool{}
+		for _, declaration := range project.Declarations(each.Target) {
+			names[declaration.Name] = true
+		}
+		for _, reference := range each.References {
+			isTold := reference.Kind == coupling.BareImport || reference.Kind == coupling.Linkname
+			if each.Internal() && !isTold && !names[reference.Name] {
 				lines = append(lines, describe(each.Target, reference))
 			}
 		}
@@ -185,7 +208,7 @@ func TestAFunctionOrAMethodIsACallOnlyWhereItIsCalled(t *testing.T) {
 		"a method of the type, called": {"func f(i store.Item) { store.Item.Label(i) }", "TypeUse store.Item, TypeUse store.Item, Call store.Item.Label"},
 		"through an embedded type":     {"func f() { x := store.New(); x.Describe() }", "Call store.New, Call deep.Base.Describe"},
 		"of a type never named":        {"func f() { store.Size().Size() }", "Call store.Size, Call deep.Sizer.Size"},
-		"of an interface with no name": {"func f() { store.Closer.Close() }", "VariableRead store.Closer, Call store.Close"},
+		"of an interface with no name": {"func f() { store.Closer.Close() }", "VariableRead store.Closer, Call store.Closer.Close"},
 		"of the package itself":        {"func g() {}\n\nfunc f() { g() }", ""},
 	})
 }
@@ -269,13 +292,112 @@ func TestAFieldIsReadWrittenOrGivenByItsAddress(t *testing.T) {
 		"through an embedded type":   {"func f(x store.Item) int { return x.Level }", parameter + "FieldRead deep.Base.Level"},
 		"the embedded type itself":   {"func f(x store.Item) any { return x.Base }", parameter + "FieldRead store.Item.Base"},
 		"of a generic type":          {"func f(x store.Keyed[int]) int { return x.Key }", "TypeUse store.Keyed, FieldRead store.Keyed.Key"},
-		"of a struct with no name":   {"func f(x store.Item) string { return x.Meta.Owner }", parameter + "FieldRead store.Item.Meta, FieldRead store.Owner"},
+		"of a struct with no name":   {"func f(x store.Item) string { return x.Meta.Owner }", parameter + "FieldRead store.Item.Meta, FieldRead store.Item.Meta.Owner"},
 		"of a value never named":     {"func f() int { x := store.New(); return x.ID }", "Call store.New, FieldRead store.Item.ID"},
 		"of a type defined from it":  {"type T store.Part\n\nfunc f(x T) int { return x.Count }", "StructDefinition store.Part, FieldRead store.Part.Count"},
 		"of a variable, written":     {"func f() { store.Default.ID = 1 }", "VariableWrite store.Default, FieldWrite store.Item.ID"},
 		"of what a variable returns": {"func f() { store.Source.Read().Tags[0] = \"\" }", "VariableRead store.Source, Call store.Reader.Read, FieldRead store.Item.Tags"},
 		"of the package itself":      {"type T struct{ a int }\n\nfunc f(x T) int { return x.a }", ""},
 	})
+}
+
+func TestAPartOfATypeWithNoNameIsToldByThePathToItFromWhatIsDeclared(t *testing.T) {
+	const shapes = `package p
+
+type Item struct {
+	Meta   struct{ Owner struct{ Name string } }
+	Tags   []struct{ Key string }
+	Index  map[string]*struct{ Size int }
+	Rows   map[struct{ Row int }]int
+	Source interface{ Read() struct{ Line int } }
+	Give   func() (<-chan struct{ Done bool }, error)
+	Fixed  [1]struct{ Place int }
+}
+
+func (*Item) Head() struct{ Title string } { panic("") }
+
+type Alpha List
+
+type List []struct{ Name string }
+
+type Same = struct{ Count int }
+
+type Reader interface {
+	interface{ Close() }
+	Next() struct{ Page int }
+}
+
+type Shut = interface{ Shut() }
+
+type Box[T any] struct{ Inner struct{ Value T } }
+
+type Lid[T any] = struct{ Over T }
+
+type Outer struct{ base }
+
+type base struct{ Deep struct{ Level int } }
+
+var (
+	Config  struct{ Port int }
+	Cases   = []struct{ Want string }{{"x"}}
+	Table   = private
+	private = [][]struct{ Cell int }{}
+	Held    Box[struct{ Weight int }]
+	Aliased Lid[struct{ Width int }]
+	Inside  = Box[struct{ Height int }]{}.Inner
+)
+
+func Get() struct{ Code int } { panic("") }
+
+func Take(struct{ Depth int }) {}
+
+func Given[T any](func(T)) (t T) { return t }
+`
+	for name, test := range map[string][2]string{
+		"in a field, at two depths":      {"var i p.Item; _ = i.Meta.Owner.Name", "TypeUse Item, FieldRead Item.Meta, FieldRead Item.Meta.Owner, FieldRead Item.Meta.Owner.Name"},
+		"written":                        {"var i p.Item; i.Meta.Owner.Name = ``", "TypeUse Item, FieldRead Item.Meta, FieldRead Item.Meta.Owner, FieldWrite Item.Meta.Owner.Name"},
+		"in the elements of a slice":     {"var i p.Item; _ = i.Tags[0].Key", "TypeUse Item, FieldRead Item.Tags, FieldRead Item.Tags.Key"},
+		"in the elements of an array":    {"var i p.Item; _ = i.Fixed[0].Place", "TypeUse Item, FieldRead Item.Fixed, FieldRead Item.Fixed.Place"},
+		"in a pointer of a map":          {"var i p.Item; _ = i.Index[``].Size", "TypeUse Item, FieldRead Item.Index, FieldRead Item.Index.Size"},
+		"in the key of a map":            {"var i p.Item; for k := range i.Rows { _ = k.Row }", "TypeUse Item, FieldRead Item.Rows, FieldRead Item.Rows.Row"},
+		"in an interface and its result": {"var i p.Item; _ = i.Source.Read().Line", "TypeUse Item, FieldRead Item.Source, Call Item.Source.Read, FieldRead Item.Source.Read.Line"},
+		"in a channel that is given":     {"var i p.Item; c, _ := i.Give(); _ = (<-c).Done", "TypeUse Item, FieldRead Item.Give, FieldRead Item.Give.Done"},
+		"in the result of a method":      {"var i p.Item; _ = i.Head().Title", "TypeUse Item, Call Item.Head, FieldRead Item.Head.Title"},
+		"in a type that is a list":       {"var l p.List; _ = l[0].Name", "TypeUse List, FieldRead List.Name"},
+		"of a type defined from another": {"var a p.Alpha; _ = a[0].Name", "TypeUse Alpha, FieldRead List.Name"},
+		"in an alias":                    {"var s p.Same; _ = s.Count", "TypeUse Same, FieldRead Same.Count"},
+		"in an alias of an interface":    {"var s p.Shut; s.Shut()", "TypeUse Shut, Call Shut.Shut"},
+		"given by its position":          {"_ = p.Same{1}", "TypeUse Same, LiteralField Same.Count"},
+		"in an interface with a name":    {"var r p.Reader; _ = r.Next().Page", "TypeUse Reader, Call Reader.Next, FieldRead Reader.Next.Page"},
+		"an interface in another":        {"var r p.Reader; r.Close()", "TypeUse Reader, Call Reader.Close"},
+		"of a generic type":              {"var b p.Box[int]; _ = b.Inner.Value", "TypeUse Box, FieldRead Box.Inner, FieldRead Box.Inner.Value"},
+		"promoted from what is embedded": {"var o p.Outer; _ = o.Deep.Level", "TypeUse Outer, FieldRead base.Deep, FieldRead base.Deep.Level"},
+		"in a variable":                  {"p.Config.Port = 1", "VariableWrite Config, FieldWrite Config.Port"},
+		"in the value of a variable":     {"_ = p.Cases[0].Want", "VariableRead Cases, FieldRead Cases.Want"},
+		"through what is not exported":   {"_ = p.Table[0][0].Cell", "VariableRead Table, FieldRead Table.Cell"},
+		"in what a type is made for":     {"_ = p.Held.Inner.Value.Weight", "VariableRead Held, FieldRead Box.Inner, FieldRead Box.Inner.Value, FieldRead Held.Weight"},
+		"in a part of such a type":       {"_ = p.Inside.Value.Height", "VariableRead Inside, FieldRead Box.Inner.Value, FieldRead Box.Inner.Value.Height"},
+		"in what an alias is made for":   {"_ = p.Aliased.Over.Width", "VariableRead Aliased, FieldRead Lid.Over, FieldRead Lid.Over.Width"},
+		"in the result of a function":    {"_ = p.Get().Code", "Call Get, FieldRead Get.Code"},
+		"in a parameter":                 {"_ = p.Given(p.Take).Depth", "Call Given, FunctionValue Take, FieldRead Take.Depth"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got []string
+			for _, each := range references(t, write(t, map[string]string{
+				"go.mod": "module example.com/a\n", "p/p.go": shapes,
+				"use/use.go": "package use\n\nimport \"example.com/a/p\"\n\nfunc f() { " + test[0] + " }\n",
+			})) {
+				kind, name, _ := strings.Cut(each, " use/use.go:5 p.")
+				got = append(got, kind+" "+name)
+			}
+			want := strings.Split(test[1], ", ")
+			slices.Sort(got)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("%s\nrefers to\n\t%s\nwant\n\t%s", test[0], strings.Join(got, "\n\t"), strings.Join(want, "\n\t"))
+			}
+		})
+	}
 }
 
 func TestAnEmbeddedTypeOfAnyFormNamesItsField(t *testing.T) {

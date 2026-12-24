@@ -66,10 +66,13 @@ func (r *reader) declare(pkg *unit) {
 	scope := pkg.types.Scope()
 	for _, name := range scope.Names() {
 		object := scope.Lookup(name)
-		of.add(object, false)
-		if _, ok := object.(*types.TypeName); ok {
-			of.addMembers(object)
+		of.add(object)
+		for method := range methodsOf(object) {
+			of.add(method)
 		}
+	}
+	for _, part := range pkg.parts {
+		of.add(part)
 	}
 	r.project.Declare(pkg.identity(), of.found)
 }
@@ -88,33 +91,7 @@ type fileOfDeclarations struct {
 	generated bool
 }
 
-// addMembers adds the methods and the fields that the declaration of a type gives it.
-func (d *declarer) addMembers(of types.Object) {
-	if named, ok := of.Type().(*types.Named); ok {
-		for method := range named.Methods() {
-			d.addMember(of, method, false)
-		}
-	}
-	switch shape := of.Type().Underlying().(type) {
-	case *types.Struct:
-		for field := range shape.Fields() {
-			d.addMember(of, field, true)
-		}
-	case *types.Interface:
-		for method := range shape.ExplicitMethods() {
-			d.addMember(of, method, true)
-		}
-	}
-}
-
-// addMember adds a member of a type, unless the type has it from the declaration of another.
-func (d *declarer) addMember(of, member types.Object, isPart bool) {
-	if member.Pkg() == of.Pkg() && d.nameOf(member) == of.Name()+"."+member.Name() {
-		d.add(member, isPart)
-	}
-}
-
-func (d *declarer) add(object types.Object, isPart bool) {
+func (d *declarer) add(object types.Object) {
 	name := d.nameOf(object)
 	if !object.Exported() && !slices.Contains(d.linked[d.pkg.ImportPath], name) {
 		return
@@ -122,7 +99,7 @@ func (d *declarer) add(object types.Object, isPart bool) {
 	at := d.positions.PositionFor(object.Pos(), false)
 	file := d.files[at.Filename]
 	d.found = append(d.found, coupling.Declaration{
-		Name: name, Kind: declarationKind(object), File: file.path, Line: at.Line, IsPart: isPart, Generated: file.generated,
+		Name: name, Kind: declarationKind(object), File: file.path, Line: at.Line, Depth: d.owners[object].depth, Generated: file.generated,
 	})
 }
 

@@ -21,8 +21,8 @@ type reader struct {
 	all       []*unit
 	// byPath are the packages by their import path.
 	byPath map[string]*unit
-	// owners are the names of the types that declare each field.
-	owners map[*types.Var]string
+	// owners are those of each field and of each method of an interface.
+	owners map[types.Object]owner
 	// members are the names of the fields and of the methods, each kept once because a project refers to them many times.
 	members map[member]string
 	// unsureConstants and unsureArrays are those whose value or length depends on something that is not known.
@@ -44,6 +44,8 @@ type unit struct {
 	importer *unit
 	// types are what the package declares, nil until its check ends.
 	types *types.Package
+	// parts are the fields and the methods of an interface that it declares and that have an owner.
+	parts []types.Object
 	// isCut says that the package was checked with an empty one in the place of another of the project, whose check had not
 	// ended: the two are in a cycle of imports.
 	isCut bool
@@ -62,7 +64,7 @@ type unit struct {
 func newReader(found *Discovery, project *coupling.Project) *reader {
 	r := &reader{
 		root: found.Root, project: project, positions: token.NewFileSet(),
-		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[*types.Var]string{}, members: map[member]string{},
+		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
 	}
 	lacking, tests := map[string]bool{}, map[string][]string{}
@@ -123,7 +125,7 @@ func (r *reader) describe(pkg *unit, checked checked) {
 	traits := pkg.traits(checked.files)
 	traits.Signatures = r.signaturesIn(checked)
 	r.project.Describe(pkg.identity(), traits)
-	r.nameOwners(checked.files, checked.info)
+	r.nameOwners(pkg, checked)
 }
 
 // checked is what the check of a package gives: its files, what their names stand for, and the errors of types.

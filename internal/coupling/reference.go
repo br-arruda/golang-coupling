@@ -9,7 +9,8 @@ type Reference struct {
 	File string
 	Line int
 	// Name is what the reference is to, as its package declares it and without the name of that package: "Func", "Type",
-	// "Const" or "Var", and "Type.Method" or "Type.Field" for a method or a field of a named type.
+	// "Const" or "Var", "Type.Method" or "Type.Field" for a method or a field of a named type, and the names from a top-level
+	// declaration to it for a part of a struct or of an interface with no name: "Type.Field.Field", "Var.Field", "Func.Field".
 	Name string
 	// In is the top-level declaration that the reference is made in, by its name as above. It has the names of all those
 	// that share what makes the reference, as "x, y" for the type of "var x, y T", and is empty when none does, as for an

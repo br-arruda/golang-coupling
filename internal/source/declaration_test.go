@@ -86,8 +86,8 @@ func declarationsIn(t *testing.T, project *coupling.Project, importPath string) 
 	var lines []string
 	for _, each := range project.Declarations(coupling.Package{ImportPath: importPath, ModulePath: "example.com/a"}) {
 		line := fmt.Sprintf("%s %s %s:%d", each.Kind, each.Name, each.File, each.Line)
-		if each.IsPart {
-			line += " in " + each.Owner()
+		if each.IsPart() {
+			line += " in " + each.Whole()
 		}
 		if each.Generated {
 			line += " (generated)"
@@ -155,6 +155,7 @@ func (config) Check() {}
 		"field Client.ID p/a.go:18 in Client",
 		"field Client.Item p/a.go:17 in Client",
 		"field Client.Meta p/a.go:19 in Client",
+		"field Client.Meta.Owner p/a.go:19 in Client",
 		"type Closer p/a.go:32",
 		"method Closer.Close p/a.go:32 in Closer",
 		"type Codes p/b.go:16",
@@ -176,6 +177,70 @@ func (config) Check() {}
 	)
 }
 
+func TestAPartOfATypeWithNoNameIsDeclaredInWhatIsAtTheTop(t *testing.T) {
+	expectDeclarations(t, map[string]string{
+		"go.mod": "module example.com/a\n",
+		"p/p.go": `package p
+
+type T struct {
+	Deep []struct {
+		Map  map[string]struct{ Key, own int }
+		hide struct{ Not int }
+	}
+}
+
+func (T) Get() (a struct{ Code int }, err error) { return }
+
+func (T) get() (a struct{ Not int }) { return }
+
+var Fixed, own struct{ Shared int }
+
+var cases = []struct{ Not int }{}
+
+type Box[V any] struct{ Inner struct{ Value V } }
+
+var Made = Box[int]{}.Inner
+
+func Run(call func() interface{ Stop() }) {
+	type local struct{ Not int }
+	_ = struct{ Not int }{}
+}
+`,
+	}, "example.com/a/p",
+		"type Box p/p.go:18",
+		"field Box.Inner p/p.go:18 in Box",
+		"field Box.Inner.Value p/p.go:18 in Box",
+		"variable Fixed p/p.go:14",
+		"field Fixed.Shared p/p.go:14 in Fixed",
+		"variable Made p/p.go:20",
+		"function Run p/p.go:22",
+		"method Run.Stop p/p.go:22 in Run",
+		"type T p/p.go:3",
+		"field T.Deep p/p.go:4 in T",
+		"field T.Deep.Map p/p.go:5 in T",
+		"field T.Deep.Map.Key p/p.go:5 in T",
+		"method T.Get p/p.go:10",
+		"field T.Get.Code p/p.go:10 in T.Get",
+	)
+}
+
+func TestAPartOfWhatAnotherPackageDeclaresStaysOfThatPackage(t *testing.T) {
+	files := map[string]string{
+		"go.mod":     "module example.com/a\n",
+		"q/q.go":     "package q\n\ntype Box[T any] struct{ Inner struct{ Value T } }\n\nfunc Get() struct{ Code int } { panic(\"\") }\n",
+		"p/p.go":     "package p\n\nimport \"example.com/a/q\"\n\nvar Got = q.Get()\n\nvar Far = q.Box[struct{ Height int }]{}.Inner\n",
+		"use/use.go": "package use\n\nimport \"example.com/a/p\"\n\nvar x, y = p.Got.Code, p.Far.Value.Height\n",
+	}
+
+	expectDeclarations(t, files, "example.com/a/p", "variable Far p/p.go:7", "field Far.Height p/p.go:7 in Far", "variable Got p/p.go:5")
+	got := references(t, write(t, files))
+	for _, want := range []string{"FieldRead use/use.go:5 q.Get.Code", "FieldRead use/use.go:5 q.Box.Inner.Value", "FieldRead use/use.go:5 p.Far.Height"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("the references are\n%s\nwant among them %s", strings.Join(got, "\n"), want)
+		}
+	}
+}
+
 func TestANameThatIsNotExportedIsKeptWhenALinknameOfAnotherPackageReachesIt(t *testing.T) {
 	expectDeclarations(t, map[string]string{
 		"go.mod": "module example.com/a\n",
@@ -186,9 +251,11 @@ func TestANameThatIsNotExportedIsKeptWhenALinknameOfAnotherPackageReachesIt(t *t
 }
 
 func TestThePackagesOfACycleKeepWhatTheyDeclare(t *testing.T) {
-	expectDeclarations(t, map[string]string{
+	files := map[string]string{
 		"go.mod": "module example.com/a\n",
 		"p/p.go": "package p\n\nimport \"example.com/a/q\"\n\ntype P struct{ Q q.Q }\n",
 		"q/q.go": "package q\n\nimport \"example.com/a/p\"\n\ntype Q struct{ P *p.P }\n",
-	}, "example.com/a/p", "type P p/p.go:5", "field P.Q p/p.go:5 in P")
+	}
+	expectDeclarations(t, files, "example.com/a/p", "type P p/p.go:5", "field P.Q p/p.go:5 in P")
+	expectDeclarations(t, files, "example.com/a/q", "type Q q/q.go:5", "field Q.P q/q.go:5 in Q")
 }

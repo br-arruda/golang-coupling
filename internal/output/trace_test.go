@@ -96,7 +96,7 @@ The uses inside the package that declares the name are not listed, since only wh
 func TestTheTraceOfATypeAndOfItsPartsSaysWhatIsToldElsewhere(t *testing.T) {
 	declared := map[coupling.Package][]coupling.Declaration{in("store"): {
 		{Name: "Item", Kind: coupling.TypeDeclaration, File: "store/s.go", Line: 3},
-		{Name: "Item.ID", Kind: coupling.FieldDeclaration, File: "store/s.go", Line: 4, IsPart: true},
+		{Name: "Item.ID", Kind: coupling.FieldDeclaration, File: "store/s.go", Line: 4, Depth: 1},
 		{Name: "Item.Lock", Kind: coupling.MethodDeclaration, File: "store/s.go", Line: 8},
 	}}
 	const members = "The uses of its methods and fields are told with their own names, as in --trace Client.Do.\n"

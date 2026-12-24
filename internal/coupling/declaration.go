@@ -8,25 +8,27 @@ import (
 
 // Declaration is something that a package declares and that another package can name.
 type Declaration struct {
-	// Name is the one of the references to it, as Reference says: "Func", "Type.Method" or "Type.Field".
+	// Name is the one of the references to it, as Reference says: "Func", "Type.Method", "Type.Field" or "Type.Field.Field".
 	Name string
 	Kind DeclarationKind
 	// File and Line are where it is declared. The file is told by its path from the analyzed directory, with "/".
 	File string
 	Line int
-	// IsPart says that it is declared inside the type whose name is in front of its own: a field, or a method of an interface.
-	IsPart bool
+	// Depth is 0 for a top-level declaration, a method of a type among them. For what is declared inside one, a field or a
+	// method of an interface, it is how many names there are after the one of that declaration: 1 for "Type.Field", 2 for
+	// "Type.Field.Field", and 1 for the field of what a method gives, "Type.Method.Field".
+	Depth uint8
 	// Generated says that a tool wrote the file, so that what the declaration uses was not read.
 	Generated bool
 }
 
-// Owner is the type whose name is in front of the one of a method or of a field, empty for any other declaration.
-func (d Declaration) Owner() string {
-	owner, _, isMember := strings.Cut(d.Name, ".")
-	if !isMember {
-		return ""
-	}
-	return owner
+// IsPart says whether it is declared inside another declaration.
+func (d Declaration) IsPart() bool { return d.Depth > 0 }
+
+// Whole is the name of the top-level declaration that it is a part of, or its own when it is one.
+func (d Declaration) Whole() string {
+	names := strings.Split(d.Name, ".")
+	return strings.Join(names[:len(names)-int(d.Depth)], ".")
 }
 
 // DeclarationKind is what a declaration declares. Its text is the word for it.
