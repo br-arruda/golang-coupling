@@ -241,16 +241,19 @@ func TestEveryOutputSaysOnceWhichSubmodulesAreNotCheckedOut(t *testing.T) {
 	}
 }
 
-// The uses of a name that was removed are those of the revision, which lacks the same submodule as the checkout.
-func TestAReviewThatReadsTheRevisionSaysOnceWhichSubmodulesAreNotCheckedOut(t *testing.T) {
-	_, clone := shopWithASubmodule(t, nil)
-	write(t, filepath.Join(clone, "web", "web.go"), "package web\n")
+// The uses of a name that was removed are those of the revision, which lacks the same submodule as the checkout, and is not built
+// with the one that the checkout has.
+func TestAReviewThatReadsTheRevisionSaysOnceWhichSubmoduleWasNotRead(t *testing.T) {
+	whole, clone := shopWithASubmodule(t, nil)
+	for repository, note := range map[string]string{whole: "1 module (lib) of another repository", clone: "1 submodule (lib) is not checked out"} {
+		write(t, filepath.Join(repository, "web", "web.go"), "package web\n")
 
-	printed := succeed(t, "--changed-since", "v1", clone)
+		printed := succeed(t, "--changed-since", "v1", repository)
 
-	wantSaidOnce(t, printed, "- Port (variable) - web/web.go:3 at v1\n", "submodule (lib)")
-	if strings.Contains(printed, "Notes of v1") {
-		t.Errorf("the review tells of the revision what it tells of now:\n%s", printed)
+		wantSaidOnce(t, printed, "- Port (variable) - web/web.go:3 at v1\n", note)
+		if strings.Contains(printed, "Notes of v1") {
+			t.Errorf("the review tells of the revision what it tells of now:\n%s", printed)
+		}
 	}
 }
 
