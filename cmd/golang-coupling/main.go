@@ -12,35 +12,38 @@ import (
 
 const name = "golang-coupling"
 
+const (
+	exitSuccess  = 0
+	exitError    = 1
+	exitWrongUse = 2
+)
+
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	if err := answer(args, stdout); err != nil {
-		_, _ = fmt.Fprintf(stderr, "%s: %v\n", name, err)
-		return 1
-	}
-	return 0
-}
-
-func answer(args []string, stdout io.Writer) error {
 	flags := pflag.NewFlagSet(name, pflag.ContinueOnError)
 	showHelp := flags.BoolP("help", "h", false, "print this help and exit")
 	showVersion := flags.BoolP("version", "V", false, "print the version and exit")
 	if err := flags.Parse(args); err != nil {
-		return err
+		_, _ = fmt.Fprintf(stderr, "%s: %v\n\n%s", name, err, usage(flags))
+		return exitWrongUse
 	}
-	if *showHelp {
-		_, err := fmt.Fprint(stdout, usage(flags))
-		return err
-	}
-	if *showVersion {
+
+	var err error
+	switch {
+	case *showHelp:
+		_, err = fmt.Fprint(stdout, usage(flags))
+	case *showVersion:
 		info, _ := debug.ReadBuildInfo()
-		_, err := fmt.Fprintln(stdout, name, versionOf(version, info))
-		return err
+		_, err = fmt.Fprintln(stdout, name, versionOf(version, info))
 	}
-	return nil
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "%s: %v\n", name, err)
+		return exitError
+	}
+	return exitSuccess
 }
 
 func usage(flags *pflag.FlagSet) string {
