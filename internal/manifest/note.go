@@ -46,7 +46,10 @@ type lost struct{ inOne, inMany, inPlace, inOthers string }
 var (
 	ofCouplings = lost{"the couplings in it are", "the couplings in them are", "the couplings of the code there are", "the couplings of its other packages are"}
 
-	ofDeclarations = lost{"what changed in what it declares is", "what changed in what they declare is", "what changed in what the code there declares is", "what changed in its other packages is"}
+	ofDeclarations = lost{
+		"what it uses and what changed in what it declares are", "what they use and what changed in what they declare are",
+		"what the code there uses and what changed in what it declares are", "what its other packages use and what changed in them are",
+	}
 )
 
 // notes are what these facts have to tell, in the order of a report.

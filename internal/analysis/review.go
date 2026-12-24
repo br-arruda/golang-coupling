@@ -26,7 +26,8 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 		return nil, nothingIn(r.options.typed(), now.found)
 	}
 	made := &review.Review{Name: nameOf(now.found), Revision: r.name, Commit: r.at.Commit}
-	made.Unknown.Manifest = manifest.OfChange(factsOfFiles(rules{r.settings, r.root, r.root}, now.found))
+	facts := factsOfFiles(rules{r.settings, r.root, r.root}, now.found)
+	made.Unknown.Manifest, made.Unknown.OtherPlatform = manifest.OfChange(facts), len(facts.NotBuilt)
 	ancestry, err := r.at.Ancestry()
 	if err != nil {
 		return nil, err
@@ -42,11 +43,15 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
+	made.Unknown.Unversioned = r.unversioned(now, copied, changed)
+	taken, err := r.take(now.found, copied)
+	if err != nil {
+		return nil, copied.explain(err, r.options, r.name)
+	}
 	before, err := sideOf(rules{r.settings, copied.analyzed, r.root}, fromAnalyzed(r.at.Root, r.root, copied.passedOver.NotCheckedOut))
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
-	made.Unknown.Unversioned = r.unversioned(now, copied, changed)
 	reviewer := reviewer{review: made, before: before, now: now, packages: map[string][]churn.Difference{}}
 	for _, each := range changed {
 		inside, err := filepath.Rel(r.root, filepath.Join(r.at.Root, filepath.FromSlash(each.Path)))
@@ -62,6 +67,11 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 		reviewer.take(each)
 	}
 	reviewer.compare()
+	if reviewer.lookForUses(r.settings, r.root) {
+		made.Unknown.AtRevision = slices.DeleteFunc(append(made.Unknown.AtRevision, r.notesOf(copied, taken, taken.reviewed())...), func(each manifest.Note) bool {
+			return slices.Contains(made.Unknown.Manifest.Notes, each)
+		})
+	}
 	return made, nil
 }
 
@@ -227,11 +237,9 @@ func (r *reviewer) around(of *side, directory string) source.Around {
 	for _, file := range of.packages[directory].Files {
 		read = append(read, textOf(file.Path))
 	}
-	for _, each := range r.review.Unknown.Unversioned {
-		for _, file := range each.Files {
-			if of == r.before && path.Dir(file) == directory {
-				read = append(read, textOf(r.now.pathOf(file)))
-			}
+	if of == r.before {
+		for _, file := range r.unversionedIn(directory) {
+			read = append(read, textOf(r.now.pathOf(file)))
 		}
 	}
 	for _, file := range of.found.LeftOut {
@@ -240,6 +248,19 @@ func (r *reviewer) around(of *side, directory string) source.Around {
 		}
 	}
 	return source.AroundOf(read, unread)
+}
+
+// unversionedIn are the files of a package that have no earlier version.
+func (r *reviewer) unversionedIn(directory string) []string {
+	var files []string
+	for _, each := range r.review.Unknown.Unversioned {
+		for _, file := range each.Files {
+			if path.Dir(file) == directory {
+				files = append(files, file)
+			}
+		}
+	}
+	return files
 }
 
 // textOf is empty for a file that cannot be opened, which is then one that does not parse.
@@ -304,11 +325,13 @@ func (r *reviewer) packageAt(directory string) review.Package {
 	case isBefore && isNow && was.Name != is.Name:
 		made.Was = was.Name
 	case len(made.Files) < len(r.packages[directory]): // a file that could not be read may have it
-	case !isBefore:
+	case !isBefore && len(r.unversionedIn(directory)) == 0: // nobody knows since when the others are there
 		made.Is = review.Added
+	case !isBefore:
 	case !isNow:
 		made.Is = review.Removed
 	}
 	made.Declarations = review.Compare(before, now, !made.Command)
+	made.Audience = audienceOf(shown, made.Command, r.now.found)
 	return made
 }

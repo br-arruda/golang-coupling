@@ -64,7 +64,7 @@ func TestEveryOutputSaysOnceThatTheCheckoutIsSparse(t *testing.T) {
 			wantSaidOnce(t, succeed(t, append(strings.Fields(flags), clone)...), note+"the couplings of the code there are unknown")
 		})
 	}
-	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", clone), note+"what changed in what the code there declares is unknown")
+	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", clone), note+"what the code there uses and what changed in what it declares are unknown")
 	for _, flags := range []string{"", "--summary", "--check", "--ai", "--json"} {
 		if printed := succeed(t, append(strings.Fields(flags), clone)...); !strings.Contains(printed, "2 Go file(s) are not in the sparse checkout") {
 			t.Errorf("with %q the reason of the grade is not that the checkout is sparse:\n%s", flags, printed)
@@ -171,4 +171,21 @@ func TestASparseCheckoutWithNoChangeIsToldWithNoChange(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAReviewTellsWhatChangedOnlyInWhatTheCheckoutHas(t *testing.T) {
+	repository := changingShop(t)
+	git(t, repository, "mv", "internal/web", "internal/site")
+	write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nfunc main() {}\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a move")
+	clone := checkoutOf(t, repository, "--sparse")
+	git(t, clone, "sparse-checkout", "set", "cmd")
+
+	printed := succeed(t, "--changed-since", "HEAD~1", "--all", clone)
+
+	if strings.Contains(printed, "(the package is gone)") || strings.Contains(printed, "\n./internal/") {
+		t.Errorf("the review tells of a package that the checkout does not have:\n%s", printed)
+	}
+	wantSaidOnce(t, printed, "(internal/rates and internal/site) are not in this checkout, which is sparse, so ")
 }

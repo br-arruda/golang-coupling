@@ -78,6 +78,24 @@ func (p *Project) trace(pkg Package, declaration Declaration) Trace {
 	return trace
 }
 
+// UsesOf lists the references that other packages of the project make to a name of a package and to its parts, which are the
+// names that start with it and a ".", by package, file and line. The package may be one that the project does not have.
+func (p *Project) UsesOf(pkg Package, name string) []Use {
+	var uses []Use
+	for tied, references := range p.references {
+		if tied.target != pkg {
+			continue
+		}
+		for _, each := range references {
+			if each.Name == name || strings.HasPrefix(each.Name, name+".") {
+				uses = append(uses, Use{tied.source, each})
+			}
+		}
+	}
+	slices.SortFunc(uses, compareUses)
+	return uses
+}
+
 func compareUses(a, b Use) int {
 	return cmp.Or(comparePackages(a.Package, b.Package), compareReferences(a.Reference, b.Reference))
 }

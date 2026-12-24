@@ -14,7 +14,7 @@ import (
 
 // factsOf gathers what this analysis did not look at. The history and the error are the two that churn.Read gave.
 func factsOf(settings rules, found *source.Discovery, reading *source.Reading, history churn.History, noHistory error) manifest.Facts {
-	facts := factsOfFiles(settings, found)
+	facts := factsOfReading(settings, found, reading)
 	facts.NoHistory, facts.GitWords = whyNoHistory(noHistory)
 	facts.LackingHistory = lackingIn(noHistory)
 	facts.Edges = history.Edges
@@ -23,6 +23,13 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 	facts.MostlyWide = !isEvidence(history)
 	facts.ExportsNotRead = exportsNotRead(reading.Project)
 	facts.MaxPackages = churn.MaxDirectories
+	facts.UnknownVolatility = unknownVolatility(reading.Project)
+	return facts
+}
+
+// factsOfReading gathers what was not taken and what could not be read of the code.
+func factsOfReading(settings rules, found *source.Discovery, reading *source.Reading) manifest.Facts {
+	facts := factsOfFiles(settings, found)
 	facts.OutsideNotRead = reading.OutsideNotRead
 	facts.Unreadable = append(facts.Unreadable, unparsed(reading)...)
 	shown := reading.Project.DisplayNames()
@@ -31,7 +38,6 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 	facts.Untied, facts.UntiedNames = untiedIn(reading.Untied)
 	facts.Missing, facts.MissingNames = untiedIn(reading.Missing)
 	facts.UntiedAlone, facts.UntiedAloneNames = untiedIn(reading.Alone)
-	facts.UnknownVolatility = unknownVolatility(reading.Project)
 	return facts
 }
 

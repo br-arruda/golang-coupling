@@ -3,7 +3,7 @@
   "analyzer_version": "1.2.3",
   "revision": {
     "name": "v1",
-    "commit": "5030d318179c2ba180161090b6b41b2d1a699c8a",
+    "commit": "3ca5f444e2d57b705ebccdb68ca7057c8222a163",
     "is_ancestor": true
   },
   "found_in_code": {
@@ -27,7 +27,13 @@
             "file": "main.go",
             "line": 5
           }
-        ]
+        ],
+        "dependents": {
+          "direct": [],
+          "through_others": []
+        },
+        "has_reach_not_followed": true,
+        "audience": "nobody"
       },
       {
         "package": {
@@ -49,7 +55,9 @@
             "file": "internal/fresh/f.go",
             "line": 3
           }
-        ]
+        ],
+        "has_reach_not_followed": false,
+        "audience": "within-internal"
       },
       {
         "package": {
@@ -69,9 +77,65 @@
             "change": "removed",
             "is_visible_to_others": true,
             "file": "internal/old/o.go",
-            "line": 3
+            "line": 3,
+            "uses": {
+              "at_revision": true,
+              "found": [
+                {
+                  "package": {
+                    "import_path": "example.com/shop/internal/web",
+                    "directory": "internal/web"
+                  },
+                  "references": [
+                    {
+                      "file_path": "internal/web/w.go",
+                      "line": 9,
+                      "kind": "Call",
+                      "name": "Old",
+                      "inferred_strength": "Contract",
+                      "in": "Serve"
+                    }
+                  ]
+                }
+              ],
+              "told_under_parts": 0,
+              "left_without_declaration": [
+                {
+                  "package": {
+                    "import_path": "example.com/shop/internal/web",
+                    "directory": "internal/web"
+                  },
+                  "references": [
+                    {
+                      "file_path": "internal/web/w.go",
+                      "line": 9,
+                      "kind": "Call",
+                      "name": "Old",
+                      "inferred_strength": "Contract",
+                      "in": "Serve"
+                    }
+                  ]
+                }
+              ]
+            }
           }
-        ]
+        ],
+        "dependents": {
+          "direct": [
+            {
+              "import_path": "example.com/shop/internal/web",
+              "directory": "internal/web"
+            }
+          ],
+          "through_others": [
+            {
+              "import_path": "example.com/shop/internal/api",
+              "directory": "internal/api"
+            }
+          ]
+        },
+        "has_reach_not_followed": false,
+        "audience": "within-internal"
       },
       {
         "package": {
@@ -83,7 +147,9 @@
         "compared_files": [
           "internal/same/s.go"
         ],
-        "declarations": []
+        "declarations": [],
+        "has_reach_not_followed": false,
+        "audience": "within-internal"
       },
       {
         "package": {
@@ -118,7 +184,47 @@
             "change": "removed",
             "is_visible_to_others": true,
             "file": "internal/store/store.go",
-            "line": 15
+            "line": 15,
+            "uses": {
+              "at_revision": true,
+              "found": [
+                {
+                  "package": {
+                    "import_path": "example.com/shop/internal/web",
+                    "directory": "internal/web"
+                  },
+                  "references": [
+                    {
+                      "file_path": "internal/web/w.go",
+                      "line": 10,
+                      "kind": "Call",
+                      "name": "Store.Close",
+                      "inferred_strength": "Contract",
+                      "in": "Serve"
+                    }
+                  ]
+                }
+              ],
+              "told_under_parts": 0,
+              "left_without_declaration": [
+                {
+                  "package": {
+                    "import_path": "example.com/shop/internal/web",
+                    "directory": "internal/web"
+                  },
+                  "references": [
+                    {
+                      "file_path": "internal/web/w.go",
+                      "line": 10,
+                      "kind": "Call",
+                      "name": "Store.Close",
+                      "inferred_strength": "Contract",
+                      "in": "Serve"
+                    }
+                  ]
+                }
+              ]
+            }
           },
           {
             "name": "Open",
@@ -126,7 +232,30 @@
             "change": "changed-for-others",
             "is_visible_to_others": true,
             "file": "internal/store/store.go",
-            "line": 14
+            "line": 14,
+            "uses": {
+              "at_revision": false,
+              "found": [
+                {
+                  "package": {
+                    "import_path": "example.com/shop",
+                    "directory": "."
+                  },
+                  "references": [
+                    {
+                      "file_path": "main.go",
+                      "line": 5,
+                      "kind": "Call",
+                      "name": "Open",
+                      "inferred_strength": "Contract",
+                      "in": "main"
+                    }
+                  ]
+                }
+              ],
+              "told_under_parts": 0,
+              "left_without_declaration": []
+            }
           },
           {
             "name": "Reader.Read",
@@ -134,7 +263,13 @@
             "change": "changed-for-others",
             "is_visible_to_others": true,
             "file": "internal/store/store.go",
-            "line": 10
+            "line": 10,
+            "uses": {
+              "at_revision": false,
+              "found": [],
+              "told_under_parts": 0,
+              "left_without_declaration": []
+            }
           },
           {
             "name": "Store",
@@ -142,7 +277,38 @@
             "change": "changed-inside",
             "is_visible_to_others": true,
             "file": "internal/store/store.go",
-            "line": 3
+            "line": 3,
+            "uses": {
+              "at_revision": false,
+              "found": [
+                {
+                  "package": {
+                    "import_path": "example.com/shop/internal/web",
+                    "directory": "internal/web"
+                  },
+                  "references": [
+                    {
+                      "file_path": "internal/web/w.go",
+                      "line": 8,
+                      "kind": "TypeUse",
+                      "name": "Store",
+                      "inferred_strength": "Contract",
+                      "in": "Serve"
+                    },
+                    {
+                      "file_path": "internal/web/w.go",
+                      "line": 11,
+                      "kind": "FieldRead",
+                      "name": "Store.Name",
+                      "inferred_strength": "Model",
+                      "in": "Serve"
+                    }
+                  ]
+                }
+              ],
+              "told_under_parts": 0,
+              "left_without_declaration": []
+            }
           },
           {
             "name": "Store.Count",
@@ -150,7 +316,13 @@
             "change": "changed-inside",
             "is_visible_to_others": true,
             "file": "internal/store/store.go",
-            "line": 16
+            "line": 16,
+            "uses": {
+              "at_revision": false,
+              "found": [],
+              "told_under_parts": 0,
+              "left_without_declaration": []
+            }
           },
           {
             "name": "clean",
@@ -160,7 +332,27 @@
             "file": "internal/store/store.go",
             "line": 18
           }
-        ]
+        ],
+        "dependents": {
+          "direct": [
+            {
+              "import_path": "example.com/shop",
+              "directory": "."
+            },
+            {
+              "import_path": "example.com/shop/internal/web",
+              "directory": "internal/web"
+            }
+          ],
+          "through_others": [
+            {
+              "import_path": "example.com/shop/internal/api",
+              "directory": "internal/api"
+            }
+          ]
+        },
+        "has_reach_not_followed": true,
+        "audience": "within-internal"
       },
       {
         "package": {
@@ -180,15 +372,28 @@
             "change": "changed-for-others",
             "is_visible_to_others": true,
             "file": "internal/tax/a.go",
-            "line": 3
+            "line": 3,
+            "uses": {
+              "at_revision": false,
+              "found": [],
+              "told_under_parts": 0,
+              "left_without_declaration": []
+            }
           }
-        ]
+        ],
+        "dependents": {
+          "direct": [],
+          "through_others": []
+        },
+        "has_reach_not_followed": false,
+        "audience": "within-internal"
       }
     ]
   },
   "not_known": {
     "limits": [
-      "Who uses what changed was not looked for, so nothing here says that a change is safe, nor that it breaks another package.",
+      "Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.",
+      "Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.",
       "The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.",
       "A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it."
     ],
@@ -233,7 +438,9 @@
       }
     ],
     "files_with_no_earlier_version": [],
-    "files_changed_elsewhere": 0
+    "files_changed_elsewhere": 0,
+    "files_for_other_platforms": 1,
+    "notes_of_revision": []
   },
   "analysis_manifest": {
     "blind_spots": [
@@ -285,11 +492,23 @@
     "notes": [
       {
         "area": "files-not-built",
-        "description": "1 file (internal/store/store_windows.go) does not build for linux/amd64 with cgo, so what changed in what it declares is unknown."
+        "description": "1 file (internal/store/store_windows.go) does not build for linux/amd64 with cgo, so what it uses and what changed in what it declares are unknown."
       },
       {
         "area": "files-excluded",
-        "description": "1 file (internal/legacy/l.go) was left out by the configuration, so what changed in what it declares is unknown."
+        "description": "1 file (internal/legacy/l.go) was left out by the configuration, so what it uses and what changed in what it declares are unknown."
+      },
+      {
+        "area": "files-unreadable",
+        "description": "1 file (internal/broken/b.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown."
+      },
+      {
+        "area": "type-errors",
+        "description": "1 package (./internal/web) has errors of types, so some of its references may be missing."
+      },
+      {
+        "area": "outside-packages-not-read",
+        "description": "The packages outside the project were not read, so references that pass through their types may be missing."
       }
     ]
   }
