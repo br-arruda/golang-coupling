@@ -1,7 +1,7 @@
 # ADR-005 — The issues and their thresholds when the unit is a package
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed
+**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed; and after spike 53 and the review of round 6: a hidden coupling is a diagnostic, and a project with no coupling between its packages is still graded by its issues
 
 ## Context
 
@@ -151,6 +151,13 @@ project has now make a pair: a generated file, a file that was left out and a fi
 exists do not, because two files that a tool writes together say nothing of the code that people
 write.
 
+A hidden coupling is a diagnostic, as an accidental volatility is: it is listed, with its files and
+its commits, and counted neither for the grade nor by a gate; among the issues of one severity the
+diagnostics come after those that count. Two spikes read the commits behind 46 hidden couplings, in
+two windows of six months: with the best rule that held in both, 16 of the 36 that could be decided
+were true (spike 53). Co-change is evidence of the history for a person to read, and a finding that
+is false more often than true cannot weigh on a grade. In the original it counts for the grade.
+
 **Accidental volatility.** A package of a Supporting or Generic subdomain whose days with a change
 reach the third quartile of the days of the packages that changed, and at least 6, when at least 4
 packages changed. A day is the one, in UTC, of the date by which a commit is in the window, and the
@@ -192,6 +199,10 @@ added: the grade is an A only when the volatility of every coupling between pack
 is known. Otherwise it is a B at best, as it already is when there are too few couplings to judge,
 and the reason for the grade says how many volatilities are not known.
 
+A project with no coupling between its packages is a B at best, since there is nothing to weigh its
+issues against, and its issues still lower the grade: a C with a High issue that counts, a D with a
+Critical one, an F with more than three. The original answers B before it looks at the issues.
+
 **Not carried:**
 
 - Public Field Exposure: exported fields are how Go publishes a record, and the original itself says
@@ -223,6 +234,12 @@ and the reason for the grade says how many volatilities are not known.
   count the sweeps, which is what made the one High issue of Helm.
 - Not reporting a pair when a package that both refer to changed in the same commits — rejected: it
   removes 11 of the 13 pairs that were judged true, since code written twice uses the same types.
+- A hidden coupling that counts for the grade, as in the original and as first decided — rejected on
+  what spike 53 measured. Three rules that would have kept it counting were measured with it: not
+  counting a commit in which a package that both depend on changed what it exports still loses 7 of
+  the 13 pairs judged true; four facts of the reading that together took every false pair of one
+  window left 12% true in the other; and counting only the pairs of 5 commits or more leaves 7 pairs,
+  5 of them true, and loses 11 of the 16 true ones.
 - Medium for a strong coupling to a distant package whose volatility is not known, as first decided
   here — rejected: run without the history, the one High issue of Helm became Medium and its grade
   went from C to A, which is what the original forbids as gaming the grade.
@@ -257,9 +274,9 @@ and the reason for the grade says how many volatilities are not known.
 - The checkout of a workflow that fetches a single commit therefore gets no A and its strong
   couplings as High. The report says how to fetch the history, and declaring the subdomains makes the
   volatility known without it.
-- A grade can still be better without the history when a hidden coupling is what makes it worse with
-  it, since that finding needs the history. It is then a B at best, and its reason says that it is
-  capped.
+- No grade is better without the history than with it: the two findings that need the history, a
+  hidden coupling and an accidental volatility, are diagnostics, and every other finding is at its
+  worst case when the volatility is not known.
 - The gate (`--check`) is not refused on a capped grade: it says the cap beside the grade and closes
   with what was not analyzed, as every report does, so that a pipeline reads why. What it refuses is
   the flag that asks to look at less, `--no-git`. Each of its flags changes only what it names (a
@@ -287,7 +304,9 @@ and the reason for the grade says how many volatilities are not known.
   of Jaeger in six months), so what it says of the volatility of what changed is lost; a sweep of 8
   packages or fewer still counts, and a project of fewer than 9 packages gets nothing from the rule.
 - After the two rules, 12 of the 30 hidden couplings of Grafana were judged true by one reader, and 4
-  more name a file that a tool wrote: a hidden coupling is still a place to look, not a verdict.
+  more name a file that a tool wrote: a hidden coupling is a place to look and no verdict, and since
+  spike 53 the tool says so and does not count it. On the corpus the Medium issues that count go from
+  3 to 2 in Helm, from 4 to 2 in Jaeger and from 85 to 59 in Grafana, and no grade changes.
 - On Grafana the High issues go from 15 to 9 with the weighing of a hub and of a write by what is
   shared, 8 of the 9 judged true by the one reader of spike 41, and no grade of the corpus changes.
   The reading costs time: the analysis of Grafana goes from about 7 s to about 10 s, nearly all of it
