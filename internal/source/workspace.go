@@ -3,6 +3,8 @@ package source
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -60,11 +62,27 @@ func (w workspace) at(path string) string {
 	return placeFrom(w.directory, path)
 }
 
-// placeFrom is the absolute path of a directory as a go.mod or a go.work in this one writes it.
+// isDirectoryPath says whether what a replace gives is a directory: any other is the path of a module. The forms are those of
+// Go, by IsDirectoryPath of golang.org/x/mod/modfile: "." and "..", alone or in front, a path from the root, and one with the
+// letter of a drive, with "/" and with "\". Go takes all of them on every system, since a go.mod goes from one to another.
+func isDirectoryPath(path string) bool {
+	path = withSlashes(path)
+	return path == "." || path == ".." || strings.HasPrefix(path, "./") || strings.HasPrefix(path, "../") || isWholePath(path)
+}
+
+// withSlashes writes a path of Windows as it is written elsewhere, so that it is read the same on every system.
+func withSlashes(path string) string { return strings.ReplaceAll(path, `\`, "/") }
+
+var drive = regexp.MustCompile(`^[A-Za-z]:`)
+
+// isWholePath says whether a path, with "/", does not start at the directory of the file that writes it.
+func isWholePath(path string) bool { return strings.HasPrefix(path, "/") || drive.MatchString(path) }
+
+// placeFrom is the path of a directory as a go.mod or a go.work in this one writes it, absolute unless it is for another system.
 func placeFrom(directory, path string) string {
-	path = filepath.FromSlash(path)
-	if filepath.IsAbs(path) {
-		return filepath.Clean(path)
+	path = withSlashes(path)
+	if isWholePath(path) {
+		return filepath.Clean(filepath.FromSlash(path))
 	}
-	return filepath.Join(directory, path)
+	return filepath.Join(directory, filepath.FromSlash(path))
 }

@@ -169,8 +169,7 @@ func (d *Discovery) imports(excludes func(file string) bool) map[string]bool {
 	return all
 }
 
-// replacements are the directories that a go.mod or a go.work of this directory puts in the place of a module. One starts with
-// "./" or "../", or is absolute: any other is the path of a module.
+// replacements are the directories that a go.mod or a go.work of this directory puts in the place of a module.
 func replacements(file, directory string) []string {
 	var places []string
 	for _, words := range directives(file, "replace") {
@@ -178,7 +177,7 @@ func replacements(file, directory string) []string {
 		if to == 0 || to == len(words) {
 			continue
 		}
-		if path := words[to]; strings.HasPrefix(path, "./") || strings.HasPrefix(path, "../") || filepath.IsAbs(filepath.FromSlash(path)) {
+		if path := words[to]; isDirectoryPath(path) {
 			places = append(places, placeFrom(directory, path))
 		}
 	}
