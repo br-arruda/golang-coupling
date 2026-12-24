@@ -8,6 +8,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
 func TestTheReportStartsWithTheGradeAndTheNumbersBehindIt(t *testing.T) {
@@ -177,6 +178,33 @@ func TestTheNamesInADescriptionAreNotReadAsMarksOfMarkdown(t *testing.T) {
 	for _, want := range []string{`Hidden Coupling - It converts \*order.Line and \*order.Tax.`, `- **Action**: Look at \<T>.`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the report is\n%s\nwant in it\n%s", got, want)
+		}
+	}
+}
+
+func TestWhatWasNotLookedAtClosesTheReport(t *testing.T) {
+	unseen := manifest.Manifest{
+		BlindSpots: []manifest.BlindSpot{{Name: "teams", Description: "Teams are not known."}, {Name: "timing", Description: "Nor is time."}},
+		Notes:      []manifest.Note{{Name: "lost", Text: "2 patterns (a/** and b/**) selected nothing."}, {Name: "cut", Text: "The history is cut."}},
+	}
+	clean := manifest.Manifest{BlindSpots: unseen.BlindSpots}
+	const notes = "Run-specific notes:\n\n- 2 patterns (a/\\*\\* and b/\\*\\*) selected nothing.\n- The history is cut.\n\n"
+	const pointer = "ℹ 2 structural blind spots not analyzed — see --blind-spots.\n"
+	const inFull = "Structural blind spots:\n\n- **teams**: Teams are not known.\n- **timing**: Nor is time.\n"
+	for _, test := range []struct {
+		manifest manifest.Manifest
+		inFull   bool
+		want     string
+	}{
+		{unseen, false, notes + pointer},
+		{unseen, true, notes + inFull},
+		{clean, false, pointer},
+		{clean, true, inFull},
+	} {
+		got := written(t, Report{Summary: Summary{Project: shop(), Manifest: test.manifest, BlindSpots: test.inFull}})
+
+		if want := "\n\n## Not Analyzed (blind spots)\n\n" + test.want; !strings.HasSuffix(got, want) {
+			t.Errorf("the report is\n%s\nwant it to end with\n%s", got, want)
 		}
 	}
 }

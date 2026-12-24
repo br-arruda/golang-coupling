@@ -3,6 +3,7 @@ package output
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -20,9 +21,24 @@ type Report struct {
 func (r Report) Write(w io.Writer) error {
 	_, err := io.WriteString(w, joined("\n",
 		"# Coupling Analysis Report\n", r.grade(), r.numbers(), r.advice(), r.actions(), r.triage(), r.categories(),
+		r.notAnalyzed(markdown),
 	))
 	return err
 }
+
+// markdown is how the report shows what was not looked at.
+var markdown = style{
+	title: "## Not Analyzed (blind spots)\n", between: "\n", mark: "**", text: inMarkdown,
+	list: func(title string, lines ...string) string {
+		if len(lines) == 0 {
+			return ""
+		}
+		return title + "\n\n" + strings.Join(lines, "\n") + "\n"
+	},
+}
+
+// inMarkdown keeps what a text has of names and of patterns, as "internal/**", from being read as marks of Markdown.
+var inMarkdown = strings.NewReplacer("*", `\*`, "<", `\<`).Replace
 
 var gradeMarks = map[balance.Grade]string{
 	balance.GradeA: "🟢", balance.GradeB: "🟢", balance.GradeC: "🟡", balance.GradeD: "🟠", balance.GradeF: "🔴",

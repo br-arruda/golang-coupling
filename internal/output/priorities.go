@@ -3,7 +3,6 @@ package output
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 )
@@ -28,6 +27,3 @@ func (r Report) actions() string {
 	}
 	return joined("\n", parts...)
 }
-
-// inMarkdown keeps what a text has of names and of patterns, as "internal/**", from being read as marks of Markdown.
-var inMarkdown = strings.NewReplacer("*", `\*`, "<", `\<`).Replace
