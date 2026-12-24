@@ -15,7 +15,7 @@ func TestEveryListedIssueIsToldUnderItsKind(t *testing.T) {
 		{Kind: balance.HiddenCoupling, Severity: balance.High, Source: order, Target: store, Description: "D1.", Action: "A1."},
 		{Kind: balance.GodPackage, Severity: balance.Medium, Source: store, Target: "130 functions, 12 types", Description: "D2 of a/** and b/**.", Action: "A2."},
 		{Kind: balance.HiddenCoupling, Severity: balance.Medium, Source: tax, Target: store, Description: "D3.", Action: "A1."},
-		{Kind: balance.AccidentalVolatility, Severity: balance.Medium, Source: store, Target: store, Description: "D4.", Action: "A4."},
+		{Kind: balance.AccidentalVolatility, Severity: balance.Medium, Source: store, Target: store, Description: "D4.", Action: "A4 of *T."},
 		{Kind: balance.HiddenCoupling, Severity: balance.Low, Source: order, Target: tax, Description: "D5.", Action: "A1."},
 	}
 
@@ -42,7 +42,7 @@ func TestEveryListedIssueIsToldUnderItsKind(t *testing.T) {
 
 - 🟡 **Medium** './internal/store'
   - **Issue**: D4.
-  - **Action**: A4.
+  - **Action**: A4 of \*T.
 
 ### God Package (1 instance)
 
@@ -63,11 +63,13 @@ func TestACategoryLeavesNoInstanceOut(t *testing.T) {
 }
 
 func TestWhatTheStructureCausesIsToldApartFromWhatMaySettle(t *testing.T) {
-	core, hot, quiet, writer := in("internal/core"), in("internal/hot"), in("internal/quiet"), in("internal/writer")
+	core, hot, mild := in("internal/core"), in("internal/hot"), in("internal/mild")
+	quiet, writer := in("internal/quiet"), in("internal/writer")
 	project := coupling.NewProject(module)
 	for pkg, evidence := range map[coupling.Package]coupling.VolatilityEvidence{
 		core:   {Subdomain: coupling.Core, HistoryRead: true, Commits: 40},
 		hot:    {HistoryRead: true, Commits: 40},
+		mild:   {Override: coupling.MediumVolatility},
 		quiet:  {HistoryRead: true},
 		writer: {Override: coupling.HighVolatility, HistoryRead: true},
 	} {
@@ -80,6 +82,7 @@ func TestWhatTheStructureCausesIsToldApartFromWhatMaySettle(t *testing.T) {
 	refer(project, writer, quiet, coupling.VariableWrite)
 	refer(project, writer, hot, coupling.VariableWrite)
 	refer(project, hot, quiet, coupling.VariableWrite) // volatile by the commits of the source
+	refer(project, mild, hot, coupling.VariableWrite)  // what the source declares is not what makes it volatile
 	issues := slices.Concat(balance.StrongCouplings(project), []balance.Issue{
 		{Kind: balance.AccidentalVolatility, Severity: balance.Medium, Source: hot.ImportPath, Target: hot.ImportPath},
 		{Kind: balance.HiddenCoupling, Severity: balance.Medium, Source: core.ImportPath, Target: writer.ImportPath},
@@ -95,10 +98,11 @@ func TestWhatTheStructureCausesIsToldApartFromWhatMaySettle(t *testing.T) {
 - **Cascading Change Risk** './internal/writer' → './internal/quiet'
 - **Hidden Coupling** './internal/core' → './internal/writer'
 
-### Volatility-driven — may settle (4)
+### Volatility-driven — may settle (5)
 
 - **Cascading Change Risk** './internal/core' → './internal/hot'
 - **Cascading Change Risk** './internal/hot' → './internal/quiet'
+- **Cascading Change Risk** './internal/mild' → './internal/hot'
 - **Cascading Change Risk** './internal/quiet' → './internal/hot'
 - **Accidental Volatility** './internal/hot'
 
