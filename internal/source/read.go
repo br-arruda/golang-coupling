@@ -14,9 +14,7 @@ func Read(found *Discovery) *coupling.Project {
 		modules[i] = each.Path
 	}
 	reader := newReader(found, coupling.NewProject(modules...))
-	for _, each := range reader.all {
-		reader.read(each)
-	}
+	reader.readAll()
 	return reader.project
 }
 

@@ -29,6 +29,9 @@ type reading struct {
 	started bool
 	// types are what the package declares, nil until its check ends.
 	types *types.Package
+	// isCut says that the package was checked with an empty one in the place of another of the project, whose check had not
+	// ended: the two are in a cycle of imports.
+	isCut bool
 }
 
 func newReader(found *Discovery, project *coupling.Project) *reader {
@@ -44,13 +47,38 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 	return r
 }
 
-// read checks a package, those that it imports first, and puts it in the model with its references. The errors of types
-// stop nothing: most of them come from the packages that are outside the project.
+// readAll puts every package in the model. The packages of a cycle of imports, which Go forbids, are checked once more,
+// when there is no empty package left in it.
+func (r *reader) readAll() {
+	for _, each := range r.all {
+		r.read(each)
+	}
+	for _, each := range r.all {
+		if each.isCut {
+			files, info := r.check(each)
+			r.addReferences(each, files, info)
+		}
+	}
+}
+
+// read checks a package, those that it imports first, and puts it in the model with its references.
 func (r *reader) read(pkg *reading) {
 	if pkg.started {
 		return
 	}
 	pkg.started = true
+	files, info := r.check(pkg)
+	r.project.AddPackage(pkg.identity())
+	r.project.Describe(pkg.identity(), pkg.traits(files))
+	r.nameOwners(files, info)
+	if !pkg.isCut {
+		r.addReferences(pkg, files, info)
+	}
+}
+
+// check gives the files of a package and what their names stand for. The errors of types stop nothing: most of them come
+// from the packages that are outside the project.
+func (r *reader) check(pkg *reading) ([]syntax, *types.Info) {
 	files := r.parse(pkg.Files)
 	info := &types.Info{
 		Defs:  map[*ast.Ident]types.Object{},
@@ -58,16 +86,13 @@ func (r *reader) read(pkg *reading) {
 		Types: map[ast.Expr]types.TypeAndValue{},
 	}
 	config := types.Config{
-		Importer:    r,
+		Importer:    importer{r, pkg},
 		FakeImportC: true,
 		Error:       func(error) {},
 		Sizes:       types.SizesFor(platform.Compiler, platform.GOARCH),
 	}
 	pkg.types, _ = config.Check(pkg.ImportPath, r.positions, treesOf(files), info)
-	r.project.AddPackage(pkg.identity())
-	r.project.Describe(pkg.identity(), pkg.traits(files))
-	r.nameOwners(files, info)
-	r.addReferences(pkg, files, info)
+	return files, info
 }
 
 // nameOwners keeps the name of the type that declares each field of these files, which the types of Go do not tell.
@@ -116,17 +141,23 @@ func embeddedName(embedded ast.Expr) *ast.Ident {
 	}
 }
 
-// Import gives a package to the one that is being checked. It is an empty one for a package outside the project, and for
-// one that closes a cycle, which Go forbids.
-func (r *reader) Import(importPath string) (*types.Package, error) {
+// importer gives to a package those that it imports.
+type importer struct {
+	*reader
+	to *reading
+}
+
+// Import gives an empty package for one that is outside the project, and for one whose check has not ended.
+func (i importer) Import(importPath string) (*types.Package, error) {
 	if importPath == "unsafe" {
 		return types.Unsafe, nil
 	}
-	if pkg, ok := r.byPath[importPath]; ok {
-		r.read(pkg)
+	if pkg, ok := i.byPath[importPath]; ok {
+		i.read(pkg)
 		if pkg.types != nil {
 			return pkg.types, nil
 		}
+		i.to.isCut = true
 	}
 	empty := types.NewPackage(importPath, nameByPath(importPath))
 	empty.MarkComplete()
