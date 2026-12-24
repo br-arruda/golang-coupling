@@ -1,0 +1,96 @@
+package coupling
+
+import "math"
+
+// Score is the balance of the coupling, from 0 to 1, the best: strength and distance make up for each other, and a
+// stable target makes up for both.
+func (c Coupling) Score() float64 {
+	return max(math.Abs(c.Strength.Value()-c.Distance.Value()), 1-c.Volatility.Value())
+}
+
+// Interpretation is how a score reads. Its text is the name of the reading.
+type Interpretation string
+
+// The interpretations, from the best to the worst.
+const (
+	ScoreBalanced         Interpretation = "Balanced"
+	ScoreAcceptable       Interpretation = "Acceptable"
+	ScoreNeedsReview      Interpretation = "NeedsReview"
+	ScoreNeedsRefactoring Interpretation = "NeedsRefactoring"
+	ScoreCritical         Interpretation = "Critical"
+)
+
+// Interpret reads a score of balance.
+func Interpret(score float64) Interpretation {
+	switch {
+	case score >= 0.8:
+		return ScoreBalanced
+	case score >= 0.6:
+		return ScoreAcceptable
+	case score >= 0.4:
+		return ScoreNeedsReview
+	case score >= 0.2:
+		return ScoreNeedsRefactoring
+	default:
+		return ScoreCritical
+	}
+}
+
+// Classification names what the dimensions of a coupling make of it. Its text is the name a person reads.
+type Classification string
+
+// The classifications.
+const (
+	// HighCohesion is strong and near.
+	HighCohesion Classification = "High Cohesion"
+	// LooseCoupling is weak and far.
+	LooseCoupling Classification = "Loose Coupling"
+	// Acceptable is a complexity, global or local, that a stable target makes up for.
+	Acceptable Classification = "Acceptable"
+	// GlobalComplexity is strong, far and volatile.
+	GlobalComplexity Classification = "Global Complexity"
+	// LocalComplexity is weak, near and volatile.
+	LocalComplexity Classification = "Local Complexity"
+)
+
+// ChangeProfile is what to expect when the target of a coupling changes. Whether a change propagates and what a
+// propagated change costs are independent of each other; neither is a probability or an estimate of effort.
+type ChangeProfile struct {
+	Classification Classification
+	// Unstable: the coupling is strong and its target volatile, so changes propagate to the source.
+	Unstable bool
+	// HighChangeCost: the target is far and volatile.
+	HighChangeCost bool
+	// HighMaintenanceEffort: the coupling is strong and its target far and volatile.
+	HighMaintenanceEffort bool
+}
+
+// ChangeProfile assesses the coupling by its three dimensions.
+func (c Coupling) ChangeProfile() ChangeProfile {
+	return changeProfile(c.Strength.Value(), c.Distance.Value(), c.Volatility.Value())
+}
+
+func changeProfile(strength, distance, volatility float64) ChangeProfile {
+	strong, far, volatile := strength >= 0.5, distance >= 0.5, volatility >= 0.75
+	return ChangeProfile{
+		Classification:        classify(strong, far, volatile),
+		Unstable:              strong && volatile,
+		HighChangeCost:        far && volatile,
+		HighMaintenanceEffort: strong && far && volatile,
+	}
+}
+
+func classify(strong, far, volatile bool) Classification {
+	switch {
+	case strong && !far:
+		return HighCohesion
+	case !strong && far:
+		return LooseCoupling
+	case !volatile:
+		return Acceptable
+	case strong:
+		return GlobalComplexity
+	default:
+		return LocalComplexity
+	}
+}
