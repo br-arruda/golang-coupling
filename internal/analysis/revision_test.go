@@ -13,6 +13,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -208,5 +209,24 @@ func TestARevisionThatCannotBeAnalyzedIsToldInPlainWords(t *testing.T) {
 	}
 	if _, err := analysis.RunAt(analysis.Options{Path: "missing"}, "HEAD", t.TempDir()); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the error of a path that does not exist is %v, want %v", err, fs.ErrNotExist)
+	}
+}
+
+// The error of a revision and the note of a history say the same of what the person has to do.
+func TestAShallowCloneWithoutTheRevisionGivesTheRemedyOfTheNoteOfItsHistory(t *testing.T) {
+	repository, clone := shopThatChanged(t), filepath.Join(realDirectory(t), "clone")
+	git(t, repository, "clone", "--quiet", "--no-local", "--depth=1", repository, clone)
+
+	_, err := analysis.RunAt(analysis.Options{Path: clone, Present: present}, "HEAD~1", t.TempDir())
+
+	if !errors.Is(err, churn.ErrShallow) {
+		t.Fatalf("the error is %v, want %v", err, churn.ErrShallow)
+	}
+	_, remedy, _ := strings.Cut(err.Error(), "; ")
+	notes := run(t, analysis.Options{Path: clone}).Manifest.Notes
+	if !slices.ContainsFunc(notes, func(note manifest.Note) bool {
+		return note.Name == "shallow-history" && strings.HasSuffix(note.Text, "; "+remedy+".")
+	}) {
+		t.Errorf("the notes are %+v, want that of the history to end with %q as the error of the revision", notes, remedy)
 	}
 }
