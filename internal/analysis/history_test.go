@@ -71,6 +71,28 @@ func TestSourceFilesOfTwoPackagesThatChangeTogetherAreAHiddenCoupling(t *testing
 	}
 }
 
+func TestTwoPackagesAreNoHiddenCouplingWhenATestOfOneImportsTheOther(t *testing.T) {
+	const store, support = "internal/store/store.go", "internal/storetest/hooks.go"
+	for name, test := range map[string]struct {
+		imports string
+		want    []string
+	}{
+		"with the import":    {"import _ \"example.com/shop/internal/storetest\"\n", nil},
+		"without the import": {"", []string{"Medium Hidden Coupling: example.com/shop/internal/store -> example.com/shop/internal/storetest"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repository := repositoryOf(t, map[string]string{
+				"go.mod": "module example.com/shop\n", store: "package store\n", support: "package storetest\n",
+				"internal/store/store_test.go": "package store_test\n\n" + test.imports,
+			})
+
+			got := analyzedAfterChangingTogether(t, repository, ".", []string{store, support})
+
+			wantIssues(t, got, test.want...)
+		})
+	}
+}
+
 func TestAFileThatIsNoSourceOfThePackageGivesNoHiddenCoupling(t *testing.T) {
 	const billing, other = "internal/billing/sum.go", "internal/other/file.go"
 	for name, test := range map[string]struct {

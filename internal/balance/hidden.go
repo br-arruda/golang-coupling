@@ -39,8 +39,8 @@ func (c CoChange) severity() Severity {
 	}
 }
 
-// HiddenCouplings finds the packages of the project that change together with no reference between them. Two packages are
-// one finding, whatever their order in the changes, with the pair of files that shows it best.
+// HiddenCouplings finds the packages of the project that change together with no tie between them that the code shows. Two
+// packages are one finding, whatever their order in the changes, with the pair of files that shows it best.
 func HiddenCouplings(project *coupling.Project, together []CoChange) []Issue {
 	var hidden []CoChange
 	for _, change := range together {
@@ -94,12 +94,17 @@ func compareFiles(a, b CoChange) int {
 	)
 }
 
-// isExpectedTogether says whether something explains that two packages change together: they are near, one refers to the
-// other, or one is an entrypoint, which changes with all that it wires.
+// isExpectedTogether says whether something explains that two packages change together: they are near, the code of one
+// shows its tie to the other, or one is an entrypoint, which changes with all that it wires.
 func isExpectedTogether(project *coupling.Project, one, other coupling.Package) bool {
 	return project.Distance(one, other) == coupling.AdjacentPackage ||
 		project.IsEntrypoint(one) || project.IsEntrypoint(other) ||
-		slices.Contains(project.Dependencies(one), other) || slices.Contains(project.Dependencies(other), one)
+		showsTie(project, one, other) || showsTie(project, other, one)
+}
+
+// showsTie says whether a package refers to the other or a test file of it imports the other.
+func showsTie(project *coupling.Project, from, to coupling.Package) bool {
+	return slices.Contains(project.Dependencies(from), to) || slices.Contains(project.TestImports(from), to)
 }
 
 func hiddenCoupling(change CoChange) Issue {

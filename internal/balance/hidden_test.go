@@ -54,12 +54,14 @@ func TestAChangeTogetherThatIsExpectedIsNoHiddenCoupling(t *testing.T) {
 	call := coupling.Reference{Kind: coupling.Call}
 	command := coupling.Traits{Command: true}
 	for name, explain := range map[string]func(*coupling.Project, *CoChange){
-		"the first refers to the second": func(p *coupling.Project, _ *CoChange) { p.AddReference(sales, billing, call) },
-		"the second refers to the first": func(p *coupling.Project, _ *CoChange) { p.AddReference(billing, sales, call) },
-		"the first is an entrypoint":     func(p *coupling.Project, _ *CoChange) { p.Describe(sales, command) },
-		"the second is an entrypoint":    func(p *coupling.Project, _ *CoChange) { p.Describe(billing, command) },
-		"the packages are adjacent":      func(_ *coupling.Project, c *CoChange) { c.Second = appPackage("sales/tax") },
-		"the package is the same":        func(_ *coupling.Project, c *CoChange) { c.Second = sales },
+		"the first refers to the second":         func(p *coupling.Project, _ *CoChange) { p.AddReference(sales, billing, call) },
+		"the second refers to the first":         func(p *coupling.Project, _ *CoChange) { p.AddReference(billing, sales, call) },
+		"a test of the first imports the second": func(p *coupling.Project, _ *CoChange) { p.AddTestImport(sales, billing) },
+		"a test of the second imports the first": func(p *coupling.Project, _ *CoChange) { p.AddTestImport(billing, sales) },
+		"the first is an entrypoint":             func(p *coupling.Project, _ *CoChange) { p.Describe(sales, command) },
+		"the second is an entrypoint":            func(p *coupling.Project, _ *CoChange) { p.Describe(billing, command) },
+		"the packages are adjacent":              func(_ *coupling.Project, c *CoChange) { c.Second = appPackage("sales/tax") },
+		"the package is the same":                func(_ *coupling.Project, c *CoChange) { c.Second = sales },
 	} {
 		project, change := coupling.NewProject(appModule), filesTogether("price.go", "tax.go", 9, 0.9)
 		explain(project, &change)
