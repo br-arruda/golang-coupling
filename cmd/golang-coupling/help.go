@@ -37,6 +37,11 @@ With --history, it analyzes the path at commits spread across the window of --gi
 branch that is checked out: the oldest, the newest and others between them. Each has the configuration of now
 and the history that it had on its day. What is not committed is in none. It writes nothing in the repository.
 
+With --changed-since, it tells what the working tree changed from a revision of git, with what is staged, what
+is not and the new files: for each package, the functions, types, methods, fields, constants and variables that
+were added, removed, changed in what other packages see, or changed only inside. It does not say who uses them.
+It writes nothing in the repository.
+
 Flags:
 %s`, name, descriptions(flags))
 }

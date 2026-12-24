@@ -1,0 +1,65 @@
+Review of a Change: example.com/shop
+═══════════════════════════════════════════════════════════
+From: main (commit b864f942a659)
+To: the working tree, with what is staged, what is not and the new files
+
+main is no ancestor of HEAD, so what main gained since the two parted reads here as undone. To review only what was done since then:
+  golang-coupling --changed-since 5030d318179c
+
+Found in the Code:
+13 declarations are not as they were at main, in 5 of the 6 packages whose files were compared:
+  - added: 3 (2 of them visible to other packages)
+  - removed: 3 (3 of them visible to other packages)
+  - changed in what other packages see: 3
+  - changed only inside: 4
+
+. (a command, which no package imports)
+  Not visible to other packages: 1 changed — see --all
+
+./internal/fresh (a new package)
+  Added:
+    - Fresh (type) - internal/fresh/f.go:3
+
+./internal/old (the package is gone)
+  Removed:
+    - Old (function) - internal/old/o.go:3 at main
+
+./internal/store
+  Added:
+    - Store.Limit (field) - internal/store/store.go:5
+  Removed:
+    - Store.Close (method) - internal/store/store.go:15 at main
+  Changed in what other packages see:
+    - Open (function) - internal/store/store.go:14
+    - Reader.Read (method) - internal/store/store.go:10
+  Changed only inside:
+    - Store (type) - internal/store/store.go:3
+    - Store.Count (method) - internal/store/store.go:16
+  Not visible to other packages: 1 added, 1 changed — see --all
+
+./internal/tax
+  Removed:
+    - OnMain (function) - internal/tax/b.go:3 at main
+  Changed in what other packages see:
+    - Rate (constant) - internal/tax/a.go:3
+
+Compared, with no difference in what they declare:
+  - ./internal/same: internal/same/s.go
+
+Not Known:
+  Who uses what changed was not looked for, so nothing here says that a change is safe, nor that it breaks another package.
+  The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.
+  Changed files that were not compared:
+    - 1 test file: internal/store/store_test.go
+    - 1 generated file: internal/store/gen.go
+    - 1 file that is not Go: README.md
+    - 1 file for another platform: internal/store/store_windows.go
+    - 1 file that the configuration leaves out: internal/legacy/l.go
+  Changed files that could not be read whole, so what they declare was not compared:
+    - internal/broken/b.go:3: expected ')', found '{'
+
+Not Analyzed (blind spots):
+Run-specific notes:
+  - 1 file (internal/store/store_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
+  - 1 file (internal/legacy/l.go) was left out by the configuration, so the couplings in it are unknown.
+ℹ 9 structural blind spots not analyzed — see --blind-spots.

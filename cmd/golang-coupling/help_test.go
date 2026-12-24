@@ -40,68 +40,79 @@ With --history, it analyzes the path at commits spread across the window of --gi
 branch that is checked out: the oldest, the newest and others between them. Each has the configuration of now
 and the history that it had on its day. What is not committed is in none. It writes nothing in the repository.
 
+With --changed-since, it tells what the working tree changed from a revision of git, with what is staged, what
+is not and the new files: for each package, the functions, types, methods, fields, constants and variables that
+were added, removed, changed in what other packages see, or changed only inside. It does not say who uses them.
+It writes nothing in the repository.
+
 Flags:
-  -s, --summary            print a short summary (default: the whole report)
-      --json               print one JSON document with all that is known, the Low issues and the
-                           description of each blind spot too (default: the report);
-                           it does not go with --summary
-      --baseline REF       print what changed from REF: a commit, a tag or a branch, as origin/main
-                           (default: the report);
-                           it does not go with --summary, --no-git, --min-grade nor --max-critical
-      --all                list the Low issues too, and the whole lists of the history
-                           (default: the number of those issues, and the first ten of each list);
-                           with --impact, list every path and every package of the second order
-                           (default: the first twenty paths and the first five of those packages);
-                           with --hotspots, list the issues that do not count for the grade
-                           (default: their number);
-                           with --deps, list every package that uses each module (default: the first five)
-      --blind-spots        describe each thing that no analysis can see (default: only their number)
-  -o, --output FILE        write to FILE (default: the standard output)
-  -c, --config FILE        read the configuration in FILE (default: the nearest .coupling.toml or
-                           coupling.toml, from the path upward)
-      --git-months N       read the last N months of the history of git (default: 6)
-      --no-git             do not read the history of git (default: it is read)
-      --max-deps N         report a package that depends on more than N others of the project
-                           (default: the limit of the configuration, or 30)
-      --max-dependents N   report a package that more than N others of the project depend on
-                           (default: the limit of the configuration, or 20)
-      --check              print the quality gate (default: the report);
-                           it does not go with --summary, --json, --no-git nor --all
-      --min-grade GRADE    with --check, ask for this GRADE or a better one: A, B, C, D or F (default: C)
-      --max-critical N     with --check, allow up to N Critical issues (default: 0)
-      --fail-on SEVERITY   with --check, fail on any issue of this SEVERITY or above: critical, high, medium
-                           or low (default: none); with --baseline, on one that is new or rose to it
-                           (default: high)
-      --impact PACKAGE     print what a change of this PACKAGE would reach (default: the report); it is named as
-                           the report names it, by its import path or by the end of either;
-                           it does not go with --summary, --baseline, --check, --max-deps nor --max-dependents
-      --max-depth N        with --impact, look up to N steps away from the package (default: no limit)
-      --trace NAME         follow this NAME across the packages: where it is declared, what it uses and
-                           what uses it (default: the report);
-                           it does not go with --summary, --json, --baseline, --check, --impact, --all, --max-deps
-                           nor --max-dependents
-      --ai                 print a short text for a coding agent: the ten worst issues, each with its problem
-                           and its fix, and a prompt to copy (default: the report);
-                           it does not go with --summary, --json, --baseline, --check, --impact, --trace nor --all
-      --hotspots[=N]       print the N packages to look at first: those whose issues weigh the most (8 each
-                           Critical one, 4 each High one and 2 each Medium one) and, among equals, those
-                           whose change may reach the most packages (default: the report; without N, the
-                           first five, and the first ten with --json);
-                           it does not go with --summary, --baseline, --check, --impact, --trace nor --ai
-      --verbose            with --hotspots, explain each issue in the text: what it means, why it is a problem
-                           and what to check before changing the code;
-                           it does not go with --json
-      --deps               print the modules outside the project that its packages use, the one that the most of
-                           them use first (default: the report);
-                           it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
-                           --max-deps nor --max-dependents
-      --history[=N]        print how the coupling moved: the grade, the score and the issues at up to N commits
-                           of the branch spread evenly across the window of --git-months, each analyzed as on
-                           its day (default: the report; without N, 12 commits);
-                           it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
-                           --deps, --no-git nor --all
-  -h, --help               print this help and exit
-  -V, --version            print the version and exit
+  -s, --summary             print a short summary (default: the whole report)
+      --json                print one JSON document with all that is known, the Low issues and the
+                            description of each blind spot too (default: the report);
+                            it does not go with --summary
+      --baseline REF        print what changed from REF: a commit, a tag or a branch, as origin/main
+                            (default: the report);
+                            it does not go with --summary, --no-git, --min-grade nor --max-critical
+      --all                 list the Low issues too, and the whole lists of the history
+                            (default: the number of those issues, and the first ten of each list);
+                            with --impact, list every path and every package of the second order
+                            (default: the first twenty paths and the first five of those packages);
+                            with --hotspots, list the issues that do not count for the grade
+                            (default: their number);
+                            with --deps, list every package that uses each module (default: the first five);
+                            with --changed-since, name what no other package sees and every file
+                            (default: their number, and the first five files)
+      --blind-spots         describe each thing that no analysis can see (default: only their number)
+  -o, --output FILE         write to FILE (default: the standard output)
+  -c, --config FILE         read the configuration in FILE (default: the nearest .coupling.toml or
+                            coupling.toml, from the path upward)
+      --git-months N        read the last N months of the history of git (default: 6)
+      --no-git              do not read the history of git (default: it is read)
+      --max-deps N          report a package that depends on more than N others of the project
+                            (default: the limit of the configuration, or 30)
+      --max-dependents N    report a package that more than N others of the project depend on
+                            (default: the limit of the configuration, or 20)
+      --check               print the quality gate (default: the report);
+                            it does not go with --summary, --json, --no-git nor --all
+      --min-grade GRADE     with --check, ask for this GRADE or a better one: A, B, C, D or F (default: C)
+      --max-critical N      with --check, allow up to N Critical issues (default: 0)
+      --fail-on SEVERITY    with --check, fail on any issue of this SEVERITY or above: critical, high, medium
+                            or low (default: none); with --baseline, on one that is new or rose to it
+                            (default: high)
+      --impact PACKAGE      print what a change of this PACKAGE would reach (default: the report); it is named as
+                            the report names it, by its import path or by the end of either;
+                            it does not go with --summary, --baseline, --check, --max-deps nor --max-dependents
+      --max-depth N         with --impact, look up to N steps away from the package (default: no limit)
+      --trace NAME          follow this NAME across the packages: where it is declared, what it uses and
+                            what uses it (default: the report);
+                            it does not go with --summary, --json, --baseline, --check, --impact, --all, --max-deps
+                            nor --max-dependents
+      --ai                  print a short text for a coding agent: the ten worst issues, each with its problem
+                            and its fix, and a prompt to copy (default: the report);
+                            it does not go with --summary, --json, --baseline, --check, --impact, --trace nor --all
+      --hotspots[=N]        print the N packages to look at first: those whose issues weigh the most (8 each
+                            Critical one, 4 each High one and 2 each Medium one) and, among equals, those
+                            whose change may reach the most packages (default: the report; without N, the
+                            first five, and the first ten with --json);
+                            it does not go with --summary, --baseline, --check, --impact, --trace nor --ai
+      --verbose             with --hotspots, explain each issue in the text: what it means, why it is a problem
+                            and what to check before changing the code;
+                            it does not go with --json
+      --deps                print the modules outside the project that its packages use, the one that the most of
+                            them use first (default: the report);
+                            it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
+                            --max-deps nor --max-dependents
+      --history[=N]         print how the coupling moved: the grade, the score and the issues at up to N commits
+                            of the branch spread evenly across the window of --git-months, each analyzed as on
+                            its day (default: the report; without N, 12 commits);
+                            it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
+                            --deps, --no-git nor --all
+      --changed-since REF   print what changed from REF in what each package declares, and whether other packages
+                            can see it: REF is as for --baseline (default: the report);
+                            it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
+                            --deps, --history, --no-git, --max-deps nor --max-dependents
+  -h, --help                print this help and exit
+  -V, --version             print the version and exit
 `
 
 func TestTheHelpShowsTheUsageAndEachFlagOnStandardOutput(t *testing.T) {

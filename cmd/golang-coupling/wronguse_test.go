@@ -63,6 +63,16 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--trace", "New", "--baseline", "main"}, "--trace does not go with --baseline: the command prints one of the two"},
 		{[]string{"--trace", "New", "--impact", "main"}, "--trace does not go with --impact: the command prints one of the two"},
 
+		{[]string{"--changed-since"}, "--changed-since"},
+		{[]string{"--changed-since", ""}, `"" for "--changed-since" flag: it takes a revision of git: a commit, a branch or a tag`},
+		{[]string{"--changed-since", "main", "--summary"}, "--changed-since does not go with --summary: the command prints one of the two"},
+		{[]string{"--changed-since", "main", "--baseline", "main"}, "--changed-since does not go with --baseline: the command prints one of the two"},
+		{[]string{"--changed-since", "main", "--check"}, "--changed-since does not go with --check: the command prints one of the two"},
+		{[]string{"--changed-since", "main", "--impact", "store"}, "--changed-since does not go with --impact: the command prints one of the two"},
+		{[]string{"--json", "--history", "--changed-since", "main"}, "--changed-since does not go with --history: the command prints one of the two"},
+		{[]string{"--changed-since", "main", "--no-git"}, "--changed-since does not go with --no-git: git has the revision"},
+		{[]string{"--changed-since", "main", "--max-deps", "3"}, "--changed-since does not go with --max-deps: it lists no issue"},
+
 		{[]string{"--ai", "--summary"}, "--ai does not go with --summary: the command prints one of the two"},
 		{[]string{"--json", "--ai"}, "--ai does not go with --json: the command prints one of the two"},
 		{[]string{"--ai", "--baseline", "main"}, "--ai does not go with --baseline: the command prints one of the two"},

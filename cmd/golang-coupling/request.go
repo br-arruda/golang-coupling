@@ -37,9 +37,11 @@ type request struct {
 	// deps asks for what the project uses outside it.
 	deps bool
 	// history is how many commits to take for the series, nil when none is asked for and 0 when no number was given.
-	history  *int
-	analysis analysis.Options
-	gate     balance.Gate
+	history *int
+	// changedSince is the revision from which a change is reviewed, empty for none.
+	changedSince string
+	analysis     analysis.Options
+	gate         balance.Gate
 }
 
 // newRequest gives a request with every default, and the flags that change it.
@@ -57,7 +59,8 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 			"with --impact, list every path and every package of the second order\n"+
 			"(default: the first twenty paths and the first five of those packages);\n"+
 			"with --hotspots, list the issues that do not count for the grade\n(default: their number);\n"+
-			"with --deps, list every package that uses each module (default: the first five)")
+			"with --deps, list every package that uses each module (default: the first five);\n"+
+			"with --changed-since, name what no other package sees and every file\n(default: their number, and the first five files)")
 	flags.BoolVar(&asked.blindSpots, "blind-spots", false, "describe each thing that no analysis can see (default: only their number)")
 	flags.StringVarP(&asked.output, "output", "o", "", "write to `FILE` (default: the standard output)")
 	flags.StringVarP(&asked.analysis.ConfigurationFile, "config", "c", "",
@@ -79,6 +82,7 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	flags.BoolVar(&asked.deps, "deps", false,
 		"print the modules outside the project that its packages use, the one that the most of\nthem use first (default: the report)")
 	asked.addHistory(flags)
+	asked.addReview(flags)
 	flags.BoolVarP(&asked.help, "help", "h", false, "print this help and exit")
 	flags.BoolVarP(&asked.version, "version", "V", false, "print the version and exit")
 	tellRefusals(flags)

@@ -1,0 +1,80 @@
+package source
+
+import (
+	"go/ast"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+)
+
+// addType adds a type and, when it is exported, the members that are declarations of their own: the exported fields of a
+// struct and the exported methods of an interface.
+func (d *declaration) addType(spec *ast.TypeSpec) {
+	declared := Declared{Name: spec.Name.Name, Kind: coupling.TypeDeclaration, Exported: spec.Name.IsExported()}
+	var members []part
+	if declared.Exported {
+		members = membersOf(spec)
+	}
+	if _, isStruct := spec.Type.(*ast.StructType); isStruct {
+		for _, each := range members {
+			declared.Members = append(declared.Members, each.name.Name)
+		}
+	}
+	declared.Whole, declared.Seen = texts(spec)
+	d.add(spec.Name.Pos(), declared)
+	for _, each := range members {
+		own := Declared{Name: declared.Name + "." + each.name.Name, Kind: each.kind, Exported: true, In: declared.Name}
+		own.Whole, own.Seen = texts(each.is)
+		if each.tag != nil {
+			own.Whole += " " + each.tag.Value
+		}
+		d.add(each.name.Pos(), own)
+	}
+}
+
+// part is a member of a type that another package can name, and a declaration of its own.
+type part struct {
+	name *ast.Ident
+	kind coupling.DeclarationKind
+	is   ast.Expr
+	tag  *ast.BasicLit
+}
+
+// membersOf takes the members out of a type, which keeps the others: the fields that are not exported, the methods that are
+// not, which no other package can write, and what an interface embeds.
+func membersOf(spec *ast.TypeSpec) []part {
+	var fields **ast.FieldList
+	kind := coupling.FieldDeclaration
+	switch of := spec.Type.(type) {
+	case *ast.StructType:
+		fields = &of.Fields
+	case *ast.InterfaceType:
+		fields, kind = &of.Methods, coupling.MethodDeclaration
+	default:
+		return nil
+	}
+	var members []part
+	others := &ast.FieldList{}
+	for _, field := range (*fields).List {
+		names := field.Names
+		if len(names) == 0 && kind == coupling.FieldDeclaration {
+			names = []*ast.Ident{embeddedName(field.Type)}
+		}
+		var hidden []*ast.Ident
+		for _, name := range names {
+			if name.IsExported() {
+				members = append(members, part{name, kind, field.Type, field.Tag})
+			} else {
+				hidden = append(hidden, name)
+			}
+		}
+		if len(names) > 0 && len(hidden) == 0 {
+			continue
+		}
+		if len(field.Names) == 0 {
+			hidden = nil // what is embedded is written with no name
+		}
+		others.List = append(others.List, &ast.Field{Names: hidden, Type: field.Type, Tag: field.Tag})
+	}
+	*fields = others
+	return members
+}
