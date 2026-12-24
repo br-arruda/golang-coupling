@@ -2,23 +2,13 @@ package main
 
 import (
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"runtime/debug"
 	"strings"
 	"testing"
 )
 
 func TestABinaryBuiltWithAVersionAnswersItFromADirectoryThatIsNoGoProject(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "golang-coupling")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
-	}
-	build := exec.Command("go", "build", "-ldflags", "-X main.version=1.2.3", "-o", binary, ".")
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building the command: %v\n%s", err, output)
-	}
-	command := exec.Command(binary, "--version")
+	command := exec.Command(built(t, "-ldflags", "-X main.version=1.2.3"), "--version")
 	command.Dir = t.TempDir()
 
 	output, err := command.Output()
