@@ -22,7 +22,7 @@ func save(file string, write func(io.Writer) error) error {
 		err = replace(target, info, write)
 	}
 	if err != nil {
-		return fmt.Errorf("cannot write %s: %w", file, err)
+		return fmt.Errorf("cannot write %s: %w", file, cause(err))
 	}
 	return nil
 }

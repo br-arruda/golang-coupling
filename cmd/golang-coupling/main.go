@@ -28,7 +28,7 @@ func main() {
 func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 	asked, flags := newRequest(present)
 	if err := asked.read(flags, args); err != nil {
-		_, _ = fmt.Fprintf(stderr, "%s: %v\n\n%s", name, err, usage(flags))
+		_, _ = fmt.Fprintf(stderr, "%s: %v\nRun '%s --help' for the flags.\n", name, err, name)
 		return exitWrongUse
 	}
 
@@ -52,7 +52,7 @@ func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 func summarize(asked *request, stdout io.Writer) error {
 	found, err := analysis.Run(asked.analysis)
 	if err != nil {
-		return err
+		return explain(asked.path, err)
 	}
 	summary := output.Summary{
 		Name:       found.Name,

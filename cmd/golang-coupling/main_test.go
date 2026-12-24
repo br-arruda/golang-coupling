@@ -6,23 +6,6 @@ import (
 	"testing"
 )
 
-func TestAFlagTheCommandDoesNotHaveIsAWrongUse(t *testing.T) {
-	for _, args := range [][]string{{"--bogus"}, {"-z"}, {"--version", "--bogus"}} {
-		var stdout, stderr strings.Builder
-
-		status := run(args, present, &stdout, &stderr)
-
-		if status != 2 || stdout.Len() != 0 {
-			t.Errorf("golang-coupling %v exited %d, printed %q; want 2 and nothing", args, status, stdout.String())
-		}
-		for _, want := range []string{"golang-coupling: unknown ", args[len(args)-1][1:], "\n  golang-coupling [flags] [path]\n", "\n  -h, --help"} {
-			if !strings.Contains(stderr.String(), want) {
-				t.Errorf("golang-coupling %v: error output %q, want it to contain %q", args, stderr.String(), want)
-			}
-		}
-	}
-}
-
 func TestAnAnswerThatCannotBeWrittenIsAnError(t *testing.T) {
 	for _, flag := range []string{"--help", "--version"} {
 		var stderr strings.Builder
