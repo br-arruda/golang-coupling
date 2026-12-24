@@ -47,6 +47,8 @@ type Reading struct {
 	Lost []Lost
 	// Unkeyed are the uses of a field that are a value in a struct literal with no keys, which its place ties to the field.
 	Unkeyed map[coupling.Use]bool
+	// Literals are the literals with no keys that have a value, once for each type of another package that they are of.
+	Literals []Literal
 }
 
 // Unparsed is a file that was not read whole.
@@ -89,7 +91,7 @@ func Read(found *Discovery) *Reading {
 
 // told is the answer, with what each package keeps of what could not be read of it.
 func (r *reader) told() *Reading {
-	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), Unkeyed: r.unkeyed}
+	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), Unkeyed: r.unkeyed, Literals: literalsInOrder(r.literals)}
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
 		reading.Unparsed = append(reading.Unparsed, each.unparsed...)

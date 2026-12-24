@@ -30,6 +30,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 				in.addAlone(node, around)
 				in.addMember(node, around)
 			case *ast.CompositeLit:
+				in.addUnkeyed(node, around)
 				in.addPositions(node)
 			case *ast.SelectorExpr:
 				in.addOutside(node, around)
@@ -103,9 +104,6 @@ func (u *user) addPositions(literal *ast.CompositeLit) {
 	structure := structOf(u.info.TypeOf(literal))
 	if structure == nil {
 		return
-	}
-	if structure.NumFields() == 0 {
-		u.addExcess(literal)
 	}
 	for i, value := range literal.Elts {
 		if _, keyed := value.(*ast.KeyValueExpr); keyed || i >= structure.NumFields() {

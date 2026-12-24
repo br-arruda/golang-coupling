@@ -30,8 +30,11 @@ type Declared struct {
 	Whole string
 	// Members are the names of them, in the order in which the type has them, when the order can matter.
 	Members []string
-	// Fields is how many fields a struct has, those that are not exported too.
-	Fields int
+	// Types are what others see of the type of each member.
+	Types []string
+	// IsStruct says that it is a type written as a struct, and Fields how many fields that has, those that are not exported too.
+	IsStruct bool
+	Fields   int
 	// In is the type that it is written inside of, for a field and for a method of an interface.
 	In string
 	// Line is where it starts.
@@ -47,15 +50,14 @@ func SameOrder(a, b Declared) bool {
 }
 
 // SameUnkeyed says whether a literal with no keys that another package could write of the first version of a struct has each
-// of its values in the same field of the second, or in one with another name in its place. One can be written only while
-// every field is exported, and only of a type that the other package can name: that a list of others may leave the name out
-// is not followed.
+// of its values in the same field of the second, or in one of the same type with another name in its place. One can be written
+// only while every field is exported, and only of a type that the other package can name: that a list of others may leave the
+// name out is not followed.
 func SameUnkeyed(was, is Declared) bool {
-	isStruct := is.Fields > 0 || was.Seen == is.Seen
-	if !ast.IsExported(was.Name) || was.Fields != len(was.Members) || was.Fields == 0 || !isStruct {
+	if !ast.IsExported(was.Name) || was.Fields != len(was.Members) || was.Fields == 0 {
 		return true
 	}
-	if is.Fields != was.Fields || is.Fields != len(is.Members) {
+	if is.Fields != was.Fields || is.Fields != len(is.Members) || !slices.Equal(was.Types, is.Types) {
 		return false
 	}
 	for place, name := range was.Members {

@@ -105,6 +105,8 @@ type declaredDocument struct {
 	Line    int                      `json:"line"`
 	// Unkeyed is absent when it is false.
 	Unkeyed bool `json:"changes_literals_with_no_keys,omitempty"`
+	// NoStruct is absent when it is false.
+	NoStruct bool `json:"is_no_struct_now,omitempty"`
 	// Uses is absent for one that was added and for one that is not visible.
 	Uses *usesDocument `json:"uses,omitempty"`
 }
@@ -223,7 +225,7 @@ func neighbourNamed(neighbour review.Neighbour) namedDocument { return namedDocu
 func declaredOf(declaration review.Declaration) declaredDocument {
 	document := declaredDocument{
 		Name: declaration.Name, Kind: declaration.Kind, Change: declaration.Change, Visible: declaration.Visible,
-		File: declaration.File, Line: declaration.Line, Unkeyed: declaration.Unkeyed,
+		File: declaration.File, Line: declaration.Line, Unkeyed: declaration.Unkeyed, NoStruct: declaration.NoStruct,
 	}
 	if uses := declaration.Uses; uses != nil {
 		document.Uses = &usesDocument{

@@ -179,8 +179,10 @@ type Declaration struct {
 	File string
 	Line int
 	// Unkeyed says that a literal of the struct with no keys, which another package could write, no longer has its values in
-	// the fields that they were in: the order or the number of the fields is not as it was.
+	// the fields that they were in: the number, the order or the types of the fields are not as they were.
 	Unkeyed bool
+	// NoStruct says, of such a one, that the type is no longer written as a struct, so what a literal gives is not known.
+	NoStruct bool
 	// Otherwise is the change that it has without those literals, empty when it has none.
 	Otherwise Change
 	// Uses is nil for one that was added and for one that no other package can name.

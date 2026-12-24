@@ -338,8 +338,8 @@ func (r Review) notKnown() string {
 		listBelow("Go files that an analysis reads and that have no earlier version here, so whether they changed is not known:",
 			r.counted(unknown.Unversioned, unversionedWords)...),
 	)
-	parts = append(parts, listBelow("Structs with a field more, a field less or their fields in another order, which a literal with no keys depends on. "+
-		"None was found in what was read, and whether there is one elsewhere, or one of a type that another package defines from the struct, is not known:",
+	parts = append(parts, listBelow("Structs of which the number, the order or the types of the fields changed, which a literal with no keys depends on. "+
+		"None was found in what was read, and whether there is one elsewhere is not known:",
 		listOf(unknown.Structs, func(each review.Struct) string {
 			return "- " + each.Name + " - " + coupling.DirectoryName(each.Directory)
 		})...))

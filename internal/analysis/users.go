@@ -17,9 +17,7 @@ func (r *reviewer) lookForUses() {
 	for i := range r.review.Packages {
 		pkg := &r.review.Packages[i]
 		unknown.Structs = append(unknown.Structs, pkg.Settle(func(name string) bool {
-			return slices.ContainsFunc(r.now.usesOf(r.now.packageIn(pkg.Directory), name), func(use coupling.Use) bool {
-				return r.now.Unkeyed[use] && strings.Count(use.Reference.Name, ".") <= 1
-			})
+			return len(r.now.literalsOf(r.now.packageIn(pkg.Directory), name)) > 0
 		})...)
 		switch {
 		case !pkg.IsTouched() || pkg.Command: // nothing that another package relies on is otherwise
@@ -95,7 +93,11 @@ func addUses(pkg *review.Package, before, now whole) {
 			}
 		case changed[each.Name] && each.Change != review.Added:
 			each.Uses = &review.Uses{}
-			each.Uses.Found, each.Uses.OfParts = now.usersOf(now.usesOf(is, each.Name), each.Name, changed)
+			uses := now.Project.UsesOf(is, each.Name)
+			if each.Unkeyed {
+				uses = now.withLiterals(uses, is, each.Name)
+			}
+			each.Uses.Found, each.Uses.OfParts = now.usersOf(uses, each.Name, changed)
 			if each.Unkeyed {
 				putUnkeyedFirst(each.Uses.Found)
 			}
@@ -103,12 +105,33 @@ func addUses(pkg *review.Package, before, now whole) {
 	}
 }
 
-// usesOf are the uses of a name and of its parts, by package. The values for a struct that has no field are uses of it.
-func (w whole) usesOf(pkg coupling.Package, name string) []coupling.Use {
-	uses := w.Project.UsesOf(pkg, name)
-	for _, each := range w.Lost {
+// literalsOf are the literals with no keys of a type, by package.
+func (w whole) literalsOf(pkg coupling.Package, name string) []coupling.Use {
+	var found []coupling.Use
+	for _, each := range w.Literals {
 		if each.Target == pkg && each.Reference.Name == name {
-			uses = append(uses, coupling.Use{Package: each.Source, Reference: each.Reference})
+			found = append(found, coupling.Use{Package: each.Source, Reference: each.Reference})
+		}
+	}
+	return found
+}
+
+// withLiterals adds to the uses of a type the literals with no keys that give nothing to a field of it, so that none of the uses
+// shows them: those of a type that has no field any more, or that another one tells.
+func (w whole) withLiterals(uses []coupling.Use, pkg coupling.Package, name string) []coupling.Use {
+	type line struct {
+		of   coupling.Package
+		file string
+		line int
+	}
+	at := func(use coupling.Use) line { return line{use.Package, use.Reference.File, use.Reference.Line} }
+	shown := map[line]bool{}
+	for _, each := range uses {
+		shown[at(each)] = shown[at(each)] || w.Unkeyed[each]
+	}
+	for _, each := range w.literalsOf(pkg, name) {
+		if !shown[at(each)] {
+			uses = append(uses, each)
 		}
 	}
 	slices.SortStableFunc(uses, func(a, b coupling.Use) int { return cmp.Compare(a.Package.ImportPath, b.Package.ImportPath) })

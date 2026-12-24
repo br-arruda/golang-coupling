@@ -11,7 +11,7 @@ import (
 
 // Lost is a use of a name that another package of the project does not declare. The reference has the name that it would be
 // declared by. A name may be missing in more than one place, as a method is in a type and in the one that it embeds, and
-// each of them is one of these. The one of a value for a struct that has no field is the name of the struct, which is declared.
+// each of them is one of these.
 type Lost struct {
 	Source    coupling.Package
 	Target    coupling.Package
@@ -68,21 +68,6 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 			u.addLost(pkg.types, name.Name, at, name)
 		}
 	}
-}
-
-// addExcess keeps a literal with no keys that has values for a struct with no field. Nothing but the name of the type is left
-// to tie them to.
-func (u *user) addExcess(literal *ast.CompositeLit) {
-	holder := declaredBehind(u.info.TypeOf(literal))
-	if holder == nil || u.otherPackageOf(holder) == nil || len(literal.Elts) == 0 {
-		return
-	}
-	if _, keyed := literal.Elts[0].(*ast.KeyValueExpr); keyed {
-		return
-	}
-	reference := u.referenceAt(coupling.LiteralField, u.nameOf(holder), literal.Elts[0].Pos())
-	u.lost = append(u.lost, Lost{Source: u.pkg.identity(), Target: u.otherPackageOf(holder).identity(), Reference: reference})
-	u.unkeyed[coupling.Use{Package: u.pkg.identity(), Reference: reference}] = true
 }
 
 func (u *user) addLost(target *types.Package, name string, at place, where *ast.Ident) {

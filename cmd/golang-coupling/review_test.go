@@ -202,7 +202,7 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
 ./a
   Changed in what other packages see:
     - P (type) - a/a.go:3
-      A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.
+      A literal with no keys depends on the number, the order and the types of its fields, and one of these is not as it was.
       Used by 1 package, 4 times:
         ./b
           🟡 From (LiteralField, Model) - b/b.go:5, of P.From, in a literal with no keys
@@ -233,7 +233,7 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
       No use that writes this name was found to be left in the working tree. The literals of P with no keys, which write none, are told under P.
   Changed in what other packages see:
     - P (type) - a/a.go:3
-      A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.
+      A literal with no keys depends on the number, the order and the types of its fields, and one of these is not as it was.
       Used by 1 package, 3 times:
         ./b
           🟡 From (LiteralField, Model) - b/b.go:5, of P.From, in a literal with no keys
@@ -246,8 +246,8 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
           🟡 From (LiteralField, Model) - b/b.go:5
       Still used in the working tree, where nothing declares it any more, by 1 package, 1 time:
 `
-		notKnown = "\n  Structs with a field more, a field less or their fields in another order, which a literal with no keys depends on. " +
-			"None was found in what was read, and whether there is one elsewhere, or one of a type that another package defines from the struct, is not known:\n    - P - ./a\n"
+		notKnown = "\n  Structs of which the number, the order or the types of the fields changed, which a literal with no keys depends on. " +
+			"None was found in what was read, and whether there is one elsewhere is not known:\n    - P - ./a\n"
 	)
 	for name, test := range map[string]struct {
 		after, literal, want string
@@ -285,7 +285,7 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
 
 // No field is left to tie the values of these literals to, and none of them compiles.
 func TestALiteralWithNoKeysOfAStructThatLostItsLastFieldIsFound(t *testing.T) {
-	const of = "      A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.\n"
+	const of = "      A literal with no keys depends on the number, the order and the types of its fields, and one of these is not as it was.\n"
 	const other = "        ./c\n          🟢 W (TypeUse, Contract) - c/c.go:5\n"
 	for name, test := range map[string]struct {
 		code, uses string

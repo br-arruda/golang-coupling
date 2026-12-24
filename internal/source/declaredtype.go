@@ -15,6 +15,7 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 	}
 	structure, isStruct := spec.Type.(*ast.StructType)
 	if isStruct {
+		declared.IsStruct = true
 		declared.Fields = structure.Fields.NumFields() // before the members are taken out of it
 	}
 	var members []part
@@ -34,10 +35,13 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 		}
 	}
 	declared.Whole, declared.Seen = printed(spec), seen(spec)
+	for _, each := range members {
+		declared.Types = append(declared.Types, seen(each.is))
+	}
 	d.add(spec.Name.Pos(), declared)
 	for i, each := range members {
 		d.add(each.name.Pos(), Declared{
-			Name: declared.Name + "." + each.name.Name, Kind: each.kind, Visible: true, In: declared.Name, Whole: wholes[i], Seen: seen(each.is),
+			Name: declared.Name + "." + each.name.Name, Kind: each.kind, Visible: true, In: declared.Name, Whole: wholes[i], Seen: declared.Types[i],
 		})
 	}
 }

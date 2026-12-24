@@ -31,7 +31,7 @@ func Compare(before, after []File, importable bool) []Declaration {
 		if is := are[name]; is != nil && importable && is[0].Visible && !source.SameUnkeyed(was[0].Declared, is[0].Declared) {
 			found = slices.DeleteFunc(found, func(each Declaration) bool { return each.Name == name })
 			told := is.changed(Visible, importable)
-			told.Unkeyed, told.Otherwise = true, changeOf(was, is, importable)
+			told.Unkeyed, told.NoStruct, told.Otherwise = true, !is[0].IsStruct, changeOf(was, is, importable)
 			found = append(found, told)
 		}
 	}
@@ -54,13 +54,15 @@ func inOrder(all []Declaration) {
 }
 
 // Settle leaves each struct that changed for a literal with no keys as it is without one, when no literal of it was found, and
-// gives the names of those.
+// gives the names of those. One that is told as changed for others all the same is not among them.
 func (p *Package) Settle(isFound func(name string) bool) []Struct {
 	var without []Struct
 	for i := range p.Declarations {
 		if each := &p.Declarations[i]; each.Unkeyed && !isFound(each.Name) {
-			without = append(without, Struct{p.Directory, each.Name})
-			each.Unkeyed, each.Change = false, each.Otherwise
+			if each.Otherwise != Visible {
+				without = append(without, Struct{p.Directory, each.Name})
+			}
+			each.Unkeyed, each.NoStruct, each.Change = false, false, each.Otherwise
 		}
 	}
 	p.Declarations = slices.DeleteFunc(p.Declarations, func(each Declaration) bool { return each.Change == "" })

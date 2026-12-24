@@ -42,6 +42,8 @@ type reader struct {
 	lost []Lost
 	// unkeyed are the uses of a field that are a value in a struct literal with no keys.
 	unkeyed map[coupling.Use]bool
+	// literals are those with no keys, by the types of other packages that they are of.
+	literals []Literal
 	// cycles are the import paths of those that were found.
 	cycles [][]string
 }
