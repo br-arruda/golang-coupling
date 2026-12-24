@@ -8,7 +8,8 @@ type Reference struct {
 	// File and Line are where the reference is made.
 	File string
 	Line int
-	// Name is what the reference is to, as the source names it.
+	// Name is what the reference is to, as its package declares it and without the name of that package: "Func", "Type",
+	// "Const" or "Var", and "Type.Method" or "Type.Field" for a method or a field of a named type.
 	Name string
 }
 

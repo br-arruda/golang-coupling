@@ -119,9 +119,9 @@ func TestAPairOfPackagesIsOneCouplingWithTheStrongestOfItsReferences(t *testing.
 	project := NewProject(app)
 	server, store, sql := packageIn(app, "server"), packageIn(app, "store"), packageIn(app, "store/sql")
 	http := Package{ImportPath: "net/http"}
-	call := Reference{Kind: Call, File: "a.go", Line: 1, Name: "store.Open"}
-	read := Reference{Kind: FieldRead, File: "a.go", Line: 3, Name: "store.Item.ID"}
-	write := Reference{Kind: VariableWrite, File: "a.go", Line: 2, Name: "store.Limit"}
+	call := Reference{Kind: Call, File: "a.go", Line: 1, Name: "Open"}
+	read := Reference{Kind: FieldRead, File: "a.go", Line: 3, Name: "Item.ID"}
+	write := Reference{Kind: VariableWrite, File: "a.go", Line: 2, Name: "Limit"}
 
 	project.AddReference(server, store, call)
 	project.AddReference(server, store, write)
@@ -149,13 +149,13 @@ func TestTheCouplingsAndTheirReferencesAreListedInOneOrderWhateverTheOrderTheyWe
 		Reference
 	}
 	want := []reference{
-		{a, b, Reference{Call, "a/x.go", 9, "b.F"}},
-		{a, b, Reference{Call, "a/x.go", 10, "b.E"}},
-		{a, b, Reference{Call, "a/x.go", 10, "b.F"}},
-		{a, b, Reference{TypeUse, "a/x.go", 10, "b.A"}},
-		{a, b, Reference{Call, "a/y.go", 1, "b.F"}},
-		{a, c, Reference{Call, "a/x.go", 1, "c.F"}},
-		{b, a, Reference{Call, "a/x.go", 1, "a.F"}},
+		{a, b, Reference{Call, "a/x.go", 9, "F"}},
+		{a, b, Reference{Call, "a/x.go", 10, "E"}},
+		{a, b, Reference{Call, "a/x.go", 10, "F"}},
+		{a, b, Reference{TypeUse, "a/x.go", 10, "A"}},
+		{a, b, Reference{Call, "a/y.go", 1, "F"}},
+		{a, c, Reference{Call, "a/x.go", 1, "F"}},
+		{b, a, Reference{Call, "a/x.go", 1, "F"}},
 	}
 	for first := range want {
 		project := NewProject(app)
