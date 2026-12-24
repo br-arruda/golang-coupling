@@ -54,6 +54,8 @@ the grade.
 - Ignoring unknown keys, as the original does — rejected: `[subdomain]` in place of `[subdomains]`
   would leave a project unclassified and its grade computed from churn, with nothing said.
 - Carrying `[volatility].ignore` — rejected: it has no effect in the original.
+- Carrying `analysis.exclude_tests` — rejected: test files are never analyzed (ADR-003), so the key
+  would have nothing to turn off.
 - Letting `*` match a `/`, as the original does — rejected: no Go tool does, and `internal/web/*`
   selecting packages three levels down would surprise who writes it.
 - The package patterns of the `go` command (`./internal/...`) for packages and globs for files —
@@ -63,7 +65,7 @@ the grade.
 ## Consequences
 
 - A configuration written for the original does not work unchanged: its patterns name Rust files, and
-  `prelude_modules` and `volatility.ignore` are refused with their names.
+  `prelude_modules`, `exclude_tests` and `volatility.ignore` are refused with their names.
 - A pattern that matches nothing is not an error, since the project may not have that part yet; the
   report lists such patterns among what was not analyzed, as the original does.
 - The search goes above the root of the repository, so a file in a parent directory applies to every
