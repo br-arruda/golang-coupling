@@ -138,7 +138,7 @@ func (u *user) attribute(name string, to *imported) {
 	delete(u.undeclared, name)
 }
 
-// addBareImports adds the imports of which the file uses no name.
+// addBareImports adds the imports of which the file uses no name, or none that is known to be of the package.
 func (u *user) addBareImports() {
 	for _, each := range u.imports {
 		if u.isBare(each) {
@@ -149,8 +149,8 @@ func (u *user) addBareImports() {
 
 func (u *user) isBare(each *imported) bool {
 	switch each.name {
-	case ".":
-		return false // its names stand alone, and Go refuses such an import when none is used
+	case dot:
+		return !u.dotted[each.path] // Go refuses such an import when no name is used, so one is that is not known
 	case "":
 		return len(u.undeclared) == 0 // otherwise one of them may be of this import
 	default:

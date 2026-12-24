@@ -12,7 +12,7 @@ import (
 func (u *user) skipped(name *ast.Ident, around []ast.Node) types.Object {
 	selector, ok := around[len(around)-1].(*ast.SelectorExpr)
 	if !ok || selector.Sel != name {
-		return nil
+		return u.aloneInAnother(name, around)
 	}
 	qualifier, ok := selector.X.(*ast.Ident)
 	if !ok {
@@ -74,6 +74,8 @@ func declaredBy(node ast.Node) []ast.Expr {
 		return expressions(node.Names)
 	case *ast.ValueSpec:
 		return expressions(node.Names)
+	case *ast.TypeSpec:
+		return []ast.Expr{node.Name}
 	}
 	return nil
 }

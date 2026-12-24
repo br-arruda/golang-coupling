@@ -39,9 +39,7 @@ func (r *reader) countMistakes(pkg *unit, checked checked) int {
 
 // importsItsNames says whether a name that stands alone in the file may come from a package that is not known.
 func (j *judge) importsItsNames(tree *ast.File) bool {
-	return slices.ContainsFunc(j.importsOf(tree), func(each *imported) bool {
-		return each.name == "." && !j.isTrusted(each.path)
-	})
+	return len(j.unsureDots(j.importsOf(tree), j.pkg)) > 0
 }
 
 func (j *judge) mistakesIn(declaration ast.Decl) int {
@@ -131,7 +129,7 @@ func (j *judge) isMissing(at surroundings, message string) bool {
 	}
 	if qualifier, ok := at.selector.X.(*ast.Ident); ok {
 		if imported, ok := j.info.Uses[qualifier].(*types.PkgName); ok {
-			return j.isTrusted(imported.Imported().Path())
+			return j.isTrusted(imported.Imported().Path(), j.pkg)
 		}
 	}
 	return j.knows(j.info.TypeOf(at.selector.X), membersFrom)
@@ -167,7 +165,7 @@ func (j *judge) knowsObject(object types.Object) bool {
 	case nil, *types.Builtin, *types.Label:
 		return true
 	case *types.PkgName:
-		return j.isTrusted(object.Imported().Path())
+		return j.isTrusted(object.Imported().Path(), j.pkg)
 	case *types.Const:
 		return !j.unsureConstants[object] && j.isOfTrusted(object) && j.knows(object.Type(), partsOf)
 	default:
@@ -177,17 +175,17 @@ func (j *judge) knowsObject(object types.Object) bool {
 
 // isOfTrusted says whether Go itself or a trusted package declares an object.
 func (j *judge) isOfTrusted(object types.Object) bool {
-	return object.Pkg() == nil || j.isTrusted(object.Pkg().Path())
+	return object.Pkg() == nil || j.isTrusted(object.Pkg().Path(), j.pkg)
 }
 
-// isTrusted says whether a package was read whole and in the version that this one uses, which is certain only inside one
+// isTrusted says whether a package was read whole and in the version that another uses, which is certain only inside one
 // module: a go.mod may ask for another version of a module than the one that is in the project.
-func (j *judge) isTrusted(importPath string) bool {
+func (r *reader) isTrusted(importPath string, by *unit) bool {
 	if importPath == types.Unsafe.Path() {
 		return true
 	}
-	pkg, ok := j.byPath[importPath]
-	return ok && pkg.isWhole() && pkg.Module == j.pkg.Module
+	pkg, ok := r.byPath[importPath]
+	return ok && pkg.isWhole() && pkg.Module == by.Module
 }
 
 // isWhole says whether all that a package declares was read.

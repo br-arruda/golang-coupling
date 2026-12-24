@@ -83,6 +83,7 @@ func notes(facts Facts, unknown lost) []Note {
 			"cycle of imports {names} was found, which Go does not compile, so references between and through its packages may be missing",
 			"cycles of imports {names} were found, which Go does not compile, so references between and through their packages may be missing")},
 		{"package-names-untied", untied(facts)},
+		{"names-alone-untied", untiedAlone(facts)},
 		{"patterns-unmatched", listed(facts.Unmatched,
 			"pattern of the configuration {names} selected nothing, so what it declares is not in effect; correct it or remove it",
 			"patterns of the configuration {names} selected nothing, so what they declare is not in effect; correct them or remove them")},
@@ -182,15 +183,27 @@ func exportsNotRead(facts Facts) string {
 }
 
 func untied(facts Facts) string {
-	through := "them"
-	if facts.UntiedNames == 1 {
-		through = "it"
-	}
-	missing := ", so the references through " + through + " are missing"
+	missing := missingThrough(facts.UntiedNames)
 	return about(listed(facts.Untied,
 		"file {names} could not be tied to one of its imports"+missing,
 		"files {names} could not be tied to one of their imports"+missing),
 		counted(facts.UntiedNames, "name of a package", "names of packages")+" in ", "")
+}
+
+func untiedAlone(facts Facts) string {
+	missing := missingThrough(facts.UntiedAloneNames)
+	return about(listed(facts.UntiedAlone,
+		"file {names} could not be tied to its package nor to an import with a dot"+missing,
+		"files {names} could not be tied to their package nor to an import with a dot"+missing),
+		counted(facts.UntiedAloneNames, "name that stands alone", "names that stand alone")+" in ", "")
+}
+
+// missingThrough says what follows for a reader from this number of names that are tied to nothing.
+func missingThrough(names int) string {
+	if names == 1 {
+		return ", so the references through it are missing"
+	}
+	return ", so the references through them are missing"
 }
 
 // unknownVolatility says also what it leaves as it is: a coupling that is weak or near scores the same whatever changes.

@@ -96,14 +96,13 @@ func TestTheImportOfANameIsFoundAndNeverGuessed(t *testing.T) {
 
 func TestAnImportOfWhichNoNameIsUsedIsABareImport(t *testing.T) {
 	importCases(t, map[string][2]string{
-		"outside the project":            {"import _ \"embed\"", "BareImport embed"},
-		"of the project":                 {"import _ \"example.com/a/kit\"", "BareImport example.com/a/kit"},
-		"with a name that is not used":   {"import h \"net/http\"", "BareImport net/http"},
-		"with no name, not used":         {"import (\n\"net/http\"\n\"example.com/a/kit\"\n)", "BareImport net/http, BareImport example.com/a/kit"},
-		"beside one that is used":        {"import (\n\"net/http\"\n_ \"net/http/pprof\"\n)\n\nvar x http.Client", "TypeUse net/http Client, BareImport net/http/pprof"},
-		"not when its names are unsure":  {"import (\n\"example.org/one\"\n\"example.org/two\"\n)\n\nvar x foo.T", ""},
-		"not when its names stand alone": {"import . \"example.org/foo\"\n\nvar x T", ""},
-		"nor cgo":                        {"import \"C\"", ""},
+		"outside the project":           {"import _ \"embed\"", "BareImport embed"},
+		"of the project":                {"import _ \"example.com/a/kit\"", "BareImport example.com/a/kit"},
+		"with a name that is not used":  {"import h \"net/http\"", "BareImport net/http"},
+		"with no name, not used":        {"import (\n\"net/http\"\n\"example.com/a/kit\"\n)", "BareImport net/http, BareImport example.com/a/kit"},
+		"beside one that is used":       {"import (\n\"net/http\"\n_ \"net/http/pprof\"\n)\n\nvar x http.Client", "TypeUse net/http Client, BareImport net/http/pprof"},
+		"not when its names are unsure": {"import (\n\"example.org/one\"\n\"example.org/two\"\n)\n\nvar x foo.T", ""},
+		"nor cgo":                       {"import \"C\"", ""},
 	})
 }
 
@@ -123,5 +122,72 @@ func TestAReferenceOutsideTheProjectSaysWhereItIsAndAddsNoPackage(t *testing.T) 
 	}
 	if listed := source.Read(find(t, root)).Project.Packages(); len(listed) != 1 {
 		t.Errorf("the packages are %v, want only the one of the project", listed)
+	}
+}
+
+func TestANameThatStandsAloneIsOfTheOnlyPackageImportedWithADotThatWasNotRead(t *testing.T) {
+	const foo = "import . \"example.org/foo\"\n\n"
+	const more = "import (\n. \"example.org/foo\"\n"
+	importCases(t, map[string][2]string{
+		"called":                        {foo + "var x = New(1)", "Call example.org/foo New"},
+		"called with a type":            {foo + "var x = Convert[int](1)", "Call example.org/foo Convert"},
+		"used in any other way":         {foo + "type T struct{ Part; x *Item }\n\nvar y = Limit", "TypeUse example.org/foo Part, TypeUse example.org/foo Item, TypeUse example.org/foo Limit"},
+		"assigned":                      {foo + "func f() { Limit = 1 }", "VariableWrite example.org/foo Limit"},
+		"assigned in part":              {foo + "func f() { Default.Max = 1 }", "VariableWrite example.org/foo Default"},
+		"in front of another":           {foo + "var x = Default.Get(Limit)", "TypeUse example.org/foo Default, TypeUse example.org/foo Limit"},
+		"where the check stops":         {foo + "var x = New().(Handler)", "Call example.org/foo New, TypeUse example.org/foo Handler"},
+		"not the field of a literal":    {foo + "var x = T{Name: Limit}", "TypeUse example.org/foo T, TypeUse example.org/foo Limit"},
+		"but the key of a map":          {foo + "var x = map[string]int{Name: 1}", "TypeUse example.org/foo Name"},
+		"not what the package declares": {foo + "type Mine int\n\nfunc f(Own Mine) { Kept := Own; New(Kept) }", "Call example.org/foo New"},
+		"nor what a function declares where the check does not look": {foo + "var x = map[string]T{Key: func(Own any) { Kept := Own; New(Kept) }}",
+			"TypeUse example.org/foo T, TypeUse example.org/foo Key, Call example.org/foo New"},
+		"nor a type declared there":         {foo + "var x = map[string]T{Key: func() { type Mine int; New(Mine(1)) }}", "TypeUse example.org/foo T, TypeUse example.org/foo Key, Call example.org/foo New"},
+		"nor a label there":                 {foo + "var x = map[string]T{Key: func() { Again: for { New(); break Again } }}", "TypeUse example.org/foo T, TypeUse example.org/foo Key, Call example.org/foo New"},
+		"nor a field declared there":        {foo + "var x = New().(struct{ Name Kind })", "Call example.org/foo New, TypeUse example.org/foo Kind"},
+		"nor a package with a name like it": {more + "\"example.org/Bar\"\n)\n\nvar x = Bar.F(Limit)", "Call example.org/Bar F, TypeUse example.org/foo Limit"},
+		"beside a package that was read":    {more + ". \"example.com/a/kit\"\n)\n\nfunc f() { F(); New() }", "Call example.com/a/kit F, Call example.org/foo New"},
+		"beside packages with names":        {more + "\"example.org/go-bar\"\n)\n\nvar x, y = bar.F(), Default.F()", "Call example.org/go-bar F, TypeUse example.org/foo Default"},
+	})
+}
+
+func TestAnImportWithADotIsAUseAlsoWhenNoNameIsCertainlyOfIt(t *testing.T) {
+	importCases(t, map[string][2]string{
+		"when no name stands alone":         {"import . \"example.org/foo\"", "BareImport example.org/foo"},
+		"when what does is not exported":    {"import . \"example.org/foo\"\n\nvar x = missing", "BareImport example.org/foo"},
+		"when two packages may have it":     {"import (\n. \"example.org/foo\"\n. \"example.org/bar\"\n)\n\nvar x T", "BareImport example.org/foo, BareImport example.org/bar"},
+		"when a name may be of a package":   {"import (\n. \"example.org/foo\"\n\"example.org/one\"\n\"example.org/two\"\n)\n\nvar x = Default.F()", "BareImport example.org/foo"},
+		"of the project, and none is of it": {"import . \"example.com/a/kit\"", "BareImport example.com/a/kit"},
+		"of the project, and one is of it":  {"import . \"example.com/a/kit\"\n\nvar x = F", "FunctionValue example.com/a/kit F"},
+	})
+	files := map[string]string{
+		"go.mod":     "module example.com/a\n",
+		"use/use.go": "package use\n\nimport . \"example.org/foo\"\n\nvar x = Other()\n",
+		"use/cut.go": "package use\n\nfunc New( {\n",
+	}
+	if got, want := usedBy(t, write(t, files)), []string{"BareImport example.org/foo"}; !slices.Equal(got, want) {
+		t.Errorf("in a package that was not read whole the references are %q, want %q", got, want)
+	}
+}
+
+func TestANameThatStandsAloneIsOfThePackageOfTheProjectThatDeclaresIt(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod":     "module example.com/a\n",
+		"one/one.go": "package one\n\ntype Item struct{ ID int }\n\nfunc (Item) Label() string { return \"\" }\n\nvar Limit int\n",
+		"two/two.go": "package two\n\nimport \"example.com/a/one\"\n\ntype Kind one.Item\n\nconst Max = 1\n\nfunc New() one.Item { return one.Item{} }\n",
+		"use/use.go": "package use\n\nimport (\n\t. \"example.com/a/one\"\n\t. \"example.com/a/two\"\n\t. \"example.org/foo\"\n)\n\nvar x = Item{ID: Max}\n\nfunc f() { Limit = 1; _ = New().Label(); _ = Other().(Kind) }\n",
+	})
+
+	got := referencesOf(t, root, func(tied coupling.Coupling, _ coupling.Reference) bool {
+		return tied.Source.ImportPath == "example.com/a/use"
+	})
+
+	want := []string{
+		"TypeUse use/use.go:9 one.Item", "LiteralField use/use.go:9 one.Item.ID", "VariableWrite use/use.go:11 one.Limit", "Call use/use.go:11 one.Item.Label",
+		"ConstantUse use/use.go:9 two.Max", "Call use/use.go:11 two.New", "Call use/use.go:11 foo.Other", "TypeUse use/use.go:11 two.Kind",
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("the references are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

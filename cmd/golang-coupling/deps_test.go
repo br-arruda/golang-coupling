@@ -35,3 +35,30 @@ func TestTheDependenciesAreTheSameInTheirDocumentAndInTheOneOfTheWholeAnalysis(t
 		t.Errorf("alone they are\n%s\nand in the whole analysis\n%s\nwant the same, with 4 modules", alone, whole)
 	}
 }
+
+func TestAModuleImportedWithADotIsListed(t *testing.T) {
+	design := func(imports, code string) string {
+		return projectOf(t, map[string]string{
+			"go.mod":           "module example.com/calc\n\nrequire (\n\tgoa.design/goa/v3 v3.19.1\n\texample.org/flags v1.0.5\n)\n",
+			"design/design.go": "package design\n\nimport (\n" + imports + ")\n\n" + code,
+		})
+	}
+	const (
+		goa   = "\t. \"goa.design/goa/v3/dsl\"\n"
+		named = "goa.design/goa/v3 (version: v3.19.1; 1 package (100%), 2 references, dominant: Contract)\n"
+	)
+	for name, test := range map[string]struct{ root, want string }{
+		"alone": {design(goa, "var Service = API(\"calc\", func() { Title(\"Calc\") })\n"), "External modules: 1  Direct references: 2\n"},
+		"beside another": {design(goa+"\t\"example.org/flags\"\n", "var Service = API(\"calc\", func() { Title(\"Calc\") })\n\nvar Flags = flags.New()\n"),
+			"External modules: 2  Direct references: 3\n"},
+		"when its names may be of another": {design(goa+"\t. \"example.org/flags\"\n", "var Service = API(New())\n"), "2 names that stand alone in 1 file (design/design.go) " +
+			"could not be tied to its package nor to an import with a dot, so the references through them are missing.\n"},
+	} {
+		printed := succeed(t, "--deps", test.root)
+
+		isNamed := strings.Contains(printed, named) || strings.Contains(printed, strings.Replace(named, "2 references", "1 reference", 1))
+		if !isNamed || !strings.Contains(printed, test.want) {
+			t.Errorf("%s: --deps printed\n%s\nwant the module goa.design/goa/v3 and\n%s", name, printed, test.want)
+		}
+	}
+}
