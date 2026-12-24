@@ -1,15 +1,13 @@
 package config_test
 
-import (
-	"testing"
+import "testing"
 
-	"github.com/br-arruda/golang-coupling/internal/coupling"
-)
+func TestNoPatternSelectsAPackageInAnotherVolume(t *testing.T) {
+	for _, pattern := range []string{"Z:/proj/internal/*", "Z:/**", "**", "*", "**/web", "../**"} {
+		settings := configured(t, "[subdomains]\ncore = ['"+pattern+"']\n")
 
-func TestAPackageInAnotherVolumeIsSeenByItsWholePath(t *testing.T) {
-	settings := configured(t, "[subdomains]\ncore = ['Z:/proj/internal/*']\n")
-
-	if got, ok := settings.Subdomain(`Z:\proj\internal\web`); got != coupling.Core || !ok {
-		t.Errorf("subdomain of a package in another volume: %q, %t; want %q", got, ok, coupling.Core)
+		if _, ok := settings.Subdomain(`Z:\proj\internal\web`); ok {
+			t.Errorf("%q selects a package in another volume", pattern)
+		}
 	}
 }
