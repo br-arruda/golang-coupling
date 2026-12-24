@@ -74,6 +74,7 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--hotspots="}, `"" for "--hotspots"`},
 		{[]string{"--verbose"}, "--verbose goes only with --hotspots"},
 		{[]string{"--json", "--verbose"}, "--verbose goes only with --hotspots"},
+		{[]string{"--hotspots", "--verbose", "--json"}, "--verbose does not go with --json: the document has no explanation to add"},
 
 		{[]string{"--json", "--summary"}, "--json does not go with --summary: the command prints one of the two"},
 		{[]string{"-s", "--json", "--all"}, "--json does not go with --summary: the command prints one of the two"},

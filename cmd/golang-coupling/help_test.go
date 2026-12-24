@@ -80,7 +80,8 @@ Flags:
                            first five, and the first ten with --json);
                            it does not go with --summary, --baseline, --check, --impact nor --trace
       --verbose            with --hotspots, explain each issue in the text: what it means, why it is a problem
-                           and what to check before changing the code
+                           and what to check before changing the code;
+                           it does not go with --json
   -h, --help               print this help and exit
   -V, --version            print the version and exit
 `
@@ -104,11 +105,23 @@ func TestTheHelpOfAFlagNamesEachFlagThatItRefuses(t *testing.T) {
 		value := map[string]string{"min-grade": "C", "fail-on": "low"}[flag.Name]
 		return "--" + flag.Name + "=" + cmp.Or(value, "1") // which is a number and may be a name
 	}
+	needed := map[string]string{} // the choice that a flag goes only with
+	told := []string{}
 	for _, each := range choices {
-		flag := flags.Lookup(each.flag)
+		told = append(told, each.flag)
+		for _, own := range each.own {
+			told, needed[own] = append(told, own), each.flag
+		}
+	}
+	for _, name := range told {
+		flag := flags.Lookup(name)
 		flags.VisitAll(func(other *pflag.Flag) {
 			asked, given := newRequest(present)
-			err := asked.read(given, []string{form(flag), form(other)})
+			args := []string{form(flag), form(other)}
+			if needed[name] != "" {
+				args = append(args, form(flags.Lookup(needed[name])))
+			}
+			err := asked.read(given, args)
 			isRefused := err != nil && strings.HasPrefix(err.Error(), "--"+flag.Name+" does not go with --"+other.Name+": ")
 
 			_, refusals, _ := strings.Cut(flag.Usage, "it does not go with ")
