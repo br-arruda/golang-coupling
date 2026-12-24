@@ -40,8 +40,9 @@
 
 ## Architecture
 
-- **Write the tool in Go, under `cmd/golang-coupling` and `internal/`; read the Rust sources as a
-  reference and never change, build or test them.**
+- **Write the tool in Go, under `cmd/golang-coupling` and `internal/`; read the Rust original only
+  from the history (`git show e0ec005:<path>`), and never bring it back to the tree, build it or
+  test it.**
   _Source: ADR-001, ADR-002_
 
 ## Convention

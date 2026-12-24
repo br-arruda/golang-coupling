@@ -29,8 +29,8 @@ What changes a severity, and belongs in the explanation when it applies:
 
 - The severity follows the volatility: the same count is Low in a package that is stable, and the
   worst case stands when the volatility is not known.
-- A package with many dependents is weighed by the commits that changed what it exports, and not by
-  all of its commits.
+- A package with many dependents is weighed by the commits that changed what another package uses
+  of it, and not by all of its commits.
 - The many dependencies of an entrypoint are Low: a `main` package, or a package that only `main`
   packages import.
 - The project may have its own limits and its own subdomains in `.coupling.toml`.

@@ -49,7 +49,8 @@ the grade.
 - The volatility that scores a coupling comes, in this order, from the subdomain of the target, from
   an override of `[volatility]`, and from the history of git. That is the order of the code that
   scores in the original (`src/metrics/target.rs`) and of its README; a comment in its
-  `src/config.rs` says the opposite and is out of date.
+  `src/config.rs` says the opposite and is out of date. Both files are read at the commit of the
+  original that the fork started from: `git show e0ec005:src/metrics/target.rs`.
 - The default of `max_dependencies` is twice the one of the original. Spike 2 measured that, with the
   package as the unit, more than 15 imported packages of the same project is ordinary (10% of the
   packages of Grafana, 15% of the public standard library of Go), while more than 30 is as rare (0%

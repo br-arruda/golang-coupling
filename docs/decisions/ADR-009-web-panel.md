@@ -84,8 +84,9 @@ browser shows; it judges nothing.
   original are changed wherever they judged: they are no longer a copy that follows the original.
 - Each screen waits for the critic of frontends, and a story of the panel is not done before its
   approval, at 1280 and at 390 pixels of width.
-- `web-assets/` stays when the Rust sources are removed; `src/web/` can go, since the original of
-  any removed file is read from the history.
+- `web-assets/` stayed when the Rust sources were removed (story 65); `src/web/` went with them,
+  and is read from the history at the commit of the original that the fork started from:
+  `git ls-tree -r --name-only e0ec005 src/web/` lists it, and `git show e0ec005:<path>` reads a file.
 - The parity that the vision asks for does not hold for what is listed as not carried. The owner is
   told, and may ask for any of it as a story.
 - The view that plans a change waits for the review of a change (ADR-008).

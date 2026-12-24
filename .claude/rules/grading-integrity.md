@@ -26,8 +26,8 @@ The value of the tool is a coupling signal that a person can trust. These rules 
 - Do not flag as a defect what is expected by design:
   - an entrypoint, which is a `main` package or a package that only `main` packages import: its many
     dependencies are only Low, and what changes together with it is no hidden coupling;
-  - a stable central abstraction: many dependents are only Low while what the package exports is
-    stable. When its volatility is not known, it is not taken as stable.
+  - a stable central abstraction: many dependents are only Low while what they use of the package
+    is stable. When its volatility is not known, it is not taken as stable.
 
   The exemption that the original has for the facade at the root of a crate is not carried: in Go a
   name that a package only passes on is referred to where it is declared (ADR-005).

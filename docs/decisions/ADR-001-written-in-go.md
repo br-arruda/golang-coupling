@@ -28,6 +28,8 @@ exists to preserve the history.
   Their place in the model is decided in the decision about the model in Go, not by translating names.
 - The Rust sources stay in the tree, unchanged, only while they help to write the Go code, and are
   removed as the Go code replaces them. They are never built or tested by this repository again.
+  Story 65 removed them on 2026-12-24: the original of any file is read from the history, at the
+  commit that the fork started from, with `git show e0ec005ab8fa4b161791f5bc4c9dbe627407c2a6:<path>`.
 
 ## Alternatives considered
 

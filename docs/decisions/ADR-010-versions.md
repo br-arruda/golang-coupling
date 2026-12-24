@@ -30,7 +30,7 @@ the original, so that no name that means a commit of the Rust code in a clone of
 another commit here. A tag is pushed by the owner and by nobody else: no workflow, task or agent
 creates, moves or deletes one (contract). The workflow of the release publishes nothing for a tag
 that is not a version above `v0.5.0`, or whose commit is not in the history of the default branch,
-so that a tag of the original that reaches the remote by mistake builds nothing.
+and none for a preview such as `v0.6.0-rc.1`, which the scheme does not have.
 
 **While the major version is 0, the minor one tells a pipeline that it has something to read.** A
 release raises the minor version when, for the same code, options and configuration, it can change a
@@ -82,3 +82,13 @@ decided then, with what was learned.
 - Whoever changes a level, the formula, the rule of the grade, a threshold or the identity of an
   issue changes `scoring_version` in the same commit; a test that keeps the document of a small
   project is what notices a change that forgot it.
+- The refusal of the workflow protects against a tag of the port that is wrong, and not against a
+  tag of the original that is pushed: GitHub runs the workflow of the commit that a tag names, and
+  those commits carry the release workflow of the original. It would stop where it publishes a
+  crate, since this repository has no secret for that. A rule for tags on GitHub that refuses
+  `v0.2.*` to `v0.5.0` closes it, and only the owner can add one.
+- A version `v2.0.0` needs `/v2` at the end of the path of the module, or `go install` refuses it;
+  nothing checks that yet, and it is decided with `v1.0.0`.
+- `analyzer_version` in a document of a released binary starts with `v`, as the version that
+  `go install` records does; and the image of a first tag is private on GitHub until the owner
+  makes its package public.

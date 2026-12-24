@@ -82,8 +82,8 @@ understanding all the code. That works only while the signal deserves the trust.
   expected by design is not flagged as a defect:
   - an entrypoint, which is a `main` package or a package that only `main` packages import, depends on
     many others and changes with them;
-  - a stable package that many others depend on is good design, and a problem only when what it exports
-    changes;
+  - a stable package that many others depend on is good design, and a problem only when what the
+    others use of it changes;
   - a package that only passes on a name of another needs no exemption, unlike the root of a crate in
     the original: a reference goes to the package that declares the name.
 - **Essential against accidental volatility.** The subdomain that `.coupling.toml` declares decides the
