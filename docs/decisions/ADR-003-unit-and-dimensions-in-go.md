@@ -1,0 +1,101 @@
+# ADR-003 — The unit of the analysis and the three dimensions in Go
+
+**Date:** 2026-12-23
+**Status:** Accepted
+
+## Context
+
+The model of the original has a unit (what a coupling connects) and three dimensions: integration
+strength, distance and volatility. In the original the unit is a Rust module, which is one file; the
+distance comes from the tree of modules of a crate; and the strength of an access depends on the
+visibility Rust gives the type (`pub`, `pub(crate)`, private).
+
+Go is built differently, and its own rules say where the boundaries are:
+
+- "Code within a package can access unexported identifiers in the package" (Google Go style, best
+  practices, "Package size"): the files of a package share everything, so a file is no boundary.
+- An identifier of another package can be used only when it is exported, and "it is illegal for a
+  package to import itself, directly or indirectly" (Go specification, "Import declarations"): the
+  compiler forbids import cycles.
+- "A module is a collection of packages that are released, versioned, and distributed together" (Go
+  modules reference).
+- A package below a directory named `internal` can be imported only from the tree rooted at the
+  parent of that directory (`cmd/go`, "Internal packages"), and "a common convention is placing all
+  commands in a repository into a `cmd` directory" (go.dev, "Organizing a Go module").
+
+The reading of the original that the port started from (2026-12-23) also showed that file-as-unit
+would invent boundaries Go does not have: every file of a package would be coupled "intrusively" to
+its siblings, which is how every Go package is written.
+
+## Decision
+
+**The unit is the Go package.** A coupling connects two packages, and keeps the file and the line of
+each reference for inspection. References inside one package are not couplings.
+
+- The identity of a package is its import path. Outputs for a machine use it whole. Outputs for a
+  person show a package of the analyzed project as its directory from the root of its module, with
+  `./` in front (`./internal/balance`, and `.` for the package at the root), and every other package
+  by its import path, so that the two never read alike.
+- Test files (`_test.go`) and generated files (a line matching `^// Code generated .* DO NOT EDIT\.$`
+  before the package clause) are not sources of couplings and do not count in the size of a package.
+  A package made only of generated files still exists as a target. Every report says that tests and
+  generated files were left out.
+- `vendor`, `testdata` and directories whose name starts with `.` or `_` are not part of a project,
+  as for the `go` command. A directory with its own `go.mod` is another module.
+
+**Integration strength** keeps the four levels and values of the original: Intrusive 1.0, Functional
+0.75, Model 0.5, Contract 0.25. Which reference gets which level is the subject of its own decision,
+taken on the evidence of spike 1.
+
+**Distance** keeps the four values of the original, with names of Go:
+
+| Level | Value | Rule |
+|-------|-------|------|
+| `SameFunction` | 0.0 | Kept for the vocabulary of the model; the reading never assigns it, as in the original |
+| `AdjacentPackage` | 0.25 | Two packages of the project whose directories are close in the tree (below) |
+| `DifferentPackage` | 0.5 | Any other pair of packages of the analyzed project, also across the modules of a workspace |
+| `ExternalModule` | 1.0 | The target is outside the analyzed project: the standard library or another module |
+
+Two packages are adjacent when, after the layout directories `internal`, `pkg` and `cmd` are taken
+out of both paths, one path is equal to or a prefix of the other, or both have the same parent and
+that parent is not the root of the module. So `./internal/store/sql` is adjacent to
+`./internal/store/mem` and to `./internal/store`; `./cmd/server` is adjacent to `./internal/server`;
+and `./internal/a` is not adjacent to `./internal/b`.
+
+"Internal" keeps the meaning of the original: a coupling whose distance is not `ExternalModule`.
+
+**Volatility** keeps the three levels and values of the original (Low 0.0, Medium 0.5, High 1.0) and
+the mapping of the subdomains (Core is High, Supporting and Generic are Low). How the history of git
+turns into a level for a package is decided with the evidence of spike 2.
+
+**The balance** is unchanged: `score = max(|strength - distance|, 1 - volatility)`, with the same
+five interpretations and the same five classifications as the original.
+
+**Cycles are not analyzed.** The Go compiler refuses a cycle of imports, so the detection of the
+original, its section in the reports and its gate (`--max-circular`) are not carried. The reports say
+that Go forbids them.
+
+## Alternatives considered
+
+- The file as the unit, as in the original — rejected: a Go file is no boundary of visibility, and
+  every package would be reported as intrusive coupling between its own files.
+- The names of the original for the distances (`SameModule`, `DifferentModule`, `DifferentCrate`) —
+  rejected: in Go a module is what the original calls a crate, so `DifferentModule` would name the
+  value 0.5 for a reader of the original and suggest 1.0 to a reader of Go.
+- Siblings under any common parent as adjacent, as in the original — rejected: in the layout Go
+  recommends, every package sits under `internal`, and all of them would be adjacent to each other,
+  which would also exempt every pair from the finding of hidden coupling.
+- Only the import path as the name, also for a person — rejected: the prefix of the module repeats on
+  every line and hides the part that tells packages apart.
+
+## Consequences
+
+- Fan-in, fan-out and the size of a unit are now per package, and a package is larger than a Rust
+  file: the thresholds of the original for them cannot be carried as they are. Spike 2 measures this.
+- The identities in JSON are stable across machines and revisions, which the baseline and the history
+  need.
+- `internal`, `pkg` and `cmd` are the only names with a meaning for the distance. A project with
+  another layout gets `DifferentPackage` where a person might see closeness; that errs to the side of
+  not exempting a pair from a finding.
+- Nothing the tool reports depends on a cycle, so a reader of the original will miss that section; the
+  report states why.
