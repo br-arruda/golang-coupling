@@ -1,0 +1,62 @@
+package source
+
+import (
+	"go/ast"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// Package is a directory with at least one Go file to read.
+type Package struct {
+	ImportPath string
+	// Name is the one of its package clause.
+	Name string
+	// Dir is the absolute path of its directory.
+	Dir    string
+	Module Module
+	// Files are the ones to read, by name.
+	Files []File
+}
+
+// Mixed is a directory whose files to read declare more than one package name, which no Go program can import.
+type Mixed struct {
+	// Dir is the absolute path of the directory.
+	Dir string
+	// Names are those that its files declare, in alphabetical order.
+	Names []string
+}
+
+// addPackage puts in the project what a directory of this module has: a package or a mix of them, when a file of it is
+// read, and the files that are left out.
+func (p *Project) addPackage(d directory, module Module, excludes func(file string) bool) {
+	var files []File
+	var names []string
+	for _, name := range d.files {
+		file := filepath.Join(d.path, name)
+		clause, reason := readFile(d.path, name, excludes)
+		if reason != "" {
+			p.LeftOut = append(p.LeftOut, LeftOut{Path: file, Reason: reason})
+			continue
+		}
+		names = append(names, clause.Name.Name)
+		files = append(files, File{Path: file, Generated: ast.IsGenerated(clause)})
+	}
+	slices.Sort(names)
+	switch names = slices.Compact(names); len(names) {
+	case 0:
+	case 1:
+		p.Packages = append(p.Packages, Package{
+			ImportPath: module.importPathOf(d.path), Name: names[0], Dir: d.path, Module: module, Files: files,
+		})
+	default:
+		p.Mixed = append(p.Mixed, Mixed{Dir: d.path, Names: names})
+	}
+}
+
+// importPathOf is the import path of the package in a directory of the module.
+func (m Module) importPathOf(directory string) string {
+	inside := strings.TrimPrefix(directory, m.Dir)
+	return path.Join(m.Path, filepath.ToSlash(inside))
+}
