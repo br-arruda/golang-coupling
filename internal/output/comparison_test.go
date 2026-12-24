@@ -169,3 +169,18 @@ func TestTheComparisonAndTheRatchetSayWhatTheCurrentGradeRestsOn(t *testing.T) {
 	expect(t, comparison, want)
 	expect(t, ratchetOf(comparison, balance.High), want)
 }
+
+func TestACouplingWhoseKindIsAnotherSaysWhichItWas(t *testing.T) {
+	comparison := changed()
+	now := balance.Issue{
+		Kind: balance.CascadingChangeRisk, Severity: balance.High, Source: in("internal/order").ImportPath, Target: in("internal/store").ImportPath,
+	}
+	was := now
+	was.Kind, was.Severity = balance.GlobalComplexity, balance.Medium
+	comparison.Baseline.Comparison.Worsened = []balance.Change{{Issue: now, Was: was}}
+
+	const line = "  - [High] (was Medium) Cascading Change Risk (was Global Complexity): ./internal/order → ./internal/store\n"
+	expect(t, comparison, "\nWorsened Issues:\n"+line)
+	comparison.Baseline.Comparison.New = nil
+	expect(t, ratchetOf(comparison, balance.High), "\nStatus: ❌ FAILED\n\nBlocking New/Worsened Issues:\n"+line)
+}

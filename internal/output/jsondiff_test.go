@@ -22,8 +22,12 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 	document := documentWith(projectWith(48))
 	document.Baseline = &Baseline{Project: projectWith(7), CoChanges: togetherInShop, Comparison: balance.Comparison{
 		New: []balance.Issue{tie(balance.CascadingChangeRisk, balance.High)}, Worsened: []balance.Change{
-			{Issue: tie(balance.GlobalComplexity, balance.High), Was: balance.Issue{Severity: balance.Medium, Score: 0.33333}},
-			{Issue: tie(balance.HighEfferentCoupling, balance.High), Was: balance.Issue{Severity: balance.High, Score: 0.5, Target: "145 dependencies"}},
+			{Issue: tie(balance.CascadingChangeRisk, balance.High), Was: balance.Issue{
+				Kind: balance.GlobalComplexity, Severity: balance.Medium, Source: order.ImportPath, Target: store.ImportPath, Score: 0.33333,
+			}},
+			{Issue: tie(balance.HighEfferentCoupling, balance.High), Was: balance.Issue{
+				Kind: balance.HighEfferentCoupling, Severity: balance.High, Score: 0.5, Target: "145 dependencies",
+			}},
 		},
 		Resolved:  []balance.Issue{tie(balance.GlobalComplexity, balance.High), hidden},
 		Unchanged: 3, ScoreDelta: -0.01239, Before: balance.GradeB, After: balance.GradeC,
@@ -42,8 +46,8 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 		`"issue_type":"Global Complexity","severity":"High",` + of +
 			`"counts_for_grade":true,"evidence":[{"file_path":"internal/order/order.go","line":7,` + evidence + `,{`,
 		`"evidence":[{"file_a":"internal/billing/invoice.go","file_b":"internal/order/order.go","co_change_count":9,"coupling_ratio":0.75,"is_strong":true}]}],"worsened_issues":[{`,
-		`"name":"Limit","inferred_strength":"Functional"}],"baseline":{"severity":"Medium","balance_score":0.3333}},{`,
-		`"baseline":{"severity":"High","balance_score":0.5,"count":"145 dependencies"}}`,
+		`"name":"Limit","inferred_strength":"Functional"}],"baseline":{"id":"ba6e3e62ce73a7c1","issue_type":"Global Complexity","severity":"Medium","balance_score":0.3333}},{`,
+		`"issue_type":"High Efferent Coupling","severity":"High","balance_score":0.5,"count":"145 dependencies"}}`,
 		`],"unchanged":3,"score_delta":-0.0124,"grade_change":{"baseline":"B","current":"C"},"baseline_notes":[{"area":"b","description":"Only then."}]}`,
 	} {
 		if !strings.Contains(got, want) {

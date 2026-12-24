@@ -56,7 +56,7 @@ func Compare(before, after Report) Comparison {
 	}
 	earlier, later := byKey(before.Issues), byKey(after.Issues)
 	for _, issue := range after.Issues {
-		switch old, isOld := earlier[issue.Key()]; {
+		switch old, isOld := earlier[issue.compared()]; {
 		case !isOld:
 			comparison.New = append(comparison.New, issue)
 		case issue.isWorseThan(old):
@@ -66,17 +66,29 @@ func Compare(before, after Report) Comparison {
 		}
 	}
 	for _, issue := range before.Issues {
-		if _, isThere := later[issue.Key()]; !isThere {
+		if _, isThere := later[issue.compared()]; !isThere {
 			comparison.Resolved = append(comparison.Resolved, issue)
 		}
 	}
 	return comparison
 }
 
+// compared is the key by which an issue is found in another report. A strong coupling to a distant package is one issue, a
+// cascading change risk or a global complexity by what the history shows of it, and never both: one that takes the other
+// kind did not go away, and has to be told as what it became. Its Key, from which its identifier in a document comes, keeps
+// the kind.
+func (i Issue) compared() Key {
+	key := i.Key()
+	if key.Kind == CascadingChangeRisk {
+		key.Kind = GlobalComplexity
+	}
+	return key
+}
+
 func byKey(issues []Issue) map[Key]Issue {
 	all := map[Key]Issue{}
 	for _, issue := range issues {
-		all[issue.Key()] = issue
+		all[issue.compared()] = issue
 	}
 	return all
 }
