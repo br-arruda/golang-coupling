@@ -67,6 +67,12 @@ test('the search speaks of the packages of exactly this name only when there is 
     }
 });
 
+test('a search that finds one package explains no order', () => {
+    const told = text(at(shop(), 'search', 'store'));
+    assert.match(told, /1 package matches “store” Enter opens it\. The numbers count/);
+    assert.doesNotMatch(told, /order|first/);
+});
+
 test('the search finds an import path, and the name of the project does not find every package before those that have it', () => {
     const packages = ['cmd/shop', 'internal/order'].map(path => pkg(path));
     assert.deepEqual(search(packages, 'shop').map(each => each.path), ['cmd/shop']);
