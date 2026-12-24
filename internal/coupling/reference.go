@@ -16,6 +16,9 @@ type Reference struct {
 	// that share what makes the reference, as "x, y" for the type of "var x, y T", and is empty when none does, as for an
 	// import.
 	In string
+	// ForEffect is of a BareImport that is written with "_", so that the file uses no name through it. Of any other, which
+	// names the file uses is not known.
+	ForEffect bool
 }
 
 // compareReferences leaves no tie between two references that differ, so that the order in which they were added never
@@ -27,7 +30,20 @@ func compareReferences(a, b Reference) int {
 		cmp.Compare(a.Kind, b.Kind),
 		cmp.Compare(a.Name, b.Name),
 		cmp.Compare(a.In, b.In),
+		compareBools(a.ForEffect, b.ForEffect),
 	)
+}
+
+// compareBools has false first.
+func compareBools(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case b:
+		return -1
+	default:
+		return 1
+	}
 }
 
 // strongest is the greatest strength that the references show.
@@ -58,7 +74,8 @@ const (
 	VariableRead Kind = "VariableRead"
 	// InterfaceEmbedding embeds an interface.
 	InterfaceEmbedding Kind = "InterfaceEmbedding"
-	// BareImport is an import to which no name that the file uses is tied: it uses none, or which ones they are is not known.
+	// BareImport is an import to which no name that the file uses is tied: it uses none, or which ones they
+	// are is not known. ForEffect tells the two apart.
 	BareImport Kind = "BareImport"
 )
 

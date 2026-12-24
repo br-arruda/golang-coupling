@@ -59,10 +59,14 @@ var evidenceOfKinds = map[balance.Kind]string{
 
 // inWords says what a reference does to what it names.
 func inWords(reference coupling.Reference) string {
-	if reference.Kind == coupling.BareImport {
-		return "imports the package and uses no name of it"
+	switch {
+	case reference.ForEffect:
+		return "imports the package only for its effect, by no name"
+	case reference.Kind == coupling.BareImport:
+		return "imports the package; which names of it the file uses is not known"
+	default:
+		return uses[reference.Kind] + " " + reference.Name
 	}
-	return uses[reference.Kind] + " " + reference.Name
 }
 
 // uses has for the strong kinds the words of the description of their issues.

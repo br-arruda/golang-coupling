@@ -73,7 +73,19 @@ func TestTheEvidenceOfACouplingHasItsStrongestReferencesFirstInWords(t *testing.
 		{"file":"internal/order/order.go","line":6,"what":"writes the variable Limit"},
 		{"file":"internal/order/order.go","line":2,"what":"reads the field Limit"},
 		{"file":"internal/order/order.go","line":1,"what":"calls Limit"},
-		{"file":"internal/order/order.go","line":4,"what":"imports the package and uses no name of it"}]`)
+		{"file":"internal/order/order.go","line":4,"what":"imports the package; which names of it the file uses is not known"}]`)
+}
+
+// Of the two imports that give a reference with no name, only one is known to use none.
+func TestAnImportSaysThatItUsesNoNameOnlyWhenThatIsKnown(t *testing.T) {
+	for isForEffect, want := range map[bool]string{
+		true:  "imports the package only for its effect, by no name",
+		false: "imports the package; which names of it the file uses is not known",
+	} {
+		if got := inWords(coupling.Reference{Kind: coupling.BareImport, ForEffect: isForEffect}); got != want {
+			t.Errorf("an import that is for its effect (%t) is told as %q, want %q", isForEffect, got, want)
+		}
+	}
 }
 
 // The description names one reference, and its place has the words that the panel has for it.

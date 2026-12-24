@@ -116,6 +116,30 @@ func TestAnImportOfWhichNoNameIsUsedIsABareImport(t *testing.T) {
 	})
 }
 
+func TestAnImportIsForItsEffectOnlyWhenItIsWrittenSo(t *testing.T) {
+	const kit = "package kit\n\nfunc Kept() {}\n\nvar = 1\n"
+	for name, test := range map[string]struct {
+		use  string
+		want bool
+	}{
+		"with the blank name":               {"import _ \"m/kit\"", true},
+		"of a name that was not found":      {"import \"m/kit\"\n\nvar _ = kit.Gone", false},
+		"with a dot":                        {"import . \"m/kit\"\n\nvar _ = Gone", false},
+		"in a file that was not read whole": {"import \"m/kit\"\n\nvar = 1", false},
+		"with a name that is not used":      {"import other \"m/kit\"", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := write(t, map[string]string{"go.mod": "module m\n", "kit/kit.go": kit, "use/use.go": "package use\n\n" + test.use + "\n"})
+
+			tied := source.Read(find(t, root)).Project.Couplings()
+
+			if len(tied) != 1 || len(tied[0].References) != 1 || tied[0].References[0].Kind != coupling.BareImport || tied[0].References[0].ForEffect != test.want {
+				t.Errorf("the couplings are %+v, want an import that is for its effect: %t", tied, test.want)
+			}
+		})
+	}
+}
+
 func TestAReferenceOutsideTheProjectSaysWhereItIsAndAddsNoPackage(t *testing.T) {
 	root := write(t, map[string]string{
 		"go.mod": "module example.com/a\n",
