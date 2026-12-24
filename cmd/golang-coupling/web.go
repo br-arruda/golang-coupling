@@ -92,7 +92,7 @@ func panelOf(asked *request, progress *progress) (web.Analyzed, error) {
 	}
 	var document bytes.Buffer
 	summary := output.Summary{Name: found.Name, Project: found.Project, Report: found.Report, Manifest: found.Manifest}
-	err = output.Panel{Summary: summary, Version: ownVersion(), CoChanges: found.CoChanges}.Write(&document)
+	err = output.Panel{Summary: summary, Version: ownVersion(), CoChanges: found.CoChanges, Months: found.History.Months}.Write(&document)
 	return web.Analyzed{Document: document.Bytes(), Root: found.Root, Since: since}, err
 }
 

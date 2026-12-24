@@ -16,7 +16,8 @@ type panelVolatility struct {
 	Subdomain coupling.Subdomain `json:"subdomain,omitempty"`
 	// RestsOn says how the basis gives the level, or why it does not. It is absent for a package that was not read.
 	RestsOn string `json:"rests_on,omitempty"`
-	// ForDependents says, as --impact does, what counts for those that depend on the package when it is not this level.
+	// ForDependents says, as --impact does, how volatile is what others use of the package, when that is what its dependents
+	// are weighed by.
 	ForDependents string `json:"for_dependents,omitempty"`
 }
 
@@ -27,43 +28,55 @@ func (p Panel) volatilityOf(pkg coupling.Package, wasRead bool) panelVolatility 
 	if level := evidence.Volatility(); level.Known() {
 		told.Level = level
 	}
-	if wasRead {
-		told.RestsOn = restsOn(evidence)
-		told.ForDependents = sentence(strings.TrimPrefix(Impact{Summary: p.Summary, Of: pkg}.basis(), "; "))
+	if !wasRead {
+		return told
+	}
+	told.RestsOn = p.restsOn(evidence)
+	if ofUse, isOfUse := strings.CutPrefix(Impact{Summary: p.Summary, Of: pkg}.basis(), "; the volatility of what others use"); isOfUse {
+		told.RestsOn += " This level weighs the issues about its size and about what it depends on."
+		told.ForDependents = "The volatility of what others use" + ofUse + ". This level weighs the issue about its many dependents."
 	}
 	return told
 }
 
-func restsOn(evidence coupling.VolatilityEvidence) string {
+func (p Panel) restsOn(evidence coupling.VolatilityEvidence) string {
 	switch evidence.Basis() {
 	case coupling.SubdomainBasis:
-		return "The configuration declares the subdomain of the package, and that decides before any commit." + notMovedBy(evidence)
+		return "The configuration declares the subdomain of the package, and that decides before any commit." + p.notMovedBy(evidence)
 	case coupling.OverrideBasis:
-		return "The configuration declares this level for the package, and that decides before any commit." + notMovedBy(evidence)
+		return "The configuration declares this level for the package, and that decides before any commit." + p.notMovedBy(evidence)
 	case coupling.HistoryBasis:
 		if !evidence.Volatility().Known() {
-			return "The history lacks commits, so there may be more than these, and they do not tell the level."
+			return "The history lacks commits, so there may be more than these, and they do not tell the level. " + countsAsHigh
 		}
-		return fmt.Sprintf("The level comes from the commits that changed the package in the window of the history, "+
-			"the wide ones left out: up to %d is Low, up to %d is Medium, and more is High.",
-			coupling.MostCommitsOfLow, coupling.MostCommitsOfMedium)
+		return fmt.Sprintf("The level comes from the commits that changed the package in %s: up to %d is Low, up to %d is Medium, "+
+			"and more is High. The wide ones, which changed so many packages at once that they say nothing of one, are left out.",
+			p.window(), coupling.MostCommitsOfLow, coupling.MostCommitsOfMedium)
 	default:
-		return "No history was read, and the configuration declares nothing of the package."
+		return "No history was read, and the configuration declares nothing of the package. " + countsAsHigh
 	}
 }
 
-func notMovedBy(evidence coupling.VolatilityEvidence) string {
+// countsAsHigh has the words of --impact.
+const countsAsHigh = "Its volatility is not known, and counts as High."
+
+func (p Panel) notMovedBy(evidence coupling.VolatilityEvidence) string {
 	if !evidence.HistoryRead {
 		return ""
 	}
-	return " In the window of the history " + atLeast(evidence.HistoryCut) + numbered(evidence.Commits,
+	return " In " + p.window() + ", " + atLeast(evidence.HistoryCut) + numbered(evidence.Commits,
 		"%d commit changed it, which does not move this level.", "%d commits changed it, which do not move this level.")
 }
 
-// sentence makes one of a part of another, and nothing of nothing.
-func sentence(part string) string {
-	if part == "" {
-		return ""
+// window says how far back the history was read.
+func (p Panel) window() string {
+	const window = "the window of the history"
+	switch p.Months {
+	case 0:
+		return window
+	case 1:
+		return window + ", the last month"
+	default:
+		return fmt.Sprintf("%s, the last %d months", window, p.Months)
 	}
-	return strings.ToUpper(part[:1]) + part[1:] + "."
 }

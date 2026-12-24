@@ -18,6 +18,8 @@ type Panel struct {
 	Version string
 	// CoChanges are the pairs of files that the same commits changed, the evidence of a hidden coupling.
 	CoChanges []balance.CoChange
+	// Months is the window of the history, 0 when none was read.
+	Months int
 }
 
 // panelVersion is of this document alone, which changes with the pages that read it.
