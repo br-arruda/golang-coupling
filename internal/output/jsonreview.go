@@ -81,6 +81,8 @@ type usesDocument struct {
 	// OfParts is how many are of a part that was removed or changed too, and are found only there.
 	OfParts int            `json:"told_under_parts"`
 	Left    []userDocument `json:"left_without_declaration"`
+	// LiteralsUnder is absent but for a removed field whose struct has literals with no keys: those are not in Left.
+	LiteralsUnder string `json:"literals_with_no_keys_told_under,omitempty"`
 }
 
 type userDocument struct {
@@ -177,6 +179,7 @@ func declaredOf(declaration review.Declaration) declaredDocument {
 	if uses := declaration.Uses; uses != nil {
 		document.Uses = &usesDocument{
 			AtRevision: declaration.Change == review.Removed, Found: listOf(uses.Found, userOf), OfParts: uses.OfParts, Left: listOf(uses.Left, userOf),
+			LiteralsUnder: uses.LiteralsUnder,
 		}
 	}
 	return document

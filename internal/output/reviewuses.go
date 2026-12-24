@@ -45,6 +45,9 @@ func (r Review) usesOf(declaration review.Declaration) []string {
 		lines = append(lines, fmt.Sprintf("  Still used in the working tree, where nothing declares it any more, by %s, %s:",
 			numbered(len(uses.Left), "%d package", "%d packages"), numbered(referencesOf(uses.Left), "%d time", "%d times")))
 		lines = append(lines, of.users(uses.Left)...)
+	case uses.LiteralsUnder != "":
+		lines = append(lines, fmt.Sprintf("  No use that writes this name was found to be left in the working tree. "+
+			"The literals of %[1]s with no keys, which write none, are told under %[1]s.", uses.LiteralsUnder))
 	case isGone && len(uses.Found) > 0:
 		lines = append(lines, "  No use in the working tree was found to be left without it.")
 	}

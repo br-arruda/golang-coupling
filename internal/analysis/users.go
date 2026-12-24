@@ -39,8 +39,8 @@ func (r *reviewer) lookForUses(settings *config.Config, root string) (atRevision
 	for i := range r.review.Packages {
 		pkg := &r.review.Packages[i]
 		unknown.Structs = append(unknown.Structs, pkg.Settle(func(name string) bool {
-			return slices.ContainsFunc(now.Project.UsesOf(now.packageIn(pkg.Directory), name), func(use coupling.Use) bool {
-				return now.Unkeyed[use] && strings.Count(use.Reference.Name, ".") == 1
+			return slices.ContainsFunc(now.usesOf(now.packageIn(pkg.Directory), name), func(use coupling.Use) bool {
+				return now.Unkeyed[use] && strings.Count(use.Reference.Name, ".") <= 1
 			})
 		})...)
 		switch {
@@ -91,14 +91,14 @@ func (w whole) addDependents(pkg *review.Package) {
 
 // addUses gives its uses to each declaration that another package can name and that is not new.
 func addUses(pkg *review.Package, before, now whole) {
-	removed, changed := map[string]bool{}, map[string]bool{}
+	removed, changed, unkeyed := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, each := range pkg.Declarations {
 		switch {
 		case !each.Visible || each.Change == review.Added:
 		case each.Change == review.Removed:
 			removed[each.Name] = true
 		default:
-			changed[each.Name] = true
+			changed[each.Name], unkeyed[each.Name] = true, each.Unkeyed
 		}
 	}
 	was, is := before.packageIn(pkg.Directory), now.packageIn(pkg.Directory)
@@ -109,14 +109,29 @@ func addUses(pkg *review.Package, before, now whole) {
 			each.Uses = &review.Uses{}
 			each.Uses.Found, each.Uses.OfParts = before.usersOf(before.Project.UsesOf(was, each.Name), each.Name, removed)
 			each.Uses.Left, _ = now.usersOf(now.lostUsesOf(each.Name, was, is), each.Name, removed)
+			if owner := ownerIn(each.Name); each.Kind == coupling.FieldDeclaration && unkeyed[owner] {
+				each.Uses.LiteralsUnder = owner
+			}
 		case changed[each.Name] && each.Change != review.Added:
 			each.Uses = &review.Uses{}
-			each.Uses.Found, each.Uses.OfParts = now.usersOf(now.Project.UsesOf(is, each.Name), each.Name, changed)
+			each.Uses.Found, each.Uses.OfParts = now.usersOf(now.usesOf(is, each.Name), each.Name, changed)
 			if each.Unkeyed {
 				putUnkeyedFirst(each.Uses.Found)
 			}
 		}
 	}
+}
+
+// usesOf are the uses of a name and of its parts, by package. The values for a struct that has no field are uses of it.
+func (w whole) usesOf(pkg coupling.Package, name string) []coupling.Use {
+	uses := w.Project.UsesOf(pkg, name)
+	for _, each := range w.Lost {
+		if each.Target == pkg && each.Reference.Name == name {
+			uses = append(uses, coupling.Use{Package: each.Source, Reference: each.Reference})
+		}
+	}
+	slices.SortStableFunc(uses, func(a, b coupling.Use) int { return cmp.Compare(a.Package.ImportPath, b.Package.ImportPath) })
+	return uses
 }
 
 // lostUsesOf are the uses of a name and of its parts that nothing declares on this side, in a package that was the

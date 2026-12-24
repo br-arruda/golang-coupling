@@ -98,6 +98,9 @@ func (u *user) addPositions(literal *ast.CompositeLit) {
 	if structure == nil {
 		return
 	}
+	if structure.NumFields() == 0 {
+		u.addExcess(literal)
+	}
 	for i, value := range literal.Elts {
 		if _, keyed := value.(*ast.KeyValueExpr); keyed || i >= structure.NumFields() {
 			return
