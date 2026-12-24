@@ -191,3 +191,4 @@ flowchart TD
 | [ADR-007](decisions/ADR-007-strength-of-a-reference-in-go.md) | The strength of a reference in Go: what a package knows of another |
 | [ADR-008](decisions/ADR-008-review-of-a-change.md) | The review of a change is told by declarations, and the design review of the original is not ported whole |
 | [ADR-009](decisions/ADR-009-web-panel.md) | The web panel: the pages of the original in the binary, fed by a document of its own |
+| [ADR-010](decisions/ADR-010-versions.md) | The versions of the port, and what a change of the scoring means for one |

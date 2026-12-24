@@ -1,0 +1,84 @@
+# ADR-010 — The versions of the port, and what a change of the scoring means for one
+
+**Date:** 2026-12-24
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; the owner pushes the first tag, and may choose another number then
+
+## Context
+
+A version of the tool is published by a tag (story 66): the binaries of a release, an image and what
+`go install` builds all answer that version. Three things had to be settled before the first tag.
+
+The repository is a fork. Every clone of it carries the 22 tags of the original, `v0.2.0` to
+`v0.5.0`, each on a commit of the Rust code. None is on the remote of the fork, and the contract
+forbids pushing one.
+
+A pipeline uses the tool in two ways that a new version touches differently. The ratchet
+(`--check --baseline REF`, ADR-005) analyzes the revision and the working tree with the same binary,
+so a version that weighs an issue otherwise weighs it so on both sides, and nothing is new for that
+alone. An absolute gate (`--check` with a grade or a severity and no revision), a grade that a README
+shows and a document of `--json` that a program kept are compared with what an earlier version
+said, and there a change of the scoring shows as a change of the code that nobody made.
+
+The document of `--json` already says what it was made with: `schema_version` for its shape,
+`scoring_version` for the values of the levels, the formula of the score and the rule of the grade,
+and `analyzer_version` for the build.
+
+## Decision
+
+**Versions are `vMAJOR.MINOR.PATCH`, and the first of the port is `v0.6.0`.** It is above the last of
+the original, so that no name that means a commit of the Rust code in a clone of the fork ever means
+another commit here. A tag is pushed by the owner and by nobody else: no workflow, task or agent
+creates, moves or deletes one (contract). The workflow of the release publishes nothing for a tag
+that is not a version above `v0.5.0`, or whose commit is not in the history of the default branch,
+so that a tag of the original that reaches the remote by mistake builds nothing.
+
+**While the major version is 0, the minor one tells a pipeline that it has something to read.** A
+release raises the minor version when, for the same code, options and configuration, it can change a
+grade, the severity of an issue or what makes two issues the same in a comparison; when it changes
+the exit status of a gate; or when it removes or renames a flag, or a field of the document, or
+changes what one means. Every other release raises the patch version: a correction that changes no
+finding, a new flag, a new field, and the words of the texts. The texts are for people and may change
+in any release; a program reads `--json`.
+
+**The two numbers of the document follow the same line.** `scoring_version` changes in every release
+that can change a grade, a severity or the identity of an issue for the same input, and
+`schema_version` in every release that removes or renames a field or changes its meaning; a field
+that is only added changes neither. The notes of such a release say which of the two changed and
+what moved on the projects that the port is validated on.
+
+**A pipeline names the version that it runs** — the tag of the image, or `@vX.Y.Z` for
+`go install` — and takes a new one on purpose. The ratchet needs nothing else: both of its sides are
+read by the binary that runs.
+
+**`v1.0.0` waits for the scoring to have been used.** It is tagged when the owner says that the
+findings held on real projects for long enough, and the rule for what is breaking after it is
+decided then, with what was learned.
+
+## Alternatives considered
+
+- **Start again at `v0.1.0`** — rejected: the original never had that tag, but it has `v0.2.0` and
+  what follows, so the second release of the port would need a name that every clone of the fork
+  already gives to a commit of the Rust code. A person would have to delete tags that they did not
+  create, or would push the wrong ones.
+- **`v1.0.0` for the first version** — rejected: it promises a scoring that stays, and the rules of
+  the port were chosen on four projects and one reader. After 1.0 a correction of a false positive
+  that changes a grade would be a major version, which in Go changes the path of the module.
+- **A version by date** — rejected: `go install` and the proxy of Go modules need a semantic
+  version in the tag.
+- **Every change of the scoring as a major version from the start** — rejected for the same reason
+  as `v1.0.0`: at this age of the rules, most releases change one.
+- **No rule, and the notes of each release say what changed** — rejected: a pipeline that takes
+  patch versions by itself has to be able to trust that none changes a grade.
+
+## Consequences
+
+- The first tag is `v0.6.0`, though nothing of the port was ever `v0.1.0`: the README says that the
+  numbering continues the one of the original, which is where the tool comes from.
+- A release that corrects a false positive is a minor version while the major one is 0. That is
+  most of what is to come, and the patch versions will be few.
+- An absolute gate may pass in one minor version and fail in the next for the same code. The notes
+  of the release are where a person learns why, and the ratchet is the gate that an upgrade does not
+  move.
+- Whoever changes a level, the formula, the rule of the grade, a threshold or the identity of an
+  issue changes `scoring_version` in the same commit; a test that keeps the document of a small
+  project is what notices a change that forgot it.
