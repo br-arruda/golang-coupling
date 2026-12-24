@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"syscall"
@@ -59,9 +60,9 @@ exec '%[2]s' "$@"
 			command = exec.Command("sh", append([]string{"-c", `trap "" HUP; exec "$0" "$@"`, binary}, append(test.asks, root)...)...)
 		}
 		command.Stdout, command.Stderr = output, output
-		if err := command.Start(); err != nil {
-			t.Fatal(err)
-		}
+		startHeeding(t, command, test.signal)
+		// A command that does not end on the signal goes on to its own end, which is told below, and never holds the tests.
+		release := time.AfterFunc(time.Minute, func() { _ = os.Remove(held) })
 		waitFor(t, held)
 		if copied := goFilesIn(t, left); copied == 0 {
 			t.Error("the files of the revision are not among the temporary ones, so this test shows nothing")
@@ -72,6 +73,7 @@ exec '%[2]s' "$@"
 			_ = os.Remove(held)
 		}
 		state, waited := command.Process.Wait()
+		release.Stop()
 		_ = os.Remove(held) // lets the git that was held go
 
 		said, unread := os.ReadFile(output.Name())
@@ -83,6 +85,18 @@ exec '%[2]s' "$@"
 				test.asks, test.signal, state, said, test.code, test.ignore)
 		}
 		wantEmpty(t, left)
+	}
+}
+
+// startHeeding starts the command so that the signal ends it, also where these tests were told to ignore it, as nohup tells
+// them: a program that starts another passes on what it ignores, and not what it handles.
+func startHeeding(t *testing.T, command *exec.Cmd, ending os.Signal) {
+	t.Helper()
+	handled := make(chan os.Signal, 1)
+	signal.Notify(handled, ending)
+	defer signal.Stop(handled)
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
 	}
 }
 

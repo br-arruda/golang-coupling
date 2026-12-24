@@ -18,11 +18,10 @@ import (
 // Review compares what the changed files of the directory declare in the working tree with what they declared at the
 // revision. The copy of the revision is made as Run makes it, below a directory that the caller makes and removes.
 func (r *Revision) Review(directory string) (*review.Review, error) {
-	now, err := sideOf(rules{r.settings, r.root, r.root})
+	now, err := sideOf(rules{r.settings, r.root, r.root}, notCheckedOut(r.root))
 	if err != nil {
 		return nil, err
 	}
-	leaveOut(now.found, notCheckedOut(r.root), rules{r.settings, r.root, r.root})
 	if len(now.found.Packages) == 0 {
 		return nil, nothingIn(r.options.typed(), now.found)
 	}
@@ -43,7 +42,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
-	before, err := sideOf(rules{r.settings, copied.analyzed, r.root})
+	before, err := sideOf(rules{r.settings, copied.analyzed, r.root}, fromAnalyzed(r.at.Root, r.root, copied.passedOver.NotCheckedOut))
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
@@ -110,14 +109,17 @@ var reasonsOf = map[source.Reason]review.Reason{
 	source.OutsideModules: review.InNoModule,
 	source.TestFile:       review.Tests,
 	source.Excluded:       review.Excluded,
+	source.NotCheckedOut:  review.NotCheckedOut,
 	source.NotBuilt:       review.NotBuilt,
 }
 
-func sideOf(settings rules) (*side, error) {
+// sideOf reads the directory without the files that are absent from it, as a sparse checkout leaves them out.
+func sideOf(settings rules, absent []string) (*side, error) {
 	found, err := source.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return nil, err
 	}
+	leaveOut(found, absent, settings)
 	of := &side{found.Root, found, map[string]source.Package{}, map[string]review.Reason{}, map[string]bool{}}
 	for _, pkg := range found.Packages {
 		of.packages[pathFrom(of.root, pkg.Dir)] = pkg
@@ -126,6 +128,12 @@ func sideOf(settings rules) (*side, error) {
 			if file.Generated {
 				of.reasons[pathFrom(of.root, file.Path)] = review.Generated
 			}
+		}
+	}
+	for _, file := range absent {
+		of.reasons[file] = review.NotCheckedOut
+		if strings.HasSuffix(file, "_test.go") {
+			of.reasons[file] = review.Tests
 		}
 	}
 	for _, file := range found.LeftOut {

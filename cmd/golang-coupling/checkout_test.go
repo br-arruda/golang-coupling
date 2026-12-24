@@ -132,6 +132,24 @@ func TestTheSeriesOfAShallowCloneSaysThatWhatItsFirstCommitChangedIsNotKnown(t *
 	}
 }
 
+func TestAChangedFileThatASparseCheckoutLeavesOutIsToldOnceWithThatReason(t *testing.T) {
+	repository := changingShop(t)
+	write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nfunc main() {}\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a command")
+	write(t, filepath.Join(repository, "internal", "web", "new.go"), "package web\n\nfunc New() {}\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a change")
+	clone := checkoutOf(t, repository, "--sparse")
+	git(t, clone, "sparse-checkout", "set", "cmd")
+
+	printed := succeed(t, "--changed-since", "HEAD~1", clone)
+
+	wantSaidOnce(t, printed, "\n  Changed files that were not compared:\n    - 1 file that is not in this checkout, which is sparse: internal/web/new.go\n", "internal/web/new.go")
+	wantSaidOnce(t, strings.Join(strings.Fields(succeed(t, "--changed-since", "HEAD~1", "--json", clone)), ""),
+		`"files_not_compared":[{"reason":"not-checked-out","files":["internal/web/new.go"]}]`)
+}
+
 // In the clone that a workflow makes with a filter and a sparse checkout, the files that the checkout has are all there is.
 func TestASparseCheckoutWithNoChangeIsToldWithNoChange(t *testing.T) {
 	const note = "2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, "

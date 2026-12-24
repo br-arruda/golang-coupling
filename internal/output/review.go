@@ -259,6 +259,7 @@ var reasonWords = map[review.Reason][2]string{
 	review.NotGo:         {"%d file that is not Go", "%d files that are not Go"},
 	review.NotBuilt:      {"%d file for another platform", "%d files for another platform"},
 	review.Excluded:      {"%d file that the configuration leaves out", "%d files that the configuration leaves out"},
+	review.NotCheckedOut: {"%d file that is not in this checkout, which is sparse", "%d files that are not in this checkout, which is sparse"},
 	review.NeverRead:     {"%d file in a directory that Go leaves out", "%d files in directories that Go leaves out"},
 	review.Links:         {"%d link in the place of a file", "%d links in the place of files"},
 	review.Submodules:    {"%d submodule", "%d submodules"},
