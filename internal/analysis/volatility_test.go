@@ -107,6 +107,28 @@ func TestTheCommitsOfAShallowCloneAreALowerBound(t *testing.T) {
 	}
 }
 
+func TestAHistoryMadeMostlyOfWideCommitsGivesNoVolatility(t *testing.T) {
+	for _, test := range []struct {
+		wide, counted int
+		isEvidence    bool
+	}{{0, 0, true}, {5, 5, true}, {6, 5, false}, {6, 4, false}, {10, 0, false}} {
+		root := directoryWith(t, ".coupling.toml", "[subdomains]\ncore = ['pricing']\n[volatility]\nlow = ['log']\n")
+		project := projectIn(t, root, "pricing", "log", "store")
+		history := churn.History{Root: root, Wide: test.wide, Counted: test.counted, DirectoryCommits: map[string]int{"pricing": 3, "store": 4}}
+
+		analysis.DescribeVolatility(project, load(t, root), history, nil)
+
+		pricing, log, store := coupling.VolatilityEvidence{Subdomain: coupling.Core}, coupling.VolatilityEvidence{Override: coupling.LowVolatility}, coupling.VolatilityEvidence{}
+		if test.isEvidence {
+			pricing.HistoryRead, log.HistoryRead, store.HistoryRead = true, true, true
+			pricing.Commits, store.Commits = 3, 4
+		}
+		wantTraits(t, project, root, "pricing", false, pricing)
+		wantTraits(t, project, root, "log", false, log)
+		wantTraits(t, project, root, "store", false, store)
+	}
+}
+
 // directoryWith makes a temporary directory with one file, and gives its path.
 func directoryWith(t *testing.T, file, content string) string {
 	t.Helper()

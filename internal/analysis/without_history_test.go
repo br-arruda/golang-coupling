@@ -68,6 +68,7 @@ func TestWithoutTheHistoryNoProjectIsAnA(t *testing.T) {
 		files[fmt.Sprintf("hub/use%d.go", i)] = fmt.Sprintf("package hub\n\nimport \"example.com/shop/p%d\"\n\nfunc use%d() { p%d.Do() }\n", i, i, i)
 	}
 	repository := repositoryOf(t, files)
+	commitChange(t, repository, filepath.Join(repository, "hub", "use0.go")) // the first is wide, and alone it is no evidence
 
 	with := run(t, analysis.Options{Path: repository})
 	without := run(t, analysis.Options{Path: repository, WithoutHistory: true})

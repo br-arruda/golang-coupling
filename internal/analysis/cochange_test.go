@@ -27,6 +27,32 @@ func TestTwoFilesOfOnePackageAreNoPairOfPackages(t *testing.T) {
 }
 
 func TestAPairOfPackagesSaysWhetherTheHistoryIsCut(t *testing.T) {
+	found := twoPackages(t)
+	for edges, want := range map[int]bool{0: false, 1: true} {
+		history := changedTogether(found.Root)
+		history.Edges = edges
+
+		if got := coChanges(found, history); len(got) != 1 || got[0].HistoryCut != want {
+			t.Errorf("with %d commits at the edge of the clone, the pairs are %+v, want one with a cut history: %t", edges, got, want)
+		}
+	}
+}
+
+func TestAHistoryMadeMostlyOfWideCommitsGivesNoPairOfPackages(t *testing.T) {
+	found := twoPackages(t)
+	for wide, want := range map[int]int{9: 1, 10: 0} {
+		history := changedTogether(found.Root)
+		history.Wide = wide
+
+		if got := coChanges(found, history); len(got) != want {
+			t.Errorf("with %d wide commits and 9 others, the pairs are %+v, want %d", wide, got, want)
+		}
+	}
+}
+
+// twoPackages are billing and web, each with a file a.go.
+func twoPackages(t *testing.T) *source.Discovery {
+	t.Helper()
 	root := rootWithNoLink(t)
 	found := &source.Discovery{Root: root}
 	module := source.Module{Path: "example.com/shop", Dir: root}
@@ -40,15 +66,12 @@ func TestAPairOfPackagesSaysWhetherTheHistoryIsCut(t *testing.T) {
 			Files: []source.File{{Path: filepath.Join(directory, "a.go")}},
 		})
 	}
-	for edges, want := range map[int]bool{0: false, 1: true} {
-		history := churn.History{
-			Root: root, Edges: edges, Pairs: []churn.Pair{{First: "billing/a.go", Second: "web/a.go", Commits: 9, Ratio: 1}},
-		}
+	return found
+}
 
-		if got := coChanges(found, history); len(got) != 1 || got[0].HistoryCut != want {
-			t.Errorf("with %d commits at the edge of the clone, the pairs are %+v, want one with a cut history: %t", edges, got, want)
-		}
-	}
+// changedTogether is a history in which 9 commits, all that it has, changed the files of the two packages.
+func changedTogether(root string) churn.History {
+	return churn.History{Root: root, Counted: 9, Pairs: []churn.Pair{{First: "billing/a.go", Second: "web/a.go", Commits: 9, Ratio: 1}}}
 }
 
 // rootWithNoLink is a temporary directory by the path that a history gives it.
