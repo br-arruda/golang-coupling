@@ -36,7 +36,7 @@ func TestTheHistoryOfTheWindowReachesTheSummaryAndTheDocument(t *testing.T) {
 	}
 }
 
-func TestTheFilesThatChangedTogetherReachTheReport(t *testing.T) {
+func TestTheFilesThatChangedTogetherReachTheReportAndTheDocument(t *testing.T) {
 	root := projectOf(t, shop)
 	git(t, root, "init", "--quiet", "--initial-branch=main")
 	const pages = 11 // one more than the report shows when not all are asked for
@@ -64,6 +64,17 @@ func TestTheFilesThatChangedTogetherReachTheReport(t *testing.T) {
 				t.Errorf("golang-coupling %v printed\n%s\nwant %q under the files that changed together", test.args, printed, want)
 			}
 		}
+	}
+	const inDocument = `"temporal_couplings": [
+    {
+      "file_a": "internal/rates/now.go",
+      "file_b": "internal/web/page00.go",
+      "co_change_count": 3,
+      "coupling_ratio": 1,
+      "is_strong": true
+    },`
+	if printed := succeed(t, "--json", root); !strings.Contains(printed, inDocument) {
+		t.Errorf("golang-coupling --json printed\n%s\nwant it to contain\n%s", printed, inDocument)
 	}
 }
 

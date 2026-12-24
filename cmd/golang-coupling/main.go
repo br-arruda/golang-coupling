@@ -87,7 +87,7 @@ func answer(asked *request, found *analysis.Analysis) (write func(io.Writer) err
 	}
 	switch {
 	case asked.json:
-		return output.JSON{Summary: summary, Version: ownVersion()}.Write, true
+		return output.JSON{Summary: summary, Version: ownVersion(), CoChanges: found.CoChanges}.Write, true
 	case asked.summary:
 		return summary.Write, true
 	default:
