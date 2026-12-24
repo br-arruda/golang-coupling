@@ -30,6 +30,31 @@ func notes(facts Facts) []Note {
 	all := []Note{
 		{"history-not-read", historyNotRead(facts)},
 		{"shallow-history", shallowHistory(facts.Edges)},
+		{"files-not-built", listed(facts.NotBuilt,
+			"file does not build for "+facts.Platform+", so the couplings in it are unknown",
+			"files do not build for "+facts.Platform+", so the couplings in them are unknown")},
+		{"files-excluded", listed(facts.Excluded,
+			"file was left out by the configuration, so the couplings in it are unknown",
+			"files were left out by the configuration, so the couplings in them are unknown")},
+		{"files-unreadable", listed(facts.Unreadable,
+			"file could not be read or parsed, so the couplings in it are unknown",
+			"files could not be read or parsed, so the couplings in them are unknown")},
+		{"directories-of-many-packages", listed(facts.Mixed,
+			"directory has files of more than one package, which Go does not allow, so it was not read",
+			"directories have files of more than one package, which Go does not allow, so they were not read")},
+		{"files-in-no-module", listed(facts.OutsideModules,
+			"Go file is in no module that a go.mod defines, so it was not read",
+			"Go files are in no module that a go.mod defines, so they were not read")},
+		{"type-errors", listed(facts.TypeErrors,
+			"package has errors of types, so some of its references may be missing",
+			"packages have errors of types, so some of their references may be missing")},
+		{"import-cycles", listed(facts.ImportCycles,
+			"cycle of imports was found, which Go does not compile, so references between its packages may be missing",
+			"cycles of imports were found, which Go does not compile, so references between their packages may be missing")},
+		{"patterns-unmatched", listed(facts.Unmatched,
+			"pattern of the configuration selected nothing, so what it declares is not in effect; correct it or remove it",
+			"patterns of the configuration selected nothing, so what they declare is not in effect; correct them or remove them")},
+		{"volatility-unknown", unknownVolatility(facts.UnknownVolatility)},
 	}
 	return slices.DeleteFunc(all, func(each Note) bool { return each.Text == "" })
 }
@@ -60,7 +85,43 @@ func shallowHistory(edges int) string {
 		"or with `fetch-depth: 0` in the checkout of a GitHub workflow."
 }
 
-// counted starts a sentence with a number, in the form that goes with it.
+func unknownVolatility(packages []string) string {
+	text := listed(packages,
+		"package is not known, so its findings keep their base severity and the couplings to it score as if it were High; "+
+			"declare its subdomain in the configuration to have it known",
+		"packages is not known, so their findings keep their base severity and the couplings to them score as if it were "+
+			"High; declare their subdomains in the configuration to have it known")
+	if text == "" {
+		return ""
+	}
+	return "The volatility of " + text
+}
+
+// listed is a sentence that starts with the number of these names and ends with the first of them, or nothing when there
+// is none.
+func listed(names []string, one, many string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return counted(len(names), one, many) + ": " + enumerated(names) + "."
+}
+
+// maxNames is how many names a note writes.
+const maxNames = 5
+
+func enumerated(names []string) string {
+	names = slices.Sorted(slices.Values(names))
+	first, last := names[:len(names)-1], names[len(names)-1]
+	if len(names) > maxNames {
+		first, last = names[:maxNames], strconv.Itoa(len(names)-maxNames)+" more"
+	}
+	if len(first) == 0 {
+		return last
+	}
+	return strings.Join(first, ", ") + " and " + last
+}
+
+// counted is a number and what it counts, in the form that goes with it.
 func counted(count int, one, many string) string {
 	if count == 1 {
 		return "1 " + one

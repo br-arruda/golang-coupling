@@ -37,6 +37,63 @@ func TestAHistoryCutByAShallowCloneIsToldWithHowToFetchTheRest(t *testing.T) {
 		"what they changed is not known, commits before them may be missing and the churn may be higher than counted" + remedy})
 }
 
+func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
+	one, two := []string{"a"}, []string{"b", "a"}
+	for _, test := range []struct {
+		name      string
+		one, many Facts
+		wantOne   string
+		wantMany  string
+	}{
+		{"files-not-built", Facts{NotBuilt: one}, Facts{NotBuilt: two},
+			"1 file does not build for linux/amd64 with cgo, so the couplings in it are unknown: a.",
+			"2 files do not build for linux/amd64 with cgo, so the couplings in them are unknown: a and b."},
+		{"files-excluded", Facts{Excluded: one}, Facts{Excluded: two},
+			"1 file was left out by the configuration, so the couplings in it are unknown: a.",
+			"2 files were left out by the configuration, so the couplings in them are unknown: a and b."},
+		{"files-unreadable", Facts{Unreadable: one}, Facts{Unreadable: two},
+			"1 file could not be read or parsed, so the couplings in it are unknown: a.",
+			"2 files could not be read or parsed, so the couplings in them are unknown: a and b."},
+		{"directories-of-many-packages", Facts{Mixed: one}, Facts{Mixed: two},
+			"1 directory has files of more than one package, which Go does not allow, so it was not read: a.",
+			"2 directories have files of more than one package, which Go does not allow, so they were not read: a and b."},
+		{"files-in-no-module", Facts{OutsideModules: one}, Facts{OutsideModules: two},
+			"1 Go file is in no module that a go.mod defines, so it was not read: a.",
+			"2 Go files are in no module that a go.mod defines, so they were not read: a and b."},
+		{"type-errors", Facts{TypeErrors: one}, Facts{TypeErrors: two},
+			"1 package has errors of types, so some of its references may be missing: a.",
+			"2 packages have errors of types, so some of their references may be missing: a and b."},
+		{"import-cycles", Facts{ImportCycles: one}, Facts{ImportCycles: two},
+			"1 cycle of imports was found, which Go does not compile, so references between its packages may be missing: a.",
+			"2 cycles of imports were found, which Go does not compile, so references between their packages may be missing: a and b."},
+		{"patterns-unmatched", Facts{Unmatched: one}, Facts{Unmatched: two},
+			"1 pattern of the configuration selected nothing, so what it declares is not in effect; correct it or remove it: a.",
+			"2 patterns of the configuration selected nothing, so what they declare is not in effect; correct them or remove them: a and b."},
+		{"volatility-unknown", Facts{UnknownVolatility: one}, Facts{UnknownVolatility: two},
+			"The volatility of 1 package is not known, so its findings keep their base severity and the couplings to it " +
+				"score as if it were High; declare its subdomain in the configuration to have it known: a.",
+			"The volatility of 2 packages is not known, so their findings keep their base severity and the couplings to them " +
+				"score as if it were High; declare their subdomains in the configuration to have it known: a and b."},
+	} {
+		expectNotes(t, test.one, Note{test.name, test.wantOne})
+		expectNotes(t, test.many, Note{test.name, test.wantMany})
+	}
+}
+
+func TestANoteNamesTheFirstFiveAndSaysHowManyMoreThereAre(t *testing.T) {
+	const starts = " files were left out by the configuration, so the couplings in them are unknown: "
+	names := []string{"g", "c", "a", "b", "f", "e", "d"}
+	given := slices.Clone(names)
+
+	expectNotes(t, Facts{Excluded: []string{"c", "e", "a", "d", "b"}}, Note{"files-excluded", "5" + starts + "a, b, c, d and e."})
+	expectNotes(t, Facts{Excluded: names[1:]}, Note{"files-excluded", "6" + starts + "a, b, c, d, e and 1 more."})
+	expectNotes(t, Facts{Excluded: names}, Note{"files-excluded", "7" + starts + "a, b, c, d, e and 2 more."})
+
+	if !slices.Equal(names, given) {
+		t.Errorf("the names of the caller became %v, want them as they were given, %v", names, given)
+	}
+}
+
 func expectNotes(t *testing.T, facts Facts, want ...Note) {
 	t.Helper()
 	facts.Platform = platform
