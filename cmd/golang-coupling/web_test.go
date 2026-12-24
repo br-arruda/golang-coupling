@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -78,10 +79,78 @@ func TestThePanelTellsWhatTheDocumentTellsForTheSameFlags(t *testing.T) {
 
 		want, got := fieldsOf(t, string(printed)), fieldsOf(t, served.get(t, "/api/panel"))
 
+		for _, field := range []string{"id", "issue_type", "severity", "description", "suggestion", "counts_for_grade"} {
+			if told, wanted := ofEach(got["issues"], field), ofEach(want["issues"], field); len(wanted) == 0 || !reflect.DeepEqual(told, wanted) {
+				t.Errorf("with %v the issues of the panel have as %s\n%v\nand those of the document have\n%v", flags, field, told, wanted)
+			}
+		}
 		for _, name := range []string{"summary", "grade_rationale", "analysis_manifest", "analyzer_version"} {
 			if got[name] == nil || !reflect.DeepEqual(got[name], want[name]) {
 				t.Errorf("with %v the panel has as %s\n%v\nand the document has\n%v", flags, name, got[name], want[name])
 			}
+		}
+	}
+}
+
+func ofEach(list any, field string) []any {
+	var values []any
+	for _, each := range list.([]any) {
+		values = append(values, each.(map[string]any)[field])
+	}
+	return values
+}
+
+// Each place that an evidence names is given, from the directory that the person named, through a link or not. What git
+// ignores, what the configuration excludes and the rest of the project are not.
+func TestThePanelGivesTheLinesOfItsEvidenceAndNoOther(t *testing.T) {
+	root := projectOf(t, shop)
+	write(t, filepath.Join(root, ".gitignore"), "ignored/\n")
+	write(t, filepath.Join(root, "ignored", "keys.go"), "package keys\n\nconst Secret = 1\n")
+	write(t, filepath.Join(root, "excluded", "keys.go"), "package keys\n\nconst Secret = 1\n")
+	write(t, filepath.Join(root, ".coupling.toml"), "[analysis]\nexclude = ['excluded/**']\n")
+	linked := filepath.Join(t.TempDir(), "linked")
+	if err := os.Symlink(root, linked); err != nil {
+		t.Skipf("this system makes no link: %v", err)
+	}
+	served := serving(t, exec.Command(built(t), "--no-git", "--max-dependents", "1", "--max-deps", "1", "--web", "--no-open", "--port", freePort(t), linked))
+	var document struct {
+		Issues []struct {
+			Evidence []struct {
+				File string
+				Line int
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(served.get(t, "/api/panel")), &document); err != nil {
+		t.Fatal(err)
+	}
+
+	places := 0
+	for _, issue := range document.Issues {
+		for _, each := range issue.Evidence {
+			places++
+			text, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(each.File)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, _ := json.Marshal(strings.Split(string(text), "\n")[each.Line-1])
+			got := served.get(t, fmt.Sprintf("/api/lines?file=%s&line=%d", url.QueryEscape(each.File), each.Line))
+			if line := fmt.Sprintf(`{"number":%d,"text":%s}`, each.Line, want); !strings.Contains(got, line) || !strings.Contains(got, `"changed":false`) {
+				t.Errorf("the lines around %s:%d are\n%s\nwant in them %s", each.File, each.Line, got, line)
+			}
+		}
+	}
+	if places == 0 {
+		t.Error("no issue has a place to look at")
+	}
+	for _, file := range []string{"ignored/keys.go", "excluded/keys.go", ".coupling.toml", ".gitignore", "go.mod"} {
+		answer, err := http.Get(served.address + "api/lines?line=1&file=" + url.QueryEscape(file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = answer.Body.Close()
+		if answer.StatusCode != http.StatusNotFound {
+			t.Errorf("%s answers %d, want 404", file, answer.StatusCode)
 		}
 	}
 }

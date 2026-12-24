@@ -1,0 +1,258 @@
+package web
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The evidence of the document names a line, and that is what a page asks for.
+func TestTheLinesAroundAPlaceOfTheEvidenceAreGiven(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "store/store.go", numberedLines(30))
+
+	for line, want := range map[int][2]int{1: {1, 8}, 12: {5, 19}, 30: {23, 30}} {
+		got := given(t, askLines(naming(root, "store/store.go", line), "store/store.go", line))
+
+		if got.File != "store/store.go" || got.Line != line || got.Changed || got.Lines[0].Number != want[0] || got.Lines[len(got.Lines)-1].Number != want[1] {
+			t.Errorf("around the line %d the answer is %+v, want the lines from %d to %d", line, got, want[0], want[1])
+		}
+		for _, each := range got.Lines {
+			if want := fmt.Sprintf("\t// line %d", each.Number); each.Text != want || each.Cut {
+				t.Errorf("the line %d is %q (cut: %t), want %q", each.Number, each.Text, each.Cut, want)
+			}
+		}
+	}
+}
+
+// The document names nothing that the configuration excludes nor that was not analyzed, so none of it can be asked for.
+func TestOnlyAPlaceThatTheEvidenceNamesIsGiven(t *testing.T) {
+	root := t.TempDir()
+	for _, file := range []string{"store/store.go", "store/other.go", "excluded/keys.go", "ignored.go", ".env", "go.mod"} {
+		put(t, root, file, numberedLines(30))
+	}
+	analyzed := naming(root, "store/store.go", 12)
+	for _, place := range []struct {
+		file string
+		line int
+	}{
+		{"store/store.go", 13}, {"store/other.go", 12}, {"excluded/keys.go", 1}, {"ignored.go", 1}, {".env", 1}, {"go.mod", 1},
+		{"store/../store/store.go", 12}, {"./store/store.go", 12}, {"/store/store.go", 12}, {filepath.Join(root, "store", "store.go"), 12},
+		{"store//store.go", 12}, {`store\store.go`, 12}, {"STORE/store.go", 12}, {"store/store.go\x00", 12}, {"../../etc/passwd", 1}, {"", 1},
+	} {
+		wantRefused(t, askLines(analyzed, place.file, place.line), http.StatusNotFound, root)
+	}
+}
+
+func TestARequestThatNamesNoPlaceIsWrong(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "a.go", numberedLines(30))
+	for _, query := range []string{
+		"", "file=a.go", "line=7", "file=a.go&line=", "file=a.go&line=x", "file=a.go&line=0", "file=a.go&line=-7", "file=a.go&line=7.0",
+		"file=a.go&line=%2B7", "file=a.go&line=07", "file=a.go&line=7&line=8", "file=a.go&file=b.go&line=7", "file=a.go&line=7&root=/",
+		"file=a.go&line=99999999999999999999", "file=a.go&line=7;x", "file=%zz&line=7",
+	} {
+		wantRefused(t, askQuery(naming(root, "a.go", 7), query), http.StatusBadRequest, root)
+	}
+}
+
+// The evidence comes from the source of a project that may be of somebody else, and its files may have changed since: what it
+// names is looked at as if anybody had named it.
+func TestAPlaceOutsideTheAnalyzedDirectoryIsRefusedEvenWhenTheEvidenceNamesIt(t *testing.T) {
+	above := t.TempDir()
+	root := filepath.Join(above, "project")
+	put(t, above, "secret.go", "package secret\n")
+	put(t, root, "a.go", "package a\n")
+	for _, file := range []string{"../secret.go", "a/../../secret.go", filepath.ToSlash(filepath.Join(above, "secret.go")), "/secret.go", ".."} {
+		wantRefused(t, askLines(naming(root, file, 1), file, 1), http.StatusForbidden, "package")
+	}
+}
+
+func TestAFileThatIsNoGoFileIsRefusedEvenWhenTheEvidenceNamesIt(t *testing.T) {
+	root := t.TempDir()
+	for _, file := range []string{".env", "go.mod", "keys.go.txt", "go", "a.GO"} {
+		put(t, root, file, "SECRET\n")
+		wantRefused(t, askLines(naming(root, file, 1), file, 1), http.StatusForbidden, root)
+	}
+}
+
+func TestALinkIsFollowedOnlyToAGoFileOfTheAnalyzedDirectory(t *testing.T) {
+	above := t.TempDir()
+	root := filepath.Join(above, "project")
+	put(t, above, "secret.go", "SECRET\n")
+	put(t, above, "outside/secret.go", "SECRET\n")
+	put(t, root, ".env", "SECRET\n")
+	put(t, root, "real/real.go", "package a\n")
+	link(t, filepath.Join(above, "secret.go"), filepath.Join(root, "absolute.go"))
+	link(t, filepath.Join("..", "secret.go"), filepath.Join(root, "relative.go"))
+	link(t, filepath.Join(above, "outside"), filepath.Join(root, "directory"))
+	link(t, ".env", filepath.Join(root, "env.go"))
+	link(t, "loop.go", filepath.Join(root, "loop.go"))
+	link(t, filepath.Join("real", "real.go"), filepath.Join(root, "inside.go"))
+	link(t, "real", filepath.Join(root, "linked"))
+
+	for _, file := range []string{"absolute.go", "relative.go", "directory/secret.go", "env.go", "loop.go"} {
+		if answer := askLines(naming(root, file, 1), file, 1); answer.Code < 400 || strings.Contains(answer.Body.String(), "SECRET") || strings.Contains(answer.Body.String(), above) {
+			t.Errorf("%s answers %d and\n%s\nwant it refused", file, answer.Code, answer.Body)
+		}
+	}
+	for _, file := range []string{"inside.go", "linked/real.go"} {
+		if got := given(t, askLines(naming(root, file, 1), file, 1)); got.File != file || got.Lines[0].Text != "package a" {
+			t.Errorf("%s answers %+v, want the line that it leads to", file, got)
+		}
+	}
+}
+
+func TestADirectoryAndAFileThatIsNotThereAreRefused(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "directory.go/a.go", "package a\n")
+
+	wantRefused(t, askLines(naming(root, "directory.go", 1), "directory.go", 1), http.StatusForbidden, root)
+	wantRefused(t, askLines(naming(root, "gone.go", 1), "gone.go", 1), http.StatusNotFound, root)
+}
+
+func TestAFileThatIsTooLargeIsRefusedAndItsSizeIsNotRead(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "large.go", "package a\n")
+	if err := os.Truncate(filepath.Join(root, "large.go"), mostBytes+1); err != nil {
+		t.Fatal(err)
+	}
+
+	wantRefused(t, askLines(naming(root, "large.go", 1), "large.go", 1), http.StatusForbidden, root)
+}
+
+func TestALongLineIsCutAndSaysSo(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "a.go", strings.Repeat("é", mostOfALine)+"\n"+strings.Repeat("é", mostOfALine+1)+"\r\nend")
+
+	got := given(t, askLines(naming(root, "a.go", 1), "a.go", 1)).Lines
+
+	want := []codeLine{{1, strings.Repeat("é", mostOfALine), false}, {2, strings.Repeat("é", mostOfALine), true}, {3, "end", false}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the lines are %+v, want %+v", got, want)
+	}
+}
+
+// A letter that turns the text around shows a code that is not the one that runs.
+func TestALetterThatIsNotSeenIsWritten(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "a.go", "\tif x \u202e{ // <b>\x00\x1b[31m\xff é 世界\u200b\n")
+
+	got := given(t, askLines(naming(root, "a.go", 1), "a.go", 1)).Lines[0].Text
+
+	if want := "\tif x \\u202e{ // <b>\\x00\\x1b[31m\ufffd é 世界\\u200b"; got != want {
+		t.Errorf("the line is %q, want %q", got, want)
+	}
+}
+
+func TestAFileThatChangedSinceTheAnalysisIsToldAsSuch(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "a.go", numberedLines(9))
+	analyzed := naming(root, "a.go", 7)
+	later := analyzed.Since.Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(root, "a.go"), later, later); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := given(t, askLines(analyzed, "a.go", 7)); !got.Changed || len(got.Lines) != 9 {
+		t.Errorf("the answer is %+v, want the lines, of a file that changed", got)
+	}
+
+	put(t, root, "a.go", numberedLines(6))
+	answer := askLines(analyzed, "a.go", 7)
+	wantRefused(t, answer, http.StatusNotFound, root)
+	if text := answer.Body.String(); !strings.Contains(text, "has no line 7") {
+		t.Errorf("the answer is %q, want it to say that the line is not there", text)
+	}
+}
+
+func TestTheLinesAreForThePanelAlone(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "a.go", "package secret\n")
+	analyzed := naming(root, "a.go", 1)
+	for _, test := range []struct {
+		method, host string
+		status       int
+	}{{http.MethodGet, "evil.example", http.StatusMisdirectedRequest}, {http.MethodPost, address, http.StatusMethodNotAllowed}} {
+		request := httptest.NewRequest(test.method, "/api/lines?file=a.go&line=1", nil)
+		request.Host = test.host
+		answer := httptest.NewRecorder()
+		handler(address, analyzed).ServeHTTP(answer, request)
+
+		wantRefused(t, answer, test.status, "secret")
+	}
+	if answer := askLines(analyzed, "a.go", 1); answer.Header().Get("Cross-Origin-Resource-Policy") != "same-origin" || answer.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("the headers are %v, want those that keep other origins out", answer.Header())
+	}
+}
+
+// naming is an analysis of this directory in which the evidence of an issue names this line, and nothing else.
+func naming(root, file string, line int) Analyzed {
+	place, _ := json.Marshal(map[string]any{"file": file, "line": line})
+	document := fmt.Sprintf(`{"issues":[{"evidence":[]},{"evidence":[{"file":"history.go"},%s]}]}`, place)
+	return Analyzed{Document: []byte(document), Root: root, Since: time.Now().Add(time.Minute)}
+}
+
+func askLines(analyzed Analyzed, file string, line int) *httptest.ResponseRecorder {
+	return askQuery(analyzed, url.Values{"file": {file}, "line": {fmt.Sprint(line)}}.Encode())
+}
+
+func askQuery(analyzed Analyzed, query string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(http.MethodGet, "/api/lines", nil)
+	request.URL.RawQuery, request.Host = query, address
+	answer := httptest.NewRecorder()
+	handler(address, analyzed).ServeHTTP(answer, request)
+	return answer
+}
+
+func given(t *testing.T, answer *httptest.ResponseRecorder) codeAround {
+	t.Helper()
+	var got codeAround
+	if err := json.Unmarshal(answer.Body.Bytes(), &got); err != nil || answer.Code != http.StatusOK || answer.Header().Get("Content-Type") != "application/json" || len(got.Lines) == 0 {
+		t.Fatalf("the answer is %d and\n%s\n(error %v), want lines", answer.Code, answer.Body, err)
+	}
+	return got
+}
+
+// wantRefused wants an answer of a line that tells nothing of the machine.
+func wantRefused(t *testing.T, answer *httptest.ResponseRecorder, status int, secret string) {
+	t.Helper()
+	text := answer.Body.String()
+	if answer.Code != status || strings.Count(text, "\n") != 1 || strings.Contains(text, secret) || strings.Contains(text, "// line") {
+		t.Errorf("the answer is %d and\n%s\nwant %d and a line with the reason", answer.Code, text, status)
+	}
+}
+
+func numberedLines(count int) string {
+	var text strings.Builder
+	for i := range count {
+		_, _ = fmt.Fprintf(&text, "\t// line %d\n", i+1)
+	}
+	return text.String()
+}
+
+func put(t *testing.T, root, file, text string) {
+	t.Helper()
+	path := filepath.Join(root, filepath.FromSlash(file))
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func link(t *testing.T, target, path string) {
+	t.Helper()
+	if err := os.Symlink(target, path); err != nil {
+		t.Skipf("this system makes no link: %v", err)
+	}
+}
