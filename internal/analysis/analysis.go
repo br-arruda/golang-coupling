@@ -71,7 +71,7 @@ func Run(options Options) (*Analysis, error) {
 	return &Analysis{
 		Name:              nameOf(found),
 		Project:           project,
-		Report:            balance.NewReport(project, issuesOf(project, options.limits(settings)), options.AllIssues),
+		Report:            balance.NewReport(project, issuesOf(project, options.limits(settings), coChanges(found, history)), options.AllIssues),
 		ConfigurationFile: settings.File(),
 		Months:            options.months(),
 	}, nil
@@ -131,9 +131,10 @@ func nameOf(found *source.Discovery) string {
 	return filepath.Base(found.Root)
 }
 
-func issuesOf(project *coupling.Project, limits balance.Limits) []balance.Issue {
+func issuesOf(project *coupling.Project, limits balance.Limits, together []balance.CoChange) []balance.Issue {
 	return slices.Concat(
 		balance.Structure(project, limits),
 		balance.StrongCouplings(project),
+		balance.HiddenCouplings(project, together),
 	)
 }
