@@ -12,9 +12,11 @@ type Report struct {
 	LowLeftOut int
 	// InternalCouplings is the number of couplings that the score and the grade are about.
 	InternalCouplings int
+	// UnknownVolatility is the number of those whose volatility is not known.
+	UnknownVolatility int
 	// Score is the mean of those of the internal couplings, from 0 to 1, the best and that of a project with none.
 	Score float64
-	// Grade follows the issues that are neither diagnostics nor Low.
+	// Grade follows the issues that are neither diagnostics nor Low. It is an A only when every volatility is known.
 	Grade Grade
 	// Reason explains the grade.
 	Reason Reason
@@ -30,13 +32,17 @@ func NewReport(project *coupling.Project, found []Issue, all bool) Report {
 		if c.Internal() {
 			report.InternalCouplings++
 			total += c.Score()
+			if !c.Volatility.Known() {
+				report.UnknownVolatility++
+			}
 		}
 	}
 	if report.InternalCouplings > 0 {
 		report.Score = total / float64(report.InternalCouplings)
 	}
-	report.Grade = gradeOf(graded(report.Issues), report.InternalCouplings)
-	report.Reason = reasonFor(report.Issues, report.InternalCouplings)
+	on := evidence{report.InternalCouplings, report.UnknownVolatility}
+	report.Grade = gradeOf(graded(report.Issues), on)
+	report.Reason = reasonFor(report.Issues, report.Grade, on)
 	return report
 }
 

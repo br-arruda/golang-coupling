@@ -53,11 +53,11 @@ var dimensions = map[Kind]Dimension{
 // weight is how much a graded issue of this severity counts in the reason for the grade.
 func (s Severity) weight() int { return int(s) }
 
-func reasonFor(listed []Issue, internalCouplings int) Reason {
+func reasonFor(listed []Issue, grade Grade, on evidence) Reason {
 	issues := graded(listed)
 	diagnostics := countIf(listed, func(issue Issue) bool { return issue.Kind.Diagnostic() })
 	if len(issues) == 0 {
-		return Reason{Summary: lackOfIssues(internalCouplings) +
+		return Reason{Summary: lackOfIssues(on) +
 			notGraded(diagnostics, "diagnostic(s)") + notGraded(len(listed)-diagnostics, "low issue(s)")}
 	}
 	drivers := driving(issues)
@@ -68,6 +68,9 @@ func reasonFor(listed []Issue, internalCouplings int) Reason {
 	}
 	reason.Summary = strings.TrimSpace(fmt.Sprintf("Driven by %s, led by %s; %s is the largest contributor. %s",
 		severityPhrase(drivers), kindsPhrase(reason.Leading), reason.Dimension, reason.VolatilityNote))
+	if grade == GradeB && !on.certifies() {
+		reason.Summary += " " + on.shortage()
+	}
 	return reason
 }
 
@@ -145,15 +148,26 @@ func notGraded(count int, what string) string {
 	return fmt.Sprintf(" %d %s reported but not graded.", count, what)
 }
 
-func lackOfIssues(internalCouplings int) string {
-	switch {
-	case internalCouplings == 0:
-		return "0 internal couplings: too little data to certify balance; grade capped at B."
-	case internalCouplings < enoughCouplings:
-		return fmt.Sprintf("%d internal coupling(s): fewer than %d, too little data to certify balance; grade capped at B.",
-			internalCouplings, enoughCouplings)
-	default:
-		return fmt.Sprintf("No surfaced coupling issues across %d internal coupling(s); grade reflects low issue density.",
-			internalCouplings)
+func lackOfIssues(on evidence) string {
+	if !on.certifies() {
+		return on.shortage()
 	}
+	return fmt.Sprintf("No surfaced coupling issues across %d internal coupling(s); grade reflects low issue density.", on.couplings)
+}
+
+// shortage says what is missing for a grade better than a B.
+func (e evidence) shortage() string {
+	var missing string
+	switch {
+	case e.couplings == 0:
+		missing = "0 internal couplings:"
+	case e.couplings >= enoughCouplings:
+		missing = fmt.Sprintf("The volatility of %d of %d internal coupling(s) is not known:", e.unknown, e.couplings)
+	case e.unknown > 0:
+		missing = fmt.Sprintf("%d internal coupling(s): fewer than %d, and the volatility of %d is not known,",
+			e.couplings, enoughCouplings, e.unknown)
+	default:
+		missing = fmt.Sprintf("%d internal coupling(s): fewer than %d,", e.couplings, enoughCouplings)
+	}
+	return missing + " too little data to certify balance; grade capped at B."
 }

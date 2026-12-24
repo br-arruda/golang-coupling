@@ -71,8 +71,36 @@ func issuesWith(counts map[Severity]int) []Issue {
 	return issues
 }
 
-// projectWith makes a project with this many internal couplings, and one that is external.
-func projectWith(internal int) *coupling.Project {
+func TestTheGradeIsAnAOnlyWhenEveryVolatilityIsKnown(t *testing.T) {
+	for _, test := range []struct {
+		high, medium      int
+		internal, unknown int
+		want              Grade
+	}{
+		{internal: 100, unknown: 0, want: GradeA},
+		{internal: 100, unknown: 1, want: GradeB},
+		{internal: 100, unknown: 100, want: GradeB},
+		{internal: 100, unknown: 100, medium: 10, want: GradeB},
+		{internal: 5, unknown: 5, want: GradeB},
+		{internal: 100, unknown: 100, medium: 26, want: GradeC},
+		{internal: 100, unknown: 100, high: 6, want: GradeD},
+	} {
+		found := issuesWith(map[Severity]int{High: test.high, Medium: test.medium})
+
+		got := NewReport(projectKnownBut(test.unknown, test.internal), found, false)
+
+		if got.Grade != test.want || got.UnknownVolatility != test.unknown {
+			t.Errorf("%+v: the grade is %v, with %d couplings of a volatility that is not known", test, got.Grade, got.UnknownVolatility)
+		}
+	}
+}
+
+// projectWith makes a project with this many internal couplings, all of a known volatility, and one that is external.
+func projectWith(internal int) *coupling.Project { return projectKnownBut(0, internal) }
+
+// projectKnownBut makes a project with this many internal couplings, the first of them of a volatility that is not known,
+// as is that of the one that is external.
+func projectKnownBut(unknown, internal int) *coupling.Project {
 	const module = "example.com/app"
 	project := coupling.NewProject(module)
 	hub := coupling.Package{ImportPath: module + "/hub", ModulePath: module}
@@ -80,6 +108,9 @@ func projectWith(internal int) *coupling.Project {
 	for i := range internal {
 		target := coupling.Package{ImportPath: fmt.Sprintf("%s/p%d", module, i), ModulePath: module}
 		project.AddReference(hub, target, coupling.Reference{Kind: coupling.Call})
+		if i >= unknown {
+			project.Describe(target, coupling.Traits{Volatility: coupling.VolatilityEvidence{Override: coupling.LowVolatility}})
+		}
 	}
 	return project
 }
