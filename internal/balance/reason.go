@@ -1,0 +1,150 @@
+package balance
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+)
+
+// Reason explains the grade of a project.
+type Reason struct {
+	// Summary is the whole explanation, in one line.
+	Summary string
+	// Leading are the kinds of issue that weigh most, three at most.
+	Leading []Contribution
+	// Dimension is the one whose issues weigh most, empty when no issue counts.
+	Dimension Dimension
+	// VolatilityNote says how much volatility has to do with the grade, empty when it has nothing.
+	VolatilityNote string
+}
+
+// Contribution is the part that the issues of one kind have in a grade.
+type Contribution struct {
+	Kind  Kind
+	Count int
+	// Worst is the greatest severity among them.
+	Worst Severity
+}
+
+// Dimension is the one of the model that an issue is mostly about. Its text is the name a person reads.
+type Dimension string
+
+// The dimensions.
+const (
+	StrengthDimension   Dimension = "strength"
+	DistanceDimension   Dimension = "distance"
+	VolatilityDimension Dimension = "volatility"
+)
+
+// The kinds that are graded, by dimension.
+var dimensions = map[Kind]Dimension{
+	GlobalComplexity:     DistanceDimension,
+	CascadingChangeRisk:  VolatilityDimension,
+	HighEfferentCoupling: DistanceDimension,
+	HighAfferentCoupling: DistanceDimension,
+	GodPackage:           DistanceDimension,
+	PrimitiveObsession:   StrengthDimension,
+	HiddenCoupling:       VolatilityDimension,
+}
+
+// weight is how much an issue of this severity counts in the reason for a grade.
+func (s Severity) weight() int { return int(s) }
+
+func reasonFor(listed []Issue, internalCouplings int) Reason {
+	issues := graded(listed)
+	diagnostics := len(listed) - len(issues)
+	if len(issues) == 0 {
+		return Reason{Summary: withoutIssues(internalCouplings, diagnostics)}
+	}
+	reason := Reason{
+		Leading:        leadingKinds(issues),
+		Dimension:      dominantDimension(issues),
+		VolatilityNote: volatilityNote(issues, diagnostics),
+	}
+	reason.Summary = strings.TrimSpace(fmt.Sprintf("Driven by %s, led by %s; %s is the largest contributor. %s",
+		severityPhrase(issues), kindsPhrase(reason.Leading), reason.Dimension, reason.VolatilityNote))
+	return reason
+}
+
+func leadingKinds(issues []Issue) []Contribution {
+	contributions, weights := map[Kind]Contribution{}, map[Kind]int{}
+	for _, issue := range issues {
+		before := contributions[issue.Kind]
+		contributions[issue.Kind] = Contribution{issue.Kind, before.Count + 1, max(before.Worst, issue.Severity)}
+		weights[issue.Kind] += issue.Severity.weight()
+	}
+	ranked := slices.SortedFunc(maps.Values(contributions), func(a, b Contribution) int {
+		return cmp.Or(
+			cmp.Compare(weights[b.Kind], weights[a.Kind]),
+			cmp.Compare(b.Count, a.Count),
+			cmp.Compare(a.Kind, b.Kind),
+		)
+	})
+	return ranked[:min(3, len(ranked))]
+}
+
+// dominantDimension gives a tie to the volatility, then to the distance.
+func dominantDimension(issues []Issue) Dimension {
+	weights := map[Dimension]int{}
+	for _, issue := range issues {
+		weights[dimensions[issue.Kind]] += issue.Severity.weight()
+	}
+	byPrecedence := []Dimension{VolatilityDimension, DistanceDimension, StrengthDimension}
+	return slices.MaxFunc(byPrecedence, func(a, b Dimension) int { return cmp.Compare(weights[a], weights[b]) })
+}
+
+func volatilityNote(issues []Issue, diagnostics int) string {
+	volatile := 0
+	for _, issue := range issues {
+		if dimensions[issue.Kind] == VolatilityDimension {
+			volatile++
+		}
+	}
+	note := fmt.Sprintf("Volatility/churn contributes through %d issue(s)", volatile)
+	switch {
+	case diagnostics > 0:
+		return note + fmt.Sprintf(", plus %d accidental-volatility diagnostic(s) reported but not graded.", diagnostics)
+	case volatile > 0:
+		return note + "."
+	default:
+		return ""
+	}
+}
+
+func severityPhrase(issues []Issue) string {
+	if severe := count(issues, Critical) + count(issues, High); severe > 0 {
+		return fmt.Sprintf("%d high/critical issue(s)", severe)
+	}
+	return fmt.Sprintf("%d medium/low issue(s)", len(issues))
+}
+
+func kindsPhrase(contributions []Contribution) string {
+	names := make([]string, len(contributions))
+	for i, each := range contributions {
+		names[i] = fmt.Sprintf("%s (%d)", each.Kind, each.Count)
+	}
+	return strings.Join(names, ", ")
+}
+
+func withoutIssues(internalCouplings, diagnostics int) string {
+	summary := lackOfIssues(internalCouplings)
+	if diagnostics > 0 {
+		summary += fmt.Sprintf(" %d diagnostic(s) reported but not graded.", diagnostics)
+	}
+	return summary
+}
+
+func lackOfIssues(internalCouplings int) string {
+	switch {
+	case internalCouplings == 0:
+		return "0 internal couplings: too little data to certify balance; grade capped at B."
+	case internalCouplings < enoughCouplings:
+		return fmt.Sprintf("%d internal coupling(s): fewer than %d, too little data to certify balance; grade capped at B.",
+			internalCouplings, enoughCouplings)
+	default:
+		return fmt.Sprintf("No surfaced coupling issues across %d internal coupling(s); grade reflects low issue density.",
+			internalCouplings)
+	}
+}

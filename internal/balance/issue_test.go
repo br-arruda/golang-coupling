@@ -1,0 +1,146 @@
+package balance
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+)
+
+const a, b, c = "example.com/app/a", "example.com/app/b", "example.com/app/c"
+
+func TestTheIssuesAreListedFromTheWorstWhateverTheOrderTheyWereFoundIn(t *testing.T) {
+	want := []Issue{
+		{Kind: PrimitiveObsession, Severity: Critical, Source: c, Target: c, Score: 0.9},
+		{Kind: HiddenCoupling, Severity: High, Source: c, Target: c, Score: 0.1},
+		{Kind: CascadingChangeRisk, Severity: High, Source: c, Target: c, Score: 0.2},
+		{Kind: GlobalComplexity, Severity: High, Source: a, Target: c, Score: 0.2},
+		{Kind: GlobalComplexity, Severity: High, Source: b, Target: a, Score: 0.2},
+		{Kind: GlobalComplexity, Severity: High, Source: b, Target: c, Score: 0.2},
+		{Kind: AccidentalVolatility, Severity: Medium, Source: a, Target: a, Score: 0},
+		{Kind: AccidentalVolatility, Severity: Low, Source: b, Target: b, Score: 0},
+	}
+	for first := range want {
+		var found []Issue
+		for i := range want {
+			found = append(found, want[(first+len(want)-i)%len(want)])
+		}
+
+		if got := issuesOf(found); !slices.Equal(got, want) {
+			t.Errorf("found backwards from %d, the issues are\n%v, want\n%v", first, got, want)
+		}
+	}
+}
+
+func TestTheLowIssuesAreListedOnlyWhenAllAreAskedFor(t *testing.T) {
+	low := Issue{Kind: PrimitiveObsession, Severity: Low, Source: a, Target: a}
+	medium := Issue{Kind: GodPackage, Severity: Medium, Source: a, Target: a}
+	project, found := coupling.NewProject("example.com/app"), []Issue{low, medium}
+
+	if got, want := NewReport(project, found, false).Issues, []Issue{medium}; !slices.Equal(got, want) {
+		t.Errorf("by default the issues are %v, want %v", got, want)
+	}
+	if got, want := NewReport(project, found, true).Issues, []Issue{medium, low}; !slices.Equal(got, want) {
+		t.Errorf("when all are asked for, the issues are %v, want %v", got, want)
+	}
+}
+
+func TestIssuesOfTheSameKindSourceAndTargetAreOneTheWorst(t *testing.T) {
+	worst := Issue{Kind: GlobalComplexity, Severity: High, Source: a, Target: b, Score: 0.2, Description: "x", Action: "x"}
+	with := func(change func(*Issue)) Issue {
+		other := worst
+		change(&other)
+		return other
+	}
+	for _, other := range []Issue{
+		with(func(i *Issue) { i.Severity, i.Score = Medium, 0.1 }),
+		with(func(i *Issue) { i.Score, i.Description = 0.3, "a" }),
+		with(func(i *Issue) { i.Description, i.Action = "y", "a" }),
+		with(func(i *Issue) { i.Action = "y" }),
+	} {
+		expectOne(t, worst, other)
+	}
+	for _, other := range []Issue{
+		with(func(i *Issue) { i.Kind = HiddenCoupling }),
+		with(func(i *Issue) { i.Source = c }),
+		with(func(i *Issue) { i.Target = c }),
+	} {
+		expectBoth(t, worst, other)
+	}
+}
+
+func TestTheNumberOfDependenciesOrOfDependentsDoesNotTellIssuesApart(t *testing.T) {
+	efferent := func(source, target string, score float64) Issue {
+		return Issue{Kind: HighEfferentCoupling, Severity: High, Source: source, Target: target, Score: score}
+	}
+	afferent := func(source, target string, score float64) Issue {
+		return Issue{Kind: HighAfferentCoupling, Severity: High, Source: source, Target: target, Score: score}
+	}
+
+	expectOne(t, efferent(a, "61 dependencies", 0.1), efferent(a, "9 dependencies", 0.2))
+	expectOne(t, afferent("41 dependents", a, 0.1), afferent("9 dependents", a, 0.2))
+
+	expectBoth(t, efferent(a, "61 dependencies", 0.1), efferent(b, "61 dependencies", 0.1))
+	expectBoth(t, afferent("41 dependents", a, 0.1), afferent("41 dependents", b, 0.1))
+	expectBoth(t, efferent(a, "61 dependencies", 0.1), efferent(a, "61 functions", 0.1))
+	expectBoth(t, efferent(a, "61 dependencies", 0.1), efferent(a, "many dependencies", 0.1))
+	expectBoth(t, efferent(a, "61 dependencies", 0.1), efferent(a, "dependencies", 0.1))
+}
+
+func expectOne(t *testing.T, worst, other Issue) {
+	t.Helper()
+	for _, found := range [][]Issue{{worst, other}, {other, worst}} {
+		if got := issuesOf(found); !slices.Equal(got, []Issue{worst}) {
+			t.Errorf("of %v the issues are %v, want only %v", found, got, worst)
+		}
+	}
+}
+
+func expectBoth(t *testing.T, one, other Issue) {
+	t.Helper()
+	if got := issuesOf([]Issue{one, other}); len(got) != 2 {
+		t.Errorf("the issues are %v, want both %v and %v", got, one, other)
+	}
+}
+
+func issuesOf(found []Issue) []Issue {
+	return NewReport(coupling.NewProject("example.com/app"), found, true).Issues
+}
+
+func TestASeverityAndAKindReadAsTheirNames(t *testing.T) {
+	for _, test := range []struct{ got, want string }{
+		{Low.String(), "Low"},
+		{Medium.String(), "Medium"},
+		{High.String(), "High"},
+		{Critical.String(), "Critical"},
+		{string(GlobalComplexity), "Global Complexity"},
+		{string(CascadingChangeRisk), "Cascading Change Risk"},
+		{string(HighEfferentCoupling), "High Efferent Coupling"},
+		{string(HighAfferentCoupling), "High Afferent Coupling"},
+		{string(GodPackage), "God Package"},
+		{string(PrimitiveObsession), "Primitive Obsession"},
+		{string(HiddenCoupling), "Hidden Coupling"},
+		{string(AccidentalVolatility), "Accidental Volatility"},
+	} {
+		if test.got != test.want {
+			t.Errorf("%q should read %q", test.got, test.want)
+		}
+	}
+}
+
+func TestOnlyAccidentalVolatilityIsADiagnostic(t *testing.T) {
+	for kind, want := range map[Kind]bool{
+		GlobalComplexity:     false,
+		CascadingChangeRisk:  false,
+		HighEfferentCoupling: false,
+		HighAfferentCoupling: false,
+		GodPackage:           false,
+		PrimitiveObsession:   false,
+		HiddenCoupling:       false,
+		AccidentalVolatility: true,
+	} {
+		if got := kind.Diagnostic(); got != want {
+			t.Errorf("%s is a diagnostic: %t, want %t", kind, got, want)
+		}
+	}
+}

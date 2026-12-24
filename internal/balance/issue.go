@@ -1,0 +1,58 @@
+package balance
+
+// Severity is how much an issue weighs. A greater one is worse.
+type Severity int
+
+// The severities, from the mildest to the worst.
+const (
+	Low Severity = iota + 1
+	Medium
+	High
+	Critical
+)
+
+var severityNames = map[Severity]string{Low: "Low", Medium: "Medium", High: "High", Critical: "Critical"}
+
+func (s Severity) String() string { return severityNames[s] }
+
+// Kind is what is wrong in an issue. Its text is the name a person reads.
+type Kind string
+
+// The kinds (ADR-005).
+const (
+	// GlobalComplexity is a strong coupling to a distant package.
+	GlobalComplexity Kind = "Global Complexity"
+	// CascadingChangeRisk is a strong coupling to a volatile package.
+	CascadingChangeRisk Kind = "Cascading Change Risk"
+	// HighEfferentCoupling is a package that depends on too many others.
+	HighEfferentCoupling Kind = "High Efferent Coupling"
+	// HighAfferentCoupling is a package that too many others depend on.
+	HighAfferentCoupling Kind = "High Afferent Coupling"
+	// GodPackage is a package with too many functions or types.
+	GodPackage Kind = "God Package"
+	// PrimitiveObsession is a function with too many parameters of basic types.
+	PrimitiveObsession Kind = "Primitive Obsession"
+	// HiddenCoupling is two packages that change together and do not refer to each other.
+	HiddenCoupling Kind = "Hidden Coupling"
+	// AccidentalVolatility is a package that changes more than its subdomain leads to expect.
+	AccidentalVolatility Kind = "Accidental Volatility"
+)
+
+// Diagnostic says whether the issues of this kind are only to be looked into: they are listed and never graded.
+func (k Kind) Diagnostic() bool { return k == AccidentalVolatility }
+
+// Issue is one finding of the analysis.
+type Issue struct {
+	Kind     Kind
+	Severity Severity
+	// Source and Target are the import path of a package, or a count of packages: "12 dependencies" as the target,
+	// "25 dependents" as the source.
+	Source string
+	Target string
+	// Description says what was found.
+	Description string
+	// Action is what to do about it.
+	Action string
+	// Score is the balance of what was found, from 0 to 1, the best.
+	Score float64
+}
