@@ -79,6 +79,12 @@ func withClosed(err error, root string, closed []string) error {
 	if len(closed) == 0 || !isInNone(err) {
 		return err
 	}
+	return fmt.Errorf("%w; %s, and a module may be there", err, CouldNotBeRead(root, closed))
+}
+
+// CouldNotBeRead says for an error how many directories and go.mod files, at least one, could not be read below a root, and
+// names the first ones by their paths from it.
+func CouldNotBeRead(root string, closed []string) string {
 	what, more := "1 directory or go.mod", ""
 	if len(closed) > 1 {
 		what = fmt.Sprintf("%d directories or go.mod files", len(closed))
@@ -90,7 +96,7 @@ func withClosed(err error, root string, closed []string) error {
 	for i, each := range closed {
 		names[i] = filepath.ToSlash(strings.TrimPrefix(strings.TrimPrefix(each, root), string(filepath.Separator)))
 	}
-	return fmt.Errorf("%w; %s could not be read (%s%s), and a module may be there", err, what, strings.Join(names, ", "), more)
+	return fmt.Sprintf("%s could not be read (%s%s)", what, strings.Join(names, ", "), more)
 }
 
 // nearestModule is the module that holds a directory, by the nearest go.mod from it upward.

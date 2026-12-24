@@ -38,13 +38,13 @@ func nothingIn(path string, found *source.Discovery) error {
 	if count := len(found.Mixed); count > 0 {
 		why += "; the files of " + counted(count, "directory", "directories") + " declare more than one package"
 	}
-	if paths := closed(found); len(paths) > 0 {
-		why += fmt.Sprintf("; %s could not be read (%s)", counted(len(paths), "directory or go.mod", "directories or go.mod files"), firstOf(paths))
+	if len(found.Closed) > 0 {
+		why += "; " + source.CouldNotBeRead(found.Root, found.Closed)
 	}
 	return fmt.Errorf("%w in %s%s", ErrNoPackage, path, why)
 }
 
-// maxNames is how many names the error writes.
+// maxNames is how many names a sentence writes.
 const maxNames = 5
 
 func firstOf(names []string) string {
