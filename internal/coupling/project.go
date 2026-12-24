@@ -12,6 +12,21 @@ type Project struct {
 	modules    map[string]bool
 	packages   map[string]Package
 	references map[pair][]Reference
+	// The other packages of the project that each package refers to, and those that refer to it.
+	dependencies, dependents neighbours
+}
+
+type neighbours map[Package]map[Package]bool
+
+func (n neighbours) add(pkg, neighbour Package) {
+	if n[pkg] == nil {
+		n[pkg] = map[Package]bool{}
+	}
+	n[pkg][neighbour] = true
+}
+
+func (n neighbours) of(pkg Package) []Package {
+	return slices.SortedFunc(maps.Keys(n[pkg]), comparePackages)
 }
 
 // pair is what a coupling ties.
@@ -20,9 +35,11 @@ type pair struct{ source, target Package }
 // NewProject makes a project of the modules with these paths.
 func NewProject(modulePaths ...string) *Project {
 	project := &Project{
-		modules:    map[string]bool{},
-		packages:   map[string]Package{},
-		references: map[pair][]Reference{},
+		modules:      map[string]bool{},
+		packages:     map[string]Package{},
+		references:   map[pair][]Reference{},
+		dependencies: neighbours{},
+		dependents:   neighbours{},
 	}
 	for _, path := range modulePaths {
 		project.modules[path] = true
@@ -100,6 +117,10 @@ func (p *Project) AddReference(source, target Package, reference Reference) {
 	}
 	tied := pair{source, target}
 	p.references[tied] = append(p.references[tied], reference)
+	if p.contains(target) {
+		p.dependencies.add(source, target)
+		p.dependents.add(target, source)
+	}
 }
 
 // Couplings lists the couplings by source and target, each with its references by file and line.
@@ -120,3 +141,9 @@ func (p *Project) Couplings() []Coupling {
 	})
 	return couplings
 }
+
+// Dependencies lists by import path the other packages of the project that the package refers to.
+func (p *Project) Dependencies(pkg Package) []Package { return p.dependencies.of(pkg) }
+
+// Dependents lists by import path the other packages of the project that refer to the package.
+func (p *Project) Dependents(pkg Package) []Package { return p.dependents.of(pkg) }

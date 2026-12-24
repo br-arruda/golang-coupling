@@ -175,3 +175,33 @@ func TestTheCouplingsAndTheirReferencesAreListedInOneOrderWhateverTheOrderTheyWe
 		}
 	}
 }
+
+func TestTheNeighboursOfAPackageAreTheOtherPackagesOfTheProjectListedOnce(t *testing.T) {
+	project := NewProject(app)
+	server, store, cache := packageIn(app, "server"), packageIn(app, "store"), packageIn(app, "cache")
+	http := Package{ImportPath: "net/http"}
+	project.AddReference(server, server, Reference{Line: 1})
+	project.AddReference(server, http, Reference{Line: 2})
+	for line := range 10 {
+		project.AddReference(server, store, Reference{Line: line})
+	}
+	project.AddReference(server, cache, Reference{Line: 1})
+	project.AddReference(cache, store, Reference{Line: 1})
+
+	for _, test := range []struct {
+		pkg                      Package
+		dependencies, dependents []Package
+	}{
+		{server, []Package{cache, store}, nil},
+		{cache, []Package{store}, []Package{server}},
+		{store, nil, []Package{cache, server}},
+		{http, nil, nil},
+	} {
+		if got := project.Dependencies(test.pkg); !slices.Equal(got, test.dependencies) {
+			t.Errorf("%s depends on %v, want %v", test.pkg.ImportPath, got, test.dependencies)
+		}
+		if got := project.Dependents(test.pkg); !slices.Equal(got, test.dependents) {
+			t.Errorf("the packages that depend on %s are %v, want %v", test.pkg.ImportPath, got, test.dependents)
+		}
+	}
+}
