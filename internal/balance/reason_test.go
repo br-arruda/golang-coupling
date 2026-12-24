@@ -44,14 +44,14 @@ func TestTheReasonNamesUpToThreeKindsThatWeighMost(t *testing.T) {
 	}{
 		{"a fourth kind", slices.Concat(
 			issuesOfKind(GodPackage, High), issuesOfKind(HiddenCoupling, Critical),
-			issuesOfKind(PrimitiveObsession, Medium), issuesOfKind(GlobalComplexity, Critical, Medium),
+			issuesOfKind(PrimitiveObsession, High), issuesOfKind(GlobalComplexity, Critical, High),
 		), []Contribution{{GlobalComplexity, 2, Critical}, {HiddenCoupling, 1, Critical}, {GodPackage, 1, High}}},
-		{"many mild issues against a bad one", slices.Concat(
-			issuesOfKind(GlobalComplexity, Critical), issuesOfKind(GodPackage, Medium, Medium, Medium),
-		), []Contribution{{GodPackage, 3, Medium}, {GlobalComplexity, 1, Critical}}},
+		{"many issues against a worse one", slices.Concat(
+			issuesOfKind(GlobalComplexity, Critical), issuesOfKind(GodPackage, High, High, High),
+		), []Contribution{{GodPackage, 3, High}, {GlobalComplexity, 1, Critical}}},
 		{"the same weight, in more issues", slices.Concat(
-			issuesOfKind(CascadingChangeRisk, Critical), issuesOfKind(HiddenCoupling, Medium, Medium),
-		), []Contribution{{HiddenCoupling, 2, Medium}, {CascadingChangeRisk, 1, Critical}}},
+			issuesOfKind(CascadingChangeRisk, Critical, Critical, Critical), issuesOfKind(HiddenCoupling, High, High, High, High),
+		), []Contribution{{HiddenCoupling, 4, High}, {CascadingChangeRisk, 3, Critical}}},
 		{"the same weight and count", inThisOrder(
 			issuesOfKind(CascadingChangeRisk, High), issuesOfKind(HiddenCoupling, High), issuesOfKind(GlobalComplexity, High),
 			issuesOfKind(PrimitiveObsession, High), issuesOfKind(GodPackage, High), issuesOfKind(HighEfferentCoupling, High),
@@ -88,7 +88,7 @@ func TestTheReasonNamesTheDimensionThatWeighsMost(t *testing.T) {
 		{"a tie of strength and volatility", slices.Concat(strength, volatility), VolatilityDimension},
 		{"a worse issue of strength", slices.Concat(issuesOfKind(PrimitiveObsession, High), issuesOfKind(GodPackage, Medium), volatility), StrengthDimension},
 		{"two kinds of one dimension", slices.Concat(
-			issuesOfKind(PrimitiveObsession, High), issuesOfKind(GodPackage, Medium), issuesOfKind(GlobalComplexity, Medium),
+			issuesOfKind(PrimitiveObsession, Critical), issuesOfKind(GodPackage, High), issuesOfKind(GlobalComplexity, High),
 		), DistanceDimension},
 
 		{"global complexity", issuesOfKind(GlobalComplexity, Medium), DistanceDimension},
@@ -118,7 +118,7 @@ func TestTheReasonForAGradeWithIssuesReadsAsOneLine(t *testing.T) {
 		},
 		{
 			found: slices.Concat(issuesOfKind(GlobalComplexity, Critical, High), issuesOfKind(HiddenCoupling, High, Medium, Low), issuesOfKind(PrimitiveObsession, Medium)),
-			want: "Driven by 3 high/critical issue(s), led by Global Complexity (2), Hidden Coupling (2), Primitive Obsession (1); " +
+			want: "Driven by 3 high/critical issue(s), led by Global Complexity (2), Hidden Coupling (1); " +
 				"distance is the largest contributor. Volatility/churn contributes through 2 issue(s).",
 			note: "Volatility/churn contributes through 2 issue(s).",
 		},
@@ -141,6 +141,39 @@ func TestTheReasonForAGradeWithIssuesReadsAsOneLine(t *testing.T) {
 		}
 		if got.VolatilityNote != test.note {
 			t.Errorf("the note about volatility is\n%q, want\n%q", got.VolatilityNote, test.note)
+		}
+	}
+}
+
+func TestTheReasonIsAboutTheWorstIssuesAlone(t *testing.T) {
+	severe := issuesOfKind(CascadingChangeRisk, High)
+	for _, test := range []struct {
+		name  string
+		found []Issue
+		want  Reason
+	}{
+		{"one High issue among many Medium ones, as in Helm", slices.Concat(
+			severe, issuesOfKind(HiddenCoupling, Medium, Medium, Medium, Medium, Medium, Medium),
+			issuesOfKind(GlobalComplexity, Medium), issuesOfKind(GodPackage, Medium),
+		), Reason{
+			Summary: "Driven by 1 high/critical issue(s), led by Cascading Change Risk (1); volatility is the largest " +
+				"contributor. Volatility/churn contributes through 7 issue(s).",
+			Leading:        []Contribution{{CascadingChangeRisk, 1, High}},
+			Dimension:      VolatilityDimension,
+			VolatilityNote: "Volatility/churn contributes through 7 issue(s).",
+		}},
+		{"Medium issues of the same kind and of a heavier dimension", slices.Concat(
+			severe, issuesOfKind(HighAfferentCoupling, Critical, Medium, Medium), issuesOfKind(PrimitiveObsession, Medium, Medium, Medium, Medium),
+		), Reason{
+			Summary: "Driven by 2 high/critical issue(s), led by High Afferent Coupling (1), Cascading Change Risk (1); distance is " +
+				"the largest contributor. Volatility/churn contributes through 1 issue(s).",
+			Leading:        []Contribution{{HighAfferentCoupling, 1, Critical}, {CascadingChangeRisk, 1, High}},
+			Dimension:      DistanceDimension,
+			VolatilityNote: "Volatility/churn contributes through 1 issue(s).",
+		}},
+	} {
+		if got := NewReport(projectWith(100), test.found, false).Reason; !reflect.DeepEqual(got, test.want) {
+			t.Errorf("with %s, the reason is\n%+v, want\n%+v", test.name, got, test.want)
 		}
 	}
 }
