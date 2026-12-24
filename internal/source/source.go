@@ -6,18 +6,21 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // Project is what there is to read at and below the analyzed directory. Every list is in the order of the directories,
 // each one before those below it, which is the same on every run and on every system.
 type Project struct {
+	// Modules are those that hold a package of the list below.
 	Modules  []Module
 	Packages []Package
 	// LeftOut are the Go files that are not read, each with the reason.
 	LeftOut []LeftOut
 	// Mixed are the directories that are no package because their files declare more than one name.
 	Mixed []Mixed
-	// Partial says that the analyzed directory is inside its module, and that the rest of the module was not read.
+	// Partial says that the go.mod of the first module is above the analyzed directory, and that the rest of that module
+	// was not read.
 	Partial bool
 }
 
@@ -36,31 +39,18 @@ func Find(path string, excludes func(file string) bool) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	modules, err := modulesOf(directories)
+	homes, err := homesOf(directories)
 	if err != nil {
 		return nil, err
 	}
-	project := &Project{Modules: modules}
-	if len(modules) == 0 {
-		above, err := moduleAbove(root)
-		if err != nil {
-			return nil, err
-		}
-		project.Modules, project.Partial = []Module{above}, true
-	}
-	project.addPackages(directories, excludes)
+	project := &Project{}
+	project.addPackages(directories, homes, excludes)
+	project.addModules(directories, homes)
 	return project, nil
 }
 
 // addPackages puts in the project the packages of these directories.
-func (p *Project) addPackages(directories []directory, excludes func(file string) bool) {
-	homes := map[string]Module{}
-	for _, each := range p.Modules {
-		homes[each.Dir] = each
-	}
-	if p.Partial {
-		homes[""] = p.Modules[0]
-	}
+func (p *Project) addPackages(directories []directory, homes map[string]Module, excludes func(file string) bool) {
 	for _, each := range directories {
 		if module, ok := homes[each.home]; ok {
 			p.addPackage(each, module, excludes)
@@ -68,6 +58,20 @@ func (p *Project) addPackages(directories []directory, excludes func(file string
 			p.leaveOut(each, OutsideModules)
 		}
 	}
+}
+
+// addModules puts in the project the modules that hold one of its packages.
+func (p *Project) addModules(directories []directory, homes map[string]Module) {
+	holds := map[Module]bool{}
+	for _, each := range p.Packages {
+		holds[each.Module] = true
+	}
+	for _, each := range directories {
+		if module := homes[each.home]; holds[module] && !slices.Contains(p.Modules, module) {
+			p.Modules = append(p.Modules, module)
+		}
+	}
+	p.Partial = holds[homes[""]] // only a module whose go.mod is above the analyzed directory has no home in it
 }
 
 func (p *Project) leaveOut(d directory, reason Reason) {

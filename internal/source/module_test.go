@@ -11,7 +11,7 @@ import (
 )
 
 func TestTheModulesOfAProjectAreTheDirectoriesWithAGoModAtOrBelowIt(t *testing.T) {
-	root := write(t, map[string]string{
+	root := writeModules(t, map[string]string{
 		"go.mod":            "module example.com/a\n\ngo 1.27.0\n",
 		"tools/lint/go.mod": "module example.com/lint\n",
 		"api/go.mod":        "module example.com/a/api\n",
@@ -26,7 +26,7 @@ func TestTheModulesOfAProjectAreTheDirectoriesWithAGoModAtOrBelowIt(t *testing.T
 }
 
 func TestTheDirectoriesThatAreNoPartOfAProjectAreNotWalked(t *testing.T) {
-	root := write(t, map[string]string{
+	root := writeModules(t, map[string]string{
 		"go.mod":                 "module example.com/a\n",
 		"vendor/x/go.mod":        "module example.com/vendored\n",
 		"b/testdata/go.mod":      "module example.com/data\n",
@@ -45,7 +45,7 @@ func TestTheDirectoriesThatAreNoPartOfAProjectAreNotWalked(t *testing.T) {
 }
 
 func TestTheAnalyzedDirectoryIsWalkedWhateverItsName(t *testing.T) {
-	root := filepath.Join(write(t, map[string]string{"testdata/go.mod": "module example.com/a\n"}), "testdata")
+	root := filepath.Join(writeModules(t, map[string]string{"testdata/go.mod": "module example.com/a\n"}), "testdata")
 
 	if got := modules(t, root, find(t, root)); !slices.Equal(got, []string{"example.com/a in ."}) {
 		t.Errorf("the modules are %q, want the one of the analyzed directory", got)
@@ -53,8 +53,8 @@ func TestTheAnalyzedDirectoryIsWalkedWhateverItsName(t *testing.T) {
 }
 
 func TestASymbolicLinkToADirectoryIsNotFollowed(t *testing.T) {
-	outside := write(t, map[string]string{"go.mod": "module example.com/outside\n", "x.go": "package x\n"})
-	root := write(t, map[string]string{"go.mod": "module example.com/a\n"})
+	outside := writeModules(t, map[string]string{"go.mod": "module example.com/outside\n", "x.go": "package x\n"})
+	root := writeModules(t, map[string]string{"go.mod": "module example.com/a\n"})
 	link(t, root, "linked", "../"+filepath.Base(outside))
 	link(t, root, "linked.go", "../"+filepath.Base(outside))
 
@@ -78,7 +78,7 @@ func TestTheModulePathIsTheOneThatTheGoModDeclares(t *testing.T) {
 		"with no last newline":  "\tmodule\texample.com/a",
 	} {
 		t.Run(name, func(t *testing.T) {
-			root := write(t, map[string]string{"go.mod": goMod})
+			root := writeModules(t, map[string]string{"go.mod": goMod})
 
 			if got := modules(t, root, find(t, root)); !slices.Equal(got, []string{"example.com/a in ."}) {
 				t.Errorf("the modules are %q, want example.com/a", got)
@@ -145,9 +145,50 @@ func TestADirectoryNamedGoModMakesNoModule(t *testing.T) {
 	}
 }
 
+func TestADirectoryInsideAModuleWithModulesBelowItGivesThePackagesOfAllOfThem(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod":                   "module example.com/a\n",
+		"a.go":                     "package a\n",
+		"pkg/storage/sql/sql.go":   "package sql\n",
+		"pkg/storage/proxy/go.mod": "module example.com/proxy\n",
+		"pkg/storage/proxy/p.go":   "package proxy\n",
+		"pkg/storage/z/z.go":       "package z\n",
+	})
+
+	project := find(t, filepath.Join(root, "pkg", "storage"))
+
+	want := []string{
+		"example.com/proxy: proxy in pkg/storage/proxy of example.com/proxy: p.go",
+		"example.com/a/pkg/storage/sql: sql in pkg/storage/sql of example.com/a: sql.go",
+		"example.com/a/pkg/storage/z: z in pkg/storage/z of example.com/a: z.go",
+	}
+	if got := packages(t, root, project); !slices.Equal(got, want) || len(project.LeftOut) != 0 {
+		t.Errorf("the packages are %q and the files left out %+v, want %q and none", got, project.LeftOut, want)
+	}
+	if got, want := modules(t, root, project), []string{"example.com/a in .", "example.com/proxy in pkg/storage/proxy"}; !slices.Equal(got, want) || !project.Partial {
+		t.Errorf("the modules are %q, partial %t, want %q, partial", got, project.Partial, want)
+	}
+}
+
+func TestAModuleThatHoldsNoPackageOfTheAnswerIsNotOfTheProject(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod":                 "module example.com/a\n",
+		"a.go":                   "package a\n",
+		"tools/lint/go.mod":      "module example.com/lint\n",
+		"tools/lint/lint.go":     "package lint\n",
+		"tools/pinned/go.mod":    "module example.com/pinned\n",
+		"tools/pinned/pinned.go": "//go:build tools\n\npackage pinned\n",
+	})
+
+	project := find(t, filepath.Join(root, "tools"))
+
+	if got := modules(t, root, project); !slices.Equal(got, []string{"example.com/lint in tools/lint"}) || project.Partial {
+		t.Errorf("the modules are %q, partial %t, want only the one with a package, whole", got, project.Partial)
+	}
+}
+
 func TestTheFilesThatAreInNoModuleOfTheProjectAreTold(t *testing.T) {
 	root := write(t, map[string]string{
-		"go.mod":              "module example.com/outer\n",
 		"a/script.go":         "package main\n",
 		"a/script_test.go":    "package main\n",
 		"a/tool/go.mod":       "module example.com/tool\n",
@@ -172,6 +213,26 @@ func TestTheFilesThatAreInNoModuleOfTheProjectAreTold(t *testing.T) {
 	}
 }
 
+func TestAGoModThatDeclaresNoPathDoesNotStopTheReadingOfTheModulesBelowIt(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod":         "",
+		"a/script.go":    "package main\n",
+		"a/tool/go.mod":  "module example.com/tool\n",
+		"a/tool/tool.go": "package tool\n",
+	})
+
+	for _, analyzed := range []string{root, filepath.Join(root, "a")} {
+		project := find(t, analyzed)
+
+		if got := modules(t, root, project); !slices.Equal(got, []string{"example.com/tool in a/tool"}) || project.Partial {
+			t.Errorf("the modules of %s are %q, partial %t, want the one that declares a path, whole", analyzed, got, project.Partial)
+		}
+		if got := leftOut(t, root, project); !slices.Equal(got, []string{"a/script.go: " + string(source.OutsideModules)}) {
+			t.Errorf("the files of %s left out are %q, want the one in no module", analyzed, got)
+		}
+	}
+}
+
 func TestADirectoryWithAGoModThatDeclaresNoPathIsNotOfTheModuleAboveIt(t *testing.T) {
 	root := write(t, map[string]string{
 		"go.mod":               "module example.com/a\n",
@@ -193,7 +254,7 @@ func TestADirectoryWithAGoModThatDeclaresNoPathIsNotOfTheModuleAboveIt(t *testin
 }
 
 func TestAnImportPathBelongsToTheModuleWithTheLongestPathThatHoldsIt(t *testing.T) {
-	root := write(t, map[string]string{
+	root := writeModules(t, map[string]string{
 		"go.mod":       "module example.com/a\n",
 		"api/go.mod":   "module example.com/a/api\n",
 		"other/go.mod": "module example.com/other/v2\n",

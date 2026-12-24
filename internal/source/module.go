@@ -13,7 +13,7 @@ import (
 // ErrNoModule is why there are no packages to find: no go.mod at the path, below it or above it.
 var ErrNoModule = errors.New("not in a Go module")
 
-// Module is a directory with a go.mod.
+// Module is a directory with a go.mod, where a package of the project is.
 type Module struct {
 	// Path is the one that its go.mod declares.
 	Path string
@@ -39,9 +39,10 @@ const goModFile = "go.mod"
 // above it.
 var errNoPath = errors.New("declares no module path")
 
-// modulesOf are the modules whose go.mod is in one of these directories and declares a path.
-func modulesOf(directories []directory) ([]Module, error) {
-	var modules []Module
+// homesOf are the modules that can hold a package of these directories, the first of which is the analyzed one: each under
+// the home of the directories that are in it.
+func homesOf(directories []directory) (map[string]Module, error) {
+	homes := map[string]Module{}
 	for _, each := range directories {
 		if each.home != each.path {
 			continue
@@ -53,13 +54,23 @@ func modulesOf(directories []directory) ([]Module, error) {
 		if err != nil {
 			return nil, err
 		}
-		modules = append(modules, module)
+		homes[each.home] = module
 	}
-	return modules, nil
+	analyzed := directories[0]
+	module, err := nearestModule(analyzed.path)
+	if err == nil {
+		homes[analyzed.home] = module
+		return homes, nil
+	}
+	isInNone := errors.Is(err, ErrNoModule) || errors.Is(err, errNoPath)
+	if isInNone && len(homes) > 0 {
+		return homes, nil // the modules below it are the project
+	}
+	return nil, err
 }
 
-// moduleAbove is the module that holds a directory, by the nearest go.mod from it upward.
-func moduleAbove(directory string) (Module, error) {
+// nearestModule is the module that holds a directory, by the nearest go.mod from it upward.
+func nearestModule(directory string) (Module, error) {
 	for at := directory; ; at = filepath.Dir(at) {
 		if hasGoMod(at) {
 			return readModule(at)

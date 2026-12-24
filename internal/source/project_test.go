@@ -1,7 +1,9 @@
 package source_test
 
 import (
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"testing"
 )
@@ -20,6 +22,18 @@ func write(t *testing.T, files map[string]string) string {
 		}
 	}
 	return root
+}
+
+// writeModules creates a directory with these files and with a package beside each go.mod.
+func writeModules(t *testing.T, files map[string]string) string {
+	t.Helper()
+	all := maps.Clone(files)
+	for name := range files {
+		if path.Base(name) == "go.mod" {
+			all[path.Join(path.Dir(name), "p.go")] = "package p\n"
+		}
+	}
+	return write(t, all)
 }
 
 // link makes a symbolic link in the project, where the system lets the person who runs the tests make one.
