@@ -39,6 +39,10 @@ type panelDocument struct {
 	Manifest        manifestDocument  `json:"analysis_manifest"`
 	// Diagnostics are how many of the issues that the summary counts are listed and not graded.
 	Diagnostics countsDocument `json:"diagnostics"`
+	// Total is how many issues there are. Standings says how many of them count for the grade: of "all", and of those of each
+	// severity that has some, by its name in lower case.
+	Total     int               `json:"total_issues"`
+	Standings map[string]string `json:"issue_standings"`
 	// Names are all of those of a note of the manifest that has only the first of them, by its area.
 	Names       map[string][]string `json:"names_not_analyzed,omitempty"`
 	Packages    []panelPackage      `json:"packages"`
@@ -87,6 +91,8 @@ func (p Panel) Write(w io.Writer) error {
 		Rationale:       p.rationale(),
 		Manifest:        manifestOf(p.Manifest),
 		Diagnostics:     countsOfDiagnostics(p.Report),
+		Total:           len(p.Report.Issues),
+		Standings:       standings(p.Report.Issues),
 		Names:           p.Manifest.Names,
 		Packages:        packages,
 		Directories:     directoriesWith(packages),
@@ -96,7 +102,7 @@ func (p Panel) Write(w io.Writer) error {
 }
 
 func countsOfDiagnostics(report balance.Report) countsDocument {
-	report.Issues = slices.DeleteFunc(slices.Clone(report.Issues), func(issue balance.Issue) bool { return !issue.Kind.Diagnostic() })
+	report.Issues = onlyThose(report.Issues, isDiagnostic)
 	return countsDocument{
 		Critical: report.Count(balance.Critical), High: report.Count(balance.High),
 		Medium: report.Count(balance.Medium), Low: report.Count(balance.Low),

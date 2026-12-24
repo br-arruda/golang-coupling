@@ -16,6 +16,8 @@ type panelIssue struct {
 	// Diagnostic says that it is a place to look into, and no verdict. An issue may count for no grade and be none: a Low one.
 	Diagnostic     bool `json:"diagnostic,omitempty"`
 	CountsForGrade bool `json:"counts_for_grade"`
+	// Standing says whether it counts for the grade, and why it does not.
+	Standing string `json:"standing"`
 	// Source and Target are the names of packages, or a count, as in the report. Those that are a package of the list have
 	// their place in it too.
 	Source        string          `json:"source"`
@@ -122,7 +124,7 @@ func (p Panel) issues(packages []panelPackage) []panelIssue {
 func (p panelIssues) issue(issue balance.Issue) panelIssue {
 	return panelIssue{
 		ID: identifierOf(issue.Key()), Kind: issue.Kind, Severity: issue.Severity.String(),
-		Diagnostic: issue.Kind.Diagnostic(), CountsForGrade: issue.Graded(),
+		Diagnostic: issue.Kind.Diagnostic(), CountsForGrade: issue.Graded(), Standing: standingOf(issue),
 		Source: p.names.of(issue.Source), Target: p.names.of(issue.Target),
 		SourcePackage: p.placeOf(issue.Source), TargetPackage: p.placeOf(issue.Target),
 		Description: issue.Description, Action: issue.Action,

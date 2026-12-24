@@ -2,6 +2,7 @@ package output
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -231,5 +232,55 @@ func TestThePanelIsTheSameOnEveryRun(t *testing.T) {
 	}
 	if len(slices.Compact(texts)) != 1 {
 		t.Error("the panel of the same project differs from one run to the next")
+	}
+}
+
+// The pages show these numbers and words, and count nothing by themselves.
+func TestThePanelSaysOfTheIssuesAndOfThoseOfEachSeverityHowManyCountForTheGrade(t *testing.T) {
+	of := func(kind balance.Kind, severities ...balance.Severity) []balance.Issue {
+		return listOf(severities, func(severity balance.Severity) balance.Issue { return balance.Issue{Kind: kind, Severity: severity} })
+	}
+	const what = " A diagnostic is a place to look into, and no verdict."
+	for name, test := range map[string]struct {
+		issues []balance.Issue
+		total  string
+		want   map[string]string
+	}{
+		"none": {nil, `0`, map[string]string{}},
+		"one that counts": {of(balance.GodPackage, balance.High), `1`,
+			map[string]string{"all": "It counts for the grade.", "high": "It counts for the grade."}},
+		"all count": {of(balance.GodPackage, balance.Critical, balance.High, balance.High), `3`,
+			map[string]string{"all": "The worst first. All 3 count for the grade.", "critical": "It counts for the grade.", "high": "The worst first. All 2 count for the grade."}},
+		"a Low one": {of(balance.GodPackage, balance.Low), `1`,
+			map[string]string{"all": "0 of 1 count for the grade. Low issues do not.", "low": "0 of 1 count for the grade. Low issues do not."}},
+		"with a diagnostic": {append(of(balance.GodPackage, balance.Medium), of(balance.HiddenCoupling, balance.Medium)...), `2`,
+			map[string]string{"all": "The worst first. 1 of 2 counts for the grade. Diagnostics do not." + what, "medium": "The worst first. 1 of 2 counts for the grade. Diagnostics do not." + what}},
+		"with Low ones and a diagnostic": {append(of(balance.GodPackage, balance.Medium, balance.Medium, balance.Low), of(balance.HiddenCoupling, balance.Low)...), `4`,
+			map[string]string{"all": "The worst first. 2 of 4 count for the grade. Low issues and diagnostics do not." + what,
+				"medium": "The worst first. All 2 count for the grade.", "low": "The worst first. 0 of 2 count for the grade. Low issues and diagnostics do not." + what}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fields := panelFields(t, Panel{Summary: Summary{Project: analyzed(module), Report: balance.Report{Issues: test.issues}}})
+
+			var got map[string]string
+			if err := json.Unmarshal([]byte(fields["issue_standings"]), &got); err != nil {
+				t.Fatal(err)
+			}
+			if fields["total_issues"] != test.total || !maps.Equal(got, test.want) {
+				t.Errorf("there are %s issues, told as\n%q\nwant %s, told as\n%q", fields["total_issues"], got, test.total, test.want)
+			}
+		})
+	}
+}
+
+func TestAnIssueOfThePanelSaysWhetherItCountsForTheGradeAndWhyNot(t *testing.T) {
+	for want, issue := range map[string]balance.Issue{
+		"It counts for the grade.":                       {Kind: balance.GodPackage, Severity: balance.Medium},
+		"A Low issue does not count for the grade.":      {Kind: balance.GodPackage, Severity: balance.Low},
+		"A diagnostic. It does not count for the grade.": {Kind: balance.HiddenCoupling, Severity: balance.Low},
+	} {
+		if got := issuesOfPanel(t, Panel{Summary: Summary{Project: analyzed(module), Report: balance.Report{Issues: []balance.Issue{issue}}}})[0].Standing; got != want {
+			t.Errorf("the %s %s is told as %q, want %q", issue.Severity, issue.Kind, got, want)
+		}
 	}
 }

@@ -25,48 +25,39 @@ export const noIssue = () => el('p', null, 'No issue was found. That is no proof
 
 const toIssues = () => el('a', { href: addressOf('issues') }, 'See the issues');
 
+/** How many issues of a severity there are, or of all of them, as the document tells it. */
+const numberOf = (panel, severity) => (severity ? panel.summary[`${inLowerCase(severity)}_issues`] : panel.total_issues);
+
 /** The issues of a severity, or all of them, in the order of the report. The first thing to do there is to open one. */
 export function issuesPage(panel, filter, open) {
     const severity = SEVERITIES.find(each => inLowerCase(each) === filter);
     if (filter && !severity) return missing(panel, '', toIssues());
-    const all = panel.issues;
-    const shown = severity ? all.filter(issue => issue.severity === severity) : all;
+    const number = numberOf(panel, severity);
     const title = severity ? `${severity} issues` : 'Issues';
-    const said = `${shown.length} ${severity ? `${severity} ` : ''}${shown.length === 1 ? 'issue' : 'issues'}`;
+    const said = count(number, severity ? `${severity} issue` : 'issue');
     return page(panel, title, el('div', { class: 'page' },
-        el('header', { class: 'title' }, project(panel), heading(title), shown.length ? el('p', { class: 'quiet' }, whatCounts(shown)) : null),
-        all.length ? severityFilter(all, severity) : noIssue(),
-        listIn(shown, severity, all.length, open)), said);
+        el('header', { class: 'title' }, project(panel), heading(title), number ? el('p', { class: 'quiet' }, panel.issue_standings[filter || 'all']) : null),
+        panel.total_issues ? severityFilter(panel, severity) : noIssue(),
+        listIn(panel, severity, number, open)), said);
 }
 
-function listIn(shown, severity, all, open) {
-    if (shown.length) {
+function listIn(panel, severity, number, open) {
+    const all = panel.total_issues;
+    if (number) {
+        const shown = severity ? panel.issues.filter(issue => issue.severity === severity) : panel.issues;
         return el('section', { 'aria-label': 'Issues' }, listOf(shown, FIRST_OF_A_LIST, 'list-issues', open,
-            some => el('ul', { id: 'list-issues', class: 'list issues' }, some.map(row))));
+            some => el('ul', { id: 'list-issues', class: 'list issues' }, some.map(row)), number));
     }
     return all ? el('p', null, `No issue of this project is ${severity}. `, el('a', { href: addressOf('issues') }, all === 1 ? 'See the other issue' : `See all ${all} issues`)) : null;
 }
 
-/** How many of these issues the grade has, and which it leaves out. */
-function whatCounts(all) {
-    const graded = all.filter(issue => issue.counts_for_grade).length;
-    const hasLow = all.some(issue => issue.severity === 'Low');
-    const hasDiagnostic = all.some(issue => issue.diagnostic);
-    const order = all.length > 1 ? 'The worst first. ' : '';
-    if (graded === all.length) return `${order}${all.length === 1 ? 'It counts' : `All ${all.length} count`} for the grade.`;
-    let left = hasLow ? 'Low issues do not.' : 'Diagnostics do not.';
-    if (hasLow && hasDiagnostic) left = 'Low issues and diagnostics do not.';
-    const what = hasDiagnostic ? ' A diagnostic is a place to look into, and no verdict.' : '';
-    return `${order}${graded} of ${all.length} ${graded === 1 ? 'counts' : 'count'} for the grade. ${left}${what}`;
-}
-
-function severityFilter(all, chosen) {
+function severityFilter(panel, chosen) {
     const choice = (name, number, address, isChosen) => el('li', null, number || isChosen
         ? el('a', { href: address, ...(isChosen && { 'aria-current': 'page' }) }, `${name} ${number}`)
         : el('span', null, `${name} 0`));
     return el('nav', { 'aria-label': 'Severity' }, el('ul', { class: 'filter' },
-        choice('All', all.length, addressOf('issues'), !chosen),
-        SEVERITIES.map(name => choice(name, all.filter(issue => issue.severity === name).length, addressOf('issues', inLowerCase(name)), name === chosen))));
+        choice('All', numberOf(panel), addressOf('issues'), !chosen),
+        SEVERITIES.map(name => choice(name, numberOf(panel, name), addressOf('issues', inLowerCase(name)), name === chosen))));
 }
 
 // All that a row says is in its link, for who goes from one link to the next.
@@ -85,18 +76,13 @@ export function issuePage(panel, id, open, code) {
             el('nav', { 'aria-label': 'Way back' }, el('a', { href: addressOf('overview') }, pathParts(panel.project)), el('a', { href: addressOf('issues') }, 'Issues')),
             heading(issue.issue_type),
             el('p', { class: 'ends' }, ends(issue, name)),
-            el('p', { class: 'standing' }, badge(issue), el('span', null, standing(issue)))),
+            el('p', { class: 'standing' }, badge(issue), el('span', null, issue.standing))),
         el('div', { class: 'halves' },
             el('section', { 'aria-labelledby': 'found' }, el('h2', { id: 'found' }, 'What was found'),
                 el('p', null, prose(issue.description)), el('p', { class: 'quiet' }, prose(kind.why))),
             el('section', { 'aria-labelledby': 'to-do' }, el('h2', { id: 'to-do' }, 'What to do'), el('p', null, prose(issue.suggestion)))),
         el('section', { 'aria-labelledby': 'evidence' }, el('h2', { id: 'evidence' }, 'Evidence'),
             el('p', { class: 'quiet' }, kind.evidence), evidenceIn(panel, issue, open, code))));
-}
-
-function standing(issue) {
-    if (issue.counts_for_grade) return 'It counts for the grade.';
-    return issue.diagnostic ? 'A diagnostic. It does not count for the grade.' : 'A Low issue does not count for the grade.';
 }
 
 function evidenceIn(panel, issue, open, code) {
