@@ -1,0 +1,30 @@
+Impact Analysis: ./internal/store
+═══════════════════════════════════════════════════════════
+Review attention (heuristic, not failure probability): 🟢 LOW (30/100)
+
+Direct Dependencies (0 packages, 0 references):
+  (none)
+
+Direct Dependents (2 packages, 7 references):
+  ← ./internal/order (3x Contract, 2x Model)
+  ← ./internal/store/memory (2x Contract)
+
+Cascading Impact:
+  Total affected: 4 packages (57% of the project)
+  2nd-order affected:
+    - ./cmd/shop
+    - ./internal/web
+  Traversal: all reachable packages
+    ./internal/store -> ./internal/order
+    ./internal/store -> ./internal/store/memory
+    ./internal/store -> ./internal/order -> ./cmd/shop
+    ./internal/store -> ./internal/order -> ./internal/web
+
+Not Analyzed (blind spots):
+Run-specific notes:
+  - The history was not read because it was turned off, so churn and co-change are unknown: the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity.
+  - 1 file (internal/audit/audit_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
+  - 1 pattern of the configuration (subdomains.supporting: internal/retired) selected nothing, so what it declares is not in effect; correct it or remove it.
+  - The volatility of 2 packages (./cmd/shop and ./internal/audit) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known.
+  - The packages outside the project were not read, so references that pass through their types may be missing.
+ℹ 8 structural blind spots not analyzed — see --blind-spots.

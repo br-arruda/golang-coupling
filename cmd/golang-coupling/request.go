@@ -21,7 +21,11 @@ type request struct {
 	// path is the one to analyze, as the person typed it.
 	path string
 	// output is the file to write, empty for the standard output.
-	output   string
+	output string
+	// impact is the name of the package whose change is asked about, empty for none, and maxDepth how many steps away from it
+	// to look, 0 for no limit.
+	impact   string
+	maxDepth int
 	analysis analysis.Options
 	gate     balance.Gate
 }
@@ -48,6 +52,7 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	flags.Var(limit(1, &asked.analysis.MaxDependents), "max-dependents",
 		"report a package that more than `N` others of the project depend on\n(default: the limit of the configuration, or 20)")
 	asked.addGate(flags)
+	asked.addImpact(flags)
 	flags.BoolVarP(&asked.help, "help", "h", false, "print this help and exit")
 	flags.BoolVarP(&asked.version, "version", "V", false, "print the version and exit")
 	return asked, flags
@@ -68,6 +73,9 @@ func (r *request) addGate(flags *pflag.FlagSet) {
 // read takes what the arguments ask for.
 func (r *request) read(flags *pflag.FlagSet, args []string) error {
 	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if err := r.checkImpact(flags); err != nil {
 		return err
 	}
 	if err := r.checkGate(flags); err != nil {

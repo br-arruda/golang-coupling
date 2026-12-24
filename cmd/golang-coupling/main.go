@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/output"
 )
 
@@ -65,15 +66,21 @@ func analyze(asked *request, stdout io.Writer) (passed bool, err error) {
 	if err != nil {
 		return false, explain(asked.path, err)
 	}
-	write, passed := answer(asked, found)
+	var changed coupling.Package
+	if asked.impact != "" {
+		if changed, err = output.PackageNamed(found.Project, asked.impact); err != nil {
+			return false, err
+		}
+	}
+	write, passed := answer(asked, found, changed)
 	if asked.output != "" {
 		return passed, save(asked.output, write)
 	}
 	return passed, write(stdout)
 }
 
-// answer is what writes the text that was asked for, and whether the project passes.
-func answer(asked *request, found *analysis.Analysis) (write func(io.Writer) error, passed bool) {
+// answer is what writes the text that was asked for, and whether the project passes. The package is the one of an impact.
+func answer(asked *request, found *analysis.Analysis, changed coupling.Package) (write func(io.Writer) error, passed bool) {
 	summary := output.Summary{
 		Name:       found.Name,
 		Project:    found.Project,
@@ -82,6 +89,8 @@ func answer(asked *request, found *analysis.Analysis) (write func(io.Writer) err
 		BlindSpots: asked.blindSpots,
 	}
 	switch {
+	case asked.impact != "":
+		return impactOf(asked, summary, changed), true
 	case asked.check:
 		verdict := asked.gate.Judge(found.Report)
 		return output.Gate{Summary: summary, Verdict: verdict}.Write, verdict.Passed()

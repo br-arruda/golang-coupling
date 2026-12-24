@@ -42,6 +42,10 @@ Flags:
       --max-critical N     with --check, allow up to N Critical issues (default: 0)
       --fail-on SEVERITY   with --check, fail on any issue of this SEVERITY or above: critical, high, medium
                            or low (default: none)
+      --impact PACKAGE     print what a change of this PACKAGE would reach (default: the report); it is named as
+                           the report names it, by its import path or by the end of either, and the flag does
+                           not go with --summary, --check, --all, --max-deps nor --max-dependents
+      --max-depth N        with --impact, look up to N steps away from the package (default: no limit)
   -h, --help               print this help and exit
   -V, --version            print the version and exit
 `
