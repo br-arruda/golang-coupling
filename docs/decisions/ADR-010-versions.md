@@ -1,4 +1,4 @@
-# ADR-010 — The versions of the port, and what a change of the scoring means for one
+# ADR-010 — The versions of the port, what a change of the scoring means for one, and how one is published
 
 **Date:** 2026-12-24
 **Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; the owner pushes the first tag, and may choose another number then
@@ -31,6 +31,23 @@ another commit here. A tag is pushed by the owner and by nobody else: no workflo
 creates, moves or deletes one (contract). The workflow of the release publishes nothing for a tag
 that is not a version above `v0.5.0`, or whose commit is not in the history of the default branch,
 and none for a preview such as `v0.6.0-rc.1`, which the scheme does not have.
+
+**The tag publishes, and only after the check of every change.** The workflow of the release runs
+on a tag that the owner pushes. Before anything is built it refuses a tag that is no version of the
+port, as said above; then it runs `mise run check`, `mise run release-check` and
+`mise run install-check`, and only the job that follows them may write, so that a failure publishes
+nothing. It publishes the binaries for Linux and for macOS on amd64 and arm64 and for Windows on
+amd64, with their checksums and the notes of what changed, and an image for Linux on both. Windows
+on arm64 can be built and cannot be run by anyone here, so it waits for a runner that tests it.
+Each of them answers the same version with `--version`, with the commit and the date of the
+commit; what `go install` builds answers the version alone, since Go records no commit there.
+
+**The image has the command and git, and reads a project that another user owns.** It is built from
+Alpine, named by its digest, with git and the binary of the release, and runs as a user that is not
+root. Git refuses to read a repository that another user owns, which is every project that a person
+mounts into a container. So the image, and not the command, tells git that every directory is safe
+(`safe.directory = *` in the configuration of git for the whole image): the container holds only
+what was mounted into it. On the machine of a person that refusal stays theirs to lift.
 
 **While the major version is 0, the minor one tells a pipeline that it has something to read.** A
 release raises the minor version when, for the same code, options and configuration, it can change a

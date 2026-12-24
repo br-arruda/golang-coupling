@@ -48,9 +48,12 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   `us`), which waits for the quality gate. The actions are pinned by commit.
 - A commit is a Conventional Commit whose description states the intent, and names the item it
   belongs to in a trailer, `Refs: xp-<number>`.
-- `mise run release-check` validates the configuration of GoReleaser, builds the archives of every
-  platform as a snapshot that is not published, and runs the binary of the machine to see that it
-  answers its version. The check of a pull request runs it too.
+- `mise run release-check` rehearses a release and publishes nothing: it proves which tags may
+  publish one (ADR-010), validates the configuration of GoReleaser, builds the archives and the
+  images of every platform as a snapshot, and runs the binary of the machine and the image to see
+  that each answers its version. It needs Docker. `mise run install-check` installs the command from
+  the commit as `go install` does from GitHub, and checks the commit that it answers. The check of
+  a pull request runs both.
 
 **The programs it calls**
 

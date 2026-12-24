@@ -13,7 +13,7 @@ the command from this checkout, and are not meant to be installed elsewhere.
 | Review the boundaries of packages | `coupling-review` |
 | The flags and the configuration | `golang-coupling` |
 | The model behind the findings | `balanced-coupling`, which Claude Code offers to the agent and not as a command |
-| A version | `release`: there is no release process yet |
+| A version | `release`: what to check before the tag, which only the owner pushes |
 
 In Codex a skill is called by `$name`, and in Claude Code by `/name`: `$analyze ./internal` and
 `/analyze ./internal` are the same work.
