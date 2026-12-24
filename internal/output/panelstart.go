@@ -2,7 +2,6 @@ package output
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -47,7 +46,8 @@ type panelIssuesOf struct {
 
 // panelTogether has every pair of files that --json has, in its order.
 type panelTogether struct {
-	// About says what the pairs show and what they do not, and Issues what those that are the evidence of an issue lead to.
+	// About says what the pairs show and what they do not, and Issues how many are the evidence of an issue and what it is, which
+	// the list of those says itself.
 	// Each is absent when there is nothing for it to be about.
 	About  string `json:"about,omitempty"`
 	Issues string `json:"issues,omitempty"`
@@ -200,7 +200,10 @@ func (p Panel) together() panelTogether {
 		told.Issues = "It leads to an issue: it is" + evidence
 	default:
 		told.Issues = numbered(len(leading), "%d of the pairs leads to an issue: it is", "%d of the pairs lead to an issue: each is") + evidence
-		told.Lists = append(told.Lists, panelList{"issues", fmt.Sprintf("%d of %s.", len(leading), pairsInOrder(len(pairs))), len(leading), leading})
+		all := pairsInOrder(len(pairs))
+		told.Lists = append(told.Lists, panelList{
+			"issues", numbered(len(leading), "%d of "+all+". It is", "%d of "+all+". Each is") + evidence, len(leading), leading,
+		})
 	}
 	return told
 }

@@ -185,7 +185,8 @@ func TestTheFilesThatChangedTogetherAreThoseOfTheDocumentWithTheWordsOfTheReport
 		t.Errorf("of the pairs that lead to an issue it says %q, want %q", together.Issues, want)
 	}
 	last := together.Lists[len(together.Lists)-1]
-	if last.Name != "issues" || last.Total != 2 || !slices.Equal(last.Pairs, []int{0, 1}) || !strings.HasPrefix(last.Order, "2 of 3 pairs of files of different packages, from the highest ratio: ") {
+	if last.Name != "issues" || last.Total != 2 || !slices.Equal(last.Pairs, []int{0, 1}) || !strings.HasPrefix(last.Order, "2 of 3 pairs of files of different packages, from the highest ratio: ") ||
+		!strings.HasSuffix(last.Order, " Each is the evidence of a Hidden Coupling, a diagnostic: a place to look into, and no verdict.") {
 		t.Errorf("the last list is %+v, want the two pairs that lead to an issue", last)
 	}
 }

@@ -141,6 +141,7 @@ test('the pairs that lead to an issue are a list of their own, whose link has th
     await browser.follow('#/start/issues?changed-together');
     assert.deepEqual(rows(all(document.getElementById('content'), 'table')[0]).slice(1), ['cmd/shop/main.go | internal/store/store.go | at least 3 | 100% | Hidden Coupling']);
     assert.match(browser.text, /1 of 2 pairs of files, from the highest ratio\./);
+    assert.doesNotMatch(browser.text, /1 of the pairs/, 'the list says of itself how many it has');
 });
 
 test('the page of a package has why it is among the first, and its issues as the ranking has them', async () => {

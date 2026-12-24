@@ -77,7 +77,7 @@ function pairsIn(panel, { about, issues, none, notes, remedy, base_severity: bas
     return [
         about ? el('p', null, about) : null,
         list ? [lists.length > 1 ? listsIn(lists, list) : null, el('p', null, list.order)] : null,
-        issues ? el('p', { class: 'quiet' }, issues) : null,
+        issues && list?.name !== 'issues' ? el('p', { class: 'quiet' }, issues) : null,
         none ? el('p', null, none) : null,
         list ? listOf(list.pairs.map(place => cells(pairs[place])), FIRST_OF_A_LIST, PAIRS, open, rows => wideTable(table, rows, PAIRS, TOGETHER.id, true), list.total) : null,
         notes.map(note => el('p', text, prose(note))),
