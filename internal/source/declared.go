@@ -99,15 +99,16 @@ func (d *declaration) addFunction(function *ast.FuncDecl) {
 		declared.Name, declared.Kind = owner+"."+name, coupling.MethodDeclaration
 		declared.Visible = declared.Visible && d.around.isReached(owner)
 	}
-	declared.Whole, declared.Seen = texts(function)
+	nameAllByPlace(function)
+	declared.Whole, declared.Seen = printed(function), seen(function)
 	d.add(function.Name.Pos(), declared)
 }
 
-// texts are the whole text of a node and what another package sees of it. The node keeps only the second.
-func texts(node ast.Node) (whole, seen string) {
-	whole = printed(node)
+// seen is the text of what another package sees of a node, which keeps only that. The names of one line share their type, so
+// what is wanted whole of any of them is printed before.
+func seen(node ast.Node) string {
 	ast.Inspect(node, keepWhatIsSeen)
-	return whole, printed(node)
+	return printed(node)
 }
 
 // addGroup adds the types, the constants or the variables that are declared together.
@@ -117,11 +118,9 @@ func (d *declaration) addGroup(group *ast.GenDecl) {
 			d.addType(spec)
 		}
 	}
-	for _, value := range valuesOf(group) {
-		if group.Tok == token.CONST {
-			d.addConstant(value)
-		} else {
-			d.addVariable(value)
-		}
+	if group.Tok == token.CONST {
+		d.addConstants(valuesOf(group))
+	} else {
+		d.addVariables(valuesOf(group))
 	}
 }

@@ -114,15 +114,16 @@ func (r *Revision) run(directory string, now *source.Discovery, told func(taken)
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
-	for _, each := range []manifest.Note{
-		{Name: "files-of-no-revision", Text: told(what)},
-		{Name: "links-and-submodules", Text: r.notRead(made.passedOver, what)},
-	} {
-		if each.Text != "" {
-			got.Manifest.Notes = append(got.Manifest.Notes, each)
-		}
-	}
+	got.Manifest.Notes = append(got.Manifest.Notes, r.notesOf(made, what, told(what))...)
 	return got, nil
+}
+
+// notesOf tell what the copy has that the revision had not, in these words, and what it does not have of the revision.
+func (r *Revision) notesOf(made revisionCopy, what taken, told string) []manifest.Note {
+	return slices.DeleteFunc([]manifest.Note{
+		{Name: "files-of-no-revision", Text: told},
+		{Name: "links-and-submodules", Text: r.notRead(made.passedOver, what)},
+	}, func(each manifest.Note) bool { return each.Text == "" })
 }
 
 // notRead tells the links and the submodules of which nothing was taken and that an analysis of now would read, empty when

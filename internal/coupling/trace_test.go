@@ -230,3 +230,32 @@ func TestANameThatSkipsALevelGetsTheOnesWithItsLastPart(t *testing.T) {
 		}
 	}
 }
+
+func TestTheUsesOfANameAreThoseOfItsPartsTooWhetherOrNotTheProjectHasThePackage(t *testing.T) {
+	project, store, memory, web := traced()
+	gone := Package{ImportPath: "example.com/app/gone"}
+	at := func(name string, line int) Reference {
+		return Reference{Kind: FieldRead, File: "a.go", Line: line, Name: name}
+	}
+	for _, each := range []Reference{at("Item.ID.Low", 3), at("Item", 2), at("Items", 4), at("Item.ID", 1), at("Open.Item", 5)} {
+		project.AddReference(web, store, each)
+	}
+	project.AddReference(memory, store, at("Item.ID", 9))
+	project.AddReference(web, memory, at("Item", 6))
+	project.AddReference(web, gone, at("Item", 7))
+
+	for _, test := range []struct {
+		of   Package
+		name string
+		want []Use
+	}{
+		{store, "Item", []Use{{memory, at("Item.ID", 9)}, {web, at("Item.ID", 1)}, {web, at("Item", 2)}, {web, at("Item.ID.Low", 3)}}},
+		{store, "Item.ID.Low", []Use{{web, at("Item.ID.Low", 3)}}},
+		{store, "Ite", nil},
+		{gone, "Item", []Use{{web, at("Item", 7)}}},
+	} {
+		if got := project.UsesOf(test.of, test.name); !reflect.DeepEqual(got, test.want) {
+			t.Errorf("the uses of %s of %s are\n%+v, want\n%+v", test.name, test.of.ImportPath, got, test.want)
+		}
+	}
+}

@@ -89,11 +89,15 @@ func (t Trace) uses(uses []coupling.Use) string {
 		if i == 0 || uses[i-1].Package != each.Package {
 			_, _ = fmt.Fprintf(&text, "   %s\n", t.Project.DisplayName(each.Package))
 		}
-		reference, strength := each.Reference, each.Reference.Kind.Strength()
-		_, _ = fmt.Fprintf(&text, "      %s %s (%s, %s) - %s:%d\n",
-			strengthMarks[strength], reference.Name, reference.Kind, strength, reference.File, reference.Line)
+		text.WriteString("      " + useLine(each.Reference.Name, each.Reference) + "\n")
 	}
 	return text.String()
+}
+
+// useLine tells a reference by the name of what is at its other end.
+func useLine(name string, reference coupling.Reference) string {
+	strength := reference.Kind.Strength()
+	return fmt.Sprintf("%s %s (%s, %s) - %s:%d", strengthMarks[strength], name, reference.Kind, strength, reference.File, reference.Line)
 }
 
 // members says where the uses of the parts of a type are, when a type was traced.

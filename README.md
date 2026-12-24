@@ -96,7 +96,7 @@ Grade: A | Balance Score: 1.00/1.00 | Packages: 11
 Why this grade: No graded coupling issues across 25 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  25 between packages of the project / 133 to packages outside it, not in the shares below
+  Couplings:  25 between packages of the project / 134 to packages outside it, not in the shares below
   Strength:   Contract 20% / Model 80% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 48% / Medium 0% / High 52%
@@ -232,13 +232,31 @@ $ golang-coupling --changed-since main
     - Store.Limit (field) - internal/store/store.go:5
   Removed:
     - Store.Close (method) - internal/store/store.go:15 at main
+      Used at main by 1 package, 1 time:
+        ./internal/web
+          🟢 Serve (Call, Contract) - internal/web/w.go:10
+      Still used in the working tree, where nothing declares it any more, by 1 package, 1 time:
+        ./internal/web
+          🟢 Serve (Call, Contract) - internal/web/w.go:10
   Changed in what other packages see:
     - Open (function) - internal/store/store.go:14
+      Used by 1 package, 1 time:
+        .
+          🟢 main (Call, Contract) - main.go:5
     - Reader.Read (method) - internal/store/store.go:10
+      No use was found.
   Changed only inside:
     - Store (type) - internal/store/store.go:3
+      Used by 1 package, 2 times:
+        ./internal/web
+          🟢 Serve (TypeUse, Contract) - internal/web/w.go:8
+          🟡 Serve (FieldRead, Model) - internal/web/w.go:11, of Store.Name
     - Store.Count (method) - internal/store/store.go:16
+      No use was found.
   Not visible to other packages: 1 added, 1 changed — see --all
+  Packages that depend on it: 2 directly, and 1 more through others — see --all
+  What the changes that are not visible reach inside the package was not followed. Outside it, what they reach directly is at most the 2 packages that depend on it directly.
+  Where no use was found: the package is below a directory internal, so the users found in what was read are all that the language allows; 1 file for another platform was not read, and can have a use too.
 ...
 ```
 

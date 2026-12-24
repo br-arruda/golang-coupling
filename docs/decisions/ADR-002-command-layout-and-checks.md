@@ -44,8 +44,12 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   `golangci-lint` and the tests, which write the coverage profile `coverage/go.out`.
 - `mise.toml` pins the versions of the tools that are not Go itself.
 - GitHub Actions runs the check on Linux for every pull request and every push to `master`, builds
-  and tests on macOS and Windows, and runs the SonarQube Cloud scan (organization `br-arruda`, region
-  `us`), which waits for the quality gate. The actions are pinned by commit.
+  and tests on macOS on Intel and on Windows, and runs the SonarQube Cloud scan (organization
+  `br-arruda`, region `us`), which waits for the quality gate. The actions are pinned by commit.
+  macOS is tested on Intel and not on arm64 since 2026-12-24, because GitHub had no arm64 runner
+  free and cancelled the jobs, which marked every run as failed; it goes back to `macos-latest`
+  when those jobs start again, and before the fall of 2027, when GitHub ends its support of macOS
+  on Intel. Until then the binary for macOS on arm64 is built and not tested.
 - A commit is a Conventional Commit whose description states the intent, and names the item it
   belongs to in a trailer, `Refs: xp-<number>`.
 - `mise run release-check` rehearses a release and publishes nothing: it proves which tags may
@@ -59,13 +63,25 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
 
 - Git is called as the `git` program, as the original does; there is no git library. One place of
   the code starts it, and tells every command to write nothing in the repository, to take no lock
-  and to fetch nothing (bug 83).
+  and to fetch nothing. No command starts a program that the repository names: the daemon that
+  watches the files and every transport are closed for all of them, the commits that start alike
+  are named with `rev-list` and not with `log`, which would start the program that checks
+  signatures, and every filter of the attributes is turned off for the commands that look at the
+  files (`status`, `diff-index`, `hash-object`), because the one of Git LFS writes in the
+  repository. Where only a filter would tell whether a file changed, the review says that it is
+  not known; a file under Git LFS is known by the checksum in its pointer, and a Go file is
+  compared by its own text. A filter with "=" in its name cannot be turned off, and ends the
+  command with an error (bug 83).
 - The only other program is the one that opens the browser for `--web`, the opener of the system,
   started in one place and never with `--no-open` (ADR-009). A test fails when a third place starts
   a program.
 - The history is read with the plumbing commands of git (`rev-parse`, `rev-list`, `diff-tree`), whose
   output does not follow the settings of a person, and never by the words of a message of git, which
-  change with its version and its language. The tests pass with git 2.30, the oldest that was tried.
+  change with its version and its language. The oldest git that was tried is 2.30, in a container
+  and by hand: the reading of the history and the turning off of the filters work there, and twelve
+  tests fail, nine of them about sparse checkouts, whose rules git answers only since 2.41, and one
+  about the remedy that the command prints for a partial clone. Nothing of the repository runs the
+  tests with an old git, so which git the tool supports is not yet decided nor proven (bug 90).
 - `git` is found through the `PATH` of the person, as the `go` command finds it. SonarQube reports that
   as a vulnerability (`go:S4036`); the finding is accepted where it is raised, with a `NOSONAR`
   comment that says why: an absolute path would not work on every system, the `PATH` is the person's
@@ -73,6 +89,9 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
 
 ## Alternatives considered
 
+- `git --attr-source` with an empty tree, to turn the filters off — rejected: it needs git 2.40,
+  leaves the attributes of `.git/info` in force, and would lose the conversion of the ends of
+  lines, which git does by itself and which a file that did not change depends on.
 - `main` at the root of the module, for the shortest `go install` line — rejected: the owner's other
   Go project uses `cmd/<binary>` with `internal/`, and one convention across their projects is worth
   more than a shorter line.

@@ -289,17 +289,17 @@ func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplin
 		OfChange(Facts{Platform: platform, NotBuilt: two, Excluded: two, Unreadable: two}).Notes...)
 
 	want := []Note{
-		{"files-not-checked-out", "1 Go file in 1 directory (a) is not in this checkout, which is sparse, so what changed in what the code there declares is unknown; " +
+		{"files-not-checked-out", "1 Go file in 1 directory (a) is not in this checkout, which is sparse, so what the code there uses and what changed in what it declares are unknown; " +
 			"have the whole of it with `git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow."},
-		{"files-not-built", "1 file (a.go) does not build for linux/amd64 with cgo, so what changed in what it declares is unknown."},
-		{"files-excluded", "1 file (a.go) was left out by the configuration, so what changed in what it declares is unknown."},
-		{"files-unreadable", "1 file (a.go) could not be read or parsed, so what changed in what it declares is unknown."},
+		{"files-not-built", "1 file (a.go) does not build for linux/amd64 with cgo, so what it uses and what changed in what it declares are unknown."},
+		{"files-excluded", "1 file (a.go) was left out by the configuration, so what it uses and what changed in what it declares are unknown."},
+		{"files-unreadable", "1 file (a.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown."},
 		{"files-in-no-module", "1 Go file (a.go) is in no module that a go.mod defines, so it was not read."},
 		{"module-partly-read", "Only a part of the module example.com/all was read, as its go.mod is above the analyzed directory, and what " +
-			"changed in its other packages is unknown; analyze the directory of that go.mod to read all of it."},
-		{"files-not-built", "2 files (a.go and b.go) do not build for linux/amd64 with cgo, so what changed in what they declare is unknown."},
-		{"files-excluded", "2 files (a.go and b.go) were left out by the configuration, so what changed in what they declare is unknown."},
-		{"files-unreadable", "2 files (a.go and b.go) could not be read or parsed, so what changed in what they declare is unknown."},
+			"its other packages use and what changed in them are unknown; analyze the directory of that go.mod to read all of it."},
+		{"files-not-built", "2 files (a.go and b.go) do not build for linux/amd64 with cgo, so what they use and what changed in what they declare are unknown."},
+		{"files-excluded", "2 files (a.go and b.go) were left out by the configuration, so what they use and what changed in what they declare are unknown."},
+		{"files-unreadable", "2 files (a.go and b.go) could not be read or parsed, so what they use and what changed in what they declare are unknown."},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the notes are\n%q, want\n%q", got, want)

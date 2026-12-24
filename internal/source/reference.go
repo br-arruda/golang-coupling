@@ -26,11 +26,13 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 			switch node := node.(type) {
 			case *ast.Ident:
 				in.addUse(node, around)
+				in.addLostName(node, around)
 				in.addAlone(node, around)
 			case *ast.CompositeLit:
 				in.addPositions(node)
 			case *ast.SelectorExpr:
 				in.addOutside(node, around)
+				in.addLostSelection(node, around)
 			}
 			return true
 		})

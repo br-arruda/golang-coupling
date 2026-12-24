@@ -32,6 +32,8 @@ type reader struct {
 	linked map[string][]string
 	// importsOutside says that a package outside the project was asked for.
 	importsOutside bool
+	// lost are the uses of what no package that was read declares.
+	lost []Lost
 	// cycles are the import paths of those that were found.
 	cycles [][]string
 }

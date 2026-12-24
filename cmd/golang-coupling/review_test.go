@@ -20,6 +20,9 @@ func reviewedShop(t *testing.T) string {
 		"internal/tax/b.go":  "package tax\n",
 		"internal/old/o.go":  "package old\n\nfunc Old() {}\n",
 		"internal/same/s.go": "package same\n\nfunc Same() {}\n",
+		"internal/web/w.go": "package web\n\nimport (\n\t\"example.com/shop/internal/old\"\n\t\"example.com/shop/internal/store\"\n)\n\n" +
+			"func Serve(s *store.Store) string {\n\told.Old()\n\ts.Close()\n\treturn s.Name\n}\n",
+		"internal/api/a.go": "package api\n\nimport \"example.com/shop/internal/web\"\n\nfunc Run() { web.Serve(nil) }\n",
 		"internal/store/store.go": `package store
 
 // Store keeps the orders.

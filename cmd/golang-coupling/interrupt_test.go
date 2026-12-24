@@ -14,7 +14,8 @@ import (
 	"time"
 )
 
-// The git of this test holds the command while it reads the history of a revision, when the copy of the files is there.
+// The git of this test holds the command when the copy of the files is there: while it reads the history of a revision or, for
+// the review of a change, which reads none, while it asks which files git ignores.
 func TestTheCopyOfARevisionIsRemovedWhateverSignalEndsTheCommand(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows has no signal that a program sends to another")
@@ -24,6 +25,8 @@ func TestTheCopyOfARevisionIsRemovedWhateverSignalEndsTheCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	binary, root := built(t), changedShop(t)
+	write(t, filepath.Join(root, ".gitignore"), "ignored.go\n")
+	write(t, filepath.Join(root, "ignored.go"), "package main\n")
 	for _, test := range []struct {
 		signal syscall.Signal
 		code   int
@@ -36,6 +39,10 @@ func TestTheCopyOfARevisionIsRemovedWhateverSignalEndsTheCommand(t *testing.T) {
 		{signal: syscall.SIGQUIT, code: 131, asks: []string{"--baseline", "v1"}},
 		{signal: syscall.SIGABRT, code: 134, asks: []string{"--baseline", "v1"}},
 		{signal: syscall.SIGTERM, code: 143, asks: []string{"--baseline", "v1"}},
+		{signal: syscall.SIGHUP, code: 129, asks: []string{"--changed-since", "v1"}},
+		{signal: syscall.SIGINT, code: 130, asks: []string{"--changed-since", "v1"}},
+		{signal: syscall.SIGQUIT, code: 131, asks: []string{"--changed-since", "v1"}},
+		{signal: syscall.SIGTERM, code: 143, asks: []string{"--changed-since", "v1"}},
 		{signal: syscall.SIGHUP, code: 0, asks: []string{"--baseline", "v1"}, ignore: true}, // as nohup starts a command
 	} {
 		tools, left := t.TempDir(), temporary(t)
@@ -43,10 +50,10 @@ func TestTheCopyOfARevisionIsRemovedWhateverSignalEndsTheCommand(t *testing.T) {
 		script := fmt.Sprintf(`#!/bin/sh
 case "$*" in
 *rev-list*HEAD*|*rev-list*--first-parent*) ;;
-*rev-list*) : >'%[1]s'; while [ -e '%[1]s' ]; do sleep 0.05; done ;;
+*%[3]s*) : >'%[1]s'; while [ -e '%[1]s' ]; do sleep 0.05; done ;;
 esac
 exec '%[2]s' "$@"
-`, held, real)
+`, held, real, map[bool]string{true: "check-ignore", false: "rev-list"}[test.asks[0] == "--changed-since"])
 		if err := os.WriteFile(filepath.Join(tools, "git"), []byte(script), 0o700); err != nil {
 			t.Fatal(err)
 		}

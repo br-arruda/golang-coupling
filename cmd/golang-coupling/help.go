@@ -41,7 +41,9 @@ nothing in the repository.
 
 With --changed-since, it tells what the working tree changed from a revision of git, with what is staged, what
 is not and the new files: for each package, the functions, types, methods, fields, constants and variables that
-were added, removed, changed in what other packages see, or changed only inside. It does not say who uses them.
+were added, removed, changed in what other packages see, or changed only inside. Under each that is not new and
+that other packages can see are its uses in them: those of now or, for one that was removed, those at the
+revision and those that are left. Where no use was found, it says what could hide one.
 It writes nothing in the repository.
 
 With --web, it shows the analysis in the browser: the grade with its reason, every issue with the lines of code
