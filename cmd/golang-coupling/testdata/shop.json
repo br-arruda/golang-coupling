@@ -12,7 +12,7 @@
     "critical_issues": 0,
     "high_issues": 1,
     "medium_issues": 0,
-    "low_issues": 0
+    "low_issues": 1
   },
   "grade_rationale": {
     "summary": "Driven by 1 high/critical issue(s), led by Cascading Change Risk (1); volatility is the largest contributor. Volatility/churn contributes through 1 issue(s).",
@@ -104,6 +104,18 @@
           "inferred_strength": "Functional"
         }
       ]
+    },
+    {
+      "id": "1bf8e66ff0c0769a",
+      "issue_type": "Primitive Obsession",
+      "severity": "Low",
+      "source": "example.com/shop/internal/order",
+      "target": "Book.Place: 3 of 3 parameters",
+      "description": "The function Book.Place at internal/order/order.go:13 has 3 parameters, 3 of them of basic types.",
+      "suggestion": "Consider a defined type for each value that has a meaning of its own, as time.Duration in place of an int of seconds, or a struct for those that travel together, as net.TCPAddr for an address and its port.",
+      "balance_score": 0.7,
+      "counts_for_grade": false,
+      "evidence": []
     }
   ],
   "temporal_couplings": [],
