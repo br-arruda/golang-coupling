@@ -55,7 +55,8 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 
 // addGate declares the flags of the gate.
 func (r *request) addGate(flags *pflag.FlagSet) {
-	flags.BoolVar(&r.check, "check", false, "print the quality gate (default: the report); it does not go with --no-git")
+	flags.BoolVar(&r.check, "check", false,
+		"print the quality gate (default: the report); it does not go with --no-git,\n--summary nor --json")
 	flags.Func("min-grade", fmt.Sprintf("with --check, ask for this `GRADE` or a better one: A, B, C, D or F (default: %v)",
 		balance.DefaultMinGrade), named(&r.gate.MinGrade, balance.ParseGrade, "a grade: A, B, C, D or F"))
 	flags.Var(limit(0, &r.gate.MaxCritical), "max-critical",
@@ -108,6 +109,7 @@ func (r *request) checkGate(flags *pflag.FlagSet) error {
 	}{
 		{"no-git", r.analysis.WithoutHistory, "a gate does not pass on what it was asked not to look at"},
 		{"summary", r.summary, alone},
+		{"json", r.json, alone},
 		{"all", r.analysis.AllIssues, alone},
 		{"blind-spots", r.blindSpots, alone},
 	} {

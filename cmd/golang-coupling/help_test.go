@@ -36,7 +36,8 @@ Flags:
                            (default: the limit of the configuration, or 30)
       --max-dependents N   report a package that more than N others of the project depend on
                            (default: the limit of the configuration, or 20)
-      --check              print the quality gate (default: the report); it does not go with --no-git
+      --check              print the quality gate (default: the report); it does not go with --no-git,
+                           --summary nor --json
       --min-grade GRADE    with --check, ask for this GRADE or a better one: A, B, C, D or F (default: C)
       --max-critical N     with --check, allow up to N Critical issues (default: 0)
       --fail-on SEVERITY   with --check, fail on any issue of this SEVERITY or above: critical, high, medium
