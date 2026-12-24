@@ -82,6 +82,7 @@ func TestOfAHubTheCommitsThatChangedWhatItExportsAreCountedAndTheirNamesKept(t *
 		"a test and a generated file": {[]map[string]string{
 			{"kit/kit_test.go": "package kit\n\nfunc Help() {}\n"}, {"kit/made.go": generated + "func Tell() {}\n"},
 		}, 1, first},
+		"a file that only its name tells is generated": {[]map[string]string{{"kit/zz_made.go": "package kit\n\nfunc Tell() {}\n"}}, 1, first},
 		"another package": {[]map[string]string{{"kit/below/below.go": "package below\n\nfunc Dig() {}\n"}}, 1, first},
 		"a file that cannot be read, and its removal": {[]map[string]string{
 			{"kit/more.go": "package kit\n\nfunc step( {}\n"}, {"kit/more.go": ""},

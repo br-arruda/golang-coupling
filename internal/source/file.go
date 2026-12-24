@@ -96,8 +96,11 @@ const generatedPrefix = "zz_"
 
 // isGenerated says whether the name of a file, or a comment before its package clause, tells that a tool wrote it.
 func isGenerated(name string, clause *ast.File) bool {
-	return strings.HasPrefix(name, generatedPrefix) || hasMark(clause)
+	return IsGeneratedName(name) || hasMark(clause)
 }
+
+// IsGeneratedName says whether the name of a file is enough to tell that a tool wrote it.
+func IsGeneratedName(name string) bool { return strings.HasPrefix(name, generatedPrefix) }
 
 func hasMark(clause *ast.File) bool {
 	for _, group := range clause.Comments {

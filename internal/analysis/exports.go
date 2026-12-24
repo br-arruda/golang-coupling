@@ -123,10 +123,14 @@ func (e exportsOfTexts) changedBy(changes []churn.Change) exportChanges {
 }
 
 // changedIn says whether one commit changed what these files of a package export together, and which declarations: one that
-// only goes from a file to another did not change. A text that cannot be read counts as a change, whatever it had.
+// only goes from a file to another did not change. A text that cannot be read counts as a change, whatever it had, and what
+// happens to a file with the name of a generated one does not.
 func (e exportsOfTexts) changedIn(files churn.Change) (names []string, isChanged bool) {
 	before, after := offer{}, offer{}
 	for _, file := range files {
+		if source.IsGeneratedName(path.Base(file.Path)) {
+			continue
+		}
 		isBeforeRead, isAfterRead := before.add(e, file.Before), after.add(e, file.After)
 		isChanged = isChanged || !isBeforeRead || !isAfterRead
 	}
