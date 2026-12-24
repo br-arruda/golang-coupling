@@ -34,12 +34,13 @@ const VIEWS = {
     issue: 'The page of this issue', report: 'This report', start: 'The page “Where to start”', search: 'The search',
 };
 
-/** The page of a route, which says that the address names a section that the page does not have, when it does. */
+/** The page of a route, which says that the address names a section that the page does not have, when it does, and has apart what it
+ *  says of that, for what is said of the page while it is not heard yet. */
 export function withSectionOf({ view, section }, drawn) {
     if (!section || drawn.hasNoParts || sectionIn(drawn.content, section)) return drawn;
     const none = `${VIEWS[view]} has no such section.`;
     drawn.content.querySelector('h1').after(el('p', { class: 'notice' }, none));
-    return { ...drawn, said: `${none} ${drawn.said}`.trim() };
+    return { ...drawn, none, said: `${none} ${drawn.said}`.trim() };
 }
 
 /** The page of an address that leads nowhere, or to something that the project does not have, and where to go from it. */

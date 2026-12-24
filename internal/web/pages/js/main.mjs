@@ -10,7 +10,8 @@ const query = document.getElementById('query');
 const said = document.getElementById('said');
 let panel = null;
 let failure = null;
-let last = null; // the route of the page that is shown, the lists that are open in it, and where the page was put for a section
+let last = null; // the route of the page that is shown, the lists that are open in it, where the page was put for a section, and
+// what is said of one that it does not have, until the person does more there
 let settled; // the wait for the end of a scroll
 const code = new Map(); // the lines around each place that was asked for, or why there are none
 let report = {}; // the report, once its view was opened, or why there is none
@@ -40,8 +41,10 @@ function show(page, isSaid = true) {
 }
 
 /** Draws the page that was reached, with these lists open, and says what it is unless it was said already. */
-function draw(open, isSaid) {
-    show(pageOf(panel, last.route, open, code, report), isSaid);
+function draw(open, isSaid = true) {
+    const page = pageOf(panel, last.route, open, code, report);
+    show(page, isSaid);
+    if (isSaid) last.none = page.none;
     last.open = open;
     open.forEach(read);
 }
@@ -60,7 +63,7 @@ async function read(id) {
         const hadFocus = box?.contains(document.activeElement);
         box?.replaceChildren(...[linesOf(evidence, id, state)].flat().filter(Boolean));
         if (hadFocus) (box.querySelector('button') ?? box.querySelector('pre'))?.focus({ preventScroll: true });
-        said.textContent = saidOf(evidence, state);
+        said.textContent = [last.none, saidOf(evidence, state)].filter(Boolean).join(' ');
     };
     const tries = (known?.tries ?? 0) + 1;
     put({ ...known, isTrying: true });
@@ -203,6 +206,7 @@ const does = {
         (row.querySelector('a') ?? row.querySelector('summary') ?? row).focus({ preventScroll: true });
     },
     async read({ evidence: id }) {
+        last.none = '';
         const again = () => document.getElementById(`lines-${id}`)?.querySelector('button');
         const reading = read(id);
         again()?.focus();
@@ -246,6 +250,7 @@ content.addEventListener('focusin', ({ target }) => keepFocus(target));
 
 // A detail that is opened is kept with the lists. The event does not bubble.
 content.addEventListener('toggle', ({ target }) => {
+    if (target.open && !last.open.includes(target.id)) last.none = ''; // it was heard; a browser tells also of those that are drawn open
     const others = last.open.filter(id => id !== target.id);
     last.open = target.open ? [...others, target.id] : others;
     keep({ open: last.open });

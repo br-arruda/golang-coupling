@@ -432,7 +432,8 @@ test('an address that names a part that its view does not have says so once, in 
             const browser = await browserAt('#/nowhere', shop());
             location.hash = `${address}?${section}`;
             await browser.settle();
-            assert.equal(browser.told.filter(each => each.includes(none)).length, 1, address);
+            assert.ok(browser.said.startsWith(none), address);
+            assert.equal(browser.said.split(none).length, 2, address);
             assert.equal(browser.text.split(none).length, 2, address);
             assert.equal(browser.focused, 'h1');
         }
