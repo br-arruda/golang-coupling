@@ -1,6 +1,7 @@
 package balance
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -25,24 +26,28 @@ func TestOnlyAnIssueAboveLowThatIsNoDiagnosticCountsForTheGrade(t *testing.T) {
 
 func TestTheCapOfAGradeSaysWhatIsMissingForABetterOne(t *testing.T) {
 	medium := []Issue{{Kind: GodPackage, Severity: Medium, Source: a, Target: "130 functions, 12 types"}}
+	more := []Issue{{Kind: GodPackage, Severity: Medium, Source: b, Target: "130 functions, 12 types"}}
 	high := []Issue{{Kind: GodPackage, Severity: High, Source: a, Target: "260 functions, 12 types"}}
 	const capped = "too little data to certify balance; grade capped at B."
 	for _, test := range []struct {
 		name              string
 		unknown, internal int
 		found             []Issue
+		grade             Grade
 		want              string
 	}{
-		{"no coupling", 0, 0, nil, "0 internal couplings: " + capped},
-		{"few couplings", 0, 9, nil, "9 internal coupling(s): fewer than 10, " + capped},
-		{"a volatility that is not known", 1, 20, medium, "The volatility of 1 of 20 internal coupling(s) is not known: " + capped},
-		{"nothing missing", 0, 20, nil, ""},
-		{"a grade below the cap", 1, 20, high, ""},
+		{"no coupling", 0, 0, nil, GradeB, "0 internal couplings: " + capped},
+		{"few couplings", 0, 9, nil, GradeB, "9 internal coupling(s): fewer than 10, " + capped},
+		{"a volatility that is not known", 1, 20, medium, GradeB, "The volatility of 1 of 20 internal coupling(s) is not known: " + capped},
+		{"nothing missing", 0, 20, nil, GradeA, ""},
+		{"nothing missing for a B that the issues make", 0, 10, slices.Concat(medium, more), GradeB, ""},
+		{"a grade below the cap", 1, 20, high, GradeC, ""},
 	} {
 		report := NewReport(projectKnownBut(test.unknown, test.internal), test.found, true)
 
-		if got := report.Cap(); got != test.want || !strings.Contains(report.Reason.Summary, got) {
-			t.Errorf("with %s the cap is %q, want %q, which is in the reason %q", test.name, got, test.want, report.Reason.Summary)
+		if got := report.Cap(); got != test.want || report.Grade != test.grade || !strings.Contains(report.Reason.Summary, got) {
+			t.Errorf("with %s the cap of the grade %s is %q, want %q for %s, which is in the reason %q",
+				test.name, report.Grade, got, test.want, test.grade, report.Reason.Summary)
 		}
 	}
 }
@@ -53,6 +58,7 @@ func TestAHiddenCouplingTellsThePairOfFilesThatItIsAbout(t *testing.T) {
 		filesTogether("order.go", "tax.go", 20, 0.4), // not enough to tell
 		filesTogether("price.go", "invoice.go", 12, 0.6),
 		best,
+		{First: appPackage("billing"), Second: appPackage("stock"), FirstFile: "billing/tax.go", SecondFile: "stock/stock.go", Commits: 30, Ratio: 1},
 		{First: appPackage("a"), Second: appPackage("sales"), FirstFile: "a/a.go", SecondFile: "sales/price.go", Commits: 30, Ratio: 1},
 	}
 	issue := hiddenCoupling(best.inOrder())
