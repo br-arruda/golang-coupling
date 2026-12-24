@@ -17,8 +17,12 @@ type History struct {
 	// Edges is the number of commits of the window at the edge of a shallow clone, which holds only the last commits of
 	// each branch. What an edge changed is not known, so it counts for nothing, and commits before it may be missing.
 	Edges int
-	// Commits is the number of commits that changed each file, under its path from the root of the repository, with "/". A
-	// wide commit, which changed files in too many directories to be evidence of one, counts here and below for nothing.
+	// Counted is the number of commits of the window that changed a Go file and are not wide.
+	Counted int
+	// Wide is the number of those that changed Go files in more than 8 directories. They are no evidence of any one of
+	// them, so they count for nothing below.
+	Wide int
+	// Commits is the number of commits that changed each file, under its path from the root of the repository, with "/".
 	Commits map[string]int
 	// DirectoryCommits is the number of distinct commits that changed at least one file of each directory, those of the
 	// directories below it left out. The root is ".". It is not the sum of Commits, which counts a commit once per file.
@@ -66,6 +70,7 @@ func Read(path string, months int, present time.Time) (History, error) {
 		files := slices.DeleteFunc(goFiles, isTest)
 		directories := directoriesOf(files)
 		if len(directories) > maxDirectories {
+			history.Wide++
 			continue
 		}
 		history.count(files, directories)
@@ -77,8 +82,12 @@ func Read(path string, months int, present time.Time) (History, error) {
 	return history, nil
 }
 
-// count adds one commit to each file that it changed and to each directory that holds one of them.
+// count adds one commit to the history, to each file that it changed and to each directory that holds one of them. One
+// that changed no file, as a commit of only tests, adds nothing.
 func (h *History) count(files, directories []string) {
+	if len(files) > 0 {
+		h.Counted++
+	}
 	for _, file := range files {
 		h.Commits[file]++
 	}
