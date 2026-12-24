@@ -143,6 +143,22 @@ func TestANameThatNothingDeclaresGetsTheOnesThatContainIt(t *testing.T) {
 	expect(t, traceOf("do", map[coupling.Package][]coupling.Declaration{in("http"): many}, nil), "Do09 (method in ./http)\n  ... and 1 more\n"+notSeen)
 }
 
+func TestATraceLeavesOutTheNotesThatAreOnlyAboutFindings(t *testing.T) {
+	trace := traceOf("do", nil, nil)
+	trace.Manifest = manifest.New(manifest.Facts{
+		NoHistory: manifest.TurnedOff, UnknownVolatility: []string{"./web"}, Unreadable: []string{"web/w.go"}, OutsideNotRead: true,
+	})
+
+	expect(t, trace, `
+Not Analyzed (blind spots):
+Run-specific notes:
+  - 1 file (web/w.go) could not be read or parsed, so the couplings in it are unknown.
+  - The packages outside the project were not read, so references that pass through their types may be missing.
+ℹ `)
+	trace.Manifest = manifest.New(manifest.Facts{NoHistory: manifest.TurnedOff})
+	expect(t, trace, "\nNot Analyzed (blind spots):\nℹ ")
+}
+
 func TestATraceDescribesTheBlindSpotsWhenAsked(t *testing.T) {
 	trace := traceOf("do", nil, nil)
 	trace.BlindSpots = true

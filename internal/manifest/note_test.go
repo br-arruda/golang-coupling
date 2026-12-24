@@ -198,6 +198,29 @@ func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	}
 }
 
+func TestTheNotesOfTheHistoryAndOfTheVolatilityAreToldApartFromThoseOfWhatWasRead(t *testing.T) {
+	facts := everything()
+	facts.MostlyWide = true
+	for _, each := range []Facts{everything(), facts} {
+		all := New(each)
+
+		got := all.OfReading()
+
+		var want []Note
+		for _, note := range all.Notes {
+			if !strings.Contains(note.Name, "history") && note.Name != "wide-commits" && note.Name != "volatility-unknown" {
+				want = append(want, note)
+			}
+		}
+		if len(want) != 13 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
+			t.Errorf("the notes of what was read are\n%q, want\n%q and all the blind spots", got.Notes, want)
+		}
+		if again := New(each); !slices.Equal(all.Notes, again.Notes) {
+			t.Errorf("the whole manifest has become\n%q, want\n%q", all.Notes, again.Notes)
+		}
+	}
+}
+
 // everything is a run in which all that a note tells happened.
 func everything() Facts {
 	return Facts{

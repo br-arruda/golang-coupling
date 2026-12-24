@@ -2,6 +2,8 @@
 // with no problems.
 package manifest
 
+import "slices"
+
 // Manifest is what one analysis did not look at.
 type Manifest struct {
 	// BlindSpots are those that no run can avoid, the same on every run.
@@ -69,4 +71,11 @@ type Facts struct {
 // New writes the manifest of the analysis with these facts.
 func New(facts Facts) Manifest {
 	return Manifest{BlindSpots: blindSpots(facts.Platform), Notes: notes(facts)}
+}
+
+// OfReading leaves out the notes about the history and the volatility, for an output with no finding and no score, which are
+// all that rests on them.
+func (m Manifest) OfReading() Manifest {
+	m.Notes = slices.DeleteFunc(slices.Clone(m.Notes), Note.OnlyForFindings)
+	return m
 }

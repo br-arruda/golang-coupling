@@ -20,7 +20,7 @@ func TestTheTraceOfANameGoesWithTheFlagsOfTheAnalysisAndOfTheOutput(t *testing.T
 	wantOnly(t, file, want)
 	for _, part := range []string{
 		"Dependency Trace: Current\n", "\n   ./internal/rates (variable) - internal/rates/now.go:3\n",
-		"\n      🟠 Reset (VariableWrite, Functional) - internal/web/web.go:5\n", "it was turned off", "internal/gone", "dynamic-connascence: ",
+		"\n      🟠 Reset (VariableWrite, Functional) - internal/web/web.go:5\n", "internal/gone", "dynamic-connascence: ",
 	} {
 		if !strings.Contains(want, part) {
 			t.Errorf("golang-coupling %v printed\n%s\nwant it to contain %q", args, want, part)

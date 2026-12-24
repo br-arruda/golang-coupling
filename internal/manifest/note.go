@@ -14,6 +14,17 @@ type Note struct {
 	Text string
 }
 
+// OnlyForFindings says whether the note is about the history or the volatility, on which only a finding and a score rest. Any
+// other note is about what was read of the code, and bears on whatever is told of it.
+func (n Note) OnlyForFindings() bool {
+	switch n.Name {
+	case "history-not-read", "shallow-history", "mostly-wide-history", "wide-commits", "volatility-unknown":
+		return true
+	default:
+		return false
+	}
+}
+
 // NoHistory is why the history of git was not read, in words that follow "because".
 type NoHistory string
 
