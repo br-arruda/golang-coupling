@@ -4,6 +4,8 @@ package output
 import (
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -25,8 +27,19 @@ type Summary struct {
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (s Summary) Write(w io.Writer) error {
-	_, err := io.WriteString(w, s.heading())
+	couplings := s.Project.Couplings()
+	sections := []string{s.heading(), dimensions(couplings), balanceState(couplings)}
+	sections = slices.DeleteFunc(sections, func(each string) bool { return each == "" })
+	_, err := io.WriteString(w, strings.Join(sections, "\n"))
 	return err
+}
+
+// section is a title with its lines below it, or nothing when there is no line.
+func section(title string, lines ...string) string {
+	if len(lines) == 0 {
+		return ""
+	}
+	return title + "\n  " + strings.Join(lines, "\n  ") + "\n"
 }
 
 func (s Summary) heading() string {
