@@ -145,6 +145,7 @@ func TestAnErrorOfTypesThatAValueFromOutsideMayCauseIsNotTold(t *testing.T) {
 		"through those of a function":                     {"func f() {\n\tconst get, post = names.Get, names.Post\n\t_ = map[string]string{get: \"\", post: \"\"}\n}", none},
 		"with the value of the one before":                {"var x = map[int]string{names.One: \"\", names.Two: \"\"}", none},
 		"a length of the one before":                      {"const (\n\tone = len(names.Get) + iota\n\ttwo\n)\n\nfunc f() { _ = \"\"[two] }", none},
+		"a length through constants declared later":       {"func f() { _ = \"abc\"[last] }\n\nconst last = size - 1\n\nconst size = length\n\nconst length = len(names.Get)", none},
 		"cases of a switch":                               {"func f(x string) {\n\tswitch x {\n\tcase names.Get:\n\tcase names.Post:\n\t}\n}", none},
 		"an index":                                        {"var x = [3]int{}[len(names.Get)-1]", none},
 		"the length of an array":                          {"var a [len(names.Get)]int\n\nfunc f() { _ = a[2] }", none},
