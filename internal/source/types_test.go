@@ -121,6 +121,18 @@ func TestAFileThatIsNoLongerThereStopsNothing(t *testing.T) {
 	t.Error("the package has no reference, want the one of the file that is there")
 }
 
+func TestAFileThatNowIsOfAnotherPackageStopsNothing(t *testing.T) {
+	root := write(t, map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n", "b.go": "package a\n"})
+	found := find(t, root)
+	if err := os.WriteFile(filepath.Join(root, "b.go"), []byte("package b\n\nvar x = fmt.F\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := source.Read(found).Packages(); len(got) != 1 {
+		t.Errorf("the packages are %v, want the one that was found", got)
+	}
+}
+
 func TestTheSameProjectGivesTheSameModelWhereverItIs(t *testing.T) {
 	one, other := references(t, write(t, declared)), references(t, write(t, declared))
 

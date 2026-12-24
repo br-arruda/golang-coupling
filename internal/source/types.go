@@ -5,8 +5,6 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
-	"path"
-	"regexp"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -101,7 +99,8 @@ type importer struct {
 	to *unit
 }
 
-// Import gives an empty package for one that is outside the project, and for one whose check has not ended.
+// Import gives an empty package for one that is outside the project, and for one whose check has not ended. The first gets
+// a name that no file can write, because its own is not known and a wrong one could hide another package.
 func (i importer) Import(importPath string) (*types.Package, error) {
 	if importPath == "unsafe" {
 		return types.Unsafe, nil
@@ -112,20 +111,15 @@ func (i importer) Import(importPath string) (*types.Package, error) {
 			return pkg.types, nil
 		}
 		i.to.isCut = true
+		return emptyPackage(importPath, pkg.Name), nil
 	}
-	empty := types.NewPackage(importPath, nameByPath(importPath))
-	empty.MarkComplete()
-	return empty, nil
+	return emptyPackage(importPath, "not read: "+importPath), nil
 }
 
-var majorVersion = regexp.MustCompile(`^v[0-9]+$`)
-
-// nameByPath is the name that a package most likely declares, by the end of its import path that is no version.
-func nameByPath(importPath string) string {
-	if name := path.Base(importPath); !majorVersion.MatchString(name) {
-		return name
-	}
-	return path.Base(path.Dir(importPath))
+func emptyPackage(importPath, name string) *types.Package {
+	empty := types.NewPackage(importPath, name)
+	empty.MarkComplete()
+	return empty
 }
 
 // syntax is a file of a package after its parsing.

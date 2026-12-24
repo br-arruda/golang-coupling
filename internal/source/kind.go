@@ -83,22 +83,46 @@ func isUnsafePointer(of types.Type) bool {
 }
 
 func functionKind(at place) coupling.Kind {
-	at = at.withoutArguments()
-	if call, ok := at.parent().(*ast.CallExpr); ok && call.Fun == at.node {
+	if isCalled(at) {
 		return coupling.Call
 	}
 	return coupling.FunctionValue
 }
 
-// variableKind tells a variable that is written, itself or through what it holds. Its address and a method that is called
-// on it are no writes: most of them write nothing (ADR-007).
+func isCalled(at place) bool {
+	at = at.withoutArguments()
+	call, ok := at.parent().(*ast.CallExpr)
+	return ok && call.Fun == at.node
+}
+
+// outsideKind is how a name of a package that was not read is used. What it stands for is not known, so all that is not a
+// call nor a write is the use of what the package offers.
+func (u *user) outsideKind(at place) coupling.Kind {
+	if isCalled(at) {
+		return coupling.Call
+	}
+	if u.isWritten(at) {
+		return coupling.VariableWrite
+	}
+	return coupling.TypeUse
+}
+
 func (u *user) variableKind(at place) coupling.Kind {
-	for held := true; held; at, held = at.holder() {
-		if isAssigned(at) || u.isEmptied(at) {
-			return coupling.VariableWrite
-		}
+	if u.isWritten(at) {
+		return coupling.VariableWrite
 	}
 	return coupling.VariableRead
+}
+
+// isWritten says whether a variable is written, itself or through what it holds. Its address and a method that is called on
+// it are no writes: most of them write nothing (ADR-007).
+func (u *user) isWritten(at place) bool {
+	for held := true; held; at, held = at.holder() {
+		if isAssigned(at) || u.isEmptied(at) {
+			return true
+		}
+	}
+	return false
 }
 
 func fieldKind(at place) coupling.Kind {

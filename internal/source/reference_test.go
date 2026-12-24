@@ -97,13 +97,23 @@ func uses(t *testing.T, code string) []string {
 	return lines
 }
 
-// references describes each reference of a project in a line, in the order of the model.
+// references describes in a line each reference that uses a name of another package of the project, in the order of the
+// model.
 func references(t *testing.T, root string) []string {
+	t.Helper()
+	return referencesOf(t, root, func(tied coupling.Coupling, reference coupling.Reference) bool {
+		return tied.Internal() && reference.Kind != coupling.BareImport
+	})
+}
+
+func referencesOf(t *testing.T, root string, kept func(coupling.Coupling, coupling.Reference) bool) []string {
 	t.Helper()
 	var lines []string
 	for _, each := range source.Read(find(t, root)).Couplings() {
 		for _, reference := range each.References {
-			lines = append(lines, describe(each.Target, reference))
+			if kept(each, reference) {
+				lines = append(lines, describe(each.Target, reference))
+			}
 		}
 	}
 	return lines

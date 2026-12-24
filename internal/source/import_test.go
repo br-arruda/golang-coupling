@@ -1,0 +1,112 @@
+package source_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/source"
+)
+
+// importCases checks, by its name, what a file refers to: its kind, its import path and its name, separated by commas.
+// The file is in a project whose package kit is named tools.
+func importCases(t *testing.T, cases map[string][2]string) {
+	t.Helper()
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := write(t, map[string]string{
+				"go.mod":     "module example.com/a\n",
+				"kit/kit.go": "package tools\n\nfunc F() {}\n",
+				"use/use.go": "package use\n\n" + test[0],
+				"use/own.go": "package use\n\ntype declared struct{ F int }\n\nvar own declared\n",
+			})
+			got := usedBy(t, root)
+			want := strings.Split(test[1], ", ")
+			slices.Sort(want)
+			if test[1] == "" {
+				want = nil
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s\nrefers to\n\t%s\nwant\n\t%s", test[0], strings.Join(got, "\n\t"), strings.Join(want, "\n\t"))
+			}
+		})
+	}
+}
+
+// usedBy lists every reference of a project, in alphabetical order.
+func usedBy(t *testing.T, root string) []string {
+	t.Helper()
+	var lines []string
+	referencesOf(t, root, func(tied coupling.Coupling, reference coupling.Reference) bool {
+		lines = append(lines, strings.TrimSpace(string(reference.Kind)+" "+tied.Target.ImportPath+" "+reference.Name))
+		return false
+	})
+	slices.Sort(lines)
+	return lines
+}
+
+func TestANameOfAPackageOutsideTheProjectIsAReferenceToIt(t *testing.T) {
+	const http = "import \"net/http\"\n\n"
+	importCases(t, map[string][2]string{
+		"called":                    {http + "var x = http.Get(\"\")", "Call net/http Get"},
+		"called with a type":        {"import \"slices\"\n\nvar x = (slices.Collect[int])(nil)", "Call slices Collect"},
+		"assigned":                  {http + "func f() { http.DefaultClient = nil }", "VariableWrite net/http DefaultClient"},
+		"assigned in part":          {http + "func f() { http.DefaultClient.Timeout = 1 }", "VariableWrite net/http DefaultClient"},
+		"used in any other way":     {http + "type T struct{ http.Client; x *http.Server }\n\nvar y = http.MethodGet", "TypeUse net/http Client, TypeUse net/http Server, TypeUse net/http MethodGet"},
+		"where the check stops":     {http + "var x = http.F().(http.Handler)", "Call net/http F, TypeUse net/http Handler"},
+		"of unsafe":                 {"import \"unsafe\"\n\nvar x unsafe.Pointer\n\nconst y = unsafe.Sizeof(1)", "TypeUse unsafe Pointer, Call unsafe Sizeof"},
+		"through a value, unknown":  {http + "func f(c http.Client) { c.Do(nil) }", "TypeUse net/http Client"},
+		"of cgo, which is not one":  {"import \"C\"\n\nvar x C.int", ""},
+		"not when hidden":           {http + "func f(http struct{ Get int }) int { return http.Get }", "BareImport net/http"},
+		"a package that is missing": {"import \"example.com/a/generated\"\n\nvar x generated.T", "TypeUse example.com/a/generated T"},
+	})
+}
+
+func TestTheImportOfANameIsFoundAndNeverGuessed(t *testing.T) {
+	importCases(t, map[string][2]string{
+		"by the name it is given":           {"import h \"net/http\"\n\nvar x h.Client", "TypeUse net/http Client"},
+		"by its path without the version":   {"import (\n\"example.org/client/v2\"\n\"gopkg.in/yaml.v3\"\n)\n\nvar x client.T\n\nvar y yaml.Node", "TypeUse example.org/client/v2 T, TypeUse gopkg.in/yaml.v3 Node"},
+		"by being the only one left":        {"import (\n\"net/http\"\n\"example.org/go-foo\"\n)\n\nvar x http.Client\n\nvar y, z foo.T", "TypeUse net/http Client, TypeUse example.org/go-foo T"},
+		"not when two are left":             {"import (\n\"example.org/go-foo\"\n\"example.org/go-bar\"\n)\n\nvar x foo.T\n\nvar y bar.T", ""},
+		"not when two names are left":       {"import \"example.org/go-foo\"\n\nvar x foo.T\n\nvar y bar.T", ""},
+		"not when two paths give it":        {"import (\n\"example.org/foo\"\n\"example.com/foo\"\n)\n\nvar x foo.T", ""},
+		"not for what the package declares": {"import \"example.org/go-foo\"\n\nvar x = own.F + foo.F()", "Call example.org/go-foo F"},
+		"nor for what the file declares":    {"import \"example.org/go-foo\"\n\nfunc f(own declared) { var v declared; _ = foo.M{own.F: v.F} }", "TypeUse example.org/go-foo M"},
+		"nor for what the project imports":  {"import (\n\"example.org/go-foo\"\n\"example.com/a/kit\"\n)\n\nfunc f() { tools.F(); foo.F() }", "Call example.com/a/kit F, Call example.org/go-foo F"},
+		"also with a name of Go":            {"import \"example.org/max\"\n\nvar x max.T", "TypeUse example.org/max T"},
+		"also with the name of the project": {"import (\n\"example.org/tools\"\n\"example.com/a/kit\"\n)\n\nfunc f() { tools.F() }", "Call example.com/a/kit F, BareImport example.org/tools"},
+	})
+}
+
+func TestAnImportOfWhichNoNameIsUsedIsABareImport(t *testing.T) {
+	importCases(t, map[string][2]string{
+		"outside the project":            {"import _ \"embed\"", "BareImport embed"},
+		"of the project":                 {"import _ \"example.com/a/kit\"", "BareImport example.com/a/kit"},
+		"with a name that is not used":   {"import h \"net/http\"", "BareImport net/http"},
+		"with no name, not used":         {"import (\n\"net/http\"\n\"example.com/a/kit\"\n)", "BareImport net/http, BareImport example.com/a/kit"},
+		"beside one that is used":        {"import (\n\"net/http\"\n_ \"net/http/pprof\"\n)\n\nvar x http.Client", "TypeUse net/http Client, BareImport net/http/pprof"},
+		"not when its names are unsure":  {"import (\n\"example.org/go-foo\"\n\"example.org/go-bar\"\n)\n\nvar x foo.T", ""},
+		"not when its names stand alone": {"import . \"example.org/foo\"\n\nvar x T", ""},
+		"nor cgo":                        {"import \"C\"", ""},
+	})
+}
+
+func TestAReferenceOutsideTheProjectSaysWhereItIsAndAddsNoPackage(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod": "module example.com/a\n",
+		"a.go":   "package a\n\nimport (\n\t\"fmt\"\n\t_ \"embed\"\n)\n\nfunc f() {\n\tfmt.\n\t\tPrintln()\n}\n",
+		"gen.go": "// Code generated by a tool. DO NOT EDIT.\npackage a\n\nimport \"os\"\n\nvar x = os.Args\n",
+	})
+
+	got := referencesOf(t, root, func(tied coupling.Coupling, _ coupling.Reference) bool {
+		return tied.Distance == coupling.ExternalModule
+	})
+
+	if want := []string{"BareImport a.go:5 embed.", "Call a.go:10 fmt.Println"}; !slices.Equal(got, want) {
+		t.Errorf("the references are %q, want %q", got, want)
+	}
+	if listed := source.Read(find(t, root)).Packages(); len(listed) != 1 {
+		t.Errorf("the packages are %v, want only the one of the project", listed)
+	}
+}
