@@ -178,6 +178,10 @@ func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("the notes are\n%q, want\n%q", got, want)
 	}
+	facts.MostlyWide = true
+	if in := slices.IndexFunc(New(facts).Notes, func(note Note) bool { return note.Name == "mostly-wide-history" }); in != 2 {
+		t.Errorf("the note of a history made mostly of wide commits is at %d, want 2, the place of the one of the wide commits", in)
+	}
 	if !slices.Equal(again, first) {
 		t.Errorf("with the names in another order the notes are\n%q, want\n%q", again, first)
 	}
