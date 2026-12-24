@@ -59,9 +59,9 @@ func HiddenCouplings(project *coupling.Project, together []CoChange) []Issue {
 	return found
 }
 
-// percentage is the ratio without its decimals: rounded up, it could read as one that the code takes for more severe. It
+// Percentage is the ratio without its decimals: rounded up, it could read as one that the code takes for more severe. It
 // goes down from the nearest one because in floating point a ratio of 0.57 times 100 is less than 57.
-func (c CoChange) percentage() int {
+func (c CoChange) Percentage() int {
 	nearest := math.Round(c.Ratio * 100)
 	if nearest/100 > c.Ratio {
 		nearest--
@@ -85,15 +85,24 @@ func comparePairs(a, b CoChange) int {
 	)
 }
 
-// compareFiles puts first the files of two packages that change together the most.
-func compareFiles(a, b CoChange) int {
+// MostTogether gives the pairs in the order in which every output has them: from the highest ratio.
+func MostTogether(pairs []CoChange) []CoChange {
+	return slices.SortedFunc(slices.Values(pairs), compareRatios)
+}
+
+func compareRatios(a, b CoChange) int {
 	return cmp.Or(
-		cmp.Compare(b.severity(), a.severity()),
 		cmp.Compare(b.Ratio, a.Ratio),
 		cmp.Compare(b.Commits, a.Commits),
 		cmp.Compare(a.FirstFile, b.FirstFile),
 		cmp.Compare(a.SecondFile, b.SecondFile),
 	)
+}
+
+// compareFiles puts first the files that show a hidden coupling best: a pair with a higher ratio may have too few commits to
+// be as severe.
+func compareFiles(a, b CoChange) int {
+	return cmp.Or(cmp.Compare(b.severity(), a.severity()), compareRatios(a, b))
 }
 
 // isExpectedTogether says whether something explains that two packages change together: they are near, the code of one
@@ -117,7 +126,7 @@ func hiddenCoupling(change CoChange) Issue {
 		Target:   change.Second.ImportPath,
 		Description: fmt.Sprintf(
 			"Strong temporal co-change without code dependency: %s and %s changed together in %s commits (%d%% ratio).",
-			change.FirstFile, change.SecondFile, countOf(change.Commits, change.HistoryCut), change.percentage()),
+			change.FirstFile, change.SecondFile, countOf(change.Commits, change.HistoryCut), change.Percentage()),
 		Action: "Confirm a shared change requirement before choosing a shared abstraction " +
 			"or retaining separate implementations.",
 		Score: 1 - change.Ratio,

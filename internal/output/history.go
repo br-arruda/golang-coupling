@@ -3,7 +3,6 @@ package output
 import (
 	"cmp"
 	"fmt"
-	"math"
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
@@ -65,8 +64,11 @@ func (r Report) together() string {
 		return "No two files of different packages changed together often enough to tell.\n"
 	}
 	var rows [][]string
-	for _, each := range firstOf(slices.SortedFunc(slices.Values(r.CoChanges), compareCoChanges), r.All) {
-		rows = append(rows, []string{"`" + each.FirstFile + "`", "`" + each.SecondFile + "`", atLeast(each.HistoryCut) + fmt.Sprint(each.Commits), ratioOf(each)})
+	for _, each := range firstOf(balance.MostTogether(r.CoChanges), r.All) {
+		rows = append(rows, []string{
+			"`" + each.FirstFile + "`", "`" + each.SecondFile + "`",
+			atLeast(each.HistoryCut) + fmt.Sprint(each.Commits), fmt.Sprintf("%d%%", each.Percentage()),
+		})
 	}
 	return "This is what the history shows, evidence to confirm and not issues: the two files may share knowledge, or have " +
 		"changed together by chance. Pairs between packages that refer to each other are listed too.\n\n" +
@@ -74,22 +76,6 @@ func (r Report) together() string {
 			"those of the file that changed less%s.\n\n", len(rows),
 			numbered(len(r.CoChanges), "%d pair", "%d pairs"), seeAll(len(rows), len(r.CoChanges))) +
 		table([]string{"File", "File", "Commits Together", "Ratio"}, rows)
-}
-
-func compareCoChanges(a, b balance.CoChange) int {
-	return cmp.Or(
-		cmp.Compare(b.Ratio, a.Ratio),
-		cmp.Compare(b.Commits, a.Commits),
-		cmp.Compare(a.FirstFile, b.FirstFile),
-		cmp.Compare(a.SecondFile, b.SecondFile),
-	)
-}
-
-// ratioOf leaves the decimals out, as the description of a hidden coupling does for the same pair. It goes back to the
-// commits of the file that changed less, because a ratio of 0.57 times 100 is less than 57 in floating point.
-func ratioOf(together balance.CoChange) string {
-	less := int(math.Round(float64(together.Commits) / together.Ratio))
-	return fmt.Sprintf("%d%%", 100*together.Commits/less)
 }
 
 func firstOf[T any](each []T, all bool) []T {

@@ -99,7 +99,7 @@ func (j JSON) Write(w io.Writer) error {
 		Rationale:       j.rationale(),
 		Manifest:        manifestOf(j.Manifest),
 		Issues:          j.issues(inside),
-		CoChanges:       mostTogether(j.CoChanges),
+		CoChanges:       listOf(balance.MostTogether(j.CoChanges), coChangeOf),
 		Packages:        j.packages(inside),
 	})
 }

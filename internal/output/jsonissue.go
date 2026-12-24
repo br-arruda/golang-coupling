@@ -1,10 +1,8 @@
 package output
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
-	"slices"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
@@ -89,20 +87,4 @@ func coChangeOf(together balance.CoChange) coChangeDocument {
 		FirstFile: together.FirstFile, SecondFile: together.SecondFile,
 		Commits: together.Commits, Ratio: rounded(together.Ratio), Strong: together.IsStrong(),
 	}
-}
-
-// maxCoChanges is how many pairs of files the document has, as in the original.
-const maxCoChanges = 20
-
-// mostTogether are the pairs that the most commits changed.
-func mostTogether(pairs []balance.CoChange) []coChangeDocument {
-	sorted := slices.SortedFunc(slices.Values(pairs), func(a, b balance.CoChange) int {
-		return cmp.Or(
-			cmp.Compare(b.Commits, a.Commits),
-			cmp.Compare(b.Ratio, a.Ratio),
-			cmp.Compare(a.FirstFile, b.FirstFile),
-			cmp.Compare(a.SecondFile, b.SecondFile),
-		)
-	})
-	return listOf(sorted[:min(maxCoChanges, len(sorted))], coChangeOf)
 }
