@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -91,7 +93,48 @@ func (r *Revision) Run(directory string) (*Analysis, error) {
 	if err != nil {
 		return nil, made.explain(err, r.root, r.name)
 	}
+	if text := r.notRead(made.passedOver); text != "" {
+		got.Manifest.Notes = append(got.Manifest.Notes, manifest.Note{Name: "links-and-submodules", Text: text})
+	}
 	return got, nil
+}
+
+// notRead tells the links and the submodules that an analysis of the directory of now does read, empty when there is none.
+func (r *Revision) notRead(passedOver churn.PassedOver) string {
+	var what []string
+	if links := r.shown(passedOver.Links, ""); len(links) > 0 {
+		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), firstOf(links)))
+	}
+	if submodules := r.shown(passedOver.Submodules, "any.go"); len(submodules) > 0 {
+		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), firstOf(submodules)))
+	}
+	if len(what) == 0 {
+		return ""
+	}
+	return "Not read of the revision: " + strings.Join(what, " and ") +
+		"; the code there is compared with nothing, so an issue of it reads as new."
+}
+
+// shown gives the paths from the analyzed directory, with "/", of those that an analysis of now does not leave out: for a
+// directory, that is asked of a file in it.
+func (r *Revision) shown(paths []string, file string) []string {
+	var all []string
+	for _, each := range paths {
+		full := filepath.Join(r.at.Root, filepath.FromSlash(each))
+		inside, err := filepath.Rel(r.root, full)
+		if err != nil || isNeverRead(filepath.ToSlash(inside)) || r.settings.Excludes(filepath.Join(full, file)) {
+			continue
+		}
+		all = append(all, filepath.ToSlash(inside))
+	}
+	return all
+}
+
+// isNeverRead tells a test file, and what is in a directory that the go command, and so the discovery, leaves out.
+func isNeverRead(inside string) bool {
+	return strings.HasSuffix(inside, "_test.go") || slices.ContainsFunc(strings.Split(inside, "/"), func(name string) bool {
+		return name == "vendor" || name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
+	})
 }
 
 // revisionCopy is where the files of a revision are.
@@ -101,6 +144,8 @@ type revisionCopy struct {
 	// barrier is a go.mod that declares no module, above the root. It keeps one that is by chance above the temporary
 	// directories from being taken for that of a revision that has none.
 	barrier string
+	// passedOver is what the copy does not have.
+	passedOver churn.PassedOver
 }
 
 func copyOf(at churn.Revision, analyzed, directory string) (revisionCopy, error) {
@@ -118,7 +163,8 @@ func copyOf(at churn.Revision, analyzed, directory string) (revisionCopy, error)
 	if err := made.prepareIn(directory); err != nil {
 		return made, err
 	}
-	return made, at.Copy(filepath.ToSlash(inside), root)
+	made.passedOver, err = at.Copy(filepath.ToSlash(inside), root)
+	return made, err
 }
 
 // prepareIn makes the directories of the copy and the barrier. Once the caller has removed the directory, as when it is

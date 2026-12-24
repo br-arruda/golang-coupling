@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -238,4 +239,55 @@ func TestAShallowCloneWithoutTheRevisionGivesTheRemedyOfTheNoteOfItsHistory(t *t
 	}) {
 		t.Errorf("the notes are %+v, want that of the history to end with %q as the error of the revision", notes, remedy)
 	}
+}
+
+func TestTheLinksAndTheSubmodulesOfARevisionAreToldWithHowMany(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		"shop/go.mod": "module example.com/shop\n", "shop/a.go": "package shop\n", ".coupling.toml": "[analysis]\nexclude = ['shop/left/**']\n",
+	})
+	link, commit := objectOf(t, repository, "HEAD:shop/a.go"), objectOf(t, repository, "HEAD")
+	add := func(mode, object string, files ...string) {
+		for _, file := range files {
+			git(t, repository, "update-index", "--add", "--cacheinfo", mode+","+object+","+file)
+		}
+	}
+	tag := func(name string) {
+		git(t, repository, "commit", "--quiet", "--message", name)
+		git(t, repository, "tag", name)
+	}
+	// None of these is read when it is a file or a directory.
+	add("120000", link, "shop/left/link.go", "shop/link_test.go", "shop/testdata/link.go", "shop/_old/link.go", "other/link.go")
+	add("160000", commit, "shop/vendor/lib", "shop/.tools", "shop/left/lib", "other/lib")
+	tag("none")
+	add("120000", link, "shop/in/link.go")
+	tag("one")
+	add("120000", link, "shop/b.go", "shop/c.go")
+	add("160000", commit, "shop/lib")
+	tag("all")
+	const reads = "; the code there is compared with nothing, so an issue of it reads as new."
+	for revision, want := range map[string]string{
+		"none": "", "one": "Not read of the revision: 1 link to a file (in/link.go)" + reads,
+		"all": "Not read of the revision: 3 links to files (b.go, c.go, in/link.go) and 1 submodule (lib)" + reads,
+	} {
+		var got string
+		for _, note := range runAt(t, analysis.Options{Path: filepath.Join(repository, "shop")}, revision).Manifest.Notes {
+			if note.Name == "links-and-submodules" {
+				got = note.Text
+			}
+		}
+
+		if got != want {
+			t.Errorf("of the revision %s the note says %q, want %q", revision, got, want)
+		}
+	}
+}
+
+// objectOf is the name that git gives to what this expression selects.
+func objectOf(t *testing.T, repository, expression string) string {
+	t.Helper()
+	found, err := exec.Command("git", "-C", repository, "rev-parse", expression).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(found))
 }
