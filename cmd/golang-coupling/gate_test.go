@@ -1,0 +1,110 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestTheGateIsPrintedAndAProjectBelowItExitsWithOne(t *testing.T) {
+	root := projectOf(t, shop) // a D with one High issue
+	lenient := filepath.Join(root, "lenient.toml")
+	write(t, lenient, "[subdomains]\ngeneric = ['**']\n")
+	t.Chdir(root)
+	for _, test := range []struct {
+		args   []string
+		status int
+		blocks string // the last lines
+	}{
+		{nil, 1, "Blocking Issues:\n  - Grade D is below minimum C\n"},
+		{[]string{"."}, 1, "Blocking Issues:\n  - Grade D is below minimum C\n"},
+		{[]string{"-c", lenient}, 0, ""},
+
+		{[]string{"--min-grade", "D"}, 0, ""},
+		{[]string{"--min-grade=d"}, 0, ""},
+		{[]string{"--min-grade", "B"}, 1, "Blocking Issues:\n  - Grade D is below minimum B\n"},
+		{[]string{"--max-critical", "0"}, 0, ""},
+		{[]string{"--fail-on", "critical"}, 0, ""},
+		{[]string{"--fail-on", "HIGH"}, 1, "Blocking Issues:\n  - 1 issue at High severity or higher\n"},
+		{[]string{"--fail-on", "medium", "-c", lenient}, 0, ""},
+		{[]string{"--fail-on", "low", "-c", lenient}, 1, "Blocking Issues:\n  - 1 issue at Low severity or higher\n"},
+		{[]string{"--min-grade", "a", "--max-critical", "0", "--fail-on", "high"}, 1,
+			"Blocking Issues:\n  - Grade D is below minimum A\n  - 1 issue at High severity or higher\n"},
+	} {
+		var stdout, stderr strings.Builder
+
+		status := run(append([]string{"--check"}, test.args...), present, &stdout, &stderr)
+
+		gate, blocks, _ := strings.Cut(stdout.String(), "Blocking Issues:\n")
+		if status != test.status || stderr.Len() != 0 || !strings.HasPrefix(gate, "Coupling Quality Gate\n") ||
+			blocks != strings.TrimPrefix(test.blocks, "Blocking Issues:\n") {
+			t.Errorf("golang-coupling --check %v exited %d, says %q and printed\n%s\nwant %d, nothing and the gate, with\n%s",
+				test.args, status, stderr.String(), stdout.String(), test.status, test.blocks)
+		}
+	}
+}
+
+// No issue that the analysis finds is Critical today, so the number that reaches the gate is not seen in what is printed.
+func TestTheNumberOfCriticalIssuesToAllowReachesTheGate(t *testing.T) {
+	for _, want := range []uint{0, 3} {
+		asked, flags := newRequest(present)
+
+		err := asked.read(flags, []string{"--check", fmt.Sprintf("--max-critical=%d", want)})
+
+		if got := asked.gate.MaxCritical; err != nil || got == nil || *got != want {
+			t.Errorf("--max-critical=%d gives the gate %+v (error %v)", want, asked.gate, err)
+		}
+	}
+}
+
+func TestTheGateJudgesTheAnalysisThatTheOtherFlagsAskFor(t *testing.T) {
+	root := changingShop(t)
+	write(t, filepath.Join(root, "internal", "tax", "tax.go"), "package tax\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Of() int { return rates.Current }\n")
+	write(t, filepath.Join(root, "internal", "web", "page.go"), "package web\n\nimport \"example.com/shop/internal/tax\"\n\nfunc Page() int { return tax.Of() }\n")
+	const none = "  Critical issues: 0\n  High issues: 0\n  Medium issues: 0\n"
+	const high = "  Critical issues: 0\n  High issues: 1\n  Medium issues: 0\n"
+	for _, test := range []struct{ flag, metrics, blocks string }{
+		{"--git-months=4", high, "1 issue"},
+		{"--git-months=2", none, "1 issue"},
+		{"--max-deps=1", high, "2 issues"},
+		{"--max-dependents=1", "  Critical issues: 0\n  High issues: 1\n  Medium issues: 1\n", "2 issues"},
+	} {
+		var stdout, stderr strings.Builder
+
+		run([]string{"--check", "--fail-on", "low", test.flag, root}, present, &stdout, &stderr)
+
+		want := "\nMetrics:\n" + test.metrics + "\nBlocking Issues:\n  - " + test.blocks + " at Low severity or higher\n"
+		if !strings.HasSuffix(stdout.String(), want) || stderr.Len() != 0 {
+			t.Errorf("with %s the gate is\n%s\nand the error output is %q; want it to end with\n%s", test.flag, stdout.String(), stderr.String(), want)
+		}
+	}
+}
+
+func TestAGateIsSavedInAFileWithTheSameExitCode(t *testing.T) {
+	root := projectOf(t, shop)
+	for grade, want := range map[string]int{"A": 1, "F": 0} {
+		file := filepath.Join(t.TempDir(), "gate.txt")
+		var stdout, stderr strings.Builder
+
+		status := run([]string{"--check", "--min-grade", grade, "--output", file, root}, present, &stdout, &stderr)
+
+		saved, err := os.ReadFile(file)
+		if status != want || stdout.Len() != 0 || stderr.Len() != 0 || err != nil || !strings.HasPrefix(string(saved), "Coupling Quality Gate\n") {
+			t.Errorf("a gate that asks for %s exited %d, printed %q, says %q and saved (error %v)\n%s\nwant %d, nothing and the gate in the file",
+				grade, status, stdout.String(), stderr.String(), err, saved, want)
+		}
+	}
+}
+
+func TestAnErrorIsNotTakenForAGateThatFails(t *testing.T) {
+	var stdout, stderr strings.Builder
+
+	status := run([]string{"--check", filepath.Join(t.TempDir(), "missing")}, present, &stdout, &stderr)
+
+	if status != 1 || stdout.Len() != 0 || !strings.HasPrefix(stderr.String(), "golang-coupling: the path does not exist: ") {
+		t.Errorf("the gate of a path that does not exist exited %d, printed %q and says %q; want 1, nothing and that it does not exist",
+			status, stdout.String(), stderr.String())
+	}
+}
