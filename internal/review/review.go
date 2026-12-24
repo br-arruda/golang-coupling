@@ -1,0 +1,131 @@
+// Package review tells what a change does to a project, by the declarations of its packages: which were added, removed or
+// changed, and whether other packages can see it.
+package review
+
+import (
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
+)
+
+// Review is what the working tree has otherwise than a revision, in one directory. What was found in the code is apart from
+// what is not known. Files are named by their paths from that directory, with "/", and every list has one order.
+type Review struct {
+	// Name is the one of the project. It is never empty.
+	Name string
+	// Revision is as the person named it, and Commit is the whole name of its commit.
+	Revision, Commit string
+	// Parted is where the revision and what is checked out parted, nil when the revision is an ancestor.
+	Parted *Parted
+	// Packages are those with a file that was compared, by directory, also the ones where nothing was found.
+	Packages []Package
+	Unknown  Unknown
+}
+
+// Parted is the last commit that the revision and what is checked out both have.
+type Parted struct {
+	// At is its whole name, empty when none is known.
+	At string
+	// IsCut says that none is known in a shallow clone, which may not have it.
+	IsCut bool
+}
+
+// Unknown is what the review does not know of the change.
+type Unknown struct {
+	// NotCompared are the changed files that were not looked into, in the order of the reasons.
+	NotCompared []NotCompared
+	// Broken are the changed files that could not be read or do not parse.
+	Broken []Broken
+	// Elsewhere is how many files changed in the repository out of the directory.
+	Elsewhere int
+	// Manifest is what was not read of the whole project.
+	Manifest manifest.Manifest
+}
+
+// NotCompared are the changed files that were not compared for one reason.
+type NotCompared struct {
+	Reason Reason
+	Files  []string
+}
+
+// Reason is why a changed file is not compared. Its text is short, in kebab-case, and never changes.
+type Reason string
+
+// The reasons.
+const (
+	Tests         Reason = "test"
+	Generated     Reason = "generated"
+	NotGo         Reason = "not-go"
+	NotBuilt      Reason = "other-platform"
+	Excluded      Reason = "excluded"
+	NeverRead     Reason = "directory-left-out"
+	Links         Reason = "link"
+	Submodules    Reason = "submodule"
+	InNoModule    Reason = "no-module"
+	InClosedPlace Reason = "directory-unreadable"
+	InMixedPlace  Reason = "many-packages"
+)
+
+// Reasons are all of them, in the order of a report.
+var Reasons = []Reason{
+	Tests, Generated, NotGo, NotBuilt, Excluded, NeverRead, Links, Submodules, InNoModule, InMixedPlace, InClosedPlace,
+}
+
+// Broken is a changed file that could not be read or does not parse, on one side at least. It is compared on none, as what
+// it declares would read as if it were all new or all gone.
+type Broken struct {
+	File string
+	// AtRevision says that it is the one of the revision, and not the one of the working tree.
+	AtRevision bool
+	// Line and Error are those of the first error, and Line is 0 for a file that could not be read.
+	Line  int
+	Error string
+}
+
+// Package is a package with files that were compared.
+type Package struct {
+	// Directory is its path from the analyzed one, with "/", or "." for that one.
+	Directory string
+	// ImportPath and Name are those of now or, when it is gone, those that it had.
+	ImportPath, Name string
+	// Was is the name that it had, when it has another.
+	Was string
+	// Is is Added or Removed for a whole package, and empty for one that is on both sides or when a file that could not be read may
+	// have it.
+	Is Change
+	// Command says that no package can import it, so that nothing that it declares is seen.
+	Command bool
+	// Files are those that were compared.
+	Files []string
+	// Declarations are the ones that are not as they were, by change and name. The members of a type that is all new or all gone
+	// are not in it.
+	Declarations []Declaration
+}
+
+// Change is what was done to a declaration or to a package.
+type Change string
+
+// The changes.
+const (
+	Added   Change = "added"
+	Removed Change = "removed"
+	// Visible is a change of what another package sees.
+	Visible Change = "changed-for-others"
+	// Inside is a change that no other package sees.
+	Inside Change = "changed-inside"
+)
+
+// Changes are all of them, in the order of a report.
+var Changes = []Change{Added, Removed, Visible, Inside}
+
+// Declaration is one that is not as it was.
+type Declaration struct {
+	// Name is the one that a trace gives it.
+	Name   string
+	Kind   coupling.DeclarationKind
+	Change Change
+	// Exported says whether another package can name it, now or at the revision.
+	Exported bool
+	// File and Line are where it is or, when it was removed, where it was.
+	File string
+	Line int
+}

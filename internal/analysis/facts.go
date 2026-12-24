@@ -14,34 +14,37 @@ import (
 
 // factsOf gathers what this analysis did not look at. The history and the error are the two that churn.Read gave.
 func factsOf(settings rules, found *source.Discovery, reading *source.Reading, history churn.History, noHistory error) manifest.Facts {
-	reason, words := whyNoHistory(noHistory)
+	facts := factsOfFiles(settings, found)
+	facts.NoHistory, facts.GitWords = whyNoHistory(noHistory)
+	facts.Edges = history.Edges
+	facts.WideCommits = history.Wide
+	facts.CountedCommits = history.Counted
+	facts.MostlyWide = !isEvidence(history)
+	facts.ExportsNotRead = exportsNotRead(reading.Project)
+	facts.MaxPackages = churn.MaxDirectories
+	facts.OutsideNotRead = reading.OutsideNotRead
+	facts.Unreadable = append(facts.Unreadable, unparsed(reading)...)
 	shown := namesIn(reading.Project)
-	untied, untiedNames := untiedIn(reading)
+	facts.TypeErrors = typeErrors(reading, shown)
+	facts.ImportCycles = importCycles(reading, shown)
+	facts.Untied, facts.UntiedNames = untiedIn(reading)
+	facts.UnknownVolatility = unknownVolatility(reading.Project)
+	return facts
+}
+
+// factsOfFiles gathers what the search for the files did not take, before any of them is read whole.
+func factsOfFiles(settings rules, found *source.Discovery) manifest.Facts {
 	return manifest.Facts{
 		Platform:             source.Platform(),
-		NoHistory:            reason,
-		GitWords:             words,
-		Edges:                history.Edges,
-		WideCommits:          history.Wide,
-		CountedCommits:       history.Counted,
-		MostlyWide:           !isEvidence(history),
-		ExportsNotRead:       exportsNotRead(reading.Project),
-		MaxPackages:          churn.MaxDirectories,
 		PartialModule:        partialModule(found),
 		ConfigurationOutside: outside(settings.analyzed, settings.File()),
-		OutsideNotRead:       reading.OutsideNotRead,
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),
-		Unreadable:           append(leftOut(found, source.Unreadable), unparsed(reading)...),
+		Unreadable:           leftOut(found, source.Unreadable),
 		Closed:               closed(found),
 		Mixed:                mixed(found),
 		OutsideModules:       leftOut(found, source.OutsideModules),
-		TypeErrors:           typeErrors(reading, shown),
-		ImportCycles:         importCycles(reading, shown),
-		Untied:               untied,
-		UntiedNames:          untiedNames,
 		Unmatched:            unmatched(settings, found),
-		UnknownVolatility:    unknownVolatility(reading.Project),
 	}
 }
 

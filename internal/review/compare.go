@@ -1,0 +1,103 @@
+package review
+
+import (
+	"cmp"
+	"slices"
+
+	"github.com/br-arruda/golang-coupling/internal/source"
+)
+
+// File is a file of a package with what it declares.
+type File struct {
+	Path     string
+	Declared []source.Declared
+}
+
+// Compare tells what the changed files of a package declare otherwise than they did, whichever of them has it. The files that
+// did not change are not needed: what goes to another file or comes from it changes both. In a package that cannot be
+// imported, nothing is seen by another.
+func Compare(before, after []File, importable bool) []Declaration {
+	were, are := byName(before), byName(after)
+	var found []Declaration
+	for name, was := range were {
+		if is, ok := are[name]; !ok {
+			if stands(was, are) {
+				found = append(found, was.changed(Removed, importable))
+			}
+		} else if change := changeOf(was, is, importable); change != "" {
+			found = append(found, is.changed(change, importable))
+		}
+	}
+	for name, is := range are {
+		if _, ok := were[name]; !ok && stands(is, were) {
+			found = append(found, is.changed(Added, importable))
+		}
+	}
+	slices.SortFunc(found, func(a, b Declaration) int {
+		return cmp.Or(
+			cmp.Compare(slices.Index(Changes, a.Change), slices.Index(Changes, b.Change)),
+			cmp.Compare(a.Name, b.Name),
+		)
+	})
+	return found
+}
+
+// declared is a declaration with its file.
+type declared struct {
+	source.Declared
+	file string
+}
+
+// named are the declarations of one name: more than one of "init" and of "_".
+type named []declared
+
+// names has what some files of a package declare, by name.
+type names map[string]named
+
+func byName(files []File) names {
+	all := names{}
+	for _, file := range files {
+		for _, each := range file.Declared {
+			all[each.Name] = append(all[each.Name], declared{each, file.Path})
+		}
+	}
+	return all
+}
+
+// stands says whether a declaration that the other side does not have is told by itself: a member of a type that the other
+// side does not have either is told with the type.
+func stands(of named, other names) bool {
+	owner := of[0].In
+	return owner == "" || other[owner] != nil
+}
+
+func changeOf(was, is named, importable bool) Change {
+	seen := func(d declared) string { return d.Seen }
+	whole := func(d declared) string { return d.Whole }
+	switch {
+	case importable && is[0].Exported && !sameTexts(was, is, seen):
+		return Visible
+	case !sameTexts(was, is, whole) || !source.SameOrder(was[0].Declared, is[0].Declared):
+		return Inside
+	default:
+		return ""
+	}
+}
+
+func sameTexts(a, b named, text func(declared) string) bool {
+	texts := func(of named) []string {
+		all := make([]string, len(of))
+		for i, each := range of {
+			all[i] = text(each)
+		}
+		return slices.Sorted(slices.Values(all))
+	}
+	return slices.Equal(texts(a), texts(b))
+}
+
+func (n named) changed(change Change, importable bool) Declaration {
+	first := n[0]
+	return Declaration{
+		Name: first.Name, Kind: first.Kind, Change: change, Exported: importable && first.Exported, File: first.file, Line: first.Line,
+	}
+}
