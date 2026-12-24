@@ -13,8 +13,17 @@ import (
 // exported method of an exported type, by its name, "Name" or "Type.Method". Two versions of a declaration have the same
 // text when nothing that another package can see of it differs: bodies, comments, tags, the names of parameters and the
 // fields that are not exported are not in it, nor how the code is laid out. Of a constant and of a variable it has the
-// value as it is written. A text that is no Go file is an error.
+// value as it is written. A generated file offers nothing that a person decided, so it exports nothing here. A text that is
+// no Go file is an error.
 func Exports(text string) (map[string]string, error) {
+	clause, err := parser.ParseFile(token.NewFileSet(), "", text, parser.PackageClauseOnly|parser.ParseComments)
+	if err != nil {
+		return nil, err
+	}
+	if isGenerated(clause) {
+		return map[string]string{}, nil
+	}
+	// The comments are left out from here on, so that none is printed.
 	tree, err := parser.ParseFile(token.NewFileSet(), "", text, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
