@@ -1,6 +1,8 @@
 package analysis_test
 
 import (
+	"fmt"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -87,6 +89,31 @@ func TestOfAHubTheCommitsThatChangedWhatItExportsAreCountedAndTheirNamesKept(t *
 			wantExports(t, got, "kit", coupling.ExportEvidence{Read: true, Commits: test.changed, Changed: test.names})
 		})
 	}
+}
+
+func TestAPackageThatOftenChangesInsideIsNoRiskForThoseThatShareWhatDoesNotChange(t *testing.T) {
+	files := maps.Clone(writesAVariable)
+	for i := range 8 {
+		files[fmt.Sprintf("p%d/p.go", i)] = fmt.Sprintf("package p%d\n", i)
+	}
+	repository := repositoryOf(t, files) // in one commit, which is wide: that it made the variable is no evidence
+	for range 26 {
+		commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"))
+	}
+	none := uint(0)
+	options := analysis.Options{Path: repository, AllIssues: true, MaxDependents: &none}
+
+	wantIssues(t, run(t, options),
+		"Medium Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
+		"Low High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
+	)
+
+	commitFiles(t, repository, map[string]string{"internal/rates/now.go": "package rates\n\nvar Current int = 1\n"})
+
+	wantIssues(t, run(t, options),
+		"High Cascading Change Risk: example.com/shop/internal/web -> example.com/shop/internal/rates",
+		"Low High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
+	)
 }
 
 func TestOnlyTheHubsAndThePackagesWhoseVariablesAreWrittenAreLookedAt(t *testing.T) {

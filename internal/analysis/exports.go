@@ -112,9 +112,6 @@ type exportReader map[string]map[string]string
 func (r exportReader) changedBy(files churn.Change) (names []string, isChanged bool) {
 	before, after := offer{}, offer{}
 	for _, file := range files {
-		if file.Before.ID == file.After.ID {
-			continue
-		}
 		isBeforeRead, isAfterRead := before.add(r.read(file.Before)), after.add(r.read(file.After))
 		isChanged = isChanged || !isBeforeRead || !isAfterRead
 	}

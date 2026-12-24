@@ -26,6 +26,7 @@ type Order struct{ ID int }
 type line struct{}
 type Alias = Order
 type List[T any] []T
+type Pair[K, V any] struct{ key K }
 
 func New() *Order { return nil }
 func parse() {}
@@ -34,13 +35,16 @@ func (o Order) lines() {}
 func (l line) Total() int { return 0 }
 func (l *List[T]) Add(item T) {}
 func (Order) Close() error { return nil }
+func (p *Pair[K, V]) Key() K { return p.key }
+func (o (*Order)) Reopen() {}
+func ([]int) Sum() int { return 0 }
 
 const Limit, step = 3, 4
 var Out, in io.Writer
 var _ io.Closer = Order{}
 `)
 
-	want := []string{"Alias", "Limit", "List", "List.Add", "New", "Order", "Order.Close", "Order.Total", "Out"}
+	want := []string{"Alias", "Limit", "List", "List.Add", "New", "Order", "Order.Close", "Order.Reopen", "Order.Total", "Out", "Pair", "Pair.Key"}
 	if got := slices.Sorted(maps.Keys(exports)); !slices.Equal(got, want) {
 		t.Errorf("the file exports %q, want %q", got, want)
 	}
