@@ -12,14 +12,14 @@ type Report struct {
 	InternalCouplings int
 	// Score is the mean of those of the internal couplings, from 0 to 1, the best and that of a project with none.
 	Score float64
-	// Grade follows the listed issues that are not diagnostics.
+	// Grade follows the issues that are neither diagnostics nor Low.
 	Grade Grade
 	// Reason explains the grade.
 	Reason Reason
 }
 
 // NewReport concludes on a project from its couplings and the issues found in it, in any order. The Low issues are left
-// out unless all are asked for.
+// out unless all are asked for, which changes the list and its counts, and never the grade nor what drives it.
 func NewReport(project *coupling.Project, found []Issue, all bool) Report {
 	report := Report{Issues: list(found, all), Score: 1}
 	total := 0.0
@@ -41,9 +41,13 @@ func NewReport(project *coupling.Project, found []Issue, all bool) Report {
 func (r Report) Count(severity Severity) int { return count(r.Issues, severity) }
 
 func count(issues []Issue, severity Severity) int {
+	return countIf(issues, func(issue Issue) bool { return issue.Severity == severity })
+}
+
+func countIf(issues []Issue, counts func(Issue) bool) int {
 	n := 0
 	for _, issue := range issues {
-		if issue.Severity == severity {
+		if counts(issue) {
 			n++
 		}
 	}

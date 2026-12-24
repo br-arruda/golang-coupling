@@ -2,6 +2,7 @@ package balance
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -42,15 +43,15 @@ func TestTheReasonNamesUpToThreeKindsThatWeighMost(t *testing.T) {
 		want  []Contribution
 	}{
 		{"a fourth kind", slices.Concat(
-			issuesOfKind(GodPackage, Medium), issuesOfKind(HiddenCoupling, High),
-			issuesOfKind(PrimitiveObsession, Low), issuesOfKind(GlobalComplexity, Critical),
-		), []Contribution{{GlobalComplexity, 1, Critical}, {HiddenCoupling, 1, High}, {GodPackage, 1, Medium}}},
+			issuesOfKind(GodPackage, High), issuesOfKind(HiddenCoupling, Critical),
+			issuesOfKind(PrimitiveObsession, Medium), issuesOfKind(GlobalComplexity, Critical, Medium),
+		), []Contribution{{GlobalComplexity, 2, Critical}, {HiddenCoupling, 1, Critical}, {GodPackage, 1, High}}},
 		{"many mild issues against a bad one", slices.Concat(
-			issuesOfKind(GlobalComplexity, Critical), issuesOfKind(GodPackage, Medium, Medium, Low),
+			issuesOfKind(GlobalComplexity, Critical), issuesOfKind(GodPackage, Medium, Medium, Medium),
 		), []Contribution{{GodPackage, 3, Medium}, {GlobalComplexity, 1, Critical}}},
 		{"the same weight, in more issues", slices.Concat(
-			issuesOfKind(CascadingChangeRisk, Critical), issuesOfKind(GodPackage, Low, High), issuesOfKind(HiddenCoupling, Medium, Low, Low),
-		), []Contribution{{HiddenCoupling, 3, Medium}, {GodPackage, 2, High}, {CascadingChangeRisk, 1, Critical}}},
+			issuesOfKind(CascadingChangeRisk, Critical), issuesOfKind(HiddenCoupling, Medium, Medium),
+		), []Contribution{{HiddenCoupling, 2, Medium}, {CascadingChangeRisk, 1, Critical}}},
 		{"the same weight and count", inThisOrder(
 			issuesOfKind(CascadingChangeRisk, High), issuesOfKind(HiddenCoupling, High), issuesOfKind(GlobalComplexity, High),
 			issuesOfKind(PrimitiveObsession, High), issuesOfKind(GodPackage, High), issuesOfKind(HighEfferentCoupling, High),
@@ -59,6 +60,10 @@ func TestTheReasonNamesUpToThreeKindsThatWeighMost(t *testing.T) {
 		{"diagnostics", slices.Concat(
 			issuesOfKind(AccidentalVolatility, Medium, Medium), issuesOfKind(GodPackage, Medium),
 		), []Contribution{{GodPackage, 1, Medium}}},
+		{"low issues", slices.Concat(
+			issuesOfKind(PrimitiveObsession, Low, Low, Low), issuesOfKind(GodPackage, Medium, Low),
+		), []Contribution{{GodPackage, 1, Medium}}},
+		{"only low issues", issuesOfKind(PrimitiveObsession, Low), nil},
 		{"no issue", nil, nil},
 	} {
 		if got := NewReport(projectWith(100), test.found, true).Reason.Leading; !slices.Equal(got, test.want) {
@@ -68,7 +73,7 @@ func TestTheReasonNamesUpToThreeKindsThatWeighMost(t *testing.T) {
 }
 
 func TestTheReasonNamesTheDimensionThatWeighsMost(t *testing.T) {
-	strength, distance, volatility := issuesOfKind(PrimitiveObsession, Low), issuesOfKind(GodPackage, Low), issuesOfKind(HiddenCoupling, Low)
+	strength, distance, volatility := issuesOfKind(PrimitiveObsession, Medium), issuesOfKind(GodPackage, Medium), issuesOfKind(HiddenCoupling, Medium)
 	for _, test := range []struct {
 		name  string
 		found []Issue
@@ -76,6 +81,8 @@ func TestTheReasonNamesTheDimensionThatWeighsMost(t *testing.T) {
 	}{
 		{"no issue", nil, ""},
 		{"only a diagnostic", issuesOfKind(AccidentalVolatility, Critical), ""},
+		{"only a low issue", issuesOfKind(GodPackage, Low), ""},
+		{"low issues beside one that counts", slices.Concat(issuesOfKind(GodPackage, Low, Low, Low), strength), StrengthDimension},
 		{"a tie of the three", slices.Concat(strength, distance, volatility), VolatilityDimension},
 		{"a tie of strength and distance", slices.Concat(strength, distance), DistanceDimension},
 		{"a tie of strength and volatility", slices.Concat(strength, volatility), VolatilityDimension},
@@ -84,10 +91,10 @@ func TestTheReasonNamesTheDimensionThatWeighsMost(t *testing.T) {
 			issuesOfKind(PrimitiveObsession, High), issuesOfKind(GodPackage, Medium), issuesOfKind(GlobalComplexity, Medium),
 		), DistanceDimension},
 
-		{"global complexity", issuesOfKind(GlobalComplexity, Low), DistanceDimension},
-		{"cascading change risk", issuesOfKind(CascadingChangeRisk, Low), VolatilityDimension},
-		{"high efferent coupling", issuesOfKind(HighEfferentCoupling, Low), DistanceDimension},
-		{"high afferent coupling", issuesOfKind(HighAfferentCoupling, Low), DistanceDimension},
+		{"global complexity", issuesOfKind(GlobalComplexity, Medium), DistanceDimension},
+		{"cascading change risk", issuesOfKind(CascadingChangeRisk, Medium), VolatilityDimension},
+		{"high efferent coupling", issuesOfKind(HighEfferentCoupling, Medium), DistanceDimension},
+		{"high afferent coupling", issuesOfKind(HighAfferentCoupling, Medium), DistanceDimension},
 		{"a god package", distance, DistanceDimension},
 		{"primitive obsession", strength, StrengthDimension},
 		{"hidden coupling", volatility, VolatilityDimension},
@@ -107,10 +114,10 @@ func TestTheReasonForAGradeWithIssuesReadsAsOneLine(t *testing.T) {
 	}{
 		{
 			found: issuesOfKind(GodPackage, Medium, Medium, Low),
-			want:  "Driven by 3 medium/low issue(s), led by God Package (3); distance is the largest contributor.",
+			want:  "Driven by 2 medium issue(s), led by God Package (2); distance is the largest contributor.",
 		},
 		{
-			found: slices.Concat(issuesOfKind(GlobalComplexity, Critical, High), issuesOfKind(HiddenCoupling, High, Medium), issuesOfKind(PrimitiveObsession, Low)),
+			found: slices.Concat(issuesOfKind(GlobalComplexity, Critical, High), issuesOfKind(HiddenCoupling, High, Medium, Low), issuesOfKind(PrimitiveObsession, Medium)),
 			want: "Driven by 3 high/critical issue(s), led by Global Complexity (2), Hidden Coupling (2), Primitive Obsession (1); " +
 				"distance is the largest contributor. Volatility/churn contributes through 2 issue(s).",
 			note: "Volatility/churn contributes through 2 issue(s).",
@@ -123,7 +130,7 @@ func TestTheReasonForAGradeWithIssuesReadsAsOneLine(t *testing.T) {
 		},
 		{
 			found: slices.Concat(issuesOfKind(GodPackage, Medium), accidental),
-			want: "Driven by 1 medium/low issue(s), led by God Package (1); distance is the largest contributor. " +
+			want: "Driven by 1 medium issue(s), led by God Package (1); distance is the largest contributor. " +
 				"Volatility/churn contributes through 0 issue(s), plus 2 accidental-volatility diagnostic(s) reported but not graded.",
 			note: "Volatility/churn contributes through 0 issue(s), plus 2 accidental-volatility diagnostic(s) reported but not graded.",
 		},
@@ -134,6 +141,48 @@ func TestTheReasonForAGradeWithIssuesReadsAsOneLine(t *testing.T) {
 		}
 		if got.VolatilityNote != test.note {
 			t.Errorf("the note about volatility is\n%q, want\n%q", got.VolatilityNote, test.note)
+		}
+	}
+}
+
+func TestAskingForAllTheIssuesChangesNeitherTheGradeNorTheReason(t *testing.T) {
+	low := issuesOfKind(PrimitiveObsession, Low, Low)
+	for name, found := range map[string][]Issue{
+		"high issues":         issuesOfKind(GlobalComplexity, High),
+		"medium issues":       issuesOfKind(GodPackage, Medium),
+		"volatility":          issuesOfKind(HiddenCoupling, Medium, Low, Low),
+		"issues, diagnostics": slices.Concat(issuesOfKind(GodPackage, Medium), issuesOfKind(AccidentalVolatility, Medium)),
+	} {
+		for _, internal := range []int{0, 5, 100} {
+			project, found := projectWith(internal), slices.Concat(low, found)
+
+			byDefault, all := NewReport(project, found, false), NewReport(project, found, true)
+
+			if byDefault.Count(Low) != 0 || all.Count(Low) < len(low) {
+				t.Errorf("%d low issues are listed by default, and %d when all are asked for", byDefault.Count(Low), all.Count(Low))
+			}
+			if all.Grade != byDefault.Grade || !reflect.DeepEqual(all.Reason, byDefault.Reason) {
+				t.Errorf("with %s and %d internal couplings, asking for all changes %v, %+v\nto %v, %+v",
+					name, internal, byDefault.Grade, byDefault.Reason, all.Grade, all.Reason)
+			}
+		}
+	}
+}
+
+func TestWithNoIssueThatCountsTheReasonOnlyAddsTheListedLowIssuesThatWereNotGraded(t *testing.T) {
+	low, diagnostic := issuesOfKind(PrimitiveObsession, Low, Low), issuesOfKind(AccidentalVolatility, Medium)
+	for _, found := range [][]Issue{low, slices.Concat(low, diagnostic)} {
+		for _, internal := range []int{0, 5, 100} {
+			project := projectWith(internal)
+
+			byDefault, all := NewReport(project, found, false), NewReport(project, found, true)
+
+			want := byDefault.Reason
+			want.Summary += " 2 low issue(s) reported but not graded."
+			if all.Grade != byDefault.Grade || !reflect.DeepEqual(all.Reason, want) {
+				t.Errorf("with %d internal couplings, when all are asked for the grade is %v for\n%+v, want %v for\n%+v",
+					internal, all.Grade, all.Reason, byDefault.Grade, want)
+			}
 		}
 	}
 }

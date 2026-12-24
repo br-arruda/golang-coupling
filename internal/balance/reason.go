@@ -49,14 +49,15 @@ var dimensions = map[Kind]Dimension{
 	HiddenCoupling:       VolatilityDimension,
 }
 
-// weight is how much an issue of this severity counts in the reason for a grade.
+// weight is how much a graded issue of this severity counts in the reason for the grade.
 func (s Severity) weight() int { return int(s) }
 
 func reasonFor(listed []Issue, internalCouplings int) Reason {
 	issues := graded(listed)
-	diagnostics := len(listed) - len(issues)
+	diagnostics := countIf(listed, func(issue Issue) bool { return issue.Kind.Diagnostic() })
 	if len(issues) == 0 {
-		return Reason{Summary: withoutIssues(internalCouplings, diagnostics)}
+		return Reason{Summary: lackOfIssues(internalCouplings) +
+			notGraded(diagnostics, "diagnostic(s)") + notGraded(len(listed)-diagnostics, "low issue(s)")}
 	}
 	reason := Reason{
 		Leading:        leadingKinds(issues),
@@ -96,12 +97,7 @@ func dominantDimension(issues []Issue) Dimension {
 }
 
 func volatilityNote(issues []Issue, diagnostics int) string {
-	volatile := 0
-	for _, issue := range issues {
-		if dimensions[issue.Kind] == VolatilityDimension {
-			volatile++
-		}
-	}
+	volatile := countIf(issues, func(issue Issue) bool { return dimensions[issue.Kind] == VolatilityDimension })
 	note := fmt.Sprintf("Volatility/churn contributes through %d issue(s)", volatile)
 	switch {
 	case diagnostics > 0:
@@ -117,7 +113,7 @@ func severityPhrase(issues []Issue) string {
 	if severe := count(issues, Critical) + count(issues, High); severe > 0 {
 		return fmt.Sprintf("%d high/critical issue(s)", severe)
 	}
-	return fmt.Sprintf("%d medium/low issue(s)", len(issues))
+	return fmt.Sprintf("%d medium issue(s)", len(issues))
 }
 
 func kindsPhrase(contributions []Contribution) string {
@@ -128,12 +124,12 @@ func kindsPhrase(contributions []Contribution) string {
 	return strings.Join(names, ", ")
 }
 
-func withoutIssues(internalCouplings, diagnostics int) string {
-	summary := lackOfIssues(internalCouplings)
-	if diagnostics > 0 {
-		summary += fmt.Sprintf(" %d diagnostic(s) reported but not graded.", diagnostics)
+// notGraded adds to a summary the listed issues that did not count, if there are any.
+func notGraded(count int, what string) string {
+	if count == 0 {
+		return ""
 	}
-	return summary
+	return fmt.Sprintf(" %d %s reported but not graded.", count, what)
 }
 
 func lackOfIssues(internalCouplings int) string {
