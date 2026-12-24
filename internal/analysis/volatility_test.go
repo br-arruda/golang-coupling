@@ -1,0 +1,113 @@
+package analysis_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/config"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+)
+
+const module = "example.com/shop"
+
+func TestAPackageIsDescribedWithWhatIsDeclaredAndWithItsCommits(t *testing.T) {
+	root := directoryWith(t, ".coupling.toml", `
+[analysis]
+prelude_packages = ["log"]
+[subdomains]
+core = ["pricing"]
+[volatility]
+medium = ["log"]
+high = ["pricing"]
+`)
+	project := projectIn(t, root, ".", "pricing", "log")
+	history := churn.History{Root: root, DirectoryCommits: map[string]int{".": 7, "pricing": 3, "other": 9}}
+
+	analysis.DescribeVolatility(project, load(t, root), history)
+
+	wantTraits(t, project, root, ".", false, coupling.VolatilityEvidence{HistoryRead: true, Commits: 7})
+	wantTraits(t, project, root, "pricing", false, coupling.VolatilityEvidence{
+		Subdomain: coupling.Core, Override: coupling.HighVolatility, HistoryRead: true, Commits: 3,
+	})
+	wantTraits(t, project, root, "log", true, coupling.VolatilityEvidence{Override: coupling.MediumVolatility, HistoryRead: true})
+}
+
+func TestAPackageWithNoKnownDirectoryIsLeftAsItIs(t *testing.T) {
+	root := directoryWith(t, ".coupling.toml", "[subdomains]\ncore = ['**']\n")
+	project := projectIn(t, root)
+	described, undescribed := packageOf("described"), packageOf("undescribed")
+	want := coupling.Traits{Functions: 12, Volatility: coupling.VolatilityEvidence{Override: coupling.LowVolatility}}
+	project.AddPackage(described)
+	project.AddPackage(undescribed)
+	project.Describe(described, want)
+
+	analysis.DescribeVolatility(project, load(t, root), churn.History{Root: root})
+
+	if got, _ := project.Traits(described); got != want {
+		t.Errorf("of a package with no directory the project knows %+v, want %+v", got, want)
+	}
+	if got, known := project.Traits(undescribed); known {
+		t.Errorf("a package that was not described is now %+v", got)
+	}
+}
+
+// directoryWith makes a temporary directory with one file, and gives its path as the history of git names it.
+func directoryWith(t *testing.T, file, content string) string {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, file), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// projectIn makes a module with a package in each of these directories, described as after the reading of the code.
+func projectIn(t *testing.T, root string, directories ...string) *coupling.Project {
+	t.Helper()
+	project := coupling.NewProject(module)
+	for _, directory := range directories {
+		full := filepath.Join(root, filepath.FromSlash(directory))
+		if err := os.MkdirAll(full, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		project.AddPackage(packageOf(directory))
+		project.Describe(packageOf(directory), read(full))
+	}
+	return project
+}
+
+func packageOf(directory string) coupling.Package {
+	if directory == "." {
+		return coupling.Package{ImportPath: module, ModulePath: module}
+	}
+	return coupling.Package{ImportPath: module + "/" + directory, ModulePath: module}
+}
+
+// read is what the reading of the code learned of the package in a directory.
+func read(directory string) coupling.Traits {
+	return coupling.Traits{Directory: directory, Command: true, Functions: 12, Types: 3}
+}
+
+func load(t *testing.T, analyzed string) *config.Config {
+	t.Helper()
+	settings, err := config.Load(analyzed, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return settings
+}
+
+func wantTraits(t *testing.T, project *coupling.Project, root, directory string, prelude bool, evidence coupling.VolatilityEvidence) {
+	t.Helper()
+	want := read(filepath.Join(root, filepath.FromSlash(directory)))
+	want.Prelude, want.Volatility = prelude, evidence
+	if got, _ := project.Traits(packageOf(directory)); got != want {
+		t.Errorf("of the package in %q the project knows\n%+v, want\n%+v", directory, got, want)
+	}
+}
