@@ -92,6 +92,8 @@ func answer(asked *request, found *analysis.Analysis, baseline *output.Baseline,
 	switch {
 	case asked.impact != "":
 		return impactOf(asked, summary, changed), true
+	case asked.hotspots != nil:
+		return hotspotsOf(asked, summary), true
 	case asked.json:
 		return output.JSON{
 			Summary: summary, Version: ownVersion(), History: found.History, CoChanges: found.CoChanges, Baseline: baseline,

@@ -63,6 +63,18 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--trace", "New", "--baseline", "main"}, "--trace does not go with --baseline: the command prints one of the two"},
 		{[]string{"--trace", "New", "--impact", "main"}, "--trace does not go with --impact: the command prints one of the two"},
 
+		{[]string{"--hotspots", "--summary"}, "--hotspots does not go with --summary: the command prints one of the two"},
+		{[]string{"--hotspots", "--check"}, "--hotspots does not go with --check: the command prints one of the two"},
+		{[]string{"--hotspots=3", "--baseline", "main"}, "--hotspots does not go with --baseline: the command prints one of the two"},
+		{[]string{"--hotspots", "--impact", "store"}, "--hotspots does not go with --impact: the command prints one of the two"},
+		{[]string{"--hotspots", "--trace", "New"}, "--hotspots does not go with --trace: the command prints one of the two"},
+		{[]string{"--hotspots=0"}, `"0" for "--hotspots"`},
+		{[]string{"--hotspots=-2"}, `"-2" for "--hotspots"`},
+		{[]string{"--hotspots=many"}, `"many" for "--hotspots"`},
+		{[]string{"--hotspots="}, `"" for "--hotspots"`},
+		{[]string{"--verbose"}, "--verbose goes only with --hotspots"},
+		{[]string{"--json", "--verbose"}, "--verbose goes only with --hotspots"},
+
 		{[]string{"--json", "--summary"}, "--json does not go with --summary: the command prints one of the two"},
 		{[]string{"-s", "--json", "--all"}, "--json does not go with --summary: the command prints one of the two"},
 		{[]string{"--baseline"}, "flag needs an argument: --baseline"},

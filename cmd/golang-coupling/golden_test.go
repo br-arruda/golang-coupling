@@ -17,13 +17,16 @@ import (
 //	go run -ldflags "-X main.version=1.2.3" . --no-git --json --output testdata/shop.json testdata/shop
 //	go run . --no-git --impact store --output testdata/shop-impact.golden testdata/shop
 //	go run -ldflags "-X main.version=1.2.3" . --no-git --impact store --json --output testdata/shop-impact.json testdata/shop
+//	go run . --no-git --hotspots --output testdata/shop-hotspots.golden testdata/shop
+//	go run . --no-git --hotspots=1 --verbose --output testdata/shop-hotspots-verbose.golden testdata/shop
 func TestTheBuiltCommandPrintsTheTextsThatAreKept(t *testing.T) {
 	binary := built(t, "-ldflags", "-X main.version=1.2.3")
 	project := filepath.Join("testdata", "shop")
 	for file, args := range map[string][]string{
 		"shop.golden": {"--summary"}, "shop-report.golden": nil, "shop.json": {"--json"},
 		"shop-impact.golden": {"--impact", "store"}, "shop-impact.json": {"--impact", "store", "--json"},
-		"shop-trace.golden": {"--trace", "Book.Place"},
+		"shop-trace.golden": {"--trace", "Book.Place"}, "shop-hotspots.golden": {"--hotspots"},
+		"shop-hotspots-verbose.golden": {"--hotspots=1", "--verbose"},
 	} {
 		expectPrinted(t, file, 0, exec.Command(binary, append(args, "--no-git", project)...))
 	}

@@ -48,6 +48,9 @@ func descriptions(flags *pflag.FlagSet) string {
 		}
 		value, description := pflag.UnquoteUsage(flag)
 		form := strings.TrimSpace(flag.Name + " " + value)
+		if value != "" && flag.NoOptDefVal != "" {
+			form = fmt.Sprintf("%s[=%s]", flag.Name, value)
+		}
 		_, _ = fmt.Fprintf(columns, "  %s--%s\t%s\n", short, form, strings.ReplaceAll(description, "\n", "\n\t"))
 	})
 	_ = columns.Flush() // a strings.Builder refuses nothing
