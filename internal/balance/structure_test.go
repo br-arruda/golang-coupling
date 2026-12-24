@@ -169,3 +169,60 @@ func TestTheWiringOfAnEntrypointIsExpected(t *testing.T) {
 		}
 	}
 }
+
+// usedBy makes a project in which this many packages refer to one, named store.
+func usedBy(dependents int) *coupling.Project {
+	project, store := coupling.NewProject(structureModule), packageOfStructure("store")
+	project.AddPackage(store)
+	for i := range dependents {
+		refer(project, packageOfStructure(fmt.Sprintf("dependent%d", i)), store)
+	}
+	return project
+}
+
+func TestAPackageThatTooManyOthersDependOnHasHighAfferentCoupling(t *testing.T) {
+	const none Severity = 0
+	for _, test := range []struct {
+		limit      uint
+		dependents int
+		want       Severity
+		score      float64
+	}{
+		{20, 20, none, 0},
+		{20, 21, Medium, 1 - 21.0/60},
+		{20, 40, Medium, 1 - 40.0/60},
+		{20, 41, High, 1 - 41.0/60},
+		{20, 61, High, 0},
+		{2, 2, none, 0},
+		{2, 3, Medium, 0.5},
+		{2, 5, High, 1 - 5.0/6},
+	} {
+		expectSeverity(t, Structure(usedBy(test.dependents), Limits{30, test.limit}), test.want, test.score)
+	}
+}
+
+func TestHighAfferentCouplingCountsTheDependents(t *testing.T) {
+	want := []Issue{{
+		Kind:        HighAfferentCoupling,
+		Severity:    Medium,
+		Source:      "30 dependents",
+		Target:      "example.com/app/store",
+		Description: "30 other packages of the project depend on this one (threshold: 20).",
+		Action:      "If it hides volatile knowledge, consider a small interface that offers only what its dependents use.",
+		Score:       0.5,
+	}}
+	if got := Structure(usedBy(30), defaultLimits); !slices.Equal(got, want) {
+		t.Errorf("the issues are\n%+v, want\n%+v", got, want)
+	}
+}
+
+func TestAPreludeIsExpectedToHaveManyDependents(t *testing.T) {
+	project, store := usedBy(100), packageOfStructure("store")
+	project.Describe(store, coupling.Traits{Prelude: true, Functions: 121})
+
+	got := Structure(project, defaultLimits)
+
+	if len(got) != 1 || got[0].Kind != GodPackage {
+		t.Errorf("the issues of a large prelude with 100 dependents are %+v, want only the one of its size", got)
+	}
+}

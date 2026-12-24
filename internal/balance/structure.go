@@ -23,7 +23,8 @@ type Limits struct {
 	Dependents uint
 }
 
-// Structure finds the packages of a project that are too large, or that depend on too many others.
+// Structure finds the packages of a project that are too large, that depend on too many others, or that too many others
+// depend on.
 func Structure(project *coupling.Project, limits Limits) []Issue {
 	var found []Issue
 	for _, pkg := range project.Packages() {
@@ -31,6 +32,7 @@ func Structure(project *coupling.Project, limits Limits) []Issue {
 		for _, issue := range []Issue{
 			godPackage(pkg, traits),
 			highEfferentCoupling(pkg, len(project.Dependencies(pkg)), limits.Dependencies, project.IsEntrypoint(pkg)),
+			highAfferentCoupling(pkg, len(project.Dependents(pkg)), limits.Dependents, traits.Prelude),
 		} {
 			if issue.Severity > 0 {
 				found = append(found, issue)
@@ -70,6 +72,21 @@ func highEfferentCoupling(pkg coupling.Package, count int, limit uint, entrypoin
 		issue.Action = "No action needed: an entrypoint is expected to depend on many packages."
 	}
 	return issue
+}
+
+func highAfferentCoupling(pkg coupling.Package, count int, limit uint, prelude bool) Issue {
+	if prelude {
+		return Issue{}
+	}
+	return Issue{
+		Kind:        HighAfferentCoupling,
+		Severity:    severityOfCount(count, limit),
+		Source:      fmt.Sprintf("%d dependents", count),
+		Target:      pkg.ImportPath,
+		Description: fmt.Sprintf("%d other packages of the project depend on this one (threshold: %d).", count, limit),
+		Action:      "If it hides volatile knowledge, consider a small interface that offers only what its dependents use.",
+		Score:       scoreOfCount(count, limit),
+	}
 }
 
 // severityOfCount is the severity of a count before anything else is known, and none when the count is within its limit.
