@@ -211,11 +211,9 @@ func (r *reviewer) around(of *side, directory string) source.Around {
 	for _, file := range of.packages[directory].Files {
 		read = append(read, textOf(file.Path))
 	}
-	for _, each := range r.review.Unknown.Unversioned {
-		for _, file := range each.Files {
-			if of == r.before && path.Dir(file) == directory {
-				read = append(read, textOf(r.now.pathOf(file)))
-			}
+	if of == r.before {
+		for _, file := range r.unversionedIn(directory) {
+			read = append(read, textOf(r.now.pathOf(file)))
 		}
 	}
 	for _, file := range of.found.LeftOut {
@@ -224,6 +222,19 @@ func (r *reviewer) around(of *side, directory string) source.Around {
 		}
 	}
 	return source.AroundOf(read, unread)
+}
+
+// unversionedIn are the files of a package that have no earlier version.
+func (r *reviewer) unversionedIn(directory string) []string {
+	var files []string
+	for _, each := range r.review.Unknown.Unversioned {
+		for _, file := range each.Files {
+			if path.Dir(file) == directory {
+				files = append(files, file)
+			}
+		}
+	}
+	return files
 }
 
 // textOf is empty for a file that cannot be opened, which is then one that does not parse.
@@ -288,8 +299,9 @@ func (r *reviewer) packageAt(directory string) review.Package {
 	case isBefore && isNow && was.Name != is.Name:
 		made.Was = was.Name
 	case len(made.Files) < len(r.packages[directory]): // a file that could not be read may have it
-	case !isBefore:
+	case !isBefore && len(r.unversionedIn(directory)) == 0: // nobody knows since when the others are there
 		made.Is = review.Added
+	case !isBefore:
 	case !isNow:
 		made.Is = review.Removed
 	}

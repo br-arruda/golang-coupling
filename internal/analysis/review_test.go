@@ -390,3 +390,18 @@ func TestAnotherNameForATypeParameterChangesNoDeclaration(t *testing.T) {
 		t.Errorf("the packages are\n%s\nwant\n%s", told, want)
 	}
 }
+
+func TestAPackageOfWhichGitHasNoFileYetIsNewOnlyWhenItIgnoresNone(t *testing.T) {
+	for file, want := range map[string]string{
+		"kit/kept.go":  "kit example.com/shop/kit kit kit/kept.go; added Kept kit/kept.go:3\n",
+		"kit2/kept.go": "kit2 example.com/shop/kit2 kit added kit2/kept.go; added Kept kit2/kept.go:3\n",
+	} {
+		repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "a.go": "package shop\n", ".gitignore": "gen.go\n"})
+		write(t, filepath.Join(repository, "kit", "gen.go"), "package kit\n")
+		write(t, filepath.Join(repository, filepath.FromSlash(file)), "package kit\n\nfunc Kept() {}\n")
+
+		if told := packagesIn(reviewOf(t, repository, "HEAD")); told != want {
+			t.Errorf("with %s the packages are\n%s\nwant\n%s", file, told, want)
+		}
+	}
+}
