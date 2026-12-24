@@ -62,7 +62,7 @@ func TestACategoryLeavesNoInstanceOut(t *testing.T) {
 	}
 }
 
-func TestWhatTheStructureCausesIsToldApartFromWhatMaySettle(t *testing.T) {
+func TestWhatIsInTheCodeIsToldApartFromWhatRestsOnTheHistory(t *testing.T) {
 	core, hot, mild := in("internal/core"), in("internal/hot"), in("internal/mild")
 	quiet, writer := in("internal/quiet"), in("internal/writer")
 	project := analyzed(module)
@@ -91,20 +91,20 @@ func TestWhatTheStructureCausesIsToldApartFromWhatMaySettle(t *testing.T) {
 	expect(t, Report{Summary: Summary{Project: project, Report: balance.Report{Issues: issues}}}, backquoted(`
 ## Issue Triage
 
-### Structural — in the code until it is changed (4)
+### Structural — in the code until it is changed (3)
 
 - **Cascading Change Risk** './internal/quiet' → './internal/core'
 - **Cascading Change Risk** './internal/writer' → './internal/hot'
 - **Cascading Change Risk** './internal/writer' → './internal/quiet'
-- **Hidden Coupling** './internal/core' → './internal/writer'
 
-### Volatility-driven — may settle (5)
+### From the history — may leave with the commits of the window (6)
 
 - **Cascading Change Risk** './internal/core' → './internal/hot'
 - **Cascading Change Risk** './internal/hot' → './internal/quiet'
 - **Cascading Change Risk** './internal/mild' → './internal/hot'
 - **Cascading Change Risk** './internal/quiet' → './internal/hot'
 - **Accidental Volatility** './internal/hot'
+- **Hidden Coupling** './internal/core' → './internal/writer'
 
 > Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low.
 
@@ -116,7 +116,7 @@ func TestAGroupOfTheTriageWithNoIssueIsToldToo(t *testing.T) {
 	report := Report{Summary: Summary{Project: shop(), Report: balance.Report{Issues: issuesOf(balance.Medium, 1)}}}
 
 	expect(t, report, "\n### Structural — in the code until it is changed (1)\n")
-	expect(t, report, "\n\n### Volatility-driven — may settle (0)\n\n> Expected")
+	expect(t, report, "\n\n### From the history — may leave with the commits of the window (0)\n\n> Expected")
 }
 
 func TestTheTriageSaysHowManyLowIssuesItLeavesOut(t *testing.T) {

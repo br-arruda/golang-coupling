@@ -7,28 +7,27 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
-	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// triage puts the issues that may settle by themselves apart from the others.
+// triage puts the issues that only the commits of the window show, and that may leave with them, apart from the others.
 func (r Report) triage() string {
 	if len(r.Report.Issues) == 0 {
 		return ""
 	}
-	names, inside := namesOf(r.Project), r.byPackages()
-	var structural, driven []string
+	names := namesOf(r.Project)
+	var inCode, inHistory []string
 	for _, issue := range r.Report.Issues {
 		line := fmt.Sprintf("- **%s** %s\n", issue.Kind, names.tie(issue, "`"))
-		if r.maySettle(issue, inside) {
-			driven = append(driven, line)
+		if issue.RestsOnHistory() {
+			inHistory = append(inHistory, line)
 		} else {
-			structural = append(structural, line)
+			inCode = append(inCode, line)
 		}
 	}
 	return joined("\n",
 		"## Issue Triage\n",
-		fmt.Sprintf("### Structural — in the code until it is changed (%d)\n", len(structural)), strings.Join(structural, ""),
-		fmt.Sprintf("### Volatility-driven — may settle (%d)\n", len(driven)), strings.Join(driven, ""),
+		fmt.Sprintf("### Structural — in the code until it is changed (%d)\n", len(inCode)), strings.Join(inCode, ""),
+		fmt.Sprintf("### From the history — may leave with the commits of the window (%d)\n", len(inHistory)), strings.Join(inHistory, ""),
 		"> Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low."+r.notListed()+"\n",
 	)
 }
@@ -38,44 +37,6 @@ func (r Report) notListed() string {
 		return ""
 	}
 	return " " + numbered(r.Report.LowLeftOut, "%d Low issue is", "%d Low issues are") + " not listed here — see --all."
-}
-
-// ends are the import paths of the two packages of a coupling.
-type ends struct{ source, target string }
-
-func (r Report) byPackages() map[ends]coupling.Coupling {
-	inside, _ := r.couplings()
-	all := map[ends]coupling.Coupling{}
-	for _, each := range inside {
-		all[ends{each.Source.ImportPath, each.Target.ImportPath}] = each
-	}
-	return all
-}
-
-// maySettle says whether an issue is there only because of recent changes: with fewer of them, it would go away with no
-// change of the structure.
-func (r Report) maySettle(issue balance.Issue, inside map[ends]coupling.Coupling) bool {
-	switch issue.Kind {
-	case balance.AccidentalVolatility:
-		return true
-	case balance.CascadingChangeRisk:
-		return !r.isDeclaredVolatile(inside[ends{issue.Source, issue.Target}])
-	default:
-		return false
-	}
-}
-
-// isDeclaredVolatile says whether the project itself declares volatile a package that the volatility of the coupling
-// follows: the target and, when the source writes a variable of it, the source too (ADR-007).
-func (r Report) isDeclaredVolatile(c coupling.Coupling) bool {
-	followed := []coupling.Package{c.Target}
-	if slices.ContainsFunc(c.References, func(each coupling.Reference) bool { return each.Kind == coupling.VariableWrite }) {
-		followed = append(followed, c.Source)
-	}
-	return slices.ContainsFunc(followed, func(pkg coupling.Package) bool {
-		traits, _ := r.Project.Traits(pkg)
-		return traits.Volatility.Volatility() == coupling.HighVolatility && traits.Volatility.Basis() != coupling.HistoryBasis
-	})
 }
 
 // categories tells every listed issue under its kind, the kind with the worst issue first.

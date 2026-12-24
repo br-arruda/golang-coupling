@@ -36,7 +36,7 @@
 
 - **Cascading Change Risk** `./internal/web` → `./internal/pricing`
 
-### Volatility-driven — may settle (0)
+### From the history — may leave with the commits of the window (0)
 
 > Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low.
 

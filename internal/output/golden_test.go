@@ -107,14 +107,14 @@ const goldenReport = `# Coupling Analysis Report
 
 ## Issue Triage
 
-### Structural — in the code until it is changed (3)
+### Structural — in the code until it is changed (2)
 
 - **Cascading Change Risk** './internal/order' → './internal/store'
 - **Global Complexity** './cmd/shop' → './internal/store/sql'
+
+### From the history — may leave with the commits of the window (2)
+
 - **Hidden Coupling** './internal/billing' → './internal/order'
-
-### Volatility-driven — may settle (1)
-
 - **Accidental Volatility** './internal/billing'
 
 > Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low. 1 Low issue is not listed here — see --all.
