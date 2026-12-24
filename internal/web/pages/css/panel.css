@@ -262,8 +262,8 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
 .wide th.number { white-space: normal; }
 
 @media (min-width: 768px) {
-    .wide tbody th, .wide tbody td { padding: 8px 12px; }
-    .wide tbody td.link { padding: 0 12px; }
+    .wide thead th, .wide tbody th, .wide tbody td { padding: 8px; }
+    .wide tbody td.link { padding: 0 8px; }
     /* A path of 20 letters of code: a shorter one is in one piece, and a longer one breaks into pieces of this width. */
     .wide .path { display: block; min-width: 180px; }
     .halves { grid-template-columns: 1fr 1fr; }

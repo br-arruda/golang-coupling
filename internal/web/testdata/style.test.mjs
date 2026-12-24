@@ -81,7 +81,7 @@ test('what is touched where to start is a row, and none is over another', () => 
     assert.equal(declared('.ranked').padding, '8px 12px');
     // The cell of a link has no space of its own above and below it: the link has 8 px there, for one line or for two.
     const [medium, wide] = [768, 1024].map(width => sheet.split(`\n@media (min-width: ${width}px) {`)[1].split('\n}')[0]);
-    assert.equal(declared('.wide tbody td.link', medium).padding, '0 12px');
+    assert.equal(declared('.wide tbody td.link', medium).padding, '0 8px');
     const { display, padding, margin, 'min-height': height } = declared('.wide .link a');
     assert.deepEqual([display, padding, margin, height], ['flex', '8px 0', undefined, 'var(--row)']);
     assert.equal(declared('.wide .link', wide)['white-space'], 'nowrap');
@@ -90,4 +90,7 @@ test('what is touched where to start is a row, and none is over another', () => 
 
 test('a table that moves in a box is 840 px wide at most, as any other', () => {
     assert.equal(declared('.cut')['max-width'], '840px');
+    // Its cells have less space beside them than those of the others, for its columns to fit.
+    const medium = sheet.split('\n@media (min-width: 768px) {')[1].split('\n}')[0];
+    for (const cell of ['.wide thead th', '.wide tbody th']) assert.equal(declared(cell, medium).padding, '8px');
 });
