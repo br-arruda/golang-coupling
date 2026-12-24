@@ -103,13 +103,5 @@ func originsOfVolatility(project *coupling.Project, c coupling.Coupling) string 
 }
 
 func originOfVolatility(name string, evidence coupling.VolatilityEvidence) string {
-	switch evidence.Basis() {
-	case coupling.SubdomainBasis:
-		return fmt.Sprintf("essential volatility: %s is of a Core subdomain, which genuinely evolves", name)
-	case coupling.OverrideBasis:
-		return fmt.Sprintf("declared volatility: the project declares that %s changes often", name)
-	default:
-		return fmt.Sprintf("volatility from the history: %d commits in the window; the project did not classify %s",
-			evidence.Commits, name)
-	}
+	return fmt.Sprintf("high volatility of %s, %s", name, basisOf(evidence))
 }

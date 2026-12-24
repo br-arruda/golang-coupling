@@ -112,18 +112,6 @@ func weigh(issue Issue, evidence coupling.VolatilityEvidence) Issue {
 	return issue
 }
 
-// basisOf says what a volatility that is known rests on.
-func basisOf(evidence coupling.VolatilityEvidence) string {
-	switch evidence.Basis() {
-	case coupling.SubdomainBasis:
-		return fmt.Sprintf("%s subdomain", evidence.Subdomain)
-	case coupling.OverrideBasis:
-		return "declared by the project"
-	default:
-		return fmt.Sprintf("commits in the window of the history: %d", evidence.Commits)
-	}
-}
-
 // severityOfCount is the severity of a count before anything else is known, and none when the count is within its limit.
 func severityOfCount(count int, limit uint) Severity {
 	switch counted := uint(count); {

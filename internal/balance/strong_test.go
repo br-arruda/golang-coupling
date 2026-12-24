@@ -58,19 +58,19 @@ func TestAStrongCouplingToADistantPackageIsAsSevereAsItsVolatility(t *testing.T)
 		note       string
 	}{
 		{"of a Core target", still, core, linking, CascadingChangeRisk, High, 0.5,
-			"(essential volatility: the other package is of a Core subdomain, which genuinely evolves)."},
+			"(high volatility of the other package, Core subdomain)."},
 		{"that is Intrusive, of a Core target and a Core source", core, core, linking, CascadingChangeRisk, High, 0.5,
-			"to now at api/clock.go:7 (essential volatility: the other package is of a Core subdomain, which genuinely evolves)."},
+			"to now at api/clock.go:7 (high volatility of the other package, Core subdomain)."},
 		{"of a target declared volatile", still, declared, linking, CascadingChangeRisk, High, 0.5,
-			"(declared volatility: the project declares that the other package changes often)."},
+			"(high volatility of the other package, declared by the project)."},
 		{"of a target that changed often", still, churned, linking, CascadingChangeRisk, High, 0.5,
-			"(volatility from the history: 31 commits in the window; the project did not classify the other package)."},
+			"(high volatility of the other package, commits in the window of the history: 31)."},
 		{"of a state shared with a Core source", core, still, writing, CascadingChangeRisk, High, 0.25,
-			"(essential volatility: the package is of a Core subdomain, which genuinely evolves)."},
+			"(high volatility of the package, Core subdomain)."},
 		{"of a state shared by two volatile packages", churned, core, writing, CascadingChangeRisk, High, 0.25,
 			"(both packages are volatile; " +
-				"essential volatility: the other package is of a Core subdomain, which genuinely evolves; " +
-				"volatility from the history: 31 commits in the window; the project did not classify the package)."},
+				"high volatility of the other package, Core subdomain; " +
+				"high volatility of the package, commits in the window of the history: 31)."},
 		{"that is Intrusive, whatever its source", core, changing, converted, GlobalComplexity, Medium, 0.5,
 			"(medium volatility)."},
 		{"of a target that changed", still, changing, writing, GlobalComplexity, Medium, 0.5,
