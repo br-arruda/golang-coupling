@@ -1,7 +1,7 @@
 # ADR-002 — The command, the layout of the module and its checks
 
 **Date:** 2026-12-23
-**Status:** Accepted
+**Status:** Accepted — revised in place on 2026-12-24: which git commands are used and what they ask of git, the release check, and the finding of SonarQube about the `PATH`
 
 ## Context
 
@@ -41,10 +41,20 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   `us`), which waits for the quality gate. The actions are pinned by commit.
 - A commit is a Conventional Commit whose description states the intent, and names the item it
   belongs to in a trailer, `Refs: xp-<number>`.
+- `mise run release-check` validates the configuration of GoReleaser, builds the archives of every
+  platform as a snapshot that is not published, and runs the binary of the machine to see that it
+  answers its version. The check of a pull request runs it too.
 
 **The programs it calls**
 
 - Git is called as the `git` program, as the original does; there is no git library.
+- The history is read with the plumbing commands of git (`rev-parse`, `rev-list`, `diff-tree`), whose
+  output does not follow the settings of a person, and never by the words of a message of git, which
+  change with its version and its language. The tests pass with git 2.30, the oldest that was tried.
+- `git` is found through the `PATH` of the person, as the `go` command finds it. SonarQube reports that
+  as a vulnerability (`go:S4036`); the finding is accepted where it is raised, with a `NOSONAR`
+  comment that says why: an absolute path would not work on every system, the `PATH` is the person's
+  own, and since Go 1.19 `os/exec` refuses a program found in the current directory.
 
 ## Alternatives considered
 
@@ -56,6 +66,12 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
 - `cobra` — rejected: it brings subcommands, and the tool has one command.
 - A public Go API from the start, as the original has a library — rejected for now: nobody asked for
   it, and a public package is a promise of compatibility.
+- `git log` with a date and a pattern of files, as the original reads the history — rejected after the
+  review of the first stories: the settings and the variables of a person change what it writes, a
+  commit with an old date hides the ones before it, and the option that avoids that needs git 2.37 and
+  compares the trees of the whole history.
+- Resolving `git` to a path before running it, which would silence SonarQube — rejected: it changes
+  nothing about which program runs.
 
 ## Consequences
 
