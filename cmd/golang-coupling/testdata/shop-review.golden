@@ -60,6 +60,6 @@ Not Known:
 
 Not Analyzed (blind spots):
 Run-specific notes:
-  - 1 file (internal/store/store_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
-  - 1 file (internal/legacy/l.go) was left out by the configuration, so the couplings in it are unknown.
+  - 1 file (internal/store/store_windows.go) does not build for linux/amd64 with cgo, so what changed in what it declares is unknown.
+  - 1 file (internal/legacy/l.go) was left out by the configuration, so what changed in what it declares is unknown.
 ℹ 10 structural blind spots not analyzed — see --blind-spots.

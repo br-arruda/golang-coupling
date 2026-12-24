@@ -254,6 +254,31 @@ func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
 			"`git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."})
 }
 
+func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplings(t *testing.T) {
+	one, two := []string{"a.go"}, []string{"a.go", "b.go"}
+
+	got := append(OfChange(Facts{Platform: platform, NotBuilt: one, Excluded: one, Unreadable: one, PartialModule: "example.com/all", OutsideModules: one}).Notes,
+		OfChange(Facts{Platform: platform, NotBuilt: two, Excluded: two, Unreadable: two}).Notes...)
+
+	want := []Note{
+		{"files-not-built", "1 file (a.go) does not build for linux/amd64 with cgo, so what changed in what it declares is unknown."},
+		{"files-excluded", "1 file (a.go) was left out by the configuration, so what changed in what it declares is unknown."},
+		{"files-unreadable", "1 file (a.go) could not be read or parsed, so what changed in what it declares is unknown."},
+		{"files-in-no-module", "1 Go file (a.go) is in no module that a go.mod defines, so it was not read."},
+		{"module-partly-read", "Only a part of the module example.com/all was read, as its go.mod is above the analyzed directory, and what " +
+			"changed in its other packages is unknown; analyze the directory of that go.mod to read all of it."},
+		{"files-not-built", "2 files (a.go and b.go) do not build for linux/amd64 with cgo, so what changed in what they declare is unknown."},
+		{"files-excluded", "2 files (a.go and b.go) were left out by the configuration, so what changed in what they declare is unknown."},
+		{"files-unreadable", "2 files (a.go and b.go) could not be read or parsed, so what changed in what they declare is unknown."},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the notes are\n%q, want\n%q", got, want)
+	}
+	if spots := OfChange(Facts{Platform: platform}).BlindSpots; !slices.Equal(spots, New(Facts{Platform: platform}).BlindSpots) {
+		t.Errorf("the blind spots are %q, want those of any analysis", spots)
+	}
+}
+
 func expectNotes(t *testing.T, facts Facts, want ...Note) {
 	t.Helper()
 	facts.Platform = platform

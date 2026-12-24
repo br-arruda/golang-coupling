@@ -279,11 +279,11 @@
     "notes": [
       {
         "area": "files-not-built",
-        "description": "1 file (internal/store/store_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown."
+        "description": "1 file (internal/store/store_windows.go) does not build for linux/amd64 with cgo, so what changed in what it declares is unknown."
       },
       {
         "area": "files-excluded",
-        "description": "1 file (internal/legacy/l.go) was left out by the configuration, so the couplings in it are unknown."
+        "description": "1 file (internal/legacy/l.go) was left out by the configuration, so what changed in what it declares is unknown."
       }
     ]
   }

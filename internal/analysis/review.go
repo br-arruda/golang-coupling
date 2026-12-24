@@ -26,7 +26,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 		return nil, nothingIn(r.options.typed(), now.found)
 	}
 	made := &review.Review{Name: nameOf(now.found), Revision: r.name, Commit: r.at.Commit}
-	made.Unknown.Manifest = manifest.New(factsOfFiles(rules{r.settings, r.root, r.root}, now.found))
+	made.Unknown.Manifest = manifest.OfChange(factsOfFiles(rules{r.settings, r.root, r.root}, now.found))
 	ancestry, err := r.at.Ancestry()
 	if err != nil {
 		return nil, err
