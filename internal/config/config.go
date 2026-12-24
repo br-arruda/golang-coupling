@@ -82,21 +82,16 @@ func (c *Config) startsInside(pattern string) bool {
 	if !filepath.IsAbs(start) {
 		start = filepath.Join(filepath.Dir(c.file), start)
 	}
-	_, ok := within(c.analyzed, start)
-	return ok
+	relative, err := filepath.Rel(c.analyzed, start)
+	return err == nil && filepath.IsLocal(relative)
 }
 
-// nameOf is what the patterns see of an absolute path: with "/", the path from the directory of the configuration file
-// or, outside that directory, the whole path.
+// nameOf is what the patterns see of an absolute path: with "/", the path from the directory of the configuration file,
+// which starts with ".." outside that directory. So the place of the project on the machine changes nothing. Only a path
+// in another volume of Windows, which cannot be reached from that directory, is seen whole.
 func (c *Config) nameOf(path string) string {
-	if relative, ok := within(filepath.Dir(c.file), path); ok {
+	if relative, err := filepath.Rel(filepath.Dir(c.file), path); err == nil {
 		path = relative
 	}
 	return filepath.ToSlash(path)
-}
-
-// within is a path as seen from a directory; false when it is not that directory nor below it.
-func within(directory, path string) (string, bool) {
-	relative, err := filepath.Rel(directory, path)
-	return relative, err == nil && filepath.IsLocal(relative)
 }

@@ -92,39 +92,45 @@ func decode(content []byte, declared *settings) error {
 	if err := toml.Unmarshal(content, &document); err != nil {
 		return err
 	}
-	if unknown := unknownKeys(document); len(unknown) > 0 {
+	if unknown := unknownKeys(nil, document); len(unknown) > 0 {
 		return fmt.Errorf("unknown key %s", strings.Join(unknown, ", "))
 	}
 	return toml.Unmarshal(content, declared)
 }
 
-// unknownKeys are the names of the tables and of the keys that are not known, in alphabetical order.
-func unknownKeys(document map[string]any) []string {
+// unknownKeys are the names, in alphabetical order, of the keys below this path of the document that are not known.
+func unknownKeys(path []string, below map[string]any) []string {
 	var unknown []string
-	for table, value := range document {
-		keys, ok := known[table]
-		if !ok {
-			unknown = append(unknown, table)
-			continue
-		}
-		declared, _ := value.(map[string]any)
-		for key := range declared {
-			if !slices.Contains(keys, key) {
-				unknown = append(unknown, table+"."+key)
-			}
+	for key, value := range below {
+		at := slices.Concat(path, []string{key})
+		if !isKnown(at) {
+			unknown = append(unknown, strings.Join(at, "."))
+		} else if inner, ok := value.(map[string]any); ok {
+			unknown = append(unknown, unknownKeys(at, inner)...)
 		}
 	}
 	slices.Sort(unknown)
 	return unknown
 }
 
-// placeOf is the file, with the line and the column when the error of TOML has them.
+// isKnown says whether the path is the name of a table, or of a table and one of its keys.
+func isKnown(path []string) bool {
+	keys, ok := known[path[0]]
+	return ok && (len(path) == 1 || len(path) == 2 && slices.Contains(keys, path[1]))
+}
+
+// placeOf is the file, with the line, the column and the key when the error of TOML has them.
 func placeOf(err error, file string) string {
-	if at, ok := errors.AsType[*toml.DecodeError](err); ok {
-		line, column := at.Position()
-		return fmt.Sprintf("%s:%d:%d", file, line, column)
+	at, ok := errors.AsType[*toml.DecodeError](err)
+	if !ok {
+		return file
 	}
-	return file
+	line, column := at.Position()
+	place := fmt.Sprintf("%s:%d:%d", file, line, column)
+	if key := at.Key(); len(key) > 0 {
+		place += ": " + strings.Join(key, ".")
+	}
+	return place
 }
 
 // directoryOf is the absolute path of the analyzed directory, or of the directory of an analyzed file.
