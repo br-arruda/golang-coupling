@@ -85,25 +85,40 @@ func (i Issue) isWorseThan(before Issue) bool {
 	return i.Severity > before.Severity || i.Score < before.Score-sameScore || i.TimesLimit > before.TimesLimit
 }
 
-// DefaultRatchet is the severity from which a new or a worsened issue blocks when none is asked for.
+// DefaultRatchet is the severity from which an issue blocks when none is asked for.
 const DefaultRatchet = High
 
-// Ratchet is the verdict of a gate that lets nothing get worse than it was.
+// Ratchet is the verdict of a gate on what a change did, whatever was there before.
 type Ratchet struct {
 	// FailOn is the severity from which an issue blocks.
 	FailOn Severity
-	// Blocking are the new issues that block and then the worsened ones, none when the project passes.
+	// Blocking are the new issues that block and then those that rose to the severity, none when the project passes.
 	Blocking []Change
+	// Already is how many worsened issues do not block because they had this severity, or one above, before the change, and
+	// Below how many because they do not reach it now. The diagnostics are in none of the two.
+	Already, Below int
 }
 
 // Passed says whether nothing blocks the project.
 func (r Ratchet) Passed() bool { return len(r.Blocking) == 0 }
 
-// Ratchet judges the change. It fails on the new and on the worsened issues of this severity or above, DefaultRatchet when
-// it is 0, and never on a diagnostic.
+// Ratchet judges the change. It fails on an issue of this severity or above, DefaultRatchet when it is 0, that is new or
+// was below it, and never on a diagnostic. One that only grew within the severity that it had does not fail it: a gate that
+// stops every import in a package that is already told is one that a person turns off.
 func (c Comparison) Ratchet(failOn Severity) Ratchet {
-	failOn = cmp.Or(failOn, DefaultRatchet)
-	return Ratchet{FailOn: failOn, Blocking: slices.DeleteFunc(slices.Concat(NewOnes(c.New), c.Worsened), func(issue Change) bool {
-		return issue.Kind.Diagnostic() || issue.Severity < failOn
-	})}
+	verdict := Ratchet{FailOn: cmp.Or(failOn, DefaultRatchet)}
+	for _, issue := range slices.Concat(NewOnes(c.New), c.Worsened) {
+		isNew := issue.Was == Issue{}
+		switch {
+		case issue.Kind.Diagnostic():
+		case issue.Severity >= verdict.FailOn && issue.Was.Severity < verdict.FailOn:
+			verdict.Blocking = append(verdict.Blocking, issue)
+		case isNew:
+		case issue.Severity >= verdict.FailOn:
+			verdict.Already++
+		default:
+			verdict.Below++
+		}
+	}
+	return verdict
 }

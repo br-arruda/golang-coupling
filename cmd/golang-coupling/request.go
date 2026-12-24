@@ -66,7 +66,7 @@ func (r *request) addGate(flags *pflag.FlagSet) {
 		balance.DefaultMinGrade), named(&r.gate.MinGrade, balance.ParseGrade, "a grade: A, B, C, D or F"))
 	flags.Var(limit(0, &r.gate.MaxCritical), "max-critical",
 		fmt.Sprintf("with --check, allow up to `N` Critical issues (default: %d)", balance.DefaultMaxCritical))
-	flags.Func("fail-on", "with --check, fail on any issue of this `SEVERITY` or above: critical, high, medium\nor low (default: none, and high with --baseline)",
+	flags.Func("fail-on", "with --check, fail on any issue of this `SEVERITY` or above: critical, high, medium\nor low (default: none); with --baseline, on one that is new or rose to it\n(default: high)",
 		named(&r.gate.FailOn, balance.ParseSeverity, "a severity: critical, high, medium or low"))
 }
 
@@ -123,7 +123,7 @@ func (r *request) checkBaseline(flags *pflag.FlagSet) error {
 	case r.baseline == "":
 		return errors.New("--baseline takes a revision of git: a commit, a branch or a tag")
 	}
-	const ratchet = "its gate looks only at what is new or worse"
+	const ratchet = "its gate looks only at what is new or rose in severity"
 	return refuse("baseline", []other{
 		{"no-git", r.analysis.WithoutHistory, "git has the revision"},
 		{"summary", r.summary, "it prints the comparison alone"},

@@ -46,9 +46,9 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--baseline", "main", "--summary"}, "--baseline does not go with --summary: it prints the comparison alone"},
 		{[]string{"--baseline", "main", "-s", "--check"}, "--baseline does not go with --summary: it prints the comparison alone"},
 		{[]string{"--baseline", "main", "--no-git"}, "--baseline does not go with --no-git: git has the revision"},
-		{[]string{"--baseline", "main", "--check", "--min-grade", "C"}, "--baseline does not go with --min-grade: its gate looks only at what is new or worse"},
-		{[]string{"--baseline", "main", "--check", "--max-critical", "0"}, "--baseline does not go with --max-critical: its gate looks only at what is new or worse"},
-		{[]string{"--baseline", "main", "--max-critical", "0"}, "--baseline does not go with --max-critical: its gate looks only at what is new or worse"},
+		{[]string{"--baseline", "main", "--check", "--min-grade", "C"}, "--baseline does not go with --min-grade: its gate looks only at what is new or rose in severity"},
+		{[]string{"--baseline", "main", "--check", "--max-critical", "0"}, "--baseline does not go with --max-critical: its gate looks only at what is new or rose in severity"},
+		{[]string{"--baseline", "main", "--max-critical", "0"}, "--baseline does not go with --max-critical: its gate looks only at what is new or rose in severity"},
 		{[]string{"--baseline", "main", "--fail-on", "low"}, "--fail-on goes only with --check"},
 
 		{[]string{"one", "two"}, "one path at most, and it got 2: one two"},

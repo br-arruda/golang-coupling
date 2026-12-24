@@ -126,7 +126,7 @@ func TestARevisionThatCannotBeComparedIsToldInALineAndLeavesNothing(t *testing.T
 	}
 }
 
-func TestWithABaselineTheGateFailsOnlyOnWhatIsNewOrWorse(t *testing.T) {
+func TestWithABaselineTheGateFailsOnlyOnWhatIsNewOrRose(t *testing.T) {
 	root := changedShop(t)
 	config := func(name, content string) string {
 		file := filepath.Join(root, name)
@@ -135,7 +135,11 @@ func TestWithABaselineTheGateFailsOnlyOnWhatIsNewOrWorse(t *testing.T) {
 	}
 	medium := config("medium.toml", "[volatility]\nmedium = ['internal/rates']\n")
 	const blocks = "\nBlocking New/Worsened Issues:\n  - [High] Cascading Change Risk: ./internal/fresh → ./internal/rates\n" +
-		"  - [High] (was Medium) High Afferent Coupling: 3 dependents (was 2) → ./internal/rates\n\nNot Analyzed (blind spots):\n"
+		"  - [High] (was Medium) High Afferent Coupling: 4 dependents (was 2) → ./internal/rates\n\nNot Analyzed (blind spots):\n"
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "one that is fresh")
+	git(t, root, "tag", "v2")
+	write(t, filepath.Join(root, "internal", "web", "fee", "fee.go"), "package fee\n\nimport \"example.com/shop/internal/rates\"\n\nvar Fee rates.Rate\n")
 	left := temporary(t)
 	for _, test := range []struct {
 		args   []string
@@ -146,6 +150,8 @@ func TestWithABaselineTheGateFailsOnlyOnWhatIsNewOrWorse(t *testing.T) {
 		{[]string{"v1", "--fail-on", "critical"}, 0, []string{"(fail-on: Critical or higher)\n", "Status: ✅ PASSED\n\nNot Analyzed (blind spots):\n"}},
 		{[]string{"v1", "-c", medium}, 0, []string{"\nNew issues: 1 (fail-on: High or higher)\n", "Status: ✅ PASSED\n"}},
 		{[]string{"v1", "-c", medium, "--fail-on", "medium"}, 1, []string{"\n  - [Medium] Global Complexity: ./internal/fresh → ./internal/rates\n"}},
+		{[]string{"v2"}, 0, []string{"\nNew issues: 0 (fail-on: High or higher)\nWorsened issues: 1\n" +
+			"Worsened with no failure: 1 already High or higher at the baseline.\nStatus: ✅ PASSED\n\nNot Analyzed (blind spots):\n"}},
 	} {
 		var stdout, stderr strings.Builder
 
