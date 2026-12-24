@@ -2,7 +2,6 @@ package source_test
 
 import (
 	"cmp"
-	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -259,7 +258,7 @@ func New() *S { return nil }
 				"far/left.go": "package far\n\ntype Lost struct{ B int }\n",
 				"use/use.go":  "package use\n\nimport (\n\t\"example.org/outside\"\n\t\"m/hub\"\n)\n\nfunc f() {\n\t" + test.write + "\n}\n",
 			})
-			found, err := source.Find(root, func(file string) bool { return path.Base(file) == "left.go" })
+			found, err := source.Find(root, leavingOut("left.go"))
 			if err != nil {
 				t.Fatal(err)
 			}
