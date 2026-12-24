@@ -1,0 +1,81 @@
+package source
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// ErrNoModule is why there are no packages to find: no go.mod at the path, below it or above it.
+var ErrNoModule = errors.New("not in a Go module")
+
+// Module is a directory with a go.mod.
+type Module struct {
+	// Path is the one that its go.mod declares.
+	Path string
+	// Dir is the absolute path of its directory.
+	Dir string
+}
+
+const goModFile = "go.mod"
+
+// modulesOf are the modules whose go.mod is in one of these directories.
+func modulesOf(directories []directory) ([]Module, error) {
+	var modules []Module
+	for _, each := range directories {
+		if each.home != each.path {
+			continue
+		}
+		module, err := readModule(each.path)
+		if err != nil {
+			return nil, err
+		}
+		modules = append(modules, module)
+	}
+	return modules, nil
+}
+
+func hasGoMod(directory string) bool {
+	info, err := os.Stat(filepath.Join(directory, goModFile))
+	return err == nil && !info.IsDir()
+}
+
+func readModule(directory string) (Module, error) {
+	file := filepath.Join(directory, goModFile)
+	content, err := os.ReadFile(file)
+	if err != nil {
+		return Module{}, err
+	}
+	path := declaredPath(string(content))
+	if path == "" {
+		return Module{}, fmt.Errorf("%s declares no module path", file)
+	}
+	return Module{Path: path, Dir: directory}, nil
+}
+
+var (
+	comment = regexp.MustCompile(`//.*`)
+	// The path may be alone in a block: module ( path ).
+	moduleDirective = regexp.MustCompile(`(?m)^[ \t]*module(?:[ \t]+|[ \t]*\(\s*)([^\s()]+)`)
+)
+
+// declaredPath is the path of the module directive of a go.mod, or empty when it has none that can be read.
+func declaredPath(goMod string) string {
+	directive := moduleDirective.FindStringSubmatch(comment.ReplaceAllString(goMod, ""))
+	if directive == nil {
+		return ""
+	}
+	path := directive[1]
+	if !strings.HasPrefix(path, `"`) && !strings.HasPrefix(path, "`") {
+		return path
+	}
+	path, err := strconv.Unquote(path)
+	if err != nil {
+		return ""
+	}
+	return path
+}
