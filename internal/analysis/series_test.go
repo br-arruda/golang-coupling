@@ -199,6 +199,25 @@ func TestTheFilesThatAreNotCommittedAreInNoMomentAndAreTold(t *testing.T) {
 	}
 }
 
+func TestTheFilesThatGitIgnoresAreInNoMomentAndAreTold(t *testing.T) {
+	files := maps.Clone(writesAVariable)
+	files[".coupling.toml"] = "[analysis]\nexclude = ['internal/left/**']\n"
+	files[".gitignore"] = "gen/\n*.gen.go\n"
+	repository := repositoryOf(t, files)
+	for _, file := range []string{
+		"internal/gen/g.go", "internal/gen/go.mod", "internal/gen/g_test.go", "internal/gen/notes.txt", "internal/web/web.gen.go", "internal/left/a.gen.go",
+		"internal/testdata/a.gen.go", "gen/g.go",
+	} {
+		write(t, filepath.Join(repository, filepath.FromSlash(file)), "package other\n")
+	}
+
+	series := seriesOf(t, analysis.Options{Path: filepath.Join(repository, "internal")}, 12)
+
+	if want := []string{"gen/g.go", "gen/go.mod", "web/web.gen.go"}; !slices.Equal(series.Ignored, want) || len(series.Uncommitted) != 0 {
+		t.Errorf("the files that git ignores are %q, want %q, and those that are not committed %q, want none", series.Ignored, want, series.Uncommitted)
+	}
+}
+
 func TestASeriesThatCannotStartSaysWhy(t *testing.T) {
 	outside, old := directoryOf(t, writesAVariable), repositoryOf(t, writesAVariable)
 	for _, test := range []struct {

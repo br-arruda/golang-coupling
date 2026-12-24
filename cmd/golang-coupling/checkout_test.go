@@ -70,6 +70,23 @@ func TestEveryOutputSaysOnceThatTheCheckoutIsSparse(t *testing.T) {
 	}
 }
 
+// The points are commits, which have the files that no checkout asks for.
+func TestTheSeriesOfASparseCheckoutReadsTheWholeOfEachCommit(t *testing.T) {
+	printed := succeed(t, "--history=2", sparseShop(t))
+
+	if strings.Contains(printed, "sparse") || !strings.Contains(printed, "\n  Couplings: 1 -> 1 (0)\n") {
+		t.Errorf("the series is\n%s\nwant one that says nothing of the checkout, with the couplings of each commit", printed)
+	}
+}
+
+func TestTheSeriesSaysWhichCodeIsAtNoPointBecauseGitIgnoresIt(t *testing.T) {
+	repository := changingShop(t)
+	write(t, filepath.Join(repository, ".gitignore"), "gen/\n")
+	write(t, filepath.Join(repository, "gen", "g.go"), "package gen\n")
+
+	wantSaidOnce(t, succeed(t, "--history=2", repository), "\n  - 1 file (gen/g.go) is ignored by git, and each point is a commit, so it is at none.\n")
+}
+
 // In the clone that a workflow makes with a filter and a sparse checkout, the files that the checkout has are all there is.
 func TestASparseCheckoutWithNoChangeIsToldWithNoChange(t *testing.T) {
 	const note = "2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, "

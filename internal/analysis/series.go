@@ -24,6 +24,8 @@ type Series struct {
 	// Uncommitted are the files that are not as the last commit has them, by their paths from the directory, with "/". No
 	// moment has what they are now.
 	Uncommitted []string
+	// Ignored are those that git is told to ignore, by the same paths, which are in no moment either.
+	Ignored []string
 }
 
 // Moment is the directory at one commit.
@@ -54,6 +56,10 @@ func SeriesOf(options Options, points int) (*Series, error) {
 	if err != nil {
 		return nil, err
 	}
+	ignored, err := churn.IgnoredIn(branch.Root, directory)
+	if err != nil {
+		return nil, err
+	}
 	changed, err := branch.Changed(directory)
 	if err != nil {
 		return nil, err
@@ -71,7 +77,7 @@ func SeriesOf(options Options, points int) (*Series, error) {
 	}
 	series := &Series{
 		Months: options.months(), Commits: len(commits), Behind: len(changed) - 1 - last, Oldest: branch.Commits[0], IsCut: branch.IsCut,
-		Uncommitted: shownOf(uncommitted),
+		Uncommitted: shownOf(uncommitted), Ignored: shownOf(ignored),
 	}
 	for _, place := range spread(len(commits), points) {
 		commit := commits[place]

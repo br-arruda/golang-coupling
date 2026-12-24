@@ -89,7 +89,9 @@ func momentName(commit churn.Commit) string {
 }
 
 func notesOf(series *analysis.Series, lacking int) []manifest.Note {
-	facts := manifest.SeriesFacts{Commits: series.Commits, Taken: len(series.Moments), Lacking: lacking, Uncommitted: series.Uncommitted}
+	facts := manifest.SeriesFacts{
+		Commits: series.Commits, Taken: len(series.Moments), Lacking: lacking, Uncommitted: series.Uncommitted, Ignored: series.Ignored,
+	}
 	if series.IsCut {
 		facts.CutAt = momentName(series.Oldest)
 	}
