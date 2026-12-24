@@ -125,6 +125,11 @@ func (e VolatilityEvidence) Volatility() Volatility {
 	}
 }
 
+// IsDeclaredHigh says whether the project itself declares the package volatile, by its subdomain or by its level.
+func (e VolatilityEvidence) IsDeclaredHigh() bool {
+	return e.Volatility() == HighVolatility && e.Basis() != HistoryBasis
+}
+
 // ofHistory is the one that the commits give. When some may be missing, only High is certain: no further commit lowers it.
 func (e VolatilityEvidence) ofHistory() Volatility {
 	volatility := VolatilityOfCommits(e.Commits)

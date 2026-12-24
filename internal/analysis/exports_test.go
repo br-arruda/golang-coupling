@@ -119,6 +119,7 @@ func TestAPackageThatOftenChangesInsideIsNoRiskForThoseThatShareWhatDoesNotChang
 		"Medium Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
 		"Low High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
 	)
+	wantOnlyCoupling(t, run(t, options), 0.5, coupling.Acceptable)
 
 	commitFiles(t, repository, map[string]string{"internal/rates/now.go": "package rates\n\nvar Current int = 1\n"})
 
@@ -126,6 +127,15 @@ func TestAPackageThatOftenChangesInsideIsNoRiskForThoseThatShareWhatDoesNotChang
 		"High Cascading Change Risk: example.com/shop/internal/web -> example.com/shop/internal/rates",
 		"Low High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
 	)
+	wantOnlyCoupling(t, run(t, options), 0, coupling.GlobalComplexity)
+}
+
+// wantOnlyCoupling compares the balance of a project of one coupling, which is that of the coupling.
+func wantOnlyCoupling(t *testing.T, got *analysis.Analysis, score float64, as coupling.Classification) {
+	t.Helper()
+	if is := got.Project.Couplings()[0].ChangeProfile().Classification; got.Report.Score != score || is != as {
+		t.Errorf("the project scores %v and its coupling is %s, want %v and %s", got.Report.Score, is, score, as)
+	}
 }
 
 func TestOnlyTheHubsAndThePackagesWhoseVariablesAreWrittenAreLookedAt(t *testing.T) {

@@ -32,7 +32,10 @@ type Coupling struct {
 	// Volatility is the one of the target or, when a reference writes a variable of the target, the higher of the two
 	// packages. It may be not known.
 	Volatility Volatility
-	References []Reference
+	// UnchangedVariables is how many variables of the target the source writes, when that no commit changed one of them is
+	// what makes the volatility Medium, and the commits of the packages alone would make it High. It is 0 for any other.
+	UnchangedVariables int
+	References         []Reference
 }
 
 // Internal reports whether the target belongs to the analyzed project.

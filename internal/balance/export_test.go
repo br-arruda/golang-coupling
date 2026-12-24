@@ -179,12 +179,13 @@ func TestAWriteOfAVariableIsACascadeOnlyWhenTheHistoryChangedTheVariable(t *test
 
 		got := onlyIssue(t, StrongCouplings(project))
 
-		kind, severity := GlobalComplexity, Medium
+		kind, severity, score := GlobalComplexity, Medium, 0.5
 		if test.isCascade {
-			kind, severity = CascadingChangeRisk, High
+			kind, severity, score = CascadingChangeRisk, High, 0
 		}
-		if got.Kind != kind || got.Severity != severity {
-			t.Errorf("a write of a variable %s is a %s %s, want a %s %s", test.name, got.Severity, got.Kind, severity, kind)
+		if got.Kind != kind || got.Severity != severity || got.Score != score {
+			t.Errorf("a write of a variable %s is a %s %s of score %v, want a %s %s of score %v",
+				test.name, got.Severity, got.Kind, got.Score, severity, kind, score)
 		}
 		if got.Description != test.text {
 			t.Errorf("of a write of a variable %s, the description is\n%q, want\n%q", test.name, got.Description, test.text)
