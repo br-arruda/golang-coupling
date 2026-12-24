@@ -80,10 +80,11 @@ func withoutLayout(directory string) []string {
 }
 
 // DisplayName is the name a person reads: the directory of a package of the project from the root of its module, and
-// the import path of any other package, so that the two never read alike.
+// the import path of any other package, so that the two never read alike. In a workspace of several modules, which may
+// have the same directories, it is the import path of every package.
 func (p *Project) DisplayName(pkg Package) string {
 	switch {
-	case !p.contains(pkg):
+	case len(p.modules) > 1 || !p.contains(pkg):
 		return pkg.ImportPath
 	case pkg.directory() == "":
 		return "."
