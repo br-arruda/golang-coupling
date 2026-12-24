@@ -78,4 +78,7 @@ type Issue struct {
 	Action string
 	// Score is the balance of what was found, from 0 to 1, the best.
 	Score float64
+	// TimesLimit is how many times its limit the count is, for an issue about a count, and 0 for any other. Of the two
+	// counts of a god package it is the one that is further above its limit.
+	TimesLimit float64
 }
