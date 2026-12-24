@@ -1,0 +1,23 @@
+Coupling Baseline Diff
+═══════════════════════════════════════════════════════════
+Baseline: v1
+Grade: D -> D
+Balance Score delta: +0.000
+
+Issues:
+  New: 1
+  Resolved: 1
+  Worsened: 0
+  Unchanged: 1
+
+New Issues:
+  - [High] Cascading Change Risk: ./internal/fresh → ./internal/rates
+
+Resolved Issues:
+  - [High] Cascading Change Risk: ./internal/old → ./internal/rates
+
+Worsened Issues:
+  (none)
+
+Not Analyzed (blind spots):
+ℹ 8 structural blind spots not analyzed — see --blind-spots.

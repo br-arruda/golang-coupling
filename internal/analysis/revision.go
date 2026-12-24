@@ -100,13 +100,27 @@ func copyOf(at churn.Revision, analyzed, directory string) (revisionCopy, error)
 	// The name of the root is that of a project that has no module at its root.
 	root := filepath.Join(directory, "revision", filepath.Base(at.Root))
 	made := revisionCopy{root: root, analyzed: filepath.Join(root, inside), barrier: filepath.Join(directory, "revision", "go.mod")}
-	if err := os.MkdirAll(made.analyzed, 0o700); err != nil {
-		return made, err
-	}
-	if err := os.WriteFile(made.barrier, nil, 0o600); err != nil {
+	if err := made.prepareIn(directory); err != nil {
 		return made, err
 	}
 	return made, at.Copy(filepath.ToSlash(inside), root)
+}
+
+// prepareIn makes the directories of the copy and the barrier. Once the caller has removed the directory, as when it is
+// interrupted, this and the copy fail, and never make it again.
+func (c revisionCopy) prepareIn(directory string) error {
+	within, err := os.OpenRoot(directory)
+	if err != nil {
+		return err
+	}
+	inside, err := filepath.Rel(directory, c.analyzed)
+	if err == nil {
+		err = within.MkdirAll(inside, 0o700)
+	}
+	if err == nil {
+		err = within.WriteFile(filepath.Join("revision", "go.mod"), nil, 0o600)
+	}
+	return errors.Join(err, within.Close())
 }
 
 // explain says that an error is about a revision, of the directory with this path and not of its copy.

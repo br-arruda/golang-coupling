@@ -20,10 +20,17 @@ With --check, it prints a quality gate, for a pipeline: it exits with 0 when the
 when it does not. The gate asks for a grade of C or better and for no Critical issue. Each of --min-grade,
 --max-critical and --fail-on changes only what it names; --min-grade F accepts every grade.
 
+With --baseline, it analyzes the path also as it was at a revision of git, and prints what changed: the
+grade, the score, and each issue that is new, resolved or worsened. It writes nothing in the repository.
+With --check too, the gate is a ratchet: it fails only on an issue that is new or worsened and has the
+severity of --fail-on or above, High when it is not given.
+
 Flags:
   -s, --summary            print a short summary (default: the whole report)
       --json               print one JSON document with all that is known, the Low issues and the
                            description of each blind spot too (default: the report)
+      --baseline REF       print what changed from REF: a commit, a branch or a tag (default: the report);
+                           it does not go with --no-git, --summary, --min-grade nor --max-critical
       --all                list the Low issues too, and the whole lists of the history
                            (default: the number of those issues, and the first ten of each list)
       --blind-spots        describe each thing that no analysis can see (default: only their number)
@@ -41,7 +48,7 @@ Flags:
       --min-grade GRADE    with --check, ask for this GRADE or a better one: A, B, C, D or F (default: C)
       --max-critical N     with --check, allow up to N Critical issues (default: 0)
       --fail-on SEVERITY   with --check, fail on any issue of this SEVERITY or above: critical, high, medium
-                           or low (default: none)
+                           or low (default: none, and high with --baseline)
   -h, --help               print this help and exit
   -V, --version            print the version and exit
 `
