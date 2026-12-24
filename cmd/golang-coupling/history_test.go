@@ -28,10 +28,10 @@ func TestTheHistoryOfTheWindowReachesTheSummaryAndTheDocument(t *testing.T) {
 	}
 	const inDocument = `"basis": "History",
         "history": {
-          "commits": 26,
+          "commits": 27,
           "days": 1,
           "wide_commits": 0,
-          "commits_changing_what_others_use": 25,
+          "commits_changing_what_others_use": 26,
           "is_cut": false
         }`
 	const read = `
@@ -39,7 +39,7 @@ func TestTheHistoryOfTheWindowReachesTheSummaryAndTheDocument(t *testing.T) {
     "was_read": true,
     "months": 6,
     "is_cut": false,
-    "counted_commits": 26,
+    "counted_commits": 27,
     "wide_commits": 0
   },`
 	printed := succeed(t, "--json", root)
@@ -100,13 +100,13 @@ Temporal Coupling (implicit dependencies):
 	}
 }
 
-// changingShop is a project whose history has 26 commits to the variable that the other package writes, three months before
-// the present.
+// changingShop is a project whose history has 27 commits to the variable that the other package writes, the first of which
+// adds it, three months before the present.
 func changingShop(t *testing.T) string {
 	t.Helper()
 	root := projectOf(t, shop)
 	git(t, root, "init", "--quiet", "--initial-branch=main")
-	for value := range 26 {
+	for value := range 27 {
 		write(t, filepath.Join(root, "internal", "rates", "now.go"), fmt.Sprintf("package rates\n\nvar Current = %d\n", value))
 		git(t, root, "add", "--all")
 		git(t, root, "commit", "--quiet", "--message", "a change")

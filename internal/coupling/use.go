@@ -35,14 +35,17 @@ func (e UseEvidence) Uncertain() int {
 
 // Altering is the number of commits that changed one of these declarations. One that only gave it another name did not.
 func (e UseEvidence) Altering(names ...string) int {
-	return countOf(e.Changes, func(change UseChange) bool {
-		return slices.ContainsFunc(names, func(name string) bool { return slices.Contains(change.Altered, name) })
-	})
+	return countOf(e.Changes, func(change UseChange) bool { return change.altersAny(names) })
 }
 
-// Unparsed is the number of commits with a version of a file that could not be parsed.
-func (e UseEvidence) Unparsed() int {
-	return countOf(e.Changes, func(change UseChange) bool { return change.Unparsed })
+func (c UseChange) altersAny(names []string) bool {
+	return slices.ContainsFunc(names, func(name string) bool { return slices.Contains(c.Altered, name) })
+}
+
+// MayAlter is the number of the other commits that may have changed one of these declarations, because a version of a file
+// could not be parsed.
+func (e UseEvidence) MayAlter(names ...string) int {
+	return countOf(e.Changes, func(change UseChange) bool { return change.Unparsed && !change.altersAny(names) })
 }
 
 func countOf(changes []UseChange, counts func(UseChange) bool) int {

@@ -234,7 +234,7 @@ func TestTheRevisionIsLookedForBeforeTheAnalysisIsMade(t *testing.T) {
 func TestACouplingWhoseVariableStartedToChangeIsWorsenedAndStopsTheGate(t *testing.T) {
 	root := projectOf(t, shop)
 	git(t, root, "init", "--quiet", "--initial-branch=main")
-	for change := range 26 {
+	for change := range 27 { // the first adds the variable
 		write(t, filepath.Join(root, "internal", "rates", "now.go"), fmt.Sprintf("package rates\n\nvar Current = %d\n", change))
 		git(t, root, "add", "--all")
 		git(t, root, "commit", "--quiet", "--message", "a change")

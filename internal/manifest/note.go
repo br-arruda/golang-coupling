@@ -152,7 +152,7 @@ func wideCommits(facts Facts) string {
 			"variables others write, because what " + they + " changed of it could not be read."
 	}
 	return text + " For one thing " + they + " " + count + ": what " + they + " changed of the declarations that other packages use, in a package that many " +
-		"others depend on or whose variables others write."
+		"others depend on, and of the variables that others write."
 }
 
 func shareOfWideCommits(facts Facts) string {

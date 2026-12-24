@@ -107,44 +107,21 @@ func TestTheVolatilityForTheDependentsCountsOnlyTheCommitsThatChangedWhatTheyUse
 	}
 }
 
-func TestADeclarationIsToldAsUnchangedOnlyWhenTheWholeWindowWasLookedAt(t *testing.T) {
-	whole, cut := VolatilityEvidence{HistoryRead: true}, VolatilityEvidence{HistoryRead: true, HistoryCut: true}
-	used := UseEvidence{Read: true, Changes: []UseChange{{Altered: []string{"Limit", "Order.Total"}}}}
-	for _, test := range []struct {
-		name   string
-		traits Traits
-		names  []string
-		want   bool
-	}{
-		{"a name that no commit changed", Traits{Volatility: whole, Used: used}, []string{"Rate"}, true},
-		{"names that no commit changed", Traits{Volatility: whole, Used: used}, []string{"Rate", "Order"}, true},
-		{"a name that a commit changed", Traits{Volatility: whole, Used: used}, []string{"Limit"}, false},
-		{"a name that a commit changed, among others", Traits{Volatility: whole, Used: used}, []string{"Rate", "Limit"}, false},
-		{"a history that is cut", Traits{Volatility: cut, Used: used}, []string{"Rate"}, false},
-		{"a commit that may have changed any", Traits{Volatility: whole, Used: UseEvidence{Read: true, Changes: []UseChange{{Unparsed: true}}}}, []string{"Rate"}, false},
-		{"a package that was not looked at", Traits{Volatility: whole}, []string{"Rate"}, false},
-	} {
-		if got := test.traits.LeftUnchanged(test.names...); got != test.want {
-			t.Errorf("with %s, %q is left unchanged: %t, want %t", test.name, test.names, got, test.want)
-		}
-	}
-}
-
 func TestACommitIsUncertainWhenOnlyAFileThatCouldNotBeParsedMakesItCount(t *testing.T) {
 	limit, rate := []string{"Limit"}, []string{"Rate"}
 	used := UseEvidence{Read: true, Changes: []UseChange{
 		{Altered: limit}, {Renamed: rate}, {Altered: rate, Unparsed: true}, {Unparsed: true}, {Altered: []string{"Limit", "Rate"}, Renamed: []string{"Total"}},
 	}}
 
-	if uncertain, unparsed := used.Uncertain(), used.Unparsed(); uncertain != 1 || unparsed != 2 {
-		t.Errorf("%d commits are uncertain and %d have a file that could not be parsed, want 1 and 2", uncertain, unparsed)
+	if uncertain := used.Uncertain(); uncertain != 1 {
+		t.Errorf("%d commits are uncertain, want 1", uncertain)
 	}
 	for _, test := range []struct {
-		names []string
-		want  int
-	}{{limit, 2}, {rate, 2}, {[]string{"Limit", "Rate"}, 3}, {[]string{"Total"}, 0}} {
-		if got := used.Altering(test.names...); got != test.want {
-			t.Errorf("%d commits changed one of %q, want %d", got, test.names, test.want)
+		names        []string
+		did, mayHave int
+	}{{limit, 2, 2}, {rate, 2, 1}, {[]string{"Limit", "Rate"}, 3, 1}, {[]string{"Total"}, 0, 2}} {
+		if did, mayHave := used.Altering(test.names...), used.MayAlter(test.names...); did != test.did || mayHave != test.mayHave {
+			t.Errorf("%d commits changed one of %q and %d may have, want %d and %d", did, test.names, mayHave, test.did, test.mayHave)
 		}
 	}
 }

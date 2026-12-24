@@ -159,138 +159,128 @@ func TestOnlyTheDependentsOfAPackageAreWeighedByWhatTheyUse(t *testing.T) {
 	}
 }
 
-func TestAWriteOfAVariableIsACascadeOnlyWhenTheHistoryChangedTheVariable(t *testing.T) {
+func TestAWriteOfAVariableSaysWhichCommitsCountedAndWhatTheyGive(t *testing.T) {
 	const (
-		written   = "Functional coupling to a distant package: writes the variable Limit at api/api.go:12"
-		ofSource  = "high volatility of the package, commits in the window of the history: 31"
-		ofTarget  = "high volatility of the other package, commits in the window of the history: 31"
-		unchanged = "; no commit of the window, the wide ones included, changed the type or the initial value of the variable, so the severity is Medium at most)."
-		changed   = " of the window changed the type or the initial value of the variable)."
-		failed    = " because the earlier versions of the files of the other package could not be read, " +
+		written = "unctional coupling to a distant package: writes the variable Limit at api/api.go:12"
+		twice   = written + ", one of 2 strong references"
+		window  = " of the window, the wide ones included, "
+		changed = "changed the type or the initial value of the variable"
+		ofOne   = "changed the type or the initial value of one of the 2 variables"
+		low     = "volatility is Low, which neutralizes the distance)."
+		medium  = "volatility is Medium, so the severity is Medium at most)."
+		high    = "volatility is High, so the severity is not lowered)."
+		unknown = "volatility is not known, and what is not known is not taken as stable, so the severity is not lowered)."
+		parsed  = ", as a version of a file could not be parsed"
+		ofCore  = "high volatility of the other package, Core subdomain"
+		bySrc   = "high volatility of the package, declared by the project"
+		failed  = " because the earlier versions of the files of the other package could not be read, " +
 			"and neither could what its commits changed of what others use"
 	)
 	again := coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 13, Name: "Limit"}
 	other := coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 14, Name: "Rate"}
-	none, unread := usedAfter(0, 0), coupling.UseEvidence{}
-	renamed := coupling.UseEvidence{Read: true, Changes: []coupling.UseChange{{Renamed: []string{"Limit"}}}}
-	mayHave := coupling.UseEvidence{Read: true, Changes: []coupling.UseChange{unparsed, {Altered: []string{"Order"}, Unparsed: true}}}
+	times := func(count int, name string) coupling.UseEvidence {
+		return altering(slices.Repeat([]string{name}, count)...)
+	}
+	mayHave := func(evidence coupling.UseEvidence, commits int) coupling.UseEvidence {
+		evidence.Changes = append(evidence.Changes, slices.Repeat([]coupling.UseChange{unparsed}, commits)...)
+		return evidence
+	}
+	override := func(level coupling.Volatility) coupling.VolatilityEvidence {
+		return coupling.VolatilityEvidence{Override: level, HistoryRead: true, Commits: 31}
+	}
+	short := coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 1}
+	alone, two := []coupling.Reference{writing}, []coupling.Reference{writing, other}
 	for _, test := range []struct {
 		name       string
 		api, store coupling.VolatilityEvidence
 		used       coupling.UseEvidence
 		references []coupling.Reference
-		isCascade  bool
+		kind       Kind
+		severity   Severity
 		text       string
 	}{
-		{"that no commit changed, of a target that changed often", still, churned, altering("Limits", "Order.Limit"), []coupling.Reference{writing}, false,
-			written + " (" + ofTarget + unchanged},
-		{"that no commit changed, by a source that changed often", churned, still, none, []coupling.Reference{writing, reading}, false,
-			written + " (" + ofSource + unchanged},
-		{"that no commit changed, of a target and by a source that changed often", churned, churned, none, []coupling.Reference{writing}, false,
-			written + " (both packages are volatile; " + ofTarget + "; " + ofSource + unchanged},
-		{"that no commit changed, by a source that changed often, of a target declared stable", churned,
-			coupling.VolatilityEvidence{Override: coupling.LowVolatility}, none, []coupling.Reference{writing}, false,
-			written + " (" + ofSource + unchanged},
-		{"that no commit changed, twice", still, churned, none, []coupling.Reference{writing, again}, false,
-			written + ", one of 2 strong references (" + ofTarget + unchanged},
-		{"that only got another name", still, churned, renamed, []coupling.Reference{writing}, false, written + " (" + ofTarget + unchanged},
-		{"and of another, none changed", still, churned, altering("Order"), []coupling.Reference{writing, other}, false,
-			written + ", one of 2 strong references (" + ofTarget +
-				"; no commit of the window, the wide ones included, changed the type or the initial value of any of the 2 variables, so the severity is Medium at most)."},
-		{"that a commit changed", still, churned, altering("Limit"), []coupling.Reference{writing}, true, written + " (" + ofTarget + "; 1 commit" + changed},
-		{"that some commits changed, by a source that changed often", churned, still, altering("Limit", "Rate", "Limit"), []coupling.Reference{writing}, true,
-			written + " (" + ofSource + "; 2 commits" + changed},
-		{"that some commits changed, of a target and by a source that changed often", churned, churned, altering("Limit", "Limit"), []coupling.Reference{writing}, true,
-			written + " (both packages are volatile; " + ofTarget + "; " + ofSource + "; 2 commits" + changed},
-		{"and of another, which a commit changed", churned, still, altering("Rate"), []coupling.Reference{writing, other}, true,
-			written + ", one of 2 strong references (" + ofSource + "; 1 commit of the window changed the type or the initial value of one of the 2 variables)."},
-		{"that a commit may have changed", still, churned, mayHave, []coupling.Reference{writing}, true,
-			written + " (" + ofTarget + "; 2 commits of the window may have changed the variable, as a version of a file could not be parsed)."},
-		{"and of another, and a commit may have changed any", still, churned, mayHave, []coupling.Reference{writing, other}, true,
-			written + ", one of 2 strong references (" + ofTarget +
-				"; 2 commits of the window may have changed any of the 2 variables, as a version of a file could not be parsed)."},
-		{"that a commit may have changed, of a Core target", still, core, mayHave, []coupling.Reference{writing}, true,
-			written + " (high volatility of the other package, Core subdomain)."},
-		{"of a target whose commits were not looked at", still, churned, unread, []coupling.Reference{writing}, true, written + " (" + ofTarget + ")."},
-		{"of a target whose earlier files could not be read", still, churned, unreadable, []coupling.Reference{writing}, true,
-			written + " (" + ofTarget + "; every commit of the other package counts (31)," + failed + ")."},
-		{"of a target whose earlier files could not be read, which only the wide commits make volatile", still, still, unreadableAfter(25), []coupling.Reference{writing}, true,
+		{"that no commit changed, by and of packages that changed often", churned, churned, times(30, "Order.Limit"), alone, GlobalComplexity, Low,
+			written + " (no commit" + window + changed + ": its " + low},
+		{"that no commit changed, twice", still, churned, usedAfter(0, 0), []coupling.Reference{writing, again}, GlobalComplexity, Low,
+			twice + " (no commit" + window + changed + ": its " + low},
+		{"and of another, none changed", still, churned, times(1, "Order"), two, GlobalComplexity, Low,
+			twice + " (no commit" + window + "changed the type or the initial value of any of the 2 variables: their " + low},
+		{"that a commit changed", still, churned, times(1, "Limit"), alone, GlobalComplexity, Low, written + " (1 commit" + window + changed + ": its " + low},
+		{"that some commits changed", still, still, times(12, "Limit"), alone, GlobalComplexity, Medium, written + " (12 commits" + window + changed + ": its " + medium},
+		{"that many commits changed", still, still, times(26, "Limit"), alone, CascadingChangeRisk, High, written + " (26 commits" + window + changed + ": its " + high},
+		{"and of another, which many commits changed", still, still, times(26, "Rate"), two, CascadingChangeRisk, High,
+			twice + " (26 commits" + window + ofOne + ": their " + high},
+		{"that commits may have changed", still, still, mayHave(usedAfter(0, 0), 6), alone, GlobalComplexity, Medium,
+			written + " (6 commits" + window + "may have " + changed + parsed + ": its " + medium},
+		{"and of another, and a commit may have changed any", still, still, mayHave(usedAfter(0, 0), 1), two, GlobalComplexity, Low,
+			twice + " (1 commit" + window + "may have changed the type or the initial value of any of the 2 variables" + parsed + ": their " + low},
+		{"that some commits changed and others may have", still, still, mayHave(times(4, "Limit"), 2), alone, GlobalComplexity, Medium,
+			written + " (6 commits" + window + changed + ", counting 2 that may have" + parsed + ": its " + medium},
+		{"that none of the commits of a history that is cut changed", still, cut, usedAfter(0, 0), alone, GlobalComplexity, High,
+			written + " (none of the commits that were read, the wide ones included, " + changed + ": its " + unknown},
+		{"that some commits changed, in a history that is cut", still, short, times(2, "Limit"), alone, GlobalComplexity, High,
+			written + " (at least 2 commits" + window + changed + ": its " + unknown},
+		{"that many commits changed, in a history that is cut", still, short, times(26, "Limit"), alone, CascadingChangeRisk, High,
+			written + " (at least 26 commits" + window + changed + ": its " + high},
+
+		{"of a Core target, whatever changed it", churned, core, times(3, "Limit"), alone, CascadingChangeRisk, High, written + " (" + ofCore + ")."},
+		{"of a target declared as less volatile than the variable", churned, override(coupling.MediumVolatility), times(26, "Limit"), alone, GlobalComplexity, Medium,
+			written + " (medium volatility)."},
+		{"of a target declared stable, that commits changed", churned, override(coupling.LowVolatility), times(12, "Limit"), alone, GlobalComplexity, Low,
+			written + " (low volatility neutralizes the distance)."},
+		{"by a source declared volatile", declared, churned, times(3, "Limit"), alone, CascadingChangeRisk, High, written + " (" + bySrc + ")."},
+		{"that many commits changed, by a source declared volatile", declared, churned, times(26, "Limit"), alone, CascadingChangeRisk, High, written + " (" + bySrc + ")."},
+		{"of a Core target, by a source declared volatile", declared, core, usedAfter(0, 0), alone, CascadingChangeRisk, High,
+			written + " (both packages are volatile; " + ofCore + "; " + bySrc + ")."},
+		{"by a source declared as more volatile than the variable", override(coupling.MediumVolatility), still, times(3, "Limit"), alone, GlobalComplexity, Medium,
+			written + " (medium volatility)."},
+		{"by a source declared as volatile as the variable", override(coupling.MediumVolatility), still, times(12, "Limit"), alone, GlobalComplexity, Medium,
+			written + " (12 commits" + window + changed + ": its " + medium},
+
+		{"of a target whose commits were not looked at", still, churned, coupling.UseEvidence{}, alone, CascadingChangeRisk, High,
+			written + " (high volatility of the other package, commits in the window of the history: 31)."},
+		{"that a commit changed, beside a linkname", still, churned, times(1, "Limit"), []coupling.Reference{writing, linking}, CascadingChangeRisk, High,
+			"ntrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7, one of 2 strong references " +
+				"(high volatility of the other package, commits in the window of the history: 31)."},
+		{"of a target whose earlier files could not be read", still, churned, unreadable, alone, CascadingChangeRisk, High,
+			written + " (high volatility of the other package, commits in the window of the history: 31; every commit of the other package counts (31)," + failed + ")."},
+		{"of a target whose earlier files could not be read, which only the wide commits make volatile", still, still, unreadableAfter(25), alone, CascadingChangeRisk, High,
 			written + " (high volatility of the other package, commits in the window of the history: 26; " +
 				"every commit of the other package counts (26), the 25 wide ones too," + failed + ")."},
-		{"of a target whose earlier files could not be read, that wide commits changed", still, still, unreadableAfter(5), []coupling.Reference{writing}, false,
+		{"of a target whose earlier files could not be read, that wide commits changed", still, still, unreadableAfter(5), alone, GlobalComplexity, Medium,
 			written + " (medium volatility; every commit of the other package counts (6), the 5 wide ones too," + failed + ")."},
-		{"of a target whose earlier files could not be read, by a source that changed often", churned, still, unreadable, []coupling.Reference{writing}, true,
-			written + " (" + ofSource + "; every commit of the other package counts (1)," + failed + ")."},
-		{"of a target whose earlier files could not be read, by a source declared volatile", declared, still, unreadable, []coupling.Reference{writing}, true,
-			written + " (high volatility of the package, declared by the project)."},
-		{"of a target whose earlier files could not be read, in a history that is cut", still, cut, unreadableAfter(1), []coupling.Reference{writing}, true,
+		{"of a target whose earlier files could not be read, by a source that changed often", churned, still, unreadable, alone, CascadingChangeRisk, High,
+			written + " (high volatility of the package, commits in the window of the history: 31; every commit of the other package counts (1)," + failed + ")."},
+		{"of a target whose earlier files could not be read, by a source declared volatile", declared, still, unreadable, alone, CascadingChangeRisk, High,
+			written + " (" + bySrc + ")."},
+		{"of a target whose earlier files could not be read, in a history that is cut", still, cut, unreadableAfter(1), alone, CascadingChangeRisk, High,
 			written + " (high volatility of the other package, commits in the window of the history: at least 32; " +
 				"every commit of the other package counts (at least 32), the wide one too," + failed + ")."},
-		{"of a Core target whose earlier files could not be read", still, core, unreadable, []coupling.Reference{writing}, true,
-			written + " (high volatility of the other package, Core subdomain)."},
-		{"of a target whose earlier files could not be read, beside a linkname", still, churned, unreadable, []coupling.Reference{writing, linking}, true,
-			"Intrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7, one of 2 strong references (" + ofTarget +
-				"; every commit of the other package counts (31)," + failed + ")."},
-		{"of a target whose earlier files could not be read, that a linkname reaches and nobody writes", still, churned, unreadableAfter(3), []coupling.Reference{linking}, true,
-			"Intrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7 (" + ofTarget + ")."},
-		{"that no commit changed, by a source declared volatile", declared, churned, none, []coupling.Reference{writing}, true,
-			written + " (both packages are volatile; " + ofTarget + "; high volatility of the package, declared by the project)."},
-		{"that no commit changed, of a Core target", still, core, none, []coupling.Reference{writing}, true,
-			written + " (high volatility of the other package, Core subdomain)."},
-		{"that a commit changed, of a Core target", still, core, altering("Limit"), []coupling.Reference{writing}, true,
-			written + " (high volatility of the other package, Core subdomain; 1 commit" + changed},
-		{"that no commit changed, in a history that is cut", still, cut, none, []coupling.Reference{writing}, true,
-			written + " (high volatility of the other package, commits in the window of the history: at least 31)."},
-		{"that some commits changed, in a history that is cut", still, cut, altering("Limit", "Limit"), []coupling.Reference{writing}, true,
-			written + " (high volatility of the other package, commits in the window of the history: at least 31; at least 2 commits" + changed},
-		{"that a commit changed, beside a linkname", still, churned, altering("Limit"), []coupling.Reference{writing, linking}, true,
-			"Intrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7, one of 2 strong references (" + ofTarget + ")."},
+		{"of a Core target whose earlier files could not be read", still, core, unreadable, alone, CascadingChangeRisk, High, written + " (" + ofCore + ")."},
+		{"of a target whose earlier files could not be read, beside a linkname", still, churned, unreadable, []coupling.Reference{writing, linking}, CascadingChangeRisk, High,
+			"ntrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7, one of 2 strong references " +
+				"(high volatility of the other package, commits in the window of the history: 31; every commit of the other package counts (31)," + failed + ")."},
+		{"of a target whose earlier files could not be read, that a linkname reaches and nobody writes", still, churned, unreadableAfter(3), []coupling.Reference{linking}, CascadingChangeRisk, High,
+			"ntrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7 (high volatility of the other package, commits in the window of the history: 31)."},
 	} {
 		project := tiedPackages(test.api, test.store, test.references...)
 		project.Describe(appPackage("store"), coupling.Traits{Volatility: test.store, Used: test.used})
 
 		got := onlyIssue(t, StrongCouplings(project))
 
-		kind, severity, score := GlobalComplexity, Medium, 0.5
-		if test.isCascade {
-			kind, severity, score = CascadingChangeRisk, High, 0
+		if got.Kind != test.kind || got.Severity != test.severity {
+			t.Errorf("a write of a variable %s is a %s %s, want a %s %s", test.name, got.Severity, got.Kind, test.severity, test.kind)
 		}
-		if got.Kind != kind || got.Severity != severity || got.Score != score {
-			t.Errorf("a write of a variable %s is a %s %s of score %v, want a %s %s of score %v",
-				test.name, got.Severity, got.Kind, got.Score, severity, kind, score)
-		}
-		if got.Description != test.text {
+		text := strings.TrimPrefix(got.Description, "Acceptable: ")[1:]
+		if isAcceptable := strings.HasPrefix(got.Description, "Acceptable: f"); text != test.text || isAcceptable != (test.severity == Low) {
 			t.Errorf("of a write of a variable %s, the description is\n%q, want\n%q", test.name, got.Description, test.text)
 		}
-		if !test.isCascade && (got.AtWorstCase() || got.RestsOnHistory()) {
-			t.Errorf("a write of a variable %s is at its worst case: %t, and rests on the history: %t; want neither",
-				test.name, got.AtWorstCase(), got.RestsOnHistory())
+		isDeclared := test.api.IsDeclaredHigh() || test.store.IsDeclaredHigh()
+		if isCascade := test.kind == CascadingChangeRisk; got.RestsOnHistory() != (isCascade && !isDeclared) {
+			t.Errorf("a write of a variable %s rests on the history: %t", test.name, got.RestsOnHistory())
 		}
-	}
-}
-
-func TestAWriteOfAVariableThatACommitChangedSaysSoAtEveryVolatility(t *testing.T) {
-	const changed = "; 1 commit of the window changed the type or the initial value of the variable)."
-	for _, evidence := range []coupling.VolatilityEvidence{nothingKnown, changing, still, churned} {
-		looked, before := tiedPackages(still, evidence, writing), tiedPackages(still, evidence, writing)
-		looked.Describe(appPackage("store"), coupling.Traits{Volatility: evidence, Used: altering("Limit")})
-
-		got, want := onlyIssue(t, StrongCouplings(looked)), onlyIssue(t, StrongCouplings(before))
-		want.Description = strings.TrimSuffix(want.Description, ").") + changed
-
-		if got != want {
-			t.Errorf("with %+v and a commit that changed the variable, the finding is\n%+v, want\n%+v", evidence, got, want)
-		}
-	}
-}
-
-func TestAWriteOfAVariableThatIsNoCascadeAnywayIsAsItWas(t *testing.T) {
-	for _, evidence := range []coupling.VolatilityEvidence{nothingKnown, changing, still} {
-		looked, before := tiedPackages(still, evidence, writing), tiedPackages(still, evidence, writing)
-		looked.Describe(appPackage("store"), coupling.Traits{Volatility: evidence, Used: usedAfter(0, 0)})
-
-		if got, want := onlyIssue(t, StrongCouplings(looked)), onlyIssue(t, StrongCouplings(before)); got != want {
-			t.Errorf("with %+v and no commit that changed the variable, the finding is\n%+v, want it as without looking\n%+v", evidence, got, want)
+		if got.AtWorstCase() != strings.HasSuffix(test.text, unknown) {
+			t.Errorf("a write of a variable %s is at its worst case: %t", test.name, got.AtWorstCase())
 		}
 	}
 }

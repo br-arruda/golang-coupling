@@ -50,7 +50,7 @@ func TestTheCommitsThatWereTooWideAreToldWithHowManyOfHowManyAndWhy(t *testing.T
 		why = "left out by design: a commit that wide, such as a sweep of a linter or a change across the project, says " +
 			"nothing of one package nor of a tie between two."
 		still = " For one thing they still count: what they changed of the declarations that other packages use, in a package " +
-			"that many others depend on or whose variables others write."
+			"that many others depend on, and of the variables that others write."
 	)
 	for _, test := range []struct {
 		wide, counted int

@@ -44,10 +44,13 @@ func (t Traits) VolatilityForDependents() VolatilityEvidence {
 // CommitsWithWide is the number of commits of the window that changed the package, those that are wide too.
 func (t Traits) CommitsWithWide() int { return t.Volatility.Commits + t.Used.Wide }
 
-// LeftUnchanged says whether the history shows that no commit of the window changed a declaration with one of these names.
-// It does not when nobody looked, when it lacks commits, nor when a version of a file could not be parsed.
-func (t Traits) LeftUnchanged(names ...string) bool {
-	return t.Used.Read && !t.Volatility.HistoryCut && t.Used.Unparsed() == 0 && t.Used.Altering(names...) == 0
+// VolatilityOfVariables is the evidence of how volatile are these variables of the package: what the project declared of the
+// package, or else the commits that changed the type or the initial value of one of them, the wide ones too, or that may have
+// because a version of a file could not be parsed. It is only for a package whose commits were looked at.
+func (t Traits) VolatilityOfVariables(names ...string) VolatilityEvidence {
+	evidence := t.Volatility
+	evidence.Commits = t.Used.Altering(names...) + t.Used.MayAlter(names...)
+	return evidence
 }
 
 // Signature is what a function or a method takes, and where it is declared. Its receiver is no parameter.
@@ -119,9 +122,12 @@ func (e VolatilityEvidence) Volatility() Volatility {
 	}
 }
 
+// IsDeclared says whether the project itself declares how volatile the package is, by its subdomain or by its level.
+func (e VolatilityEvidence) IsDeclared() bool { return e.Subdomain != "" || e.Override != "" }
+
 // IsDeclaredHigh says whether the project itself declares the package volatile, by its subdomain or by its level.
 func (e VolatilityEvidence) IsDeclaredHigh() bool {
-	return e.Volatility() == HighVolatility && e.Basis() != HistoryBasis
+	return e.IsDeclared() && e.Volatility() == HighVolatility
 }
 
 // ofHistory is the one that the commits give. When some may be missing, only High is certain: no further commit lowers it.

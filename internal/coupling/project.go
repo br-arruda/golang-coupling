@@ -179,16 +179,13 @@ func (p *Project) AddTestImport(source, target Package) {
 func (p *Project) Couplings() []Coupling {
 	couplings := make([]Coupling, 0, len(p.references))
 	for tied, references := range p.references {
-		volatility, unchanged := p.volatility(tied, references)
 		couplings = append(couplings, Coupling{
 			Source:     tied.source,
 			Target:     tied.target,
 			Strength:   strongest(references),
 			Distance:   p.Distance(tied.source, tied.target),
-			Volatility: volatility,
+			Volatility: p.evidence(tied, references).Volatility(),
 			References: slices.SortedFunc(slices.Values(references), compareReferences),
-
-			UnchangedVariables: unchanged,
 		})
 	}
 	slices.SortFunc(couplings, func(a, b Coupling) int {
@@ -197,24 +194,50 @@ func (p *Project) Couplings() []Coupling {
 	return couplings
 }
 
-// volatility is the one of the target. When the source writes a variable of the target the two share a state, and a change
-// of either reaches the other: it is then the higher of the two, whatever else ties them.
+// CouplingEvidence is what the volatility of a coupling rests on.
+type CouplingEvidence struct {
+	// Target is the evidence of the target.
+	Target VolatilityEvidence
+	// OfVariables says that the commits of Target are only those that changed a variable that the source writes, or may have.
+	OfVariables bool
+	// Source is the evidence of the source, nil where it does not count.
+	Source *VolatilityEvidence
+}
+
+// Volatility is the higher of the two that count.
+func (e CouplingEvidence) Volatility() Volatility {
+	if e.Source == nil {
+		return e.Target.Volatility()
+	}
+	return higher(e.Target.Volatility(), e.Source.Volatility())
+}
+
+// Evidence is what the volatility of a coupling between two packages of the project rests on.
+func (p *Project) Evidence(c Coupling) CouplingEvidence {
+	return p.evidence(pair{c.Source, c.Target}, c.References)
+}
+
+// evidence is the one of the target. When the source writes a variable of the target the two share a state, and a change of
+// either reaches the other: the evidence of the source counts too, whatever else ties them.
 //
-// When nothing stronger ties them, the state that they share is only the variables. So where the commits alone, and nothing
-// that the project declared, make that volatility High, and none of them changed one of these variables, it is Medium: the
-// packages change often, and not what a change would go through (ADR-007). It then gives the number of these variables.
-func (p *Project) volatility(tied pair, references []Reference) (level Volatility, unchangedVariables int) {
+// When nothing stronger ties them, the state that they share is only the variables. So where the history says which commits
+// changed these, it is those that count, and no other commit of the two packages (ADR-005). What the project declared of
+// either decides as for any other write.
+func (p *Project) evidence(tied pair, references []Reference) CouplingEvidence {
 	source, target := p.traits[tied.source], p.traits[tied.target]
 	written := variablesWritten(references)
-	if len(written) == 0 {
-		return target.Volatility.Volatility(), 0
+	switch {
+	case len(written) == 0:
+		return CouplingEvidence{Target: target.Volatility}
+	case !target.Used.Read || strongest(references) != VariableWrite.Strength():
+		return CouplingEvidence{Target: target.VolatilityForWriters(), Source: &source.Volatility}
 	}
-	level = higher(target.VolatilityForWriters().Volatility(), source.Volatility.Volatility())
-	isDeclared := source.Volatility.IsDeclaredHigh() || target.Volatility.IsDeclaredHigh()
-	if level != HighVolatility || isDeclared || strongest(references) != VariableWrite.Strength() || !target.LeftUnchanged(written...) {
-		return level, 0
+	found := CouplingEvidence{Target: target.VolatilityOfVariables(written...)}
+	found.OfVariables = found.Target.Basis() == HistoryBasis
+	if source.Volatility.IsDeclared() {
+		found.Source = &source.Volatility
 	}
-	return MediumVolatility, len(written)
+	return found
 }
 
 // variablesWritten has the name of each variable that the references write, once.

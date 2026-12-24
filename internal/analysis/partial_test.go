@@ -39,7 +39,7 @@ func TestWhatAPartialCloneLacksLowersNoSeverity(t *testing.T) {
 		volatility coupling.Volatility
 		read       bool
 	}{
-		repository: {balance.Medium, coupling.HighVolatility, true},
+		repository: {balance.Low, coupling.HighVolatility, true},
 		partialCloneOf(t, repository, "blob:none"): {balance.High, coupling.HighVolatility, true},
 		partialCloneOf(t, repository, "tree:0"):    {balance.High, coupling.UnknownVolatility, false},
 	} {
@@ -103,6 +103,10 @@ func TestInAPartialCloneTheWideCommitsCountForWhatOthersUse(t *testing.T) {
 	ofHub, ofTarget := fmt.Sprintf(because, "package"), fmt.Sprintf(because, "other package")
 	use := func(commit int) string { return fmt.Sprintf("package hub\n\nfunc Use() int { return %d }\n", commit) }
 	now := func(commit int) string { return use(commit) + "\nvar Now = 0\n" }
+	changing := func(commit int) string { return use(commit) + fmt.Sprintf("\nvar Now = %d\n", max(commit, 0)) }
+	changed := func(commits string) string {
+		return commits + " of the window, the wide ones included, changed the type or the initial value of the variable: its volatility is "
+	}
 	asksForUse, both := usersOfHub(21, "var X = hub.Use()"), []balance.Severity{balance.Low, balance.Medium}
 	for name, test := range map[string]struct {
 		users             map[string]string
@@ -117,11 +121,14 @@ func TestInAPartialCloneTheWideCommitsCountForWhatOthersUse(t *testing.T) {
 				"another package uses today: the volatility of what they use is Low, so this is acceptable, and only risky if what they use becomes volatile.",
 			dependents + "Its volatility is Medium (commits in the window of the history: 8), so the severity is Medium at most. " +
 				"Every commit counts, the 7 wide ones too" + ofHub + "."},
-		"a variable": {writerOfHub, now, 7, balance.GlobalComplexity, both,
-			"Acceptable: f" + writes + "low volatility neutralizes the distance).",
+		"a variable that wide commits changed": {writerOfHub, changing, 12, balance.GlobalComplexity, []balance.Severity{balance.Medium, balance.Medium},
+			"F" + writes + changed("12 commits") + "Medium, so the severity is Medium at most).",
+			"F" + writes + "medium volatility; every commit of the other package counts (13), the 12 wide ones too" + ofTarget + ")."},
+		"a variable that no commit changed": {writerOfHub, now, 7, balance.GlobalComplexity, both,
+			"Acceptable: f" + writes + changed("no commit") + "Low, which neutralizes the distance).",
 			"F" + writes + "medium volatility; every commit of the other package counts (8), the 7 wide ones too" + ofTarget + ")."},
 		"a variable, with a single wide commit": {writerOfHub, now, 1, balance.GlobalComplexity, []balance.Severity{balance.Low, balance.Low},
-			"Acceptable: f" + writes + "low volatility neutralizes the distance).",
+			"Acceptable: f" + writes + changed("no commit") + "Low, which neutralizes the distance).",
 			"Acceptable: f" + writes + "low volatility neutralizes the distance; every commit of the other package counts (2), the wide one too" + ofTarget + ")."},
 	} {
 		t.Run(name, func(t *testing.T) {

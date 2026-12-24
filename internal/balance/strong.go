@@ -1,6 +1,7 @@
 package balance
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -43,13 +44,14 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 		note = originsOfVolatility(project, c)
 	case coupling.MediumVolatility:
 		issue.Severity = Medium
-		note = whyMedium(project, c)
+		note = "medium volatility"
 	case coupling.LowVolatility:
 		issue.Severity = Low
 		opening = "Acceptable: " + strings.ToLower(opening)
 		note = "low volatility neutralizes the distance"
 	}
-	issue.Description = fmt.Sprintf("%s to a distant package: %s (%s).", opening, strong, note+whyAllOfTargetCount(project, c)+changesOfVariables(project, c))
+	note = cmp.Or(changesOfVariables(project, c), note+whyAllOfTargetCount(project, c))
+	issue.Description = fmt.Sprintf("%s to a distant package: %s (%s).", opening, strong, note)
 	return issue
 }
 
@@ -63,11 +65,12 @@ func firstReference(c coupling.Coupling, wanted func(coupling.Kind) bool) (coupl
 	return coupling.Reference{}, false
 }
 
-// volatileBySource says whether the source gives the coupling this volatility, which it does only when it writes a variable of
+// volatileBySource says whether the source gives the coupling this volatility, which it may only when it writes a variable of
 // the target (ADR-007), and gives that write.
 func volatileBySource(project *coupling.Project, c coupling.Coupling, level coupling.Volatility) (coupling.Reference, bool) {
 	write, writes := firstReference(c, func(kind coupling.Kind) bool { return kind == coupling.VariableWrite })
-	return write, writes && volatilityOf(project, c.Source).Volatility() == level
+	source := project.Evidence(c).Source
+	return write, writes && source != nil && source.Volatility() == level
 }
 
 // whyAllOfTargetCount says which commits of the target count for a source that writes one of its variables when nobody could
@@ -82,23 +85,45 @@ func whyAllOfTargetCount(project *coupling.Project, c coupling.Coupling) string 
 	return fmt.Sprintf("; every commit of the other package counts (%s), %s", commitsOf(evidence), because)
 }
 
-// changesOfVariables says how many commits changed the variables that the source writes, when these are all that makes the
-// coupling strong and a commit did, or may have where only that keeps the volatility High. It is empty for any other coupling.
+// changesOfVariables says which commits changed the variables that the source writes and what they give, for a coupling whose
+// volatility comes from them. It is empty for any other, where the project declared what decides too.
 func changesOfVariables(project *coupling.Project, c coupling.Coupling) string {
-	target, _ := project.Traits(c.Target)
-	if c.Strength != coupling.VariableWrite.Strength() || !target.Used.Read {
+	evidence := project.Evidence(c)
+	if !evidence.OfVariables || evidence.Target.Volatility() != c.Volatility || !isVolatileByHistory(project, c) {
 		return ""
 	}
+	target, _ := project.Traits(c.Target)
 	variables, isCut := c.VariablesWritten(), target.Volatility.HistoryCut
-	if changed := target.Used.Altering(variables...); changed > 0 {
-		return fmt.Sprintf("; %s of the window changed the type or the initial value of %s",
-			commitsInWords(changed, isCut), oneOf(len(variables), "one"))
+	uncertain, counted := target.Used.MayAlter(variables...), evidence.Target.Commits
+	who, did, of, why := commitsInWords(counted, isCut)+" of the window", "changed", "one", ""
+	switch {
+	case counted == 0 && isCut:
+		who, of = "none of the commits that were read", "any"
+	case counted == 0:
+		who, of = "no commit of the window", "any"
+	case uncertain == counted:
+		did, of, why = "may have changed", "any", ", as "+notParsed
+	case uncertain > 0:
+		why = fmt.Sprintf(", counting %d that may have, as %s", uncertain, notParsed)
 	}
-	if uncertain := target.Used.Unparsed(); uncertain > 0 && isVolatileByHistory(project, c) {
-		return fmt.Sprintf("; %s of the window may have changed %s, as %s",
-			commitsInWords(uncertain, isCut), oneOf(len(variables), "any"), notParsed)
+	whose := "its"
+	if len(variables) > 1 {
+		whose = "their"
 	}
-	return ""
+	return fmt.Sprintf("%s, the wide ones included, %s the type or the initial value of %s%s: %s volatility is %s, %s",
+		who, did, oneOf(len(variables), of), why, whose, levelOf(evidence.Target), consequenceOf(c.Volatility))
+}
+
+// consequenceOf says what a volatility does to the severity of a strong coupling.
+func consequenceOf(volatility coupling.Volatility) string {
+	switch volatility {
+	case coupling.LowVolatility:
+		return "which neutralizes the distance"
+	case coupling.MediumVolatility:
+		return mediumAtMost
+	default:
+		return notLowered
+	}
 }
 
 // oneOf names the only variable, or as many of them as the word says.
@@ -107,21 +132,6 @@ func oneOf(variables int, word string) string {
 		return "the variable"
 	}
 	return fmt.Sprintf("%s of the %d variables", word, variables)
-}
-
-// whyMedium says on what a Medium volatility rests: the packages change often when only the variables that the source writes
-// make it less than High.
-func whyMedium(project *coupling.Project, c coupling.Coupling) string {
-	if c.UnchangedVariables == 0 {
-		return "medium volatility"
-	}
-	return originsOfVolatility(project, c) + "; no commit of the window, the wide ones included, changed the type or the initial value of " +
-		oneOf(c.UnchangedVariables, "any") + ", " + mediumAtMost
-}
-
-func volatilityOf(project *coupling.Project, pkg coupling.Package) coupling.VolatilityEvidence {
-	traits, _ := project.Traits(pkg)
-	return traits.Volatility
 }
 
 // withPlace says what a strong reference does, to what and where.
@@ -168,22 +178,16 @@ var strongKinds = map[coupling.Kind]struct{ use, action string }{
 // originsOfVolatility says on what evidence the volatility that the packages give the coupling is High, so that the reader can
 // judge whether to act now.
 func originsOfVolatility(project *coupling.Project, c coupling.Coupling) string {
-	source, target := volatilityOf(project, c.Source), volatilityOf(project, c.Target)
-	if len(c.VariablesWritten()) > 0 {
-		described, _ := project.Traits(c.Target)
-		target = described.VolatilityForWriters()
-	}
-	ofSource := originOfVolatility("the package", source)
-	ofTarget := originOfVolatility("the other package", target)
-	_, bySource := volatileBySource(project, c, coupling.HighVolatility)
-	switch {
-	case !bySource:
+	evidence := project.Evidence(c)
+	ofTarget := originOfVolatility("the other package", evidence.Target)
+	if _, bySource := volatileBySource(project, c, coupling.HighVolatility); !bySource {
 		return ofTarget
-	case target.Volatility() == coupling.HighVolatility:
-		return "both packages are volatile; " + ofTarget + "; " + ofSource
-	default:
-		return ofSource
 	}
+	ofSource := originOfVolatility("the package", *evidence.Source)
+	if evidence.Target.Volatility() == coupling.HighVolatility && !evidence.OfVariables {
+		return "both packages are volatile; " + ofTarget + "; " + ofSource
+	}
+	return ofSource
 }
 
 func originOfVolatility(name string, evidence coupling.VolatilityEvidence) string {

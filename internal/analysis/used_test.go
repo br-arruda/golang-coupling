@@ -276,18 +276,20 @@ func TestAPackageThatOftenChangesInsideIsNoRiskForThoseThatShareWhatDoesNotChang
 	options := analysis.Options{Path: repository, AllIssues: true, MaxDependents: &none}
 
 	wantIssues(t, run(t, options),
-		"Medium Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
 		"Low High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
+		"Low Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
 	)
-	wantOnlyCoupling(t, run(t, options), 0.5, coupling.GlobalComplexity)
+	wantOnlyCoupling(t, run(t, options), 1, coupling.Acceptable)
 
-	commitFiles(t, repository, map[string]string{"internal/rates/now.go": "package rates\n\nvar Current int = 1\n"})
+	for i := range 6 {
+		commitFiles(t, repository, map[string]string{"internal/rates/now.go": fmt.Sprintf("package rates\n\nvar Current int = %d\n", i)})
+	}
 
 	wantIssues(t, run(t, options),
-		"High Cascading Change Risk: example.com/shop/internal/web -> example.com/shop/internal/rates",
-		"Low High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
+		"Medium High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
+		"Medium Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
 	)
-	wantOnlyCoupling(t, run(t, options), 0, coupling.GlobalComplexity)
+	wantOnlyCoupling(t, run(t, options), 0.5, coupling.GlobalComplexity)
 }
 
 // wantOnlyCoupling compares the balance of a project of one coupling, which is that of the coupling.
@@ -380,7 +382,8 @@ func TestTheEarlierFilesThatTheRepositoryLacksAreToldInANoteAndInTheIssuesThatNe
 func TestInAShallowCloneNoVariableAndNoHubIsToldAsStable(t *testing.T) {
 	const (
 		write = "Functional coupling to a distant package: writes the variable Current at internal/web/web.go:5 " +
-			"(high volatility of the other package, commits in the window of the history: at least 27%s)."
+			"(%s, the wide ones included, changed the type or the initial value of the variable: its volatility is not known, " +
+			"and what is not known is not taken as stable, so the severity is not lowered)."
 		hub = "1 other packages of the project depend on this one (threshold: 0). The package changed in at least 27 commits of " +
 			"the window of the history, wide ones included, and %s changed a declaration that another package uses today: " +
 			"the volatility of what they use is not known, " +
@@ -392,9 +395,9 @@ func TestInAShallowCloneNoVariableAndNoHubIsToldAsStable(t *testing.T) {
 		ofWrite, counted string
 	}{
 		"that no commit there changed": {"package rates\n\n// Current is a rate.\nvar Current int\n", coupling.UseEvidence{Read: true},
-			"", "none of those that were read"},
+			"none of the commits that were read", "none of those that were read"},
 		"that a commit there changed": {"package rates\n\nvar Current int = 1\n", altered("Current"),
-			"; at least 1 commit of the window changed the type or the initial value of the variable", "at least 1 of them"},
+			"at least 1 commit of the window", "at least 1 of them"},
 	} {
 		t.Run("a variable "+name, func(t *testing.T) {
 			repository := repositoryOf(t, writesAVariable)
@@ -411,7 +414,7 @@ func TestInAShallowCloneNoVariableAndNoHubIsToldAsStable(t *testing.T) {
 			wantUsed(t, got, "internal/rates", test.used)
 			wantIssues(t, got,
 				"High High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
-				"High Cascading Change Risk: example.com/shop/internal/web -> example.com/shop/internal/rates",
+				"High Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
 			)
 			for _, issue := range got.Report.Issues {
 				want := fmt.Sprintf(write, test.ofWrite)
@@ -422,7 +425,7 @@ func TestInAShallowCloneNoVariableAndNoHubIsToldAsStable(t *testing.T) {
 					t.Errorf("the description is\n%q, want\n%q", issue.Description, want)
 				}
 			}
-			wantOnlyCoupling(t, got, 0, coupling.GlobalComplexity)
+			wantOnlyCoupling(t, got, 0, coupling.NotClassified)
 		})
 	}
 }
@@ -468,8 +471,8 @@ func TestWhatAPackageSharesIsWeighedAtARevisionAsInTheCheckout(t *testing.T) {
 	for _, got := range []*analysis.Analysis{then, now} {
 		wantUsed(t, got, "internal/rates", want("Limit"))
 		wantIssues(t, got,
-			"Medium Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
 			"Low High Afferent Coupling: 9 dependents -> example.com/shop/internal/rates",
+			"Low Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
 		)
 	}
 	if got := balance.Compare(then.Report, now.Report); len(got.New)+len(got.Resolved)+len(got.Worsened) > 0 || got.Unchanged != 2 {
