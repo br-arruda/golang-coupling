@@ -80,3 +80,40 @@ func projectWith(internal int) *coupling.Project {
 	}
 	return project
 }
+
+func TestEachGradeHasItsLetterAndItsLabelAndIsWorseThanTheNext(t *testing.T) {
+	worse := Grade(0)
+	for _, test := range []struct {
+		grade         Grade
+		letter, label string
+	}{
+		{GradeF, "F", "Immediate action required"},
+		{GradeD, "D", "Attention needed"},
+		{GradeC, "C", "Room for improvement"},
+		{GradeB, "B", "Healthy"},
+		{GradeA, "A", "Well-balanced"},
+	} {
+		if letter, label := test.grade.String(), test.grade.Label(); letter != test.letter || label != test.label {
+			t.Errorf("the grade %s (%s) reads %q (%q)", test.letter, test.label, letter, label)
+		}
+		if test.grade <= worse {
+			t.Errorf("%s should be better than the grade before it", test.letter)
+		}
+		worse = test.grade
+	}
+}
+
+func TestAGradeIsReadFromItsLetterAndSAsA(t *testing.T) {
+	for letter, want := range map[string]Grade{
+		"A": GradeA, "B": GradeB, "C": GradeC, "D": GradeD, "F": GradeF, "b": GradeB, "S": GradeA, "s": GradeA,
+	} {
+		if got, ok := ParseGrade(letter); got != want || !ok {
+			t.Errorf("%q is read as %v (%t), want %v", letter, got, ok, want)
+		}
+	}
+	for _, text := range []string{"", "E", "X", "AB", "A "} {
+		if got, ok := ParseGrade(text); ok {
+			t.Errorf("%q is read as the grade %v, and it is none", text, got)
+		}
+	}
+}

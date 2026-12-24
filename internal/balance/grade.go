@@ -1,6 +1,9 @@
 package balance
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // Grade is the health of the coupling of a project. A greater one is better.
 type Grade int
@@ -14,8 +17,37 @@ const (
 	GradeA
 )
 
-// certifiable is the number of internal couplings below which the absence of issues is no evidence of balance.
-const certifiable = 10
+var gradeNames = map[Grade]struct{ letter, label string }{
+	GradeA: {"A", "Well-balanced"},
+	GradeB: {"B", "Healthy"},
+	GradeC: {"C", "Room for improvement"},
+	GradeD: {"D", "Attention needed"},
+	GradeF: {"F", "Immediate action required"},
+}
+
+// String is the letter of the grade.
+func (g Grade) String() string { return gradeNames[g].letter }
+
+// Label says what the grade means.
+func (g Grade) Label() string { return gradeNames[g].label }
+
+// ParseGrade reads the letter of a grade, in upper or lower case; false when it is none. S, the best grade of older
+// versions of the original, is never given and is read as A.
+func ParseGrade(letter string) (Grade, bool) {
+	letter = strings.ToUpper(letter)
+	if letter == "S" {
+		return GradeA, true
+	}
+	for grade, names := range gradeNames {
+		if names.letter == letter {
+			return grade, true
+		}
+	}
+	return 0, false
+}
+
+// enoughCouplings is the number of internal couplings below which the absence of issues is no evidence of balance.
+const enoughCouplings = 10
 
 // gradeOf follows the graded issues over the number of internal couplings. The Low ones never count.
 func gradeOf(graded []Issue, internalCouplings int) Grade {
@@ -30,7 +62,7 @@ func gradeOf(graded []Issue, internalCouplings int) Grade {
 		return GradeD
 	case high > 0 || over(medium, 0.25):
 		return GradeC
-	case over(medium, 0.10) || internalCouplings < certifiable:
+	case over(medium, 0.10) || internalCouplings < enoughCouplings:
 		return GradeB
 	default:
 		return GradeA
