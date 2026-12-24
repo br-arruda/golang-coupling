@@ -51,10 +51,13 @@ const (
 	GlobalComplexity Classification = "Global Complexity"
 	// LocalComplexity is weak, near and volatile.
 	LocalComplexity Classification = "Local Complexity"
+	// NotClassified is a complexity, global or local, of which nobody knows whether a stable target makes up for it.
+	NotClassified Classification = "Not Classified"
 )
 
 // ChangeProfile is what to expect when the target of a coupling changes. Whether a change propagates and what a
 // propagated change costs are independent of each other; neither is a probability or an estimate of effort.
+// A flag is false also when the volatility is not known, because then it cannot be said.
 type ChangeProfile struct {
 	Classification Classification
 	// Unstable: the coupling is strong and its target volatile, so changes propagate to the source.
@@ -65,9 +68,19 @@ type ChangeProfile struct {
 	HighMaintenanceEffort bool
 }
 
-// ChangeProfile assesses the coupling by its three dimensions.
+// ChangeProfile assesses the coupling by its three dimensions. With a volatility that is not known it says only what holds
+// for any: whether the coupling is one of high cohesion or a loose one.
 func (c Coupling) ChangeProfile() ChangeProfile {
-	return changeProfile(c.Strength.Value(), c.Distance.Value(), c.Volatility.Value())
+	profile := changeProfile(c.Strength.Value(), c.Distance.Value(), c.Volatility.Value())
+	if c.Volatility.Known() {
+		return profile
+	}
+	switch profile.Classification {
+	case HighCohesion, LooseCoupling:
+		return ChangeProfile{Classification: profile.Classification}
+	default:
+		return ChangeProfile{Classification: NotClassified}
+	}
 }
 
 func changeProfile(strength, distance, volatility float64) ChangeProfile {

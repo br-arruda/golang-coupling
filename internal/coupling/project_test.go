@@ -206,28 +206,32 @@ func TestTheNeighboursOfAPackageAreTheOtherPackagesOfTheProjectListedOnce(t *tes
 	}
 }
 
-func TestTheVolatilityOfACouplingIsTheOneOfItsTargetAndOfAFunctionalOneTheHigherOfTheTwo(t *testing.T) {
+func TestTheVolatilityOfACouplingIsTheOneOfItsTargetAndWithAWriteOfAVariableTheHigherOfTheTwo(t *testing.T) {
 	const low, medium, high, unknown = LowVolatility, MediumVolatility, HighVolatility, UnknownVolatility
 	source, target := packageIn(app, "a"), packageIn(app, "b")
 	for _, test := range []struct {
-		kind             Kind
+		kinds            []Kind
 		ofSource, target Volatility
 		want             Volatility
 	}{
-		{Call, high, low, low},
-		{FieldRead, low, medium, medium},
-		{Linkname, high, medium, medium},
-		{Call, high, unknown, unknown},
-		{Call, unknown, low, low},
+		{[]Kind{Call}, high, low, low},
+		{[]Kind{FieldRead}, low, medium, medium},
+		{[]Kind{Linkname}, high, medium, medium},
+		{[]Kind{Call}, high, unknown, unknown},
+		{[]Kind{Call}, unknown, low, low},
 
-		{VariableWrite, high, low, high},
-		{VariableWrite, low, medium, medium},
-		{VariableWrite, medium, low, medium},
-		{VariableWrite, low, low, low},
-		{VariableWrite, unknown, low, unknown},
-		{VariableWrite, medium, unknown, unknown},
-		{VariableWrite, unknown, high, high},
-		{VariableWrite, high, unknown, high},
+		{[]Kind{VariableWrite}, high, low, high},
+		{[]Kind{VariableWrite}, low, medium, medium},
+		{[]Kind{VariableWrite}, medium, low, medium},
+		{[]Kind{VariableWrite}, low, low, low},
+		{[]Kind{VariableWrite}, unknown, low, unknown},
+		{[]Kind{VariableWrite}, medium, unknown, unknown},
+		{[]Kind{VariableWrite}, unknown, high, high},
+		{[]Kind{VariableWrite}, high, unknown, high},
+
+		{[]Kind{VariableWrite, Linkname}, high, low, high},
+		{[]Kind{Linkname, VariableWrite, Call}, unknown, low, unknown},
+		{[]Kind{Linkname, FieldWrite, FieldAddress, VariableRead}, high, low, low},
 	} {
 		project := NewProject(app)
 		describe := func(pkg Package, volatility Volatility) {
@@ -236,12 +240,14 @@ func TestTheVolatilityOfACouplingIsTheOneOfItsTargetAndOfAFunctionalOneTheHigher
 			}
 		}
 		describe(target, test.target)
-		project.AddReference(source, target, Reference{Kind: test.kind})
+		for _, kind := range test.kinds {
+			project.AddReference(source, target, Reference{Kind: kind})
+		}
 		describe(source, test.ofSource)
 
 		if got := project.Couplings()[0].Volatility; got != test.want {
-			t.Errorf("a %s from a package with the volatility %s to one with %s makes a coupling with %s, want %s",
-				test.kind, test.ofSource, test.target, got, test.want)
+			t.Errorf("%v from a package with the volatility %s to one with %s makes a coupling with %s, want %s",
+				test.kinds, test.ofSource, test.target, got, test.want)
 		}
 	}
 }

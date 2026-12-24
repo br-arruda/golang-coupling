@@ -72,7 +72,7 @@ func TestOnlyTheCoreSubdomainIsExpectedToChange(t *testing.T) {
 	}
 }
 
-func TestAVolatilityThatIsNotKnownWeighsAsTheHighest(t *testing.T) {
+func TestAVolatilityThatIsNotKnownWeighsAsTheHighestInTheScore(t *testing.T) {
 	for _, volatility := range []Volatility{UnknownVolatility, ""} {
 		if volatility.Known() || volatility.Value() != HighVolatility.Value() {
 			t.Errorf("the volatility %q is known: %t, with the value %v; want it not known, with the value of High",
@@ -81,9 +81,6 @@ func TestAVolatilityThatIsNotKnownWeighsAsTheHighest(t *testing.T) {
 		c := Coupling{Strength: Functional, Distance: DifferentPackage, Volatility: volatility}
 		if got := c.Score(); got != 0.25 {
 			t.Errorf("the score with the volatility %q is %v, want 0.25", volatility, got)
-		}
-		if got := c.ChangeProfile().Classification; got != GlobalComplexity {
-			t.Errorf("with the volatility %q the coupling is classified as %q, want %q", volatility, got, GlobalComplexity)
 		}
 	}
 	for _, volatility := range []Volatility{LowVolatility, MediumVolatility, HighVolatility} {
