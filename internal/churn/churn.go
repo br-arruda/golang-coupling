@@ -91,7 +91,7 @@ func readFrom(root, last string, months int, present time.Time) (History, error)
 		files := slices.DeleteFunc(each.written, isTest)
 		directories := directoriesOf(slices.DeleteFunc(each.touched, isTest))
 		isWide := len(directories) > MaxDirectories
-		history.changes = append(history.changes, Change{Files: each.versions})
+		history.changes = append(history.changes, Change{Files: each.versions, commit: each.commit})
 		if isWide {
 			history.Wide++
 			for _, directory := range directories {
@@ -103,6 +103,7 @@ func readFrom(root, last string, months int, present time.Time) (History, error)
 		history.countDays(seen, directories, each.day)
 		if !isSweep {
 			countPairs(together, files)
+			history.changes[len(history.changes)-1].paired = files
 		}
 	}
 	history.Pairs = pairsOf(together, history.Commits)

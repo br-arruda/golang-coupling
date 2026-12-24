@@ -37,6 +37,9 @@ type Facts struct {
 	// LackingHistory and LackingVersions are what a partial clone does not have, with how much of it, of the history and of
 	// the earlier versions of the files: "files (2 of 3)". They are empty when that is not why.
 	LackingHistory, LackingVersions string
+	// TiesNotRead is the number of pairs of files with commits of which nobody could read whether one of their packages imported
+	// the other.
+	TiesNotRead int
 	// MaxPackages is how many packages a commit that counts changes at most.
 	MaxPackages int
 

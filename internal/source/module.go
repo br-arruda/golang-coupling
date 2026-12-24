@@ -147,6 +147,9 @@ func readModule(directory string) (Module, error) {
 	return Module{Path: path, Dir: directory, goMod: string(content)}, nil
 }
 
+// ModulePathIn is the path that the text of a go.mod declares, empty when it has none that can be read.
+func ModulePathIn(goMod string) string { return declaredPath(goMod) }
+
 // declaredPath is the path of the module directive of a go.mod, or empty when it has none that can be read.
 func declaredPath(goMod string) string {
 	for _, words := range directives(goMod, "module") {
