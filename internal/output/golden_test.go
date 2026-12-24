@@ -85,14 +85,14 @@ const goldenReport = `# Coupling Analysis Report
 **1. 🟠 './internal/order' → './internal/store'**
 
 - **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Limit at internal/order/order.go:48 (high volatility of the package, Core subdomain).
-- **Why**: Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other, requiring updates in both.
+- **Why**: Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other. Each of them requires updates in both.
 - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
 - **Balance Score**: 0.00
 
 **2. 🟠 './cmd/shop' → './internal/store/sql'**
 
 - **Issue**: Global Complexity - Functional coupling to a distant package: writes the variable Address at cmd/shop/main.go:21 (its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered).
-- **Why**: Strong coupling to a distant package increases cognitive load and makes the system harder to understand and modify.
+- **Why**: Strong coupling to a distant package increases cognitive load. The system is harder to understand and modify.
 - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
 - **Balance Score**: 0.00
 
@@ -130,7 +130,7 @@ Of these, 2 are diagnostics: places to look into, and no verdict.
 
 ### Cascading Change Risk (1 instance)
 
-> Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other, requiring updates in both.
+> Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other. Each of them requires updates in both.
 
 **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
 
@@ -138,7 +138,7 @@ Of these, 2 are diagnostics: places to look into, and no verdict.
 
 ### Global Complexity (1 instance)
 
-> Strong coupling to a distant package increases cognitive load and makes the system harder to understand and modify.
+> Strong coupling to a distant package increases cognitive load. The system is harder to understand and modify.
 
 **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
 
