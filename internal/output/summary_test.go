@@ -65,6 +65,9 @@ func TestWithNoIssueAtAllTheSummarySaysSo(t *testing.T) {
 	expect(t, Summary{Project: coupling.NewProject(module)}, "\nDetected Issues: None\n")
 }
 
+// The issues of the tests below are made by hand and are only about the form of the text: the detectors do not give them
+// all, as a Low hidden coupling or one to a package outside the project.
+
 func TestTheFirstThreeIssuesAreTheTopPriorities(t *testing.T) {
 	project := shop()
 	order, store := in("internal/order").ImportPath, in("internal/store").ImportPath

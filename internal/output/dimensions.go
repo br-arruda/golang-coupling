@@ -54,18 +54,18 @@ func shares(couplings []coupling.Coupling, levels []string, levelOf func(couplin
 	return strings.Join(parts, " / ")
 }
 
-// The classifications, in the order in which a person reads them.
+// The classifications, in the order in which a person reads them. The one that is volatile has the name of the original:
+// an issue of the kind Global Complexity is of a coupling that is not known to be volatile, and one summary has both.
 var classifications = []struct {
-	symbol string
-	is     coupling.Classification
-	gloss  string
+	is   coupling.Classification
+	text string
 }{
-	{"✅", coupling.HighCohesion, "strong+close"},
-	{"✅", coupling.LooseCoupling, "weak+far"},
-	{"🤔", coupling.Acceptable, "strong+far or weak+close, low/medium volatility"},
-	{"❌", coupling.GlobalComplexity, "strong+far+volatile"},
-	{"🔍", coupling.LocalComplexity, "weak+close+volatile"},
-	{"❔", coupling.NotClassified, "strong+far or weak+close, volatility unknown"},
+	{coupling.HighCohesion, "✅ High Cohesion (strong+close)"},
+	{coupling.LooseCoupling, "✅ Loose Coupling (weak+far)"},
+	{coupling.Acceptable, "🤔 Acceptable (strong+far or weak+close, low/medium volatility)"},
+	{coupling.GlobalComplexity, "❌ Pain Zone (strong+far+volatile)"},
+	{coupling.LocalComplexity, "🔍 Local Complexity (weak+close+volatile)"},
+	{coupling.NotClassified, "❔ Not Classified (strong+far or weak+close, volatility unknown)"},
 }
 
 // balanceState counts the couplings of each classification that has any.
@@ -74,8 +74,7 @@ func balanceState(couplings []coupling.Coupling) string {
 	var lines []string
 	for _, each := range classifications {
 		if count := counts[each.is]; count > 0 {
-			lines = append(lines, fmt.Sprintf("%s %s (%s): %d (%s)",
-				each.symbol, each.is, each.gloss, count, percentage(count, len(couplings))))
+			lines = append(lines, fmt.Sprintf("%s: %d (%s)", each.text, count, percentage(count, len(couplings))))
 		}
 	}
 	return section("Balance State:", lines...)

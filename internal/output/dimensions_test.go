@@ -42,8 +42,20 @@ func TestTheSharesAreOverTheCouplingsBetweenPackagesOfTheProject(t *testing.T) {
   Couplings:  7 between packages of the project / 2 to packages outside it, not in the shares below`+shares)
 }
 
+func TestAShareOfExactlyAHalfGoesToTheEvenNumber(t *testing.T) {
+	project := coupling.NewProject(module)
+	for i, kind := range []coupling.Kind{
+		coupling.VariableWrite, coupling.FieldRead, coupling.FieldRead, coupling.FieldRead,
+		coupling.Call, coupling.Call, coupling.Call, coupling.Call,
+	} {
+		refer(project, in("internal/order"), in(fmt.Sprintf("internal/p%d", i)), kind)
+	}
+
+	expect(t, Summary{Project: project}, "\n  Strength:   Contract 50% / Model 38% / Functional 12% / Intrusive 0%\n")
+}
+
 func TestAVolatilityThatIsNotKnownHasItsShare(t *testing.T) {
-	expect(t, Summary{Project: shop()}, "\n  Volatility: Low 25% / Medium 12% / High 50% / Unknown 12%\n")
+	expect(t, Summary{Project: shop()}, "\n  Volatility: Low 33% / Medium 11% / High 33% / Unknown 22%\n")
 }
 
 func TestAProjectWhosePackagesOnlyUseOthersHasNoShares(t *testing.T) {
@@ -69,7 +81,7 @@ func TestTheBalanceStateCountsEachClassificationThatHasACoupling(t *testing.T) {
 		{store, coupling.Call, coupling.HighVolatility, "✅ Loose Coupling (weak+far)"},
 		{store, coupling.Linkname, coupling.LowVolatility, "🤔 Acceptable (strong+far or weak+close, low/medium volatility)"},
 		{tax, coupling.Call, coupling.MediumVolatility, "🤔 Acceptable (strong+far or weak+close, low/medium volatility)"},
-		{store, coupling.Linkname, coupling.HighVolatility, "❌ Global Complexity (strong+far+volatile)"},
+		{store, coupling.Linkname, coupling.HighVolatility, "❌ Pain Zone (strong+far+volatile)"},
 		{tax, coupling.Call, coupling.HighVolatility, "🔍 Local Complexity (weak+close+volatile)"},
 		{store, coupling.Linkname, coupling.UnknownVolatility, "❔ Not Classified (strong+far or weak+close, volatility unknown)"},
 		{tax, coupling.Call, coupling.UnknownVolatility, "❔ Not Classified (strong+far or weak+close, volatility unknown)"},
@@ -85,12 +97,12 @@ func TestTheBalanceStateCountsEachClassificationThatHasACoupling(t *testing.T) {
 func TestTheClassificationsComeFromTheBestToTheWorstWithTheirShares(t *testing.T) {
 	expect(t, Summary{Project: shop()}, `
 Balance State:
-  ✅ High Cohesion (strong+close): 1 (12%)
-  ✅ Loose Coupling (weak+far): 3 (38%)
-  🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (12%)
-  ❌ Global Complexity (strong+far+volatile): 1 (12%)
-  🔍 Local Complexity (weak+close+volatile): 1 (12%)
-  ❔ Not Classified (strong+far or weak+close, volatility unknown): 1 (12%)
+  ✅ High Cohesion (strong+close): 1 (11%)
+  ✅ Loose Coupling (weak+far): 4 (44%)
+  🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (11%)
+  ❌ Pain Zone (strong+far+volatile): 1 (11%)
+  🔍 Local Complexity (weak+close+volatile): 1 (11%)
+  ❔ Not Classified (strong+far or weak+close, volatility unknown): 1 (11%)
 `)
 }
 
@@ -102,31 +114,6 @@ func TestAProjectWithNoCouplingHasNoShares(t *testing.T) {
 			t.Errorf("the summary of a project with no coupling has %q:\n%s", heading, got)
 		}
 	}
-}
-
-// shop is a small project with a coupling of each classification.
-func shop() *coupling.Project {
-	command, order, billing := in("cmd/shop"), in("internal/order"), in("internal/billing")
-	store, sql, memory := in("internal/store"), in("internal/store/sql"), in("internal/store/memory")
-	tax := in("internal/order/tax")
-	project := coupling.NewProject(module)
-	volatile(project, command, coupling.LowVolatility)
-	volatile(project, order, coupling.HighVolatility)
-	volatile(project, billing, coupling.MediumVolatility)
-	volatile(project, store, coupling.HighVolatility)
-	volatile(project, sql, coupling.LowVolatility)
-	volatile(project, memory, coupling.LowVolatility)
-	project.AddPackage(tax) // its volatility is not known
-	refer(project, command, order, coupling.Call)
-	refer(project, command, billing, coupling.LiteralField)
-	refer(project, order, store, coupling.VariableWrite)
-	refer(project, order, coupling.Package{ImportPath: "net/http"}, coupling.Call)
-	refer(project, billing, store, coupling.FieldRead)
-	refer(project, store, sql, coupling.Linkname)
-	refer(project, sql, store, coupling.FieldRead)
-	refer(project, memory, sql, coupling.Call)
-	refer(project, order, tax, coupling.FieldRead)
-	return project
 }
 
 func volatile(project *coupling.Project, pkg coupling.Package, volatility coupling.Volatility) {
