@@ -120,3 +120,36 @@ func TestThePlatformOfTheAnalysisIsToldAsAReportShowsIt(t *testing.T) {
 		t.Errorf("the platform is %q, want %q", got, want)
 	}
 }
+
+func TestTheSameProjectIsToldTheSameWhereverItIs(t *testing.T) {
+	files := map[string]string{
+		"go.mod":      "module m\n",
+		"a/a.go":      "package a\n\nimport \"m/b\"\n\nvar X int = b.New()\n",
+		"b/b.go":      "package b\n\nimport _ \"m/a\"\n\nfunc New() string { return \"\" }\n",
+		"c/broken.go": "package c\n\nvar = 1\n",
+		"d/broken.go": "package d\n\nvar = 1\n",
+		"e/e.go":      "package e\n\nimport \"fmt\"\n\nvar x int = \"\"\n\nvar y = fmt.Sprint(missing)\n",
+	}
+	told := func() source.Reading {
+		reading := *source.Read(find(t, write(t, files)))
+		reading.Project = nil
+		return reading
+	}
+
+	one := told()
+
+	want := source.Reading{
+		Unparsed: []source.Unparsed{
+			{File: "c/broken.go", Line: 3, Error: "expected 'IDENT', found '='"}, {File: "d/broken.go", Line: 3, Error: "expected 'IDENT', found '='"},
+		},
+		TypeErrors:     []source.TypeErrors{{Package: "m/a", Count: 1}, {Package: "m/e", Count: 2}},
+		Cycles:         [][]string{{"m/a", "m/b"}},
+		OutsideNotRead: true,
+	}
+	if !reflect.DeepEqual(one, want) {
+		t.Errorf("what is told is %+v, want %+v", one, want)
+	}
+	if other := told(); !reflect.DeepEqual(other, one) {
+		t.Errorf("what is told in another directory is %+v, want %+v", other, one)
+	}
+}

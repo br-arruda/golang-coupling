@@ -120,20 +120,32 @@ func functionAround(around []ast.Node) *ast.FuncType {
 	return nil
 }
 
-// isMissing says whether an error is that its name is one that a package which was read whole does not offer.
+// isMissing says whether an error is that its name is one that what should have it, which is known, does not offer.
 func (j *judge) isMissing(at surroundings, message string) bool {
 	if at.selector == nil {
 		return message == "undefined: "+at.name.Name
 	}
-	qualifier, ok := at.selector.X.(*ast.Ident)
-	if !ok || at.selector.Sel != at.name {
+	if at.selector.Sel != at.name {
 		return false // what is in front of another name may be a package that was not read
 	}
-	imported, ok := j.info.Uses[qualifier].(*types.PkgName)
-	if !ok || !j.isTrusted(imported.Imported().Path()) {
+	if qualifier, ok := at.selector.X.(*ast.Ident); ok {
+		if imported, ok := j.info.Uses[qualifier].(*types.PkgName); ok {
+			return j.isMissingIn(imported.Imported(), at.name)
+		}
+	}
+	return j.isNoMember(at.name, j.info.TypeOf(at.selector.X))
+}
+
+func (j *judge) isMissingIn(pkg *types.Package, name *ast.Ident) bool {
+	return j.isTrusted(pkg.Path()) && (!name.IsExported() || pkg.Scope().Lookup(name.Name) == nil)
+}
+
+func (j *judge) isNoMember(name *ast.Ident, of types.Type) bool {
+	if of == nil || !j.knows(of, membersFrom) {
 		return false
 	}
-	return !at.name.IsExported() || imported.Imported().Scope().Lookup(at.name.Name) == nil
+	member, _, _ := types.LookupFieldOrMethod(of, true, j.pkg.types, name.Name)
+	return member == nil
 }
 
 // knowsAll says whether everything that is named in a node is known.
@@ -145,21 +157,21 @@ func (j *judge) knowsAll(in ast.Node) bool {
 			qualifier, ok := node.X.(*ast.Ident)
 			known = known && (!ok || j.info.Uses[qualifier] != nil)
 		case *ast.Ident:
-			known = known && j.knows(j.info.ObjectOf(node))
+			known = known && j.knowsObject(j.info.ObjectOf(node))
 		}
 		return known
 	})
 	return known
 }
 
-func (j *judge) knows(object types.Object) bool {
+func (j *judge) knowsObject(object types.Object) bool {
 	switch object := object.(type) {
 	case nil, *types.Builtin, *types.Label:
 		return true
 	case *types.PkgName:
 		return j.isTrusted(object.Imported().Path())
 	default:
-		return j.isOfTrusted(object) && j.knowsType(object.Type())
+		return j.isOfTrusted(object) && j.knows(object.Type(), partsOf)
 	}
 }
 
@@ -181,8 +193,8 @@ func (j *judge) isTrusted(importPath string) bool {
 // isWhole says whether all that a package declares was read.
 func (p *unit) isWhole() bool { return !p.lacksFiles && len(p.unparsed) == 0 }
 
-// knowsType says whether a type is made only of what is known.
-func (j *judge) knowsType(of types.Type) bool {
+// knows says whether a type is known, with those that it leads to.
+func (j *judge) knows(of types.Type, leadsTo func(types.Type) []types.Type) bool {
 	seen := map[types.Type]bool{}
 	left := []types.Type{of}
 	for len(left) > 0 {
@@ -195,12 +207,12 @@ func (j *judge) knowsType(of types.Type) bool {
 		if !j.knowsAlone(next) {
 			return false
 		}
-		left = append(left, partsOf(next)...)
+		left = append(left, leadsTo(next)...)
 	}
 	return true
 }
 
-// knowsAlone says whether a type is known, whatever its parts are.
+// knowsAlone says whether a type is known, whatever it leads to.
 func (j *judge) knowsAlone(of types.Type) bool {
 	switch of := of.(type) {
 	case *types.Basic:
@@ -233,6 +245,30 @@ func partsOf(of types.Type) []types.Type {
 		return []types.Type{of.Constraint()}
 	case *types.Union:
 		return termsOf(of)
+	default:
+		return nil
+	}
+}
+
+// membersFrom are the types that give their fields and methods to a type.
+func membersFrom(of types.Type) []types.Type {
+	switch of := of.(type) {
+	case *types.Pointer:
+		return []types.Type{of.Elem()}
+	case *types.Named:
+		return []types.Type{of.Underlying()}
+	case *types.Struct:
+		var embedded []types.Type
+		for field := range of.Fields() {
+			if field.Embedded() {
+				embedded = append(embedded, field.Type())
+			}
+		}
+		return embedded
+	case *types.Interface:
+		return slices.Collect(of.EmbeddedTypes())
+	case *types.TypeParam:
+		return []types.Type{of.Constraint()}
 	default:
 		return nil
 	}
