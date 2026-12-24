@@ -16,8 +16,8 @@ type differenceDocument struct {
 	Unchanged  int                 `json:"unchanged"`
 	ScoreDelta deltaNumber         `json:"score_delta"`
 	Grades     gradeChangeDocument `json:"grade_change"`
-	// Notes has the module paths that changed, and what the analysis of the revision has and the manifest, which is about the
-	// current one, does not.
+	// Notes has how the issues were found when the packages or their modules are not where they were, and what the analysis of
+	// the revision has and the manifest, which is about the current one, does not.
 	Notes []unseenDocument `json:"baseline_notes"`
 }
 

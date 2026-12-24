@@ -31,3 +31,26 @@ func TestTheModulePathsThatChangedAreThoseOfThePackagesInTheSameDirectories(t *t
 		t.Errorf("the module paths of one project changed: %+v", got)
 	}
 }
+
+func TestThePackagesThatMovedAreThoseWithTheirImportPathsInOtherDirectories(t *testing.T) {
+	then, now := NewProject("x", "y", "z"), NewProject("x", "y", "z", "w")
+	for project, directories := range map[*Project]map[string]string{
+		then: {"x": "a", "x/in": "a/in", "y": "b", "z": "c", "z/gone": "c/gone"},
+		now:  {"x": ".", "x/in": "in", "y": "a", "z": "c", "z/new": "c/new", "w": "b"},
+	} {
+		project.SetRoot(filepath.FromSlash("/src"))
+		for path, directory := range directories {
+			pkg := Package{ImportPath: path, ModulePath: path[:1]}
+			project.AddPackage(pkg)
+			project.Describe(pkg, Traits{Directory: filepath.FromSlash("/src/" + directory)})
+		}
+	}
+	want := []PackageMove{{Was: "./a", Now: "."}, {Was: "./b", Now: "./a"}, {Was: "./a/in", Now: "./in"}}
+
+	if got := now.PackageMoves(then); !slices.Equal(got, want) {
+		t.Errorf("the packages that moved are %+v, want %+v", got, want)
+	}
+	if got := now.PackageMoves(now); len(got) > 0 {
+		t.Errorf("the packages of one project moved: %+v", got)
+	}
+}

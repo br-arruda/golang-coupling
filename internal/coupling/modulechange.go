@@ -33,3 +33,20 @@ func (p *Project) ModuleChanges(earlier *Project) []ModuleChange {
 	slices.SortFunc(changes, func(a, b ModuleChange) int { return cmp.Or(cmp.Compare(a.Now, b.Now), cmp.Compare(a.Was, b.Was)) })
 	return changes
 }
+
+// PackageMove is a directory where a package is, as its DisplayName, in place of the one where it was before.
+type PackageMove struct{ Was, Now string }
+
+// PackageMoves are those from an earlier form of the project, of the packages with the same import path in both, as when a
+// module goes to another directory, by the directories of now.
+func (p *Project) PackageMoves(earlier *Project) []PackageMove {
+	before := earlier.DisplayNames()
+	var moves []PackageMove
+	for path, now := range p.DisplayNames() {
+		if was, isThere := before[path]; isThere && was != now {
+			moves = append(moves, PackageMove{Was: was, Now: now})
+		}
+	}
+	slices.SortFunc(moves, func(a, b PackageMove) int { return cmp.Compare(a.Now, b.Now) })
+	return moves
+}

@@ -11,7 +11,7 @@ import (
 // suite has two modules below the analyzed directory, and a package at the root of each. The first has an issue of each kind
 // that names a package otherwise, and its module path sorts before that of the second one, and after it with a new name.
 var suite = map[string]string{
-	".coupling.toml":           "[thresholds]\nmax_dependents = 1\nmax_dependencies = 1\n[subdomains]\ncore = ['shop/internal/rates']\n",
+	".coupling.toml":           "[thresholds]\nmax_dependents = 1\nmax_dependencies = 1\n[subdomains]\ncore = ['**/internal/rates']\n",
 	"shop/go.mod":              "module example.com/shop\n",
 	"shop/shop.go":             "package shop\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Reset() { rates.Current = 0 }\n",
 	"shop/internal/web/w.go":   "package web\n\nimport (\n\t\"example.com/shop\"\n\t\"example.com/shop/internal/rates\"\n)\n\nfunc Reset(a, b, c int) { shop.Reset(); rates.Current = a }\n",
@@ -82,12 +82,6 @@ func TestAModuleWithAnotherPathKeepsItsIssues(t *testing.T) {
 }
 
 func TestAPackageInAnotherDirectoryIsAnotherPackage(t *testing.T) {
-	move := func(from, to string) func(t *testing.T, root string) {
-		return func(t *testing.T, root string) {
-			t.Helper()
-			git(t, root, "mv", from, to)
-		}
-	}
 	for name, test := range map[string]struct {
 		change func(t *testing.T, root string)
 		want   []string
@@ -95,20 +89,12 @@ func TestAPackageInAnotherDirectoryIsAnotherPackage(t *testing.T) {
 		"moved in its module": {
 			func(t *testing.T, root string) {
 				t.Helper()
-				move("shop/internal/web", "shop/internal/site")(t, root)
+				git(t, root, "mv", "shop/internal/web", "shop/internal/site")
 			},
 			[]string{
 				"New: 3\n  Resolved: 4\n  Worsened: 0\n  Unchanged: 2\n",
 				"New Issues:\n  - [High] Cascading Change Risk: ./shop/internal/site → ./shop/internal/rates\n",
 				"Resolved Issues:\n  - [High] Cascading Change Risk: ./shop/internal/web → ./shop/internal/rates\n",
-			},
-		},
-		"moved with its module, whose path stays": {
-			move("shop", "store"),
-			[]string{
-				"New: 5\n  Resolved: 6\n  Worsened: 0\n  Unchanged: 0\n",
-				"New Issues:\n  - [Low] High Afferent Coupling: 2 dependents → ./store/internal/rates\n",
-				"Resolved Issues:\n  - [High] Cascading Change Risk: ./shop → ./shop/internal/rates\n",
 			},
 		},
 		"taking the import paths of a module that is gone": {
@@ -146,8 +132,51 @@ func TestTheComparisonSaysThatTheModulePathIsAnother(t *testing.T) {
 	write(t, filepath.Join(root, "tax", "internal", "fee", "go.mod"), "module example.com/tax/internal/fee\n") // split out, with its import path
 
 	want := "\nNotes of the baseline:\n  - The module path of 4 packages is not the one of the baseline: example.com/shop/v2 where it was example.com/shop (3 packages) " +
-		"and example.com/tax/internal/fee where it was example.com/tax (1 package). An issue is the same one in both when its packages are in the same directories.\n"
+		"and example.com/tax/internal/fee where it was example.com/tax (1 package). An issue is looked for at the baseline by the directories of its packages first.\n"
 	if printed := succeed(t, "--baseline", "v1", root); !strings.Contains(printed, want) || !strings.Contains(printed, "\n  New: 0\n  Resolved: 0\n") {
 		t.Errorf("the comparison is\n%s\nwant no issue new nor resolved, and\n%s", printed, want)
+	}
+}
+
+// The coupling that only the history shows is none of these: git gives the commits of a directory, and not where its files were.
+func TestAModuleInAnotherDirectoryKeepsItsIssuesUnlessItsPathIsAnotherToo(t *testing.T) {
+	const kept, lost = "\n  New: 0\n  Resolved: 1\n  Worsened: 0\n  Unchanged: 5\n", "\n  New: 5\n  Resolved: 6\n  Worsened: 0\n  Unchanged: 0\n"
+	const history = "Resolved Issues:\n  - [Medium] Hidden Coupling (diagnostic): ./shop/internal/web → ./tax\n"
+	for name, test := range map[string]struct {
+		moves   [][2]string
+		renamed string
+		status  int
+		want    []string
+	}{
+		"moved alone": {moves: [][2]string{{"shop", "store"}}, want: []string{kept, history, "\nNotes of the baseline:\n" +
+			"  - 3 packages are in other directories than at the baseline, with the same import paths (./store where it was ./shop, " +
+			"./store/internal/rates where it was ./shop/internal/rates and ./store/internal/web where it was ./shop/internal/web). " +
+			"An issue that the directories do not find there is looked for by the import paths of its packages.\n"}},
+		"two modules that swapped their directories": {moves: [][2]string{{"shop", "other"}, {"tax", "shop"}, {"other", "tax"}}, want: []string{
+			kept, history, "\n  - The module path of 2 packages is not the one of the baseline: ", "\n  - 5 packages are in other directories "}},
+		"moved with another path, so that nothing ties it to what it was": {moves: [][2]string{{"shop", "store"}}, renamed: "example.com/store", status: 1,
+			want: []string{lost, "\n  - [High] Cascading Change Risk: ./store → ./store/internal/rates\n", "\n  - [High] Cascading Change Risk: ./shop → ./shop/internal/rates\n"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := suiteAt(t)
+			for _, each := range test.moves {
+				git(t, root, "mv", each[0], each[1])
+			}
+			if test.renamed != "" {
+				rename(t, root, "example.com/shop", test.renamed)
+			}
+
+			printed := succeed(t, "--baseline", "v1", "--all", root)
+			status := run([]string{"--check", "--baseline", "v1", root}, present, io.Discard, io.Discard)
+
+			for _, want := range test.want {
+				if !strings.Contains(printed, want) {
+					t.Errorf("the comparison is\n%s\nwant it to contain\n%s", printed, want)
+				}
+			}
+			if status != test.status {
+				t.Errorf("the gate exited %d, want %d", status, test.status)
+			}
+		})
 	}
 }

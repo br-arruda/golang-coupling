@@ -20,7 +20,8 @@ type Report struct {
 	Grade Grade
 	// Reason explains the grade.
 	Reason Reason
-	// places has, by import path, where each package of the project is, by which it is found in another report.
+	// places has, by import path, where each package of the project is, by which its issues are first looked for in another
+	// report.
 	places map[string]string
 }
 

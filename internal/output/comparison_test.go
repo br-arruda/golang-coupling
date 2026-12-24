@@ -218,7 +218,7 @@ Worsened Issues:
 }
 
 func TestTheComparisonSaysWhichModulePathsWereOthersAtTheBaseline(t *testing.T) {
-	const area, end = `{"area":"module-path","description":"`, " An issue is the same one in both when its packages are in the same directories."
+	const area, end = `{"area":"module-path","description":"`, " An issue is looked for at the baseline by the directories of its packages first."
 	// of gives a project of one package in each of the directories a, b, c, …, each in the module with this path.
 	of := func(modules ...string) *coupling.Project {
 		project := analyzed(modules...)
@@ -252,6 +252,37 @@ func TestTheComparisonSaysWhichModulePathsWereOthersAtTheBaseline(t *testing.T) 
 		expect(t, ratchetOf(comparison, balance.High), lines)
 		if got := field(t, document, "diff"); !strings.Contains(got, `"baseline_notes":[`+area+test.want+end+`"},{"area":"b",`) {
 			t.Errorf("the difference is\n%s\nwant in its notes\n%s", got, test.want)
+		}
+	}
+}
+
+func TestTheComparisonSaysWhichPackagesAreInAnotherDirectoryWithTheirImportPaths(t *testing.T) {
+	of := func(directories ...string) *coupling.Project {
+		project := analyzed("x")
+		for i, directory := range directories {
+			pkg := coupling.Package{ImportPath: "x/" + string(rune('a'+i)), ModulePath: "x"}
+			project.AddPackage(pkg)
+			project.Describe(pkg, coupling.Traits{Directory: filepath.Join(filepath.FromSlash("/src/shop"), directory)})
+		}
+		return project
+	}
+	for _, test := range []struct {
+		was, now *coupling.Project
+		want     string
+	}{
+		{of("x", "y"), of("", "y"), "1 package is in another directory than at the baseline, with the same import path (. where it was ./x)."},
+		{of("1", "2", "3", "4"), of("a", "b", "c", "d"), "4 packages are in other directories than at the baseline, with the same import paths " +
+			"(./a where it was ./1, ./b where it was ./2, ./c where it was ./3 and 1 more)."},
+	} {
+		comparison := changed()
+		comparison.Project, comparison.Baseline.Project = test.now, test.was
+		document := documentWith(test.now)
+		document.Manifest, document.Baseline = comparison.Manifest, &comparison.Baseline
+		text := test.want + " An issue that the directories do not find there is looked for by the import paths of its packages."
+
+		expect(t, comparison, "\nNotes of the baseline:\n  - "+text+"\n  - Only then.\n")
+		if got := field(t, document, "diff"); !strings.Contains(got, `"baseline_notes":[{"area":"moved-packages","description":"`+text+`"},{"area":"b",`) {
+			t.Errorf("the difference is\n%s\nwant in its notes\n%s", got, text)
 		}
 	}
 }

@@ -85,40 +85,64 @@ func (c Comparison) list(title string, names names, issues []balance.Change) str
 	return section(title, lines...)
 }
 
-// notes are what the comparison with the current analysis rests on, and those of the analysis of the revision that the current
-// one does not have.
+// notes are how the issues of now were found in the analysis of the revision, when the packages are not where they were or not
+// of the modules that they were, and the notes of that analysis that the current one does not have.
 func (b Baseline) notes(current Summary) []manifest.Note {
-	notes := slices.DeleteFunc(slices.Clone(b.Manifest.Notes), func(note manifest.Note) bool {
-		return slices.Contains(current.Manifest.Notes, note)
-	})
+	var notes []manifest.Note
 	if changes := current.Project.ModuleChanges(b.Project); len(changes) > 0 {
-		notes = slices.Insert(notes, 0, manifest.Note{Name: "module-path", Text: toldChanges(changes)})
+		notes = append(notes, manifest.Note{Name: "module-path", Text: toldChanges(changes)})
+	}
+	if moves := current.Project.PackageMoves(b.Project); len(moves) > 0 {
+		notes = append(notes, manifest.Note{Name: "moved-packages", Text: toldMoves(moves)})
+	}
+	for _, note := range b.Manifest.Notes {
+		if !slices.Contains(current.Manifest.Notes, note) {
+			notes = append(notes, note)
+		}
 	}
 	return notes
 }
 
-// maxModulePaths is how many of the module paths that changed a note names.
-const maxModulePaths = 3
-
 func toldChanges(changes []coupling.ModuleChange) string {
-	all, paths := 0, make([]string, len(changes))
-	for i, each := range changes {
+	all := 0
+	for _, each := range changes {
 		all += each.Packages
-		paths[i] = fmt.Sprintf("%s where it was %s", each.Now, each.Was)
+	}
+	named := startOf(changes, "%d more path", "%d more paths", func(each coupling.ModuleChange) string {
+		text := fmt.Sprintf("%s where it was %s", each.Now, each.Was)
 		if len(changes) > 1 {
-			paths[i] += " (" + numbered(each.Packages, "%d package", "%d packages") + ")"
+			text += numbered(each.Packages, " (%d package)", " (%d packages)")
 		}
-	}
-	if more := len(paths) - maxModulePaths; more > 0 {
-		paths = append(paths[:maxModulePaths], numbered(more, "%d more path", "%d more paths"))
-	}
-	named := paths[0]
-	if last := len(paths) - 1; last > 0 {
-		named = strings.Join(paths[:last], ", ") + " and " + paths[last]
-	}
+		return text
+	})
 	return fmt.Sprintf("The module path of %s is not the one of the baseline: %s. "+
-		"An issue is the same one in both when its packages are in the same directories.",
+		"An issue is looked for at the baseline by the directories of its packages first.",
 		numbered(all, "%d package", "%d packages"), named)
+}
+
+// toldMoves has the directories in brackets, so that the full stop never touches one: the analyzed directory is ".".
+func toldMoves(moves []coupling.PackageMove) string {
+	return numbered(len(moves), "%d package is in another directory than at the baseline, with the same import path",
+		"%d packages are in other directories than at the baseline, with the same import paths") +
+		" (" + startOf(moves, "%d more", "%d more", func(each coupling.PackageMove) string {
+		return fmt.Sprintf("%s where it was %s", each.Now, each.Was)
+	}) + "). An issue that the directories do not find there is looked for by the import paths of its packages."
+}
+
+// maxOfNote is how many of the things that changed a note names.
+const maxOfNote = 3
+
+// startOf enumerates the first of these things, 1 or more, and counts the others in the words given.
+func startOf[T any](all []T, oneMore, manyMore string, told func(T) string) string {
+	names := listOf(all[:min(maxOfNote, len(all))], told)
+	if more := len(all) - maxOfNote; more > 0 {
+		names = append(names, numbered(more, oneMore, manyMore))
+	}
+	last := len(names) - 1
+	if last == 0 {
+		return names[0]
+	}
+	return strings.Join(names[:last], ", ") + " and " + names[last]
 }
 
 // closing tells what was not analyzed, now and at the revision.
