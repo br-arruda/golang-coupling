@@ -61,7 +61,9 @@ strength.**
   Where the names cannot be tied to it — an import with a dot of a package that was not read, two
   imports whose package names are not sure, a name that is declared in a file that was not read —
   the import gives one reference with no name, Contract, the weakest claim, and a note counts the
-  names that were not tied. Before the review of round 12 such an import gave nothing, and
+  names that were not tied. A write is the exception: only a variable of another package can be
+  written, so a write of a name that was not found is a reference to that variable, Functional.
+  Before the review of round 12 such an import gave nothing, and
   `--deps` did not list a module that was imported with a dot.
 - **The coupling of two packages has the strongest strength among its references** (ADR-003).
 - **A coupling is strong when it is Functional or Intrusive, and weak when it is Model or Contract.**
