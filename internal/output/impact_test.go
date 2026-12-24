@@ -3,6 +3,7 @@ package output
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -90,6 +91,7 @@ func TestTheAttentionHasTheMarkOfItsLevelAndSaysWhenItRestsOnAVolatilityThatIsNo
 
 func TestTheAttentionSaysHowManyCommitsChangedWhatOthersUseWhereThatWasRead(t *testing.T) {
 	uncertain := coupling.UseEvidence{Read: true, Changes: []coupling.UseChange{{Altered: []string{"Open"}}, {Unparsed: true}}}
+	notFound := coupling.UseEvidence{Read: true}
 	history := func(commits int, cut bool) coupling.VolatilityEvidence {
 		return coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: cut, Commits: commits}
 	}
@@ -103,6 +105,7 @@ func TestTheAttentionSaysHowManyCommitsChangedWhatOthersUseWhereThatWasRead(t *t
 		{history(426, false), usedAfter(4, 9), "(10/100; the volatility of what others use of it is Low: 4 of 435 commits changed that, wide ones included)"},
 		{history(1, false), usedAfter(0, 0), "(10/100; the volatility of what others use of it is Low: 0 of 1 commit changed that, wide ones included)"},
 		{history(9, false), uncertain, "(10/100; the volatility of what others use of it is Low: 2 of 9 commits changed that, or may have, wide ones included)"},
+		{history(9, false), notFound, "(10/100; the volatility of what others use of it is Low: 0 of 9 commits changed that, or may have, wide ones included, as part of what they use was not found in what was read)"},
 		{history(426, true), usedAfter(4, 9),
 			"(30/100; the volatility of what others use of it is not known, and counts as High: at least 4 of at least 435 commits changed that, wide ones included)"},
 		{history(1, false), coupling.UseEvidence{Unreadable: true, Wide: 7}, "(20/100; the volatility of what others use of it is Medium: " +
@@ -114,7 +117,11 @@ func TestTheAttentionSaysHowManyCommitsChangedWhatOthersUseWhereThatWasRead(t *t
 		{declared, usedAfter(4, 9), "(20/100)"},
 	} {
 		project, store := hub(1, 0), in("internal/store")
-		project.Describe(store, coupling.Traits{Directory: directoryOf(store), Volatility: test.volatility, Used: test.used})
+		traits := coupling.Traits{Directory: directoryOf(store), Volatility: test.volatility, Used: test.used}
+		if reflect.DeepEqual(test.used, notFound) {
+			traits.Unfound.Files = 1
+		}
+		project.Describe(store, traits)
 
 		expect(t, impactOn(project, "internal/store"), " 🟢 LOW "+test.want+"\n")
 	}

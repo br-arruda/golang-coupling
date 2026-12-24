@@ -219,7 +219,7 @@ func directoriesOf(files []string) []string {
 }
 
 func untied(facts Facts) string {
-	missing := missingThrough(facts.UntiedNames)
+	missing := missingThrough(facts.UntiedNames, "")
 	return about(listed(facts.Untied,
 		"file {names} could not be tied to one of its imports"+missing,
 		"files {names} could not be tied to one of their imports"+missing),
@@ -227,7 +227,7 @@ func untied(facts Facts) string {
 }
 
 func untiedAlone(facts Facts) string {
-	missing := missingThrough(facts.UntiedAloneNames)
+	missing := missingThrough(facts.UntiedAloneNames, "")
 	return about(listed(facts.UntiedAlone,
 		"file {names} could not be tied to its package nor to an import with a dot"+missing,
 		"files {names} could not be tied to their package nor to an import with a dot"+missing),
@@ -239,18 +239,19 @@ func notFound(facts Facts) string {
 	if facts.MissingNames > 1 {
 		of = " could not be found in what was read of the packages of the project that declare them"
 	}
-	missing := of + missingThrough(facts.MissingNames)
+	missing := of + missingThrough(facts.MissingNames, ", but for the writes")
 	return about(listed(facts.Missing, "file {names}"+missing, "files {names}"+missing),
 		counted(facts.MissingNames, "name", "names")+" in ", "")
 }
 
-// missingThrough says what follows for a reader from this number of names that are tied to nothing, and what is still told.
-func missingThrough(names int) string {
+// missingThrough says what follows for a reader from this number of names that are tied to nothing, and what is still told. The
+// references that are not missing are the exception.
+func missingThrough(names int, exception string) string {
 	through := "them"
 	if names == 1 {
 		through = "it"
 	}
-	return ", so the references through " + through + " are missing; an import left with none is told as one Contract " +
+	return ", so the references through " + through + " are missing" + exception + "; an import left with none is told as one Contract " +
 		"reference with no name, which says only that the package is used"
 }
 

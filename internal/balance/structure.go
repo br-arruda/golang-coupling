@@ -122,15 +122,20 @@ func weighByUse(issue Issue, traits coupling.Traits) Issue {
 	return ground{said, "what the others use", "what they use"}.weigh(issue, evidence.Volatility())
 }
 
-// changesOfWhatIsUsed says how many commits changed a package, and how many of them something that others use.
+// changesOfWhatIsUsed says how many commits changed a package, and how many of them something that others use or, when a part of
+// that was not found, anything that they could use.
 func changesOfWhatIsUsed(traits coupling.Traits) string {
 	all, counted, isCut := traits.CommitsWithWide(), len(traits.Used.Changes), traits.Volatility.HistoryCut
-	who, did, why := countOf(counted, isCut)+" of them", "changed a declaration", ""
+	who, did, why := countOf(counted, isCut)+" of them", "changed", ""
+	declaration, whose := "a declaration", " that another package uses today"
+	if traits.Unfound.Any() {
+		whose = " that it offers"
+	}
 	switch {
 	case all == 1 && !isCut:
 		who = "it"
 		if counted == 0 {
-			did = "changed no declaration"
+			declaration = "no declaration"
 		}
 	case counted == 0 && isCut:
 		who = "none of those that were read"
@@ -140,12 +145,15 @@ func changesOfWhatIsUsed(traits coupling.Traits) string {
 	switch uncertain := traits.Used.Uncertain(); uncertain {
 	case 0:
 	case counted:
-		did, why = "may have changed a declaration", ", as "+notParsed
+		did, why = "may have changed", ", as "+notParsed
 	default:
 		why = fmt.Sprintf(", counting %d that may have, as %s", uncertain, notParsed)
 	}
-	return fmt.Sprintf("The package changed in %s of the window of the history, wide ones included, and %s %s that another package uses today%s",
-		commitsInWords(all, isCut), who, did, why)
+	if traits.Unfound.Any() {
+		why += "; any such change counts, as " + notFound(traits.Unfound, "it")
+	}
+	return fmt.Sprintf("The package changed in %s of the window of the history, wide ones included, and %s %s %s%s%s",
+		commitsInWords(all, isCut), who, did, declaration, whose, why)
 }
 
 // levelOf words a volatility, whether or not it is known.

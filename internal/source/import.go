@@ -15,6 +15,9 @@ import (
 // cgo is what a file imports to use C, and is no package.
 const cgo = "C"
 
+// blank is the name of an import that is only for its effect.
+const blank = "_"
+
 // imported is an import of a file.
 type imported struct {
 	path string
@@ -79,8 +82,22 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 		u.add(u.target(importPath), reference)
 	case pkg.Imported().Scope().Lookup(selector.Sel.Name) != nil:
 		u.used[qualifier.Name] = true // addUse adds the reference
-	case !u.isTrusted(importPath, u.pkg): // of any other package it is a mistake of the code
-		u.missing[importPath+"."+selector.Sel.Name] = true
+	default:
+		u.lacking[importPath] = true
+		if !u.isTrusted(importPath, u.pkg) { // of any other package it is a mistake of the code
+			u.missing[importPath+"."+selector.Sel.Name] = true
+			u.byPath[importPath].unfound[selector.Sel.Name] = true
+			u.addWriteOf(qualifier.Name, importPath, reference)
+		}
+	}
+}
+
+// addWriteOf adds the reference to a name that was not found when it is a write: Go lets a file write nothing of another
+// package but a variable, so where it is written tells what it is.
+func (u *user) addWriteOf(qualifier, importPath string, reference coupling.Reference) {
+	if reference.Kind == coupling.VariableWrite {
+		u.used[qualifier] = true
+		u.add(u.target(importPath), reference)
 	}
 }
 
@@ -147,11 +164,14 @@ func (u *user) attribute(name string, to *imported) {
 }
 
 // addBareImports adds the imports to which no reference of the file could be tied. Go refuses an import of which nothing is
-// used, so the package is used, and nothing says how.
+// used, so the package is used, and nothing says how but for one that is only for its effect or whose names were not found.
 func (u *user) addBareImports() {
 	for _, each := range u.imports {
 		if u.isBare(each) {
 			u.add(u.target(each.path), u.referenceAt(coupling.BareImport, "", each.at.Pos()))
+			if pkg := u.byPath[each.path]; pkg != nil && each.name != blank && !u.lacking[each.path] {
+				pkg.unknown++
+			}
 		}
 	}
 }

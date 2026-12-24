@@ -44,6 +44,20 @@ func whyAllCount(used coupling.UseEvidence, pkg string) string {
 		"and neither could what its commits changed of what others use", pkg)
 }
 
+// notFound says what was not found of how others use this package. It is only for a package of which something was not.
+func notFound(unfound coupling.Unfound, pkg string) string {
+	switch names := len(unfound.Names); {
+	case names == 1:
+		return "1 name that others use of " + pkg + " was not found in what was read"
+	case names > 1:
+		return fmt.Sprintf("%d names that others use of %s were not found in what was read", names, pkg)
+	case unfound.Files == 1:
+		return "nothing tells what 1 file uses of " + pkg
+	default:
+		return fmt.Sprintf("nothing tells what %d files use of %s", unfound.Files, pkg)
+	}
+}
+
 // commitsOf gives the number of commits of a package.
 func commitsOf(evidence coupling.VolatilityEvidence) string {
 	return countOf(evidence.Commits, evidence.HistoryCut)

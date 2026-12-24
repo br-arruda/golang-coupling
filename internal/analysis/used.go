@@ -18,16 +18,16 @@ import (
 // get it, because the repository does not have the old texts, as a partial clone, has all its commits as the evidence, the
 // wide ones too, and that is the error.
 func describeUsed(project *coupling.Project, history churn.History, maxDependents uint) error {
-	packages, used := map[string]coupling.Package{}, map[string]namesOfToday{}
+	packages, used, unfound := map[string]coupling.Package{}, map[string]namesOfToday{}, map[string]coupling.Unfound{}
 	for pkg, names := range sharedPackages(project, maxDependents) {
 		traits, _ := project.Traits(pkg)
 		if place, covered := placeIn(history.Root, traits.Directory); covered && traits.Volatility.HistoryRead {
-			packages[place], used[place] = pkg, names
+			packages[place], used[place], unfound[place] = pkg, names, traits.Unfound
 		}
 	}
 	texts := exportsOfTexts{}
 	changes, err := history.ChangesIn(slices.Collect(maps.Keys(packages)), texts.read)
-	evidence := texts.changesTo(used, changes)
+	evidence := texts.changesTo(used, unfound, changes)
 	for place, pkg := range packages {
 		traits, _ := project.Traits(pkg)
 		traits.Used.Changes = evidence[place]
@@ -86,8 +86,9 @@ func (e exportsOfTexts) read(version churn.Version, text string) {
 }
 
 // changesTo gives, by the place of a package in the repository, the commits that changed what others use of it. The changes go
-// from the last commit back, and the names go back with them.
-func (e exportsOfTexts) changesTo(used map[string]namesOfToday, changes []churn.Change) map[string][]coupling.UseChange {
+// from the last commit back, and the names go back with them. Of a package of whose use something was not found, a commit that
+// changed any declaration may have changed what they use.
+func (e exportsOfTexts) changesTo(used map[string]namesOfToday, unfound map[string]coupling.Unfound, changes []churn.Change) map[string][]coupling.UseChange {
 	commits := map[string][][]churn.FileChange{}
 	for _, change := range changes {
 		for place, files := range byDirectory(change) {
@@ -98,7 +99,11 @@ func (e exportsOfTexts) changesTo(used map[string]namesOfToday, changes []churn.
 	for place, commits := range commits {
 		hidden := &unparsedNames{after: offer{}, doubts: e.doubtsOf(commits)}
 		for at, files := range commits {
-			if did := e.changeIn(files, used[place], hidden, at); did.Unparsed || len(did.Altered)+len(did.Renamed) > 0 {
+			did := e.changeIn(files, used[place], hidden, at)
+			if unfound[place].Any() {
+				e.addUnfound(&did, files, used[place], unfound[place].Names)
+			}
+			if did.Unparsed || did.Offered || len(did.Altered)+len(did.Renamed) > 0 {
 				found[place] = append(found[place], did)
 			}
 		}
