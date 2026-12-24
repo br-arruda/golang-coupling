@@ -3,32 +3,32 @@ package output
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
-	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// triage puts the issues that may settle by themselves apart from the others.
+// triage puts the issues that only the commits of the window show, and that may leave with them, apart from the others.
 func (r Report) triage() string {
 	if len(r.Report.Issues) == 0 {
 		return ""
 	}
-	names, inside := namesOf(r.Project), r.byPackages()
-	var structural, driven []string
+	names := namesOf(r.Project)
+	var inCode, inHistory []string
 	for _, issue := range r.Report.Issues {
 		line := fmt.Sprintf("- **%s** %s\n", issue.Kind, names.tie(issue, "`"))
-		if r.maySettle(issue, inside) {
-			driven = append(driven, line)
+		if issue.RestsOnHistory() {
+			inHistory = append(inHistory, line)
 		} else {
-			structural = append(structural, line)
+			inCode = append(inCode, line)
 		}
 	}
 	return joined("\n",
 		"## Issue Triage\n",
-		fmt.Sprintf("### Structural — in the code until it is changed (%d)\n", len(structural)), strings.Join(structural, ""),
-		fmt.Sprintf("### Volatility-driven — may settle (%d)\n", len(driven)), strings.Join(driven, ""),
+		fmt.Sprintf("### Structural — in the code until it is changed (%d)\n", len(inCode)), strings.Join(inCode, ""),
+		fmt.Sprintf("### From the history — may leave with the commits of the window (%d)\n", len(inHistory)), strings.Join(inHistory, ""),
 		"> Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low."+r.notListed()+"\n",
 	)
 }
@@ -40,42 +40,10 @@ func (r Report) notListed() string {
 	return " " + numbered(r.Report.LowLeftOut, "%d Low issue is", "%d Low issues are") + " not listed here — see --all."
 }
 
-// ends are the import paths of the two packages of a coupling.
-type ends struct{ source, target string }
-
-func (r Report) byPackages() map[ends]coupling.Coupling {
-	inside, _ := r.couplings()
-	all := map[ends]coupling.Coupling{}
-	for _, each := range inside {
-		all[ends{each.Source.ImportPath, each.Target.ImportPath}] = each
-	}
-	return all
-}
-
-// maySettle says whether an issue is there only because of recent changes: with fewer of them, it would go away with no
-// change of the structure.
-func (r Report) maySettle(issue balance.Issue, inside map[ends]coupling.Coupling) bool {
-	switch issue.Kind {
-	case balance.AccidentalVolatility:
-		return true
-	case balance.CascadingChangeRisk:
-		return !r.isDeclaredVolatile(inside[ends{issue.Source, issue.Target}])
-	default:
-		return false
-	}
-}
-
-// isDeclaredVolatile says whether the project itself declares volatile a package that the volatility of the coupling
-// follows: the target and, when the source writes a variable of it, the source too (ADR-007).
-func (r Report) isDeclaredVolatile(c coupling.Coupling) bool {
-	followed := []coupling.Package{c.Target}
-	if slices.ContainsFunc(c.References, func(each coupling.Reference) bool { return each.Kind == coupling.VariableWrite }) {
-		followed = append(followed, c.Source)
-	}
-	return slices.ContainsFunc(followed, func(pkg coupling.Package) bool {
-		traits, _ := r.Project.Traits(pkg)
-		return traits.Volatility.Volatility() == coupling.HighVolatility && traits.Volatility.Basis() != coupling.HistoryBasis
-	})
+// ranked is a listed issue with its place among them, from 1.
+type ranked struct {
+	balance.Issue
+	place int
 }
 
 // categories tells every listed issue under its kind, the kind with the worst issue first.
@@ -83,30 +51,43 @@ func (r Report) categories() string {
 	if len(r.Report.Issues) == 0 {
 		return ""
 	}
-	byKind := map[balance.Kind][]balance.Issue{}
-	var kinds []balance.Kind
-	for _, issue := range r.Report.Issues {
-		if byKind[issue.Kind] == nil {
-			kinds = append(kinds, issue.Kind)
-		}
-		byKind[issue.Kind] = append(byKind[issue.Kind], issue)
+	byKind := map[balance.Kind][]ranked{}
+	for i, issue := range r.Report.Issues {
+		byKind[issue.Kind] = append(byKind[issue.Kind], ranked{issue, i + 1})
 	}
-	slices.SortFunc(kinds, func(a, b balance.Kind) int {
+	kinds := slices.SortedFunc(maps.Keys(byKind), func(a, b balance.Kind) int {
 		return cmp.Or(cmp.Compare(byKind[b][0].Severity, byKind[a][0].Severity), cmp.Compare(a, b))
 	})
-	names, parts := namesOf(r.Project), []string{"## Issues by Category\n"}
+	parts := []string{"## Issues by Category\n"}
 	for _, kind := range kinds {
-		parts = append(parts, category(kind, byKind[kind], names))
+		parts = append(parts, r.category(kind, byKind[kind]))
 	}
 	return joined("\n", parts...)
 }
 
-func category(kind balance.Kind, issues []balance.Issue, names names) string {
-	var text strings.Builder
-	fmt.Fprintf(&text, "### %s (%s)\n\n> %s\n\n", kind, numbered(len(issues), "%d instance", "%d instances"), kind.Why())
-	for _, issue := range issues {
-		fmt.Fprintf(&text, "- %s **%s** %s\n  - **Issue**: %s\n  - **Action**: %s\n", severityMarks[issue.Severity],
-			issue.Severity, names.tie(issue, "`"), inMarkdown(issue.Description), inMarkdown(issue.Action))
+// category tells once what holds for all its instances, and only names those that are told in full above.
+func (r Report) category(kind balance.Kind, issues []ranked) string {
+	names, action, instances := namesOf(r.Project), "", ""
+	withAction := slices.ContainsFunc(issues, func(each ranked) bool { return each.Action != issues[0].Action })
+	if !withAction {
+		action = "**Action**: " + inMarkdown(issues[0].Action) + "\n"
 	}
-	return text.String()
+	for _, issue := range issues {
+		instances += fmt.Sprintf("- %s **%s** %s", severityMarks[issue.Severity], issue.Severity, names.tie(issue.Issue, "`"))
+		if issue.place <= r.toldInFull() {
+			instances += fmt.Sprintf(" — told above as priority %d\n", issue.place)
+		} else {
+			instances += "\n" + details(issue.Issue, withAction)
+		}
+	}
+	return joined("\n", fmt.Sprintf("### %s (%s)\n", kind, numbered(len(issues), "%d instance", "%d instances")),
+		"> "+kind.Why()+"\n", action, instances)
+}
+
+func details(issue balance.Issue, withAction bool) string {
+	text := "  - **Issue**: " + inMarkdown(issue.Description) + "\n"
+	if withAction {
+		text += "  - **Action**: " + inMarkdown(issue.Action) + "\n"
+	}
+	return text
 }

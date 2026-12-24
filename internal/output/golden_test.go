@@ -53,6 +53,8 @@ Run-specific notes:
 
 const goldenReport = `# Coupling Analysis Report
 
+**Project**: 'shop'
+
 ## Executive Summary
 
 **Health Grade**: 🟠 D
@@ -63,7 +65,8 @@ const goldenReport = `# Coupling Analysis Report
 |--------|-------|
 | Files Analyzed | 21 |
 | Total Packages | 8 |
-| Couplings Between Packages | 9 |
+| Couplings Between Packages of the Project | 9 |
+| Couplings to Packages Outside It | 2 |
 | Balance Score | 0.53/1.00 |
 | Balanced | 3 (33%) |
 | Issues Surfaced | 4 (1 Low not listed — see --all) |
@@ -107,14 +110,14 @@ const goldenReport = `# Coupling Analysis Report
 
 ## Issue Triage
 
-### Structural — in the code until it is changed (3)
+### Structural — in the code until it is changed (2)
 
 - **Cascading Change Risk** './internal/order' → './internal/store'
 - **Global Complexity** './cmd/shop' → './internal/store/sql'
+
+### From the history — may leave with the commits of the window (2)
+
 - **Hidden Coupling** './internal/billing' → './internal/order'
-
-### Volatility-driven — may settle (1)
-
 - **Accidental Volatility** './internal/billing'
 
 > Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low. 1 Low issue is not listed here — see --all.
@@ -125,33 +128,134 @@ const goldenReport = `# Coupling Analysis Report
 
 > Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other, requiring updates in both.
 
-- 🟠 **High** './internal/order' → './internal/store'
-  - **Issue**: Functional coupling to a distant package: writes the variable Limit at internal/order/order.go:48 (high volatility of the package, Core subdomain).
-  - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+**Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+
+- 🟠 **High** './internal/order' → './internal/store' — told above as priority 1
 
 ### Global Complexity (1 instance)
 
 > Strong coupling to a distant package increases cognitive load and makes the system harder to understand and modify.
 
-- 🟠 **High** './cmd/shop' → './internal/store/sql'
-  - **Issue**: Functional coupling to a distant package: writes the variable Address at cmd/shop/main.go:21 (its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered).
-  - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+**Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+
+- 🟠 **High** './cmd/shop' → './internal/store/sql' — told above as priority 2
 
 ### Accidental Volatility (1 instance)
 
 > A package of a supporting or generic subdomain changes frequently despite being expected to be stable. This suggests churn from design or ownership issues rather than essential business volatility.
 
-- 🟡 **Medium** './internal/billing'
-  - **Issue**: The package is Supporting but changed in at least 12 commits (top-quartile threshold: 12).
-  - **Action**: Separate volatile policy from stable supporting/generic implementation.
+**Action**: Separate volatile policy from stable supporting/generic implementation.
+
+- 🟡 **Medium** './internal/billing' — told above as priority 4
 
 ### Hidden Coupling (1 instance)
 
 > Files of two packages frequently change together with no reference between the packages. This suggests implicit shared knowledge or a missing abstraction.
 
-- 🟡 **Medium** './internal/billing' → './internal/order'
-  - **Issue**: Strong temporal co-change without code dependency: internal/billing/invoice.go and internal/order/order.go changed together in 9 commits (75% ratio).
-  - **Action**: Confirm a shared change requirement before choosing a shared abstraction or retaining separate implementations.
+**Action**: Confirm a shared change requirement before choosing a shared abstraction or retaining separate implementations.
+
+- 🟡 **Medium** './internal/billing' → './internal/order' — told above as priority 3
+
+## Coupling Distribution
+
+The shares are over the 9 couplings between packages of the project.
+
+### By Integration Strength
+
+| Strength | Count | % | What the source relies on |
+|---|---|---|---|
+| Contract | 3 | 33% | What the other package offers: its functions, types, constants and interfaces |
+| Model | 3 | 33% | The shape of its data: the fields of its structs |
+| Functional | 3 | 33% | A state that the two share: it writes a variable of the other package |
+| Intrusive | 0 | 0% | What the other package does not offer, reached with go:linkname or unsafe |
+
+### By Distance
+
+| Distance | Count | % | Where the target is |
+|---|---|---|---|
+| Adjacent | 3 | 33% | Above, below or beside the source, in the directories of one module |
+| Different | 6 | 67% | Anywhere else in the project |
+
+### By Volatility
+
+| Volatility | Count | % | Effect on the balance |
+|---|---|---|---|
+| Low | 3 | 33% | What does not change makes up for any strength and distance |
+| Medium | 1 | 11% | Makes up for them in part |
+| High | 3 | 33% | Makes up for nothing: the strength and the distance have to |
+| Unknown | 2 | 22% | Not known, so it weighs as High |
+
+### Worst Balanced Couplings
+
+9 of 9 couplings between packages of the project, from the lowest score.
+
+| Source | Target | Strength | Distance | Volatility | Score | Classification | Strongest Reference |
+|---|---|---|---|---|---|---|---|
+| './internal/order' | './internal/order/tax' | Contract | Adjacent | High | 0.00 | 🔍 Local Complexity | Call of 'Name' at internal/order/file.go:7 |
+| './cmd/shop' | './internal/store/sql' | Functional | Different | Unknown | 0.25 | ❔ Not Classified | VariableWrite of 'Address' at cmd/shop/main.go:21 |
+| './internal/api' | './internal/order' | Contract | Different | High | 0.25 | ✅ Loose Coupling | Call of 'Name' at internal/api/file.go:7 |
+| './internal/order' | './internal/store' | Functional | Different | High | 0.25 | ❌ Pain Zone | VariableWrite of 'Limit' at internal/order/order.go:48 |
+| './cmd/shop' | './internal/api' | Contract | Different | Medium | 0.50 | ✅ Loose Coupling | Call of 'Name' at cmd/shop/file.go:7 |
+| './internal/store/memory' | './internal/store' | Functional | Adjacent | Unknown | 0.50 | ✅ High Cohesion | VariableWrite of 'Name' at internal/store/memory/file.go:7 |
+| './internal/api' | './internal/billing' | Model | Different | Low | 1.00 | ✅ Loose Coupling | LiteralField of 'Name' at internal/api/file.go:7 |
+| './internal/billing' | './internal/store' | Model | Different | Low | 1.00 | ✅ Loose Coupling | FieldRead of 'Name' at internal/billing/file.go:7 |
+| './internal/store/sql' | './internal/store' | Model | Adjacent | Low | 1.00 | 🤔 Acceptable | FieldRead of 'Name' at internal/store/sql/file.go:7 |
+
+## Package Statistics
+
+8 of 8 packages, from the one with the most couplings inside the project.
+
+| Package | Subdomain | Functions | Types | Depends On | Depended On By | Uses Outside the Project | Volatility |
+|---|---|---|---|---|---|---|---|
+| './internal/store' | Generic | 130 | 12 | 0 | 4 | 0 | Low (Generic subdomain) |
+| './internal/api' | — | 0 | 0 | 2 | 1 | 0 | Medium (declared) |
+| './internal/order' | Core | 0 | 0 | 2 | 1 | 1 | High (Core subdomain) |
+| './cmd/shop' | — | 0 | 0 | 2 | 0 | 0 | Unknown (at least 3 commits) |
+| './internal/billing' | Supporting | 0 | 0 | 1 | 1 | 0 | Low (Supporting subdomain) |
+| './internal/store/sql' | — | 0 | 0 | 1 | 1 | 1 | Unknown (at least 3 commits) |
+| './internal/order/tax' | Core | 0 | 0 | 0 | 1 | 0 | High (Core subdomain) |
+| './internal/store/memory' | — | 0 | 0 | 1 | 0 | 0 | Unknown (at least 1 commit) |
+
+## Change History
+
+### Packages with High Volatility
+
+2 of 2 packages, from the one with the most commits of the window.
+
+| Package | Commits | Rests On |
+|---|---|---|
+| './internal/order' | at least 14 | Core subdomain |
+| './internal/order/tax' | at least 2 | Core subdomain |
+
+### Files That Changed Together
+
+This is what the history shows, evidence to confirm and not issues: the two files may share knowledge, or have changed together by chance. Pairs between packages that refer to each other are listed too.
+
+2 of 2 pairs of files of different packages, from the highest ratio: the commits that changed both over those of the file that changed less.
+
+| File | File | Commits Together | Ratio |
+|---|---|---|---|
+| 'internal/api/order.go' | 'internal/order/order.go' | 3 | 100% |
+| 'internal/order/order.go' | 'internal/billing/invoice.go' | 9 | 75% |
+
+## Balance Guidelines
+
+The goal is **balanced coupling**, not zero coupling. Strong is Functional or Intrusive, far is Different, and volatile is High; a volatility that is not known weighs as High.
+
+### Ideal Patterns ✅
+
+| Pattern | Example | Why It Works |
+|---|---|---|
+| Strong + close | A package and the helpers in its own 'internal/', whose state it sets | Cohesion: what changes together is together |
+| Weak + far | A package that uses an interface that a distant package offers | Loose coupling: a change stays on its side of the boundary |
+
+### Patterns to Review
+
+| Pattern | Effect | Review Question |
+|---|---|---|
+| Strong + far + volatile | Global complexity, the Pain Zone | Can a narrower contract or a closer boundary contain the changes? |
+| Weak + close + volatile | Local complexity | Can responsibilities that are not related evolve separately? |
+| Strong + far or weak + close, with low or medium volatility | Less pressure to change | What would make the target more volatile? |
 
 ## Not Analyzed (blind spots)
 
@@ -181,7 +285,7 @@ func TestTheWholeSummaryAndTheWholeReportOfASmallProject(t *testing.T) {
 		if got, want := written(t, summary), backquoted(golden); got != want {
 			t.Fatalf("the summary is\n%s\nwant\n%s", got, want)
 		}
-		if got, want := written(t, Report{Summary: summary, Files: 21}), backquoted(goldenReport); got != want {
+		if got, want := written(t, Report{Summary: summary, Files: 21, CoChanges: togetherInShop}), backquoted(goldenReport); got != want {
 			t.Fatalf("the report is\n%s\nwant\n%s", got, want)
 		}
 	}
@@ -225,17 +329,20 @@ func shop() *coupling.Project {
 	return project
 }
 
+// togetherInShop has a pair of packages that refer to each other, which is no hidden coupling.
+var togetherInShop = []balance.CoChange{
+	{First: in("internal/api"), Second: in("internal/order"),
+		FirstFile: "internal/api/order.go", SecondFile: "internal/order/order.go", Commits: 3, Ratio: 1},
+	{First: in("internal/order"), Second: in("internal/billing"),
+		FirstFile: "internal/order/order.go", SecondFile: "internal/billing/invoice.go", Commits: 9, Ratio: 0.75},
+}
+
 // issuesOfShop are those that the detectors give, so that the text is one that the tool can print.
 func issuesOfShop(project *coupling.Project) []balance.Issue {
-	together := []balance.CoChange{{
-		First: in("internal/order"), Second: in("internal/billing"),
-		FirstFile: "internal/order/order.go", SecondFile: "internal/billing/invoice.go",
-		Commits: 9, Ratio: 0.75,
-	}}
 	return slices.Concat(
 		balance.Structure(project, balance.Limits{Dependencies: 30, Dependents: 20}),
 		balance.StrongCouplings(project),
-		balance.HiddenCouplings(project, together),
+		balance.HiddenCouplings(project, togetherInShop),
 		balance.AccidentalVolatilities(project),
 	)
 }

@@ -81,4 +81,7 @@ type Issue struct {
 	// TimesLimit is how many times its limit the count is, for an issue about a count, and 0 for any other. Of the two
 	// counts of a god package it is the one that is further above its limit.
 	TimesLimit float64
+
+	// volatileByHistory says of a cascading change risk whether only commits show its volatility.
+	volatileByHistory bool
 }

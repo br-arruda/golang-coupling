@@ -3,10 +3,12 @@ package analysis_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
@@ -90,6 +92,28 @@ func TestTwoPackagesAreNoHiddenCouplingWhenATestOfOneImportsTheOther(t *testing.
 
 			wantIssues(t, got, test.want...)
 		})
+	}
+}
+
+func TestAnAnalysisHasThePairsOfFilesOfTwoPackagesAlsoWhenTheirTieIsInTheCode(t *testing.T) {
+	const module = "example.com/shop"
+	repository := repositoryOf(t, map[string]string{
+		"go.mod":                  "module " + module + "\n",
+		"internal/billing/sum.go": "package billing\n",
+		"internal/web/web.go":     "package web\n\nimport _ \"example.com/shop/internal/billing\"\n",
+	})
+
+	got := analyzedAfterChangingTogether(t, repository, ".", []string{"internal/billing/sum.go", "internal/web/web.go"})
+
+	want := []balance.CoChange{{
+		First:     coupling.Package{ImportPath: module + "/internal/billing", ModulePath: module},
+		Second:    coupling.Package{ImportPath: module + "/internal/web", ModulePath: module},
+		FirstFile: "internal/billing/sum.go", SecondFile: "internal/web/web.go",
+		Commits: 3, Ratio: 1,
+	}}
+	wantIssues(t, got)
+	if !slices.Equal(got.CoChanges, want) {
+		t.Errorf("the files that changed together are\n%+v, want\n%+v", got.CoChanges, want)
 	}
 }
 

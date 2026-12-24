@@ -27,17 +27,22 @@ type Summary struct {
 func (s Summary) Write(w io.Writer) error {
 	inside, outside := s.couplings()
 	_, err := io.WriteString(w, joined("\n",
-		s.heading(), dimensions(inside, outside), balanceState(inside),
+		s.heading(), dimensions(inside, len(outside)), balanceState(inside),
 		s.issues(), s.priorities(), s.notAnalyzed(plain),
 	))
 	return err
 }
 
-// couplings gives those between packages of the project, and how many go to packages outside it.
-func (s Summary) couplings() (inside []coupling.Coupling, outside int) {
-	all := s.Project.Couplings()
-	inside = slices.DeleteFunc(slices.Clone(all), func(c coupling.Coupling) bool { return !c.Internal() })
-	return inside, len(all) - len(inside)
+// couplings gives those between packages of the project apart from those to packages outside it.
+func (s Summary) couplings() (inside, outside []coupling.Coupling) {
+	for _, each := range s.Project.Couplings() {
+		if each.Internal() {
+			inside = append(inside, each)
+		} else {
+			outside = append(outside, each)
+		}
+	}
+	return inside, outside
 }
 
 // joined puts this text between the parts that are not empty.

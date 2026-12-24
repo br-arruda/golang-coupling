@@ -83,5 +83,6 @@ func answer(asked *request, found *analysis.Analysis) (write func(io.Writer) err
 	if asked.summary {
 		return summary.Write, true
 	}
-	return output.Report{Summary: summary, Files: found.Files}.Write, true
+	report := output.Report{Summary: summary, Files: found.Files, CoChanges: found.CoChanges, All: asked.analysis.AllIssues}
+	return report.Write, true
 }

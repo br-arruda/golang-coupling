@@ -15,13 +15,18 @@ type Report struct {
 	Summary
 	// Files is the number of Go files that were read.
 	Files int
+	// CoChanges are the files of two packages of the project that changed together.
+	CoChanges []balance.CoChange
+	// All asks for everything that the history shows, in place of the first of it.
+	All bool
 }
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (r Report) Write(w io.Writer) error {
 	_, err := io.WriteString(w, joined("\n",
-		"# Coupling Analysis Report\n", r.grade(), r.numbers(), r.advice(), r.actions(), r.triage(), r.categories(),
-		r.notAnalyzed(markdown),
+		fmt.Sprintf("# Coupling Analysis Report\n\n**Project**: `%s`\n", r.Name),
+		r.grade(), r.numbers(), r.advice(), r.actions(), r.triage(), r.categories(),
+		r.distribution(), r.packages(), r.history(), guidelines, r.notAnalyzed(markdown),
 	))
 	return err
 }
@@ -38,7 +43,7 @@ var markdown = style{
 }
 
 // inMarkdown keeps what a text has of names and of patterns, as "internal/**", from being read as marks of Markdown.
-var inMarkdown = strings.NewReplacer("*", `\*`, "<", `\<`).Replace
+var inMarkdown = strings.NewReplacer(`\`, `\\`, "*", `\*`, "<", `\<`).Replace
 
 var gradeMarks = map[balance.Grade]string{
 	balance.GradeA: "🟢", balance.GradeB: "🟢", balance.GradeC: "🟡", balance.GradeD: "🟠", balance.GradeF: "🔴",
@@ -50,16 +55,17 @@ func (r Report) grade() string {
 }
 
 func (r Report) numbers() string {
-	inside, _ := r.couplings()
+	inside, outside := r.couplings()
 	return fmt.Sprintf(`| Metric | Value |
 |--------|-------|
 | Files Analyzed | %d |
 | Total Packages | %d |
-| Couplings Between Packages | %d |
+| Couplings Between Packages of the Project | %d |
+| Couplings to Packages Outside It | %d |
 | Balance Score | %.2f/1.00 |
 | Balanced | %s |
 | Issues Surfaced | %s |
-`, r.Files, len(r.Project.Packages()), len(inside), r.Report.Score, balanced(inside), r.surfaced())
+`, r.Files, len(r.Project.Packages()), len(inside), len(outside), r.Report.Score, balanced(inside), r.surfaced())
 }
 
 // balanced counts the couplings whose score reads as balanced or acceptable. What is not known scores as the worst that it

@@ -21,7 +21,8 @@ when it does not. The gate asks for a grade of C or better and for no Critical i
 
 Flags:
   -s, --summary            print a short summary (default: the whole report)
-      --all                list the Low issues too (default: only their number)
+      --all                list the Low issues too, and the whole lists of the history
+                           (default: the number of those issues, and the first ten of each list)
       --blind-spots        describe each thing that no analysis can see (default: only their number)
   -o, --output FILE        write to FILE (default: the standard output)
   -c, --config FILE        read the configuration in FILE (default: the nearest .coupling.toml or
