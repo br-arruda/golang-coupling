@@ -45,6 +45,10 @@ is not and the new files: for each package, the functions, types, methods, field
 were added, removed, changed in what other packages see, or changed only inside. It does not say who uses them.
 It writes nothing in the repository.
 
+With --web, it shows the analysis in the browser: the grade with its reason, the packages by directory with what
+ties them, and what was not analyzed. The panel is served by the command itself, on this machine alone and with
+no network, until Ctrl+C ends it. It shows the project as it was when the command started.
+
 Flags:
   -s, --summary             print a short summary (default: the whole report)
       --json                print one JSON document with all that is known, the Low issues and the
@@ -111,6 +115,12 @@ Flags:
                             can see it: REF is as for --baseline (default: the report);
                             it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
                             --deps, --history, --no-git, --max-deps, --max-dependents nor --git-months
+      --web                 show the analysis in the browser, from this machine alone, until Ctrl+C
+                            (default: the report);
+                            it does not go with --summary, --json, --baseline, --check, --impact, --trace, --ai,
+                            --hotspots, --deps, --history, --changed-since, --output, --all nor --blind-spots
+      --port N              with --web, serve the panel at this port N (default: 3000)
+      --no-open             with --web, print the address and do not open the browser (default: it is opened)
   -h, --help                print this help and exit
   -V, --version             print the version, with its commit and the date of it, and exit
 `

@@ -137,6 +137,20 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--history", "--no-git"}, "--history does not go with --no-git: git has the commits"},
 		{[]string{"--history", "--all"}, "--history does not go with --all: it counts every issue, and lists none"},
 
+		{[]string{"--web", "--summary"}, "--web does not go with --summary: the command prints one of the two"},
+		{[]string{"--json", "--web"}, "--web does not go with --json: the command prints one of the two"},
+		{[]string{"--web", "--baseline", "main"}, "--web does not go with --baseline: the command prints one of the two"},
+		{[]string{"--web", "--check"}, "--web does not go with --check: the command prints one of the two"},
+		{[]string{"--web", "--history=3"}, "--web does not go with --history: the command prints one of the two"},
+		{[]string{"--web", "--output", "panel.html"}, "--web does not go with --output: it shows the analysis in the browser"},
+		{[]string{"--web", "--all"}, "--web does not go with --all: the panel has everything"},
+		{[]string{"--web", "--blind-spots"}, "--web does not go with --blind-spots: the panel has everything"},
+		{[]string{"--port", "3001"}, "--port goes only with --web"},
+		{[]string{"--no-open"}, "--no-open goes only with --web"},
+		{[]string{"--web", "--port", "0"}, `"0" for "--port" flag: it takes a port from 1 to 65535`},
+		{[]string{"--web", "--port", "65536"}, `"65536" for "--port" flag: it takes a port from 1 to 65535`},
+		{[]string{"--web", "--port", "http"}, `"http" for "--port" flag: it takes a port from 1 to 65535`},
+
 		{[]string{"one", "two"}, "one path at most, and it got 2: one two"},
 	} {
 		var stdout, stderr strings.Builder

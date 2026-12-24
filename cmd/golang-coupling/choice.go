@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// choice is a flag that chooses what the command prints, in place of the report.
+// choice is a flag that chooses what the command prints, or shows, in place of the report.
 type choice struct {
 	flag string
 	// with are the choices before this one that it goes with. It goes with no other.
@@ -64,6 +64,11 @@ var choices = []choice{
 		{"max-deps", "it lists no issue"},
 		{"max-dependents", "it lists no issue"},
 		{"git-months", "it does not read the history"},
+	}},
+	{flag: "web", own: []string{"port", "no-open"}, refuses: []refusal{
+		{"output", "it shows the analysis in the browser"},
+		{"all", "the panel has everything"},
+		{"blind-spots", "the panel has everything"},
 	}},
 }
 

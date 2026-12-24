@@ -1,0 +1,180 @@
+/* Spaces are 4, 8, 12, 16, 24, 32 and 48 px. What is touched is 44 px high on a narrow screen or under a finger. */
+:root {
+    color-scheme: light dark;
+    --ground: #ffffff;
+    --raised: #f6f8fa;
+    --text: #1f2328;
+    --quiet: #59636e;
+    --line: #d1d9e0;
+    --edge: #818b98;
+    --link: #0969da;
+    --good: #1a7f37;
+    --fair: #9a6700;
+    --bad: #cf222e;
+    --row: 36px;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --ground: #0d1117;
+        --raised: #151b23;
+        --text: #f0f6fc;
+        --quiet: #9ba3ad;
+        --line: #3d444d;
+        --edge: #7d8590;
+        --link: #6cb0ff;
+    }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+    :root { --row: 44px; }
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow-wrap: anywhere;
+}
+
+h1, h2, h3, h4, p, dl, dd, ul, ol { margin: 0; padding: 0; }
+h1 { font-size: 28px; line-height: 1.25; }
+h2 { font-size: 20px; line-height: 1.3; }
+h3 { font-size: 14px; line-height: 1.5; color: var(--quiet); }
+h4 { font-size: 16px; }
+ul, ol { list-style: none; }
+code { font: 0.9em ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+a { color: var(--link); text-underline-offset: 3px; }
+code.command, .part { white-space: nowrap; }
+h1 .long { white-space: normal; }
+.quiet { color: var(--quiet); font-size: 14px; font-weight: 400; }
+
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+main:focus, h1:focus { outline: none; }
+/* A link led to this section, which may have been in sight already. */
+h2:focus { outline: 2px solid var(--link); outline-offset: 4px; border-radius: 2px; }
+h2 { scroll-margin-top: 16px; }
+
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.skip { position: absolute; left: 16px; top: -100px; z-index: 1; display: flex; align-items: center; min-height: 44px; padding: 0 16px; background: var(--ground); border: 1px solid var(--edge); border-radius: 6px; }
+.skip:focus { top: 8px; }
+
+.bar { display: flex; align-items: center; gap: 24px; padding: 12px 24px; background: var(--raised); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; color: var(--text); font-weight: 600; text-decoration: none; }
+.brand:hover { text-decoration: underline; }
+.search { flex: 1; max-width: 640px; }
+.search input { width: 100%; height: 44px; padding: 0 12px; font: inherit; color: var(--text); background: var(--ground); border: 2px solid var(--link); border-radius: 6px; }
+.search input:disabled { color: var(--quiet); background: var(--raised); border-color: var(--edge); cursor: not-allowed; }
+.search input::placeholder { color: var(--quiet); opacity: 1; }
+
+main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 48px; }
+.page { display: grid; gap: 24px; }
+.page > *, .columns > *, .halves > * { min-width: 0; }
+.narrow { max-width: 640px; }
+.title { display: grid; gap: 4px; }
+.notice { padding: 12px 16px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
+
+button { justify-self: start; min-width: 44px; min-height: 44px; padding: 0 16px; font: inherit; font-weight: 600; color: var(--text); background: var(--raised); border: 1px solid var(--edge); border-radius: 6px; cursor: pointer; }
+button:hover { border-color: var(--text); }
+button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); cursor: progress; }
+
+.grade { display: grid; gap: 16px 32px; padding: 16px; border: 1px solid var(--line); border-radius: 6px; }
+.grade h2 { display: flex; align-items: center; gap: 12px; }
+.letter { display: grid; place-items: center; flex: none; width: 48px; height: 48px; font-size: 28px; color: #ffffff; background: var(--fair); border-radius: 6px; }
+.letter-a, .letter-b { background: var(--good); }
+.letter-d, .letter-f { background: var(--bad); }
+.why { display: grid; gap: 8px; align-content: center; }
+.counts { max-width: 360px; }
+.counts dl { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.counts p { margin-top: 4px; }
+.counts dt { font-size: 14px; color: var(--quiet); }
+.counts dd { font-size: 20px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.counts dd + dd { font-size: 14px; font-weight: 400; color: var(--quiet); }
+.counts .none dd { color: var(--quiet); font-weight: 400; }
+
+/* Two sections are 24 px apart when one is above the other, as any two are, and 32 px when they are side by side. */
+.columns, .halves { display: grid; gap: 24px 32px; }
+section { display: grid; gap: 12px; align-content: start; }
+
+/* A name and its numbers stay near each other on a wide screen. */
+table { width: 100%; max-width: 840px; border: 1px solid var(--line); border-radius: 6px; border-spacing: 0; overflow: hidden; }
+thead { background: var(--raised); font-size: 14px; }
+th { text-align: left; font-weight: 400; }
+thead th { padding: 8px 12px; line-height: 1.3; font-weight: 600; }
+tbody th { padding: 0 12px; }
+th.number, td.number { width: 1%; padding-left: 12px; padding-right: 12px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+tbody th, tbody td { border-top: 1px solid var(--line); }
+tbody th .quiet { display: inline-block; margin-left: 12px; }
+
+/* The whole cell of a name, or row of a list, answers for its link, and has the outline when the link has the focus: a name
+   may be a letter long, and an outline around it would leave the table. */
+tbody th, .list li { position: relative; }
+tbody th a, .list a { display: inline-block; padding: calc((var(--row) - 24px) / 2) 0; }
+tbody th a::after, .list a::after { content: ""; position: absolute; inset: 0; border-radius: 4px; }
+tbody th a:focus-visible, .list a:focus-visible { outline: none; }
+tbody th a:focus-visible::after, .list a:focus-visible::after { outline: 2px solid var(--link); outline-offset: -3px; }
+tbody th:hover, .list li:hover { background: var(--raised); }
+
+/* A link in a text is as easy to touch as the others, however short, and moves nothing beside it. */
+p a { position: relative; padding: 14px 0; }
+p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--row); }
+
+/* The name of a page has a link to each directory above it. */
+.title h1 { line-height: var(--row); }
+.title h1 a { text-decoration: none; }
+.title h1 .name { text-decoration: underline; }
+.title nav a, .numbers a { display: inline-block; min-width: var(--row); padding: calc((var(--row) - 24px) / 2) 0; }
+.numbers { display: flex; flex-wrap: wrap; gap: 0 24px; }
+
+.halves h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.list { border: 1px solid var(--line); border-radius: 6px; }
+.list li { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; padding: 0 12px; }
+.list li + li { border-top: 1px solid var(--line); }
+
+.facts { display: flex; flex-wrap: wrap; gap: 16px 48px; }
+.facts dt { font-size: 14px; color: var(--quiet); }
+.facts dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+
+.not-analyzed .note { display: grid; gap: 4px; font-size: 14px; }
+/* A button is 12 px below what it opens: here 8 more than what a note has between its parts. */
+.not-analyzed .more { margin-top: 8px; }
+.not-analyzed h4 { font-size: 14px; }
+.not-analyzed h3 + *, .not-analyzed details + details { margin-top: 0; }
+.not-analyzed .names li { padding: 4px 0; }
+.not-analyzed details { font-size: 14px; border-bottom: 1px solid var(--line); }
+.not-analyzed summary { padding: 8px 0; min-height: var(--row); line-height: calc(var(--row) - 16px); cursor: pointer; }
+.not-analyzed details p { padding: 0 0 12px 16px; }
+
+@media (min-width: 768px) {
+    .halves { grid-template-columns: 1fr 1fr; }
+}
+
+@media (min-width: 1024px) {
+    .grade { grid-template-columns: auto 1fr auto; align-items: center; }
+    .columns { grid-template-columns: 1fr 360px; }
+}
+
+@media (max-width: 767px) {
+    .bar { gap: 8px; padding: 8px 16px; }
+    .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    main { padding: 16px 16px 32px; }
+    h1 { font-size: 22px; }
+    .title h1 a { padding: 10px 0; }
+
+    /* The name has the whole width, and the numbers are below it, each with its heading. */
+    table, tbody, tbody tr, tbody th { display: block; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tbody tr { padding: 0 12px 8px; }
+    tbody tr + tr { border-top: 1px solid var(--line); }
+    tbody th, tbody td { padding: 0; border: 0; }
+    tbody th a::after { inset: 0 -12px; }
+    td.number { display: inline-block; width: auto; padding: 0 24px 0 0; font-size: 14px; }
+    td.number::before { content: attr(data-label) " "; color: var(--quiet); }
+    tbody th .quiet, .list .quiet { display: block; margin: -8px 0 0; }
+    .list li { display: block; }
+    .list .quiet { padding-bottom: 8px; }
+}

@@ -35,7 +35,11 @@ func isTerminal(to io.Writer) bool {
 
 // at says that this moment, of so many, is being analyzed. Each line has the length of the one before it, which it covers.
 func (p *progress) at(number, of int, moment analysis.Moment) {
-	p.shown = fmt.Sprintf("%s: analyzing commit %*d of %d, %s", name, len(fmt.Sprint(of)), number, of, momentName(moment.Commit))
+	p.say(fmt.Sprintf("analyzing commit %*d of %d, %s", len(fmt.Sprint(of)), number, of, momentName(moment.Commit)))
+}
+
+func (p *progress) say(what string) {
+	p.shown = name + ": " + what
 	_, _ = fmt.Fprint(p.to, "\r"+p.shown)
 }
 

@@ -1,0 +1,122 @@
+package main
+
+import (
+	"bytes"
+	"cmp"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"os/signal"
+	"runtime"
+	"strconv"
+	"syscall"
+
+	"github.com/spf13/pflag"
+
+	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/output"
+	"github.com/br-arruda/golang-coupling/internal/web"
+)
+
+const defaultPort = 3000
+
+// addWeb declares the flags of the panel.
+func (r *request) addWeb(flags *pflag.FlagSet) {
+	r.port = defaultPort
+	flags.BoolVar(&r.web, "web", false,
+		"show the analysis in the browser, from this machine alone, until Ctrl+C\n(default: the report)")
+	flags.Func("port", fmt.Sprintf("with --web, serve the panel at this port `N` (default: %d)", defaultPort), func(text string) error {
+		port, err := strconv.ParseUint(text, 10, 16)
+		if err != nil || port == 0 {
+			return errors.New("it takes a port from 1 to 65535")
+		}
+		r.port = int(port)
+		return nil
+	})
+	flags.BoolVar(&r.notOpen, "no-open", false, "with --web, print the address and do not open the browser (default: it is opened)")
+}
+
+// serve shows the analysis in the browser until the person or the system ends the command. The port is taken first, as the
+// analysis may take long.
+func serve(asked *request, stdout, stderr io.Writer) error {
+	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", asked.port))
+	if err != nil {
+		return fmt.Errorf("the port %d cannot be used: %w; choose another with --port", asked.port, causeOfListening(err))
+	}
+	defer func() { _ = listener.Close() }()
+	document, err := panelOf(asked, newProgress(stderr))
+	if err != nil {
+		return explain(asked, err)
+	}
+
+	ended := make(chan os.Signal, 1) // before the address is told, so that whoever reads it may end the command
+	signal.Notify(ended, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	failed := make(chan error, 2)
+	go func() { failed <- web.Serve(listener, document) }()
+	address := fmt.Sprintf("http://%s/", listener.Addr())
+	if _, err := fmt.Fprintf(stdout, "The panel is at %s\nPress Ctrl+C to end it.\n", address); err != nil {
+		return err
+	}
+	if !asked.notOpen {
+		go func() {
+			if err := open(address); err != nil {
+				_, _ = fmt.Fprintf(stderr, "%s: the browser was not opened: %v; open the address yourself\n", name, err)
+			}
+		}()
+	}
+	select {
+	case received := <-ended:
+		os.Exit(exitCodeOf(received))
+		return nil
+	case err := <-failed:
+		return err
+	}
+}
+
+// causeOfListening leaves out of an error the address and the name of the system call.
+func causeOfListening(err error) error {
+	if failed, ok := errors.AsType[*os.SyscallError](err); ok {
+		return failed.Err
+	}
+	return err
+}
+
+func panelOf(asked *request, progress *progress) ([]byte, error) {
+	defer progress.end()
+	progress.say("analyzing " + cmp.Or(asked.path, "."))
+	found, err := analysis.Run(asked.analysis)
+	if err != nil {
+		return nil, err
+	}
+	var document bytes.Buffer
+	summary := output.Summary{Name: found.Name, Project: found.Project, Report: found.Report, Manifest: found.Manifest}
+	err = output.Panel{Summary: summary, Version: ownVersion()}.Write(&document)
+	return document.Bytes(), err
+}
+
+// open opens the browser of the person, and waits for the program that does it to end.
+func open(address string) error {
+	words := opener(runtime.GOOS, address)
+	command := exec.Command(words[0], words[1:]...)
+	command.SysProcAttr = apart()
+	err := command.Run()
+	if missing, ok := errors.AsType[*exec.Error](err); ok {
+		return fmt.Errorf("%s: %w", missing.Name, missing.Err)
+	}
+	return err
+}
+
+// opener is the program with which this system opens an address, and what it is given.
+func opener(system, address string) []string {
+	switch system {
+	case "darwin":
+		return []string{"open", address}
+	case "windows":
+		return []string{"rundll32", "url.dll,FileProtocolHandler", address}
+	default:
+		return []string{"xdg-open", address}
+	}
+}
