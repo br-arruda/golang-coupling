@@ -40,6 +40,19 @@ func TestTheConfigurationThatAppliesIsTheNearestOrTheOneTheCallerNames(t *testin
 	}
 }
 
+func TestTheConfigurationAboveADirectoryAppliesAlsoWhenALinkGivesTheDirectory(t *testing.T) {
+	root := directoryOf(t, writesAVariable)
+	file := filepath.Join(root, ".coupling.toml")
+	write(t, file, "[subdomains]\ncore = ['internal/rates']\n")
+
+	got := run(t, analysis.Options{Path: linkTo(t, filepath.Join(root, "internal")), WithoutHistory: true})
+
+	if got.ConfigurationFile != file {
+		t.Errorf("the configuration used is %q, want %q", got.ConfigurationFile, file)
+	}
+	wantIssues(t, got, "High Cascading Change Risk: example.com/shop/internal/web -> example.com/shop/internal/rates")
+}
+
 func TestAConfigurationNamedThroughALinkSelectsTheSamePackages(t *testing.T) {
 	root := directoryOf(t, writesAVariable)
 	write(t, filepath.Join(root, "settings.toml"), "[subdomains]\ncore = ['internal/rates']\n")
