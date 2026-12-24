@@ -64,6 +64,7 @@ func TestTheReasonOfABSaysWhatKeepsItFromBeingBetter(t *testing.T) {
 		{"an issue and no coupling", 0, 0, god, none + " 1 medium issue(s) reported, with no coupling to weigh against."},
 		{"issues, a diagnostic and no coupling", 0, 0, slices.Concat(issuesOfKind(GodPackage, Medium, Medium), diagnostic),
 			none + " 2 medium issue(s) reported, with no coupling to weigh against. 1 diagnostic(s) reported but not graded."},
+		{"an issue and one coupling", 0, 1, god, medium}, // a C
 		{"a worse issue and no coupling", 0, 0, issuesOfKind(GodPackage, High, Medium),
 			"Driven by 1 high/critical issue(s), led by God Package (1); distance is the largest contributor."},
 	} {
