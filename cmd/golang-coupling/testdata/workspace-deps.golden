@@ -4,7 +4,7 @@ External modules: 4  Direct references: 11
 Standard library: 3 of its packages, used by 2 packages (29%)
 
 Modules by Breadth:
-1. example.org/log (versions: v1.4.0, v1.5.1; 6 packages (86%), 6 references, dominant: Contract)
+1. example.org/log (versions: v1.4.0, v1.5.1 replaced; 6 packages (86%), 6 references, dominant: Contract)
    packages: ./api, ./cmd/ledger, ./internal/archive, ./internal/audit, ./internal/backup and 1 more — see --all
 2. example.net/table (module: not known; 1 package (14%), 1 reference, dominant: Contract)
    packages: ./internal/report

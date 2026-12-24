@@ -19,7 +19,7 @@
           },
           {
             "version": "v1.5.1",
-            "is_replaced": false
+            "is_replaced": true
           }
         ],
         "breadth": 6,

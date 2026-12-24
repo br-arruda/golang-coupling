@@ -14,11 +14,15 @@ type Requirements struct {
 	byModule map[string]map[string]coupling.Requirement
 }
 
-// Requirements reads the go.mod files of the modules of the project.
+// Requirements reads the go.mod files of the modules of the project, and what the go.work files replace for them.
 func (d *Discovery) Requirements() Requirements {
 	all := Requirements{found: d, byModule: map[string]map[string]coupling.Requirement{}}
 	for _, module := range d.Modules {
-		all.byModule[module.Path] = requirementsOf(module.goMod)
+		required := requirementsOf(module.goMod)
+		for _, each := range d.workspaces {
+			each.markReplaced(module, required)
+		}
+		all.byModule[module.Path] = required
 	}
 	return all
 }
@@ -58,7 +62,13 @@ func requirementsOf(goMod string) map[string]coupling.Requirement {
 			required[words[0]] = coupling.Requirement{Path: words[0], Version: words[1]}
 		}
 	}
-	for _, words := range directives(goMod, "replace") {
+	markReplaced(required, goMod)
+	return required
+}
+
+// markReplaced marks the requirements that a go.mod or a go.work replaces.
+func markReplaced(required map[string]coupling.Requirement, file string) {
+	for _, words := range directives(file, "replace") {
 		if len(words) < 3 {
 			continue
 		}
@@ -68,14 +78,13 @@ func requirementsOf(goMod string) map[string]coupling.Requirement {
 			required[words[0]] = of
 		}
 	}
-	return required
 }
 
-// directives are the lines of a go.mod that this word starts, alone or in a block, each as the words after it.
-func directives(goMod, word string) [][]string {
+// directives are the lines of a go.mod, or of a go.work, that this word starts, alone or in a block, each as the words after it.
+func directives(file, word string) [][]string {
 	var found [][]string
 	block := ""
-	for line := range strings.Lines(goMod) {
+	for line := range strings.Lines(file) {
 		words := wordsOf(line)
 		switch {
 		case len(words) == 0:
@@ -92,7 +101,7 @@ func directives(goMod, word string) [][]string {
 	return found
 }
 
-// wordsOf are the words of a line of a go.mod, without the comment nor the quotes.
+// wordsOf are the words of a line of such a file, without the comment nor the quotes.
 func wordsOf(line string) []string {
 	code, _, _ := strings.Cut(line, "//")
 	words := strings.Fields(strings.NewReplacer("(", " ( ", ")", " ) ").Replace(code))

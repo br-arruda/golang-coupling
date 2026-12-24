@@ -30,6 +30,8 @@ type Discovery struct {
 	// Partial says that the go.mod of the first module is above the analyzed directory, and that the rest of that module
 	// was not read.
 	Partial bool
+	// workspaces are the go.work files at and below the analyzed directory.
+	workspaces []workspace
 }
 
 // Find walks the analyzed directory. The symbolic links in its path are kept as they are given, so every path of the
@@ -51,7 +53,7 @@ func Find(path string, excludes func(file string) bool) (*Discovery, error) {
 	if err != nil {
 		return nil, err
 	}
-	found := &Discovery{Root: root, Enclosing: homes[directories[0].home], Closed: closed}
+	found := &Discovery{Root: root, Enclosing: homes[directories[0].home], Closed: closed, workspaces: workspacesOf(directories)}
 	found.addPackages(directories, homes, excludes)
 	found.addModules(directories, homes)
 	return found, nil

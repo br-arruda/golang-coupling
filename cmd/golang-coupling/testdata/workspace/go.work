@@ -4,3 +4,5 @@ use (
 	.
 	./api
 )
+
+replace example.org/log v1.5.1 => ../log
