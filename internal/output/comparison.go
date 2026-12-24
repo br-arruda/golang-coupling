@@ -72,9 +72,8 @@ func (c Comparison) list(title string, issues []balance.Change) string {
 		}
 		lines = append(lines, names.change(issue))
 	}
-	if diagnostics > 0 {
-		lines = append(lines, numbered(diagnostics, "Of these, %d is a diagnostic: a place to look into, and no verdict.",
-			"Of these, %d are diagnostics: places to look into, and no verdict."))
+	if note := amongThese(diagnostics); note != "" {
+		lines = append(lines, note)
 	}
 	if low > 0 {
 		lines = append(lines, lowNotListed(low))

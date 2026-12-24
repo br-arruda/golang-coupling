@@ -14,8 +14,10 @@ func (s Summary) diagnostics() int {
 }
 
 // placesToLookInto says how many of the issues that are listed or counted just above are diagnostics, empty when none is.
-func (s Summary) placesToLookInto() string {
-	count := s.diagnostics()
+func (s Summary) placesToLookInto() string { return amongThese(s.diagnostics()) }
+
+// amongThese says that so many of the issues that are told just above are diagnostics, empty when none is.
+func amongThese(count int) string {
 	if count == 0 {
 		return ""
 	}
