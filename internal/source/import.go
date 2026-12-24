@@ -168,7 +168,9 @@ func (u *user) attribute(name string, to *imported) {
 func (u *user) addBareImports() {
 	for _, each := range u.imports {
 		if u.isBare(each) {
-			u.add(u.target(each.path), u.referenceAt(coupling.BareImport, "", each.at.Pos()))
+			reference := u.referenceAt(coupling.BareImport, "", each.at.Pos())
+			reference.ForEffect = each.name == blank
+			u.add(u.target(each.path), reference)
 			if pkg := u.byPath[each.path]; pkg != nil && each.name != blank && !u.lacking[each.path] {
 				pkg.unknown++
 			}

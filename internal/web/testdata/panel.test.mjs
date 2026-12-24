@@ -96,9 +96,17 @@ test('a line breaks only between the parts of a path', () => {
     assert.equal(pathParts('a-name-that-no-line-of-a-narrow-screen-has-room-for')[0], 'a-name-that-no-line-of-a-narrow-screen-has-room-for');
 });
 
+test('what a package is tied to is said by the number of the document, also when its list is not whole', () => {
+    const told = facts => text(at(shop({ packages: [pkg('cmd/shop', facts)] }), 'package', 'cmd/shop'));
+    const none = /No dependency on another package of the project was found/;
+    assert.match(told({ couplings_out: 0 }), none);
+    assert.doesNotMatch(told({ couplings_out: 3 }), none);
+    assert.match(told({ couplings_out: 3 }), /Depends on 3 packages/);
+});
+
 test('a project with no issue says that it is no proof, and what to do next', () => {
     const none = { ...shop().summary, critical_issues: 0, high_issues: 0, medium_issues: 0, low_issues: 0 };
-    const told = text(at(shop({ summary: none }), 'overview', ''));
+    const told = text(at(shop({ summary: none, total_issues: 0, issue_standings: {}, issues: [] }), 'overview', ''));
     assert.match(told, /No issue was found\. That is no proof that there is none/);
     assert.match(told, /let golang-coupling --check --fail-on medium fail a build that brings one that counts for the grade\./);
     assert.doesNotMatch(text(at(shop(), 'overview', '')), /No issue was found/);

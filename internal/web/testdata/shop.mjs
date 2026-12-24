@@ -10,18 +10,18 @@ const issuesOfShop = () => [
         evidence: [{ file: 'cmd/shop/main.go', line: 21, what: 'writes the variable Limit' }, { file: 'cmd/shop/main.go', line: 9, what: 'calls Of' }],
     }),
     issue('hidden', {
-        issue_type: 'Hidden Coupling', diagnostic: true, counts_for_grade: false, target: './internal/store', target_package: 3,
+        issue_type: 'Hidden Coupling', diagnostic: true, counts_for_grade: false, standing: 'A diagnostic. It does not count for the grade.', target: './internal/store', target_package: 3,
         evidence: [{ file: 'cmd/shop/main.go', what: 'changed in 3 commits together with the other' }, { file: 'internal/store/store.go', what: 'changed in 3 commits together with the other' }],
     }),
     ...['a', 'b', 'c', 'd', 'e'].map(name => issue(name, {
-        issue_type: 'Primitive Obsession', severity: 'Low', counts_for_grade: false, target: `${name}: 4 of 4 parameters`,
+        issue_type: 'Primitive Obsession', severity: 'Low', counts_for_grade: false, standing: 'A Low issue does not count for the grade.', target: `${name}: 4 of 4 parameters`,
         evidence: [{ file: `cmd/shop/${name}.go`, line: 5, what: `declares ${name}` }],
     })),
 ];
 
 /** An issue of cmd/shop, which is Medium and counts for the grade unless the facts say another thing. */
 export const issue = (id, facts = {}) => ({
-    id, issue_type: 'Global Complexity', severity: 'Medium', counts_for_grade: true, source: './cmd/shop', target: './cmd/shop', source_package: 0,
+    id, issue_type: 'Global Complexity', severity: 'Medium', counts_for_grade: true, standing: 'It counts for the grade.', source: './cmd/shop', target: './cmd/shop', source_package: 0,
     description: 'Found.', suggestion: 'Do.', evidence: [], ...facts,
 });
 
@@ -49,6 +49,7 @@ export const shop = (changes = {}) => ({
         { path: 'internal', packages: 3, couplings_out: 0, couplings_in: 1, depends_on: [], depended_on_by: [{ package: 0, packages: 1 }], entries: [{ directory: 2 }, { package: 3 }] },
         { path: 'internal/order', packages: 2, couplings_out: 1, couplings_in: 1, depends_on: [{ package: 3, packages: 1 }], depended_on_by: [{ package: 0, packages: 1 }], entries: [{ package: 1 }, { package: 2 }] },
     ],
-    issues: issuesOfShop(), kinds,
+    total_issues: 7, issues: issuesOfShop(), kinds,
+    issue_standings: { all: '1 of 7 counts for the grade.', medium: '1 of 2 counts for the grade.', low: '0 of 5 count for the grade.' },
     ...changes,
 });

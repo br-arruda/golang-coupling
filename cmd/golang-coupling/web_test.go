@@ -155,8 +155,15 @@ func TestThePanelGivesTheLinesOfItsEvidenceAndNoOther(t *testing.T) {
 		}
 	}
 	if places == 0 {
-		t.Error("no issue has a place to look at")
+		t.Fatal("no issue has a place to look at")
 	}
+	above := filepath.Join(t.TempDir(), "above")
+	if err := os.Symlink(filepath.Dir(root), above); err != nil {
+		t.Fatal(err)
+	}
+	first := document.Issues[0].Evidence[0]
+	below := serving(t, exec.Command(built(t), "--no-git", "--max-dependents", "1", "--max-deps", "1", "--web", "--no-open", "--port", freePort(t), filepath.Join(above, filepath.Base(root))))
+	below.get(t, fmt.Sprintf("/api/lines?file=%s&line=%d", url.QueryEscape(first.File), first.Line)) // given below a link too
 	for _, file := range []string{"ignored/keys.go", "excluded/keys.go", ".coupling.toml", ".gitignore", "go.mod"} {
 		answer, err := http.Get(served.address + "api/lines?line=1&file=" + url.QueryEscape(file))
 		if err != nil {

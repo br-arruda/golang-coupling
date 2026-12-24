@@ -59,6 +59,9 @@ type place struct {
 type code struct {
 	Analyzed
 	named map[place]bool
+	// directory is the analyzed one as it was when the server began, nil when it could not be read. Its path may lead to
+	// another later.
+	directory os.FileInfo
 }
 
 func codeOf(analyzed Analyzed) code {
@@ -74,7 +77,17 @@ func codeOf(analyzed Analyzed) code {
 			named[each] = true
 		}
 	}
-	return code{analyzed, named}
+	return code{analyzed, named, directoryAt(analyzed.Root)}
+}
+
+func directoryAt(path string) os.FileInfo {
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = root.Close() }()
+	info, _ := root.Stat(".")
+	return info
 }
 
 // refusal is why something is not given, in words for the person, with the status of the answer.
@@ -150,6 +163,9 @@ func (c code) read(name string) (string, bool, error) {
 		return "", false, unreadable(name, err)
 	}
 	defer func() { _ = root.Close() }()
+	if now, err := root.Stat("."); err != nil || !os.SameFile(now, c.directory) {
+		return "", false, notShown(name, "another directory is now in the place of the analyzed one")
+	}
 	info, err := root.Stat(inside) // before it is opened, as to open a pipe waits
 	switch {
 	case err != nil:

@@ -29,10 +29,11 @@ export function missing(panel, name, next = el('a', { href: addressOf('overview'
         el('p', null, next)));
 }
 
-/** The first of these, or all of them when the list is open, and the button that opens it. */
-export function listOf(items, first, id, open, list) {
+/** The first of these, or all of them when the list is open, and the button that opens it, with how many rows it shows or the
+ *  number that the document has. */
+export function listOf(items, first, id, open, list, number = items.length) {
     const isWhole = open.includes(id) || items.length <= first;
-    return [list(isWhole ? items : items.slice(0, first)), isWhole ? null : showAll(items.length, id, first)];
+    return [list(isWhole ? items : items.slice(0, first)), isWhole ? null : showAll(number, id, first)];
 }
 
 export const showAll = (number, id, first) => el('p', { class: 'more' }, el('button', { type: 'button', 'data-does': 'open', 'data-list': id, 'data-first': first }, `Show all ${number}`));

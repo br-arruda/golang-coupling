@@ -74,7 +74,7 @@ func TestAnImportWithNoNameUsedIsMadeInNoDeclaration(t *testing.T) {
 		"use/use.go": "package use\n\nimport _ \"example.com/a/store\"\n\nfunc F() {}\n",
 	})
 
-	want := []coupling.Reference{{Kind: coupling.BareImport, File: "use/use.go", Line: 3}}
+	want := []coupling.Reference{{Kind: coupling.BareImport, File: "use/use.go", Line: 3, ForEffect: true}}
 	if got := source.Read(find(t, root)).Project.Couplings()[0].References; !slices.Equal(got, want) {
 		t.Errorf("the references are %+v, want %+v", got, want)
 	}

@@ -16,6 +16,7 @@ func TestAnIssueOfACouplingHasItsReferencesAsEvidence(t *testing.T) {
 		{Kind: coupling.VariableWrite, File: "internal/order/order.go", Line: 48, Name: "Limit"},
 		{Kind: coupling.FieldRead, File: "internal/order/order.go", Line: 9, Name: "Record.Name"},
 		{Kind: coupling.BareImport, File: "internal/order/a.go", Line: 3},
+		{Kind: coupling.BareImport, File: "internal/order/b.go", Line: 4, ForEffect: true},
 	} {
 		project.AddReference(order, store, reference)
 	}
@@ -29,6 +30,7 @@ func TestAnIssueOfACouplingHasItsReferencesAsEvidence(t *testing.T) {
 		"source":"example.com/shop/internal/order","target":"example.com/shop/internal/store",
 		"description":"It writes <1%.","suggestion":"Do this.","balance_score":0.3333,"counts_for_grade":true,"evidence":[
 		{"file_path":"internal/order/a.go","line":3,"kind":"BareImport","inferred_strength":"Contract"},
+		{"file_path":"internal/order/b.go","line":4,"kind":"BareImport","is_for_effect":true,"inferred_strength":"Contract"},
 		{"file_path":"internal/order/order.go","line":9,"kind":"FieldRead","name":"Record.Name","inferred_strength":"Model"},
 		{"file_path":"internal/order/order.go","line":48,"kind":"VariableWrite","name":"Limit","inferred_strength":"Functional"}]}]`)
 }
