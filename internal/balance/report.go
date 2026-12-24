@@ -6,15 +6,17 @@ import "github.com/br-arruda/golang-coupling/internal/coupling"
 
 // Report is what the analysis concludes of a project. Every output takes its findings, its score and its grade from it.
 type Report struct {
+	// Issues are those of the project, from the worst.
+	Issues []Issue
 	// InternalCouplings is the number of couplings that the score and the grade are about.
 	InternalCouplings int
 	// Score is the mean of those of the internal couplings, from 0 to 1, the best and that of a project with none.
 	Score float64
 }
 
-// NewReport concludes on a project.
-func NewReport(project *coupling.Project) Report {
-	report := Report{Score: 1}
+// NewReport concludes on a project from its couplings and the issues found in it, in any order.
+func NewReport(project *coupling.Project, found []Issue) Report {
+	report := Report{Issues: list(found), Score: 1}
 	total := 0.0
 	for _, c := range project.Couplings() {
 		if c.Internal() {

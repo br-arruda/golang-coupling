@@ -37,7 +37,7 @@ func TestTheScoreOfAProjectIsTheMeanOfThoseOfItsInternalCouplings(t *testing.T) 
 			project.AddCoupling(c)
 		}
 
-		got := NewReport(project)
+		got := NewReport(project, nil)
 		if got.Score != test.want || got.InternalCouplings != test.internal {
 			t.Errorf("with %s, the score is %v over %d couplings, want %v over %d",
 				test.name, got.Score, got.InternalCouplings, test.want, test.internal)
