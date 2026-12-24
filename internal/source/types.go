@@ -45,6 +45,8 @@ type unit struct {
 	isCut bool
 	// unparsed are its files that were not read whole.
 	unparsed []Unparsed
+	// untied are its files with names of packages that no import explains.
+	untied []Untied
 	// lacksFiles says that a file of its directory, which it may need, was left out by the caller or could not be read.
 	lacksFiles bool
 	// tests are the absolute paths of the test files of its directory, those of its "_test" twin too.

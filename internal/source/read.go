@@ -26,6 +26,9 @@ type Reading struct {
 	// one that is here. What passes through the types of a package of a cycle may be missing from the references, those
 	// between its packages and those of any other package that uses them.
 	Cycles [][]string
+	// Untied are the files that use names of packages which could not be tied to one of their imports, because the package
+	// alone tells its name. The references through these names are missing.
+	Untied []Untied
 	// OutsideNotRead says that the project imports packages from outside it, whose types are not known.
 	OutsideNotRead bool
 }
@@ -36,6 +39,12 @@ type Unparsed struct {
 	// Line and Error are those of the first error, and Line is 0 for a file that could not be opened.
 	Line  int
 	Error string
+}
+
+// Untied is how many names of packages of a file are of no certain import.
+type Untied struct {
+	File  string
+	Names int
 }
 
 // TypeErrors is how many errors of types the package with this import path has.
@@ -64,6 +73,7 @@ func (r *reader) told() *Reading {
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
 		reading.Unparsed = append(reading.Unparsed, each.unparsed...)
+		reading.Untied = append(reading.Untied, each.untied...)
 		if each.mistakes > 0 {
 			reading.TypeErrors = append(reading.TypeErrors, TypeErrors{Package: each.ImportPath, Count: each.mistakes})
 		}

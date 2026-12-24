@@ -5,7 +5,9 @@ import (
 	"go/types"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -74,28 +76,53 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 	}
 }
 
-// explain gives each name that nothing declares to the import that it comes from: the one whose path gives that name or,
-// for the last name, the only import that is left. A name that is of no certain import is left out.
+// explain ties each name that nothing declares to the import that it comes from: the one whose path gives that name or, for
+// those left, the only one with the name as a part of its path or, for the last name, the only import that is left. A name
+// that is of no certain import stays untied.
 func (u *user) explain() {
 	for name := range u.undeclared {
-		if candidates := u.unnamed(name); len(candidates) == 1 {
-			u.attribute(name, candidates[0])
+		if giving := u.unexplained(func(path string) bool { return name == nameByPath(path) }); len(giving) == 1 {
+			u.attribute(name, giving[0])
 		}
 	}
-	left := u.unnamed("")
-	if len(u.undeclared) != 1 || len(left) != 1 {
-		return
+	for tied := true; tied; {
+		tied = u.explainByParts()
 	}
-	for name := range u.undeclared {
-		u.attribute(name, left[0])
+	left := u.unexplained(func(string) bool { return true })
+	if len(u.undeclared) == 1 && len(left) == 1 {
+		for name := range u.undeclared {
+			u.attribute(name, left[0])
+		}
+	}
+	if len(left) > 0 && len(u.undeclared) > 0 {
+		u.pkg.untied = append(u.pkg.untied, Untied{File: u.file, Names: len(u.undeclared)})
 	}
 }
 
-// unnamed are the imports whose name is not known: those whose path gives this one or, when it is empty, all.
-func (u *user) unnamed(name string) []*imported {
+// explainByParts ties the names that are a part of the path of only one import, and says whether there was any. Two names
+// that are of the same import are both left, as it has only one. A name that is tied leaves fewer imports for the others.
+func (u *user) explainByParts() bool {
+	names := map[*imported][]string{}
+	for name := range u.undeclared {
+		if having := u.unexplained(func(path string) bool { return slices.Contains(partsOfPath(path), name) }); len(having) == 1 {
+			names[having[0]] = append(names[having[0]], name)
+		}
+	}
+	tied := false
+	for each, candidates := range names {
+		if len(candidates) == 1 {
+			u.attribute(candidates[0], each)
+			tied = true
+		}
+	}
+	return tied
+}
+
+// unexplained are the imports whose name is not known, among those whose path fits.
+func (u *user) unexplained(fits func(path string) bool) []*imported {
 	var found []*imported
 	for _, each := range u.imports {
-		if each.name == "" && (name == "" || name == nameByPath(each.path)) {
+		if each.name == "" && fits(each.path) {
 			found = append(found, each)
 		}
 	}
@@ -136,4 +163,14 @@ var version = regexp.MustCompile(`(/|\.)v[0-9]+$`)
 // nameByPath is the name that a package most likely declares: the end of its import path, without its major version.
 func nameByPath(importPath string) string {
 	return path.Base(version.ReplaceAllString(importPath, ""))
+}
+
+// partsOfPath are the elements of an import path, without its major version, and the parts of each between "-", "." and "_".
+func partsOfPath(importPath string) []string {
+	elements := strings.Split(version.ReplaceAllString(importPath, ""), "/")
+	parts := slices.Clone(elements)
+	for _, element := range elements {
+		parts = append(parts, strings.FieldsFunc(element, func(r rune) bool { return strings.ContainsRune("-._", r) })...)
+	}
+	return parts
 }
