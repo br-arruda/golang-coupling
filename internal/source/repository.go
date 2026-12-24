@@ -70,6 +70,29 @@ func (d *Discovery) leaveUnused(home string, directories []directory, homes map[
 	d.Closed = slices.DeleteFunc(d.Closed, func(closed string) bool { return isIn(home, closed) })
 }
 
+// Repositories are the directories of the repositories below the analyzed directory that hold a directory of the project, as a
+// submodule and a clone inside a clone do. They are in the order of the walk.
+func (d *Discovery) Repositories() []string {
+	var all []string
+	for _, each := range d.directories {
+		if each.repository != "" && !slices.Contains(all, each.repository) {
+			all = append(all, each.repository)
+		}
+	}
+	return all
+}
+
+// IsUnused says whether a path would be in one of the modules with which the project is not built.
+func (d *Discovery) IsUnused(path string) bool {
+	nearest, isUnused := homeOf(d.modules, path), false
+	for _, each := range d.Unused {
+		if isIn(each.Dir, path) && len(each.Dir) > len(nearest) {
+			nearest, isUnused = each.Dir, true
+		}
+	}
+	return isUnused
+}
+
 // homeOf is the home of the nearest module at or above a place, empty when that one is above the analyzed directory.
 func homeOf(homes map[string]Module, place string) string {
 	nearest := ""

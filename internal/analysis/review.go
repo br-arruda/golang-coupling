@@ -18,7 +18,7 @@ import (
 // Review compares what the changed files of the directory declare in the working tree with what they declared at the
 // revision. The copy of the revision is made as Run makes it, below a directory that the caller makes and removes.
 func (r *Revision) Review(directory string) (*review.Review, error) {
-	now, err := sideOf(rules{r.settings, r.root, r.root}, notCheckedOut(r.root))
+	now, err := sideOf(rules{r.settings, r.root, r.root}, notCheckedOut)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +49,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 		return nil, copied.explain(err, r.options, r.name)
 	}
 	without := r.notRead(now.found, copied, taken)
-	before, err := sideOf(rules{r.settings, copied.analyzed, r.root}, without)
+	before, err := sideOf(rules{r.settings, copied.analyzed, r.root}, without.told)
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
@@ -129,12 +129,13 @@ var reasonsOf = map[source.Reason]review.Reason{
 	source.NotBuilt:       review.NotBuilt,
 }
 
-// sideOf reads the directory without what is absent from it.
-func sideOf(settings rules, absent absent) (*side, error) {
+// sideOf reads the directory, which lacks what the function tells.
+func sideOf(settings rules, lacks lacks) (*side, error) {
 	found, err := source.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return nil, err
 	}
+	absent := lacks(found)
 	leaveOut(found, absent, settings)
 	of := &side{found.Root, found, map[string]source.Package{}, map[string]review.Reason{}, map[string]bool{}}
 	for _, pkg := range found.Packages {

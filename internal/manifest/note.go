@@ -60,7 +60,7 @@ func notes(facts Facts, unknown lost) []Note {
 		{"mostly-wide-history", mostlyWideHistory(facts)},
 		{"wide-commits", wideCommits(facts)},
 		{"exports-not-read", exportsNotRead(facts)},
-		{"files-not-checked-out", notCheckedOut(facts.NotCheckedOut, unknown)},
+		{"files-not-checked-out", notCheckedOut(facts, unknown)},
 		{"submodules-not-checked-out", listed(facts.Submodules,
 			"submodule {names} with which the project is built is not checked out, so "+unknown.inPlace+" unknown; have it "+checkOutSubmodules,
 			"submodules {names} with which the project is built are not checked out, so "+unknown.inPlace+" unknown; have them "+checkOutSubmodules)},
@@ -218,13 +218,21 @@ const notBuiltWith = "nothing that was read says that the project is built with 
 // checkOutSubmodules is what gives a checkout its submodules.
 const checkOutSubmodules = "with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow"
 
-func notCheckedOut(files []string, unknown lost) string {
-	are := " are"
+func notCheckedOut(facts Facts, unknown lost) string {
+	files, are := facts.NotCheckedOut, " are"
 	if len(files) == 1 {
 		are = " is"
 	}
+	where := ", or leave out `sparse-checkout` in the checkout of a GitHub workflow"
+	switch below := facts.SparseBelow; len(below) {
+	case 0:
+	case 1:
+		where = " in " + below[0] + ", which is a repository of its own"
+	default:
+		where = " in each repository that is sparse (" + enumerated(below) + ")"
+	}
 	follows := are + " not in this checkout, which is sparse, so " + unknown.inPlace + " unknown; have the whole of it with " +
-		"`git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow"
+		"`git sparse-checkout disable`" + where
 	return about(listed(directoriesOf(files), "directory {names}"+follows, "directories {names}"+follows),
 		counted(len(files), "Go file", "Go files")+" in ", "")
 }

@@ -127,7 +127,7 @@ func (r *Revision) run(directory string, now *source.Discovery, told func(taken)
 		return nil, made.explain(err, r.options, r.name)
 	}
 	without := r.notRead(now, made, what)
-	got, err := r.options.analyze(rules{r.settings, made.analyzed, r.root}, without, func(months int, present time.Time) (churn.History, error) {
+	got, err := r.options.analyze(rules{r.settings, made.analyzed, r.root}, without.told, func(months int, present time.Time) (churn.History, error) {
 		history, err := r.at.Read(months, present)
 		history.Root = made.root // where the packages that were read are
 		return history, err
@@ -168,7 +168,7 @@ func (r *Revision) notesOf(made revisionCopy, without absent, what taken, told s
 // notRead is what the copy does not have. A submodule that is not checked out now, or that is below one that is, is told as
 // now, and any other of which nothing was taken is one that the checkout has no more.
 func (r *Revision) notRead(now *source.Discovery, made revisionCopy, taken taken) absent {
-	found := absent{files: fromAnalyzed(r.at.Root, r.root, made.passedOver.NotCheckedOut)}
+	found := absent{files: append(fromAnalyzed(r.at.Root, r.root, made.passedOver.NotCheckedOut), r.notInNested(now, taken)...)}
 	isOfNow := map[string]bool{}
 	if now != nil {
 		for _, each := range now.Submodules {
@@ -185,6 +185,34 @@ func (r *Revision) notRead(now *source.Discovery, made revisionCopy, taken taken
 	gone := slices.DeleteFunc(slices.Clone(made.passedOver.Submodules), func(place string) bool { return taken.places[place] || isOfNow[place] })
 	found.gone = shown(r.settings, r.at.Root, r.root, gone, "any.go")
 	return found
+}
+
+// notInNested are the files that a sparse checkout of a repository inside this one leaves out now, where the revision has that
+// repository as it is now: a submodule of it, or a clone that git ignores.
+func (r *Revision) notInNested(now *source.Discovery, taken taken) []string {
+	if now == nil {
+		return nil
+	}
+	isThere := map[string]bool{} // by the repository
+	var files []string
+	for _, each := range now.LeftOut {
+		inside, err := filepath.Rel(r.at.Root, each.Path)
+		if each.Reason != source.NotCheckedOut || err != nil || !filepath.IsLocal(inside) {
+			continue
+		}
+		nested := filepath.ToSlash(nestedRepository(r.at.Root, filepath.Dir(inside)))
+		if nested == "" {
+			continue
+		}
+		if _, isKnown := isThere[nested]; !isKnown {
+			ignored, err := churn.Ignored(r.at.Root, []string{nested})
+			isThere[nested] = taken.places[nested] || err == nil && len(ignored) > 0
+		}
+		if isThere[nested] {
+			files = append(files, pathFrom(r.root, each.Path))
+		}
+	}
+	return files
 }
 
 // notReadOf tells the links of which nothing was taken and that an analysis of now would read, and these submodules, empty

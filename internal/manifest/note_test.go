@@ -176,6 +176,13 @@ func TestTheFilesOfASparseCheckoutAreToldWithTheirNumberAndTheirDirectories(t *t
 		"4 Go files in 3 directories (., b and b/deep) are not in this checkout, which is sparse, so the couplings of the code there are unknown" + remedy})
 }
 
+// The command that has the rest of the files is run where the sparse checkout is.
+func TestTheRemedyOfASparseCheckoutBelowSaysWhereItIs(t *testing.T) {
+	const start = "1 Go file in 1 directory (gen/b) is not in this checkout, which is sparse, so the couplings of the code there are unknown; have the whole of it with `git sparse-checkout disable` in "
+	expectNotes(t, Facts{NotCheckedOut: []string{"gen/b/b.go"}, SparseBelow: []string{"gen"}}, Note{"files-not-checked-out", start + "gen, which is a repository of its own."})
+	expectNotes(t, Facts{NotCheckedOut: []string{"gen/b/b.go"}, SparseBelow: []string{".", "gen"}}, Note{"files-not-checked-out", start + "each repository that is sparse (. and gen)."})
+}
+
 // stillTold ends each note about names that are tied to nothing.
 const stillTold = "; an import left with none is told as one Contract reference with no name, which says only that the package is used."
 

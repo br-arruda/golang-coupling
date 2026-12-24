@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -51,7 +52,8 @@ func factsOfFiles(settings rules, found *source.Discovery) manifest.Facts {
 		NotCheckedOut:        leftOut(found, source.NotCheckedOut),
 		Submodules:           submodulesIn(found, true),
 		SubmodulesUnused:     submodulesIn(found, false),
-		InSubmodules:         inSubmodules(found),
+		SparseBelow:          sparseBelow(settings, found),
+		InSubmodules:         inSubmodules(settings, found),
 		ModulesUnused:        unusedIn(found),
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),
@@ -127,17 +129,55 @@ func submodulesIn(found *source.Discovery, isUsed bool) []string {
 	return names
 }
 
-// inSubmodules are the files that were read in the directories of the submodules that are not checked out.
-func inSubmodules(found *source.Discovery) []string {
+// sparseBelow are the repositories whose sparse checkout leaves out a file, empty when it is only the one of the analyzed directory.
+func sparseBelow(settings rules, found *source.Discovery) []string {
+	var names []string
+	for _, each := range found.LeftOut {
+		if each.Reason == source.NotCheckedOut {
+			names = append(names, pathFrom(settings.analyzed, settings.repositoryOf(each.Path)))
+		}
+	}
+	slices.Sort(names)
+	if names = slices.Compact(names); len(names) == 1 && names[0] == "." {
+		return nil
+	}
+	return names
+}
+
+// repositoryOf is the directory of the nearest repository below the analyzed directory that holds a file of the tree in the
+// checkout, and the analyzed directory when there is none.
+func (r rules) repositoryOf(file string) string {
+	directory := filepath.Dir(r.placeOf(file))
+	for ; directory != r.analyzed && directory != filepath.Dir(directory); directory = filepath.Dir(directory) {
+		if _, err := os.Lstat(filepath.Join(directory, ".git")); err == nil {
+			return directory
+		}
+	}
+	return r.analyzed
+}
+
+// inSubmodules are the files that were read in the directories of the submodules that are not checked out and are of none: what
+// is in another repository there, as a submodule of the one that is not there, is of that one.
+func inSubmodules(settings rules, found *source.Discovery) []string {
 	var files []string
 	for _, pkg := range found.Packages {
 		for _, file := range pkg.Files {
-			if inNotCheckedOut(found, file.Path) {
+			place, repository := settings.placeOf(file.Path), settings.repositoryOf(file.Path)
+			if slices.ContainsFunc(found.Submodules, func(each source.Submodule) bool {
+				submodule := settings.placeOf(each.Dir)
+				return !each.IsGone && isWithin(submodule, place) && isWithin(repository, submodule)
+			}) {
 				files = append(files, pathFrom(found.Root, file.Path))
 			}
 		}
 	}
 	return files
+}
+
+// isWithin says whether a path is this directory or below it.
+func isWithin(directory, path string) bool {
+	inside, err := filepath.Rel(directory, path)
+	return err == nil && filepath.IsLocal(inside)
 }
 
 // notFound are the names of the packages in these directories, but for those that the configuration would leave out.

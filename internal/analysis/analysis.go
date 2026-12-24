@@ -77,7 +77,7 @@ func Run(options Options) (*Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
-	return options.analyze(rules{settings, root, root}, notCheckedOut(root), func(months int, present time.Time) (churn.History, error) {
+	return options.analyze(rules{settings, root, root}, notCheckedOut, func(months int, present time.Time) (churn.History, error) {
 		return churn.Read(root, months, present)
 	})
 }
@@ -98,13 +98,13 @@ func (o Options) open() (string, *config.Config, error) {
 	return root, settings, nil
 }
 
-// analyze analyzes the tree of the rules, which does not have what is absent. The function reads its history.
-func (o Options) analyze(settings rules, absent absent, reader historyReader) (*Analysis, error) {
+// analyze analyzes the tree of the rules, which lacks what the first function tells. The second one reads its history.
+func (o Options) analyze(settings rules, lacks lacks, reader historyReader) (*Analysis, error) {
 	found, err := source.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return nil, err
 	}
-	leaveOut(found, absent, settings)
+	leaveOut(found, lacks(found), settings)
 	if len(found.Packages) == 0 {
 		return nil, nothingIn(o.typed(), found)
 	}
