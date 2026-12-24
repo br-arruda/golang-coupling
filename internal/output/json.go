@@ -126,7 +126,7 @@ func (j JSON) Write(w io.Writer) error {
 		Issues:          listOf(j.Report.Issues, found.issue),
 		CoChanges:       listOf(balance.MostTogether(j.CoChanges), coChangeOf),
 		Packages:        j.packages(inside),
-		Difference:      j.Baseline.difference(found),
+		Difference:      j.Baseline.difference(found, j.Manifest),
 	})
 }
 
@@ -164,10 +164,12 @@ func manifestOf(unseen manifest.Manifest) manifestDocument {
 		BlindSpots: listOf(unseen.BlindSpots, func(spot manifest.BlindSpot) unseenDocument {
 			return unseenDocument{Area: spot.Name, Description: spot.Description}
 		}),
-		Notes: listOf(unseen.Notes, func(note manifest.Note) unseenDocument {
-			return unseenDocument{Area: note.Name, Description: note.Text}
-		}),
+		Notes: listOf(unseen.Notes, noteDocument),
 	}
+}
+
+func noteDocument(note manifest.Note) unseenDocument {
+	return unseenDocument{Area: note.Name, Description: note.Text}
 }
 
 func historyOf(history balance.History) historyDocument {

@@ -28,6 +28,7 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 		Resolved:  []balance.Issue{tie(balance.GlobalComplexity, balance.High), hidden},
 		Unchanged: 3, ScoreDelta: -0.01239, Before: balance.GradeB, After: balance.GradeC,
 	}}
+	document.Manifest, document.Baseline.Manifest = changed().Manifest, changed().Baseline.Manifest
 	const (
 		of       = `"source":"example.com/shop/internal/order","target":"example.com/shop/internal/store","description":"","suggestion":"","balance_score":0.25,`
 		evidence = `"kind":"VariableWrite","name":"Limit","inferred_strength":"Functional"}]}`
@@ -43,7 +44,7 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 		`"evidence":[{"file_a":"internal/billing/invoice.go","file_b":"internal/order/order.go","co_change_count":9,"coupling_ratio":0.75,"is_strong":true}]}],"worsened_issues":[{`,
 		`"name":"Limit","inferred_strength":"Functional"}],"baseline":{"severity":"Medium","balance_score":0.3333}},{`,
 		`"baseline":{"severity":"High","balance_score":0.5,"count":"145 dependencies"}}`,
-		`],"unchanged":3,"score_delta":-0.0124,"grade_change":{"baseline":"B","current":"C"}}`,
+		`],"unchanged":3,"score_delta":-0.0124,"grade_change":{"baseline":"B","current":"C"},"baseline_notes":[{"area":"b","description":"Only then."}]}`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the difference is\n%s\nwant in it\n%s", got, want)
@@ -55,7 +56,7 @@ func TestTheDocumentOfNoChangeHasEmptyListsAndThatOfNoBaselineHasNoDifference(t 
 	document := documentOfShop()
 	document.Baseline = &Baseline{Project: analyzed(module), Comparison: balance.Comparison{Before: balance.GradeA, After: balance.GradeA}}
 
-	wantField(t, document, "diff", `{"new_issues":[],"resolved_issues":[],"worsened_issues":[],"unchanged":0,"score_delta":0,"grade_change":{"baseline":"A","current":"A"}}`)
+	wantField(t, document, "diff", `{"new_issues":[],"resolved_issues":[],"worsened_issues":[],"unchanged":0,"score_delta":0,"grade_change":{"baseline":"A","current":"A"},"baseline_notes":[]}`)
 
 	document.Baseline = nil
 	if text := written(t, document); strings.Contains(text, `"diff"`) {

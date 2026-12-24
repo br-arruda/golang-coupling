@@ -186,7 +186,8 @@ func TestTheDocumentHasTheDifferenceFromTheBaseline(t *testing.T) {
     "grade_change": {
       "baseline": "D",
       "current": "D"
-    }
+    },
+    "baseline_notes": []
   }
 }
 `,

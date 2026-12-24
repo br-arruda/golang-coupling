@@ -44,7 +44,7 @@ func (c Comparison) Write(w io.Writer) error {
 		c.list("New Issues:", balance.NewOnes(changed.New)),
 		c.list("Resolved Issues:", balance.NewOnes(changed.Resolved)),
 		c.list("Worsened Issues:", changed.Worsened),
-		c.notAnalyzed(plain, c.Baseline.notes(c.Manifest)),
+		c.closing(),
 	))
 	return err
 }
@@ -84,8 +84,11 @@ func (c Comparison) names() names {
 }
 
 // notes are those of the analysis of the revision that the current one does not have.
-func (b Baseline) notes(current manifest.Manifest) string {
-	return section("Notes of the baseline:", noteLines(plain, slices.DeleteFunc(slices.Clone(b.Manifest.Notes), func(note manifest.Note) bool {
-		return slices.Contains(current.Notes, note)
-	}))...)
+func (b Baseline) notes(current manifest.Manifest) []manifest.Note {
+	return slices.DeleteFunc(slices.Clone(b.Manifest.Notes), func(note manifest.Note) bool { return slices.Contains(current.Notes, note) })
+}
+
+// closing tells what was not analyzed, now and at the revision.
+func (c Comparison) closing() string {
+	return c.notAnalyzed(plain, section("Notes of the baseline:", noteLines(plain, c.Baseline.notes(c.Manifest))...))
 }
