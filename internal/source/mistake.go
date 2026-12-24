@@ -120,7 +120,8 @@ func functionAround(around []ast.Node) *ast.FuncType {
 	return nil
 }
 
-// isMissing says whether an error is that its name is one that what should have it, which is known, does not offer.
+// isMissing says whether an error is that its name is one that what should have it, which is known, does not offer. The check
+// puts no other error in a name that follows a dot.
 func (j *judge) isMissing(at surroundings, message string) bool {
 	if at.selector == nil {
 		return message == "undefined: "+at.name.Name
@@ -130,22 +131,10 @@ func (j *judge) isMissing(at surroundings, message string) bool {
 	}
 	if qualifier, ok := at.selector.X.(*ast.Ident); ok {
 		if imported, ok := j.info.Uses[qualifier].(*types.PkgName); ok {
-			return j.isMissingIn(imported.Imported(), at.name)
+			return j.isTrusted(imported.Imported().Path())
 		}
 	}
-	return j.isNoMember(at.name, j.info.TypeOf(at.selector.X))
-}
-
-func (j *judge) isMissingIn(pkg *types.Package, name *ast.Ident) bool {
-	return j.isTrusted(pkg.Path()) && (!name.IsExported() || pkg.Scope().Lookup(name.Name) == nil)
-}
-
-func (j *judge) isNoMember(name *ast.Ident, of types.Type) bool {
-	if of == nil || !j.knows(of, membersFrom) {
-		return false
-	}
-	member, _, _ := types.LookupFieldOrMethod(of, true, j.pkg.types, name.Name)
-	return member == nil
+	return j.knows(j.info.TypeOf(at.selector.X), membersFrom)
 }
 
 // knowsAll says whether everything that is named in a node is known.

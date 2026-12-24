@@ -87,6 +87,7 @@ func TestAnErrorOfTypesThatWhatIsOutsideMayCauseIsNotTold(t *testing.T) {
 		"in the key of a map":                  {"var a map[outside.T]int\n\nfunc f() { var unused int; _ = a }", 0},
 		"in what a function returns":           {"func g() (int, outside.T)\n\nfunc f() { var unused int; g() }", 0},
 		"in what a function has to return":     {"type own func(outside.T)\n\nfunc f() own { return func(int) {} }", 0},
+		"in what a member is used as":          {"type own func(outside.T)\n\ntype has struct{ g func(int) }\n\nfunc f(h has) own { return h.g }", 0},
 		"in what a function takes":             {"type own func(outside.T)\n\nvar x own = func(int) {}", 0},
 		"in the method of an interface":        {"type a struct{ i interface{ M(outside.T) } }\n\ntype b struct{ i interface{ M(int) } }\n\nfunc f(x a) { _ = b(x) }", 0},
 		"in what a generic type is given":      {"type list[P any] []P\n\nfunc f(l list[store.Mixed]) { l[0].Do() }", 0},
