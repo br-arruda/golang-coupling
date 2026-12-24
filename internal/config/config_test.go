@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -335,5 +336,82 @@ exclude = ["internal/pb/**", "**/*_gen.go"]
 		if got := settings.Excludes(filepath.Join(root, file)); got != want {
 			t.Errorf("%s is left out: %t, want %t", file, got, want)
 		}
+	}
+}
+
+func TestThePatternsOfSubdomainsAndVolatilityThatSelectNoPackageAreTold(t *testing.T) {
+	root := project(t, map[string]string{".coupling.toml": `
+[analysis]
+exclude = ["gone/**"]
+prelude_packages = ["internal/gone"]
+[volatility]
+low = ["internal/old", "internal/web"]
+medium = ["internal/{x,y}"]
+high = ["internal/*"]
+[subdomains]
+generic = ["internal/w*", "internal/web/gone"]
+supporting = ["**/web", "cmd/**"]
+core = ["internal/web", "internal/pricing"]
+`})
+	settings := load(t, root, "")
+
+	got := settings.Unmatched([]string{root, filepath.Join(root, "internal", "web")})
+
+	// "internal/w*" and "**/web" select a package that an earlier list already took: they are not mistakes.
+	want := []config.Pattern{
+		{Key: "subdomains.core", Pattern: "internal/pricing"},
+		{Key: "subdomains.supporting", Pattern: "cmd/**"},
+		{Key: "subdomains.generic", Pattern: "internal/web/gone"},
+		{Key: "volatility.medium", Pattern: "internal/{x,y}"},
+		{Key: "volatility.low", Pattern: "internal/old"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("patterns that select nothing: %v, want %v", got, want)
+	}
+}
+
+func TestAPatternThatStartsOutsideTheAnalyzedPathIsNotTold(t *testing.T) {
+	const content = "[subdomains]\ncore = ['.', '**', 'a', 'a/b*', 'a/{b,c}', 'a/b', 'a/b/**', 'a/b/c/*', 'a/bc/d', 'other/**']\n"
+	root := project(t, map[string]string{".coupling.toml": content, "a/b/coupling.toml": "[subdomains]\ncore = ['gone', '.']\n"})
+	all := []string{".", "**", "a", "a/b*", "a/{b,c}", "a/b", "a/b/**", "a/b/c/*", "a/bc/d", "other/**"}
+
+	for _, test := range []struct {
+		analyzed, file string
+		want           []string
+	}{
+		{".", ".coupling.toml", all},
+		{"a", ".coupling.toml", []string{"a", "a/b*", "a/{b,c}", "a/b", "a/b/**", "a/b/c/*", "a/bc/d"}},
+		{"a/b", ".coupling.toml", []string{"a/b", "a/b/**", "a/b/c/*"}},
+		{"a", "a/b/coupling.toml", []string{"gone", "."}},
+		{"elsewhere", "a/b/coupling.toml", nil},
+	} {
+		settings := load(t, filepath.Join(root, test.analyzed), filepath.Join(root, test.file))
+
+		var got []string
+		for _, pattern := range settings.Unmatched(nil) {
+			got = append(got, pattern.Pattern)
+		}
+
+		if !slices.Equal(got, test.want) {
+			t.Errorf("analyzing %s with %s: %q select nothing, want %q", test.analyzed, test.file, got, test.want)
+		}
+	}
+}
+
+func TestAnAbsolutePatternIsToldOnlyWhenItStartsInsideTheAnalyzedPath(t *testing.T) {
+	root := project(t, nil)
+	inside := filepath.ToSlash(root) + "/a/gone"
+	settings := load(t, filepath.Join(root, "a"), filepath.Join(project(t, map[string]string{
+		"mine.toml": "[volatility]\nhigh = ['" + inside + "', '" + filepath.ToSlash(root) + "/other', 'gone']\n",
+	}), "mine.toml"))
+
+	if got, want := settings.Unmatched(nil), []config.Pattern{{Key: "volatility.high", Pattern: inside}}; !slices.Equal(got, want) {
+		t.Errorf("patterns that select nothing: %v, want %v", got, want)
+	}
+}
+
+func TestWithNoConfigurationNoPatternIsTold(t *testing.T) {
+	if got := load(t, project(t, nil), "").Unmatched(nil); len(got) != 0 {
+		t.Errorf("patterns that select nothing: %v, want none", got)
 	}
 }

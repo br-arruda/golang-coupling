@@ -51,7 +51,7 @@ func Load(analyzed, file string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Config{Thresholds: declared.Thresholds, file: file, declared: declared}, nil
+	return &Config{Thresholds: declared.Thresholds, analyzed: directory, file: file, declared: declared}, nil
 }
 
 // locate is the absolute path of the named file, or of the nearest one when none is named.

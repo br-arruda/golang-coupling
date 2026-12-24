@@ -2,12 +2,16 @@
 // volatility, its thresholds and what to leave out.
 package config
 
-import "path/filepath"
+import (
+	"path/filepath"
+	"slices"
+)
 
 // Config is the configuration of one analysis.
 type Config struct {
 	Thresholds Thresholds
 
+	analyzed string
 	file     string
 	declared settings
 }
@@ -66,11 +70,41 @@ func (c *Config) Excludes(file string) bool {
 	return c.declared.Analysis["exclude"].selects(c.nameOf(file))
 }
 
+// Unmatched are the patterns of subdomains and of volatility that select none of the packages in these directories,
+// given as absolute paths: all those the analysis found, also the ones it could not read. A pattern that starts outside
+// the analyzed path is not among them, because the analysis did not look there.
+func (c *Config) Unmatched(directories []string) []Pattern {
+	names := make([]string, len(directories))
+	for i, directory := range directories {
+		names[i] = c.nameOf(directory)
+	}
+	declared := slices.Concat(c.declared.Subdomains.patterns("subdomains"), c.declared.Volatility.patterns("volatility"))
+	return slices.DeleteFunc(declared, func(each Pattern) bool {
+		return !c.startsInside(each.Pattern) || slices.ContainsFunc(names, patterns{each.Pattern}.selects)
+	})
+}
+
+// startsInside says whether what comes before the first wildcard of a pattern is in the analyzed path.
+func (c *Config) startsInside(pattern string) bool {
+	start := filepath.FromSlash(fixedStart(pattern))
+	if !filepath.IsAbs(start) {
+		start = filepath.Join(filepath.Dir(c.file), start)
+	}
+	_, ok := within(c.analyzed, start)
+	return ok
+}
+
 // nameOf is what the patterns see of an absolute path: with "/", the path from the directory of the configuration file
 // or, outside that directory, the whole path.
 func (c *Config) nameOf(path string) string {
-	if relative, err := filepath.Rel(filepath.Dir(c.file), path); err == nil && filepath.IsLocal(relative) {
+	if relative, ok := within(filepath.Dir(c.file), path); ok {
 		path = relative
 	}
 	return filepath.ToSlash(path)
+}
+
+// within is a path as seen from a directory; false when it is not that directory nor below it.
+func within(directory, path string) (string, bool) {
+	relative, err := filepath.Rel(directory, path)
+	return relative, err == nil && filepath.IsLocal(relative)
 }

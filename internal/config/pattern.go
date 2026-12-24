@@ -1,6 +1,7 @@
 package config
 
 import (
+	"path"
 	"slices"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -10,6 +11,12 @@ import (
 type Pattern struct {
 	Key     string
 	Pattern string
+}
+
+// fixedStart is what comes before the element with the first wildcard, or the whole pattern when it has none.
+func fixedStart(pattern string) string {
+	start, _ := doublestar.SplitPattern(path.Join(pattern, "*"))
+	return start
 }
 
 type patterns []string
