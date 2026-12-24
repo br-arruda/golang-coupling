@@ -11,6 +11,10 @@ type Reference struct {
 	// Name is what the reference is to, as its package declares it and without the name of that package: "Func", "Type",
 	// "Const" or "Var", and "Type.Method" or "Type.Field" for a method or a field of a named type.
 	Name string
+	// In is the top-level declaration that the reference is made in, by its name as above. It has the names of all those
+	// that share what makes the reference, as "x, y" for the type of "var x, y T", and is empty when none does, as for an
+	// import.
+	In string
 }
 
 // compareReferences leaves no tie between two references that differ, so that the order in which they were added never
@@ -21,6 +25,7 @@ func compareReferences(a, b Reference) int {
 		cmp.Compare(a.Line, b.Line),
 		cmp.Compare(a.Kind, b.Kind),
 		cmp.Compare(a.Name, b.Name),
+		cmp.Compare(a.In, b.In),
 	)
 }
 

@@ -20,6 +20,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 			imports: r.importsOf(file.tree), used: map[string]bool{}, undeclared: map[string][]coupling.Reference{},
 		}
 		ast.PreorderStack(file.tree, nil, func(node ast.Node, around []ast.Node) bool {
+			in.enter(node, around)
 			switch node := node.(type) {
 			case *ast.Ident:
 				in.addUse(node, around)
@@ -30,6 +31,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 			}
 			return true
 		})
+		in.within = ""
 		in.explain()
 		in.addBareImports()
 		in.addLinknames(file.tree.Comments)
@@ -55,6 +57,8 @@ type user struct {
 	used    map[string]bool
 	// undeclared are the references by each name, in front of another, that nothing declares.
 	undeclared map[string][]coupling.Reference
+	// within is the top-level declaration that is being read, as a reference names it.
+	within string
 }
 
 // addUse adds the reference that a name makes.
@@ -98,7 +102,7 @@ func (u *user) add(target coupling.Package, reference coupling.Reference) {
 }
 
 func (u *user) referenceAt(kind coupling.Kind, name string, at token.Pos) coupling.Reference {
-	return coupling.Reference{Kind: kind, File: u.file, Line: u.lineOf(at), Name: name}
+	return coupling.Reference{Kind: kind, File: u.file, Line: u.lineOf(at), Name: name, In: u.within}
 }
 
 // lineOf is the line in the file itself, whatever a "//line" says.
