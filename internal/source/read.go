@@ -18,6 +18,10 @@ type Reading struct {
 	Project *coupling.Project
 	// Unparsed are the files with errors of syntax, of which only a part was read, and those that could not be opened.
 	Unparsed []Unparsed
+	// Cycles are the cycles of imports, which Go forbids: the import paths of the packages of each one in the order in which
+	// they import each other, from the one that sorts first. When cycles share packages, no cycle is without an import of
+	// one that is here.
+	Cycles [][]string
 	// OutsideNotRead says that the project imports packages from outside it, whose types are not known.
 	OutsideNotRead bool
 }
@@ -44,7 +48,8 @@ func Read(found *Discovery) *Reading {
 
 // told is the answer, with what each package keeps of what could not be read of it.
 func (r *reader) told() *Reading {
-	reading := &Reading{Project: r.project, OutsideNotRead: r.importsOutside}
+	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside}
+	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
 		reading.Unparsed = append(reading.Unparsed, each.unparsed...)
 	}

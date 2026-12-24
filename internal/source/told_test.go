@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/source"
@@ -60,6 +61,43 @@ func TestItIsToldThatThePackagesOutsideTheProjectWereNotRead(t *testing.T) {
 
 			if got := source.Read(find(t, root)).OutsideNotRead; got != test.want {
 				t.Errorf("the packages outside the project are said to be not read: %t, want %t", got, test.want)
+			}
+		})
+	}
+}
+
+func TestEachCycleOfImportsIsToldOnceFromThePackageThatSortsFirst(t *testing.T) {
+	for name, test := range map[string]struct {
+		imports map[string]string // of each package, separated by spaces
+		want    [][]string
+	}{
+		"none":              {map[string]string{"a": "b c", "b": "c", "c": ""}, nil},
+		"of two":            {map[string]string{"a": "b", "b": "a"}, [][]string{{"a", "b"}}},
+		"of three":          {map[string]string{"a": "c", "b": "a", "c": "b"}, [][]string{{"a", "c", "b"}}},
+		"entered elsewhere": {map[string]string{"a": "z", "y": "b", "b": "z", "z": "y"}, [][]string{{"b", "z", "y"}}},
+		"of itself":         {map[string]string{"a": "a"}, [][]string{{"a"}}},
+		"two that share":    {map[string]string{"a": "b", "b": "c a", "c": "b"}, [][]string{{"a", "b"}, {"b", "c"}}},
+		"two apart":         {map[string]string{"c": "d", "d": "c", "a": "b", "b": "a"}, [][]string{{"a", "b"}, {"c", "d"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{"go.mod": "module m\n"}
+			for pkg, imports := range test.imports {
+				code := "package " + pkg + "\n"
+				for _, each := range strings.Fields(imports) {
+					code += "\nimport _ \"m/" + each + "\"\n"
+				}
+				files[pkg+"/"+pkg+".go"] = code
+			}
+
+			got := source.Read(find(t, write(t, files))).Cycles
+
+			for _, cycle := range test.want {
+				for i := range cycle {
+					cycle[i] = "m/" + cycle[i]
+				}
+			}
+			if !reflect.DeepEqual(got, test.want) {
+				t.Errorf("the cycles are %q, want %q", got, test.want)
 			}
 		})
 	}

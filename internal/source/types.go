@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -21,12 +22,16 @@ type reader struct {
 	owners map[*types.Var]string
 	// importsOutside says that a package outside the project was asked for.
 	importsOutside bool
+	// cycles are the import paths of those that were found.
+	cycles [][]string
 }
 
 // unit is a package and how far its reading went.
 type unit struct {
 	Package
 	started bool
+	// importer is the package that was being checked when this one was asked for, nil when none was.
+	importer *unit
 	// types are what the package declares, nil until its check ends.
 	types *types.Package
 	// isCut says that the package was checked with an empty one in the place of another of the project, whose check had not
@@ -111,15 +116,32 @@ func (i importer) Import(importPath string) (*types.Package, error) {
 		return types.Unsafe, nil
 	}
 	if pkg, ok := i.byPath[importPath]; ok {
-		i.read(pkg)
+		if !pkg.started {
+			pkg.importer = i.to
+			i.read(pkg)
+		}
 		if pkg.types != nil {
 			return pkg.types, nil
 		}
 		i.to.isCut = true
+		i.cycles = append(i.cycles, cycleOf(i.to, pkg))
 		return emptyPackage(importPath, pkg.Name), nil
 	}
 	i.importsOutside = true
 	return emptyPackage(importPath, "not read: "+importPath), nil
+}
+
+// cycleOf are the import paths of the packages from the first to the last, which imports the first, turned so that the one
+// that sorts first begins.
+func cycleOf(last, first *unit) []string {
+	cycle := []string{last.ImportPath}
+	for pkg := last; pkg != first; {
+		pkg = pkg.importer
+		cycle = append(cycle, pkg.ImportPath)
+	}
+	slices.Reverse(cycle)
+	start := slices.Index(cycle, slices.Min(cycle))
+	return slices.Concat(cycle[start:], cycle[:start])
 }
 
 func emptyPackage(importPath, name string) *types.Package {
