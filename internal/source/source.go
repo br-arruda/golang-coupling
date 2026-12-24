@@ -9,9 +9,11 @@ import (
 	"slices"
 )
 
-// Project is what there is to read at and below the analyzed directory. Every list is in the order of the directories,
+// Discovery is what there is to read at and below the analyzed directory. Every list is in the order of the directories,
 // each one before those below it, which is the same on every run and on every system.
-type Project struct {
+type Discovery struct {
+	// Root is the absolute path of the analyzed directory.
+	Root string
 	// Modules are those that hold a package of the list below.
 	Modules  []Module
 	Packages []Package
@@ -27,7 +29,7 @@ type Project struct {
 // Find walks the analyzed directory. The symbolic links in its path are kept as they are given, so every path of the
 // answer starts with the absolute form of this one. The rule says, for the absolute path of a file, whether the caller
 // leaves it out; nil leaves out none.
-func Find(path string, excludes func(file string) bool) (*Project, error) {
+func Find(path string, excludes func(file string) bool) (*Discovery, error) {
 	if excludes == nil {
 		excludes = func(string) bool { return false }
 	}
@@ -43,40 +45,40 @@ func Find(path string, excludes func(file string) bool) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	project := &Project{}
-	project.addPackages(directories, homes, excludes)
-	project.addModules(directories, homes)
-	return project, nil
+	found := &Discovery{Root: root}
+	found.addPackages(directories, homes, excludes)
+	found.addModules(directories, homes)
+	return found, nil
 }
 
 // addPackages puts in the project the packages of these directories.
-func (p *Project) addPackages(directories []directory, homes map[string]Module, excludes func(file string) bool) {
+func (d *Discovery) addPackages(directories []directory, homes map[string]Module, excludes func(file string) bool) {
 	for _, each := range directories {
 		if module, ok := homes[each.home]; ok {
-			p.addPackage(each, module, excludes)
+			d.addPackage(each, module, excludes)
 		} else {
-			p.leaveOut(each, OutsideModules)
+			d.leaveOut(each, OutsideModules)
 		}
 	}
 }
 
 // addModules puts in the project the modules that hold one of its packages.
-func (p *Project) addModules(directories []directory, homes map[string]Module) {
+func (d *Discovery) addModules(directories []directory, homes map[string]Module) {
 	holds := map[Module]bool{}
-	for _, each := range p.Packages {
+	for _, each := range d.Packages {
 		holds[each.Module] = true
 	}
 	for _, each := range directories {
-		if module := homes[each.home]; holds[module] && !slices.Contains(p.Modules, module) {
-			p.Modules = append(p.Modules, module)
+		if module := homes[each.home]; holds[module] && !slices.Contains(d.Modules, module) {
+			d.Modules = append(d.Modules, module)
 		}
 	}
-	p.Partial = holds[homes[""]] // only a module whose go.mod is above the analyzed directory has no home in it
+	d.Partial = holds[homes[""]] // only a module whose go.mod is above the analyzed directory has no home in it
 }
 
-func (p *Project) leaveOut(d directory, reason Reason) {
-	for _, name := range d.files {
-		p.LeftOut = append(p.LeftOut, LeftOut{Path: filepath.Join(d.path, name), Reason: reason})
+func (d *Discovery) leaveOut(from directory, reason Reason) {
+	for _, name := range from.files {
+		d.LeftOut = append(d.LeftOut, LeftOut{Path: filepath.Join(from.path, name), Reason: reason})
 	}
 }
 

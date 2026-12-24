@@ -119,7 +119,7 @@ func TestEveryListIsInTheOrderOfTheDirectoriesWithTheFilesOfEachOneFirst(t *test
 }
 
 // packages describes each package in a line, with the files that are read.
-func packages(t *testing.T, root string, project *source.Project) []string {
+func packages(t *testing.T, root string, project *source.Discovery) []string {
 	t.Helper()
 	var lines []string
 	for _, each := range project.Packages {
@@ -146,6 +146,9 @@ func TestThePathsOfTheAnswerGoThroughTheLinkByWhichTheDirectoryIsGiven(t *testin
 
 	if got := packages(t, root, project); !slices.Equal(got, []string{"example.com/a/b: b in linked/b of example.com/a: b.go"}) {
 		t.Errorf("the packages are %q, want the one behind the link, with the path through it", got)
+	}
+	if from(t, root, project.Root) != "linked" {
+		t.Errorf("the root is %q, want the analyzed directory as it is given", project.Root)
 	}
 }
 

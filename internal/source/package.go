@@ -30,14 +30,14 @@ type Mixed struct {
 
 // addPackage puts in the project what a directory of this module has: a package or a mix of them, when a file of it is
 // read, and the files that are left out.
-func (p *Project) addPackage(d directory, module Module, excludes func(file string) bool) {
+func (d *Discovery) addPackage(from directory, module Module, excludes func(file string) bool) {
 	var files []File
 	var names []string
-	for _, name := range d.files {
-		file := filepath.Join(d.path, name)
-		clause, reason := readFile(d.path, name, excludes)
+	for _, name := range from.files {
+		file := filepath.Join(from.path, name)
+		clause, reason := readFile(from.path, name, excludes)
 		if reason != "" {
-			p.LeftOut = append(p.LeftOut, LeftOut{Path: file, Reason: reason})
+			d.LeftOut = append(d.LeftOut, LeftOut{Path: file, Reason: reason})
 			continue
 		}
 		names = append(names, clause.Name.Name)
@@ -47,11 +47,11 @@ func (p *Project) addPackage(d directory, module Module, excludes func(file stri
 	switch names = slices.Compact(names); len(names) {
 	case 0:
 	case 1:
-		p.Packages = append(p.Packages, Package{
-			ImportPath: module.importPathOf(d.path), Name: names[0], Dir: d.path, Module: module, Files: files,
+		d.Packages = append(d.Packages, Package{
+			ImportPath: module.importPathOf(from.path), Name: names[0], Dir: from.path, Module: module, Files: files,
 		})
 	default:
-		p.Mixed = append(p.Mixed, Mixed{Dir: d.path, Names: names})
+		d.Mixed = append(d.Mixed, Mixed{Dir: from.path, Names: names})
 	}
 }
 
