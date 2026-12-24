@@ -13,9 +13,9 @@ type Reason struct {
 	// Summary is the whole explanation, in one line.
 	Summary string
 	// Leading are the kinds of the issues that drive the grade, those that weigh most, three at most. With a High or a
-	// Critical issue, the Medium ones drive nothing and are not counted here.
+	// Critical issue, or with no coupling, the Medium ones drive nothing and are not counted here.
 	Leading []Contribution
-	// Dimension is the one that weighs most among the issues that drive the grade, empty when no issue counts.
+	// Dimension is the one that weighs most among the issues that drive the grade, empty when none does.
 	Dimension Dimension
 	// VolatilityNote says how much volatility has to do with the grade, empty when it has nothing.
 	VolatilityNote string
@@ -62,6 +62,10 @@ func reasonFor(listed []Issue, internalCouplings int, limit string) Reason {
 	if len(issues) == 0 {
 		return Reason{Summary: cmp.Or(limit, lackOfIssues(internalCouplings)) +
 			notGraded(diagnostics, "diagnostic(s)") + notGraded(len(listed)-diagnostics, "low issue(s)")}
+	}
+	if internalCouplings == 0 && !slices.ContainsFunc(issues, isSevere) {
+		return Reason{Summary: limit + fmt.Sprintf(" %d medium issue(s) reported, with no coupling to weigh against.", len(issues)) +
+			notGraded(diagnostics, "diagnostic(s)")}
 	}
 	drivers := driving(issues)
 	reason := Reason{

@@ -41,6 +41,7 @@ func TestTheReasonOfABSaysWhatKeepsItFromBeingBetter(t *testing.T) {
 		medium  = "Driven by 1 medium issue(s), led by God Package (1); distance is the largest contributor."
 		note    = " Volatility/churn contributes through 0 issue(s), plus 1 diagnostic(s) reported but not graded."
 		capped  = "too little data to certify balance; grade capped at B."
+		none    = "0 internal couplings: " + capped
 		oneOf12 = "The volatility of 1 of 12 internal coupling(s) is not known: " + capped
 	)
 	god, diagnostic := issuesOfKind(GodPackage, Medium), issuesOfKind(AccidentalVolatility, Medium)
@@ -60,7 +61,11 @@ func TestTheReasonOfABSaysWhatKeepsItFromBeingBetter(t *testing.T) {
 			medium + " 9 internal coupling(s): fewer than 10, and the volatility of 9 is not known, " + capped},
 		{"a grade worse than a B", 12, 12, issuesOfKind(GodPackage, High),
 			"Driven by 1 high/critical issue(s), led by God Package (1); distance is the largest contributor."},
-		{"an issue and no coupling", 0, 0, god, medium + " 0 internal couplings: " + capped},
+		{"an issue and no coupling", 0, 0, god, none + " 1 medium issue(s) reported, with no coupling to weigh against."},
+		{"issues, a diagnostic and no coupling", 0, 0, slices.Concat(issuesOfKind(GodPackage, Medium, Medium), diagnostic),
+			none + " 2 medium issue(s) reported, with no coupling to weigh against. 1 diagnostic(s) reported but not graded."},
+		{"a worse issue and no coupling", 0, 0, issuesOfKind(GodPackage, High, Medium),
+			"Driven by 1 high/critical issue(s), led by God Package (1); distance is the largest contributor."},
 	} {
 		if got := NewReport(projectKnownBut(test.unknown, test.internal), test.found, false).Reason.Summary; got != test.want {
 			t.Errorf("with %s, the reason is\n%q, want\n%q", test.name, got, test.want)
@@ -169,6 +174,16 @@ func TestTheReasonNamesTheDimensionThatWeighsMost(t *testing.T) {
 		if got := NewReport(projectWith(100), test.found, true).Reason.Dimension; got != test.want {
 			t.Errorf("with %s, the dimension is %q, want %q", test.name, got, test.want)
 		}
+	}
+}
+
+func TestWithNoCouplingAMediumIssueDrivesNothing(t *testing.T) {
+	medium := atWorstCase(1, issuesOfKind(CascadingChangeRisk, Medium))
+
+	got := NewReport(projectWith(0), medium, false).Reason
+
+	if want := (Reason{Summary: got.Summary}); !reflect.DeepEqual(got, want) {
+		t.Errorf("the reason is %+v, want nothing in it besides its text", got)
 	}
 }
 

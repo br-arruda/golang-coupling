@@ -55,13 +55,14 @@ type evidence struct{ couplings, unknown int }
 // certifies says whether the absence of issues is a sign of balance. What is not known is not taken as stable (ADR-005).
 func (e evidence) certifies() bool { return e.couplings >= enoughCouplings && e.unknown == 0 }
 
-// gradeOf follows the graded issues over the number of internal couplings.
+// gradeOf follows the graded issues over the number of internal couplings. With no coupling there is no share of issues to
+// speak of, and only the rules that count them hold.
 func gradeOf(graded []Issue, on evidence) Grade {
 	critical, high, medium := count(graded, Critical), count(graded, High), count(graded, Medium)
-	over := func(issues int, share float64) bool { return float64(issues)/float64(on.couplings) > share }
+	over := func(issues int, share float64) bool {
+		return on.couplings > 0 && float64(issues)/float64(on.couplings) > share
+	}
 	switch {
-	case on.couplings == 0:
-		return GradeB
 	case critical > 3:
 		return GradeF
 	case critical > 0 || over(high, 0.05):
