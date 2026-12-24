@@ -124,3 +124,37 @@ func TestTheCouplingsAreListedInOneOrderWhateverTheOrderTheyWereAddedIn(t *testi
 		}
 	}
 }
+
+func TestThePackagesAPackageDependsOnAndItsDependentsAreCountedOnce(t *testing.T) {
+	project := NewProject(app)
+	server, store, cache := packageIn(app, "server"), packageIn(app, "store"), packageIn(app, "cache")
+	refer := func(source, target Package, line int) {
+		project.AddCoupling(Coupling{Source: source, Target: target, Distance: project.Distance(source, target), Line: line})
+	}
+	expect := func(after string, pkg Package, dependencies, dependents int) {
+		t.Helper()
+		if got := project.DependencyCount(pkg); got != dependencies {
+			t.Errorf("after %s, %s depends on %d packages, want %d", after, pkg.ImportPath, got, dependencies)
+		}
+		if got := project.DependentCount(pkg); got != dependents {
+			t.Errorf("after %s, %d packages depend on %s, want %d", after, got, pkg.ImportPath, dependents)
+		}
+	}
+
+	refer(server, server, 1)
+	refer(server, Package{ImportPath: "net/http"}, 2)
+	expect("references to itself and outside the project", server, 0, 0)
+	expect("a reference from the project", Package{ImportPath: "net/http"}, 0, 0)
+
+	for line := range 10 {
+		refer(server, store, line)
+	}
+	expect("ten references to one package", server, 1, 0)
+	expect("ten references from one package", store, 0, 1)
+
+	refer(server, cache, 1)
+	refer(cache, store, 1)
+	expect("a reference to a second package", server, 2, 0)
+	expect("a reference from a second package", store, 0, 2)
+	expect("one reference each way", cache, 1, 1)
+}

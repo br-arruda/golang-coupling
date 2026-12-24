@@ -12,11 +12,27 @@ type Project struct {
 	modules   map[string]bool
 	packages  map[string]Package
 	couplings []Coupling
+	// By import path: the other packages of the project that each package refers to, and those that refer to it.
+	dependencies, dependents neighbours
+}
+
+type neighbours map[string]map[string]bool
+
+func (n neighbours) add(pkg, neighbour Package) {
+	if n[pkg.ImportPath] == nil {
+		n[pkg.ImportPath] = map[string]bool{}
+	}
+	n[pkg.ImportPath][neighbour.ImportPath] = true
 }
 
 // NewProject makes a project of the modules with these paths.
 func NewProject(modulePaths ...string) *Project {
-	project := &Project{modules: map[string]bool{}, packages: map[string]Package{}}
+	project := &Project{
+		modules:      map[string]bool{},
+		packages:     map[string]Package{},
+		dependencies: neighbours{},
+		dependents:   neighbours{},
+	}
 	for _, path := range modulePaths {
 		project.modules[path] = true
 	}
@@ -81,7 +97,13 @@ func (p *Project) Packages() []Package {
 }
 
 // AddCoupling puts in the project a coupling whose source is one of its packages.
-func (p *Project) AddCoupling(c Coupling) { p.couplings = append(p.couplings, c) }
+func (p *Project) AddCoupling(c Coupling) {
+	p.couplings = append(p.couplings, c)
+	if c.Internal() && c.Source.ImportPath != c.Target.ImportPath {
+		p.dependencies.add(c.Source, c.Target)
+		p.dependents.add(c.Target, c.Source)
+	}
+}
 
 // Couplings lists the couplings by source, target, file and line.
 func (p *Project) Couplings() []Coupling {
@@ -101,3 +123,9 @@ func compareCouplings(a, b Coupling) int {
 		cmp.Compare(a.Volatility, b.Volatility),
 	)
 }
+
+// DependencyCount is the number of other packages of the project that the package refers to.
+func (p *Project) DependencyCount(pkg Package) int { return len(p.dependencies[pkg.ImportPath]) }
+
+// DependentCount is the number of other packages of the project that refer to the package.
+func (p *Project) DependentCount(pkg Package) int { return len(p.dependents[pkg.ImportPath]) }
