@@ -1,7 +1,10 @@
 package main
 
 import (
+	"strings"
 	"testing"
+
+	"github.com/spf13/pflag"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
@@ -44,7 +47,7 @@ Flags:
       --max-dependents N   report a package that more than N others of the project depend on
                            (default: the limit of the configuration, or 20)
       --check              print the quality gate (default: the report); it does not go with --no-git,
-                           --summary nor --json
+                           --summary, --json nor --all
       --min-grade GRADE    with --check, ask for this GRADE or a better one: A, B, C, D or F (default: C)
       --max-critical N     with --check, allow up to N Critical issues (default: 0)
       --fail-on SEVERITY   with --check, fail on any issue of this SEVERITY or above: critical, high, medium
@@ -58,6 +61,31 @@ func TestTheHelpShowsTheUsageAndEachFlagOnStandardOutput(t *testing.T) {
 		if printed := succeed(t, flag); printed != help {
 			t.Errorf("golang-coupling %s printed\n%s\nwant\n%s", flag, printed, help)
 		}
+	}
+}
+
+// What a flag refuses is told in the help of its own, so that nobody learns it from an error.
+func TestTheHelpOfAFlagNamesEachFlagThatItRefuses(t *testing.T) {
+	_, flags := newRequest(present)
+	values := map[string]string{"baseline": "main", "min-grade": "C", "max-critical": "0"}
+	form := func(flag string) string {
+		if value, takesOne := values[flag]; takesOne {
+			return "--" + flag + "=" + value
+		}
+		return "--" + flag
+	}
+	for _, flag := range []string{"check", "baseline"} {
+		flags.VisitAll(func(other *pflag.Flag) {
+			asked, given := newRequest(present)
+			err := asked.read(given, []string{form(flag), form(other.Name)})
+			isRefused := err != nil && strings.HasPrefix(err.Error(), "--"+flag+" does not go with ")
+
+			_, refusals, _ := strings.Cut(flags.Lookup(flag).Usage, "it does not go with ")
+			if isTold := strings.Contains(strings.ReplaceAll(refusals, "\n", " ")+" ", "--"+other.Name); isTold != isRefused {
+				t.Errorf("the help of --%s names --%s among what it does not go with: %t, and the command refuses it: %t (%v)",
+					flag, other.Name, isTold, isRefused, err)
+			}
+		})
 	}
 }
 
