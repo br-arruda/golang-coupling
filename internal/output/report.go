@@ -19,7 +19,7 @@ type Report struct {
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (r Report) Write(w io.Writer) error {
 	_, err := io.WriteString(w, joined("\n",
-		"# Coupling Analysis Report\n", r.grade(), r.numbers(), r.advice(), r.actions(),
+		"# Coupling Analysis Report\n", r.grade(), r.numbers(), r.advice(), r.actions(), r.triage(), r.categories(),
 	))
 	return err
 }
