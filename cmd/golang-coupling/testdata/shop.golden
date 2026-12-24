@@ -11,8 +11,7 @@ Why this grade: Driven by 1 high/critical issue(s), led by Cascading Change Risk
   Volatility: Low 56% / Medium 11% / High 22% / Unknown 11%
 
 Balance State:
-  ✅ Loose Coupling (weak+far): 7 (78%)
-  🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (11%)
+  ✅ Loose Coupling (weak): 8 (89%)
   ❌ Pain Zone (strong+far+volatile): 1 (11%)
 
 Detected Issues:
@@ -29,4 +28,4 @@ Run-specific notes:
   - 1 pattern of the configuration (subdomains.supporting: internal/retired) selected nothing, so what it declares is not in effect; correct it or remove it.
   - The volatility of 2 packages (./cmd/shop and ./internal/audit) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known.
   - The packages outside the project were not read, so references that pass through their types may be missing.
-ℹ 8 structural blind spots not analyzed — see --blind-spots.
+ℹ 9 structural blind spots not analyzed — see --blind-spots.

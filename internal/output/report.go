@@ -68,8 +68,8 @@ func (r Report) numbers() string {
 `, r.Files, len(r.Project.Packages()), len(inside), len(outside), r.balanceScore(), balanced(inside), r.surfaced())
 }
 
-// balanced counts the couplings that score 1: the modular ones, and the complex ones whose target is stable. What is not
-// known scores as the worst that it may be, so a coupling of a volatility that is not known is counted only when no
+// balanced counts the couplings that score 1: those that are weak or near, and the others whose target is stable. What is
+// not known scores as the worst that it may be, so a coupling of a volatility that is not known is counted only when no
 // volatility would change that.
 func balanced(couplings []coupling.Coupling) string {
 	if len(couplings) == 0 {

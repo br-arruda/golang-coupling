@@ -60,7 +60,7 @@ func TestTheDocumentIsTheSameOnEveryRun(t *testing.T) {
 }
 
 func TestTheDocumentCountsThePackagesTheCouplingsAndTheIssues(t *testing.T) {
-	wantField(t, documentOfShop(), "summary", `{"health_grade":"D","health_score":0.6667,"total_packages":8,
+	wantField(t, documentOfShop(), "summary", `{"health_grade":"D","health_score":0.7778,"total_packages":8,
 		"total_couplings":11,"internal_couplings":9,"external_couplings":2,
 		"critical_issues":0,"high_issues":2,"medium_issues":2,"low_issues":1}`)
 }

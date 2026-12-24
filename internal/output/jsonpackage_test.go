@@ -38,10 +38,10 @@ func TestAPackageTellsWhatIsKnownOfItAndLeavesOutWhatIsNot(t *testing.T) {
 		project.Describe(order, test.traits)
 		project.Describe(tax, coupling.Traits{Volatility: coupling.VolatilityEvidence{Override: coupling.HighVolatility}})
 		project.Describe(store, coupling.Traits{Volatility: coupling.VolatilityEvidence{Override: coupling.HighVolatility}})
-		refer(project, order, tax, coupling.Call)   // scores 0
-		refer(project, order, store, coupling.Call) // scores 1
-		refer(project, order, store, coupling.Call) // the same coupling
-		refer(project, store, order, coupling.Call) // of another package
+		refer(project, order, tax, coupling.Call)            // scores 1
+		refer(project, order, store, coupling.VariableWrite) // scores 0
+		refer(project, order, store, coupling.Call)          // the same coupling
+		refer(project, store, order, coupling.Call)          // of another package
 		refer(project, order, coupling.Package{ImportPath: "net/http"}, coupling.Call)
 
 		t.Run(test.name, func(t *testing.T) {

@@ -104,25 +104,7 @@ func TestACouplingThatScoresOneIsNotAmongTheWorst(t *testing.T) {
 	expect(t, Report{Summary: Summary{Project: project}}, "\n### Worst Balanced Couplings\n\n"+
 		"Below a score of 1: 2 of 3 couplings between packages of the project, from the lowest score.\n\n"+worstHeader+
 		"| `./internal/web` | `./internal/c` | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of `Name` at internal/web/file.go:7 |\n"+
-		"| `./internal/web` | `./internal/b` | Functional | Different | Medium | 0.50 | 🤔 Acceptable | VariableWrite of `Name` at internal/web/file.go:7 |\n\n")
-}
-
-func TestAmongTheWorstOfOneScoreThoseThatAreStrongAndFarComeFirst(t *testing.T) {
-	project := analyzed(module)
-	api, web := declared(project, "internal/api", coupling.LowVolatility), declared(project, "internal/web", coupling.LowVolatility)
-	hot, warm := declared(project, "store", coupling.HighVolatility), declared(project, "mail", coupling.MediumVolatility)
-	refer(project, api, declared(project, "internal/api/dtos", coupling.HighVolatility), coupling.FieldRead)
-	refer(project, api, declared(project, "internal/api/log", coupling.MediumVolatility), coupling.FieldRead)
-	refer(project, web, hot, coupling.VariableWrite)
-	refer(project, web, warm, coupling.VariableWrite)
-	refer(project, api, hot, coupling.VariableWrite)
-
-	expect(t, Report{Summary: Summary{Project: project}}, worstHeader+
-		"| `./internal/api` | `./store` | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of `Name` at internal/api/file.go:7 |\n"+
-		"| `./internal/web` | `./store` | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of `Name` at internal/web/file.go:7 |\n"+
-		"| `./internal/api` | `./internal/api/dtos` | Model | Adjacent | High | 0.00 | 🔍 Local Complexity | FieldRead of `Name` at internal/api/file.go:7 |\n"+
-		"| `./internal/web` | `./mail` | Functional | Different | Medium | 0.50 | 🤔 Acceptable | VariableWrite of `Name` at internal/web/file.go:7 |\n"+
-		"| `./internal/api` | `./internal/api/log` | Model | Adjacent | Medium | 0.50 | 🤔 Acceptable | FieldRead of `Name` at internal/api/file.go:7 |\n\n")
+		"| `./internal/web` | `./internal/b` | Functional | Different | Medium | 0.50 | 🔍 Global Complexity | VariableWrite of `Name` at internal/web/file.go:7 |\n\n")
 }
 
 // declared is the package of this directory, for which the project declares this volatility.
@@ -131,11 +113,4 @@ func declared(project *coupling.Project, directory string, volatility coupling.V
 	project.AddPackage(pkg)
 	project.Describe(pkg, coupling.Traits{Directory: directoryOf(pkg), Volatility: coupling.VolatilityEvidence{Override: volatility}})
 	return pkg
-}
-
-func TestAReferenceWithNoNameIsShownByItsPlace(t *testing.T) {
-	project := coupling.NewProject(module)
-	project.AddReference(in("internal/order"), in("internal/order/tax"), coupling.Reference{Kind: coupling.BareImport, File: "internal/order/a.go", Line: 3})
-
-	expect(t, Report{Summary: Summary{Project: project}}, " | BareImport at internal/order/a.go:3 |\n")
 }

@@ -20,4 +20,4 @@ Worsened Issues:
   - [High] (was Medium) High Afferent Coupling: 3 dependents (was 2) → ./internal/rates
 
 Not Analyzed (blind spots):
-ℹ 8 structural blind spots not analyzed — see --blind-spots.
+ℹ 9 structural blind spots not analyzed — see --blind-spots.

@@ -15,7 +15,7 @@ import (
 const golden = `Balanced Coupling Analysis: shop
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: D | Balance Score: 0.67/1.00 | Packages: 8
+Grade: D | Balance Score: 0.78/1.00 | Packages: 8
 Why this grade: Driven by 2 high/critical issue(s), led by Cascading Change Risk (1), Global Complexity (1); volatility is the largest contributor. Volatility/churn contributes through 1 issue(s), plus 2 diagnostic(s) reported but not graded. 1 of 2 high/critical issue(s) at worst case, for a volatility that is not known: the whole history or declared subdomains would settle this.
 
 3-Dimensional Analysis:
@@ -26,11 +26,9 @@ Why this grade: Driven by 2 high/critical issue(s), led by Cascading Change Risk
 
 Balance State:
   ✅ High Cohesion (strong+close): 1 (11%)
-  ✅ Loose Coupling (weak+far): 4 (44%)
-  🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (11%)
+  ✅ Loose Coupling (weak): 6 (67%)
   ❌ Pain Zone (strong+far+volatile): 1 (11%)
-  🔍 Local Complexity (weak+close+volatile): 1 (11%)
-  ❔ Not Classified (strong+far or weak+close, volatility unknown): 1 (11%)
+  ❔ Not Classified (strong+far, volatility unknown): 1 (11%)
 
 Detected Issues:
   🟠 High: 2 (should fix)
@@ -49,7 +47,7 @@ Run-specific notes:
   - 1 file (internal/store/lock_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
   - The volatility of 3 packages (./cmd/shop, ./internal/store/memory and ./internal/store/sql) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known.
   - The packages outside the project were not read, so references that pass through their types may be missing.
-ℹ 8 structural blind spots not analyzed — see --blind-spots.
+ℹ 9 structural blind spots not analyzed — see --blind-spots.
 `
 
 const goldenReport = `# Coupling Analysis Report
@@ -68,8 +66,8 @@ const goldenReport = `# Coupling Analysis Report
 | Total Packages | 8 |
 | Couplings Between Packages of the Project | 9 |
 | Couplings to Packages Outside It | 2 |
-| Balance Score | 0.67/1.00 |
-| Balanced | 6 (67%) |
+| Balance Score | 0.78/1.00 |
+| Balanced | 7 (78%) |
 | Issues Surfaced | 4 (1 Low not listed — see --all) |
 
 **⚠️ Action Required**
@@ -191,13 +189,12 @@ The shares are over the 9 couplings between packages of the project.
 
 ### Worst Balanced Couplings
 
-Below a score of 1: 3 of 9 couplings between packages of the project, from the lowest score.
+Below a score of 1: 2 of 9 couplings between packages of the project, from the lowest score.
 
 | Source | Target | Strength | Distance | Volatility | Score | Classification | Strongest Reference |
 |---|---|---|---|---|---|---|---|
 | './cmd/shop' | './internal/store/sql' | Functional | Different | Unknown | 0.00 | ❔ Not Classified | VariableWrite of 'Address' at cmd/shop/main.go:21 |
 | './internal/order' | './internal/store' | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of 'Limit' at internal/order/order.go:48 |
-| './internal/order' | './internal/order/tax' | Contract | Adjacent | High | 0.00 | 🔍 Local Complexity | Call of 'Name' at internal/order/file.go:7 |
 
 ## Package Statistics
 
@@ -245,15 +242,17 @@ The goal is **balanced coupling**, not zero coupling. Strong is Functional or In
 | Pattern | Example | Why It Works |
 |---|---|---|
 | Strong + close | A package and the helpers in its own 'internal/', whose state it sets | Cohesion: what changes together is together |
-| Weak + far | A package that uses an interface that a distant package offers | Loose coupling: a change stays on its side of the boundary |
+| Weak, close or far | A package that uses an interface that another package offers | Loose coupling: a change stays on its side of the boundary |
 
 ### Patterns to Review
 
 | Pattern | Effect | Review Question |
 |---|---|---|
 | Strong + far + volatile | Global complexity, the Pain Zone | Can a narrower contract or a closer boundary contain the changes? |
-| Weak + close + volatile | Local complexity | Can responsibilities that are not related evolve separately? |
-| Strong + far or weak + close, with low or medium volatility | Less pressure to change | What would make the target more volatile? |
+| Strong + far, with medium volatility | Global complexity, with less pressure to change | What would make the target more volatile? |
+| Strong + far, with low volatility | Acceptable: a stable target makes up for it | What would make the target volatile? |
+
+The model also names a local complexity, two things that share little and sit together. A reference between two neighbouring directories does not show one, so none is told here.
 
 ## Not Analyzed (blind spots)
 
@@ -264,7 +263,7 @@ Run-specific notes:
 - The volatility of 3 packages (./cmd/shop, ./internal/store/memory and ./internal/store/sql) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known.
 - The packages outside the project were not read, so references that pass through their types may be missing.
 
-ℹ 8 structural blind spots not analyzed — see --blind-spots.
+ℹ 9 structural blind spots not analyzed — see --blind-spots.
 `
 
 func TestTheWholeSummaryAndTheWholeReportOfASmallProject(t *testing.T) {
@@ -291,7 +290,7 @@ func TestTheWholeSummaryAndTheWholeReportOfASmallProject(t *testing.T) {
 
 func backquoted(text string) string { return strings.ReplaceAll(text, "'", "`") }
 
-// shop is a small project with a coupling of each classification. Its history is cut, so the volatility is known only
+// shop is a small project with strong and weak couplings, near and far. Its history is cut, so the volatility is known only
 // of the packages for which the project declares it.
 func shop() *coupling.Project {
 	command, api, order, tax := in("cmd/shop"), in("internal/api"), in("internal/order"), in("internal/order/tax")

@@ -119,7 +119,7 @@ func TestAPackageThatOftenChangesInsideIsNoRiskForThoseThatShareWhatDoesNotChang
 		"Medium Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
 		"Low High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
 	)
-	wantOnlyCoupling(t, run(t, options), 0.5, coupling.Acceptable)
+	wantOnlyCoupling(t, run(t, options), 0.5, coupling.GlobalComplexity)
 
 	commitFiles(t, repository, map[string]string{"internal/rates/now.go": "package rates\n\nvar Current int = 1\n"})
 
