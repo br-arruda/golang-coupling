@@ -86,7 +86,7 @@ func answer(asked *request, found *analysis.Analysis) (write func(io.Writer) err
 		verdict := asked.gate.Judge(found.Report)
 		return output.Gate{Summary: summary, Verdict: verdict}.Write, verdict.Passed()
 	case asked.json:
-		return output.JSON{Summary: summary, Version: ownVersion(), CoChanges: found.CoChanges}.Write, true
+		return output.JSON{Summary: summary, Version: ownVersion(), History: found.History, CoChanges: found.CoChanges}.Write, true
 	case asked.summary:
 		return summary.Write, true
 	default:

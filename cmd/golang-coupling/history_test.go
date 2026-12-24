@@ -31,8 +31,19 @@ func TestTheHistoryOfTheWindowReachesTheSummaryAndTheDocument(t *testing.T) {
           "commits": 26,
           "is_cut": false
         }`
-	if printed := succeed(t, "--json", root); !strings.Contains(printed, inDocument) {
-		t.Errorf("golang-coupling --json printed\n%s\nwant it to contain\n%s", printed, inDocument)
+	const read = `
+  "history": {
+    "was_read": true,
+    "months": 6,
+    "is_cut": false,
+    "counted_commits": 26,
+    "wide_commits": 0
+  },`
+	printed := succeed(t, "--json", root)
+	for _, want := range []string{read, inDocument} {
+		if !strings.Contains(printed, want) {
+			t.Errorf("golang-coupling --json printed\n%s\nwant it to contain\n%s", printed, want)
+		}
 	}
 }
 
