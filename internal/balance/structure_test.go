@@ -10,16 +10,10 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-const structureModule = "example.com/app"
-
 // notKnown ends the description of a finding about a package of which nothing is known.
 const notKnown = " Its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered."
 
 var defaultLimits = Limits{Dependencies: 30, Dependents: 20}
-
-func packageOfStructure(name string) coupling.Package {
-	return coupling.Package{ImportPath: structureModule + "/" + name, ModulePath: structureModule}
-}
 
 func TestAPackageWithTooManyFunctionsOrTypesIsAGodPackage(t *testing.T) {
 	const none Severity = 0
@@ -35,8 +29,8 @@ func TestAPackageWithTooManyFunctionsOrTypesIsAGodPackage(t *testing.T) {
 		{0, 121, High},
 		{241, 61, High},
 	} {
-		project := coupling.NewProject(structureModule)
-		store := packageOfStructure("store")
+		project := coupling.NewProject(appModule)
+		store := appPackage("store")
 		project.AddPackage(store)
 		project.Describe(store, coupling.Traits{Functions: test.functions, Types: test.types})
 
@@ -52,10 +46,10 @@ func TestAPackageWithTooManyFunctionsOrTypesIsAGodPackage(t *testing.T) {
 }
 
 func TestAGodPackageGivesItsCountsAgainstTheirLimits(t *testing.T) {
-	project := coupling.NewProject(structureModule)
-	store := packageOfStructure("store")
+	project := coupling.NewProject(appModule)
+	store := appPackage("store")
 	project.AddPackage(store)
-	project.AddPackage(packageOfStructure("undescribed"))
+	project.AddPackage(appPackage("undescribed"))
 	project.Describe(store, coupling.Traits{Functions: 130, Types: 12})
 
 	want := []Issue{{
@@ -75,9 +69,9 @@ func TestAGodPackageGivesItsCountsAgainstTheirLimits(t *testing.T) {
 
 // wiredTo makes a project in which a package, named app, refers to this many others, more than once and to itself too.
 func wiredTo(dependencies int) *coupling.Project {
-	project, app := coupling.NewProject(structureModule), packageOfStructure("app")
+	project, app := coupling.NewProject(appModule), appPackage("app")
 	for i := range dependencies {
-		refer(project, app, packageOfStructure(fmt.Sprintf("dependency%d", i)))
+		refer(project, app, appPackage(fmt.Sprintf("dependency%d", i)))
 	}
 	refer(project, app, app)
 	refer(project, app, coupling.Package{ImportPath: "net/http"})
@@ -87,7 +81,7 @@ func wiredTo(dependencies int) *coupling.Project {
 // refer puts two references from a package to another in a project, and the packages of the project themselves.
 func refer(project *coupling.Project, source, target coupling.Package) {
 	for _, pkg := range []coupling.Package{source, target} {
-		if pkg.ModulePath == structureModule {
+		if pkg.ModulePath == appModule {
 			project.AddPackage(pkg)
 		}
 	}
@@ -157,7 +151,7 @@ func TestTheWiringOfAnEntrypointIsExpected(t *testing.T) {
 		Action:      "No action needed: an entrypoint is expected to depend on many packages.",
 		Score:       0,
 	}}
-	app, command := packageOfStructure("app"), packageOfStructure("cmd/app")
+	app, command := appPackage("app"), appPackage("cmd/app")
 	volatile := coupling.VolatilityEvidence{Subdomain: coupling.Core}
 
 	itself := wiredTo(90)
@@ -176,10 +170,10 @@ func TestTheWiringOfAnEntrypointIsExpected(t *testing.T) {
 
 // usedBy makes a project in which this many packages refer to one, named store.
 func usedBy(dependents int) *coupling.Project {
-	project, store := coupling.NewProject(structureModule), packageOfStructure("store")
+	project, store := coupling.NewProject(appModule), appPackage("store")
 	project.AddPackage(store)
 	for i := range dependents {
-		refer(project, packageOfStructure(fmt.Sprintf("dependent%d", i)), store)
+		refer(project, appPackage(fmt.Sprintf("dependent%d", i)), store)
 	}
 	return project
 }
@@ -221,7 +215,7 @@ func TestHighAfferentCouplingCountsTheDependents(t *testing.T) {
 }
 
 func TestAPreludeIsExpectedToHaveManyDependents(t *testing.T) {
-	project, store := usedBy(100), packageOfStructure("store")
+	project, store := usedBy(100), appPackage("store")
 	project.Describe(store, coupling.Traits{Prelude: true, Functions: 121})
 
 	got := Structure(project, defaultLimits)
@@ -280,9 +274,9 @@ func TestTheSeverityOfAFindingFollowsTheVolatilityOfItsPackage(t *testing.T) {
 // under one limit, and a size that is as far above its own.
 func hubOfAllKinds(limit uint, evidence coupling.VolatilityEvidence) map[Kind]Issue {
 	const count = 45
-	hub, project := packageOfStructure("app"), wiredTo(count)
+	hub, project := appPackage("app"), wiredTo(count)
 	for i := range count {
-		refer(project, packageOfStructure(fmt.Sprintf("dependent%d", i)), hub)
+		refer(project, appPackage(fmt.Sprintf("dependent%d", i)), hub)
 	}
 	project.Describe(hub, coupling.Traits{Functions: count * maxFunctions / int(limit), Volatility: evidence})
 
@@ -295,7 +289,7 @@ func hubOfAllKinds(limit uint, evidence coupling.VolatilityEvidence) map[Kind]Is
 
 func TestAPackageWithinTheLimitsHasNoIssueHoweverVolatile(t *testing.T) {
 	for _, volatility := range []coupling.Volatility{coupling.LowVolatility, coupling.MediumVolatility, coupling.HighVolatility} {
-		project, app := wiredTo(30), packageOfStructure("app")
+		project, app := wiredTo(30), appPackage("app")
 		project.Describe(app, coupling.Traits{Functions: 120, Types: 60, Volatility: coupling.VolatilityEvidence{Override: volatility}})
 
 		if got := Structure(project, defaultLimits); len(got) != 0 {
@@ -307,8 +301,8 @@ func TestAPackageWithinTheLimitsHasNoIssueHoweverVolatile(t *testing.T) {
 func TestTheStructureIsTheSameWhateverTheOrderInWhichTheProjectWasFilled(t *testing.T) {
 	const packages = 6
 	filled := func(order []int) []Issue {
-		project := coupling.NewProject(structureModule)
-		named := func(i int) coupling.Package { return packageOfStructure(fmt.Sprintf("p%d", i)) }
+		project := coupling.NewProject(appModule)
+		named := func(i int) coupling.Package { return appPackage(fmt.Sprintf("p%d", i)) }
 		for _, i := range order {
 			project.Describe(named(i), coupling.Traits{Functions: 121 + i})
 			for _, j := range order {
