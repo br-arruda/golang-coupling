@@ -36,9 +36,9 @@ front, across the packages: Client.Do. A name that several packages declare is t
 be in front, named as for --impact: store.New, internal/store.Client.Do or example.com/shop/internal/store.New.
 The command exits with 1 when nothing declares the name.
 
-With --history, it analyzes the path at commits spread across the window of --git-months, as they are on the
-branch that is checked out: the oldest, the newest and others between them. Each has the configuration of now
-and the history that it had on its day. What is not committed is in none. It writes nothing in the repository.
+With --history, it analyzes the path at commits of the branch that is checked out, spread across the window of
+--git-months: of those that changed a Go file or a go.mod in it, tests aside, the oldest, the newest and others
+between them. Each has the configuration of now and the history that it had on its day. What is not committed is in none. It writes nothing in the repository.
 
 With --changed-since, it tells what the working tree changed from a revision of git, with what is staged, what
 is not and the new files: for each package, the functions, types, methods, fields, constants and variables that
@@ -85,8 +85,8 @@ Flags:
       --max-depth N         with --impact, look up to N steps away from the package (default: no limit)
       --trace NAME          follow this NAME across the packages: where it is declared, what it uses and
                             what uses it (default: the report);
-                            it does not go with --summary, --json, --baseline, --check, --impact, --all, --max-deps
-                            nor --max-dependents
+                            it does not go with --summary, --json, --baseline, --check, --impact, --all, --max-deps,
+                            --max-dependents, --git-months nor --no-git
       --ai                  print a short text for a coding agent: the ten worst issues, each with its problem
                             and its fix, and a prompt to copy (default: the report);
                             it does not go with --summary, --json, --baseline, --check, --impact, --trace nor --all
@@ -101,10 +101,10 @@ Flags:
       --deps                print the modules outside the project that its packages use, the one that the most of
                             them use first (default: the report);
                             it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
-                            --max-deps nor --max-dependents
+                            --max-deps, --max-dependents, --git-months nor --no-git
       --history[=N]         print how the coupling moved: the grade, the score and the issues at up to N commits
-                            of the branch spread evenly across the window of --git-months, each analyzed as on
-                            its day (default: the report; without N, 12 commits);
+                            of the branch that changed the code, spread evenly across the window of --git-months,
+                            each analyzed as on its day (default: the report; without N, 12 commits);
                             it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
                             --deps, --no-git nor --all
       --changed-since REF   print what changed from REF in what each package declares, and whether other packages

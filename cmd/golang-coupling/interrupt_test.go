@@ -13,8 +13,8 @@ import (
 	"time"
 )
 
-// The git of this test holds the command while it reads the history of the revision, when the copy of the files is there.
-func TestAnInterruptedComparisonRemovesTheCopyOfTheRevision(t *testing.T) {
+// The git of this test holds the command while it reads the history of a revision, when the copy of the files is there.
+func TestTheCopyOfARevisionIsRemovedWhateverSignalEndsTheCommand(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows has no signal that a program sends to another")
 	}
@@ -23,12 +23,25 @@ func TestAnInterruptedComparisonRemovesTheCopyOfTheRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	binary, root := built(t), changedShop(t)
-	for signal, code := range map[syscall.Signal]int{syscall.SIGINT: 130, syscall.SIGTERM: 143} {
+	for _, test := range []struct {
+		signal syscall.Signal
+		code   int
+		asks   []string
+		ignore bool
+	}{
+		{signal: syscall.SIGHUP, code: 129, asks: []string{"--baseline", "v1"}},
+		{signal: syscall.SIGHUP, code: 129, asks: []string{"--history", "--git-months", "600"}},
+		{signal: syscall.SIGINT, code: 130, asks: []string{"--baseline", "v1"}},
+		{signal: syscall.SIGQUIT, code: 131, asks: []string{"--baseline", "v1"}},
+		{signal: syscall.SIGABRT, code: 134, asks: []string{"--baseline", "v1"}},
+		{signal: syscall.SIGTERM, code: 143, asks: []string{"--baseline", "v1"}},
+		{signal: syscall.SIGHUP, code: 0, asks: []string{"--baseline", "v1"}, ignore: true}, // as nohup starts a command
+	} {
 		tools, left := t.TempDir(), temporary(t)
 		held := filepath.Join(tools, "held")
 		script := fmt.Sprintf(`#!/bin/sh
 case "$*" in
-*rev-list*HEAD*) ;;
+*rev-list*HEAD*|*rev-list*--first-parent*) ;;
 *rev-list*) : >'%[1]s'; while [ -e '%[1]s' ]; do sleep 0.05; done ;;
 esac
 exec '%[2]s' "$@"
@@ -41,7 +54,10 @@ exec '%[2]s' "$@"
 		if err != nil {
 			t.Fatal(err)
 		}
-		command := exec.Command(binary, "--baseline", "v1", root)
+		command := exec.Command(binary, append(test.asks, root)...)
+		if test.ignore {
+			command = exec.Command("sh", append([]string{"-c", `trap "" HUP; exec "$0" "$@"`, binary}, append(test.asks, root)...)...)
+		}
 		command.Stdout, command.Stderr = output, output
 		if err := command.Start(); err != nil {
 			t.Fatal(err)
@@ -51,7 +67,10 @@ exec '%[2]s' "$@"
 			t.Error("the files of the revision are not among the temporary ones, so this test shows nothing")
 		}
 
-		err = command.Process.Signal(signal)
+		err = command.Process.Signal(test.signal)
+		if test.ignore {
+			_ = os.Remove(held)
+		}
 		state, waited := command.Process.Wait()
 		_ = os.Remove(held) // lets the git that was held go
 
@@ -59,8 +78,9 @@ exec '%[2]s' "$@"
 		if err := errors.Join(err, waited, unread, output.Close()); err != nil {
 			t.Fatal(err)
 		}
-		if state.ExitCode() != code || len(said) != 0 {
-			t.Errorf("a command that got %v exited %v and wrote %q, want %d and nothing", signal, state, said, code)
+		if state.ExitCode() != test.code || len(said) == 0 == test.ignore {
+			t.Errorf("golang-coupling %v that got %v exited %v and wrote %q, want %d and something only when it ignores the signal: %t",
+				test.asks, test.signal, state, said, test.code, test.ignore)
 		}
 		wantEmpty(t, left)
 	}

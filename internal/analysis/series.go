@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
@@ -11,10 +12,13 @@ import (
 type Series struct {
 	// Moments are at least one, from the oldest.
 	Moments []Moment
-	// Months is the window that they are of, and Commits the number of commits of the branch in it.
+	// Months is the window that they are of, and Commits the number of commits of the branch in it that changed what is
+	// analyzed, among which they are.
 	Months, Commits int
-	// Oldest is the first of those commits, and IsCut says that it is one only because the history of a shallow clone starts
-	// there.
+	// Behind is how many commits of the branch came after the newest of those.
+	Behind int
+	// Oldest is the first commit of the branch in the window, and IsCut says that it is one only because the history of a
+	// shallow clone starts there.
 	Oldest churn.Commit
 	IsCut  bool
 	// Uncommitted are the files that are not as the last commit has them, by their paths from the directory, with "/". No
@@ -28,8 +32,8 @@ type Moment struct {
 	revision *Revision
 }
 
-// SeriesOf takes that number of the commits of the window, or all when they are fewer: the oldest, the newest and others
-// with as many commits between each two of them; one is the newest. Each is analyzed with the configuration of now, which
+// SeriesOf takes that number of the commits of the window that changed what is analyzed, or all when they are fewer: the
+// oldest, the newest and others with as many commits between each two of them; one is the newest. Each is analyzed with the configuration of now, which
 // is read here, once. It reads no code, so that what is wrong is told at once.
 func SeriesOf(options Options, points int) (*Series, error) {
 	root, settings, err := options.open()
@@ -44,22 +48,40 @@ func SeriesOf(options Options, points int) (*Series, error) {
 	if err != nil {
 		return nil, err
 	}
-	uncommitted, err := churn.Uncommitted(branch.Root, filepath.ToSlash(inside))
+	directory := filepath.ToSlash(inside)
+	shownOf := func(files []string) []string { return shown(settings, branch.Root, root, files, "") }
+	uncommitted, err := churn.Uncommitted(branch.Root, directory)
 	if err != nil {
 		return nil, err
 	}
-	series := &Series{Months: options.months(), Commits: len(branch.Commits), Oldest: branch.Commits[0], IsCut: branch.IsCut}
-	for _, place := range spread(len(branch.Commits), points) {
-		commit := branch.Commits[place]
+	changed, err := branch.Changed(directory)
+	if err != nil {
+		return nil, err
+	}
+	var commits []churn.Commit
+	last := 0
+	for i, files := range changed {
+		if len(shownOf(files)) > 0 {
+			commits, last = append(commits, branch.Commits[i]), i
+		}
+	}
+	if len(commits) == 0 {
+		return nil, fmt.Errorf("%w in the last %s that changed a Go file or a go.mod in %s, tests aside",
+			churn.ErrNoCommit, churn.Span(options.months()), options.typed())
+	}
+	series := &Series{
+		Months: options.months(), Commits: len(commits), Behind: len(changed) - 1 - last, Oldest: branch.Commits[0], IsCut: branch.IsCut,
+		Uncommitted: shownOf(uncommitted),
+	}
+	for _, place := range spread(len(commits), points) {
+		commit := commits[place]
 		// The window of the history ends at the date of the commit, as on the day when it was made.
 		options.Present = commit.Date
 		series.Moments = append(series.Moments, Moment{commit, &Revision{
 			options: options, name: commit.Name, root: root, settings: settings,
-			at:     churn.Revision{Root: branch.Root, Commit: commit.Name},
-			unread: ", so the couplings in the code there are unknown.",
+			at: churn.Revision{Root: branch.Root, Commit: commit.Name},
 		}})
 	}
-	series.Uncommitted = series.Moments[0].revision.shown(uncommitted, "")
 	return series, nil
 }
 
@@ -78,7 +100,7 @@ func spread(length, points int) []int {
 
 // Run analyzes the directory as it was, as Revision.Run does. Its error does not name the commit, for a list that does.
 func (m Moment) Run(directory string) (*Analysis, error) {
-	found, err := m.revision.Run(directory)
+	found, err := m.revision.Run(directory, nil)
 	if at, ok := errors.AsType[atRevision](err); ok {
 		at.revision = ""
 		return nil, at

@@ -23,6 +23,7 @@ func changed() Comparison {
 		},
 		Baseline: Baseline{
 			Revision: "main",
+			Commit:   "0123456789abcdef0123456789abcdef01234567",
 			Project:  withPackages(order, old),
 			Manifest: manifest.Manifest{Notes: []manifest.Note{{Name: "a", Text: "In both."}, {Name: "b", Text: "Only then."}}},
 			Comparison: balance.Comparison{
@@ -53,7 +54,7 @@ func withPackages(packages ...coupling.Package) *coupling.Project {
 func TestTheComparisonTellsWhatChangedAndEachIssueOfIt(t *testing.T) {
 	const want = `Coupling Baseline Diff
 ═══════════════════════════════════════════════════════════
-Baseline: main
+Baseline: main (0123456789ab)
 Grade: B -> C
 Balance Score delta: -0.012
 

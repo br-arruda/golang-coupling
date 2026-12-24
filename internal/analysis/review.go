@@ -40,11 +40,11 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	}
 	copied, err := copyOf(r.at, r.root, directory)
 	if err != nil {
-		return nil, copied.explain(err, r.options.typed(), r.name)
+		return nil, copied.explain(err, r.options, r.name)
 	}
 	before, err := sideOf(rules{r.settings, copied.analyzed, r.root})
 	if err != nil {
-		return nil, copied.explain(err, r.root, r.name)
+		return nil, copied.explain(err, r.options, r.name)
 	}
 	reviewer := reviewer{review: made, before: before, now: now, packages: map[string]*changedFiles{}}
 	for _, each := range changed {

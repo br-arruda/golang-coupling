@@ -11,6 +11,7 @@ import (
 // differenceDocument is what changed from a revision. Its lists have the documents of the issues, the resolved ones with the
 // evidence of the revision.
 type differenceDocument struct {
+	Baseline   baselineDocument    `json:"baseline"`
 	New        []issueDocument     `json:"new_issues"`
 	Resolved   []issueDocument     `json:"resolved_issues"`
 	Worsened   []worsenedDocument  `json:"worsened_issues"`
@@ -19,6 +20,12 @@ type differenceDocument struct {
 	Grades     gradeChangeDocument `json:"grade_change"`
 	// Notes are those of the analysis of the revision that are not in the manifest, which is about the current one.
 	Notes []unseenDocument `json:"baseline_notes"`
+}
+
+// baselineDocument is the revision that the analysis is compared with, as the person named it and by its commit.
+type baselineDocument struct {
+	Revision string `json:"revision"`
+	Commit   string `json:"commit"`
 }
 
 // worsenedDocument is an issue as it is now, with what it was at the revision.
@@ -49,6 +56,7 @@ func (b *Baseline) difference(now evidence, current manifest.Manifest) *differen
 	}
 	changed := b.Comparison
 	return &differenceDocument{
+		Baseline:   baselineDocument{Revision: b.Revision, Commit: b.Commit},
 		New:        listOf(changed.New, now.issue),
 		Resolved:   listOf(changed.Resolved, evidenceOf(b.Project, b.CoChanges).issue),
 		Worsened:   listOf(changed.Worsened, now.worsened),

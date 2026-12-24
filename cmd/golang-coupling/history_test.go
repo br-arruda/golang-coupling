@@ -140,3 +140,19 @@ func gitAt(t *testing.T, directory string, at time.Time, arguments ...string) st
 	}
 	return string(output)
 }
+
+func TestTheHistoryIsNotReadForWhatShowsNothingOfIt(t *testing.T) {
+	for _, test := range []struct {
+		args     []string
+		isUnread bool
+	}{
+		{[]string{"--trace", "New"}, true}, {[]string{"--deps"}, true}, {[]string{"--deps", "--json"}, true},
+		{nil, false}, {[]string{"--json"}, false}, {[]string{"--impact", "store"}, false}, {[]string{"--no-git"}, true},
+	} {
+		asked, flags := newRequest(present)
+
+		if err := asked.read(flags, test.args); err != nil || asked.analysis.WithoutHistory != test.isUnread {
+			t.Errorf("golang-coupling %v goes without the history: %t (error %v), want %t", test.args, asked.analysis.WithoutHistory, err, test.isUnread)
+		}
+	}
+}

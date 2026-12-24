@@ -116,6 +116,8 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 	// only when they block. In a comparison, one that became a Medium one is worsened, and not new. A hotspot
 	// and a series count them.
 	r.analysis.AllIssues = r.all || r.json || r.check || r.baseline != "" || r.hotspots != nil || r.history != nil
+	// Neither shows a finding nor a score, which are all that the history bears on, and reading it takes long.
+	r.analysis.WithoutHistory = r.analysis.WithoutHistory || r.trace != "" || r.deps
 	switch flags.NArg() {
 	case 0:
 		return nil

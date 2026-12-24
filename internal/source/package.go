@@ -35,6 +35,9 @@ func (d *Discovery) addPackage(from directory, module Module, excludes func(file
 	for _, name := range from.files {
 		file := filepath.Join(from.path, name)
 		clause, reason := readFile(from.path, name, excludes)
+		if reason == "" || reason == TestFile {
+			d.Inputs = append(d.Inputs, file)
+		}
 		if reason != "" {
 			d.LeftOut = append(d.LeftOut, LeftOut{Path: file, Reason: reason})
 			continue

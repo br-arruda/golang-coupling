@@ -53,7 +53,7 @@ func runIn(options analysis.Options, revision, directory string) (*analysis.Anal
 	if err != nil {
 		return nil, err
 	}
-	return found.Run(directory)
+	return found.Run(directory, nil)
 }
 
 func runAt(t *testing.T, options analysis.Options, revision string) *analysis.Analysis {
@@ -218,6 +218,10 @@ func forEach(t *testing.T, root string, do func(path string, info fs.FileInfo) e
 func TestARevisionThatCannotBeAnalyzedIsToldInPlainWords(t *testing.T) {
 	repository := repositoryOf(t, map[string]string{"notes/a.go": "package notes\n", "docs/guide.md": "", "tool/go.mod": "", "tool/a.go": "package tool\n"})
 	git(t, repository, "tag", "no-module")
+	write(t, filepath.Join(repository, "go.mod"), "go 1.27\n")
+	git(t, repository, "add", "go.mod")
+	git(t, repository, "commit", "--quiet", "--message", "a module with no path")
+	git(t, repository, "tag", "empty-module")
 	write(t, filepath.Join(repository, "go.mod"), "module example.com/shop\n")
 	write(t, filepath.Join(repository, "docs", "a_test.go"), "package docs\n")
 	git(t, repository, "add", "--all")
@@ -234,14 +238,16 @@ func TestARevisionThatCannotBeAnalyzedIsToldInPlainWords(t *testing.T) {
 		{inNoRepository, "HEAD", churn.ErrNoRepository, inNoRepository + " is not inside a git repository"},
 		{"./new", "HEAD", churn.ErrNoDirectory, "at the revision HEAD, the directory ./new did not exist"},
 		{"docs", "HEAD", analysis.ErrNoPackage, "at the revision HEAD, no Go package was found in docs: 1 Go file was passed over (tests: 1)"},
-		{"notes", "no-module", source.ErrNoModule, "at the revision no-module, " + filepath.Join(repository, "notes") + " is not in a Go module"},
-		{"docs", "no-module", source.ErrNoModule, "at the revision no-module, " + filepath.Join(repository, "docs") + " is not in a Go module"},
+		{"notes", "no-module", source.ErrNoModule, "at the revision no-module, the directory notes is not in a Go module"},
+		{"./docs/", "no-module", source.ErrNoModule, "at the revision no-module, the directory ./docs/ is not in a Go module"},
+		{".", "empty-module", nil, "at the revision empty-module, " + filepath.FromSlash("./go.mod") + " declares no module path"},
+		{"notes", "empty-module", nil, "at the revision empty-module, " + filepath.FromSlash("./go.mod") + " declares no module path"},
 	} {
 		above := directoryOf(t, map[string]string{"go.mod": "module example.com/stray\n", "copy/x": ""})
 
 		got, err := runIn(analysis.Options{Path: test.path, Present: present}, test.revision, filepath.Join(above, "copy"))
 
-		if got != nil || !errors.Is(err, test.is) || err.Error() != test.says {
+		if got != nil || test.is != nil && !errors.Is(err, test.is) || fmt.Sprint(err) != test.says {
 			t.Errorf("the analysis of %s at %s gives %+v and the error %v, want only %q", test.path, test.revision, got, err, test.says)
 		}
 	}
@@ -295,7 +301,7 @@ func TestTheLinksAndTheSubmodulesOfARevisionAreToldWithHowMany(t *testing.T) {
 	add("120000", link, "shop/b.go", "shop/c.go")
 	add("160000", commit, "shop/lib")
 	tag("all")
-	const reads = "; the code there is compared with nothing, so an issue of it reads as new."
+	const reads = ", so the couplings in the code there are unknown."
 	for revision, want := range map[string]string{
 		"none": "", "one": "Not read of the revision: 1 link to a file (in/link.go)" + reads,
 		"all": "Not read of the revision: 3 links to files (b.go, c.go, in/link.go) and 1 submodule (lib)" + reads,

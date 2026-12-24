@@ -20,8 +20,11 @@ type seriesDocument struct {
 	AnalyzerVersion string `json:"analyzer_version"`
 	ScoringVersion  string `json:"scoring_version"`
 	Months          int    `json:"months"`
-	// Commits is the number of those of the branch in the window, of which the points and the skipped ones are some.
+	// Commits is the number of those of the branch in the window that changed a Go file or a go.mod, tests aside, of which the
+	// points and the skipped ones are some.
 	Commits int `json:"commits_in_window"`
+	// Behind is how many commits of the branch, with no such change, came after the newest of those.
+	Behind int `json:"commits_behind_head"`
 	// Points are in the order of the branch, from the oldest.
 	Points  []pointDocument   `json:"points"`
 	Skipped []skippedDocument `json:"skipped"`
@@ -57,6 +60,7 @@ func (s SeriesJSON) Write(w io.Writer) error {
 		ScoringVersion:  coupling.ScoringVersion,
 		Months:          s.Months,
 		Commits:         s.Commits,
+		Behind:          s.Behind,
 		Points: listOf(s.Points, func(point Point) pointDocument {
 			return pointDocument{
 				Commit: point.commit, Date: point.date, Summary: point.totals, Unknown: point.unknown, Diagnostics: point.diagnostics,

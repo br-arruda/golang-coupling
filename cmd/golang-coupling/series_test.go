@@ -1,8 +1,6 @@
 package main
 
 import (
-	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,8 +11,8 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/churn"
 )
 
-// movingShop is a repository of five commits, of which the first does not have the directory shop yet, and with a file that
-// is not committed. The tests run in it.
+// movingShop is a repository where the first and the last commit do not change the code of the directory shop, the second
+// makes it with no module yet, and four change it. It has a file that is not committed. The tests run in it.
 func movingShop(t *testing.T) string {
 	t.Helper()
 	root := projectOf(t, map[string]string{"README.md": "Shop.\n", ".coupling.toml": "[volatility]\nhigh = ['shop/internal/tax']\n"})
@@ -28,30 +26,37 @@ func movingShop(t *testing.T) string {
 		gitAt(t, root, at, "commit", "--quiet", "--message", "a change")
 	}
 	commit(170, nil)
+	commit(150, map[string]string{"internal/web/web.go": "package web\n"})
 	commit(120, shop)
 	commit(60, map[string]string{"internal/tax/tax.go": "package tax\n\nvar Rate int\n"})
 	commit(30, map[string]string{"internal/web/tax.go": "package web\n\nimport \"example.com/shop/internal/tax\"\n\nfunc Tax() { tax.Rate = 1 }\n"})
-	commit(1, map[string]string{"internal/web/web.go": "package web\n"})
+	commit(2, map[string]string{"internal/web/web.go": "package web\n"})
+	commit(1, map[string]string{"README.md": "A shop.\n"})
 	write(t, filepath.Join(root, "shop", "internal", "fresh", "fresh.go"), "package fresh\n")
 	t.Chdir(root)
 	return root
 }
 
-// To write the file again after a change that is wanted, replace it with what this test shows.
+// To write a file again after a change that is wanted, replace it with what this test shows.
 func TestTheSeriesOfASmallRepositoryIsTheOneThatIsKept(t *testing.T) {
-	want, err := os.ReadFile(filepath.Join("testdata", "shop-history.golden"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	movingShop(t)
-	left := temporary(t)
+	for file, args := range map[string][]string{"shop-history.golden": nil, "shop-history.json": {"--json"}} {
+		t.Run(file, func(t *testing.T) {
+			want, err := os.ReadFile(filepath.Join("testdata", file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			movingShop(t)
+			linkedAs(t, "1.2.3")
+			left := temporary(t)
 
-	for range 2 {
-		if got := succeed(t, "--history=4", "shop"); got != string(want) {
-			t.Fatalf("the series is\n%s\nwant\n%s", got, want)
-		}
+			for range 2 {
+				if got := succeed(t, append(args, "--history=4", "shop")...); got != string(want) {
+					t.Fatalf("the series is\n%s\nwant\n%s", got, want)
+				}
+			}
+			wantEmpty(t, left)
+		})
 	}
-	wantEmpty(t, left)
 }
 
 func TestTheSeriesTakesTwelveCommitsWithNoNumberAndGoesWithTheOtherFlags(t *testing.T) {
@@ -62,8 +67,8 @@ func TestTheSeriesTakesTwelveCommitsWithNoNumberAndGoesWithTheOtherFlags(t *test
 		args []string
 		want string
 	}{
-		{nil, "\n12 of 26 commits of the branch in the last 6 months, "},
-		{[]string{"--git-months", "4"}, "\n12 of 26 commits of the branch in the last 4 months, "},
+		{nil, "\n12 of 26 commits of the branch in the last 6 months that changed a Go file or a go.mod, "},
+		{[]string{"--git-months", "4"}, "\n12 of 26 commits of the branch in the last 4 months that changed a Go file or a go.mod, "},
 		{[]string{"--config", stable}, "\n  High: 0 -> 0 (0)\n"},
 		{[]string{"--max-deps", "1"}, "\n  High: 0 -> 1 (+1)\n"},
 		{[]string{"--blind-spots"}, "\n  - dynamic-connascence: "},
@@ -81,40 +86,6 @@ func TestTheSeriesTakesTwelveCommitsWithNoNumberAndGoesWithTheOtherFlags(t *test
 	wantOnly(t, file, succeed(t, "--history=2", root))
 }
 
-func TestTheSeriesIsADocumentWhenOneIsAskedFor(t *testing.T) {
-	movingShop(t)
-	linkedAs(t, "1.2.3")
-
-	printed := succeed(t, "--history=5", "--json", "shop")
-
-	var document struct {
-		Version string `json:"analyzer_version"`
-		Commits int    `json:"commits_in_window"`
-		Points  []struct {
-			Date    string `json:"date"`
-			Summary struct {
-				Grade    string `json:"health_grade"`
-				Packages int    `json:"total_packages"`
-				High     int    `json:"high_issues"`
-			} `json:"summary"`
-		} `json:"points"`
-		Skipped []struct{ Commit, Date, Reason string } `json:"skipped"`
-	}
-	if err := json.Unmarshal([]byte(printed), &document); err != nil {
-		t.Fatalf("%v in\n%s", err, printed)
-	}
-	var points []string
-	for _, each := range document.Points {
-		points = append(points, fmt.Sprintf("%s %s %d %d", each.Date[:10], each.Summary.Grade, each.Summary.Packages, each.Summary.High))
-	}
-	if got, want := strings.Join(points, ", "), "2026-05-03 B 2 0, 2026-07-02 B 3 0, 2026-08-01 D 3 1, 2026-08-30 D 3 1"; got != want {
-		t.Errorf("the points are %q, want %q", got, want)
-	}
-	if document.Version != "1.2.3" || document.Commits != 5 || len(document.Skipped) != 1 || document.Skipped[0].Reason != "the directory shop did not exist" {
-		t.Errorf("the document is\n%s\nwant the version 1.2.3, 5 commits and one skipped, that had no directory shop", printed)
-	}
-}
-
 func TestASeriesThatCannotBeMadeSaysWhyInALine(t *testing.T) {
 	root, alone := movingShop(t), projectOf(t, shop)
 	empty := t.TempDir()
@@ -125,6 +96,9 @@ func TestASeriesThatCannotBeMadeSaysWhyInALine(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(root, "new", "go.mod"), "module example.com/new\n")
+	write(t, filepath.Join(root, "loose", "loose.go"), "package loose\n")
+	gitAt(t, root, present, "add", "loose")
+	gitAt(t, root, present, "commit", "--quiet", "--message", "code in no module")
 	const joins = "; to ask for up to that number of commits, join it to the flag: --history="
 	later := present.AddDate(1, 0, 0)
 	for _, test := range []struct {
@@ -134,9 +108,10 @@ func TestASeriesThatCannotBeMadeSaysWhyInALine(t *testing.T) {
 	}{
 		{[]string{"--history", alone}, present, real + " is not inside a git repository"},
 		{[]string{"--history", empty}, present, "the repository has no commit"},
-		{[]string{"--history", "shop"}, later, "the repository has no commit in the last 6 months; the last one is of 2026-08-30"},
-		{[]string{"--history", "--json", "shop", "--git-months=1"}, later, "the repository has no commit in the last month; the last one is of 2026-08-30"},
-		{[]string{"--history", "new"}, present, "none of the commits of the window could be analyzed; at the last one, "},
+		{[]string{"--history", "shop"}, later, "the repository has no commit in the last 6 months; the last one is of 2026-08-31"},
+		{[]string{"--history", "--json", "shop", "--git-months=1"}, later, "the repository has no commit in the last month; the last one is of 2026-08-31"},
+		{[]string{"--history", "new"}, present, "the repository has no commit in the last 6 months that changed a Go file or a go.mod in new, tests aside"},
+		{[]string{"--history", "loose/..."}, present, "none of the commits of the window could be analyzed; at the last one, 83004b73ccb1 of 2026-08-31, the directory loose/... is not in a Go module"},
 		{[]string{"--history", "missing"}, present, "the path does not exist: missing"},
 		{[]string{"--history", "8"}, present, "the path does not exist: 8" + joins + "8"},
 		{[]string{"--history", "0"}, present, "the path does not exist: 0"},
@@ -148,8 +123,7 @@ func TestASeriesThatCannotBeMadeSaysWhyInALine(t *testing.T) {
 		status := run(test.args, test.at, &stdout, &stderr)
 
 		said, isLine := strings.CutSuffix(strings.TrimPrefix(stderr.String(), "golang-coupling: "), "\n")
-		isWhole := said == test.says || strings.HasSuffix(test.says, ", ") && strings.HasPrefix(said, test.says) && strings.HasSuffix(said, ", the directory new did not exist")
-		if status != 1 || stdout.Len() != 0 || !isLine || !isWhole {
+		if status != 1 || stdout.Len() != 0 || !isLine || said != test.says {
 			t.Errorf("golang-coupling %v exited %d, printed %q and says %q; want 1, nothing and %q", test.args, status, stdout.String(), stderr.String(), test.says)
 		}
 		wantEmpty(t, left)

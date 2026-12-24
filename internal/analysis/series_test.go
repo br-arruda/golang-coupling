@@ -40,7 +40,7 @@ func analyzedAt(t *testing.T, moment analysis.Moment) *analysis.Analysis {
 func TestTheMomentsOfASeriesAreSpreadEvenlyFromTheOldestCommitToTheNewest(t *testing.T) {
 	repository := repositoryOf(t, writesAVariable) // of nine days before
 	for day := range 9 {
-		commitChangeAt(t, repository, present.AddDate(0, 0, day-8), filepath.Join(repository, "README.md"))
+		commitChangeAt(t, repository, present.AddDate(0, 0, day-8), filepath.Join(repository, "internal", "web", "web.go"))
 	}
 	for points, want := range map[int][]int{ // the days before the present
 		1: {0}, 2: {9, 0}, 3: {9, 5, 0}, 4: {9, 6, 3, 0}, 9: {9, 8, 7, 6, 5, 4, 3, 2, 0}, 10: {9, 8, 7, 6, 5, 4, 3, 2, 1, 0}, 12: {9, 8, 7, 6, 5, 4, 3, 2, 1, 0},
@@ -54,6 +54,33 @@ func TestTheMomentsOfASeriesAreSpreadEvenlyFromTheOldestCommitToTheNewest(t *tes
 		if !slices.Equal(got, want) || series.Commits != 10 || series.IsCut || len(series.Uncommitted) != 0 {
 			t.Errorf("with %d points the moments are of %v days before, among %d commits, want %v and 10", points, got, series.Commits, want)
 		}
+	}
+}
+
+func TestTheCommitsOfASeriesAreThoseThatChangedWhatIsAnalyzed(t *testing.T) {
+	files := map[string]string{"go.mod": "module example.com/all\n", "shop/go.mod": "module example.com/shop\n", "shop/shop.go": "package shop\n"}
+	files[".coupling.toml"] = "[analysis]\nexclude = ['shop/left/**']\n"
+	repository := repositoryOf(t, files) // of nine days before
+	for day, file := range []string{
+		"shop/README.md", "main.go", "shop/new/new.go", "shop/shop_test.go", "shop/left/a.go", "shop/testdata/a.go", "shop/go.mod", "shop/go.sum", "go.mod",
+	} {
+		commitChangeAt(t, repository, present.AddDate(0, 0, day-8), filepath.Join(repository, filepath.FromSlash(file)))
+	}
+
+	series := seriesOf(t, analysis.Options{Path: filepath.Join(repository, "shop")}, 12)
+
+	var got []int
+	for _, moment := range series.Moments {
+		got = append(got, int(present.Sub(moment.Date)/(24*time.Hour)))
+	}
+	if want := []int{9, 6, 2}; !slices.Equal(got, want) || series.Commits != 3 || series.Behind != 2 {
+		t.Errorf("the moments are of %v days before, among %d commits, %d behind HEAD; want those of %v, 3 and 2", got, series.Commits, series.Behind, want)
+	}
+	later := present.AddDate(1, 0, -1)
+	_, err := analysis.SeriesOf(analysis.Options{Path: filepath.Join(repository, "shop"), Typed: "shop/...", Months: 12, Present: later}, 12)
+	const says = "the repository has no commit in the last 12 months that changed a Go file or a go.mod in shop/..., tests aside"
+	if !errors.Is(err, churn.ErrNoCommit) || err.Error() != says {
+		t.Errorf("the error of a window where nothing of the directory changed is %v, want %q", err, says)
 	}
 }
 
@@ -112,10 +139,10 @@ func TestTheReasonWhyAMomentCannotBeAnalyzedNamesNoRevision(t *testing.T) {
 	repository := repositoryOf(t, map[string]string{"README.md": "Shop.\n"})
 	add := func(files map[string]string) { commitFiles(t, repository, files) }
 	add(map[string]string{"shop/a.go": "package shop\n"})
-	add(map[string]string{"shop/go.mod": "module example.com/shop\n", "shop/a.go": "", "shop/a_test.go": "package shop\n"})
+	add(map[string]string{"shop/a.go": ""})
+	add(map[string]string{"shop/go.mod": "module example.com/shop\n", "shop/a_test.go": "package shop\n"})
 	add(map[string]string{"shop/b.go": "package shop\n"})
 	t.Chdir(repository)
-	shop := filepath.Join(repository, "shop")
 
 	var got []string
 	for _, moment := range seriesOf(t, analysis.Options{Path: "shop", Typed: "./shop/..."}, 12).Moments {
@@ -128,7 +155,7 @@ func TestTheReasonWhyAMomentCannotBeAnalyzedNamesNoRevision(t *testing.T) {
 	}
 
 	want := []string{
-		"the directory ./shop/... did not exist", shop + " is not in a Go module",
+		"the directory ./shop/... is not in a Go module", "the directory ./shop/... did not exist",
 		"no Go package was found in ./shop/...: 1 Go file was passed over (tests: 1)", "example.com/shop",
 	}
 	if !slices.Equal(got, want) {

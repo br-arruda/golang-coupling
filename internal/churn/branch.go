@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -20,6 +21,8 @@ type Commit struct {
 	Name string
 	// Date is the one that git orders it by, the committer's, in UTC.
 	Date time.Time
+	// before is the name of the one before it on the branch, empty for the first.
+	before string
 }
 
 // Branch is what is checked out of a repository, as it moved in a window.
@@ -43,15 +46,15 @@ func BranchOf(path string, months int, present time.Time) (Branch, error) {
 	if err != nil {
 		return Branch{}, err
 	}
-	list, err := git(last.Root, "", "rev-list", "--first-parent", "--timestamp", last.Commit, "--")
+	list, err := git(last.Root, "", "rev-list", "--first-parent", "--parents", "--timestamp", last.Commit, "--")
 	if err != nil {
 		return Branch{}, err
 	}
 	var all []Commit
 	for line := range strings.Lines(list) {
-		date, name, _ := strings.Cut(strings.TrimSpace(line), " ")
-		seconds, _ := strconv.ParseInt(date, 10, 64) // git always writes a number
-		all = append(all, Commit{Name: name, Date: time.Unix(seconds, 0).UTC()})
+		fields := append(strings.Fields(line), "")        // the date, the commit and those before it, of which the first is of the branch
+		seconds, _ := strconv.ParseInt(fields[0], 10, 64) // git always writes a number
+		all = append(all, Commit{Name: fields[1], Date: time.Unix(seconds, 0).UTC(), before: fields[2]})
 	}
 	months = cmp.Or(months, DefaultMonths)
 	start := present.AddDate(0, -months, 0)
@@ -59,11 +62,7 @@ func BranchOf(path string, months int, present time.Time) (Branch, error) {
 	newest, oldest := all[0], all[len(all)-1]
 	commits := slices.DeleteFunc(all, isBefore)
 	if len(commits) == 0 {
-		window := fmt.Sprintf("%d months", months)
-		if months == 1 {
-			window = "month"
-		}
-		return Branch{}, fmt.Errorf("%w in the last %s; the last one is of %s", ErrNoCommit, window, newest.Date.Format(time.DateOnly))
+		return Branch{}, fmt.Errorf("%w in the last %s; the last one is of %s", ErrNoCommit, Span(months), newest.Date.Format(time.DateOnly))
 	}
 	slices.Reverse(commits)
 	branch := Branch{Root: last.Root, Commits: commits}
@@ -75,6 +74,44 @@ func BranchOf(path string, months int, present time.Time) (Branch, error) {
 		branch.IsCut = len(edges) > 0
 	}
 	return branch, nil
+}
+
+// Span is a number of months in words that follow "the last".
+func Span(months int) string {
+	if months == 1 {
+		return "month"
+	}
+	return fmt.Sprintf("%d months", months)
+}
+
+// Changed gives, for each of the commits of the branch, the Go files and the go.mod files at or below a directory of the
+// repository, given with "/", that are not in it as in the one before it on the branch: of a merge, all that it brought. They
+// are given by their paths from the root.
+func (b Branch) Changed(directory string) ([][]string, error) {
+	var pairs strings.Builder
+	places := map[string]int{}
+	for i, each := range b.Commits {
+		pairs.WriteString(strings.TrimSpace(each.Name+" "+each.before) + "\n")
+		places[each.Name] = i
+	}
+	arguments := []string{"--literal-pathspecs", "diff-tree", "--stdin", "-r", "--root", "--name-only", "-z"}
+	if directory != "." {
+		arguments = append(arguments, "--", directory)
+	}
+	output, err := git(b.Root, pairs.String(), arguments...)
+	if err != nil {
+		return nil, err
+	}
+	changed := make([][]string, len(b.Commits))
+	at := 0
+	for record := range strings.SplitSeq(output, "\x00") {
+		if place, isCommit := places[record]; isCommit { // git writes the name of a commit before its files
+			at = place
+		} else if strings.HasSuffix(record, ".go") || path.Base(record) == "go.mod" {
+			changed[at] = append(changed[at], record)
+		}
+	}
+	return changed, nil
 }
 
 // Uncommitted lists the files of a directory of the repository, given with "/", that are not as the last commit has them,

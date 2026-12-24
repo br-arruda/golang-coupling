@@ -10,6 +10,12 @@ import (
 // ErrNoRevision is why there is nothing to read of a revision.
 var ErrNoRevision = errors.New("does not exist in the repository")
 
+// ErrNoCommitName is why a name is refused that git takes for something else: a flag, a range, a file.
+var ErrNoCommitName = errors.New("is not that of a commit: give the name of one, of a branch or of a tag")
+
+// ErrAmbiguous is why the start of the name of a commit is not enough.
+var ErrAmbiguous = errors.New("is ambiguous")
+
 // ErrShallow is why a revision that may be in the whole repository cannot be read from this one.
 var ErrShallow = errors.New("the repository is a shallow clone that does not have the revision")
 
@@ -22,22 +28,63 @@ type Revision struct {
 }
 
 // RevisionOf finds the commit that a person names, by its own name or by a branch, a tag or any other way that git knows,
-// in the repository that holds the path. Its errors are those of Read, ErrNoRevision and
-// ErrShallow, which say what to do when there is a sign of the revision.
+// in the repository that holds the path. Its errors are those of Read and the ones above, which say what to do when there
+// is a sign of the revision.
 func RevisionOf(path, name string) (Revision, error) {
 	root, err := rootOf(path)
 	if err != nil {
 		return Revision{}, err
 	}
-	missing := fmt.Errorf("the revision %s %w", name, ErrNoRevision)
-	if name == "" || strings.HasPrefix(name, "-") {
-		return Revision{}, missing // git takes the second for one of its flags, and never makes a name such as it
+	if strings.HasPrefix(name, "-") || strings.HasPrefix(name, "^") {
+		return Revision{}, fmt.Errorf("the revision %s %w", name, ErrNoCommitName)
+	}
+	if name == "" {
+		return Revision{}, fmt.Errorf("the revision %s %w", name, ErrNoRevision)
 	}
 	commit, err := git(root, "", "rev-parse", "--verify", "--quiet", name+"^{commit}")
 	if errors.Is(err, ErrGitFailed) {
-		return Revision{}, howToHave(root, name, missing)
+		return Revision{}, whyMissing(root, name)
 	}
 	return Revision{Root: root, Commit: strings.TrimSpace(commit)}, err
+}
+
+// whyMissing is the error of a name for which git gives no commit.
+func whyMissing(root, name string) error {
+	if _, err := git(root, "", "cat-file", "-e", name); err == nil || strings.Contains(name, "..") {
+		return fmt.Errorf("the revision %s %w", name, ErrNoCommitName)
+	}
+	if commits := commitsThatStartWith(root, name); len(commits) > 1 {
+		return fmt.Errorf("the revision %s %w: git has %d commits that start so (%s); give more of the name of one",
+			name, ErrAmbiguous, len(commits), strings.Join(commits, ", "))
+	}
+	return howToHave(root, name, fmt.Errorf("the revision %s %w", name, ErrNoRevision))
+}
+
+// commitsThatStartWith gives the commits whose names start so, each with its day and the shortest name that is enough, the
+// newest first.
+func commitsThatStartWith(root, start string) []string {
+	objects, err := git(root, "", "rev-parse", "--disambiguate="+start)
+	if err != nil {
+		return nil
+	}
+	kinds, err := git(root, objects, "cat-file", "--batch-check=%(objecttype) %(objectname)")
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for line := range strings.Lines(kinds) {
+		if name, isCommit := strings.CutPrefix(strings.TrimSpace(line), "commit "); isCommit {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return nil // git would tell the last commit
+	}
+	told, err := git(root, strings.Join(names, "\n")+"\n", "log", "--no-walk", "--stdin", "--format=%h of %cs")
+	if err != nil {
+		return nil
+	}
+	return strings.Split(strings.TrimSpace(told), "\n")
 }
 
 // howToHave adds to the error of a name that git does not know what gives the person the revision, when there is a sign of it.

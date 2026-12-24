@@ -44,12 +44,16 @@ var choices = []choice{
 		{"all", "it lists every place"},
 		{"max-deps", "it lists no issue"},
 		{"max-dependents", "it lists no issue"},
+		{"git-months", "it does not read the history"},
+		{"no-git", "it does not read the history"},
 	}},
 	{flag: "ai", refuses: []refusal{{"all", "it gives the ten worst issues at most"}}},
 	{flag: "hotspots", with: []string{"json"}, own: []string{"verbose"}},
 	{flag: "deps", with: []string{"json"}, refuses: []refusal{
 		{"max-deps", "it lists no issue"},
 		{"max-dependents", "it lists no issue"},
+		{"git-months", "it does not read the history"},
+		{"no-git", "it does not read the history"},
 	}},
 	{flag: "history", with: []string{"json"}, refuses: []refusal{
 		{"no-git", "git has the commits"},

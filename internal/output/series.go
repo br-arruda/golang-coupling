@@ -58,8 +58,11 @@ type Series struct {
 	// Points are at least one, from the oldest, and Skipped are the commits that were taken too and gave none.
 	Points  []Point
 	Skipped []Skipped
-	// Months is the window, and Commits the number of commits of the branch in it.
+	// Months is the window, and Commits the number of commits of the branch in it that changed the code, among which the points
+	// and the skipped ones are.
 	Months, Commits int
+	// Behind is how many commits of the branch came after the newest of those.
+	Behind int
 	// Notes are those of the series itself.
 	Notes []manifest.Note
 	// BlindSpots asks for the description of each blind spot, in place of their number.
@@ -97,10 +100,15 @@ func (s Series) heading() string {
 	if len(s.Skipped) > 0 {
 		lost = fmt.Sprintf("; %d could not be analyzed", len(s.Skipped))
 	}
+	behind := ""
+	if s.Behind > 0 {
+		behind = "The newest of them is " + numbered(s.Behind, "%d commit", "%d commits") + " behind HEAD, with no such change since.\n"
+	}
 	return fmt.Sprintf("Coupling History: %s\n"+
 		"═══════════════════════════════════════════════════════════\n"+
-		"%d of %s of the branch in the last %s, each analyzed with the configuration of now and the %s of history before it%s.\n",
-		s.last().name, len(s.Points)+len(s.Skipped), numbered(s.Commits, "%d commit", "%d commits"), months, months, lost)
+		"%d of %s of the branch in the last %s that changed a Go file or a go.mod, tests aside, "+
+		"each analyzed with the configuration of now and the %s of history before it%s.\n%s",
+		s.last().name, len(s.Points)+len(s.Skipped), numbered(s.Commits, "%d commit", "%d commits"), months, months, lost, behind)
 }
 
 // counts are the numbers of a point that are compared, by the titles that they have in the text.

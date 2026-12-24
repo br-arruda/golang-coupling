@@ -62,8 +62,6 @@ type Revision struct {
 	root     string
 	settings *config.Config
 	at       churn.Revision
-	// unread ends the sentence about the links and the submodules, which are not read: what follows for the reader.
-	unread string
 }
 
 // RevisionOf finds the revision, which is a commit, a branch or a tag, for an analysis of the same directory and with the
@@ -77,18 +75,23 @@ func RevisionOf(options Options, name string) (*Revision, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Revision{
-		options: options, name: name, root: root, settings: settings, at: at,
-		unread: "; the code there is compared with nothing, so an issue of it reads as new.",
-	}, nil
+	return &Revision{options: options, name: name, root: root, settings: settings, at: at}, nil
 }
+
+// Commit is the whole name of the one that the revision is.
+func (r *Revision) Commit() string { return r.at.Commit }
 
 // Run analyzes the directory as it was, with a window of the history that ends at the same moment as that of now. The files
 // of the revision are copied below another directory, which has to be there and empty: the caller makes it and removes it.
-func (r *Revision) Run(directory string) (*Analysis, error) {
+// To compare it with the analysis of now, that one is given, and what it read that no revision can have counts as unchanged.
+func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	made, err := copyOf(r.at, r.root, directory)
 	if err != nil {
-		return nil, made.explain(err, r.options.typed(), r.name)
+		return nil, made.explain(err, r.options, r.name)
+	}
+	taken, err := r.take(now, made)
+	if err != nil {
+		return nil, made.explain(err, r.options, r.name)
 	}
 	got, err := r.options.analyze(rules{r.settings, made.analyzed, r.root}, func(months int, present time.Time) (churn.History, error) {
 		history, err := r.at.Read(months, present)
@@ -96,37 +99,50 @@ func (r *Revision) Run(directory string) (*Analysis, error) {
 		return history, err
 	})
 	if err != nil {
-		return nil, made.explain(err, r.root, r.name)
+		return nil, made.explain(err, r.options, r.name)
 	}
-	if text := r.notRead(made.passedOver); text != "" {
-		got.Manifest.Notes = append(got.Manifest.Notes, manifest.Note{Name: "links-and-submodules", Text: text})
+	for _, each := range []manifest.Note{
+		{Name: "files-of-no-revision", Text: taken.told()},
+		{Name: "links-and-submodules", Text: r.notRead(made.passedOver, taken)},
+	} {
+		if each.Text != "" {
+			got.Manifest.Notes = append(got.Manifest.Notes, each)
+		}
 	}
 	return got, nil
 }
 
-// notRead tells the links and the submodules that an analysis of the directory of now does read, empty when there is none.
-func (r *Revision) notRead(passedOver churn.PassedOver) string {
+// notRead tells the links and the submodules of which nothing was taken and that an analysis of now would read, empty when
+// there is none.
+func (r *Revision) notRead(passedOver churn.PassedOver, taken taken) string {
+	var paths []string
+	for _, each := range passedOver.Links {
+		if !taken.places[each.Path] {
+			paths = append(paths, each.Path)
+		}
+	}
+	passedOver.Submodules = slices.DeleteFunc(passedOver.Submodules, func(place string) bool { return taken.places[place] })
 	var what []string
-	if links := r.shown(passedOver.Links, ""); len(links) > 0 {
+	if links := shown(r.settings, r.at.Root, r.root, paths, ""); len(links) > 0 {
 		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), source.FirstNames(links)))
 	}
-	if submodules := r.shown(passedOver.Submodules, "any.go"); len(submodules) > 0 {
+	if submodules := shown(r.settings, r.at.Root, r.root, passedOver.Submodules, "any.go"); len(submodules) > 0 {
 		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), source.FirstNames(submodules)))
 	}
 	if len(what) == 0 {
 		return ""
 	}
-	return "Not read of the revision: " + strings.Join(what, " and ") + r.unread
+	return "Not read of the revision: " + strings.Join(what, " and ") + ", so the couplings in the code there are unknown."
 }
 
-// shown gives the paths from the analyzed directory, with "/", of those that an analysis of now does not leave out: for a
-// directory, that is asked of a file in it.
-func (r *Revision) shown(paths []string, file string) []string {
+// shown gives the paths from the analyzed directory, with "/", of those from the root of the repository that an analysis of
+// now does not leave out: for a directory, that is asked of a file in it.
+func shown(settings *config.Config, repository, analyzed string, paths []string, file string) []string {
 	var all []string
 	for _, each := range paths {
-		full := filepath.Join(r.at.Root, filepath.FromSlash(each))
-		inside, err := filepath.Rel(r.root, full)
-		if err != nil || isNeverRead(filepath.ToSlash(inside)) || r.settings.Excludes(filepath.Join(full, file)) {
+		full := filepath.Join(repository, filepath.FromSlash(each))
+		inside, err := filepath.Rel(analyzed, full)
+		if err != nil || isNeverRead(filepath.ToSlash(inside)) || settings.Excludes(filepath.Join(full, file)) {
 			continue
 		}
 		all = append(all, filepath.ToSlash(inside))
@@ -143,8 +159,8 @@ func isNeverRead(inside string) bool {
 type revisionCopy struct {
 	// root stands for the one of the repository, and analyzed for the analyzed directory, which is in it.
 	root, analyzed string
-	// barrier is a go.mod that declares no module, above the root. It keeps one that is by chance above the temporary
-	// directories from being taken for that of a revision that has none.
+	// barrier is the go.mod above the root: that of the module which holds the whole repository, or an empty one, which
+	// declares no module. It keeps one that is by chance above the temporary directories from being taken for either.
 	barrier string
 	// passedOver is what the copy does not have.
 	passedOver churn.PassedOver
@@ -159,19 +175,38 @@ func copyOf(at churn.Revision, analyzed, directory string) (revisionCopy, error)
 	if err != nil {
 		return revisionCopy{}, err
 	}
-	// The name of the root is that of a project that has no module at its root.
-	root := filepath.Join(directory, "revision", filepath.Base(at.Root))
+	// The name of the root is that of a project that has no module at its root, and with those above it a part of the import
+	// paths when the module is above it.
+	above, goMod := moduleAbove(at.Root)
+	place, err := filepath.Rel(above, at.Root)
+	if err != nil {
+		return revisionCopy{}, err
+	}
+	root := filepath.Join(directory, "revision", place)
 	made := revisionCopy{root: root, analyzed: filepath.Join(root, inside), barrier: filepath.Join(directory, "revision", "go.mod")}
-	if err := made.prepareIn(directory); err != nil {
+	if err := made.prepareIn(directory, goMod); err != nil {
 		return made, err
 	}
 	made.passedOver, err = at.Copy(filepath.ToSlash(inside), root)
 	return made, err
 }
 
-// prepareIn makes the directories of the copy and the barrier. Once the caller has removed the directory, as when it is
+// moduleAbove is the nearest directory above the repository with a go.mod that can be read, which no revision has, and its
+// text. When there is none, it is the parent of the repository, and no text.
+func moduleAbove(repository string) (directory string, goMod []byte) {
+	for at := filepath.Dir(repository); ; at = filepath.Dir(at) {
+		if text, err := os.ReadFile(filepath.Join(at, "go.mod")); err == nil {
+			return at, text
+		}
+		if at == filepath.Dir(at) {
+			return filepath.Dir(repository), nil
+		}
+	}
+}
+
+// prepareIn makes the directories of the copy and the barrier, with this text. Once the caller has removed the directory, as when it is
 // interrupted, this and the copy fail, and never make it again.
-func (c revisionCopy) prepareIn(directory string) error {
+func (c revisionCopy) prepareIn(directory string, goMod []byte) error {
 	within, err := os.OpenRoot(directory)
 	if err != nil {
 		return err
@@ -181,20 +216,25 @@ func (c revisionCopy) prepareIn(directory string) error {
 		err = within.MkdirAll(inside, 0o700)
 	}
 	if err == nil {
-		err = within.WriteFile(filepath.Join("revision", "go.mod"), nil, 0o600)
+		err = within.WriteFile(filepath.Join("revision", "go.mod"), goMod, 0o600)
 	}
 	return errors.Join(err, within.Close())
 }
 
-// explain says that an error is about a revision, of the directory with this path and not of its copy.
-func (c revisionCopy) explain(err error, path, revision string) error {
-	switch {
-	case errors.Is(err, churn.ErrNoDirectory):
-		return atRevision{revision, fmt.Sprintf("the directory %s did not exist", path), err}
-	case strings.Contains(err.Error(), c.barrier):
-		err = fmt.Errorf("%s is %w", path, source.ErrNoModule)
+// explain says that an error is about a revision, and names its directories as the person gave the analyzed one: neither by
+// those of the copy, which are gone, nor by where the person has them.
+func (c revisionCopy) explain(err error, asked Options, revision string) error {
+	if errors.Is(err, churn.ErrNoDirectory) {
+		return atRevision{revision, fmt.Sprintf("the directory %s did not exist", asked.typed()), err}
 	}
-	return atRevision{revision, strings.ReplaceAll(err.Error(), c.analyzed, path), err}
+	if strings.Contains(err.Error(), c.barrier) {
+		err = fmt.Errorf("the directory %s is %w", asked.typed(), source.ErrNoModule)
+	}
+	says := strings.ReplaceAll(err.Error(), c.analyzed, filepath.Clean(asked.Path))
+	if up, failed := filepath.Rel(c.analyzed, c.root); failed == nil {
+		says = strings.ReplaceAll(says, c.root, filepath.Join(asked.Path, up))
+	}
+	return atRevision{revision, says, err}
 }
 
 // atRevision is an error about a revision, in the words of the command. With no name of it, the error says only what is

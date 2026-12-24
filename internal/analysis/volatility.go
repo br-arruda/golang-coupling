@@ -71,18 +71,20 @@ func placeIn(root, directory string) (string, bool) {
 		return "", false
 	}
 	relative, err := filepath.Rel(root, resolved)
-	if err != nil || !filepath.IsLocal(relative) || inNestedRepository(root, relative) {
+	if err != nil || !filepath.IsLocal(relative) || nestedRepository(root, relative) != "" {
 		return "", false
 	}
 	return filepath.ToSlash(relative), true
 }
 
-// inNestedRepository says whether a directory below the root belongs to a repository of its own, as a submodule does.
-func inNestedRepository(root, relative string) bool {
+// nestedRepository is the repository of its own that a directory below the root belongs to, as a submodule is, by its path
+// from the root: the outermost one, and empty for none.
+func nestedRepository(root, relative string) string {
+	nested := ""
 	for ; relative != "."; relative = filepath.Dir(relative) {
 		if _, err := os.Lstat(filepath.Join(root, relative, ".git")); err == nil {
-			return true
+			nested = relative
 		}
 	}
-	return false
+	return nested
 }
