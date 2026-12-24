@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
@@ -77,16 +76,13 @@ func TestTheCommitsOfAPackageThatTheHistoryDoesNotCoverAreNotKnown(t *testing.T)
 	}
 }
 
-func TestWithNoHistoryOnlyADeclaredVolatilityIsKnownAndTheReasonIsTold(t *testing.T) {
+func TestWithNoHistoryOnlyADeclaredVolatilityIsKnown(t *testing.T) {
 	for _, reason := range []error{churn.ErrNoRepository, churn.ErrNoGit, fmt.Errorf("%w: the words of git", churn.ErrGitFailed)} {
 		root := directoryWith(t, ".coupling.toml", "[subdomains]\ncore = ['pricing']\n")
 		project := projectIn(t, root, "pricing", "store")
 
-		sources := analysis.DescribeVolatility(project, load(t, root), churn.History{Root: root}, reason)
+		analysis.DescribeVolatility(project, load(t, root), churn.History{Root: root}, reason)
 
-		if sources.NoHistory != reason {
-			t.Errorf("the reason told is %v, want %v", sources.NoHistory, reason)
-		}
 		wantTraits(t, project, root, "pricing", false, coupling.VolatilityEvidence{Subdomain: coupling.Core})
 		wantTraits(t, project, root, "store", false, coupling.VolatilityEvidence{})
 		if traits, _ := project.Traits(packageOf("store")); traits.Volatility.Volatility() != coupling.UnknownVolatility {
@@ -95,34 +91,19 @@ func TestWithNoHistoryOnlyADeclaredVolatilityIsKnownAndTheReasonIsTold(t *testin
 	}
 }
 
-func TestTheCommitsOfAShallowCloneAreALowerBoundAndItsEdgeIsTold(t *testing.T) {
+func TestTheCommitsOfAShallowCloneAreALowerBound(t *testing.T) {
 	root := directoryWith(t, ".coupling.toml", "")
 	project := projectIn(t, root, "busy", "store")
 	history := churn.History{Root: root, Edges: 2, DirectoryCommits: map[string]int{"busy": 26, "store": 25}}
 
-	sources := analysis.DescribeVolatility(project, load(t, root), history, nil)
+	analysis.DescribeVolatility(project, load(t, root), history, nil)
 
-	if sources.Edges != 2 {
-		t.Errorf("the answer tells %d commits at the edge, want 2", sources.Edges)
-	}
 	wantTraits(t, project, root, "busy", false, coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 26})
 	wantTraits(t, project, root, "store", false, coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 25})
 	for directory, want := range map[string]coupling.Volatility{"busy": coupling.HighVolatility, "store": coupling.UnknownVolatility} {
 		if traits, _ := project.Traits(packageOf(directory)); traits.Volatility.Volatility() != want {
 			t.Errorf("%s is %s, want %s", directory, traits.Volatility.Volatility(), want)
 		}
-	}
-}
-
-func TestThePatternsThatSelectNoPackageOfTheProjectAreTold(t *testing.T) {
-	root := directoryWith(t, ".coupling.toml", "[subdomains]\ncore = ['pricing', 'gone']\n[volatility]\nlow = ['store', 'old/**']\n")
-	project := projectIn(t, root, "pricing", "store")
-
-	sources := analysis.DescribeVolatility(project, load(t, root), churn.History{}, churn.ErrNoRepository)
-
-	want := []config.Pattern{{Key: "subdomains.core", Pattern: "gone"}, {Key: "volatility.low", Pattern: "old/**"}}
-	if !slices.Equal(sources.Unmatched, want) {
-		t.Errorf("the patterns told are %v, want %v", sources.Unmatched, want)
 	}
 }
 

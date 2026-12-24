@@ -72,6 +72,7 @@ func Run(options Options) (*Analysis, error) {
 		Name:              nameOf(found),
 		Project:           project,
 		Report:            balance.NewReport(project, issuesOf(project, options.limits(settings), coChanges(found, history)), options.AllIssues),
+		Manifest:          manifest.New(factsOf(settings, found, project, history, noHistory)),
 		ConfigurationFile: settings.File(),
 		Months:            options.months(),
 	}, nil
