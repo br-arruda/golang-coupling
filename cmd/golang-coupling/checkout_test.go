@@ -1,0 +1,154 @@
+package main
+
+import (
+	"maps"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// checkoutOf is a clone of the repository made with these options of git.
+func checkoutOf(t *testing.T, repository string, options ...string) string {
+	t.Helper()
+	clone := filepath.Join(t.TempDir(), "clone")
+	git(t, repository, append(append([]string{"clone", "--quiet", "--no-local"}, options...), repository, clone)...)
+	return clone
+}
+
+// wantSaidOnce wants each of these texts once in what the command printed.
+func wantSaidOnce(t *testing.T, printed string, texts ...string) {
+	t.Helper()
+	for _, text := range texts {
+		if got := strings.Count(printed, text); got != 1 {
+			t.Errorf("%q is there %d times, want once:\n%s", text, got, printed)
+		}
+	}
+}
+
+func TestACheckoutThatHasNoLinksAndNoChangeIsToldWithNoChangeAndItsUnreadFilesOnce(t *testing.T) {
+	repository := changingShop(t)
+	write(t, filepath.Join(repository, "to"), "../rates/now.go")
+	link := strings.TrimSpace(git(t, repository, "hash-object", "-w", "to"))
+	git(t, repository, "update-index", "--add", "--cacheinfo", "120000,"+link+",internal/web/link.go")
+	git(t, repository, "commit", "--quiet", "--message", "a link")
+
+	printed := succeed(t, "--baseline", "HEAD", checkoutOf(t, repository, "-c", "core.symlinks=false"))
+
+	wantSaidOnce(t, printed, "\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 1\n", "\nBalance Score delta: 0.000\n",
+		"1 file (internal/web/link.go) could not be read or parsed, so the couplings in it are unknown.")
+	if strings.Contains(printed, "Notes of the baseline:") {
+		t.Errorf("the baseline has notes of its own, want none:\n%s", printed)
+	}
+}
+
+// sparseShop is a clone of the changing shop, made with these options, whose sparse checkout has only its command.
+func sparseShop(t *testing.T, options ...string) string {
+	t.Helper()
+	repository := changingShop(t)
+	write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nvar Port = 80\n\nfunc main() {}\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a command")
+	git(t, repository, "config", "uploadpack.allowFilter", "true")
+	clone := checkoutOf(t, repository, append([]string{"--sparse"}, options...)...)
+	git(t, clone, "sparse-checkout", "set", "cmd")
+	return clone
+}
+
+func TestEveryOutputSaysOnceThatTheCheckoutIsSparse(t *testing.T) {
+	const note = "2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, so the couplings of the code there are unknown"
+	clone := sparseShop(t)
+	for _, flags := range []string{
+		"", "--summary", "--json", "--check", "--ai", "--hotspots", "--hotspots --json", "--deps", "--deps --json", "--impact cmd/shop", "--trace Port",
+		"--changed-since HEAD",
+	} {
+		t.Run(flags, func(t *testing.T) { wantSaidOnce(t, succeed(t, append(strings.Fields(flags), clone)...), note) })
+	}
+	for _, flags := range []string{"", "--summary", "--check", "--ai", "--json"} {
+		if printed := succeed(t, append(strings.Fields(flags), clone)...); !strings.Contains(printed, "2 Go file(s) are not in the sparse checkout") {
+			t.Errorf("with %q the reason of the grade is not that the checkout is sparse:\n%s", flags, printed)
+		}
+	}
+}
+
+// A point is read as the revision of a comparison is, so the newest one of a clean tree is what the summary says of it.
+func TestTheNewestPointOfTheSeriesHasTheGradeOfTheSummary(t *testing.T) {
+	generates := projectOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", ".gitignore": "gen/\n", ".coupling.toml": "[subdomains]\ncore = ['gen']\n",
+		"web/web.go": "package web\n\nimport \"example.com/shop/gen\"\n\nfunc Set() { gen.X = 1 }\n", "main.go": "package main\n\nfunc main() {}\n",
+	})
+	git(t, generates, "init", "--quiet", "--initial-branch=main")
+	git(t, generates, "add", "--all")
+	git(t, generates, "commit", "--quiet", "--message", "a shop")
+	write(t, filepath.Join(generates, "gen", "g.go"), "package gen\n\nvar X int\n")
+	for name, test := range map[string]struct{ root, summary, point, note string }{
+		"code that git ignores": {
+			generates, "\nGrade: D | Balance Score: 0.00/1.00 | Packages: 3\n", "  D      0.000         3          1        0  ",
+			"\n  - 1 file that no revision has was taken with what the checkout has now, so what changed in such a file, and whether it was there at the time, " +
+				"is not told: 1 that git ignores (gen/g.go).\n",
+		},
+		"a sparse checkout": {
+			sparseShop(t), "\nGrade: B | Balance Score: 1.00/1.00 | Packages: 1\n", "  B*     1.000         1          0        0  ",
+			"\n  - 2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, ",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantSaidOnce(t, succeed(t, "--summary", test.root), test.summary)
+			wantSaidOnce(t, succeed(t, "--history=1", test.root), test.point, test.note)
+			wantSaidOnce(t, succeed(t, "--history=1", "--json", test.root), strings.TrimSpace(strings.TrimPrefix(test.note, "\n  - ")))
+		})
+	}
+}
+
+// Git tells of the commit where a shallow clone starts the files that it has, and not which of them it changed.
+func TestTheSeriesOfAShallowCloneSaysThatWhatItsFirstCommitChangedIsNotKnown(t *testing.T) {
+	const counted = "The first of them is counted, although it may have changed none of these files: this shallow clone starts there, and does not have what it changed.\n"
+	repository := changingShop(t)
+	commit := func(file, content string) {
+		write(t, filepath.Join(repository, file), content)
+		git(t, repository, "add", "--all")
+		git(t, repository, "commit", "--quiet", "--message", "a change")
+	}
+	commit("README.md", "A shop.\n")
+	commit("main.go", "package main\n")
+	for depth, want := range map[string]string{
+		"1": "\n1 of 1 commit of the branch", "2": "\n2 of 2 commits of the branch",
+	} {
+		printed := succeed(t, "--history", checkoutOf(t, repository, "--depth="+depth))
+
+		wantSaidOnce(t, printed, want, "of history before it.\n"+counted, "\n  - The history starts at ")
+	}
+	if printed := succeed(t, "--history", repository); strings.Contains(printed, counted) {
+		t.Errorf("the whole repository is taken for a shallow clone:\n%s", printed)
+	}
+	commit("only.md", "")
+	git(t, repository, "rm", "--quiet", "-r", "internal", "main.go", "go.mod")
+	commit("other.md", "")
+	commit("go.mod", shop["go.mod"])
+	commit("main.go", "package main\n")
+	if printed := succeed(t, "--history", checkoutOf(t, repository, "--depth=3")); strings.Contains(printed, counted) || !strings.Contains(printed, "\n2 of 2 commits") {
+		t.Errorf("a first commit with no Go file, which changed none, is counted:\n%s", printed)
+	}
+}
+
+// In the clone that a workflow makes with a filter and a sparse checkout, the files that the checkout has are all there is.
+func TestASparseCheckoutWithNoChangeIsToldWithNoChange(t *testing.T) {
+	const note = "2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, "
+	for name, options := range map[string][]string{"a clone": nil, "a partial clone": {"--filter=blob:none"}} {
+		t.Run(name, func(t *testing.T) {
+			clone := sparseShop(t, options...)
+			before := sumsOf(t, clone)
+
+			printed := succeed(t, "--baseline", "HEAD", clone)
+			document := succeed(t, "--baseline", "HEAD", "--json", clone)
+			gate := succeed(t, "--check", "--baseline", "HEAD", clone)
+
+			wantSaidOnce(t, printed, "\nGrade: B -> B\n0 internal couplings, and 2 Go file(s) are not in the sparse checkout: too little data",
+				"\nBalance Score delta: 0.000\n", "\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 0\n", note)
+			wantSaidOnce(t, document, note, `"baseline_notes": []`)
+			wantSaidOnce(t, gate, note)
+			if after := sumsOf(t, clone); !maps.Equal(after, before) {
+				t.Errorf("the clone has %d files, and there were %d: want each as it was", len(after), len(before))
+			}
+		})
+	}
+}

@@ -1,0 +1,147 @@
+package analysis_test
+
+import (
+	"errors"
+	"maps"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
+)
+
+// checkoutOf is a clone of the repository made with these options of git.
+func checkoutOf(t *testing.T, repository string, options ...string) string {
+	t.Helper()
+	clone := filepath.Join(realDirectory(t), "clone")
+	git(t, repository, append(append([]string{"clone", "--quiet", "--no-local"}, options...), repository, clone)...)
+	return clone
+}
+
+// Go cannot build a package with such a file, so what is said of it is true on both sides.
+func TestALinkIsUnchangedInACheckoutThatHasNoLinksAndNoChange(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "web/web.go": "package web\n", "gen/gen.go": "package gen\n\nvar X int\n",
+		"shared/set.txt": writesTheGenerated, "to-set": "../shared/set.txt", "to-outside": "../../set.go",
+	})
+	for link, to := range map[string]string{"web/set.go": "to-set", "web/outside.go": "to-outside"} {
+		git(t, repository, "update-index", "--add", "--cacheinfo", "120000,"+objectOf(t, repository, "HEAD:"+to)+","+link)
+	}
+	git(t, repository, "commit", "--quiet", "--message", "links")
+	clone := checkoutOf(t, repository, "-c", "core.symlinks=false")
+
+	wantNoChange(t, clone, 0)
+
+	now, then, _, _ := comparedWith(t, clone, "HEAD")
+	unread := manifest.Note{Name: "files-unreadable", Text: "2 files (web/outside.go and web/set.go) could not be read or parsed, so the couplings in them are unknown."}
+	if !slices.Contains(now.Manifest.Notes, unread) || !slices.Equal(then.Manifest.Notes, now.Manifest.Notes) {
+		t.Errorf("the notes are\n%+v\nand those of the revision\n%+v\nwant the same, with %+v", now.Manifest.Notes, then.Manifest.Notes, unread)
+	}
+}
+
+// sparseShop is a sparse checkout, that has only these directories, of a project with a strong coupling between two packages.
+func sparseShop(t *testing.T, repository string, directories ...string) string {
+	t.Helper()
+	clone := checkoutOf(t, repository, "--sparse")
+	git(t, clone, append([]string{"sparse-checkout", "set"}, directories...)...)
+	return clone
+}
+
+var shopWithACommand = map[string]string{
+	"go.mod": "module example.com/shop\n", "cmd/shop/main.go": "package main\n\nfunc main() {}\n",
+	"internal/web/web.go":     strings.ReplaceAll(writesTheGenerated, "shop/gen", "shop/internal/gen"),
+	"internal/gen/gen.go":     "package gen\n\nvar X int\n",
+	"internal/gen/x_test.go":  "package gen\n",
+	"internal/out/out.go":     "package out\n",
+	"internal/testdata/no.go": "package no\n",
+	"docs/guide.md":           "",
+	".coupling.toml":          "[analysis]\nexclude = ['internal/out/**']\n[subdomains]\ngeneric = ['**']\n[volatility]\nlow = ['internal/gen']\nhigh = ['gone']\n",
+}
+
+func TestTheFilesThatASparseCheckoutLeavesOutAreToldAndKeepTheGradeAtABAtBest(t *testing.T) {
+	repository := repositoryOf(t, shopWithACommand)
+	whole := run(t, analysis.Options{Path: repository})
+
+	for _, withoutHistory := range []bool{false, true} {
+		got := run(t, analysis.Options{Path: sparseShop(t, repository, "cmd"), WithoutHistory: withoutHistory})
+
+		facts := manifest.Facts{
+			NotCheckedOut: []string{"internal/gen/gen.go", "internal/web/web.go"}, Excluded: []string{"internal/out/out.go"},
+			Unmatched: []string{"volatility.high: gone"},
+		}
+		if withoutHistory {
+			facts.NoHistory = manifest.TurnedOff
+		}
+		wantFacts(t, got, facts)
+		if cap := "0 internal couplings, and 2 Go file(s) are not in the sparse checkout: "; !strings.HasPrefix(got.Report.Cap(), cap) {
+			t.Errorf("the grade %s has the cap %q, want one that starts with %q", got.Report.Grade, got.Report.Cap(), cap)
+		}
+	}
+	for path, name := range map[string]string{
+		sparseShop(t, repository, "cmd", "internal"):                             "the whole of the project",
+		filepath.Join(sparseShop(t, repository, "internal/web"), "internal/web"): "the whole of the directory",
+	} {
+		for _, note := range run(t, analysis.Options{Path: path}).Manifest.Notes {
+			if note.Name == "files-not-checked-out" {
+				t.Errorf("a sparse checkout that has %s has the note %q, want none", name, note.Text)
+			}
+		}
+	}
+	if got := run(t, analysis.Options{Path: sparseShop(t, repository, "cmd", "internal")}); !reflect.DeepEqual(got.Report, whole.Report) || !reflect.DeepEqual(got.Manifest, whole.Manifest) {
+		t.Errorf("a sparse checkout that has the whole of the project gives\n%+v\nwant\n%+v", got, whole)
+	}
+}
+
+func TestASparseCheckoutWithNoPackageSaysHowManyFilesItLeavesOut(t *testing.T) {
+	_, err := analysis.Run(analysis.Options{Path: sparseShop(t, repositoryOf(t, shopWithACommand), "docs"), Typed: ".", Present: present})
+
+	want := "no Go package was found in .: 4 Go files were passed over (left out by the configuration: 1, not in the checkout, which is sparse: 3)"
+	if !errors.Is(err, analysis.ErrNoPackage) || err.Error() != want {
+		t.Errorf("the error is %v, want %s", err, want)
+	}
+}
+
+// The two sides are read through what the checkout has: a package that moved where nobody looks is neither gone nor new.
+func TestWhatASparseCheckoutLeavesOutIsLeftOutOfTheRevisionToo(t *testing.T) {
+	repository := repositoryOf(t, shopWithACommand)
+	git(t, repository, "mv", "internal/web", "internal/site")
+	write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nfunc main() { println() }\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a move")
+	for name, clone := range map[string]string{
+		"a clone":         sparseShop(t, repository, "cmd"),
+		"a partial clone": sparsePartialShop(t, repository, "cmd"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			before := stateOf(t, clone)
+
+			wantNoChange(t, clone, 0)
+
+			now, then, _, _ := comparedWith(t, clone, "HEAD")
+			// Whether the patterns select something is about the files of now.
+			if want := now.Manifest.Notes[:2]; !slices.Equal(then.Manifest.Notes, want) || want[0].Name != "files-not-checked-out" {
+				t.Errorf("the notes of the revision are\n%+v\nwant\n%+v", then.Manifest.Notes, want)
+			}
+			if after := stateOf(t, clone); !maps.Equal(after, before) {
+				t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
+			}
+		})
+	}
+
+	_, then, changed, _ := comparedWith(t, sparseShop(t, repository, "cmd"), "HEAD~1")
+
+	if then.Report.NotCheckedOut != 2 || len(changed.New)+len(changed.Resolved) != 0 {
+		t.Errorf("the revision before the move leaves out %d files and the comparison is %+v, want 2 and nothing new nor resolved", then.Report.NotCheckedOut, changed)
+	}
+}
+
+func sparsePartialShop(t *testing.T, repository string, directories ...string) string {
+	t.Helper()
+	git(t, repository, "config", "uploadpack.allowFilter", "true")
+	clone := checkoutOf(t, repository, "--sparse", "--filter=blob:none")
+	git(t, clone, append([]string{"sparse-checkout", "set"}, directories...)...)
+	return clone
+}

@@ -63,6 +63,7 @@ func Read(found *Discovery) *Reading {
 	}
 	project := coupling.NewProject(modules...)
 	project.SetRoot(found.Root)
+	project.SetNotCheckedOut(found.notCheckedOut())
 	reader := newReader(found, project)
 	reader.readAll()
 	return reader.told()

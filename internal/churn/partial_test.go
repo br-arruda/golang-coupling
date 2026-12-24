@@ -113,3 +113,17 @@ func TestAFailureOfAnotherCauseIsNotToldAsThatOfAPartialClone(t *testing.T) {
 		t.Errorf("the error is %v, want one of git", err)
 	}
 }
+
+// The links are read before the files, to know which file each one leads to.
+func TestTheLinksThatAPartialCloneLacksAreToldAsLinks(t *testing.T) {
+	r := newRepository(t)
+	r.git("config", "uploadpack.allowFilter", "true")
+	r.put(map[string]string{"a.go": "package a\n", "b.go": "package b\n", "to-a": "a.go"})
+	r.git("add", "--all")
+	r.git("update-index", "--add", "--cacheinfo", "120000,"+r.git("hash-object", "-w", "to-a")+",link.go")
+	r.git("commit", "--quiet", "--message", "a link")
+
+	_, err := revisionOf(t, r.clone("--filter=blob:none", "--no-checkout").dir, "HEAD").Copy(".", t.TempDir())
+
+	wantPartial(t, err, "symbolic links to read (1 of 1)")
+}

@@ -107,8 +107,9 @@ func TestWhatALinkLeadsToIsUnchangedInACheckoutWithNoChange(t *testing.T) {
 		"1 behind links (gen/x.go).")
 }
 
-// everyInput is a repository in a module that is above it, with all that an analysis reads and no revision has.
-func everyInput(t *testing.T) string {
+// everyInput is a repository in a module that is above it, with all that an analysis reads and no revision has, and with what
+// is behind a link only when it is asked for: a system may refuse to make one.
+func everyInput(t *testing.T, withLinks bool) string {
 	t.Helper()
 	inner := repositoryOf(t, map[string]string{"go.mod": "module example.com/lib\n", "lib.go": "package lib\n\nvar X int\n"})
 	above := directoryOf(t, map[string]string{"go.mod": "module example.com/all\n", "in/repository/x": "", "x.go": "package gen\n\nvar Behind int\n"})
@@ -116,12 +117,15 @@ func everyInput(t *testing.T) string {
 	for file, content := range map[string]string{
 		".gitignore": "ignored*\ngo.work\n",
 		"web/web.go": "package web\n\nimport (\n\t\"example.com/all/in/repository/gen\"\n\t\"example.com/all/in/repository/ignored\"\n\t\"example.com/lib\"\n" +
-			"\t\"example.com/tool\"\n)\n\nfunc Set() { gen.Behind, gen.Beside, ignored.X, lib.X, tool.X = 1, 1, 1, 1, 1 }\n",
+			"\t\"example.com/tool\"\n)\n\nfunc Set() { gen.Beside, ignored.X, lib.X, tool.X = 1, 1, 1, 1 }\n",
 		"gen/gen.go": "package gen\n", "mixed/mixed.go": "package mixed\n", "apart/apart.go": "package apart\n", "tool/tool.go": "package tool\n\nvar X int\n",
 	} {
 		write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
 	}
-	linkIn(t, repository, "gen/behind.go", "../../../x.go")
+	if withLinks {
+		linkIn(t, repository, "gen/behind.go", "../../../x.go")
+		write(t, filepath.Join(repository, "web", "behind.go"), "package web\n\nimport \"example.com/all/in/repository/gen\"\n\nfunc SetBehind() { gen.Behind = 1 }\n")
+	}
 	git(t, repository, "init", "--quiet", "--initial-branch=main")
 	git(t, repository, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", inner, "lib")
 	git(t, repository, "add", "--all")
@@ -136,27 +140,41 @@ func everyInput(t *testing.T) string {
 	write(t, filepath.Join(repository, ".git", "info", "exclude"), "/apart/go.mod\n/tool/go.mod\n")
 	git(t, repository, "clone", "--quiet", "--no-local", inner, "ignored-repository")
 	write(t, filepath.Join(repository, "ignored-repository", "go.mod"), "module example.com/other\n")
-	write(t, filepath.Join(repository, "ignored-link", "README.md"), "")
-	linkIn(t, repository, "ignored-link/link.go", "../../../x.go")
+	if withLinks {
+		write(t, filepath.Join(repository, "ignored-link", "README.md"), "")
+		linkIn(t, repository, "ignored-link/link.go", "../../../x.go")
+	}
 	return repository
 }
 
 func TestWhateverAnAnalysisOfNowReadsIsUnchangedInACheckoutWithNoChange(t *testing.T) {
-	repository := everyInput(t)
-	before := stateOf(t, repository)
+	const follows = " files that no revision has were taken as unchanged, with what the checkout has now, so what changed in such a file is not told: "
+	const ignored = " that git ignores (apart/go.mod, ignored-repository/go.mod, tool/go.mod, go.work, gen/ignored_beside.go and "
+	const ofSubmodules = " more), 3 of submodules (lib/go.mod, lib/ignored.go, lib/lib.go), "
+	const above = "1 outside the repository (../../go.mod)."
+	for name, test := range map[string]struct {
+		withLinks bool
+		want      string
+	}{
+		"with links":    {true, "15" + follows + "10" + ignored + "5" + ofSubmodules + "1 behind links (gen/behind.go), " + above},
+		"without links": {false, "13" + follows + "9" + ignored + "4" + ofSubmodules + above},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repository := everyInput(t, test.withLinks)
+			before := stateOf(t, repository)
 
-	if couplings := run(t, analysis.Options{Path: repository}).Report.InternalCouplings; couplings != 4 {
-		t.Errorf("the analysis of now has %d couplings between packages of the project, want those of web to gen, ignored, lib and tool", couplings)
-	}
-	note := wantNoChange(t, repository, 2)
-	wantNoChange(t, filepath.Join(repository, "web"), 0)
-	wantNoChange(t, filepath.Join(repository, "tool"), 0)
+			if couplings := run(t, analysis.Options{Path: repository}).Report.InternalCouplings; couplings != 4 {
+				t.Errorf("the analysis of now has %d couplings between packages of the project, want those of web to gen, ignored, lib and tool", couplings)
+			}
+			note := wantNoChange(t, repository, 2)
+			wantNoChange(t, filepath.Join(repository, "web"), 0)
+			wantNoChange(t, filepath.Join(repository, "tool"), 0)
 
-	wantNote(t, note, "15 files that no revision has were taken as unchanged, with what the checkout has now, so what changed in such a file is not told: "+
-		"10 that git ignores (apart/go.mod, ignored-repository/go.mod, tool/go.mod, go.work, gen/ignored_beside.go and 5 more), "+
-		"3 of submodules (lib/go.mod, lib/ignored.go, lib/lib.go), 1 behind links (gen/behind.go), 1 outside the repository (../../go.mod).")
-	if after := stateOf(t, repository); !maps.Equal(after, before) {
-		t.Errorf("the files of the repository were\n%v\nand are\n%v", before, after)
+			wantNote(t, note, test.want)
+			if after := stateOf(t, repository); !maps.Equal(after, before) {
+				t.Errorf("the files of the repository were\n%v\nand are\n%v", before, after)
+			}
+		})
 	}
 }
 
@@ -164,38 +182,44 @@ func TestWhatTheChangeDidWithCodeOfNoRevisionIsStillNew(t *testing.T) {
 	files := map[string]string{"go.mod": "module example.com/shop\n", "web/web.go": "package web\n", ".gitignore": "/gen/\nforced.go\n",
 		".coupling.toml": "[subdomains]\ncore = ['gen', 'lib']\n"}
 	inner, outside := repositoryOf(t, map[string]string{"gen.go": "package gen\n\nvar X int\n"}), directoryOf(t, map[string]string{"x.go": writesTheGenerated})
-	change := func(t *testing.T, edit func(root string)) (changed balance.Comparison, then *analysis.Analysis, note string) {
+	change := func(t *testing.T, edit func(t *testing.T, root string)) (changed balance.Comparison, then *analysis.Analysis, note string) {
 		t.Helper()
 		repository := repositoryOf(t, files)
 		write(t, filepath.Join(repository, "gen", "gen.go"), "package gen\n\nvar X int\n")
-		edit(repository)
+		edit(t, repository)
 		_, then, changed, note = comparedWith(t, repository, "HEAD~1")
 		return changed, then, note
 	}
-	commit := func(root string) {
+	commit := func(t *testing.T, root string) {
+		t.Helper()
 		git(t, root, "add", "--all")
 		git(t, root, "commit", "--quiet", "--message", "a change")
 	}
-	for name, edit := range map[string]func(root string){
-		"a coupling to a package that git ignores": func(root string) {
+	for name, edit := range map[string]func(t *testing.T, root string){
+		"a coupling to a package that git ignores": func(t *testing.T, root string) {
+			t.Helper()
 			write(t, filepath.Join(root, "web", "web.go"), writesTheGenerated)
-			commit(root)
+			commit(t, root)
 		},
-		"a file that git does not have yet": func(root string) {
+		"a file that git does not have yet": func(t *testing.T, root string) {
+			t.Helper()
 			write(t, filepath.Join(root, "web", "web.go"), "package web\n\nvar X int\n")
-			commit(root)
+			commit(t, root)
 			write(t, filepath.Join(root, "web", "set.go"), writesTheGenerated)
 		},
-		"a file that git has although it is told to ignore it": func(root string) {
+		"a file that git has although it is told to ignore it": func(t *testing.T, root string) {
+			t.Helper()
 			write(t, filepath.Join(root, "web", "forced.go"), writesTheGenerated)
 			git(t, root, "add", "--force", "web/forced.go")
-			commit(root)
+			commit(t, root)
 		},
-		"a link": func(root string) {
+		"a link": func(t *testing.T, root string) {
+			t.Helper()
 			linkIn(t, root, "web/set.go", outside+"/x.go")
-			commit(root)
+			commit(t, root)
 		},
-		"a link that leads elsewhere": func(root string) {
+		"a link that leads elsewhere": func(t *testing.T, root string) {
+			t.Helper()
 			linkIn(t, root, "web/set.go", "../web/web.go/none")
 			git(t, root, "add", "--all")
 			git(t, root, "commit", "--quiet", "--amend", "--message", "the first")
@@ -203,21 +227,24 @@ func TestWhatTheChangeDidWithCodeOfNoRevisionIsStillNew(t *testing.T) {
 				t.Fatal(err)
 			}
 			linkIn(t, root, "web/set.go", outside+"/x.go")
-			commit(root)
+			commit(t, root)
 		},
-		"a submodule": func(root string) {
+		"a submodule": func(t *testing.T, root string) {
+			t.Helper()
 			write(t, filepath.Join(root, "web", "web.go"), strings.ReplaceAll(writesTheGenerated, "shop/gen", "shop/lib"))
 			git(t, root, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", inner, "lib")
-			commit(root)
+			commit(t, root)
 		},
 	} {
-		changed, then, note := change(t, edit)
+		t.Run(name, func(t *testing.T) {
+			changed, then, note := change(t, edit)
 
-		if len(changed.New) == 0 || changed.New[0].Kind != balance.CascadingChangeRisk || changed.New[0].Severity != balance.High {
-			t.Errorf("with %s the comparison is %+v, want one with a new strong coupling", name, changed)
-		}
-		if then.Report.InternalCouplings != 0 || !strings.HasSuffix(note, ": 1 that git ignores (gen/gen.go).") {
-			t.Errorf("with %s the revision has %d couplings and the note %q, want none and that only gen.go was taken", name, then.Report.InternalCouplings, note)
-		}
+			if len(changed.New) == 0 || changed.New[0].Kind != balance.CascadingChangeRisk || changed.New[0].Severity != balance.High {
+				t.Errorf("the comparison is %+v, want one with a new strong coupling", changed)
+			}
+			if then.Report.InternalCouplings != 0 || !strings.HasSuffix(note, ": 1 that git ignores (gen/gen.go).") {
+				t.Errorf("the revision has %d couplings and the note %q, want none and that only gen.go was taken", then.Report.InternalCouplings, note)
+			}
+		})
 	}
 }

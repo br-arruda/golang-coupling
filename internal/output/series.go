@@ -24,6 +24,8 @@ type Point struct {
 	// unknown is the number of internal couplings whose volatility is not known, and diagnostics is among the issues above
 	// Low.
 	unknown, diagnostics int
+	// notCheckedOut is the number of files that a sparse checkout leaves out.
+	notCheckedOut int
 	// isHeldDown says that the grade is what it is for lack of evidence too.
 	isHeldDown bool
 	unseen     manifest.Manifest
@@ -40,8 +42,10 @@ func NewPoint(commit string, date time.Time, found Summary, history balance.Hist
 		history:     historyOf(history),
 		unknown:     found.Report.UnknownVolatility,
 		diagnostics: found.diagnostics(),
-		isHeldDown:  found.Report.Cap() != "" || found.Report.Reason.WorstCaseNote != "",
-		unseen:      found.Manifest,
+
+		notCheckedOut: found.Report.NotCheckedOut,
+		isHeldDown:    found.Report.Cap() != "" || found.Report.Reason.WorstCaseNote != "",
+		unseen:        found.Manifest,
 	}
 }
 
@@ -63,6 +67,8 @@ type Series struct {
 	Months, Commits int
 	// Behind is how many commits of the branch came after the newest of those.
 	Behind int
+	// IsFirstAssumed says that nothing tells whether the first of those commits changed the code, as a shallow clone starts there.
+	IsFirstAssumed bool
 	// Notes are those of the series itself.
 	Notes []manifest.Note
 	// BlindSpots asks for the description of each blind spot, in place of their number.
@@ -100,6 +106,11 @@ func (s Series) heading() string {
 	if len(s.Skipped) > 0 {
 		lost = fmt.Sprintf("; %d could not be analyzed", len(s.Skipped))
 	}
+	assumed := ""
+	if s.IsFirstAssumed {
+		assumed = "The first of them is counted, although it may have changed none of these files: this shallow clone starts there, " +
+			"and does not have what it changed.\n"
+	}
 	behind := ""
 	if s.Behind > 0 {
 		behind = "The newest of them is " + numbered(s.Behind, "%d commit", "%d commits") + " behind HEAD, with no such change since.\n"
@@ -107,8 +118,8 @@ func (s Series) heading() string {
 	return fmt.Sprintf("Coupling History: %s\n"+
 		"═══════════════════════════════════════════════════════════\n"+
 		"%d of %s of the branch in the last %s that changed a Go file or a go.mod, tests aside, "+
-		"each analyzed with the configuration of now and the %s of history before it%s.\n%s",
-		s.last().name, len(s.Points)+len(s.Skipped), numbered(s.Commits, "%d commit", "%d commits"), months, months, lost, behind)
+		"each analyzed with the configuration of now and the %s of history before it%s.\n%s%s",
+		s.last().name, len(s.Points)+len(s.Skipped), numbered(s.Commits, "%d commit", "%d commits"), months, months, lost, assumed, behind)
 }
 
 // counts are the numbers of a point that are compared, by the titles that they have in the text.
@@ -160,7 +171,11 @@ func (s Series) legend() string {
 		diagnostics = "Diagnostics is how many of the issues above Low are places to look into, and no verdict: they do not count for the grade."
 	}
 	if slices.ContainsFunc(s.Points, func(p Point) bool { return p.isHeldDown }) {
-		held = "* Too little is known for a better grade: with few couplings, or with a volatility that is not known, it is a B at best, " +
+		lacking := "with few couplings, or with a volatility that is not known"
+		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.notCheckedOut > 0 }) {
+			lacking = "with few couplings, with a volatility that is not known, or with files that a sparse checkout leaves out"
+		}
+		held = "* Too little is known for a better grade: " + lacking + ", it is a B at best, " +
 			"and an issue that such a volatility weighs is at its worst case."
 	}
 	return linesOf("Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known.",

@@ -57,7 +57,7 @@ func homesOf(directories []directory) (map[string]Module, error) {
 		homes[each.home] = module
 	}
 	analyzed := directories[0]
-	module, err := nearestModule(analyzed.path)
+	module, err := NearestModule(analyzed.path)
 	if err == nil {
 		homes[analyzed.home] = module
 		return homes, nil
@@ -104,8 +104,8 @@ func CouldNotBeRead(root string, closed []string) string {
 	return fmt.Sprintf("%s could not be read (%s)", what, FirstNames(names))
 }
 
-// nearestModule is the module that holds a directory, by the nearest go.mod from it upward.
-func nearestModule(directory string) (Module, error) {
+// NearestModule is the module that holds a directory, by the nearest go.mod from it upward. The directory may not exist.
+func NearestModule(directory string) (Module, error) {
 	for at := directory; ; at = filepath.Dir(at) {
 		if hasGoMod(at) {
 			return readModule(at)

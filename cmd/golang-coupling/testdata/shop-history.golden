@@ -29,6 +29,6 @@ Skipped Revisions:
 Not Analyzed (blind spots):
 Run-specific notes:
   - 1 of 5 commits of the branch in the window that changed the code is at no point, so what came and went between two points is not seen; --history=N takes up to N of them.
-  - 1 file (internal/fresh/fresh.go) has changes that are not committed, and each point is a commit, so they are at none.
+  - 1 file (internal/fresh/fresh.go) has changes that are not committed, and each point is a commit, so it is at none as it is now.
   - The configuration file ../.coupling.toml is outside the analyzed directory, so its patterns start at the directory of that file and those for what was not analyzed are not checked.
 ℹ 11 structural blind spots not analyzed — see --blind-spots.

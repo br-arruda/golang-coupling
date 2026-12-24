@@ -138,6 +138,16 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 	}
 }
 
+func TestTheFilesOfASparseCheckoutAreToldWithTheirNumberAndTheirDirectories(t *testing.T) {
+	const remedy = "; have the whole of it with `git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow."
+	expectNotes(t, Facts{NotCheckedOut: []string{"a/a.go"}}, Note{"files-not-checked-out",
+		"1 Go file in 1 directory (a) is not in this checkout, which is sparse, so the couplings of the code there are unknown" + remedy})
+	expectNotes(t, Facts{NotCheckedOut: []string{"a/b.go", "a/a.go"}}, Note{"files-not-checked-out",
+		"2 Go files in 1 directory (a) are not in this checkout, which is sparse, so the couplings of the code there are unknown" + remedy})
+	expectNotes(t, Facts{NotCheckedOut: []string{"b/deep/a.go", "b/b.go", "b/a.go", "root.go"}}, Note{"files-not-checked-out",
+		"4 Go files in 3 directories (., b and b/deep) are not in this checkout, which is sparse, so the couplings of the code there are unknown" + remedy})
+}
+
 func TestTheNamesThatAreTiedToNoImportAreCountedApartFromTheirFiles(t *testing.T) {
 	expectNotes(t, Facts{Untied: []string{"a"}, UntiedNames: 2}, Note{"package-names-untied",
 		"2 names of packages in 1 file (a) could not be tied to one of its imports, so the references through them are missing."})
@@ -192,11 +202,12 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
-		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-built", "files-excluded", "files-unreadable",
+		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "files-not-built", "files-excluded", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
 		"package-names-untied", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
+	facts.NotCheckedOut = []string{"m/m.go"}
 	first := New(facts).Notes
 	slices.Reverse(facts.Excluded)
 	slices.Reverse(facts.TypeErrors)

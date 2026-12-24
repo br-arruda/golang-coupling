@@ -37,7 +37,7 @@ func seriesOf(asked *request, progress *progress) (func(io.Writer) error, error)
 	if err != nil {
 		return nil, err
 	}
-	series := output.Series{Months: found.Months, Commits: found.Commits, Behind: found.Behind, BlindSpots: asked.blindSpots}
+	series := output.Series{Months: found.Months, Commits: found.Commits, Behind: found.Behind, IsFirstAssumed: found.IsOldestAssumed, BlindSpots: asked.blindSpots}
 	lacking := 0
 	var last error // is that of the last commit that could not be analyzed
 	defer progress.end()

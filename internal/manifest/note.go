@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -55,6 +56,7 @@ func notes(facts Facts, unknown lost) []Note {
 		{"mostly-wide-history", mostlyWideHistory(facts)},
 		{"wide-commits", wideCommits(facts)},
 		{"exports-not-read", exportsNotRead(facts)},
+		{"files-not-checked-out", notCheckedOut(facts.NotCheckedOut)},
 		{"files-not-built", listed(facts.NotBuilt,
 			"file {names} does not build for "+facts.Platform+", so "+unknown.inOne+" unknown",
 			"files {names} do not build for "+facts.Platform+", so "+unknown.inMany+" unknown")},
@@ -179,6 +181,22 @@ func exportsNotRead(facts Facts) string {
 	}
 	return reason + ", so what the commits changed of what a package exports is not known, and every commit of a package " +
 		"that many others depend on, or whose variables others write, counts" + remedy + "."
+}
+
+func notCheckedOut(files []string) string {
+	var directories []string
+	for _, each := range files {
+		directories = append(directories, path.Dir(each))
+	}
+	slices.Sort(directories)
+	are := " are"
+	if len(files) == 1 {
+		are = " is"
+	}
+	follows := are + " not in this checkout, which is sparse, so the couplings of the code there are unknown; have the whole of it with " +
+		"`git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow"
+	return about(listed(slices.Compact(directories), "directory {names}"+follows, "directories {names}"+follows),
+		counted(len(files), "Go file", "Go files")+" in ", "")
 }
 
 func untied(facts Facts) string {

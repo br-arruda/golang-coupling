@@ -22,6 +22,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	if err != nil {
 		return nil, err
 	}
+	leaveOut(now.found, notCheckedOut(r.root), rules{r.settings, r.root, r.root})
 	if len(now.found.Packages) == 0 {
 		return nil, nothingIn(r.options.typed(), now.found)
 	}

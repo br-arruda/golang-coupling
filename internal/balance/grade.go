@@ -49,11 +49,15 @@ func ParseGrade(letter string) (Grade, bool) {
 // enoughCouplings is the number of internal couplings below which the absence of issues is no evidence of balance.
 const enoughCouplings = 10
 
-// evidence is what a grade rests on besides the issues: the internal couplings, and those whose volatility is not known.
-type evidence struct{ couplings, unknown int }
+// evidence is what a grade rests on besides the issues: the internal couplings, those whose volatility is not known, and the
+// files that a sparse checkout leaves out.
+type evidence struct{ couplings, unknown, notCheckedOut int }
 
 // certifies says whether the absence of issues is a sign of balance. What is not known is not taken as stable (ADR-005).
-func (e evidence) certifies() bool { return e.couplings >= enoughCouplings && e.unknown == 0 }
+func (e evidence) certifies() bool { return e.isEnough() && e.notCheckedOut == 0 }
+
+// isEnough is certifies for what was read.
+func (e evidence) isEnough() bool { return e.couplings >= enoughCouplings && e.unknown == 0 }
 
 // gradeOf follows the graded issues over the number of internal couplings. With no coupling there is no share of issues to
 // speak of, and only the rules that count them hold.

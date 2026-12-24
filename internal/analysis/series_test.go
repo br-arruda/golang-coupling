@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/churn"
 )
 
@@ -196,6 +197,96 @@ func TestTheFilesThatAreNotCommittedAreInNoMomentAndAreTold(t *testing.T) {
 	}
 	if got := analyzedAt(t, series.Moments[0]).Report; got.InternalCouplings != 1 {
 		t.Errorf("the report of the commit has %d couplings, want the one that is committed", got.InternalCouplings)
+	}
+}
+
+const takenAtAMoment = "1 file that no revision has was taken with what the checkout has now, so what changed in such a file, and whether it was there " +
+	"at the time, is not told: 1 that git ignores (gen/g.go)."
+
+// noteOf is the text of the note with this name, empty when there is none.
+func noteOf(found *analysis.Analysis, name string) string {
+	for _, each := range found.Manifest.Notes {
+		if each.Name == name {
+			return each.Text
+		}
+	}
+	return ""
+}
+
+func TestTheNewestMomentOfACleanTreeIsTheAnalysisOfNow(t *testing.T) {
+	links := repositoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "web/web.go": "package web\n", "gen/gen.go": "package gen\n\nvar X int\n", "set.txt": writesTheGenerated, "to-set": "../set.txt"})
+	git(t, links, "update-index", "--add", "--cacheinfo", "120000,"+objectOf(t, links, "HEAD:to-set")+",web/set.go")
+	git(t, links, "commit", "--quiet", "--message", "a link")
+	generates := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "web/web.go": writesTheGenerated, ".gitignore": "/gen/\n", ".coupling.toml": "[subdomains]\ncore = ['gen']\n",
+	})
+	write(t, filepath.Join(generates, "gen", "g.go"), "package gen\n\nvar X int\n")
+	for name, test := range map[string]struct {
+		path, note string
+		grade      balance.Grade
+	}{
+		"code that git ignores":        {generates, takenAtAMoment, balance.GradeD},
+		"every other input":            {everyInput(t, false), "", balance.GradeD},
+		"a checkout that has no links": {checkoutOf(t, links, "-c", "core.symlinks=false"), "", balance.GradeB},
+		"a sparse checkout":            {sparseShop(t, repositoryOf(t, shopWithACommand), "cmd"), "", balance.GradeB},
+	} {
+		t.Run(name, func(t *testing.T) {
+			options := analysis.Options{Path: test.path, AllIssues: true}
+			moments := seriesOf(t, options, 1).Moments
+			options.Present = moments[0].Date
+			now := run(t, options)
+
+			got := analyzedAt(t, moments[0])
+
+			if !reflect.DeepEqual(got.Report, now.Report) || got.Files != now.Files || got.Report.Grade != test.grade {
+				t.Errorf("the newest moment is\n%+v\nwant the grade %s and the analysis of now\n%+v", got, test.grade, now)
+			}
+			if note := noteOf(got, "files-of-no-revision"); test.note != "" && note != test.note {
+				t.Errorf("the note is %q, want %q", note, test.note)
+			}
+		})
+	}
+}
+
+// The code of now is at every moment, also at one from before it was there or before what it needs was. Its notes tell.
+func TestAnOlderMomentHasTheIgnoredCodeOfNow(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "web/web.go": "package web\n", ".gitignore": "/gen/\n", ".coupling.toml": "[subdomains]\ncore = ['gen', 'rates']\n",
+	})
+	commitFiles(t, repository, map[string]string{"rates/r.go": "package rates\n\nvar Current int\n"})
+	commitFiles(t, repository, map[string]string{"web/web.go": writesTheGenerated})
+	commitFiles(t, repository, map[string]string{"go.mod": "module example.com/shop/v2\n", "web/web.go": strings.ReplaceAll(writesTheGenerated, "shop/", "shop/v2/")})
+	write(t, filepath.Join(repository, "gen", "g.go"), "package gen\n\nimport \"example.com/shop/v2/rates\"\n\nvar X int\n\nfunc Set() { rates.Current = X }\n")
+
+	var got []string
+	for _, moment := range seriesOf(t, analysis.Options{Path: repository}, 12).Moments {
+		found := analyzedAt(t, moment)
+		got = append(got, fmt.Sprintf("%d packages, %d couplings: %s", len(found.Project.Packages()), found.Report.InternalCouplings, noteOf(found, "outside-packages-not-read")))
+		wantNote(t, noteOf(found, "files-of-no-revision"), takenAtAMoment)
+	}
+
+	want := []string{
+		// The package that the code of now imports was not there, so it is as one from outside.
+		"2 packages, 0 couplings: The packages outside the project were not read, so references that pass through their types may be missing.",
+		"3 packages, 1 couplings: ", "3 packages, 2 couplings: ", "3 packages, 2 couplings: ",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the moments have\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestAMomentWithoutTheModuleOfTheIgnoredCodeSaysThatItsCouplingsAreNotThere(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/all\n", "all.go": "package all\n", ".gitignore": "gen/\n"})
+	commitFiles(t, repository, map[string]string{"shop/go.mod": "module example.com/shop\n", "shop/rates/r.go": "package rates\n\nvar X int\n"})
+	write(t, filepath.Join(repository, "shop", "gen", "g.go"), "package gen\n\nimport \"example.com/shop/rates\"\n\nfunc Set() { rates.X = 1 }\n")
+
+	moments := seriesOf(t, analysis.Options{Path: repository}, 12).Moments
+
+	before, after := analyzedAt(t, moments[0]), analyzedAt(t, moments[1])
+	wantNote(t, noteOf(before, "files-of-no-revision"), "1 file that no revision has (shop/gen/g.go) is of a module, or imports one, that the revision has neither "+
+		"in the same directory nor with the same path, so its couplings there are not at this point.")
+	if before.Report.InternalCouplings != 0 || after.Report.InternalCouplings != 1 {
+		t.Errorf("the moments have %d and %d couplings, want none before the module was there and 1 after", before.Report.InternalCouplings, after.Report.InternalCouplings)
 	}
 }
 

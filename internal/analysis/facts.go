@@ -39,6 +39,7 @@ func factsOfFiles(settings rules, found *source.Discovery) manifest.Facts {
 		Platform:             source.Platform(),
 		PartialModule:        partialModule(found),
 		ConfigurationOutside: outside(settings.analyzed, settings.File()),
+		NotCheckedOut:        leftOut(found, source.NotCheckedOut),
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),
 		Unreadable:           leftOut(found, source.Unreadable),
