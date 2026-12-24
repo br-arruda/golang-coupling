@@ -7,10 +7,11 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// How every finding words a volatility that is not known, and one that leaves the severity as it is.
+// How every finding words a volatility that is not known, one that leaves the severity as it is and one that lowers it.
 const (
 	notTakenAsStable = "not known, and what is not known is not taken as stable"
 	notLowered       = "so the severity is not lowered"
+	mediumAtMost     = "so the severity is Medium at most"
 )
 
 // basisOf says what a volatility that is known rests on, in the same words in every finding.

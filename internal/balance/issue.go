@@ -20,7 +20,8 @@ type Kind string
 
 // The kinds (ADR-005).
 const (
-	// GlobalComplexity is a strong coupling to a distant package whose volatility is not High, or not known.
+	// GlobalComplexity is a strong coupling to a distant package whose volatility is not High, or not known, or whose
+	// packages change often and not the state that they share.
 	GlobalComplexity Kind = "Global Complexity"
 	// CascadingChangeRisk is a strong coupling to a distant package whose volatility is High: that of the target or, when
 	// the two packages share a state, that of either.

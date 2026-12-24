@@ -75,3 +75,77 @@ func TestOnlyTheDependentsOfAPackageAreWeighedByWhatItExports(t *testing.T) {
 		}
 	}
 }
+
+func TestAWriteOfAVariableIsACascadeOnlyWhenTheHistoryChangedTheVariable(t *testing.T) {
+	const (
+		written  = "Functional coupling to a distant package: writes the variable Limit at api/api.go:12"
+		ofSource = "high volatility of the package, commits in the window of the history: 31"
+		ofTarget = "high volatility of the other package, commits in the window of the history: 31"
+	)
+	again := coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 13, Name: "Limit"}
+	other := coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 14, Name: "Rate"}
+	unread := coupling.ExportEvidence{}
+	for _, test := range []struct {
+		name       string
+		api, store coupling.VolatilityEvidence
+		exports    coupling.ExportEvidence
+		references []coupling.Reference
+		isCascade  bool
+		text       string
+	}{
+		{"that no commit changed, of a target that changed often", still, churned, exported(9, "Limits", "Order.Limit"), []coupling.Reference{writing}, false,
+			written + " (" + ofTarget + "; no commit of the window changed the variable, so the severity is Medium at most)."},
+		{"that no commit changed, by a source that changed often", churned, still, exported(0), []coupling.Reference{writing, reading}, false,
+			written + " (" + ofSource + "; no commit of the window changed the variable, so the severity is Medium at most)."},
+		{"that no commit changed, by a source that changed often, of a target declared stable", churned,
+			coupling.VolatilityEvidence{Override: coupling.LowVolatility}, exported(0), []coupling.Reference{writing}, false,
+			written + " (" + ofSource + "; no commit of the window changed the variable, so the severity is Medium at most)."},
+		{"that no commit changed, twice", still, churned, exported(0), []coupling.Reference{writing, again}, false,
+			written + ", one of 2 strong references (" + ofTarget + "; no commit of the window changed the variable, so the severity is Medium at most)."},
+		{"and of another, none changed", still, churned, exported(1, "Order"), []coupling.Reference{writing, other}, false,
+			written + ", one of 2 strong references (" + ofTarget + "; no commit of the window changed any of the 2 variables, so the severity is Medium at most)."},
+		{"that a commit changed", still, churned, exported(1, "Limit"), []coupling.Reference{writing}, true, written + " (" + ofTarget + ")."},
+		{"and of another, which a commit changed", churned, still, exported(1, "Rate"), []coupling.Reference{writing, other}, true,
+			written + ", one of 2 strong references (" + ofSource + ")."},
+		{"of a target whose commits were not looked at", still, churned, unread, []coupling.Reference{writing}, true, written + " (" + ofTarget + ")."},
+		{"that no commit changed, by a source declared volatile", declared, churned, exported(0), []coupling.Reference{writing}, true,
+			written + " (both packages are volatile; " + ofTarget + "; high volatility of the package, declared by the project)."},
+		{"that no commit changed, of a Core target", still, core, exported(0), []coupling.Reference{writing}, true,
+			written + " (high volatility of the other package, Core subdomain)."},
+		{"that no commit changed, in a history that is cut", still, cut, exported(0), []coupling.Reference{writing}, true,
+			written + " (high volatility of the other package, commits in the window of the history: at least 31)."},
+		{"that no commit changed, beside a linkname", still, churned, exported(0), []coupling.Reference{writing, linking}, true,
+			"Intrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7, one of 2 strong references (" + ofTarget + ")."},
+	} {
+		project := tiedPackages(test.api, test.store, test.references...)
+		project.Describe(appPackage("store"), coupling.Traits{Volatility: test.store, Exports: test.exports})
+
+		got := onlyIssue(t, StrongCouplings(project))
+
+		kind, severity := GlobalComplexity, Medium
+		if test.isCascade {
+			kind, severity = CascadingChangeRisk, High
+		}
+		if got.Kind != kind || got.Severity != severity {
+			t.Errorf("a write of a variable %s is a %s %s, want a %s %s", test.name, got.Severity, got.Kind, severity, kind)
+		}
+		if got.Description != test.text {
+			t.Errorf("of a write of a variable %s, the description is\n%q, want\n%q", test.name, got.Description, test.text)
+		}
+		if !test.isCascade && (got.AtWorstCase() || got.RestsOnHistory()) {
+			t.Errorf("a write of a variable %s is at its worst case: %t, and rests on the history: %t; want neither",
+				test.name, got.AtWorstCase(), got.RestsOnHistory())
+		}
+	}
+}
+
+func TestAWriteOfAVariableThatIsNoCascadeAnywayIsAsItWas(t *testing.T) {
+	for _, evidence := range []coupling.VolatilityEvidence{nothingKnown, changing, still} {
+		looked, before := tiedPackages(still, evidence, writing), tiedPackages(still, evidence, writing)
+		looked.Describe(appPackage("store"), coupling.Traits{Volatility: evidence, Exports: exported(0)})
+
+		if got, want := onlyIssue(t, StrongCouplings(looked)), onlyIssue(t, StrongCouplings(before)); got != want {
+			t.Errorf("with %+v and no commit that changed the variable, the finding is\n%+v, want it as without looking\n%+v", evidence, got, want)
+		}
+	}
+}

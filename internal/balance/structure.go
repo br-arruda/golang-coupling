@@ -145,7 +145,7 @@ func (g ground) weigh(issue Issue, volatility coupling.Volatility) Issue {
 		consequence = fmt.Sprintf("so this is acceptable, and only risky if %s becomes volatile.", g.risky)
 	case coupling.MediumVolatility:
 		issue.Severity = min(issue.Severity, Medium)
-		consequence = "so the severity is Medium at most."
+		consequence = mediumAtMost + "."
 	}
 	issue.atWorstCase = !volatility.Known()
 	issue.Description += fmt.Sprintf(" %s, %s", g.said, consequence)

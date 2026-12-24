@@ -2,13 +2,14 @@ package balance
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 // StrongCouplings finds the strong couplings to a distant package of the project. Each one is High unless its volatility
-// is known to be less than that (ADR-005).
+// is known to be less than that (ADR-005), or the history shows that the state that the two packages share does not change.
 func StrongCouplings(project *coupling.Project) []Issue {
 	var found []Issue
 	for _, c := range project.Couplings() {
@@ -38,9 +39,14 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 	opening, note := string(c.Strength)+" coupling", "its volatility is "+notTakenAsStable+", "+notLowered
 	switch c.Volatility {
 	case coupling.HighVolatility:
+		note = originsOfVolatility(project, c)
+		if still := unchangedVariables(project, c); still != "" {
+			issue.Severity = Medium
+			note += "; no commit of the window changed " + still + ", " + mediumAtMost
+			break
+		}
 		issue.Kind = CascadingChangeRisk
 		issue.volatileByHistory = isVolatileByHistory(project, c)
-		note = originsOfVolatility(project, c)
 	case coupling.MediumVolatility:
 		issue.Severity = Medium
 		note = "medium volatility"
@@ -68,6 +74,30 @@ func firstReference(c coupling.Coupling, wanted func(coupling.Kind) bool) (coupl
 func volatileBySource(project *coupling.Project, c coupling.Coupling) (coupling.Reference, bool) {
 	write, writes := firstReference(c, func(kind coupling.Kind) bool { return kind == coupling.VariableWrite })
 	return write, writes && volatilityOf(project, c.Source).Volatility() == c.Volatility
+}
+
+// unchangedVariables names the variables of the target that the source writes, when they are all that makes the coupling
+// strong and the history, which alone shows its volatility, shows that none of them changed: the packages change often, and
+// the state that they share does not, so nothing cascades through it. Otherwise it is empty.
+func unchangedVariables(project *coupling.Project, c coupling.Coupling) string {
+	if c.Strength != coupling.VariableWrite.Strength() || !isVolatileByHistory(project, c) {
+		return ""
+	}
+	var written []string
+	for _, reference := range c.References {
+		if reference.Kind == coupling.VariableWrite && !slices.Contains(written, reference.Name) {
+			written = append(written, reference.Name)
+		}
+	}
+	target, _ := project.Traits(c.Target)
+	switch {
+	case !target.LeftUnchanged(written...):
+		return ""
+	case len(written) == 1:
+		return "the variable"
+	default:
+		return fmt.Sprintf("any of the %d variables", len(written))
+	}
 }
 
 func volatilityOf(project *coupling.Project, pkg coupling.Package) coupling.VolatilityEvidence {
