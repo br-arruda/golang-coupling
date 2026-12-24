@@ -134,19 +134,34 @@ func TestAnExclusionOfFilesInNoModuleIsToldBecauseTheyAreNotReadAnyway(t *testin
 	})
 }
 
+func TestTheNotesNameThePackagesOfEveryModuleByTheirDirectories(t *testing.T) {
+	root := directoryOf(t, map[string]string{
+		"go.mod":              "module example.com/shop\n",
+		"internal/a/a.go":     "package a\n",
+		"tools/go.mod":        "module example.com/tools\n",
+		"tools/internal/a.go": "package a\n\nvar Size int = \"large\"\n",
+	})
+
+	wantFacts(t, run(t, analysis.Options{Path: root, WithoutHistory: true}), manifest.Facts{
+		NoHistory:         manifest.TurnedOff,
+		TypeErrors:        []string{"./tools/internal"},
+		UnknownVolatility: []string{"./internal/a", "./tools/internal"},
+	})
+}
+
 func TestADirectoryInsideAModuleTellsWhatIsAboveIt(t *testing.T) {
 	files := map[string]string{"go.mod": "module example.com/shop\n", "internal/a/a.go": "package a\n", "internal/.coupling.toml": ""}
 	root := directoryOf(t, files)
 	inside := filepath.Join(root, "internal")
 
 	wantFacts(t, run(t, analysis.Options{Path: inside, WithoutHistory: true}), manifest.Facts{
-		NoHistory: manifest.TurnedOff, PartialModule: "example.com/shop", UnknownVolatility: []string{"./internal/a"},
+		NoHistory: manifest.TurnedOff, PartialModule: "example.com/shop", UnknownVolatility: []string{"./a"},
 	})
 
 	named := filepath.Join(root, "other.toml")
 	write(t, named, "")
 	wantFacts(t, run(t, analysis.Options{Path: inside, ConfigurationFile: named, WithoutHistory: true}), manifest.Facts{
-		NoHistory: manifest.TurnedOff, PartialModule: "example.com/shop", UnknownVolatility: []string{"./internal/a"},
+		NoHistory: manifest.TurnedOff, PartialModule: "example.com/shop", UnknownVolatility: []string{"./a"},
 		ConfigurationOutside: "../other.toml",
 	})
 }

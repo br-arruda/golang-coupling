@@ -2,6 +2,7 @@ package source_test
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -36,6 +37,36 @@ func TestEachPackageIsInTheModelWithWhatItsSourceFilesDeclare(t *testing.T) {
 	for pkg, traits := range want {
 		if got, described := project.Traits(pkg); got != traits || !described {
 			t.Errorf("%s has %+v, want %+v", pkg.ImportPath, got, traits)
+		}
+	}
+}
+
+func TestAPackageIsShownByItsDirectoryFromTheAnalyzedOneInWhateverModuleItIs(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod":               "module example.com/a\n",
+		"a.go":                 "package a\n",
+		"store/store.go":       "package store\n",
+		"build/tools/go.mod":   "module example.com/tools\n",
+		"build/tools/gen/g.go": "package gen\n",
+	})
+	link(t, root, "linked", "build")
+	for _, test := range []struct {
+		analyzed string
+		want     []string
+	}{
+		{"", []string{".", "./store", "./build/tools/gen"}},
+		{"store", []string{"."}},
+		{"build", []string{"./tools/gen"}},
+		{"linked", []string{"./tools/gen"}},
+	} {
+		project := source.Read(find(t, filepath.Join(root, test.analyzed))).Project
+
+		var got []string
+		for _, pkg := range project.Packages() {
+			got = append(got, project.DisplayName(pkg))
+		}
+		if !slices.Equal(got, test.want) {
+			t.Errorf("from %q the packages are shown as %q, want %q", test.analyzed, got, test.want)
 		}
 	}
 }

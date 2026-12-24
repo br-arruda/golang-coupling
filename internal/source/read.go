@@ -51,7 +51,9 @@ func Read(found *Discovery) *Reading {
 	for i, each := range found.Modules {
 		modules[i] = each.Path
 	}
-	reader := newReader(found, coupling.NewProject(modules...))
+	project := coupling.NewProject(modules...)
+	project.SetRoot(found.Root)
+	reader := newReader(found, project)
 	reader.readAll()
 	return reader.told()
 }
