@@ -45,6 +45,9 @@ func notes(facts Facts) []Note {
 		{"files-in-no-module", listed(facts.OutsideModules,
 			"Go file is in no module that a go.mod defines, so it was not read",
 			"Go files are in no module that a go.mod defines, so they were not read")},
+		{"module-partly-read", about(facts.PartialModule,
+			"Only a part of the module ", " was read, as its go.mod is above the analyzed directory, and the couplings of its "+
+				"other packages are unknown; analyze the directory of that go.mod to read all of it.")},
 		{"type-errors", listed(facts.TypeErrors,
 			"package has errors of types, so some of its references may be missing",
 			"packages have errors of types, so some of their references may be missing")},
@@ -54,7 +57,11 @@ func notes(facts Facts) []Note {
 		{"patterns-unmatched", listed(facts.Unmatched,
 			"pattern of the configuration selected nothing, so what it declares is not in effect; correct it or remove it",
 			"patterns of the configuration selected nothing, so what they declare is not in effect; correct them or remove them")},
+		{"configuration-outside", about(facts.ConfigurationOutside,
+			"The configuration file ", " is outside the analyzed directory, so its patterns start at the directory of that "+
+				"file and those for what was not analyzed are not checked.")},
 		{"volatility-unknown", unknownVolatility(facts.UnknownVolatility)},
+		{"outside-packages-not-read", outsideNotRead(facts.OutsideNotRead)},
 	}
 	return slices.DeleteFunc(all, func(each Note) bool { return each.Text == "" })
 }
@@ -86,15 +93,26 @@ func shallowHistory(edges int) string {
 }
 
 func unknownVolatility(packages []string) string {
-	text := listed(packages,
+	return about(listed(packages,
 		"package is not known, so its findings keep their base severity and the couplings to it score as if it were High; "+
 			"declare its subdomain in the configuration to have it known",
 		"packages is not known, so their findings keep their base severity and the couplings to them score as if it were "+
-			"High; declare their subdomains in the configuration to have it known")
+			"High; declare their subdomains in the configuration to have it known"), "The volatility of ", "")
+}
+
+func outsideNotRead(happened bool) string {
+	if !happened {
+		return ""
+	}
+	return "The packages outside the project were not read, so references that pass through their types may be missing."
+}
+
+// about is a sentence with this text between its two parts, or nothing when there is no text.
+func about(text, before, after string) string {
 	if text == "" {
 		return ""
 	}
-	return "The volatility of " + text
+	return before + text + after
 }
 
 // listed is a sentence that starts with the number of these names and ends with the first of them, or nothing when there

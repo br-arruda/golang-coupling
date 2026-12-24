@@ -94,6 +94,61 @@ func TestANoteNamesTheFirstFiveAndSaysHowManyMoreThereAre(t *testing.T) {
 	}
 }
 
+func TestWhatWasReadInPartIsToldWithWhatFollows(t *testing.T) {
+	expectNotes(t, Facts{PartialModule: "example.com/app"}, Note{"module-partly-read",
+		"Only a part of the module example.com/app was read, as its go.mod is above the analyzed directory, and the " +
+			"couplings of its other packages are unknown; analyze the directory of that go.mod to read all of it."})
+	expectNotes(t, Facts{ConfigurationOutside: "../.coupling.toml"}, Note{"configuration-outside",
+		"The configuration file ../.coupling.toml is outside the analyzed directory, so its patterns start at the directory " +
+			"of that file and those for what was not analyzed are not checked."})
+	expectNotes(t, Facts{OutsideNotRead: true}, Note{"outside-packages-not-read",
+		"The packages outside the project were not read, so references that pass through their types may be missing."})
+}
+
+func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
+	expectNotes(t, Facts{})
+
+	clean, worst := New(Facts{Platform: platform}), New(everything())
+	if !slices.Equal(clean.BlindSpots, worst.BlindSpots) {
+		t.Errorf("the blind spots of a run that lost nothing are\n%q, and of another\n%q", clean.BlindSpots, worst.BlindSpots)
+	}
+}
+
+func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
+	want := []string{
+		"history-not-read", "shallow-history", "files-not-built", "files-excluded", "files-unreadable",
+		"directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
+		"patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
+	}
+	facts := everything()
+	first := New(facts).Notes
+	slices.Reverse(facts.Excluded)
+	slices.Reverse(facts.TypeErrors)
+	again := New(facts).Notes
+
+	var got []string
+	for _, note := range first {
+		got = append(got, note.Name)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the notes are\n%q, want\n%q", got, want)
+	}
+	if !slices.Equal(again, first) {
+		t.Errorf("with the names in another order the notes are\n%q, want\n%q", again, first)
+	}
+}
+
+// everything is a run in which all that a note tells happened.
+func everything() Facts {
+	return Facts{
+		Platform: platform, NoHistory: TurnedOff, Edges: 1, PartialModule: "example.com/app",
+		ConfigurationOutside: "../.coupling.toml", OutsideNotRead: true,
+		NotBuilt: []string{"a.go"}, Excluded: []string{"b.go", "c.go"}, Unreadable: []string{"d.go"}, Mixed: []string{"e"},
+		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, ImportCycles: []string{"./i -> ./j -> ./i"},
+		Unmatched: []string{"subdomains.core: k"}, UnknownVolatility: []string{"./l"},
+	}
+}
+
 func expectNotes(t *testing.T, facts Facts, want ...Note) {
 	t.Helper()
 	facts.Platform = platform

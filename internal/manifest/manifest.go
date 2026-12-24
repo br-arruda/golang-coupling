@@ -22,6 +22,13 @@ type Facts struct {
 	// Edges is the number of commits of the window at the edge of a shallow clone.
 	Edges int
 
+	// PartialModule is the path of the module of which only a part was read, as its go.mod is above the analyzed directory.
+	PartialModule string
+	// ConfigurationOutside is the configuration file, when it is not in the analyzed directory.
+	ConfigurationOutside string
+	// OutsideNotRead says that the packages outside the project were not read.
+	OutsideNotRead bool
+
 	// The names below are written in the notes as they are given here, sorted: a file and a directory by its path from the
 	// analyzed directory, with "/".
 
