@@ -1,0 +1,59 @@
+// Package churn reads from the history of git how often each Go file changed and which files changed together.
+package churn
+
+import (
+	"fmt"
+	"strings"
+)
+
+// History is what the commits of a window say about the Go files of a repository, tests left out.
+type History struct {
+	// Commits is the number of commits that changed each file, under its path from the root of the repository, with "/".
+	Commits map[string]int
+}
+
+// commitMark is what git writes before the files of each commit. No path is mistaken for it: only Go files are read.
+const commitMark = "COMMIT"
+
+// Read reads the commits of the last months.
+func Read(path string, months int) (History, error) {
+	log, err := git(path, "log", "--pretty=tformat:"+commitMark, "--name-only", "-z",
+		// A renamed or copied file is an added one here: the same paths, without the cost of comparing contents.
+		"--no-renames", "--diff-filter=AM",
+		fmt.Sprintf("--since=%d months ago", months), "--", "*.go")
+	if err != nil {
+		return History{}, err
+	}
+	history := History{Commits: map[string]int{}}
+	for _, files := range changesOf(log) {
+		history.count(files)
+	}
+	return history, nil
+}
+
+// changesOf gives the analyzed files that each commit of the log changed.
+func changesOf(log string) [][]string {
+	var changes [][]string
+	for record := range strings.SplitSeq(log, "\x00") {
+		if record == commitMark {
+			changes = append(changes, nil)
+			continue
+		}
+		// Git separates the mark of a commit and its first path with a line break.
+		if file := strings.TrimPrefix(record, "\n"); isAnalyzed(file) {
+			last := len(changes) - 1
+			changes[last] = append(changes[last], file)
+		}
+	}
+	return changes
+}
+
+func isAnalyzed(file string) bool {
+	return strings.HasSuffix(file, ".go") && !strings.HasSuffix(file, "_test.go")
+}
+
+func (h *History) count(files []string) {
+	for _, file := range files {
+		h.Commits[file]++
+	}
+}

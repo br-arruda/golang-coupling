@@ -1,0 +1,78 @@
+package churn_test
+
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/churn"
+)
+
+func read(t *testing.T, path string, months int) churn.History {
+	t.Helper()
+	history, err := churn.Read(path, months)
+	if err != nil {
+		t.Fatalf("Read(%q, %d) failed: %v", path, months, err)
+	}
+	return history
+}
+
+func wantCommits(t *testing.T, history churn.History, want map[string]int) {
+	t.Helper()
+	if !maps.Equal(history.Commits, want) {
+		t.Errorf("commits of each file = %v, want %v", history.Commits, want)
+	}
+}
+
+func TestEachGoFileGetsTheNumberOfCommitsThatChangedIt(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "main.go", "internal/a/store.go", "internal/a/store_test.go", "README.md", "gopher.go.txt")
+	r.commitChange(daysAgo(8), "internal/a/store.go", "internal/a/store_test.go")
+	r.commitChange(daysAgo(7), "internal/a/store.go", "pkg/with space/é.go")
+
+	wantCommits(t, read(t, r.dir, 6), map[string]int{
+		"main.go":             1,
+		"internal/a/store.go": 3,
+		"pkg/with space/é.go": 1,
+	})
+}
+
+func TestARenameAndACopyCountForTheNewPathAndARemovalForNone(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "old.go", "source.go", "removed.go")
+	r.git("mv", "old.go", "new.go")
+	r.commit(daysAgo(8))
+	content, err := os.ReadFile(filepath.Join(r.dir, "source.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.dir, "copy.go"), content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.commit(daysAgo(7))
+	r.git("rm", "--quiet", "removed.go")
+	r.commit(daysAgo(6))
+
+	wantCommits(t, read(t, r.dir, 6), map[string]int{
+		"old.go": 1, "new.go": 1, "source.go": 1, "copy.go": 1, "removed.go": 1,
+	})
+}
+
+func TestAFileNeverTakesTheChangesOfAnotherWithTheSameEnding(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "internal/a/store.go", "pkg/x/internal/a/store.go")
+	r.commitChange(daysAgo(8), "pkg/x/internal/a/store.go")
+
+	history := read(t, r.dir, 6)
+
+	if got := history.Commits["internal/a/store.go"]; got != 1 {
+		t.Errorf("internal/a/store.go has %d commits, want 1", got)
+	}
+	if got := history.Commits["pkg/x/internal/a/store.go"]; got != 2 {
+		t.Errorf("pkg/x/internal/a/store.go has %d commits, want 2", got)
+	}
+	if got, found := history.Commits["a/store.go"]; found {
+		t.Errorf("a/store.go, which does not exist, has %d commits", got)
+	}
+}
