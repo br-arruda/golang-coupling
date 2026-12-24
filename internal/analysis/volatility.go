@@ -27,9 +27,20 @@ func evidenceOf(directory string, settings *config.Config, history churn.History
 	var evidence coupling.VolatilityEvidence
 	evidence.Subdomain, _ = settings.Subdomain(directory)
 	evidence.Override, _ = settings.VolatilityOverride(directory)
-	if relative, err := filepath.Rel(history.Root, directory); err == nil {
+	if place, err := placeIn(history.Root, directory); err == nil {
 		evidence.HistoryRead = true
-		evidence.Commits = history.DirectoryCommits[filepath.ToSlash(relative)]
+		evidence.Commits = history.DirectoryCommits[place]
 	}
 	return evidence
+}
+
+// placeIn is the name that a history gives to a directory: its path from the root of the repository, with "/". The
+// history has its links resolved, and the directories of the project keep the one by which the person gave the path.
+func placeIn(root, directory string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(directory)
+	if err != nil {
+		return "", err
+	}
+	relative, err := filepath.Rel(root, resolved)
+	return filepath.ToSlash(relative), err
 }

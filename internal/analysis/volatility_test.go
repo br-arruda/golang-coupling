@@ -61,9 +61,7 @@ func directoryWith(t *testing.T, file, content string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, file), []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	write(t, filepath.Join(root, file), content)
 	return root
 }
 

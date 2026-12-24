@@ -1,0 +1,103 @@
+package analysis_test
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+)
+
+// present is the moment at which the tests read a history, whatever the clock of the machine says.
+var present = time.Date(2026, time.August, 31, 12, 0, 0, 0, time.UTC)
+
+func TestAPackageIsFoundInTheHistoryThroughALinkWhereverItsModuleIs(t *testing.T) {
+	for name, test := range map[string]struct {
+		module           string
+		commitsOfPricing int
+	}{
+		"the module at the root of the repository": {".", 3},
+		"the module below the root":                {"services/shop", 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repository := t.TempDir()
+			git(t, repository, "init", "--quiet", "--initial-branch=main")
+			below := filepath.Join(repository, filepath.FromSlash(test.module))
+			commitChange(t, repository, filepath.Join(below, "main.go"), filepath.Join(below, "pricing", "rules.go"))
+			commitChange(t, repository, filepath.Join(below, "pricing", "rules.go"))
+			commitChange(t, repository, filepath.Join(repository, "pricing", "of_another_module.go"))
+			link := linkTo(t, repository)
+			analyzed := filepath.Join(link, filepath.FromSlash(test.module))
+			write(t, filepath.Join(below, ".coupling.toml"), "[subdomains]\ncore = ['pricing']\n")
+			project := projectIn(t, analyzed, ".", "pricing", "quiet")
+			history, err := churn.Read(analyzed, churn.DefaultMonths, present)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			analysis.DescribeVolatility(project, load(t, analyzed), history)
+
+			wantTraits(t, project, analyzed, ".", false, coupling.VolatilityEvidence{HistoryRead: true, Commits: 1})
+			wantTraits(t, project, analyzed, "pricing", false, coupling.VolatilityEvidence{Subdomain: coupling.Core, HistoryRead: true, Commits: test.commitsOfPricing})
+			wantTraits(t, project, analyzed, "quiet", false, coupling.VolatilityEvidence{HistoryRead: true})
+			if traits, _ := project.Traits(packageOf("quiet")); traits.Volatility.Volatility() != coupling.LowVolatility {
+				t.Errorf("a package that no commit changed is %s, want Low", traits.Volatility.Volatility())
+			}
+		})
+	}
+}
+
+// git runs a command of git, which these tests need on the machine. No variable of git reaches it: a hook sets those
+// that name the repository of the person.
+func git(t *testing.T, directory string, arguments ...string) {
+	t.Helper()
+	command := exec.Command("git", append([]string{
+		"-c", "user.name=Someone", "-c", "user.email=someone@example.com", "-c", "commit.gpgSign=false", "-c", "core.hooksPath=",
+	}, arguments...)...)
+	command.Dir = directory
+	date := present.AddDate(0, 0, -9).Format(time.RFC3339)
+	command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
+	command.Env = append(command.Env, "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("this test needs git: git %v: %v\n%s", arguments, err, output)
+	}
+}
+
+// commitChange makes one commit that adds a line to each of these files.
+func commitChange(t *testing.T, repository string, files ...string) {
+	t.Helper()
+	for _, file := range files {
+		before, err := os.ReadFile(file)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		write(t, file, string(before)+"// one more line\n")
+	}
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a change")
+}
+
+func write(t *testing.T, file, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func linkTo(t *testing.T, directory string) string {
+	t.Helper()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(directory, link); err != nil {
+		t.Skipf("this system does not let the tests make a link: %v", err)
+	}
+	return link
+}
