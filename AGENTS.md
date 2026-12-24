@@ -124,7 +124,7 @@ git show e0ec005:src/balance/grade.rs          # reads the original of a removed
 git ls-tree -r --name-only e0ec005 src/        # lists what was there
 ```
 
-`web-assets/` has the pages of the original panel, whole, as the reference of the stories of the web
+`web-assets/` has the pages of the original panel, but for the icon that the new panel took, as the reference of the stories of the web
 panel that are still to come ([ADR-009](docs/decisions/ADR-009-web-panel.md)). Do not change them.
 
 ## Notes for agents

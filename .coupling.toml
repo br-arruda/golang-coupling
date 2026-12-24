@@ -35,6 +35,8 @@ supporting = [
     "internal/analysis",
     # Shows the answer to a person.
     "internal/output",
+    # Serves the web panel: pages that show what the document of the panel has, and judge nothing.
+    "internal/web",
     # Tells what was not looked at.
     "internal/manifest",
 ]

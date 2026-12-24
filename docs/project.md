@@ -143,9 +143,10 @@ local web server for the interactive panel.
 
 ### Web panel
 
-- **Technology:** `net/http` and `embed` of the standard library for the server; the static frontend
-  of the original in `web-assets/` (HTML, CSS and ES modules, with no build step), carried in the
-  binary with the one library that it keeps, Cytoscape. Nothing is loaded from another host
+- **Technology:** `net/http` and `embed` of the standard library for the server; a static frontend
+  written anew for Go after the views of the original (HTML, CSS and ES modules, with no build
+  step), under `internal/web/pages` and carried in the binary. The graph, when its view comes, keeps
+  the one library of the original, Cytoscape, carried too. Nothing is loaded from another host
   (ADR-009).
 - **Runs on:** the browser of who uses it, served from the local machine alone.
 - **Responsibility:** the structure of the packages, the issues with their evidence and their source,
@@ -190,5 +191,5 @@ flowchart TD
 | [ADR-006](decisions/ADR-006-reading-a-go-project.md) | How a Go project is read: types from source, with nothing compiled |
 | [ADR-007](decisions/ADR-007-strength-of-a-reference-in-go.md) | The strength of a reference in Go: what a package knows of another |
 | [ADR-008](decisions/ADR-008-review-of-a-change.md) | The review of a change is told by declarations, and the design review of the original is not ported whole |
-| [ADR-009](decisions/ADR-009-web-panel.md) | The web panel: the pages of the original in the binary, fed by a document of its own |
+| [ADR-009](decisions/ADR-009-web-panel.md) | The web panel: pages of its own in the binary, after the views of the original, fed by a document of its own |
 | [ADR-010](decisions/ADR-010-versions.md) | The versions of the port, what a change of the scoring means for one, and how one is published |

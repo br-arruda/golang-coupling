@@ -1,7 +1,7 @@
 # ADR-010 — The versions of the port, what a change of the scoring means for one, and how one is published
 
 **Date:** 2026-12-24
-**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; the owner pushes the first tag, and may choose another number then
+**Status:** Accepted — taken by the navigator in the place of the owner, who confirmed `v0.6.0` as the first version on 2026-12-24 and pushes its tag
 
 ## Context
 
