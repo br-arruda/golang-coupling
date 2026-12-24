@@ -61,15 +61,32 @@ var attentionMarks = map[balance.AttentionLevel]string{
 
 func (i Impact) heading(reach coupling.Reach) string {
 	attention := balance.AttentionTo(i.Project, i.Of, reach)
-	basis := ""
-	if traits, _ := i.Project.Traits(i.Of); !traits.Volatility.Volatility().Known() {
-		basis = "; its volatility is not known, and counts as High"
-	}
 	return fmt.Sprintf("Impact Analysis: %s\n"+
 		"═══════════════════════════════════════════════════════════\n"+
 		"Review attention (heuristic, not failure probability): %s %s (%s%d/100%s)\n",
 		i.Project.DisplayName(i.Of), attentionMarks[attention.Level], attention.Level,
-		atLeast(reach.Cut && attention.Score < 100), attention.Score, basis)
+		atLeast(reach.Cut && attention.Score < 100), attention.Score, i.basis())
+}
+
+// basis says what the reader of the score cannot see in the report of the package: that its volatility is not known, and
+// that the score counts only the commits that changed what the package exports.
+func (i Impact) basis() string {
+	traits, _ := i.Project.Traits(i.Of)
+	exports, whose, commits := traits.VolatilityOfExports(), "its volatility", ""
+	if traits.Exports.Read && exports.Basis() == coupling.HistoryBasis {
+		atLeast := atLeast(exports.HistoryCut)
+		whose = "the volatility of what it exports"
+		commits = fmt.Sprintf(": %s%d of %s%s changed that", atLeast, exports.Commits,
+			atLeast, numbered(traits.Volatility.Commits, "%d commit", "%d commits"))
+	}
+	switch level := exports.Volatility(); {
+	case !level.Known():
+		return "; " + whose + " is not known, and counts as High" + commits
+	case commits != "":
+		return fmt.Sprintf("; %s is %s%s", whose, level, commits)
+	default:
+		return ""
+	}
 }
 
 // listing has a line for each coupling, below their number and the one of their references.
