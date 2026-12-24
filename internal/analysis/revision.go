@@ -66,7 +66,7 @@ func RunAt(options Options, revision, directory string) (*Analysis, error) {
 	}
 	made, err := copyOf(at, root, directory)
 	if err != nil {
-		return nil, made.explain(err, options.Path, revision)
+		return nil, made.explain(err, options.typed(), revision)
 	}
 	got, err := options.analyze(rules{settings, made.analyzed, root}, func(months int, present time.Time) (churn.History, error) {
 		history, err := at.Read(months, present)

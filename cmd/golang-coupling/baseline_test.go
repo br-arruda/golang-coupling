@@ -108,8 +108,8 @@ func TestARevisionThatCannotBeComparedIsToldInALineAndLeavesNothing(t *testing.T
 	}{
 		{[]string{"--baseline", "mian"}, "the revision mian does not exist in the repository"},
 		{[]string{"--baseline", "HEAD", alone}, real + " is not inside a git repository"},
-		{[]string{"--baseline", "HEAD", "internal/fresh/..."}, "at the revision HEAD, the directory internal/fresh/ did not exist"},
-		{[]string{"--baseline", "HEAD", "./docs"}, "at the revision HEAD, no Go package was found in ./docs"},
+		{[]string{"--baseline", "HEAD", "internal/fresh/..."}, "at the revision HEAD, the directory internal/fresh/... did not exist"},
+		{[]string{"--baseline", "HEAD", "./docs/..."}, "at the revision HEAD, no Go package was found in ./docs/..."},
 		{[]string{"--baseline", "HEAD", "missing"}, "the path does not exist: missing"},
 	} {
 		var stdout, stderr strings.Builder

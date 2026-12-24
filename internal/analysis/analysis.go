@@ -23,6 +23,8 @@ import (
 type Options struct {
 	// Path is the directory to analyze.
 	Path string
+	// Typed is the path in the form that the person gave it, for the errors to name it so; when it is empty, it is Path.
+	Typed string
 	// ConfigurationFile is the one to read; when it is empty, it is the nearest from the analyzed directory upward.
 	ConfigurationFile string
 	// Months is the window of the history before Present; 0 stands for churn.DefaultMonths.
@@ -92,7 +94,7 @@ func (o Options) analyze(settings rules, read historyReader) (*Analysis, error) 
 		return nil, err
 	}
 	if len(found.Packages) == 0 {
-		return nil, nothingIn(o.Path, found)
+		return nil, nothingIn(o.typed(), found)
 	}
 	reading := source.Read(found)
 	project := reading.Project
@@ -161,6 +163,8 @@ func (o Options) readHistory(read historyReader) (churn.History, error) {
 	}
 	return read(o.months(), o.Present)
 }
+
+func (o Options) typed() string { return cmp.Or(o.Typed, o.Path) }
 
 func (o Options) months() int { return cmp.Or(o.Months, churn.DefaultMonths) }
 

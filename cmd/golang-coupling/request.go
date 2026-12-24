@@ -89,7 +89,7 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 		return nil
 	case 1:
 		r.path = flags.Arg(0)
-		r.analysis.Path = directoryOf(r.path)
+		r.analysis.Path, r.analysis.Typed = directoryOf(r.path), r.path
 		return nil
 	default:
 		return fmt.Errorf("the command takes one path at most, and it got %d: %s", flags.NArg(), strings.Join(flags.Args(), " "))
