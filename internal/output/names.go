@@ -2,6 +2,7 @@ package output
 
 import (
 	"cmp"
+	"fmt"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -26,4 +27,9 @@ func (n names) tie(issue balance.Issue, quote string) string {
 		return source
 	}
 	return source + " → " + quote + cmp.Or(n[issue.Target], issue.Target) + quote
+}
+
+// line tells an issue in a line of a list of a plain text.
+func (n names) line(issue balance.Issue) string {
+	return fmt.Sprintf("- [%s] %s: %s", issue.Severity, issue.Kind, n.tie(issue, ""))
 }

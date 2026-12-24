@@ -67,7 +67,7 @@ func (g Gate) blocking() string {
 	for _, each := range g.Verdict.Blocking {
 		lines = append(lines, "- "+each.Reason)
 		for _, issue := range each.Issues[:min(maxBlocking, len(each.Issues))] {
-			lines = append(lines, fmt.Sprintf("  - [%s] %s: %s", issue.Severity, issue.Kind, names.tie(issue, "")))
+			lines = append(lines, "  "+names.line(issue))
 		}
 		if more := len(each.Issues) - maxBlocking; more > 0 {
 			lines = append(lines, fmt.Sprintf("  - and %d more", more))

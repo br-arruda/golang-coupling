@@ -92,12 +92,16 @@ func (s Summary) issues() string {
 		title += " None"
 	}
 	if s.Report.LowLeftOut > 0 {
-		lines = append(lines, fmt.Sprintf("%s Low: %d not listed — see --all", severityMarks[balance.Low], s.Report.LowLeftOut))
+		lines = append(lines, lowNotListed(s.Report.LowLeftOut))
 	}
 	if len(lines) == 0 {
 		return title + "\n"
 	}
 	return section(title, lines...)
+}
+
+func lowNotListed(count int) string {
+	return fmt.Sprintf("%s Low: %d not listed — see --all", severityMarks[balance.Low], count)
 }
 
 // maxPriorities is how many issues are shown one by one.
@@ -107,7 +111,7 @@ func (s Summary) priorities() string {
 	names := namesOf(s.Project)
 	var lines []string
 	for _, issue := range s.Report.Issues[:min(maxPriorities, len(s.Report.Issues))] {
-		lines = append(lines, fmt.Sprintf("- [%s] %s: %s", issue.Severity, issue.Kind, names.tie(issue, "")))
+		lines = append(lines, names.line(issue))
 	}
 	return section("Top Priorities:", lines...)
 }
@@ -127,12 +131,14 @@ type style struct {
 var plain = style{title: "Not Analyzed (blind spots):\n", list: section, text: func(text string) string { return text }}
 
 // notAnalyzed tells what this run lost and what no run sees, so that no issue is not read as no problem.
-func (s Summary) notAnalyzed(in style) string {
-	var notes []string
-	for _, each := range s.Manifest.Notes {
-		notes = append(notes, "- "+in.text(each.Text))
-	}
-	return joined(in.between, in.title, in.list("Run-specific notes:", notes...), s.blindSpots(in))
+// The other notes, if any, come between the two.
+func (s Summary) notAnalyzed(in style, others ...string) string {
+	run := in.list("Run-specific notes:", noteLines(in, s.Manifest.Notes)...)
+	return joined(in.between, slices.Concat([]string{in.title, run}, others, []string{s.blindSpots(in)})...)
+}
+
+func noteLines(in style, notes []manifest.Note) []string {
+	return listOf(notes, func(note manifest.Note) string { return "- " + in.text(note.Text) })
 }
 
 func (s Summary) blindSpots(in style) string {
