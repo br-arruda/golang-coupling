@@ -32,12 +32,18 @@ run = [
 description = "Print the coupling summary of this repository, as the command built from this source gives it"
 run = "go run ./cmd/golang-coupling --summary ."
 
+[tasks.readme]
+description = "Write again the outputs that the README shows, as the command built from this source prints them"
+run = "go test -count=1 -run '^TestTheReadmeShowsWhatTheCommandPrints$' ./cmd/golang-coupling -write-readme"
+
 [tasks.release-check]
 description = "Rehearse a release and publish nothing: check which tags may publish one, validate the GoReleaser configuration, build the archives and the images of every platform (it needs Docker), and check what the binary of this machine and the image answer"
 run = [
   "scripts/release-tag-test.sh",
   "goreleaser check",
   "goreleaser release --snapshot --clean",
+  # Before the check that removes the images.
+  "scripts/readme-release-check.sh",
   "scripts/snapshot-check.sh",
 ]
 

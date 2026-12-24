@@ -1,1056 +1,535 @@
-# cargo-coupling
+# golang-coupling
 
-[![Crates.io](https://img.shields.io/crates/v/cargo-coupling.svg)](https://crates.io/crates/cargo-coupling)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Rust](https://img.shields.io/badge/rust-2024-orange.svg)](https://www.rust-lang.org)
+`golang-coupling` reads a Go project and gives its coupling a grade, from A to F, with the issues
+behind it, where each one is in the code, and what the analysis did not look at.
 
-**Measure the "right distance" in your Rust code.**
+It is for people who review Go code, and most of all code that nobody reads line by line, as when AI
+agents write it: a signal to look at before reading, on your machine or in the check of a pull
+request. It compiles nothing, runs nothing of the project, and sends nothing anywhere.
 
-`cargo-coupling` analyzes coupling in Rust projects based on Vlad Khononov's "Balancing Coupling in Software Design" framework. It calculates a **Balance Score** from three core dimensions: **Integration Strength**, **Distance**, and **Volatility**.
+The model is the one of Vlad Khononov's book "Balancing Coupling in Software Design": what two packages
+know of each other, how far apart they are, and how often what they share changes. The tool is a port
+of [cargo-coupling](https://github.com/nwiizo/cargo-coupling), which does the same for Rust, and has its
+[MIT licence](LICENSE).
 
-![CLI Output](docs/images/cli-output.png)
+## Install
 
-> ⚠️ **Experimental Project**
->
-> This tool is currently experimental. The scoring algorithms, thresholds, and detected patterns are subject to change based on real-world feedback.
->
-> **We want your input!** If you try this tool on your project, please share your experience:
-> - Are the grades and scores meaningful for your codebase?
-> - Are there false positives or patterns that shouldn't be flagged?
-> - What additional metrics would be useful?
->
-> Please open an issue at [GitHub Issues](https://github.com/nwiizo/cargo-coupling/issues) to discuss. Your feedback helps improve the tool for everyone.
+It needs `git` to read the history of a project, and nothing else to run.
 
-## Quick Start
+With Go 1.27 or later:
 
-### 1. Install
-
-Building from source requires Rust 1.99 or later (Edition 2024).
-
+<!-- proven by scripts/install-check.sh: go -->
 ```bash
-cargo install cargo-coupling
+go install github.com/br-arruda/golang-coupling/cmd/golang-coupling@v0.6.0
 ```
 
-Or use Docker:
+With the binary of a [release](https://github.com/br-arruda/golang-coupling/releases), here for Linux
+on amd64:
 
+<!-- proven by scripts/readme-release-check.sh: archive -->
 ```bash
-docker pull ghcr.io/nwiizo/cargo-coupling
+release=https://github.com/br-arruda/golang-coupling/releases/download/v0.6.0
+curl -fsSLO "$release/golang-coupling_0.6.0_linux_amd64.tar.gz"
+curl -fsSLO "$release/golang-coupling_0.6.0_checksums.txt"
+sha256sum --check --ignore-missing golang-coupling_0.6.0_checksums.txt
+tar -xzf golang-coupling_0.6.0_linux_amd64.tar.gz golang-coupling
+./golang-coupling --version
 ```
 
-### 2. Analyze
+| System | File |
+|---|---|
+| Linux | `golang-coupling_0.6.0_linux_amd64.tar.gz`, `golang-coupling_0.6.0_linux_arm64.tar.gz` |
+| macOS | `golang-coupling_0.6.0_darwin_amd64.tar.gz`, `golang-coupling_0.6.0_darwin_arm64.tar.gz` |
+| Windows | `golang-coupling_0.6.0_windows_amd64.zip` |
 
+With Docker, from the root of the project. The image has `git`, and does not run as root:
+
+<!-- proven by scripts/readme-release-check.sh: image -->
 ```bash
-# Analyze current project (default: shows only important issues)
-cargo coupling ./src
-
-# Show summary only
-cargo coupling --summary ./src
-
-# Japanese output with explanations (日本語出力)
-cargo coupling --summary --japanese ./src
-cargo coupling --summary --jp ./src
-
-# Show all issues including Low severity
-cargo coupling --summary --all ./src
+docker run --rm -v "$PWD:/workspace:ro" ghcr.io/br-arruda/golang-coupling:v0.6.0 --summary
+docker run --rm -v "$PWD:/workspace:ro" --read-only --tmpfs /tmp ghcr.io/br-arruda/golang-coupling:v0.6.0 --history
 ```
 
-The path selects the analysis scope. A workspace root includes all members; a
-package root (or its `Cargo.toml`) includes that package's targets and `#[path]`
-modules. A source directory or `.rs` file includes only sources under that path,
-while Cargo metadata is retained to resolve dependencies outside the selection.
-Use the workspace root when you need a complete cross-crate picture; results for
-a subtree do not describe coupling originating in the rest of the workspace.
+`--read-only` is your choice; with it, `--baseline`, `--changed-since` and `--history` need the
+`--tmpfs /tmp`, where they copy a past revision.
 
+From the source, at any commit:
+
+<!-- proven by scripts/install-check.sh: source -->
 ```bash
-cargo coupling .                         # Entire workspace
-cargo coupling crates/parser            # One package
-cargo coupling crates/parser/src/lexer  # One source subtree
+git clone https://github.com/br-arruda/golang-coupling
+cd golang-coupling
+go build -o bin/golang-coupling ./cmd/golang-coupling
 ```
 
-### 3. Track Coupling Health Over Time
+`golang-coupling --version` answers `golang-coupling v0.6.0`. The binary of a release and the image add
+the commit and its date; a build from the source answers `devel` with its commit.
 
+The versions go on from the last one of the original, 0.5.0. While they start with 0, a new minor
+version may change a grade for the same code, and a patch version may not
+([ADR-010](docs/decisions/ADR-010-versions.md)).
+
+## The first run
+
+In a directory of a Go module, or with modules below it:
+
+<!-- run in the shop -->
 ```bash
-# Show coupling health across recent git revisions
-cargo coupling --history ./src
-
-# Use 8 sampled revisions and a 12-month git window
-cargo coupling --history=8 --git-months=12 ./src
-
-# Machine-readable history timeline
-cargo coupling --history=8 --json ./src
+golang-coupling --summary
 ```
 
-`--history` re-analyzes sampled git revisions in disposable worktrees. Output is chronological and uses the same snapshot methodology as normal analysis. The web UI also exposes this data as a timeline with auto-play.
-
-### 4. Compare Against a Baseline
-
-```bash
-# Diff current issues against a git ref
-cargo coupling --baseline main ./src
-
-# Ratchet gate: fail on new or worsened High/Critical issues
-cargo coupling --check --baseline main ./src
-
-# Ratchet on Medium or higher
-cargo coupling --check --baseline main --fail-on=medium ./src
-```
-
-Baseline diffs use `(issue_type, source, target)` as the stable issue key. `--check --baseline <ref>` fails when a new or worsened finding reaches the configured severity. Unchanged existing findings do not fail this gate. Worsening includes severity escalation, a lower balance score, or a larger affected set.
-
-### 5. Review Blind Spots
-
-```bash
-# Default output shows run notes and a pointer to the full manifest
-cargo coupling ./src
-
-# Show the full "Not Analyzed" declaration
-cargo coupling --blind-spots ./src
-
-# --all also expands the blind-spot list
-cargo coupling --all ./src
-
-# JSON and AI output always include the full manifest
-cargo coupling --json ./src
-cargo coupling --ai ./src
-```
-
-The blind-spot manifest declares what the analyzer did not observe, such as runtime connascence, organizational/runtime distance, duplicated logic that does not co-change, and macro or inactive `cfg` paths. Treat a clean report as "no observed issues", not proof that no coupling risk exists.
-
-### 6. Refactor with AI
-
-```bash
-# Generate AI-friendly output
-cargo coupling --ai ./src
-```
-
-Copy the output and use this prompt with Claude, Copilot, or any AI coding assistant:
-
-```
-The following is the output of `cargo coupling --ai`, which analyzes coupling issues in a Rust project.
-For each issue, suggest specific code changes to reduce coupling.
-Focus on introducing traits, moving code closer, or breaking circular dependencies.
-```
-
-Example output:
-
-```
-Coupling Issues in my-project:
-────────────────────────────────────────────────────────────
-
-Grade: B (Good) | Score: 0.88 | Issues: 0 High, 5 Medium
-
-Issues:
-
-1. 🟡 api::handler → db::internal::Query
-   Type: Global Complexity
-   Problem: Intrusive coupling to db::internal::Query across module boundary
-   Fix: Introduce trait `QueryTrait` with methods: // Extract required methods
-
-2. 🟡 25 dependents → core::types
-   Type: High Afferent Coupling
-   Problem: Module core::types is depended on by 25 other components
-   Fix: Introduce trait `TypesInterface` with methods: // Define stable public API
-```
-
-The AI will analyze patterns and suggest specific refactoring strategies.
-
-### 7. Interactive Web Visualization (Experimental)
-
-> ⚠️ **Experimental Feature**: The Web UI is currently in an experimental state. The interface, features, and behavior may change significantly in future versions.
-
-![Web UI](docs/images/web-ui.png)
-
-```bash
-# Start interactive web UI
-cargo coupling --web ./src
-
-# Custom port
-cargo coupling --web --port 8080 ./src
-```
-
-The web UI provides:
-- A readable initial **Structure** overview, source-directory cards, and a directed dependency matrix
-- Interactive 2D and 3D coupling graph views
-- Function, method, and type names in both projections, with bounded previews and full inspector details
-- 3D mouse rotation (left drag), pan (right drag), zoom (wheel), and keyboard-selectable names
-- **Plan a change**: Git changes, multi-hop impact paths, source evidence, alternatives, scenarios, and retained decisions
-- Dimension-Space exploration for strength, distance, volatility, and balance
-- Timeline view for `--history` data with auto-play
-- Trust panels that expose analysis confidence, run notes, and declared blind spots
-- **Hotspots panel**: Top refactoring targets ranked by severity
-- **Blast Radius**: Impact analysis with risk score
-- **Clusters**: Architecture grouping detection
-- Filtering by strength, distance, volatility, balance score
-- Source code viewing with syntax highlighting
-
-### 8. Job-Focused CLI Commands
-
-For quick, focused analysis without opening the web UI:
-
-```bash
-# Find top refactoring targets
-cargo coupling --hotspots ./src
-cargo coupling --hotspots=10 ./src
-
-# With beginner-friendly explanations
-cargo coupling --hotspots --verbose ./src
-
-# Analyze change impact for a specific module
-cargo coupling --impact main ./src
-cargo coupling --impact analyzer ./src
-
-# Trace dependencies for a specific function or type
-cargo coupling --trace analyze_file ./src
-cargo coupling --trace BalanceScore ./src
-
-# CI/CD quality gate (exits with code 1 on failure)
-cargo coupling --check ./src
-cargo coupling --check --min-grade=B ./src
-cargo coupling --check --max-critical=0 --max-circular=0 ./src
-
-# Machine-readable JSON output
-cargo coupling --json ./src
-cargo coupling --json ./src | jq '.hotspots[0]'
-```
-
-Example `--hotspots --verbose` output:
-
-```
-#1 my-project::main (Score: 55)
-   🟡 Medium: High Efferent Coupling
-
-   💡 What it means:
-      This module depends on too many other modules
-
-   ⚠️  Why it's a problem:
-      • Changes elsewhere may break this module
-      • Testing requires many mocks/stubs
-      • Hard to understand in isolation
-
-   🔧 Before changing:
-      Check for unrelated responsibilities before splitting; orchestration can legitimately have high fan-out
-      e.g., Split main.rs into cli.rs, config.rs, runner.rs
-```
-
-### More Options
-
-```bash
-# Generate detailed report to file
-cargo coupling -o report.md ./src
-
-# Show timing information
-cargo coupling --summary --timing ./src
-
-# Use 4 threads for parallel processing
-cargo coupling -j 4 ./src
-
-# Skip Git history analysis for faster results
-cargo coupling --no-git ./src
-```
-
-## Features
-
-- **3-Dimensional Balance Score**: Calculates coupling balance based on **Integration Strength**, **Distance**, and **Volatility** (0.0 - 1.0)
-- **Khononov Balance Formula**: `BALANCE = (STRENGTH XOR DISTANCE) OR NOT VOLATILITY`
-- **Interactive Web UI**: `--web` starts browser-based 2D/3D graph, Dimension-Space, timeline, trust, hotspot, and blast-radius views
-- **Job-Focused CLI**: Quick commands for common tasks (`--hotspots`, `--impact`, `--check`, `--json`)
-- **Japanese Support**: `--japanese` / `--jp` flag for Japanese output with explanations and design decision matrix
-- **Noise Reduction**: Default strict mode hides Low severity issues (`--all` to show all)
-- **Blind-Spot Manifest**: Declares what was not analyzed; text can expand it with `--blind-spots`, and JSON/AI output includes it by default
-- **Beginner-Friendly**: `--verbose` flag explains issues in plain language with fix examples
-- **CI/CD Quality Gate**: `--check` command with configurable thresholds and exit codes
-- **Baseline Ratchet Gate**: `--baseline <ref>` diffs issues; `--check --baseline <ref>` fails only on new issues
-- **AI-Friendly Output**: `--ai` flag generates output optimized for coding agents (Claude, Copilot, etc.)
-- **Rust Pattern Detection**: Detects newtype usage, serde derives, public fields, primitive obsession
-- **Issue Detection**: Automatically identifies problematic coupling patterns, including Hidden Coupling and Accidental Volatility
-- **Circular Dependency Detection**: Detects and reports dependency cycles
-- **Visibility Tracking**: Analyzes Rust visibility modifiers (pub, pub(crate), etc.)
-- **Git Integration**: Analyzes change frequency from Git history for volatility scoring
-- **History Timeline**: `--history[=N]` samples git revisions via worktrees for time-series coupling health
-- **DDD Subdomain Classification**: Configure core/supporting/generic subdomains to model business-driven volatility
-- **Temporal Coupling Detection**: Detects files that frequently co-change in Git history (implicit coupling)
-- **Configuration File**: Supports `.coupling.toml` for analysis excludes, volatility overrides, and thresholds
-- **Parallel Processing**: Uses Rayon for fast analysis of large codebases
-- **Configurable Thresholds**: Customize dependency limits via CLI or config
-- **Markdown Reports**: Generates detailed analysis reports
-- **Cargo Integration**: Works as a cargo subcommand
-
-## Configuration
-
-Use `.coupling.toml` to customize analysis behavior:
-
-```toml
-[analysis]
-exclude_tests = true
-prelude_modules = ["src/lib.rs", "src/prelude.rs"]
-exclude = ["src/generated/*", "src/generated/**"]
-
-[volatility]
-high = ["src/application/*"]
-low = ["src/domain/*"]
-
-[subdomains]
-# Core subdomains are expected to have essential volatility.
-core = ["src/balance.rs", "src/metrics.rs"]
-# Supporting and generic subdomains should normally be stable.
-supporting = ["src/analyzer.rs", "src/report.rs", "src/cli_output.rs"]
-generic = ["src/config.rs", "src/workspace.rs", "src/web/**"]
-
-[thresholds]
-max_dependencies = 15
-max_dependents = 20
-```
-
-`cargo-coupling` searches for `.coupling.toml` (or `coupling.toml`) from the analysis path upward. `[analysis].exclude` patterns are evaluated relative to the directory that contains the config file, so when you analyze `./src`, write patterns like `src/generated/**`, not just `generated/**`.
-
-`[subdomains]` classifies modules as DDD core/supporting/generic. Core modules are expected to change as the product model evolves; supporting and generic modules should usually be stable. High churn in supporting/generic modules is reported as **Accidental Volatility** because Khononov's model distinguishes essential business volatility from churn caused by design or implementation friction. This repository's own [.coupling.toml](.coupling.toml) is a concrete example.
-
-Use `--config <PATH>` to read a specific file. Relative patterns use that file’s directory. A missing explicit file or an invalid configuration makes the command fail.
-
-## Khononov's Coupling Balance
-
-**Coupling Balance** is a framework proposed by Vlad Khononov that evaluates coupling between modules across three dimensions to guide design decisions.
-
-### Core Principle
-
-Coupling is not inherently bad. What matters is **the balance between coupling strength, distance, and volatility**.
-
-## The Three Dimensions
-
-### 1. Strength (Integration Strength)
-
-Represents how tightly components depend on each other.
-
-| Level | Description | Rust Example | Score |
-|-------|-------------|--------------|-------|
-| **Intrusive** | Dependency on unpublished internals | Field access / construction of a crate-restricted (`pub(crate)`) type; `impl` on another module's type | 1.00 (strong) |
-| **Functional** | Dependency on behavior | Method calls on concrete types | 0.75 |
-| **Model** | Dependency on the published data model | Sharing type definitions; field access / construction of a `pub` type | 0.50 |
-| **Contract** | Dependency on interfaces only | Access via `trait` | 0.25 (weak) |
-
-> Cross-module access to a private field does not compile in Rust, so field access on a deliberately-public type is use of the published record (Model), not intrusion.
-
-Use these observations as clues. Sharing implementation knowledge can be appropriate within a cohesive boundary.
-
-### 2. Distance
-
-The physical or logical distance between dependent components.
-
-| Level | Description | Score |
-|-------|-------------|-------|
-| **Same Module** | Same module, or structurally adjacent in the module tree (ancestor/descendant, or siblings under one parent package) | 0.25 (close) |
-| **Different Module** | A different subtree of the same crate | 0.50 |
-| **External Crate** | Dependency on external crate | 1.00 (far) |
-
-> Distance is structural: it is computed from the two modules' positions in the module tree, not from how the import is written (`crate::` vs `super::`).
-
-→ Lower in the table = **farther** distance
-
-### 3. Volatility
-
-How frequently a component changes. This is calculated from Git history and can be informed by DDD subdomain classification in `.coupling.toml`.
-
-| Level | Description | Git signal | Subdomain signal | Score |
-|-------|-------------|------------|------------------|-------|
-| **Low** | Stable, rarely changes | 0-2 changes | Supporting, Generic | 0.00 |
-| **Medium** | Occasionally changes | 3-10 changes | - | 0.50 |
-| **High** | Frequently changes | 11+ changes | Core | 1.00 |
-
-The summary, design review, and graph use the provider's configured subdomain first, then a volatility override, then the history signal. With no history or configuration, the analyzer assumes Low. Check the analysis manifest before relying on that assumption.
-
-Khononov's rationale is that volatility is not always bad. Core subdomains have essential volatility because they contain the evolving business model. Supporting and generic subdomains should be stable; if they churn heavily, the tool reports **Accidental Volatility**.
-
-## The Balance Law
-
-Khononov's binary model captures two ways to keep maintenance manageable.
-Keep responsibilities that change together close, and let independent ones
-evolve separately. Low provider volatility can compensate for either mismatch.
-
-```
-BALANCE = (STRENGTH XOR DISTANCE) OR NOT VOLATILITY
-```
-
-- **STRENGTH XOR DISTANCE**: Strong coupling × close distance OR weak coupling × far distance = Good
-- **OR NOT VOLATILITY**: Even if the above isn't satisfied, low volatility makes it acceptable
-
-## Design Decision Matrix
-
-| Strength | Distance | Volatility | Decision | Reason |
-|----------|----------|------------|----------|--------|
-| Strong | Close | Any | High cohesion | Even frequent joint changes stay local |
-| Weak | Far | Any | Loose coupling | A narrow boundary can contain upstream changes |
-| Strong | Far | Low or Medium | Acceptable | Revisit if the provider starts changing often |
-| Weak | Close | Low or Medium | Acceptable | Shared lifecycle work may be tolerable |
-| Strong | Far | High | Global complexity | Check which knowledge must cross the boundary |
-| Weak | Close | High | Local complexity | Check for unrelated responsibilities that must ship together |
-
-These categories use strength and distance of at least 0.50 for strong and far.
-The design view treats scenario volatility of 0.75 or above as High.
-They describe individual observations. The numeric score and CI findings
-have separate criteria.
-
-## Improvement Patterns
-
-### Pattern 1: Reducing Coupling Strength via Abstraction
-
-**Problem**: Strong coupling + far distance
-
-```
-┌─────────────┐         ┌─────────────┐
-│  Module A   │ ──────▶ │  Module B   │
-│             │  strong  │  (impl)     │
-└─────────────┘         └─────────────┘
-       far distance (different module)
-```
-
-**Solution**: Introduce a Contract (trait)
-
-```
-┌─────────────┐         ┌─────────────┐
-│  Module A   │ ──────▶ │   trait T   │
-│             │   weak   │ (contract)  │
-└─────────────┘         └─────────────┘
-                              ▲
-                              │ implements
-                        ┌─────────────┐
-                        │  Module B   │
-                        │   (impl)    │
-                        └─────────────┘
-```
-
-### Pattern 2: Isolating Volatility
-
-**Problem**: Strong coupling + high volatility
-
-**Solution**: Insert a stable interface layer
-
-## Concrete Example (Rust)
-
-### Before: Problematic Code
-
-```rust
-// module_a.rs
-fn process_user(user: &User) {
-    // Direct access to a crate-internal type's fields (Intrusive)
-    let name = &user.name;           // ← strong coupling
-    let age = user.age;              // ← strong coupling
-    let email = &user.email_address; // ← breaks if field name changes
-    // ...
-}
-```
-
-```rust
-// module_b.rs (frequently modified)
-pub(crate) struct User {
-    pub(crate) name: String,
-    pub(crate) age: u32,
-    pub(crate) email_address: String,  // ← renamed from email
-}
-```
-
-**Issues**:
-- Coupling strength: Intrusive (field access on a crate-internal type that was never published as a contract)
-- Distance: Different Module
-- Volatility: High (User struct changes frequently)
-
-### After: Improved Code
-
-```rust
-// contracts.rs (stable layer)
-pub trait UserInfo {
-    fn display_name(&self) -> &str;
-    fn age(&self) -> u32;
-    fn contact_email(&self) -> &str;
-}
-```
-
-```rust
-// module_b.rs (implementation details hidden)
-pub struct User {
-    name: String,        // changed to private
-    age: u32,
-    email_address: String,
-}
-
-impl UserInfo for User {
-    fn display_name(&self) -> &str { &self.name }
-    fn age(&self) -> u32 { self.age }
-    fn contact_email(&self) -> &str { &self.email_address }
-}
-```
-
-```rust
-// module_a.rs (access via trait)
-fn process_user(user: &impl UserInfo) {
-    let name = user.display_name();    // ← Contract coupling
-    let age = user.age();              // ← Contract coupling
-    let email = user.contact_email();  // ← unaffected by internal changes
-    // ...
-}
-```
-
-**Improvements**:
-- Coupling strength: Reduced to Contract (via trait)
-- Changes are contained within the `User` struct
-- `module_a` no longer needs to know `User`'s internal structure
-
-## Coupling Balance Summary
-
-| Perspective | Guideline |
-|-------------|-----------|
-| Strong coupling... | Keep components close, or reduce volatility |
-| Far dependencies... | Use weak coupling (Contract) |
-| Highly volatile components... | Isolate with stable abstraction layers |
-
-Coupling balance is not about "eliminating coupling" but about "placing the right strength of coupling in the right place."
-
-## Plan a Change and Review Design Decisions
-
-For coding agents, use a focused, bounded handoff with explicit unknowns and
-verification status:
-
-```bash
-cargo coupling --agent --focus analyzer ./src
-cargo coupling --agent --changed-since main ./src
-```
-
-See [Change review for humans and coding agents](docs/agent-review.md) for the
-JSON format, shared-rule impact paths, retained decision evidence, and the
-read → change → verify workflow. A successful analysis is not a passing test or
-permission to refactor.
-
-```bash
-cargo coupling --design .
-cargo coupling --design --focus design::planning --context docs/examples/design-context.toml --jp ./src
-cargo coupling --changed-since main --impact-depth 4 --json .
-cargo coupling --impact analyzer --impact-depth 3 --json .
-cargo coupling --web --context docs/examples/design-context.toml --no-open ./src
-```
-
-Optional context describes change plans, business importance, effort, ownership,
-shared build/test/release units, runtime constraints, hypothetical scenarios,
-and accepted decisions. Static observations, supplied facts, and unknowns stay
-distinct. See the [design-analysis guide](docs/design-analysis.md) for a complete
-input example, Web workflows, scoring rules, and analysis limits.
-
-Use `--design --json` to inspect `design.edges[].profile`. A volatile provider
-with a strong, nearby consumer can cause frequent joint changes with little
-coordination cost. A distant consumer behind a narrow contract can have the
-opposite profile. Compare `design.scenarios[].observations` to see which
-relationships improve or worsen even when the mean balance stays the same.
-The [sample context](docs/examples/design-context.toml) supplies hypothetical
-changes for this checkout. Its owners, estimates and plans are examples.
-
-## Numeric Implementation
-
-In the actual implementation:
-
-```rust
-let alignment = (strength - distance).abs();
-let volatility_compensation = 1.0 - volatility;
-let score = alignment.max(volatility_compensation);
-```
-
-All dimensions are normalized to `[0, 1]`. The methodology identifier remains
-`khononov-compensation-v4`. Health grades continue to use the issue-based
-grading policy.
-
-## CLI Options
-
-```
-cargo coupling [OPTIONS] [PATH]
-
-Arguments:
-  [PATH]  Path to analyze [default: ./src]
-
-Options:
-  -o, --output <FILE>           Output report to file
-  -s, --summary                 Show summary only
-      --ai                      AI-friendly output for coding agents
-      --all                     Show all issues (default: hide Low severity)
-      --japanese, --jp          Japanese output with explanations (日本語)
-      --git-months <MONTHS>     Git history period [default: 6]
-      --no-git                  Skip Git analysis
-      --exclude-tests           Exclude test code from analysis
-  -c, --config <CONFIG>         Config file path (default: search for .coupling.toml)
-  -v, --verbose                 Verbose output with explanations
-      --timing                  Show timing information
-  -j, --jobs <N>                Number of threads (default: auto)
-      --max-deps <N>            Max outgoing dependencies
-      --max-dependents <N>      Max incoming dependencies
-
-Web Visualization:
-      --web                     Start interactive web UI
-      --port <PORT>             Web server port [default: 3000]
-      --no-open                 Don't auto-open browser
-      --api-endpoint <URL>      API endpoint URL (for separate deployments)
-
-Job-Focused Commands:
-      --design                  Review change plans, design options and evidence
-      --agent                   Emit bounded review JSON for coding agents
-      --focus <MODULE>          Focus design review on a module and its consumers
-      --context <PATH>          Load versioned design context from TOML
-      --changed-since <GIT_REF> Inspect changed items, impact and test candidates
-      --hotspots[=<N>]          Show top N refactoring targets [default: 5]
-      --impact <MODULE>         Analyze change impact for a module
-      --impact-depth <N>        Limit traversal depth (default: all reachable modules)
-      --trace <ITEM>            Trace dependencies for a function/type
-      --history[=<N>]           Show coupling health over git history [default: 12 samples]
-      --baseline <GIT_REF>      Compare current issues against a baseline ref
-      --check                   CI/CD quality gate (exit code 1 on failure)
-      --min-grade <GRADE>       Minimum grade for --check (A/B/C/D/F)
-      --max-critical <N>        Max critical issues for --check
-      --max-circular <N>        Max representative cycle paths for --check
-      --fail-on <SEVERITY>      Fail --check on severity (critical/high/medium/low)
-      --json                    Output in JSON format
-      --blind-spots             Show the full structural blind-spot list in text output
-
-  -h, --help                    Print help
-  -V, --version                 Print version
-```
-
-## Thresholds
-
-### Issue Detection Thresholds
-
-The tool uses the following default thresholds for detecting coupling issues:
-
-| Threshold | Default | CLI Flag | Description |
-|-----------|---------|----------|-------------|
-| Strong Coupling | 0.75 | - | Minimum strength value considered "strong" (Intrusive level) |
-| Far Distance | 0.50 | - | Minimum distance value considered "far" (DifferentModule+) |
-| High Volatility | 0.75 | - | Minimum volatility value considered "high" |
-| Max Dependencies | 15 | `--max-deps` | Outgoing dependencies before flagging High Efferent Coupling |
-| Max Dependents | 20 | `--max-dependents` | Incoming dependencies before flagging High Afferent Coupling |
-
-### Health Grade Calculation
-
-Health grades are calculated based on internal couplings only (external crate dependencies are excluded):
-
-| Grade | Description | Criteria |
-|-------|-------------|----------|
-| **A (Well-balanced)** | Low detected issue density | Medium density <= 10%, no high/critical issues, >= 10 internal couplings |
-| **B (Healthy)** | Minor issues, manageable | Medium density > 10%, no critical issues |
-| **C (Room for improvement)** | Some structural issues | Any high issues OR medium density > 25% |
-| **D (Attention needed)** | Significant issues | Any critical issues OR high density > 5% |
-| **F (Immediate action required)** | Critical issues | More than 3 critical issues |
-
-Grades summarize detected findings, not behavioral correctness or safe replaceability. Sparse findings do not establish over-engineering. Legacy `S` remains accepted where grades are parsed, but is no longer generated. Scoring methodology `khononov-compensation-v4` counts distinct internal module dependencies for fan-in and fan-out. Repeated references to a provider count once, and references within the same module are excluded.
-
-### Severity Classification
-
-Issues are classified by severity based on:
-
-| Severity | Criteria |
-|----------|----------|
-| **Critical** | Multiple critical issues detected (circular dependencies, etc.) |
-| **High** | Count > threshold × 2 (e.g., > 40 dependencies when threshold is 20) |
-| **Medium** | Count > threshold but <= threshold × 2 |
-| **Low** | Minor issues, generally informational |
-
-## Output Example
-
-### Summary Mode (English)
-
-```
-$ cargo coupling --summary ./src
-
-Balanced Coupling Analysis: my-project
+This is what it says of this repository. The history of git changes with every commit, so `--no-git`
+leaves it out of this example; leave the flag out on your project.
+
+<!-- output in this repository -->
+```console
+$ golang-coupling --summary --no-git
+Balanced Coupling Analysis: github.com/br-arruda/golang-coupling
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: B (Good) | Score: 0.67/1.00 | Modules: 14
+Grade: A | Balance Score: 1.00/1.00 | Packages: 11
+Why this grade: No graded coupling issues across 25 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Strength:   Contract 1% / Model 24% / Functional 66% / Intrusive 8%
-  Distance:   Same 6% / Different 2% / External 91%
-  Volatility: Low 2% / Medium 98% / High 0%
+  Couplings:  25 between packages of the project / 121 to packages outside it, not in the shares below
+  Strength:   Contract 24% / Model 76% / Functional 0% / Intrusive 0%
+  Distance:   Adjacent 0% / Different 100%
+  Volatility: Low 48% / Medium 0% / High 52%
 
 Balance State:
-  ✅ High Cohesion (strong+close): 24 (6%)
-  ✅ Loose Coupling (weak+far): 5 (1%)
-  🤔 Acceptable (strong+far or weak+close, low/medium volatility): 352 (92%)
+  ✅ Loose Coupling (weak): 25 (100%)
 
-Detected Issues:
-  🟡 Medium: 3
+Detected Issues: None above Low
+  ⚪ Low: 17 not listed — see --all
 
-Top Priorities:
-  - [Medium] metrics → 17 functions, 17 types, 11 impls
-  - [Medium] main → 21 dependencies
+Not Analyzed (blind spots):
+Run-specific notes:
+  - The history was not read because it was turned off, so churn and co-change are unknown: the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity.
+  - 2 files (cmd/golang-coupling/apart_windows.go and cmd/golang-coupling/ending_other.go) do not build for linux/amd64 with cgo, so the couplings in them are unknown.
+  - The packages outside the project were not read, so references that pass through their types may be missing.
+ℹ 11 structural blind spots not analyzed — see --blind-spots.
 ```
 
-### Summary Mode (Japanese)
+| Part | What it means |
+|---|---|
+| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best with fewer than 10 couplings, or while the volatility of one is not known |
+| Balance Score | The mean of the couplings, each from 0 to 1. It is 0.99 or 1.00 on the projects that the tool is validated on, and the grade does not come from it |
+| Why this grade | The issues that weigh the most, and what kept the grade from being better |
+| 3-Dimensional Analysis | The couplings by what one package knows of the other, by how far apart they are, and by how often the other changes |
+| Balance State | What the three make of each coupling |
+| Detected Issues | The number of issues of each severity. The Low ones never count for the grade |
+| Not Analyzed | What this run did not read, and why. Read it before you believe a clean report |
 
-```
-$ cargo coupling --summary --jp ./src
+## What else it prints
 
-カップリング分析: my-project
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The command prints one thing at a time: the short text of `--summary`, or one of those below. It takes
+the path to analyze at the end, and `--help` has every flag.
 
-評価: B (Good) | スコア: 0.67/1.00 | モジュール数: 14
+The examples are of small projects of the tests, most of them of
+[a shop](cmd/golang-coupling/testdata/shop) in a directory with no history. They are cut at `...`; each
+output closes with what was not analyzed.
 
-3次元分析:
-  結合強度: Contract 1% / Model 24% / Functional 66% / Intrusive 8%
-           (トレイト)   (型)      (関数)        (内部アクセス)
-  距離:     同一モジュール 6% / 別モジュール 2% / 外部 91%
-  変更頻度: 低 2% / 中 98% / 高 0%
+### The report
 
-バランス状態:
-  ✅ 高凝集 (強い結合 + 近い距離): 24 (6%) ← 理想的
-  ✅ 疎結合 (弱い結合 + 遠い距離): 5 (1%) ← 理想的
-  🤔 許容可能 (強く遠い、または弱く近い結合で変動性が低〜中): 352 (92%)
+With no flag, a report in Markdown: each issue with why it matters and what to do about it, the
+couplings by dimension, and the packages. `--all` lists the Low issues too, and `-o FILE` writes to a
+file.
 
-優先的に対処すべき問題:
-  - 神モジュール (責務が多すぎる) | metrics
-    → モジュールを分割: metrics_core, metrics_helpers
+<!-- output in the shop; from "**1. "; to "## Issue Triage" -->
+```console
+$ golang-coupling
+...
+**1. 🟠 `./internal/web` → `./internal/pricing`**
 
-設計判断ガイド (Khononov):
-  ✅ 強い結合 + 近い距離 → 高凝集 (理想的)
-  ✅ 弱い結合 + 遠い距離 → 疎結合 (理想的)
-  🤔 強く遠い、または弱く近い結合 + 変動性が低〜中 → 許容可能
-  🔍 弱い結合 + 近い距離 + 頻繁に変更 → 責務を分ける余地を確認
-  ❌ 強い結合 + 遠い距離 + 頻繁に変更 → 変更の波及範囲を確認
-```
-
-### Coupling Distribution
-
-The tool shows how couplings are distributed by Integration Strength:
-
-```
-By Integration Strength:
-| Strength   | Count | %   | Description                    |
-|------------|-------|-----|--------------------------------|
-| Contract   | 23    | 4%  | Depends on traits/interfaces   |
-| Model      | 199   | 31% | Uses data types/structs        |
-| Functional | 382   | 59% | Calls specific functions       |
-| Intrusive  | 46    | 7%  | Accesses internal details      |
+- **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).
+- **Why**: Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other. Each of them requires updates in both.
+- **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+- **Balance Score**: 0.00
+...
 ```
 
-## Detected Issues
+### A gate: `--check`
 
-### Critical Severity
-- **Circular Dependencies**: Modules that depend on each other in a cycle
+It exits with 0 when the project passes and with 1 when it does not. Alone it asks for a grade of C or
+better and for no Critical issue; `--min-grade`, `--max-critical` and `--fail-on` each change what they
+name.
 
-### High Severity
-- **Global Complexity**: Strong coupling spanning long distances
-- **Cascading Change Risk**: Strong coupling with frequently changing components
-- **Hidden Coupling**: Strong temporal co-change in Git history without a direct code dependency
+<!-- output in the shop; to "Not Analyzed"; exit 1 -->
+```console
+$ golang-coupling --check
+Coupling Quality Gate
+═══════════════════════════════════════════════════════════
+Grade: D  ❌ FAILED
 
-### Medium Severity
-- **God Module**: Module with too many functions, types, or implementations
-- **High Efferent Coupling**: Module depends on too many other modules
-- **High Afferent Coupling**: Too many modules depend on this module
-- **Inappropriate Intimacy**: Intrusive coupling across module boundaries
-- **Hidden Coupling**: Moderate temporal co-change without a direct code dependency
-- **Accidental Volatility**: Supporting or generic subdomain code churns like volatile core logic
+Metrics:
+  Balance Score: 0.89/1.00
+  Critical issues: 0
+  High issues: 1
+  Medium issues: 0
 
-### Low Severity (hidden by default, use `--all` to show)
-- **Public Field Exposure**: Public fields that could use getter methods
-- **Primitive Obsession**: Functions with many primitive parameters (suggest newtype)
-
-Hidden Coupling is based on the Khononov idea that functional coupling can be implicit: two modules may share a business rule or assumption even when the AST shows no import or call edge. Accidental Volatility applies the essential-vs-accidental distinction: frequent change is expected in a core subdomain, but suspicious in supporting or generic code.
-
-## Performance
-
-`cargo-coupling` is optimized for large codebases with parallel AST analysis and streaming Git processing.
-
-### Benchmark Results (Large OSS Projects)
-
-| Project | Files | With Git | Without Git | Speed |
-|---------|-------|----------|-------------|-------|
-| tokio | 488 | 655ms | 234ms | 745 files/sec |
-| alacritty | 83 | 298ms | 161ms | 514 files/sec |
-| ripgrep | 59 | 181ms | - | 326 files/sec |
-| bat | 40 | 318ms | - | 126 files/sec |
-
-### Performance Features
-
-1. **Parallel AST Analysis**: Uses Rayon for multi-threaded file processing
-2. **Optimized Git Analysis**: Streaming processing with path filtering
-3. **Configurable Thread Count**: Use `-j N` to control parallelism
-
-```bash
-# Show timing information
-cargo coupling --timing ./src
-
-# Use 4 threads
-cargo coupling -j 4 ./src
-
-# Skip Git analysis for faster results
-cargo coupling --no-git ./src
+Blocking Issues:
+  - Grade D is below minimum C
+...
 ```
 
-### Git Analysis Optimization
+### What changed: `--baseline REF`
 
-The Git volatility analysis is optimized with:
+It analyzes the project also as it was at a commit, a tag or a branch, and tells the issues that are
+new, resolved or worsened. It writes nothing in the repository.
 
-- **Path filtering**: `-- "*.rs"` filters at Git level (reduces data transfer)
-- **Diff filtering**: `--diff-filter=AMRC` skips deleted files
-- **Streaming**: `BufReader` processes output without loading all into memory
-- **Async spawn**: Starts processing before Git completes
+<!-- output in the changed shop; from "New Issues:"; to "Not Analyzed" -->
+```console
+$ golang-coupling --baseline v1
+...
+New Issues:
+  - [High] Cascading Change Risk: ./internal/fresh → ./internal/rates
 
-These optimizations provide **5x-47x speedup** compared to naive implementation on large repositories.
+Resolved Issues:
+  - [High] Cascading Change Risk: ./internal/old → ./internal/rates
 
-## Library Usage
-
-```rust
-use cargo_coupling::{
-    analyze_workspace_with_config, build_manifest, generate_report_with_thresholds,
-    load_compiled_config, IssueThresholds, ManifestContext, VolatilityAnalyzer,
-};
-use std::path::Path;
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let path = Path::new("./src");
-    let config = load_compiled_config(path)?;
-
-    // Analyze project with workspace support and config-aware excludes
-    let mut metrics = analyze_workspace_with_config(path, &config)?;
-
-    // Add volatility from Git history
-    let mut volatility = VolatilityAnalyzer::new(6);
-    if let Ok(()) = volatility.analyze(path) {
-        metrics.file_changes = volatility.file_changes;
-        metrics.update_volatility_from_git();
-    }
-
-    // Detect circular dependencies
-    let circular = metrics.circular_dependency_summary();
-    if circular.total_cycles > 0 {
-        println!(
-            "Found circular dependencies in {} modules ({} representative paths)",
-            circular.affected_modules, circular.total_cycles
-        );
-    }
-
-    // Generate report with custom thresholds
-    let thresholds = IssueThresholds {
-        max_dependencies: 20,
-        max_dependents: 25,
-        ..Default::default()
-    };
-    let manifest = build_manifest(&ManifestContext {
-        git_used: !metrics.file_changes.is_empty(),
-        tests_excluded: config.exclude_tests,
-        parse_failures: 0,
-    });
-    generate_report_with_thresholds(&metrics, &thresholds, &manifest, &mut std::io::stdout())?;
-
-    Ok(())
-}
+Worsened Issues:
+  - [High] (was Medium) High Afferent Coupling: 3 dependents (was 2) → ./internal/rates
+...
 ```
 
-## Docker
+With `--check` it is a ratchet, which fails only on an issue that is new or that rose to High, or to
+the severity of `--fail-on`. What was there before does not fail it.
 
-Run cargo-coupling without installing Rust:
+<!-- output in the changed shop; to "Not Analyzed"; exit 1 -->
+```console
+$ golang-coupling --check --baseline v1
+Coupling Ratchet Gate
+═══════════════════════════════════════════════════════════
+Baseline: v1 (79baf0424b0f)
+Grade: D -> D
+Balance Score delta: +0.333
+New issues: 1 (fail-on: High or higher)
+Worsened issues: 1
+Status: ❌ FAILED
 
-```bash
-# Basic analysis
-docker run --rm -v $(pwd):/workspace ghcr.io/nwiizo/cargo-coupling coupling /workspace/src
-
-# Summary mode
-docker run --rm -v $(pwd):/workspace ghcr.io/nwiizo/cargo-coupling coupling --summary /workspace/src
-
-# Web UI (access at http://localhost:3000)
-docker run --rm -p 3000:3000 -v $(pwd):/workspace ghcr.io/nwiizo/cargo-coupling coupling --web --no-open /workspace/src
-
-# Japanese output
-docker run --rm -v $(pwd):/workspace ghcr.io/nwiizo/cargo-coupling coupling --summary --jp /workspace/src
+Blocking New/Worsened Issues:
+  - [High] Cascading Change Risk: ./internal/fresh → ./internal/rates
+  - [High] (was Medium) High Afferent Coupling: 3 dependents (was 2) → ./internal/rates
+...
 ```
 
-### Docker Compose
+### What a change declares: `--changed-since REF`
 
-```bash
-# Run analysis
-docker compose run --rm analyze
+The functions, types, fields and other names that the working tree added, removed or changed since a
+revision, and whether other packages can see them.
 
-# Start Web UI
-docker compose up web
+<!-- output in the reviewed shop; from "./internal/store"; to "./internal/tax" -->
+```console
+$ golang-coupling --changed-since main
+...
+./internal/store
+  Added:
+    - Store.Limit (field) - internal/store/store.go:5
+  Removed:
+    - Store.Close (method) - internal/store/store.go:15 at main
+  Changed in what other packages see:
+    - Open (function) - internal/store/store.go:14
+    - Reader.Read (method) - internal/store/store.go:10
+  Changed only inside:
+    - Store (type) - internal/store/store.go:3
+    - Store.Count (method) - internal/store/store.go:16
+  Not visible to other packages: 1 added, 1 changed — see --all
+...
 ```
 
-### Available Tags
+### Where to start: `--hotspots`
 
-| Tag | Description |
-|-----|-------------|
-| `latest` | Latest release |
-| `main` | Latest main branch build |
-| `vX.Y.Z` | Specific version |
+The packages to look at first, five unless you say `--hotspots=N`. `--verbose` explains each issue.
 
-## CI/CD Integration
+<!-- output in the shop; from "#1"; to "#2" -->
+```console
+$ golang-coupling --hotspots
+...
+#1 ./internal/pricing (weight of its issues: 4; a change may reach 3 packages)
+   🟠 High: Cascading Change Risk — ./internal/web → ./internal/pricing
+...
+```
 
+### What a change would reach: `--impact PACKAGE`
+
+<!-- output in the shop; from "Direct Dependents"; to "Not Analyzed" -->
+```console
+$ golang-coupling --impact pricing
+...
+Direct Dependents (2 packages, 4 references):
+  ← ./internal/order (2x Model, Contract)
+  ← ./internal/web (Functional)
+
+Cascading Impact:
+  Total affected: 3 packages (43% of the project)
+  2nd-order affected:
+    - ./cmd/shop
+  Traversal: all reachable packages
+    ./internal/pricing -> ./internal/order -> ./cmd/shop
+...
+```
+
+### Who uses a name: `--trace NAME`
+
+Where a function, a type, a method or any other name is declared, what it uses, and what uses it.
+
+<!-- output in the shop; from "📍"; to "The uses inside" -->
+```console
+$ golang-coupling --trace Book.Place
+...
+📍 Defined in:
+   ./internal/order (method) - internal/order/order.go:13
+
+📤 Depends on (7 items):
+   ./internal/pricing
+      🟢 Of (Call, Contract) - internal/order/order.go:14
+      🟡 Price.Cents (FieldRead, Model) - internal/order/order.go:15
+      🟡 Price.Cents (FieldRead, Model) - internal/order/order.go:16
+   ./internal/store
+      🟢 Store.Put (Call, Contract) - internal/order/order.go:15
+      🟡 Record.Cents (LiteralField, Model) - internal/order/order.go:15
+      🟡 Record.Name (LiteralField, Model) - internal/order/order.go:15
+      🟢 Record (TypeUse, Contract) - internal/order/order.go:15
+
+📥 Depended by (1 items):
+   ./internal/web
+      🟢 Serve (Call, Contract) - internal/web/web.go:18
+...
+```
+
+### The modules outside: `--deps`
+
+The modules that the packages of a project use, with their versions, for who plans an upgrade. None is
+flagged.
+
+<!-- output in the workspace; from "1. "; to "2. " -->
+```console
+$ golang-coupling --deps
+...
+1. example.org/log (versions: v1.4.0, v1.5.1 replaced; 6 packages (86%), 6 references, dominant: Contract)
+   packages: ./api, ./cmd/ledger, ./internal/archive, ./internal/audit, ./internal/backup and 1 more — see --all
+...
+```
+
+### How it moved: `--history`
+
+The grade at commits spread across the last six months, or those of `--git-months`, each analyzed with
+the configuration of now. `B*` is a B that could not be better, because too little is known.
+
+<!-- output in the moving shop; from "  Date"; to "Couplings are" -->
+```console
+$ golang-coupling --history=4
+...
+  Date        Commit        Grade  Score  Packages  Couplings  Unknown  Critical   High  Medium    Low  Diagnostics
+  2026-05-03  c06e43977f5b  B*     1.000         2          1        0         0      0       0      1            0
+  2026-07-02  d6869c056a76  B*     1.000         3          1        0         0      0       0      1            0
+  2026-08-29  ed3a37fc34ec  D      0.000         3          1        0         0      1       0      0            0
+...
+```
+
+### In the browser: `--web`
+
+The grade with its reason, the packages by directory with a search, and what was not analyzed. The
+command serves the pages itself, from the binary and with no network, to this machine alone, until
+Ctrl+C. It opens the browser unless you say `--no-open`, and uses the port 3000 unless you say
+`--port N`. It shows the project as it was when the command started. The other views of the panel are
+still to come.
+
+<!-- served in the shop -->
+```console
+$ golang-coupling --web --no-open --port 8080
+The panel is at http://127.0.0.1:8080/
+Press Ctrl+C to end it.
+```
+
+### For an agent: `--ai`
+
+The ten worst issues, each with its problem and its fix, and a prompt to copy.
+
+<!-- output in the shop; from "1. "; to "⚪" -->
+```console
+$ golang-coupling --ai
+...
+1. 🟠 ./internal/web → ./internal/pricing
+   Type: Cascading Change Risk
+   Problem: Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).
+   Fix: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+...
+```
+
+### For a program: `--json`
+
+One document with all that is known, the Low issues included. It also goes with `--baseline`,
+`--changed-since`, `--impact`, `--hotspots`, `--deps` and `--history`. The texts may change in any
+version; the document says the version of its shape and of its scoring.
+
+<!-- output in the shop; to "  \"grade_rationale\"" -->
+```console
+$ golang-coupling --json
+{
+  "schema_version": 1,
+  "analyzer_version": "v0.6.0",
+  "scoring_version": "1",
+  "summary": {
+    "health_grade": "D",
+    "health_score": 0.8889,
+    "total_packages": 7,
+    "total_couplings": 11,
+    "internal_couplings": 9,
+    "external_couplings": 2,
+    "critical_issues": 0,
+    "high_issues": 1,
+    "medium_issues": 0,
+    "low_issues": 1
+  },
+...
+```
+
+## In the check of a pull request
+
+This workflow of GitHub Actions fails a pull request only for a High issue that is new, or that rose
+to High, against the branch that it goes to. Copy it to `.github/workflows/coupling.yml`:
+
+<!-- workflow, run in the changed shop -->
 ```yaml
-# .github/workflows/coupling.yml
-name: Coupling Analysis
+name: coupling
 
-on: [push, pull_request]
+on: pull_request
+
+permissions:
+  contents: read
 
 jobs:
-  analyze:
+  coupling:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0  # Full history for volatility analysis
-
-      - name: Install cargo-coupling
-        run: cargo install cargo-coupling
-
-      - name: Run coupling analysis
-        run: cargo coupling --summary --timing ./src
-
-      - name: Quality gate check
-        run: cargo coupling --check --min-grade=C --max-circular=0 ./src
-
-      - name: Ratchet against main
-        run: cargo coupling --check --baseline origin/main --fail-on=high ./src
-
-      - name: Generate report
-        run: cargo coupling -o coupling-report.md ./src
-
-      - name: Upload report
-        uses: actions/upload-artifact@v7
+          fetch-depth: 0 # the whole history
+      - uses: actions/setup-go@v7
         with:
-          name: coupling-report
-          path: coupling-report.md
+          go-version: stable
+      - run: go install github.com/br-arruda/golang-coupling/cmd/golang-coupling@v0.6.0
+      - run: golang-coupling --check --baseline "origin/$GITHUB_BASE_REF"
 ```
 
-### Quality Gate Options
+- **It needs the whole history.** The action fetches one commit unless told otherwise. The branch to
+  compare with is then missing, and so are the commits that say how often a package changes: what is
+  not known is taken as the worst case, and never as stable.
+- **It names the version that it runs.** A new version may weigh an issue otherwise, so take one on
+  purpose. The ratchet reads both sides with the same version, so an upgrade alone makes nothing new.
 
-The `--check` command provides flexible quality gate configuration:
+## Configuration
 
-```bash
-# Fail if grade is below C
-cargo coupling --check --min-grade=C ./src
+The tool works with no configuration, from the history of git. What the history cannot say is which
+part of the project the business is expected to change, and `.coupling.toml`, at the root of the
+project, declares it:
 
-# Fail if there are any circular dependencies
-cargo coupling --check --max-circular=0 ./src
+<!-- configuration -->
+```toml
+[subdomains]
+# What the product competes with: expected to change, so the volatility is High.
+core = ["internal/pricing/**"]
+# What the core needs and what anyone could have written: expected to be stable, so it is Low.
+supporting = ["internal/report"]
+generic = ["internal/config", "cmd/*"]
 
-# Fail if there are any critical issues
-cargo coupling --check --max-critical=0 ./src
+[volatility]
+# For a package in no subdomain, in place of what the history says. Also "high" and "medium".
+low = ["internal/geometry"]
 
-# Fail on any high severity or above
-cargo coupling --check --fail-on=high ./src
+[analysis]
+# Files that are not analyzed.
+exclude = ["internal/legacy/**"]
+# Packages that every other is expected to use: never reported for their many dependents.
+prelude_packages = ["internal/log"]
 
-# Fail only when this change introduces new high severity or above issues
-cargo coupling --check --baseline origin/main --fail-on=high ./src
-
-# Combine multiple conditions
-cargo coupling --check --min-grade=B --max-circular=0 --max-critical=0 ./src
+[thresholds]
+# A package with more than these is reported. These are the defaults.
+max_dependencies = 30
+max_dependents = 20
 ```
 
-Exit codes:
-- `0`: All checks passed
-- `1`: One or more checks failed
+- A pattern starts at the directory of the file. `*` stays inside one element of the path, and `**`
+  matches any number of them: `internal/pricing/**` is that package and all that is below it.
+- The volatility of a package comes from its subdomain, then from `[volatility]`, then from the
+  commits of the last six months.
+- A key that the tool does not know is an error, and a pattern that selects nothing is told in the
+  report.
+- Declare what the business is, and not what makes the grade better. A grade that was arranged tells
+  nobody anything.
 
-## Best Practices
+The nearest file from the analyzed directory upward is read, and `--config FILE` names another.
+[ADR-004](docs/decisions/ADR-004-configuration-file.md) has the rest.
 
-### ✅ Good: Strong Coupling at Close Distance
+## How it judges
 
-```rust
-mod user_profile {
-    pub struct User { /* ... */ }
-    pub struct UserProfile { /* ... */ }
+The unit is the package. A coupling is what one package refers to in another, and it has three
+dimensions:
 
-    impl User {
-        pub fn get_profile(&self) -> &UserProfile { /* ... */ }
-    }
-}
-```
+- **Strength**, what one knows of the other. *Contract*: what it calls or names. *Model*: the shape of
+  its data, as the fields of a struct. *Functional*: a state that both change, as a variable that one
+  writes in the other. *Intrusive*: what was never offered, reached with `go:linkname` or `unsafe`. The
+  last two are strong.
+- **Distance**, where they are. Packages above, below or beside each other are near, and any other two
+  are far.
+- **Volatility**, how often the other changes: what the project declares, or else its commits.
 
-### ✅ Good: Weak Coupling at Far Distance
+A strong coupling is fine between neighbours, and far apart when the other hardly changes. A strong,
+far and volatile one is an issue, because a change of one side keeps reaching the other. So are a very
+large package, and one with very many dependencies or dependents, when they keep changing: the
+same count in a package that is stable is Low. The rules and the reason for each are in the decisions
+on [the dimensions](docs/decisions/ADR-003-unit-and-dimensions-in-go.md),
+[the strength](docs/decisions/ADR-007-strength-of-a-reference-in-go.md) and
+[the issues](docs/decisions/ADR-005-issues-and-thresholds-for-packages.md).
 
-```rust
-// core/src/lib.rs
-pub trait NotificationService {
-    fn send(&self, message: &str) -> Result<()>;
-}
+## What it does not see, and what a finding is not
 
-// adapters/email/src/lib.rs
-impl NotificationService for EmailService { /* ... */ }
-```
+**A finding is a place to look, and no proof of a defect.** Keeping the code as it is can be the right
+answer. And a report with no issue says that none was found in what was read, not that there is none.
 
-### ❌ Bad: Strong Coupling at Far Distance
+No run sees these, and every output says so; `--blind-spots` describes each:
 
-```rust
-// src/api/handlers.rs
-impl Handler {
-    fn handle(&self) {
-        // Direct dependency on internal implementation ❌
-        let result = database::internal::execute_raw_sql(...);
-    }
-}
-```
+- what happens only when the program runs: the order of calls, their timing, values that have to agree;
+- a rule that is written twice, with no reference between the two places;
+- the teams that own the packages, and what is deployed together;
+- things that sit together and have little to do with each other;
+- what goes through reflection, `cgo` or assembly, and a type that satisfies an interface of another
+  package;
+- whether a struct is the model of your domain or only the options of a function: both read as Model;
+- a variable written through its address, and a change of behaviour behind the same declaration;
+- files for a platform other than linux/amd64, and what only tests or generated files depend on.
 
-### ❌ Bad: Circular Dependencies
+The packages outside the project are not read either, so 0.3% to 2.4% of the references between its own
+packages were missed on the projects below, and none was attributed wrongly
+([ADR-006](docs/decisions/ADR-006-reading-a-go-project.md)).
 
-```rust
-// module_a.rs
-use crate::module_b::TypeB;  // ❌ Creates cycle
+**How often a finding was true.** The rules were measured on Helm, Jaeger, Grafana and a smaller
+project, and the verdicts are of one reader, so take them as a sign of what to expect and not as a
+rate for your project:
 
-// module_b.rs
-use crate::module_a::TypeA;  // ❌ Creates cycle
-```
+| What | What was read | What the tool does with it |
+|---|---|---|
+| High issues | 8 of the 9 of Grafana were judged true | They count for the grade and the ratchet |
+| Hidden Coupling: files of two packages that change together, with no reference between them | Of 46, 36 could be decided, and with the best rule that was tried 16 of them were true | A diagnostic: it is listed, and counts for no grade and no gate |
+| A module outside the project that many packages use | 4 of 58 were judged a problem | `--deps` lists them and flags none |
+| A weak coupling between neighbouring packages | None of 20 was a problem to report | It is no issue |
 
-## Limitations
+The decisions give no such count for the Medium and the Low issues. Strong references are rare in Go,
+28 of 157,426 in those projects, so most of what you will see is about large packages, packages with
+many dependencies or dependents, and files that change together. The numbers come from
+[ADR-005](docs/decisions/ADR-005-issues-and-thresholds-for-packages.md),
+[ADR-003](docs/decisions/ADR-003-unit-and-dimensions-in-go.md) and
+[ADR-007](docs/decisions/ADR-007-strength-of-a-reference-in-go.md), which also say what was tried and
+rejected.
 
-**This tool is a measurement aid, not an absolute authority on code quality.**
+## Credit and licence
 
-Please keep the following limitations in mind:
+This is a fork of [cargo-coupling](https://github.com/nwiizo/cargo-coupling), by nwiizo. The commands,
+the outputs and the way of scoring were ported from it; what counts as strong, the findings and their
+thresholds were decided again for Go, with the package as the unit, in
+[the decisions](docs/decisions). The model is Vlad Khononov's, and mistakes in applying it are of this
+tool.
 
-### What This Tool Cannot Do
-
-- **Understand Business Context**: The tool analyzes structural patterns but cannot understand why certain couplings exist. Some "problematic" patterns may be intentional design decisions.
-  `--design` accepts explicit business rules, plans and retained decisions; it distinguishes these inputs from syntax observations and inferred recommendations.
-- **Replace Human Judgment**: Coupling metrics are heuristics. A high coupling score doesn't always mean bad code, and a low score doesn't guarantee good design.
-- **Detect All Issues**: Static analysis has inherent limitations. Runtime behavior, dynamic dispatch, and macro-generated code may not be fully analyzed.
-- **Provide Perfect Thresholds**: The default thresholds are calibrated for typical Rust projects but may not fit every codebase. Adjust them based on your project's needs.
-
-### Important Considerations
-
-- **External Dependencies Are Excluded**: The health grade only considers internal couplings. Dependencies on external crates (serde, tokio, etc.) are not penalized since you cannot control their design.
-- **Git History Affects Volatility**: If Git history is unavailable or limited, volatility analysis will be incomplete.
-- **Blind Spots Are Explicit**: Text output shows run-specific notes and a pointer to the full "Not Analyzed" declaration. Use `--blind-spots` or `--all` for the full text list; `--json` and `--ai` always include it.
-- **Small Projects May Score Differently**: Projects with very few internal couplings (< 10) may receive a Grade B by default, as there's insufficient data for accurate assessment.
-
-### Recommended Usage
-
-1. **Use as a Starting Point**: The tool highlights areas worth investigating, not definitive problems.
-2. **Combine with Code Review**: Human review should validate any suggested refactoring.
-3. **Track Trends Over Time**: Use `--history` regularly to track coupling trends rather than focusing on absolute scores.
-4. **Customize Thresholds**: Adjust `--max-deps` and `--max-dependents` to match your project's architecture.
-
-**The goal is to provide visibility into coupling patterns, empowering developers to make informed decisions.**
-
-## References
-
-- [Vlad Khononov - "Balancing Coupling in Software Design"](https://www.amazon.com/dp/B0FVDYKJYQ)
-
-## Architecture Documentation
-
-For design-review behavior, see the
-[model and regression cases](docs/modularity-conformance.md).
-
-Follow a project from Rust source and Git history to a terminal report or an interactive graph.
-The four-page C4 guide shows where analysis runs, how CLI and Web share design assessment,
-and what happens when the browser asks to compare against HEAD.
-
-| Edition | Read | Edit the model |
-| --- | --- | --- |
-| English | [Inside cargo-coupling](docs/c4doc/README.md) | [English model](docs/c4doc-model.json) |
-| Japanese | [cargo-coupling のしくみをたどる](docs/c4doc-ja/README.md) | [Japanese model](docs/c4doc-model.ja.json) |
-
-Use the `c4-rust-docs` skill with the separate `cargo-c4doc` CLI to update these documents.
-English output uses `docs/c4doc`; requested Japanese output uses `docs/c4doc-ja` and preserves
-the English edition. Both models share element IDs and source evidence. Built-in headings and
-legends currently remain English in the Japanese edition.
-
-See the [generation workflow and comparison with Litho and The C4 Model](docs/c4doc-review.md#regeneration-and-verification)
-for commands, source-update checks, and limitations. The [existing Litho documentation](docs/deepwiki/README.md)
-provides broader feature explanations in Japanese.
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+Under the MIT licence, with the copyright of the original: [LICENSE](LICENSE). Who changes the tool
+starts at [AGENTS.md](AGENTS.md).
