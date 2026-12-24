@@ -84,6 +84,9 @@
       }
     ]
   },
+  "history": {
+    "was_read": false
+  },
   "issues": [
     {
       "id": "c33258c6903d3db1",

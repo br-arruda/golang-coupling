@@ -17,6 +17,19 @@ const (
 	highRatioTogether   = 0.8
 )
 
+// History is how much was read of the commits that the pairs of files and the volatility come from.
+type History struct {
+	// Read says whether there was one to read; when there was not, only Months is known.
+	Read bool
+	// Months is the window that was asked for.
+	Months int
+	// Cut says whether the history lacks commits, as in a shallow clone, so that every number of commits is a lower bound.
+	Cut bool
+	// Counted is the number of commits of the window that say something of the packages, and Wide that of those left out
+	// because they changed too many packages at once.
+	Counted, Wide int
+}
+
 // CoChange is a file of one package of the project and a file of another that the same commits changed.
 type CoChange struct {
 	First, Second         coupling.Package

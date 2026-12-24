@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
@@ -193,6 +194,9 @@ func TestTheEdgeOfAShallowCloneIsTold(t *testing.T) {
 	got := run(t, analysis.Options{Path: clone})
 
 	wantFacts(t, got, manifest.Facts{Edges: 1, UnknownVolatility: []string{"./internal/rates", "./internal/web"}})
+	if want := (balance.History{Read: true, Months: 6, Cut: true}); got.History != want {
+		t.Errorf("the history is %+v, want %+v", got.History, want)
+	}
 }
 
 func TestTheCommitsThatWereTooWideAreTold(t *testing.T) {
@@ -206,6 +210,9 @@ func TestTheCommitsThatWereTooWideAreTold(t *testing.T) {
 	got := run(t, analysis.Options{Path: repository})
 
 	wantFacts(t, got, manifest.Facts{WideCommits: 1, CountedCommits: 1, MaxPackages: 8})
+	if want := (balance.History{Read: true, Months: 6, Counted: 1, Wide: 1}); got.History != want {
+		t.Errorf("the history is %+v, want %+v", got.History, want)
+	}
 }
 
 // wantFacts compares the manifest with the one of these facts, to which it adds the platform of every analysis.

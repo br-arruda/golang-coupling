@@ -44,6 +44,8 @@ type Analysis struct {
 	Files   int
 	Project *coupling.Project
 	Report  balance.Report
+	// History is how much was read of it.
+	History balance.History
 	// CoChanges are the source files of two packages of the project that the same commits changed, the most often first,
 	// whether or not the packages refer to each other. There is none when no history was read.
 	CoChanges []balance.CoChange
@@ -51,8 +53,6 @@ type Analysis struct {
 	Manifest manifest.Manifest
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
 	ConfigurationFile string
-	// Months is the window of the history, also when it was not read.
-	Months int
 }
 
 // Run analyzes a directory. A path that is no directory of a Go module and a configuration that cannot be read are errors.
@@ -78,14 +78,16 @@ func Run(options Options) (*Analysis, error) {
 	DescribeVolatility(project, settings, history, noHistory)
 	together := coChanges(found, history)
 	return &Analysis{
-		Name:              nameOf(found),
-		Files:             filesOf(found),
-		Project:           project,
-		Report:            balance.NewReport(project, issuesOf(project, options.limits(settings), together), options.AllIssues),
+		Name:    nameOf(found),
+		Files:   filesOf(found),
+		Project: project,
+		Report:  balance.NewReport(project, issuesOf(project, options.limits(settings), together), options.AllIssues),
+		History: balance.History{
+			Read: noHistory == nil, Months: options.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
+		},
 		CoChanges:         together,
 		Manifest:          manifest.New(factsOf(settings, found, reading, history, noHistory)),
 		ConfigurationFile: settings.File(),
-		Months:            options.months(),
 	}, nil
 }
 

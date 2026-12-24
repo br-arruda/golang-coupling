@@ -37,7 +37,7 @@ func TestTheDocumentHasItsFieldsInOneOrderAndIsIndented(t *testing.T) {
 		}
 	}
 	want := []string{
-		"schema_version", "analyzer_version", "scoring_version", "summary", "grade_rationale", "analysis_manifest", "issues",
+		"schema_version", "analyzer_version", "scoring_version", "summary", "grade_rationale", "analysis_manifest", "history", "issues",
 		"temporal_couplings", "packages",
 	}
 	if !slices.Equal(fields, want) {
@@ -90,6 +90,23 @@ func TestTheDocumentTellsAllThatWasNotLookedAt(t *testing.T) {
 		"notes":[{"area":"type-errors","description":"One has errors."}]}`)
 	document.Manifest = manifest.Manifest{}
 	wantField(t, document, "analysis_manifest", `{"blind_spots":[],"notes":[]}`)
+}
+
+func TestTheDocumentSaysHowMuchOfTheHistoryWasRead(t *testing.T) {
+	document := documentOfShop()
+	for _, test := range []struct {
+		history balance.History
+		want    string
+	}{
+		{balance.History{Read: true, Months: 6, Counted: 40, Wide: 3},
+			`{"was_read":true,"months":6,"is_cut":false,"counted_commits":40,"wide_commits":3}`},
+		{balance.History{Read: true, Months: 1, Cut: true}, `{"was_read":true,"months":1,"is_cut":true,"counted_commits":0,"wide_commits":0}`},
+		{balance.History{Months: 6}, `{"was_read":false}`},
+	} {
+		document.History = test.history
+
+		wantField(t, document, "history", test.want)
+	}
 }
 
 func TestADocumentThatCannotBeWrittenIsAnError(t *testing.T) {
