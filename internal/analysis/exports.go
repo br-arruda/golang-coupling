@@ -23,11 +23,12 @@ func describeExports(project *coupling.Project, found *source.Discovery, history
 			packages[place] = pkg
 		}
 	}
-	changes, err := history.ChangesIn(slices.Collect(maps.Keys(packages)))
+	texts := exportsOfTexts{}
+	changes, err := history.ChangesIn(slices.Collect(maps.Keys(packages)), texts.read)
 	if err != nil {
 		return
 	}
-	evidence := exportsChangedBy(changes)
+	evidence := texts.changedBy(changes)
 	for place, pkg := range packages {
 		traits, _ := project.Traits(pkg)
 		traits.Exports = evidence.of(place)
@@ -70,28 +71,18 @@ type exportChanges struct {
 	names   map[string]map[string]bool
 }
 
-func (e exportChanges) of(place string) coupling.ExportEvidence {
-	return coupling.ExportEvidence{Read: true, Commits: e.commits[place], Changed: slices.Sorted(maps.Keys(e.names[place]))}
+func (e exportChanges) add(place string, names []string) {
+	e.commits[place]++
+	if e.names[place] == nil {
+		e.names[place] = map[string]bool{}
+	}
+	for _, name := range names {
+		e.names[place][name] = true
+	}
 }
 
-func exportsChangedBy(changes []churn.Change) exportChanges {
-	found, texts := exportChanges{map[string]int{}, map[string]map[string]bool{}}, exportReader{}
-	for _, change := range changes {
-		for place, files := range byDirectory(change) {
-			names, isChanged := texts.changedBy(files)
-			if !isChanged {
-				continue
-			}
-			found.commits[place]++
-			if found.names[place] == nil {
-				found.names[place] = map[string]bool{}
-			}
-			for _, name := range names {
-				found.names[place][name] = true
-			}
-		}
-	}
-	return found
+func (e exportChanges) of(place string) coupling.ExportEvidence {
+	return coupling.ExportEvidence{Read: true, Commits: e.commits[place], Changed: slices.Sorted(maps.Keys(e.names[place]))}
 }
 
 func byDirectory(change churn.Change) map[string]churn.Change {
@@ -103,44 +94,47 @@ func byDirectory(change churn.Change) map[string]churn.Change {
 	return directories
 }
 
-// exportReader keeps what each text exports, by its identity: the text after a commit is the one before the next. It has
-// nil for a text that is no Go file.
-type exportReader map[string]map[string]string
+// exportsOfTexts is what each text exports, by its version. It has nil for a text that is no Go file, and nothing for no file.
+type exportsOfTexts map[churn.Version]map[string]string
 
-// changedBy says whether one commit changed what these files of a package export together, and which declarations: one that
+func (e exportsOfTexts) read(version churn.Version, text string) {
+	e[version], _ = source.Exports(text) // nil with an error
+}
+
+func (e exportsOfTexts) changedBy(changes []churn.Change) exportChanges {
+	found := exportChanges{map[string]int{}, map[string]map[string]bool{}}
+	for _, change := range changes {
+		for place, files := range byDirectory(change) {
+			if names, isChanged := e.changedIn(files); isChanged {
+				found.add(place, names)
+			}
+		}
+	}
+	return found
+}
+
+// changedIn says whether one commit changed what these files of a package export together, and which declarations: one that
 // only goes from a file to another did not change. A text that cannot be read counts as a change, whatever it had.
-func (r exportReader) changedBy(files churn.Change) (names []string, isChanged bool) {
+func (e exportsOfTexts) changedIn(files churn.Change) (names []string, isChanged bool) {
 	before, after := offer{}, offer{}
 	for _, file := range files {
-		isBeforeRead, isAfterRead := before.add(r.read(file.Before)), after.add(r.read(file.After))
+		isBeforeRead, isAfterRead := before.add(e, file.Before), after.add(e, file.After)
 		isChanged = isChanged || !isBeforeRead || !isAfterRead
 	}
 	names = before.differsFrom(after)
 	return names, isChanged || len(names) > 0
 }
 
-func (r exportReader) read(version churn.Version) map[string]string {
-	if version.ID == "" {
-		return map[string]string{}
-	}
-	exports, isRead := r[version.ID]
-	if !isRead {
-		exports, _ = source.Exports(version.Text) // nil with an error
-		r[version.ID] = exports
-	}
-	return exports
-}
-
 // offer is what some files of a package export: the texts of each declaration, more than one when files for different
 // systems declare it.
 type offer map[string][]string
 
-// add adds what a file exports, and says whether the file could be read.
-func (o offer) add(exports map[string]string) bool {
-	for name, text := range exports {
+// add adds what a file exports, and says whether the file could be read. No file exports nothing.
+func (o offer) add(texts exportsOfTexts, version churn.Version) bool {
+	for name, text := range texts[version] {
 		o[name] = append(o[name], text)
 	}
-	return exports != nil
+	return version == "" || texts[version] != nil
 }
 
 // differsFrom gives the names of what one of the two has and the other does not, or has otherwise.

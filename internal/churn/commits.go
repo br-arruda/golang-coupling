@@ -115,9 +115,9 @@ func (c *change) add(file, done string) {
 // versionOf is the version with that mode, none when it is no file: a link and a submodule have no text of their own.
 func versionOf(mode, id string) Version {
 	if !strings.HasPrefix(mode, "100") {
-		return Version{}
+		return ""
 	}
-	return Version{ID: id}
+	return Version(id)
 }
 
 func isTest(file string) bool { return strings.HasSuffix(file, "_test.go") }

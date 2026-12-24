@@ -1,6 +1,7 @@
 package churn_test
 
 import (
+	"cmp"
 	"errors"
 	"os"
 	"path/filepath"
@@ -23,13 +24,20 @@ func (r repository) write(file, content string) {
 }
 
 // wantChanges compares the changes of these directories, each as the texts before and after of its files by their paths. A
-// version that there is not is told apart from an empty file by its identity.
+// version that there is not is told apart from an empty file.
 func wantChanges(t *testing.T, history churn.History, directories []string, want ...map[string][2]string) {
 	t.Helper()
-	changes, err := history.ChangesIn(directories)
+	texts := map[churn.Version]string{}
+	changes, err := history.ChangesIn(directories, func(version churn.Version, text string) {
+		if _, again := texts[version]; again {
+			t.Errorf("the text %q is given again", text)
+		}
+		texts[version] = "text: " + text
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	told := func(version churn.Version) string { return cmp.Or(texts[version], "none") }
 	var got []map[string][2]string
 	for _, change := range changes {
 		files := map[string][2]string{}
@@ -41,13 +49,6 @@ func wantChanges(t *testing.T, history churn.History, directories []string, want
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the changes of %q are\n%q, want\n%q", directories, got, want)
 	}
-}
-
-func told(version churn.Version) string {
-	if version.ID == "" {
-		return "none" + version.Text
-	}
-	return "text: " + version.Text
 }
 
 func TestEachCommitGivesTheTwoVersionsOfTheFilesThatItChangedInTheDirectoriesAskedFor(t *testing.T) {
@@ -88,13 +89,13 @@ func TestTheSameContentHasTheSameIdentityWhereverItIs(t *testing.T) {
 	r.git("mv", "a/one.go", "a/two.go")
 	r.commit(daysAgo(8))
 
-	changes, err := read(t, r.dir, 6).ChangesIn([]string{"a"})
+	changes, err := read(t, r.dir, 6).ChangesIn([]string{"a"}, func(churn.Version, string) {})
 
 	if err != nil || len(changes) != 2 || len(changes[0]) != 2 {
 		t.Fatalf("the changes are %v and the error %v, want two, the first of two files", changes, err)
 	}
 	removed, added, first := changes[0][0], changes[0][1], changes[1][0]
-	if removed.Before != first.After || added.After != first.After || first.After.ID == "" {
+	if removed.Before != first.After || added.After != first.After || first.After == "" {
 		t.Errorf("the versions are %v, %v and %v, want the same", removed.Before, added.After, first.After)
 	}
 }
@@ -135,7 +136,7 @@ func TestAVersionThatTheRepositoryDoesNotHaveIsAnError(t *testing.T) {
 	r.commit(daysAgo(8))
 	history := read(t, r.clone("--filter=blob:none").dir, 6) // it has only the files of the last commit
 
-	changes, err := history.ChangesIn([]string{"a"})
+	changes, err := history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
 
 	if !errors.Is(err, churn.ErrGitFailed) || changes != nil {
 		t.Errorf("the changes are %v and the error %v, want none and %v", changes, err, churn.ErrGitFailed)

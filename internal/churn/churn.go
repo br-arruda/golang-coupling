@@ -32,7 +32,7 @@ type History struct {
 	// Pairs are the files that changed together, the most often first.
 	Pairs []Pair
 
-	// changes are those of the counted commits, the last commit first, with the versions of the files and not their texts.
+	// changes are those of the counted commits, the last commit first.
 	changes []Change
 }
 
