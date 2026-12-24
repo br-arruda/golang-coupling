@@ -43,7 +43,7 @@ func (w *walker) enter(path, home string, entries []os.DirEntry) {
 	w.directories = append(w.directories, directory{path: path, home: home, files: goFilesOf(path, entries)})
 	for _, entry := range entries {
 		// A symbolic link to a directory is no directory here.
-		if !entry.IsDir() || isNoPartOfAProject(entry.Name()) {
+		if !entry.IsDir() || IsNoPartOfAProject(entry.Name()) {
 			continue
 		}
 		below := filepath.Join(path, entry.Name())
@@ -71,7 +71,8 @@ func isDirectory(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// isNoPartOfAProject tells the directories that the go command leaves out too.
-func isNoPartOfAProject(name string) bool {
+// IsNoPartOfAProject tells the name of a directory that the discovery leaves out with all that is in it, as the go command
+// does.
+func IsNoPartOfAProject(name string) bool {
 	return slices.Contains([]string{"vendor", "testdata"}, name) || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
 }

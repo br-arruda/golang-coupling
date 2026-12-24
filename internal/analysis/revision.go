@@ -130,11 +130,9 @@ func (r *Revision) shown(paths []string, file string) []string {
 	return all
 }
 
-// isNeverRead tells a test file, and what is in a directory that the go command, and so the discovery, leaves out.
+// isNeverRead tells a test file, and what is in a directory that the discovery leaves out.
 func isNeverRead(inside string) bool {
-	return strings.HasSuffix(inside, "_test.go") || slices.ContainsFunc(strings.Split(inside, "/"), func(name string) bool {
-		return name == "vendor" || name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
-	})
+	return strings.HasSuffix(inside, "_test.go") || slices.ContainsFunc(strings.Split(inside, "/"), source.IsNoPartOfAProject)
 }
 
 // revisionCopy is where the files of a revision are.
