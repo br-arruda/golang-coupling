@@ -149,15 +149,15 @@ func everyInput(t *testing.T, withLinks bool) string {
 
 func TestWhateverAnAnalysisOfNowReadsIsUnchangedInACheckoutWithNoChange(t *testing.T) {
 	const follows = " files that no revision has were taken as unchanged, with what the checkout has now, so what changed in such a file is not told: "
-	const ignored = " that git ignores (apart/go.mod, ignored-repository/go.mod, tool/go.mod, go.work, gen/ignored_beside.go and "
+	const ignored = " that git ignores (apart/go.mod, tool/go.mod, go.work, gen/ignored_beside.go, gen/ignored_test.go and "
 	const ofSubmodules = " more), 3 of submodules (lib/go.mod, lib/ignored.go, lib/lib.go), "
 	const above = "1 outside the repository (../../go.mod)."
 	for name, test := range map[string]struct {
 		withLinks bool
 		want      string
 	}{
-		"with links":    {true, "15" + follows + "10" + ignored + "5" + ofSubmodules + "1 behind links (gen/behind.go), " + above},
-		"without links": {false, "13" + follows + "9" + ignored + "4" + ofSubmodules + above},
+		"with links":    {true, "13" + follows + "8" + ignored + "3" + ofSubmodules + "1 behind links (gen/behind.go), " + above},
+		"without links": {false, "11" + follows + "7" + ignored + "2" + ofSubmodules + above},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repository := everyInput(t, test.withLinks)

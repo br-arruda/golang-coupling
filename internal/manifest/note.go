@@ -58,8 +58,18 @@ func notes(facts Facts, unknown lost) []Note {
 		{"exports-not-read", exportsNotRead(facts)},
 		{"files-not-checked-out", notCheckedOut(facts.NotCheckedOut, unknown)},
 		{"submodules-not-checked-out", listed(facts.Submodules,
-			"submodule {names} is not checked out, so what is in it was not read, and "+unknown.inPlace+" unknown if any of it is Go; have it "+checkOutSubmodules,
-			"submodules {names} are not checked out, so what is in them was not read, and "+unknown.inPlace+" unknown if any of it is Go; have them "+checkOutSubmodules)},
+			"submodule {names} with which the project is built is not checked out, so "+unknown.inPlace+" unknown; have it "+checkOutSubmodules,
+			"submodules {names} with which the project is built are not checked out, so "+unknown.inPlace+" unknown; have them "+checkOutSubmodules)},
+		{"submodules-unused", listed(facts.SubmodulesUnused,
+			"submodule {names} is not checked out, and "+notBuiltWith+" a module in it would not be read as one of the project, and "+
+				unknown.inPlace+" unknown if any of it is Go with no go.mod of its own; have it "+checkOutSubmodules,
+			"submodules {names} are not checked out, and "+notBuiltWith+" a module in them would not be read as one of the project, and "+
+				unknown.inPlace+" unknown if any of it is Go with no go.mod of its own; have them "+checkOutSubmodules)},
+		{"modules-unused", listed(facts.ModulesUnused,
+			"module {names} of another repository, as a submodule is, was not read as one of the project, because "+notBuiltWith+
+				" no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in it",
+			"modules {names} of other repositories, as a submodule is, were not read as those of the project, because "+notBuiltWith+
+				" no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in them")},
 		{"files-not-built", listed(facts.NotBuilt,
 			"file {names} does not build for "+facts.Platform+", so "+unknown.inOne+" unknown",
 			"files {names} do not build for "+facts.Platform+", so "+unknown.inMany+" unknown")},
@@ -185,6 +195,9 @@ func exportsNotRead(facts Facts) string {
 	return reason + ", so what the commits changed of what a package exports is not known, and every commit of a package " +
 		"that many others depend on, or whose variables others write, counts" + remedy + "."
 }
+
+// notBuiltWith is what is said of the code of another repository for which there is no sign that the project needs it here.
+const notBuiltWith = "nothing that was read says that the project is built with what is there:"
 
 // checkOutSubmodules is what gives a checkout its submodules.
 const checkOutSubmodules = "with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow"

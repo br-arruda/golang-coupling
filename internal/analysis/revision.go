@@ -116,7 +116,7 @@ func (r *Revision) run(directory string, now *source.Discovery, told func(taken)
 		return nil, made.explain(err, r.options, r.name)
 	}
 	for _, each := range []manifest.Note{
-		{Name: "files-of-no-revision", Text: told(what)},
+		{Name: "files-of-no-revision", Text: told(what.withoutUnused(got.found))},
 		{Name: "links-and-submodules", Text: r.notReadOf(made.passedOver.Links, without.gone, what)},
 	} {
 		if each.Text != "" {
@@ -258,6 +258,10 @@ func (c revisionCopy) prepareIn(directory string, goMod []byte) error {
 	}
 	if err == nil {
 		err = within.WriteFile(filepath.Join("revision", "go.mod"), goMod, 0o600)
+	}
+	if inside, failed := filepath.Rel(directory, c.root); err == nil && failed == nil {
+		// The mark of the repository, from which the others in it are told apart as in the checkout.
+		err = within.WriteFile(filepath.Join(inside, ".git"), nil, 0o600)
 	}
 	return errors.Join(err, within.Close())
 }

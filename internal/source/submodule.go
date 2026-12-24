@@ -3,7 +3,6 @@ package source
 import (
 	"path/filepath"
 	"slices"
-	"strings"
 )
 
 // Submodule is one with nothing of it to read, so that nobody knows here what is in it.
@@ -14,74 +13,39 @@ type Submodule struct {
 	IsExcluded bool
 	// IsGone says that it is of a revision, and that the checkout of now has no such submodule.
 	IsGone bool
+	// IsUsed says that the project is built with what is there, by what was found.
+	IsUsed bool
 }
 
-// submodulesOfTheProject is how many of the submodules that were not read have Go code that the project is built with,
-// by what was read: a go.mod or a go.work puts a module in one, or a package that was not found, given by its import path,
-// would be in one. A version of a module that a go.mod requires is built from what was published of it, wherever its
-// repository is checked out, so it says nothing of a submodule (ADR-005).
-func (d *Discovery) submodulesOfTheProject(notFound map[string]bool) int {
-	if len(d.Submodules) == 0 {
-		return 0
+// TellSubmodules adds the submodules that were not read, but for those of a module that is not used: nothing would be read
+// of them. The rule is the one that Find was given, and none is nil here.
+func (d *Discovery) TellSubmodules(all []Submodule, excludes func(file string) bool) {
+	if len(all) == 0 {
+		return
 	}
-	modules := slices.Clone(d.Modules)
-	if d.Enclosing.Dir != "" {
-		modules = append(modules, d.Enclosing) // of which there may be no package
-	}
-	var places []string
-	for _, each := range modules {
-		places = append(places, replacements(each.goMod, each.Dir)...)
-	}
-	for _, each := range d.workspaces {
-		places = append(places, replacements(each.goWork, each.directory)...)
-		for _, words := range directives(each.goWork, "use") {
-			if len(words) > 0 {
-				places = append(places, each.at(words[0]))
-			}
+	if d.above == nil {
+		d.above = workspaceAbove(d.Root)
+		for _, each := range d.above {
+			d.Inputs = append(d.Inputs, filepath.Join(each.directory, goWorkFile))
 		}
 	}
-	for importPath := range notFound {
-		if place, isKnown := placeOfPackage(modules, importPath); isKnown {
-			places = append(places, place)
+	places := d.usedPlaces(excludes)
+	for _, each := range all {
+		if slices.ContainsFunc(d.Unused, func(unused UnusedModule) bool { return isIn(unused.Dir, each.Dir) }) {
+			continue
 		}
+		each.IsUsed = slices.ContainsFunc(places, func(place string) bool { return isIn(each.Dir, place) })
+		d.Submodules = append(d.Submodules, each)
 	}
+}
+
+// submodulesNotRead is how many of them have code that the analysis lacks.
+func (d *Discovery) submodulesNotRead() int {
 	count := 0
-	for _, submodule := range d.Submodules {
-		if !submodule.IsExcluded && slices.ContainsFunc(places, func(place string) bool { return isIn(submodule.Dir, place) }) {
+	for _, each := range d.Submodules {
+		if each.IsUsed && !each.IsExcluded {
 			count++
 		}
 	}
 	return count
-}
-
-// replacements are the directories that a go.mod or a go.work of this directory puts in the place of a module. One starts with
-// "./" or "../", or is absolute: any other is the path of a module.
-func replacements(file, directory string) []string {
-	var places []string
-	for _, words := range directives(file, "replace") {
-		to := slices.Index(words, "=>") + 1
-		if to == 0 || to == len(words) {
-			continue
-		}
-		if path := words[to]; strings.HasPrefix(path, "./") || strings.HasPrefix(path, "../") || filepath.IsAbs(filepath.FromSlash(path)) {
-			places = append(places, placeFrom(directory, path))
-		}
-	}
-	return places
-}
-
-// placeOfPackage is where a package would be in the nearest of these modules, false when it is of none of them: also when that
-// one asks for another module that has it.
-func placeOfPackage(modules []Module, importPath string) (string, bool) {
-	module, isOfOne := moduleOf(modules, importPath)
-	if !isOfOne || len(longest(requirementsOf(module.goMod), importPath).Path) > len(module.Path) {
-		return "", false
-	}
-	return filepath.Join(module.Dir, filepath.FromSlash(strings.TrimPrefix(importPath, module.Path))), true
-}
-
-// isIn says whether a path is this directory or below it.
-func isIn(directory, path string) bool {
-	inside, err := filepath.Rel(directory, path)
-	return err == nil && filepath.IsLocal(inside)
 }

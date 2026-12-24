@@ -9,12 +9,15 @@ import (
 
 const goWorkFile = "go.work"
 
-// workspace is a go.work at or below the analyzed directory. One above it is not looked for.
+// workspace is a go.work at or below the analyzed directory. One above it says only which code of other
+// repositories is used.
 type workspace struct {
 	// directory is the absolute path of the one that it is in.
 	directory string
 	// goWork is its text.
 	goWork string
+	// isOfAnother says that it is in a repository of its own, whose build alone it is for.
+	isOfAnother bool
 }
 
 // workspacesOf are the workspaces of these directories. A go.work that cannot be read is passed over: it tells only what
@@ -23,10 +26,24 @@ func workspacesOf(directories []directory) []workspace {
 	var found []workspace
 	for _, each := range directories {
 		if content, err := os.ReadFile(filepath.Join(each.path, goWorkFile)); err == nil {
-			found = append(found, workspace{directory: each.path, goWork: string(content)})
+			found = append(found, workspace{directory: each.path, goWork: string(content), isOfAnother: each.isOfAnother})
 		}
 	}
 	return found
+}
+
+// workspaceAbove is the nearest go.work above a directory in its repository, which joins the modules there for the go command.
+func workspaceAbove(directory string) []workspace {
+	for IsInRepository(directory) {
+		if _, err := os.Lstat(filepath.Join(directory, repositoryMark)); err == nil {
+			return nil // what is above the root is of another
+		}
+		directory = filepath.Dir(directory)
+		if content, err := os.ReadFile(filepath.Join(directory, goWorkFile)); err == nil {
+			return []workspace{{directory: directory, goWork: string(content)}}
+		}
+	}
+	return nil
 }
 
 // markReplaced marks what the workspace replaces for this module, when it uses it.

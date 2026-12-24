@@ -39,6 +39,20 @@ type taken struct {
 	apart []string
 }
 
+// withoutUnused leaves out the files of the modules with which the revision is not built, as nothing of them was read there.
+func (t taken) withoutUnused(there *source.Discovery) taken {
+	isUnused := func(file string) bool {
+		return slices.ContainsFunc(there.Unused, func(each source.UnusedModule) bool {
+			return strings.HasPrefix(file, pathFrom(there.Root, each.Dir)+"/")
+		})
+	}
+	read := taken{files: map[origin][]string{}, places: t.places, apart: slices.DeleteFunc(slices.Clone(t.apart), isUnused)}
+	for why, files := range t.files {
+		read.files[why] = slices.DeleteFunc(slices.Clone(files), isUnused)
+	}
+	return read
+}
+
 // compared tells what was taken for a comparison with now, and what could not be, empty when there was nothing.
 func (t taken) compared() string {
 	return t.told("as unchanged, with what the checkout has now, so what changed in such a file is not told", "are told as new")
@@ -108,8 +122,12 @@ func (r *Revision) take(now *source.Discovery, made revisionCopy) (taken, error)
 	for _, place := range made.passedOver.Submodules {
 		found.places[place] = nestedRepository(r.at.Root, filepath.FromSlash(place)) != ""
 	}
+	inputs := slices.Clone(now.Inputs)
+	for _, each := range now.Unused { // the revision may be built with it
+		inputs = append(inputs, each.Inputs...)
+	}
 	var all []missing
-	for _, file := range now.Inputs {
+	for _, file := range inputs {
 		inside, err := filepath.Rel(r.at.Root, file)
 		if err != nil || !filepath.IsLocal(inside) { // the go.mod above the repository, which the copy has as its barrier
 			found.files[outsideRepository] = append(found.files[outsideRepository], pathFrom(r.root, file))

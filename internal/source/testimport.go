@@ -16,9 +16,6 @@ func (r *reader) readTestImports(pkg *unit) {
 		}
 		for _, each := range r.importsOf(tree) {
 			r.project.AddTestImport(pkg.identity(), r.target(each.path))
-			if _, isFound := r.byPath[each.path]; !isFound {
-				r.notFound[each.path] = true
-			}
 		}
 	}
 }
