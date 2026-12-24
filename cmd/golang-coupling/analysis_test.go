@@ -79,3 +79,38 @@ func succeed(t *testing.T, args ...string) string {
 	}
 	return stdout.String()
 }
+
+func TestEachFlagOfTheAnalysisChangesWhatTheSummaryShows(t *testing.T) {
+	root := projectOf(t, shop)
+	const (
+		complexity = "Global Complexity: ./internal/web"
+		efferent   = "High Efferent Coupling: ./internal/web → 2 dependencies"
+		afferent   = "High Afferent Coupling: 2 dependents → ./internal/rates"
+	)
+	write(t, filepath.Join(root, "internal", "tax", "tax.go"), "package tax\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Of() int { return rates.Current }\n")
+	write(t, filepath.Join(root, "internal", "web", "page.go"), "package web\n\nimport \"example.com/shop/internal/tax\"\n\nfunc Page() int { return tax.Of() }\n")
+	stable := filepath.Join(root, "stable.toml")
+	write(t, stable, "[subdomains]\ngeneric = ['**']\n")
+	for _, test := range []struct {
+		args          []string
+		shows, leaves string
+	}{
+		{nil, "[Medium] " + complexity, efferent},
+		{[]string{"--config", stable}, "Low: 1 not listed", complexity},
+		{[]string{"-c", stable}, "Low: 1 not listed", complexity},
+		{[]string{"-c", stable, "--all"}, "[Low] " + complexity, "not listed"},
+		{[]string{"--max-deps", "1"}, efferent, afferent},
+		{[]string{"--max-dependents=1"}, afferent, efferent},
+		{[]string{"--blind-spots"}, "- dynamic-connascence: ", "see --blind-spots"},
+		{nil, "see --blind-spots", "- dynamic-connascence: "},
+		{nil, "not in a git repository", "it was turned off"},
+		{[]string{"--no-git"}, "it was turned off", "not in a git repository"},
+		{[]string{"--no-git", "--git-months", "3"}, "it was turned off", "not in a git repository"},
+	} {
+		printed := succeed(t, append(test.args, root)...)
+
+		if !strings.Contains(printed, test.shows) || strings.Contains(printed, test.leaves) {
+			t.Errorf("golang-coupling %v printed\n%s\nwant it to contain %q and not %q", test.args, printed, test.shows, test.leaves)
+		}
+	}
+}
