@@ -103,7 +103,7 @@ func addUses(pkg *review.Package, before, now whole) {
 		case removed[each.Name] && each.Change == review.Removed:
 			each.Uses = &review.Uses{}
 			each.Uses.Found, each.Uses.OfParts = before.usersOf(before.Project.UsesOf(was, each.Name), each.Name, removed)
-			each.Uses.Left, _ = now.usersOf(now.lostUsesOf(each.Name, was.ImportPath, is.ImportPath), each.Name, removed)
+			each.Uses.Left, _ = now.usersOf(now.lostUsesOf(each.Name, was, is), each.Name, removed)
 		case changed[each.Name] && each.Change != review.Added:
 			each.Uses = &review.Uses{}
 			each.Uses.Found, each.Uses.OfParts = now.usersOf(now.Project.UsesOf(is, each.Name), each.Name, changed)
@@ -111,12 +111,12 @@ func addUses(pkg *review.Package, before, now whole) {
 	}
 }
 
-// lostUsesOf are the uses of a name and of its parts that nothing declares on this side, in a package that had the first path
-// and has the second, empty when it is gone. A package with a path that is no more is, for this side, one of no module.
-func (w whole) lostUsesOf(name, before, now string) []coupling.Use {
-	uses := w.Project.UsesOf(coupling.Package{ImportPath: before}, name)
+// lostUsesOf are the uses of a name and of its parts that nothing declares on this side, in a package that was the
+// first and is the second, empty when it is gone. One with a path that is no more is, for this side, of no module.
+func (w whole) lostUsesOf(name string, was, is coupling.Package) []coupling.Use {
+	uses := w.Project.UsesOf(coupling.Package{ImportPath: was.ImportPath}, name)
 	for _, each := range w.Lost {
-		if each.Target.ImportPath == now && isOf(each.Reference.Name, name) {
+		if each.Target.ImportPath == is.ImportPath && isOf(each.Reference.Name, name) {
 			uses = append(uses, coupling.Use{Package: each.Source, Reference: each.Reference})
 		}
 	}
