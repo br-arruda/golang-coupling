@@ -15,7 +15,9 @@ import (
 // request is what a person asks for on the command line.
 type request struct {
 	help, version, blindSpots bool
-	analysis                  analysis.Options
+	// output is the file to write, empty for the standard output.
+	output   string
+	analysis analysis.Options
 }
 
 // newRequest gives a request with every default, and the flags that change it.
@@ -26,6 +28,7 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	flags.BoolP("summary", "s", false, "print the summary of the analysis, as with no flag")
 	flags.BoolVar(&asked.analysis.AllIssues, "all", false, "list the Low issues too")
 	flags.BoolVar(&asked.blindSpots, "blind-spots", false, "describe everything that no analysis can see, in place of its count")
+	flags.StringVarP(&asked.output, "output", "o", "", "write to `FILE`")
 	flags.StringVarP(&asked.analysis.ConfigurationFile, "config", "c", "", "configuration `FILE`")
 	flags.Var(number(func(n int) { asked.analysis.Months = n }), "git-months", "read the last `N` months")
 	flags.BoolVar(&asked.analysis.WithoutHistory, "no-git", false, "do not read the history of git")

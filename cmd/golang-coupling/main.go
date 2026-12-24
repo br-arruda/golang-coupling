@@ -54,11 +54,15 @@ func summarize(asked *request, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return output.Summary{
+	summary := output.Summary{
 		Name:       found.Name,
 		Project:    found.Project,
 		Report:     found.Report,
 		Manifest:   found.Manifest,
 		BlindSpots: asked.blindSpots,
-	}.Write(stdout)
+	}
+	if asked.output != "" {
+		return save(asked.output, summary.Write)
+	}
+	return summary.Write(stdout)
 }
