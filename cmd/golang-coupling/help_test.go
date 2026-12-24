@@ -36,7 +36,8 @@ Flags:
       --json               print one JSON document with all that is known, the Low issues and the
                            description of each blind spot too (default: the report);
                            it does not go with --summary
-      --baseline REF       print what changed from REF: a commit, a branch or a tag (default: the report);
+      --baseline REF       print what changed from REF: a commit, a tag or a branch, as origin/main
+                           (default: the report);
                            it does not go with --summary, --no-git, --min-grade nor --max-critical
       --all                list the Low issues too, and the whole lists of the history
                            (default: the number of those issues, and the first ten of each list)

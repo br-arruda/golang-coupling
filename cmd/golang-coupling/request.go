@@ -37,7 +37,7 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	flags.BoolVar(&asked.json, "json", false,
 		"print one JSON document with all that is known, the Low issues and the\ndescription of each blind spot too (default: the report)")
 	flags.StringVar(&asked.baseline, "baseline", "",
-		"print what changed from `REF`: a commit, a branch or a tag (default: the report)")
+		"print what changed from `REF`: a commit, a tag or a branch, as origin/main\n(default: the report)")
 	flags.BoolVar(&asked.all, "all", false,
 		"list the Low issues too, and the whole lists of the history\n(default: the number of those issues, and the first ten of each list)")
 	flags.BoolVar(&asked.blindSpots, "blind-spots", false, "describe each thing that no analysis can see (default: only their number)")

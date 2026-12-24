@@ -3,6 +3,7 @@ package churn_test
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
@@ -84,4 +85,32 @@ func TestARevisionThatAShallowCloneDoesNotHaveIsToldWithHowToFetchIt(t *testing.
 	shallow.git("fetch", "--quiet", "--unshallow")
 
 	revisionOf(t, shallow.dir, "HEAD~2")
+}
+
+func TestARevisionThatOnlyARemoteHasIsToldWithTheNameToGive(t *testing.T) {
+	r := newRepository(t)
+	for day := range 2 {
+		r.commitChange(daysAgo(9-day), "a.go")
+	}
+	r.git("branch", "team/topic")
+	for _, clone := range []repository{r.clone(), r.clone("--depth=1", "--no-single-branch")} {
+		clone.git("remote", "add", "fork", r.dir)
+		clone.git("fetch", "--quiet", "fork", "main:refs/remotes/fork/main", "main:refs/remotes/fork/only")
+		clone.git("checkout", "--quiet", "--detach")
+		clone.git("branch", "--quiet", "--delete", "--force", "main")
+		for name, remote := range map[string]string{"main": "origin/main", "team/topic": "origin/team/topic", "only": "fork/only"} {
+			_, err := churn.RevisionOf(clone.dir, name)
+
+			want := "the revision " + name + " does not exist in the repository, but the branch " + remote + " of a remote does: give " + remote + " in its place"
+			if !errors.Is(err, churn.ErrNoRevision) || err.Error() != want {
+				t.Errorf("the error of the revision %s is %v, want %q", name, err, want)
+			}
+			revisionOf(t, clone.dir, remote)
+		}
+		for _, name := range []string{"topic", "mai", "m*", "in/main"} {
+			if _, err := churn.RevisionOf(clone.dir, name); err == nil || strings.Contains(err.Error(), "remote") {
+				t.Errorf("the error of the revision %s is %v, want one that names no branch of a remote", name, err)
+			}
+		}
+	}
 }
