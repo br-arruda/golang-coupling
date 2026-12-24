@@ -30,3 +30,8 @@ test('the links of the first page are rows of a list, each as high as a row and 
     const { display, 'min-height': height } = declared('.ways a');
     assert.deepEqual([display, height], ['inline-flex', 'var(--row)']);
 });
+
+test('an entry of the contents is a row, with 8 px above and below its lines', () => {
+    const { padding, 'min-height': height, 'line-height': line } = declared('.contents a');
+    assert.deepEqual([height, padding, line], ['var(--row)', '8px 8px 8px 0', '20px'], 'one of one line stays 36 px high, and one of two is 56');
+});
