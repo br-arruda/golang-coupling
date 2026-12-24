@@ -32,8 +32,11 @@ type referenceDocument struct {
 	Line int           `json:"line"`
 	Kind coupling.Kind `json:"kind"`
 	// Name is absent for an import of which no name is known to be used.
-	Name     string            `json:"name,omitempty"`
-	Strength coupling.Strength `json:"inferred_strength"`
+	Name string `json:"name,omitempty"`
+	// ForEffect is there, and true, only for a BareImport that is written with "_", so that the file uses no name through
+	// it. Of a BareImport without it, which names the file uses is not known.
+	ForEffect bool              `json:"is_for_effect,omitempty"`
+	Strength  coupling.Strength `json:"inferred_strength"`
 }
 
 // functionDocument is a function and where it is declared, in the fields of a reference.
@@ -103,7 +106,8 @@ func (e evidence) of(issue balance.Issue) []any {
 
 func referenceOf(reference coupling.Reference) referenceDocument {
 	return referenceDocument{
-		File: reference.File, Line: reference.Line, Kind: reference.Kind, Name: reference.Name, Strength: reference.Kind.Strength(),
+		File: reference.File, Line: reference.Line, Kind: reference.Kind, Name: reference.Name,
+		ForEffect: reference.ForEffect, Strength: reference.Kind.Strength(),
 	}
 }
 
