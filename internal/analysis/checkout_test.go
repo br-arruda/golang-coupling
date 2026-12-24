@@ -257,6 +257,41 @@ func TestAPackageWithAFileThatIsNotCheckedOutIsNeitherGoneNorNew(t *testing.T) {
 	})
 }
 
+// Each changed file has one reason: what the checkout has and only the filter would tell, or that the checkout does not have it.
+func TestAReviewOfASparseCheckoutWithAFilterTellsEachFileForItsOwnReason(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		".gitattributes": "* filter=words\n", "go.mod": "module example.com/shop\n",
+		"a/a.go": "package a\n\nfunc A() {}\n", "a/a_test.go": "package a\n", "a/notes": "one\n", "a/same.go": "package a\n",
+		"b/b.go": "package b\n\nfunc B() {}\n", "b/gone.go": "package b\n", "b/notes": "one\n",
+	})
+	git(t, repository, "rm", "--quiet", "b/gone.go")
+	write(t, filepath.Join(repository, "b", "b.go"), "package b\n")
+	write(t, filepath.Join(repository, "b", "notes"), "two\n")
+	git(t, repository, "commit", "--quiet", "--all", "--message", "a change where nobody looks")
+	withEachGit(t, func(t *testing.T) {
+		clone := sparseShop(t, repository, "a")
+		git(t, clone, "config", "filter.words.clean", "exit 1")
+		git(t, clone, "config", "filter.words.smudge", "exit 1")
+		git(t, clone, "config", "filter.words.required", "true")
+		for file, content := range map[string]string{"a.go": "package a\n\nfunc A(int) {}\n", "a_test.go": "package a\n\nfunc T() {}\n", "notes": "a word\n"} {
+			write(t, filepath.Join(clone, "a", file), content)
+		}
+		before := stateOf(t, clone)
+
+		got := reviewOf(t, clone, "HEAD~1")
+
+		if told, want := packagesIn(got), "a example.com/shop/a a a/a.go; changed-for-others A a/a.go:3\n"; told != want {
+			t.Errorf("the packages are\n%s\nwant\n%s", told, want)
+		}
+		if told, want := notComparedIn(got), "not-go: b/notes\nnot-checked-out: b/b.go, b/gone.go\nfiltered: a/a_test.go, a/notes\n"; told != want || len(got.Unknown.Unversioned) != 0 {
+			t.Errorf("not compared are\n%s\nwant\n%s\nand with no earlier version %+v, want none", told, want, got.Unknown.Unversioned)
+		}
+		if after := stateOf(t, clone); !maps.Equal(after, before) {
+			t.Errorf("the files of the clone were\n%v\nand are\n%v", before, after)
+		}
+	})
+}
+
 func sparsePartialShop(t *testing.T, repository string, directories ...string) string {
 	t.Helper()
 	git(t, repository, "config", "uploadpack.allowFilter", "true")
