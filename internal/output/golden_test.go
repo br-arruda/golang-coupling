@@ -128,33 +128,33 @@ const goldenReport = `# Coupling Analysis Report
 
 > Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other, requiring updates in both.
 
-- 🟠 **High** './internal/order' → './internal/store'
-  - **Issue**: Functional coupling to a distant package: writes the variable Limit at internal/order/order.go:48 (high volatility of the package, Core subdomain).
-  - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+**Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+
+- 🟠 **High** './internal/order' → './internal/store' — told above as priority 1
 
 ### Global Complexity (1 instance)
 
 > Strong coupling to a distant package increases cognitive load and makes the system harder to understand and modify.
 
-- 🟠 **High** './cmd/shop' → './internal/store/sql'
-  - **Issue**: Functional coupling to a distant package: writes the variable Address at cmd/shop/main.go:21 (its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered).
-  - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+**Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+
+- 🟠 **High** './cmd/shop' → './internal/store/sql' — told above as priority 2
 
 ### Accidental Volatility (1 instance)
 
 > A package of a supporting or generic subdomain changes frequently despite being expected to be stable. This suggests churn from design or ownership issues rather than essential business volatility.
 
-- 🟡 **Medium** './internal/billing'
-  - **Issue**: Accidental volatility: the package is Supporting but changed in at least 12 commits (top-quartile threshold: 12).
-  - **Action**: Separate volatile policy from stable supporting/generic implementation.
+**Action**: Separate volatile policy from stable supporting/generic implementation.
+
+- 🟡 **Medium** './internal/billing' — told above as priority 4
 
 ### Hidden Coupling (1 instance)
 
 > Files of two packages frequently change together with no reference between the packages. This suggests implicit shared knowledge or a missing abstraction.
 
-- 🟡 **Medium** './internal/billing' → './internal/order'
-  - **Issue**: Strong temporal co-change without code dependency: internal/billing/invoice.go and internal/order/order.go changed together in 9 commits (75% ratio).
-  - **Action**: Confirm a shared change requirement before choosing a shared abstraction or retaining separate implementations.
+**Action**: Confirm a shared change requirement before choosing a shared abstraction or retaining separate implementations.
+
+- 🟡 **Medium** './internal/billing' → './internal/order' — told above as priority 3
 
 ## Not Analyzed (blind spots)
 

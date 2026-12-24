@@ -3,6 +3,7 @@ package output
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -39,35 +40,54 @@ func (r Report) notListed() string {
 	return " " + numbered(r.Report.LowLeftOut, "%d Low issue is", "%d Low issues are") + " not listed here — see --all."
 }
 
+// ranked is a listed issue with its place among them, from 1.
+type ranked struct {
+	balance.Issue
+	place int
+}
+
 // categories tells every listed issue under its kind, the kind with the worst issue first.
 func (r Report) categories() string {
 	if len(r.Report.Issues) == 0 {
 		return ""
 	}
-	byKind := map[balance.Kind][]balance.Issue{}
-	var kinds []balance.Kind
-	for _, issue := range r.Report.Issues {
-		if byKind[issue.Kind] == nil {
-			kinds = append(kinds, issue.Kind)
-		}
-		byKind[issue.Kind] = append(byKind[issue.Kind], issue)
+	byKind := map[balance.Kind][]ranked{}
+	for i, issue := range r.Report.Issues {
+		byKind[issue.Kind] = append(byKind[issue.Kind], ranked{issue, i + 1})
 	}
-	slices.SortFunc(kinds, func(a, b balance.Kind) int {
+	kinds := slices.SortedFunc(maps.Keys(byKind), func(a, b balance.Kind) int {
 		return cmp.Or(cmp.Compare(byKind[b][0].Severity, byKind[a][0].Severity), cmp.Compare(a, b))
 	})
-	names, parts := namesOf(r.Project), []string{"## Issues by Category\n"}
+	parts := []string{"## Issues by Category\n"}
 	for _, kind := range kinds {
-		parts = append(parts, category(kind, byKind[kind], names))
+		parts = append(parts, r.category(kind, byKind[kind]))
 	}
 	return joined("\n", parts...)
 }
 
-func category(kind balance.Kind, issues []balance.Issue, names names) string {
-	var text strings.Builder
-	fmt.Fprintf(&text, "### %s (%s)\n\n> %s\n\n", kind, numbered(len(issues), "%d instance", "%d instances"), kind.Why())
-	for _, issue := range issues {
-		fmt.Fprintf(&text, "- %s **%s** %s\n  - **Issue**: %s\n  - **Action**: %s\n", severityMarks[issue.Severity],
-			issue.Severity, names.tie(issue, "`"), inMarkdown(issue.Description), inMarkdown(issue.Action))
+// category tells once what holds for all its instances, and only names those that are told in full above.
+func (r Report) category(kind balance.Kind, issues []ranked) string {
+	names, action, instances := namesOf(r.Project), "", ""
+	withAction := slices.ContainsFunc(issues, func(each ranked) bool { return each.Action != issues[0].Action })
+	if !withAction {
+		action = "**Action**: " + inMarkdown(issues[0].Action) + "\n"
 	}
-	return text.String()
+	for _, issue := range issues {
+		instances += fmt.Sprintf("- %s **%s** %s", severityMarks[issue.Severity], issue.Severity, names.tie(issue.Issue, "`"))
+		if issue.place <= r.toldInFull() {
+			instances += fmt.Sprintf(" — told above as priority %d\n", issue.place)
+		} else {
+			instances += "\n" + details(issue.Issue, withAction)
+		}
+	}
+	return joined("\n", fmt.Sprintf("### %s (%s)\n", kind, numbered(len(issues), "%d instance", "%d instances")),
+		"> "+kind.Why()+"\n", action, instances)
+}
+
+func details(issue balance.Issue, withAction bool) string {
+	text := "  - **Issue**: " + inMarkdown(issue.Description) + "\n"
+	if withAction {
+		text += "  - **Action**: " + inMarkdown(issue.Action) + "\n"
+	}
+	return text
 }

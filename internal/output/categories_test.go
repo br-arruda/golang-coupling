@@ -9,14 +9,16 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-func TestEveryListedIssueIsToldUnderItsKind(t *testing.T) {
+func TestEachIssueIsToldInFullOnlyOnce(t *testing.T) {
 	order, store, tax := in("internal/order").ImportPath, in("internal/store").ImportPath, in("internal/order/tax").ImportPath
 	issues := []balance.Issue{
-		{Kind: balance.HiddenCoupling, Severity: balance.High, Source: order, Target: store, Description: "D1.", Action: "A1."},
-		{Kind: balance.GodPackage, Severity: balance.Medium, Source: store, Target: "130 functions, 12 types", Description: "D2 of a/** and b/**.", Action: "A2."},
-		{Kind: balance.HiddenCoupling, Severity: balance.Medium, Source: tax, Target: store, Description: "D3.", Action: "A1."},
-		{Kind: balance.AccidentalVolatility, Severity: balance.Medium, Source: store, Target: store, Description: "D4.", Action: "A4 of *T."},
-		{Kind: balance.HiddenCoupling, Severity: balance.Low, Source: order, Target: tax, Description: "D5.", Action: "A1."},
+		{Kind: balance.HiddenCoupling, Severity: balance.High, Source: order, Target: store, Description: "D1.", Action: "A1 of *T."},
+		{Kind: balance.GodPackage, Severity: balance.Medium, Source: store, Target: "130 functions, 12 types", Description: "D2.", Action: "A2."},
+		{Kind: balance.HiddenCoupling, Severity: balance.Medium, Source: tax, Target: store, Description: "D3.", Action: "A1 of *T."},
+		{Kind: balance.AccidentalVolatility, Severity: balance.Medium, Source: store, Target: store, Description: "D4.", Action: "A4."},
+		{Kind: balance.GodPackage, Severity: balance.Medium, Source: order, Target: "140 functions, 3 types", Description: "D5.", Action: "A2."},
+		{Kind: balance.GodPackage, Severity: balance.Medium, Source: tax, Target: "1 functions, 70 types", Description: "D6 of a/** and b/**.", Action: "A6 of *T."},
+		{Kind: balance.HiddenCoupling, Severity: balance.Low, Source: order, Target: tax, Description: "D7.", Action: "A1 of *T."},
 	}
 
 	expect(t, Report{Summary: Summary{Project: shop(), Report: balance.Report{Issues: issues}}}, backquoted(`
@@ -26,31 +28,30 @@ func TestEveryListedIssueIsToldUnderItsKind(t *testing.T) {
 
 > `+balance.HiddenCoupling.Why()+`
 
-- 🟠 **High** './internal/order' → './internal/store'
-  - **Issue**: D1.
-  - **Action**: A1.
-- 🟡 **Medium** './internal/order/tax' → './internal/store'
-  - **Issue**: D3.
-  - **Action**: A1.
+**Action**: A1 of \*T.
+
+- 🟠 **High** './internal/order' → './internal/store' — told above as priority 1
+- 🟡 **Medium** './internal/order/tax' → './internal/store' — told above as priority 3
 - ⚪ **Low** './internal/order' → './internal/order/tax'
-  - **Issue**: D5.
-  - **Action**: A1.
+  - **Issue**: D7.
 
 ### Accidental Volatility (1 instance)
 
 > `+balance.AccidentalVolatility.Why()+`
 
-- 🟡 **Medium** './internal/store'
-  - **Issue**: D4.
-  - **Action**: A4 of \*T.
+**Action**: A4.
 
-### God Package (1 instance)
+- 🟡 **Medium** './internal/store' — told above as priority 4
+
+### God Package (3 instances)
 
 > `+balance.GodPackage.Why()+`
 
-- 🟡 **Medium** './internal/store' → '130 functions, 12 types'
-  - **Issue**: D2 of a/\*\* and b/\*\*.
-  - **Action**: A2.
+- 🟡 **Medium** './internal/store' → '130 functions, 12 types' — told above as priority 2
+- 🟡 **Medium** './internal/order' → '140 functions, 3 types' — told above as priority 5
+- 🟡 **Medium** './internal/order/tax' → '1 functions, 70 types'
+  - **Issue**: D6 of a/\*\* and b/\*\*.
+  - **Action**: A6 of \*T.
 `))
 }
 
