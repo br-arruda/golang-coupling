@@ -60,23 +60,26 @@ func (s Summary) heading() string {
 		s.Name, s.Report.Grade, s.Report.Score, len(s.Project.Packages()), s.Report.Reason.Summary)
 }
 
+var severityMarks = map[balance.Severity]string{
+	balance.Critical: "🔴", balance.High: "🟠", balance.Medium: "🟡", balance.Low: "⚪",
+}
+
 // The severities, from the worst, with what a person has to do about each.
 var severities = []struct {
-	symbol string
 	is     balance.Severity
 	advice string
 }{
-	{"🔴", balance.Critical, " (must fix)"},
-	{"🟠", balance.High, " (should fix)"},
-	{"🟡", balance.Medium, ""},
-	{"⚪", balance.Low, ""},
+	{balance.Critical, " (must fix)"},
+	{balance.High, " (should fix)"},
+	{balance.Medium, ""},
+	{balance.Low, ""},
 }
 
 func (s Summary) issues() string {
 	var lines []string
 	for _, each := range severities {
 		if count := s.Report.Count(each.is); count > 0 {
-			lines = append(lines, fmt.Sprintf("%s %s: %d%s", each.symbol, each.is, count, each.advice))
+			lines = append(lines, fmt.Sprintf("%s %s: %d%s", severityMarks[each.is], each.is, count, each.advice))
 		}
 	}
 	title := "Detected Issues:"
@@ -84,7 +87,7 @@ func (s Summary) issues() string {
 		title += " None"
 	}
 	if s.Report.LowLeftOut > 0 {
-		lines = append(lines, fmt.Sprintf("⚪ Low: %d not listed — see --all", s.Report.LowLeftOut))
+		lines = append(lines, fmt.Sprintf("%s Low: %d not listed — see --all", severityMarks[balance.Low], s.Report.LowLeftOut))
 	}
 	if len(lines) == 0 {
 		return title + "\n"

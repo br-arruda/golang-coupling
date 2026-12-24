@@ -64,11 +64,13 @@ func TestTheWholeSummaryOfASmallProject(t *testing.T) {
 			Name: "shop", Project: project, Report: balance.NewReport(project, issuesOfShop(project), false),
 			Manifest: manifest.New(facts),
 		})
-		if want := strings.ReplaceAll(golden, "'", "`"); got != want {
+		if want := backquoted(golden); got != want {
 			t.Fatalf("the summary is\n%s\nwant\n%s", got, want)
 		}
 	}
 }
+
+func backquoted(text string) string { return strings.ReplaceAll(text, "'", "`") }
 
 // shop is a small project with a coupling of each classification. Its history is cut, so the volatility is known only
 // of the packages for which the project declares it.

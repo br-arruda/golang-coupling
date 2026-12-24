@@ -3,7 +3,6 @@ package output
 import (
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -20,7 +19,7 @@ type Report struct {
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (r Report) Write(w io.Writer) error {
 	_, err := io.WriteString(w, joined("\n",
-		"# Coupling Analysis Report\n", r.grade(), r.numbers(), r.advice(),
+		"# Coupling Analysis Report\n", r.grade(), r.numbers(), r.advice(), r.actions(),
 	))
 	return err
 }
@@ -65,33 +64,38 @@ func (r Report) surfaced() string {
 	return fmt.Sprintf("%d (%d Low not listed — see --all)", len(r.Report.Issues), r.Report.LowLeftOut)
 }
 
-// advice says what to do, by the worst severity that is listed.
-func (r Report) advice() string {
-	critical, high := r.Report.Count(balance.Critical), r.Report.Count(balance.High)
-	medium, low := r.Report.Count(balance.Medium), r.Report.Count(balance.Low)
-	switch {
-	case critical+high > 0:
-		return "**⚠️ Action Required**\n\n" + strings.Join([]string{
-			numbered(critical, "- 🔴 **%d Critical** issue must be fixed immediately\n", "- 🔴 **%d Critical** issues must be fixed immediately\n"),
-			numbered(high, "- 🟠 **%d High** priority issue should be addressed soon\n", "- 🟠 **%d High** priority issues should be addressed soon\n"),
-			numbered(medium, "- 🟡 %d Medium priority issue to review\n", "- 🟡 %d Medium priority issues to review\n"),
-			numbered(low, "- ⚪ %d Low priority suggestion\n", "- ⚪ %d Low priority suggestions\n"),
-		}, "")
-	case medium > 0:
-		return "**ℹ️ Review Suggested**: " + numbered(medium+low, "%d issue to consider.\n", "%d issues to consider.\n")
-	default:
-		return "**✅ Good Health**: No significant coupling issues detected.\n"
-	}
+// What a person has to do about the issues of each severity, from the worst.
+var requests = []struct {
+	is        balance.Severity
+	one, many string
+}{
+	{balance.Critical, "**%d Critical** issue must be fixed immediately", "**%d Critical** issues must be fixed immediately"},
+	{balance.High, "**%d High** priority issue should be addressed soon", "**%d High** priority issues should be addressed soon"},
+	{balance.Medium, "%d Medium priority issue to review", "%d Medium priority issues to review"},
+	{balance.Low, "%d Low priority suggestion", "%d Low priority suggestions"},
 }
 
-// numbered puts the count in the form that goes with it, and gives nothing for none.
-func numbered(count int, one, many string) string {
-	switch count {
-	case 0:
-		return ""
-	case 1:
-		return fmt.Sprintf(one, count)
-	default:
-		return fmt.Sprintf(many, count)
+// advice says what to do, by the worst severity that is listed, which is that of the first issue.
+func (r Report) advice() string {
+	switch issues := r.Report.Issues; {
+	case len(issues) == 0 || issues[0].Severity == balance.Low:
+		return "**✅ Good Health**: No significant coupling issues detected.\n"
+	case issues[0].Severity == balance.Medium:
+		return "**ℹ️ Review Suggested**: " + numbered(len(issues), "%d issue to consider.", "%d issues to consider.") + "\n"
 	}
+	text := "**⚠️ Action Required**\n\n"
+	for _, each := range requests {
+		if count := r.Report.Count(each.is); count > 0 {
+			text += "- " + severityMarks[each.is] + " " + numbered(count, each.one, each.many) + "\n"
+		}
+	}
+	return text
+}
+
+// numbered puts the count in the form that goes with it.
+func numbered(count int, one, many string) string {
+	if count == 1 {
+		return fmt.Sprintf(one, count)
+	}
+	return fmt.Sprintf(many, count)
 }

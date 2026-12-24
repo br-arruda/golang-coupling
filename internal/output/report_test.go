@@ -106,6 +106,81 @@ func TestTheReportSaysWhatToDoByTheWorstSeverity(t *testing.T) {
 	}
 }
 
+func TestThePrioritiesSayWhatIsWrongWhyItMattersAndWhatToDo(t *testing.T) {
+	order, store := in("internal/order").ImportPath, in("internal/store").ImportPath
+	issues := []balance.Issue{
+		{Kind: balance.CascadingChangeRisk, Severity: balance.High, Source: order, Target: store, Score: 0.25,
+			Description: "It writes the variable Limit.", Action: "Offer a function."},
+		{Kind: balance.GodPackage, Severity: balance.Medium, Source: store, Target: "130 functions, 12 types", Score: 0.5,
+			Description: "It is large.", Action: "Split it."},
+		{Kind: balance.AccidentalVolatility, Severity: balance.Medium, Source: store, Target: store, Score: 0.5,
+			Description: "It changes.", Action: "Separate it."},
+	}
+
+	expect(t, Report{Summary: Summary{Project: shop(), Report: balance.Report{Issues: issues}}}, backquoted(`
+## 🔧 Refactoring Priorities
+
+### Immediate Actions
+
+**1. 🟠 './internal/order' → './internal/store'**
+
+- **Issue**: Cascading Change Risk - It writes the variable Limit.
+- **Why**: `+balance.CascadingChangeRisk.Why()+`
+- **Action**: Offer a function.
+- **Balance Score**: 0.25
+
+**2. 🟡 './internal/store' → '130 functions, 12 types'**
+
+- **Issue**: God Package - It is large.
+- **Why**: `+balance.GodPackage.Why()+`
+- **Action**: Split it.
+- **Balance Score**: 0.50
+
+**3. 🟡 './internal/store'**
+
+- **Issue**: Accidental Volatility - It changes.
+- **Why**: `+balance.AccidentalVolatility.Why()+`
+- **Action**: Separate it.
+- **Balance Score**: 0.50
+`))
+}
+
+func TestThePrioritiesAreTheFirstFiveIssuesThatAreNotLow(t *testing.T) {
+	for _, test := range []struct {
+		issues []balance.Issue
+		want   int
+	}{
+		{slices.Concat(issuesOf(balance.High, 2), issuesOf(balance.Medium, 4)), 5},
+		{slices.Concat(issuesOf(balance.High, 1), issuesOf(balance.Medium, 1), issuesOf(balance.Low, 4)), 2},
+	} {
+		got := written(t, Report{Summary: Summary{Project: shop(), Report: balance.Report{Issues: test.issues}}})
+
+		if count := strings.Count(got, "- **Balance Score**: "); count != test.want {
+			t.Errorf("the report has %d priorities, want %d:\n%s", count, test.want, got)
+		}
+	}
+}
+
+func TestWithNothingAboveLowTheReportSaysThatNoActionIsNeeded(t *testing.T) {
+	for _, issues := range [][]balance.Issue{nil, issuesOf(balance.Low, 2)} {
+		expect(t, Report{Summary: Summary{Project: shop(), Report: balance.Report{Issues: issues}}},
+			"\n## 🔧 Refactoring Priorities\n\n### Immediate Actions\n\nNo immediate refactoring actions required.\n")
+	}
+}
+
+func TestTheNamesInADescriptionAreNotReadAsMarksOfMarkdown(t *testing.T) {
+	issue := balance.Issue{Kind: balance.HiddenCoupling, Severity: balance.High,
+		Description: "It converts *order.Line and *order.Tax.", Action: "Look at <T>."}
+
+	got := written(t, Report{Summary: Summary{Project: shop(), Report: balance.Report{Issues: []balance.Issue{issue}}}})
+
+	for _, want := range []string{`Hidden Coupling - It converts \*order.Line and \*order.Tax.`, `- **Action**: Look at \<T>.`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the report is\n%s\nwant in it\n%s", got, want)
+		}
+	}
+}
+
 func TestAFailureToWriteTheReportIsReturned(t *testing.T) {
 	full := errors.New("no space left")
 
