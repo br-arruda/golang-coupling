@@ -53,7 +53,7 @@ var explanations = map[Kind]Explanation{
 		Meaning: "Too many other packages of the project depend on this one",
 		Reasons: []string{
 			"A package that many others depend on is hard to change.",
-			"Any modification risks breaking its dependents.",
+			"A change of what it exports may break any of its dependents.",
 		},
 		Check:   "Find out whether they rely on details that change; a shared package that stays stable can stay as it is",
 		Example: "e.g., a function that only reads takes an io.Reader, and not an *os.File",
