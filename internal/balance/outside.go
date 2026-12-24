@@ -25,7 +25,7 @@ type Outside struct {
 type OutsideModule struct {
 	// Path is the one of the module or, when nobody requires one that explains it, an import path.
 	Path string
-	// Required are the requirements that the packages use it by, by version. There is none when the module is not known.
+	// Required are the requirements that the packages use it by, in the order of their versions. There is none when the module is not known.
 	Required []coupling.Requirement
 	// Users are the packages of the project that refer to it, by import path.
 	Users []coupling.Package
@@ -118,7 +118,7 @@ func (u *usage) module(path string) OutsideModule {
 	module := OutsideModule{
 		Path: path,
 		Required: slices.SortedFunc(maps.Keys(u.required), func(a, b coupling.Requirement) int {
-			return cmp.Or(cmp.Compare(a.Version, b.Version), falseFirst(a.Replaced, b.Replaced))
+			return cmp.Or(compareVersions(a.Version, b.Version), falseFirst(a.Replaced, b.Replaced))
 		}),
 		Users: slices.SortedFunc(maps.Keys(u.users), func(a, b coupling.Package) int { return cmp.Compare(a.ImportPath, b.ImportPath) }),
 	}
