@@ -239,6 +239,7 @@ func TestAPatternSelectsDirectoriesFromTheOneOfTheConfigurationFile(t *testing.T
 		leavesIn []string
 	}{
 		{"internal/store", []string{"internal/store"}, []string{"internal/store/sql", "store", "other/internal/store", "."}},
+		{"*", []string{".", "internal", "cmd"}, []string{"internal/store"}},
 		{"internal/*", []string{"internal/store", "internal/web"}, []string{"internal", "internal/store/sql"}},
 		{"internal/st*", []string{"internal/store", "internal/st"}, []string{"internal/web", "internal/store/sql"}},
 		{"internal/store/**", []string{"internal/store", "internal/store/sql", "internal/store/sql/lite"}, []string{"internal", "internal/stores"}},
