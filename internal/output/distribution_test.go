@@ -104,7 +104,7 @@ func TestACouplingThatScoresOneIsNotAmongTheWorst(t *testing.T) {
 	expect(t, Report{Summary: Summary{Project: project}}, "\n### Worst Balanced Couplings\n\n"+
 		"Below a score of 1: 2 of 3 couplings between packages of the project, from the lowest score.\n\n"+worstHeader+
 		"| `./internal/web` | `./internal/c` | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of `Name` at internal/web/file.go:7 |\n"+
-		"| `./internal/web` | `./internal/b` | Functional | Different | Medium | 0.50 | 🤔 Acceptable | VariableWrite of `Name` at internal/web/file.go:7 |\n\n")
+		"| `./internal/web` | `./internal/b` | Functional | Different | Medium | 0.50 | 🔍 Global Complexity | VariableWrite of `Name` at internal/web/file.go:7 |\n\n")
 }
 
 // declared is the package of this directory, for which the project declares this volatility.

@@ -27,7 +27,7 @@ const (
 	LooseCoupling Classification = "Loose Coupling"
 	// Acceptable is a global complexity that a stable target makes up for.
 	Acceptable Classification = "Acceptable"
-	// GlobalComplexity is strong, far and volatile.
+	// GlobalComplexity is strong and far, of a target that may change: a Medium volatility makes up for it only in part.
 	GlobalComplexity Classification = "Global Complexity"
 	// NotClassified is a global complexity of which nobody knows whether a stable target makes up for it.
 	NotClassified Classification = "Not Classified"
@@ -63,21 +63,22 @@ func (c Coupling) ChangeProfile() ChangeProfile {
 
 func changeProfile(strength, distance, volatility float64) ChangeProfile {
 	strong, far, volatile := isStrong(strength), isFar(distance), volatility >= 0.75
+	stable := volatility == LowVolatility.Value()
 	return ChangeProfile{
-		Classification:        classify(strong, far, volatile),
+		Classification:        classify(strong, far, stable),
 		Unstable:              strong && volatile,
 		HighChangeCost:        far && volatile,
 		HighMaintenanceEffort: strong && far && volatile,
 	}
 }
 
-func classify(strong, far, volatile bool) Classification {
+func classify(strong, far, stable bool) Classification {
 	switch {
 	case !strong:
 		return LooseCoupling
 	case !far:
 		return HighCohesion
-	case !volatile:
+	case stable:
 		return Acceptable
 	default:
 		return GlobalComplexity

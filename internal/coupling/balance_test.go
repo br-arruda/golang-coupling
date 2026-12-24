@@ -33,7 +33,7 @@ func wantScore(t *testing.T, c Coupling, want float64) {
 
 func TestTheScoreOfACouplingSaysWhatItsClassificationSays(t *testing.T) {
 	said := map[Classification][]float64{
-		HighCohesion: {1}, LooseCoupling: {1}, Acceptable: {0.5, 1}, GlobalComplexity: {0}, NotClassified: {0},
+		HighCohesion: {1}, LooseCoupling: {1}, Acceptable: {1}, GlobalComplexity: {0, 0.5}, NotClassified: {0},
 	}
 	reached := map[Classification]bool{}
 	for _, strength := range []Strength{Intrusive, Functional, Model, Contract} {
@@ -71,7 +71,7 @@ func TestAChangeProfileSeparatesPropagationFromTheCostOfAChange(t *testing.T) {
 		{0.75, 0.5, 0.75, ChangeProfile{GlobalComplexity, true, true, true}},
 		{0.749, 0.5, 0.75, ChangeProfile{Classification: LooseCoupling, HighChangeCost: true}},
 		{0.75, 0.499, 0.75, ChangeProfile{Classification: HighCohesion, Unstable: true}},
-		{0.75, 0.5, 0.749, ChangeProfile{Classification: Acceptable}},
+		{0.75, 0.5, 0.749, ChangeProfile{Classification: GlobalComplexity}},
 		{0.25, 0.25, 0.5, ChangeProfile{Classification: LooseCoupling}},
 	} {
 		if got := changeProfile(test.strength, test.distance, test.volatility); got != test.want {
@@ -92,7 +92,8 @@ func TestACouplingIsClassifiedByItsThreeDimensions(t *testing.T) {
 		{Functional, AdjacentPackage, HighVolatility, "High Cohesion"},
 		{Model, DifferentPackage, HighVolatility, "Loose Coupling"},
 		{Contract, DifferentPackage, HighVolatility, "Loose Coupling"},
-		{Functional, DifferentPackage, MediumVolatility, "Acceptable"},
+		{Functional, DifferentPackage, LowVolatility, "Acceptable"},
+		{Functional, DifferentPackage, MediumVolatility, "Global Complexity"},
 		{Model, AdjacentPackage, MediumVolatility, "Loose Coupling"},
 		{Functional, DifferentPackage, HighVolatility, "Global Complexity"},
 		{Intrusive, ExternalModule, HighVolatility, "Global Complexity"},

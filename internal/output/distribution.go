@@ -83,7 +83,7 @@ func (r Report) worstBalanced(inside []coupling.Coupling) string {
 		rows = append(rows, []string{
 			r.quoted(each.Source), r.quoted(each.Target),
 			strengths.levelOf(each), distances.levelOf(each), string(each.Volatility),
-			scoreText(each.Score()), classificationOf(each), strongestReference(each),
+			scoreText(each.Score()), classificationOf(each).name, strongestReference(each),
 		})
 	}
 	return joined("\n", title,
@@ -93,11 +93,6 @@ func (r Report) worstBalanced(inside []coupling.Coupling) string {
 }
 
 func (r Report) quoted(pkg coupling.Package) string { return "`" + r.Project.DisplayName(pkg) + "`" }
-
-func classificationOf(c coupling.Coupling) string {
-	at := slices.IndexFunc(classifications, func(each classification) bool { return each.is == c.ChangeProfile().Classification })
-	return classifications[at].name
-}
 
 // strongestReference names the first of the strongest kind, the one that the description of an issue names too. A coupling
 // that scores below 1 is strong, and the references that make one strong all have a name.

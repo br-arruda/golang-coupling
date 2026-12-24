@@ -65,32 +65,43 @@ func (d dimension) shares(couplings []coupling.Coupling) string {
 }
 
 type classification struct {
-	is   coupling.Classification
-	name string
+	is coupling.Classification
+	// painful is of a target that is known to be volatile, with the high maintenance effort of the profile.
+	painful bool
+	name    string
 	// dimensions are those that make it.
 	dimensions string
 }
 
-// The classifications, in the order in which a person reads them. The one that is volatile has the name of the original:
-// an issue of the kind Global Complexity is of a coupling that is not known to be volatile, and one summary has both.
+// The classifications, in the order in which a person reads them. The global complexities whose target is volatile are
+// apart, with the name of the original, so that those that take the whole score are not counted with those that take half.
 var classifications = []classification{
-	{coupling.HighCohesion, "✅ High Cohesion", "(strong+close)"},
-	{coupling.LooseCoupling, "✅ Loose Coupling", "(weak)"},
-	{coupling.Acceptable, "🤔 Acceptable", "(strong+far, low/medium volatility)"},
-	{coupling.GlobalComplexity, "❌ Pain Zone", "(strong+far+volatile)"},
-	{coupling.NotClassified, "❔ Not Classified", "(strong+far, volatility unknown)"},
+	{coupling.HighCohesion, false, "✅ High Cohesion", "(strong+close)"},
+	{coupling.LooseCoupling, false, "✅ Loose Coupling", "(weak)"},
+	{coupling.Acceptable, false, "🤔 Acceptable", "(strong+far, low volatility)"},
+	{coupling.GlobalComplexity, false, "🔍 Global Complexity", "(strong+far, medium volatility)"},
+	{coupling.GlobalComplexity, true, "❌ Pain Zone", "(strong+far+volatile)"},
+	{coupling.NotClassified, false, "❔ Not Classified", "(strong+far, volatility unknown)"},
 }
 
 // balanceState counts the couplings of each classification that has any.
 func balanceState(couplings []coupling.Coupling) string {
-	counts := countBy(couplings, func(c coupling.Coupling) coupling.Classification { return c.ChangeProfile().Classification })
+	counts := countBy(couplings, classificationOf)
 	var lines []string
 	for _, each := range classifications {
-		if count := counts[each.is]; count > 0 {
+		if count := counts[each]; count > 0 {
 			lines = append(lines, fmt.Sprintf("%s %s: %d (%s)", each.name, each.dimensions, count, percentage(count, len(couplings))))
 		}
 	}
 	return section("Balance State:", lines...)
+}
+
+// classificationOf is the one of the list above that the coupling has.
+func classificationOf(c coupling.Coupling) classification {
+	profile := c.ChangeProfile()
+	return classifications[slices.IndexFunc(classifications, func(each classification) bool {
+		return each.is == profile.Classification && each.painful == profile.HighMaintenanceEffort
+	})]
 }
 
 func countBy[K comparable](couplings []coupling.Coupling, keyOf func(coupling.Coupling) K) map[K]int {

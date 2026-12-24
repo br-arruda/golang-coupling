@@ -103,7 +103,8 @@ func TestTheBalanceStateCountsEachClassificationThatHasACoupling(t *testing.T) {
 	}{
 		{tax, coupling.Linkname, coupling.HighVolatility, "✅ High Cohesion (strong+close)"},
 		{store, coupling.Call, coupling.HighVolatility, "✅ Loose Coupling (weak)"},
-		{store, coupling.Linkname, coupling.LowVolatility, "🤔 Acceptable (strong+far, low/medium volatility)"},
+		{store, coupling.Linkname, coupling.LowVolatility, "🤔 Acceptable (strong+far, low volatility)"},
+		{store, coupling.Linkname, coupling.MediumVolatility, "🔍 Global Complexity (strong+far, medium volatility)"},
 		{tax, coupling.Call, coupling.MediumVolatility, "✅ Loose Coupling (weak)"},
 		{store, coupling.Linkname, coupling.HighVolatility, "❌ Pain Zone (strong+far+volatile)"},
 		{tax, coupling.Call, coupling.HighVolatility, "✅ Loose Coupling (weak)"},
@@ -124,7 +125,7 @@ func TestTheClassificationsComeFromTheBestToTheWorstWithTheirShares(t *testing.T
 	refer(project, tax, order, coupling.Call)
 	refer(project, tax, in("internal/store"), coupling.Call)
 	for name, volatility := range map[string]coupling.Volatility{
-		"still": coupling.LowVolatility, "hot": coupling.HighVolatility, "unseen": coupling.UnknownVolatility,
+		"still": coupling.LowVolatility, "warm": coupling.MediumVolatility, "hot": coupling.HighVolatility, "unseen": coupling.UnknownVolatility,
 	} {
 		volatile(project, in(name), volatility)
 		refer(project, order, in(name), coupling.Linkname)
@@ -132,11 +133,12 @@ func TestTheClassificationsComeFromTheBestToTheWorstWithTheirShares(t *testing.T
 
 	expect(t, Summary{Project: project}, `
 Balance State:
-  ✅ High Cohesion (strong+close): 1 (17%)
-  ✅ Loose Coupling (weak): 2 (33%)
-  🤔 Acceptable (strong+far, low/medium volatility): 1 (17%)
-  ❌ Pain Zone (strong+far+volatile): 1 (17%)
-  ❔ Not Classified (strong+far, volatility unknown): 1 (17%)
+  ✅ High Cohesion (strong+close): 1 (14%)
+  ✅ Loose Coupling (weak): 2 (29%)
+  🤔 Acceptable (strong+far, low volatility): 1 (14%)
+  🔍 Global Complexity (strong+far, medium volatility): 1 (14%)
+  ❌ Pain Zone (strong+far+volatile): 1 (14%)
+  ❔ Not Classified (strong+far, volatility unknown): 1 (14%)
 `)
 }
 
