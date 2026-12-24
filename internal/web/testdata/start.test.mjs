@@ -216,3 +216,26 @@ test('the link from a package to the ranking leads to its row there, which is sh
 test('an address that somebody cut in the name of its section still opens its view', () => {
     assert.deepEqual(routeOf('#/start/?package/%'), { view: 'start', value: '', section: 'package/%' });
 });
+
+test('another order of the pairs leaves the ranking as it was, and starts its own list again', async () => {
+    const panel = manyRanked();
+    const { pairs: [one] } = panel.start.changed_together;
+    const pairs = Array.from({ length: 30 }, () => one);
+    const list = { order: '', total: 30, pairs: pairs.map((_, i) => i) };
+    panel.start.changed_together = { ...panel.start.changed_together, notes: [], pairs, lists: [{ ...list, name: 'ratio' }, { ...list, name: 'commits' }] };
+    panel.start.ranking.history = 'The history lacks commits.';
+    const browser = await browserAt('#/start/', panel);
+    await browser.press('Show all 30'); // the packages
+    await browser.press('Show all 30'); // the pairs, now the only list with more
+    await browser.toggle('rest-26', true);
+    const now = () => [rankedNow(), document.getElementById('rest-26')?.attributes.open, rows(all(document.getElementById('content'), 'table')[0]).length - 1];
+    assert.deepEqual(now(), [30, undefined, 30], 'the browser opens it, and the page is not drawn again');
+    await browser.follow('#/start/commits?changed-together');
+    assert.deepEqual(now(), [30, '', 20]);
+    assert.ok(browser.links.includes('See why -> #/start/commits?changed-together'), 'the way to why keeps the order');
+    await browser.back();
+    assert.deepEqual(now(), [30, '', 30]);
+    await browser.follow('#/');
+    await browser.follow('#/start/');
+    assert.deepEqual(now(), [20, undefined, 20], 'the page that is opened again from another is as at first');
+});

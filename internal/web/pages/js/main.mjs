@@ -3,7 +3,7 @@ import { sectionIn } from './parts.mjs';
 import { contentsAt, elementAt, markSection, placeOf, putContents, showInContents, signCuts } from './place.mjs';
 import { addressOf, routeOf } from './route.mjs';
 import { search } from './search.mjs';
-import { openFor } from './start.mjs';
+import { openFor, stillOpen } from './start.mjs';
 import { failurePage, pageOf } from './views.mjs';
 
 const content = document.getElementById('content');
@@ -94,8 +94,6 @@ async function readReport() {
     } else draw(last.open);
 }
 
-const isSamePage = (a, b) => a.view === b.view && a.value === b.value;
-
 /** Shows the page of the address. It was just opened, a link was followed to it, the person went back or forward to it, or it arrived
  *  after it was tried again. A person who is writing in the search stays there. */
 function render(how) {
@@ -142,8 +140,8 @@ addEventListener('popstate', () => {
     clearTimeout(settled);
     const how = history.state ? 'returned' : 'followed';
     if (how === 'followed') {
-        const isSame = last && isSamePage(last.route, routeOf(location.hash));
-        keep(isSame ? { open: last.open } : {});
+        const open = last && stillOpen(last.route, routeOf(location.hash), last.open);
+        keep(open ? { open } : {});
     }
     render(how);
 });

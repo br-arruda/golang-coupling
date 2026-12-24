@@ -11,7 +11,7 @@ const TOGETHER = { id: 'changed-together', title: 'Files that changed together' 
 const LISTS = { ratio: 'Highest ratio first', commits: 'Most commits first', issues: 'Evidence of an issue' };
 const listAddress = name => addressOf('start', name === 'ratio' ? '' : name, TOGETHER.id);
 
-const LIST = 'list-ranking';
+const [LIST, PAIRS] = ['list-ranking', 'list-pairs'];
 
 /** What an address names a package of the ranking by. */
 export const inRanking = pkg => `package/${pkg.path}`;
@@ -19,6 +19,14 @@ export const inRanking = pkg => `package/${pkg.path}`;
 /** The lists that have to be open for what an address names in this page to be shown. */
 export const openFor = (panel, { view, section }) => (view === 'start'
     && panel.start.ranking.packages.slice(FIRST_OF_A_LIST).some(at => inRanking(panel.packages[at]) === section) ? [LIST] : []);
+
+/** Of these lists, open in the page of a route, those that stay open in that of another, or none for a page to open as at first. The
+ *  pairs of files in another order are another list, and the ranking is the same. */
+export function stillOpen(from, to, open) {
+    if (from.view !== to.view) return undefined;
+    if (from.value === to.value) return open;
+    return to.view === 'start' ? open.filter(id => id !== PAIRS) : undefined;
+}
 
 /** Where to start: the packages that weigh the most, and what the history shows of the files, in the list of this name. The first
  *  thing to do there is to open the first package. */
@@ -30,18 +38,18 @@ export function startPage(panel, name, open) {
     return page(panel, 'Where to start', el('div', { class: 'page start' },
         el('header', { class: 'title' }, project(panel), heading('Where to start'),
             el('p', { class: 'numbers' }, link(FIRST, ranking.total), link(TOGETHER, together.total))),
-        section(FIRST, rankingIn(panel, ranking, open)),
+        section(FIRST, rankingIn(panel, ranking, name, open)),
         section(TOGETHER, pairsIn(panel, together, list, open))), name && list ? list.order : '');
 }
 
 const section = ({ id, title }, told) => el('section', { 'aria-labelledby': id }, el('h2', { id, tabindex: '-1' }, title), told);
 
 /** Before the first package there is only the sentence on the order, and what the history lacks. */
-function rankingIn(panel, { order, not_here: notHere, none, history, total, packages }, open) {
+function rankingIn(panel, { order, not_here: notHere, none, history, total, packages }, name, open) {
     const number = panel.total_issues;
     return [
         order ? el('p', { class: 'quiet' }, order) : null,
-        history ? [el('p', null, prose(history)), ways(['See why', addressOf('start', '', TOGETHER.id)])] : null,
+        history ? [el('p', null, prose(history)), ways(['See why', addressOf('start', name, TOGETHER.id)])] : null,
         none ? [el('p', null, none), ways(
             number > 0 && [number === 1 ? 'See the issue' : `See the ${number} issues, the worst first`, addressOf('issues')],
             ['See what was not analyzed', addressOf('overview', '', 'not-analyzed')])] : null,
@@ -71,7 +79,7 @@ function pairsIn(panel, { about, issues, none, notes, remedy, base_severity: bas
         list ? [lists.length > 1 ? listsIn(lists, list) : null, el('p', null, list.order)] : null,
         issues ? el('p', { class: 'quiet' }, issues) : null,
         none ? el('p', null, none) : null,
-        list ? listOf(list.pairs.map(place => cells(pairs[place])), FIRST_OF_A_LIST, 'list-pairs', open, rows => wideTable(table, rows, 'list-pairs', TOGETHER.id, true), list.total) : null,
+        list ? listOf(list.pairs.map(place => cells(pairs[place])), FIRST_OF_A_LIST, PAIRS, open, rows => wideTable(table, rows, PAIRS, TOGETHER.id, true), list.total) : null,
         notes.map(note => el('p', text, prose(note))),
         remedy ? el('p', text, prose(remedy)) : null,
         baseSeverity ? el('p', text, baseSeverity) : null,
