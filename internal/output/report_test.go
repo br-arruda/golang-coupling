@@ -30,8 +30,8 @@ func TestTheReportStartsWithTheGradeAndTheNumbersBehindIt(t *testing.T) {
 | Total Packages | 8 |
 | Couplings Between Packages of the Project | 9 |
 | Couplings to Packages Outside It | 2 |
-| Balance Score | 0.53/1.00 |
-| Balanced | 3 (33%) |
+| Balance Score | 0.67/1.00 |
+| Balanced | 6 (67%) |
 | Issues Surfaced | 4 |
 `
 	if !strings.HasPrefix(got, want) {
@@ -65,7 +65,7 @@ func TestACouplingIsCountedAsBalancedOnlyWhenThatIsKnown(t *testing.T) {
 		want       string
 	}{
 		{"weak and stable", store, coupling.Call, coupling.LowVolatility, "1 (100%)"},
-		{"at the middle of the scale", store, coupling.FieldRead, coupling.MediumVolatility, "0 (0%)"},
+		{"at the middle of the scale", tax, coupling.FieldRead, coupling.MediumVolatility, "0 (0%)"},
 		{"weak, near and of a volatility that is not known", tax, coupling.FieldRead, coupling.UnknownVolatility, "0 (0%)"},
 		{"balanced whatever the volatility is", tax, coupling.Linkname, coupling.UnknownVolatility, "1 (100%)"},
 		{"to a package outside the project", coupling.Package{ImportPath: "net/http"}, coupling.Call, "", "0"},

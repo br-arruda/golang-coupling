@@ -15,7 +15,7 @@ import (
 const golden = `Balanced Coupling Analysis: shop
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: D | Score: 0.53/1.00 | Packages: 8
+Grade: D | Score: 0.67/1.00 | Packages: 8
 Why this grade: Driven by 2 high/critical issue(s), led by Cascading Change Risk (1), Global Complexity (1); volatility is the largest contributor. Volatility/churn contributes through 2 issue(s), plus 1 accidental-volatility diagnostic(s) reported but not graded.
 
 3-Dimensional Analysis:
@@ -67,8 +67,8 @@ const goldenReport = `# Coupling Analysis Report
 | Total Packages | 8 |
 | Couplings Between Packages of the Project | 9 |
 | Couplings to Packages Outside It | 2 |
-| Balance Score | 0.53/1.00 |
-| Balanced | 3 (33%) |
+| Balance Score | 0.67/1.00 |
+| Balanced | 6 (67%) |
 | Issues Surfaced | 4 (1 Low not listed — see --all) |
 
 **⚠️ Action Required**
@@ -85,14 +85,14 @@ const goldenReport = `# Coupling Analysis Report
 - **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Limit at internal/order/order.go:48 (high volatility of the package, Core subdomain).
 - **Why**: Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other, requiring updates in both.
 - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
-- **Balance Score**: 0.25
+- **Balance Score**: 0.00
 
 **2. 🟠 './cmd/shop' → './internal/store/sql'**
 
 - **Issue**: Global Complexity - Functional coupling to a distant package: writes the variable Address at cmd/shop/main.go:21 (its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered).
 - **Why**: Strong coupling to a distant package increases cognitive load and makes the system harder to understand and modify.
 - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
-- **Balance Score**: 0.25
+- **Balance Score**: 0.00
 
 **3. 🟡 './internal/billing' → './internal/order'**
 
@@ -191,14 +191,14 @@ The shares are over the 9 couplings between packages of the project.
 
 | Source | Target | Strength | Distance | Volatility | Score | Classification | Strongest Reference |
 |---|---|---|---|---|---|---|---|
+| './cmd/shop' | './internal/store/sql' | Functional | Different | Unknown | 0.00 | ❔ Not Classified | VariableWrite of 'Address' at cmd/shop/main.go:21 |
 | './internal/order' | './internal/order/tax' | Contract | Adjacent | High | 0.00 | 🔍 Local Complexity | Call of 'Name' at internal/order/file.go:7 |
-| './cmd/shop' | './internal/store/sql' | Functional | Different | Unknown | 0.25 | ❔ Not Classified | VariableWrite of 'Address' at cmd/shop/main.go:21 |
-| './internal/api' | './internal/order' | Contract | Different | High | 0.25 | ✅ Loose Coupling | Call of 'Name' at internal/api/file.go:7 |
-| './internal/order' | './internal/store' | Functional | Different | High | 0.25 | ❌ Pain Zone | VariableWrite of 'Limit' at internal/order/order.go:48 |
-| './cmd/shop' | './internal/api' | Contract | Different | Medium | 0.50 | ✅ Loose Coupling | Call of 'Name' at cmd/shop/file.go:7 |
-| './internal/store/memory' | './internal/store' | Functional | Adjacent | Unknown | 0.50 | ✅ High Cohesion | VariableWrite of 'Name' at internal/store/memory/file.go:7 |
+| './internal/order' | './internal/store' | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of 'Limit' at internal/order/order.go:48 |
+| './cmd/shop' | './internal/api' | Contract | Different | Medium | 1.00 | ✅ Loose Coupling | Call of 'Name' at cmd/shop/file.go:7 |
 | './internal/api' | './internal/billing' | Model | Different | Low | 1.00 | ✅ Loose Coupling | LiteralField of 'Name' at internal/api/file.go:7 |
+| './internal/api' | './internal/order' | Contract | Different | High | 1.00 | ✅ Loose Coupling | Call of 'Name' at internal/api/file.go:7 |
 | './internal/billing' | './internal/store' | Model | Different | Low | 1.00 | ✅ Loose Coupling | FieldRead of 'Name' at internal/billing/file.go:7 |
+| './internal/store/memory' | './internal/store' | Functional | Adjacent | Unknown | 1.00 | ✅ High Cohesion | VariableWrite of 'Name' at internal/store/memory/file.go:7 |
 | './internal/store/sql' | './internal/store' | Model | Adjacent | Low | 1.00 | 🤔 Acceptable | FieldRead of 'Name' at internal/store/sql/file.go:7 |
 
 ## Package Statistics

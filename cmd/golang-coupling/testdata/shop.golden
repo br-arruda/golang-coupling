@@ -1,7 +1,7 @@
 Balanced Coupling Analysis: example.com/shop
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: D | Score: 0.67/1.00 | Packages: 7
+Grade: D | Score: 0.89/1.00 | Packages: 7
 Why this grade: Driven by 1 high/critical issue(s), led by Cascading Change Risk (1); volatility is the largest contributor. Volatility/churn contributes through 1 issue(s).
 
 3-Dimensional Analysis:

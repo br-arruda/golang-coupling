@@ -11,8 +11,7 @@ func TestTheScoreOfAProjectIsTheMeanOfThoseOfItsInternalCouplings(t *testing.T) 
 	in := func(directory string) coupling.Package {
 		return coupling.Package{ImportPath: module + "/" + directory, ModulePath: module}
 	}
-	// No volatility is known here, so each coupling scores as if it were High: the distance between its strength and its
-	// distance.
+	// No volatility is known here, so a coupling scores 0 or 1, by its strength and its distance only.
 	type tie struct {
 		target coupling.Package
 		kind   coupling.Kind
@@ -27,12 +26,12 @@ func TestTheScoreOfAProjectIsTheMeanOfThoseOfItsInternalCouplings(t *testing.T) 
 		{"no coupling", nil, 0, 1},
 		{"only external couplings", []tie{external}, 0, 1},
 		{"internal and external couplings", []tie{
-			{in("store/sql"), coupling.Linkname}, // 0.75
+			{in("store/sql"), coupling.Linkname}, // strong and near, 1
 			external,
-			{in("a"), coupling.VariableWrite}, // 0.25
-			{in("b"), coupling.Linkname},      // 0.5
-			{in("c"), coupling.FieldRead},     // 0
-		}, 4, 0.375},
+			{in("a"), coupling.VariableWrite}, // strong and far, 0
+			{in("b"), coupling.Linkname},      // strong and far, 0
+			{in("a/b"), coupling.Linkname},    // strong and far, 0
+		}, 4, 0.25},
 	} {
 		project := coupling.NewProject(module)
 		for _, tie := range test.ties {

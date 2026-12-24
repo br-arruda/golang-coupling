@@ -58,19 +58,19 @@ func TestAStrongCouplingToADistantPackageIsAsSevereAsItsVolatility(t *testing.T)
 		score      float64
 		note       string
 	}{
-		{"of a Core target", still, core, linking, CascadingChangeRisk, High, 0.5,
+		{"of a Core target", still, core, linking, CascadingChangeRisk, High, 0,
 			"(high volatility of the other package, Core subdomain)."},
-		{"that is Intrusive, of a Core target and a Core source", core, core, linking, CascadingChangeRisk, High, 0.5,
+		{"that is Intrusive, of a Core target and a Core source", core, core, linking, CascadingChangeRisk, High, 0,
 			"to now at api/clock.go:7 (high volatility of the other package, Core subdomain)."},
-		{"of a target declared volatile", still, declared, linking, CascadingChangeRisk, High, 0.5,
+		{"of a target declared volatile", still, declared, linking, CascadingChangeRisk, High, 0,
 			"(high volatility of the other package, declared by the project)."},
-		{"of a target that changed often", still, churned, linking, CascadingChangeRisk, High, 0.5,
+		{"of a target that changed often", still, churned, linking, CascadingChangeRisk, High, 0,
 			"(high volatility of the other package, commits in the window of the history: 31)."},
-		{"of a target that changed often in a history that is cut", still, cut, linking, CascadingChangeRisk, High, 0.5,
+		{"of a target that changed often in a history that is cut", still, cut, linking, CascadingChangeRisk, High, 0,
 			"(high volatility of the other package, commits in the window of the history: at least 31)."},
-		{"of a state shared with a Core source", core, still, writing, CascadingChangeRisk, High, 0.25,
+		{"of a state shared with a Core source", core, still, writing, CascadingChangeRisk, High, 0,
 			"(high volatility of the package, Core subdomain)."},
-		{"of a state shared by two volatile packages", churned, core, writing, CascadingChangeRisk, High, 0.25,
+		{"of a state shared by two volatile packages", churned, core, writing, CascadingChangeRisk, High, 0,
 			"(both packages are volatile; " +
 				"high volatility of the other package, Core subdomain; " +
 				"high volatility of the package, commits in the window of the history: 31)."},
@@ -78,9 +78,9 @@ func TestAStrongCouplingToADistantPackageIsAsSevereAsItsVolatility(t *testing.T)
 			"(medium volatility)."},
 		{"of a target that changed", still, changing, writing, GlobalComplexity, Medium, 0.5,
 			"(medium volatility)."},
-		{"of a target of which nothing is known", still, nothingKnown, linking, GlobalComplexity, High, 0.5,
+		{"of a target of which nothing is known", still, nothingKnown, linking, GlobalComplexity, High, 0,
 			"(its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered)."},
-		{"of a state shared with a source of which nothing is known", nothingKnown, changing, writing, GlobalComplexity, High, 0.25,
+		{"of a state shared with a source of which nothing is known", nothingKnown, changing, writing, GlobalComplexity, High, 0,
 			"(its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered)."},
 		{"of a stable target", still, still, writing, GlobalComplexity, Low, 1,
 			"(low volatility neutralizes the distance)."},

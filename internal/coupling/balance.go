@@ -1,15 +1,17 @@
 package coupling
 
-import "math"
-
 // ScoringVersion is the one of the values of the levels, of the formula of the score and of the rule of the grade. It
 // changes with any of them, so that a program that keeps the scores of two analyses knows whether it may compare them.
 const ScoringVersion = "1"
 
-// Score is the balance of the coupling, from 0 to 1, the best: strength and distance make up for each other, and a
-// stable target makes up for both.
+// Score is the balance of the coupling, from 0 to 1, the best, by the same two cuts as its classification. A coupling that
+// is strong and near, or weak and far, is whole whatever its volatility; of any other it is what the volatility leaves.
+// The values of the levels of these two only order them, so how far apart they are is no part of the score.
 func (c Coupling) Score() float64 {
-	return max(math.Abs(c.Strength.Value()-c.Distance.Value()), 1-c.Volatility.Value())
+	if c.Strength.IsStrong() != c.Distance.IsFar() {
+		return 1
+	}
+	return 1 - c.Volatility.Value()
 }
 
 // Interpretation is how a score reads. Its text is the name of the reading.
@@ -88,7 +90,7 @@ func (c Coupling) ChangeProfile() ChangeProfile {
 }
 
 func changeProfile(strength, distance, volatility float64) ChangeProfile {
-	strong, far, volatile := isStrong(strength), distance >= DifferentPackage.Value(), volatility >= 0.75
+	strong, far, volatile := isStrong(strength), isFar(distance), volatility >= 0.75
 	return ChangeProfile{
 		Classification:        classify(strong, far, volatile),
 		Unstable:              strong && volatile,

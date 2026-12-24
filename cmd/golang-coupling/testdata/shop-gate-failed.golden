@@ -1,6 +1,6 @@
 Coupling Quality Gate
 ═══════════════════════════════════════════════════════════
-Grade: B (42%)  ❌ FAILED
+Grade: B (89%)  ❌ FAILED
 9 internal coupling(s): fewer than 10, and the volatility of 6 is not known, too little data to certify balance; grade capped at B.
 
 Metrics:

@@ -88,10 +88,10 @@ func TestTheWorstBalancedCouplingsAreTheTenOfTheLowestScore(t *testing.T) {
 		"|---|---|---|---|---|---|---|---|\n"
 	var rows strings.Builder
 	for i := range 9 {
-		_, _ = fmt.Fprintf(&rows, "| `./internal/web` | `./internal/m%d` | Functional | Different | High | 0.25 | ❌ Pain Zone | VariableWrite of `Name` at internal/web/file.go:7 |\n", i)
+		_, _ = fmt.Fprintf(&rows, "| `./internal/web` | `./internal/m%d` | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of `Name` at internal/web/file.go:7 |\n", i)
 	}
 	expect(t, Report{Summary: Summary{Project: project}}, header+rows.String()+
-		"| `./internal/web` | `./store` | Intrusive | Different | High | 0.50 | ❌ Pain Zone | Linkname of `now` at internal/web/b.go:7 |\n\n")
+		"| `./internal/web` | `./store` | Intrusive | Different | High | 0.00 | ❌ Pain Zone | Linkname of `now` at internal/web/b.go:7 |\n\n")
 }
 
 func TestAReferenceWithNoNameIsShownByItsPlace(t *testing.T) {

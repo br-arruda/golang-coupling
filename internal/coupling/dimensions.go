@@ -38,6 +38,11 @@ var distanceValues = map[Distance]float64{SameFunction: 0, AdjacentPackage: 0.25
 // Value places the distance between 0 and 1, the farthest.
 func (d Distance) Value() float64 { return distanceValues[d] }
 
+// IsFar says whether the distance is on the far side of the cut of ADR-003: a different package or an external module.
+func (d Distance) IsFar() bool { return isFar(d.Value()) }
+
+func isFar(distance float64) bool { return distance >= DifferentPackage.Value() }
+
 // Volatility is how much a package is expected to change. Its text is the name of the level.
 type Volatility string
 
