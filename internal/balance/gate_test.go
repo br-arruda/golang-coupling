@@ -52,6 +52,17 @@ func TestAGateFailsOnASeverityOnlyWhenAnIssueReachesIt(t *testing.T) {
 	expectVerdict(t, Gate{FailOn: Low}, Report{Grade: GradeA}, nil)
 }
 
+func TestADiagnosticBlocksNoGate(t *testing.T) {
+	report := Report{Grade: GradeA, Issues: []Issue{
+		{Kind: AccidentalVolatility, Severity: Critical, Source: a, Target: a},
+		{Kind: AccidentalVolatility, Severity: Medium, Source: b, Target: b},
+	}}
+	expectVerdict(t, Gate{FailOn: Low}, report, nil)
+
+	report.Issues = append(report.Issues, Issue{Kind: GodPackage, Severity: Medium, Source: a, Target: a})
+	expectVerdict(t, Gate{FailOn: Medium}, report, []string{"1 issue at Medium severity or higher"})
+}
+
 func atMost(n uint) *uint { return &n }
 
 func expectVerdict(t *testing.T, gate Gate, report Report, blocks []string) {

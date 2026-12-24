@@ -3,6 +3,7 @@ package output
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
@@ -41,6 +42,22 @@ Blocking Issues:
 	} {
 		if got := written(t, Gate{Report: report, Verdict: test.verdict}); got != test.want {
 			t.Errorf("the gate is\n%s\nwant\n%s", got, test.want)
+		}
+	}
+}
+
+func TestTheGateSaysHowManyOfTheIssuesCountedAreDiagnostics(t *testing.T) {
+	diagnostic := balance.Issue{Kind: balance.AccidentalVolatility, Severity: balance.Medium}
+	unseen := balance.Issue{Kind: balance.AccidentalVolatility, Severity: balance.Low}
+	for count, want := range map[int]string{
+		0: "\n  Medium issues: 1\n",
+		1: "\n  Medium issues: 2\n  Of these, 1 is a diagnostic, and no gate fails on it.\n",
+		3: "\n  Medium issues: 4\n  Of these, 3 are diagnostics, and no gate fails on them.\n",
+	} {
+		issues := append(issuesOf(balance.Medium, 1), slices.Repeat([]balance.Issue{diagnostic}, count)...)
+		expect(t, Gate{Report: balance.Report{Issues: append(issues, unseen)}}, want)
+		if got := written(t, Gate{Report: balance.Report{Issues: issues}}); count == 0 && strings.Contains(got, "diagnostic") {
+			t.Errorf("with no diagnostic the gate is\n%s", got)
 		}
 	}
 }

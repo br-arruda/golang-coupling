@@ -3,6 +3,7 @@ package balance
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -13,7 +14,7 @@ type Gate struct {
 	MinGrade Grade
 	// MaxCritical is the greatest number of Critical issues that passes, DefaultMaxCritical when it is nil.
 	MaxCritical *uint
-	// FailOn is the severity from which an issue blocks. When it is not set, no issue does for its severity.
+	// FailOn is the severity from which an issue blocks, unless it is a diagnostic. When it is not set, none does.
 	FailOn Severity
 }
 
@@ -47,10 +48,11 @@ func (g Gate) Judge(report Report) Verdict {
 	if report.Grade < minGrade {
 		block("Grade %v is below minimum %v", report.Grade, minGrade)
 	}
-	if critical := report.Count(Critical); uint(critical) > maxCritical {
+	blocking := slices.DeleteFunc(slices.Clone(report.Issues), func(issue Issue) bool { return issue.Kind.Diagnostic() })
+	if critical := count(blocking, Critical); uint(critical) > maxCritical {
 		block("%s (max: %d)", counted(critical, "critical issue"), maxCritical)
 	}
-	if severe := g.failing(report); severe > 0 {
+	if severe := g.failing(blocking, report.LowLeftOut); severe > 0 {
 		block("%s at %v severity or higher", counted(severe, "issue"), g.FailOn)
 	}
 	return verdict
@@ -66,13 +68,13 @@ func capOf(report Report) string {
 }
 
 // failing is the number of issues of the severity to fail on or above, with the Low ones that the list leaves out.
-func (g Gate) failing(report Report) int {
+func (g Gate) failing(issues []Issue, lowLeftOut int) int {
 	if g.FailOn == 0 {
 		return 0
 	}
-	severe := countIf(report.Issues, func(issue Issue) bool { return issue.Severity >= g.FailOn })
+	severe := countIf(issues, func(issue Issue) bool { return issue.Severity >= g.FailOn })
 	if g.FailOn == Low {
-		severe += report.LowLeftOut
+		severe += lowLeftOut
 	}
 	return severe
 }

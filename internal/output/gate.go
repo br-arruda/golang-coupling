@@ -38,7 +38,22 @@ func (g Gate) metrics() string {
 	for _, severity := range []balance.Severity{balance.Critical, balance.High, balance.Medium} {
 		lines = append(lines, fmt.Sprintf("%s issues: %d", severity, g.Report.Count(severity)))
 	}
+	if count := g.diagnostics(); count > 0 {
+		lines = append(lines, numbered(count, "Of these, %d is a diagnostic, and no gate fails on it.",
+			"Of these, %d are diagnostics, and no gate fails on them."))
+	}
 	return section("Metrics:", lines...)
+}
+
+// diagnostics is how many of the issues counted above only ask to be looked into.
+func (g Gate) diagnostics() int {
+	count := 0
+	for _, issue := range g.Report.Issues {
+		if issue.Kind.Diagnostic() && issue.Severity > balance.Low {
+			count++
+		}
+	}
+	return count
 }
 
 func (g Gate) blocking() string {
