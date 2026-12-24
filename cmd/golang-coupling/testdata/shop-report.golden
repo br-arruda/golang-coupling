@@ -98,15 +98,15 @@ Below a score of 1: 1 of 9 couplings between packages of the project, from the l
 |---|---|---|---|---|---|---|---|
 | `./internal/order` | Supporting | 0 | 1 | 2 | 2 | 0 | Low (Supporting subdomain) |
 | `./internal/web` | — | 1 | 0 | 3 | 1 | 1 | Medium (declared) |
-| `./cmd/shop` | — | 1 | 0 | 3 | 0 | 0 | Unknown (no history) |
+| `./cmd/shop` | — | 1 | 0 | 3 | 0 | 0 | Unknown (no evidence) |
 | `./internal/pricing` | Core | 1 | 1 | 0 | 2 | 0 | High (Core subdomain) |
 | `./internal/store` | Generic | 0 | 2 | 0 | 2 | 0 | Low (Generic subdomain) |
 | `./internal/store/memory` | Generic | 1 | 1 | 1 | 1 | 0 | Low (Generic subdomain) |
-| `./internal/audit` | — | 1 | 0 | 0 | 1 | 1 | Unknown (no history) |
+| `./internal/audit` | — | 1 | 0 | 0 | 1 | 1 | Unknown (no evidence) |
 
 ## Change History
 
-No history was read, so how often the packages changed, and which files changed together, is not known.
+The history gives no evidence here, so how often the packages changed, and which files changed together, is not known.
 
 ## Balance Guidelines
 

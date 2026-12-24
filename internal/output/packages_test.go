@@ -39,7 +39,7 @@ func TestThePackagesWithTheMostCouplingsComeWithWhatIsKnownOfThem(t *testing.T) 
 |---|---|---|---|---|---|---|
 | './hub' | 12 | 3 | 1 | 2 | 1 | Low (1 commit) |
 | './outsider' | 0 | 0 | 1 | 1 | 4 | Medium (declared) |
-| './lone' | 200 | 90 | 1 | 0 | 0 | Unknown (no history) |
+| './lone' | 200 | 90 | 1 | 0 | 0 | Unknown (no evidence) |
 
 `))
 }
