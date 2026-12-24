@@ -12,7 +12,12 @@ class Node {
     append(...children) { this.children.push(...children); }
     replaceChildren(...children) { this.children = children; }
     addEventListener(name, listener) { this.listeners[name] = listener; }
-    focus() { document.activeElement = this; }
+    get localName() { return this.tag; }
+    focus() {
+        document.activeElement = this;
+        const content = document.getElementById?.('content');
+        if (content?.contains(this)) content.listeners.focusin?.({ target: this });
+    }
     scrollIntoView() {
         document.shownFrom = this.attributes.id ?? this.tag;
         layout(this).reach?.();
@@ -102,7 +107,7 @@ export async function browserAt(hash, ...answers) {
     });
     await import(`../pages/js/main.mjs?${browsers++}`);
     await later();
-    const press = button => { document.activeElement = button; ids.content.listeners.click({ target: button, preventDefault() { button.isStopped = true; } }); };
+    const press = button => { button.focus(); ids.content.listeners.click({ target: button, preventDefault() { button.isStopped = true; } }); };
     const act = async action => { action(); await later(); await later(); };
     return {
         get scroll() { return scroll; },
@@ -139,6 +144,7 @@ export async function browserAt(hash, ...answers) {
             if (!link.isStopped) location.hash = address;
         }),
         back: () => act(() => history.back()),
+        forward: () => act(() => moveTo(now + 1)),
         write: words => act(() => { ids.query.focus(); ids.query.value = words; ids.query.listeners.input({}); }),
         enter: () => act(() => ids.search.listeners.submit({ preventDefault() {} })),
         press: label => act(() => press(all(ids.content, 'button').find(each => text(each) === label))),

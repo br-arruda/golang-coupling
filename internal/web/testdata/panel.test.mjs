@@ -310,6 +310,40 @@ test('the link to what was not analyzed leads to it, each time', async () => {
     assert.equal(browser.focus, 'See what was not analyzed');
 });
 
+test('going forward puts a page as it was left, as going back does: its lists, its scroll and its focus', async () => {
+    const names = ['a/a.go', 'a/b.go', 'a/c.go', 'a/d.go', 'a/e.go', 'a/f.go'];
+    const panel = shop({ names_not_analyzed: { 'wide-commits': names } });
+    const content = () => document.getElementById('content');
+    const views = {
+        '#/not-analyzed': 'What was not analyzed', '#/directories/internal': './internal/', '#/packages/internal/order': './internal/order',
+        '#/issues/': 'Issues', '#/issue/worst': 'Global Complexity', '#/search/order': 'Search', '#/nowhere': 'There is no such page',
+    };
+    for (const [address, title] of Object.entries(views)) {
+        const browser = await browserAt('', panel);
+        location.hash = address;
+        await browser.settle();
+        const first = browser.focus;
+        await browser.back();
+        await browser.forward();
+        assert.equal(browser.focus, first, `${address}, whose focus was not moved, nor the page: ${title}`);
+        const last = all(content(), 'a').at(-1);
+        last.focus();
+        await browser.scrollTo(300);
+        await browser.back();
+        await browser.forward();
+        assert.deepEqual([browser.focus, browser.scroll], [text(last), 300], address);
+    }
+    const browser = await browserAt('#/issues/', panel);
+    location.hash = '#/';
+    await browser.settle();
+    await browser.press('Show all 6');
+    const inList = browser.focus;
+    await browser.back();
+    await browser.forward();
+    assert.equal(browser.focus, inList, 'what has the focus may be no link');
+    assert.match(browser.text, /f\.go/);
+});
+
 test('writing in the search shows what it finds, says how many, and is one step of the history', async () => {
     const browser = await browserAt('#/directories/internal', shop());
     await browser.scrollTo(90);

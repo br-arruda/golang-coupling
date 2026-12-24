@@ -336,3 +336,18 @@ test('the address of a section that the report does not have says so, seen and h
         assert.equal(browser.said, '');
     }
 });
+
+test('going forward to a section of the report leaves the focus where it was', async () => {
+    const browser = await loaded('#/');
+    await browser.follow('#/report/');
+    await browser.follow('#/report/?worst');
+    await browser.scrollTo(900);
+    await browser.back();
+    assert.equal(browser.focus, 'Worst', 'the entry of the contents');
+    await browser.forward();
+    assert.deepEqual([browser.focused, browser.scroll], ['worst', 900]);
+    byClass(document.getElementById('content'), 'div', 'wide')[1].focus();
+    await browser.back();
+    await browser.forward();
+    assert.equal(document.activeElement.attributes['aria-labelledby'], 'worst', 'the box of a table');
+});

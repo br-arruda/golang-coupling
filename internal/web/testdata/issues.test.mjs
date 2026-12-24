@@ -260,3 +260,18 @@ test('a package says how volatile it is, why, and what counts for those that dep
     assert.match(told('unknown'), /Volatility Not known no evidence .* No history was read\. Its volatility is not known, and counts as High\. If you know how much/);
     assert.doesNotMatch(told('used'), /Subdomain|If you know/);
 });
+
+test('the way back to the lines that did not arrive asks for them again, and the focus goes from the button to them', async () => {
+    const browser = await browserAt('#/issue/worst', shop());
+    assert.match(browser.text, /Try again/);
+    all(document.getElementById('content'), 'button').find(button => text(button) === 'Try again').focus();
+    location.hash = '#/';
+    await browser.settle();
+    browser.givesLines(address => around(numberOf(address)));
+    const answer = browser.slow();
+    await browser.back();
+    assert.equal(browser.focus, 'Trying…');
+    answer();
+    for (let i = 0; i < 4; i += 1) await browser.settle();
+    assert.equal(browser.focused, 'pre');
+});

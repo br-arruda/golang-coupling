@@ -1,6 +1,10 @@
 import { routeOf } from './route.mjs';
 
-// Where a person is in the report. Its contents have a scroll of their own when they are longer than the screen.
+// Where a person is in a page. An element that has the focus is told by its place among those of its tag, as the page is drawn again.
+export const placeOf = (page, element) => ({ tag: element.localName, at: [...page.querySelectorAll(element.localName)].indexOf(element) });
+export const elementAt = (page, place) => place && page.querySelectorAll(place.tag)[place.at];
+
+// The contents of the report have a scroll of their own when they are longer than the screen.
 const contentsIn = page => page.querySelector('.contents');
 
 export const contentsAt = page => contentsIn(page)?.scrollTop ?? 0;
