@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -65,12 +66,14 @@ func Run(options Options) (*Analysis, error) {
 		return nil, err
 	}
 	project := source.Read(found)
-	DescribeVolatility(project, settings, churn.History{}, errTurnedOff)
+	history, noHistory := options.readHistory(root)
+	DescribeVolatility(project, settings, history, noHistory)
 	return &Analysis{
 		Name:              nameOf(found),
 		Project:           project,
 		Report:            balance.NewReport(project, issuesOf(project, options.limits(settings)), options.AllIssues),
 		ConfigurationFile: settings.File(),
+		Months:            options.months(),
 	}, nil
 }
 
@@ -98,6 +101,16 @@ func loadConfiguration(root, named string) (*config.Config, error) {
 	}
 	return config.Load(root, named)
 }
+
+// readHistory gives the history, or the error that says why there is none, which does not stop the analysis.
+func (o Options) readHistory(root string) (churn.History, error) {
+	if o.WithoutHistory {
+		return churn.History{}, errTurnedOff
+	}
+	return churn.Read(root, o.months(), o.Present)
+}
+
+func (o Options) months() int { return cmp.Or(o.Months, churn.DefaultMonths) }
 
 // limits are those of the caller, and those of the configuration where the caller gives none.
 func (o Options) limits(settings *config.Config) balance.Limits {

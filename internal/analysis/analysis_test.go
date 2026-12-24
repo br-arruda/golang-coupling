@@ -88,10 +88,12 @@ func directoryOf(t *testing.T, files map[string]string) string {
 	return root
 }
 
-// run analyzes at the moment at which the tests read a history.
+// run analyzes at the moment at which the tests read a history, unless the options give another.
 func run(t *testing.T, options analysis.Options) *analysis.Analysis {
 	t.Helper()
-	options.Present = present
+	if options.Present.IsZero() {
+		options.Present = present
+	}
 	got, err := analysis.Run(options)
 	if err != nil {
 		t.Fatal(err)
