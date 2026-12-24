@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
-	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
 // differenceDocument is what changed from a revision. Its lists have the documents of the issues, the resolved ones with the
@@ -17,7 +16,8 @@ type differenceDocument struct {
 	Unchanged  int                 `json:"unchanged"`
 	ScoreDelta deltaNumber         `json:"score_delta"`
 	Grades     gradeChangeDocument `json:"grade_change"`
-	// Notes are those of the analysis of the revision that are not in the manifest, which is about the current one.
+	// Notes has the module paths that changed, and what the analysis of the revision has and the manifest, which is about the
+	// current one, does not.
 	Notes []unseenDocument `json:"baseline_notes"`
 }
 
@@ -43,7 +43,7 @@ type gradeChangeDocument struct {
 }
 
 // difference tells the issues of now with this evidence. It is nil when there is no baseline.
-func (b *Baseline) difference(now evidence, current manifest.Manifest) *differenceDocument {
+func (b *Baseline) difference(now evidence, current Summary) *differenceDocument {
 	if b == nil {
 		return nil
 	}

@@ -135,3 +135,19 @@ func TestAPackageInAnotherDirectoryIsAnotherPackage(t *testing.T) {
 		})
 	}
 }
+
+func TestTheComparisonSaysThatTheModulePathIsAnother(t *testing.T) {
+	root := suiteAt(t)
+	if printed := succeed(t, "--baseline", "v1", root); strings.Contains(printed, "module path") {
+		t.Errorf("the comparison with no change of a module speaks of one:\n%s", printed)
+	}
+
+	rename(t, root, "example.com/shop", "example.com/shop/v2")
+	write(t, filepath.Join(root, "tax", "internal", "fee", "go.mod"), "module example.com/tax/internal/fee\n") // split out, with its import path
+
+	want := "\nNotes of the baseline:\n  - The module path of 4 packages is not the one of the baseline: example.com/shop/v2 where it was example.com/shop (3 packages) " +
+		"and example.com/tax/internal/fee where it was example.com/tax (1 package). An issue is the same one in both when its packages are in the same directories.\n"
+	if printed := succeed(t, "--baseline", "v1", root); !strings.Contains(printed, want) || !strings.Contains(printed, "\n  New: 0\n  Resolved: 0\n") {
+		t.Errorf("the comparison is\n%s\nwant no issue new nor resolved, and\n%s", printed, want)
+	}
+}

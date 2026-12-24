@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -84,12 +85,43 @@ func (c Comparison) list(title string, names names, issues []balance.Change) str
 	return section(title, lines...)
 }
 
-// notes are those of the analysis of the revision that the current one does not have.
-func (b Baseline) notes(current manifest.Manifest) []manifest.Note {
-	return slices.DeleteFunc(slices.Clone(b.Manifest.Notes), func(note manifest.Note) bool { return slices.Contains(current.Notes, note) })
+// notes are what the comparison with the current analysis rests on, and those of the analysis of the revision that the current
+// one does not have.
+func (b Baseline) notes(current Summary) []manifest.Note {
+	notes := slices.DeleteFunc(slices.Clone(b.Manifest.Notes), func(note manifest.Note) bool {
+		return slices.Contains(current.Manifest.Notes, note)
+	})
+	if changes := current.Project.ModuleChanges(b.Project); len(changes) > 0 {
+		notes = slices.Insert(notes, 0, manifest.Note{Name: "module-path", Text: toldChanges(changes)})
+	}
+	return notes
+}
+
+// maxModulePaths is how many of the module paths that changed a note names.
+const maxModulePaths = 3
+
+func toldChanges(changes []coupling.ModuleChange) string {
+	all, paths := 0, make([]string, len(changes))
+	for i, each := range changes {
+		all += each.Packages
+		paths[i] = fmt.Sprintf("%s where it was %s", each.Now, each.Was)
+		if len(changes) > 1 {
+			paths[i] += " (" + numbered(each.Packages, "%d package", "%d packages") + ")"
+		}
+	}
+	if more := len(paths) - maxModulePaths; more > 0 {
+		paths = append(paths[:maxModulePaths], numbered(more, "%d more path", "%d more paths"))
+	}
+	named := paths[0]
+	if last := len(paths) - 1; last > 0 {
+		named = strings.Join(paths[:last], ", ") + " and " + paths[last]
+	}
+	return fmt.Sprintf("The module path of %s is not the one of the baseline: %s. "+
+		"An issue is the same one in both when its packages are in the same directories.",
+		numbered(all, "%d package", "%d packages"), named)
 }
 
 // closing tells what was not analyzed, now and at the revision.
 func (c Comparison) closing() string {
-	return c.notAnalyzed(plain, section("Notes of the baseline:", noteLines(plain, c.Baseline.notes(c.Manifest))...))
+	return c.notAnalyzed(plain, section("Notes of the baseline:", noteLines(plain, c.Baseline.notes(c.Summary))...))
 }
