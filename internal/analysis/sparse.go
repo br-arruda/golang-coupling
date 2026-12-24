@@ -50,17 +50,19 @@ func leaveOut(found *source.Discovery, absent absent, settings rules) {
 		}
 		found.LeftOut = append(found.LeftOut, file)
 	}
-	take := func(submodules []string, isGone bool) {
-		for _, each := range submodules {
+	var submodules []source.Submodule
+	take := func(places []string, isGone bool) {
+		for _, each := range places {
 			if each != "." && isNeverRead(each) {
 				continue
 			}
 			directory := filepath.Join(found.Root, filepath.FromSlash(each))
-			found.Submodules = append(found.Submodules, source.Submodule{
+			submodules = append(submodules, source.Submodule{
 				Dir: directory, IsExcluded: settings.Excludes(filepath.Join(directory, "any.go")), IsGone: isGone,
 			})
 		}
 	}
 	take(absent.submodules, false)
 	take(absent.gone, true)
+	found.TellSubmodules(submodules, settings.Excludes)
 }

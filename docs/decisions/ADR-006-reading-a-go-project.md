@@ -1,7 +1,7 @@
 # ADR-006 — How a Go project is read: types from source, with nothing compiled
 
 **Date:** 2026-12-24
-**Status:** Accepted — revised in place on 2026-12-24, after its review and story 12: the person chooses the reading of the packages outside the project, and a package belongs to the nearest module at or above it
+**Status:** Accepted — revised in place on 2026-12-24, after its review and story 12: the person chooses the reading of the packages outside the project, and a package belongs to the nearest module at or above it. Revised again after bug 91: a module of another repository below the analyzed one is of the project only where the build takes it from there
 
 ## Context
 
@@ -45,9 +45,24 @@ request, and for the history of the grade over several revisions.
   or below the directory are read, and the report says that the rest was not.
 - `vendor`, `testdata` and the directories whose name starts with `.` or `_` are not walked, and a
   symbolic link to a directory is not followed, as for the go command.
-- `go.work`, `replace` and `require` are not read: the modules above are all of the project, and every
-  other package is outside it. An import path belongs to the module of the project with the longest
+- The modules above are all of the project when they are of its repository, also when one requires
+  a published version of another: their code and their history are of this repository. Every other
+  package is outside it, and an import path belongs to the module of the project with the longest
   path that is its prefix up to a `/`.
+- A module in a repository of its own below the analyzed one — a submodule, a clone inside a clone
+  or a linked working tree, each known by its `.git` entry, with no command of git — is of the
+  project only where the build takes it from there: a local `replace` of a `go.mod` or of a
+  `go.work`, a `use` of a `go.work`, or an import whose path falls in its directory. These three
+  are read for that decision alone, also from a `go.work` above the analyzed directory in the same
+  repository, and a module taken so may have others to take. A published version that a `go.mod`
+  requires is no such sign, since the build does not take it from the disk. Any other such module
+  is told in a note, is not read, and what the project uses of its path is outside the project. Go
+  code there with no `go.mod` of its own belongs to the module above it, as for the go command.
+  Where the analyzed directory is in no repository, every module below it is of the project.
+- The volatility of a package of such a module that is taken is not known, since the history that
+  is read is not its own: its findings are at their worst case and the grade is no A, unless the
+  project declares it. Each side of a comparison and each point of a series decides by its own
+  files, with the code of the other repository as it is now.
 - Each Go file is a source, a generated file (kept with its package, because the others refer to what
   it declares; it is no source of couplings, ADR-003), a test file, a file that does not build for the
   platform of the analysis, a file that the configuration leaves out, or a file that cannot be read.
@@ -102,6 +117,12 @@ reference ties to it.
 - `go.work` as the definition of the project — rejected for now: only one project of the corpus has
   one, and the modules below the analyzed directory are the same set when a person analyzes the root
   of the workspace.
+- Every module found on the disk below the analyzed directory as a module of the project, as first
+  decided — rejected by what Jaeger measured (bug 91): at one commit it was an A with 249 packages
+  with its submodule `idl` not checked out, and a B with 259 packages, 689 internal couplings and
+  one more Medium issue with it checked out, though its build takes that module from a published
+  version and never from the directory. A grade that depends on what else is on the disk is no
+  signal of the project.
 
 ## Consequences
 

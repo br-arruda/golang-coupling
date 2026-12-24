@@ -141,8 +141,18 @@ versions of the files that were left out. With the generated files of Grafana le
 its 59 hubs the severity of the whole reading, where three were too low before; counting every
 commit of the window, as first asked, makes High a package that 162 others use and of which no
 commit changed what they use. A name that a package of the same module, read whole, does not have
-is a mistake of the code, and does not count. One hole is known and open (bug 92): a type that was
-not read and is reached through a name that was.
+is a mistake of the code, and does not count.
+
+The same holds when a declaration that others use rests on a type of the package that was not
+found: they reach its methods and fields through the value, and those are of no reference. A
+declaration rests on a type that it gives: by a result, by the type of a variable, a constant or a
+field, by what a list, a map, a channel or a type argument holds, by an alias or a definition, and
+by what it embeds. A parameter only takes, and does not count: who passes a value has it from
+another declaration, or writes the name of its type. Nothing types what was not read, so this is
+what the text of the declarations says, in a package that was not read whole. The issue says how
+many such declarations there are and names one. With the generated files of Grafana left out, and
+also with every `types.go` and `model.go` out, the hubs keep the severity of the whole reading. One
+hole is known and open (bug 93): a method that was not read, of a type that was.
 
 **A wide commit is no evidence.** A commit that changes Go files that are not tests in more than 8
 packages (directories) counts neither for the commits of a package, nor for a file, nor for a pair
@@ -267,7 +277,11 @@ submodules that are not checked out in the clone that is analyzed, its build tak
 limit for every such submodule would have turned its A into a B. A case made for it is a D with the
 submodule on the disk, was an A without it, and is now a B. Both sides of a comparison and each
 point of a series lack the same submodules as the checkout. A submodule that the configuration
-leaves out is neither told nor weighed.
+leaves out is neither told nor weighed. The notes are three and share their words, so that they
+cannot contradict each other: a submodule with which the project is built and that is not checked
+out, which is the one that limits the grade; one that is not checked out and of which nothing says
+that the project is built with it; and a module of another repository that is on the disk and was
+not read as the project's (ADR-006).
 
 A project with no coupling between its packages is a B at best, since there is nothing to weigh its
 issues against, and its issues still lower the grade: a C with a High issue that counts, a D with a

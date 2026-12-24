@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
@@ -279,8 +280,12 @@ func withSubmodule(t *testing.T, repository, place string, files map[string]stri
 
 // submodulesNote is what the analysis says of the submodules that are not checked out, empty when it says nothing.
 func submodulesNote(of manifest.Manifest) string {
+	return noteNamed(of, "submodules-not-checked-out") + noteNamed(of, "submodules-unused")
+}
+
+func noteNamed(of manifest.Manifest, name string) string {
 	for _, note := range of.Notes {
-		if note.Name == "submodules-not-checked-out" {
+		if note.Name == name {
 			return note.Text
 		}
 	}
@@ -339,8 +344,8 @@ func TestASubmoduleThatIsNotCheckedOutChangesNothingInACheckoutWithNoChange(t *t
 		notRead  int
 		wantNote string
 	}{
-		"none is":      {nil, 1, "1 submodule (lib) is not checked out, "},
-		"the first is": {update, 1, "1 submodule (lib/deep) is not checked out, "},
+		"none is":      {nil, 1, "1 submodule (lib) with which the project is built is not checked out, "},
+		"the first is": {update, 1, "1 submodule (lib/deep) with which the project is built is not checked out, "},
 		"both are":     {append(slices.Clone(update), "--recursive"), 0, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -402,5 +407,130 @@ func TestAPatternForWhatIsInASubmoduleThatIsNotCheckedOutIsNoMistake(t *testing.
 	want := "1 pattern of the configuration (subdomains.core: library) selected nothing, so what it declares is not in effect; correct it or remove it."
 	if !slices.Contains(got.Notes, manifest.Note{Name: "patterns-unmatched", Text: want}) || !strings.HasPrefix(submodulesNote(got), "1 submodule (lib) ") {
 		t.Errorf("the notes are %+v, want %q and the submodule lib", got.Notes, want)
+	}
+}
+
+// builtWithALibrary is a shop whose library is in a submodule: at the tag "built" its go.mod replaces the library with it, and
+// after that it requires the published one.
+func builtWithALibrary(t *testing.T) string {
+	t.Helper()
+	repository := repositoryOf(t, map[string]string{
+		"go.mod":     "module example.com/shop\n\nrequire example.com/lib v1.2.0\n\nreplace example.com/lib => ./lib\n",
+		"web/web.go": "package web\n\nimport \"example.com/lib/in\"\n\nfunc Set() { in.X = 1 }\n",
+		"own/go.mod": "module example.com/shop/own\n", "own/own.go": "package own\n",
+	})
+	withSubmodule(t, repository, "lib", map[string]string{"go.mod": "module example.com/lib\n", "in/in.go": "package in\n\nvar X int\n", "in/in_test.go": "package in\n"})
+	git(t, repository, "tag", "built")
+	write(t, filepath.Join(repository, "go.mod"), "module example.com/shop\n\nrequire (\n\texample.com/lib v1.2.0\n\texample.com/shop/own v1.0.0\n)\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "the published one")
+	return repository
+}
+
+// Whether a submodule that the build does not use is checked out changes nothing but the note.
+func TestASubmoduleWithWhichTheProjectIsNotBuiltGivesTheSameWhetherItIsCheckedOut(t *testing.T) {
+	repository := builtWithALibrary(t)
+	there, notThere := run(t, analysis.Options{Path: repository, AllIssues: true, Present: present}), run(t, analysis.Options{Path: checkoutOf(t, repository), AllIssues: true, Present: present})
+
+	if !reflect.DeepEqual(there.Report, notThere.Report) || there.Files != notThere.Files || !reflect.DeepEqual(there.Outside, notThere.Outside) {
+		t.Errorf("with the submodule the analysis is\n%+v\nand without it\n%+v\nwant the same", there, notThere)
+	}
+	if got := len(there.Project.Packages()); got != 2 {
+		t.Errorf("the project has %d packages, want web and own, whose module is of this repository", got)
+	}
+	if modules := there.Outside.Modules; len(modules) != 1 || modules[0].Path != "example.com/lib" || len(modules[0].Required) != 1 || modules[0].Required[0].Version != "v1.2.0" {
+		t.Errorf("the modules outside the project are %+v, want example.com/lib with its version", modules)
+	}
+	for _, test := range []struct {
+		of         *analysis.Analysis
+		name, want string
+	}{
+		{there, "modules-unused", "1 module (lib) of another repository, "}, {there, "submodules-unused", ""}, {there, "submodules-not-checked-out", ""},
+		{notThere, "modules-unused", ""}, {notThere, "submodules-unused", "1 submodule (lib) is not checked out, and nothing"}, {notThere, "submodules-not-checked-out", ""},
+	} {
+		if got := noteNamed(test.of.Manifest, test.name); !strings.HasPrefix(got, test.want) || (got == "") != (test.want == "") {
+			t.Errorf("the note %s is %q, want it to start with %q", test.name, got, test.want)
+		}
+	}
+	if got := noteNamed(reviewOf(t, repository, "built").Unknown.Manifest, "modules-unused"); !strings.HasPrefix(got, "1 module (lib) ") {
+		t.Errorf("the note of a review is %q, want it to tell the module lib", got)
+	}
+}
+
+// Each side is read by its own go.mod, with the code that the submodule has now.
+func TestTheRevisionIsReadWithTheSubmoduleWithWhichItWasBuilt(t *testing.T) {
+	repository := builtWithALibrary(t)
+
+	now, then, changed, note := comparedWith(t, repository, "built")
+
+	if now.Report.InternalCouplings != 0 || then.Report.InternalCouplings != 1 || len(changed.Resolved) != 1 || len(changed.New) != 0 {
+		t.Errorf("there are %d couplings now and %d at the revision, and the comparison is %+v; want 0, 1 and one issue resolved", now.Report.InternalCouplings, then.Report.InternalCouplings, changed)
+	}
+	if traits, _ := then.Project.Traits(then.Project.Packages()[0]); then.Report.Grade != balance.GradeD || then.Report.UnknownVolatility != 1 || traits.Volatility.Volatility().Known() {
+		t.Errorf("the revision is %+v, want a D with a volatility that is not known, that of the library", then.Report)
+	}
+	wantNote(t, note, "3 files that no revision has were taken as unchanged, with what the checkout has now, so what changed in such a file is not told: "+
+		"3 of submodules (lib/go.mod, lib/in/in.go, lib/in/in_test.go).")
+	if note := wantNoChange(t, repository, 0); note != "" {
+		t.Errorf("the note of a revision that is not built with the submodule is %q, want none", note)
+	}
+	moments := seriesOf(t, analysis.Options{Path: repository, Present: present}, 2).Moments
+	first, last := analyzedAt(t, moments[0]), analyzedAt(t, moments[1])
+	if len(first.Project.Packages()) != 2 || len(last.Project.Packages()) != 2 || noteNamed(last.Manifest, "modules-unused") == "" {
+		t.Errorf("the moments have %d and %d packages, with the notes %+v; want 2 at each and that the module lib is not used",
+			len(first.Project.Packages()), len(last.Project.Packages()), last.Manifest.Notes)
+	}
+}
+
+func TestADirectoryWithOnlyModulesOfOtherRepositoriesSaysWhatToAnalyze(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{"README.md": ""})
+	withSubmodule(t, repository, "lib", map[string]string{"go.mod": "module example.com/lib\n", "lib.go": "package lib\n"})
+
+	_, err := analysis.Run(analysis.Options{Path: repository, Typed: "."})
+
+	want := "no Go package was found in .; 1 module of another repository is there (lib), with which nothing says that a project is built: " +
+		"analyze it by its own path, or add a go.work that uses it"
+	if !errors.Is(err, analysis.ErrNoPackage) || err.Error() != want {
+		t.Errorf("the error is %q, want %q", err, want)
+	}
+	write(t, filepath.Join(repository, "go.work"), "go 1.27\n\nuse ./lib\n")
+	if got := run(t, analysis.Options{Path: repository}); got.Files != 1 {
+		t.Errorf("with a go.work that uses it the analysis reads %d files, want 1", got.Files)
+	}
+}
+
+// Many people keep the go.work out of git, and it may be above what they analyze.
+func TestAGoWorkThatGitIgnoresJoinsTheSubmoduleOnBothSides(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		".gitignore": "go.work\n", "shop/go.mod": "module example.com/shop\n\nrequire example.com/lib v1.2.0\n",
+		"shop/web/web.go": "package web\n\nimport \"example.com/lib/in\"\n\nfunc Set() { in.X = 1 }\n",
+	})
+	withSubmodule(t, repository, "shop/lib", map[string]string{"go.mod": "module example.com/lib\n", "in/in.go": "package in\n\nvar X int\n"})
+	write(t, filepath.Join(repository, "go.work"), "go 1.27\n\nuse (\n\t./shop\n\t./shop/lib\n)\n")
+	clone := checkoutOf(t, repository)
+	write(t, filepath.Join(clone, "go.work"), "go 1.27\n\nuse (\n\t./shop\n\t./shop/lib\n)\n")
+
+	wantNoChange(t, repository, 1)
+	wantNoChange(t, filepath.Join(repository, "shop"), 1)
+	wantNoChange(t, clone, 0)
+	wantNoChange(t, filepath.Join(clone, "shop"), 0)
+
+	if got := run(t, analysis.Options{Path: filepath.Join(clone, "shop"), Present: present}).Report.SubmodulesNotRead; got != 1 {
+		t.Errorf("%d submodules with code of the project were not read, want 1", got)
+	}
+}
+
+// The history that is read is not the one of the library, so only the configuration tells its volatility.
+func TestTheVolatilityOfAModuleOfAnotherRepositoryIsTheDeclaredOne(t *testing.T) {
+	repository := builtWithALibrary(t)
+	git(t, repository, "checkout", "--quiet", "built")
+	for declared, unknown := range map[string]int{"": 1, "[subdomains]\ngeneric = ['lib/**']\n": 0} {
+		write(t, filepath.Join(repository, ".coupling.toml"), declared)
+
+		got := run(t, analysis.Options{Path: repository, Present: present})
+
+		if got.Report.InternalCouplings != 1 || got.Report.UnknownVolatility != unknown || (noteNamed(got.Manifest, "volatility-unknown") == "") != (unknown == 0) {
+			t.Errorf("with %q the report is %+v and the notes %+v, want %d volatility that is not known", declared, got.Report, got.Manifest.Notes, unknown)
+		}
 	}
 }

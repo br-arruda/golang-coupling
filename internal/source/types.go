@@ -35,8 +35,6 @@ type reader struct {
 	importsOutside bool
 	// lost are the uses of what no package that was read declares.
 	lost []Lost
-	// notFound are the import paths that are of no package of the project that was found, also those of its tests.
-	notFound map[string]bool
 	// cycles are the import paths of those that were found.
 	cycles [][]string
 }
@@ -66,6 +64,10 @@ type unit struct {
 	// files of which nothing tells what they use of it.
 	unfound map[string]bool
 	unknown int
+	// used are the names that the other packages use of it and that were found, and resting tells which of them rest on a type
+	// that was not. It is nil for a package that was read whole.
+	used    map[string]bool
+	resting *resting
 	// lacksFiles says that a file of its directory, which it may need, was left out by the caller or by the checkout, or could
 	// not be read.
 	lacksFiles bool
@@ -79,7 +81,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 	r := &reader{
 		root: found.Root, project: project, positions: token.NewFileSet(),
 		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[types.Object]owner{}, members: map[member]string{},
-		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{}, notFound: map[string]bool{},
+		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
 	}
 	lacking, tests := map[string]bool{}, map[string][]string{}
 	for _, each := range found.LeftOut {
@@ -92,7 +94,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		}
 	}
 	for _, each := range found.Packages {
-		pkg := &unit{Package: each, lacksFiles: lacking[each.Dir], tests: tests[each.Dir], unfound: map[string]bool{}}
+		pkg := &unit{Package: each, lacksFiles: lacking[each.Dir], tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{}}
 		r.all = append(r.all, pkg)
 		r.byPath[each.ImportPath] = pkg
 	}
@@ -139,6 +141,9 @@ func (r *reader) read(pkg *unit) {
 func (r *reader) describeUnfound(pkg *unit) {
 	traits, _ := r.project.Traits(pkg.identity())
 	traits.Unfound = coupling.Unfound{Names: slices.Sorted(maps.Keys(pkg.unfound)), Files: pkg.unknown}
+	if pkg.resting != nil {
+		traits.Unfound.Resting = pkg.resting.among(pkg.used)
+	}
 	r.project.Describe(pkg.identity(), traits)
 }
 
@@ -200,7 +205,6 @@ func (i importer) Import(importPath string) (*types.Package, error) {
 		return emptyPackage(importPath, pkg.Name), nil
 	}
 	i.importsOutside = true
-	i.notFound[importPath] = true
 	return emptyPackage(importPath, "not read: "+importPath), nil
 }
 

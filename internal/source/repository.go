@@ -1,0 +1,179 @@
+package source
+
+import (
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// UnusedModule is a module that is below the analyzed directory in a repository of its own, as a submodule is, and with which
+// the project is not built.
+type UnusedModule struct {
+	// Dir is the absolute path of its directory.
+	Dir string
+	// HasPackages says that there is a package in it that an analysis would read.
+	HasPackages bool
+	// Inputs are, as those of a Discovery, the files that would be read of it.
+	Inputs []string
+}
+
+// takeTheProject shares out these directories, which are in these modules by their home. A module of the repository of the
+// analyzed directory is of the project, whoever asks for a published version of it. One of another repository is only when the
+// build takes it from here, by a place where it looks for code; a module that is taken may have others to take (ADR-006).
+func (d *Discovery) takeTheProject(directories []directory, homes map[string]Module, excludes func(file string) bool) {
+	d.modules = map[string]Module{}
+	undecided := map[string]bool{}
+	for _, each := range directories {
+		if _, isModule := homes[each.home]; isModule && each.home == each.path && each.isOfAnother {
+			undecided[each.home] = true
+		}
+	}
+	for home, module := range homes {
+		if !undecided[home] {
+			d.modules[home] = module
+		}
+	}
+	if len(undecided) > 0 {
+		d.above = workspaceAbove(d.Root)
+	}
+	for isDone := false; !isDone; {
+		d.directories = slices.DeleteFunc(slices.Clone(directories), func(each directory) bool { return undecided[each.home] })
+		d.workspaces = workspacesOf(d.directories)
+		if len(undecided) == 0 {
+			return
+		}
+		isDone = true
+		for _, place := range d.usedPlaces(excludes) {
+			if home := homeOf(homes, place); undecided[home] {
+				delete(undecided, home)
+				d.modules[home] = homes[home]
+				isDone = false
+			}
+		}
+	}
+	for _, each := range directories {
+		if undecided[each.path] {
+			d.leaveUnused(each.path, directories, homes, excludes)
+		}
+	}
+}
+
+// leaveUnused tells a module of these with which the project is not built.
+func (d *Discovery) leaveUnused(home string, directories []directory, homes map[string]Module, excludes func(file string) bool) {
+	unused := &Discovery{Root: d.Root, modules: homes}
+	unused.directories = slices.DeleteFunc(slices.Clone(directories), func(each directory) bool { return each.home != home })
+	unused.addAll(excludes)
+	d.Unused = append(d.Unused, UnusedModule{Dir: home, HasPackages: len(unused.Packages) > 0, Inputs: unused.Inputs})
+	d.Closed = slices.DeleteFunc(d.Closed, func(closed string) bool { return isIn(home, closed) })
+}
+
+// homeOf is the home of the nearest module at or above a place, empty when that one is above the analyzed directory.
+func homeOf(homes map[string]Module, place string) string {
+	nearest := ""
+	for home := range homes {
+		if home != "" && isIn(home, place) && len(home) > len(nearest) {
+			nearest = home
+		}
+	}
+	return nearest
+}
+
+// usedPlaces are where the build of the project looks for code by its name: the directories that a go.mod or a go.work puts in
+// the place of a module, those that a go.work uses, and those that the packages would have, by their import paths, in the
+// modules of the project. A version of a module that a go.mod requires is built from what was published of it, wherever its
+// repository is checked out, so it gives no place.
+func (d *Discovery) usedPlaces(excludes func(file string) bool) []string {
+	var places []string
+	isJoined := map[string]bool{} // the modules that a go.work uses
+	for _, each := range slices.Concat(d.above, d.workspaces) {
+		if each.isOfAnother {
+			continue
+		}
+		places = append(places, replacements(each.goWork, each.directory)...)
+		for _, words := range directives(each.goWork, "use") {
+			if len(words) > 0 {
+				places = append(places, each.at(words[0]))
+				isJoined[each.at(words[0])] = true
+			}
+		}
+	}
+	isOfAnother := map[string]bool{}
+	for _, each := range d.directories {
+		isOfAnother[each.path] = each.isOfAnother
+	}
+	var modules []Module
+	for _, each := range d.modules {
+		modules = append(modules, each)
+		// The build of the project does not heed what the go.mod of a module of another replaces, unless a go.work joins them.
+		if !isOfAnother[each.Dir] || isJoined[each.Dir] {
+			places = append(places, replacements(each.goMod, each.Dir)...)
+		}
+	}
+	for importPath := range d.imports(excludes) {
+		if place, isKnown := placeOfPackage(modules, importPath); isKnown {
+			places = append(places, place)
+		}
+	}
+	return places
+}
+
+// imports are the import paths of the files to read of the project and of its tests.
+func (d *Discovery) imports(excludes func(file string) bool) map[string]bool {
+	all := map[string]bool{}
+	positions := token.NewFileSet()
+	for _, directory := range d.directories {
+		if _, isInModule := d.modules[directory.home]; !isInModule {
+			continue
+		}
+		for _, name := range directory.files {
+			if _, reason := readFile(directory.path, name, excludes); reason != "" && reason != TestFile {
+				continue
+			}
+			tree, err := parser.ParseFile(positions, filepath.Join(directory.path, name), nil, parser.ImportsOnly|parser.SkipObjectResolution)
+			if err != nil {
+				continue
+			}
+			for _, each := range tree.Imports {
+				if importPath, err := strconv.Unquote(each.Path.Value); err == nil {
+					all[importPath] = true
+				}
+			}
+		}
+	}
+	return all
+}
+
+// replacements are the directories that a go.mod or a go.work of this directory puts in the place of a module. One starts with
+// "./" or "../", or is absolute: any other is the path of a module.
+func replacements(file, directory string) []string {
+	var places []string
+	for _, words := range directives(file, "replace") {
+		to := slices.Index(words, "=>") + 1
+		if to == 0 || to == len(words) {
+			continue
+		}
+		if path := words[to]; strings.HasPrefix(path, "./") || strings.HasPrefix(path, "../") || filepath.IsAbs(filepath.FromSlash(path)) {
+			places = append(places, placeFrom(directory, path))
+		}
+	}
+	return places
+}
+
+// placeOfPackage is where a package would be in the nearest of these modules, false when it is of none of them: also when that
+// one asks for another module that has it.
+func placeOfPackage(modules []Module, importPath string) (string, bool) {
+	module, isOfOne := moduleOf(modules, importPath)
+	if !isOfOne || len(longest(requirementsOf(module.goMod), importPath).Path) > len(module.Path) {
+		return "", false
+	}
+	return filepath.Join(module.Dir, filepath.FromSlash(strings.TrimPrefix(importPath, module.Path))), true
+}
+
+// isIn says whether a path is this directory or below it.
+func isIn(directory, path string) bool {
+	inside, err := filepath.Rel(directory, path)
+	return err == nil && filepath.IsLocal(inside)
+}
