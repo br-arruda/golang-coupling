@@ -117,9 +117,7 @@ func (e exportsOfTexts) changeIn(files []churn.FileChange, used namesOfToday) co
 	}
 	for old, name := range renamed(before, after, used) {
 		did.Renamed = append(did.Renamed, used[name])
-		if _, isUsed := used[old]; !isUsed {
-			used[old] = used[name]
-		}
+		used[old] = used[name] // also when a declaration of today has the older name: it came after this commit
 	}
 	did.Altered, did.Renamed = inOrder(did.Altered), inOrder(did.Renamed)
 	return did

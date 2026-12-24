@@ -115,6 +115,20 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 		"another name, beside an addition that is the same but for the name and that nobody uses": {"var _ = kit.Make2()", []map[string]string{
 			kit("func Also() int { return 1 }\nfunc Make2() int { return 1 }"),
 		}, of(coupling.UseChange{Renamed: []string{"Make2"}})},
+		"a removal, beside one that stays and is the same but for the name": {"var _ = kit.Build()", []map[string]string{
+			kit("func Make() int { return 1 }\nfunc Build() int { return 1 }"), kit("func Build() int { return 1 }"),
+		}, of()},
+		"another name, when a declaration of today has the older one": {"var _, _ = kit.Build(), kit.Make()", []map[string]string{
+			kit("func Make() string { return \"\" }"), kit("func Build() string { return \"\" }"),
+			kit("func Build() string { return \"\" }\nfunc Make() error { return nil }"), kit("func Build() string { return \"\" }\nfunc Make() bool { return true }"),
+		}, of(coupling.UseChange{Altered: []string{"Make"}}, coupling.UseChange{Renamed: []string{"Build"}}, coupling.UseChange{Altered: []string{"Build"}})},
+		"another name, when two that others use are the same but for it": {"var _, _ = kit.Alpha(), kit.Beta()", []map[string]string{
+			kit("func Beta() int { return 1 }\nfunc Alpha() int { return 1 }"),
+		}, of(coupling.UseChange{Renamed: []string{"Alpha"}})},
+		"another name, when two that are gone are the same but for it": {"var _, _ = kit.Zone()", []map[string]string{
+			kit("func Make() (int, error) { return 1, nil }\nfunc Able() (int, error) { return 1, nil }\nfunc Cape() {}"),
+			kit("func Zone() (int, error) { return 1, nil }"),
+		}, of(coupling.UseChange{Renamed: []string{"Zone"}})},
 		"another name for a type with its methods, after a change of one": {"var _ = kit.Tool(0).Run()", []map[string]string{
 			kit("type Thing int\nfunc (*Thing) Run() {}"),
 			kit("type Thing int\nfunc (Thing) Run() int { return 0 }"),

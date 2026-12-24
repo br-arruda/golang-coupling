@@ -13,11 +13,8 @@ func nameByPlace(parameters []*ast.Ident, parts ...ast.Node) {
 	}
 	places := map[string]string{}
 	for i, parameter := range parameters {
-		place := fmt.Sprintf("$%d", i+1)
-		if parameter.Name != "_" {
-			places[parameter.Name] = place
-		}
-		parameter.Name = place
+		places[parameter.Name] = fmt.Sprintf("$%d", i+1)
+		parameter.Name = places[parameter.Name]
 	}
 	var visit func(node ast.Node) bool
 	visit = func(node ast.Node) bool {
