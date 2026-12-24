@@ -52,6 +52,8 @@ func (Keyed[K]) Get() K { panic("") }
 
 type Handler func(Item)
 
+type Handlers []Handler
+
 const Limit = 10
 
 var (
@@ -132,7 +134,7 @@ func TestAReferenceSaysWhereItIsMade(t *testing.T) {
 	got := references(t, write(t, files))
 
 	want := []string{
-		"TypeUse store/store.go:44 deep.Sizer",
+		"TypeUse store/store.go:46 deep.Sizer",
 		"Call use/dot.go:5 store.New",
 		"ConstantUse use/dot.go:5 store.Limit",
 		"ConstantUse use/below/a.go:6 store.Limit",
@@ -217,5 +219,43 @@ func TestAVariableOfAnotherPackageIsWritten(t *testing.T) {
 		"not by another delete":    {"func f() { delete := func(any) {}; delete(store.Index) }", "VariableRead store.Index"},
 		"not as the deleted key":   {"func f(x map[int]int) { delete(x, store.Total) }", "VariableRead store.Total"},
 		"not as the key it writes": {"func f(x map[int]int) { x[store.Total]++ }", "VariableRead store.Total"},
+	})
+}
+
+func TestAFieldIsReadWrittenOrGivenByItsAddress(t *testing.T) {
+	const parameter = "TypeUse store.Item, "
+	useCases(t, map[string][2]string{
+		"read":                       {"func f(x store.Item) int { return x.ID }", parameter + "FieldRead store.Item.ID"},
+		"read by a method of its":    {"func f(x store.Item) { (x.Next).Lock() }", parameter + "FieldRead store.Item.Next, Call store.Item.Lock"},
+		"assigned":                   {"func f(x store.Item) { x.ID = 1 }", parameter + "FieldWrite store.Item.ID"},
+		"with an operation":          {"func f(x *store.Item) { x.ID += 1; (x.ID)++ }", parameter + "FieldWrite store.Item.ID, FieldWrite store.Item.ID"},
+		"by a loop":                  {"func f(x store.Item) { for x.ID = range 3 {} }", parameter + "FieldWrite store.Item.ID"},
+		"the element of one":         {"func f(x store.Item) { x.Tags[0] = \"\" }", parameter + "FieldRead store.Item.Tags"},
+		"the field of one":           {"func f(x store.Item) { x.Part.Count = 1 }", parameter + "FieldRead store.Item.Part, FieldWrite store.Part.Count"},
+		"its address":                {"func f(x store.Item) any { return &(x.ID) }", parameter + "FieldAddress store.Item.ID"},
+		"the address of a field":     {"func f(x store.Item) any { return &x.Part.Count }", parameter + "FieldRead store.Item.Part, FieldAddress store.Part.Count"},
+		"through an embedded type":   {"func f(x store.Item) int { return x.Level }", parameter + "FieldRead deep.Base.Level"},
+		"the embedded type itself":   {"func f(x store.Item) any { return x.Base }", parameter + "FieldRead store.Item.Base"},
+		"of a generic type":          {"func f(x store.Keyed[int]) int { return x.Key }", "TypeUse store.Keyed, FieldRead store.Keyed.Key"},
+		"of a struct with no name":   {"func f(x store.Item) string { return x.Meta.Owner }", parameter + "FieldRead store.Item.Meta, FieldRead store.Owner"},
+		"of a value never named":     {"func f() int { x := store.New(); return x.ID }", "Call store.New, FieldRead store.Item.ID"},
+		"of a type defined from it":  {"type T store.Part\n\nfunc f(x T) int { return x.Count }", "TypeUse store.Part, FieldRead store.Part.Count"},
+		"of a variable, written":     {"func f() { store.Default.ID = 1 }", "VariableWrite store.Default, FieldWrite store.Item.ID"},
+		"of what a variable returns": {"func f() { store.Source.Read().Tags[0] = \"\" }", "VariableRead store.Source, Call store.Reader.Read, FieldRead store.Item.Tags"},
+		"of the package itself":      {"type T struct{ a int }\n\nfunc f(x T) int { return x.a }", ""},
+	})
+}
+
+func TestEachFieldGivenInALiteralIsAReference(t *testing.T) {
+	useCases(t, map[string][2]string{
+		"by its key":               {"var x = store.Part{Count: 1}", "TypeUse store.Part, LiteralField store.Part.Count"},
+		"by its position":          {"var x = store.Part{1}", "TypeUse store.Part, LiteralField store.Part.Count"},
+		"an embedded type":         {"var x = store.Item{Base: b, ID: 1}", "TypeUse store.Item, LiteralField store.Item.Base, LiteralField store.Item.ID"},
+		"in a list":                {"var x = []store.Part{{Count: 1}, {2}}", "TypeUse store.Part, LiteralField store.Part.Count, LiteralField store.Part.Count"},
+		"in a list of pointers":    {"var x = []*store.Part{{Count: 1}, {2}}", "TypeUse store.Part, LiteralField store.Part.Count, LiteralField store.Part.Count"},
+		"through an own type":      {"type T struct{ P store.Part }\n\nvar x = T{P: store.Part{}}", "TypeUse store.Part, TypeUse store.Part"},
+		"not the elements":         {"var x = store.Handlers{nil, 1: nil}", "TypeUse store.Handlers"},
+		"nor what is in excess":    {"var x = store.Part{1, 2}", "TypeUse store.Part, LiteralField store.Part.Count"},
+		"nor the key of a mapping": {"var x = map[int]int{store.Limit: 1}", "ConstantUse store.Limit"},
 	})
 }

@@ -15,18 +15,21 @@ func (r *reader) addReferences(pkg *reading, files []syntax, info *types.Info) {
 		if file.Generated {
 			continue
 		}
-		in := &user{reader: r, pkg: pkg, file: r.nameOf(file.Path), info: info}
+		in := &user{reader: r, pkg: pkg, file: r.fromRoot(file.Path), info: info}
 		ast.PreorderStack(file.tree, nil, func(node ast.Node, around []ast.Node) bool {
-			if name, ok := node.(*ast.Ident); ok {
-				in.addUse(name, around)
+			switch node := node.(type) {
+			case *ast.Ident:
+				in.addUse(node, around)
+			case *ast.CompositeLit:
+				in.addPositions(node)
 			}
 			return true
 		})
 	}
 }
 
-// nameOf is the path of a file from the analyzed directory, with "/".
-func (r *reader) nameOf(file string) string {
+// fromRoot is the path of a file from the analyzed directory, with "/".
+func (r *reader) fromRoot(file string) string {
 	if relative, err := filepath.Rel(r.root, file); err == nil {
 		file = relative
 	}
@@ -41,42 +44,75 @@ type user struct {
 	info *types.Info
 }
 
-// addUse adds the reference that a name makes, when another package of the project declares what it names.
+// addUse adds the reference that a name makes.
 func (u *user) addUse(name *ast.Ident, around []ast.Node) {
-	if object := u.info.Uses[name]; object != nil {
-		u.add(object, u.kindOf(object, placeOf(name, around)), name.Pos())
+	object := u.info.Uses[name]
+	if target := u.otherPackageOf(object); target != nil {
+		u.add(target, u.kindOf(object, placeOf(name, around)), object, name.Pos())
 	}
 }
 
-func (u *user) add(object types.Object, kind coupling.Kind, at token.Pos) {
-	if object.Pkg() == nil {
-		return // what Go itself declares
+// addPositions adds the references of a struct literal that gives its fields by their position.
+func (u *user) addPositions(literal *ast.CompositeLit) {
+	structure := structOf(u.info.TypeOf(literal))
+	if structure == nil {
+		return
 	}
-	if target, ok := u.byPath[object.Pkg().Path()]; ok {
-		u.project.AddReference(u.pkg.identity(), target.identity(), coupling.Reference{
-			Kind: kind,
-			File: u.file,
-			Line: u.positions.PositionFor(at, false).Line, // the line of this file, whatever a "//line" says
-			Name: declaredName(object),
-		})
-	}
-}
-
-// declaredName is the name of an object in its package, with the name of its type when it is a method of one.
-func declaredName(object types.Object) string {
-	if function, ok := object.(*types.Func); ok {
-		if receiver := function.Signature().Recv(); receiver != nil {
-			return qualified(typeName(receiver.Type()), function.Name())
+	for i, value := range literal.Elts {
+		if _, keyed := value.(*ast.KeyValueExpr); keyed || i >= structure.NumFields() {
+			return
+		}
+		field := structure.Field(i)
+		if target := u.otherPackageOf(field); target != nil {
+			u.add(target, coupling.LiteralField, field, value.Pos())
 		}
 	}
-	return object.Name()
 }
 
-func qualified(typeName, name string) string {
-	if typeName == "" {
-		return name
+// otherPackageOf is the package of the project that declares an object, nil when none does or when it is this one.
+func (u *user) otherPackageOf(object types.Object) *reading {
+	if object == nil || object.Pkg() == nil || object.Pkg() == u.pkg.types {
+		return nil
 	}
-	return typeName + "." + name
+	return u.byPath[object.Pkg().Path()]
+}
+
+func (u *user) add(target *reading, kind coupling.Kind, object types.Object, at token.Pos) {
+	u.project.AddReference(u.pkg.identity(), target.identity(), coupling.Reference{
+		Kind: kind,
+		File: u.file,
+		Line: u.positions.PositionFor(at, false).Line, // the line of this file, whatever a "//line" says
+		Name: u.nameOf(object),
+	})
+}
+
+// nameOf is the name of an object in its package, with the name of its type when it is a field or a method of one.
+func (r *reader) nameOf(object types.Object) string {
+	owner := ""
+	switch object := object.(type) {
+	case *types.Var:
+		owner = r.owners[object.Origin()]
+	case *types.Func:
+		if receiver := object.Signature().Recv(); receiver != nil {
+			owner = typeName(receiver.Type())
+		}
+	}
+	if owner == "" {
+		return object.Name()
+	}
+	return owner + "." + object.Name()
+}
+
+// structOf is the struct that a type is, or points to, nil when it is another.
+func structOf(of types.Type) *types.Struct {
+	if of == nil {
+		return nil
+	}
+	if pointer, ok := of.Underlying().(*types.Pointer); ok {
+		of = pointer.Elem()
+	}
+	structure, _ := of.Underlying().(*types.Struct)
+	return structure
 }
 
 // typeName is the name of a type, or of what it points to, empty when it has none.

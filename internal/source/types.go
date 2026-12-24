@@ -19,6 +19,8 @@ type reader struct {
 	all       []*reading
 	// byPath are the packages by their import path.
 	byPath map[string]*reading
+	// owners are the names of the types that declare each field.
+	owners map[*types.Var]string
 }
 
 // reading is a package and how far its reading went.
@@ -30,7 +32,10 @@ type reading struct {
 }
 
 func newReader(found *Discovery, project *coupling.Project) *reader {
-	r := &reader{root: found.Root, project: project, positions: token.NewFileSet(), byPath: map[string]*reading{}}
+	r := &reader{
+		root: found.Root, project: project, positions: token.NewFileSet(),
+		byPath: map[string]*reading{}, owners: map[*types.Var]string{},
+	}
 	for _, each := range found.Packages {
 		pkg := &reading{Package: each}
 		r.all = append(r.all, pkg)
@@ -47,7 +52,11 @@ func (r *reader) read(pkg *reading) {
 	}
 	pkg.started = true
 	files := r.parse(pkg.Files)
-	info := &types.Info{Uses: map[*ast.Ident]types.Object{}}
+	info := &types.Info{
+		Defs:  map[*ast.Ident]types.Object{},
+		Uses:  map[*ast.Ident]types.Object{},
+		Types: map[ast.Expr]types.TypeAndValue{},
+	}
 	config := types.Config{
 		Importer:    r,
 		FakeImportC: true,
@@ -57,7 +66,54 @@ func (r *reader) read(pkg *reading) {
 	pkg.types, _ = config.Check(pkg.ImportPath, r.positions, treesOf(files), info)
 	r.project.AddPackage(pkg.identity())
 	r.project.Describe(pkg.identity(), pkg.traits(files))
+	r.nameOwners(files, info)
 	r.addReferences(pkg, files, info)
+}
+
+// nameOwners keeps the name of the type that declares each field of these files, which the types of Go do not tell.
+func (r *reader) nameOwners(files []syntax, info *types.Info) {
+	for _, file := range files {
+		ast.Inspect(file.tree, func(node ast.Node) bool {
+			if spec, ok := node.(*ast.TypeSpec); ok {
+				if structure, ok := spec.Type.(*ast.StructType); ok {
+					r.nameOwner(spec.Name.Name, structure, info)
+				}
+			}
+			return true
+		})
+	}
+}
+
+func (r *reader) nameOwner(owner string, structure *ast.StructType, info *types.Info) {
+	for _, line := range structure.Fields.List {
+		names := line.Names
+		if len(names) == 0 {
+			names = []*ast.Ident{embeddedName(line.Type)}
+		}
+		for _, name := range names {
+			if field, ok := info.Defs[name].(*types.Var); ok {
+				r.owners[field] = owner
+			}
+		}
+	}
+}
+
+// embeddedName is the name that an embedded type gives to its field, nil when it has a wrong form.
+func embeddedName(embedded ast.Expr) *ast.Ident {
+	switch embedded := embedded.(type) {
+	case *ast.Ident:
+		return embedded
+	case *ast.SelectorExpr:
+		return embedded.Sel
+	case *ast.StarExpr:
+		return embeddedName(embedded.X)
+	case *ast.IndexExpr:
+		return embeddedName(embedded.X)
+	case *ast.IndexListExpr:
+		return embeddedName(embedded.X)
+	default:
+		return nil
+	}
 }
 
 // Import gives a package to the one that is being checked. It is an empty one for a package outside the project, and for

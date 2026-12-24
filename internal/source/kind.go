@@ -2,6 +2,7 @@ package source
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"slices"
 
@@ -10,12 +11,15 @@ import (
 
 // kindOf says how a name that stands for an object is used in its place.
 func (u *user) kindOf(object types.Object, at place) coupling.Kind {
-	switch object.(type) {
+	switch object := object.(type) {
 	case *types.Const:
 		return coupling.ConstantUse
 	case *types.Func:
 		return functionKind(at)
 	case *types.Var:
+		if object.IsField() {
+			return fieldKind(at)
+		}
 		return u.variableKind(at)
 	default:
 		return coupling.TypeUse
@@ -39,6 +43,19 @@ func (u *user) variableKind(at place) coupling.Kind {
 		}
 	}
 	return coupling.VariableRead
+}
+
+func fieldKind(at place) coupling.Kind {
+	if _, alone := at.node.(*ast.Ident); alone {
+		return coupling.LiteralField // the only place where a field stands without the value that has it
+	}
+	if isAssigned(at) {
+		return coupling.FieldWrite
+	}
+	if operation, ok := at.parent().(*ast.UnaryExpr); ok && operation.Op == token.AND {
+		return coupling.FieldAddress
+	}
+	return coupling.FieldRead
 }
 
 // isAssigned says whether an expression gets a value: by an assignment, by "++" or "--", or by a loop.
