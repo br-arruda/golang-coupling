@@ -24,7 +24,7 @@ Balance State:
   ✅ High Cohesion (strong+close): 1 (12%)
   ✅ Loose Coupling (weak+far): 3 (38%)
   🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (12%)
-  ❌ Global Complexity (strong+far+volatile): 1 (12%)
+  ❌ Pain Zone (strong+far+volatile): 1 (12%)
   🔍 Local Complexity (weak+close+volatile): 1 (12%)
   ❔ Not Classified (strong+far or weak+close, volatility unknown): 1 (12%)
 

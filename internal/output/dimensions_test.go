@@ -69,7 +69,7 @@ func TestTheBalanceStateCountsEachClassificationThatHasACoupling(t *testing.T) {
 		{store, coupling.Call, coupling.HighVolatility, "✅ Loose Coupling (weak+far)"},
 		{store, coupling.Linkname, coupling.LowVolatility, "🤔 Acceptable (strong+far or weak+close, low/medium volatility)"},
 		{tax, coupling.Call, coupling.MediumVolatility, "🤔 Acceptable (strong+far or weak+close, low/medium volatility)"},
-		{store, coupling.Linkname, coupling.HighVolatility, "❌ Global Complexity (strong+far+volatile)"},
+		{store, coupling.Linkname, coupling.HighVolatility, "❌ Pain Zone (strong+far+volatile)"},
 		{tax, coupling.Call, coupling.HighVolatility, "🔍 Local Complexity (weak+close+volatile)"},
 		{store, coupling.Linkname, coupling.UnknownVolatility, "❔ Not Classified (strong+far or weak+close, volatility unknown)"},
 		{tax, coupling.Call, coupling.UnknownVolatility, "❔ Not Classified (strong+far or weak+close, volatility unknown)"},
@@ -88,7 +88,7 @@ Balance State:
   ✅ High Cohesion (strong+close): 1 (12%)
   ✅ Loose Coupling (weak+far): 3 (38%)
   🤔 Acceptable (strong+far or weak+close, low/medium volatility): 1 (12%)
-  ❌ Global Complexity (strong+far+volatile): 1 (12%)
+  ❌ Pain Zone (strong+far+volatile): 1 (12%)
   🔍 Local Complexity (weak+close+volatile): 1 (12%)
   ❔ Not Classified (strong+far or weak+close, volatility unknown): 1 (12%)
 `)
