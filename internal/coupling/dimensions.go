@@ -48,12 +48,13 @@ var volatilityValues = map[Volatility]float64{LowVolatility: 0, MediumVolatility
 // Value places the volatility between 0 and 1, the most volatile.
 func (v Volatility) Value() float64 { return volatilityValues[v] }
 
-// VolatilityOfChanges is the volatility of a package that changed this number of times.
+// VolatilityOfChanges is the volatility of a package that this number of commits changed. The limits are for the commits
+// of a whole package, which gathers several files, and not for those of one file (ADR-005).
 func VolatilityOfChanges(changes int) Volatility {
 	switch {
-	case changes <= 2:
+	case changes <= 5:
 		return LowVolatility
-	case changes <= 10:
+	case changes <= 25:
 		return MediumVolatility
 	default:
 		return HighVolatility

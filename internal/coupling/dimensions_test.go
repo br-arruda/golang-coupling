@@ -48,10 +48,10 @@ func TestACouplingIsInternalUnlessItsTargetIsInAnExternalModule(t *testing.T) {
 func TestTheNumberOfChangesOfAPackageGivesItsVolatility(t *testing.T) {
 	for changes, want := range map[int]Volatility{
 		0:   LowVolatility,
-		2:   LowVolatility,
-		3:   MediumVolatility,
-		10:  MediumVolatility,
-		11:  HighVolatility,
+		5:   LowVolatility,
+		6:   MediumVolatility,
+		25:  MediumVolatility,
+		26:  HighVolatility,
 		500: HighVolatility,
 	} {
 		if got := VolatilityOfChanges(changes); got != want {
