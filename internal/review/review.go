@@ -3,6 +3,8 @@
 package review
 
 import (
+	"slices"
+
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
@@ -40,8 +42,12 @@ type Unknown struct {
 	Unversioned []NotCompared
 	// Elsewhere is how many files changed in the repository out of the directory.
 	Elsewhere int
+	// OtherPlatform is how many files for another platform the project has, whose uses are in no list.
+	OtherPlatform int
 	// Manifest is what was not read of the whole project.
 	Manifest manifest.Manifest
+	// AtRevision has the notes about the revision that the manifest does not have. It is empty when no use was looked for there.
+	AtRevision []manifest.Note
 }
 
 // NotCompared are the changed files that were not compared for one reason.
@@ -103,7 +109,35 @@ type Package struct {
 	// Declarations are the ones that are not as they were, by change and name. The members of a type that is all new or all gone
 	// are not in it.
 	Declarations []Declaration
+	// Dependents are the packages of the project that depend on it directly, and Further those that do through others: at the
+	// revision, for a package that is gone. They are looked for when a declaration was removed or changed.
+	Dependents, Further []Neighbour
+	// Audience is who may use it besides those that were read.
+	Audience Audience
 }
+
+// IsTouched says whether something that the package had is not as it was.
+func (p Package) IsTouched() bool {
+	return slices.ContainsFunc(p.Declarations, func(each Declaration) bool { return each.Change != Added })
+}
+
+// Neighbour is another package of the project, with its directory as Package has it.
+type Neighbour struct{ ImportPath, Directory string }
+
+// Audience is who may use a package of which no user was found. Its text is short, in kebab-case, and never changes.
+type Audience string
+
+// The audiences.
+const (
+	// Nobody is for a command, which no package imports.
+	Nobody Audience = "nobody"
+	// WithinInternal is for a package below a directory internal, when all that the language lets import it was looked into.
+	WithinInternal Audience = "within-internal"
+	// RestOfModule is for such a package when only a part of its module was looked into.
+	RestOfModule Audience = "rest-of-module"
+	// Anyone is for any other package: who uses it outside the project is not known.
+	Anyone Audience = "anyone"
+)
 
 // Change is what was done to a declaration or to a package.
 type Change string
@@ -132,4 +166,23 @@ type Declaration struct {
 	// File and Line are where it is or, when it was removed, where it was.
 	File string
 	Line int
+	// Uses is nil for one that was added and for one that no other package can name.
+	Uses *Uses
+}
+
+// Uses are where other packages of the project use a declaration that was removed or changed, by its name or by that of a
+// part of it. They come by package, and the references of each by file and line.
+type Uses struct {
+	// Found are those of now or, for a declaration that was removed, those of the revision.
+	Found []User
+	// Left are those of now of a declaration that was removed.
+	Left []User
+	// OfParts is how many are of a part that was removed or changed too, and are told only there.
+	OfParts int
+}
+
+// User is a package that uses a declaration, with its references to it.
+type User struct {
+	Neighbour
+	References []coupling.Reference
 }

@@ -59,8 +59,8 @@ type Analysis struct {
 	Manifest manifest.Manifest
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
 	ConfigurationFile string
-	// inputs are the absolute paths of the files on which the project depends.
-	inputs []string
+	// found is what there was to read.
+	found *source.Discovery
 }
 
 // Run analyzes a directory. A path that is no directory of a Go module, one with no package to read and a configuration that
@@ -122,7 +122,7 @@ func (o Options) analyze(settings rules, reader historyReader) (*Analysis, error
 		Outside:           balance.OutsideOf(project, found.Requirements().For),
 		Manifest:          manifest.New(facts),
 		ConfigurationFile: settings.File(),
-		inputs:            found.Inputs,
+		found:             found,
 	}, nil
 }
 

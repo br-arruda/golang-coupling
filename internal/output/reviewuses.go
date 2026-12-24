@@ -1,0 +1,150 @@
+package output
+
+import (
+	"fmt"
+	"go/token"
+	"slices"
+	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/review"
+)
+
+// usesOf lists, below a declaration, where the other packages of the project use it. When there is none, it says so.
+func (r Review) usesOf(declaration review.Declaration) []string {
+	uses := declaration.Uses
+	if uses == nil {
+		return nil
+	}
+	of := changedName{declaration.Name, !isNameable(declaration)}
+	isGone, when := declaration.Change == review.Removed, ""
+	if isGone {
+		when = " at " + r.Revision
+	}
+	var lines []string
+	switch {
+	case len(uses.Found) > 0:
+		lines = append(lines, fmt.Sprintf("  Used%s by %s, %s:", when,
+			numbered(len(uses.Found), "%d package", "%d packages"), numbered(referencesOf(uses.Found), "%d time", "%d times")))
+		lines = append(lines, of.users(uses.Found)...)
+	case uses.OfParts > 0: // the line below says it
+	case of.cannotBeWritten:
+		lines = append(lines, "  No other package can write this name, and no use of its methods and fields was found"+when+".")
+	default:
+		lines = append(lines, "  No use was found"+when+".")
+	}
+	if uses.OfParts > 0 {
+		lines = append(lines, "  "+numbered(uses.OfParts, "%d use is of a part of it that changed too, and is told there.",
+			"%d uses are of parts of it that changed too, and are told there."))
+	}
+	switch {
+	case len(uses.Left) > 0:
+		lines = append(lines, fmt.Sprintf("  Still used in the working tree, where nothing declares it any more, by %s, %s:",
+			numbered(len(uses.Left), "%d package", "%d packages"), numbered(referencesOf(uses.Left), "%d time", "%d times")))
+		lines = append(lines, of.users(uses.Left)...)
+	case isGone && len(uses.Found) > 0:
+		lines = append(lines, "  No use in the working tree was found to be left without it.")
+	}
+	return lines
+}
+
+// isNameable says whether another package can write the name of a declaration. It gets a value of a type that is not exported
+// through something else, and then uses its methods and its fields.
+func isNameable(declaration review.Declaration) bool {
+	return declaration.Kind != coupling.TypeDeclaration || token.IsExported(declaration.Name)
+}
+
+func referencesOf(users []review.User) int {
+	count := 0
+	for _, each := range users {
+		count += len(each.References)
+	}
+	return count
+}
+
+// changedName is the one of a declaration whose uses are listed.
+type changedName struct {
+	name            string
+	cannotBeWritten bool
+}
+
+// users has each package with its references below it, as a trace has them. A use of a part of the name says of which.
+func (n changedName) users(users []review.User) []string {
+	var lines []string
+	for _, each := range users {
+		lines = append(lines, "    "+coupling.DirectoryName(each.Directory))
+		for _, reference := range each.References {
+			line := "      " + useLine(reference.In, reference)
+			if reference.Name != n.name {
+				line += ", of " + reference.Name
+			}
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+// reach tells who depends on a package of which something that it had is not as it was, and who else may use it.
+func (r Review) reach(pkg review.Package) string {
+	if !pkg.IsTouched() || pkg.Command {
+		return ""
+	}
+	when, direct, further := "", len(pkg.Dependents), len(pkg.Further)
+	if pkg.Is == review.Removed {
+		when = " at " + r.Revision
+	}
+	var lines []string
+	switch {
+	case direct == 0:
+		lines = append(lines, "No other package that was read depends on it"+when+".")
+	case further == 0:
+		lines = append(lines, fmt.Sprintf("Packages that depend on it%s: %d directly, and none through others.", when, direct))
+	case !r.All:
+		lines = append(lines, fmt.Sprintf("Packages that depend on it%s: %d directly, and %d more through others — see --all", when, direct, further))
+	default:
+		lines = append(lines, fmt.Sprintf("Packages that depend on it%s: %d directly, and %d more through others:", when, direct, further))
+		lines = append(lines, listOf(pkg.Further, func(each review.Neighbour) string { return "  - " + coupling.DirectoryName(each.Directory) })...)
+	}
+	if hasUnseenChange(pkg) {
+		text := "What the changes that are not visible reach inside the package was not followed"
+		if direct > 0 {
+			text += ". Outside it, what they reach directly is at most the " +
+				numbered(direct, "%d package that depends on it directly", "%d packages that depend on it directly")
+		}
+		lines = append(lines, text+".")
+	}
+	if lacksUse(pkg) {
+		lines = append(lines, r.audience(pkg.Audience))
+	}
+	return "  " + strings.Join(lines, "\n  ") + "\n"
+}
+
+// hasUnseenChange says whether a declaration that no other package sees was removed or changed.
+func hasUnseenChange(pkg review.Package) bool {
+	return slices.ContainsFunc(pkg.Declarations, func(each review.Declaration) bool { return !each.Visible && each.Change != review.Added })
+}
+
+// lacksUse says whether no use was found of a declaration.
+func lacksUse(pkg review.Package) bool {
+	return slices.ContainsFunc(pkg.Declarations, func(each review.Declaration) bool {
+		return each.Uses != nil && len(each.Uses.Found)+each.Uses.OfParts == 0
+	})
+}
+
+// audience says, where no use was found, who else could have one.
+func (r Review) audience(of review.Audience) string {
+	text := "Where no use was found: "
+	switch of {
+	case review.WithinInternal:
+		text += "the package is below a directory internal, so the users found in what was read are all that the language allows"
+	case review.RestOfModule:
+		text += "the package is below a directory internal, and can have users in the rest of the module, which was not read"
+	default:
+		text += "the package can have users outside the project, which are not known"
+	}
+	if others := r.Unknown.OtherPlatform; others > 0 {
+		text += "; " + numbered(others, "%d file for another platform was not read, and can have a use too",
+			"%d files for another platform were not read, and can have a use too")
+	}
+	return text + "."
+}

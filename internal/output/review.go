@@ -23,13 +23,28 @@ type Review struct {
 	BlindSpots bool
 }
 
-// limits are what no review of the declarations tells, each a sentence.
-var limits = []string{
-	"Who uses what changed was not looked for, so nothing here says that a change is safe, nor that it breaks another package.",
+// limitsOfUses are what no list of uses tells, each a sentence.
+var limitsOfUses = []string{
+	"Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is " +
+		"safe: a user may be hidden in a test, in a generated file, in a file for another platform or in a module outside the project, and " +
+		"so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.",
+	"Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.",
+}
+
+// limitsOfTexts are what no comparison of the declarations tells, each a sentence.
+var limitsOfTexts = []string{
 	"The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another " +
 		"that changed, is not told.",
 	"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as " +
 		"not visible, though the interface may call it.",
+}
+
+// limits are the sentences that hold for this review.
+func (r Review) limits() []string {
+	if slices.ContainsFunc(r.Packages, review.Package.IsTouched) {
+		return slices.Concat(limitsOfUses, limitsOfTexts)
+	}
+	return limitsOfTexts
 }
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
@@ -37,7 +52,7 @@ func (r Review) Write(w io.Writer) error {
 	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
 	_, err := io.WriteString(w, joined("\n",
 		r.heading(), r.parted(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(),
-		r.notKnown(), closing.notAnalyzed(plain),
+		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.Revision+":", noteLines(plain, r.Unknown.AtRevision)...)),
 	))
 	return err
 }
@@ -175,11 +190,12 @@ func (r Review) changesOf(pkg review.Package) string {
 		for _, each := range pkg.Declarations {
 			if each.Visible && each.Change == change {
 				lines = append(lines, fmt.Sprintf("- %s (%s) - %s", each.Name, each.Kind, r.placeOf(each)))
+				lines = append(lines, r.usesOf(each)...)
 			}
 		}
 		parts = append(parts, listBelow(changeWords[change].title, lines...))
 	}
-	parts = append(parts, r.unseen(pkg))
+	parts = append(parts, r.unseen(pkg), r.reach(pkg))
 	if list := joined("", parts...); list != "" {
 		return titleOf(pkg) + "\n" + list
 	}
@@ -286,7 +302,7 @@ func (r Review) notKnown() string {
 	unknown := r.Unknown
 	var parts []string
 	if len(r.Packages) > 0 {
-		parts = slices.Clone(limits)
+		parts = slices.Clone(r.limits())
 		if len(unknown.NotCompared)+len(unknown.Broken) == 0 {
 			every := "Every changed file was compared."
 			if len(unknown.Unversioned) > 0 {

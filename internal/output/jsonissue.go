@@ -97,10 +97,14 @@ func (e evidence) of(issue balance.Issue) []any {
 		return []any{coChangeOf(together)}
 	}
 	return listOf(e.references[tie{issue.Source, issue.Target}], func(reference coupling.Reference) any {
-		return referenceDocument{
-			File: reference.File, Line: reference.Line, Kind: reference.Kind, Name: reference.Name, Strength: reference.Kind.Strength(),
-		}
+		return referenceOf(reference)
 	})
+}
+
+func referenceOf(reference coupling.Reference) referenceDocument {
+	return referenceDocument{
+		File: reference.File, Line: reference.Line, Kind: reference.Kind, Name: reference.Name, Strength: reference.Kind.Strength(),
+	}
 }
 
 func coChangeOf(together balance.CoChange) coChangeDocument {

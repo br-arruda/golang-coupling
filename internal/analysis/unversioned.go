@@ -69,7 +69,7 @@ func (m missing) asked() string { return filepath.ToSlash(cmp.Or(m.nested, m.ins
 // those of a submodule of the revision, and what a link of the revision leads to, unless that is in the revision too. Any
 // other one that the revision does not have came with what changed since: one that git does not have yet but would add, and
 // what is behind a submodule or a link that is new or leads elsewhere.
-func (r *Revision) take(now *Analysis, made revisionCopy) (taken, error) {
+func (r *Revision) take(now *source.Discovery, made revisionCopy) (taken, error) {
 	found := taken{files: map[origin][]string{}, places: map[string]bool{}}
 	if now == nil {
 		return found, nil
@@ -78,7 +78,7 @@ func (r *Revision) take(now *Analysis, made revisionCopy) (taken, error) {
 		found.places[place] = nestedRepository(r.at.Root, filepath.FromSlash(place)) != ""
 	}
 	var all []missing
-	for _, file := range now.inputs {
+	for _, file := range now.Inputs {
 		inside, err := filepath.Rel(r.at.Root, file)
 		if err != nil || !filepath.IsLocal(inside) { // the go.mod above the repository, which the copy has as its barrier
 			found.files[outsideRepository] = append(found.files[outsideRepository], pathFrom(r.root, file))

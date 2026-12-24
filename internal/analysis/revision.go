@@ -85,11 +85,15 @@ func (r *Revision) Commit() string { return r.at.Commit }
 // of the revision are copied below another directory, which has to be there and empty: the caller makes it and removes it.
 // To compare it with the analysis of now, that one is given, and what it read that no revision can have counts as unchanged.
 func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
+	var present *source.Discovery
+	if now != nil {
+		present = now.found
+	}
 	made, err := copyOf(r.at, r.root, directory)
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
-	taken, err := r.take(now, made)
+	taken, err := r.take(present, made)
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
@@ -101,15 +105,16 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
-	for _, each := range []manifest.Note{
+	got.Manifest.Notes = append(got.Manifest.Notes, r.notesOf(made, taken)...)
+	return got, nil
+}
+
+// notesOf tell what the copy has that the revision had not, and what it does not have of the revision.
+func (r *Revision) notesOf(made revisionCopy, taken taken) []manifest.Note {
+	return slices.DeleteFunc([]manifest.Note{
 		{Name: "files-of-no-revision", Text: taken.told()},
 		{Name: "links-and-submodules", Text: r.notRead(made.passedOver, taken)},
-	} {
-		if each.Text != "" {
-			got.Manifest.Notes = append(got.Manifest.Notes, each)
-		}
-	}
-	return got, nil
+	}, func(each manifest.Note) bool { return each.Text == "" })
 }
 
 // notRead tells the links and the submodules of which nothing was taken and that an analysis of now would read, empty when

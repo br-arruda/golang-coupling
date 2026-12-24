@@ -60,7 +60,7 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 			"(default: the first twenty paths and the first five of those packages);\n"+
 			"with --hotspots, list the issues that do not count for the grade\n(default: their number);\n"+
 			"with --deps, list every package that uses each module (default: the first five);\n"+
-			"with --changed-since, name what no other package sees and every file\n(default: their number, and the first five files)")
+			"with --changed-since, name what no other package sees, the packages reached through others\nand every file (default: their number, and the first five files)")
 	flags.BoolVar(&asked.blindSpots, "blind-spots", false, "describe each thing that no analysis can see (default: only their number)")
 	flags.StringVarP(&asked.output, "output", "o", "", "write to `FILE` (default: the standard output)")
 	flags.StringVarP(&asked.analysis.ConfigurationFile, "config", "c", "",

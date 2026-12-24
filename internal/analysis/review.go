@@ -26,7 +26,8 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 		return nil, nothingIn(r.options.typed(), now.found)
 	}
 	made := &review.Review{Name: nameOf(now.found), Revision: r.name, Commit: r.at.Commit}
-	made.Unknown.Manifest = manifest.OfChange(factsOfFiles(rules{r.settings, r.root, r.root}, now.found))
+	facts := factsOfFiles(rules{r.settings, r.root, r.root}, now.found)
+	made.Unknown.Manifest, made.Unknown.OtherPlatform = manifest.OfChange(facts), len(facts.NotBuilt)
 	ancestry, err := r.at.Ancestry()
 	if err != nil {
 		return nil, err
@@ -42,11 +43,15 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
+	made.Unknown.Unversioned = r.unversioned(now, copied, changed)
+	taken, err := r.take(now.found, copied)
+	if err != nil {
+		return nil, copied.explain(err, r.options, r.name)
+	}
 	before, err := sideOf(rules{r.settings, copied.analyzed, r.root})
 	if err != nil {
 		return nil, copied.explain(err, r.options, r.name)
 	}
-	made.Unknown.Unversioned = r.unversioned(now, copied, changed)
 	reviewer := reviewer{review: made, before: before, now: now, packages: map[string][]churn.Difference{}}
 	for _, each := range changed {
 		inside, err := filepath.Rel(r.root, filepath.Join(r.at.Root, filepath.FromSlash(each.Path)))
@@ -58,6 +63,11 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 		reviewer.take(each)
 	}
 	reviewer.compare()
+	if reviewer.lookForUses(r.settings, r.root) {
+		made.Unknown.AtRevision = slices.DeleteFunc(append(made.Unknown.AtRevision, r.notesOf(copied, taken)...), func(each manifest.Note) bool {
+			return slices.Contains(made.Unknown.Manifest.Notes, each)
+		})
+	}
 	return made, nil
 }
 
@@ -213,7 +223,9 @@ func (r *reviewer) around(of *side, directory string) source.Around {
 	}
 	if of == r.before {
 		for _, file := range r.unversionedIn(directory) {
-			read = append(read, textOf(r.now.pathOf(file)))
+			if _, isThere := r.before.reasons[file]; !isThere {
+				read = append(read, textOf(r.now.pathOf(file)))
+			}
 		}
 	}
 	for _, file := range of.found.LeftOut {
@@ -306,5 +318,6 @@ func (r *reviewer) packageAt(directory string) review.Package {
 		made.Is = review.Removed
 	}
 	made.Declarations = review.Compare(before, now, !made.Command)
+	made.Audience = audienceOf(shown, made.Command, r.now.found)
 	return made
 }
