@@ -61,15 +61,32 @@ var attentionMarks = map[balance.AttentionLevel]string{
 
 func (i Impact) heading(reach coupling.Reach) string {
 	attention := balance.AttentionTo(i.Project, i.Of, reach)
-	basis := ""
-	if traits, _ := i.Project.Traits(i.Of); !traits.Volatility.Volatility().Known() {
-		basis = "; its volatility is not known, and counts as High"
-	}
 	return fmt.Sprintf("Impact Analysis: %s\n"+
 		"═══════════════════════════════════════════════════════════\n"+
 		"Review attention (heuristic, not failure probability): %s %s (%s%d/100%s)\n",
 		i.Project.DisplayName(i.Of), attentionMarks[attention.Level], attention.Level,
-		atLeast(reach.Cut && attention.Score < 100), attention.Score, basis)
+		atLeast(reach.Cut && attention.Score < 100), attention.Score, i.basis())
+}
+
+// basis says what the reader of the score cannot see in the report of the package: that its volatility is not known, and
+// that the score counts only the commits that changed what the package exports.
+func (i Impact) basis() string {
+	traits, _ := i.Project.Traits(i.Of)
+	exports, whose, commits := traits.VolatilityOfExports(), "its volatility", ""
+	if traits.Exports.Read && exports.Basis() == coupling.HistoryBasis {
+		atLeast := atLeast(exports.HistoryCut)
+		whose = "the volatility of what it exports"
+		commits = fmt.Sprintf(": %s%d of %s%s changed that", atLeast, exports.Commits,
+			atLeast, numbered(traits.Volatility.Commits, "%d commit", "%d commits"))
+	}
+	switch level := exports.Volatility(); {
+	case !level.Known():
+		return "; " + whose + " is not known, and counts as High" + commits
+	case commits != "":
+		return fmt.Sprintf("; %s is %s%s", whose, level, commits)
+	default:
+		return ""
+	}
 }
 
 // listing has a line for each coupling, below their number and the one of their references.
@@ -124,9 +141,10 @@ const (
 	maxPaths       = 20
 )
 
-// cascading tells the packages that a change may reach, with the path to each.
+// cascading tells the packages that a change may reach, with the path to each that is no direct dependent: those have a
+// list of their own.
 func (i Impact) cascading(reach coupling.Reach) string {
-	affected, second := len(reach.Paths), reach.At(2)
+	affected, direct, second := len(reach.Paths), len(reach.At(1)), reach.At(2)
 	lines := []string{fmt.Sprintf("Total affected: %s%s (%s of the project)", atLeast(reach.Cut),
 		numbered(affected, "%d package", "%d packages"), percentage(affected, len(i.Project.Packages())))}
 	if len(second) > 0 {
@@ -135,11 +153,11 @@ func (i Impact) cascading(reach coupling.Reach) string {
 			return "  - " + i.Project.DisplayName(pkg)
 		}))...)
 	}
-	if beyond := affected - len(reach.At(1)) - len(second); beyond > 0 {
+	if beyond := affected - direct - len(second); beyond > 0 {
 		lines = append(lines, "Beyond the 2nd order: "+numbered(beyond, "%d package", "%d packages"))
 	}
 	lines = append(lines, "Traversal: "+i.traversal(reach.Cut))
-	lines = append(lines, i.first(maxPaths, listOf(reach.Paths, func(path []coupling.Package) string {
+	lines = append(lines, i.first(maxPaths, listOf(reach.Paths[direct:], func(path []coupling.Package) string {
 		return "  " + strings.Join(listOf(path, i.Project.DisplayName), " -> ")
 	}))...)
 	return section("Cascading Impact:", lines...)

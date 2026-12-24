@@ -29,12 +29,14 @@ type Use struct {
 	Reference Reference
 }
 
-// Trace follows a name in each package that declares it, by import path. The name may have a package in front, as a person
-// reads it or by its import path, and a dot between the two: it is then of that package alone.
+// Trace follows a name in each package that declares it, by import path. What is in front of a dot may be a type or a
+// package, as Named takes it, so "store.New" is the part New of a type store in any package, and also the New of each package
+// that is named store.
 func (p *Project) Trace(name string) []Trace {
+	inside := p.insidePackages(name)
 	var traces []Trace
 	for _, pkg := range p.Packages() {
-		names := []string{name, p.inPackage(pkg, name)}
+		names := append(inside[pkg], name)
 		for _, each := range p.declarations[pkg] {
 			if slices.Contains(names, each.Name) {
 				traces = append(traces, p.trace(pkg, each))
@@ -44,18 +46,20 @@ func (p *Project) Trace(name string) []Trace {
 	return traces
 }
 
-// inPackage is a name without the package in front of it, or empty when what is there is not this package.
-func (p *Project) inPackage(pkg Package, name string) string {
-	for _, front := range p.namesOf(pkg) {
-		if inside, ok := strings.CutPrefix(name, front+"."); ok {
-			return inside
+// insidePackages has, for each package that may be in front of a name, what comes after it. A package may have dots in its
+// own name, so each dot is tried as the end of one.
+func (p *Project) insidePackages(name string) map[Package][]string {
+	inside := map[Package][]string{}
+	for at, letter := range name {
+		if letter != '.' || at == 0 {
+			continue
+		}
+		for _, pkg := range p.Named(name[:at]) {
+			inside[pkg] = append(inside[pkg], name[at+1:])
 		}
 	}
-	return ""
+	return inside
 }
-
-// namesOf are the two ways to tell a package.
-func (p *Project) namesOf(pkg Package) []string { return []string{p.DisplayName(pkg), pkg.ImportPath} }
 
 func (p *Project) trace(pkg Package, declaration Declaration) Trace {
 	trace := Trace{Package: pkg, Declaration: declaration}
@@ -105,7 +109,7 @@ func (p *Project) Similar(text string) []Declared {
 	for _, pkg := range p.Packages() {
 		fronts := []string{""}
 		if strings.Contains(text, ".") {
-			fronts = p.namesOf(pkg)
+			fronts = []string{p.DisplayName(pkg), pkg.ImportPath}
 		}
 		for _, each := range p.declarations[pkg] {
 			if slices.ContainsFunc(fronts, func(front string) bool {

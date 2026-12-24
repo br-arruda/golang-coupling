@@ -32,9 +32,9 @@ High when it is not given, that is new or rose to that severity. One that only g
 that it had is counted as worsened, and does not fail it.
 
 With --trace, it follows a function, a type, a constant, a variable, or a method or a field with its type in
-front, across the packages: Client.Do. A name that several packages declare is told for each. With its package
-in front it means one: ./internal/store.Client.Do or example.com/shop/internal/store.Client.Do. The command
-exits with 1 when nothing declares the name.
+front, across the packages: Client.Do. A name that several packages declare is told for each. Its package may
+be in front, named as for --impact: store.New, internal/store.Client.Do or example.com/shop/internal/store.New.
+The command exits with 1 when nothing declares the name.
 
 Flags:
   -s, --summary            print a short summary (default: the whole report)
@@ -47,7 +47,9 @@ Flags:
       --all                list the Low issues too, and the whole lists of the history
                            (default: the number of those issues, and the first ten of each list);
                            with --impact, list every path and every package of the second order
-                           (default: the first twenty paths and the first five of those packages)
+                           (default: the first twenty paths and the first five of those packages);
+                           with --hotspots, list the issues that do not count for the grade
+                           (default: their number)
       --blind-spots        describe each thing that no analysis can see (default: only their number)
   -o, --output FILE        write to FILE (default: the standard output)
   -c, --config FILE        read the configuration in FILE (default: the nearest .coupling.toml or
@@ -76,6 +78,14 @@ Flags:
       --ai                 print a short text for a coding agent: the ten worst issues, each with its problem
                            and its fix, and a prompt to copy (default: the report);
                            it does not go with --summary, --json, --baseline, --check, --impact, --trace nor --all
+      --hotspots[=N]       print the N packages to look at first: those whose issues weigh the most (8 each
+                           Critical one, 4 each High one and 2 each Medium one) and, among equals, those
+                           whose change may reach the most packages (default: the report; without N, the
+                           first five, and the first ten with --json);
+                           it does not go with --summary, --baseline, --check, --impact, --trace nor --ai
+      --verbose            with --hotspots, explain each issue in the text: what it means, why it is a problem
+                           and what to check before changing the code;
+                           it does not go with --json
   -h, --help               print this help and exit
   -V, --version            print the version and exit
 `
@@ -99,11 +109,23 @@ func TestTheHelpOfAFlagNamesEachFlagThatItRefuses(t *testing.T) {
 		value := map[string]string{"min-grade": "C", "fail-on": "low"}[flag.Name]
 		return "--" + flag.Name + "=" + cmp.Or(value, "1") // which is a number and may be a name
 	}
+	needed := map[string]string{} // the choice that a flag goes only with
+	told := []string{}
 	for _, each := range choices {
-		flag := flags.Lookup(each.flag)
+		told = append(told, each.flag)
+		for _, own := range each.own {
+			told, needed[own] = append(told, own), each.flag
+		}
+	}
+	for _, name := range told {
+		flag := flags.Lookup(name)
 		flags.VisitAll(func(other *pflag.Flag) {
 			asked, given := newRequest(present)
-			err := asked.read(given, []string{form(flag), form(other)})
+			args := []string{form(flag), form(other)}
+			if needed[name] != "" {
+				args = append(args, form(flags.Lookup(needed[name])))
+			}
+			err := asked.read(given, args)
 			isRefused := err != nil && strings.HasPrefix(err.Error(), "--"+flag.Name+" does not go with --"+other.Name+": ")
 
 			_, refusals, _ := strings.Cut(flag.Usage, "it does not go with ")

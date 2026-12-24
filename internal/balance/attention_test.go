@@ -17,6 +17,31 @@ func reaching(direct, through int, evidence coupling.VolatilityEvidence) (*coupl
 	return project, changed
 }
 
+func TestTheAttentionToAChangeFollowsWhatThePackageExportsWhereThatWasRead(t *testing.T) {
+	busy := coupling.VolatilityEvidence{HistoryRead: true, Commits: 426}
+	for _, test := range []struct {
+		name string
+		of   coupling.Traits
+		want int
+	}{
+		{"few commits changed what it exports", coupling.Traits{Volatility: busy, Exports: coupling.ExportEvidence{Read: true, Commits: 4}}, 10},
+		{"some did", coupling.Traits{Volatility: busy, Exports: coupling.ExportEvidence{Read: true, Commits: 12}}, 20},
+		{"many did", coupling.Traits{Volatility: busy, Exports: coupling.ExportEvidence{Read: true, Commits: 40}}, 30},
+		{"nobody looked", coupling.Traits{Volatility: busy}, 30},
+		{"few did, of a history that is cut", coupling.Traits{Exports: coupling.ExportEvidence{Read: true, Commits: 4},
+			Volatility: coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 426}}, 30},
+		{"few did, and the project declared the package", coupling.Traits{Exports: coupling.ExportEvidence{Read: true, Commits: 4},
+			Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 426, Subdomain: coupling.Core}}, 30},
+	} {
+		project, changed := reaching(1, 0, still)
+		project.Describe(changed, test.of)
+
+		if got := AttentionTo(project, changed, project.Reach(changed, 0)); got.Score != test.want {
+			t.Errorf("when %s, a change with one dependent asks for %d, want %d", test.name, got.Score, test.want)
+		}
+	}
+}
+
 func TestTheAttentionToAChangeGrowsWithWhatItReachesAndWithTheVolatility(t *testing.T) {
 	for _, test := range []struct {
 		name            string

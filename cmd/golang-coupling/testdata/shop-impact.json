@@ -12,6 +12,7 @@
   },
   "risk_score": 30,
   "risk_level": "LOW",
+  "risk_volatility": "Low",
   "risk_meaning": "a heuristic of the attention that a change asks for, not a probability of failure",
   "dependencies": [],
   "dependents": [

@@ -29,7 +29,11 @@ type request struct {
 	impact   string
 	maxDepth int
 	// trace is the name to follow, empty when none is.
-	trace    string
+	trace string
+	// hotspots is how many packages to rank, nil when none is asked for and 0 for as many as each output has by itself. With
+	// verbose, each of their issues is explained.
+	hotspots *int
+	verbose  bool
 	analysis analysis.Options
 	gate     balance.Gate
 }
@@ -47,7 +51,8 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	flags.BoolVar(&asked.all, "all", false,
 		"list the Low issues too, and the whole lists of the history\n(default: the number of those issues, and the first ten of each list);\n"+
 			"with --impact, list every path and every package of the second order\n"+
-			"(default: the first twenty paths and the first five of those packages)")
+			"(default: the first twenty paths and the first five of those packages);\n"+
+			"with --hotspots, list the issues that do not count for the grade\n(default: their number)")
 	flags.BoolVar(&asked.blindSpots, "blind-spots", false, "describe each thing that no analysis can see (default: only their number)")
 	flags.StringVarP(&asked.output, "output", "o", "", "write to `FILE` (default: the standard output)")
 	flags.StringVarP(&asked.analysis.ConfigurationFile, "config", "c", "",
@@ -65,6 +70,7 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 		asked.follow)
 	flags.BoolVar(&asked.ai, "ai", false,
 		"print a short text for a coding agent: the ten worst issues, each with its problem\nand its fix, and a prompt to copy (default: the report)")
+	asked.addHotspots(flags)
 	flags.BoolVarP(&asked.help, "help", "h", false, "print this help and exit")
 	flags.BoolVarP(&asked.version, "version", "V", false, "print the version and exit")
 	tellRefusals(flags)
@@ -95,8 +101,8 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 		return err
 	}
 	// The document has each issue with its severity, for the program to choose. A gate judges the Low ones too, and shows them
-	// only when they block. In a comparison, one that became a Medium one is worsened, and not new.
-	r.analysis.AllIssues = r.all || r.json || r.check || r.baseline != ""
+	// only when they block. In a comparison, one that became a Medium one is worsened, and not new. A hotspot counts them.
+	r.analysis.AllIssues = r.all || r.json || r.check || r.baseline != "" || r.hotspots != nil
 	switch flags.NArg() {
 	case 0:
 		return nil

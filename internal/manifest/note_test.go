@@ -175,7 +175,7 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
-		"history-not-read", "shallow-history", "wide-commits", "files-not-built", "files-excluded", "files-unreadable",
+		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-built", "files-excluded", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
 		"package-names-untied", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
@@ -201,11 +201,35 @@ func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	}
 }
 
+func TestTheNotesOfTheHistoryAndOfTheVolatilityAreToldApartFromThoseOfWhatWasRead(t *testing.T) {
+	facts := everything()
+	facts.MostlyWide = true
+	for _, each := range []Facts{everything(), facts} {
+		all := New(each)
+
+		got := all.OfReading()
+
+		var want []Note
+		for _, note := range all.Notes {
+			isOfHistory := strings.Contains(note.Name, "history") || note.Name == "wide-commits" || note.Name == "exports-not-read"
+			if !isOfHistory && note.Name != "volatility-unknown" {
+				want = append(want, note)
+			}
+		}
+		if len(want) != 13 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
+			t.Errorf("the notes of what was read are\n%q, want\n%q and all the blind spots", got.Notes, want)
+		}
+		if again := New(each); !slices.Equal(all.Notes, again.Notes) {
+			t.Errorf("the whole manifest has become\n%q, want\n%q", all.Notes, again.Notes)
+		}
+	}
+}
+
 // everything is a run in which all that a note tells happened.
 func everything() Facts {
 	return Facts{
 		Platform: platform, NoHistory: TurnedOff, Edges: 1, WideCommits: 1, PartialModule: "example.com/app",
-		ConfigurationOutside: "../.coupling.toml", OutsideNotRead: true,
+		ConfigurationOutside: "../.coupling.toml", OutsideNotRead: true, ExportsNotRead: true,
 		NotBuilt: []string{"a.go"}, Excluded: []string{"b.go", "c.go"}, Unreadable: []string{"d.go"}, Mixed: []string{"e"},
 		Closed: []string{"m"}, Untied: []string{"n.go"}, UntiedNames: 1,
 		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, ImportCycles: []string{"./i -> ./j -> ./i"},

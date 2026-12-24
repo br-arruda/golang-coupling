@@ -29,7 +29,7 @@
 **1. 🟠 `./internal/web` → `./internal/pricing`**
 
 - **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).
-- **Why**: Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other, requiring updates in both.
+- **Why**: Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other. Each of them requires updates in both.
 - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
 - **Balance Score**: 0.00
 
@@ -47,7 +47,7 @@
 
 ### Cascading Change Risk (1 instance)
 
-> Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other, requiring updates in both.
+> Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other. Each of them requires updates in both.
 
 **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
 

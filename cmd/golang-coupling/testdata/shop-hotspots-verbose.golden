@@ -1,0 +1,25 @@
+Top 1 Refactoring Targets
+═══════════════════════════════════════════════════════════
+
+#1 ./internal/pricing (weight of its issues: 4; a change may reach 3 packages)
+   🟠 High: Cascading Change Risk — ./internal/web → ./internal/pricing
+
+   💡 What it means:
+      Two distant packages share a state or an internal detail, and one of them is expected to change often
+
+   ⚠️  Why it's a problem:
+      • Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other.
+      • Each of them requires updates in both.
+
+   🔧 Before changing:
+      Confirm what the two share, and which changes are expected, before putting a function or an interface between them
+      e.g., pricing.SetDiscount(0.5), which can refuse a wrong value, in place of pricing.Discount = 0.5
+
+Not Analyzed (blind spots):
+Run-specific notes:
+  - The history was not read because it was turned off, so churn and co-change are unknown: the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity.
+  - 1 file (internal/audit/audit_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
+  - 1 pattern of the configuration (subdomains.supporting: internal/retired) selected nothing, so what it declares is not in effect; correct it or remove it.
+  - The volatility of 2 packages (./cmd/shop and ./internal/audit) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known.
+  - The packages outside the project were not read, so references that pass through their types may be missing.
+ℹ 8 structural blind spots not analyzed — see --blind-spots.

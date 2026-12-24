@@ -46,6 +46,12 @@ var choices = []choice{
 		{"max-dependents", "it lists no issue"},
 	}},
 	{flag: "ai", refuses: []refusal{{"all", "it gives the ten worst issues at most"}}},
+	{flag: "hotspots", with: []string{"json"}, own: []string{"verbose"}},
+}
+
+// ownRefuses are the flags that one which goes only with a choice does not go with, though the choice does.
+var ownRefuses = map[string][]refusal{
+	"verbose": {{"json", "the document has no explanation to add"}},
 }
 
 // refusalsOf are the flags that the one at this place of the choices does not go with: the choices before it and its own.
@@ -65,17 +71,31 @@ func refuse(flags *pflag.FlagSet) error {
 		if !isAsked(flags, each.flag) {
 			continue
 		}
-		for _, other := range refusalsOf(place) {
-			if isAsked(flags, other.flag) {
-				return fmt.Errorf("--%s does not go with --%s: %s", each.flag, other.flag, other.why)
-			}
+		if err := refuseAny(flags, each.flag, refusalsOf(place)); err != nil {
+			return err
 		}
 	}
 	for _, each := range choices {
 		for _, own := range each.own {
-			if isAsked(flags, own) && !isAsked(flags, each.flag) {
+			if !isAsked(flags, own) {
+				continue
+			}
+			if !isAsked(flags, each.flag) {
 				return fmt.Errorf("--%s goes only with --%s", own, each.flag)
 			}
+			if err := refuseAny(flags, own, ownRefuses[own]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// refuseAny is the error of the first of these flags that was given with the one that refuses them.
+func refuseAny(flags *pflag.FlagSet, name string, refused []refusal) error {
+	for _, other := range refused {
+		if isAsked(flags, other.flag) {
+			return fmt.Errorf("--%s does not go with --%s: %s", name, other.flag, other.why)
 		}
 	}
 	return nil
@@ -87,20 +107,27 @@ func isAsked(flags *pflag.FlagSet, name string) bool {
 	return flag.Changed && (flag.Value.Type() != "bool" || flag.Value.String() == "true")
 }
 
-// tellRefusals adds to the help of each choice what it does not go with.
+// tellRefusals adds to the help of each flag what it does not go with.
 func tellRefusals(flags *pflag.FlagSet) {
 	for place, each := range choices {
-		var names []string
-		for _, other := range refusalsOf(place) {
-			names = append(names, "--"+other.flag)
+		tellRefused(flags.Lookup(each.flag), refusalsOf(place))
+		for _, own := range each.own {
+			tellRefused(flags.Lookup(own), ownRefuses[own])
 		}
-		if last := len(names) - 1; last >= 0 {
-			told := names[last]
-			if last > 0 {
-				told = strings.Join(names[:last], ", ") + " nor " + told
-			}
-			flags.Lookup(each.flag).Usage += ";\n" + wrapped("it does not go with "+told)
+	}
+}
+
+func tellRefused(flag *pflag.Flag, refused []refusal) {
+	var names []string
+	for _, other := range refused {
+		names = append(names, "--"+other.flag)
+	}
+	if last := len(names) - 1; last >= 0 {
+		told := names[last]
+		if last > 0 {
+			told = strings.Join(names[:last], ", ") + " nor " + told
 		}
+		flag.Usage += ";\n" + wrapped("it does not go with "+told)
 	}
 }
 

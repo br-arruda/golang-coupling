@@ -37,10 +37,6 @@ Cascading Impact:
     - ./cmd/shop
     - ./internal/api
   Traversal: all reachable packages
-    ./internal/store -> ./internal/billing
-    ./internal/store -> ./internal/order
-    ./internal/store -> ./internal/store/memory
-    ./internal/store -> ./internal/store/sql
     ./internal/store -> ./internal/billing -> ./internal/api
     ./internal/store -> ./internal/store/sql -> ./cmd/shop
 
@@ -91,8 +87,35 @@ func TestTheAttentionHasTheMarkOfItsLevelAndSaysWhenItRestsOnAVolatilityThatIsNo
 	expect(t, impactOn(hub(7, 0), "internal/store"), line+"🔴 HIGH (90/100; its volatility is not known, and counts as High)\n")
 }
 
-// hub makes a project where a package has these direct dependents and, through the first one, these others. Two more are on
-// the way to the last of those.
+func TestTheAttentionSaysHowManyCommitsChangedWhatThePackageExportsWhereThatWasRead(t *testing.T) {
+	read := func(commits int) coupling.ExportEvidence {
+		return coupling.ExportEvidence{Read: true, Commits: commits}
+	}
+	history := func(commits int, cut bool) coupling.VolatilityEvidence {
+		return coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: cut, Commits: commits}
+	}
+	declared := history(426, false)
+	declared.Override = coupling.MediumVolatility
+	for _, test := range []struct {
+		volatility coupling.VolatilityEvidence
+		exports    coupling.ExportEvidence
+		want       string
+	}{
+		{history(426, false), read(4), "(10/100; the volatility of what it exports is Low: 4 of 426 commits changed that)"},
+		{history(1, false), read(0), "(10/100; the volatility of what it exports is Low: 0 of 1 commit changed that)"},
+		{history(426, true), read(4),
+			"(30/100; the volatility of what it exports is not known, and counts as High: at least 4 of at least 426 commits changed that)"},
+		{history(426, false), coupling.ExportEvidence{Generated: 3, Files: 4}, "(30/100)"},
+		{declared, read(4), "(20/100)"},
+	} {
+		project, store := hub(1, 0), in("internal/store")
+		project.Describe(store, coupling.Traits{Directory: directoryOf(store), Volatility: test.volatility, Exports: test.exports})
+
+		expect(t, impactOn(project, "internal/store"), " 🟢 LOW "+test.want+"\n")
+	}
+}
+
+// hub makes a project where a package has these direct dependents and, through the first one, these others.
 func hub(direct, through int) *coupling.Project {
 	project := analyzed(module)
 	add := func(directory, target string) {
@@ -123,7 +146,8 @@ func TestTheFirstFiveOfTheSecondOrderAreNamedAndTheOthersCounted(t *testing.T) {
 	expect(t, all, five+"    - ./far/5\n    - ./far/6\n  Traversal: ")
 }
 
-func TestTheFirstTwentyPathsAreListedAndTheOthersCountedUnlessAllAreAskedFor(t *testing.T) {
+// The direct dependents have a list of their own, so a path of one step tells nothing more.
+func TestTheFirstTwentyPathsOfTwoStepsOrMoreAreListedAndTheOthersCountedUnlessAllAreAskedFor(t *testing.T) {
 	// The second order comes by name: ./far/9 is the last one of any number of them.
 	const last, end = "\n    ./internal/store -> ./near/0 -> ./far/9\n", "\nNot Analyzed"
 	for _, test := range []struct {
@@ -132,10 +156,10 @@ func TestTheFirstTwentyPathsAreListedAndTheOthersCountedUnlessAllAreAskedFor(t *
 		listed  int
 		end     string
 	}{
-		{10, false, 20, last + end},
-		{11, false, 20, "\n    ./internal/store -> ./near/0 -> ./far/8\n    ... and 1 more — see --all\n" + end},
-		{35, false, 20, "    ... and 25 more — see --all\n" + end},
-		{35, true, 45, last + end},
+		{20, false, 20, last + end},
+		{21, false, 20, "\n    ./internal/store -> ./near/0 -> ./far/8\n    ... and 1 more — see --all\n" + end},
+		{35, false, 20, "    ... and 15 more — see --all\n" + end},
+		{35, true, 35, last + end},
 	} {
 		impact := impactOn(hub(10, test.through), "internal/store")
 		impact.All = test.all
@@ -144,7 +168,7 @@ func TestTheFirstTwentyPathsAreListedAndTheOthersCountedUnlessAllAreAskedFor(t *
 
 		if listed := strings.Count(got, "\n    ./internal/store -> "); listed != test.listed || !strings.Contains(got, test.end) {
 			t.Errorf("of %d paths, with all asked for: %t, the text lists %d:\n%s\nwant %d, and then\n%s",
-				10+test.through, test.all, listed, got, test.listed, test.end)
+				test.through, test.all, listed, got, test.listed, test.end)
 		}
 	}
 }
@@ -166,13 +190,13 @@ func TestASearchThatWasCutSaysThatItsNumbersAreALowerBound(t *testing.T) {
 Cascading Impact:
   Total affected: at least 4 packages (50% of the project)
   Traversal: 1 hop (more paths beyond limit, so the numbers are a lower bound)
-    ./internal/store -> ./internal/billing
+
 `)
 
 	impact.MaxDepth = 2
 	expect(t, impact, "🟡 MEDIUM (50/100)\n")
 	expect(t, impact, "\n  Total affected: 6 packages (75% of the project)\n")
-	expect(t, impact, "\n  Traversal: 2 hops\n    ./internal/store -> ")
+	expect(t, impact, "\n  Traversal: 2 hops\n    ./internal/store -> ./internal/billing -> ./internal/api\n")
 
 	whole := impactOn(hub(10, 1), "internal/store")
 	whole.MaxDepth = 1

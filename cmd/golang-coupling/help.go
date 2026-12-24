@@ -29,9 +29,9 @@ High when it is not given, that is new or rose to that severity. One that only g
 that it had is counted as worsened, and does not fail it.
 
 With --trace, it follows a function, a type, a constant, a variable, or a method or a field with its type in
-front, across the packages: Client.Do. A name that several packages declare is told for each. With its package
-in front it means one: ./internal/store.Client.Do or example.com/shop/internal/store.Client.Do. The command
-exits with 1 when nothing declares the name.
+front, across the packages: Client.Do. A name that several packages declare is told for each. Its package may
+be in front, named as for --impact: store.New, internal/store.Client.Do or example.com/shop/internal/store.New.
+The command exits with 1 when nothing declares the name.
 
 Flags:
 %s`, name, descriptions(flags))
@@ -48,6 +48,9 @@ func descriptions(flags *pflag.FlagSet) string {
 		}
 		value, description := pflag.UnquoteUsage(flag)
 		form := strings.TrimSpace(flag.Name + " " + value)
+		if value != "" && flag.NoOptDefVal != "" {
+			form = fmt.Sprintf("%s[=%s]", flag.Name, value)
+		}
 		_, _ = fmt.Fprintf(columns, "  %s--%s\t%s\n", short, form, strings.ReplaceAll(description, "\n", "\n\t"))
 	})
 	_ = columns.Flush() // a strings.Builder refuses nothing

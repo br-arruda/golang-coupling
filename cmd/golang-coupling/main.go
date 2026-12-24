@@ -64,7 +64,7 @@ func ownVersion() string {
 func analyze(asked *request, stdout io.Writer) (passed bool, err error) {
 	found, baseline, err := analyzed(asked)
 	if err != nil {
-		return false, explain(asked.path, err)
+		return false, explain(asked, err)
 	}
 	var changed coupling.Package
 	if asked.impact != "" {
@@ -92,6 +92,8 @@ func answer(asked *request, found *analysis.Analysis, baseline *output.Baseline,
 	switch {
 	case asked.impact != "":
 		return impactOf(asked, summary, changed), true
+	case asked.hotspots != nil:
+		return hotspotsOf(asked, summary), true
 	case asked.json:
 		return output.JSON{
 			Summary: summary, Version: ownVersion(), History: found.History, CoChanges: found.CoChanges, Baseline: baseline,

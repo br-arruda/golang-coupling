@@ -27,6 +27,7 @@ func (t Trace) Write(w io.Writer) error {
 	if len(t.Found) > 0 {
 		text = t.found
 	}
+	t.Manifest = t.Manifest.OfReading()
 	_, err := io.WriteString(w, joined("\n", text(), t.notAnalyzed(plain)))
 	return err
 }

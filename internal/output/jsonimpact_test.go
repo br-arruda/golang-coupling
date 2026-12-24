@@ -22,7 +22,7 @@ func TestTheDocumentOfAnImpactHasWhatTheTextTells(t *testing.T) {
 	want := `{"schema_version":1,"analyzer_version":"1.2.3","scoring_version":"1",
 		"package":{"import_path":"example.com/shop/internal/order","directory":"internal/order"},
 		"volatility":{"level":"High","basis":"Subdomain","history":{"commits":14,"days":9,"is_cut":true}},
-		"risk_score":35,"risk_level":"LOW","risk_meaning":"a heuristic of the attention that a change asks for, not a probability of failure",
+		"risk_score":35,"risk_level":"LOW","risk_volatility":"High","risk_meaning":"a heuristic of the attention that a change asks for, not a probability of failure",
 		"dependencies":[
 			{"package":{"import_path":"example.com/shop/internal/order/tax","directory":"internal/order/tax"},"distance":"AdjacentPackage",
 				"strengths":[{"strength":"Contract","count":2},{"strength":"Model","count":1}],"total_count":3},
@@ -64,6 +64,21 @@ func TestTheDocumentOfAnImpactAlwaysHasEveryPath(t *testing.T) {
 
 	if paths := strings.Count(got, `"path":[`); paths != 45 {
 		t.Errorf("the document has %d paths, want 45:\n%s", paths, got)
+	}
+}
+
+// The level of the package is then not the one that the score rests on.
+func TestTheDocumentOfAnImpactTellsTheVolatilityThatItsScoreCounts(t *testing.T) {
+	project, store := hub(1, 0), in("internal/store")
+	project.Describe(store, coupling.Traits{
+		Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 426, Days: 90}, Exports: coupling.ExportEvidence{Read: true, Commits: 4},
+	})
+
+	got := onOneLine(t, written(t, ImpactJSON{Impact: impactOn(project, "internal/store")}))
+
+	const history = `"volatility":{"level":"High","basis":"History","history":{"commits":426,`
+	if !strings.Contains(got, history) || !strings.Contains(got, `"risk_score":10,"risk_level":"LOW","risk_volatility":"Low",`) {
+		t.Errorf("the document is\n%s\nwant a volatility that is High, and a score of 10 for one that is Low", got)
 	}
 }
 
