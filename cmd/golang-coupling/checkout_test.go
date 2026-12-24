@@ -239,6 +239,19 @@ func TestEveryOutputSaysOnceWhichSubmodulesAreNotCheckedOut(t *testing.T) {
 	}
 }
 
+// The uses of a name that was removed are those of the revision, which lacks the same submodule as the checkout.
+func TestAReviewThatReadsTheRevisionSaysOnceWhichSubmodulesAreNotCheckedOut(t *testing.T) {
+	_, clone := shopWithASubmodule(t, nil)
+	write(t, filepath.Join(clone, "web", "web.go"), "package web\n")
+
+	printed := succeed(t, "--changed-since", "v1", clone)
+
+	wantSaidOnce(t, printed, "- Port (variable) - web/web.go:3 at v1\n", "submodule (lib)")
+	if strings.Contains(printed, "Notes of v1") {
+		t.Errorf("the review tells of the revision what it tells of now:\n%s", printed)
+	}
+}
+
 // exits runs the command, which has to end with this code, and gives what it printed.
 func exits(t *testing.T, code int, args ...string) string {
 	t.Helper()
