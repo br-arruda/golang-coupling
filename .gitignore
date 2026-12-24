@@ -29,6 +29,3 @@ coverage/
 # Local Rust learning notes
 /docs/rust-mentor-design-review.md
 /docs/rust-learning-review/
-
-# Litho caches and intermediate model responses
-/.litho/
