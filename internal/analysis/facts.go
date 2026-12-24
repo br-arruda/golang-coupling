@@ -23,6 +23,7 @@ func factsOf(settings *config.Config, found *source.Discovery, reading *source.R
 		Edges:                history.Edges,
 		WideCommits:          history.Wide,
 		CountedCommits:       history.Counted,
+		MostlyWide:           !isEvidence(history),
 		MaxPackages:          churn.MaxDirectories,
 		PartialModule:        partialModule(found),
 		ConfigurationOutside: outside(found.Root, settings.File()),

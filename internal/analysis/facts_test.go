@@ -208,6 +208,52 @@ func TestTheCommitsThatWereTooWideAreTold(t *testing.T) {
 	wantFacts(t, got, manifest.Facts{WideCommits: 1, CountedCommits: 1, MaxPackages: 8})
 }
 
+func TestAProjectWhoseCommitsAreMostlyWideIsNotReadAsStable(t *testing.T) {
+	files := maps.Clone(writesAVariable)
+	wide := []string{}
+	for i := range 9 {
+		file := fmt.Sprintf("internal/p%d/a.go", i)
+		files[file] = "package a\n"
+		wide = append(wide, file)
+	}
+	repository := repositoryOf(t, files)
+	full := func(file string) string { return filepath.Join(repository, filepath.FromSlash(file)) }
+	for i, file := range wide {
+		wide[i] = full(file)
+	}
+	for range 3 {
+		commitChange(t, repository, full("internal/web/web.go"), full("internal/p0/a.go")) // two that would be tied
+	}
+	commitChange(t, repository, full("internal/p1/a.go"))
+	for range 3 {
+		commitChange(t, repository, wide...)
+	}
+	options := analysis.Options{Path: repository, AllIssues: true}
+
+	// With the first one, 4 of 8 commits are wide: half of them, and the history is still evidence.
+	half := run(t, options)
+	wantFacts(t, half, manifest.Facts{WideCommits: 4, CountedCommits: 4, MaxPackages: 8})
+	wantIssues(t, half,
+		"Medium Hidden Coupling: example.com/shop/internal/p0 -> example.com/shop/internal/web",
+		"Low Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates")
+
+	for range 2 {
+		commitChange(t, repository, wide...)
+	}
+
+	most := run(t, options)
+	unknown := []string{"./internal/rates", "./internal/web"}
+	for i := range 9 {
+		unknown = append(unknown, fmt.Sprintf("./internal/p%d", i))
+	}
+	wantFacts(t, most, manifest.Facts{WideCommits: 6, CountedCommits: 4, MaxPackages: 8, MostlyWide: true, UnknownVolatility: unknown})
+	wantIssues(t, most, "High Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates")
+	options.WithoutHistory = true
+	if without := run(t, options); !reflect.DeepEqual(most.Report, without.Report) {
+		t.Errorf("the report is\n%+v\nwant that of a history that was not read\n%+v", most.Report, without.Report)
+	}
+}
+
 // wantFacts compares the manifest with the one of these facts, to which it adds the platform of every analysis.
 func wantFacts(t *testing.T, got *analysis.Analysis, facts manifest.Facts) {
 	t.Helper()
