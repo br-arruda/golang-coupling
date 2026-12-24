@@ -55,6 +55,11 @@ var choices = []choice{
 		{"no-git", "git has the commits"},
 		{"all", "it counts every issue, and lists none"},
 	}},
+	{flag: "changed-since", with: []string{"json"}, refuses: []refusal{
+		{"no-git", "git has the revision"},
+		{"max-deps", "it lists no issue"},
+		{"max-dependents", "it lists no issue"},
+	}},
 }
 
 // ownRefuses are the flags that one which goes only with a choice does not go with, though the choice does.

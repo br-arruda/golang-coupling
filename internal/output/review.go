@@ -1,0 +1,302 @@
+package output
+
+import (
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/review"
+)
+
+// Review is the text that tells what a change does to the declarations of each package. What was found in the code comes
+// first, and what is not known is apart from it.
+type Review struct {
+	*review.Review
+	// Path is the analyzed one as the person typed it, for the command that the text may give.
+	Path string
+	// All names what no other package sees and every file, in place of their number.
+	All bool
+	// BlindSpots asks for the description of each blind spot, in place of their number.
+	BlindSpots bool
+}
+
+// limits are what no review of the declarations tells, each a sentence.
+var limits = []string{
+	"Who uses what changed was not looked for, so nothing here says that a change is safe, nor that it breaks another package.",
+	"The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another " +
+		"that changed, is not told.",
+}
+
+// Write writes the whole text at once. Its lines end with "\n" on every system.
+func (r Review) Write(w io.Writer) error {
+	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
+	_, err := io.WriteString(w, joined("\n",
+		r.heading(), r.parted(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(),
+		r.notKnown(), closing.notAnalyzed(plain),
+	))
+	return err
+}
+
+func (r Review) heading() string {
+	return linesOf("Review of a Change: "+r.Name, strings.Repeat("═", 59),
+		fmt.Sprintf("From: %s (commit %s)", r.Revision, ShortCommit(r.Commit)),
+		"To: the working tree, with what is staged, what is not and the new files")
+}
+
+// parted warns that the revision has commits of its own, and gives the command that leaves them out.
+func (r Review) parted() string {
+	if r.Parted == nil {
+		return ""
+	}
+	warning := fmt.Sprintf("%[1]s is no ancestor of HEAD, so what %[1]s gained since the two parted reads here as undone. ", r.Revision)
+	switch {
+	case r.Parted.IsCut:
+		return warning + "The commit where they did is not known, because this is a shallow clone; fetch the whole history with " +
+			"`git fetch --unshallow`.\n"
+	case r.Parted.At == "":
+		return warning + "They have no commit in common to compare with.\n"
+	default:
+		return warning + "To review only what was done since then:\n  " + r.command(ShortCommit(r.Parted.At)) + "\n"
+	}
+}
+
+// command is the one that reviews the same path from this revision.
+func (r Review) command(revision string) string {
+	command := "golang-coupling --changed-since " + revision
+	switch {
+	case r.Path == "" || r.Path == ".":
+		return command
+	case strings.ContainsAny(r.Path, " \t'()&;$"):
+		return command + " " + strconv.Quote(r.Path)
+	default:
+		return command + " " + r.Path
+	}
+}
+
+// changeWords are how a list, a count and a declaration tell each change.
+var changeWords = map[review.Change]struct{ title, count, one string }{
+	review.Added:   {"Added:", "added", "added"},
+	review.Removed: {"Removed:", "removed", "removed"},
+	review.Visible: {"Changed in what other packages see:", "changed in what other packages see", "changed"},
+	review.Inside:  {"Changed only inside:", "changed only inside", "changed"},
+}
+
+// found counts the declarations, or says in a sentence that there is none.
+func (r Review) found() string {
+	var all []review.Declaration
+	packages := 0
+	for _, each := range r.Packages {
+		all = append(all, each.Declarations...)
+		if len(each.Declarations) > 0 {
+			packages++
+		}
+	}
+	if len(all) == 0 {
+		return r.nothingFound()
+	}
+	where := numbered(packages, "%d package", "%d packages")
+	if packages < len(r.Packages) {
+		where = fmt.Sprintf("%d of the %d packages whose files were compared", packages, len(r.Packages))
+	}
+	title := numbered(len(all), "%d declaration is not as it was", "%d declarations are not as they were") + " at " + r.Revision + ", in " + where + ":"
+	var lines []string
+	for _, change := range review.Changes {
+		count, seen := 0, 0
+		for _, each := range all {
+			if each.Change == change {
+				count++
+				if each.Exported {
+					seen++
+				}
+			}
+		}
+		if count == 0 {
+			continue
+		}
+		line := fmt.Sprintf("- %s: %d", changeWords[change].count, count)
+		if change == review.Added || change == review.Removed {
+			line += fmt.Sprintf(" (%d of them visible to other packages)", seen)
+		}
+		lines = append(lines, line)
+	}
+	return section(title, lines...)
+}
+
+// nothingFound tells a change that touches no declaration from no change.
+func (r Review) nothingFound() string {
+	switch {
+	case len(r.Packages) > 0:
+		return "None in what was read: every declaration is as it was at " + r.Revision + ".\n"
+	case len(r.Unknown.NotCompared)+len(r.Unknown.Broken) > 0:
+		return "None in what was read: no file that was compared changed.\n"
+	case r.Unknown.Elsewhere > 0:
+		return "Nothing changed: no file of the analyzed directory is otherwise than at " + r.Revision + ".\n"
+	default:
+		return "Nothing changed: no file is otherwise than at " + r.Revision + ".\n"
+	}
+}
+
+// titleOf names a package by its directory, with what is not usual of it.
+func titleOf(pkg review.Package) string {
+	var about []string
+	if pkg.Was != "" {
+		about = append(about, fmt.Sprintf("package %s, which was %s", pkg.Name, pkg.Was))
+	}
+	switch pkg.Is {
+	case review.Added:
+		about = append(about, "a new package")
+	case review.Removed:
+		about = append(about, "the package is gone")
+	}
+	if pkg.Command {
+		about = append(about, "a command, which no package imports")
+	}
+	name := pkg.Directory
+	if name != "." {
+		name = "./" + name
+	}
+	if len(about) == 0 {
+		return name
+	}
+	return name + " (" + strings.Join(about, "; ") + ")"
+}
+
+// changesOf lists the declarations of a package that are not as they were, nothing when all are.
+func (r Review) changesOf(pkg review.Package) string {
+	var parts []string
+	for _, change := range review.Changes {
+		var lines []string
+		for _, each := range pkg.Declarations {
+			if each.Exported && each.Change == change {
+				lines = append(lines, fmt.Sprintf("- %s (%s) - %s", each.Name, each.Kind, r.placeOf(each)))
+			}
+		}
+		parts = append(parts, listBelow(changeWords[change].title, lines...))
+	}
+	parts = append(parts, r.unseen(pkg))
+	if list := joined("", parts...); list != "" {
+		return titleOf(pkg) + "\n" + list
+	}
+	return ""
+}
+
+func (r Review) placeOf(declaration review.Declaration) string {
+	return fmt.Sprintf("%s:%d", declaration.File, declaration.Line) + r.atRevision(declaration.Change == review.Removed)
+}
+
+// atRevision marks a place that is of the files of the revision, and not of those of now.
+func (r Review) atRevision(isThere bool) string {
+	if !isThere {
+		return ""
+	}
+	return " at " + r.Revision
+}
+
+// listBelow is a title in the part of a package, with its lines below it, or nothing when there is none.
+func listBelow(title string, lines ...string) string {
+	if len(lines) == 0 {
+		return ""
+	}
+	return "  " + title + "\n    " + strings.Join(lines, "\n    ") + "\n"
+}
+
+// unseen tells what the package declares for itself: how many, or each when all are asked for.
+func (r Review) unseen(pkg review.Package) string {
+	const title = "Not visible to other packages:"
+	var lines, counts []string
+	for _, change := range review.Changes {
+		before := len(lines)
+		for _, each := range pkg.Declarations {
+			if !each.Exported && each.Change == change {
+				lines = append(lines, fmt.Sprintf("- %s (%s), %s - %s", each.Name, each.Kind, changeWords[change].one, r.placeOf(each)))
+			}
+		}
+		if count := len(lines) - before; count > 0 {
+			counts = append(counts, fmt.Sprintf("%d %s", count, changeWords[change].one))
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	if r.All {
+		return listBelow(title, lines...)
+	}
+	return "  " + title + " " + strings.Join(counts, ", ") + " — see --all\n"
+}
+
+// same lists the packages whose files changed in nothing that they declare.
+func (r Review) same() string {
+	var lines []string
+	for _, each := range r.Packages {
+		if len(each.Declarations) == 0 {
+			lines = append(lines, "- "+titleOf(each)+": "+r.first(each.Files))
+		}
+	}
+	return section("Compared, with no difference in what they declare:", lines...)
+}
+
+// maxFiles is how many files of a list are named.
+const maxFiles = 5
+
+// first names the first files of a list and how many more there are, or all when they are asked for.
+func (r Review) first(files []string) string {
+	if more := len(files) - maxFiles; more > 0 && !r.All {
+		return strings.Join(files[:maxFiles], ", ") + fmt.Sprintf(" and %d more — see --all", more)
+	}
+	return strings.Join(files, ", ")
+}
+
+// reasonWords are how a number of files that were not compared is told, for one and for many.
+var reasonWords = map[review.Reason][2]string{
+	review.Tests:         {"%d test file", "%d test files"},
+	review.Generated:     {"%d generated file", "%d generated files"},
+	review.NotGo:         {"%d file that is not Go", "%d files that are not Go"},
+	review.NotBuilt:      {"%d file for another platform", "%d files for another platform"},
+	review.Excluded:      {"%d file that the configuration leaves out", "%d files that the configuration leaves out"},
+	review.NeverRead:     {"%d file in a directory that Go leaves out", "%d files in directories that Go leaves out"},
+	review.Links:         {"%d link in the place of a file", "%d links in the place of files"},
+	review.Submodules:    {"%d submodule", "%d submodules"},
+	review.InNoModule:    {"%d file in no module", "%d files in no module"},
+	review.InMixedPlace:  {"%d file of a directory with more than one package", "%d files of directories with more than one package"},
+	review.InClosedPlace: {"%d file of a directory that could not be read", "%d files of directories that could not be read"},
+}
+
+// notKnown lists what the review does not know of the change, and is nothing when nothing changed.
+func (r Review) notKnown() string {
+	unknown := r.Unknown
+	var parts []string
+	if len(r.Packages) > 0 {
+		parts = slices.Clone(limits)
+		if len(unknown.NotCompared)+len(unknown.Broken) == 0 {
+			parts = append(parts, "Every changed file was compared.")
+		}
+	}
+	for i := range parts {
+		parts[i] = "  " + parts[i] + "\n"
+	}
+	parts = append(parts,
+		listBelow("Changed files that were not compared:", listOf(unknown.NotCompared, func(each review.NotCompared) string {
+			words := reasonWords[each.Reason]
+			return "- " + numbered(len(each.Files), words[0], words[1]) + ": " + r.first(each.Files)
+		})...),
+		listBelow("Changed files that could not be read whole, so what they declare was not compared:", listOf(unknown.Broken, r.broken)...),
+	)
+	if unknown.Elsewhere > 0 {
+		parts = append(parts, "  "+numbered(unknown.Elsewhere, "%d file that changed outside the analyzed directory was not looked at.",
+			"%d files that changed outside the analyzed directory were not looked at.")+"\n")
+	}
+	if list := joined("", parts...); list != "" {
+		return "Not Known:\n" + list
+	}
+	return ""
+}
+
+func (r Review) broken(file review.Broken) string {
+	place := file.File
+	if file.Line > 0 {
+		place += fmt.Sprintf(":%d", file.Line)
+	}
+	return "- " + place + r.atRevision(file.AtRevision) + ": " + file.Error
+}

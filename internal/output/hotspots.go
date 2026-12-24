@@ -26,8 +26,8 @@ const (
 	maxHotspotsDocument = 10
 )
 
-// review is what to do about any hotspot, so it is said once.
-const review = "Confirm the shared reason for change and expected future changes; compare retaining the boundary, hiding knowledge, " +
+// whatToReview is what to do about any hotspot, so it is said once.
+const whatToReview = "Confirm the shared reason for change and expected future changes; compare retaining the boundary, hiding knowledge, " +
 	"and moving related responsibilities."
 
 const noHotspot = "✅ No significant hotspots detected.\n" +
@@ -47,7 +47,7 @@ func (h Hotspots) Write(w io.Writer) error {
 	case len(ranked) == 0:
 		parts = append(parts, noHotspot)
 	case !h.Verbose: // which has what to check below each issue
-		parts = append(parts, "→ Review: "+review+"\n")
+		parts = append(parts, "→ Review: "+whatToReview+"\n")
 	}
 	_, err := io.WriteString(w, joined("\n", append(parts, h.notAnalyzed(plain))...))
 	return err

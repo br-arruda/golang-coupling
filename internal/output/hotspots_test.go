@@ -35,7 +35,7 @@ func TestTheHotspotsAreShownWithTheWeightAndTheReachApartAndTheIssuesThatCount(t
 #4 ./cmd/shop (weight of its issues: 4; a change may reach 0 packages)
    🟠 High: Global Complexity — ./cmd/shop → ./internal/store/sql
 
-→ Review: `+review+`
+→ Review: `+whatToReview+`
 
 Not Analyzed (blind spots):
 `)
