@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { all, browserAt, links, rows, text } from './dom.mjs';
+import { pathParts } from '../pages/js/dom.mjs';
 import { addressOf, routeOf } from '../pages/js/route.mjs';
 import { search } from '../pages/js/search.mjs';
 import { failurePage, pageOf } from '../pages/js/views.mjs';
@@ -16,7 +17,8 @@ const pkg = (path, facts = {}) => ({
 const shop = (changes = {}) => ({
     schema_version: 1, analyzer_version: '1.2.3', project: 'example.com/shop', grade_label: 'Healthy',
     summary: { health_grade: 'B', total_packages: 4, internal_couplings: 3, critical_issues: 0, high_issues: 0, medium_issues: 2, low_issues: 5 },
-    grade_rationale: { summary: 'Driven by 2 medium issue(s).' },
+    grade_rationale: { summary: 'Driven by 1 medium issue(s).' },
+    diagnostics: { critical_issues: 0, high_issues: 0, medium_issues: 1, low_issues: 0 },
     analysis_manifest: { notes: [{ area: 'wide-commits', description: '8 commits were left out.' }], blind_spots: [{ area: 'local-complexity', description: 'It is not looked for.' }] },
     packages: [
         pkg('cmd/shop', { couplings_out: 1, depends_on: [1] }),
@@ -25,33 +27,36 @@ const shop = (changes = {}) => ({
         pkg('internal/store', { couplings_in: 1, depended_on_by: [1] }),
     ],
     directories: [
-        { path: '', packages: 4, couplings_out: 0, couplings_in: 0, depends_on: [], depended_on_by: [], entries: [{ label: 'cmd/shop', package: 0 }, { label: 'internal', directory: 1 }] },
-        { path: 'internal', packages: 3, couplings_out: 0, couplings_in: 1, depends_on: [], depended_on_by: [{ package: 0, packages: 1 }], entries: [{ label: 'order', directory: 2 }, { label: 'store', package: 3 }] },
-        { path: 'internal/order', packages: 2, couplings_out: 1, couplings_in: 1, depends_on: [{ package: 3, packages: 1 }], depended_on_by: [{ package: 0, packages: 1 }], entries: [{ label: '.', package: 1 }, { label: 'tax', package: 2 }] },
+        { path: '', packages: 4, couplings_out: 0, couplings_in: 0, depends_on: [], depended_on_by: [], entries: [{ package: 0 }, { directory: 1 }] },
+        { path: 'internal', packages: 3, couplings_out: 0, couplings_in: 1, depends_on: [], depended_on_by: [{ package: 0, packages: 1 }], entries: [{ directory: 2 }, { package: 3 }] },
+        { path: 'internal/order', packages: 2, couplings_out: 1, couplings_in: 1, depends_on: [{ package: 3, packages: 1 }], depended_on_by: [{ package: 0, packages: 1 }], entries: [{ package: 1 }, { package: 2 }] },
     ],
     ...changes,
 });
-const at = (panel, view, value) => pageOf(panel, { view, value }).content;
+const at = (panel, view, value, open) => pageOf(panel, { view, value }, open).content;
 
 test('an address leads to its page and back', () => {
-    for (const [view, value, address] of [
-        ['overview', '', '#/'], ['unseen', '', '#/not-analyzed'], ['directory', 'internal/order', '#/directories/internal/order'],
-        ['package', '.', '#/packages/.'], ['package', 'a b/c#?%', '#/packages/a%20b/c%23%3F%25'], ['search', 'a/b c', '#/search/a/b%20c'],
+    for (const [view, value, section, address] of [
+        ['overview', '', '', '#/'], ['overview', '', 'not-analyzed', '#/not-analyzed'], ['directory', 'internal/order', '', '#/directories/internal/order'],
+        ['directory', 'internal', 'used-by', '#/directories/internal?used-by'], ['package', '.', '', '#/packages/.'],
+        ['package', 'a b/c#?%', '', '#/packages/a%20b/c%23%3F%25'], ['search', 'a/b c', '', '#/search/a/b%20c'],
     ]) {
-        assert.equal(addressOf(view, value), address);
-        assert.deepEqual(routeOf(address), { view, value });
+        assert.equal(addressOf(view, value, section), address);
+        assert.deepEqual(routeOf(address), { view, value, section });
     }
-    assert.deepEqual(routeOf(''), { view: 'overview', value: '' });
+    for (const first of ['', '#', '#/search/']) assert.equal(routeOf(first).view, 'overview');
     for (const none of ['#/nothing', '#content', '#/packages/%']) assert.equal(routeOf(none).view, 'none');
 });
 
-test('the search has first what is nearest to what was written', () => {
-    const packages = ['a/storage/driver', 'b/store', 'internal/store', 'restore', 'store', 'storekeeper'].map(path => pkg(path));
+test('the search has first the package of exactly this name, and the others by name', () => {
+    const packages = ['store', 'a/storage/driver', 'b/store', 'internal/store', 'restore', 'a/storekeeper'].map(path => pkg(path));
     const found = query => search(packages, query).map(each => each.path);
-    assert.deepEqual(found('store'), ['store', 'b/store', 'internal/store', 'storekeeper', 'restore']);
+    assert.deepEqual(found('store'), ['b/store', 'internal/store', 'store', 'a/storekeeper', 'restore']);
+    assert.deepEqual(found('stor'), ['a/storage/driver', 'a/storekeeper', 'b/store', 'internal/store', 'restore', 'store']);
     assert.deepEqual(found(' ./Internal/Store/ '), ['internal/store']);
     assert.deepEqual(found('driver stor'), ['a/storage/driver']);
     assert.deepEqual(found('nothing'), []);
+    assert.match(text(at(shop(), 'search', 'order')), /exactly this name comes first, and the others by name/);
 });
 
 test('the search finds an import path, and the name of the project does not find every package before those that have it', () => {
@@ -63,11 +68,43 @@ test('the search finds an import path, and the name of the project does not find
 test('the first page has the grade with its reason, the counts, the packages and what was not analyzed', () => {
     const page = at(shop(), 'overview', '');
     const told = text(page);
-    for (const want of ['example.com/shop', 'B', 'Healthy', 'Driven by 2 medium issue(s).', '4 packages', '3 couplings', 'Critical 0', 'High 0', 'Medium 2', 'Low 5',
-        'Wide commits', '8 commits were left out.', 'Local complexity', 'It is not looked for.', '1.2.3']) assert.ok(told.includes(want), `${want} in ${told}`);
-    assert.deepEqual(rows(page), ['Name | Depends on | Used by', 'cmd/shop | 1 | 0', 'internal/ 3 packages | 0 | 1']);
-    assert.ok(links(page).includes('internal/ -> #/directories/internal'));
-    assert.ok(links(page).includes('cmd/shop -> #/packages/cmd/shop'));
+    for (const want of ['example.com/shop', 'B', 'Healthy', 'Driven by 1 medium issue(s).', '4 packages', '3 couplings', 'Critical 0', 'High 0', 'Medium 2 1 diagnostic Low 5',
+        'A diagnostic does not count for the grade.', 'Wide commits', '8 commits were left out.', 'Local complexity', 'It is not looked for.', '1.2.3']) assert.ok(told.includes(want), `${want} in ${told}`);
+    assert.deepEqual(rows(page), ['Name | Depends on | Used by', './cmd/shop | 1 | 0', './internal/ 3 packages | 0 | 1']);
+    assert.ok(links(page).includes('./internal/ -> #/directories/internal'));
+    assert.ok(links(page).includes('./cmd/shop -> #/packages/cmd/shop'));
+});
+
+test('with no diagnostic nothing is said of them', () => {
+    const none = { critical_issues: 0, high_issues: 0, medium_issues: 0, low_issues: 0 };
+    assert.doesNotMatch(text(at(shop({ diagnostics: none }), 'overview', '')), /diagnostic/);
+});
+
+test('what is between backquotes in a text is code', () => {
+    const manifest = { notes: [{ area: 'wide-commits', description: 'Run `git fetch`.' }], blind_spots: [{ area: 'untyped-access', description: '`unsafe` and `C` are not read.' }] };
+    const page = at(shop({ analysis_manifest: manifest }), 'overview', '');
+    assert.doesNotMatch(text(page), /`/);
+    const code = all(page, 'code').map(text);
+    for (const want of ['git fetch', 'unsafe', 'C']) assert.ok(code.includes(want), want);
+});
+
+test('every name that a note leaves out can be read', () => {
+    const names = ['a/a.go', 'a/b.go', 'a/c.go', 'a/d.go', 'a/e.go', 'a/f.go'];
+    const panel = shop({ names_not_analyzed: { 'wide-commits': names } });
+    const page = at(panel, 'overview', '');
+    assert.deepEqual(all(page, 'button').map(text), ['Show all 6']);
+    assert.doesNotMatch(text(page), /f\.go/);
+    const whole = at(panel, 'overview', '', ['wide-commits']);
+    assert.deepEqual(all(all(whole, 'ul')[0], 'li').map(text), names);
+    assert.deepEqual(all(whole, 'button'), []);
+});
+
+test('a line breaks only between the parts of a path', () => {
+    const [link] = all(at(shop(), 'search', 'tax'), 'a');
+    assert.deepEqual(link.children.map(child => child.tag === 'wbr' ? '|' : `${child.attributes.class}:${text(child)}`),
+        ['part:./', '|', 'part:internal/', '|', 'part:order/', '|', 'part:tax']);
+    assert.equal(pathParts('grafana-testdata-datasource')[0].attributes.class, 'part long');
+    assert.equal(pathParts('a-name-that-no-line-of-a-narrow-screen-has-room-for')[0], 'a-name-that-no-line-of-a-narrow-screen-has-room-for');
 });
 
 test('a project with no issue says that it is no proof, and what to do next', () => {
@@ -79,7 +116,7 @@ test('a project with no issue says that it is no proof, and what to do next', ()
 });
 
 test('a project with no coupling between its packages says so, and what to do next', () => {
-    const alone = shop({ packages: [pkg('.')], directories: [{ ...shop().directories[0], packages: 1, entries: [{ label: '.', package: 0 }] }] });
+    const alone = shop({ packages: [pkg('.')], directories: [{ ...shop().directories[0], packages: 1, entries: [{ package: 0 }] }] });
     alone.summary = { ...alone.summary, total_packages: 1, internal_couplings: 0 };
     const told = text(at(alone, 'overview', ''));
     assert.match(told, /1 package,/);
@@ -93,22 +130,35 @@ test('a run that left nothing else out says so', () => {
     assert.match(text(page), /Nothing else was left out of this run/);
 });
 
-test('a directory has what is in it and what it is tied to, and leads back', () => {
+test('a directory has what is in it, how much it is tied to with a link to where it is named, and leads back', () => {
     const page = at(shop(), 'directory', 'internal/order');
-    assert.deepEqual(rows(page), ['Name | Depends on | Used by', '. the package of this directory | 2 | 1', 'tax | 0 | 1']);
-    assert.deepEqual(links(page), ['example.com/shop -> #/', 'internal -> #/directories/internal', '. -> #/packages/internal/order', 'tax -> #/packages/internal/order/tax',
+    assert.deepEqual(rows(page), ['Name | Depends on | Used by', './internal/order package in this directory | 2 | 1', './internal/order/tax | 0 | 1']);
+    assert.deepEqual(links(page), ['example.com/shop -> #/', './internal/ -> #/directories/internal',
+        'Depends on 1 -> #/directories/internal/order?depends-on', 'Used by 1 -> #/directories/internal/order?used-by',
+        './internal/order -> #/packages/internal/order', './internal/order/tax -> #/packages/internal/order/tax',
         './internal/store -> #/packages/internal/store', './cmd/shop -> #/packages/cmd/shop']);
-    assert.match(text(page), /Directory \.\/internal\/order\/ 2 packages/);
+    assert.equal(text(all(page, 'h1')[0]), './internal/order/');
+    assert.match(text(page), /Directory with 2 packages/);
 });
 
 test('a package has its facts, what it depends on and what uses it', () => {
     const page = at(shop(), 'package', 'internal/order');
     const told = text(page);
-    for (const want of ['Package ./internal/order', 'example.com/shop/internal/order', 'High', '14 commits', '3 functions, 1 type', 'Depends on 2 packages', 'Used by 1 package']) {
+    for (const want of ['Package example.com/shop/internal/order', 'High', '14 commits', '3 functions, 1 type', 'Depends on 2 packages', 'Used by 1 package']) {
         assert.ok(told.includes(want), `${want} in ${told}`);
     }
-    assert.deepEqual(links(page), ['example.com/shop -> #/', 'internal -> #/directories/internal', 'order -> #/directories/internal/order',
+    assert.equal(text(all(page, 'h1')[0]), './internal/order');
+    assert.deepEqual(links(page), ['example.com/shop -> #/', './internal/ -> #/directories/internal', './internal/order/ -> #/directories/internal/order',
+        'Depends on 2 -> #/packages/internal/order?depends-on', 'Used by 1 -> #/packages/internal/order?used-by',
         './internal/order/tax -> #/packages/internal/order/tax', './internal/store -> #/packages/internal/store', './cmd/shop -> #/packages/cmd/shop']);
+});
+
+test('the package at the root is told in words', () => {
+    const root = pkg('.', { couplings_out: 1, depends_on: [1] });
+    const panel = shop({ packages: [root, pkg('store', { couplings_in: 1, depended_on_by: [0] })], directories: [{ ...shop().directories[0], entries: [{ package: 0 }, { package: 1 }] }] });
+    assert.deepEqual(rows(at(panel, 'overview', '')), ['Name | Depends on | Used by', '. package at the root of the project | 1 | 0', './store | 0 | 1']);
+    assert.equal(text(all(at(panel, 'package', '.'), 'h1')[0]), '. (package at the root of the project)');
+    assert.match(text(at(panel, 'package', 'store')), /Used by 1 package \. package at the root of the project$/);
 });
 
 test('what is not known is told as not known', () => {
@@ -125,21 +175,67 @@ test('what is not known is told as not known', () => {
     assert.match(store, /Declares Not known/);
     assert.match(store, /Depends on Not known/);
     assert.doesNotMatch(store, /undefined|NaN|null|\b0\b/);
-    assert.ok(rows(at(panel, 'directory', 'internal')).includes('store not analyzed | Not known | 1'));
+    assert.ok(rows(at(panel, 'directory', 'internal')).includes('./internal/store not analyzed | Not known | 1'));
     assert.match(text(at(panel, 'directory', 'internal')), /1 more package was not analyzed/);
 });
 
-test('a long list shows its start and then all of it', () => {
-    const many = Array.from({ length: 30 }, (_, i) => pkg(`p${i}`));
-    many.push(pkg('hub', { couplings_in: 30, depended_on_by: many.map((_, i) => i) }));
-    const page = at(shop({ packages: many }), 'package', 'hub');
-    assert.equal(links(page).filter(link => link.startsWith('./p')).length, 20);
-    const [more] = all(page, 'button');
-    assert.equal(text(more), 'Show all 30');
-    more.listeners.click();
-    assert.equal(links(page).filter(link => link.startsWith('./p')).length, 30);
-    assert.equal(all(page, 'button').length, 0);
-    assert.equal(text(document.activeElement), './p20');
+// Thirty packages, each used by the one named hub, and all of them in one directory.
+function many() {
+    const each = Array.from({ length: 30 }, (_, i) => pkg(`p/${String(i).padStart(2, '0')}`, { couplings_out: 1, depends_on: [30] }));
+    const packages = [...each, pkg('hub', { couplings_in: 30, depended_on_by: each.map((_, i) => i) })];
+    const [root] = shop().directories;
+    return shop({ packages, directories: [{ ...root, entries: [{ package: 30 }, { directory: 1 }] }, { ...root, path: 'p', packages: 30, entries: each.map((_, i) => ({ package: i })) }] });
+}
+const ofP = browser => browser.links.filter(link => /^\.\/p\/\d/.test(link)).length;
+
+test('a long list shows its start, and then all of it from where it stopped', async () => {
+    for (const address of ['#/packages/hub', '#/directories/p']) {
+        const browser = await browserAt(address, many());
+        assert.equal(ofP(browser), 20, address);
+        await browser.scrollTo(700);
+        await browser.press('Show all 30');
+        assert.equal(ofP(browser), 30, address);
+        assert.equal(browser.focus, './p/20');
+        assert.equal(browser.scroll, 700);
+        assert.doesNotMatch(browser.text, /Show all/);
+    }
+});
+
+test('back finds the list open, the place and the link that was used', async () => {
+    const browser = await browserAt('#/packages/hub', many());
+    await browser.press('Show all 30');
+    await browser.scrollTo(6833);
+    await browser.follow('#/packages/p/25');
+    assert.equal(browser.scroll, 0);
+    await browser.back();
+    assert.equal(ofP(browser), 30);
+    assert.equal(browser.scroll, 6833);
+    assert.equal(browser.focus, './p/25');
+});
+
+test('a detail that was open is open on the way back', async () => {
+    const browser = await browserAt('', shop());
+    await browser.toggle('local-complexity', true);
+    await browser.follow('#/packages/cmd/shop');
+    await browser.back();
+    assert.equal(document.getElementById('local-complexity').attributes.open, '');
+    await browser.toggle('local-complexity', false);
+    await browser.follow('#/packages/cmd/shop');
+    await browser.back();
+    assert.equal(document.getElementById('local-complexity').attributes.open, undefined);
+});
+
+test('a link to a section of the page leads to it, closes nothing, and does so again when it is used again', async () => {
+    const browser = await browserAt('#/packages/hub', many());
+    await browser.press('Show all 30');
+    for (let i = 0; i < 2; i += 1) {
+        document.shownFrom = null;
+        await browser.follow('#/packages/hub?used-by');
+        assert.equal(browser.focused, 'used-by');
+        assert.equal(browser.shownFrom, 'used-by');
+        assert.equal(ofP(browser), 30);
+        assert.equal(browser.entries, 2);
+    }
 });
 
 test('the search shows what it found, and what to do when it found nothing', () => {
@@ -170,7 +266,7 @@ test('a name with a tag is a text of the page', () => {
 });
 
 test('an analysis that does not arrive is told with what to do', () => {
-    const page = failurePage('it answered 500', () => {});
+    const page = failurePage({ why: 'it answered 500' });
     assert.match(text(page.content), /could not be loaded/);
     assert.match(text(page.content), /golang-coupling --web/);
     assert.deepEqual(all(page.content, 'button').map(text), ['Try again']);
@@ -190,57 +286,58 @@ test('the first Tab of a page that was just opened is of the top, and a link tha
     const browser = await browserAt('', shop());
     assert.match(browser.text, /^example\.com\/shop 4 packages/);
     assert.equal(browser.focused, null);
-    await browser.follow('#/packages/internal/order');
-    assert.match(browser.text, /Package \.\/internal\/order/);
-    assert.equal(browser.focused, 'h1');
-    assert.deepEqual(browser.scrolled, [0]);
-    assert.equal(document.title, './internal/order · example.com/shop · golang-coupling');
+    await browser.scrollTo(300);
+    await browser.follow('#/packages/cmd/shop');
+    assert.equal(browser.focus, './cmd/shop');
+    assert.equal(browser.scroll, 0);
+    assert.equal(document.title, './cmd/shop · example.com/shop · golang-coupling');
 });
 
-test('back shows the page before, where the browser had it', async () => {
-    const browser = await browserAt('#/directories/internal', shop());
-    await browser.follow('#/packages/internal/store');
-    await browser.back();
-    assert.match(browser.text, /Directory \.\/internal\//);
-    assert.deepEqual(browser.scrolled, [0]);
-});
-
-test('the link to what was not analyzed leads to it', async () => {
+test('the link to what was not analyzed leads to it, each time', async () => {
     const browser = await browserAt('', shop());
-    await browser.follow('#/not-analyzed');
-    assert.equal(browser.focused, 'not-analyzed');
-    assert.deepEqual(browser.scrolled, []);
+    for (let i = 0; i < 2; i += 1) {
+        document.shownFrom = null;
+        await browser.follow('#/not-analyzed');
+        assert.equal(browser.focused, 'not-analyzed');
+        assert.equal(browser.shownFrom, 'not-analyzed');
+    }
+    await browser.back();
+    assert.equal(browser.focus, 'See what was not analyzed');
 });
 
 test('writing in the search shows what it finds, says how many, and is one step of the history', async () => {
     const browser = await browserAt('#/directories/internal', shop());
+    await browser.scrollTo(90);
     for (const words of ['o', 'or', 'order']) await browser.write(words);
     assert.equal(browser.hash, '#/search/order');
     assert.equal(browser.said, '2 packages match “order”');
     assert.equal(browser.focused, 'query');
+    assert.equal(browser.scroll, 0);
     assert.equal(browser.entries, 2);
     await browser.enter();
     assert.equal(browser.hash, '#/packages/internal/order');
     assert.equal(browser.written, '');
-    assert.equal(browser.focused, 'h1');
+    assert.equal(browser.focus, './internal/order');
     await browser.back();
     assert.equal(browser.written, 'order');
+    assert.equal(browser.focused, 'a');
     await browser.back();
-    assert.match(browser.text, /Directory/);
+    assert.match(browser.text, /Directory with/);
     assert.equal(browser.written, '');
+    assert.equal(browser.scroll, 90);
 });
 
 test('a search that is emptied or cleared gives back the page where it started', async () => {
     const browser = await browserAt('#/directories/internal', shop());
     await browser.write('order');
     await browser.write('');
-    assert.match(browser.text, /Directory/);
+    assert.match(browser.text, /Directory with/);
     assert.equal(browser.focused, 'query');
     await browser.write('nothing');
     await browser.enter();
     assert.match(browser.text, /No package matches/);
     await browser.press('Clear the search');
-    assert.match(browser.text, /Directory/);
+    assert.match(browser.text, /Directory with/);
     assert.equal(browser.written, '');
     assert.equal(browser.focused, 'query');
 });
@@ -253,12 +350,31 @@ test('the address of a search that was kept shows it, and clearing it leads to t
     assert.match(browser.text, /Healthy/);
 });
 
-test('an analysis that does not arrive is told, and trying again shows it', async () => {
+test('an analysis that does not arrive is told, the wait for another try is seen, and the search waits too', async () => {
     const browser = await browserAt('', new Error('Failed to fetch'), { status: 500 }, shop());
     assert.match(browser.text, /could not be loaded .*Failed to fetch/);
     assert.equal(browser.said, 'The analysis could not be loaded');
-    await browser.press('Try again');
-    assert.match(browser.text, /it answered 500/);
-    await browser.press('Try again');
-    assert.match(browser.text, /Healthy/);
+    assert.equal(browser.canSearch, false);
+
+    for (const then of [
+        () => {
+            assert.match(browser.text, /still not available .*it answered 500/);
+            assert.equal(browser.said, 'The analysis is still not available');
+            assert.equal(browser.focus, 'Try again');
+        },
+        () => {
+            assert.match(browser.text, /Healthy/);
+            assert.equal(browser.focus, 'example.com/shop');
+            assert.equal(browser.canSearch, true);
+        },
+    ]) {
+        const answer = browser.slow();
+        await browser.press('Try again');
+        assert.equal(browser.focus, 'Trying…');
+        assert.equal(browser.said, 'Loading the analysis…');
+        await browser.press('Trying…'); // one try at a time
+        answer();
+        await browser.settle();
+        then();
+    }
 });

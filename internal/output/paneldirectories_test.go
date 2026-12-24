@@ -18,18 +18,18 @@ func TestTheDirectoriesOfThePanelHoldThePackagesAndTheDirectoriesBelowThem(t *te
 	}{
 		{"a directory with one package below is that package",
 			[]string{"cmd/shop", "internal/order", "internal/web"},
-			[]string{"(3): cmd/shop=cmd/shop internal=internal/", "internal(2): order=internal/order web=internal/web"}},
+			[]string{"(3): cmd/shop internal/", "internal(2): internal/order internal/web"}},
 		{"a directory with a package and others below has its own package first",
 			[]string{"store", "store/memory", "web"},
-			[]string{"(3): store=store/ web=web", "store(2): .=store memory=store/memory"}},
+			[]string{"(3): store/ web", "store(2): store store/memory"}},
 		{"a directory that only leads to another is told with it",
 			[]string{"a/b/c/one", "a/b/c/two", "z"},
-			[]string{"(3): a/b/c=a/b/c/ z=z", "a/b/c(2): one=a/b/c/one two=a/b/c/two"}},
+			[]string{"(3): a/b/c/ z", "a/b/c(2): a/b/c/one a/b/c/two"}},
 		{"what leads to every package is told from the first page",
 			[]string{"internal/order", "internal/web"},
-			[]string{"(2): internal/order=internal/order internal/web=internal/web"}},
-		{"the package of the analyzed directory", []string{"", "order"}, []string{"(2): .=. order=order"}},
-		{"only the package of the analyzed directory", []string{""}, []string{"(1): .=."}},
+			[]string{"(2): internal/order internal/web"}},
+		{"the package of the analyzed directory", []string{"", "order"}, []string{"(2): . order"}},
+		{"only the package of the analyzed directory", []string{""}, []string{"(1): ."}},
 		{"no package", nil, []string{"(0):"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -73,7 +73,7 @@ func TestAPackageThatWasNotReadIsInItsDirectoryAndNotInItsCount(t *testing.T) {
 	refer(project, in("internal/order"), in("internal/store"), coupling.Call)
 	project.Describe(in("internal/store"), coupling.Traits{Directory: directoryOf(in("internal/store"))})
 
-	want := []string{"(2): internal/order=internal/order internal/store=internal/store internal/web=internal/web"}
+	want := []string{"(2): internal/order internal/store internal/web"}
 	if got := directoriesTold(t, project); !slices.Equal(got, want) {
 		t.Errorf("the directories are %q, want %q", got, want)
 	}
@@ -106,10 +106,9 @@ func projectWith(directories ...string) *coupling.Project {
 }
 
 type toldPlace struct {
-	Label     string `json:"label"`
-	Package   *int   `json:"package"`
-	Directory *int   `json:"directory"`
-	Packages  int    `json:"packages"`
+	Package   *int `json:"package"`
+	Directory *int `json:"directory"`
+	Packages  int  `json:"packages"`
 }
 
 type toldPanel struct {
@@ -152,7 +151,7 @@ func directoriesTold(t *testing.T, project *coupling.Project) []string {
 	for _, each := range panel.Directories {
 		line := fmt.Sprintf("%s(%d):", each.Path, each.Packages)
 		for _, entry := range each.Entries {
-			line += " " + entry.Label + "=" + panel.path(entry)
+			line += " " + panel.path(entry)
 		}
 		told = append(told, line)
 	}

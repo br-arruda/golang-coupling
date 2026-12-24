@@ -17,7 +17,7 @@ type panelDirectory struct {
 	// NotRead is how many more there are of which nothing but what uses them is known, so that Out may be more than told.
 	NotRead int `json:"not_read,omitempty"`
 	// Entries are its own package, if it has one, and then what is below it, by name.
-	Entries []panelEntry `json:"entries"`
+	Entries []panelPlace `json:"entries"`
 	// Out is how many packages outside the directory those below it depend on, and In how many depend on them.
 	Out        int         `json:"couplings_out"`
 	In         int         `json:"couplings_in"`
@@ -29,12 +29,6 @@ type panelDirectory struct {
 type panelPlace struct {
 	Package   *int `json:"package,omitempty"`
 	Directory *int `json:"directory,omitempty"`
-}
-
-type panelEntry struct {
-	// Label is the path from the directory that has the entry, and "." for its own package.
-	Label string `json:"label"`
-	panelPlace
 }
 
 // panelPart is where some of the packages are that a directory is tied to, with how many they are. It is an entry of the
@@ -106,8 +100,8 @@ func directoriesWith(packages []panelPackage) []panelDirectory {
 // add puts in the list a directory with what the node has, and gives its place and the packages below it.
 func (t *directoryTree) add(path string, node *directoryNode) (place int, below []int) {
 	place = len(t.directories)
-	t.directories = append(t.directories, panelDirectory{Path: path, Entries: []panelEntry{}})
-	put := func(label string, at panelPlace, packages []int) {
+	t.directories = append(t.directories, panelDirectory{Path: path, Entries: []panelPlace{}})
+	put := func(at panelPlace, packages []int) {
 		of := &t.directories[place]
 		for _, pkg := range packages {
 			t.steps[pkg] = append([]step{{place, len(of.Entries)}}, t.steps[pkg]...)
@@ -117,21 +111,20 @@ func (t *directoryTree) add(path string, node *directoryNode) (place int, below 
 				of.Packages++
 			}
 		}
-		of.Entries = append(of.Entries, panelEntry{Label: label, panelPlace: at})
+		of.Entries = append(of.Entries, at)
 		below = append(below, packages...)
 	}
 	if node.own >= 0 {
-		put(".", panelPlace{Package: &node.own}, []int{node.own})
+		put(panelPlace{Package: &node.own}, []int{node.own})
 	}
 	for _, name := range slices.Sorted(maps.Keys(node.below)) {
 		next := node.below[name].first()
-		label := strings.TrimPrefix(strings.TrimPrefix(next.path, path), "/")
 		if len(next.below) == 0 {
-			put(label, panelPlace{Package: &next.own}, []int{next.own})
+			put(panelPlace{Package: &next.own}, []int{next.own})
 			continue
 		}
 		directory, packages := t.add(next.path, next)
-		put(label, panelPlace{Directory: &directory}, packages)
+		put(panelPlace{Directory: &directory}, packages)
 	}
 	return place, below
 }
@@ -183,7 +176,7 @@ func (t *directoryTree) parts(of ties) (packages int, parts []panelPart) {
 		return cmp.Or(cmp.Compare(len(of[b]), len(of[a])), strings.Compare(t.pathOf(a), t.pathOf(b)))
 	})
 	return packages, listOf(places, func(at step) panelPart {
-		return panelPart{panelPlace: t.directories[at.directory].Entries[at.entry].panelPlace, Packages: len(of[at])}
+		return panelPart{panelPlace: t.directories[at.directory].Entries[at.entry], Packages: len(of[at])}
 	})
 }
 

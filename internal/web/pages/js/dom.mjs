@@ -1,14 +1,23 @@
 /** An element with these attributes and children. A child that is a string is a text and never read as a page: the names of a
- *  project may hold anything. What is null or false is left out. */
+ *  project may hold anything. What is null, undefined or false is left out. */
 export function el(tag, attributes, ...children) {
     const node = document.createElement(tag);
     for (const [name, value] of Object.entries(attributes || {})) node.setAttribute(name, value);
-    node.append(...children.flat().filter(child => child !== null && child !== false).map(child => (typeof child === 'number' ? String(child) : child)));
+    node.append(...children.flat(Infinity).filter(child => (child ?? false) !== false).map(child => (typeof child === 'number' ? String(child) : child)));
     return node;
 }
 
-export function button(text, action) {
-    const node = el('button', { type: 'button' }, text);
-    node.addEventListener('click', action);
-    return node;
+// What fits in a line of a screen of 320 px, in the letters of a title and in those of the text.
+const FITS_A_TITLE = 22;
+const FITS_A_LINE = 30;
+
+/** The parts of a path, between which a line may break and nowhere else. One that fits in no line breaks where it must. */
+export function pathParts(path) {
+    return path.split(/(?<=\/)/).flatMap(part => {
+        if (part.length > FITS_A_LINE) return [part, el('wbr')];
+        return [el('span', { class: part.length > FITS_A_TITLE ? 'part long' : 'part' }, part), el('wbr')];
+    }).slice(0, -1);
 }
+
+/** A text with what is between two backquotes as code. */
+export const withCode = text => text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? el('code', null, part) : part));

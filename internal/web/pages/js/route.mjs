@@ -1,23 +1,25 @@
-// The page that is seen is in the address, so that back, forward, a reload and a kept address all work.
+// The page that is seen is in the address, and the section that a link led to, so that back, forward, a reload and a kept
+// address all work.
 const views = { directory: 'directories', package: 'packages', search: 'search' };
+const NOT_ANALYZED = '#/not-analyzed';
 
-export function addressOf(view, value = '') {
-    if (view === 'overview') return '#/';
-    if (view === 'unseen') return '#/not-analyzed';
-    return `#/${views[view]}/${value.split('/').map(encodeURIComponent).join('/')}`;
+export function addressOf(view, value = '', section = '') {
+    if (view === 'overview') return section ? NOT_ANALYZED : '#/';
+    return `#/${views[view]}/${value.split('/').map(encodeURIComponent).join('/')}${section && `?${section}`}`;
 }
 
 export function routeOf(hash) {
-    if (hash === '' || hash === '#' || hash === '#/') return { view: 'overview', value: '' };
-    if (hash === '#/not-analyzed') return { view: 'unseen', value: '' };
+    if (['', '#', '#/', '#/search/'].includes(hash)) return { view: 'overview', value: '', section: '' };
+    if (hash === NOT_ANALYZED) return { view: 'overview', value: '', section: 'not-analyzed' };
+    const [address, section = ''] = hash.split('?');
     for (const [view, name] of Object.entries(views)) {
         const start = `#/${name}/`;
-        if (!hash.startsWith(start)) continue;
+        if (!address.startsWith(start)) continue;
         try {
-            return { view, value: hash.slice(start.length).split('/').map(decodeURIComponent).join('/') };
+            return { view, value: address.slice(start.length).split('/').map(decodeURIComponent).join('/'), section };
         } catch {
             break; // an address that somebody cut
         }
     }
-    return { view: 'none', value: '' };
+    return { view: 'none', value: '', section: '' };
 }
