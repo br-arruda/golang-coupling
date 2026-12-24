@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -90,6 +91,25 @@ func TestAMomentIsAnalyzedAsTheDirectoryWasOnItsDayWithTheConfigurationOfNow(t *
 	}
 	if first, last := analyzedAt(t, moments[0]).History.Counted, analyzedAt(t, moments[4]).History.Counted; first != 2 || last != 5 {
 		t.Errorf("the first moment has a history of %d commits and the last one of %d, want 2, one of them before the series, and 5", first, last)
+	}
+}
+
+func TestASeriesWritesNothingInTheRepository(t *testing.T) {
+	repository := repositoryOf(t, writesAVariable)
+	commitChange(t, repository, filepath.Join(repository, "internal", "web", "web.go"))
+	// A file with another time and the same content is one that git would note in its index.
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(repository, "internal", "web", "web.go"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	before := stateOf(t, repository)
+
+	for _, moment := range seriesOf(t, analysis.Options{Path: repository}, 12).Moments {
+		analyzedAt(t, moment)
+	}
+
+	if after := stateOf(t, repository); !maps.Equal(after, before) {
+		t.Errorf("the files of the repository were\n%v\nand are\n%v", before, after)
 	}
 }
 
