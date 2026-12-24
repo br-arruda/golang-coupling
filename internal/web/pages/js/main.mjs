@@ -1,5 +1,6 @@
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { contentsAt, markSection, putContents, showInContents, signCuts } from './place.mjs';
+import { hasSection } from './report.mjs';
 import { addressOf, routeOf } from './route.mjs';
 import { search } from './search.mjs';
 import { failurePage, pageOf } from './views.mjs';
@@ -114,7 +115,8 @@ function render(how) {
 }
 
 function reach(section) {
-    const heading = document.getElementById(section) ?? content.querySelector('h1');
+    const isThere = last.route.view !== 'report' || hasSection(report.told, section);
+    const heading = isThere && document.getElementById(section) || content.querySelector('h1');
     heading.scrollIntoView();
     heading.focus({ preventScroll: true });
     markSection(content, section);

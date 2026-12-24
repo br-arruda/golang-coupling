@@ -27,7 +27,7 @@ export function pageOf(panel, route, open = [], code = new Map(), report = {}) {
     case 'issue':
         return issuePage(panel, route.value, open, code);
     case 'report':
-        return reportPage(panel, report, open);
+        return reportPage(panel, report, open, route.section);
     case 'search':
         return searchPage(panel, route.value, open);
     default:

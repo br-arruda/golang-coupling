@@ -309,3 +309,30 @@ test('the entry of the section that is read is marked in the contents, and stays
     await browser.scrollTo(0);
     assert.deepEqual(marked(), [], 'what is above the first section, as the contents on a narrow screen');
 });
+
+test('the address of a section that the report does not have says so, seen and heard', async () => {
+    const none = 'This report has no such section.';
+    const browser = await loaded('#/');
+    const answer = browser.slow();
+    await browser.follow('#/report/');
+    location.hash = '#/report/?nope';
+    await browser.settle();
+    assert.doesNotMatch(browser.text, /no such section/, 'nobody knows it before the report arrives');
+    answer();
+    for (let i = 0; i < 4; i += 1) await browser.settle();
+    assert.match(text(browser.element('header')), new RegExp(`Coupling Analysis Report ${none}`));
+    assert.equal(browser.said, none);
+    assert.equal(browser.focus, 'Coupling Analysis Report');
+    for (const id of ['query', 'content', 'worst-list-0']) { // what the page has under a name that is of no section
+        location.hash = `#/report/?${id}`;
+        await browser.settle();
+        assert.equal(browser.said, none);
+        assert.equal(browser.focus, 'Coupling Analysis Report');
+    }
+    for (const address of ['#/report/', '#/report/?worst', '#/report/?contents']) {
+        location.hash = address;
+        await browser.settle();
+        assert.doesNotMatch(browser.text, /no such section/);
+        assert.equal(browser.said, '');
+    }
+});
