@@ -24,20 +24,18 @@ func TestTheHotspotsAreShownWithTheWeightAndTheReachApartAndTheIssuesThatCount(t
 		`#1 ./internal/store (weight of its issues: 4; a change may reach 6 packages)
    🟠 High: Cascading Change Risk — ./internal/order → ./internal/store
    ⚪ 1 other does not count for the grade — see --all
-   → Review: `+review+`
 
 #2 ./internal/order (weight of its issues: 4; a change may reach 2 packages)
    🟠 High: Cascading Change Risk — ./internal/order → ./internal/store
    ⚪ 1 other does not count for the grade — see --all
-   → Review: `+review+`
 
 #3 ./internal/store/sql (weight of its issues: 4; a change may reach 1 package)
    🟠 High: Global Complexity — ./cmd/shop → ./internal/store/sql
-   → Review: `+review+`
 
 #4 ./cmd/shop (weight of its issues: 4; a change may reach 0 packages)
    🟠 High: Global Complexity — ./cmd/shop → ./internal/store/sql
-   → Review: `+review+`
+
+→ Review: `+review+`
 
 Not Analyzed (blind spots):
 `)
@@ -51,8 +49,8 @@ func TestWithAllTheIssuesThatDoNotCountAreToldAsWhatTheyAre(t *testing.T) {
 	got := written(t, hotspots)
 
 	for _, want := range []string{
-		"\n   🟠 High: Cascading Change Risk — ./internal/order → ./internal/store\n   ⚪ Low: God Package — ./internal/store → 130 functions, 12 types\n   → ",
-		"\n   🟡 Medium: Hidden Coupling — ./internal/billing → ./internal/order (a diagnostic: a place to look into, and no verdict)\n   → ",
+		"\n   🟠 High: Cascading Change Risk — ./internal/order → ./internal/store\n   ⚪ Low: God Package — ./internal/store → 130 functions, 12 types\n\n#",
+		"\n   🟡 Medium: Hidden Coupling — ./internal/billing → ./internal/order (a diagnostic: a place to look into, and no verdict)\n\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the text is\n%s\nwant in it\n%s", got, want)

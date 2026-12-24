@@ -26,7 +26,7 @@ const (
 	maxHotspotsDocument = 10
 )
 
-// review is what to do about any hotspot.
+// review is what to do about any hotspot, so it is said once.
 const review = "Confirm the shared reason for change and expected future changes; compare retaining the boundary, hiding knowledge, " +
 	"and moving related responsibilities."
 
@@ -43,8 +43,11 @@ func (h Hotspots) Write(w io.Writer) error {
 		parts = append(parts, fmt.Sprintf("#%d %s (weight of its issues: %d; a change may reach %s)\n%s", at+1,
 			h.Project.DisplayName(each.Package), each.Weight, numbered(each.Reach, "%d package", "%d packages"), h.issuesOf(each, names)))
 	}
-	if len(ranked) == 0 {
+	switch {
+	case len(ranked) == 0:
 		parts = append(parts, noHotspot)
+	case !h.Verbose: // which has what to check below each issue
+		parts = append(parts, "→ Review: "+review+"\n")
 	}
 	_, err := io.WriteString(w, joined("\n", append(parts, h.notAnalyzed(plain))...))
 	return err
@@ -56,7 +59,7 @@ func (s Summary) ranked(count int) []balance.Hotspot {
 	return all[:min(count, len(all))]
 }
 
-// issuesOf tells the issues of a hotspot and what to do about them.
+// issuesOf tells the issues of a hotspot.
 func (h Hotspots) issuesOf(hotspot balance.Hotspot, names names) string {
 	text, others := "", 0
 	for _, issue := range hotspot.Issues {
@@ -70,10 +73,7 @@ func (h Hotspots) issuesOf(hotspot balance.Hotspot, names names) string {
 		text += fmt.Sprintf("   %s %s count for the grade — see --all\n", severityMarks[balance.Low],
 			numbered(others, "%d other does not", "%d others do not"))
 	}
-	if h.Verbose {
-		return strings.TrimRight(text, "\n") + "\n"
-	}
-	return text + "   → Review: " + review + "\n"
+	return strings.TrimRight(text, "\n") + "\n"
 }
 
 func (h Hotspots) issue(issue balance.Issue, names names) string {

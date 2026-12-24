@@ -3,11 +3,11 @@ Top 5 Refactoring Targets
 
 #1 ./internal/pricing (weight of its issues: 4; a change may reach 3 packages)
    🟠 High: Cascading Change Risk — ./internal/web → ./internal/pricing
-   → Review: Confirm the shared reason for change and expected future changes; compare retaining the boundary, hiding knowledge, and moving related responsibilities.
 
 #2 ./internal/web (weight of its issues: 4; a change may reach 1 package)
    🟠 High: Cascading Change Risk — ./internal/web → ./internal/pricing
-   → Review: Confirm the shared reason for change and expected future changes; compare retaining the boundary, hiding knowledge, and moving related responsibilities.
+
+→ Review: Confirm the shared reason for change and expected future changes; compare retaining the boundary, hiding knowledge, and moving related responsibilities.
 
 Not Analyzed (blind spots):
 Run-specific notes:

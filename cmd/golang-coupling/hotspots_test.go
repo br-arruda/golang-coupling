@@ -10,7 +10,7 @@ import (
 func TestTheHotspotsArePrintedWithOrWithoutANumber(t *testing.T) {
 	root := projectOf(t, shop)
 	const (
-		first  = "#1 ./internal/rates (weight of its issues: 4; a change may reach 1 package)\n   🟠 High: Global Complexity — ./internal/web → ./internal/rates\n   → Review: "
+		first  = "#1 ./internal/rates (weight of its issues: 4; a change may reach 1 package)\n   🟠 High: Global Complexity — ./internal/web → ./internal/rates\n\n"
 		second = "\n#2 ./internal/web (weight of its issues: 4; a change may reach 0 packages)\n"
 	)
 	for _, test := range []struct {
