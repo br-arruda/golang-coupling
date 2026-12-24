@@ -3,6 +3,7 @@ package balance
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -56,6 +57,16 @@ func HiddenCouplings(project *coupling.Project, together []CoChange) []Issue {
 	return found
 }
 
+// percentage is the ratio without its decimals: rounded up, it could read as one that the code takes for more severe. It
+// goes down from the nearest one because in floating point a ratio of 0.57 times 100 is less than 57.
+func (c CoChange) percentage() int {
+	nearest := math.Round(c.Ratio * 100)
+	if nearest/100 > c.Ratio {
+		nearest--
+	}
+	return int(nearest)
+}
+
 // inOrder puts first the package whose import path sorts first.
 func (c CoChange) inOrder() CoChange {
 	if c.First.ImportPath > c.Second.ImportPath {
@@ -98,8 +109,8 @@ func hiddenCoupling(change CoChange) Issue {
 		Source:   change.First.ImportPath,
 		Target:   change.Second.ImportPath,
 		Description: fmt.Sprintf(
-			"Strong temporal co-change without code dependency: %s and %s changed together in %d commits (%.0f%% ratio).",
-			change.FirstFile, change.SecondFile, change.Commits, change.Ratio*100),
+			"Strong temporal co-change without code dependency: %s and %s changed together in %d commits (%d%% ratio).",
+			change.FirstFile, change.SecondFile, change.Commits, change.percentage()),
 		Action: "Confirm a shared change requirement before choosing a shared abstraction " +
 			"or retaining separate implementations.",
 		Score: 1 - change.Ratio,
