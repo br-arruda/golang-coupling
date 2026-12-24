@@ -45,8 +45,8 @@ func (k Kind) Diagnostic() bool { return k == AccidentalVolatility }
 type Issue struct {
 	Kind     Kind
 	Severity Severity
-	// Source and Target are the import path of a package, or a count of packages: "12 dependencies" as the target,
-	// "25 dependents" as the source.
+	// Source and Target are the import path of a package, or a count: "12 dependencies" or "130 functions, 12 types" as
+	// the target, "25 dependents" as the source.
 	Source string
 	Target string
 	// Description says what was found.

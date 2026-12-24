@@ -1,0 +1,331 @@
+package balance
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+)
+
+const structureModule = "example.com/app"
+
+// notKnown ends the description of a finding about a package of which nothing is known.
+const notKnown = " Its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered."
+
+var defaultLimits = Limits{Dependencies: 30, Dependents: 20}
+
+func packageOfStructure(name string) coupling.Package {
+	return coupling.Package{ImportPath: structureModule + "/" + name, ModulePath: structureModule}
+}
+
+func TestAPackageWithTooManyFunctionsOrTypesIsAGodPackage(t *testing.T) {
+	const none Severity = 0
+	for _, test := range []struct {
+		functions, types int
+		want             Severity
+	}{
+		{120, 60, none},
+		{121, 0, Medium},
+		{0, 61, Medium},
+		{240, 120, Medium},
+		{241, 0, High},
+		{0, 121, High},
+		{241, 61, High},
+	} {
+		project := coupling.NewProject(structureModule)
+		store := packageOfStructure("store")
+		project.AddPackage(store)
+		project.Describe(store, coupling.Traits{Functions: test.functions, Types: test.types})
+
+		var got Severity
+		for _, issue := range Structure(project, defaultLimits) {
+			got = issue.Severity
+		}
+
+		if got != test.want {
+			t.Errorf("with %d functions and %d types the severity is %q, want %q", test.functions, test.types, got, test.want)
+		}
+	}
+}
+
+func TestAGodPackageGivesItsCountsAgainstTheirLimits(t *testing.T) {
+	project := coupling.NewProject(structureModule)
+	store := packageOfStructure("store")
+	project.AddPackage(store)
+	project.AddPackage(packageOfStructure("undescribed"))
+	project.Describe(store, coupling.Traits{Functions: 130, Types: 12})
+
+	want := []Issue{{
+		Kind:        GodPackage,
+		Severity:    Medium,
+		Source:      "example.com/app/store",
+		Target:      "130 functions, 12 types",
+		Description: "The package is large (functions: 130/120, types: 12/60)." + notKnown,
+		Action: "If its responsibilities evolve independently, consider a package for each, named after what it provides, " +
+			"as net/http leaves cookies to net/http/cookiejar.",
+		Score: 0.5,
+	}}
+	if got := Structure(project, defaultLimits); !slices.Equal(got, want) {
+		t.Errorf("the issues are\n%+v, want\n%+v", got, want)
+	}
+}
+
+// wiredTo makes a project in which a package, named app, refers to this many others, more than once and to itself too.
+func wiredTo(dependencies int) *coupling.Project {
+	project, app := coupling.NewProject(structureModule), packageOfStructure("app")
+	for i := range dependencies {
+		refer(project, app, packageOfStructure(fmt.Sprintf("dependency%d", i)))
+	}
+	refer(project, app, app)
+	refer(project, app, coupling.Package{ImportPath: "net/http"})
+	return project
+}
+
+// refer puts two references from a package to another in a project, and the packages of the project themselves.
+func refer(project *coupling.Project, source, target coupling.Package) {
+	for _, pkg := range []coupling.Package{source, target} {
+		if pkg.ModulePath == structureModule {
+			project.AddPackage(pkg)
+		}
+	}
+	for line := range 2 {
+		project.AddReference(source, target, coupling.Reference{Kind: coupling.Call, Line: line})
+	}
+}
+
+// expectSeverity checks the only issue that there should be, and that there is none when no severity is wanted.
+func expectSeverity(t *testing.T, found []Issue, want Severity, score float64) {
+	t.Helper()
+	if want == 0 && len(found) == 0 {
+		return
+	}
+	if len(found) != 1 || found[0].Severity != want || math.Abs(found[0].Score-score) > 1e-12 {
+		t.Errorf("the issues are %+v, want one, %q with the score %v", found, want, score)
+	}
+}
+
+func TestAPackageThatDependsOnTooManyOthersHasHighEfferentCoupling(t *testing.T) {
+	const none Severity = 0
+	for _, test := range []struct {
+		limit        uint
+		dependencies int
+		want         Severity
+		score        float64
+	}{
+		{30, 30, none, 0},
+		{30, 45, Medium, 0.5},
+		{30, 60, Medium, 1 - 60.0/90},
+		{30, 61, High, 1 - 61.0/90},
+		{4, 4, none, 0},
+		{4, 6, Medium, 0.5},
+		{4, 9, High, 0.25},
+		{4, 12, High, 0},
+		{4, 13, High, 0},
+		{0, 1, High, 0},
+		{math.MaxUint, 40, none, 0},
+	} {
+		expectSeverity(t, Structure(wiredTo(test.dependencies), Limits{test.limit, 20}), test.want, test.score)
+	}
+}
+
+func TestHighEfferentCouplingCountsTheDependencies(t *testing.T) {
+	want := []Issue{{
+		Kind:        HighEfferentCoupling,
+		Severity:    Medium,
+		Source:      "example.com/app/app",
+		Target:      "45 dependencies",
+		Description: "The package depends on 45 other packages of the project (threshold: 30)." + notKnown,
+		Action: "If its responsibilities evolve independently, consider a package for each, named after what it provides, " +
+			"as net/http leaves cookies to net/http/cookiejar.",
+		Score: 0.5,
+	}}
+	if got := Structure(wiredTo(45), defaultLimits); !slices.Equal(got, want) {
+		t.Errorf("the issues are\n%+v, want\n%+v", got, want)
+	}
+}
+
+func TestTheWiringOfAnEntrypointIsExpected(t *testing.T) {
+	want := []Issue{{
+		Kind:        HighEfferentCoupling,
+		Severity:    Low,
+		Source:      "example.com/app/app",
+		Target:      "90 dependencies",
+		Description: "The entrypoint wires 90 packages of the project (threshold: 30): expected where a program starts, not a defect.",
+		Action:      "No action needed: an entrypoint is expected to depend on many packages.",
+		Score:       0,
+	}}
+	app, command := packageOfStructure("app"), packageOfStructure("cmd/app")
+	volatile := coupling.VolatilityEvidence{Subdomain: coupling.Core}
+
+	itself := wiredTo(90)
+	itself.Describe(app, coupling.Traits{Command: true, Volatility: volatile})
+	calledByACommand := wiredTo(90)
+	calledByACommand.Describe(app, coupling.Traits{Volatility: volatile})
+	calledByACommand.Describe(command, coupling.Traits{Command: true})
+	refer(calledByACommand, command, app)
+
+	for name, project := range map[string]*coupling.Project{"a command": itself, "what a command calls": calledByACommand} {
+		if got := Structure(project, defaultLimits); !slices.Equal(got, want) {
+			t.Errorf("with %s, the issues are\n%+v, want\n%+v", name, got, want)
+		}
+	}
+}
+
+// usedBy makes a project in which this many packages refer to one, named store.
+func usedBy(dependents int) *coupling.Project {
+	project, store := coupling.NewProject(structureModule), packageOfStructure("store")
+	project.AddPackage(store)
+	for i := range dependents {
+		refer(project, packageOfStructure(fmt.Sprintf("dependent%d", i)), store)
+	}
+	return project
+}
+
+func TestAPackageThatTooManyOthersDependOnHasHighAfferentCoupling(t *testing.T) {
+	const none Severity = 0
+	for _, test := range []struct {
+		limit      uint
+		dependents int
+		want       Severity
+		score      float64
+	}{
+		{20, 20, none, 0},
+		{20, 21, Medium, 1 - 21.0/60},
+		{20, 40, Medium, 1 - 40.0/60},
+		{20, 41, High, 1 - 41.0/60},
+		{20, 61, High, 0},
+		{2, 2, none, 0},
+		{2, 3, Medium, 0.5},
+		{2, 5, High, 1 - 5.0/6},
+	} {
+		expectSeverity(t, Structure(usedBy(test.dependents), Limits{30, test.limit}), test.want, test.score)
+	}
+}
+
+func TestHighAfferentCouplingCountsTheDependents(t *testing.T) {
+	want := []Issue{{
+		Kind:        HighAfferentCoupling,
+		Severity:    Medium,
+		Source:      "30 dependents",
+		Target:      "example.com/app/store",
+		Description: "30 other packages of the project depend on this one (threshold: 20)." + notKnown,
+		Action:      "If it hides volatile knowledge, consider a small interface that offers only what its dependents use.",
+		Score:       0.5,
+	}}
+	if got := Structure(usedBy(30), defaultLimits); !slices.Equal(got, want) {
+		t.Errorf("the issues are\n%+v, want\n%+v", got, want)
+	}
+}
+
+func TestAPreludeIsExpectedToHaveManyDependents(t *testing.T) {
+	project, store := usedBy(100), packageOfStructure("store")
+	project.Describe(store, coupling.Traits{Prelude: true, Functions: 121})
+
+	got := Structure(project, defaultLimits)
+
+	if len(got) != 1 || got[0].Kind != GodPackage {
+		t.Errorf("the issues of a large prelude with 100 dependents are %+v, want only the one of its size", got)
+	}
+}
+
+func TestTheSeverityOfAFindingFollowsTheVolatilityOfItsPackage(t *testing.T) {
+	const (
+		stable = "so this is acceptable, and only risky if the package becomes volatile."
+		medium = "so the severity is Medium at most."
+		kept   = "so the severity is not lowered."
+	)
+	for _, test := range []struct {
+		evidence        coupling.VolatilityEvidence
+		ofMedium, ofBig Severity
+		rests           string
+	}{
+		{coupling.VolatilityEvidence{Subdomain: coupling.Supporting, HistoryRead: true, Commits: 99}, Low, Low,
+			"Its volatility is Low (Supporting subdomain), " + stable},
+		{coupling.VolatilityEvidence{Subdomain: coupling.Generic, Override: coupling.HighVolatility}, Low, Low,
+			"Its volatility is Low (Generic subdomain), " + stable},
+		{coupling.VolatilityEvidence{Subdomain: coupling.Core, Override: coupling.LowVolatility}, Medium, High,
+			"Its volatility is High (Core subdomain), " + kept},
+		{coupling.VolatilityEvidence{Override: coupling.LowVolatility}, Low, Low,
+			"Its volatility is Low (declared by the project), " + stable},
+		{coupling.VolatilityEvidence{Override: coupling.MediumVolatility}, Medium, Medium,
+			"Its volatility is Medium (declared by the project), " + medium},
+		{coupling.VolatilityEvidence{Override: coupling.HighVolatility}, Medium, High,
+			"Its volatility is High (declared by the project), " + kept},
+		{coupling.VolatilityEvidence{HistoryRead: true, Commits: 1}, Low, Low,
+			"Its volatility is Low (commits in the window of the history: 1), " + stable},
+		{coupling.VolatilityEvidence{HistoryRead: true, Commits: 6}, Medium, Medium,
+			"Its volatility is Medium (commits in the window of the history: 6), " + medium},
+		{coupling.VolatilityEvidence{HistoryRead: true, Commits: 26}, Medium, High,
+			"Its volatility is High (commits in the window of the history: 26), " + kept},
+		{coupling.VolatilityEvidence{}, Medium, High, strings.TrimSpace(notKnown)},
+	} {
+		for limit, want := range map[uint]Severity{30: test.ofMedium, 20: test.ofBig} {
+			for kind, got := range hubOfAllKinds(limit, test.evidence) {
+				if got.Severity != want || !strings.HasSuffix(got.Description, "). "+test.rests) {
+					t.Errorf("%s of a package with %+v is %s: %q\nwant %s, resting on %q",
+						kind, test.evidence, got.Severity, got.Description, want, test.rests)
+				}
+				if idle := got.Action == "No action needed while this package stays stable."; idle != (want == Low) {
+					t.Errorf("%s of a package with %+v is %s, and its action is %q", kind, test.evidence, got.Severity, got.Action)
+				}
+			}
+		}
+	}
+}
+
+// hubOfAllKinds gives by kind the three findings of one package with this evidence: 45 dependencies and 45 dependents
+// under one limit, and a size that is as far above its own.
+func hubOfAllKinds(limit uint, evidence coupling.VolatilityEvidence) map[Kind]Issue {
+	const count = 45
+	hub, project := packageOfStructure("app"), wiredTo(count)
+	for i := range count {
+		refer(project, packageOfStructure(fmt.Sprintf("dependent%d", i)), hub)
+	}
+	project.Describe(hub, coupling.Traits{Functions: count * maxFunctions / int(limit), Volatility: evidence})
+
+	found := map[Kind]Issue{GodPackage: {}, HighEfferentCoupling: {}, HighAfferentCoupling: {}}
+	for _, issue := range Structure(project, Limits{limit, limit}) {
+		found[issue.Kind] = issue
+	}
+	return found
+}
+
+func TestAPackageWithinTheLimitsHasNoIssueHoweverVolatile(t *testing.T) {
+	for _, volatility := range []coupling.Volatility{coupling.LowVolatility, coupling.MediumVolatility, coupling.HighVolatility} {
+		project, app := wiredTo(30), packageOfStructure("app")
+		project.Describe(app, coupling.Traits{Functions: 120, Types: 60, Volatility: coupling.VolatilityEvidence{Override: volatility}})
+
+		if got := Structure(project, defaultLimits); len(got) != 0 {
+			t.Errorf("with %s volatility, the issues are %+v, want none", volatility, got)
+		}
+	}
+}
+
+func TestTheStructureIsTheSameWhateverTheOrderInWhichTheProjectWasFilled(t *testing.T) {
+	const packages = 6
+	filled := func(order []int) []Issue {
+		project := coupling.NewProject(structureModule)
+		named := func(i int) coupling.Package { return packageOfStructure(fmt.Sprintf("p%d", i)) }
+		for _, i := range order {
+			project.Describe(named(i), coupling.Traits{Functions: 121 + i})
+			for _, j := range order {
+				refer(project, named(i), named(j))
+			}
+		}
+		return Structure(project, Limits{Dependencies: 3, Dependents: 3})
+	}
+
+	want := filled([]int{0, 1, 2, 3, 4, 5})
+
+	if len(want) != 3*packages {
+		t.Fatalf("the project has %d issues, want three of each package: %+v", len(want), want)
+	}
+	for _, order := range [][]int{{5, 4, 3, 2, 1, 0}, {3, 0, 5, 1, 4, 2}} {
+		if got := filled(order); !slices.Equal(got, want) {
+			t.Errorf("filled in the order %v, the project has the issues\n%+v, want\n%+v", order, got, want)
+		}
+	}
+}

@@ -39,13 +39,15 @@ type identity struct {
 var (
 	dependentCount  = regexp.MustCompile(`^\d+ dependents$`)
 	dependencyCount = regexp.MustCompile(`^\d+ dependencies$`)
+	size            = regexp.MustCompile(`^\d+ functions, \d+ types$`)
 )
 
-// identity leaves the counts out: a package with one dependency more has the same issue as before.
+// identity leaves the counts out: a package with one dependency or one function more has the same issue as before.
 func (i Issue) identity() identity {
+	target := dependencyCount.ReplaceAllString(i.Target, "<count> dependencies")
 	return identity{
 		kind:   i.Kind,
 		source: dependentCount.ReplaceAllString(i.Source, "<count> dependents"),
-		target: dependencyCount.ReplaceAllString(i.Target, "<count> dependencies"),
+		target: size.ReplaceAllString(target, "<count> functions, <count> types"),
 	}
 }
