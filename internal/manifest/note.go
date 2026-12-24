@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"fmt"
 	"path"
 	"slices"
 	"strconv"
@@ -150,22 +151,24 @@ func mostlyWideHistory(facts Facts) string {
 }
 
 // wideCommits is for a history that is still evidence: the note of one that is not has the same numbers. What these commits
-// changed is told as counted only where it was read.
+// changed tells whether they count, and where it could not be read they do.
 func wideCommits(facts Facts) string {
 	if facts.WideCommits == 0 || facts.MostlyWide {
 		return ""
 	}
-	leftOut, still := "they were", "they still count: what they"
+	they, count := "they", "count"
 	if facts.WideCommits == 1 {
-		leftOut, still = "it was", "it still counts: what it"
+		they, count = "it", "counts"
 	}
-	text := shareOfWideCommits(facts) + ", so " + leftOut + " left out by design: a commit that wide, such as a sweep of a " +
-		"linter or a change across the project, says nothing of one package nor of a tie between two."
+	text := fmt.Sprintf("%d of %s that changed Go code, tests aside, did so in more than %d packages, so %s %s neither for how often a "+
+		"package changes nor for what changes together. %s still %s", facts.WideCommits,
+		counted(facts.WideCommits+facts.CountedCommits, "commit", "commits"), facts.MaxPackages, they, count,
+		strings.ToUpper(they[:1])+they[1:], count)
 	if facts.ExportsNotRead {
-		return text
+		return text + " in a package that many others use or whose variables another one writes, as what " + they +
+			" changed of it could not be read."
 	}
-	return text + " For one thing " + still + " changed of the declarations that other packages use, in a package that many " +
-		"others depend on or whose variables others write."
+	return text + " for one thing: a change of what many packages use, or of a variable that another one writes."
 }
 
 func shareOfWideCommits(facts Facts) string {
@@ -181,8 +184,8 @@ func exportsNotRead(facts Facts) string {
 	if facts.LackingVersions != "" {
 		reason, remedy = "The repository is a partial clone that lacks "+facts.LackingVersions, "; "+fetchMissing
 	}
-	return reason + ", so what the commits changed of what a package exports is not known, and every commit of a package " +
-		"that many others depend on, or whose variables others write, counts" + remedy + "."
+	return reason + ", so what the commits changed of the declarations that other packages use is not known, and every commit " +
+		"of a package that many others depend on, or whose variables others write, counts, the wide ones too" + remedy + "."
 }
 
 func notCheckedOut(files []string, unknown lost) string {

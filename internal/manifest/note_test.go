@@ -45,29 +45,26 @@ func TestAHistoryCutByAShallowCloneIsToldWithWhatFollowsAndHowToFetchTheRest(t *
 		"what they changed is not known and commits before them may be missing" + follows + remedy})
 }
 
-func TestTheCommitsThatWereTooWideAreToldWithHowManyOfHowManyAndWhy(t *testing.T) {
+func TestTheCommitsThatWereTooWideAreToldWithHowManyOfHowManyAndWhatTheyStillCountFor(t *testing.T) {
 	const (
-		why = "left out by design: a commit that wide, such as a sweep of a linter or a change across the project, says " +
-			"nothing of one package nor of a tie between two."
-		still = " For one thing they still count: what they changed of the declarations that other packages use, in a package " +
-			"that many others depend on or whose variables others write."
+		leftOut = " neither for how often a package changes nor for what changes together."
+		still   = ": a change of what many packages use, or of a variable that another one writes."
+		unread  = " in a package that many others use or whose variables another one writes, as what "
 	)
 	for _, test := range []struct {
-		wide, counted int
-		want, count   string
+		wide, counted       int
+		share, still, there string
 	}{
-		{8, 63, "8 of 71 commits of the window that changed Go files, tests aside, did so in more than 8 packages, so they were ",
-			"they still count: what they"},
-		{1, 70, "1 of 71 commits of the window that changed Go files, tests aside, did so in more than 8 packages, so it was ",
-			"it still counts: what it"},
-		{1, 0, "1 of 1 commit of the window that changed Go files, tests aside, did so in more than 8 packages, so it was ",
-			"it still counts: what it"},
+		{8, 63, "8 of 71 commits that changed Go code, tests aside, did so in more than 8 packages, so they count", " They still count for one thing", " They still count" + unread + "they"},
+		{1, 70, "1 of 71 commits that changed Go code, tests aside, did so in more than 8 packages, so it counts", " It still counts for one thing", " It still counts" + unread + "it"},
+		{1, 0, "1 of 1 commit that changed Go code, tests aside, did so in more than 8 packages, so it counts", " It still counts for one thing", " It still counts" + unread + "it"},
 	} {
 		facts := Facts{WideCommits: test.wide, CountedCommits: test.counted, MaxPackages: 8}
-		expectNotes(t, facts, Note{"wide-commits", test.want + why + strings.Replace(still, "they still count: what they", test.count, 1)})
+		expectNotes(t, facts, Note{"wide-commits", test.share + leftOut + test.still + still})
 		facts.ExportsNotRead = true
-		if got := New(facts).Notes[0]; got.Text != test.want+why {
-			t.Errorf("where the earlier versions of the files could not be read, the note is %q, want it to say no more than %q", got.Text, test.want+why)
+		want := test.share + leftOut + test.there + " changed of it could not be read."
+		if got := New(facts).Notes[0]; got.Text != want {
+			t.Errorf("where the earlier versions of the files could not be read, the note is\n%q, want\n%q", got.Text, want)
 		}
 	}
 
@@ -275,8 +272,8 @@ func everything() Facts {
 }
 
 func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
-	const follows = ", so what the commits changed of what a package exports is not known, and every commit of a package that " +
-		"many others depend on, or whose variables others write, counts"
+	const follows = ", so what the commits changed of the declarations that other packages use is not known, and every commit of a package that " +
+		"many others depend on, or whose variables others write, counts, the wide ones too"
 
 	expectNotes(t, Facts{ExportsNotRead: true},
 		Note{"exports-not-read", "The earlier versions of the files could not be read from the repository" + follows + "."})

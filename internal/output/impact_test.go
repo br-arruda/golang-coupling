@@ -105,7 +105,12 @@ func TestTheAttentionSaysHowManyCommitsChangedWhatOthersUseWhereThatWasRead(t *t
 		{history(9, false), uncertain, "(10/100; the volatility of what others use of it is Low: 2 of 9 commits changed that, or may have, wide ones included)"},
 		{history(426, true), usedAfter(4, 9),
 			"(30/100; the volatility of what others use of it is not known, and counts as High: at least 4 of at least 435 commits changed that, wide ones included)"},
-		{history(426, false), coupling.UseEvidence{Unreadable: true}, "(30/100)"},
+		{history(1, false), coupling.UseEvidence{Unreadable: true, Wide: 7}, "(20/100; the volatility of what others use of it is Medium: " +
+			"8 of 8 commits may have changed that, wide ones included, as the earlier versions of its files could not be read)"},
+		{history(2, true), coupling.UseEvidence{Unreadable: true}, "(30/100; the volatility of what others use of it is not known, and counts as High: " +
+			"at least 2 of at least 2 commits may have changed that, wide ones included, as the earlier versions of its files could not be read)"},
+		{declared, coupling.UseEvidence{Unreadable: true}, "(20/100)"},
+		{history(426, false), coupling.UseEvidence{}, "(30/100)"},
 		{declared, usedAfter(4, 9), "(20/100)"},
 	} {
 		project, store := hub(1, 0), in("internal/store")

@@ -44,9 +44,9 @@ func (r Report) closing() string {
 // whatIsLow says of each kind that can be Low when it is and why.
 const whatIsLow = "An issue is Low when it is expected by design (the many dependencies of an entrypoint), when what it is about " +
 	"is stable, as it hardly changed in the window or the project declares it so (a large package, one with many dependencies, " +
-	"what a package with many dependents exports, the target of a strong coupling, and its source too when that writes a variable " +
-	"of the target), or when it is a Primitive Obsession, always Low because only a person can say whether its parameters hide " +
-	"a meaning."
+	"what the others use of a package with many dependents, the target of a strong coupling, its source too when that writes a " +
+	"variable of the target, or the variable alone when no commit changed it), or when it is a Primitive Obsession, always Low " +
+	"because only a person can say whether its parameters hide a meaning."
 
 func (r Report) notListed() string {
 	if r.Report.LowLeftOut == 0 {

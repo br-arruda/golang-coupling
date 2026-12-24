@@ -5,6 +5,7 @@ import (
 	"maps"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,8 +31,14 @@ func commitFiles(t *testing.T, repository string, files map[string]string) {
 
 func wantUsed(t *testing.T, got *analysis.Analysis, directory string, want coupling.UseEvidence) {
 	t.Helper()
-	if traits, _ := got.Project.Traits(packageOf(directory)); !reflect.DeepEqual(traits.Used, want) {
-		t.Errorf("of what others use of %s the project knows %+v, want %+v", directory, traits.Used, want)
+	traits, _ := got.Project.Traits(packageOf(directory))
+	used := traits.Used
+	used.Changes = slices.Clone(used.Changes)
+	for i := range used.Changes {
+		used.Changes[i].Doubtful = nil // unparsed_test.go has the tests of these
+	}
+	if !reflect.DeepEqual(used, want) {
+		t.Errorf("of what others use of %s the project knows %+v, want %+v", directory, used, want)
 	}
 }
 
@@ -103,6 +110,43 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 		"a method of a used type that nobody calls": {"var _ kit.Tool", []map[string]string{
 			kit("type Tool int\nfunc (Tool) Run() {}"), kit("type Tool int\nfunc (Tool) Run() error { return nil }"),
 		}, of()},
+		"a method, a field and an embedded method of types that are not exported, which a function gives": {"var _, _, _ = kit.New().Run(), kit.New().Size, kit.New().Stop()", []map[string]string{
+			kit("type base int\ntype tool struct{ base; Size int }\nfunc New() *tool { return nil }\nfunc (base) Stop() int { return 0 }\nfunc (*tool) Run() int { return 0 }"),
+			kit("type base int\ntype tool struct{ base; Size int }\nfunc New() *tool { return nil }\nfunc (base) Stop() int { return 0 }\nfunc (*tool) Run() any { return 0 }"),
+			kit("type base int\ntype tool struct{ base; Size any }\nfunc New() *tool { return nil }\nfunc (base) Stop() int { return 0 }\nfunc (*tool) Run() any { return 0 }"),
+			kit("type base int\ntype tool struct{ base; Size any }\nfunc New() *tool { return nil }\nfunc (base) Stop() any { return 0 }\nfunc (*tool) Run() any { return 0 }"),
+		}, altered("base.Stop", "tool", "tool.Run")},
+		"a method of an interface that is not exported, which a variable has": {"func _() { kit.Default.Run() }", []map[string]string{
+			kit("type runner interface{ Run() }\nvar Default runner"), kit("type runner interface{ Run() error }\nvar Default runner"),
+		}, altered("runner")},
+		"a body, a field and a method that no other package can name, of a type that is not exported": {"var _ = kit.New().Run()", []map[string]string{
+			kit("type tool struct{}\nfunc New() *tool { return nil }\nfunc (*tool) Run() int { return 0 }"),
+			kit("type tool struct{ size int }\nfunc New() *tool { return nil }\nfunc (t *tool) Run() int { return t.size }\nfunc (*tool) step() {}"),
+		}, of()},
+		"another name for a type that is not exported, after a change of its method": {"var _, _ = kit.New(1).Run()", []map[string]string{
+			kit("type thing int\nfunc New(int) interface{} { return nil }\nfunc (thing) Run() int { return 0 }"),
+			kit("type thing int\nfunc New(int) interface{} { return nil }\nfunc (thing) Run() (int, error) { return 0, nil }"),
+			kit("type tool int\nfunc New(int) interface{} { return nil }\nfunc (tool) Run() (int, error) { return 0, nil }"),
+			kit("type tool int\nfunc New(int, ...int) tool { return 0 }\nfunc (tool) Run() (int, error) { return 0, nil }"),
+		}, altered("New", "tool.Run")},
+		"another name for a method of a type that is not exported": {"var _ = kit.New().Run()", []map[string]string{
+			kit("type tool int\nfunc New() tool { return 0 }\nfunc (tool) Do() int { return 0 }"),
+			kit("type tool int\nfunc New() tool { return 0 }\nfunc (tool) Run() int { return 0 }"),
+		}, of(coupling.UseChange{Renamed: []string{"tool.Run"}})},
+		"a type that is no longer exported, with its method": {"var _ = kit.New(1).Run()", []map[string]string{
+			kit("type Tool int\nfunc New(int) any { return 0 }\nfunc (Tool) Run() int { return 0 }"),
+			kit("type tool int\nfunc New(int) any { return 0 }\nfunc (tool) Run() int { return 0 }"),
+			kit("type tool int\nfunc New(int) tool { return 0 }\nfunc (tool) Run() int { return 0 }"),
+		}, of(coupling.UseChange{Altered: []string{"New"}}, coupling.UseChange{Renamed: []string{"tool", "tool.Run"}})},
+		"a type that is now exported, after a change of its method": {"var _ = kit.New(1).Run()", []map[string]string{
+			kit("type tool int\nfunc New(int) any { return 0 }\nfunc (tool) Run() any { return 0 }"),
+			kit("type tool int\nfunc New(int) any { return 0 }\nfunc (tool) Run() int { return 0 }"),
+			kit("type Tool int\nfunc New(int) any { return 0 }\nfunc (Tool) Run() int { return 0 }"),
+			kit("type Tool int\nfunc New(int) Tool { return 0 }\nfunc (Tool) Run() int { return 0 }"),
+		}, altered("New", "Tool.Run")},
+		"a function that is now exported, after a change of it": {"var _ = kit.Build()", []map[string]string{
+			kit("func build() any { return 0 }"), kit("func build() int { return 0 }"), kit("func Build() int { return 0 }"),
+		}, of()},
 		"another name, after a change under the older one": {"var _, _ = kit.Build()", []map[string]string{
 			kit("func Make() (int, error) { return 1, nil }"), kit("func Build() (int, error) { return 1, nil }"),
 		}, of(coupling.UseChange{Renamed: []string{"Build"}}, coupling.UseChange{Altered: []string{"Build"}})},
@@ -163,6 +207,27 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 		"a version that cannot be parsed, and its repair": {"var _ = kit.Make()", []map[string]string{
 			kit("func Make() int { return 1 }\n<<<<<<< ours"), kit("func Make() int { return 1 }\n<<<<<<< theirs"), kit("func Make() int { return 1 }"),
 		}, of(unparsed, unparsed, unparsed)},
+		"another name in a version that cannot be parsed, after a change under the older one and one of its body": {"var _, _ = kit.Build()", []map[string]string{
+			kit("func Make() (int, error) { return 1, nil }"), kit("func Make() (int, error) { return 2, nil }"), kit("func Build() (int, error) { return 1, nil }\n<<<<<<< ours"),
+			kit("func Build() (int, error) { return 1, nil }"),
+		}, of(unparsed, unparsed, unparsed)},
+		"another name in a version that cannot be parsed, of which another file is the repair": {"var _, _ = kit.Build()", []map[string]string{
+			kit("func Make() (int, error) { return 1, nil }"), kit("func Build() (int, error) { return 1, nil }\n<<<<<<< ours"),
+			{"kit/kit.go": "", "kit/build.go": "package kit\n\nfunc Build() (int, error) { return 1, nil }\n"},
+		}, of(unparsed, unparsed, unparsed)},
+		"an addition in a version that cannot be parsed, after a change of another": {"var _, _ = kit.Make(), kit.Limit", []map[string]string{
+			kit("func Make() any { return 1 }"), kit("func Make() any { return 1 }\nconst Limit = 1\n<<<<<<< ours"),
+			kit("func Make() any { return 1 }\nconst Limit = 1"),
+		}, of(unparsed, unparsed, coupling.UseChange{Altered: []string{"Make"}})},
+		"an addition in a version that cannot be parsed, beside a change in another file": {"var _, _ = kit.Make(), kit.Limit", []map[string]string{
+			{"kit/kit.go": "package kit\n\nfunc Make() any { return 1 }\n", "kit/rate.go": "package kit\n\nconst Rate = 1\n"},
+			{"kit/kit.go": "package kit\n\nfunc Make() any { return 1 }\nconst Limit = 1\n<<<<<<< ours\n", "kit/rate.go": "package kit\n\nconst Rate = 2\n"},
+			kit("func Make() any { return 1 }\nconst Limit = 1"),
+		}, of(unparsed, unparsed, coupling.UseChange{Altered: []string{"Make"}})},
+		"a removal in a version that cannot be parsed, after a change of another": {"var _ = kit.Make()", []map[string]string{
+			kit("func Make() int { return 1 }\nconst Limit = 1"), kit("func Make() any { return 1 }\nconst Limit = 1"),
+			kit("func Make() any { return 1 }\n<<<<<<< ours"), kit("func Make() any { return 1 }"),
+		}, of(unparsed, unparsed, coupling.UseChange{Altered: []string{"Make"}})},
 		"a file that cannot be parsed beside one that comes after it": {"var _ = kit.Make()", []map[string]string{
 			{"kit/a.go": "package kit\n\nfunc step( {}\n", "kit/b.go": "package kit\n"}, {"kit/a.go": "", "kit/b.go": "package kit\n\nconst b = 1\n"},
 		}, of(unparsed, unparsed)},
@@ -218,10 +283,10 @@ func TestAPackageThatOftenChangesInsideIsNoRiskForThoseThatShareWhatDoesNotChang
 	options := analysis.Options{Path: repository, AllIssues: true, MaxDependents: &none}
 
 	wantIssues(t, run(t, options),
-		"Medium Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
 		"Low High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
+		"Low Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
 	)
-	wantOnlyCoupling(t, run(t, options), 0.5, coupling.GlobalComplexity)
+	wantOnlyCoupling(t, run(t, options), 1, coupling.Acceptable)
 
 	commitFiles(t, repository, map[string]string{"internal/rates/now.go": "package rates\n\nvar Current int = 1\n"})
 
@@ -281,7 +346,7 @@ func TestWhatOthersUseOfAHubIsNotToldByAHistoryThatIsNoEvidence(t *testing.T) {
 }
 
 func TestTheEarlierFilesThatTheRepositoryLacksAreToldInANoteAndInTheIssuesThatNeedThem(t *testing.T) {
-	const why = "very commit counts, because the earlier versions of the files of the"
+	const why = ", because the earlier versions of the files of the"
 	repository := repositoryOf(t, writesAVariable)
 	for range 26 {
 		commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"))
@@ -321,9 +386,8 @@ func TestTheEarlierFilesThatTheRepositoryLacksAreToldInANoteAndInTheIssuesThatNe
 
 func TestInAShallowCloneNoVariableAndNoHubIsToldAsStable(t *testing.T) {
 	const (
-		write = "Functional coupling to a distant package: writes the variable Current at internal/web/web.go:5 " +
-			"(high volatility of the other package, commits in the window of the history: at least 27%s)."
-		hub = "1 other packages of the project depend on this one (threshold: 0). The package changed in at least 27 commits of " +
+		write = "Functional coupling to a distant package: writes the variable Current at internal/web/web.go:5 (%s)."
+		hub   = "1 other packages of the project depend on this one (threshold: 0). The package changed in at least 27 commits of " +
 			"the window of the history, wide ones included, and %s changed a declaration that another package uses today: " +
 			"the volatility of what they use is not known, " +
 			"and what is not known is not taken as stable, so the severity is not lowered."
@@ -332,11 +396,17 @@ func TestInAShallowCloneNoVariableAndNoHubIsToldAsStable(t *testing.T) {
 		last             string
 		used             coupling.UseEvidence
 		ofWrite, counted string
+		kind             balance.Kind
+		is               coupling.Classification
 	}{
 		"that no commit there changed": {"package rates\n\n// Current is a rate.\nvar Current int\n", coupling.UseEvidence{Read: true},
-			"", "none of those that were read"},
+			"none of the commits that were read, the wide ones included, changed the type or the initial value of the variable: its volatility is " +
+				"not known, and what is not known is not taken as stable, so the severity is not lowered",
+			"none of those that were read", balance.GlobalComplexity, coupling.NotClassified},
 		"that a commit there changed": {"package rates\n\nvar Current int = 1\n", altered("Current"),
-			"; at least 1 commit of the window changed the type or the initial value of the variable", "at least 1 of them"},
+			"high volatility of the other package, commits in the window of the history: at least 27; " +
+				"at least 1 commit of the window changed the type or the initial value of the variable",
+			"at least 1 of them", balance.CascadingChangeRisk, coupling.GlobalComplexity},
 	} {
 		t.Run("a variable "+name, func(t *testing.T) {
 			repository := repositoryOf(t, writesAVariable)
@@ -353,7 +423,7 @@ func TestInAShallowCloneNoVariableAndNoHubIsToldAsStable(t *testing.T) {
 			wantUsed(t, got, "internal/rates", test.used)
 			wantIssues(t, got,
 				"High High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
-				"High Cascading Change Risk: example.com/shop/internal/web -> example.com/shop/internal/rates",
+				fmt.Sprintf("High %s: example.com/shop/internal/web -> example.com/shop/internal/rates", test.kind),
 			)
 			for _, issue := range got.Report.Issues {
 				want := fmt.Sprintf(write, test.ofWrite)
@@ -364,7 +434,7 @@ func TestInAShallowCloneNoVariableAndNoHubIsToldAsStable(t *testing.T) {
 					t.Errorf("the description is\n%q, want\n%q", issue.Description, want)
 				}
 			}
-			wantOnlyCoupling(t, got, 0, coupling.GlobalComplexity)
+			wantOnlyCoupling(t, got, 0, test.is)
 		})
 	}
 }
@@ -410,8 +480,8 @@ func TestWhatAPackageSharesIsWeighedAtARevisionAsInTheCheckout(t *testing.T) {
 	for _, got := range []*analysis.Analysis{then, now} {
 		wantUsed(t, got, "internal/rates", want("Limit"))
 		wantIssues(t, got,
-			"Medium Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
 			"Low High Afferent Coupling: 9 dependents -> example.com/shop/internal/rates",
+			"Low Global Complexity: example.com/shop/internal/web -> example.com/shop/internal/rates",
 		)
 	}
 	if got := balance.Compare(then.Report, now.Report); len(got.New)+len(got.Resolved)+len(got.Worsened) > 0 || got.Unchanged != 2 {

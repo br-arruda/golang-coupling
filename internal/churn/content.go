@@ -13,8 +13,6 @@ import (
 
 // Change is what one commit did to Go files, tests left out.
 type Change struct {
-	// Wide says whether the commit is one of those that History counts apart and that are no evidence of a directory.
-	Wide bool
 	// Files are in the order of their paths.
 	Files []FileChange
 }
@@ -38,7 +36,7 @@ func (h History) ChangesIn(directories []string, read func(version Version, text
 	var changes []Change
 	wanted := map[Version]bool{}
 	for _, each := range h.changes {
-		change := Change{Wide: each.Wide}
+		var change Change
 		for _, file := range each.Files {
 			if slices.Contains(directories, path.Dir(file.Path)) {
 				change.Files = append(change.Files, file)

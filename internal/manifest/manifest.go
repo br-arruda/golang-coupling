@@ -32,7 +32,7 @@ type Facts struct {
 	// MostlyWide says that so many of the commits are wide that the history was not used as evidence.
 	MostlyWide bool
 	// ExportsNotRead says that the earlier versions of the files could not be read, which tell what the commits changed of
-	// what a package exports.
+	// the declarations that other packages use.
 	ExportsNotRead bool
 	// LackingHistory and LackingVersions are what a partial clone does not have, with how much of it, of the history and of
 	// the earlier versions of the files: "files (2 of 3)". They are empty when that is not why.
