@@ -71,11 +71,8 @@ func (c *Config) Unmatched(directories, excluded []string) []Pattern {
 	var unmatched []Pattern
 	for _, each := range c.declared.patterns() {
 		names := packages
-		switch each.Key {
-		case "analysis.exclude":
+		if each.Key == "analysis.exclude" {
 			names = files
-		case "analysis.prelude_packages":
-			each.Key = "prelude_packages" // as the reports show it
 		}
 		if c.startsInside(each.Pattern) && !slices.ContainsFunc(names, patterns{each.Pattern}.selects) {
 			unmatched = append(unmatched, each)

@@ -76,8 +76,27 @@ exclude = ["skipped/**", "mixed/c.go", "**/*_gne.go", "**/*_test.go"]
 		Unreadable: []string{"broken/broken.go"},
 		Mixed:      []string{"mixed"},
 		Unmatched: []string{
-			"analysis.exclude: **/*_gne.go", "analysis.exclude: **/*_test.go", "prelude_packages: lgo", "subdomains.generic: gone",
+			"analysis.exclude: **/*_gne.go", "analysis.exclude: **/*_test.go", "analysis.prelude_packages: lgo", "subdomains.generic: gone",
 		},
+	})
+}
+
+func TestAnExclusionOfFilesInNoModuleIsToldBecauseTheyAreNotReadAnyway(t *testing.T) {
+	root := directoryOf(t, map[string]string{
+		".coupling.toml":   "[analysis]\nexclude = ['scripts/**', 'one/pb/**']\n[subdomains]\ngeneric = ['one/**']\n",
+		"scripts/build.go": "package main\n",
+		"one/go.mod":       "module example.com/one\n",
+		"one/a/a.go":       "package a\n",
+		"one/pb/pb.go":     "package pb\n",
+	})
+
+	got := run(t, analysis.Options{Path: root, WithoutHistory: true})
+
+	wantFacts(t, got, manifest.Facts{
+		NoHistory:      manifest.TurnedOff,
+		Excluded:       []string{"one/pb/pb.go"},
+		OutsideModules: []string{"scripts/build.go"},
+		Unmatched:      []string{"analysis.exclude: scripts/**"},
 	})
 }
 

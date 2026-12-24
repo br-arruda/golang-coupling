@@ -460,7 +460,7 @@ core = ["internal/web", "internal/pricing"]
 
 	// "internal/w*" and "**/web" select a package that an earlier list already took: they are not mistakes.
 	want := []config.Pattern{
-		{Key: "prelude_packages", Pattern: "internal/gone"},
+		{Key: "analysis.prelude_packages", Pattern: "internal/gone"},
 		{Key: "subdomains.core", Pattern: "internal/pricing"},
 		{Key: "subdomains.supporting", Pattern: "cmd/**"},
 		{Key: "subdomains.generic", Pattern: "internal/web/gone"},
@@ -483,7 +483,7 @@ prelude_packages = ["internal/log", "./internal/erros", "**/log", "../other/log"
 
 	got := settings.Unmatched([]string{root, filepath.Join(root, "internal", "log")}, nil)
 
-	want := []config.Pattern{{Key: "prelude_packages", Pattern: "./internal/erros"}, {Key: "subdomains.core", Pattern: "internal/lgo"}}
+	want := []config.Pattern{{Key: "analysis.prelude_packages", Pattern: "./internal/erros"}, {Key: "subdomains.core", Pattern: "internal/lgo"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("patterns that select nothing: %v, want %v", got, want)
 	}
@@ -501,7 +501,7 @@ exclude = ["internal/pb/**", "**/*_gne.go", "**/v1/*.go", "internal/web", "../ot
 	want := []config.Pattern{
 		{Key: "analysis.exclude", Pattern: "**/*_gne.go"},
 		{Key: "analysis.exclude", Pattern: "internal/web"}, // it selects a package, and no file of it
-		{Key: "prelude_packages", Pattern: "internal/gone"},
+		{Key: "analysis.prelude_packages", Pattern: "internal/gone"},
 	}
 	for range 2 {
 		if got := settings.Unmatched([]string{web}, []string{excluded}); !slices.Equal(got, want) {
