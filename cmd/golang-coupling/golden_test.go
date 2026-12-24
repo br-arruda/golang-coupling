@@ -15,17 +15,40 @@ import (
 //	go run . --no-git --output testdata/shop-report.golden testdata/shop
 func TestTheBuiltCommandPrintsTheTextsThatAreKept(t *testing.T) {
 	binary := built(t)
+	project := filepath.Join("testdata", "shop")
 	for file, args := range map[string][]string{"shop.golden": {"--summary"}, "shop-report.golden": nil} {
-		want, err := os.ReadFile(filepath.Join("testdata", file))
-		if err != nil {
-			t.Fatal(err)
-		}
+		expectPrinted(t, file, 0, exec.Command(binary, append(args, "--no-git", project)...))
+	}
+}
 
-		got, err := exec.Command(binary, append(args, "--no-git", filepath.Join("testdata", "shop"))...).Output()
+// A gate does not go with --no-git, so it is asked for on a copy of the project that is in no repository. To write the
+// files again, make that copy and run, with and without --min-grade A:
+//
+//	go run . --check --config <copy>/stable-prices.toml --output testdata/shop-gate-passed.golden <copy>
+func TestTheBuiltCommandPrintsTheGatesThatAreKept(t *testing.T) {
+	binary, project := built(t), t.TempDir()
+	if err := os.CopyFS(project, os.DirFS(filepath.Join("testdata", "shop"))); err != nil {
+		t.Fatal(err)
+	}
+	gate := []string{"--check", "--config", filepath.Join(project, "stable-prices.toml"), project}
 
-		if err != nil || string(got) != string(want) {
-			t.Errorf("the command printed (error %v)\n%s\nwant that of %s\n%s", err, got, file, want)
-		}
+	expectPrinted(t, "shop-gate-passed.golden", 0, exec.Command(binary, gate...))
+	expectPrinted(t, "shop-gate-failed.golden", 1, exec.Command(binary, append(gate, "--min-grade", "A")...))
+}
+
+// expectPrinted runs the command, which has to print the text of this file and to exit with this code.
+func expectPrinted(t *testing.T, file string, code int, command *exec.Cmd) {
+	t.Helper()
+	want, err := os.ReadFile(filepath.Join("testdata", file))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := command.Output()
+
+	if command.ProcessState.ExitCode() != code || string(got) != string(want) {
+		t.Errorf("%v exited %d (error %v) and printed\n%s\nwant %d and that of %s\n%s",
+			command.Args, command.ProcessState.ExitCode(), err, got, code, file, want)
 	}
 }
 
