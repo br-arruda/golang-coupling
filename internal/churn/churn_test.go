@@ -384,6 +384,20 @@ func TestAHistoryThatBreaksInTheMiddleGivesNoPartOfIt(t *testing.T) {
 	wantFailure(t, r.dir, churn.ErrGitFailed, lost)
 }
 
+func TestANegativeNumberOfMonthsIsAnError(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "main.go")
+
+	history, err := churn.Read(r.dir, -1)
+
+	if err == nil || !strings.Contains(err.Error(), "-1 months") {
+		t.Errorf("the error is %v, want one that names the -1 months", err)
+	}
+	if !reflect.DeepEqual(history, churn.History{}) {
+		t.Errorf("a negative number of months gave the history %+v, want none", history)
+	}
+}
+
 func TestAPathThatDoesNotExistIsNotAFailureOfGit(t *testing.T) {
 	_, err := churn.Read(filepath.Join(t.TempDir(), "nothing"), 6)
 
