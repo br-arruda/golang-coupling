@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
@@ -153,10 +154,7 @@ func titleOf(pkg review.Package) string {
 	if pkg.Command {
 		about = append(about, "a command, which no package imports")
 	}
-	name := pkg.Directory
-	if name != "." {
-		name = "./" + name
-	}
+	name := coupling.DirectoryName(pkg.Directory)
 	if len(about) == 0 {
 		return name
 	}

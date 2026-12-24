@@ -109,11 +109,17 @@ func (p *Project) DisplayName(pkg Package) string {
 	switch {
 	case p.root == "" || err != nil || !filepath.IsLocal(inside):
 		return pkg.ImportPath
-	case inside == ".":
-		return "."
 	default:
-		return "./" + filepath.ToSlash(inside)
+		return DirectoryName(filepath.ToSlash(inside))
 	}
+}
+
+// DirectoryName is the name that a person reads for a directory, given by its path from the analyzed one, with "/".
+func DirectoryName(inside string) string {
+	if inside == "." {
+		return inside
+	}
+	return "./" + inside
 }
 
 // DisplayNames has the DisplayName of each package of the project by its import path.
