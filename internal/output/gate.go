@@ -1,0 +1,50 @@
+package output
+
+import (
+	"fmt"
+	"io"
+
+	"github.com/br-arruda/golang-coupling/internal/balance"
+)
+
+// Gate is the short text that tells a pipeline whether a project is good enough to go on.
+type Gate struct {
+	Report  balance.Report
+	Verdict balance.Verdict
+}
+
+// Write writes the whole text at once. Its lines end with "\n" on every system.
+func (g Gate) Write(w io.Writer) error {
+	_, err := io.WriteString(w, joined("\n", g.heading(), g.metrics(), g.blocking()))
+	return err
+}
+
+func (g Gate) heading() string {
+	status := "✅ PASSED"
+	if !g.Verdict.Passed() {
+		status = "❌ FAILED"
+	}
+	heading := fmt.Sprintf("Coupling Quality Gate\n"+
+		"═══════════════════════════════════════════════════════════\n"+
+		"Grade: %s (%.0f%%)  %s\n", g.Report.Grade, g.Report.Score*100, status)
+	if g.Verdict.Cap != "" {
+		heading += g.Verdict.Cap + "\n"
+	}
+	return heading
+}
+
+func (g Gate) metrics() string {
+	var lines []string
+	for _, severity := range []balance.Severity{balance.Critical, balance.High, balance.Medium} {
+		lines = append(lines, fmt.Sprintf("%s issues: %d", severity, g.Report.Count(severity)))
+	}
+	return section("Metrics:", lines...)
+}
+
+func (g Gate) blocking() string {
+	var lines []string
+	for _, reason := range g.Verdict.Blocking {
+		lines = append(lines, "- "+reason)
+	}
+	return section("Blocking Issues:", lines...)
+}
