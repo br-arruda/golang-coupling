@@ -34,10 +34,29 @@ type taken struct {
 	// places are the links and the submodules of the revision for which there was something to take, by their paths from the
 	// root of the repository.
 	places map[string]bool
+	// apart are, as in files, those for which nothing ties a module to one of the revision: their own, and then they were not
+	// taken, or one that they import.
+	apart []string
 }
 
-// told says what was taken, empty when nothing was.
+// told says what was taken and what could not be, empty when there was nothing.
 func (t taken) told() string {
+	return strings.TrimSpace(t.toldFiles() + " " + t.toldApart())
+}
+
+func (t taken) toldApart() string {
+	if len(t.apart) == 0 {
+		return ""
+	}
+	const where = "that the baseline has neither in the same directory nor with the same path, so "
+	if len(t.apart) == 1 {
+		return "1 file that no revision has (" + t.apart[0] + ") is of a module, or imports one, " + where + "its couplings there are told as new."
+	}
+	return fmt.Sprintf("%d files that no revision has (%s) are of a module, or import one, %stheir couplings there are told as new.",
+		len(t.apart), source.FirstNames(t.apart), where)
+}
+
+func (t taken) toldFiles() string {
 	all := 0
 	var what []string
 	for why, words := range originWords {
@@ -60,6 +79,9 @@ type missing struct {
 	// nested is the repository in this one that holds it, by its path from the root, and empty for none.
 	nested string
 	why    origin
+	// to is where it goes in the copy, by the path from the root, and content what it has there.
+	to      string
+	content []byte
 }
 
 // asked is what git is asked about for the file: git sees only the directory of another repository.
@@ -78,7 +100,7 @@ func (r *Revision) take(now *Analysis, made revisionCopy) (taken, error) {
 		found.places[place] = nestedRepository(r.at.Root, filepath.FromSlash(place)) != ""
 	}
 	var all []missing
-	for _, file := range now.inputs {
+	for _, file := range now.found.Inputs {
 		inside, err := filepath.Rel(r.at.Root, file)
 		if err != nil || !filepath.IsLocal(inside) { // the go.mod above the repository, which the copy has as its barrier
 			found.files[outsideRepository] = append(found.files[outsideRepository], pathFrom(r.root, file))
@@ -101,10 +123,54 @@ func (r *Revision) take(now *Analysis, made revisionCopy) (taken, error) {
 	if err != nil {
 		return taken{}, err
 	}
-	for _, each := range all {
-		found.files[each.why] = append(found.files[each.why], pathFrom(r.root, each.path))
+	// The files that say of which modules the project is go first, as the others are tied to those modules.
+	isGo := func(each missing) bool { return filepath.Ext(each.inside) == ".go" }
+	if err := made.add(slices.DeleteFunc(slices.Clone(all), isGo)); err != nil || len(all) == 0 {
+		return found, err
 	}
-	return found, made.add(all)
+	ties, err := newTies(r.at.Root, now.found, made)
+	if err != nil {
+		return taken{}, err
+	}
+	var code []missing
+	for _, each := range all {
+		name := pathFrom(r.root, each.path)
+		if isGo(each) {
+			isTied, err := each.tieWith(ties)
+			if err != nil {
+				return taken{}, err
+			}
+			if !isTied {
+				found.apart = append(found.apart, name)
+			}
+			if _, err := os.Lstat(filepath.Join(made.root, each.to)); each.to == "" || err == nil {
+				continue // it has no place, or the revision has a file there
+			}
+			code = append(code, each)
+		}
+		found.files[each.why] = append(found.files[each.why], name)
+	}
+	return found, made.add(code)
+}
+
+// tieWith gives the file its place in the copy, none when nothing ties its module, and the imports that it has there. It says
+// whether every module that the file is about is tied.
+func (m *missing) tieWith(ties *ties) (isTied bool, err error) {
+	if m.to, isTied = ties.place(m.path); !isTied {
+		return false, nil
+	}
+	if m.nested != "" {
+		m.to = m.inside // it is with the go.mod files and the mark of its repository
+	}
+	if m.content, err = os.ReadFile(m.path); err != nil {
+		return false, err
+	}
+	m.content = source.WithImports(m.content, func(path string) string {
+		was, isThere := ties.importPath(path)
+		isTied = isTied && isThere
+		return was
+	})
+	return isTied, nil
 }
 
 // leadsWhereItDid says whether a file is one of the links of the revision, and leads to the same place as it did.
@@ -130,7 +196,7 @@ func (r *Revision) withoutNew(all []missing) ([]missing, error) {
 	return slices.DeleteFunc(all, func(each missing) bool { return each.why == ignored && !isIgnored[each.asked()] }), err
 }
 
-// add writes these files in the copy, with what they have now, and a mark of each other repository that holds one: the
+// add writes these files in the copy, and a mark of each other repository that holds one: the
 // history says nothing of what is there.
 func (c revisionCopy) add(files []missing) error {
 	if len(files) == 0 {
@@ -141,12 +207,15 @@ func (c revisionCopy) add(files []missing) error {
 		return err
 	}
 	for _, each := range files {
-		var content []byte
-		if content, err = os.ReadFile(each.path); err == nil {
-			err = root.MkdirAll(filepath.Dir(each.inside), 0o700)
+		if each.to == "" { // as a go.mod, which is not tied to anything
+			each.to = each.inside
+			each.content, err = os.ReadFile(each.path)
 		}
 		if err == nil {
-			err = root.WriteFile(each.inside, content, 0o600)
+			err = root.MkdirAll(filepath.Dir(each.to), 0o700)
+		}
+		if err == nil {
+			err = root.WriteFile(each.to, each.content, 0o600)
 		}
 		if err == nil && each.nested != "" {
 			err = root.WriteFile(filepath.Join(each.nested, ".git"), nil, 0o600)

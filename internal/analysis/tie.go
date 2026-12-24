@@ -1,0 +1,123 @@
+package analysis
+
+import (
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/source"
+)
+
+// ties find the modules of now among those of a revision, for a file of now that is taken into the copy of the revision to
+// mean there what it means now: it is put where its module was, and imports the packages by the paths that they had.
+type ties struct {
+	repository string
+	now        *source.Discovery
+	// copied is what stands for the repository in the copy.
+	copied string
+	// byPath are the directories of the modules of the copy, by the paths of the modules, and byModule those found for the
+	// modules of now, empty for one that nothing ties.
+	byPath   map[string]string
+	byModule map[source.Module]string
+}
+
+func newTies(repository string, now *source.Discovery, made revisionCopy) (*ties, error) {
+	found := &ties{repository: repository, now: now, copied: made.root, byPath: map[string]string{}, byModule: map[source.Module]string{}}
+	err := filepath.WalkDir(made.root, func(file string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.Name() != "go.mod" {
+			return err
+		}
+		if module, err := source.NearestModule(filepath.Dir(file)); err == nil {
+			found.byPath[module.Path] = module.Dir
+		}
+		return nil
+	})
+	return found, err
+}
+
+// directoryOf is where a module of now is in the copy, false when it is not there: the same directory or that of the module
+// with the same path, whichever has more of its packages, and the same directory when they have as many. A module gets
+// another path or goes to another directory, and two may change places.
+func (t *ties) directoryOf(module source.Module) (string, bool) {
+	if found, isKnown := t.byModule[module]; isKnown {
+		return found, found != ""
+	}
+	var best string
+	most := -1
+	for _, each := range []string{t.placeOf(module.Dir), t.byPath[module.Path]} {
+		if each == "" || !isDirectory(each) {
+			continue
+		}
+		if packages := t.packagesAt(module, each); packages > most {
+			best, most = each, packages
+		}
+	}
+	t.byModule[module] = best
+	return best, best != ""
+}
+
+// placeOf is the same place in the copy.
+func (t *ties) placeOf(directory string) string {
+	inside, err := filepath.Rel(t.repository, directory)
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(t.copied, inside)
+}
+
+// packagesAt is how many packages of the module have a directory in this one of the copy.
+func (t *ties) packagesAt(module source.Module, directory string) int {
+	count := 0
+	for _, each := range t.now.Packages {
+		if each.Module == module && isDirectory(filepath.Join(directory, strings.TrimPrefix(each.Dir, module.Dir))) {
+			count++
+		}
+	}
+	return count
+}
+
+// place is where a file of now goes in the copy, by its path from the root, false when nothing ties its module.
+func (t *ties) place(file string) (string, bool) {
+	var own source.Module
+	for _, each := range t.now.Modules {
+		if inside, err := filepath.Rel(each.Dir, file); err == nil && filepath.IsLocal(inside) && len(each.Dir) > len(own.Dir) {
+			own = each
+		}
+	}
+	if own.Dir == "" { // no module of the project has it
+		place, err := filepath.Rel(t.repository, file)
+		return place, err == nil
+	}
+	directory, isTied := t.directoryOf(own)
+	if !isTied {
+		return "", false
+	}
+	place, err := filepath.Rel(t.copied, filepath.Join(directory, strings.TrimPrefix(file, own.Dir)))
+	return place, err == nil
+}
+
+// importPath is the one that a package had at the revision, false when it is of a module of now that nothing ties.
+func (t *ties) importPath(now string) (string, bool) {
+	module, isOfProject := t.now.ModuleOf(now)
+	if !isOfProject {
+		return now, true
+	}
+	directory, isTied := t.directoryOf(module)
+	if !isTied {
+		return now, false
+	}
+	directory = filepath.Join(directory, filepath.FromSlash(strings.TrimPrefix(now, module.Path)))
+	holds, err := source.NearestModule(directory)
+	if err != nil {
+		return now, false
+	}
+	inside, err := filepath.Rel(holds.Dir, directory)
+	return path.Join(holds.Path, filepath.ToSlash(inside)), err == nil
+}
+
+func isDirectory(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
