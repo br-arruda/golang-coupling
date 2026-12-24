@@ -62,10 +62,10 @@ func (r Report) numbers() string {
 | Total Packages | %d |
 | Couplings Between Packages of the Project | %d |
 | Couplings to Packages Outside It | %d |
-| Balance Score | %.2f/1.00 |
+| Balance Score | %s |
 | Balanced | %s |
 | Issues Surfaced | %s |
-`, r.Files, len(r.Project.Packages()), len(inside), len(outside), r.Report.Score, balanced(inside), r.surfaced())
+`, r.Files, len(r.Project.Packages()), len(inside), len(outside), r.balanceScore(), balanced(inside), r.surfaced())
 }
 
 // balanced counts the couplings whose score reads as balanced or acceptable. What is not known scores as the worst that it

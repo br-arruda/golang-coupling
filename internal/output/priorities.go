@@ -24,9 +24,9 @@ func (r Report) actions() string {
 	names := namesOf(r.Project)
 	for i, issue := range r.Report.Issues[:r.toldInFull()] {
 		parts = append(parts, fmt.Sprintf("**%d. %s %s**\n\n"+
-			"- **Issue**: %s - %s\n- **Why**: %s\n- **Action**: %s\n- **Balance Score**: %.2f\n",
+			"- **Issue**: %s - %s\n- **Why**: %s\n- **Action**: %s\n- **Balance Score**: %s\n",
 			i+1, severityMarks[issue.Severity], names.tie(issue, "`"),
-			issue.Kind, inMarkdown(issue.Description), issue.Kind.Why(), inMarkdown(issue.Action), issue.Score))
+			issue.Kind, inMarkdown(issue.Description), issue.Kind.Why(), inMarkdown(issue.Action), scoreText(issue.Score)))
 	}
 	if r.toldInFull() == 0 {
 		parts = append(parts, "No issue above Low is listed, so nothing here asks for action.\n")

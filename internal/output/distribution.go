@@ -73,7 +73,7 @@ func (r Report) worstBalanced(inside []coupling.Coupling) string {
 		rows = append(rows, []string{
 			r.quoted(each.Source), r.quoted(each.Target),
 			strengths.levelOf(each), distances.levelOf(each), string(each.Volatility),
-			fmt.Sprintf("%.2f", each.Score()), classificationOf(each), strongestReference(each),
+			scoreText(each.Score()), classificationOf(each), strongestReference(each),
 		})
 	}
 	return joined("\n", "### Worst Balanced Couplings\n",

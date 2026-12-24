@@ -15,7 +15,7 @@ import (
 const golden = `Balanced Coupling Analysis: shop
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: D | Score: 0.67/1.00 | Packages: 8
+Grade: D | Balance Score: 0.67/1.00 | Packages: 8
 Why this grade: Driven by 2 high/critical issue(s), led by Cascading Change Risk (1), Global Complexity (1); volatility is the largest contributor. Volatility/churn contributes through 2 issue(s), plus 1 accidental-volatility diagnostic(s) reported but not graded.
 
 3-Dimensional Analysis:
