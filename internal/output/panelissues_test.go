@@ -214,6 +214,9 @@ func TestThePanelIsTheSameOnEveryRun(t *testing.T) {
 		document := documentOfShop()
 		texts[i] = written(t, Panel{Summary: document.Summary, CoChanges: document.CoChanges})
 	}
+	if strings.Index(texts[0], "\n") != len(texts[0])-1 {
+		t.Errorf("the document is\n%s\nwant it on one line", texts[0])
+	}
 	if len(slices.Compact(texts)) != 1 {
 		t.Error("the panel of the same project differs from one run to the next")
 	}

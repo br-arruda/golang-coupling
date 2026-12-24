@@ -70,11 +70,11 @@ type countsDocument struct {
 	Low      int `json:"low_issues"`
 }
 
-// Write writes the document at once, indented and with a line break at the end.
+// Write writes the document at once, on one line, as only the pages read it: indented, it is half as large again.
 func (p Panel) Write(w io.Writer) error {
 	inside, outside := p.couplings()
 	packages := p.packages()
-	return writeIndented(w, panelDocument{
+	return writeOnOneLine(w, panelDocument{
 		PanelVersion:    panelVersion,
 		AnalyzerVersion: p.Version,
 		Project:         p.Name,
