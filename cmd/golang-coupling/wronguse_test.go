@@ -23,6 +23,21 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--max-dependents", "0"}, `"0" for "--max-dependents"`},
 		{[]string{"--max-dependents", "-3"}, `"-3" for "--max-dependents"`},
 		{[]string{"--max-deps"}, "--max-deps"},
+
+		{[]string{"--check", "--min-grade", "E"}, `"E" for "--min-grade" flag: it takes a grade: A, B, C, D or F`},
+		{[]string{"--check", "--min-grade="}, `"" for "--min-grade" flag: it takes a grade: A, B, C, D or F`},
+		{[]string{"--check", "--fail-on", "severe"}, `"severe" for "--fail-on" flag: it takes a severity: critical, high, medium or low`},
+		{[]string{"--check", "--max-critical", "-1"}, `"-1" for "--max-critical" flag: it takes a whole number from 0 to 2147483647`},
+		{[]string{"--check", "--max-critical", "none"}, `"none" for "--max-critical" flag: it takes a whole number from 0 to 2147483647`},
+		{[]string{"--min-grade", "C"}, "--min-grade goes only with --check"},
+		{[]string{"--max-critical", "0"}, "--max-critical goes only with --check"},
+		{[]string{"--fail-on", "high", "--check=false"}, "--fail-on goes only with --check"},
+		{[]string{"--check", "--no-git"}, "--check does not go with --no-git: a gate does not pass on what it was asked not to look at"},
+		{[]string{"--check", "--summary"}, "--check does not go with --summary: it prints the gate alone"},
+		{[]string{"-s", "--check"}, "--check does not go with --summary: it prints the gate alone"},
+		{[]string{"--check", "--all"}, "--check does not go with --all: it prints the gate alone"},
+		{[]string{"--check", "--blind-spots"}, "--check does not go with --blind-spots: it prints the gate alone"},
+
 		{[]string{"one", "two"}, "one path at most, and it got 2: one two"},
 	} {
 		var stdout, stderr strings.Builder
@@ -36,7 +51,7 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		if !isFollowed || !strings.HasPrefix(said, "golang-coupling: ") || !strings.Contains(said, test.says) || strings.Contains(said, "\n") {
 			t.Errorf("golang-coupling %v says %q, want one line with %q and then how to see the flags", test.args, stderr.String(), test.says)
 		}
-		if strings.HasPrefix(test.says, `"`) && !strings.HasSuffix(said, ": it takes a whole number from 1 to 2147483647") {
+		if strings.HasSuffix(test.says, `"`) && !strings.HasSuffix(said, ": it takes a whole number from 1 to 2147483647") {
 			t.Errorf("golang-coupling %v says %q, want it to say what the flag takes", test.args, said)
 		}
 	}

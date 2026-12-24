@@ -51,7 +51,7 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 
 // addGate declares the flags of the gate.
 func (r *request) addGate(flags *pflag.FlagSet) {
-	flags.BoolVar(&r.check, "check", false, "print the quality gate (default: the report)")
+	flags.BoolVar(&r.check, "check", false, "print the quality gate (default: the report); it does not go with --no-git")
 	flags.Func("min-grade", fmt.Sprintf("with --check, ask for this `GRADE` or a better one: A, B, C, D or F (default: %v)",
 		balance.DefaultMinGrade), named(&r.gate.MinGrade, balance.ParseGrade, "a grade: A, B, C, D or F"))
 	flags.Var(limit(0, &r.gate.MaxCritical), "max-critical",
@@ -65,6 +65,9 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
+	if err := r.checkGate(flags); err != nil {
+		return err
+	}
 	switch flags.NArg() {
 	case 0:
 		return nil
@@ -75,6 +78,34 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 	default:
 		return fmt.Errorf("the command takes one path at most, and it got %d: %s", flags.NArg(), strings.Join(flags.Args(), " "))
 	}
+}
+
+// checkGate refuses what a gate cannot go with, and the flags of a gate where none is asked for.
+func (r *request) checkGate(flags *pflag.FlagSet) error {
+	if !r.check {
+		for _, each := range []string{"min-grade", "max-critical", "fail-on"} {
+			if flags.Changed(each) {
+				return fmt.Errorf("--%s goes only with --check", each)
+			}
+		}
+		return nil
+	}
+	const alone = "it prints the gate alone"
+	for _, other := range []struct {
+		name  string
+		asked bool
+		why   string
+	}{
+		{"no-git", r.analysis.WithoutHistory, "a gate does not pass on what it was asked not to look at"},
+		{"summary", r.summary, alone},
+		{"all", r.analysis.AllIssues, alone},
+		{"blind-spots", r.blindSpots, alone},
+	} {
+		if other.asked {
+			return fmt.Errorf("--check does not go with --%s: %s", other.name, other.why)
+		}
+	}
+	return nil
 }
 
 // named reads the value of a flag that takes one of a few names.
