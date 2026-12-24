@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -44,17 +43,21 @@ var limitsOfTexts = []string{
 
 // limits are the sentences that hold for this review.
 func (r Review) limits() []string {
+	limits := slices.Clone(limitsOfTexts)
 	if slices.ContainsFunc(r.Packages, review.Package.IsTouched) {
-		return slices.Concat(limitsOfUses, limitsOfTexts)
+		limits = slices.Concat(limitsOfUses, limits)
 	}
-	return limitsOfTexts
+	if r.hasTests() {
+		limits = append(limits, limitOfTests)
+	}
+	return limits
 }
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (r Review) Write(w io.Writer) error {
 	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
 	_, err := io.WriteString(w, joined("\n",
-		r.heading(), r.parted(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(),
+		r.heading(), r.parted(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(),
 		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.Revision+":", noteLines(plain, r.Unknown.AtRevision)...)),
 	))
 	return err
@@ -86,14 +89,10 @@ func (r Review) parted() string {
 // command is the one that reviews the same path from this revision.
 func (r Review) command(revision string) string {
 	command := "golang-coupling --changed-since " + revision
-	switch {
-	case r.Path == "" || r.Path == ".":
+	if r.Path == "" || r.Path == "." {
 		return command
-	case strings.ContainsAny(r.Path, " \t'()&;$"):
-		return command + " " + strconv.Quote(r.Path)
-	default:
-		return command + " " + r.Path
 	}
+	return command + " " + forShell(r.Path)
 }
 
 // changeWords are how a list, a count and a declaration tell each change.
@@ -307,7 +306,7 @@ func (r Review) notKnown() string {
 	unknown := r.Unknown
 	var parts []string
 	if len(r.Packages) > 0 {
-		parts = slices.Clone(r.limits())
+		parts = r.limits()
 		if len(unknown.NotCompared)+len(unknown.Broken) == 0 {
 			every := "Every changed file was compared."
 			if len(unknown.Unversioned) > 0 {
