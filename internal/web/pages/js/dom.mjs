@@ -19,8 +19,15 @@ export function pathParts(path) {
     }).slice(0, -1);
 }
 
+const isPath = word => /[^/]\//.test(word);
+
 /** A text whose paths break as those of a list do. */
-export const withPaths = text => text.split(/(\s+)/).map(word => (/[^/]\//.test(word) ? pathParts(word) : word));
+export const withPaths = (text, parts = pathParts) => text.split(/(\s+)/).map(word => (isPath(word) ? parts(word) : word));
+
+// A path of this length is in one piece in the cell of a table, and a longer one breaks in a column that is as wide as this.
+const FITS_A_CELL = 24;
+export const isLongPath = word => isPath(word) && word.length > FITS_A_CELL;
+export const cellParts = path => (isLongPath(path) ? pathParts(path) : el('span', { class: 'part' }, path));
 
 /** A text with what is between two backquotes as code. */
 export const withCode = text => text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? el('code', null, part) : part));

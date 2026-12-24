@@ -1,4 +1,4 @@
-import { el, pathParts, withPaths } from './dom.mjs';
+import { cellParts, el, isLongPath, pathParts, withPaths } from './dom.mjs';
 import { FIRST_OF_A_LIST, command, heading, listOf, page, project } from './parts.mjs';
 import { addressOf } from './route.mjs';
 
@@ -68,16 +68,22 @@ function table({ header, numbers = [] }, rows, id, address) {
         el('table', { role: 'table', 'aria-labelledby': address },
             el('thead', { role: 'rowgroup' }, el('tr', { role: 'row' }, header.map((name, i) => el('th', { role: 'columnheader', scope: 'col', ...kind(i) }, name)))),
             el('tbody', { role: 'rowgroup', id }, rows.map(row => el('tr', { role: 'row', tabindex: '-1' }, row.map((cell, i) => (i === 0
-                ? el('th', { role: 'rowheader', scope: 'row' }, words(cell))
-                : el('td', { role: 'cell', 'data-label': header[i] ?? '', ...kind(i) }, words(cell)))))))));
+                ? el('th', { role: 'rowheader', scope: 'row' }, inCell(cell))
+                : el('td', { role: 'cell', 'data-label': header[i] ?? '', ...kind(i) }, inCell(cell)))))))));
+}
+
+/** The parts of the text of a cell. The one that has a long path has a least width, or the path would break at each directory. */
+function inCell(parts) {
+    const hasLongPath = parts.some(({ text }) => text.split(/\s+/).some(isLongPath));
+    return hasLongPath ? el('span', { class: 'path' }, words(parts, cellParts)) : words(parts, cellParts);
 }
 
 /** The parts of a text, with those that are bold one after the other in one element. */
-function words(parts) {
+function words(parts, ofPath = pathParts) {
     const drawnParts = [];
     let bold = null;
     for (const { text, bold: isBold, code } of parts) {
-        const part = code ? el('code', null, pathParts(text)) : withPaths(text);
+        const part = code ? el('code', null, ofPath(text)) : withPaths(text, ofPath);
         if (isBold && bold) bold.append(...[part].flat(Infinity));
         else {
             bold = isBold ? el('strong', null, part) : null;

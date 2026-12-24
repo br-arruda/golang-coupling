@@ -236,6 +236,8 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
 
 @media (min-width: 768px) {
     .wide tbody th, .wide tbody td { padding: 8px 12px; }
+    /* A path of 24 letters of code: a shorter one is in one piece, and a longer one breaks into pieces of this width. */
+    .wide .path { display: block; min-width: 216px; }
     .halves { grid-template-columns: 1fr 1fr; }
 }
 

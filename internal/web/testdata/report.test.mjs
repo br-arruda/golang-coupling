@@ -243,3 +243,14 @@ test('a section that is opened by its address has its entry in sight in the cont
     assert.equal(browser.focused, 'worst');
     assert.equal(browser.element('.contents').scrollTop, 100);
 });
+
+test('a path in a table breaks only when it is long, and then in a column with a least width', () => {
+    const long = './pkg/registry/apps/alerting/notifications';
+    const cells = [[{ text: './pkg/kube', code: true }], [{ text: long, code: true }], [{ text: 'VariableWrite of ' }, { text: 'Env', code: true }, { text: ' at cmd/helm/helm.go:36' }],
+        [{ text: 'VariableWrite at pkg/registry/apps/register.go:260' }]];
+    const told = reportOfShop({ sections: [section(2, 'Worst', 'worst', { kind: 'table', header: ['a', 'b', 'c', 'd'], rows: [cells] })] });
+    const [row] = all(all(pageAt(told).content, 'tbody')[0], 'tr');
+    assert.deepEqual(row.children.map(cell => [byClass(cell, 'span', 'path').length, all(cell, 'wbr').length]), [[0, 0], [1, 5], [0, 0], [1, 3]]);
+    assert.deepEqual(row.children.map(cell => cell.textContent), ['./pkg/kube', long, 'VariableWrite of Env at cmd/helm/helm.go:36', 'VariableWrite at pkg/registry/apps/register.go:260']);
+    assert.deepEqual(byClass(row.children[0], 'span', 'part').map(text), ['./pkg/kube']);
+});
