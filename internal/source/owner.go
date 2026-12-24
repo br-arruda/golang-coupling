@@ -65,8 +65,15 @@ func (r *reader) nameOf(object types.Object) string {
 	if owner == "" {
 		return object.Name()
 	}
-	return owner + "." + object.Name()
+	key := member{owner, object.Name()}
+	if r.members[key] == "" {
+		r.members[key] = owner + "." + object.Name()
+	}
+	return r.members[key]
 }
+
+// member is a field or a method of a type, by the names of the two.
+type member struct{ owner, name string }
 
 // typeName is the name of a type, or of what it points to, empty when it has none.
 func typeName(of types.Type) string {

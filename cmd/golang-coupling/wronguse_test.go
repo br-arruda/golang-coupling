@@ -52,6 +52,17 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--impact", "store", "--max-depth", "0"}, `"0" for "--max-depth"`},
 		{[]string{"--impact", "store", "--max-depth", "all"}, `"all" for "--max-depth"`},
 
+		{[]string{"--trace"}, "--trace"},
+		{[]string{"--trace", ""}, `"" for "--trace" flag: it takes the name of a declaration`},
+		{[]string{"--trace", "New", "--summary"}, "--trace does not go with --summary: the command prints one of the two"},
+		{[]string{"--json", "--trace", "New"}, "--trace does not go with --json: the command prints one of the two"},
+		{[]string{"--trace", "New", "--all"}, "--trace does not go with --all: it lists every place"},
+		{[]string{"--trace", "New", "--max-deps", "3"}, "--trace does not go with --max-deps: it lists no issue"},
+		{[]string{"--trace", "New", "--max-dependents", "3"}, "--trace does not go with --max-dependents: it lists no issue"},
+		{[]string{"--trace", "New", "--check"}, "--trace does not go with --check: the command prints one of the two"},
+		{[]string{"--trace", "New", "--baseline", "main"}, "--trace does not go with --baseline: the command prints one of the two"},
+		{[]string{"--trace", "New", "--impact", "main"}, "--trace does not go with --impact: the command prints one of the two"},
+
 		{[]string{"--json", "--summary"}, "--json does not go with --summary: the command prints one of the two"},
 		{[]string{"-s", "--json", "--all"}, "--json does not go with --summary: the command prints one of the two"},
 		{[]string{"--baseline"}, "flag needs an argument: --baseline"},

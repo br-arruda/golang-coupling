@@ -20,6 +20,8 @@ type Project struct {
 	dependencies, dependents neighbours
 	// The other packages of the project that the tests of each package import.
 	testImports neighbours
+	// What each package declares, by name.
+	declarations map[Package][]Declaration
 }
 
 type neighbours map[Package]map[Package]bool
@@ -48,6 +50,7 @@ func NewProject(modulePaths ...string) *Project {
 		dependencies: neighbours{},
 		dependents:   neighbours{},
 		testImports:  neighbours{},
+		declarations: map[Package][]Declaration{},
 	}
 	for _, path := range modulePaths {
 		project.modules[path] = true

@@ -40,6 +40,11 @@ var choices = []choice{
 		{"max-deps", "it prints the impact alone"},
 		{"max-dependents", "it prints the impact alone"},
 	}},
+	{flag: "trace", refuses: []refusal{
+		{"all", "it lists every place"},
+		{"max-deps", "it lists no issue"},
+		{"max-dependents", "it lists no issue"},
+	}},
 }
 
 // refusalsOf are the flags that the one at this place of the choices does not go with: the choices before it and its own.

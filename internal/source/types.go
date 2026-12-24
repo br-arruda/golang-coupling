@@ -23,9 +23,13 @@ type reader struct {
 	byPath map[string]*unit
 	// owners are the names of the types that declare each field.
 	owners map[*types.Var]string
+	// members are the names of the fields and of the methods, each kept once because a project refers to them many times.
+	members map[member]string
 	// unsureConstants and unsureArrays are those whose value or length depends on something that is not known.
 	unsureConstants map[*types.Const]bool
 	unsureArrays    map[*types.Array]bool
+	// linked are, by import path, the names of a package that a linkname of another reaches.
+	linked map[string][]string
 	// importsOutside says that a package outside the project was asked for.
 	importsOutside bool
 	// cycles are the import paths of those that were found.
@@ -58,7 +62,7 @@ type unit struct {
 func newReader(found *Discovery, project *coupling.Project) *reader {
 	r := &reader{
 		root: found.Root, project: project, positions: token.NewFileSet(),
-		byPath: map[string]*unit{}, owners: map[*types.Var]string{},
+		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[*types.Var]string{}, members: map[member]string{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
 	}
 	lacking, tests := map[string]bool{}, map[string][]string{}
@@ -92,6 +96,9 @@ func (r *reader) readAll() {
 			r.describe(each, checked)
 			r.addReferences(each, checked)
 		}
+	}
+	for _, each := range r.all {
+		r.declare(each)
 	}
 }
 

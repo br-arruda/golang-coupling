@@ -28,6 +28,8 @@ type request struct {
 	// to look, 0 for no limit.
 	impact   string
 	maxDepth int
+	// trace is the name to follow, empty when none is.
+	trace    string
 	analysis analysis.Options
 	gate     balance.Gate
 }
@@ -59,6 +61,8 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 		"report a package that more than `N` others of the project depend on\n(default: the limit of the configuration, or 20)")
 	asked.addGate(flags)
 	asked.addImpact(flags)
+	flags.Func("trace", "follow this `NAME` across the packages: where it is declared, what it uses and\nwhat uses it (default: the report)",
+		asked.follow)
 	flags.BoolVarP(&asked.help, "help", "h", false, "print this help and exit")
 	flags.BoolVarP(&asked.version, "version", "V", false, "print the version and exit")
 	tellRefusals(flags)
@@ -101,6 +105,15 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 	default:
 		return fmt.Errorf("the command takes one path at most, and it got %d: %s", flags.NArg(), strings.Join(flags.Args(), " "))
 	}
+}
+
+// follow takes the name to trace.
+func (r *request) follow(name string) error {
+	if name == "" {
+		return errors.New("it takes the name of a declaration")
+	}
+	r.trace = name
+	return nil
 }
 
 // named reads the value of a flag that takes one of a few names.

@@ -12,28 +12,32 @@ import (
 func (u *user) addLinknames(comments []*ast.CommentGroup) {
 	for _, group := range comments {
 		for _, comment := range group.List {
-			if importPath, name := linkedBy(comment.Text); importPath != "" {
-				u.add(u.target(importPath), u.referenceAt(coupling.Linkname, name, comment.Pos()))
+			if own, importPath, name := linkedBy(comment.Text); importPath != "" {
+				reference := u.referenceAt(coupling.Linkname, name, comment.Pos())
+				reference.In = own
+				u.add(u.target(importPath), reference)
+				u.reach(importPath, name)
 			}
 		}
 	}
 }
 
-// linkedBy gives the package and the name that a comment ties, both empty when it is no such directive. A path has its dots
+// linkedBy gives the name of the file that a comment ties and the package and the name that it ties it to, all empty when it
+// is no such directive. A path has its dots
 // after the last "/" written as "%2e", because a dot ends it there.
-func linkedBy(comment string) (importPath, name string) {
+func linkedBy(comment string) (own, importPath, name string) {
 	words := strings.Fields(comment)
 	if len(words) != 3 || words[0] != "//go:linkname" {
-		return "", ""
+		return "", "", ""
 	}
 	last := strings.LastIndex(words[2], "/") + 1
 	element, name, hasName := strings.Cut(words[2][last:], ".")
 	if !hasName {
-		return "", ""
+		return "", "", ""
 	}
 	importPath, err := url.PathUnescape(words[2][:last] + element)
 	if err != nil {
-		return "", ""
+		return "", "", ""
 	}
-	return importPath, strings.NewReplacer("(*", "", ")", "").Replace(name)
+	return words[1], importPath, strings.NewReplacer("(*", "", ")", "").Replace(name)
 }
