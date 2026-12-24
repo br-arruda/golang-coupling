@@ -267,6 +267,7 @@ func TestTheEdgeOfAShallowCloneIsNotAChangeOfItsFiles(t *testing.T) {
 		if want >= 3 {
 			pairs = []churn.Pair{{First: "internal/a/one.go", Second: "internal/a/two.go", Commits: want, Ratio: 1}}
 		}
+		wantEdges(t, history, 1)
 		wantCommits(t, history, files)
 		if !maps.Equal(history.DirectoryCommits, directories) {
 			t.Errorf("with a depth of %s, the commits of each directory = %v, want %v", depth, history.DirectoryCommits, directories)
@@ -280,8 +281,13 @@ func TestTheFirstCommitOfARepositoryStillCountsWhenItIsTheEdgeOfAClone(t *testin
 	history := read(t, newRepositoryOfFiveCommits(t).clone("--depth", "5").dir, 6)
 
 	wantCommits(t, history, map[string]int{"internal/a/one.go": 5, "internal/a/two.go": 5})
-	if history.Cut {
-		t.Error("the history of a clone that holds every commit is said to be cut")
+	wantEdges(t, history, 0)
+}
+
+func wantEdges(t *testing.T, history churn.History, want int) {
+	t.Helper()
+	if history.Edges != want || history.IsCut() != (want > 0) {
+		t.Errorf("the history has %d edges and is cut: %v, want %d and %v", history.Edges, history.IsCut(), want, want > 0)
 	}
 }
 
@@ -290,21 +296,34 @@ func TestAHistoryIsCutWhenTheEdgeOfAShallowCloneIsInTheWindow(t *testing.T) {
 	shallow := whole.clone("--depth", "3") // the edge is of three months ago
 	worktree := filepath.Join(t.TempDir(), "worktree")
 	shallow.git("worktree", "add", "--quiet", "--detach", worktree)
-	for _, test := range []struct {
-		name, path string
-		months     int
-		want       bool
+	for name, test := range map[string]struct {
+		path          string
+		months, edges int
 	}{
-		{"a complete clone", whole.clone().dir, 6, false},
-		{"a shallow clone with its edge in the window", shallow.dir, 4, true},
-		{"a shallow clone with its edge at the start of the window", shallow.dir, 3, true},
-		{"a shallow clone with its edge before the window", shallow.dir, 2, false},
-		{"a worktree of a shallow clone", worktree, 6, true},
+		"a complete clone":                                  {whole.clone().dir, 6, 0},
+		"a clone with its edge in the window":               {shallow.dir, 4, 1},
+		"a clone with its edge at the start of it":          {shallow.dir, 3, 1},
+		"a clone with its edge before the window":           {shallow.dir, 2, 0},
+		"a worktree of a clone with its edge in the window": {worktree, 6, 1},
+		"a clone of one commit, which is its own edge":      {whole.clone("--depth", "1").dir, 6, 1},
 	} {
-		if got := read(t, test.path, test.months).Cut; got != test.want {
-			t.Errorf("the history of %s is cut: %v, want %v", test.name, got, test.want)
-		}
+		t.Run(name, func(t *testing.T) { wantEdges(t, read(t, test.path, test.months), test.edges) })
 	}
+}
+
+func TestEachBranchThatAShallowCloneCutsIsAnEdge(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "main.go")
+	r.git("checkout", "--quiet", "-b", "feature")
+	r.commitChange(daysAgo(8), "feature.go")
+	r.git("checkout", "--quiet", "main")
+	r.commitChange(daysAgo(7), "main.go")
+	r.git("merge", "--quiet", "--no-edit", "feature")
+
+	history := read(t, r.clone("--depth", "2").dir, 6)
+
+	wantEdges(t, history, 2)
+	wantCommits(t, history, map[string]int{})
 }
 
 func TestTheSettingsOfGitDoNotChangeWhatIsRead(t *testing.T) {

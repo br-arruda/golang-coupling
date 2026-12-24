@@ -8,14 +8,14 @@ import (
 	"time"
 )
 
-// commitsSince gives the commits made at that moment or after it, among the last one and all those before it, and
-// whether some may be missing. The date of every one is read, because a commit with an old date may come after others
-// with a recent one.
-func commitsSince(root string, start time.Time) (commits []string, cut bool, err error) {
+// commitsSince gives the commits made at that moment or after it, among the last one and all those before it, and how
+// many more are at the edge of a shallow clone. The date of every one is read, because a commit with an old date may
+// come after others with a recent one.
+func commitsSince(root string, start time.Time) (commits []string, edges int, err error) {
 	// The two dashes keep a file with the name HEAD from being taken for it.
 	list, err := git(root, "", "rev-list", "--timestamp", "--parents", "HEAD", "--")
 	if err != nil {
-		return nil, false, err
+		return nil, 0, err
 	}
 	var parentless []string
 	for line := range strings.Lines(list) {
@@ -30,12 +30,12 @@ func commitsSince(root string, start time.Time) (commits []string, cut bool, err
 			parentless = append(parentless, commit)
 		}
 	}
-	edges, err := edgesAmong(root, parentless)
+	atTheEdge, err := edgesAmong(root, parentless)
 	if err != nil {
-		return nil, false, err
+		return nil, 0, err
 	}
-	commits = slices.DeleteFunc(commits, func(commit string) bool { return slices.Contains(edges, commit) })
-	return commits, len(edges) > 0, nil
+	commits = slices.DeleteFunc(commits, func(commit string) bool { return slices.Contains(atTheEdge, commit) })
+	return commits, len(atTheEdge), nil
 }
 
 // writtenWithParent finds, in what git writes of its commits, each one that names a parent.
