@@ -23,25 +23,25 @@ func TestThePanelSaysWhereTheVolatilityOfAPackageComesFrom(t *testing.T) {
 			"a subdomain decides before any commit",
 			coupling.Traits{Volatility: coupling.VolatilityEvidence{Subdomain: coupling.Core, HistoryRead: true, Commits: 1}, Used: used(1)},
 			panelVolatility{Level: coupling.HighVolatility, Basis: "Core subdomain", Subdomain: coupling.Core,
-				RestsOn: "The configuration declares the subdomain of the package, and that decides before any commit. In the window of the history, the last 6 months, 1 commit changed it, which does not move this level."},
+				RestsOn: "The configuration declares the subdomain of the package, and that decides before any commit. In the window of the history, the last 6 months, 1 commit changed it, which does not move this level. This level weighs God Package, High Efferent Coupling and High Afferent Coupling, the issues of a large package, of many dependencies and of many dependents."},
 		},
 		{
 			"with no history nothing is said of the commits",
 			coupling.Traits{Volatility: coupling.VolatilityEvidence{Subdomain: coupling.Generic}},
 			panelVolatility{Level: coupling.LowVolatility, Basis: "Generic subdomain", Subdomain: coupling.Generic,
-				RestsOn: "The configuration declares the subdomain of the package, and that decides before any commit."},
+				RestsOn: "The configuration declares the subdomain of the package, and that decides before any commit. This level weighs God Package, High Efferent Coupling and High Afferent Coupling, the issues of a large package, of many dependencies and of many dependents."},
 		},
 		{
 			"a declared level",
 			coupling.Traits{Volatility: coupling.VolatilityEvidence{Override: coupling.MediumVolatility, HistoryRead: true, HistoryCut: true, Commits: 40}},
 			panelVolatility{Level: coupling.MediumVolatility, Basis: "declared",
-				RestsOn: "The configuration declares this level for the package, and that decides before any commit. In the window of the history, the last 6 months, at least 40 commits changed it, which do not move this level."},
+				RestsOn: "The configuration declares this level for the package, and that decides before any commit. In the window of the history, the last 6 months, at least 40 commits changed it, which do not move this level. This level weighs God Package, High Efferent Coupling and High Afferent Coupling, the issues of a large package, of many dependencies and of many dependents."},
 		},
 		{
 			"the commits",
 			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 9}},
 			panelVolatility{Level: coupling.MediumVolatility, Basis: "9 commits",
-				RestsOn: "The level comes from the commits that changed the package in the window of the history, the last 6 months: up to 5 is Low, up to 25 is Medium, and more is High. Commits that changed more than 8 packages are left out: they say little about any one of them. They still count for one thing: a change of what many packages use, or of a variable that another one writes."},
+				RestsOn: "The level comes from the commits that changed the package in the window of the history, the last 6 months: up to 5 is Low, up to 25 is Medium, and more is High. Commits that changed more than 8 packages are left out: they say little about any one of them. They still count for one thing: a change of what many packages use, or of a variable that another one writes. This level weighs God Package, High Efferent Coupling and High Afferent Coupling, the issues of a large package, of many dependencies and of many dependents."},
 		},
 		{
 			"the commits, and those that changed what others use",
@@ -54,12 +54,12 @@ func TestThePanelSaysWhereTheVolatilityOfAPackageComesFrom(t *testing.T) {
 			"a history that is cut",
 			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 3}},
 			panelVolatility{Basis: "at least 3 commits",
-				RestsOn: "The history lacks commits, so there may be more than these, and they do not tell the level. Its volatility is not known, and counts as High."},
+				RestsOn: "The history lacks commits, so there may be more than these, and they do not tell the level. Its volatility is not known, and counts as High. This level weighs God Package, High Efferent Coupling and High Afferent Coupling, the issues of a large package, of many dependencies and of many dependents."},
 		},
 		{
 			"nothing",
 			coupling.Traits{},
-			panelVolatility{Basis: "no evidence", RestsOn: "No history was read, and the configuration declares nothing of the package. Its volatility is not known, and counts as High."},
+			panelVolatility{Basis: "no evidence", RestsOn: "No history was read, and the configuration declares nothing of the package. Its volatility is not known, and counts as High. This level weighs God Package, High Efferent Coupling and High Afferent Coupling, the issues of a large package, of many dependencies and of many dependents."},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
