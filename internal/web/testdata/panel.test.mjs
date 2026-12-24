@@ -145,6 +145,9 @@ test('a package has its facts, what it depends on and what uses it', () => {
         assert.ok(told.includes(want), `${want} in ${told}`);
     }
     assert.equal(text(all(page, 'h1')[0]), './internal/order');
+    assert.deepEqual(all(page, 'h2').map(title => title.attributes.id), ['issues', 'volatility', 'depends-on', 'used-by']);
+    const own = all(page, 'section').find(each => each.attributes['aria-labelledby'] === 'volatility');
+    assert.match(text(own), /^Volatility and declarations Volatility High .* Declares 3 functions, 1 type/);
     assert.deepEqual(links(page), ['example.com/shop -> #/', './internal/ -> #/directories/internal', './internal/order/ -> #/directories/internal/order',
         'Depends on 2 -> #/packages/internal/order?depends-on', 'Used by 1 -> #/packages/internal/order?used-by',
         'See the ranking -> #/start/?package/internal/order', 'Medium Global Complexity ./cmd/shop → ./internal/order -> #/issue/worst',
