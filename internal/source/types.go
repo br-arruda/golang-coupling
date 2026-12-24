@@ -177,11 +177,13 @@ func (r *reader) describeUnfound(pkg *unit) {
 	r.project.Describe(pkg.identity(), traits)
 }
 
-// checked is what the check of a package gives: its files, what their names stand for, and the errors of types.
+// checked is what the check of a package gives: its files, what their names stand for, the errors of types, and the embedded
+// fields that were checked as fields with a name because their types have no end.
 type checked struct {
-	files  []syntax
-	info   *types.Info
-	errors []types.Error
+	files   []syntax
+	info    *types.Info
+	errors  []types.Error
+	endless []*ast.Field
 }
 
 // check checks a package. The errors of types stop nothing: most of them come from the packages that are outside the
@@ -194,20 +196,30 @@ func (r *reader) check(pkg *unit) checked {
 		Types:  map[ast.Expr]types.TypeAndValue{},
 		Scopes: map[ast.Node]*types.Scope{},
 	}
+	endless := r.endlessIn(pkg, files)
 	var mistakes []types.Error
+	pkg.types = r.checkWithNamed(endless, pkg, files, info, func(err error) {
+		mistake, ok := errors.AsType[types.Error](err)
+		// A line that starts with a tab only goes on with the error before it. The types with no end are counted by their
+		// fields, as Go tells them only of a package with no other error.
+		if ok && !strings.HasPrefix(mistake.Msg, "\t") && (len(endless) == 0 || !strings.HasPrefix(mistake.Msg, "instantiation cycle")) {
+			mistakes = append(mistakes, mistake)
+		}
+	})
+	return checked{files, info, mistakes, endless}
+}
+
+// checkWithNamed checks the files of a package with these embedded fields as fields with a name.
+func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []syntax, info *types.Info, onError func(error)) *types.Package {
+	defer nameEmbedded(embedded)()
 	config := types.Config{
 		Importer:    importer{r, pkg},
 		FakeImportC: true,
-		Error: func(err error) {
-			// A line that starts with a tab only goes on with the error before it.
-			if mistake, ok := errors.AsType[types.Error](err); ok && !strings.HasPrefix(mistake.Msg, "\t") {
-				mistakes = append(mistakes, mistake)
-			}
-		},
-		Sizes: types.SizesFor(platform.Compiler, platform.GOARCH),
+		Error:       onError,
+		Sizes:       types.SizesFor(platform.Compiler, platform.GOARCH),
 	}
-	pkg.types, _ = config.Check(pkg.ImportPath, r.positions, treesOf(files), info)
-	return checked{files, info, mistakes}
+	declared, _ := config.Check(pkg.ImportPath, r.positions, treesOf(files), info)
+	return declared
 }
 
 // importer gives to a package those that it imports.
@@ -231,7 +243,9 @@ func (i importer) Import(importPath string) (*types.Package, error) {
 			return pkg.types, nil
 		}
 		i.to.isCut = true
-		i.cycles = append(i.cycles, cycleOf(i.to, pkg))
+		if cycle := cycleOf(i.to, pkg); !slices.ContainsFunc(i.cycles, func(each []string) bool { return slices.Equal(each, cycle) }) {
+			i.cycles = append(i.cycles, cycle) // a package may be checked more than once
+		}
 		return emptyPackage(importPath, pkg.Name), nil
 	}
 	i.importsOutside = true
