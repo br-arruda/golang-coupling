@@ -20,13 +20,32 @@ export function page(panel, title, content, said = '') {
     return { title: `${title} · ${panel.project} · golang-coupling`, content, said };
 }
 
+/** A page in the place of the one that the address is of, whose sections are not known to be missing. */
+export const withoutParts = drawn => ({ ...drawn, hasNoParts: true });
+
+/** The title of the section of a page that an address names. A page has other elements with a name, which are of no section. */
+export const sectionIn = (content, name) => ['h2', 'h3'].flatMap(tag => [...content.querySelectorAll(tag)]).find(title => title.getAttribute('id') === name);
+
+const VIEWS = {
+    overview: 'The first page', directory: 'The page of this directory', package: 'The page of this package', issues: 'The list of issues',
+    issue: 'The page of this issue', report: 'This report', start: 'The page “Where to start”', search: 'The search',
+};
+
+/** The page of a route, which says that the address names a section that the page does not have, when it does. */
+export function withSectionOf({ view, section }, drawn) {
+    if (!section || drawn.hasNoParts || sectionIn(drawn.content, section)) return drawn;
+    const none = `${VIEWS[view]} has no such section.`;
+    drawn.content.querySelector('h1').after(el('p', { class: 'notice' }, none));
+    return { ...drawn, said: `${none} ${drawn.said}`.trim() };
+}
+
 /** The page of an address that leads nowhere, or to something that the project does not have, and where to go from it. */
 export function missing(panel, name, next = el('a', { href: addressOf('overview') }, 'See all the packages')) {
     const title = name ? `${name} is not in this analysis` : 'There is no such page';
-    return page(panel, title, el('div', { class: 'page narrow' },
+    return withoutParts(page(panel, title, el('div', { class: 'page narrow' },
         name ? heading(pathParts(name), ' is not in this analysis') : heading(title),
         name ? el('p', null, `The address may be of another project, or of an older analysis. This one is of ${panel.project}.`) : null,
-        el('p', null, next)));
+        el('p', null, next))));
 }
 
 /** The first of these, or all of them when the list is open, and the button that opens it, with how many rows it shows or the

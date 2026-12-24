@@ -1,33 +1,27 @@
 import { el } from './dom.mjs';
-import { FIRST_OF_A_LIST, command, heading, listOf, page, project } from './parts.mjs';
+import { FIRST_OF_A_LIST, command, heading, listOf, page, project, withoutParts } from './parts.mjs';
 import { addressOf } from './route.mjs';
 import { hasColumnsOfPaths, wideTable, words } from './table.mjs';
 
 const CONTENTS = 'contents';
 const linkTo = ({ address, title }) => el('a', { href: addressOf('report', '', address) }, title);
 
-/** Whether an address leads to a part of the report. A page has other elements with a name, which are of no section. */
-export const hasSection = (told, section) => section === CONTENTS || Boolean(told?.sections.some(({ address }) => address === section));
-
-/** The page of the report, at the address of this section when it names one: what the server gave, why it gave nothing after so
- *  many tries, or that it is awaited. */
-export function reportPage(panel, { told, why, isTrying, tries }, open, section) {
+/** The page of the report: what the server gave, why it gave nothing after so many tries, or that it is awaited. */
+export function reportPage(panel, { told, why, isTrying, tries }, open) {
     if (told) {
-        const isMissing = section && !hasSection(told, section);
-        const missing = 'This report has no such section.';
         return page(panel, told.title, el('div', { class: 'page' },
-            el('header', { class: 'title' }, project(panel), heading(told.title), isMissing ? el('p', { class: 'notice' }, missing) : null, told.blocks.map((block, i) => drawn(block, `title-${i}`, '', open))),
-            el('div', { class: 'report' }, contents(told.sections), el('div', { class: 'text' }, told.sections.map(each => sectionOf(each, open))))), isMissing ? missing : '');
+            el('header', { class: 'title' }, project(panel), heading(told.title), told.blocks.map((block, i) => drawn(block, `title-${i}`, '', open))),
+            el('div', { class: 'report' }, contents(told.sections), el('div', { class: 'text' }, told.sections.map(each => sectionOf(each, open))))));
     }
     const waits = 'Loading the report…';
     const failed = tries > 1 ? `The report still could not be loaded, after ${tries} tries.` : 'The report could not be loaded.';
-    return page(panel, 'Report', el('div', { class: 'page' },
+    return withoutParts(page(panel, 'Report', el('div', { class: 'page' },
         el('header', { class: 'title' }, project(panel), heading('Report')),
         why ? el('div', { class: 'failure' },
             el('p', null, `${failed} The command that serves this panel may have ended (${why}).`),
             el('p', null, 'Start it again, then try again: ', command('golang-coupling --web')),
             el('button', { type: 'button', 'data-does': 'report', 'aria-disabled': Boolean(isTrying) }, isTrying ? 'Trying…' : 'Try again'))
-            : el('p', { class: 'quiet' }, waits)), why && !isTrying ? failed : waits);
+            : el('p', { class: 'quiet' }, waits)), why && !isTrying ? failed : waits));
 }
 
 /** A link to each section, with those of the third level below the one that they are a part of. */

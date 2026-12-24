@@ -1,6 +1,6 @@
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
+import { sectionIn } from './parts.mjs';
 import { contentsAt, elementAt, markSection, placeOf, putContents, showInContents, signCuts } from './place.mjs';
-import { hasSection } from './report.mjs';
 import { addressOf, routeOf } from './route.mjs';
 import { search } from './search.mjs';
 import { failurePage, pageOf } from './views.mjs';
@@ -124,8 +124,8 @@ function render(how) {
 }
 
 function reach(section) {
-    const isThere = last.route.view !== 'report' || hasSection(report.told, section);
-    const heading = isThere && document.getElementById(section) || content.querySelector('h1');
+    const heading = sectionIn(content, section) ?? content.querySelector('h1');
+    heading.setAttribute('tabindex', '-1'); // for a section to which no page has a link
     heading.scrollIntoView();
     heading.focus({ preventScroll: true });
     markSection(content, section);

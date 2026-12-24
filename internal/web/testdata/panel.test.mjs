@@ -417,3 +417,31 @@ test('an analysis that does not arrive is told, the wait for another try is seen
         then();
     }
 });
+
+test('an address that names a part that its view does not have says so once, in every view, and one that it has says nothing', async () => {
+    const views = {
+        '#/': ['The first page', 'packages'], '#/directories/internal': ['The page of this directory', 'used-by'], '#/packages/internal/order': ['The page of this package', 'depends-on'],
+        '#/issues/': ['The list of issues'], '#/issue/worst': ['The page of this issue', 'evidence'], '#/start/': ['The page “Where to start”', 'look-first'], '#/search/order': ['The search'],
+    };
+    for (const [address, [name, part]] of Object.entries(views)) {
+        const none = `${name} has no such section.`;
+        for (const section of ['zzz', 'query']) {
+            const browser = await browserAt('#/nowhere', shop());
+            location.hash = `${address}?${section}`;
+            await browser.settle();
+            assert.equal(browser.told.filter(each => each.includes(none)).length, 1, address);
+            assert.equal(browser.text.split(none).length, 2, address);
+            assert.equal(browser.focused, 'h1');
+        }
+        if (!part) continue;
+        const browser = await browserAt('#/nowhere', shop());
+        location.hash = `${address}?${part}`;
+        await browser.settle();
+        assert.doesNotMatch(browser.text + browser.said, /no such section/);
+        assert.equal(browser.focused, part);
+        assert.equal(document.activeElement.attributes.tabindex, '-1');
+    }
+    const nowhere = await browserAt('#/packages/gone?used-by', shop());
+    assert.doesNotMatch(nowhere.text, /no such section/, 'there is no such package, which is said');
+    for (const short of ['#/issues?x', '#/start?x', '#/report?x']) assert.deepEqual([routeOf(short).view, routeOf(short).section], [short.slice(2, -2), 'x']);
+});

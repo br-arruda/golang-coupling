@@ -9,9 +9,10 @@ export function addressOf(view, value = '', section = '') {
 }
 
 export function routeOf(hash) {
-    if (['', '#', '#/', '#/search/'].includes(hash)) return { view: 'overview', value: '', section: '' };
+    const [typed, section = ''] = hash.split('?');
+    if (['', '#', '#/', '#/search/'].includes(typed)) return { view: 'overview', value: '', section };
     if (hash === NOT_ANALYZED) return { view: 'overview', value: '', section: 'not-analyzed' };
-    const [address, section = ''] = (['#/issues', '#/report', '#/start'].includes(hash) ? `${hash}/` : hash).split('?');
+    const address = ['#/issues', '#/report', '#/start'].includes(typed) ? `${typed}/` : typed;
     for (const [view, name] of Object.entries(views)) {
         const start = `#/${name}/`;
         if (!address.startsWith(start)) continue;
