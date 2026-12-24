@@ -1,6 +1,6 @@
 import { el, pathParts, withCode } from './dom.mjs';
 import { addressOf } from './route.mjs';
-import { search } from './search.mjs';
+import { nameIn, search } from './search.mjs';
 
 const FIRST_OF_A_LIST = 20;
 const FIRST_OF_A_SEARCH = 50;
@@ -137,7 +137,7 @@ function listOf(items, first, id, open, list) {
     return [list(isWhole ? items : items.slice(0, first)), isWhole ? null : showAll(items.length, id, first)];
 }
 
-const showAll = (number, id, first) => el('p', null, el('button', { type: 'button', 'data-does': 'open', 'data-list': id, 'data-first': first }, `Show all ${number}`));
+const showAll = (number, id, first) => el('p', { class: 'more' }, el('button', { type: 'button', 'data-does': 'open', 'data-list': id, 'data-first': first }, `Show all ${number}`));
 
 /** The table of packages and directories. Its numbers are always of packages. On a narrow screen they are below the name, each
  *  with its heading beside it, and the roles keep it a table for who does not see it. */
@@ -172,8 +172,8 @@ function packagesSection(panel, directory, open, notice) {
 const isRoot = pkg => pkg.path === '.';
 const nameInWords = pkg => (isRoot(pkg) ? '. (package at the root of the project)' : pkg.name);
 
-/** What is said beside the name of a package. */
-const about = (pkg, more = '') => [isRoot(pkg) ? 'package at the root of the project' : more, pkg.not_read && 'not analyzed'].filter(Boolean).join(', ');
+/** What is said beside the name of a package. The one at the root says in its name what it is. */
+const about = (pkg, more = '') => [!isRoot(pkg) && more, pkg.not_read && 'not analyzed'].filter(Boolean).join(', ');
 
 function linkTo(panel, place) {
     if (place.package === undefined) {
@@ -181,7 +181,7 @@ function linkTo(panel, place) {
         return el('a', { href: addressOf('directory', path) }, pathParts(directoryName(path)));
     }
     const pkg = panel.packages[place.package];
-    return el('a', { href: addressOf('package', pkg.path) }, pathParts(pkg.name));
+    return el('a', { href: addressOf('package', pkg.path) }, isRoot(pkg) ? nameInWords(pkg) : pathParts(pkg.name));
 }
 
 function directoryPage(panel, directory, open) {
@@ -224,14 +224,15 @@ function packagePage(panel, pkg, open) {
 /** The way back to the whole project, above the name of what is in it. */
 const project = panel => el('nav', { 'aria-label': 'Project' }, el('a', { href: addressOf('overview') }, pathParts(panel.project)));
 
-/** The name of a package or of a directory, in which each directory above it is a link. */
+/** The name of a package or of a directory, in which each directory above it is a link. The "/" at the end of each is told
+ *  apart, so that two links do not look like one. */
 function nameWithLinks(panel, name, path) {
     const parts = [];
     let from = 0;
     for (const { path: above } of panel.directories) {
         if (above === '' || !path.startsWith(`${above}/`)) continue;
         const to = directoryName(above).length;
-        parts.push(el('a', { href: addressOf('directory', above) }, pathParts(name.slice(from, to))), el('wbr'));
+        parts.push(el('a', { href: addressOf('directory', above) }, el('span', { class: 'name' }, pathParts(name.slice(from, to - 1))), el('span', { class: 'end' }, '/')), el('wbr'));
         from = to;
     }
     return [...parts, pathParts(name.slice(from))];
@@ -275,6 +276,6 @@ function searchPage(panel, query, open) {
     const places = found.map(pkg => ({ of: pkg, link: linkTo(panel, { package: panel.packages.indexOf(pkg) }), more: about(pkg) }));
     return page(panel, `Search for ${query}`, el('div', { class: 'page' },
         heading(said),
-        el('p', { class: 'quiet' }, 'A package of exactly this name comes first, and the others by name. Enter opens the first. The numbers count packages of the project.'),
+        el('p', { class: 'quiet' }, `Packages named “${nameIn(query)}” come first, the nearest to the root of the project before the others; the rest are in the order of their names. Enter opens the first. The numbers count packages of the project.`),
         el('section', null, listOf(places, FIRST_OF_A_SEARCH, 'list-search', open, shown => table('list-search', said, shown)))), said);
 }

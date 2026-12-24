@@ -32,7 +32,7 @@ export function all(node, tag) {
 // text is what a person reads, with a space between two elements.
 export function text(node) {
     if (typeof node === 'string') return node;
-    const isInWord = child => child.tag === 'wbr' || child.attributes?.class?.startsWith('part');
+    const isInWord = child => child.tag === 'wbr' || /^(part|name|end)\b/.test(child.attributes?.class);
     return node.children.reduce((all, child, i) => all + (i && !isInWord(child) && !isInWord(node.children[i - 1]) ? ' ' : '') + text(child), '').replace(/\s+/g, ' ').trim();
 }
 

@@ -48,15 +48,15 @@ test('an address leads to its page and back', () => {
     for (const none of ['#/nothing', '#content', '#/packages/%']) assert.equal(routeOf(none).view, 'none');
 });
 
-test('the search has first the package of exactly this name, and the others by name', () => {
-    const packages = ['store', 'a/storage/driver', 'b/store', 'internal/store', 'restore', 'a/storekeeper'].map(path => pkg(path));
+test('the search has first the packages of exactly this name, the nearest to the root before, and the others by name', () => {
+    const packages = ['a/b/store', 'store', 'a/storage/driver', 'b/store', 'internal/store', 'restore', 'a/storekeeper'].map(path => pkg(path));
     const found = query => search(packages, query).map(each => each.path);
-    assert.deepEqual(found('store'), ['b/store', 'internal/store', 'store', 'a/storekeeper', 'restore']);
-    assert.deepEqual(found('stor'), ['a/storage/driver', 'a/storekeeper', 'b/store', 'internal/store', 'restore', 'store']);
+    assert.deepEqual(found('store'), ['store', 'b/store', 'internal/store', 'a/b/store', 'a/storekeeper', 'restore']);
+    assert.deepEqual(found('stor'), ['a/b/store', 'a/storage/driver', 'a/storekeeper', 'b/store', 'internal/store', 'restore', 'store']);
     assert.deepEqual(found(' ./Internal/Store/ '), ['internal/store']);
     assert.deepEqual(found('driver stor'), ['a/storage/driver']);
     assert.deepEqual(found('nothing'), []);
-    assert.match(text(at(shop(), 'search', 'order')), /exactly this name comes first, and the others by name/);
+    assert.match(text(at(shop(), 'search', 'Internal order')), /Packages named “order” come first, the nearest to the root of the project before the others; the rest are in the order of their names\./);
 });
 
 test('the search finds an import path, and the name of the project does not find every package before those that have it', () => {
@@ -153,12 +153,20 @@ test('a package has its facts, what it depends on and what uses it', () => {
         './internal/order/tax -> #/packages/internal/order/tax', './internal/store -> #/packages/internal/store', './cmd/shop -> #/packages/cmd/shop']);
 });
 
-test('the package at the root is told in words', () => {
+test('in a title each link ends before its "/", which is seen apart from it', () => {
+    const [title] = all(at(shop(), 'package', 'internal/order/tax'), 'h1');
+    assert.deepEqual(all(title, 'a').map(link => link.children.map(child => `${child.attributes.class}:${text(child)}`)),
+        [['name:./internal', 'end:/'], ['name:order', 'end:/']]);
+    assert.equal(text(title), './internal/order/tax');
+});
+
+test('the package at the root is told in words, which are of its link', () => {
     const root = pkg('.', { couplings_out: 1, depends_on: [1] });
     const panel = shop({ packages: [root, pkg('store', { couplings_in: 1, depended_on_by: [0] })], directories: [{ ...shop().directories[0], entries: [{ package: 0 }, { package: 1 }] }] });
-    assert.deepEqual(rows(at(panel, 'overview', '')), ['Name | Depends on | Used by', '. package at the root of the project | 1 | 0', './store | 0 | 1']);
+    assert.deepEqual(rows(at(panel, 'overview', '')), ['Name | Depends on | Used by', '. (package at the root of the project) | 1 | 0', './store | 0 | 1']);
+    assert.ok(links(at(panel, 'overview', '')).includes('. (package at the root of the project) -> #/packages/.'));
     assert.equal(text(all(at(panel, 'package', '.'), 'h1')[0]), '. (package at the root of the project)');
-    assert.match(text(at(panel, 'package', 'store')), /Used by 1 package \. package at the root of the project$/);
+    assert.match(text(at(panel, 'package', 'store')), /Used by 1 package \. \(package at the root of the project\)$/);
 });
 
 test('what is not known is told as not known', () => {
