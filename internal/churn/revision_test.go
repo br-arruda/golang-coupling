@@ -3,10 +3,10 @@ package churn_test
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 )
@@ -82,11 +82,19 @@ func TestTheStartOfTheNamesOfManyCommitsIsToldAsAmbiguousWithEach(t *testing.T) 
 	r := newRepository(t)
 	r.commitChange(daysAgo(9), "a.go")
 	tree := r.git("rev-parse", "HEAD^{tree}")
+	// A person may have told git to check each signature that it shows, with a program that the repository may name.
+	checks := t.TempDir()
+	check := filepath.Join(t.TempDir(), "check")
+	if err := os.WriteFile(check, []byte("#!/bin/sh\necho checked >>'"+filepath.ToSlash(checks)+"/checked'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r.git("config", "log.showSignature", "true")
+	r.git("config", "gpg.program", filepath.ToSlash(check))
 	started := map[string][]string{} // the names of the commits by their first four digits
 	for number := range 100000 {
-		r.t.Setenv("GIT_AUTHOR_DATE", daysAgo(9).Format(time.RFC3339))
-		r.t.Setenv("GIT_COMMITTER_DATE", daysAgo(9-number%2).Format(time.RFC3339))
-		name := r.git("commit-tree", "-m", fmt.Sprint(number), tree)
+		r.write("commit", fmt.Sprintf("tree %s\nauthor A <a@example.com> 0 +0000\ncommitter A <a@example.com> %d +0000\n"+
+			"gpgsig -----BEGIN PGP SIGNATURE-----\n \n -----END PGP SIGNATURE-----\n\n%d\n", tree, daysAgo(9-number%2).Unix(), number))
+		name := r.git("hash-object", "-w", "-t", "commit", "commit")
 		start := name[:4]
 		if started[start] = append(started[start], name); len(started[start]) < 2 {
 			continue
@@ -102,6 +110,12 @@ func TestTheStartOfTheNamesOfManyCommitsIsToldAsAmbiguousWithEach(t *testing.T) 
 				t.Errorf("the error is %v, want it to name %s", err, name)
 			}
 			revisionOf(t, r.dir, name)
+		}
+		if len(filesIn(t, checks)) != 0 {
+			t.Error("the program that checks signatures was started")
+		}
+		if r.git("log", "-1", started[start][0]); len(filesIn(t, checks)) == 0 {
+			t.Error("git starts no program to check a signature, so this test shows nothing of it")
 		}
 		return
 	}
