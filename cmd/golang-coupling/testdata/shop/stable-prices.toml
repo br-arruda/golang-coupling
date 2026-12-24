@@ -1,0 +1,3 @@
+# Another configuration for this project, given with --config: no issue is above Low, and with no history most volatilities are not known.
+[subdomains]
+generic = ["internal/pricing", "internal/web"]

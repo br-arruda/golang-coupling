@@ -15,9 +15,10 @@ import (
 const name = "golang-coupling"
 
 const (
-	exitSuccess  = 0
-	exitError    = 1
-	exitWrongUse = 2
+	exitSuccess   = 0
+	exitError     = 1
+	exitNotPassed = 1 // told from an error by the gate, which is on the standard output
+	exitWrongUse  = 2
 )
 
 func main() {
@@ -32,6 +33,7 @@ func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 		return exitWrongUse
 	}
 
+	passed := true
 	var err error
 	switch {
 	case asked.help:
@@ -40,20 +42,36 @@ func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 		info, _ := debug.ReadBuildInfo()
 		_, err = fmt.Fprintln(stdout, name, versionOf(version, info))
 	default:
-		err = analyze(asked, stdout)
+		passed, err = analyze(asked, stdout)
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s: %v\n", name, err)
 		return exitError
 	}
+	if !passed {
+		return exitNotPassed
+	}
 	return exitSuccess
 }
 
-// analyze prints or saves the report of the path, or its summary.
-func analyze(asked *request, stdout io.Writer) error {
+// analyze prints or saves the report of the path, its summary or its gate. Only a gate is not passed.
+func analyze(asked *request, stdout io.Writer) (passed bool, err error) {
 	found, err := analysis.Run(asked.analysis)
 	if err != nil {
-		return explain(asked.path, err)
+		return false, explain(asked.path, err)
+	}
+	write, passed := answer(asked, found)
+	if asked.output != "" {
+		return passed, save(asked.output, write)
+	}
+	return passed, write(stdout)
+}
+
+// answer is what writes the text that was asked for, and whether the project passes.
+func answer(asked *request, found *analysis.Analysis) (write func(io.Writer) error, passed bool) {
+	if asked.check {
+		verdict := asked.gate.Judge(found.Report)
+		return output.Gate{Report: found.Report, Verdict: verdict}.Write, verdict.Passed()
 	}
 	summary := output.Summary{
 		Name:       found.Name,
@@ -62,12 +80,8 @@ func analyze(asked *request, stdout io.Writer) error {
 		Manifest:   found.Manifest,
 		BlindSpots: asked.blindSpots,
 	}
-	write := output.Report{Summary: summary, Files: found.Files}.Write
 	if asked.summary {
-		write = summary.Write
+		return summary.Write, true
 	}
-	if asked.output != "" {
-		return save(asked.output, write)
-	}
-	return write(stdout)
+	return output.Report{Summary: summary, Files: found.Files}.Write, true
 }

@@ -11,15 +11,7 @@ import (
 )
 
 func TestTheHistoryOfTheWindowReachesTheSummary(t *testing.T) {
-	root := projectOf(t, shop)
-	git(t, root, "init", "--quiet", "--initial-branch=main")
-	content := shop["internal/rates/now.go"]
-	for range 26 {
-		content += "// one more line\n"
-		write(t, filepath.Join(root, "internal", "rates", "now.go"), content)
-		git(t, root, "add", "--all")
-		git(t, root, "commit", "--quiet", "--message", "a change")
-	}
+	root := changingShop(t)
 	const volatile, stable = "Volatility: Low 0% / Medium 0% / High 100%", "Volatility: Low 100% / Medium 0% / High 0%"
 	for _, test := range []struct {
 		args []string
@@ -33,6 +25,22 @@ func TestTheHistoryOfTheWindowReachesTheSummary(t *testing.T) {
 			t.Errorf("golang-coupling %v printed\n%s\nwant it to contain %q", test.args, printed, test.want)
 		}
 	}
+}
+
+// changingShop is a project whose history has 26 commits to the package that the other writes to, three months before the
+// present.
+func changingShop(t *testing.T) string {
+	t.Helper()
+	root := projectOf(t, shop)
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	content := shop["internal/rates/now.go"]
+	for range 26 {
+		content += "// one more line\n"
+		write(t, filepath.Join(root, "internal", "rates", "now.go"), content)
+		git(t, root, "add", "--all")
+		git(t, root, "commit", "--quiet", "--message", "a change")
+	}
+	return root
 }
 
 // git runs a command of git, which this test needs on the machine, three months before the present. No variable of git
