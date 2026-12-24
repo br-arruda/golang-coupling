@@ -96,7 +96,8 @@ button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); c
 .counts dd + dd { font-size: 14px; font-weight: 400; color: var(--quiet); }
 .counts .none dd { color: var(--quiet); font-weight: 400; }
 
-.columns { display: grid; gap: 32px; }
+/* Two sections are 24 px apart when one is above the other, as any two are, and 32 px when they are side by side. */
+.columns, .halves { display: grid; gap: 24px 32px; }
 section { display: grid; gap: 12px; align-content: start; }
 
 /* A name and its numbers stay near each other on a wide screen. */
@@ -129,7 +130,6 @@ p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width:
 .title nav a, .numbers a { display: inline-block; min-width: var(--row); padding: calc((var(--row) - 24px) / 2) 0; }
 .numbers { display: flex; flex-wrap: wrap; gap: 0 24px; }
 
-.halves { display: grid; gap: 32px; }
 .halves h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .list { border: 1px solid var(--line); border-radius: 6px; }
 .list li { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; padding: 0 12px; }

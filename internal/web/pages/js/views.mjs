@@ -1,6 +1,6 @@
 import { el, pathParts, withCode } from './dom.mjs';
 import { addressOf } from './route.mjs';
-import { nameIn, search } from './search.mjs';
+import { isNamed, nameIn, search } from './search.mjs';
 
 const FIRST_OF_A_LIST = 20;
 const FIRST_OF_A_SEARCH = 50;
@@ -273,9 +273,12 @@ function searchPage(panel, query, open) {
             el('button', { type: 'button', 'data-does': 'clear' }, 'Clear the search')), none);
     }
     const said = `${packages(found.length)} ${found.length === 1 ? 'matches' : 'match'} “${query}”`;
+    const order = isNamed(found[0], query)
+        ? `Packages named “${nameIn(query)}” come first, the nearest to the root of the project before the others; the rest are in the order of their names.`
+        : 'The packages are in the order of their names.';
     const places = found.map(pkg => ({ of: pkg, link: linkTo(panel, { package: panel.packages.indexOf(pkg) }), more: about(pkg) }));
     return page(panel, `Search for ${query}`, el('div', { class: 'page' },
         heading(said),
-        el('p', { class: 'quiet' }, `Packages named “${nameIn(query)}” come first, the nearest to the root of the project before the others; the rest are in the order of their names. Enter opens the first. The numbers count packages of the project.`),
+        el('p', { class: 'quiet' }, `${order} Enter opens the first. The numbers count packages of the project.`),
         el('section', null, listOf(places, FIRST_OF_A_SEARCH, 'list-search', open, shown => table('list-search', said, shown)))), said);
 }

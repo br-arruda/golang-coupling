@@ -6,6 +6,9 @@ const wordsOf = query => query.trim().toLowerCase().replace(/^\.\//, '').replace
 /** The word of the query that is read as the name of a package: the last one. */
 export const nameIn = query => wordsOf(query).at(-1);
 
+/** Whether the package has exactly the name that the query looks for. */
+export const isNamed = (pkg, query) => `/${pkg.path.toLowerCase()}`.endsWith(`/${nameIn(query)}`);
+
 /** The packages that have every word of the query in their directory: those with exactly this name first, the ones with the
  *  fewest directories above them before the others, and then the rest by name. When none has, those that have it in their
  *  import path: the name of the project is in all of them, and would find them all. */
@@ -15,9 +18,8 @@ export function search(packages, query) {
     const having = pathOf => packages.filter(pkg => words.every(word => pathOf(pkg).toLowerCase().includes(word)));
     const byDirectory = having(pkg => pkg.path);
     const found = byDirectory.length ? byDirectory : having(pkg => pkg.import_path);
-    const isNamed = ({ path }) => `/${path.toLowerCase()}`.endsWith(`/${nameIn(query)}`);
     return [
-        ...found.filter(isNamed).sort((a, b) => depth(a) - depth(b) || byPath(a, b)),
-        ...found.filter(pkg => !isNamed(pkg)).sort(byPath),
+        ...found.filter(pkg => isNamed(pkg, query)).sort((a, b) => depth(a) - depth(b) || byPath(a, b)),
+        ...found.filter(pkg => !isNamed(pkg, query)).sort(byPath),
     ];
 }

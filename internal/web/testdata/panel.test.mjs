@@ -59,6 +59,14 @@ test('the search has first the packages of exactly this name, the nearest to the
     assert.match(text(at(shop(), 'search', 'Internal order')), /Packages named “order” come first, the nearest to the root of the project before the others; the rest are in the order of their names\./);
 });
 
+test('the search speaks of the packages of exactly this name only when there is one', () => {
+    for (const query of ['ord', 'internal', 'example.com']) {
+        const told = text(at(shop(), 'search', query));
+        assert.match(told, /The packages are in the order of their names\. Enter opens the first\./, query);
+        assert.doesNotMatch(told, /come first/, query);
+    }
+});
+
 test('the search finds an import path, and the name of the project does not find every package before those that have it', () => {
     const packages = ['cmd/shop', 'internal/order'].map(path => pkg(path));
     assert.deepEqual(search(packages, 'shop').map(each => each.path), ['cmd/shop']);
