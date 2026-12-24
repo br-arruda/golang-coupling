@@ -230,6 +230,53 @@ func TestTheEarlierFilesThatTheRepositoryLacksAreToldInANoteAndInTheIssuesThatNe
 	}
 }
 
+func TestInAShallowCloneNoVariableAndNoHubIsToldAsStable(t *testing.T) {
+	const (
+		write = "Functional coupling to a distant package: writes the variable Current at internal/web/web.go:5 " +
+			"(high volatility of the other package, commits in the window of the history: at least 27)."
+		hub = "1 other packages of the project depend on this one (threshold: 0). The package changed in at least 27 commits of " +
+			"the window of the history, and at least %d of them changed what it exports: the volatility of that is not known, " +
+			"and what is not known is not taken as stable, so the severity is not lowered."
+	)
+	for name, test := range map[string]struct {
+		last    string
+		exports coupling.ExportEvidence
+	}{
+		"that no commit there changed": {"package rates\n\n// Current is a rate.\nvar Current int\n", coupling.ExportEvidence{Read: true}},
+		"that a commit there changed": {"package rates\n\nvar Current int = 1\n",
+			coupling.ExportEvidence{Read: true, Commits: 1, Changed: []string{"Current"}}},
+	} {
+		t.Run("a variable "+name, func(t *testing.T) {
+			repository := repositoryOf(t, writesAVariable)
+			for range 27 {
+				commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"))
+			}
+			commitFiles(t, repository, map[string]string{"internal/rates/now.go": test.last})
+			clone := filepath.Join(realDirectory(t), "clone")
+			git(t, repository, "clone", "--quiet", "--no-local", "--depth=28", repository, clone) // 27 commits and the edge
+			none := uint(0)
+
+			got := run(t, analysis.Options{Path: clone, MaxDependents: &none})
+
+			wantExports(t, got, "internal/rates", test.exports)
+			wantIssues(t, got,
+				"High High Afferent Coupling: 1 dependents -> example.com/shop/internal/rates",
+				"High Cascading Change Risk: example.com/shop/internal/web -> example.com/shop/internal/rates",
+			)
+			for _, issue := range got.Report.Issues {
+				want := write
+				if issue.Kind == balance.HighAfferentCoupling {
+					want = fmt.Sprintf(hub, test.exports.Commits)
+				}
+				if issue.Description != want {
+					t.Errorf("the description is\n%q, want\n%q", issue.Description, want)
+				}
+			}
+			wantOnlyCoupling(t, got, 0, coupling.GlobalComplexity)
+		})
+	}
+}
+
 func TestWhatAPackageSharesIsWeighedAtARevisionAsInTheCheckout(t *testing.T) {
 	files := maps.Clone(writesAVariable)
 	for i := range 8 {
