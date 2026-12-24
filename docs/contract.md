@@ -1,0 +1,52 @@
+# Project contract
+
+> Active rules every agent must follow.
+
+## Business
+
+- **Never change a detector, a threshold or a classification so that a project reaches a grade;
+  change one only when its finding is wrong for every project, and write the evidence in the decision
+  that covers it.**
+  _Source: owner's decision 2026-12-23 (vision, constraints); `.claude/rules/grading-integrity.md`_
+- **Give the same findings, severities and grade in every output (terminal, JSON, web): one detector
+  decides, and no output computes a score of its own.**
+  _Source: `.claude/rules/grading-integrity.md`_
+- **Say in every report what was not analyzed, so that a missing input is never read as "no
+  problem".**
+  _Source: vision (goals); `.claude/rules/grading-integrity.md`_
+- **Score a classified package with its essential volatility, the one of its subdomain; churn from the
+  git history alone never raises a severity where a classification exists.**
+  _Source: `.claude/rules/grading-integrity.md`_
+- **Treat what changed together in git as evidence of history only: it never sets a strength, a
+  volatility or a balance.**
+  _Source: `.claude/rules/grading-integrity.md`_
+
+## Infra
+
+## Integrations
+
+## Architecture
+
+- **Write the tool in Go, under `cmd/golang-coupling` and `internal/`; read the Rust sources as a
+  reference and never change, build or test them.**
+  _Source: ADR-001, ADR-002_
+
+## Convention
+
+- **Write code, comments, commits and documentation in English.**
+  _Source: the language of the records of the project_
+- **Write a commit as a Conventional Commit whose description states the intent, and name the item it
+  belongs to in a trailer `Refs: xp-<number>`.**
+  _Source: ADR-002_
+
+## Quality
+
+- **Make every output deterministic: the same project, configuration and history give the same bytes,
+  whatever the order of the files and the number of threads.**
+  _Source: ADR-001 (parity with the original, which tests the independence of the order of the input)_
+- **Hand over a change only with `mise run check` passing: formatting, vet, lint and tests.**
+  _Source: ADR-002_
+
+## Security
+
+## Revoked

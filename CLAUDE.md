@@ -2,6 +2,22 @@
 
 Rust CLI for coupling analysis based on Khononov's "Balancing Coupling in Software Design".
 
+## Go port (in progress)
+
+This repository is becoming `golang-coupling`: the same coupling analysis, for Go projects, written
+in Go ([ADR-001](docs/decisions/ADR-001-written-in-go.md)). Until the port is complete:
+
+- The Go code lives under `cmd/golang-coupling` and `internal/`. New work is Go only.
+- The Rust sources (`src/`, `tests/*.rs`, `benches/`, `Cargo.*`) are a frozen reference of behaviour:
+  read them, and never change, build or test them here. They are removed as the Go code replaces
+  them; `git show e0ec005:<path>` reads the original of any removed file.
+- Vision and architecture: [docs/project.md](docs/project.md). Decisions: `docs/decisions/`. Rules
+  every agent follows: [docs/contract.md](docs/contract.md).
+- The backlog (iterations, stories, spikes and bugs) is kept in the xp records, not in this
+  repository nor in GitHub issues. A work item is named `xp-<number>`.
+
+The sections below describe the Rust original and are rewritten as the port advances.
+
 ## Commands
 
 ```bash

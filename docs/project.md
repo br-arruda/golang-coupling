@@ -57,3 +57,95 @@ for CI, and the output for AI agents.
 - Changing the analyzed code. The tool reports and suggests; it does not refactor.
 - A hosted service. The tool runs on the machine of who uses it and in CI.
 - The Japanese output of the original (`--japanese`), until someone asks for it.
+
+# Architecture
+
+## System type
+
+A command line program, run on the machine of who uses it and in CI. One of its modes starts a
+local web server for the interactive panel.
+
+## Layers
+
+### Command line
+
+- **Technology:** Go, `github.com/spf13/pflag`.
+- **Runs on:** the terminal of who uses it and CI, on Linux, macOS and Windows.
+- **Responsibility:** reads the flags and the path, chooses the mode, writes the output and the exit
+  code.
+- **Talks to:** the reading of the project, the balance and the outputs, by function calls.
+
+### Reading of the project
+
+- **Technology:** To be defined. Spike 1 decides between reading with the Go toolchain, reading with
+  types but without it, and reading syntax only.
+- **Runs on:** the same process.
+- **Responsibility:** finds the packages of the project and records each reference a package makes to
+  another, with its kind and its place in the source.
+- **Talks to:** the file system.
+
+### History
+
+- **Technology:** the `git` program.
+- **Runs on:** a process the tool starts.
+- **Responsibility:** how often each file changed, which files change together, and the reading of
+  past revisions in disposable worktrees.
+- **Talks to:** `git`, by its command line.
+
+### Model and balance
+
+- **Technology:** Go, with no dependency.
+- **Runs on:** the same process.
+- **Responsibility:** the strength, the distance and the volatility of each coupling, the balance
+  score, the issues and the grade.
+- **Talks to:** the configuration, `.coupling.toml`, read from the project.
+
+### Outputs
+
+- **Technology:** Go, `encoding/json` for the JSON.
+- **Runs on:** the same process.
+- **Responsibility:** the report and the summary in the terminal, the JSON, the output for AI agents,
+  the gate for CI, and the jobs (hotspots, impact, trace, history, baseline).
+- **Talks to:** the model and balance, from which every output takes the same findings.
+
+### Web panel
+
+- **Technology:** `net/http` and `embed` of the standard library for the server; the static frontend
+  of the original in `web-assets/` (HTML, CSS and ES modules, with no build step), which loads
+  Cytoscape, 3d-force-graph and marked from a CDN.
+- **Runs on:** the browser of who uses it, served from the local machine.
+- **Responsibility:** the graph of the packages, the inspectors, the timeline and the report.
+- **Talks to:** the Go program, by HTTP and JSON.
+
+## External integrations
+
+| Service | Purpose | How it connects |
+|---------|---------|-----------------|
+| `git` program | History, co-change and past revisions | Command line |
+| GitHub Actions | The checks of each pull request and push | Workflow in `.github/workflows` |
+| SonarQube Cloud | Static analysis and coverage of this repository | Scan step of the workflow |
+| unpkg CDN | The JavaScript libraries of the web panel | The browser loads them |
+
+## Diagram
+
+```mermaid
+flowchart TD
+    user([Person, CI or AI agent]) --> cli[Command line]
+    cli --> reading[Reading of the project]
+    cli --> history[History]
+    reading --> model[Model and balance]
+    history --> model
+    config[(.coupling.toml)] --> model
+    model --> outputs[Outputs: terminal, JSON, AI, gate, jobs]
+    model --> web[Web panel server]
+    web --> browser([Browser])
+    reading --> files[(Go source files)]
+    history --> git[(git)]
+```
+
+## Recorded decisions
+
+| Decision | Subject |
+|----------|---------|
+| [ADR-001](decisions/ADR-001-written-in-go.md) | The tool is written in Go, with cargo-coupling as the reference of behaviour |
+| [ADR-002](decisions/ADR-002-command-layout-and-checks.md) | The command, the layout of the module and its checks |
