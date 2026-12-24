@@ -9,10 +9,8 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"os/signal"
 	"runtime"
 	"strconv"
-	"syscall"
 
 	"github.com/spf13/pflag"
 
@@ -52,8 +50,7 @@ func serve(asked *request, stdout, stderr io.Writer) error {
 		return explain(asked, err)
 	}
 
-	ended := make(chan os.Signal, 1) // before the address is told, so that whoever reads it may end the command
-	signal.Notify(ended, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	ended := hearEnding() // before the address is told, so that whoever reads it may end the command
 	failed := make(chan error, 2)
 	go func() { failed <- web.Serve(listener, document) }()
 	address := fmt.Sprintf("http://%s/", listener.Addr())

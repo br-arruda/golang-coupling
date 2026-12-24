@@ -25,7 +25,9 @@ func TestThePanelIsServedAtThePortUntilTheCommandIsEnded(t *testing.T) {
 	}
 	binary, root := built(t), projectOf(t, shop)
 	before := filesOf(t, root)
-	for signal, code := range map[syscall.Signal]int{syscall.SIGINT: 130, syscall.SIGTERM: 143, syscall.SIGHUP: 129} {
+	for signal, code := range map[syscall.Signal]int{
+		syscall.SIGHUP: 129, syscall.SIGINT: 130, syscall.SIGQUIT: 131, syscall.SIGABRT: 134, syscall.SIGTERM: 143,
+	} {
 		served := serving(t, exec.Command(binary, "--web", "--no-open", "--port", freePort(t), root))
 
 		if page := served.get(t, "/"); !strings.HasPrefix(page, "<!DOCTYPE html>") {
@@ -37,6 +39,26 @@ func TestThePanelIsServedAtThePortUntilTheCommandIsEnded(t *testing.T) {
 	}
 	if after := filesOf(t, root); !reflect.DeepEqual(after, before) {
 		t.Errorf("the analyzed directory has %v, and it had %v", after, before)
+	}
+}
+
+// As nohup starts a command.
+func TestThePanelStaysWhenTheTerminalClosesIfItWasStartedToPassOverThat(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no signal that a program sends to another")
+	}
+	served := serving(t, exec.Command("sh", "-c", `trap "" HUP; exec "$0" "$@"`, built(t), "--web", "--no-open", "--port", freePort(t), projectOf(t, shop)))
+
+	if err := served.command.Process.Signal(syscall.SIGHUP); err != nil {
+		t.Fatal(err)
+	}
+
+	time.Sleep(100 * time.Millisecond) // it would have ended by now
+	if page := served.get(t, "/"); page == "" {
+		t.Error("the panel is empty")
+	}
+	if status, said := served.end(t, syscall.SIGTERM); status != 143 || said != "" {
+		t.Errorf("the command exited %d and said %q, want 143 and nothing", status, said)
 	}
 }
 

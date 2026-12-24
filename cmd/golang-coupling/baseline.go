@@ -54,13 +54,7 @@ func baselineOf(name string, revision *analysis.Revision, current *analysis.Anal
 // inTemporaryDirectory calls the function with a new empty directory, which it removes afterward, and also when the person or
 // the system ends the command meanwhile.
 func inTemporaryDirectory(use func(directory string) error) error {
-	interrupted := make(chan os.Signal, 1) // before there is a directory to leave behind
-	for _, each := range endingSignals {
-		// One that the command was started to pass over, as nohup does with that of a closed terminal, does not end it.
-		if !signal.Ignored(each) {
-			signal.Notify(interrupted, each)
-		}
-	}
+	interrupted := hearEnding() // before there is a directory to leave behind
 	defer signal.Stop(interrupted)
 	directory, err := os.MkdirTemp("", name+"-")
 	if err != nil {
@@ -78,6 +72,19 @@ func inTemporaryDirectory(use func(directory string) error) error {
 	}()
 	err = use(directory)
 	return cmp.Or(err, os.RemoveAll(directory))
+}
+
+// hearEnding gives the signals with which the person or the system ends the command, which from then on do not end it by
+// themselves.
+func hearEnding() chan os.Signal {
+	ended := make(chan os.Signal, 1)
+	for _, each := range endingSignals {
+		// One that the command was started to pass over, as nohup does with that of a closed terminal, does not end it.
+		if !signal.Ignored(each) {
+			signal.Notify(ended, each)
+		}
+	}
+	return ended
 }
 
 // removeInUse removes a directory to which files are still being written: each new one makes a removal fail, until the
