@@ -19,7 +19,7 @@ export function pathParts(path) {
     }).slice(0, -1);
 }
 
-const isPath = word => /[^/]\//.test(word);
+export const isPath = word => /[^/]\//.test(word);
 
 /** A text whose paths break as those of a list do. */
 export const withPaths = (text, parts = pathParts) => text.split(/(\s+)/).map(word => (isPath(word) ? parts(word) : word));

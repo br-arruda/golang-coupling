@@ -255,6 +255,14 @@ test('a path in a table breaks only when it is long, and then in a column with a
     assert.deepEqual(byClass(row.children[0], 'span', 'part').map(text), ['./pkg/kube']);
 });
 
+test('a table with one column of paths has no least width for it, and its paths break after each directory', () => {
+    const cells = [[{ text: './pkg/kube', code: true }], [{ text: '3' }], [{ text: 'Unknown' }]];
+    const told = reportOfShop({ sections: [section(2, 'Packages', 'packages', { kind: 'table', header: ['a', 'b', 'c'], rows: [cells, [[{ text: './pkg/registry/apps/alerting', code: true }], cells[1], cells[2]]] })] });
+    const [body] = all(pageAt(told).content, 'tbody');
+    assert.equal(byClass(body, 'span', 'path').length, 0);
+    assert.deepEqual(byClass(body.children[0], 'span', 'part').map(text), ['./', 'pkg/', 'kube']);
+});
+
 test('a table that is cut says on which side more is out of sight, to who sees it and to who does not, for as long as it is so', async () => {
     const browser = await loaded('#/');
     let width = 840;
