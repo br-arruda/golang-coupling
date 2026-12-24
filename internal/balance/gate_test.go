@@ -88,3 +88,16 @@ func TestTheVerdictSaysWhatCapsTheGradeWhetherTheProjectPassesOrNot(t *testing.T
 		}
 	}
 }
+
+func TestASeverityIsReadFromItsNameInEitherCaseOfLetters(t *testing.T) {
+	for text, want := range map[string]Severity{"critical": Critical, "High": High, "MEDIUM": Medium, "low": Low} {
+		if got, ok := ParseSeverity(text); got != want || !ok {
+			t.Errorf("%q is read as %v (%t), want %v", text, got, ok, want)
+		}
+	}
+	for _, text := range []string{"", "severe", "lo", "low "} {
+		if got, ok := ParseSeverity(text); ok {
+			t.Errorf("%q is read as the severity %v, and it is none", text, got)
+		}
+	}
+}

@@ -1,6 +1,9 @@
 package balance
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Gate is what a project has to reach to pass. It asks only for the fields that are set, and with none of them for the
 // defaults.
@@ -79,4 +82,14 @@ func counted(n int, what string) string {
 		return "1 " + what
 	}
 	return fmt.Sprintf("%d %ss", n, what)
+}
+
+// ParseSeverity reads the name of a severity, in upper or lower case; false when it is none.
+func ParseSeverity(name string) (Severity, bool) {
+	for severity, known := range severityNames {
+		if strings.EqualFold(known, name) {
+			return severity, true
+		}
+	}
+	return 0, false
 }
