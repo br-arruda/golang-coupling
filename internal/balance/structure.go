@@ -24,15 +24,16 @@ type Limits struct {
 }
 
 // Structure finds the packages of a project that are too large, that depend on too many others, or that too many others
-// depend on.
+// depend on. How far a package is above a limit says how large the problem would be, and its volatility whether there is
+// one (ADR-005).
 func Structure(project *coupling.Project, limits Limits) []Issue {
 	var found []Issue
 	for _, pkg := range project.Packages() {
 		traits, _ := project.Traits(pkg)
 		for _, issue := range []Issue{
 			godPackage(pkg, traits),
-			highEfferentCoupling(pkg, len(project.Dependencies(pkg)), limits.Dependencies, project.IsEntrypoint(pkg)),
-			highAfferentCoupling(pkg, len(project.Dependents(pkg)), limits.Dependents, traits.Prelude),
+			highEfferentCoupling(pkg, traits, len(project.Dependencies(pkg)), limits.Dependencies, project.IsEntrypoint(pkg)),
+			highAfferentCoupling(pkg, traits, len(project.Dependents(pkg)), limits.Dependents),
 		} {
 			if issue.Severity > 0 {
 				found = append(found, issue)
@@ -43,7 +44,7 @@ func Structure(project *coupling.Project, limits Limits) []Issue {
 }
 
 func godPackage(pkg coupling.Package, traits coupling.Traits) Issue {
-	return Issue{
+	return weigh(Issue{
 		Kind:     GodPackage,
 		Severity: max(severityOfCount(traits.Functions, maxFunctions), severityOfCount(traits.Types, maxTypes)),
 		Source:   pkg.ImportPath,
@@ -52,10 +53,10 @@ func godPackage(pkg coupling.Package, traits coupling.Traits) Issue {
 			traits.Functions, maxFunctions, traits.Types, maxTypes),
 		Action: splitByResponsibility,
 		Score:  0.5,
-	}
+	}, traits.Volatility)
 }
 
-func highEfferentCoupling(pkg coupling.Package, count int, limit uint, entrypoint bool) Issue {
+func highEfferentCoupling(pkg coupling.Package, traits coupling.Traits, count int, limit uint, entrypoint bool) Issue {
 	issue := Issue{
 		Kind:        HighEfferentCoupling,
 		Severity:    severityOfCount(count, limit),
@@ -65,20 +66,21 @@ func highEfferentCoupling(pkg coupling.Package, count int, limit uint, entrypoin
 		Action:      splitByResponsibility,
 		Score:       scoreOfCount(count, limit),
 	}
-	if entrypoint {
-		issue.Severity = min(issue.Severity, Low)
-		issue.Description = fmt.Sprintf("The entrypoint wires %d packages of the project (threshold: %d): "+
-			"expected where a program starts, not a defect.", count, limit)
-		issue.Action = "No action needed: an entrypoint is expected to depend on many packages."
+	if !entrypoint {
+		return weigh(issue, traits.Volatility)
 	}
+	issue.Severity = min(issue.Severity, Low)
+	issue.Description = fmt.Sprintf("The entrypoint wires %d packages of the project (threshold: %d): "+
+		"expected where a program starts, not a defect.", count, limit)
+	issue.Action = "No action needed: an entrypoint is expected to depend on many packages."
 	return issue
 }
 
-func highAfferentCoupling(pkg coupling.Package, count int, limit uint, prelude bool) Issue {
-	if prelude {
+func highAfferentCoupling(pkg coupling.Package, traits coupling.Traits, count int, limit uint) Issue {
+	if traits.Prelude {
 		return Issue{}
 	}
-	return Issue{
+	return weigh(Issue{
 		Kind:        HighAfferentCoupling,
 		Severity:    severityOfCount(count, limit),
 		Source:      fmt.Sprintf("%d dependents", count),
@@ -86,6 +88,39 @@ func highAfferentCoupling(pkg coupling.Package, count int, limit uint, prelude b
 		Description: fmt.Sprintf("%d other packages of the project depend on this one (threshold: %d).", count, limit),
 		Action:      "If it hides volatile knowledge, consider a small interface that offers only what its dependents use.",
 		Score:       scoreOfCount(count, limit),
+	}, traits.Volatility)
+}
+
+// weigh gives an issue about the size of something the severity that the volatility of its package leaves to it, and says
+// what that rests on.
+func weigh(issue Issue, evidence coupling.VolatilityEvidence) Issue {
+	volatility, consequence := evidence.Volatility(), "so the severity is not lowered."
+	switch volatility {
+	case coupling.LowVolatility:
+		issue.Severity = min(issue.Severity, Low)
+		issue.Action = "No action needed while this package stays stable."
+		consequence = "so this is acceptable, and only risky if the package becomes volatile."
+	case coupling.MediumVolatility:
+		issue.Severity = min(issue.Severity, Medium)
+		consequence = "so the severity is Medium at most."
+	}
+	level := "not known, and what is not known is not taken as stable"
+	if volatility.Known() {
+		level = fmt.Sprintf("%s (%s)", volatility, basisOf(evidence))
+	}
+	issue.Description += fmt.Sprintf(" Its volatility is %s, %s", level, consequence)
+	return issue
+}
+
+// basisOf says what a volatility that is known rests on.
+func basisOf(evidence coupling.VolatilityEvidence) string {
+	switch evidence.Basis() {
+	case coupling.SubdomainBasis:
+		return fmt.Sprintf("%s subdomain", evidence.Subdomain)
+	case coupling.OverrideBasis:
+		return "declared by the project"
+	default:
+		return fmt.Sprintf("commits in the window of the history: %d", evidence.Commits)
 	}
 }
 
@@ -94,7 +129,7 @@ func severityOfCount(count int, limit uint) Severity {
 	switch counted := uint(count); {
 	case counted <= limit:
 		return 0
-	case counted-limit <= limit:
+	case counted <= 2*limit:
 		return Medium
 	default:
 		return High
