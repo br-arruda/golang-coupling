@@ -2,6 +2,7 @@ package churn_test
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -44,6 +45,34 @@ func TestTheCommitsOfABranchAreItsOwnFromTheOldestWithNoneOfThoseThatWereMerged(
 	}
 	if one := branchOf(t, r.dir, 1).Commits; len(one) != 2 {
 		t.Errorf("in one month there are %v, want the last two", one)
+	}
+}
+
+func TestTheFilesThatEachCommitOfABranchChangedAreThoseOfWhatItMerged(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(40), "main.go", "shop/go.mod", "shop/a.go", "shop/gone.go", "shop/README.md", "shopping/a.go")
+	r.commitChange(daysAgo(30), "shop/README.md", "main.go", "shop/go.sum")
+	r.git("checkout", "--quiet", "-b", "feature")
+	r.commitChange(daysAgo(20), "shop/deep/with space é.go")
+	r.commitChange(daysAgo(19), "shop/a_test.go")
+	r.git("checkout", "--quiet", "main")
+	r.git("merge", "--quiet", "--no-ff", "--no-commit", "feature")
+	r.commit(daysAgo(15))
+	r.git("rm", "--quiet", "shop/gone.go")
+	r.commit(daysAgo(10))
+	for directory, want := range map[string][][]string{
+		"shop": {{"shop/a.go", "shop/go.mod", "shop/gone.go"}, nil, {"shop/a_test.go", "shop/deep/with space é.go"}, {"shop/gone.go"}},
+		".": {
+			{"main.go", "shop/a.go", "shop/go.mod", "shop/gone.go", "shopping/a.go"}, {"main.go"},
+			{"shop/a_test.go", "shop/deep/with space é.go"}, {"shop/gone.go"},
+		},
+		"*": {nil, nil, nil, nil},
+	} {
+		got, err := branchOf(t, r.dir, 6).Changed(directory)
+
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("in %s the commits changed %q (error %v), want %q", directory, got, err, want)
+		}
 	}
 }
 

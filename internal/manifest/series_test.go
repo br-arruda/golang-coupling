@@ -14,9 +14,9 @@ func TestASeriesTellsWhatIsAtNoneOfItsPoints(t *testing.T) {
 	}{
 		"a point for each commit": {manifest.SeriesFacts{Commits: 12, Taken: 12}, nil},
 		"commits between the points": {manifest.SeriesFacts{Commits: 234, Taken: 12}, []manifest.Note{{Name: "commits-between-points", Text: "222 of 234 commits " +
-			"of the branch in the window are at no point, so what came and went between two points is not seen; --history=N takes up to N of them."}}},
+			"of the branch in the window that changed the code are at no point, so what came and went between two points is not seen; --history=N takes up to N of them."}}},
 		"one commit between the points": {manifest.SeriesFacts{Commits: 3, Taken: 2}, []manifest.Note{{Name: "commits-between-points", Text: "1 of 3 commits " +
-			"of the branch in the window is at no point, so what came and went between two points is not seen; --history=N takes up to N of them."}}},
+			"of the branch in the window that changed the code is at no point, so what came and went between two points is not seen; --history=N takes up to N of them."}}},
 		"a shallow clone": {manifest.SeriesFacts{Commits: 2, Taken: 2, CutAt: "0123456789ab of 2026-08-22"}, []manifest.Note{{Name: "series-cut",
 			Text: "The history starts at 0123456789ab of 2026-08-22, inside the window, because this is a shallow clone that does not have the commits " +
 				"before it; fetch the whole history with `git fetch --unshallow`, or with `fetch-depth: 0` in the checkout of a GitHub workflow."}}},

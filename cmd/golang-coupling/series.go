@@ -20,8 +20,8 @@ const defaultPoints = 12
 func (r *request) addHistory(flags *pflag.FlagSet) {
 	flags.Var(optional{number{1, func(n int) { r.history = &n }}}, "history", fmt.Sprintf(
 		"print how the coupling moved: the grade, the score and the issues at up to `N` commits\n"+
-			"of the branch spread evenly across the window of --git-months, each analyzed as on\n"+
-			"its day (default: the report; without N, %d commits)", defaultPoints))
+			"of the branch that changed the code, spread evenly across the window of --git-months,\n"+
+			"each analyzed as on its day (default: the report; without N, %d commits)", defaultPoints))
 	flags.Lookup("history").NoOptDefVal = noNumber
 }
 
@@ -36,7 +36,7 @@ func seriesOf(asked *request, progress *progress) (func(io.Writer) error, error)
 	if err != nil {
 		return nil, err
 	}
-	series := output.Series{Months: found.Months, Commits: found.Commits, Notes: notesOf(found), BlindSpots: asked.blindSpots}
+	series := output.Series{Months: found.Months, Commits: found.Commits, Behind: found.Behind, Notes: notesOf(found), BlindSpots: asked.blindSpots}
 	defer progress.end()
 	for i, moment := range found.Moments {
 		progress.at(i+1, len(found.Moments), moment)

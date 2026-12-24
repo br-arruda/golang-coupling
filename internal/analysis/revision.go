@@ -87,11 +87,11 @@ func (r *Revision) Commit() string { return r.at.Commit }
 func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	made, err := copyOf(r.at, r.root, directory)
 	if err != nil {
-		return nil, made.explain(err, r.options.typed(), r.name)
+		return nil, made.explain(err, r.options, r.name)
 	}
 	taken, err := r.take(now, made)
 	if err != nil {
-		return nil, made.explain(err, r.root, r.name)
+		return nil, made.explain(err, r.options, r.name)
 	}
 	got, err := r.options.analyze(rules{r.settings, made.analyzed, r.root}, func(months int, present time.Time) (churn.History, error) {
 		history, err := r.at.Read(months, present)
@@ -99,7 +99,7 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 		return history, err
 	})
 	if err != nil {
-		return nil, made.explain(err, r.root, r.name)
+		return nil, made.explain(err, r.options, r.name)
 	}
 	for _, each := range []manifest.Note{
 		{Name: "files-of-no-revision", Text: taken.told()},
@@ -123,10 +123,10 @@ func (r *Revision) notRead(passedOver churn.PassedOver, taken taken) string {
 	}
 	passedOver.Submodules = slices.DeleteFunc(passedOver.Submodules, func(place string) bool { return taken.places[place] })
 	var what []string
-	if links := r.shown(paths, ""); len(links) > 0 {
+	if links := shown(r.settings, r.at.Root, r.root, paths, ""); len(links) > 0 {
 		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), firstOf(links)))
 	}
-	if submodules := r.shown(passedOver.Submodules, "any.go"); len(submodules) > 0 {
+	if submodules := shown(r.settings, r.at.Root, r.root, passedOver.Submodules, "any.go"); len(submodules) > 0 {
 		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), firstOf(submodules)))
 	}
 	if len(what) == 0 {
@@ -135,14 +135,14 @@ func (r *Revision) notRead(passedOver churn.PassedOver, taken taken) string {
 	return "Not read of the revision: " + strings.Join(what, " and ") + ", so the couplings in the code there are unknown."
 }
 
-// shown gives the paths from the analyzed directory, with "/", of those that an analysis of now does not leave out: for a
-// directory, that is asked of a file in it.
-func (r *Revision) shown(paths []string, file string) []string {
+// shown gives the paths from the analyzed directory, with "/", of those from the root of the repository that an analysis of
+// now does not leave out: for a directory, that is asked of a file in it.
+func shown(settings *config.Config, repository, analyzed string, paths []string, file string) []string {
 	var all []string
 	for _, each := range paths {
-		full := filepath.Join(r.at.Root, filepath.FromSlash(each))
-		inside, err := filepath.Rel(r.root, full)
-		if err != nil || isNeverRead(filepath.ToSlash(inside)) || r.settings.Excludes(filepath.Join(full, file)) {
+		full := filepath.Join(repository, filepath.FromSlash(each))
+		inside, err := filepath.Rel(analyzed, full)
+		if err != nil || isNeverRead(filepath.ToSlash(inside)) || settings.Excludes(filepath.Join(full, file)) {
 			continue
 		}
 		all = append(all, filepath.ToSlash(inside))
@@ -221,15 +221,20 @@ func (c revisionCopy) prepareIn(directory string, goMod []byte) error {
 	return errors.Join(err, within.Close())
 }
 
-// explain says that an error is about a revision, of the directory with this path and not of its copy.
-func (c revisionCopy) explain(err error, path, revision string) error {
-	switch {
-	case errors.Is(err, churn.ErrNoDirectory):
-		return atRevision{revision, fmt.Sprintf("the directory %s did not exist", path), err}
-	case strings.Contains(err.Error(), c.barrier):
-		err = fmt.Errorf("%s is %w", path, source.ErrNoModule)
+// explain says that an error is about a revision, and names its directories as the person gave the analyzed one: neither by
+// those of the copy, which are gone, nor by where the person has them.
+func (c revisionCopy) explain(err error, asked Options, revision string) error {
+	if errors.Is(err, churn.ErrNoDirectory) {
+		return atRevision{revision, fmt.Sprintf("the directory %s did not exist", asked.typed()), err}
 	}
-	return atRevision{revision, strings.ReplaceAll(err.Error(), c.analyzed, path), err}
+	if strings.Contains(err.Error(), c.barrier) {
+		err = fmt.Errorf("the directory %s is %w", asked.typed(), source.ErrNoModule)
+	}
+	says := strings.ReplaceAll(err.Error(), c.analyzed, filepath.Clean(asked.Path))
+	if up, failed := filepath.Rel(c.analyzed, c.root); failed == nil {
+		says = strings.ReplaceAll(says, c.root, filepath.Join(asked.Path, up))
+	}
+	return atRevision{revision, says, err}
 }
 
 // atRevision is an error about a revision, in the words of the command. With no name of it, the error says only what is

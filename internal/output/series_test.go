@@ -37,7 +37,7 @@ func series() Series {
 				[]string{"a", "b", "c"}, everywhere, wide("3 of 9."), late),
 		},
 		Skipped: []Skipped{{Commit: "dddddddddddddddddddd", Date: time.Date(2026, time.July, 5, 0, 0, 0, 0, time.UTC), Reason: "the directory shop did not exist"}},
-		Months:  6, Commits: 40,
+		Months:  6, Commits: 40, Behind: 3,
 		Notes: []manifest.Note{{Name: "of-the-series", Text: "36 of 40."}},
 	}
 }
@@ -45,7 +45,8 @@ func series() Series {
 func TestTheSeriesTellsEachPointAndWhatChangedFromTheFirstToTheLast(t *testing.T) {
 	const want = `Coupling History: shop
 ═══════════════════════════════════════════════════════════
-4 of 40 commits of the branch in the last 6 months, each analyzed with the configuration of now and the 6 months of history before it; 1 could not be analyzed.
+4 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it; 1 could not be analyzed.
+The newest of them is 3 commits behind HEAD, with no such change since.
 
   Date        Commit        Grade  Score  Packages  Couplings  Unknown  Critical   High  Medium    Low  Diagnostics
   2026-07-01  aaaaaaaaaaaa  B*     0.916         2         12       12         0      0       0      0            0
@@ -88,9 +89,9 @@ Notes of some points, or not the same at each, as the last point with each has i
 
 func TestASeriesOfOnePointHasNoChangeToTellAndNoNoteOfSomePoints(t *testing.T) {
 	one := series()
-	one.Points, one.Skipped, one.Commits, one.Months = one.Points[2:], nil, 1, 1
+	one.Points, one.Skipped, one.Commits, one.Months, one.Behind = one.Points[2:], nil, 1, 1, 0
 
-	expect(t, one, "\n1 of 1 commit of the branch in the last month, each analyzed with the configuration of now and the month of history before it.\n\n")
+	expect(t, one, "\n1 of 1 commit of the branch in the last month that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the month of history before it.\n\n")
 	expect(t, one, "\nThere is one point, so there is no change to tell.\n\nNot Analyzed (blind spots):\nRun-specific notes:\n"+
 		"  - 36 of 40.\n  - Not read.\n  - 3 of 9.\n  - Only at the last.\nℹ 1 structural")
 }
@@ -146,7 +147,7 @@ func TestTheDocumentOfASeriesHasTheNumbersAndTheNotesOfEachPoint(t *testing.T) {
 
 	for name, want := range map[string]string{
 		"schema_version": "1", "analyzer_version": `"1.2.3"`, "scoring_version": `"` + coupling.ScoringVersion + `"`,
-		"months": "6", "commits_in_window": "40",
+		"months": "6", "commits_in_window": "40", "commits_behind_head": "3",
 		"skipped": `[{"commit":"dddddddddddddddddddd","date":"2026-07-05T00:00:00Z","reason":"the directory shop did not exist"}]`,
 		"analysis_manifest": `{"blind_spots":[{"area":"a-blind-spot","description":"Never seen."}],
 			"notes":[{"area":"of-the-series","description":"36 of 40."},{"area":"outside","description":"Not read."}]}`,

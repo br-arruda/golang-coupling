@@ -1,11 +1,12 @@
 Coupling History: example.com/shop
 ═══════════════════════════════════════════════════════════
-4 of 5 commits of the branch in the last 6 months, each analyzed with the configuration of now and the 6 months of history before it; 1 could not be analyzed.
+4 of 5 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it; 1 could not be analyzed.
+The newest of them is 1 commit behind HEAD, with no such change since.
 
   Date        Commit        Grade  Score  Packages  Couplings  Unknown  Critical   High  Medium    Low  Diagnostics
-  2026-05-03  c78e559e9795  B*     1.000         2          1        0         0      0       0      1            0
-  2026-07-02  63c4855507d8  B*     1.000         3          1        0         0      0       0      1            0
-  2026-08-30  9d1e00416699  D      0.000         3          1        0         0      1       0      0            0
+  2026-05-03  c06e43977f5b  B*     1.000         2          1        0         0      0       0      1            0
+  2026-07-02  d6869c056a76  B*     1.000         3          1        0         0      0       0      1            0
+  2026-08-29  ed3a37fc34ec  D      0.000         3          1        0         0      1       0      0            0
 
 Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known.
 * Too little is known for a better grade: with few couplings, or with a volatility that is not known, it is a B at best, and an issue that such a volatility weighs is at its worst case.
@@ -23,11 +24,11 @@ From the first point to the last:
   Diagnostics: 0 -> 0 (0)
 
 Skipped Revisions:
-  - 2026-03-14 b7b399d8d793: the directory shop did not exist
+  - 2026-04-03 03fca7f768cd: the directory shop is not in a Go module
 
 Not Analyzed (blind spots):
 Run-specific notes:
-  - 1 of 5 commits of the branch in the window is at no point, so what came and went between two points is not seen; --history=N takes up to N of them.
+  - 1 of 5 commits of the branch in the window that changed the code is at no point, so what came and went between two points is not seen; --history=N takes up to N of them.
   - 1 file (internal/fresh/fresh.go) has changes that are not committed, and each point is a commit, so they are at none.
   - The configuration file ../.coupling.toml is outside the analyzed directory, so its patterns start at the directory of that file and those for what was not analyzed are not checked.
 ℹ 9 structural blind spots not analyzed — see --blind-spots.

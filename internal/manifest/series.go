@@ -4,7 +4,7 @@ import "strconv"
 
 // SeriesFacts are what happened in a series of analyses, of commits of a branch, that no one of them tells.
 type SeriesFacts struct {
-	// Commits is the number of those of the branch in the window, and Taken how many of them the series looked at.
+	// Commits is the number of those of the branch in the window that changed the code, and Taken how many of them the series looked at.
 	Commits, Taken int
 	// CutAt is the first commit, with its date, when it is only where the history of a shallow clone starts.
 	CutAt string
@@ -39,6 +39,6 @@ func betweenPoints(facts SeriesFacts) string {
 	if missing == 1 {
 		are = "is"
 	}
-	return strconv.Itoa(missing) + " of " + counted(facts.Commits, "commit", "commits") + " of the branch in the window " + are +
+	return strconv.Itoa(missing) + " of " + counted(facts.Commits, "commit", "commits") + " of the branch in the window that changed the code " + are +
 		" at no point, so what came and went between two points is not seen; --history=N takes up to N of them."
 }
