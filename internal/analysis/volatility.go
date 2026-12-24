@@ -2,6 +2,7 @@
 package analysis
 
 import (
+	"os"
 	"path/filepath"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
@@ -27,7 +28,7 @@ func evidenceOf(directory string, settings *config.Config, history churn.History
 	var evidence coupling.VolatilityEvidence
 	evidence.Subdomain, _ = settings.Subdomain(directory)
 	evidence.Override, _ = settings.VolatilityOverride(directory)
-	if place, err := placeIn(history.Root, directory); err == nil {
+	if place, covered := placeIn(history.Root, directory); covered {
 		evidence.HistoryRead = true
 		evidence.Commits = history.DirectoryCommits[place]
 	}
@@ -36,11 +37,25 @@ func evidenceOf(directory string, settings *config.Config, history churn.History
 
 // placeIn is the name that a history gives to a directory: its path from the root of the repository, with "/". The
 // history has its links resolved, and the directories of the project keep the one by which the person gave the path.
-func placeIn(root, directory string) (string, error) {
+// It is false for a directory that the history does not cover, whose commits are elsewhere.
+func placeIn(root, directory string) (string, bool) {
 	resolved, err := filepath.EvalSymlinks(directory)
 	if err != nil {
-		return "", err
+		return "", false
 	}
 	relative, err := filepath.Rel(root, resolved)
-	return filepath.ToSlash(relative), err
+	if err != nil || !filepath.IsLocal(relative) || inNestedRepository(root, relative) {
+		return "", false
+	}
+	return filepath.ToSlash(relative), true
+}
+
+// inNestedRepository says whether a directory below the root belongs to a repository of its own, as a submodule does.
+func inNestedRepository(root, relative string) bool {
+	for ; relative != "."; relative = filepath.Dir(relative) {
+		if _, err := os.Lstat(filepath.Join(root, relative, ".git")); err == nil {
+			return true
+		}
+	}
+	return false
 }

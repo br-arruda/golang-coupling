@@ -54,6 +54,27 @@ func TestAPackageWithNoKnownDirectoryIsLeftAsItIs(t *testing.T) {
 	}
 }
 
+func TestTheCommitsOfAPackageThatTheHistoryDoesNotCoverAreNotKnown(t *testing.T) {
+	root := directoryWith(t, "go.mod", "module "+module+"\n")
+	repository := filepath.Join(root, "repository")
+	project := projectIn(t, root, "repository", "repository/covered", "outside", "repository/nested/store", "repository/removed")
+	// A submodule has a file with this name, and a clone a directory.
+	write(t, filepath.Join(repository, "nested", ".git"), "gitdir: elsewhere\n")
+	if err := os.Remove(filepath.Join(repository, "removed")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(repository, ".git"), "gitdir: elsewhere\n")
+
+	analysis.DescribeVolatility(project, load(t, root), churn.History{Root: repository})
+
+	for _, covered := range []string{"repository", "repository/covered"} {
+		wantTraits(t, project, root, covered, false, coupling.VolatilityEvidence{HistoryRead: true})
+	}
+	for _, notCovered := range []string{"outside", "repository/nested/store", "repository/removed"} {
+		wantTraits(t, project, root, notCovered, false, coupling.VolatilityEvidence{})
+	}
+}
+
 // directoryWith makes a temporary directory with one file, and gives its path as the history of git names it.
 func directoryWith(t *testing.T, file, content string) string {
 	t.Helper()
