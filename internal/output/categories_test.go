@@ -110,13 +110,13 @@ func TestWhatIsInTheCodeIsToldApartFromWhatRestsOnTheHistory(t *testing.T) {
 
 Of these, 2 are diagnostics: places to look into, and no verdict.
 
-> An issue is Low when it is expected by design (the many dependencies of an entrypoint), when what it is about is stable, as it hardly changed in the window or the project declares it so (a large package, one with many dependencies, what a package with many dependents exports, the target of a strong coupling, and its source too when that writes a variable of the target), or when it is a Primitive Obsession, always Low because only a person can say whether its parameters hide a meaning.
+> An issue is Low when it is expected by design (the many dependencies of an entrypoint), when what it is about is stable, as it hardly changed in the window or the project declares it so (a large package, one with many dependencies, what the others use of a package with many dependents, the target of a strong coupling, and its source too when that writes a variable of the target), or when it is a Primitive Obsession, always Low because only a person can say whether its parameters hide a meaning.
 
 ## Issues by Category
 `))
 }
 
-func TestAHubThatKeepsChangingIsLowForWhatItExports(t *testing.T) {
+func TestAHubThatKeepsChangingIsLowForWhatTheOthersUse(t *testing.T) {
 	project, hub := analyzed(module), in("flags")
 	project.AddPackage(hub)
 	for user := range 21 {
@@ -136,8 +136,8 @@ func TestAHubThatKeepsChangingIsLowForWhatItExports(t *testing.T) {
 
 	_, legend, _ := strings.Cut(got, "\n> An issue is Low when ")
 	legend, _, _ = strings.Cut(legend, "\n")
-	if !strings.Contains(legend, "what a package with many dependents exports") || strings.Contains(legend, "dependencies or dependents") {
-		t.Errorf("of a package that 426 commits changed, 4 of them in what it exports, what is Low is said to be\n%s", legend)
+	if !strings.Contains(legend, "what the others use of a package with many dependents,") || strings.Contains(legend, "dependencies or dependents") {
+		t.Errorf("of a package that 426 commits changed, 4 of them in what the others use, what is Low is said to be\n%s", legend)
 	}
 }
 

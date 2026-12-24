@@ -35,10 +35,10 @@ func TestEachKindIsExplainedToWhoeverDoesNotKnowTheModel(t *testing.T) {
 	}
 }
 
-// A commit reaches the dependents of a package only when it changes what the package exports (ADR-005), which is what its
+// A commit reaches the dependents of a package only when it changes what they use of it (ADR-005), which is what its
 // issue is weighed by: one that 426 commits changed is Low when 4 of them did that.
-func TestWhyManyDependentsMatterIsWhatThePackageExports(t *testing.T) {
-	const want = "A change of what it exports may break any of its dependents."
+func TestWhyManyDependentsMatterIsWhatTheyUse(t *testing.T) {
+	const want = "A change of what they use of it may break any of them."
 	if why := HighAfferentCoupling.Why(); !strings.HasSuffix(why, " "+want) || strings.Contains(why, "Any modification") {
 		t.Errorf("many dependents matter because %q, want it to end with %q and to speak of no other change", why, want)
 	}

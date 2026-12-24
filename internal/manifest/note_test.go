@@ -259,7 +259,7 @@ func everything() Facts {
 }
 
 func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
-	const follows = ", so what the commits changed of what a package exports is not known, and every commit of a package that " +
+	const follows = ", so what the commits changed of the declarations that other packages use is not known, and every commit of a package that " +
 		"many others depend on, or whose variables others write, counts, the wide ones too"
 
 	expectNotes(t, Facts{ExportsNotRead: true},

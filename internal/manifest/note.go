@@ -168,8 +168,8 @@ func exportsNotRead(facts Facts) string {
 	if facts.LackingVersions != "" {
 		reason, remedy = "The repository is a partial clone that lacks "+facts.LackingVersions, "; "+fetchMissing
 	}
-	return reason + ", so what the commits changed of what a package exports is not known, and every commit of a package " +
-		"that many others depend on, or whose variables others write, counts, the wide ones too" + remedy + "."
+	return reason + ", so what the commits changed of the declarations that other packages use is not known, and every commit " +
+		"of a package that many others depend on, or whose variables others write, counts, the wide ones too" + remedy + "."
 }
 
 func untied(facts Facts) string {
