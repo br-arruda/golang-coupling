@@ -17,7 +17,7 @@ const commitOfReview = "0123456789abcdef0123456789abcdef01234567"
 // reviewOfShop is a change with something in each list.
 func reviewOfShop() Review {
 	declared := func(change review.Change, name string, kind coupling.DeclarationKind, exported bool, line int) review.Declaration {
-		return review.Declaration{Name: name, Kind: kind, Change: change, Exported: exported, File: "internal/store/store.go", Line: line}
+		return review.Declaration{Name: name, Kind: kind, Change: change, Visible: exported, File: "internal/store/store.go", Line: line}
 	}
 	return Review{Review: &review.Review{
 		Name: "example.com/shop", Revision: "v1", Commit: commitOfReview,
@@ -133,7 +133,7 @@ func TestAReviewWithNothingInAListHasASentenceForIt(t *testing.T) {
 	same, unread, one := nothing(), nothing(), nothing()
 	same.Packages = []review.Package{{Directory: "tax", Files: []string{"tax/a.go"}}}
 	unread.Unknown.NotCompared = []review.NotCompared{{Reason: review.Generated, Files: []string{"gen.go"}}}
-	one.Packages = []review.Package{{Directory: "tax", Files: []string{"tax/a.go"}, Declarations: []review.Declaration{{Name: "F", Kind: "function", Change: review.Added, Exported: true, File: "tax/a.go", Line: 3}}}}
+	one.Packages = []review.Package{{Directory: "tax", Files: []string{"tax/a.go"}, Declarations: []review.Declaration{{Name: "F", Kind: "function", Change: review.Added, Visible: true, File: "tax/a.go", Line: 3}}}}
 	for _, test := range []struct {
 		of   Review
 		want string
@@ -231,7 +231,7 @@ func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 				"compared_files":["a.go"],"declarations":[]},
 			{"package":{"import_path":"example.com/shop/cmd/shop","directory":"cmd/shop"},"name":"main","is_command":true,
 				"compared_files":["cmd/shop/main.go"],
-				"declarations":[{"name":"main","kind":"function","change":"changed-inside","is_exported":false,"file":"cmd/shop/main.go","line":9}]}]},
+				"declarations":[{"name":"main","kind":"function","change":"changed-inside","is_visible_to_others":false,"file":"cmd/shop/main.go","line":9}]}]},
 		"not_known":{
 			"limits":["Who uses what changed was not looked for, so nothing here says that a change is safe, nor that it breaks another package.",
 				"The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told."],

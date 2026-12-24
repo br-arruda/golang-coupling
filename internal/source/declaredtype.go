@@ -9,9 +9,9 @@ import (
 // addType adds a type and, when it is exported, the members that are declarations of their own: the exported fields of a
 // struct and the exported methods of an interface.
 func (d *declaration) addType(spec *ast.TypeSpec) {
-	declared := Declared{Name: spec.Name.Name, Kind: coupling.TypeDeclaration, Exported: spec.Name.IsExported()}
+	declared := Declared{Name: spec.Name.Name, Kind: coupling.TypeDeclaration, Visible: spec.Name.IsExported()}
 	var members []part
-	if declared.Exported {
+	if declared.Visible {
 		members = membersOf(spec)
 	}
 	if _, isStruct := spec.Type.(*ast.StructType); isStruct {
@@ -22,7 +22,7 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 	declared.Whole, declared.Seen = texts(spec)
 	d.add(spec.Name.Pos(), declared)
 	for _, each := range members {
-		own := Declared{Name: declared.Name + "." + each.name.Name, Kind: each.kind, Exported: true, In: declared.Name}
+		own := Declared{Name: declared.Name + "." + each.name.Name, Kind: each.kind, Visible: true, In: declared.Name}
 		own.Whole, own.Seen = texts(each.is)
 		if each.tag != nil {
 			own.Whole += " " + each.tag.Value

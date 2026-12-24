@@ -127,8 +127,8 @@ type Declaration struct {
 	Name   string
 	Kind   coupling.DeclarationKind
 	Change Change
-	// Exported says whether another package can name it, now or at the revision.
-	Exported bool
+	// Visible says whether another package can name it, now or at the revision.
+	Visible bool
 	// File and Line are where it is or, when it was removed, where it was.
 	File string
 	Line int

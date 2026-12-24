@@ -50,12 +50,12 @@ type reviewedDocument struct {
 
 // declaredDocument is a declaration that is not as it was. The place of one that was removed is that of the revision.
 type declaredDocument struct {
-	Name     string                   `json:"name"`
-	Kind     coupling.DeclarationKind `json:"kind"`
-	Change   review.Change            `json:"change"`
-	Exported bool                     `json:"is_exported"`
-	File     string                   `json:"file"`
-	Line     int                      `json:"line"`
+	Name    string                   `json:"name"`
+	Kind    coupling.DeclarationKind `json:"kind"`
+	Change  review.Change            `json:"change"`
+	Visible bool                     `json:"is_visible_to_others"`
+	File    string                   `json:"file"`
+	Line    int                      `json:"line"`
 }
 
 type unknownDocument struct {

@@ -107,7 +107,7 @@ func (r Review) found() string {
 		for _, each := range all {
 			if each.Change == change {
 				count++
-				if each.Exported {
+				if each.Visible {
 					seen++
 				}
 			}
@@ -173,7 +173,7 @@ func (r Review) changesOf(pkg review.Package) string {
 	for _, change := range review.Changes {
 		var lines []string
 		for _, each := range pkg.Declarations {
-			if each.Exported && each.Change == change {
+			if each.Visible && each.Change == change {
 				lines = append(lines, fmt.Sprintf("- %s (%s) - %s", each.Name, each.Kind, r.placeOf(each)))
 			}
 		}
@@ -213,7 +213,7 @@ func (r Review) unseen(pkg review.Package) string {
 	for _, change := range review.Changes {
 		before := len(lines)
 		for _, each := range pkg.Declarations {
-			if !each.Exported && each.Change == change {
+			if !each.Visible && each.Change == change {
 				lines = append(lines, fmt.Sprintf("- %s (%s), %s - %s", each.Name, each.Kind, changeWords[change].one, r.placeOf(each)))
 			}
 		}

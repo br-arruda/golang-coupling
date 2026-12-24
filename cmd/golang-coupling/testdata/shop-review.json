@@ -23,7 +23,7 @@
             "name": "main",
             "kind": "function",
             "change": "changed-inside",
-            "is_exported": false,
+            "is_visible_to_others": false,
             "file": "main.go",
             "line": 5
           }
@@ -45,7 +45,7 @@
             "name": "Fresh",
             "kind": "type",
             "change": "added",
-            "is_exported": true,
+            "is_visible_to_others": true,
             "file": "internal/fresh/f.go",
             "line": 3
           }
@@ -67,7 +67,7 @@
             "name": "Old",
             "kind": "function",
             "change": "removed",
-            "is_exported": true,
+            "is_visible_to_others": true,
             "file": "internal/old/o.go",
             "line": 3
           }
@@ -100,7 +100,7 @@
             "name": "Store.Limit",
             "kind": "field",
             "change": "added",
-            "is_exported": true,
+            "is_visible_to_others": true,
             "file": "internal/store/store.go",
             "line": 5
           },
@@ -108,7 +108,7 @@
             "name": "fresh",
             "kind": "function",
             "change": "added",
-            "is_exported": false,
+            "is_visible_to_others": false,
             "file": "internal/store/store.go",
             "line": 20
           },
@@ -116,7 +116,7 @@
             "name": "Store.Close",
             "kind": "method",
             "change": "removed",
-            "is_exported": true,
+            "is_visible_to_others": true,
             "file": "internal/store/store.go",
             "line": 15
           },
@@ -124,7 +124,7 @@
             "name": "Open",
             "kind": "function",
             "change": "changed-for-others",
-            "is_exported": true,
+            "is_visible_to_others": true,
             "file": "internal/store/store.go",
             "line": 14
           },
@@ -132,7 +132,7 @@
             "name": "Reader.Read",
             "kind": "method",
             "change": "changed-for-others",
-            "is_exported": true,
+            "is_visible_to_others": true,
             "file": "internal/store/store.go",
             "line": 10
           },
@@ -140,7 +140,7 @@
             "name": "Store",
             "kind": "type",
             "change": "changed-inside",
-            "is_exported": true,
+            "is_visible_to_others": true,
             "file": "internal/store/store.go",
             "line": 3
           },
@@ -148,7 +148,7 @@
             "name": "Store.Count",
             "kind": "method",
             "change": "changed-inside",
-            "is_exported": true,
+            "is_visible_to_others": true,
             "file": "internal/store/store.go",
             "line": 16
           },
@@ -156,7 +156,7 @@
             "name": "clean",
             "kind": "function",
             "change": "changed-inside",
-            "is_exported": false,
+            "is_visible_to_others": false,
             "file": "internal/store/store.go",
             "line": 18
           }
@@ -178,7 +178,7 @@
             "name": "Rate",
             "kind": "constant",
             "change": "changed-for-others",
-            "is_exported": true,
+            "is_visible_to_others": true,
             "file": "internal/tax/a.go",
             "line": 3
           }

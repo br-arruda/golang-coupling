@@ -75,7 +75,7 @@ func changeOf(was, is named, importable bool) Change {
 	seen := func(d declared) string { return d.Seen }
 	whole := func(d declared) string { return d.Whole }
 	switch {
-	case importable && is[0].Exported && !sameTexts(was, is, seen):
+	case importable && is[0].Visible && !sameTexts(was, is, seen):
 		return Visible
 	case !sameTexts(was, is, whole) || !source.SameOrder(was[0].Declared, is[0].Declared):
 		return Inside
@@ -98,6 +98,6 @@ func sameTexts(a, b named, text func(declared) string) bool {
 func (n named) changed(change Change, importable bool) Declaration {
 	first := n[0]
 	return Declaration{
-		Name: first.Name, Kind: first.Kind, Change: change, Exported: importable && first.Exported, File: first.file, Line: first.Line,
+		Name: first.Name, Kind: first.Kind, Change: change, Visible: importable && first.Visible, File: first.file, Line: first.Line,
 	}
 }

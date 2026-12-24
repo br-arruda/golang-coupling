@@ -12,7 +12,7 @@ import (
 // declaredIn gives, by name, what a file of the package shop with this text after its clause declares.
 func declaredIn(t *testing.T, text string) map[string]source.Declared {
 	t.Helper()
-	all, err := source.DeclaredIn("package shop\n\n" + text + "\n")
+	all, err := source.Around{}.DeclaredIn("package shop\n\n" + text + "\n")
 	if err != nil {
 		t.Fatalf("%v, in\n%s", err, text)
 	}
@@ -24,7 +24,7 @@ func declaredIn(t *testing.T, text string) map[string]source.Declared {
 }
 
 func TestAFileDeclaresEachNameAsATraceNamesItWithItsKindAndItsLine(t *testing.T) {
-	all, err := source.DeclaredIn(`package shop
+	all, err := source.Around{}.DeclaredIn(`package shop
 
 import "io"
 
@@ -79,7 +79,7 @@ init function 28
 	var got strings.Builder
 	for _, each := range all {
 		exported := ""
-		if each.Exported {
+		if each.Visible {
 			exported = " exported"
 		}
 		_, _ = fmt.Fprintf(&got, "%s %s%s %d\n", each.Name, each.Kind, exported, each.Line)
@@ -175,7 +175,7 @@ func TestTheTextsOfADeclarationTellWhatOthersSeeFromTheInside(t *testing.T) {
 
 func TestATextWithAnErrorDeclaresNothingAndTellsItsLine(t *testing.T) {
 	const text = "package shop\n\nfunc F() {}\n//line other.go:80\nfunc G( {}\nfunc H( {}\n"
-	all, err := source.DeclaredIn(text)
+	all, err := source.Around{}.DeclaredIn(text)
 
 	line, says := source.FirstError(text, err)
 	if all != nil || line != 5 || says != "expected ')', found '{'" {

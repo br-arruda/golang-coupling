@@ -36,14 +36,14 @@ func (d *declaration) addConstant(of valueSpec, place int) {
 		text += fmt.Sprintf(" with iota = %d", place)
 	}
 	d.add(of.name.Pos(), Declared{
-		Name: of.name.Name, Kind: coupling.ConstantDeclaration, Exported: of.name.IsExported(), Seen: text, Whole: text,
+		Name: of.name.Name, Kind: coupling.ConstantDeclaration, Visible: of.name.IsExported(), Seen: text, Whole: text,
 	})
 }
 
 // addVariable adds a variable. Another package sees its type, and not what it starts with.
 func (d *declaration) addVariable(of valueSpec) {
 	values := of.own()
-	declared := Declared{Name: of.name.Name, Kind: coupling.VariableDeclaration, Exported: of.name.IsExported(), Whole: of.text(values)}
+	declared := Declared{Name: of.name.Name, Kind: coupling.VariableDeclaration, Visible: of.name.IsExported(), Whole: of.text(values)}
 	if of.typed != nil {
 		declared.Seen = of.text(nil)
 	} else {
