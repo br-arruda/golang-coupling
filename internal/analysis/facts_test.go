@@ -1,0 +1,102 @@
+package analysis_test
+
+import (
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
+)
+
+func TestWhatTheReadingLeftOutIsToldByItsReason(t *testing.T) {
+	root := directoryOf(t, map[string]string{
+		".coupling.toml": `
+[analysis]
+exclude = ["one/skipped/**"]
+[subdomains]
+core = ["one/gone/**", "one/a"]
+generic = ["one/mixed", "one/system", "one/skipped", "one/broken"]
+[volatility]
+low = ["old"]
+`,
+		"loose.go":                "package loose\n",
+		"one/go.mod":              "module example.com/one\n",
+		"one/a/a.go":              "package a\n",
+		"one/a/a_test.go":         "package a\n",
+		"one/broken/broken.go":    "no clause\n",
+		"one/mixed/a.go":          "package a\n",
+		"one/mixed/b.go":          "package b\n",
+		"one/system/x_windows.go": "package system\n",
+		"one/skipped/skipped.go":  "package skipped\n",
+	})
+
+	got := run(t, analysis.Options{Path: root, WithoutHistory: true})
+
+	// A pattern that selects a package that could not be read is no mistake, so it is not told.
+	wantFacts(t, got, manifest.Facts{
+		NoHistory:      manifest.TurnedOff,
+		NotBuilt:       []string{"one/system/x_windows.go"},
+		Excluded:       []string{"one/skipped/skipped.go"},
+		Unreadable:     []string{"one/broken/broken.go"},
+		Mixed:          []string{"one/mixed"},
+		OutsideModules: []string{"loose.go"},
+		Unmatched:      []string{"subdomains.core: one/gone/**", "volatility.low: old"},
+	})
+}
+
+func TestADirectoryInsideAModuleTellsWhatIsAboveIt(t *testing.T) {
+	files := map[string]string{"go.mod": "module example.com/shop\n", "internal/a/a.go": "package a\n", "internal/.coupling.toml": ""}
+	root := directoryOf(t, files)
+	inside := filepath.Join(root, "internal")
+
+	wantFacts(t, run(t, analysis.Options{Path: inside, WithoutHistory: true}), manifest.Facts{
+		NoHistory: manifest.TurnedOff, PartialModule: "example.com/shop", UnknownVolatility: []string{"./internal/a"},
+	})
+
+	named := filepath.Join(root, "other.toml")
+	write(t, named, "")
+	wantFacts(t, run(t, analysis.Options{Path: inside, ConfigurationFile: named, WithoutHistory: true}), manifest.Facts{
+		NoHistory: manifest.TurnedOff, PartialModule: "example.com/shop", UnknownVolatility: []string{"./internal/a"},
+		ConfigurationOutside: "../other.toml",
+	})
+}
+
+func TestTheReasonWhyThereIsNoHistoryIsTold(t *testing.T) {
+	unknown := []string{"./internal/rates", "./internal/web"}
+	outside := directoryOf(t, writesAVariable)
+	wantFacts(t, run(t, analysis.Options{Path: outside}), manifest.Facts{NoHistory: manifest.NoRepository, UnknownVolatility: unknown})
+
+	repository := repositoryOf(t, writesAVariable)
+	wantFacts(t, run(t, analysis.Options{Path: repository}), manifest.Facts{})
+
+	git(t, repository, "config", "core.repositoryFormatVersion", "99")
+	notes := run(t, analysis.Options{Path: repository}).Manifest.Notes
+	if len(notes) == 0 || !strings.HasPrefix(notes[0].Text, "The history was not read because git failed (exit status ") {
+		t.Errorf("the notes %v do not start with the words of git", notes)
+	}
+
+	t.Setenv("PATH", t.TempDir())
+	wantFacts(t, run(t, analysis.Options{Path: repository}), manifest.Facts{NoHistory: manifest.NoGit, UnknownVolatility: unknown})
+}
+
+func TestTheEdgeOfAShallowCloneIsTold(t *testing.T) {
+	repository := repositoryOf(t, writesAVariable)
+	commitChange(t, repository, filepath.Join(repository, "internal", "web", "web.go"))
+	clone := filepath.Join(realDirectory(t), "clone")
+	git(t, repository, "clone", "--quiet", "--no-local", "--depth=1", repository, clone)
+
+	got := run(t, analysis.Options{Path: clone})
+
+	wantFacts(t, got, manifest.Facts{Edges: 1, UnknownVolatility: []string{"./internal/rates", "./internal/web"}})
+}
+
+// wantFacts compares the manifest with the one of these facts, to which it adds what is true of every analysis.
+func wantFacts(t *testing.T, got *analysis.Analysis, facts manifest.Facts) {
+	t.Helper()
+	facts.Platform, facts.OutsideNotRead = "linux/amd64 with cgo", true
+	if want := manifest.New(facts); !reflect.DeepEqual(got.Manifest, want) {
+		t.Errorf("the manifest is\n%+v\nwant\n%+v", got.Manifest, want)
+	}
+}

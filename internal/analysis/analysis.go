@@ -1,0 +1,148 @@
+package analysis
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"path"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/config"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
+	"github.com/br-arruda/golang-coupling/internal/source"
+)
+
+// Options is what the caller asks of an analysis.
+type Options struct {
+	// Path is the directory to analyze.
+	Path string
+	// ConfigurationFile is the one to read; when it is empty, it is the nearest from the analyzed directory upward.
+	ConfigurationFile string
+	// Months is the window of the history before Present; 0 stands for churn.DefaultMonths.
+	Months int
+	// WithoutHistory turns the history off.
+	WithoutHistory bool
+	// AllIssues lists the Low issues too.
+	AllIssues bool
+	// MaxDependencies and MaxDependents win over the limits of the configuration, unless they are nil.
+	MaxDependencies, MaxDependents *uint
+	// Present is the moment at which the window ends. It is given so that the same analysis can be repeated.
+	Present time.Time
+}
+
+// Analysis is all that an output needs to know of a directory.
+type Analysis struct {
+	// Name is the import path of the analyzed directory in the module that holds it, or the name of the directory when no
+	// module does.
+	Name    string
+	Project *coupling.Project
+	Report  balance.Report
+	// Manifest is what was not looked at.
+	Manifest manifest.Manifest
+	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
+	ConfigurationFile string
+	// Months is the window of the history, also when it was not read.
+	Months int
+}
+
+// Run analyzes a directory. A path that is no directory of a Go module and a configuration that cannot be read are errors.
+func Run(options Options) (*Analysis, error) {
+	if options.Months < 0 {
+		return nil, fmt.Errorf("a history of %d months: the number cannot be negative", options.Months)
+	}
+	root, err := resolve(options.Path)
+	if err != nil {
+		return nil, err
+	}
+	settings, err := loadConfiguration(root, options.ConfigurationFile)
+	if err != nil {
+		return nil, err
+	}
+	found, err := source.Find(root, settings.Excludes)
+	if err != nil {
+		return nil, err
+	}
+	project := source.Read(found)
+	history, noHistory := options.readHistory(root)
+	DescribeVolatility(project, settings, history, noHistory)
+	return &Analysis{
+		Name:              nameOf(found),
+		Project:           project,
+		Report:            balance.NewReport(project, issuesOf(project, options.limits(settings), coChanges(found, history)), options.AllIssues),
+		Manifest:          manifest.New(factsOf(settings, found, project, history, noHistory)),
+		ConfigurationFile: settings.File(),
+		Months:            options.months(),
+	}, nil
+}
+
+// errTurnedOff is why there is no history when the caller wants none.
+var errTurnedOff = errors.New("the history was turned off")
+
+// resolve is the one form of the analyzed path that the configuration, the reading and the history get: absolute and with
+// no symbolic link, so that a path of one is found in another.
+func resolve(path string) (string, error) {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(absolute)
+}
+
+// loadConfiguration reads the named file, or the one that applies to the analyzed directory when none is named. The patterns
+// start at the directory of the file, so its links are resolved as those of the analyzed path are.
+func loadConfiguration(root, named string) (*config.Config, error) {
+	if named != "" {
+		// A directory that cannot be resolved stays as it is, and reading the file says why.
+		if directory, err := resolve(filepath.Dir(named)); err == nil {
+			named = filepath.Join(directory, filepath.Base(named))
+		}
+	}
+	return config.Load(root, named)
+}
+
+// readHistory gives the history, or the error that says why there is none, which does not stop the analysis.
+func (o Options) readHistory(root string) (churn.History, error) {
+	if o.WithoutHistory {
+		return churn.History{}, errTurnedOff
+	}
+	return churn.Read(root, o.months(), o.Present)
+}
+
+func (o Options) months() int { return cmp.Or(o.Months, churn.DefaultMonths) }
+
+// limits are those of the caller, and those of the configuration where the caller gives none.
+func (o Options) limits(settings *config.Config) balance.Limits {
+	limits := balance.Limits{Dependencies: settings.Thresholds.MaxDependencies, Dependents: settings.Thresholds.MaxDependents}
+	if o.MaxDependencies != nil {
+		limits.Dependencies = *o.MaxDependencies
+	}
+	if o.MaxDependents != nil {
+		limits.Dependents = *o.MaxDependents
+	}
+	return limits
+}
+
+// nameOf is the import path that the analyzed directory has in the module that holds it, and the name of the directory
+// when no module does. The other modules of the project are below it.
+func nameOf(found *source.Discovery) string {
+	for _, module := range found.Modules {
+		if inside, err := filepath.Rel(module.Dir, found.Root); err == nil && filepath.IsLocal(inside) {
+			return path.Join(module.Path, filepath.ToSlash(inside))
+		}
+	}
+	return filepath.Base(found.Root)
+}
+
+func issuesOf(project *coupling.Project, limits balance.Limits, together []balance.CoChange) []balance.Issue {
+	return slices.Concat(
+		balance.Structure(project, limits),
+		balance.StrongCouplings(project),
+		balance.HiddenCouplings(project, together),
+		balance.AccidentalVolatilities(project),
+	)
+}
