@@ -1,15 +1,16 @@
 import { el, pathParts, withCode } from './dom.mjs';
 import { issuePage, issuesPage, noIssue } from './issues.mjs';
 import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, showAll } from './parts.mjs';
+import { reportPage } from './report.mjs';
 import { addressOf } from './route.mjs';
 import { isNamed, nameIn, search } from './search.mjs';
 
 const FIRST_OF_A_SEARCH = 50;
 
 /** The page of a route: its title, its content, and what is said to a person who does not see that it changed. The lists whose
- *  names are open are shown whole, and the code has what the server gave of each place that was asked for. A button says in
- *  data-does what it does, and the panel does it. */
-export function pageOf(panel, route, open = [], code = new Map()) {
+ *  names are open are shown whole, and the code and the report have what the server gave of each place that was asked for and of
+ *  the report. A button says in data-does what it does, and the panel does it. */
+export function pageOf(panel, route, open = [], code = new Map(), report = {}) {
     switch (route.view) {
     case 'overview':
         return page(panel, 'Overview', overview(panel, open));
@@ -25,6 +26,8 @@ export function pageOf(panel, route, open = [], code = new Map()) {
         return issuesPage(panel, route.value, open);
     case 'issue':
         return issuePage(panel, route.value, open, code);
+    case 'report':
+        return reportPage(panel, report, open);
     case 'search':
         return searchPage(panel, route.value, open);
     default:
@@ -76,7 +79,8 @@ function gradeSection(panel) {
             panel.total_issues === 0
                 ? noIssue()
                 : [el('p', { class: 'next' }, el('a', { href: addressOf('issues') }, panel.total_issues === 1 ? 'See the issue' : `See the ${panel.total_issues} issues, the worst first`)),
-                    el('p', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed'))]),
+                    el('p', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed'))],
+            el('p', null, el('a', { href: addressOf('report') }, 'Read the whole report'))),
         el('div', { class: 'counts' },
             el('h3', null, 'Issues'),
             el('dl', null, severities.map(({ name, issues, notGraded }) => el('div', issues === 0 ? { class: 'none' } : null,

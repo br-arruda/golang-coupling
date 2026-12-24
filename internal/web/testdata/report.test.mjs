@@ -1,0 +1,199 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { all, browserAt, links, rows, text } from './dom.mjs';
+import { shop } from './shop.mjs';
+import { addressOf, routeOf } from '../pages/js/route.mjs';
+import { pageOf } from '../pages/js/views.mjs';
+
+const plain = words => [{ text: words }];
+const section = (level, title, address, ...blocks) => ({ level, title, address, blocks });
+const table = (header, rowsOfIt, numbers) => ({ kind: 'table', header, rows: rowsOfIt.map(row => row.map(plain)), numbers });
+
+const reportOfShop = (changes = {}) => ({
+    schema_version: 1, title: 'Coupling Analysis Report', blocks: [{ kind: 'paragraph', text: [{ text: 'Project', bold: true }, { text: ': ' }, { text: 'example.com/shop', code: true }] }],
+    sections: [
+        section(2, 'Executive Summary', 'executive-summary', { kind: 'paragraph', text: plain('It is at internal/order/order.go:48.') }, table(['Metric', 'Value'], [['Files', '3']], [1])),
+        section(2, '🔧 Priorities', 'priorities', { kind: 'quote', text: plain('Look into it.') }),
+        section(3, 'To Review', 'to-review', { kind: 'list', items: [{ text: [{ text: '1. ', bold: true }, { text: './a', bold: true, code: true }, { text: ' is so.' }], items: [{ text: plain('Because.') }] }, { text: plain('Second.') }] }),
+        section(3, 'Later', 'later'),
+        section(2, 'Worst', 'worst', table(['Source', 'Score', 'Reference'], [['./a', '0.00', 'at a.go:3'], ['./b', '0.50', 'at b.go:4']], [1])),
+    ],
+    ...changes,
+});
+const pageAt = (told, open) => pageOf(shop(), { view: 'report', value: '' }, open, undefined, { told });
+const byClass = (node, tag, name) => all(node, tag).filter(each => each.attributes.class === name);
+const loaded = async hash => {
+    const browser = await browserAt(hash, shop());
+    browser.givesLines(() => reportOfShop());
+    return browser;
+};
+
+test('an address leads to the report and to a section of it, and back', () => {
+    for (const [part, address] of [['', '#/report/'], ['worst', '#/report/?worst']]) {
+        assert.equal(addressOf('report', '', part), address);
+        assert.deepEqual(routeOf(address), { view: 'report', value: '', section: part });
+    }
+    assert.equal(routeOf('#/report').view, 'report');
+    assert.ok(links(pageOf(shop(), { view: 'overview', value: '' }).content).includes('Read the whole report -> #/report/'));
+});
+
+test('the table of contents leads to each section, those of the third level below theirs', () => {
+    const page = pageAt(reportOfShop());
+    const [contents] = byClass(page.content, 'nav', 'contents');
+    assert.deepEqual(links(contents), ['Executive Summary -> #/report/?executive-summary', '🔧 Priorities -> #/report/?priorities',
+        'To Review -> #/report/?to-review', 'Later -> #/report/?later', 'Worst -> #/report/?worst']);
+    const top = all(contents, 'ul')[0].children;
+    assert.deepEqual(top.map(item => links(item).length), [1, 3, 1]);
+    for (const { address, title } of reportOfShop().sections) {
+        const heading = [...all(page.content, 'h2'), ...all(page.content, 'h3')].find(each => each.attributes.id === address);
+        assert.equal(text(heading), title);
+    }
+});
+
+test('each section leads back to the table of contents, but for a title with nothing below it', () => {
+    const page = pageAt(reportOfShop());
+    const sections = all(page.content, 'section');
+    assert.equal(sections.length, 5);
+    const back = ['Back to the contents -> #/report/?contents'];
+    assert.deepEqual(sections.map(links), [back, back, back, [], back]);
+    assert.equal(all(page.content, 'h2')[0].attributes.id, 'contents');
+});
+
+test('each block is drawn as what it is, with its words', () => {
+    const page = pageAt(reportOfShop());
+    assert.equal(page.title, 'Coupling Analysis Report · example.com/shop · golang-coupling');
+    assert.equal(text(all(page.content, 'h1')[0]), 'Coupling Analysis Report');
+    assert.match(text(all(page.content, 'header')[0]), /Project : example\.com\/shop/);
+    assert.equal(text(all(page.content, 'blockquote')[0]), 'Look into it.');
+    const [list] = byClass(page.content, 'ul', 'points');
+    assert.equal(list.children.length, 2);
+    assert.equal(list.children[0].textContent, '1. ./a is so.Because.');
+    assert.equal(all(list, 'strong').length, 1, 'what is bold is one part, with the code in it');
+    assert.equal(all(all(list, 'strong')[0], 'code')[0].textContent, './a');
+    const worst = all(page.content, 'table')[1];
+    assert.deepEqual(rows(worst), ['Source | Score | Reference', './a | 0.00 | at a.go:3', './b | 0.50 | at b.go:4']);
+    assert.deepEqual(all(worst, 'td').slice(0, 2).map(cell => [cell.attributes['data-label'], cell.attributes.class]), [['Score', 'number'], ['Reference', undefined]]);
+    assert.equal(all(worst, 'th').filter(cell => cell.attributes.scope === 'row').length, 2);
+});
+
+test('a wide table moves in a box of its own, which the keyboard reaches and which has a name', () => {
+    const boxes = byClass(pageAt(reportOfShop()).content, 'div', 'wide');
+    assert.deepEqual(boxes.map(box => [box.attributes.tabindex, box.attributes['aria-labelledby']]), [['0', 'executive-summary'], ['0', 'worst']]);
+});
+
+test('a name that has HTML in it is a text', () => {
+    const odd = '<img src=x onerror=alert(1)>';
+    const told = reportOfShop({ title: odd, sections: [section(2, odd, 'odd', { kind: 'paragraph', text: [{ text: `./${odd}`, code: true }, { text: odd, bold: true }] },
+        { kind: 'list', items: [{ text: plain(odd) }] }, table([odd, 'b'], [[odd, odd]]))] });
+    const page = pageAt(told).content;
+    assert.deepEqual(all(page, 'img'), []);
+    assert.equal(all(page, 'section')[0].textContent.split(odd).length - 1, 7);
+});
+
+test('a long list and a long table show their start, and the button that opens one leaves the focus where the rest begins', async () => {
+    const names = Array.from({ length: 30 }, (_, i) => `row ${i}`);
+    const told = reportOfShop({ sections: [section(2, 'Long', 'long', { kind: 'list', items: names.map(name => ({ text: plain(name), items: [{ text: plain('below') }] })) }, table(['Name', 'Is'], names.map(name => [name, 'x'])))] });
+    const browser = await browserAt('#/', shop());
+    browser.givesLines(() => told);
+    await browser.follow('#/report/');
+    const shown = tag => (tag === 'tr' ? all(document.getElementById('content'), 'tbody')[0] : byClass(document.getElementById('content'), 'ul', 'points')[0]).children.length;
+    assert.deepEqual([shown('li'), shown('tr')], [20, 20]);
+    await browser.press('Show all 30');
+    assert.deepEqual([shown('li'), shown('tr')], [30, 20]);
+    assert.equal(browser.focus, 'row 20 below');
+    await browser.press('Show all 30');
+    assert.deepEqual([shown('li'), shown('tr')], [30, 30]);
+    assert.equal(browser.focus, 'row 20 x');
+});
+
+test('the report is asked for when its view opens, and only once', async () => {
+    const browser = await loaded('#/');
+    assert.deepEqual(browser.asked, []);
+    await browser.follow('#/report/');
+    assert.deepEqual(browser.asked, ['/api/report']);
+    assert.match(browser.text, /Coupling Analysis Report/);
+    assert.equal(browser.focus, 'Coupling Analysis Report');
+    await browser.follow('#/report/?worst');
+    assert.equal(browser.focused, 'worst');
+    assert.equal(browser.shownFrom, 'worst');
+    await browser.back();
+    await browser.back();
+    await browser.follow('#/report/');
+    assert.deepEqual(browser.asked, ['/api/report']);
+});
+
+test('the wait for the report is seen and heard', async () => {
+    const browser = await loaded('#/');
+    const answer = browser.slow();
+    await browser.follow('#/report/');
+    assert.match(browser.text, /Report Loading the report…$/);
+    assert.equal(browser.said, 'Loading the report…');
+    answer();
+    await browser.settle();
+    await browser.settle();
+    assert.match(browser.text, /Coupling Analysis Report/);
+    assert.equal(browser.said, '');
+});
+
+test('the address of a section that was kept shows it once the report arrives', async () => {
+    const browser = await browserAt('#/report/?worst', shop());
+    browser.givesLines(() => reportOfShop());
+    assert.match(browser.text, /The report could not be loaded\./, 'nothing was there to give it');
+    await browser.press('Try again');
+    await browser.settle();
+    assert.equal(browser.shownFrom, 'worst');
+    assert.equal(browser.focused, 'worst');
+});
+
+test('the way back to the report finds the place that was left, also when the report arrives only then', async () => {
+    const browser = await loaded('#/');
+    const answer = browser.slow();
+    await browser.follow('#/report/');
+    await browser.scrollTo(700);
+    await browser.follow('#/');
+    await browser.back();
+    await browser.scrollTo(0); // as a page that is short yet leaves it
+    answer();
+    for (let i = 0; i < 4; i += 1) await browser.settle();
+    assert.equal(browser.scroll, 700);
+    assert.match(browser.text, /Coupling Analysis Report/);
+    assert.deepEqual(browser.asked, ['/api/report']);
+});
+
+test('a report that arrives when another page is shown is not put in it', async () => {
+    const browser = await loaded('#/');
+    const answer = browser.slow();
+    await browser.follow('#/report/');
+    await browser.back();
+    answer();
+    for (let i = 0; i < 4; i += 1) await browser.settle();
+    assert.doesNotMatch(browser.text, /Coupling Analysis Report/);
+    await browser.follow('#/report/');
+    assert.match(browser.text, /Coupling Analysis Report/);
+    assert.deepEqual(browser.asked, ['/api/report']);
+});
+
+test('a report that does not arrive is told with what to do, and each try answers in other words', async () => {
+    const browser = await browserAt('#/', shop());
+    browser.givesLines(() => new Error('Failed to fetch'));
+    await browser.follow('#/report/');
+    assert.match(browser.text, /The report could not be loaded\. The command that serves this panel may have ended \(Failed to fetch\)\. Start it again, then try again: golang-coupling --web Try again$/);
+    assert.equal(browser.said, 'The report could not be loaded.');
+    browser.givesLines(() => ({ status: 500, text: '' }));
+    await browser.press('Try again');
+    assert.match(browser.text, /The report still could not be loaded, after 2 tries\. .*it answered 500/);
+    assert.equal(browser.said, 'The report still could not be loaded, after 2 tries.');
+    assert.equal(browser.focus, 'Try again');
+
+    browser.givesLines(() => reportOfShop());
+    const answer = browser.slow();
+    await browser.press('Try again');
+    assert.equal(browser.focus, 'Trying…');
+    assert.equal(browser.said, 'Loading the report…');
+    answer();
+    await browser.settle();
+    await browser.settle();
+    assert.equal(browser.focus, 'Coupling Analysis Report');
+    assert.deepEqual(browser.asked, ['/api/report', '/api/report', '/api/report']);
+});

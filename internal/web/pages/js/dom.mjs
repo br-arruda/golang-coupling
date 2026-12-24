@@ -19,5 +19,8 @@ export function pathParts(path) {
     }).slice(0, -1);
 }
 
+/** A text whose paths break as those of a list do. */
+export const withPaths = text => text.split(/(\s+)/).map(word => (/[^/]\//.test(word) ? pathParts(word) : word));
+
 /** A text with what is between two backquotes as code. */
 export const withCode = text => text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? el('code', null, part) : part));

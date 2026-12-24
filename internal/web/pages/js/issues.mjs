@@ -1,12 +1,11 @@
-import { el, pathParts, withCode } from './dom.mjs';
+import { el, pathParts, withCode, withPaths } from './dom.mjs';
 import { FIRST_OF_A_LIST, SEVERITIES, command, count, heading, linkTo, listOf, missing, page, project } from './parts.mjs';
 import { addressOf } from './route.mjs';
 
 const inLowerCase = severity => severity.toLowerCase();
 
 /** A text of the analysis, whose paths break as those of a list do. */
-export const prose = text => withCode(text).map(part => (typeof part === 'string'
-    ? part.split(/(\s+)/).map(word => (/[^/]\//.test(word) ? pathParts(word) : word)) : part));
+export const prose = text => withCode(text).map(part => (typeof part === 'string' ? withPaths(part) : part));
 
 // Its colour is only of what counts for the grade: the others have the word, in an outline.
 const badge = ({ severity, counts_for_grade: counts }) => el('span', { class: counts ? `severity severity-${inLowerCase(severity)}` : 'severity' }, severity);

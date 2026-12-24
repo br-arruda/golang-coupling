@@ -12,6 +12,8 @@ let failure = null;
 let last = null; // the route of the page that is shown, and the lists that are open in it
 let settled; // the wait for the end of a scroll
 const code = new Map(); // the lines around each place that was asked for, or why there are none
+let report = {}; // the report, once its view was opened, or why there is none
+let reached; // how the page of the report was reached while the report is awaited, and where it was left
 
 // Each entry of the history keeps how its page was left: the lists that were open, where it was scrolled to and which of its
 // links was used. The page is drawn again on a way back, so the panel puts it as it was, and not the browser.
@@ -31,7 +33,7 @@ function show(page) {
 
 /** Draws the page that was reached, with these lists open. */
 function draw(open) {
-    show(pageOf(panel, last.route, open, code));
+    show(pageOf(panel, last.route, open, code, report));
     last.open = open;
     open.forEach(read);
 }
@@ -51,16 +53,30 @@ async function read(id) {
     };
     const tries = (known?.tries ?? 0) + 1;
     put({ ...known, isTrying: true });
-    put({ ...await linesAround(evidence), tries });
+    put({ ...await given(`/api/lines?file=${encodeURIComponent(evidence.file)}&line=${evidence.line}`, 'around'), tries });
 }
 
-async function linesAround({ file, line }) {
+/** What the server gives at an address, under this name, or why it gives nothing. */
+async function given(address, name) {
     try {
-        const answer = await fetch(`/api/lines?file=${encodeURIComponent(file)}&line=${line}`);
-        return answer.ok ? { around: await answer.json() } : { isRefused: true, why: (await answer.text()).trim() };
+        const answer = await fetch(address);
+        return answer.ok ? { [name]: await answer.json() } : { isRefused: true, why: (await answer.text()).trim() || `it answered ${answer.status}` };
     } catch (error) {
         return { why: error.message };
     }
+}
+
+/** Asks for the report, which stays as it was when the command started: once, or again when it did not arrive. */
+async function readReport() {
+    const tries = (report.tries ?? 0) + 1;
+    report = { ...report, isTrying: true };
+    report = { ...await given('/api/report', 'told'), tries };
+    if (last.route.view !== 'report') return;
+    if (report.told) {
+        const { how, ...left } = reached;
+        keep(left); // the page that waited was short, and may have been scrolled since
+        render(how);
+    } else draw(last.open);
 }
 
 const isSamePage = (a, b) => a.view === b.view && a.value === b.value;
@@ -74,6 +90,10 @@ function render(how) {
     const { open, scroll, link } = history.state;
     const isWriting = document.activeElement === query;
     last = { route };
+    if (route.view === 'report' && !report.told) {
+        reached = { how, scroll, link };
+        if (!report.isTrying) readReport();
+    }
     draw(open);
     if (!isWriting || route.view !== 'search') query.value = route.view === 'search' ? route.value : '';
     const isNew = how === 'followed' || how === 'tried' || scroll === undefined;
@@ -147,7 +167,7 @@ const does = {
         draw(open);
         scrollTo(0, scroll);
         const whole = document.getElementById(list);
-        (linksOf(whole)[first] ?? whole.querySelectorAll('summary')[first] ?? whole.querySelectorAll('li')[first]).focus({ preventScroll: true });
+        (linksOf(whole)[first] ?? whole.querySelectorAll('summary')[first] ?? whole.children[first]).focus({ preventScroll: true });
     },
     async read({ evidence: id }) {
         const again = () => document.getElementById(`lines-${id}`)?.querySelector('button');
@@ -155,6 +175,15 @@ const does = {
         again()?.focus();
         await reading;
         (again() ?? document.getElementById(`lines-${id}`)?.querySelector('pre'))?.focus({ preventScroll: true });
+    },
+    async report() {
+        if (report.isTrying) return;
+        reached.how = 'tried';
+        const reading = readReport();
+        draw(last.open);
+        content.querySelector('button').focus();
+        await reading;
+        if (!report.told && last.route.view === 'report') content.querySelector('button').focus();
     },
     async try() {
         if (failure.isTrying) return;
