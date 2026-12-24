@@ -44,6 +44,9 @@ type Analysis struct {
 	Files   int
 	Project *coupling.Project
 	Report  balance.Report
+	// CoChanges are the source files of two packages of the project that the same commits changed, the most often first,
+	// whether or not the packages refer to each other. There is none when no history was read.
+	CoChanges []balance.CoChange
 	// Manifest is what was not looked at.
 	Manifest manifest.Manifest
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
@@ -73,11 +76,13 @@ func Run(options Options) (*Analysis, error) {
 	project := reading.Project
 	history, noHistory := options.readHistory(root)
 	DescribeVolatility(project, settings, history, noHistory)
+	together := coChanges(found, history)
 	return &Analysis{
 		Name:              nameOf(found),
 		Files:             filesOf(found),
 		Project:           project,
-		Report:            balance.NewReport(project, issuesOf(project, options.limits(settings), coChanges(found, history)), options.AllIssues),
+		Report:            balance.NewReport(project, issuesOf(project, options.limits(settings), together), options.AllIssues),
+		CoChanges:         together,
 		Manifest:          manifest.New(factsOf(settings, found, reading, history, noHistory)),
 		ConfigurationFile: settings.File(),
 		Months:            options.months(),
