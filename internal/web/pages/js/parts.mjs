@@ -1,4 +1,4 @@
-import { FITS_A_LINE, el, pathParts } from './dom.mjs';
+import { FITS_A_LINE, el, pathParts, withPaths } from './dom.mjs';
 import { addressOf } from './route.mjs';
 
 export const FIRST_OF_A_LIST = 20;
@@ -36,11 +36,11 @@ const VIEWS = {
 };
 
 /** The page of a route, which says that the address names a section that the page does not have, when it does, and has apart what it
- *  says of that, for what is said of the page while it is not heard yet. */
+ *  says of that, for what is said of the page while it is not heard yet. A page that knows more of what is not there says it. */
 export function withSectionOf({ view, section }, drawn) {
     if (!section || drawn.hasNoParts || sectionIn(drawn.content, section)) return drawn;
-    const none = `${VIEWS[view]} has no such section.`;
-    drawn.content.querySelector('h1').after(el('p', { class: 'notice' }, none));
+    const none = drawn.whyNot?.(section) ?? `${VIEWS[view]} has no such section.`;
+    drawn.content.querySelector('h1').after(el('p', { class: 'notice' }, withPaths(none)));
     return { ...drawn, none, said: `${none} ${drawn.said}`.trim() };
 }
 

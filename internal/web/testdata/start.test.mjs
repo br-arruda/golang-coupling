@@ -240,3 +240,17 @@ test('another order of the pairs leaves the ranking as it was, and starts its ow
     await browser.follow('#/start/');
     assert.deepEqual(now(), [20, undefined, 20], 'the page that is opened again from another is as at first');
 });
+
+test('an address that names a package of the project that is not ranked says so once, seen and heard', async () => {
+    const said = async (address, panel = shop()) => {
+        const browser = await browserAt('#/nowhere', panel);
+        location.hash = address;
+        await browser.settle();
+        assert.equal(browser.focused, 'h1');
+        assert.equal(browser.text.split(browser.said).length, 2, 'it is seen as it is heard');
+        return browser.said;
+    };
+    assert.equal(await said('#/start/?package/internal/store'), './internal/store is not in the ranking of the packages to look at first.');
+    assert.equal(await said('#/start/?package/.', shop({ packages: [...shop().packages, pkg('.')] })), '. (package at the root of the project) is not in the ranking of the packages to look at first.');
+    for (const none of ['package/gone', 'internal/store', 'package/']) assert.equal(await said(`#/start/?${none}`), 'The page “Where to start” has no such section.');
+});

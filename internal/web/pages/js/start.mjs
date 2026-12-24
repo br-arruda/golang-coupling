@@ -35,11 +35,17 @@ export function startPage(panel, name, open) {
     const list = name ? together.lists.find(each => each.name === name) : together.lists[0];
     if (name && !list && (!LISTS[name] || together.lists.length > 0)) return missing(panel);
     const link = ({ id, title }, total) => el('a', { href: addressOf('start', name, id) }, withNumber(title, total));
-    return page(panel, 'Where to start', el('div', { class: 'page start' },
+    const drawn = page(panel, 'Where to start', el('div', { class: 'page start' },
         el('header', { class: 'title' }, project(panel), heading('Where to start'),
             el('p', { class: 'numbers' }, link(FIRST, ranking.total), link(TOGETHER, together.total))),
         section(FIRST, rankingIn(panel, ranking, name, open)),
         section(TOGETHER, pairsIn(panel, together, list, open))), name && list ? list.order : '');
+    return { ...drawn, whyNot: section => notRanked(panel, section) };
+}
+
+function notRanked(panel, section) {
+    const pkg = panel.packages.find(each => inRanking(each) === section);
+    return pkg && `${nameInWords(pkg)} is not in the ranking of the packages to look at first.`;
 }
 
 const section = ({ id, title }, told) => el('section', { 'aria-labelledby': id }, el('h2', { id, tabindex: '-1' }, title), told);
