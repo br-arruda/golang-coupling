@@ -154,3 +154,43 @@ func refused(t *testing.T, analyzed, file, start string, says ...string) {
 		}
 	}
 }
+
+func TestAKeyTheToolDoesNotKnowIsAnErrorThatNamesIt(t *testing.T) {
+	for content, key := range map[string]string{
+		"[analysis]\nprelude_modules = ['a']\n":             "analysis.prelude_modules",
+		"[analysis]\nexclude_tests = true\n":                "analysis.exclude_tests",
+		"[volatility]\nignore = ['a']\n":                    "volatility.ignore",
+		"[subdomain]\ncore = ['a']\n":                       "subdomain",
+		"[subdomain]\n":                                     "subdomain",
+		"subdomains = { core = ['a'], cores = ['b'] }\n":    "subdomains.cores",
+		"[thresholds]\nmax_deps = 3\n":                      "thresholds.max_deps",
+		"[Subdomains]\ncore = ['a']\n":                      "Subdomains",
+		"[subdomains]\ncore = ['a']\nCore = ['b']\n":        "subdomains.Core",
+		"title = 'mine'\n[analysis]\nexclude = ['a']\n":     "title",
+		"[volatility]\nlow = []\nignore = []\n[zones]\n":    "volatility.ignore, zones",
+		"[zones]\n[analysis]\nskip = []\nexclude_tests = 1": "analysis.exclude_tests, analysis.skip, zones",
+	} {
+		root := project(t, map[string]string{".coupling.toml": content})
+
+		refused(t, root, "", "Failed to parse config file: ", filepath.Join(root, ".coupling.toml")+": unknown key "+key)
+	}
+}
+
+func TestEveryKeyOfTheConfigurationIsKnown(t *testing.T) {
+	configured(t, `
+[analysis]
+exclude = ["generated/**"]
+prelude_packages = ["internal/log"]
+[subdomains]
+core = ["internal/pricing"]
+supporting = ["internal/report"]
+generic = ["internal/web"]
+[volatility]
+high = ["internal/beta"]
+medium = ["internal/api"]
+low = ["internal/legacy"]
+[thresholds]
+max_dependencies = 10
+max_dependents = 30
+`)
+}

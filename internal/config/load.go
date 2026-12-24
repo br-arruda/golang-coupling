@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -19,6 +21,15 @@ const (
 // settings is the content of the file, which the keys of ADR-004 name.
 type settings struct {
 	Thresholds Thresholds `toml:"thresholds"`
+}
+
+// known are the keys of each table. The library cannot tell which key it does not know, because it takes "Core" for
+// "core".
+var known = map[string][]string{
+	"analysis":   {"exclude", "prelude_packages"},
+	"subdomains": {"core", "supporting", "generic"},
+	"volatility": {"high", "medium", "low"},
+	"thresholds": {"max_dependencies", "max_dependents"},
 }
 
 // Load reads the configuration that applies to the analyzed path: the named file or, when file is empty, the nearest
@@ -53,10 +64,41 @@ func read(file string) (settings, error) {
 	if err != nil {
 		return declared, fmt.Errorf("%s: %w", notRead, err)
 	}
-	if err := toml.Unmarshal(content, &declared); err != nil {
+	if err := decode(content, &declared); err != nil {
 		return declared, fmt.Errorf("%s: %s: %w", notParsed, placeOf(err, file), err)
 	}
 	return declared, nil
+}
+
+func decode(content []byte, declared *settings) error {
+	var document map[string]any
+	if err := toml.Unmarshal(content, &document); err != nil {
+		return err
+	}
+	if unknown := unknownKeys(document); len(unknown) > 0 {
+		return fmt.Errorf("unknown key %s", strings.Join(unknown, ", "))
+	}
+	return toml.Unmarshal(content, declared)
+}
+
+// unknownKeys are the names of the tables and of the keys that are not known, in alphabetical order.
+func unknownKeys(document map[string]any) []string {
+	var unknown []string
+	for table, value := range document {
+		keys, ok := known[table]
+		if !ok {
+			unknown = append(unknown, table)
+			continue
+		}
+		declared, _ := value.(map[string]any)
+		for key := range declared {
+			if !slices.Contains(keys, key) {
+				unknown = append(unknown, table+"."+key)
+			}
+		}
+	}
+	slices.Sort(unknown)
+	return unknown
 }
 
 // placeOf is the file, with the line and the column when the error of TOML has them.
