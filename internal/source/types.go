@@ -26,6 +26,9 @@ type reader struct {
 	owners map[types.Object]owner
 	// members are the names of the fields and of the methods, each kept once because a project refers to them many times.
 	members map[member]string
+	// definitions are the types that the declarations of other types are written with, as T is for "type S T", by what they
+	// declare. A struct and an interface that are written there are not here: they are of the declaration itself.
+	definitions map[*types.TypeName]types.Type
 	// unsureConstants and unsureArrays are those whose value or length depends on something that is not known.
 	unsureConstants map[*types.Const]bool
 	unsureArrays    map[*types.Array]bool
@@ -66,6 +69,10 @@ type unit struct {
 	// that was not. It is nil for a package that was read whole.
 	used    map[string]bool
 	resting *resting
+	// untyped are its variables that the others write through a type that was not found, and lost are the names that were not
+	// found in the other packages of the project, by where the variable, the field or the type that has it is declared.
+	untyped map[string]bool
+	lost    map[token.Pos][]coupling.WrittenType
 	// lacksFiles says that a file of its directory, which it may need, was left out by the caller or by the checkout, or could
 	// not be read.
 	lacksFiles bool
@@ -79,6 +86,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 	r := &reader{
 		root: found.Root, project: project, positions: token.NewFileSet(),
 		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[types.Object]owner{}, members: map[member]string{},
+		definitions:     map[*types.TypeName]types.Type{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
 	}
 	lacking, tests := map[string]bool{}, map[string][]string{}
@@ -92,7 +100,10 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		}
 	}
 	for _, each := range found.Packages {
-		pkg := &unit{Package: each, lacksFiles: lacking[each.Dir], tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{}}
+		pkg := &unit{
+			Package: each, lacksFiles: lacking[each.Dir], tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{},
+			untyped: map[string]bool{}, lost: map[token.Pos][]coupling.WrittenType{},
+		}
 		r.all = append(r.all, pkg)
 		r.byPath[each.ImportPath] = pkg
 	}
@@ -149,9 +160,11 @@ func (r *reader) describe(pkg *unit, checked checked) {
 // describeUnfound keeps what is not known of how the others use a package, once all of them are read.
 func (r *reader) describeUnfound(pkg *unit) {
 	traits, _ := r.project.Traits(pkg.identity())
-	traits.Unfound = coupling.Unfound{Names: slices.Sorted(maps.Keys(pkg.unfound)), Files: pkg.unknown}
 	if pkg.resting != nil {
-		traits.Unfound.Resting = pkg.resting.among(pkg.used)
+		pkg.resting.among(pkg.used, pkg.untyped)
+	}
+	traits.Unfound = coupling.Unfound{
+		Names: slices.Sorted(maps.Keys(pkg.unfound)), Resting: slices.Sorted(maps.Keys(pkg.untyped)), Files: pkg.unknown,
 	}
 	r.project.Describe(pkg.identity(), traits)
 }

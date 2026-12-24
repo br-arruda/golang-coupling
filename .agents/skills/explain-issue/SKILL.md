@@ -35,6 +35,8 @@ What changes a severity, and belongs in the explanation when it applies:
   count, and the issue says how many names were not found. A method that was not found on a type that
   was read is such a name. It is the same when a declaration that others use rests on a type that was
   not found, as a function that returns one.
+- A write of a variable of another package is weighed by the commits that changed the variable, or a
+  type of the project that the write goes through; the issue says which of them changed.
 - The many dependencies of an entrypoint are Low: a `main` package, or a package that only `main`
   packages import.
 - The project may have its own limits and its own subdomains in `.coupling.toml`.

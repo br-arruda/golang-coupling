@@ -6,6 +6,8 @@ import (
 	"go/parser"
 	"go/printer"
 	"go/token"
+	"go/types"
+	"slices"
 	"strings"
 )
 
@@ -85,6 +87,39 @@ func (e exports) addValues(names []*ast.Ident, given ast.ValueSpec, place int) {
 			e[name.Name] += fmt.Sprintf(" with iota = %d", place)
 		}
 	}
+}
+
+// NamesAnother says whether the type of a variable may be in another declaration than this text of it, which Exports gave: the
+// type that it is written with names one that is not of Go, or it has none and its value has such a name.
+func NamesAnother(text string) bool {
+	tree, err := parser.ParseFile(token.NewFileSet(), "", "package p\nvar "+text, parser.SkipObjectResolution)
+	if err != nil {
+		return true
+	}
+	declared := tree.Decls[0].(*ast.GenDecl).Specs[0].(*ast.ValueSpec)
+	if declared.Type != nil {
+		return namesAny(declared.Type)
+	}
+	return slices.ContainsFunc(declared.Values, namesAny)
+}
+
+// namesAny says whether an expression has a name that Go does not declare, but for those that it gives to fields and methods.
+func namesAny(expression ast.Expr) bool {
+	found := false
+	ast.Inspect(expression, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.Field:
+			found = found || namesAny(node.Type)
+			return false
+		case *ast.KeyValueExpr:
+			found = found || namesAny(node.Value)
+			return false
+		case *ast.Ident:
+			found = found || types.Universe.Lookup(node.Name) == nil
+		}
+		return !found
+	})
+	return found
 }
 
 func usesIota(values []ast.Expr) bool {

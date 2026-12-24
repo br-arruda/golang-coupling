@@ -170,3 +170,19 @@ func TestATextThatIsNoGoFileIsAnError(t *testing.T) {
 		}
 	}
 }
+
+func TestTheTextOfAVariableTellsWhetherItsTypeIsInAnotherDeclaration(t *testing.T) {
+	for declared, want := range map[string]bool{
+		"X int": false, "X = 1": false, "X struct{ B int }": false, "X = struct{ B int }{B: 1}": false, "X []map[string]*int": false,
+		"X int = limit": false, "X func(name string) error": false,
+		"X S": true, "X []*S": true, "X other.S": true, "X struct{ B S }": true, "X = New()": true, "X = S{B: 1}": true, "X = map[string]int{\"a\": limit}": true,
+	} {
+		texts, err := source.Exports("package shop\n\nvar " + declared + "\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := source.NamesAnother(texts["X"]); got != want {
+			t.Errorf("of %q the type may be in another declaration: %t, want %t", declared, got, want)
+		}
+	}
+}

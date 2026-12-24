@@ -87,8 +87,37 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 		if !u.isTrusted(importPath, u.pkg) { // of any other package it is a mistake of the code
 			u.missing[importPath+"."+selector.Sel.Name] = true
 			u.byPath[importPath].unfound[selector.Sel.Name] = true
+			u.lose(selector.Sel, importPath, around)
 			u.addWriteOf(qualifier.Name, importPath, reference)
 		}
+	}
+}
+
+// lose keeps a name of another package that was not found for each variable, field or type that is declared with it.
+func (u *user) lose(name *ast.Ident, importPath string, around []ast.Node) {
+	declared := []*ast.Ident{name} // of a field that is embedded, whose name it is
+	for _, node := range slices.Backward(around) {
+		if names, ok := declaredWith(node); ok {
+			declared = append(declared, names...)
+			break
+		}
+	}
+	for _, each := range declared {
+		u.pkg.lost[each.Pos()] = append(u.pkg.lost[each.Pos()], coupling.WrittenType{Package: u.target(importPath), Name: name.Name})
+	}
+}
+
+// declaredWith are the names that a node declares with the type or the value that it has, false when it declares none.
+func declaredWith(node ast.Node) (names []*ast.Ident, ok bool) {
+	switch node := node.(type) {
+	case *ast.Field:
+		return node.Names, true
+	case *ast.ValueSpec:
+		return node.Names, true
+	case *ast.TypeSpec:
+		return []*ast.Ident{node.Name}, true
+	default:
+		return nil, false
 	}
 }
 

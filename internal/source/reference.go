@@ -87,7 +87,12 @@ func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 		if isOfPackage(object) {
 			u.dotted[target.ImportPath] = true
 		}
-		u.add(target.identity(), u.referenceAt(u.kindOf(object, placeOf(name, around)), u.nameOf(object), name.Pos()))
+		at := placeOf(name, around)
+		reference := u.referenceAt(u.kindOf(object, at), u.nameOf(object), name.Pos())
+		if variable, ok := object.(*types.Var); ok && reference.Kind == coupling.VariableWrite {
+			u.project.AddWrittenTypes(u.pkg.identity(), target.identity(), u.typesOfWrite(variable, at)...)
+		}
+		u.add(target.identity(), reference)
 	}
 }
 

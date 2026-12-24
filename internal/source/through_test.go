@@ -1,0 +1,167 @@
+package source_test
+
+import (
+	"path"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/source"
+)
+
+func TestAWriteTellsTheTypesOfTheProjectThatItGoesThrough(t *testing.T) {
+	for name, test := range map[string]struct {
+		write string
+		want  string // the types, and then the variables of hub whose types were not found
+	}{
+		"a field":                      {"hub.X.B = 2", "hub.S"},
+		"a field in parentheses":       {"(hub.X).B++", "hub.S"},
+		"a field of a field":           {"hub.X.In.C = 2", "hub.S hub.T"},
+		"a field through a pointer":    {"hub.X.P.C = 2", "hub.S hub.T"},
+		"what a pointer points to":     {"*hub.P = hub.S{}", "hub.S"},
+		"a field through two pointers": {"(*hub.Twice).In.C = 2", "hub.S hub.T"},
+		"a field of an element of an array that is pointed to": {"hub.Array[0].In.C = 2", "hub.S hub.T"},
+		"a type that is a list of itself":                      {"hub.Lists[0] = nil", "hub.R"},
+		"a field of an element":                                {"hub.List[0].B = 2", "hub.S"},
+		"an element of a map":                                  {"hub.X.M[\"a\"] = nil", "hub.K hub.S hub.V"},
+		"an element that is taken out":                         {"delete(hub.X.M, \"a\")", "hub.K hub.S hub.V"},
+		"a field of an element of a slice":                     {"hub.List[1:][0].B = 2", "hub.S"},
+		"a field through the address":                          {"(&hub.X).B = 2", "hub.S"},
+		"a field in a loop":                                    {"for hub.X.B = range 3 {\n}", "hub.S"},
+		"a field of what is embedded":                          {"hub.Outer.B = 2", "hub.O hub.S"},
+		"a field of an alias":                                  {"hub.Other.B = 2", "hub.A hub.S"},
+		"a field of a type made of another":                    {"hub.Made.B = 2", "hub.N hub.S"},
+		"an element of a type made of a list":                  {"hub.Named[0].B = 2", "hub.L hub.S"},
+		"a field of a generic type":                            {"hub.Boxed.Has.B = 2", "hub.Box hub.S"},
+		"a whole value of a generic type":                      {"hub.Boxed = hub.Box[hub.S]{}", "hub.Box hub.S"},
+		"a field of a type with no name":                       {"hub.Plain.In.C = 2", "hub.T"},
+		"a field that a function gives":                        {"hub.Given.B = 2", "hub.S"},
+		"a type that is not exported":                          {"hub.Hidden.B = 2", "hub.hidden"},
+		"a type of another package":                            {"hub.Far.In.C = 2", "far.F far.G"},
+		"the whole variable":                                   {"hub.X = hub.S{}", "hub.S"},
+		"a whole list of pointers":                             {"hub.Pointers = nil", "hub.S"},
+		"a whole interface":                                    {"hub.Doer = nil", "hub.I"},
+		"a type that leads to itself":                          {"hub.Node.Next.Next = nil", "hub.Tree"},
+		"two variables":                                        {"hub.X.B, hub.Plain.In.C = 2, 2", "hub.S hub.T"},
+		"where the check did not look":                         {"outside.Do(func(x outside.T) { hub.X.In.C = 2 })", "hub.S hub.T"},
+
+		"nothing, for a type of Go":                                        {"hub.Count = 2", ""},
+		"nothing, for a function, whose parameters are no part of the way": {"hub.Hook = nil", ""},
+		"nothing, for a type from outside":                                 {"hub.Out.B = 2", ""},
+		"nothing more after a type from outside":                           {"hub.X.Out.B = 2", "hub.S"},
+		"nothing, for a variable that is only read":                        {"_ = hub.X.B", ""},
+		"nothing, for a method that is called on it":                       {"hub.X.Set()", ""},
+
+		"a type that was not found":                             {"hub.Gone2.B = 2", "| Gone2"},
+		"a field of a type that was not found":                  {"hub.X.Gone.B = 2", "hub.S | X"},
+		"a field that may be of a type that was not found":      {"hub.Holds.B = 2", "hub.H | Holds"},
+		"a field of a field that may be of one":                 {"hub.X.Deep.B = 2", "hub.H hub.S | X"},
+		"a field that was not found, after a type from outside": {"hub.ByOut[outside.A].Gone.B = 2", "hub.S | ByOut"},
+		"a type that was not found in another package":          {"hub.Lost.B = 2", "far.Lost"},
+		"a field of one that was not found in another":          {"hub.X.Lost.B = 2", "far.Lost hub.S"},
+		"a variable that a function that was not found gives":   {"hub.Made2.B = 2", "| Made2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := write(t, map[string]string{
+				"go.mod": "module m\n",
+				"hub/hub.go": `package hub
+
+import (
+	"example.org/outside"
+	"m/far"
+)
+
+type K string
+type V struct{ D int }
+type T struct{ C int }
+type S struct {
+	B    int
+	In   T
+	P    *T
+	M    map[K]*V
+	Out  outside.T
+	Gone Gone
+	Lost far.Lost
+	Deep H
+}
+
+func (S) Set() {}
+
+type O struct{ *S }
+type A = S
+type N S
+type L []S
+type Box[E any] struct{ Has E }
+type hidden struct{ B int }
+type I interface{ Do() }
+type Tree struct{ Next *Tree }
+type H struct{ Gone }
+type R []R
+
+var X S
+var P *S
+var Twice **S
+var Array *[3]S
+var Lists R
+var ByOut map[outside.K]S
+var List []S
+var Outer O
+var Other A
+var Made N
+var Named L
+var Boxed Box[S]
+var Plain struct{ In T }
+var Given = New()
+var Hidden hidden
+var Far far.F
+var Pointers []*S
+var Doer I
+var Node Tree
+var Count int
+var Hook func(S) T
+var Out outside.T
+var Gone2 Gone
+var Holds H
+var Lost far.Lost
+var Made2 = NewGone()
+
+func New() *S { return nil }
+`,
+				"hub/left.go": "package hub\n\ntype Gone struct{ B int }\n",
+				"far/far.go":  "package far\n\ntype F struct{ In G }\n\ntype G struct{ C int }\n",
+				"far/left.go": "package far\n\ntype Lost struct{ B int }\n",
+				"use/use.go":  "package use\n\nimport (\n\t\"example.org/outside\"\n\t\"m/hub\"\n)\n\nfunc f() {\n\t" + test.write + "\n}\n",
+			})
+			found, err := source.Find(root, func(file string) bool { return path.Base(file) == "left.go" })
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			project := source.Read(found).Project
+
+			var got []string
+			for _, c := range project.Couplings() {
+				if c.Source.ImportPath != "m/use" || !c.Internal() {
+					continue
+				}
+				for _, each := range project.WrittenTypes(c) {
+					got = append(got, strings.TrimPrefix(each.Package.ImportPath, "m/")+"."+each.Name)
+				}
+				traits, _ := project.Traits(c.Target)
+				var unfound []string
+				for _, each := range c.VariablesWritten() {
+					if slices.Contains(traits.Unfound.Resting, each) {
+						unfound = append(unfound, each)
+					}
+				}
+				slices.Sort(got)
+				if len(unfound) > 0 {
+					got = append(append(got, "|"), unfound...)
+				}
+			}
+			if text := strings.Join(got, " "); text != test.want {
+				t.Errorf("%s goes through %q, want %q", test.write, text, test.want)
+			}
+		})
+	}
+}
