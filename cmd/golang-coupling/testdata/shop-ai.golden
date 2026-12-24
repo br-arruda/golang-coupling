@@ -30,4 +30,4 @@ Run-specific notes:
   - 1 pattern of the configuration (subdomains.supporting: internal/retired) selected nothing, so what it declares is not in effect; correct it or remove it.
   - The volatility of 2 packages (./cmd/shop and ./internal/audit) is not known, so the findings that it weighs are at their worst case, and, of the couplings that it weighs, only a strong one to a distant package scores as if it were High; declare their subdomains in the configuration to have it known.
   - The packages outside the project were not read, so references that pass through their types may be missing.
-ℹ 9 structural blind spots not analyzed — see --blind-spots.
+ℹ 10 structural blind spots not analyzed — see --blind-spots.
