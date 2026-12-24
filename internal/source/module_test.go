@@ -197,6 +197,7 @@ func TestAnImportPathBelongsToTheModuleWithTheLongestPathThatHoldsIt(t *testing.
 		"go.mod":       "module example.com/a\n",
 		"api/go.mod":   "module example.com/a/api\n",
 		"other/go.mod": "module example.com/other/v2\n",
+		"z/go.mod":     "module example.com/other\n",
 	})
 	project := find(t, root)
 
@@ -209,7 +210,7 @@ func TestAnImportPathBelongsToTheModuleWithTheLongestPathThatHoldsIt(t *testing.
 		"example.com/a/api/v1":     "example.com/a/api",
 		"example.com/a/apis":       "example.com/a",
 		"example.com/other/v2/sql": "example.com/other/v2",
-		"example.com/other":        "",
+		"example.com/other":        "example.com/other",
 		"example.com":              "",
 		"fmt":                      "",
 		"":                         "",

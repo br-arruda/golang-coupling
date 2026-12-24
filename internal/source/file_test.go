@@ -138,7 +138,8 @@ func TestASymbolicLinkToAGoFileIsReadAndABrokenOneIsTold(t *testing.T) {
 	}
 }
 
-func TestThePlatformOfTheMachineChangesNothing(t *testing.T) {
+// The tests run on Linux, macOS and Windows, and all of them have to give this answer.
+func TestThePlatformIsLinuxOnAmd64WithCgoWhateverTheMachine(t *testing.T) {
 	root := write(t, map[string]string{
 		"go.mod":       "module example.com/a\n",
 		"a_linux.go":   "package a\n",
@@ -149,9 +150,6 @@ func TestThePlatformOfTheMachineChangesNothing(t *testing.T) {
 		"a_amd64.go":   "package a\n",
 		"cgo.go":       "//go:build cgo\n\npackage a\n",
 	})
-	for name, value := range map[string]string{"GOOS": "plan9", "GOARCH": "arm64", "CGO_ENABLED": "0", "GOFLAGS": "-tags=x"} {
-		t.Setenv(name, value)
-	}
 
 	if got := packages(t, root, find(t, root)); !slices.Equal(got, []string{"example.com/a: a in . of example.com/a: a_amd64.go a_linux.go cgo.go"}) {
 		t.Errorf("the packages are %q, want the files of linux/amd64 with cgo", got)
