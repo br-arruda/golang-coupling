@@ -110,9 +110,10 @@ func TestAFileOfNoRevisionMeansAtTheBaselineWhatItMeansNow(t *testing.T) {
 	}
 }
 
-// Each module has a package that writes a variable of another whose code git ignores. When its directory is one that another
-// module had, with as many packages, the module of the revision with its path is the one that it was.
-func TestAModuleThatTakesTheDirectoryOfAnotherOneKeepsItsIssues(t *testing.T) {
+// Each module has a package that writes a variable of another whose code git ignores. When its directory or its path is one that
+// another module had, with as many packages, it is the module of the revision that has its files, whatever they import and though
+// one of them was edited.
+func TestAModuleThatTakesTheDirectoryOrThePathOfAnotherOneKeepsItsIssues(t *testing.T) {
 	type module struct{ directory, path, variable string }
 	for name, test := range map[string]struct {
 		before []module
@@ -120,6 +121,8 @@ func TestAModuleThatTakesTheDirectoryOfAnotherOneKeepsItsIssues(t *testing.T) {
 		removed []string
 		moved   [][2]string
 		now     []module
+		// everyFile says that every file was edited, and not only one.
+		everyFile bool
 	}{
 		"the one below takes the root": {
 			before:  []module{{".", "example.com/m", "X"}, {"v2", "example.com/m/v2", "Y"}},
@@ -146,22 +149,42 @@ func TestAModuleThatTakesTheDirectoryOfAnotherOneKeepsItsIssues(t *testing.T) {
 			moved:  [][2]string{{"api", "third"}, {"old", "api"}, {"third", "old"}},
 			now:    []module{{"api", "example.com/old", "Y"}, {"old", "example.com/api", "X"}},
 		},
+		"the first takes the path of the second": {
+			before:  []module{{"api", "example.com/api", "X"}, {"old", "example.com/old", "Y"}},
+			removed: []string{"old"},
+			now:     []module{{"api", "example.com/old", "X"}},
+		},
+		"the second takes the path of the first": {
+			before:  []module{{"api", "example.com/api", "X"}, {"old", "example.com/old", "Y"}},
+			removed: []string{"api"},
+			now:     []module{{"old", "example.com/api", "Y"}},
+		},
+		"the two exchange their paths": {
+			before: []module{{"api", "example.com/api", "X"}, {"old", "example.com/old", "Y"}},
+			now:    []module{{"api", "example.com/old", "X"}, {"old", "example.com/api", "Y"}},
+		},
 		"another one has its path in a directory that is not read": {
 			before: []module{{"a/testdata", "example.com/api", "Y"}, {"api", "example.com/api", "X"}},
 			moved:  [][2]string{{"api", "new"}},
 			now:    []module{{"new", "example.com/api", "X"}},
 		},
-		"another one has its path too": {
+		"another one has its path and neither has its files": {
 			before: []module{{"a", "example.com/api", "Y"}, {"api", "example.com/api", "X"}},
-			now:    []module{{"api", "example.com/api", "X"}},
+			now:    []module{{"api", "example.com/api", "X"}}, everyFile: true,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			files := map[string]string{".gitignore": "gen/\n", ".coupling.toml": "[subdomains]\ncore = ['**']\n"}
-			for _, each := range test.before {
-				files[each.directory+"/go.mod"] = "module " + each.path + "\n"
-				files[each.directory+"/web/web.go"] = "package web\n\nimport \"" + each.path + "/gen\"\n\nfunc Set() { gen." + each.variable + " = 1 }\n"
+			filesOf := func(modules []module) map[string]string {
+				files := map[string]string{}
+				for _, each := range modules {
+					files[each.directory+"/go.mod"] = "module " + each.path + "\n"
+					files[each.directory+"/web/web.go"] = "package web\n\nimport \"" + each.path + "/gen\"\n\nfunc Set() { gen." + each.variable + " = 1 }\n"
+					files[each.directory+"/web/edited.go"] = "package web\n"
+				}
+				return files
 			}
+			files := filesOf(test.before)
+			files[".gitignore"], files[".coupling.toml"] = "gen/\n", "[subdomains]\ncore = ['**']\n"
 			repository := repositoryOf(t, files)
 			if len(test.removed) > 0 {
 				git(t, repository, append([]string{"rm", "--quiet", "-r"}, test.removed...)...)
@@ -172,7 +195,14 @@ func TestAModuleThatTakesTheDirectoryOfAnotherOneKeepsItsIssues(t *testing.T) {
 				}
 				git(t, repository, "mv", each[0], each[1])
 			}
+			for file, content := range filesOf(test.now) {
+				if test.everyFile {
+					content += "\n// Edited.\n"
+				}
+				write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
+			}
 			for _, each := range test.now {
+				write(t, filepath.Join(repository, each.directory, "web", "edited.go"), "package web\n\n// Edited.\n")
 				write(t, filepath.Join(repository, each.directory, "gen", "gen.go"), "package gen\n\nvar "+each.variable+" int\n")
 			}
 

@@ -89,7 +89,27 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	if now == nil {
 		return r.run(directory, nil, taken.compared)
 	}
-	return r.run(directory, now.found, taken.compared)
+	then, err := r.run(directory, now.found, taken.compared)
+	if err != nil {
+		return nil, err
+	}
+	then.tellNotRead(now.notRead)
+	return then, nil
+}
+
+// tellNotRead puts, in place of the note of the packages that the revision lacks, one of those that now does not lack: with
+// code that was ignored and is of the repository now, the couplings of that code would look as if they came with the change.
+func (a *Analysis) tellNotRead(now []string) {
+	if slices.Equal(a.notRead, now) {
+		return // the note is that of now
+	}
+	a.Manifest.Notes = slices.DeleteFunc(a.Manifest.Notes, func(each manifest.Note) bool { return each.Name == "packages-not-read" })
+	only := slices.DeleteFunc(slices.Clone(a.notRead), func(each string) bool { return slices.Contains(now, each) })
+	if len(only) > 0 {
+		a.Manifest.Notes = append(a.Manifest.Notes, manifest.Note{Name: "packages-not-read", Text: fmt.Sprintf(
+			"%s that the code imports (%s) had no Go file to read at the revision, so what couples it with others now is told as new.",
+			counted(len(only), "package of the project", "packages of the project"), source.FirstNames(only))})
+	}
 }
 
 // run is Run with what there is to read now, and with the words for what was taken of it.

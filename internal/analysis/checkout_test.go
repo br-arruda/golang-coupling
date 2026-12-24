@@ -2,6 +2,7 @@ package analysis_test
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -506,6 +507,11 @@ func TestAFileInTheDirectoryOfASubmoduleThatIsNotCheckedOutDoesNotStandForIt(t *
 			}
 			write(t, filepath.Join(clone, "gen", "x.go"), "package gen\n")
 		}, stray, "1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 of submodules (gen/x.go)."},
+		"a repository with nothing in its index": {func(clone string) { git(t, clone, "init", "--quiet", "gen") }, "", ""},
+		"a repository with nothing in its index and a file": {func(clone string) {
+			git(t, clone, "init", "--quiet", "gen")
+			write(t, filepath.Join(clone, "gen", "x.go"), "package gen\n")
+		}, stray, "1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 of submodules (gen/x.go)."},
 		"a file in its place": {func(clone string) {
 			if err := os.Remove(filepath.Join(clone, "gen")); err != nil {
 				t.Fatal(err)
@@ -568,6 +574,88 @@ func TestAPatternForWhatIsInASubmoduleThatIsNotCheckedOutIsNoMistake(t *testing.
 	want := "1 pattern of the configuration (subdomains.core: library) selected nothing, so what it declares is not in effect; correct it or remove it."
 	if !slices.Contains(got.Notes, manifest.Note{Name: "patterns-unmatched", Text: want}) || !strings.HasPrefix(submodulesNote(got), "1 submodule (lib) ") {
 		t.Errorf("the notes are %+v, want %q and the submodule lib", got.Notes, want)
+	}
+}
+
+// writingTheGenerated is a project in which ten packages use another one, and the first writes a variable of code that is not in
+// these files.
+func writingTheGenerated() map[string]string {
+	files := map[string]string{
+		"go.mod": "module example.com/shop\n", "web/web.go": writesTheGenerated, "base/base.go": "package base\n\nfunc F() {}\n",
+		".coupling.toml": "[subdomains]\nsupporting = ['base', 'p*', 'web']\ncore = ['gen']\n",
+	}
+	for i := range 10 {
+		files[fmt.Sprintf("p%d/p.go", i)] = "package p\n\nimport \"example.com/shop/base\"\n\nfunc G() { base.F() }\n"
+	}
+	return files
+}
+
+const (
+	notGenerated = "1 package of the project (./gen) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; " +
+		"generate it, or analyze where it is generated or checked out."
+	cappedByIt = "1 package(s) of the project that the code imports were not read: too little data to certify balance; grade capped at B."
+)
+
+// A copy with no repository has no index that names the submodule: what is there says that something is missing.
+func TestAPackageThatIsImportedAndIsNotThereKeepsTheGradeAtABAtBest(t *testing.T) {
+	files := writingTheGenerated()
+	for name, root := range map[string]string{"a copy with no repository": directoryOf(t, files), "a repository": repositoryOf(t, files)} {
+		got := run(t, analysis.Options{Path: root, AllIssues: true, Present: present})
+
+		if note := noteNamed(got.Manifest, "packages-not-read"); note != notGenerated || got.Report.Cap() != cappedByIt || got.Report.Grade != balance.GradeB {
+			t.Errorf("of %s the grade is %s, for %q, and the note is %q; want B, %q and %q", name, got.Report.Grade, got.Report.Cap(), note, cappedByIt, notGenerated)
+		}
+	}
+	files["gen/gen.go"] = "package gen\n\nvar X int\n"
+	if got := run(t, analysis.Options{Path: directoryOf(t, files), Present: present}); got.Report.PackagesNotRead != 0 || got.Report.Cap() != "" || noteNamed(got.Manifest, "packages-not-read") != "" {
+		t.Errorf("with the code in its place the report is %+v and the notes are %+v, want nothing of a package that was not read", got.Report, got.Manifest.Notes)
+	}
+	delete(files, "gen/gen.go")
+	files[".coupling.toml"] += "[analysis]\nexclude = ['gen/**']\n"
+	if got := run(t, analysis.Options{Path: directoryOf(t, files), Present: present}); got.Report.Grade != balance.GradeA || noteNamed(got.Manifest, "packages-not-read") != "" {
+		t.Errorf("with the package left out by the configuration the grade is %s and the notes are %+v, want A and nothing of it", got.Report.Grade, got.Manifest.Notes)
+	}
+}
+
+// The review says that the package is gone, and nobody has to generate it.
+func TestAReviewTellsAPackageThatTheChangeRemovedOnlyAsRemoved(t *testing.T) {
+	files := writingTheGenerated()
+	files["gen/gen.go"] = "package gen\n\nvar X int\n"
+	repository := repositoryOf(t, files)
+	if err := os.Remove(filepath.Join(repository, "gen", "gen.go")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(repository, "web", "more.go"), "package web\n\nimport _ \"example.com/shop/other\"\n")
+
+	got := reviewOf(t, repository, "HEAD")
+
+	note := noteNamed(got.Unknown.Manifest, "packages-not-read")
+	if !strings.HasPrefix(note, "1 package of the project (./other) that the code imports was not read") || !strings.Contains(packagesIn(got), "gen") {
+		t.Errorf("the note is %q and the packages are\n%s\nwant only ./other in the note, and gen among the packages", note, packagesIn(got))
+	}
+}
+
+// Code that git ignored and is of the repository now comes with its couplings, and nothing of them changed.
+func TestAComparisonTellsThePackagesThatTheRevisionLacked(t *testing.T) {
+	files := writingTheGenerated()
+	repository := repositoryOf(t, files)
+	wantNoChange(t, repository, 0)
+	now, then, _, _ := comparedWith(t, repository, "HEAD")
+	if got := noteNamed(then.Manifest, "packages-not-read"); got != notGenerated || got != noteNamed(now.Manifest, "packages-not-read") {
+		t.Errorf("with no change the note of the revision is %q, want that of now, %q", got, notGenerated)
+	}
+
+	write(t, filepath.Join(repository, "gen", "gen.go"), "package gen\n\nvar X int\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "the generated code")
+	_, then, changed, _ := comparedWith(t, repository, "HEAD~1")
+
+	want := "1 package of the project that the code imports (./gen) had no Go file to read at the revision, so what couples it with others now is told as new."
+	if got := noteNamed(then.Manifest, "packages-not-read"); got != want || then.Report.Cap() != cappedByIt || len(changed.New) != 1 {
+		t.Errorf("the note is %q, the cap %q and the comparison %+v, want %q, %q and one new issue", got, then.Report.Cap(), changed, want, cappedByIt)
+	}
+	if _, then, _, _ := comparedWith(t, repository, "HEAD"); noteNamed(then.Manifest, "packages-not-read") != "" {
+		t.Errorf("the notes of a revision that has the package are %+v, want nothing of it", then.Manifest.Notes)
 	}
 }
 

@@ -122,6 +122,11 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 		{"files-in-submodules", Facts{InSubmodules: one}, Facts{InSubmodules: two},
 			"1 Go file (a) is in the directory of a submodule that is not checked out: it is not of the submodule, and was read as one of the project.",
 			"2 Go files (a and b) are in the directories of submodules that are not checked out: they are not of the submodules, and were read as those of the project."},
+		{"packages-not-read", Facts{PackagesNotRead: one}, Facts{PackagesNotRead: two},
+			"1 package of the project (a) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; " +
+				"generate it, or analyze where it is generated or checked out.",
+			"2 packages of the project (a and b) that the code imports were not read, because no Go file of them was found to read, so the couplings of the code there are unknown; " +
+				"generate them, or analyze where they are generated or checked out."},
 		{"modules-unused", Facts{ModulesUnused: one}, Facts{ModulesUnused: two},
 			"1 module (a) of another repository, as a submodule is, was not read as one of the project, because nothing that was read says that the project is built " +
 				"with what is there: no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in it.",
@@ -228,13 +233,13 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
-		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "modules-unused", "files-not-built", "files-excluded", "files-unreadable",
+		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "modules-unused", "files-not-built", "files-excluded", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
 		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
 	facts.NotCheckedOut, facts.Submodules, facts.SubmodulesUnused, facts.ModulesUnused = []string{"m/m.go"}, []string{"n"}, []string{"o"}, []string{"p"}
-	facts.InSubmodules = []string{"n/a.go"}
+	facts.InSubmodules, facts.PackagesNotRead = []string{"n/a.go"}, []string{"./q"}
 	first := New(facts).Notes
 	slices.Reverse(facts.Excluded)
 	slices.Reverse(facts.TypeErrors)
