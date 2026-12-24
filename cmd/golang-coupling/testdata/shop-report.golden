@@ -1,0 +1,63 @@
+# Coupling Analysis Report
+
+## Executive Summary
+
+**Health Grade**: 🟠 D
+
+**Why this grade**: Driven by 1 high/critical issue(s), led by Cascading Change Risk (1); volatility is the largest contributor. Volatility/churn contributes through 1 issue(s).
+
+| Metric | Value |
+|--------|-------|
+| Files Analyzed | 7 |
+| Total Packages | 7 |
+| Couplings Between Packages | 9 |
+| Balance Score | 0.67/1.00 |
+| Balanced | 5 (56%) |
+| Issues Surfaced | 1 |
+
+**⚠️ Action Required**
+
+- 🟠 **1 High** priority issue should be addressed soon
+
+## 🔧 Refactoring Priorities
+
+### Immediate Actions
+
+**1. 🟠 `./internal/web` → `./internal/pricing`**
+
+- **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).
+- **Why**: Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other, requiring updates in both.
+- **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+- **Balance Score**: 0.25
+
+## Issue Triage
+
+### Structural — in the code until it is changed (1)
+
+- **Cascading Change Risk** `./internal/web` → `./internal/pricing`
+
+### Volatility-driven — may settle (0)
+
+> Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low.
+
+## Issues by Category
+
+### Cascading Change Risk (1 instance)
+
+> Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other, requiring updates in both.
+
+- 🟠 **High** `./internal/web` → `./internal/pricing`
+  - **Issue**: Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).
+  - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+
+## Not Analyzed (blind spots)
+
+Run-specific notes:
+
+- The history was not read because it was turned off, so churn and co-change are unknown: the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity.
+- 1 file (internal/audit/audit_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
+- 1 pattern of the configuration (subdomains.supporting: internal/retired) selected nothing, so what it declares is not in effect; correct it or remove it.
+- The volatility of 2 packages (./cmd/shop and ./internal/audit) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known.
+- The packages outside the project were not read, so references that pass through their types may be missing.
+
+ℹ 8 structural blind spots not analyzed — see --blind-spots.

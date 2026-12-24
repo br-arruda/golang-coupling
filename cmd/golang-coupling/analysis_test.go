@@ -23,11 +23,29 @@ var shop = map[string]string{
 func TestTheSummaryOfAPathOrOfTheCurrentDirectoryIsPrinted(t *testing.T) {
 	root := projectOf(t, shop)
 	t.Chdir(root)
-	for _, args := range [][]string{nil, {"--summary"}, {"-s"}, {"."}, {root}, {"--summary", root}, {root, "-s"}} {
+	for _, args := range [][]string{{"--summary"}, {"-s"}, {"--summary", root}, {root, "-s"}} {
 		printed := succeed(t, args...)
 
 		for _, want := range []string{
 			"Balanced Coupling Analysis: example.com/shop\n", "\nGrade: D | ", "- [High] Global Complexity: ./internal/web → ./internal/rates\n",
+		} {
+			if !strings.Contains(printed, want) {
+				t.Errorf("golang-coupling %v printed\n%s\nwant it to contain %q", args, printed, want)
+			}
+		}
+	}
+}
+
+func TestTheReportIsPrintedWhenTheSummaryIsNotAskedFor(t *testing.T) {
+	root := projectOf(t, shop)
+	t.Chdir(root)
+	for _, args := range [][]string{nil, {"."}, {root}, {"--summary=false"}} {
+		printed := succeed(t, args...)
+
+		for _, want := range []string{
+			"# Coupling Analysis Report\n", "\n**Health Grade**: 🟠 D\n", "\n| Files Analyzed | 2 |\n",
+			"\n**1. 🟠 `./internal/web` → `./internal/rates`**\n",
+			"- **Issue**: Global Complexity - Functional coupling to a distant package: writes the variable Current at ",
 		} {
 			if !strings.Contains(printed, want) {
 				t.Errorf("golang-coupling %v printed\n%s\nwant it to contain %q", args, printed, want)
@@ -44,7 +62,7 @@ func TestAPathThatEndsInThreeDotsIsItsDirectoryAsForTheGoTools(t *testing.T) {
 		"internal/...": "example.com/shop/internal", "./internal/web/...": "example.com/shop/internal/web",
 		filepath.Join("internal", "..."): "example.com/shop/internal",
 	} {
-		if printed := succeed(t, args); !strings.HasPrefix(printed, "Balanced Coupling Analysis: "+named+"\n") {
+		if printed := succeed(t, "--summary", args); !strings.HasPrefix(printed, "Balanced Coupling Analysis: "+named+"\n") {
 			t.Errorf("golang-coupling %s printed\n%s\nwant the analysis of %s", args, printed, named)
 		}
 	}
@@ -141,7 +159,7 @@ func succeed(t *testing.T, args ...string) string {
 	return stdout.String()
 }
 
-func TestEachFlagOfTheAnalysisChangesWhatTheSummaryShows(t *testing.T) {
+func TestEachFlagOfTheAnalysisChangesWhatIsShown(t *testing.T) {
 	root := projectOf(t, shop)
 	const (
 		complexity = "Global Complexity: ./internal/web"
@@ -156,17 +174,22 @@ func TestEachFlagOfTheAnalysisChangesWhatTheSummaryShows(t *testing.T) {
 		args          []string
 		shows, leaves string
 	}{
-		{nil, "[High] " + complexity, efferent},
-		{[]string{"--config", stable}, "Low: 1 not listed", complexity},
-		{[]string{"-c", stable}, "Low: 1 not listed", complexity},
-		{[]string{"-c", stable, "--all"}, "[Low] " + complexity, "not listed"},
-		{[]string{"--max-deps", "1"}, efferent, afferent},
-		{[]string{"--max-dependents=1"}, afferent, efferent},
-		{[]string{"--blind-spots"}, "- dynamic-connascence: ", "see --blind-spots"},
-		{nil, "see --blind-spots", "- dynamic-connascence: "},
-		{nil, "not in a git repository", "it was turned off"},
-		{[]string{"--no-git"}, "it was turned off", "not in a git repository"},
-		{[]string{"--no-git", "--git-months", "3"}, "it was turned off", "not in a git repository"},
+		{[]string{"-s"}, "[High] " + complexity, efferent},
+		{[]string{"-s", "--config", stable}, "Low: 1 not listed", complexity},
+		{[]string{"-s", "-c", stable}, "Low: 1 not listed", complexity},
+		{[]string{"-s", "-c", stable, "--all"}, "[Low] " + complexity, "not listed"},
+		{[]string{"-s", "--max-deps", "1"}, efferent, afferent},
+		{[]string{"-s", "--max-dependents=1"}, afferent, efferent},
+		{[]string{"-s", "--blind-spots"}, "- dynamic-connascence: ", "see --blind-spots"},
+		{[]string{"-s"}, "see --blind-spots", "- dynamic-connascence: "},
+		{[]string{"-s"}, "not in a git repository", "it was turned off"},
+		{[]string{"-s", "--no-git"}, "it was turned off", "not in a git repository"},
+		{[]string{"-s", "--no-git", "--git-months", "3"}, "it was turned off", "not in a git repository"},
+
+		{[]string{"-c", stable}, "| 0 (1 Low not listed — see --all) |", "- ⚪ **Low** `./internal/web`"},
+		{[]string{"-c", stable, "--all"}, "- ⚪ **Low** `./internal/web`", "not listed"},
+		{[]string{"--blind-spots"}, "- **dynamic-connascence**: ", "see --blind-spots"},
+		{nil, "see --blind-spots", "- **dynamic-connascence**: "},
 	} {
 		printed := succeed(t, append(test.args, root)...)
 

@@ -10,18 +10,18 @@ import (
 	"testing"
 )
 
-func TestTheSummaryGoesWholeToAFileInPlaceOfTheOutput(t *testing.T) {
+func TestWhatIsPrintedGoesWholeToAFileInPlaceOfTheOutput(t *testing.T) {
 	root := projectOf(t, shop)
-	want := succeed(t, root)
-	for _, flag := range []string{"--output", "-o"} {
+	for _, output := range [][]string{{"--output"}, {"-o"}, {"--summary", "-o"}} {
+		want := succeed(t, append([]string{root}, output[:len(output)-1]...)...)
 		for _, before := range []string{"", strings.Repeat("an older and longer report\n", 1000)} {
 			file := filepath.Join(t.TempDir(), "report.txt")
 			if before != "" {
 				write(t, file, before)
 			}
 
-			if printed := succeed(t, root, flag, file); printed != "" {
-				t.Errorf("with %s the command printed %q, want nothing", flag, printed)
+			if printed := succeed(t, append(append([]string{root}, output...), file)...); printed != "" {
+				t.Errorf("with %v the command printed %q, want nothing", output, printed)
 			}
 
 			wantOnly(t, file, want)
