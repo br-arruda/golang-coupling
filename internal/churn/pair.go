@@ -7,8 +7,9 @@ import (
 )
 
 const (
-	// maxFilesOfPairs is the size from which a commit says nothing about its files: it renames or formats everything.
-	maxFilesOfPairs = 50
+	// maxGoFilesOfPairs is the size above which a commit says nothing about its files: it renames or formats everything.
+	// Test files count for it, because they are part of such a sweep.
+	maxGoFilesOfPairs = 50
 	// minCommitsOfPair is how many commits together it takes for two files not to be there by chance.
 	minCommitsOfPair = 3
 	strongRatio      = 0.5
@@ -18,7 +19,7 @@ const (
 type Pair struct {
 	// First comes before Second in the order of the paths.
 	First, Second string
-	// Commits is the number of commits that changed both, those of more than 50 files left out.
+	// Commits is the number of commits that changed both, those of more than 50 Go files, tests included, left out.
 	Commits int
 	// Ratio is Commits over the commits of the file that changed less: 1 when it never changed without the other.
 	Ratio float64
@@ -28,9 +29,6 @@ type Pair struct {
 func (p Pair) IsStrong() bool { return p.Ratio >= strongRatio }
 
 func countPairs(together map[[2]string]int, files []string) {
-	if len(files) > maxFilesOfPairs {
-		return
-	}
 	for i, one := range files {
 		for _, other := range files[i+1:] {
 			together[[2]string{min(one, other), max(one, other)}]++

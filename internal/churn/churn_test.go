@@ -199,15 +199,20 @@ func TestAPairIsStrongFromHalfOfTheCommitsOfItsLessChangedFile(t *testing.T) {
 	}
 }
 
-func TestACommitOfMoreThanFiftyFilesCountsForEachFileAndForNoPair(t *testing.T) {
-	for _, test := range []struct{ files, pairs int }{
-		{files: 50, pairs: 50 * 49 / 2},
-		{files: 51, pairs: 0},
+func TestACommitOfMoreThanFiftyGoFilesCountsForEachFileAndForNoPair(t *testing.T) {
+	for _, test := range []struct{ files, testFiles, pairs int }{
+		{files: 50, testFiles: 0, pairs: 50 * 49 / 2},
+		{files: 51, testFiles: 0, pairs: 0},
+		{files: 30, testFiles: 20, pairs: 30 * 29 / 2},
+		{files: 30, testFiles: 25, pairs: 0},
 	} {
 		r := newRepository(t)
-		changed := []string{"a_test.go", "README.md"} // neither is counted among the files of the commit
+		changed := []string{"README.md"} // not a Go file: it never counts for the limit
 		for i := range test.files {
 			changed = append(changed, fmt.Sprintf("file%d.go", i))
+		}
+		for i := range test.testFiles {
+			changed = append(changed, fmt.Sprintf("file%d_test.go", i))
 		}
 		for day := range 3 {
 			r.commitChange(daysAgo(9-day), changed...)
@@ -215,11 +220,12 @@ func TestACommitOfMoreThanFiftyFilesCountsForEachFileAndForNoPair(t *testing.T) 
 
 		history := read(t, r.dir, 6)
 
-		if got := history.Commits["file0.go"]; got != 3 {
-			t.Errorf("a file of 3 commits of %d files has %d commits", test.files, got)
+		if len(history.Commits) != test.files || history.Commits["file0.go"] != 3 {
+			t.Errorf("3 commits of %d files and %d test files gave the commits %v, want 3 for each file and no test file",
+				test.files, test.testFiles, history.Commits)
 		}
 		if got := len(history.Pairs); got != test.pairs {
-			t.Errorf("3 commits of %d files gave %d pairs, want %d", test.files, got, test.pairs)
+			t.Errorf("3 commits of %d files and %d test files gave %d pairs, want %d", test.files, test.testFiles, got, test.pairs)
 		}
 	}
 }

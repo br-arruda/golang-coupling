@@ -4,6 +4,7 @@ package churn
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -43,17 +44,21 @@ func Read(path string, months int) (History, error) {
 	}
 	history := History{Root: root, Commits: map[string]int{}}
 	together := map[[2]string]int{}
-	for _, files := range changesOf(log) {
+	for _, goFiles := range changesOf(log) {
+		isSweep := len(goFiles) > maxGoFilesOfPairs
+		files := slices.DeleteFunc(goFiles, isTest)
 		for _, file := range files {
 			history.Commits[file]++
 		}
-		countPairs(together, files)
+		if !isSweep {
+			countPairs(together, files)
+		}
 	}
 	history.Pairs = pairsOf(together, history.Commits)
 	return history, nil
 }
 
-// changesOf gives the analyzed files that each commit of the log changed.
+// changesOf gives the Go files, tests included, that each commit of the log changed.
 func changesOf(log string) [][]string {
 	var changes [][]string
 	for record := range strings.SplitSeq(log, "\x00") {
@@ -62,7 +67,7 @@ func changesOf(log string) [][]string {
 			continue
 		}
 		// Git separates the mark of a commit and its first path with a line break.
-		if file := strings.TrimPrefix(record, "\n"); isAnalyzed(file) {
+		if file := strings.TrimPrefix(record, "\n"); strings.HasSuffix(file, ".go") {
 			last := len(changes) - 1
 			changes[last] = append(changes[last], file)
 		}
@@ -70,6 +75,4 @@ func changesOf(log string) [][]string {
 	return changes
 }
 
-func isAnalyzed(file string) bool {
-	return strings.HasSuffix(file, ".go") && !strings.HasSuffix(file, "_test.go")
-}
+func isTest(file string) bool { return strings.HasSuffix(file, "_test.go") }
