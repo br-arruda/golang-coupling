@@ -96,15 +96,36 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 // lose keeps a name of another package that was not found for each variable, field or type that is declared with it.
 func (u *user) lose(name *ast.Ident, importPath string, around []ast.Node) {
 	declared := []*ast.Ident{name} // of a field that is embedded, whose name it is
+	lost := coupling.WrittenType{Package: u.target(importPath), Name: name.Name}
 	for _, node := range slices.Backward(around) {
 		if names, ok := declaredWith(node); ok {
 			declared = append(declared, names...)
+			if !isWrittenAsType(name, around, node) {
+				lost.Gives = coupling.GivingUnfound
+			}
 			break
 		}
 	}
 	for _, each := range declared {
-		u.pkg.lost[each.Pos()] = append(u.pkg.lost[each.Pos()], coupling.WrittenType{Package: u.target(importPath), Name: name.Name})
+		u.pkg.lost[each.Pos()] = append(u.pkg.lost[each.Pos()], lost)
 	}
+}
+
+// isWrittenAsType says whether a name can only be one of a type where it is, in what a node declares: anywhere but in a value,
+// and there only as the type of what is written out.
+func isWrittenAsType(name *ast.Ident, around []ast.Node, declaring ast.Node) bool {
+	spec, ok := declaring.(*ast.ValueSpec)
+	if !ok || spec.Type != nil && isIn(name, spec.Type) {
+		return true
+	}
+	return slices.ContainsFunc(around, func(node ast.Node) bool {
+		literal, ok := node.(*ast.CompositeLit)
+		return ok && literal.Type != nil && isIn(name, literal.Type)
+	})
+}
+
+func isIn(name *ast.Ident, node ast.Node) bool {
+	return node.Pos() <= name.Pos() && name.Pos() < node.End()
 }
 
 // declaredWith are the names that a node declares with the type or the value that it has, false when it declares none.
