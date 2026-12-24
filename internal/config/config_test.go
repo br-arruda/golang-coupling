@@ -126,10 +126,15 @@ func TestAFileThatCannotBeReadIsAnErrorThatNamesIt(t *testing.T) {
 func TestAFileThatIsNotValidIsAnErrorThatNamesItAndThePlace(t *testing.T) {
 	for content, place := range map[string]string{
 		"invalid = [": ":1:",
-		"[thresholds]\nmax_dependencies = 'ten'\n": ":2:",
-		"[thresholds]\nmax_dependencies = -1\n":    ":2:",
-		"[[thresholds]]\nmax_dependencies = 1\n":   ":1:",
-		"thresholds = 3\n":                         ":1:",
+		"[thresholds]\nmax_dependencies = 'ten'\n":   ":2:",
+		"[thresholds]\nmax_dependencies = -1\n":      ":2:",
+		"[[thresholds]]\nmax_dependencies = 1\n":     ":1:",
+		"thresholds = 3\n":                           ":1:",
+		"subdomains = 3\n":                           ":1:",
+		"[[subdomains]]\ncore = ['a']\n":             ":1:",
+		"[subdomains]\ncore = 'a'\n":                 ":2:",
+		"[subdomains]\ncore = [1]\n":                 ":2:",
+		"[subdomains]\ncore = ['a']\ncore = ['b']\n": ":3:",
 	} {
 		root := project(t, map[string]string{".coupling.toml": content})
 
@@ -193,4 +198,96 @@ low = ["internal/legacy"]
 max_dependencies = 10
 max_dependents = 30
 `)
+}
+
+func TestAPackageGetsTheSubdomainOfTheFirstListThatSelectsIt(t *testing.T) {
+	root := project(t, map[string]string{".coupling.toml": `
+[subdomains]
+generic = ["**"]
+supporting = ["internal/report", "internal/pricing"]
+core = ["internal/billing", "internal/pricing"]
+`})
+	settings := load(t, root, "")
+
+	for directory, want := range map[string]config.Subdomain{
+		"internal/billing": config.Core,
+		"internal/pricing": config.Core,
+		"internal/report":  config.Supporting,
+		"internal/web":     config.Generic,
+	} {
+		if got, ok := settings.Subdomain(filepath.Join(root, directory)); got != want || !ok {
+			t.Errorf("subdomain of %s: %q, %t; want %q", directory, got, ok, want)
+		}
+	}
+}
+
+func TestAPackageThatNoPatternSelectsHasNoSubdomain(t *testing.T) {
+	root := project(t, map[string]string{".coupling.toml": "[subdomains]\ncore = ['internal/billing']\n"})
+
+	for _, settings := range []*config.Config{load(t, root, ""), load(t, project(t, nil), "")} {
+		if got, ok := settings.Subdomain(filepath.Join(root, "internal", "web")); got != "" || ok {
+			t.Errorf("with the file %q the subdomain is %q, %t; want none", settings.File(), got, ok)
+		}
+	}
+}
+
+func TestAPatternSelectsDirectoriesFromTheOneOfTheConfigurationFile(t *testing.T) {
+	for _, test := range []struct {
+		pattern  string
+		selects  []string
+		leavesIn []string
+	}{
+		{"internal/store", []string{"internal/store"}, []string{"internal/store/sql", "store", "other/internal/store", "."}},
+		{"internal/*", []string{"internal/store", "internal/web"}, []string{"internal", "internal/store/sql"}},
+		{"internal/st*", []string{"internal/store", "internal/st"}, []string{"internal/web", "internal/store/sql"}},
+		{"internal/store/**", []string{"internal/store", "internal/store/sql", "internal/store/sql/lite"}, []string{"internal", "internal/stores"}},
+		{"internal/**/sql", []string{"internal/sql", "internal/store/sql", "internal/a/b/sql"}, []string{"sql", "internal/store"}},
+		{"**/sql", []string{"sql", "internal/store/sql"}, []string{"internal/mysql"}},
+		{"**", []string{".", "internal", "internal/store/sql"}, nil},
+		{".", []string{"."}, []string{"internal"}},
+		{"v?", []string{"v1", "v2"}, []string{"v", "v10"}},
+		{"v[12]", []string{"v1", "v2"}, []string{"v3"}},
+		{"v[!12]", []string{"v3"}, []string{"v1"}},
+		{"internal/{store,web}/api", []string{"internal/store/api", "internal/web/api"}, []string{"internal/cli/api"}},
+	} {
+		root := project(t, map[string]string{".coupling.toml": "[subdomains]\ncore = ['" + test.pattern + "']\n"})
+		settings := load(t, filepath.Join(root, "a", "b"), "")
+
+		for _, directory := range test.selects {
+			if _, ok := settings.Subdomain(filepath.Join(root, directory)); !ok {
+				t.Errorf("%q does not select %q", test.pattern, directory)
+			}
+		}
+		for _, directory := range test.leavesIn {
+			if _, ok := settings.Subdomain(filepath.Join(root, directory)); ok {
+				t.Errorf("%q selects %q", test.pattern, directory)
+			}
+		}
+	}
+}
+
+func TestAPackageOutsideTheDirectoryOfTheFileIsMatchedByItsAbsolutePath(t *testing.T) {
+	root := project(t, nil)
+	outside := filepath.Join(root, "outside", "store")
+	settings := load(t, root, filepath.Join(project(t, map[string]string{
+		"mine.toml": "[subdomains]\ncore = ['" + filepath.ToSlash(root) + "/outside/*']\nsupporting = ['outside/*', '../**']\n",
+	}), "mine.toml"))
+
+	if got, ok := settings.Subdomain(outside); got != config.Core || !ok {
+		t.Errorf("subdomain of %s: %q, %t; want %q", outside, got, ok, config.Core)
+	}
+	if got, ok := settings.Subdomain(filepath.Join(root, "other")); ok {
+		t.Errorf("a package outside is in %q through a relative pattern, want none", got)
+	}
+}
+
+func TestAPatternThatIsNotValidIsAnErrorThatNamesTheFileAndThePattern(t *testing.T) {
+	for _, key := range []string{
+		"analysis.exclude", "analysis.prelude_packages", "subdomains.core", "subdomains.supporting", "subdomains.generic",
+		"volatility.high", "volatility.medium", "volatility.low",
+	} {
+		root := project(t, map[string]string{".coupling.toml": key + " = ['internal/**', 'internal/[store']\n"})
+
+		refused(t, root, "", "Invalid glob pattern: ", filepath.Join(root, ".coupling.toml"), key, "internal/[store")
+	}
 }

@@ -9,22 +9,27 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bmatcuk/doublestar/v4"
 	"github.com/pelletier/go-toml/v2"
 )
 
 // How an error starts, as in the original.
 const (
-	notRead   = "Failed to read config file"
-	notParsed = "Failed to parse config file"
+	notRead    = "Failed to read config file"
+	notParsed  = "Failed to parse config file"
+	notPattern = "Invalid glob pattern"
 )
 
 // settings is the content of the file, which the keys of ADR-004 name.
 type settings struct {
+	Analysis   table      `toml:"analysis"`
+	Subdomains table      `toml:"subdomains"`
+	Volatility table      `toml:"volatility"`
 	Thresholds Thresholds `toml:"thresholds"`
 }
 
-// known are the keys of each table. The library cannot tell which key it does not know, because it takes "Core" for
-// "core".
+// known are the keys of each table; those of subdomains and of volatility are in the order in which they are tried.
+// They are checked here because the library takes "Core" for "core" when it is asked to refuse an unknown key.
 var known = map[string][]string{
 	"analysis":   {"exclude", "prelude_packages"},
 	"subdomains": {"core", "supporting", "generic"},
@@ -39,19 +44,22 @@ func Load(analyzed, file string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	if file == "" {
-		file = nearest(directory)
-	}
-	if file != "" {
-		if file, err = filepath.Abs(file); err != nil {
-			return nil, err
-		}
+	if file, err = locate(directory, file); err != nil {
+		return nil, err
 	}
 	declared, err := read(file)
 	if err != nil {
 		return nil, err
 	}
-	return &Config{Thresholds: declared.Thresholds, file: file}, nil
+	return &Config{Thresholds: declared.Thresholds, file: file, declared: declared}, nil
+}
+
+// locate is the absolute path of the named file, or of the nearest one when none is named.
+func locate(directory, file string) (string, error) {
+	if file == "" {
+		return nearest(directory), nil
+	}
+	return filepath.Abs(file)
 }
 
 // read gives what the file declares over the defaults, or the defaults alone when there is no file.
@@ -67,7 +75,16 @@ func read(file string) (settings, error) {
 	if err := decode(content, &declared); err != nil {
 		return declared, fmt.Errorf("%s: %s: %w", notParsed, placeOf(err, file), err)
 	}
+	for _, each := range declared.patterns() {
+		if !doublestar.ValidatePattern(each.Pattern) {
+			return declared, fmt.Errorf("%s: %s: %s: %s", notPattern, file, each.Key, each.Pattern)
+		}
+	}
 	return declared, nil
+}
+
+func (s settings) patterns() []Pattern {
+	return slices.Concat(s.Analysis.patterns("analysis"), s.Subdomains.patterns("subdomains"), s.Volatility.patterns("volatility"))
 }
 
 func decode(content []byte, declared *settings) error {
