@@ -24,13 +24,13 @@ func TestTheAttentionToAChangeFollowsWhatThePackageExportsWhereThatWasRead(t *te
 		of   coupling.Traits
 		want int
 	}{
-		{"few commits changed what it exports", coupling.Traits{Volatility: busy, Exports: coupling.ExportEvidence{Read: true, Commits: 4}}, 10},
-		{"some did", coupling.Traits{Volatility: busy, Exports: coupling.ExportEvidence{Read: true, Commits: 12}}, 20},
-		{"many did", coupling.Traits{Volatility: busy, Exports: coupling.ExportEvidence{Read: true, Commits: 40}}, 30},
+		{"few commits changed what others use", coupling.Traits{Volatility: busy, Used: usedAfter(4, 0)}, 10},
+		{"some did", coupling.Traits{Volatility: busy, Used: usedAfter(12, 0)}, 20},
+		{"many did", coupling.Traits{Volatility: busy, Used: usedAfter(40, 0)}, 30},
 		{"nobody looked", coupling.Traits{Volatility: busy}, 30},
-		{"few did, of a history that is cut", coupling.Traits{Exports: coupling.ExportEvidence{Read: true, Commits: 4},
+		{"few did, of a history that is cut", coupling.Traits{Used: usedAfter(4, 0),
 			Volatility: coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 426}}, 30},
-		{"few did, and the project declared the package", coupling.Traits{Exports: coupling.ExportEvidence{Read: true, Commits: 4},
+		{"few did, and the project declared the package", coupling.Traits{Used: usedAfter(4, 0),
 			Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 426, Subdomain: coupling.Core}}, 30},
 	} {
 		project, changed := reaching(1, 0, still)

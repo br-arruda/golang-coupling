@@ -1,0 +1,55 @@
+package coupling
+
+import "slices"
+
+// UseEvidence is what the commits of the window did to the declarations of a package that other packages of the project use
+// today. Its zero value says that nobody looked, which is no sign of stability.
+type UseEvidence struct {
+	// Read says whether the commits were looked at.
+	Read bool
+	// Wide is the number of wide commits that changed the package. They are not among the Commits of its volatility.
+	Wide int
+	// Changes are those of the commits, the wide ones too, that changed one of these declarations or may have, the last
+	// commit first. When the history is cut there may be more.
+	Changes []UseChange
+	// Unreadable says of a package to look at that the repository did not give the earlier versions of its files.
+	Unreadable bool
+}
+
+// UseChange is what one commit did to the declarations of a package that others use. They have the names of today, "Name" or
+// "Type.Method", in alphabetical order.
+type UseChange struct {
+	// Altered are those that it changed.
+	Altered []string
+	// Renamed are those that it gave another name and changed in nothing else.
+	Renamed []string
+	// Unparsed says that a version of a file could not be parsed, so that the commit may have changed any of them.
+	Unparsed bool
+}
+
+// Uncertain is the number of commits that count only because a version of a file could not be parsed.
+func (e UseEvidence) Uncertain() int {
+	return countOf(e.Changes, func(change UseChange) bool { return len(change.Altered)+len(change.Renamed) == 0 })
+}
+
+// Altering is the number of commits that changed one of these declarations. One that only gave it another name did not.
+func (e UseEvidence) Altering(names ...string) int {
+	return countOf(e.Changes, func(change UseChange) bool {
+		return slices.ContainsFunc(names, func(name string) bool { return slices.Contains(change.Altered, name) })
+	})
+}
+
+// Unparsed is the number of commits with a version of a file that could not be parsed.
+func (e UseEvidence) Unparsed() int {
+	return countOf(e.Changes, func(change UseChange) bool { return change.Unparsed })
+}
+
+func countOf(changes []UseChange, counts func(UseChange) bool) int {
+	count := 0
+	for _, change := range changes {
+		if counts(change) {
+			count++
+		}
+	}
+	return count
+}

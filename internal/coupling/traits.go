@@ -1,7 +1,5 @@
 package coupling
 
-import "slices"
-
 // Traits is what the analysis learned of a package of the project.
 type Traits struct {
 	// Directory is the absolute path of the package.
@@ -18,42 +16,28 @@ type Traits struct {
 	Prelude bool
 	// Volatility is what is known of how much the package is expected to change.
 	Volatility VolatilityEvidence
-	// Exports is what the history says of how much of that its dependents see.
-	Exports ExportEvidence
+	// Used is what the history says of how much of that reaches its dependents.
+	Used UseEvidence
 }
 
-// ExportEvidence is what the commits of the window did to the declarations that a package exports. Its zero value says that
-// nobody looked, which is no sign of stability.
-type ExportEvidence struct {
-	// Read says whether the commits were looked at.
-	Read bool
-	// Commits is the number of those that changed, removed or added a declaration, a lower bound when the history is cut.
-	Commits int
-	// Changed are the names of these declarations, "Name" or "Type.Method", in alphabetical order.
-	Changed []string
-	// Generated and Files say of a package that was not looked at because a tool wrote most of its files how many of them it
-	// wrote, and how many there are. They are 0 for any other.
-	Generated, Files int
-	// Unreadable says of a package to look at that the repository did not give the earlier versions of its files.
-	Unreadable bool
-}
-
-// VolatilityOfExports is the evidence of how volatile is what the dependents of the package see: what the project declared
-// of the package, or else the commits that changed what it exports. Where nobody looked at them, it is that of the package.
-func (t Traits) VolatilityOfExports() VolatilityEvidence {
+// VolatilityForDependents is the evidence of how volatile is what the dependents of the package use of it: what the project
+// declared of the package, or else the commits that changed a declaration that one of them uses. Where nobody looked at
+// them, it is that of the package.
+func (t Traits) VolatilityForDependents() VolatilityEvidence {
 	evidence := t.Volatility
-	if t.Exports.Read {
-		evidence.Commits = t.Exports.Commits
+	if t.Used.Read {
+		evidence.Commits = len(t.Used.Changes)
 	}
 	return evidence
 }
 
+// CommitsWithWide is the number of commits of the window that changed the package, those that are wide too.
+func (t Traits) CommitsWithWide() int { return t.Volatility.Commits + t.Used.Wide }
+
 // LeftUnchanged says whether the history shows that no commit of the window changed a declaration with one of these names.
-// It does not when nobody looked, nor when it lacks commits.
+// It does not when nobody looked, when it lacks commits, nor when a version of a file could not be parsed.
 func (t Traits) LeftUnchanged(names ...string) bool {
-	return t.Exports.Read && !t.Volatility.HistoryCut && !slices.ContainsFunc(names, func(name string) bool {
-		return slices.Contains(t.Exports.Changed, name)
-	})
+	return t.Used.Read && !t.Volatility.HistoryCut && t.Used.Unparsed() == 0 && t.Used.Altering(names...) == 0
 }
 
 // Signature is what a function or a method takes, and where it is declared. Its receiver is no parameter.

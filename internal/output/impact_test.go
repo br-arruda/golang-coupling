@@ -3,6 +3,7 @@ package output
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -87,10 +88,8 @@ func TestTheAttentionHasTheMarkOfItsLevelAndSaysWhenItRestsOnAVolatilityThatIsNo
 	expect(t, impactOn(hub(7, 0), "internal/store"), line+"🔴 HIGH (90/100; its volatility is not known, and counts as High)\n")
 }
 
-func TestTheAttentionSaysHowManyCommitsChangedWhatThePackageExportsWhereThatWasRead(t *testing.T) {
-	read := func(commits int) coupling.ExportEvidence {
-		return coupling.ExportEvidence{Read: true, Commits: commits}
-	}
+func TestTheAttentionSaysHowManyCommitsChangedWhatOthersUseWhereThatWasRead(t *testing.T) {
+	uncertain := coupling.UseEvidence{Read: true, Changes: []coupling.UseChange{{Altered: []string{"Open"}}, {Unparsed: true}}}
 	history := func(commits int, cut bool) coupling.VolatilityEvidence {
 		return coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: cut, Commits: commits}
 	}
@@ -98,21 +97,28 @@ func TestTheAttentionSaysHowManyCommitsChangedWhatThePackageExportsWhereThatWasR
 	declared.Override = coupling.MediumVolatility
 	for _, test := range []struct {
 		volatility coupling.VolatilityEvidence
-		exports    coupling.ExportEvidence
+		used       coupling.UseEvidence
 		want       string
 	}{
-		{history(426, false), read(4), "(10/100; the volatility of what it exports is Low: 4 of 426 commits changed that)"},
-		{history(1, false), read(0), "(10/100; the volatility of what it exports is Low: 0 of 1 commit changed that)"},
-		{history(426, true), read(4),
-			"(30/100; the volatility of what it exports is not known, and counts as High: at least 4 of at least 426 commits changed that)"},
-		{history(426, false), coupling.ExportEvidence{Generated: 3, Files: 4}, "(30/100)"},
-		{declared, read(4), "(20/100)"},
+		{history(426, false), usedAfter(4, 9), "(10/100; the volatility of what others use of it is Low: 4 of 435 commits changed that, wide ones included)"},
+		{history(1, false), usedAfter(0, 0), "(10/100; the volatility of what others use of it is Low: 0 of 1 commit changed that, wide ones included)"},
+		{history(9, false), uncertain, "(10/100; the volatility of what others use of it is Low: 2 of 9 commits changed that, or may have, wide ones included)"},
+		{history(426, true), usedAfter(4, 9),
+			"(30/100; the volatility of what others use of it is not known, and counts as High: at least 4 of at least 435 commits changed that, wide ones included)"},
+		{history(426, false), coupling.UseEvidence{Unreadable: true}, "(30/100)"},
+		{declared, usedAfter(4, 9), "(20/100)"},
 	} {
 		project, store := hub(1, 0), in("internal/store")
-		project.Describe(store, coupling.Traits{Directory: directoryOf(store), Volatility: test.volatility, Exports: test.exports})
+		project.Describe(store, coupling.Traits{Directory: directoryOf(store), Volatility: test.volatility, Used: test.used})
 
 		expect(t, impactOn(project, "internal/store"), " 🟢 LOW "+test.want+"\n")
 	}
+}
+
+// usedAfter is the evidence of a package that so many commits changed in what others use, and so many wide ones in any way.
+func usedAfter(changes, wide int) coupling.UseEvidence {
+	one := []coupling.UseChange{{Altered: []string{"Open"}}}
+	return coupling.UseEvidence{Read: true, Wide: wide, Changes: slices.Repeat(one, changes)}
 }
 
 // hub makes a project where a package has these direct dependents and, through the first one, these others.

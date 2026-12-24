@@ -23,7 +23,7 @@ type impactDocument struct {
 	Volatility      volatilityDocument     `json:"volatility"`
 	Attention       int                    `json:"risk_score"`
 	Level           balance.AttentionLevel `json:"risk_level"`
-	// Counted is the volatility that the score rests on: that of what the package exports, where it was read.
+	// Counted is the volatility that the score rests on: that of what others use of the package, where it was read.
 	Counted coupling.Volatility `json:"risk_volatility"`
 	// Meaning keeps the score from being read as a probability.
 	Meaning      string              `json:"risk_meaning"`
@@ -89,7 +89,7 @@ func (i ImpactJSON) document() impactDocument {
 		Volatility:      volatilityDocumentOf(traits),
 		Attention:       attention.Score,
 		Level:           attention.Level,
-		Counted:         traits.VolatilityOfExports().Volatility(),
+		Counted:         traits.VolatilityForDependents().Volatility(),
 		Meaning:         "a heuristic of the attention that a change asks for, not a probability of failure",
 		Dependencies: listOf(dependencies, func(c coupling.Coupling) neighbourDocument {
 			return i.neighbour(c.Target, c)

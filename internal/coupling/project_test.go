@@ -288,6 +288,15 @@ func TestTheVolatilityOfACouplingIsTheOneOfItsTargetAndWithAWriteOfAVariableTheH
 	}
 }
 
+// altering is the evidence of so many commits, each of which changed one of these declarations.
+func altering(names ...string) UseEvidence {
+	evidence := UseEvidence{Read: true}
+	for _, name := range names {
+		evidence.Changes = append(evidence.Changes, UseChange{Altered: []string{name}})
+	}
+	return evidence
+}
+
 func TestAVariableThatNoCommitChangedMakesTheCouplingOfThoseThatWriteItMediumAtMost(t *testing.T) {
 	const low, medium, high, unknown = LowVolatility, MediumVolatility, HighVolatility, UnknownVolatility
 	source, target := packageIn(app, "a"), packageIn(app, "b")
@@ -297,10 +306,12 @@ func TestAVariableThatNoCommitChangedMakesTheCouplingOfThoseThatWriteItMediumAtM
 	}
 	limit, rate := Reference{Kind: VariableWrite, Name: "Limit"}, Reference{Kind: VariableWrite, Name: "Rate"}
 	twice := Reference{Kind: VariableWrite, Name: "Limit", Line: 9}
-	still, moved := ExportEvidence{Read: true, Commits: 1, Changed: []string{"Limits"}}, ExportEvidence{Read: true, Commits: 1, Changed: []string{"Rate"}}
+	still, moved := altering("Limits"), altering("Rate")
+	renamed := UseEvidence{Read: true, Changes: []UseChange{{Renamed: []string{"Limit"}}}}
+	unparsed := UseEvidence{Read: true, Changes: []UseChange{{Altered: []string{"Limits"}, Unparsed: true}}}
 	for name, test := range map[string]struct {
 		ofSource, ofTarget VolatilityEvidence
-		exports            ExportEvidence
+		used               UseEvidence
 		references         []Reference
 		want               Volatility
 		unchanged          int
@@ -312,7 +323,9 @@ func TestAVariableThatNoCommitChangedMakesTheCouplingOfThoseThatWriteItMediumAtM
 		"with what is weaker":                         {commits(1), commits(40), still, []Reference{limit, {Kind: Call}}, medium, 1},
 		"with another, and one of them twice":         {commits(1), commits(40), still, []Reference{limit, rate, twice}, medium, 2},
 		"with another that a commit changed":          {commits(1), commits(40), moved, []Reference{limit, rate}, high, 0},
-		"of a target that was not looked at":          {commits(1), commits(40), ExportEvidence{}, []Reference{limit}, high, 0},
+		"of a target that was not looked at":          {commits(1), commits(40), UseEvidence{}, []Reference{limit}, high, 0},
+		"that only got another name":                  {commits(1), commits(40), renamed, []Reference{limit}, medium, 1},
+		"beside a version that cannot be parsed":      {commits(1), commits(40), unparsed, []Reference{limit}, high, 0},
 		"of a target declared volatile":               {commits(1), override(high), still, []Reference{limit}, high, 0},
 		"by a source declared volatile":               {override(high), commits(40), still, []Reference{limit}, high, 0},
 		"in a history that is cut":                    {commits(1), VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 40}, still, []Reference{limit}, high, 0},
@@ -324,7 +337,7 @@ func TestAVariableThatNoCommitChangedMakesTheCouplingOfThoseThatWriteItMediumAtM
 	} {
 		project := NewProject(app)
 		project.Describe(source, Traits{Volatility: test.ofSource})
-		project.Describe(target, Traits{Volatility: test.ofTarget, Exports: test.exports})
+		project.Describe(target, Traits{Volatility: test.ofTarget, Used: test.used})
 		for _, reference := range test.references {
 			project.AddReference(source, target, reference)
 		}

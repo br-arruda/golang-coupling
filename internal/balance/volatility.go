@@ -7,11 +7,13 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// How every finding words a volatility that is not known, one that leaves the severity as it is and one that lowers it.
+// How every finding words a volatility that is not known, one that leaves the severity as it is and one that lowers it, and
+// why a commit counts of which nobody knows what it changed.
 const (
 	notTakenAsStable = "not known, and what is not known is not taken as stable"
 	notLowered       = "so the severity is not lowered"
 	mediumAtMost     = "so the severity is Medium at most"
+	notParsed        = "a version of a file could not be parsed"
 )
 
 // basisOf says what a volatility that is known rests on, in the same words in every finding.
@@ -26,24 +28,27 @@ func basisOf(evidence coupling.VolatilityEvidence) string {
 	}
 }
 
-// whyNotRead says why every commit of a package is the evidence, and not only those that changed what it exports: a tool
-// wrote most of its files, or their earlier versions could not be read. It is empty for any other package.
-func whyNotRead(exports coupling.ExportEvidence, pkg string) string {
-	switch {
-	case exports.Generated > 0:
-		return fmt.Sprintf("because most files of %s are generated (%d of %d), "+
-			"and what its commits changed of what it exports was not read", pkg, exports.Generated, exports.Files)
-	case exports.Unreadable:
-		return fmt.Sprintf("because the earlier versions of the files of %s could not be read, "+
-			"and neither could what its commits changed of what it exports", pkg)
-	default:
+// whyNotRead says why every commit of a package is the evidence, and not only those that changed what others use of it: the
+// earlier versions of its files could not be read. It is empty for any other package.
+func whyNotRead(used coupling.UseEvidence, pkg string) string {
+	if !used.Unreadable {
 		return ""
 	}
+	return fmt.Sprintf("because the earlier versions of the files of %s could not be read, "+
+		"and neither could what its commits changed of what others use", pkg)
 }
 
 // commitsOf gives the number of commits of a package.
 func commitsOf(evidence coupling.VolatilityEvidence) string {
 	return countOf(evidence.Commits, evidence.HistoryCut)
+}
+
+// commitsInWords is a number of commits with their noun, a lower bound when the history is cut.
+func commitsInWords(commits int, historyCut bool) string {
+	if commits == 1 {
+		return countOf(commits, historyCut) + " commit"
+	}
+	return countOf(commits, historyCut) + " commits"
 }
 
 // countOf words a number of commits, or of days with one, a lower bound when the history is cut.

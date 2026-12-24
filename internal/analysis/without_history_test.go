@@ -16,12 +16,17 @@ func TestWithoutTheHistoryNoFindingIsMilder(t *testing.T) {
 	files := maps.Clone(writesAVariable)
 	files["internal/legacy/large.go"] = "package legacy\n\n" + functions(241)
 	files["internal/legacy/user.go"] = "package legacy\n\nimport \"example.com/shop/internal/rates\"\n\nvar Rate = rates.Current\n"
-	repository, commits := repositoryOf(t, files), 1
+	repository := repositoryOf(t, files)
+	// With a commit that changed the variable, the coupling of the one that writes it can be High.
+	commitFiles(t, repository, map[string]string{
+		"internal/rates/now.go": "package rates\n\nvar Current int = 1\n", "internal/legacy/large.go": files["internal/legacy/large.go"] + "\n",
+	})
+	commits := 2
 	for _, test := range []struct {
 		commits        int
 		strong, sizeOf balance.Severity
 	}{
-		{1, balance.Low, balance.Low},
+		{2, balance.Low, balance.Low},
 		{6, balance.Medium, balance.Medium},
 		{26, balance.High, balance.High},
 	} {

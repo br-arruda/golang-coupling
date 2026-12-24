@@ -32,11 +32,14 @@ type Coupling struct {
 	// Volatility is the one of the target or, when a reference writes a variable of the target, the higher of the two
 	// packages. It may be not known.
 	Volatility Volatility
-	// UnchangedVariables is how many variables of the target the source writes, when that no commit changed one of them is
+	// UnchangedVariables is how many variables of the target the source writes, when that no commit changed any of them is
 	// what makes the volatility Medium, and the commits of the packages alone would make it High. It is 0 for any other.
 	UnchangedVariables int
 	References         []Reference
 }
+
+// VariablesWritten has the name of each variable of the target that the source writes, once.
+func (c Coupling) VariablesWritten() []string { return variablesWritten(c.References) }
 
 // Internal reports whether the target belongs to the analyzed project.
 func (c Coupling) Internal() bool { return c.Distance != ExternalModule }
