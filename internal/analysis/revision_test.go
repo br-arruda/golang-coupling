@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -171,9 +170,9 @@ func TestTheAnalysisOfARevisionWritesNothingInTheRepository(t *testing.T) {
 	}
 }
 
-// settle gives everything at and below the directory one old time, so that whatever is made there afterward, even for a
-// moment as a lock is, changes the time of its directory: the clock of the files may not tell it from the last command of
-// the test.
+// settle gives everything at and below the directory one old time. Whatever is made there afterward, even for a moment as a
+// lock is, changes the time of its directory, which the clock of the files might else not tell from the last command of the
+// test. And each file has another time and the same content, which git would note in its index.
 func settle(t *testing.T, root string) {
 	t.Helper()
 	old := present.AddDate(-1, 0, 0)
@@ -181,16 +180,12 @@ func settle(t *testing.T, root string) {
 }
 
 // stateOf says of each file and directory at and below this one what a write would change: the content, the mode and the
-// time. Windows is asked for no time: it brings the one that a directory shows of what is in it up to date late, by itself,
-// so there a file that is made and removed meanwhile is not seen.
+// time.
 func stateOf(t *testing.T, root string) map[string]string {
 	t.Helper()
 	state := map[string]string{}
 	forEach(t, root, func(path string, info fs.FileInfo) error {
-		state[path] = info.Mode().String()
-		if runtime.GOOS != "windows" {
-			state[path] += " " + info.ModTime().String()
-		}
+		state[path] = info.Mode().String() + " " + info.ModTime().String()
 		if info.IsDir() {
 			return nil
 		}
@@ -207,7 +202,9 @@ func forEach(t *testing.T, root string, do func(path string, info fs.FileInfo) e
 		if err != nil {
 			return err
 		}
-		info, err := os.Lstat(path) // and not what the directory shows of it
+		// The entry of the walk has, on Windows, the time that the directory above shows, and the system brings that one up to
+		// date late, by itself. This asks the file.
+		info, err := os.Lstat(path)
 		if err != nil {
 			return err
 		}
