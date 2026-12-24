@@ -2,6 +2,7 @@ package balance
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -14,6 +15,14 @@ func basisOf(evidence coupling.VolatilityEvidence) string {
 	case coupling.OverrideBasis:
 		return "declared by the project"
 	default:
-		return fmt.Sprintf("commits in the window of the history: %d", evidence.Commits)
+		return fmt.Sprintf("commits in the window of the history: %s", commitsOf(evidence))
 	}
+}
+
+// commitsOf gives the number of commits of a package, a lower bound when the history is cut.
+func commitsOf(evidence coupling.VolatilityEvidence) string {
+	if evidence.HistoryCut {
+		return fmt.Sprintf("at least %d", evidence.Commits)
+	}
+	return strconv.Itoa(evidence.Commits)
 }

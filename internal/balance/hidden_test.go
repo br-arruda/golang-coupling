@@ -3,6 +3,7 @@ package balance
 import (
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -141,5 +142,25 @@ func TestTheHiddenCouplingsAreTheSameWhateverTheOrderOfTheChanges(t *testing.T) 
 	slices.Reverse(together)
 	if got := HiddenCouplings(project, together); len(want) != 4 || !slices.Equal(got, want) {
 		t.Errorf("given backwards, the findings are\n%v, want the same 4\n%v", got, want)
+	}
+}
+
+func TestTheRatioOfAHiddenCouplingNeverReadsAsMoreThanItIs(t *testing.T) {
+	for _, test := range []struct {
+		commits, of int
+		want        string
+	}{
+		{159, 200, "159 commits (79% ratio)."},
+		{799, 1000, "799 commits (79% ratio)."},
+		{160, 200, "160 commits (80% ratio)."},
+		// In floating point 0.57*100 is less than 57.
+		{57, 100, "57 commits (57% ratio)."},
+		{9, 9, "9 commits (100% ratio)."},
+	} {
+		change := filesTogether("price.go", "tax.go", test.commits, float64(test.commits)/float64(test.of))
+		got := onlyIssue(t, HiddenCouplings(coupling.NewProject(appModule), []CoChange{change}))
+		if !strings.HasSuffix(got.Description, test.want) {
+			t.Errorf("%d commits of %d read %q, want them to end with %q", test.commits, test.of, got.Description, test.want)
+		}
 	}
 }

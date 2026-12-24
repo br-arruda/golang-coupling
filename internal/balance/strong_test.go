@@ -19,6 +19,7 @@ var (
 	core         = coupling.VolatilityEvidence{Subdomain: coupling.Core}
 	declared     = coupling.VolatilityEvidence{Override: coupling.HighVolatility}
 	churned      = coupling.VolatilityEvidence{HistoryRead: true, Commits: 31}
+	cut          = coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 31}
 	changing     = coupling.VolatilityEvidence{HistoryRead: true, Commits: 12}
 	still        = coupling.VolatilityEvidence{HistoryRead: true, Commits: 1}
 	nothingKnown = coupling.VolatilityEvidence{}
@@ -65,6 +66,8 @@ func TestAStrongCouplingToADistantPackageIsAsSevereAsItsVolatility(t *testing.T)
 			"(high volatility of the other package, declared by the project)."},
 		{"of a target that changed often", still, churned, linking, CascadingChangeRisk, High, 0.5,
 			"(high volatility of the other package, commits in the window of the history: 31)."},
+		{"of a target that changed often in a history that is cut", still, cut, linking, CascadingChangeRisk, High, 0.5,
+			"(high volatility of the other package, commits in the window of the history: at least 31)."},
 		{"of a state shared with a Core source", core, still, writing, CascadingChangeRisk, High, 0.25,
 			"(high volatility of the package, Core subdomain)."},
 		{"of a state shared by two volatile packages", churned, core, writing, CascadingChangeRisk, High, 0.25,
@@ -142,6 +145,9 @@ func TestAStrongCouplingNamesWhatMakesItStrongAndWhatToDoAboutIt(t *testing.T) {
 			"so that only its owner changes it."
 		exportOrMove = "If the package needs what it reaches in the other package, consider exporting it there, " +
 			"or moving the code next to what it reaches."
+		convertByField = "If the two types stand for the same data, consider a function that converts one into the other " +
+			"field by field, offered by the package that owns one of them, so that a change that breaks the conversion " +
+			"fails to compile instead of going unseen."
 	)
 	for _, test := range []struct {
 		name                string
@@ -159,10 +165,14 @@ func TestAStrongCouplingNamesWhatMakesItStrongAndWhatToDoAboutIt(t *testing.T) {
 		{"a conversion", []coupling.Reference{converted},
 			"Intrusive coupling to a distant package: a conversion through unsafe of Item at api/raw.go:30 " +
 				"(medium volatility).",
-			exportOrMove},
+			convertByField},
+		{"a conversion and a written variable", []coupling.Reference{reading, writing, converted},
+			"Intrusive coupling to a distant package: a conversion through unsafe of Item at api/raw.go:30, " +
+				"one of 2 strong references; it also writes the variable Limit at api/api.go:12 (medium volatility).",
+			convertByField},
 		{"the strongest of several references", []coupling.Reference{reading, writing, converted, linking},
 			"Intrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7, " +
-				"one of 3 strong references (medium volatility).",
+				"one of 3 strong references; it also writes the variable Limit at api/api.go:12 (medium volatility).",
 			exportOrMove},
 	} {
 		got := onlyIssue(t, StrongCouplings(tiedPackages(changing, changing, test.references...)))
@@ -172,6 +182,40 @@ func TestAStrongCouplingNamesWhatMakesItStrongAndWhatToDoAboutIt(t *testing.T) {
 		}
 		if got.Action != test.action {
 			t.Errorf("with %s, the action is\n%q, want\n%q", test.name, got.Action, test.action)
+		}
+	}
+}
+
+func TestAnIntrusiveCouplingThatWritesAVariableNamesTheWriteWhenItsSourceIsVolatile(t *testing.T) {
+	const (
+		linked   = "Intrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7"
+		ofTarget = "high volatility of the other package, Core subdomain"
+		ofSource = "high volatility of the package, commits in the window of the history: 31"
+		written  = "; it also writes the variable Limit at api/api.go:12"
+	)
+	for _, test := range []struct {
+		name       string
+		api, store coupling.VolatilityEvidence
+		references []coupling.Reference
+		want       string
+	}{
+		{"both packages volatile", churned, core, []coupling.Reference{writing, linking},
+			linked + ", one of 2 strong references" + written +
+				" (both packages are volatile; " + ofTarget + "; " + ofSource + ")."},
+		{"the target alone volatile", still, core, []coupling.Reference{writing, linking},
+			linked + ", one of 2 strong references (" + ofTarget + ")."},
+		{"the source alone volatile", churned, still, []coupling.Reference{writing, linking},
+			linked + ", one of 2 strong references" + written + " (" + ofSource + ")."},
+		{"both packages volatile and no variable written", churned, core, []coupling.Reference{linking},
+			linked + " (" + ofTarget + ")."},
+	} {
+		// The model decides the volatility of a coupling; here it is given, to test only how each one is described.
+		project := tiedPackages(test.api, test.store, test.references...)
+		c := project.Couplings()[0]
+		c.Volatility = coupling.HighVolatility
+
+		if got := strongCoupling(project, c).Description; got != test.want {
+			t.Errorf("with %s, the description is\n%q, want\n%q", test.name, got, test.want)
 		}
 	}
 }
