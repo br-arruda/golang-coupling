@@ -1,7 +1,7 @@
 # ADR-008 — The review of a change is told by declarations, and the design review of the original is not ported whole
 
 **Date:** 2026-12-24
-**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed
 
 ## Context
 
@@ -65,7 +65,9 @@ What follows from it:
 **What another package sees of a declaration.** A change is told as one for others only when what a
 package that uses the declaration depends on is not as it was, and as a change inside otherwise:
 
-- of a function or a method, its signature, with no name of a parameter, and never its body;
+- of a function or a method, its signature, with no name of a parameter, and never its body; the
+  name of a type parameter is no change, and the type parameters of a method follow those of its
+  receiver in one sequence, so that a signature that takes one in place of the other has changed;
 - of a type, what it is, without the members that are declarations of their own: the exported fields
   of a struct and the exported methods of an interface, each compared by itself;
 - of a field, its type; a field whose type has no name is one declaration, whole, so a change of a
@@ -87,7 +89,36 @@ read as all new or all gone. A changed file that the analysis leaves out — a t
 a file for another system, one that the configuration excludes — is told by its reason and not
 compared. And a Go file that the analysis reads and of which nothing tells an earlier version — one
 that git ignores, one behind a link, one of a submodule — is told under what is not known: whether it
-changed cannot be said.
+changed cannot be said. The same holds for a file that a sparse checkout leaves out and for one
+behind a filter of git that only the filter could compare, each with a reason of its own; a file
+under Git LFS is known by the checksum in its pointer.
+
+**Who uses what changed** (story 69). Under each name that was removed or changed and that other
+packages can see are its uses in the other packages of the project, by package, each with the kind
+of the reference, its strength, the file and the line.
+
+- A name that changed only inside has its uses listed too, when other packages can see it: what it
+  does may have changed for them, and its callers are the ones to test.
+- A use is listed once, under the most specific name that changed; the wider name says how many are
+  told under its parts. A use of a part that has no entry of its own is listed under the wider name,
+  and names the part.
+- The uses of a removed name are those at the revision, told as of the revision. One that is still
+  in the working tree is told as found in the code, with nothing left that declares it. It is not
+  told when the name may come from an embedded type outside the project, and it is missed when it
+  goes through a local variable whose type is a struct with no name: the text says "was found".
+- The packages that depend on the package directly are a list, and those reached through others a
+  number, by the walk that `--impact` makes from all the direct dependents. For a change that no
+  other package can see, what it reaches inside its package is not followed, and that number of
+  direct dependents is the bound.
+- "No use was found" always comes with what could hide one: the package is below `internal`, where
+  the users found are all that the language allows — unless only a part of its module was read —
+  or it is a command, or it can have users outside the project; and the files for another platform
+  that were not read.
+- The revision is read whole only when a visible name or a package was removed, and as the checkout
+  writes files (ADR-005): what a sparse checkout leaves out is neither added nor removed, a link is
+  told as it was, and a file of no revision that has no place there has its uses not told of the
+  revision. The notes that hold only for the revision are told apart from those of now, and all of
+  them speak of uses and of declarations, never of couplings, which a review does not tell.
 
 ## Alternatives considered
 
