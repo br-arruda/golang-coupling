@@ -34,7 +34,7 @@ type Comparison struct {
 func (c Comparison) Write(w io.Writer) error {
 	changed := c.Baseline.Comparison
 	_, err := io.WriteString(w, joined("\n",
-		c.Baseline.heading("Coupling Baseline Diff"),
+		c.heading("Coupling Baseline Diff"),
 		section("Issues:",
 			fmt.Sprintf("New: %d", len(changed.New)),
 			fmt.Sprintf("Resolved: %d", len(changed.Resolved)),
@@ -49,11 +49,13 @@ func (c Comparison) Write(w io.Writer) error {
 	return err
 }
 
-func (b Baseline) heading(title string) string {
+func (c Comparison) heading(title string) string {
+	changed := c.Baseline.Comparison
 	return fmt.Sprintf("%s\n"+
 		"═══════════════════════════════════════════════════════════\n"+
-		"Baseline: %s\nGrade: %s -> %s\nBalance Score delta: %s\n",
-		title, b.Revision, b.Comparison.Before, b.Comparison.After, deltaText(b.Comparison.ScoreDelta, 3))
+		"Baseline: %s\nGrade: %s -> %s\n%sBalance Score delta: %s\n",
+		title, c.Baseline.Revision, changed.Before, changed.After,
+		linesOf(c.Report.Reason.WorstCaseNote, c.Report.Cap()), deltaText(changed.ScoreDelta, 3))
 }
 
 func (c Comparison) list(title string, issues []balance.Change) string {

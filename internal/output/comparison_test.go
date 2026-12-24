@@ -154,3 +154,18 @@ func TestTheDifferenceOfTheScoreNeverHidesItsSign(t *testing.T) {
 		}
 	}
 }
+
+func TestTheComparisonAndTheRatchetSayWhatTheCurrentGradeRestsOn(t *testing.T) {
+	comparison := changed()
+	comparison.Report = balance.Report{
+		Grade: balance.GradeB, InternalCouplings: 12, UnknownVolatility: 12, Reason: balance.Reason{WorstCaseNote: "2 of 2 at worst case."},
+	}
+	limit := comparison.Report.Cap()
+	if limit == "" {
+		t.Fatal("the report of this test is not capped")
+	}
+	want := "\nGrade: B -> C\n2 of 2 at worst case.\n" + limit + "\nBalance Score delta: -0.012\n"
+
+	expect(t, comparison, want)
+	expect(t, ratchetOf(comparison, balance.High), want)
+}

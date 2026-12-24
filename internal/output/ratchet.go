@@ -17,20 +17,16 @@ type Ratchet struct {
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (r Ratchet) Write(w io.Writer) error {
-	_, err := io.WriteString(w, joined("\n", r.heading(), r.blocking(), r.closing()))
+	_, err := io.WriteString(w, joined("\n", r.numbers(), r.blocking(), r.closing()))
 	return err
 }
 
-func (r Ratchet) heading() string {
+func (r Ratchet) numbers() string {
 	changed := r.Baseline.Comparison
-	heading := r.Baseline.heading("Coupling Ratchet Gate") +
-		fmt.Sprintf("New issues: %d (fail-on: %s or higher)\nWorsened issues: %d\n", len(changed.New), r.Verdict.FailOn, len(changed.Worsened))
-	for _, note := range []string{diagnosticsNote(slices.Concat(balance.NewOnes(changed.New), changed.Worsened)), r.letThrough()} {
-		if note != "" {
-			heading += note + "\n"
-		}
-	}
-	return heading + "Status: " + status(r.Verdict.Passed()) + "\n"
+	return r.heading("Coupling Ratchet Gate") +
+		fmt.Sprintf("New issues: %d (fail-on: %s or higher)\nWorsened issues: %d\n", len(changed.New), r.Verdict.FailOn, len(changed.Worsened)) +
+		linesOf(diagnosticsNote(slices.Concat(balance.NewOnes(changed.New), changed.Worsened)), r.letThrough()) +
+		"Status: " + status(r.Verdict.Passed()) + "\n"
 }
 
 // letThrough says how many of the worsened issues do not fail the gate, and why, empty when there is none.

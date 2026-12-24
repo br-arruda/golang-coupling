@@ -21,15 +21,9 @@ func (g Gate) Write(w io.Writer) error {
 }
 
 func (g Gate) heading() string {
-	heading := fmt.Sprintf("Coupling Quality Gate\n"+
+	return fmt.Sprintf("Coupling Quality Gate\n"+
 		"═══════════════════════════════════════════════════════════\n"+
-		"Grade: %s  %s\n", g.Report.Grade, status(g.Verdict.Passed()))
-	for _, note := range []string{g.Report.Reason.WorstCaseNote, g.Verdict.Cap} {
-		if note != "" {
-			heading += note + "\n"
-		}
-	}
-	return heading
+		"Grade: %s  %s\n", g.Report.Grade, status(g.Verdict.Passed())) + linesOf(g.Report.Reason.WorstCaseNote, g.Verdict.Cap)
 }
 
 func status(passed bool) string {
