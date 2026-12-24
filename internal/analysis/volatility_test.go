@@ -1,6 +1,7 @@
 package analysis_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -26,7 +27,7 @@ high = ["pricing"]
 	project := projectIn(t, root, ".", "pricing", "log")
 	history := churn.History{Root: root, DirectoryCommits: map[string]int{".": 7, "pricing": 3, "other": 9}}
 
-	analysis.DescribeVolatility(project, load(t, root), history)
+	analysis.DescribeVolatility(project, load(t, root), history, nil)
 
 	wantTraits(t, project, root, ".", false, coupling.VolatilityEvidence{HistoryRead: true, Commits: 7})
 	wantTraits(t, project, root, "pricing", false, coupling.VolatilityEvidence{
@@ -44,7 +45,7 @@ func TestAPackageWithNoKnownDirectoryIsLeftAsItIs(t *testing.T) {
 	project.AddPackage(undescribed)
 	project.Describe(described, want)
 
-	analysis.DescribeVolatility(project, load(t, root), churn.History{Root: root})
+	analysis.DescribeVolatility(project, load(t, root), churn.History{Root: root}, nil)
 
 	if got, _ := project.Traits(described); got != want {
 		t.Errorf("of a package with no directory the project knows %+v, want %+v", got, want)
@@ -65,13 +66,31 @@ func TestTheCommitsOfAPackageThatTheHistoryDoesNotCoverAreNotKnown(t *testing.T)
 	}
 	write(t, filepath.Join(repository, ".git"), "gitdir: elsewhere\n")
 
-	analysis.DescribeVolatility(project, load(t, root), churn.History{Root: repository})
+	analysis.DescribeVolatility(project, load(t, root), churn.History{Root: repository}, nil)
 
 	for _, covered := range []string{"repository", "repository/covered"} {
 		wantTraits(t, project, root, covered, false, coupling.VolatilityEvidence{HistoryRead: true})
 	}
 	for _, notCovered := range []string{"outside", "repository/nested/store", "repository/removed"} {
 		wantTraits(t, project, root, notCovered, false, coupling.VolatilityEvidence{})
+	}
+}
+
+func TestWithNoHistoryOnlyADeclaredVolatilityIsKnownAndTheReasonIsTold(t *testing.T) {
+	for _, reason := range []error{churn.ErrNoRepository, churn.ErrNoGit, fmt.Errorf("%w: the words of git", churn.ErrGitFailed)} {
+		root := directoryWith(t, ".coupling.toml", "[subdomains]\ncore = ['pricing']\n")
+		project := projectIn(t, root, "pricing", "store")
+
+		sources := analysis.DescribeVolatility(project, load(t, root), churn.History{Root: root}, reason)
+
+		if sources.NoHistory != reason {
+			t.Errorf("the reason told is %v, want %v", sources.NoHistory, reason)
+		}
+		wantTraits(t, project, root, "pricing", false, coupling.VolatilityEvidence{Subdomain: coupling.Core})
+		wantTraits(t, project, root, "store", false, coupling.VolatilityEvidence{})
+		if traits, _ := project.Traits(packageOf("store")); traits.Volatility.Volatility() != coupling.UnknownVolatility {
+			t.Errorf("a package with no evidence is %s, want Unknown", traits.Volatility.Volatility())
+		}
 	}
 }
 

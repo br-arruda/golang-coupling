@@ -41,7 +41,7 @@ func TestAPackageIsFoundInTheHistoryThroughALinkWhereverItsModuleIs(t *testing.T
 				t.Fatal(err)
 			}
 
-			analysis.DescribeVolatility(project, load(t, analyzed), history)
+			analysis.DescribeVolatility(project, load(t, analyzed), history, nil)
 
 			wantTraits(t, project, analyzed, ".", false, coupling.VolatilityEvidence{HistoryRead: true, Commits: 1})
 			wantTraits(t, project, analyzed, "pricing", false, coupling.VolatilityEvidence{Subdomain: coupling.Core, HistoryRead: true, Commits: test.commitsOfPricing})

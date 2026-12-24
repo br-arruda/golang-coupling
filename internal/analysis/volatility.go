@@ -10,29 +10,43 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
+// VolatilitySources says what the volatility of the packages could not rest on, for a report to declare it.
+type VolatilitySources struct {
+	// NoHistory is why no package has commits, as churn.Read gave it, or nil when the history was read.
+	NoHistory error
+}
+
 // DescribeVolatility gives each package of the project whose directory is known all the evidence there is of its
 // volatility: what the configuration declares for it, and its commits. What the reading of the code learned of it stays.
-func DescribeVolatility(project *coupling.Project, settings *config.Config, history churn.History) {
+// The history and the error are the two that churn.Read gave.
+func DescribeVolatility(project *coupling.Project, settings *config.Config, history churn.History, noHistory error) VolatilitySources {
 	for _, pkg := range project.Packages() {
 		traits, _ := project.Traits(pkg)
 		if traits.Directory == "" {
 			continue
 		}
 		traits.Prelude = settings.IsPrelude(traits.Directory)
-		traits.Volatility = evidenceOf(traits.Directory, settings, history)
+		traits.Volatility = declaredFor(traits.Directory, settings)
+		if noHistory == nil {
+			addCommits(&traits.Volatility, traits.Directory, history)
+		}
 		project.Describe(pkg, traits)
 	}
+	return VolatilitySources{NoHistory: noHistory}
 }
 
-func evidenceOf(directory string, settings *config.Config, history churn.History) coupling.VolatilityEvidence {
+func declaredFor(directory string, settings *config.Config) coupling.VolatilityEvidence {
 	var evidence coupling.VolatilityEvidence
 	evidence.Subdomain, _ = settings.Subdomain(directory)
 	evidence.Override, _ = settings.VolatilityOverride(directory)
+	return evidence
+}
+
+func addCommits(evidence *coupling.VolatilityEvidence, directory string, history churn.History) {
 	if place, covered := placeIn(history.Root, directory); covered {
 		evidence.HistoryRead = true
 		evidence.Commits = history.DirectoryCommits[place]
 	}
-	return evidence
 }
 
 // placeIn is the name that a history gives to a directory: its path from the root of the repository, with "/". The
