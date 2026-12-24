@@ -1,7 +1,6 @@
 package source
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,11 +17,11 @@ type directory struct {
 }
 
 // walk lists the analyzed directory and those below it that are part of a project, in the order of their names, and the paths
-// of those that could not be read, which it passes over. When it is the analyzed one there is nothing to analyze.
+// of those that could not be read, or of their go.mod, which it passes over with all that is below them. When it is the analyzed one there is nothing to analyze.
 func walk(root string) (directories []directory, closed []string, err error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s cannot be read: %w", root, causeOf(err))
+		return nil, nil, unreadable(root, err)
 	}
 	w := walker{}
 	w.enter(root, "", entries)
@@ -47,10 +46,14 @@ func (w *walker) enter(path, home string, entries []os.DirEntry) {
 			continue
 		}
 		below := filepath.Join(path, entry.Name())
-		if inside, err := os.ReadDir(below); err == nil {
-			w.enter(below, home, inside)
-		} else {
+		inside, err := os.ReadDir(below)
+		switch {
+		case err != nil:
 			w.closed = append(w.closed, below)
+		case hasClosedGoMod(below):
+			w.closed = append(w.closed, filepath.Join(below, goModFile))
+		default:
+			w.enter(below, home, inside)
 		}
 	}
 }

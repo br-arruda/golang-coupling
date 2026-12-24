@@ -124,13 +124,52 @@ func TestAPathThatIsNoDirectoryIsAnError(t *testing.T) {
 	}
 }
 
-func TestAGoModThatCannotBeOpenedIsAnErrorThatNamesIt(t *testing.T) {
-	root := write(t, map[string]string{"go.mod": "module example.com/a\n", "b/go.mod": "module example.com/b\n"})
-	path := filepath.Join(root, "b", "go.mod")
-	closeTo(t, path)
+func TestTheGoModOfTheAnalyzedDirectoryThatCannotBeReadIsAnErrorInPlainWords(t *testing.T) {
+	for name, analyzed := range map[string]string{"in it": ".", "above it": "a/b"} {
+		t.Run(name, func(t *testing.T) {
+			root := write(t, map[string]string{
+				"go.mod": "module example.com/a\n", "a/b/b.go": "package b\n", "a/b/c/go.mod": "module example.com/c\n", "a/b/c/c.go": "package c\n",
+			})
+			goMod := filepath.Join(root, "go.mod")
+			closeTo(t, goMod)
 
-	if _, err := source.Find(root, nil); err == nil || !strings.Contains(err.Error(), path) {
-		t.Errorf("the error is %v, want one that names %s", err, path)
+			_, err := source.Find(filepath.Join(root, filepath.FromSlash(analyzed)), nil)
+
+			if !errors.Is(err, fs.ErrPermission) || !strings.HasPrefix(err.Error(), goMod+" cannot be read: ") || strings.Contains(err.Error(), "open") {
+				t.Errorf("the error is %v, want one that says that %s cannot be read, with no name of a system call", err, goMod)
+			}
+		})
+	}
+}
+
+func TestADirectoryWhoseGoModCannotBeReadIsPassedOverAndTheFileIsTold(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod": "module example.com/a\n", "a/a.go": "package a\n", "b/go.mod": "module example.com/b\n", "b/b.go": "package b\n",
+		"b/below/below.go": "package below\n", "b/inner/go.mod": "module example.com/inner\n", "b/inner/i.go": "package inner\n", "z/z.go": "package z\n",
+	})
+	goMod := filepath.Join(root, "b", "go.mod")
+	closeTo(t, goMod)
+
+	project := find(t, root)
+
+	want := []string{"example.com/a/a: a in a of example.com/a: a.go", "example.com/a/z: z in z of example.com/a: z.go"}
+	if got := packages(t, root, project); !slices.Equal(got, want) || len(project.LeftOut) != 0 {
+		t.Errorf("the packages are %q and the files left out %v, want %q and none", got, project.LeftOut, want)
+	}
+	if !slices.Equal(project.Closed, []string{goMod}) {
+		t.Errorf("what could not be read is %q, want %s", project.Closed, goMod)
+	}
+}
+
+func TestALinkNamedGoModThatLeadsNowhereMakesNoModule(t *testing.T) {
+	root := write(t, map[string]string{"go.mod": "module example.com/a\n", "b/b.go": "package b\n"})
+	link(t, root, "b/go.mod", "missing")
+
+	project := find(t, root)
+
+	want := []string{"example.com/a/b: b in b of example.com/a: b.go"}
+	if got := packages(t, root, project); !slices.Equal(got, want) || len(project.Closed) != 0 {
+		t.Errorf("the packages are %q and what could not be read %q, want %q and none", got, project.Closed, want)
 	}
 }
 

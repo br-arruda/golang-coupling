@@ -3,7 +3,6 @@ package analysis_test
 import (
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -96,25 +95,23 @@ func TestTheNamesOfPackagesThatNoImportExplainsAreTold(t *testing.T) {
 	})
 }
 
-func TestADirectoryThatCannotBeReadIsToldAndItsPatternIsNoMistake(t *testing.T) {
-	root := directoryOf(t, map[string]string{
-		".coupling.toml": "[subdomains]\ngeneric = ['a']\nsupporting = ['data/db']\n",
-		"go.mod":         "module example.com/shop\n",
-		"a/a.go":         "package a\n",
-		"data/db/db.go":  "package db\n",
-	})
-	closed := filepath.Join(root, "data", "db")
-	if err := os.Chmod(closed, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(closed, 0o700) }) // so that the directory of the test can be removed
-	if _, err := os.ReadDir(closed); err == nil {
-		t.Skip("this system lets the person who runs the tests read any directory")
-	}
+func TestADirectoryOrAGoModThatCannotBeReadIsToldAndItsPatternIsNoMistake(t *testing.T) {
+	for _, closed := range []string{"data/db", "data/db/go.mod"} {
+		t.Run(closed, func(t *testing.T) {
+			root := directoryOf(t, map[string]string{
+				".coupling.toml": "[subdomains]\ngeneric = ['a']\nsupporting = ['data/db']\n",
+				"go.mod":         "module example.com/shop\n",
+				"a/a.go":         "package a\n",
+				"data/db/go.mod": "module example.com/db\n",
+				"data/db/db.go":  "package db\n",
+			})
+			closeTo(t, filepath.Join(root, filepath.FromSlash(closed)), 0)
 
-	wantFacts(t, run(t, analysis.Options{Path: root, WithoutHistory: true}), manifest.Facts{
-		NoHistory: manifest.TurnedOff, Closed: []string{"data/db"},
-	})
+			wantFacts(t, run(t, analysis.Options{Path: root, WithoutHistory: true}), manifest.Facts{
+				NoHistory: manifest.TurnedOff, Closed: []string{closed},
+			})
+		})
+	}
 }
 
 func TestAPreludeAndAnExclusionThatSelectNothingAreToldWithTheOtherPatterns(t *testing.T) {
