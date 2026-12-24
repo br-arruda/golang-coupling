@@ -35,6 +35,9 @@ type Unknown struct {
 	NotCompared []NotCompared
 	// Broken are the changed files that could not be read or do not parse.
 	Broken []Broken
+	// Unversioned are the Go files that an analysis reads and of which nothing tells an earlier version, by the reasons Ignored,
+	// Links and Submodules. Whether they changed is not known.
+	Unversioned []NotCompared
 	// Elsewhere is how many files changed in the repository out of the directory.
 	Elsewhere int
 	// Manifest is what was not read of the whole project.
@@ -55,6 +58,7 @@ const (
 	Tests         Reason = "test"
 	Generated     Reason = "generated"
 	NotGo         Reason = "not-go"
+	Ignored       Reason = "ignored"
 	NotBuilt      Reason = "other-platform"
 	Excluded      Reason = "excluded"
 	NeverRead     Reason = "directory-left-out"
@@ -65,7 +69,7 @@ const (
 	InMixedPlace  Reason = "many-packages"
 )
 
-// Reasons are all of them, in the order of a report.
+// Reasons are those of the changed files, in the order of a report. No file that git ignores is known to have changed.
 var Reasons = []Reason{
 	Tests, Generated, NotGo, NotBuilt, Excluded, NeverRead, Links, Submodules, InNoModule, InMixedPlace, InClosedPlace,
 }

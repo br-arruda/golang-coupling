@@ -231,6 +231,7 @@
         "error": "expected ')', found '{'"
       }
     ],
+    "files_with_no_earlier_version": [],
     "files_changed_elsewhere": 0
   },
   "analysis_manifest": {

@@ -30,7 +30,8 @@ const (
 )
 
 // Differences lists by path the files that differ between the revision and the working tree: those of the commits made
-// since, what is staged, what is not and the new files, without those that git ignores. A file that only the checkout writes
+// since, what is staged, what is not and the new files, without those that git ignores. A repository inside this one is one
+// difference, whatever is in it. A file that only the checkout writes
 // otherwise, as with other ends of lines, does not differ.
 func (r Revision) Differences() ([]Difference, error) {
 	// This command may name a file that is the same, when its date changed, because it does not write what it learned.
@@ -48,7 +49,9 @@ func (r Revision) Differences() ([]Difference, error) {
 		found.add(records[i], records[i+1])
 	}
 	for path := range strings.SplitSeq(strings.TrimSuffix(news, "\x00"), "\x00") {
-		if path != "" {
+		if place, isRepository := strings.CutSuffix(path, "/"); isRepository {
+			found.at(place).nested = true // git adds a repository inside this one as a submodule
+		} else if path != "" {
 			found.at(path)
 		}
 	}
@@ -63,6 +66,8 @@ type candidate struct {
 	object string
 	// isKept says that the index has it, for a file that a person asked git not to write in the working tree.
 	isKept bool
+	// nested says that it is a new directory with a repository of its own.
+	nested bool
 }
 
 // candidates are the files that may differ, by path.
@@ -92,7 +97,9 @@ func (r Revision) confirmed(found candidates) ([]Difference, error) {
 	for _, each := range found {
 		info, err := os.Lstat(r.fileOf(each))
 		each.After = each.isKept || err == nil && (info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0)
-		each.Special = specialIn(each.modes, info)
+		if each.Special = specialIn(each.modes, info); each.nested {
+			each.After, each.Special = true, Submodule
+		}
 		if each.Special == "" && each.Before && each.After {
 			toHash = append(toHash, each)
 		}

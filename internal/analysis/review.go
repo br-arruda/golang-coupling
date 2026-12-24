@@ -46,6 +46,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	if err != nil {
 		return nil, copied.explain(err, r.root, r.name)
 	}
+	made.Unknown.Unversioned = r.unversioned(now, copied, changed)
 	reviewer := reviewer{review: made, before: before, now: now, packages: map[string]*changedFiles{}}
 	for _, each := range changed {
 		inside, err := filepath.Rel(r.root, filepath.Join(r.at.Root, filepath.FromSlash(each.Path)))
@@ -58,6 +59,37 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	}
 	reviewer.compare()
 	return made, nil
+}
+
+// unversioned are the files of the packages of now that neither the revision has nor git tells as new, and those behind a link
+// that git tells as it was.
+func (r *Revision) unversioned(now *side, copied revisionCopy, changed []churn.Difference) []review.NotCompared {
+	isTold := map[string]bool{}
+	for _, each := range changed {
+		isTold[each.Path] = true
+	}
+	files := map[review.Reason][]string{}
+	for _, file := range slices.Sorted(maps.Keys(now.reasons)) {
+		full := filepath.Join(r.root, filepath.FromSlash(file))
+		place, err := filepath.Rel(r.at.Root, full)
+		if reason := now.reasons[file]; err != nil || reason != "" && reason != review.Generated || isTold[filepath.ToSlash(place)] {
+			continue
+		}
+		reason := review.Ignored
+		if info, err := os.Lstat(full); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			reason = review.Links
+		} else if _, err := os.Lstat(filepath.Join(copied.root, place)); err == nil {
+			continue
+		} else if inNestedRepository(r.at.Root, filepath.Dir(place)) {
+			reason = review.Submodules
+		}
+		files[reason] = append(files[reason], file)
+	}
+	var all []review.NotCompared
+	for _, reason := range slices.Sorted(maps.Keys(files)) {
+		all = append(all, review.NotCompared{Reason: reason, Files: files[reason]})
+	}
+	return all
 }
 
 // side is the directory as it is in the working tree, or as it was at the revision.
