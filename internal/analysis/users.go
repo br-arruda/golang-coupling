@@ -86,8 +86,15 @@ func addUses(pkg *review.Package, before, now whole) {
 		switch {
 		case removed[each.Name] && each.Change == review.Removed:
 			each.Uses = &review.Uses{}
-			each.Uses.Found, each.Uses.OfParts = before.usersOf(before.Project.UsesOf(was, each.Name), each.Name, removed)
-			each.Uses.Left, _ = now.usersOf(now.lostUsesOf(each.Name, was, is), each.Name, removed)
+			were := before.Project.UsesOf(was, each.Name)
+			each.Uses.Found, each.Uses.OfParts = before.usersOf(were, each.Name, removed)
+			left := now.lostUsesOf(each.Name, was, is)
+			for i := range left {
+				if left[i].Reference.Name == each.Name {
+					left[i].Reference.Kind = kindOfUse(left[i], each.Kind, were)
+				}
+			}
+			each.Uses.Left, _ = now.usersOf(left, each.Name, removed)
 			if owner := ownerIn(each.Name); each.Kind == coupling.FieldDeclaration && unkeyed[owner] {
 				each.Uses.LiteralsUnder = owner
 			}
@@ -148,6 +155,33 @@ func (w whole) lostUsesOf(name string, was, is coupling.Package) []coupling.Use 
 		}
 	}
 	return uses
+}
+
+// kindOfUse is that of a use of a declaration that is gone, by what its place tells and by what the declaration was: a field
+// and a variable may hold a function that is called, a type is called to convert a value, and a method may be given as a value. Only the declaration tells a struct from another type, so
+// how a type is used is that of the same place at the revision, when it was there.
+func kindOfUse(left coupling.Use, of coupling.DeclarationKind, were []coupling.Use) coupling.Kind {
+	told := left.Reference.Kind
+	switch {
+	case of == coupling.FieldDeclaration && told == coupling.Call:
+		return coupling.FieldRead
+	case of == coupling.VariableDeclaration && told != coupling.VariableWrite:
+		return coupling.VariableRead
+	case of == coupling.ConstantDeclaration:
+		return coupling.ConstantUse
+	case of == coupling.TypeDeclaration:
+		for _, was := range were {
+			left.Reference.Kind = was.Reference.Kind
+			if was == left {
+				return was.Reference.Kind
+			}
+		}
+		return coupling.TypeUse
+	case (of == coupling.FunctionDeclaration || of == coupling.MethodDeclaration) && told != coupling.Call:
+		return coupling.FunctionValue
+	default:
+		return told
+	}
 }
 
 // isOf says whether a name is this one or that of a part of it.

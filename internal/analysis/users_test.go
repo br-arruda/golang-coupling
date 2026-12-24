@@ -3,6 +3,7 @@ package analysis_test
 import (
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -87,7 +88,7 @@ func TestTheUsesOfWhatChangedAreThoseOfNowAndOfWhatWasRemovedThoseOfTheRevision(
 other [] [] anyone
 store [api,web] [.,cmd/api] anyone
   Store.Close; by api: Call Store.Close api/api.go:10; by web: Call Store.Close web/web.go:7; left in api: Call Store.Close api/api.go:10
-  Store.Gone; by web: FieldRead Store.Gone web/web.go:8; left in web: TypeUse Store.Gone web/web.go:8
+  Store.Gone; by web: FieldRead Store.Gone web/web.go:8; left in web: FieldRead Store.Gone web/web.go:8
   Unused
   Store.Open; by web: Call Store.Open web/web.go:7
   New; by api: Call New api/api.go:9 Call New api/api.go:10
@@ -311,5 +312,34 @@ func TestALiteralWithNoKeysIsShownFirstWhenTheStructChangedForIt(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// What a use is of is known at the revision, by the declaration that is gone from the working tree.
+func TestAUseThatIsLeftIsOfTheKindThatItWasOf(t *testing.T) {
+	const kept = "package store\n\ntype Box struct{ Kept int }\n\nvar B Box\n"
+	const gone = "package store\n\ntype Box struct {\n\tKept int\n\tSize int\n\tDo   func()\n}\n\nvar B Box\n\nfunc (Box) Shut() {}\n\n" +
+		"var V int\n\nvar F func()\n\nconst C = 1\n\nfunc G() {}\n\ntype T int\n\ntype S struct{ A int }\n\ntype I interface{ M() }\n"
+	for _, code := range []string{
+		"func f(b *store.Box) { b.Size = 1 }", "func f(b store.Box) int { return b.Size }", "func f(b *store.Box) *int { return &b.Size }", "func f() { store.B.Size++ }",
+		"var x = store.Box{Size: 1}", "func f(b store.Box) { b.Do() }", "func f(b store.Box) { b.Shut() }", "func f(b store.Box) func() { return b.Shut }",
+		"func f() { store.V = 1 }", "func f() int { return store.V }", "func f() { store.F() }", "var x = store.C", "func f() { store.G() }", "var x = store.G",
+		"var x store.T", "var x = store.T(1)", "type own store.S", "type own struct{ store.S }", "type own interface{ store.I }", "var x store.S",
+	} {
+		of, _ := usesAfter(t, map[string]string{"go.mod": goModOfShop, "store/store.go": gone, "web/web.go": webOfShop + code + "\n"}, map[string]string{"store/store.go": kept})
+
+		found := 0
+		for _, each := range of.Packages[0].Declarations {
+			if len(each.Uses.Found) == 0 {
+				continue
+			}
+			found++
+			if !reflect.DeepEqual(each.Uses.Left, each.Uses.Found) {
+				t.Errorf("with %s the uses of %s that are left are\n%+v\nwant those of the revision\n%+v", code, each.Name, each.Uses.Left, each.Uses.Found)
+			}
+		}
+		if found != 1 {
+			t.Errorf("with %s, %d declarations that are gone were used, want 1", code, found)
+		}
 	}
 }

@@ -11,7 +11,7 @@ import (
 
 // Lost is a use of a name that another package of the project does not declare. The reference has the name that it would be
 // declared by. A name may be missing in more than one place, as a method is in a type and in the one that it embeds, and
-// each of them is one of these.
+// each of them is one of these. The kind is what the place alone tells, as nothing tells what the name was of.
 type Lost struct {
 	Source    coupling.Package
 	Target    coupling.Package
@@ -28,7 +28,7 @@ func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
 	if qualifier, ok := selector.X.(*ast.Ident); ok {
 		if imported, ok := u.meaningOf(qualifier, around).(*types.PkgName); ok {
 			if imported.Imported().Scope().Lookup(selector.Sel.Name) == nil {
-				u.addLost(imported.Imported(), selector.Sel.Name, at, selector.Sel)
+				u.addLost(imported.Imported(), selector.Sel.Name, u.outsideKind(at), selector.Sel)
 			}
 			return
 		}
@@ -41,7 +41,7 @@ func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
 		holders = append(holders, value) // the parts of a type with no name are of the variable or of the field that has it
 	}
 	for _, each := range holders {
-		u.addLost(each.Pkg(), u.nameOf(each)+"."+selector.Sel.Name, at, selector.Sel)
+		u.addLost(each.Pkg(), u.nameOf(each)+"."+selector.Sel.Name, memberKind(at), selector.Sel)
 	}
 }
 
@@ -55,7 +55,7 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 		literal, ok := around[len(around)-2].(*ast.CompositeLit)
 		if ok && structOf(u.info.TypeOf(literal)) != nil {
 			if holder := declaredBehind(u.info.TypeOf(literal)); holder != nil {
-				u.addLost(holder.Pkg(), u.nameOf(holder)+"."+name.Name, at, name)
+				u.addLost(holder.Pkg(), u.nameOf(holder)+"."+name.Name, memberKind(at), name)
 			}
 			return
 		}
@@ -65,18 +65,26 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 	}
 	for _, each := range u.imports {
 		if pkg := u.byPath[each.path]; pkg != nil && pkg.types != nil && each.name == dot {
-			u.addLost(pkg.types, name.Name, at, name)
+			u.addLost(pkg.types, name.Name, u.outsideKind(at), name)
 		}
 	}
 }
 
-func (u *user) addLost(target *types.Package, name string, at place, where *ast.Ident) {
+func (u *user) addLost(target *types.Package, name string, kind coupling.Kind, where *ast.Ident) {
 	if target == nil || target == u.pkg.types || u.byPath[target.Path()] == nil {
 		return
 	}
 	u.lost = append(u.lost, Lost{
-		Source: u.pkg.identity(), Target: u.target(target.Path()), Reference: u.referenceAt(u.outsideKind(at), name, where.Pos()),
+		Source: u.pkg.identity(), Target: u.target(target.Path()), Reference: u.referenceAt(kind, name, where.Pos()),
 	})
+}
+
+// memberKind is how a member of a type that does not have it is used: called, or else as a field is.
+func memberKind(at place) coupling.Kind {
+	if isCalled(at) {
+		return coupling.Call
+	}
+	return fieldKind(at)
 }
 
 // valueOf is the variable, the field or the function that an expression names, nil when it is another one.
