@@ -52,7 +52,7 @@ func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 func summarize(asked *request, stdout io.Writer) error {
 	found, err := analysis.Run(asked.analysis)
 	if err != nil {
-		return explain(asked.analysis.Path, err)
+		return explain(asked.path, err)
 	}
 	summary := output.Summary{
 		Name:       found.Name,

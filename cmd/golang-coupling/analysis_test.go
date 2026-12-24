@@ -36,6 +36,30 @@ func TestTheSummaryOfAPathOrOfTheCurrentDirectoryIsPrinted(t *testing.T) {
 	}
 }
 
+func TestAPathThatEndsInThreeDotsIsItsDirectoryAsForTheGoTools(t *testing.T) {
+	root := projectOf(t, shop)
+	t.Chdir(root)
+	for args, named := range map[string]string{
+		"...": "example.com/shop", "./...": "example.com/shop", root + "/...": "example.com/shop",
+		"internal/...": "example.com/shop/internal", "./internal/web/...": "example.com/shop/internal/web",
+		filepath.Join("internal", "..."): "example.com/shop/internal",
+	} {
+		if printed := succeed(t, args); !strings.HasPrefix(printed, "Balanced Coupling Analysis: "+named+"\n") {
+			t.Errorf("golang-coupling %s printed\n%s\nwant the analysis of %s", args, printed, named)
+		}
+	}
+}
+
+func TestOnlyAWholeElementOfThreeDotsIsLeftOutOfAPath(t *testing.T) {
+	for typed, want := range map[string]string{
+		"/...": "/", "internal...": "internal...", "....": "....", ".../web": ".../web", "": "",
+	} {
+		if got := directoryOf(typed); got != want {
+			t.Errorf("the directory of %q is %q, want %q", typed, got, want)
+		}
+	}
+}
+
 func TestAnAnalysisThatCannotBeMadeSaysWhyInPlainWords(t *testing.T) {
 	root := projectOf(t, map[string]string{
 		"notes/a.go": "package notes\n", "broken/go.mod": "module broken\n", "broken/.coupling.toml": "[subdomain]\n",
@@ -58,6 +82,7 @@ func TestAnAnalysisThatCannotBeMadeSaysWhyInPlainWords(t *testing.T) {
 		says string
 	}{
 		{[]string{"missing"}, "the path does not exist: missing"},
+		{[]string{"missing/..."}, "the path does not exist: missing/..."},
 		{[]string{filepath.Join(root, "missing")}, "the path does not exist: " + filepath.Join(root, "missing")},
 		{[]string{file}, "the path is a file, not a directory: " + file},
 		{[]string{"notes"}, noModule + " is not in a Go module"},

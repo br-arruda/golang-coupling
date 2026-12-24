@@ -12,6 +12,7 @@ const help = `Usage:
 
 Analyzes the coupling between the packages of a Go project and prints a summary, with a grade.
 The path is a directory in a Go module, or with modules below it (default: the current directory).
+It may end in /... as for the go command: ./... is the current directory with all that is below it.
 
 Flags:
   -s, --summary            print the summary, which is also what is printed without this flag

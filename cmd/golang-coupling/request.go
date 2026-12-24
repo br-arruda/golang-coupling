@@ -16,6 +16,8 @@ import (
 // request is what a person asks for on the command line.
 type request struct {
 	help, version, blindSpots bool
+	// path is the one to analyze, as the person typed it.
+	path string
 	// output is the file to write, empty for the standard output.
 	output   string
 	analysis analysis.Options
@@ -23,7 +25,7 @@ type request struct {
 
 // newRequest gives a request with every default, and the flags that change it.
 func newRequest(present time.Time) (*request, *pflag.FlagSet) {
-	asked := &request{analysis: analysis.Options{Path: ".", Present: present}}
+	asked := &request{path: ".", analysis: analysis.Options{Path: ".", Present: present}}
 	flags := pflag.NewFlagSet(name, pflag.ContinueOnError)
 	flags.SortFlags = false // the help lists them in this order
 	// The summary is all that the command prints for now, so there is nothing for this flag to change.
@@ -54,7 +56,8 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 	case 0:
 		return nil
 	case 1:
-		r.analysis.Path = flags.Arg(0)
+		r.path = flags.Arg(0)
+		r.analysis.Path = directoryOf(r.path)
 		return nil
 	default:
 		return fmt.Errorf("the command takes one path at most, and it got %d: %s", flags.NArg(), strings.Join(flags.Args(), " "))
