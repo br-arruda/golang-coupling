@@ -1,6 +1,7 @@
 package output
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -32,5 +33,27 @@ func TestEveryTextRoundsAScoreInTheSameWay(t *testing.T) {
 			}
 		}
 		expect(t, Report{Summary: summary}, "- **Balance Score**: "+want+"\n")
+	}
+}
+
+func TestADocumentRoundsAScoreToAnEndOfTheScaleOnlyWhenItIsThere(t *testing.T) {
+	for score, want := range map[float64]string{
+		1: "1", 0.99996: "0.9999", 0.99994: "0.9999", 0.5: "0.5", 0.12345: "0.1235", 0.00004: "0.0001", 0: "0",
+		66.666666: "66.6667", // a percentage is a number of a document too
+	} {
+		got, err := json.Marshal(rounded(score))
+
+		if err != nil || string(got) != want {
+			t.Errorf("in a document %v is %s (error %v), want %s", score, got, err, want)
+		}
+	}
+
+	report := balance.Report{Score: 0.99996}
+	document := JSON{Summary: Summary{Project: shop(), Report: report}}
+	if text := written(t, document.Summary); !strings.Contains(text, "| Balance Score: 0.99/1.00 |") {
+		t.Errorf("the summary is\n%s\nwant its score below 1", text)
+	}
+	if text := written(t, document); !strings.Contains(text, "\"health_score\": 0.9999,\n") {
+		t.Errorf("the document is\n%s\nwant its score below 1, as the one of the summary", text)
 	}
 }

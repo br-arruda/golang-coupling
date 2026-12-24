@@ -104,12 +104,13 @@ type windowDocument struct {
 	Wide int `json:"wide_commits"`
 }
 
-// rounded is a number with four decimals at most, so that the last bits, which may depend on the processor, never show.
+// rounded is a number with four decimals at most, so that the last bits, which may depend on the processor, never show. As in
+// a text, only a score that is 0 or 1 is written so.
 type rounded float64
 
 // MarshalJSON writes the number as any other one.
 func (r rounded) MarshalJSON() ([]byte, error) {
-	return json.Marshal(math.Round(float64(r)*10000) / 10000)
+	return json.Marshal(math.Round(offTheEnds(float64(r), 4)*10000) / 10000)
 }
 
 // Write writes the document at once, indented and with a line break at the end.
