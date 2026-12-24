@@ -26,12 +26,12 @@ func (r Ratchet) heading() string {
 	changed := r.Baseline.Comparison
 	heading := r.Baseline.heading("Coupling Ratchet Gate") +
 		fmt.Sprintf("New issues: %d (fail-on: %s or higher)\nWorsened issues: %d\n", len(changed.New), r.Verdict.FailOn, len(changed.Worsened))
-	if note := diagnosticsNote(slices.Concat(changed.New, changed.Worsened)); note != "" {
+	if note := diagnosticsNote(slices.Concat(balance.NewOnes(changed.New), changed.Worsened)); note != "" {
 		heading += note + "\n"
 	}
 	return heading + "Status: " + status(r.Verdict.Passed()) + "\n"
 }
 
 func (r Ratchet) blocking() string {
-	return section("Blocking New/Worsened Issues:", listOf(r.Verdict.Blocking, r.names().line)...)
+	return section("Blocking New/Worsened Issues:", listOf(r.Verdict.Blocking, r.names().change)...)
 }

@@ -8,19 +8,21 @@ import (
 )
 
 // changedShop is a repository where the tag v1 has a strong coupling that is gone, and the files of now another one that
-// is not committed. One coupling is in both, and what they are to is in a core subdomain.
+// is not committed. One coupling is in both, and what they are to is in a core subdomain and has one dependent more.
 func changedShop(t *testing.T) string {
 	t.Helper()
 	const writes = "\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Reset() { rates.Current = 0 }\n"
 	root := projectOf(t, shop)
 	write(t, filepath.Join(root, "internal", "old", "old.go"), "package old"+writes)
-	write(t, filepath.Join(root, ".coupling.toml"), "[subdomains]\ncore = ['internal/rates']\n")
+	write(t, filepath.Join(root, ".coupling.toml"), "[subdomains]\ncore = ['internal/rates']\n[thresholds]\nmax_dependents = 1\n")
+	write(t, filepath.Join(root, "internal", "rates", "rate.go"), "package rates\n\ntype Rate int\n")
 	git(t, root, "init", "--quiet", "--initial-branch=main")
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a shop")
 	git(t, root, "tag", "v1")
 	git(t, root, "rm", "--quiet", "-r", "internal/old")
 	write(t, filepath.Join(root, "internal", "fresh", "fresh.go"), "package fresh"+writes)
+	write(t, filepath.Join(root, "internal", "web", "tax", "tax.go"), "package tax\n\nimport \"example.com/shop/internal/rates\"\n\nvar Tax rates.Rate\n")
 	return root
 }
 
@@ -69,7 +71,7 @@ func TestTheFlagsOfTheAnalysisAndOfTheOutputGoWithTheBaseline(t *testing.T) {
 	}{
 		{[]string{"-c", stable}, []string{"\n  New: 1\n  Resolved: 1\n  Worsened: 0\n  Unchanged: 1\n", unlisted}},
 		{[]string{"-c", stable, "--all"}, []string{listed}},
-		{[]string{"--max-dependents", "1"}, []string{"\n  Unchanged: 2\n"}},
+		{[]string{"--max-dependents", "2"}, []string{"\n  New: 2\n  Resolved: 1\n  Worsened: 0\n  Unchanged: 1\n"}},
 		{[]string{"--blind-spots"}, []string{"\nStructural blind spots:\n"}},
 	} {
 		printed := succeed(t, append(test.args, "--baseline=v1", root)...)
@@ -132,14 +134,15 @@ func TestWithABaselineTheGateFailsOnlyOnWhatIsNewOrWorse(t *testing.T) {
 		return file
 	}
 	medium := config("medium.toml", "[volatility]\nmedium = ['internal/rates']\n")
-	const blocks = "\nBlocking New/Worsened Issues:\n  - [High] Cascading Change Risk: ./internal/fresh → ./internal/rates\n\nNot Analyzed (blind spots):\n"
+	const blocks = "\nBlocking New/Worsened Issues:\n  - [High] Cascading Change Risk: ./internal/fresh → ./internal/rates\n" +
+		"  - [High] (was Medium) High Afferent Coupling: 3 dependents (was 2) → ./internal/rates\n\nNot Analyzed (blind spots):\n"
 	left := temporary(t)
 	for _, test := range []struct {
 		args   []string
 		status int
 		want   []string
 	}{
-		{[]string{"v1"}, 1, []string{"Coupling Ratchet Gate\n", "\nBaseline: v1\nGrade: D -> D\n", "\nNew issues: 1 (fail-on: High or higher)\nWorsened issues: 0\nStatus: ❌ FAILED\n" + blocks}},
+		{[]string{"v1"}, 1, []string{"Coupling Ratchet Gate\n", "\nBaseline: v1\nGrade: D -> D\n", "\nNew issues: 1 (fail-on: High or higher)\nWorsened issues: 1\nStatus: ❌ FAILED\n" + blocks}},
 		{[]string{"v1", "--fail-on", "critical"}, 0, []string{"(fail-on: Critical or higher)\n", "Status: ✅ PASSED\n\nNot Analyzed (blind spots):\n"}},
 		{[]string{"v1", "-c", medium}, 0, []string{"\nNew issues: 1 (fail-on: High or higher)\n", "Status: ✅ PASSED\n"}},
 		{[]string{"v1", "-c", medium, "--fail-on", "medium"}, 1, []string{"\n  - [Medium] Global Complexity: ./internal/fresh → ./internal/rates\n"}},
@@ -165,9 +168,15 @@ func TestTheDocumentHasTheDifferenceFromTheBaseline(t *testing.T) {
 	for _, want := range []string{
 		"\n  \"diff\": {\n    \"new_issues\": [\n", `"source": "example.com/shop/internal/fresh",`,
 		`"file_path": "internal/old/old.go",`, `
-    "worsened_issues": [],
+        "baseline": {
+          "severity": "Medium",
+          "balance_score": 0.3333,
+          "count": "2 dependents"
+        }
+      }
+    ],
     "unchanged": 1,
-    "score_delta": 0,
+    "score_delta": 0.3333,
     "grade_change": {
       "baseline": "D",
       "current": "D"

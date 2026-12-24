@@ -24,3 +24,12 @@ func deltaText(delta float64) string {
 	}
 	return fmt.Sprintf("%+.3f", delta)
 }
+
+// apart gives two scores that are not the same, with two decimals or as many as it takes to tell one from the other.
+func apart(first, second float64) (string, string) {
+	one, other := scoreText(first), scoreText(second)
+	for decimals := 3; one == other; decimals++ {
+		one, other = fmt.Sprintf("%.*f", decimals, first), fmt.Sprintf("%.*f", decimals, second)
+	}
+	return one, other
+}

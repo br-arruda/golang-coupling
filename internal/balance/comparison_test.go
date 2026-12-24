@@ -20,8 +20,8 @@ func TestTheIssuesOfTwoReportsAreComparedByTheirKeys(t *testing.T) {
 	)
 
 	if !slices.Equal(got.New, []Issue{new1, new2}) || !slices.Equal(got.Resolved, []Issue{resolved}) ||
-		!slices.Equal(got.Worsened, []Issue{after}) || got.Unchanged != 1 {
-		t.Errorf("the comparison is %+v, want two new issues, one resolved, one worsened as it is now and one unchanged", got)
+		!slices.Equal(got.Worsened, []Change{{Issue: after, Was: before}}) || got.Unchanged != 1 {
+		t.Errorf("the comparison is %+v, want two new issues, one resolved, one worsened with what it was and one unchanged", got)
 	}
 	if got.ScoreDelta != -0.25 || got.Before != GradeB || got.After != GradeC {
 		t.Errorf("the score changed by %v from %v to %v, want -0.25 from B to C", got.ScoreDelta, got.Before, got.After)
@@ -55,6 +55,25 @@ func TestAnIssueIsWorsenedByItsSeverityItsScoreOrItsCount(t *testing.T) {
 	}
 }
 
+func TestTheCountOfAnIssueIsWhatItsKeyLeavesOut(t *testing.T) {
+	for _, test := range []struct{ source, target, want string }{
+		{a, "148 dependencies", "148 dependencies"},
+		{"25 dependents", b, "25 dependents"},
+		{a, "145 functions, 39 types", "145 functions, 39 types"},
+		{a, "Store.Save: 3 of 4 parameters", "3 of 4 parameters"},
+		{a, b, ""},
+	} {
+		issue := Issue{Source: test.source, Target: test.target}
+
+		if got := issue.Count(); got != test.want {
+			t.Errorf("the count of %s -> %s is %q, want %q", test.source, test.target, got, test.want)
+		}
+		if key := issue.Key(); (key.Source != test.source || key.Target != test.target) != (test.want != "") {
+			t.Errorf("the key of %s -> %s is %+v, which does not leave out the count %q alone", test.source, test.target, key, test.want)
+		}
+	}
+}
+
 func TestARatchetIsBlockedByTheNewAndTheWorsenedIssuesOfItsSeverity(t *testing.T) {
 	issue := func(kind Kind, severity Severity) Issue {
 		return Issue{Kind: kind, Severity: severity, Source: a, Target: b}
@@ -62,17 +81,17 @@ func TestARatchetIsBlockedByTheNewAndTheWorsenedIssuesOfItsSeverity(t *testing.T
 	comparison := Comparison{
 		New:      []Issue{issue(GlobalComplexity, High), issue(AccidentalVolatility, High), issue(GodPackage, Low)},
 		Resolved: []Issue{issue(HiddenCoupling, Critical)},
-		Worsened: []Issue{issue(HighEfferentCoupling, High), issue(HighAfferentCoupling, Medium)},
+		Worsened: []Change{{Issue: issue(HighEfferentCoupling, High)}, {Issue: issue(HighAfferentCoupling, Medium)}},
 	}
 	for _, test := range []struct {
 		failOn, from Severity
-		want         []Issue
+		want         []Change
 	}{
-		{0, High, []Issue{comparison.New[0], comparison.Worsened[0]}},
-		{High, High, []Issue{comparison.New[0], comparison.Worsened[0]}},
+		{0, High, []Change{{Issue: comparison.New[0]}, comparison.Worsened[0]}},
+		{High, High, []Change{{Issue: comparison.New[0]}, comparison.Worsened[0]}},
 		{Critical, Critical, nil},
-		{Medium, Medium, []Issue{comparison.New[0], comparison.Worsened[0], comparison.Worsened[1]}},
-		{Low, Low, []Issue{comparison.New[0], comparison.New[2], comparison.Worsened[0], comparison.Worsened[1]}},
+		{Medium, Medium, []Change{{Issue: comparison.New[0]}, comparison.Worsened[0], comparison.Worsened[1]}},
+		{Low, Low, []Change{{Issue: comparison.New[0]}, {Issue: comparison.New[2]}, comparison.Worsened[0], comparison.Worsened[1]}},
 	} {
 		got := comparison.Ratchet(test.failOn)
 

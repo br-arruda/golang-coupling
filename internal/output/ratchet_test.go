@@ -46,7 +46,7 @@ Blocking New/Worsened Issues:
   - [Medium] Global Complexity: ./internal/order → ./internal/store
   - [Low] Primitive Obsession: ./internal/order → Save: 3 of 3 parameters
   - [Low] Primitive Obsession: ./internal/order → Load: 3 of 3 parameters
-  - [Low] God Package: ./internal/order → 31 functions
+  - [Low] God Package: ./internal/order → 31 functions, 9 types (was 30 functions, 9 types)
 `,
 	} {
 		if got := written(t, ratchetOf(changed(), failOn)); got != start+want+end {
@@ -62,7 +62,7 @@ func TestTheRatchetSaysThatADiagnosticDoesNotBlock(t *testing.T) {
 
 	expect(t, ratchetOf(comparison, balance.High), "Worsened issues: 1\nOf these, 1 is a diagnostic, and no gate fails on it.\nStatus: ✅ PASSED\n\nNot Analyzed")
 
-	comparison.Baseline.Comparison.Worsened = []balance.Issue{diagnostic}
+	comparison.Baseline.Comparison.Worsened = []balance.Change{{Issue: diagnostic, Was: diagnostic}}
 
 	expect(t, ratchetOf(comparison, balance.High), "Worsened issues: 1\nOf these, 2 are diagnostics, and no gate fails on them.\nStatus: ✅ PASSED\n\nNot Analyzed")
 }

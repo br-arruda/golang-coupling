@@ -45,14 +45,14 @@ func (g Gate) metrics() string {
 		lines = append(lines, fmt.Sprintf("%s issues: %d", severity, g.Report.Count(severity)))
 	}
 	counted := slices.DeleteFunc(slices.Clone(g.Report.Issues), func(issue balance.Issue) bool { return issue.Severity <= balance.Low })
-	if note := diagnosticsNote(counted); note != "" {
+	if note := diagnosticsNote(balance.NewOnes(counted)); note != "" {
 		lines = append(lines, note)
 	}
 	return section("Metrics:", lines...)
 }
 
 // diagnosticsNote says how many of the issues that were counted only ask to be looked into, empty when none does.
-func diagnosticsNote(counted []balance.Issue) string {
+func diagnosticsNote(counted []balance.Change) string {
 	count := 0
 	for _, issue := range counted {
 		if issue.Kind.Diagnostic() {

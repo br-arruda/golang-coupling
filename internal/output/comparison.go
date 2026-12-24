@@ -41,8 +41,8 @@ func (c Comparison) Write(w io.Writer) error {
 			fmt.Sprintf("Worsened: %d", len(changed.Worsened)),
 			fmt.Sprintf("Unchanged: %d", changed.Unchanged),
 		),
-		c.list("New Issues:", changed.New),
-		c.list("Resolved Issues:", changed.Resolved),
+		c.list("New Issues:", balance.NewOnes(changed.New)),
+		c.list("Resolved Issues:", balance.NewOnes(changed.Resolved)),
 		c.list("Worsened Issues:", changed.Worsened),
 		c.notAnalyzed(plain, c.Baseline.notes(c.Manifest)),
 	))
@@ -56,7 +56,7 @@ func (b Baseline) heading(title string) string {
 		title, b.Revision, b.Comparison.Before, b.Comparison.After, deltaText(b.Comparison.ScoreDelta))
 }
 
-func (c Comparison) list(title string, issues []balance.Issue) string {
+func (c Comparison) list(title string, issues []balance.Change) string {
 	names := c.names()
 	low := 0
 	var lines []string
@@ -65,7 +65,7 @@ func (c Comparison) list(title string, issues []balance.Issue) string {
 			low++
 			continue
 		}
-		lines = append(lines, names.line(issue))
+		lines = append(lines, names.change(issue))
 	}
 	if low > 0 {
 		lines = append(lines, lowNotListed(low))

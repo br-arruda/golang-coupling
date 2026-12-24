@@ -1,6 +1,7 @@
 package output
 
 import (
+	"math"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
@@ -29,7 +30,7 @@ func changed() Comparison {
 					tie(balance.PrimitiveObsession, balance.Low, "Save: 3 of 3 parameters"), tie(balance.PrimitiveObsession, balance.Low, "Load: 3 of 3 parameters"),
 				},
 				Resolved:   []balance.Issue{tie(balance.GlobalComplexity, balance.High, old.ImportPath)},
-				Worsened:   []balance.Issue{tie(balance.GodPackage, balance.Low, "31 functions")},
+				Worsened:   []balance.Change{{Issue: tie(balance.GodPackage, balance.Low, "31 functions, 9 types"), Was: tie(balance.GodPackage, balance.Low, "30 functions, 9 types")}},
 				Unchanged:  12,
 				ScoreDelta: -0.0124,
 				Before:     balance.GradeB,
@@ -96,7 +97,7 @@ func TestTheComparisonListsTheLowIssuesWhenAllAreAskedFor(t *testing.T) {
 
 Resolved Issues:
 `)
-	expect(t, comparison, "\nWorsened Issues:\n  - [Low] God Package: ./internal/order → 31 functions\n\nNot Analyzed")
+	expect(t, comparison, "\nWorsened Issues:\n  - [Low] God Package: ./internal/order → 31 functions, 9 types (was 30 functions, 9 types)\n\nNot Analyzed")
 }
 
 func TestAComparisonWithNoChangeHasNoIssueInItsLists(t *testing.T) {
@@ -105,4 +106,32 @@ func TestAComparisonWithNoChangeHasNoIssueInItsLists(t *testing.T) {
 
 	expect(t, comparison, "Grade: A -> A\nBalance Score delta: +0.000\n")
 	expect(t, comparison, "\nNew Issues:\n  (none)\n\nResolved Issues:\n  (none)\n\nWorsened Issues:\n  (none)\n\nNot Analyzed")
+}
+
+func TestAWorsenedIssueSaysWhatItWas(t *testing.T) {
+	order, store := in("internal/order").ImportPath, in("internal/store").ImportPath
+	issue := func(severity balance.Severity, source, target string, score float64) balance.Issue {
+		return balance.Issue{Kind: balance.GodPackage, Severity: severity, Source: source, Target: target, Score: score}
+	}
+	for _, test := range []struct {
+		was, now balance.Issue
+		want     string
+	}{
+		{issue(balance.High, order, "145 dependencies", 0.3), issue(balance.High, order, "148 dependencies", 0.29), "[High] God Package: ./internal/order → 148 dependencies (was 145)"},
+		{issue(balance.High, "20 dependents", store, 0.5), issue(balance.High, "25 dependents", store, 0.5), "[High] God Package: 25 dependents (was 20) → ./internal/store"},
+		{issue(balance.High, order, "399 functions, 9 types", 0.5), issue(balance.High, order, "401 functions, 9 types", 0.5),
+			"[High] God Package: ./internal/order → 401 functions, 9 types (was 399 functions, 9 types)"},
+		{issue(balance.Low, order, "Save: 3 of 4 parameters", 0.7), issue(balance.Medium, order, "Save: 9 of 9 parameters", 0.7),
+			"[Medium] (was Low) God Package: ./internal/order → Save: 9 of 9 parameters (was 3 of 4)"},
+		{issue(balance.Medium, order, store, 0.5), issue(balance.High, order, store, 0.5), "[High] (was Medium) God Package: ./internal/order → ./internal/store"},
+		{issue(balance.High, order, store, 0.5), issue(balance.High, order, store, 0.25), "[High] God Package: ./internal/order → ./internal/store, score 0.25 (was 0.50)"},
+		{issue(balance.High, order, store, 0.5012), issue(balance.High, order, store, 0.5009), "[High] God Package: ./internal/order → ./internal/store, score 0.5009 (was 0.5012)"},
+		{issue(balance.Medium, order, store, 0.5), issue(balance.High, order, store, math.Nextafter(0.5, 0)), "[High] (was Medium) God Package: ./internal/order → ./internal/store"},
+	} {
+		comparison := changed()
+		comparison.Baseline.Comparison.Worsened = []balance.Change{{Issue: test.now, Was: test.was}}
+
+		comparison.All = true
+		expect(t, comparison, "\nWorsened Issues:\n  - "+test.want+"\n\n")
+	}
 }

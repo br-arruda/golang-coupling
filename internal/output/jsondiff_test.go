@@ -21,7 +21,10 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 	hidden := balance.Issue{Kind: balance.HiddenCoupling, Severity: balance.Medium, Source: in("internal/billing").ImportPath, Target: order.ImportPath}
 	document := documentWith(projectWith(48))
 	document.Baseline = &Baseline{Project: projectWith(7), CoChanges: togetherInShop, Comparison: balance.Comparison{
-		New: []balance.Issue{tie(balance.CascadingChangeRisk, balance.High)}, Worsened: []balance.Issue{tie(balance.HiddenCoupling, balance.Low)},
+		New: []balance.Issue{tie(balance.CascadingChangeRisk, balance.High)}, Worsened: []balance.Change{
+			{Issue: tie(balance.GlobalComplexity, balance.High), Was: balance.Issue{Severity: balance.Medium, Score: 0.33333}},
+			{Issue: tie(balance.HighEfferentCoupling, balance.High), Was: balance.Issue{Severity: balance.High, Score: 0.5, Target: "145 dependencies"}},
+		},
 		Resolved:  []balance.Issue{tie(balance.GlobalComplexity, balance.High), hidden},
 		Unchanged: 3, ScoreDelta: -0.01239, Before: balance.GradeB, After: balance.GradeC,
 	}}
@@ -38,6 +41,8 @@ func TestTheDocumentHasWhatChangedFromTheBaselineWithTheEvidenceOfItsTime(t *tes
 		`"issue_type":"Global Complexity","severity":"High",` + of +
 			`"counts_for_grade":true,"evidence":[{"file_path":"internal/order/order.go","line":7,` + evidence + `,{`,
 		`"evidence":[{"file_a":"internal/billing/invoice.go","file_b":"internal/order/order.go","co_change_count":9,"coupling_ratio":0.75,"is_strong":true}]}],"worsened_issues":[{`,
+		`"name":"Limit","inferred_strength":"Functional"}],"baseline":{"severity":"Medium","balance_score":0.3333}},{`,
+		`"baseline":{"severity":"High","balance_score":0.5,"count":"145 dependencies"}}`,
 		`],"unchanged":3,"score_delta":-0.0124,"grade_change":{"baseline":"B","current":"C"}}`,
 	} {
 		if !strings.Contains(got, want) {
