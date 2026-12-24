@@ -84,7 +84,8 @@ func compareUses(a, b Use) int {
 
 // Similar lists the declarations whose names contain a text, in any case of letters: those that have it as their own name,
 // then those that have it in their own name, and then those that have it only in what is in front, each by name and package.
-// In front is the type of a method or of a field and, when the text has a dot as "store.New" has, the package.
+// In front is the type of a method or of a field and, when the text has a dot as "store.New" has, the package. When no name
+// contains the text, they are the ones that withLastPartOf gives.
 func (p *Project) Similar(text string) []Declared {
 	text = strings.ToLower(text)
 	var similar []Declared
@@ -101,6 +102,9 @@ func (p *Project) Similar(text string) []Declared {
 			}
 		}
 	}
+	if len(similar) == 0 {
+		return p.withLastPartOf(text)
+	}
 	slices.SortStableFunc(similar, func(a, b Declared) int {
 		return cmp.Or(
 			cmp.Compare(a.Declaration.farFrom(text), b.Declaration.farFrom(text)),
@@ -108,6 +112,30 @@ func (p *Project) Similar(text string) []Declared {
 		)
 	})
 	return similar
+}
+
+// withLastPartOf lists the declarations whose own name is what a name in lower case has after its last dot, for one that has
+// a level too few or a wrong one in front: those inside what it names there come first, and then each by name and package.
+func (p *Project) withLastPartOf(name string) []Declared {
+	parts := strings.Split(name, ".")
+	front, own := parts[:len(parts)-1], parts[len(parts)-1]
+	var inside, others []Declared
+	for _, pkg := range p.Packages() {
+		for _, each := range p.declarations[pkg] {
+			top, _, _ := strings.Cut(strings.ToLower(each.Name), ".")
+			switch {
+			case each.farFrom(own) != 0:
+			case slices.Contains(front, top):
+				inside = append(inside, Declared{pkg, each})
+			default:
+				others = append(others, Declared{pkg, each})
+			}
+		}
+	}
+	byName := func(a, b Declared) int { return cmp.Compare(a.Declaration.Name, b.Declaration.Name) }
+	slices.SortStableFunc(inside, byName)
+	slices.SortStableFunc(others, byName)
+	return append(inside, others...)
 }
 
 // farFrom orders the declarations by how little their own names are like a text in lower case.

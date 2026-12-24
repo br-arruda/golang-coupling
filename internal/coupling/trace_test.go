@@ -199,3 +199,34 @@ func TestTheNamesThatContainATextAreListedByNameAndPackage(t *testing.T) {
 		}
 	}
 }
+
+func TestANameThatSkipsALevelGetsTheOnesWithItsLastPart(t *testing.T) {
+	project := NewProject(app)
+	util, chart := packageIn(app, "util"), packageIn(app, "chart")
+	project.AddPackage(util)
+	project.AddPackage(chart)
+	project.Declare(util, []Declaration{
+		{Name: "Head"}, {Name: "Head.Meta", Depth: 1}, {Name: "Head.Meta.Notes", Depth: 2}, {Name: "Body.Notes"}, {Name: "Head.Meta.NotesOf", Depth: 2},
+	})
+	project.Declare(chart, []Declaration{{Name: "Notes"}, {Name: "Chart.Head"}})
+	for text, want := range map[string][]string{
+		"Head.Notes":                      {"Head.Meta.Notes", "Body.Notes", "Notes"},
+		"head.notes":                      {"Head.Meta.Notes", "Body.Notes", "Notes"},
+		"./util.Head.Notes":               {"Head.Meta.Notes", "Body.Notes", "Notes"},
+		"example.com/app/util.Head.Notes": {"Head.Meta.Notes", "Body.Notes", "Notes"},
+		"Head.None.Notes":                 {"Head.Meta.Notes", "Body.Notes", "Notes"},
+		"Gone.Notes":                      {"Body.Notes", "Head.Meta.Notes", "Notes"},
+		"Meta.Notes":                      {"Head.Meta.Notes", "Head.Meta.NotesOf"},
+		"Head.None":                       nil,
+		"Head.":                           {"Head.Meta", "Head.Meta.Notes", "Head.Meta.NotesOf"},
+		"Gone.":                           nil,
+	} {
+		var got []string
+		for _, each := range project.Similar(text) {
+			got = append(got, each.Declaration.Name)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("the names like %q are %q, want %q", text, got, want)
+		}
+	}
+}
