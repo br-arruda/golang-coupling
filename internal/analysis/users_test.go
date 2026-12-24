@@ -76,10 +76,14 @@ func TestTheUsesOfWhatChangedAreThoseOfNowAndOfWhatWasRemovedThoseOfTheRevision(
 		"cmd/api/a.go":   "package main\n\nimport \"example.com/shop/api\"\n\nfunc main() { api.Run() }\n",
 	}, map[string]string{
 		"store/store.go": "package store\n\ntype Store struct{ Name string }\n\nfunc New() *Store { return &Store{} }\n\nfunc (*Store) Open(a string) {}\n\nfunc Added() {}\n\nfunc same() { _ = 1 }\n",
+		"other/other.go": "package other\n\ntype Store struct{}\n",
+		"api/more.go":    "package api\n\nimport \"example.com/shop/other\"\n\nvar more = other.Unused(other.Store{}.Close())\n",
 		"web/web.go":     webOfShop + "// Serve serves.\nfunc Serve(s *store.Store) {\n\ts.Open(\"\")\n\t_ = s.Gone\n}\n",
 	})
 
-	const want = `store [api,web] [.,cmd/api] anyone
+	const want = `api [] [] anyone
+other [] [] anyone
+store [api,web] [.,cmd/api] anyone
   Store.Close; by api: Call Store.Close api/api.go:10; by web: Call Store.Close web/web.go:7; left in api: Call Store.Close api/api.go:10
   Store.Gone; by web: FieldRead Store.Gone web/web.go:8; left in web: TypeUse Store.Gone web/web.go:8
   Unused
@@ -113,12 +117,36 @@ func TestTheUsesOfANameHaveThoseOfItsPartsButForThePartsThatChangedToo(t *testin
 	}
 }
 
+func TestATypeThatIsNotExportedIsUsedByWhatItGives(t *testing.T) {
+	_, got := usesAfter(t, map[string]string{
+		"go.mod":         goModOfShop,
+		"store/store.go": "package store\n\ntype shop struct{ Name string }\n\nfunc (*shop) Open() {}\n\nfunc New() *shop { return nil }\n",
+		"web/web.go":     webOfShop + "func Serve() {\n\ts := store.New()\n\ts.Open()\n\t_ = s.Name\n}\n",
+	}, map[string]string{
+		"store/store.go": "package store\n\ntype shop struct {\n\tName string\n\topen bool\n}\n\nfunc (*shop) Open() { _ = 1 }\n\nfunc New() *shop { return nil }\n",
+	})
+
+	const want = `store [web] [] anyone
+  shop; by web: FieldRead shop.Name web/web.go:8; 1 of parts
+  shop.Open; by web: Call shop.Open web/web.go:7
+`
+	if got != want {
+		t.Errorf("the uses are\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestWhatIsLeftOfAPackageThatIsGoneOrHasAnotherPathIsFoundByThePathThatItHad(t *testing.T) {
 	const old = "package old\n\nfunc Old() {}\n"
 	const user = "package web\n\nimport \"example.com/shop/old\"\n\nfunc Serve() { old.Old() }\n"
 	_, gone := usesAfter(t, map[string]string{"go.mod": goModOfShop, "old/old.go": old, "web/web.go": user}, map[string]string{"old/old.go": ""})
 	_, renamed := usesAfter(t, map[string]string{"go.mod": goModOfShop, "old/old.go": old, "web/web.go": user},
 		map[string]string{"go.mod": "module example.com/store\n", "old/old.go": "package old\n\nfunc New() {}\n"})
+
+	_, silent := usesAfter(t, map[string]string{"go.mod": goModOfShop, "old/old.go": "package old\n\nfunc init() {}\n\nfunc shut() {}\n",
+		"web/web.go": "package web\n\nimport _ \"example.com/shop/old\"\n"}, map[string]string{"old/old.go": ""})
+	if want := "old [web] [] anyone\n"; silent != want {
+		t.Errorf("the uses of a package that is gone and gave no name are\n%s\nwant\n%s", silent, want)
+	}
 
 	const uses = "\n  Old; by web: Call Old web/web.go:5; left in web: Call Old web/web.go:5\n"
 	if want := "old [web] [] anyone" + uses; gone != want {
@@ -196,6 +224,19 @@ func TestTheNotesOfAReviewAreThoseOfAWholeReadingAndThoseOfTheRevisionAreApart(t
 		t.Errorf("the notes are %q and, of the revision that was not read whole, %q; want type-errors, outside-packages-not-read and none", now, then)
 	}
 
+	write(t, in("api/a.go"), "package api\n\nfunc F() {}\n")
+	write(t, in("cmd/a.go"), "package main\n\nfunc main() {}\n")
+	write(t, in("web/web.go"), webOfShop+"import \"fmt\"\n\nfunc Serve() { store.Open(); fmt.Println(); var x int = \"\" }\n")
+	git(t, repository, "add", "--all")
+	git(t, repository, "commit", "--quiet", "--message", "a command")
+	git(t, repository, "rm", "--quiet", "cmd/a.go")
+	write(t, in("web/web.go"), webOfShop+"import \"fmt\"\n\nfunc Serve() { store.Open(); fmt.Println() }\n")
+	of = reviewOf(t, repository, "HEAD")
+	if _, then := named(of); then != "" {
+		t.Errorf("the notes of the revision are %q when only a command is gone, want none, as no use is looked for there", then)
+	}
+
+	write(t, in("api/a.go"), "package api\n\nfunc F() { return 1 }\n")
 	write(t, in("store/store.go"), "package store\n\nfunc Open() {}\n")
 	of = reviewOf(t, repository, "HEAD")
 	if now, then := named(of); now != "type-errors outside-packages-not-read " || then != "type-errors files-of-no-revision " {

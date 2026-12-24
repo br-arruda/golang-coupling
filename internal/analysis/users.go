@@ -39,7 +39,7 @@ func (r *reviewer) lookForUses(settings *config.Config, root string) (atRevision
 	for i := range r.review.Packages {
 		pkg := &r.review.Packages[i]
 		switch {
-		case !pkg.IsTouched() || pkg.Command: // nothing that another package may rely on is otherwise
+		case !pkg.IsTouched() || pkg.Command: // nothing that another package relies on is otherwise
 		case pkg.Is == review.Removed:
 			before.addDependents(pkg)
 		default:
@@ -112,12 +112,9 @@ func addUses(pkg *review.Package, before, now whole) {
 }
 
 // lostUsesOf are the uses of a name and of its parts that nothing declares on this side, in a package that had the first path
-// and has the second, empty when it is gone. The project does not have a package with a path that is no more.
+// and has the second, empty when it is gone. A package with a path that is no more is, for this side, one of no module.
 func (w whole) lostUsesOf(name, before, now string) []coupling.Use {
-	var uses []coupling.Use
-	if before != now {
-		uses = w.Project.UsesOf(coupling.Package{ImportPath: before}, name)
-	}
+	uses := w.Project.UsesOf(coupling.Package{ImportPath: before}, name)
 	for _, each := range w.Lost {
 		if each.Target.ImportPath == now && isOf(each.Reference.Name, name) {
 			uses = append(uses, coupling.Use{Package: each.Source, Reference: each.Reference})

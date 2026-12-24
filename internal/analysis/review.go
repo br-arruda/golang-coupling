@@ -223,9 +223,7 @@ func (r *reviewer) around(of *side, directory string) source.Around {
 	}
 	if of == r.before {
 		for _, file := range r.unversionedIn(directory) {
-			if _, isThere := r.before.reasons[file]; !isThere {
-				read = append(read, textOf(r.now.pathOf(file)))
-			}
+			read = append(read, textOf(r.now.pathOf(file)))
 		}
 	}
 	for _, file := range of.found.LeftOut {

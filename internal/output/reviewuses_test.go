@@ -97,6 +97,7 @@ func TestAPackageSaysWhoDependsOnItAndHowFarWhatWasNotFollowedMayReach(t *testin
 			notFollowed + " Outside it, what they reach directly is at most the 1 package that depends on it directly.\n\nNot Known"},
 		"with what is not visible and no user": {review.Package{}, []review.Declaration{hidden}, false, "depends on it.\n" + notFollowed + "\n\nNot Known"},
 		"a command":                            {review.Package{Command: true}, []review.Declaration{hidden}, false, "1 changed — see --all\n\nNot Known"},
+		"with one that is new":                 {review.Package{}, []review.Declaration{used, added}, false, "depends on it.\n\nNot Known"},
 		"only what is new":                     {review.Package{}, []review.Declaration{added}, false, "1 added — see --all\n\nNot Known:\n  The texts"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -122,7 +123,8 @@ func TestWhereNoUseWasFoundThePackageSaysWhoElseCouldHaveOne(t *testing.T) {
 		of.Unknown.OtherPlatform = test.others
 		expect(t, of, "\n  Where no use was found: "+test.want+"\n\nNot Known")
 	}
-	of := reviewWith(review.Package{}, changedWith(review.Visible, "Shop", coupling.TypeDeclaration, review.Uses{Found: usersOfShop("Shop")}))
+	of := reviewWith(review.Package{}, changedWith(review.Visible, "Shop", coupling.TypeDeclaration, review.Uses{Found: usersOfShop("Shop")}),
+		changedWith(review.Visible, "Tax", coupling.TypeDeclaration, review.Uses{OfParts: 1}))
 	if got := written(t, of); strings.Contains(got, "Where no use was found") {
 		t.Errorf("the review is\n%s\nwant nothing about a use that was not found", got)
 	}
