@@ -157,6 +157,36 @@ many-packages: mixed/a.go, mixed/b.go
 	}
 }
 
+// What a filter would give of a file is not known, because it is not started. A Go file is compared all the same, by its text.
+func TestAFileBehindAFilterIsComparedWhenItIsGoAndElseItsChangeIsNotKnown(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		".gitattributes": "* filter=words\n", "shop/go.mod": "module example.com/shop\n", "shop/a.go": "package shop\n\nfunc A() {}\n", "shop/b.go": "package shop\n",
+		"shop/same.go": "package shop\n", "shop/a_test.go": "package shop\n", "shop/notes": "one\n", "notes": "one\n", "same": "one\n",
+	})
+	git(t, repository, "config", "filter.words.clean", "exit 1")
+	git(t, repository, "config", "filter.words.required", "true")
+	for file, content := range map[string]string{
+		"shop/a.go": "package shop\n\nfunc A()   {}\n", "shop/b.go": "package shop\n\nfunc B() {}\n", "shop/a_test.go": "package shop\n\nfunc T() {}\n",
+		"shop/notes": "a word\n", "notes": "a word\n",
+	} {
+		write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
+	}
+	for _, file := range []string{"shop/same.go", "same"} {
+		if err := os.Chtimes(filepath.Join(repository, filepath.FromSlash(file)), present, present); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got := reviewOf(t, filepath.Join(repository, "shop"), "HEAD")
+
+	if told, want := packagesIn(got), ". example.com/shop shop a.go,b.go; added B b.go:3\n"; told != want {
+		t.Errorf("the packages are\n%s\nwant\n%s", told, want)
+	}
+	if told, want := notComparedIn(got), "filtered: ../notes, a_test.go, notes\n"; told != want || got.Unknown.Elsewhere != 0 {
+		t.Errorf("not compared are\n%s\nand %d files elsewhere, want\n%s\nand none", told, got.Unknown.Elsewhere, want)
+	}
+}
+
 func TestAFileThatDoesNotParseIsToldAndTheRestOfItsPackageIsCompared(t *testing.T) {
 	repository := repositoryOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", "a.go": "package shop\n\nfunc A() {}\n", "b.go": "package shop\n\nfunc B() {}\n",

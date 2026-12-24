@@ -3,6 +3,7 @@ package churn
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -80,11 +81,14 @@ func commitsThatStartWith(root, start string) []string {
 	if len(names) == 0 {
 		return nil // git would tell the last commit
 	}
-	told, err := git(root, strings.Join(names, "\n")+"\n", "log", "--no-walk", "--stdin", "--format=%h of %cs")
+	// The settings of git may make its log start a program that checks the signatures, and do nothing to this command.
+	told, err := git(root, strings.Join(names, "\n")+"\n", "rev-list", "--no-walk", "--stdin", "--format=%h of %cs")
 	if err != nil {
 		return nil
 	}
-	return strings.Split(strings.TrimSpace(told), "\n")
+	return slices.DeleteFunc(strings.Split(strings.TrimSpace(told), "\n"), func(line string) bool {
+		return strings.HasPrefix(line, "commit ") // before each one
+	})
 }
 
 // howToHave adds to the error of a name that git does not know what gives the person the revision, when there is a sign of it.

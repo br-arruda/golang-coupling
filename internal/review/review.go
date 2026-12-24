@@ -31,7 +31,7 @@ type Parted struct {
 
 // Unknown is what the review does not know of the change.
 type Unknown struct {
-	// NotCompared are the changed files that were not looked into, in the order of the reasons.
+	// NotCompared are the changed files that were not looked into, in the order of the reasons, and those that may have changed.
 	NotCompared []NotCompared
 	// Broken are the changed files that could not be read or do not parse.
 	Broken []Broken
@@ -65,14 +65,16 @@ const (
 	NeverRead     Reason = "directory-left-out"
 	Links         Reason = "link"
 	Submodules    Reason = "submodule"
+	Filtered      Reason = "filtered"
 	InNoModule    Reason = "no-module"
 	InClosedPlace Reason = "directory-unreadable"
 	InMixedPlace  Reason = "many-packages"
 )
 
-// Reasons are those of the changed files, in the order of a report. No file that git ignores is known to have changed.
+// Reasons are those of the changed files, in the order of a report. No file that git ignores is known to have changed. A
+// Filtered one may be as it was: only a filter of git, which is not started, would tell.
 var Reasons = []Reason{
-	Tests, Generated, NotGo, NotBuilt, Excluded, NotCheckedOut, NeverRead, Links, Submodules, InNoModule, InMixedPlace, InClosedPlace,
+	Tests, Generated, NotGo, NotBuilt, Excluded, NotCheckedOut, NeverRead, Links, Submodules, Filtered, InNoModule, InMixedPlace, InClosedPlace,
 }
 
 // Broken is a changed file that could not be read or does not parse, on one side at least. It is compared on none, as what

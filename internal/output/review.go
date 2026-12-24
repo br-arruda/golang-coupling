@@ -263,6 +263,7 @@ var reasonWords = map[review.Reason][2]string{
 	review.NeverRead:     {"%d file in a directory that Go leaves out", "%d files in directories that Go leaves out"},
 	review.Links:         {"%d link in the place of a file", "%d links in the place of files"},
 	review.Submodules:    {"%d submodule", "%d submodules"},
+	review.Filtered:      {"%d file that may be as it was, which only a filter of git tells", "%d files that may be as they were, which only a filter of git tells"},
 	review.InNoModule:    {"%d file in no module", "%d files in no module"},
 	review.InMixedPlace:  {"%d file of a directory with more than one package", "%d files of directories with more than one package"},
 	review.InClosedPlace: {"%d file of a directory that could not be read", "%d files of directories that could not be read"},
