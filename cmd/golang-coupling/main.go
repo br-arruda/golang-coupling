@@ -40,7 +40,7 @@ func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 		info, _ := debug.ReadBuildInfo()
 		_, err = fmt.Fprintln(stdout, name, versionOf(version, info))
 	default:
-		err = summarize(asked, stdout)
+		err = analyze(asked, stdout)
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s: %v\n", name, err)
@@ -49,7 +49,8 @@ func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 	return exitSuccess
 }
 
-func summarize(asked *request, stdout io.Writer) error {
+// analyze prints or saves the report of the path, or its summary.
+func analyze(asked *request, stdout io.Writer) error {
 	found, err := analysis.Run(asked.analysis)
 	if err != nil {
 		return explain(asked.path, err)
@@ -61,8 +62,12 @@ func summarize(asked *request, stdout io.Writer) error {
 		Manifest:   found.Manifest,
 		BlindSpots: asked.blindSpots,
 	}
-	if asked.output != "" {
-		return save(asked.output, summary.Write)
+	write := output.Report{Summary: summary, Files: found.Files}.Write
+	if asked.summary {
+		write = summary.Write
 	}
-	return summary.Write(stdout)
+	if asked.output != "" {
+		return save(asked.output, write)
+	}
+	return write(stdout)
 }

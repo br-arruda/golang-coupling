@@ -1,0 +1,117 @@
+package output
+
+import (
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+)
+
+// Report is the long text, in Markdown: what the summary says of a project, and each of its issues with why it matters
+// and what to do about it.
+type Report struct {
+	Summary
+	// Files is the number of Go files that were read.
+	Files int
+}
+
+// Write writes the whole text at once. Its lines end with "\n" on every system.
+func (r Report) Write(w io.Writer) error {
+	_, err := io.WriteString(w, joined("\n",
+		"# Coupling Analysis Report\n", r.grade(), r.numbers(), r.advice(), r.actions(), r.triage(), r.categories(),
+		r.notAnalyzed(markdown),
+	))
+	return err
+}
+
+// markdown is how the report shows what was not looked at.
+var markdown = style{
+	title: "## Not Analyzed (blind spots)\n", between: "\n", mark: "**", text: inMarkdown,
+	list: func(title string, lines ...string) string {
+		if len(lines) == 0 {
+			return ""
+		}
+		return title + "\n\n" + strings.Join(lines, "\n") + "\n"
+	},
+}
+
+// inMarkdown keeps what a text has of names and of patterns, as "internal/**", from being read as marks of Markdown.
+var inMarkdown = strings.NewReplacer("*", `\*`, "<", `\<`).Replace
+
+var gradeMarks = map[balance.Grade]string{
+	balance.GradeA: "🟢", balance.GradeB: "🟢", balance.GradeC: "🟡", balance.GradeD: "🟠", balance.GradeF: "🔴",
+}
+
+func (r Report) grade() string {
+	return fmt.Sprintf("## Executive Summary\n\n**Health Grade**: %s %s\n\n**Why this grade**: %s\n",
+		gradeMarks[r.Report.Grade], r.Report.Grade, r.Report.Reason.Summary)
+}
+
+func (r Report) numbers() string {
+	inside, _ := r.couplings()
+	return fmt.Sprintf(`| Metric | Value |
+|--------|-------|
+| Files Analyzed | %d |
+| Total Packages | %d |
+| Couplings Between Packages | %d |
+| Balance Score | %.2f/1.00 |
+| Balanced | %s |
+| Issues Surfaced | %s |
+`, r.Files, len(r.Project.Packages()), len(inside), r.Report.Score, balanced(inside), r.surfaced())
+}
+
+// balanced counts the couplings whose score reads as balanced or acceptable. What is not known scores as the worst that it
+// may be, so a coupling of a volatility that is not known is counted only when no volatility would change that.
+func balanced(couplings []coupling.Coupling) string {
+	if len(couplings) == 0 {
+		return "0"
+	}
+	readings := countBy(couplings, func(c coupling.Coupling) coupling.Interpretation { return coupling.Interpret(c.Score()) })
+	count := readings[coupling.ScoreBalanced] + readings[coupling.ScoreAcceptable]
+	return fmt.Sprintf("%d (%s)", count, percentage(count, len(couplings)))
+}
+
+func (r Report) surfaced() string {
+	if r.Report.LowLeftOut == 0 {
+		return fmt.Sprint(len(r.Report.Issues))
+	}
+	return fmt.Sprintf("%d (%d Low not listed — see --all)", len(r.Report.Issues), r.Report.LowLeftOut)
+}
+
+// What a person has to do about the issues of each severity, from the worst.
+var requests = []struct {
+	is        balance.Severity
+	one, many string
+}{
+	{balance.Critical, "**%d Critical** issue must be fixed immediately", "**%d Critical** issues must be fixed immediately"},
+	{balance.High, "**%d High** priority issue should be addressed soon", "**%d High** priority issues should be addressed soon"},
+	{balance.Medium, "%d Medium priority issue to review", "%d Medium priority issues to review"},
+	{balance.Low, "%d Low priority suggestion", "%d Low priority suggestions"},
+}
+
+// advice says what to do, by the worst severity that is listed, which is that of the first issue.
+func (r Report) advice() string {
+	switch issues := r.Report.Issues; {
+	case len(issues) == 0 || issues[0].Severity == balance.Low:
+		return "**✅ Good Health**: No significant coupling issues detected.\n"
+	case issues[0].Severity == balance.Medium:
+		return "**ℹ️ Review Suggested**: " + numbered(len(issues), "%d issue to consider.", "%d issues to consider.") + "\n"
+	}
+	text := "**⚠️ Action Required**\n\n"
+	for _, each := range requests {
+		if count := r.Report.Count(each.is); count > 0 {
+			text += "- " + severityMarks[each.is] + " " + numbered(count, each.one, each.many) + "\n"
+		}
+	}
+	return text
+}
+
+// numbered puts the count in the form that goes with it.
+func numbered(count int, one, many string) string {
+	if count == 1 {
+		return fmt.Sprintf(one, count)
+	}
+	return fmt.Sprintf(many, count)
+}

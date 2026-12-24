@@ -51,7 +51,121 @@ Run-specific notes:
 ℹ 8 structural blind spots not analyzed — see --blind-spots.
 `
 
-func TestTheWholeSummaryOfASmallProject(t *testing.T) {
+const goldenReport = `# Coupling Analysis Report
+
+## Executive Summary
+
+**Health Grade**: 🟠 D
+
+**Why this grade**: Driven by 2 high/critical issue(s), led by Cascading Change Risk (1), Global Complexity (1); volatility is the largest contributor. Volatility/churn contributes through 2 issue(s), plus 1 accidental-volatility diagnostic(s) reported but not graded.
+
+| Metric | Value |
+|--------|-------|
+| Files Analyzed | 21 |
+| Total Packages | 8 |
+| Couplings Between Packages | 9 |
+| Balance Score | 0.53/1.00 |
+| Balanced | 3 (33%) |
+| Issues Surfaced | 4 (1 Low not listed — see --all) |
+
+**⚠️ Action Required**
+
+- 🟠 **2 High** priority issues should be addressed soon
+- 🟡 2 Medium priority issues to review
+
+## 🔧 Refactoring Priorities
+
+### Immediate Actions
+
+**1. 🟠 './internal/order' → './internal/store'**
+
+- **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Limit at internal/order/order.go:48 (high volatility of the package, Core subdomain).
+- **Why**: Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other, requiring updates in both.
+- **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+- **Balance Score**: 0.25
+
+**2. 🟠 './cmd/shop' → './internal/store/sql'**
+
+- **Issue**: Global Complexity - Functional coupling to a distant package: writes the variable Address at cmd/shop/main.go:21 (its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered).
+- **Why**: Strong coupling to a distant package increases cognitive load and makes the system harder to understand and modify.
+- **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+- **Balance Score**: 0.25
+
+**3. 🟡 './internal/billing' → './internal/order'**
+
+- **Issue**: Hidden Coupling - Strong temporal co-change without code dependency: internal/billing/invoice.go and internal/order/order.go changed together in 9 commits (75% ratio).
+- **Why**: Files of two packages frequently change together with no reference between the packages. This suggests implicit shared knowledge or a missing abstraction.
+- **Action**: Confirm a shared change requirement before choosing a shared abstraction or retaining separate implementations.
+- **Balance Score**: 0.25
+
+**4. 🟡 './internal/billing'**
+
+- **Issue**: Accidental Volatility - Accidental volatility: the package is Supporting but changed in at least 12 commits (top-quartile threshold: 12).
+- **Why**: A package of a supporting or generic subdomain changes frequently despite being expected to be stable. This suggests churn from design or ownership issues rather than essential business volatility.
+- **Action**: Separate volatile policy from stable supporting/generic implementation.
+- **Balance Score**: 0.50
+
+## Issue Triage
+
+### Structural — in the code until it is changed (3)
+
+- **Cascading Change Risk** './internal/order' → './internal/store'
+- **Global Complexity** './cmd/shop' → './internal/store/sql'
+- **Hidden Coupling** './internal/billing' → './internal/order'
+
+### Volatility-driven — may settle (1)
+
+- **Accidental Volatility** './internal/billing'
+
+> Expected-by-design patterns (entrypoint fan-out, stable central abstractions) are downgraded to Low. 1 Low issue is not listed here — see --all.
+
+## Issues by Category
+
+### Cascading Change Risk (1 instance)
+
+> Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other, requiring updates in both.
+
+- 🟠 **High** './internal/order' → './internal/store'
+  - **Issue**: Functional coupling to a distant package: writes the variable Limit at internal/order/order.go:48 (high volatility of the package, Core subdomain).
+  - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+
+### Global Complexity (1 instance)
+
+> Strong coupling to a distant package increases cognitive load and makes the system harder to understand and modify.
+
+- 🟠 **High** './cmd/shop' → './internal/store/sql'
+  - **Issue**: Functional coupling to a distant package: writes the variable Address at cmd/shop/main.go:21 (its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered).
+  - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+
+### Accidental Volatility (1 instance)
+
+> A package of a supporting or generic subdomain changes frequently despite being expected to be stable. This suggests churn from design or ownership issues rather than essential business volatility.
+
+- 🟡 **Medium** './internal/billing'
+  - **Issue**: Accidental volatility: the package is Supporting but changed in at least 12 commits (top-quartile threshold: 12).
+  - **Action**: Separate volatile policy from stable supporting/generic implementation.
+
+### Hidden Coupling (1 instance)
+
+> Files of two packages frequently change together with no reference between the packages. This suggests implicit shared knowledge or a missing abstraction.
+
+- 🟡 **Medium** './internal/billing' → './internal/order'
+  - **Issue**: Strong temporal co-change without code dependency: internal/billing/invoice.go and internal/order/order.go changed together in 9 commits (75% ratio).
+  - **Action**: Confirm a shared change requirement before choosing a shared abstraction or retaining separate implementations.
+
+## Not Analyzed (blind spots)
+
+Run-specific notes:
+
+- 1 commit of the window is at the edge of a shallow clone, so what it changed is not known, commits before it may be missing and the churn may be higher than counted; fetch the whole history with 'git fetch --unshallow', or with 'fetch-depth: 0' in the checkout of a GitHub workflow.
+- 1 file (internal/store/lock_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
+- The volatility of 3 packages (./cmd/shop, ./internal/store/memory and ./internal/store/sql) is not known, so their findings keep their base severity and the couplings to them score as if it were High; declare their subdomains in the configuration to have it known.
+- The packages outside the project were not read, so references that pass through their types may be missing.
+
+ℹ 8 structural blind spots not analyzed — see --blind-spots.
+`
+
+func TestTheWholeSummaryAndTheWholeReportOfASmallProject(t *testing.T) {
 	facts := manifest.Facts{
 		Platform: "linux/amd64 with cgo", Edges: 1, OutsideNotRead: true,
 		NotBuilt:          []string{"internal/store/lock_windows.go"},
@@ -60,15 +174,20 @@ func TestTheWholeSummaryOfASmallProject(t *testing.T) {
 	// Each project is made anew, as the order of its maps changes from one to the next.
 	for range 20 {
 		project := shop()
-		got := written(t, Summary{
+		summary := Summary{
 			Name: "shop", Project: project, Report: balance.NewReport(project, issuesOfShop(project), false),
 			Manifest: manifest.New(facts),
-		})
-		if want := strings.ReplaceAll(golden, "'", "`"); got != want {
+		}
+		if got, want := written(t, summary), backquoted(golden); got != want {
 			t.Fatalf("the summary is\n%s\nwant\n%s", got, want)
+		}
+		if got, want := written(t, Report{Summary: summary, Files: 21}), backquoted(goldenReport); got != want {
+			t.Fatalf("the report is\n%s\nwant\n%s", got, want)
 		}
 	}
 }
+
+func backquoted(text string) string { return strings.ReplaceAll(text, "'", "`") }
 
 // shop is a small project with a coupling of each classification. Its history is cut, so the volatility is known only
 // of the packages for which the project declares it.
@@ -92,11 +211,11 @@ func shop() *coupling.Project {
 		project.Describe(pkg, traits)
 	}
 	refer(project, command, api, coupling.Call)
-	refer(project, command, sql, coupling.VariableWrite)
+	project.AddReference(command, sql, coupling.Reference{Kind: coupling.VariableWrite, File: "cmd/shop/main.go", Line: 21, Name: "Address"})
 	refer(project, api, order, coupling.Call)
 	refer(project, api, billing, coupling.LiteralField)
 	refer(project, order, tax, coupling.Call)
-	refer(project, order, store, coupling.VariableWrite)
+	project.AddReference(order, store, coupling.Reference{Kind: coupling.VariableWrite, File: "internal/order/order.go", Line: 48, Name: "Limit"})
 	refer(project, order, coupling.Package{ImportPath: "net/http"}, coupling.Call)
 	refer(project, billing, store, coupling.FieldRead)
 	refer(project, sql, store, coupling.FieldRead)

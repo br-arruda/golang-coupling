@@ -29,7 +29,7 @@ func TestTheHistoryOfTheWindowReachesTheSummary(t *testing.T) {
 		{[]string{"--git-months", "2"}, stable},
 		{[]string{"--git-months=4"}, volatile},
 	} {
-		if printed := succeed(t, append(test.args, root)...); !strings.Contains(printed, test.want) {
+		if printed := succeed(t, append(test.args, "--summary", root)...); !strings.Contains(printed, test.want) {
 			t.Errorf("golang-coupling %v printed\n%s\nwant it to contain %q", test.args, printed, test.want)
 		}
 	}

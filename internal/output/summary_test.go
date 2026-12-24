@@ -2,6 +2,7 @@ package output
 
 import (
 	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -170,10 +171,10 @@ type brokenWriter struct{ err error }
 
 func (w brokenWriter) Write([]byte) (int, error) { return 0, w.err }
 
-func written(t *testing.T, summary Summary) string {
+func written(t *testing.T, output interface{ Write(io.Writer) error }) string {
 	t.Helper()
 	var text strings.Builder
-	if err := summary.Write(&text); err != nil {
+	if err := output.Write(&text); err != nil {
 		t.Fatal(err)
 	}
 	return text.String()

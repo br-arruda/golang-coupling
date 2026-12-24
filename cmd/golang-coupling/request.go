@@ -15,7 +15,7 @@ import (
 
 // request is what a person asks for on the command line.
 type request struct {
-	help, version, blindSpots bool
+	help, version, summary, blindSpots bool
 	// path is the one to analyze, as the person typed it.
 	path string
 	// output is the file to write, empty for the standard output.
@@ -28,8 +28,7 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 	asked := &request{path: ".", analysis: analysis.Options{Path: ".", Present: present}}
 	flags := pflag.NewFlagSet(name, pflag.ContinueOnError)
 	flags.SortFlags = false // the help lists them in this order
-	// The summary is all that the command prints for now, so there is nothing for this flag to change.
-	flags.BoolP("summary", "s", false, "print the summary, which is also what is printed without this flag")
+	flags.BoolVarP(&asked.summary, "summary", "s", false, "print a short summary (default: the whole report)")
 	flags.BoolVar(&asked.analysis.AllIssues, "all", false, "list the Low issues too (default: only their number)")
 	flags.BoolVar(&asked.blindSpots, "blind-spots", false, "describe each thing that no analysis can see (default: only their number)")
 	flags.StringVarP(&asked.output, "output", "o", "", "write to `FILE` (default: the standard output)")

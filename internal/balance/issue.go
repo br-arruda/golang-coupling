@@ -42,6 +42,28 @@ const (
 // Diagnostic says whether the issues of this kind are only to be looked into: they are listed and never graded.
 func (k Kind) Diagnostic() bool { return k == AccidentalVolatility }
 
+// Why says why the issues of this kind matter, in whole sentences.
+func (k Kind) Why() string { return importance[k] }
+
+var importance = map[Kind]string{
+	GlobalComplexity: "Strong coupling to a distant package increases cognitive load and makes the system harder to " +
+		"understand and modify.",
+	CascadingChangeRisk: "Strong coupling to a distant package where changes are frequent means that they will cascade " +
+		"from one package to the other, requiring updates in both.",
+	HighEfferentCoupling: "A package that depends on too many others is fragile and hard to test. Changes in any of them " +
+		"affect it.",
+	HighAfferentCoupling: "A package that many others depend on is hard to change. Any modification risks breaking its " +
+		"dependents.",
+	GodPackage: "A package with too many functions or types is likely to have too many responsibilities, which makes it " +
+		"harder to understand and to change one without the others.",
+	PrimitiveObsession: "A function with many parameters of basic types is easy to call with two of them swapped, which " +
+		"the compiler does not see. A named type, as `type UserID string`, makes it safe and clear.",
+	HiddenCoupling: "Files of two packages frequently change together with no reference between the packages. This " +
+		"suggests implicit shared knowledge or a missing abstraction.",
+	AccidentalVolatility: "A package of a supporting or generic subdomain changes frequently despite being expected to be " +
+		"stable. This suggests churn from design or ownership issues rather than essential business volatility.",
+}
+
 // Issue is one finding of the analysis.
 type Issue struct {
 	Kind     Kind

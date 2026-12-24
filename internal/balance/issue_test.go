@@ -2,6 +2,7 @@ package balance
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -154,5 +155,28 @@ func TestOnlyAccidentalVolatilityIsADiagnostic(t *testing.T) {
 		if got := kind.Diagnostic(); got != want {
 			t.Errorf("%s is a diagnostic: %t, want %t", kind, got, want)
 		}
+	}
+}
+
+func TestEachKindSaysWhyItMatters(t *testing.T) {
+	said := map[string]Kind{}
+	for kind, words := range map[Kind]string{
+		GlobalComplexity:     "distant package",
+		CascadingChangeRisk:  "cascade",
+		HighEfferentCoupling: "depends on too many others",
+		HighAfferentCoupling: "many others depend on",
+		GodPackage:           "too many functions or types",
+		PrimitiveObsession:   "parameters of basic types",
+		HiddenCoupling:       "no reference between the packages",
+		AccidentalVolatility: "expected to be stable",
+	} {
+		why := kind.Why()
+		if !strings.Contains(why, words) || !strings.HasSuffix(why, ".") {
+			t.Errorf("%s matters because %q, want whole sentences with %q", kind, why, words)
+		}
+		if other, repeated := said[why]; repeated {
+			t.Errorf("%s and %s matter for the same reason: %q", kind, other, why)
+		}
+		said[why] = kind
 	}
 }
