@@ -4,8 +4,10 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -198,6 +200,57 @@ func TestAFileRemovedWhereASparseCheckoutDoesNotLookTellsNothingOfItsPackage(t *
 			}
 		})
 	}
+}
+
+// withEachGit runs a test with the git of the machine, and with one that does not know the command that tells which files the
+// rules of a sparse checkout leave out, as none before 2.41 does.
+func withEachGit(t *testing.T, test func(t *testing.T)) {
+	t.Helper()
+	t.Run("with the git of the machine", test)
+	t.Run("with a git before 2.41", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("the other git is a script of the shell")
+		}
+		path, err := exec.LookPath("git")
+		if err != nil {
+			t.Fatal(err)
+		}
+		other := filepath.Join(t.TempDir(), "git")
+		write(t, other, "#!/bin/sh\ncase \"$*\" in *check-rules*) echo usage >&2; exit 129 ;; esac\nexec '"+path+"' \"$@\"\n")
+		if err := os.Chmod(other, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", filepath.Dir(other)+string(filepath.ListSeparator)+os.Getenv("PATH"))
+		test(t)
+	})
+}
+
+// The rules may name single files. A package is gone or new only when no file of it is where the checkout does not look.
+func TestAPackageWithAFileThatIsNotCheckedOutIsNeitherGoneNorNew(t *testing.T) {
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "main.go": "package main\n\nfunc main() {}\n",
+		"p/one.go": "package p\n\nfunc One() {}\n", "p/two.go": "package p\n", "q/one.go": "package q\n\nfunc One() {}\n", "q/x_test.go": "package q\n",
+	})
+	for _, remove := range []string{"p/one.go", "q/one.go"} {
+		git(t, repository, "rm", "--quiet", remove)
+	}
+	git(t, repository, "commit", "--quiet", "--message", "a removal")
+	git(t, repository, "tag", "removed")
+	git(t, repository, "revert", "--no-edit", "HEAD")
+	withEachGit(t, func(t *testing.T) {
+		clone := checkoutOf(t, repository, "--sparse")
+		git(t, clone, "sparse-checkout", "set", "--no-cone", "/*", "!/p/two.go", "!/q/x_test.go")
+
+		if told, want := packagesIn(reviewOf(t, clone, "removed")),
+			"p example.com/shop/p p p/one.go; added One p/one.go:3\nq example.com/shop/q q added q/one.go; added One q/one.go:3\n"; told != want {
+			t.Errorf("since the files were not there, the packages are\n%s\nwant\n%s", told, want)
+		}
+		git(t, clone, "checkout", "--quiet", "removed")
+		if told, want := packagesIn(reviewOf(t, clone, "HEAD~1")),
+			"p example.com/shop/p p p/one.go; removed One p/one.go:3\nq example.com/shop/q q removed q/one.go; removed One q/one.go:3\n"; told != want {
+			t.Errorf("since the files were there, the packages are\n%s\nwant\n%s", told, want)
+		}
+	})
 }
 
 func sparsePartialShop(t *testing.T, repository string, directories ...string) string {

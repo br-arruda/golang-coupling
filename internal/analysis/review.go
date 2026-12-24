@@ -177,6 +177,13 @@ func (s *side) reasonOf(file string) review.Reason {
 	}
 }
 
+// leavesOutOf says whether a sparse checkout leaves out a file that the package in this directory has on this side.
+func (s *side) leavesOutOf(directory string) bool {
+	return slices.ContainsFunc(s.found.LeftOut, func(file source.LeftOut) bool {
+		return file.Reason == source.NotCheckedOut && pathFrom(s.root, filepath.Dir(file.Path)) == directory
+	})
+}
+
 // reviewer sorts the changed files into those to compare, by package, and the others.
 type reviewer struct {
 	review      *review.Review
@@ -327,10 +334,10 @@ func (r *reviewer) packageAt(directory string) review.Package {
 	case isBefore && isNow && was.Name != is.Name:
 		made.Was = was.Name
 	case len(made.Files) < len(r.packages[directory]): // a file that could not be read may have it
-	case !isBefore && len(r.unversionedIn(directory)) == 0: // nobody knows since when the others are there
-		made.Is = review.Added
+	case !isBefore && (len(r.unversionedIn(directory)) > 0 || r.before.leavesOutOf(directory)): // since when it is there is not known
 	case !isBefore:
-	case !isNow:
+		made.Is = review.Added
+	case !isNow && !r.now.leavesOutOf(directory):
 		made.Is = review.Removed
 	}
 	made.Declarations = review.Compare(before, now, !made.Command)
