@@ -63,13 +63,15 @@ func edgesAmong(root string, parentless []string) ([]string, error) {
 type change struct {
 	// touched are all the files that it changed in any way, and written those that it added or modified.
 	touched, written []string
+	// versions are what it did to the files that are not tests.
+	versions Change
 }
 
 // changesOf gives the change of each of the commits. A renamed file is a removed one and an added one, because git is not
 // told to look for renames: both directories are changed, whether or not git would find that it is one file. A merge
 // changes nothing: its files are those of the commits it joins.
 func changesOf(root string, commits []string) ([]change, error) {
-	output, err := git(root, strings.Join(commits, "\n")+"\n", "diff-tree", "--stdin", "-r", "--root", "--name-status", "-z")
+	output, err := git(root, strings.Join(commits, "\n")+"\n", "diff-tree", "--stdin", "-r", "--root", "--raw", "--no-abbrev", "-z")
 	if err != nil {
 		return nil, err
 	}
@@ -78,28 +80,44 @@ func changesOf(root string, commits []string) ([]change, error) {
 		isCommit[commit] = true
 	}
 	var changes []change
-	status := ""
+	done := ""
 	for record := range strings.SplitSeq(output, "\x00") {
 		switch {
-		case status != "": // git writes what was done to a file before its path
+		case done != "": // git writes what was done to a file before its path
 			if strings.HasSuffix(record, ".go") {
-				changes[len(changes)-1].add(record, status)
+				changes[len(changes)-1].add(record, done)
 			}
-			status = ""
+			done = ""
 		case isCommit[record]: // and the name of a commit before its files
 			changes = append(changes, change{})
 		default:
-			status = record
+			done = record
 		}
 	}
 	return changes, nil
 }
 
-func (c *change) add(file, status string) {
+// add adds what was done to a file, which git writes as the two modes, the two identities and a letter:
+// ":100644 100644 <identity> <identity> M".
+func (c *change) add(file, done string) {
 	c.touched = append(c.touched, file)
-	if status == "A" || status == "M" {
+	fields := strings.Fields(done)
+	if status := fields[4]; status == "A" || status == "M" {
 		c.written = append(c.written, file)
 	}
+	if !isTest(file) {
+		c.versions = append(c.versions, FileChange{
+			Path: file, Before: versionOf(fields[0][1:], fields[2]), After: versionOf(fields[1], fields[3]),
+		})
+	}
+}
+
+// versionOf is the version with that mode, none when it is no file: a link and a submodule have no text of their own.
+func versionOf(mode, id string) Version {
+	if !strings.HasPrefix(mode, "100") {
+		return Version{}
+	}
+	return Version{ID: id}
 }
 
 func isTest(file string) bool { return strings.HasSuffix(file, "_test.go") }
