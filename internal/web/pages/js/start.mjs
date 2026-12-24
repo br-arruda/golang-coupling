@@ -32,12 +32,12 @@ function rankingIn(panel, { order, review, none, history, total, packages }, ope
     return [
         order ? el('p', { class: 'quiet' }, order) : null,
         history ? [el('p', null, prose(history)), ways(['See why', addressOf('start', '', TOGETHER.id)])] : null,
+        review ? el('p', null, review) : null,
         none ? [el('p', null, none), ways(
             number > 0 && [number === 1 ? 'See the issue' : `See the ${number} issues, the worst first`, addressOf('issues')],
             ['See what was not analyzed', addressOf('overview', '', 'not-analyzed')])] : null,
         packages.length ? listOf(packages.map(at => rankedIn(panel, panel.packages[at], open)), FIRST_OF_A_LIST, 'list-ranking', open,
             shown => el('ol', { id: 'list-ranking', class: 'ranking' }, shown), total) : null,
-        review ? el('p', null, review) : null,
     ];
 }
 

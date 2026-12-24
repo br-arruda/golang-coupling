@@ -29,7 +29,7 @@ test('the first page leads to where to start, which has an address of its own', 
 
 test('the packages to look at first are in the order of the document, each with why and the issues that count', () => {
     const section = first(shop());
-    assert.match(text(section), /^Packages to look at first First come those whose issues weigh the most\. 1 /);
+    assert.match(text(section), /^Packages to look at first First come those whose issues weigh the most\. Confirm the shared reason for change\. 1 /);
     const [list] = all(section, 'ol');
     assert.deepEqual(list.children.map(each => text(all(each, 'a')[0])),
         ['1 ./internal/order Weight of its issues: 2; a change may reach 1 package', '2 ./cmd/shop Weight of its issues: 2; a change may reach 0 packages']);
@@ -39,7 +39,6 @@ test('the packages to look at first are in the order of the document, each with 
     assert.equal(text(all(others, 'summary')[0]), '1 other issue does not count for the grade');
     assert.deepEqual([others.attributes.open, none.length], [undefined, 0]);
     assert.equal(all(first(shop(), ['rest-1']), 'details')[0].attributes.open, '');
-    assert.match(text(section), /Confirm the shared reason for change\.$/);
 });
 
 test('a long ranking shows its start, and the button that opens it leaves the focus on the package where the rest begins', async () => {
@@ -159,4 +158,10 @@ test('the page of a package has why it is among the first, and its issues as the
     assert.equal(text(issuesOf(panel, 'none')), 'Issues No issue of this package was found. That is no proof that there is none. See what was not analyzed');
     assert.equal(text(issuesOf(panel, 'gone')), 'Issues Not known');
     assert.match(text(issuesOf(panel, 'alone')), /The only package to look at first\. Weight\./);
+});
+
+test('what to review in the packages is said before the first of them', () => {
+    const told = text(first(shop()));
+    const { review } = shop().start.ranking;
+    assert.ok(told.includes(review) && told.indexOf(review) < told.indexOf('Weight of its issues'), told);
 });

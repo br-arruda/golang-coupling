@@ -101,7 +101,7 @@ func (p Panel) rank(packages []panelPackage) panelRanking {
 	case len(ranked) > 0:
 		told.Order = "First come " + whatRanks + ". Low issues and diagnostics do not count for the grade and weigh nothing, so a package " +
 			"with no other issue is not here."
-		told.Review, told.History = whatToReview, p.historyOfRanking()
+		told.Review, told.History = "What to review in a package of the ranking: "+whatToReview, p.historyOfRanking()
 	case len(p.Report.Issues) > 0:
 		told.None = "No package is ranked, because no issue counts for the grade: Low issues and diagnostics weigh nothing."
 	default:

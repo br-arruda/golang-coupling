@@ -63,7 +63,8 @@ func TestThePanelRanksThePackagesOfTheHotspotsInTheirOrderWithTheSameWords(t *te
 	if total := strings.Count(text, "\n#"); total != 4 || start.Ranking.Total != total || len(start.Ranking.Packages) != total {
 		t.Errorf("%d packages are ranked and %d are listed, want the %d of the text, which are four", start.Ranking.Total, len(start.Ranking.Packages), total)
 	}
-	if !strings.Contains(text, "→ Review: "+start.Ranking.Review+"\n") {
+	words, isAboutEach := strings.CutPrefix(start.Ranking.Review, "What to review in a package of the ranking: ")
+	if !isAboutEach || !strings.Contains(text, "→ Review: "+words+"\n") {
 		t.Errorf("what to review is %q, and the text is\n%s", start.Ranking.Review, text)
 	}
 }
