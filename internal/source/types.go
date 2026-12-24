@@ -16,15 +16,15 @@ type reader struct {
 	root      string
 	project   *coupling.Project
 	positions *token.FileSet
-	all       []*reading
+	all       []*unit
 	// byPath are the packages by their import path.
-	byPath map[string]*reading
+	byPath map[string]*unit
 	// owners are the names of the types that declare each field.
 	owners map[*types.Var]string
 }
 
-// reading is a package and how far its reading went.
-type reading struct {
+// unit is a package and how far its reading went.
+type unit struct {
 	Package
 	started bool
 	// types are what the package declares, nil until its check ends.
@@ -37,10 +37,10 @@ type reading struct {
 func newReader(found *Discovery, project *coupling.Project) *reader {
 	r := &reader{
 		root: found.Root, project: project, positions: token.NewFileSet(),
-		byPath: map[string]*reading{}, owners: map[*types.Var]string{},
+		byPath: map[string]*unit{}, owners: map[*types.Var]string{},
 	}
 	for _, each := range found.Packages {
-		pkg := &reading{Package: each}
+		pkg := &unit{Package: each}
 		r.all = append(r.all, pkg)
 		r.byPath[each.ImportPath] = pkg
 	}
@@ -62,7 +62,7 @@ func (r *reader) readAll() {
 }
 
 // read checks a package, those that it imports first, and puts it in the model with its references.
-func (r *reader) read(pkg *reading) {
+func (r *reader) read(pkg *unit) {
 	if pkg.started {
 		return
 	}
@@ -78,7 +78,7 @@ func (r *reader) read(pkg *reading) {
 
 // check gives the files of a package and what their names stand for. The errors of types stop nothing: most of them come
 // from the packages that are outside the project.
-func (r *reader) check(pkg *reading) ([]syntax, *types.Info) {
+func (r *reader) check(pkg *unit) ([]syntax, *types.Info) {
 	files := r.parse(pkg.Files)
 	info := &types.Info{
 		Defs:  map[*ast.Ident]types.Object{},
@@ -98,7 +98,7 @@ func (r *reader) check(pkg *reading) ([]syntax, *types.Info) {
 // importer gives to a package those that it imports.
 type importer struct {
 	*reader
-	to *reading
+	to *unit
 }
 
 // Import gives an empty package for one that is outside the project, and for one whose check has not ended.

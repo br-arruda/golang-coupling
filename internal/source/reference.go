@@ -10,7 +10,7 @@ import (
 )
 
 // addReferences puts in the model what the source files of a package refer to in the others.
-func (r *reader) addReferences(pkg *reading, files []syntax, info *types.Info) {
+func (r *reader) addReferences(pkg *unit, files []syntax, info *types.Info) {
 	for _, file := range files {
 		if file.Generated {
 			continue
@@ -39,7 +39,7 @@ func (r *reader) fromRoot(file string) string {
 // user is a source file that refers to other packages.
 type user struct {
 	*reader
-	pkg  *reading
+	pkg  *unit
 	file string
 	info *types.Info
 }
@@ -47,9 +47,39 @@ type user struct {
 // addUse adds the reference that a name makes.
 func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 	object := u.info.Uses[name]
+	if object == nil {
+		object = u.skipped(name, around)
+	}
 	if target := u.otherPackageOf(object); target != nil {
 		u.add(target, u.kindOf(object, placeOf(name, around)), object, name.Pos())
 	}
+}
+
+// skipped is what a name of an imported package stands for where the check did not look, as in an assertion on a value whose
+// type is not known; nil when it is no such name.
+func (u *user) skipped(name *ast.Ident, around []ast.Node) types.Object {
+	selector, ok := around[len(around)-1].(*ast.SelectorExpr)
+	if !ok || selector.Sel != name {
+		return nil
+	}
+	qualifier, ok := selector.X.(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	imported, ok := u.meaningOf(qualifier).(*types.PkgName)
+	if !ok {
+		return nil
+	}
+	return imported.Imported().Scope().Lookup(name.Name)
+}
+
+// meaningOf is what a name stands for in its place, nil when nothing declares it.
+func (u *user) meaningOf(name *ast.Ident) types.Object {
+	if object := u.info.Uses[name]; object != nil {
+		return object
+	}
+	_, object := u.pkg.types.Scope().Innermost(name.Pos()).LookupParent(name.Name, name.Pos())
+	return object
 }
 
 // addPositions adds the references of a struct literal that gives its fields by their position.
@@ -70,14 +100,14 @@ func (u *user) addPositions(literal *ast.CompositeLit) {
 }
 
 // otherPackageOf is the package of the project that declares an object, nil when none does or when it is this one.
-func (u *user) otherPackageOf(object types.Object) *reading {
+func (u *user) otherPackageOf(object types.Object) *unit {
 	if object == nil || object.Pkg() == nil || object.Pkg() == u.pkg.types {
 		return nil
 	}
 	return u.byPath[object.Pkg().Path()]
 }
 
-func (u *user) add(target *reading, kind coupling.Kind, object types.Object, at token.Pos) {
+func (u *user) add(target *unit, kind coupling.Kind, object types.Object, at token.Pos) {
 	u.project.AddReference(u.pkg.identity(), target.identity(), coupling.Reference{
 		Kind: kind,
 		File: u.file,
