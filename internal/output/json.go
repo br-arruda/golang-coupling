@@ -135,23 +135,23 @@ func writeIndented(w io.Writer, document any) error {
 	return encoder.Encode(document)
 }
 
-func (j JSON) totals(inside, outside int) totalsDocument {
+func (s Summary) totals(inside, outside int) totalsDocument {
 	return totalsDocument{
-		Grade:             j.Report.Grade.String(),
-		Score:             rounded(j.Report.Score),
-		Packages:          len(j.Project.Packages()),
+		Grade:             s.Report.Grade.String(),
+		Score:             rounded(s.Report.Score),
+		Packages:          len(s.Project.Packages()),
 		Couplings:         inside + outside,
 		InternalCouplings: inside,
 		ExternalCouplings: outside,
-		Critical:          j.Report.Count(balance.Critical),
-		High:              j.Report.Count(balance.High),
-		Medium:            j.Report.Count(balance.Medium),
-		Low:               j.Report.Count(balance.Low),
+		Critical:          s.Report.Count(balance.Critical),
+		High:              s.Report.Count(balance.High),
+		Medium:            s.Report.Count(balance.Medium),
+		Low:               s.Report.Count(balance.Low),
 	}
 }
 
-func (j JSON) rationale() rationaleDocument {
-	reason := j.Report.Reason
+func (s Summary) rationale() rationaleDocument {
+	reason := s.Report.Reason
 	return rationaleDocument{
 		Summary:   reason.Summary,
 		Dimension: reason.Dimension,
@@ -160,7 +160,7 @@ func (j JSON) rationale() rationaleDocument {
 		}),
 		Note:        reason.VolatilityNote,
 		AtWorstCase: reason.AtWorstCase,
-		Cap:         j.Report.Cap(),
+		Cap:         s.Report.Cap(),
 	}
 }
 
