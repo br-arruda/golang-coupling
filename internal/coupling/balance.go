@@ -1,7 +1,8 @@
 package coupling
 
 // ScoringVersion is the one of the values of the levels, of the formula of the score and of the rule of the grade. It
-// changes with any of them, so that a program that keeps the scores of two analyses knows whether it may compare them.
+// changes with any of them, so that a program that keeps the scores of two analyses knows whether it may compare them. It
+// counts from the first release (ADR-003): what changed before that, when no score had been released, left it as it is.
 const ScoringVersion = "1"
 
 // Score is the balance of the coupling, from 0 to 1, the best, by the same two cuts as its classification. A coupling that
