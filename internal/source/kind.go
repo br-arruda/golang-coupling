@@ -22,8 +22,64 @@ func (u *user) kindOf(object types.Object, at place) coupling.Kind {
 		}
 		return u.variableKind(at)
 	default:
+		return u.typeKind(object, at)
+	}
+}
+
+func (u *user) typeKind(object types.Object, at place) coupling.Kind {
+	if u.isConvertedFromUnsafe(at) {
+		return coupling.UnsafeConversion
+	}
+	at = at.withoutArguments()
+	switch object.Type().Underlying().(type) {
+	case *types.Struct:
+		return structKind(at)
+	case *types.Interface:
+		return interfaceKind(at)
+	default:
 		return coupling.TypeUse
 	}
+}
+
+func structKind(at place) coupling.Kind {
+	if spec, ok := at.parent().(*ast.TypeSpec); ok && spec.Type == at.node && !spec.Assign.IsValid() {
+		return coupling.StructDefinition
+	}
+	if _, ok := at.embedder().(*ast.StructType); ok {
+		return coupling.StructEmbedding
+	}
+	return coupling.TypeUse
+}
+
+func interfaceKind(at place) coupling.Kind {
+	switch at.embedder().(type) {
+	case *ast.StructType, *ast.InterfaceType:
+		return coupling.InterfaceEmbedding
+	default:
+		return coupling.TypeUse
+	}
+}
+
+// isConvertedFromUnsafe says whether a type is named in a conversion of an unsafe.Pointer.
+func (u *user) isConvertedFromUnsafe(at place) bool {
+	for {
+		switch parent := at.parent().(type) {
+		case *ast.CallExpr:
+			return parent.Fun == at.node && len(parent.Args) == 1 &&
+				u.info.Types[parent.Fun].IsType() && isUnsafePointer(u.info.TypeOf(parent.Args[0]))
+		case ast.Stmt, ast.Decl:
+			return false
+		}
+		at = at.outward()
+	}
+}
+
+func isUnsafePointer(of types.Type) bool {
+	if of == nil {
+		return false
+	}
+	basic, ok := of.Underlying().(*types.Basic)
+	return ok && basic.Kind() == types.UnsafePointer
 }
 
 func functionKind(at place) coupling.Kind {
@@ -130,6 +186,17 @@ func (p place) holder() (place, bool) {
 	default:
 		return p, false
 	}
+}
+
+// embedder is the type that embeds the one in this place, or a pointer to it, nil when none does.
+func (p place) embedder() ast.Node {
+	if _, ok := p.parent().(*ast.StarExpr); ok {
+		p = p.outward()
+	}
+	if field, ok := p.parent().(*ast.Field); !ok || len(field.Names) > 0 {
+		return nil
+	}
+	return p.around[len(p.around)-3] // the type holds a list of fields, which holds the field
 }
 
 // withoutArguments is the place of a generic function or type together with its type arguments.

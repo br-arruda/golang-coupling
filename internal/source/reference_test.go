@@ -239,7 +239,7 @@ func TestAFieldIsReadWrittenOrGivenByItsAddress(t *testing.T) {
 		"of a generic type":          {"func f(x store.Keyed[int]) int { return x.Key }", "TypeUse store.Keyed, FieldRead store.Keyed.Key"},
 		"of a struct with no name":   {"func f(x store.Item) string { return x.Meta.Owner }", parameter + "FieldRead store.Item.Meta, FieldRead store.Owner"},
 		"of a value never named":     {"func f() int { x := store.New(); return x.ID }", "Call store.New, FieldRead store.Item.ID"},
-		"of a type defined from it":  {"type T store.Part\n\nfunc f(x T) int { return x.Count }", "TypeUse store.Part, FieldRead store.Part.Count"},
+		"of a type defined from it":  {"type T store.Part\n\nfunc f(x T) int { return x.Count }", "StructDefinition store.Part, FieldRead store.Part.Count"},
 		"of a variable, written":     {"func f() { store.Default.ID = 1 }", "VariableWrite store.Default, FieldWrite store.Item.ID"},
 		"of what a variable returns": {"func f() { store.Source.Read().Tags[0] = \"\" }", "VariableRead store.Source, Call store.Reader.Read, FieldRead store.Item.Tags"},
 		"of the package itself":      {"type T struct{ a int }\n\nfunc f(x T) int { return x.a }", ""},
@@ -257,5 +257,43 @@ func TestEachFieldGivenInALiteralIsAReference(t *testing.T) {
 		"not the elements":         {"var x = store.Handlers{nil, 1: nil}", "TypeUse store.Handlers"},
 		"nor what is in excess":    {"var x = store.Part{1, 2}", "TypeUse store.Part, LiteralField store.Part.Count"},
 		"nor the key of a mapping": {"var x = map[int]int{store.Limit: 1}", "ConstantUse store.Limit"},
+	})
+}
+
+func TestATypeThatGivesItsShapeToAnotherIsMoreThanATypeUsed(t *testing.T) {
+	useCases(t, map[string][2]string{
+		"a struct embedded":             {"type T struct{ store.Part }", "StructEmbedding store.Part"},
+		"by a pointer":                  {"type T struct{ *store.Part }", "StructEmbedding store.Part"},
+		"a generic one":                 {"type T struct{ store.Keyed[store.Code] }", "StructEmbedding store.Keyed, TypeUse store.Code"},
+		"in a struct with no name":      {"var x struct{ store.Part }", "StructEmbedding store.Part"},
+		"an interface embedded":         {"type T struct{ store.Reader }", "InterfaceEmbedding store.Reader"},
+		"an interface in another":       {"type T interface{ store.Reader; M() }", "InterfaceEmbedding store.Reader"},
+		"a type that is neither":        {"type T struct{ store.Code }", "TypeUse store.Code"},
+		"a struct that limits a type":   {"type T interface{ store.Part }", "TypeUse store.Part"},
+		"a field with a name":           {"type T struct{ Part store.Part }", "TypeUse store.Part"},
+		"a parameter with no name":      {"func f(store.Part) {}", "TypeUse store.Part"},
+		"a method with no names":        {"type T interface{ M(store.Part) store.Reader }", "TypeUse store.Part, TypeUse store.Reader"},
+		"a type defined from a struct":  {"type T store.Part", "StructDefinition store.Part"},
+		"from a generic one":            {"type T store.Keyed[int]", "StructDefinition store.Keyed"},
+		"from a list of them":           {"type T []store.Part", "TypeUse store.Part"},
+		"from a pointer to one":         {"type T *store.Part", "TypeUse store.Part"},
+		"from an interface":             {"type T store.Reader", "TypeUse store.Reader"},
+		"an alias of a struct":          {"type T = store.Part", "TypeUse store.Part"},
+		"a constraint with that struct": {"type T[P store.Part] struct{}", "TypeUse store.Part"},
+		"a struct outside the project":  {"type T struct{ outside.Part; store.Part }", "StructEmbedding store.Part"},
+		"a type of the package itself":  {"type t struct{}\n\ntype T struct{ t }", ""},
+	})
+}
+
+func TestAConversionThroughUnsafeIsToldFromTheOthers(t *testing.T) {
+	useCases(t, map[string][2]string{
+		"to a pointer":              {"func f(p unsafe.Pointer) { _ = (*store.Part)(p) }", "UnsafeConversion store.Part"},
+		"of a pointer converted":    {"func f(p *int) { _ = (*store.Part)(unsafe.Pointer(p)) }", "UnsafeConversion store.Part"},
+		"to a list":                 {"func f(p unsafe.Pointer) { _ = *(*[]store.Part)(p) }", "UnsafeConversion store.Part"},
+		"from a type to a pointer":  {"func f(p *store.Part) { _ = unsafe.Pointer(p) }", "TypeUse store.Part"},
+		"with no unsafe":            {"func f(p any) { _ = store.Handler(nil) }", "TypeUse store.Handler"},
+		"a call with that argument": {"func f(p unsafe.Pointer) { _ = store.Convert[store.Part](p) }", "Call store.Convert, TypeUse store.Part"},
+		"a call that has it inside": {"func f(p unsafe.Pointer) { _ = g(store.Part{}, p) }\n\nfunc g(a, b any) int { return 0 }", "TypeUse store.Part"},
+		"inside what it converts":   {"func f(p *int) { _ = (*int)(unsafe.Pointer(&store.Total)) }", "VariableRead store.Total"},
 	})
 }
