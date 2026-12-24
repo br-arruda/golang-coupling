@@ -13,6 +13,9 @@ func TestTheManifestHasEveryNameOfANoteThatHasOnlyTheFirst(t *testing.T) {
 		NotBuilt: names, Excluded: names, Unreadable: names, Closed: names, Mixed: names, OutsideModules: names, TypeErrors: names,
 		ImportCycles: names, Untied: names, UntiedNames: 9, Unmatched: names, UnknownVolatility: names,
 	}
+	for _, directory := range names { // the note names the directories of these files
+		facts.NotCheckedOut = append(facts.NotCheckedOut, directory+"/1.go", directory+"/2.go")
+	}
 
 	got := New(facts)
 
@@ -25,8 +28,8 @@ func TestTheManifestHasEveryNameOfANoteThatHasOnlyTheFirst(t *testing.T) {
 			}
 		}
 	}
-	if len(cut) != 11 || len(got.Names) != len(cut) {
-		t.Errorf("the notes that are cut are %q and those with names are %q, want the same eleven", cut, slices.Sorted(maps.Keys(got.Names)))
+	if len(cut) != 12 || len(got.Names) != len(cut) {
+		t.Errorf("the notes that are cut are %q and those with names are %q, want the same twelve", cut, slices.Sorted(maps.Keys(got.Names)))
 	}
 }
 

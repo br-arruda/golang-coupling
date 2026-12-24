@@ -38,14 +38,14 @@ const (
 	TurnedOff    NoHistory = "it was turned off"
 )
 
-// lost is what nobody knows of a file, of many and of the other packages of a module that were not read, in words that
-// "unknown" follows.
-type lost struct{ inOne, inMany, inOthers string }
+// lost is what nobody knows of a file, of many, of the code of a place and of the other packages of a module that were not
+// read, in words that "unknown" follows.
+type lost struct{ inOne, inMany, inPlace, inOthers string }
 
 var (
-	ofCouplings = lost{"the couplings in it are", "the couplings in them are", "the couplings of its other packages are"}
+	ofCouplings = lost{"the couplings in it are", "the couplings in them are", "the couplings of the code there are", "the couplings of its other packages are"}
 
-	ofDeclarations = lost{"what changed in what it declares is", "what changed in what they declare is", "what changed in its other packages is"}
+	ofDeclarations = lost{"what changed in what it declares is", "what changed in what they declare is", "what changed in what the code there declares is", "what changed in its other packages is"}
 )
 
 // notes are what these facts have to tell, in the order of a report.
@@ -56,7 +56,7 @@ func notes(facts Facts, unknown lost) []Note {
 		{"mostly-wide-history", mostlyWideHistory(facts)},
 		{"wide-commits", wideCommits(facts)},
 		{"exports-not-read", exportsNotRead(facts)},
-		{"files-not-checked-out", notCheckedOut(facts.NotCheckedOut)},
+		{"files-not-checked-out", notCheckedOut(facts.NotCheckedOut, unknown)},
 		{"files-not-built", listed(facts.NotBuilt,
 			"file {names} does not build for "+facts.Platform+", so "+unknown.inOne+" unknown",
 			"files {names} do not build for "+facts.Platform+", so "+unknown.inMany+" unknown")},
@@ -183,20 +183,25 @@ func exportsNotRead(facts Facts) string {
 		"that many others depend on, or whose variables others write, counts" + remedy + "."
 }
 
-func notCheckedOut(files []string) string {
-	var directories []string
-	for _, each := range files {
-		directories = append(directories, path.Dir(each))
-	}
-	slices.Sort(directories)
+func notCheckedOut(files []string, unknown lost) string {
 	are := " are"
 	if len(files) == 1 {
 		are = " is"
 	}
-	follows := are + " not in this checkout, which is sparse, so the couplings of the code there are unknown; have the whole of it with " +
+	follows := are + " not in this checkout, which is sparse, so " + unknown.inPlace + " unknown; have the whole of it with " +
 		"`git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow"
-	return about(listed(slices.Compact(directories), "directory {names}"+follows, "directories {names}"+follows),
+	return about(listed(directoriesOf(files), "directory {names}"+follows, "directories {names}"+follows),
 		counted(len(files), "Go file", "Go files")+" in ", "")
+}
+
+// directoriesOf are those of the files, sorted, each once.
+func directoriesOf(files []string) []string {
+	directories := make([]string, len(files))
+	for i, each := range files {
+		directories[i] = path.Dir(each)
+	}
+	slices.Sort(directories)
+	return slices.Compact(directories)
 }
 
 func untied(facts Facts) string {

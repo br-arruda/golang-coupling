@@ -279,10 +279,12 @@ func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
 func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplings(t *testing.T) {
 	one, two := []string{"a.go"}, []string{"a.go", "b.go"}
 
-	got := append(OfChange(Facts{Platform: platform, NotBuilt: one, Excluded: one, Unreadable: one, PartialModule: "example.com/all", OutsideModules: one}).Notes,
+	got := append(OfChange(Facts{Platform: platform, NotBuilt: one, Excluded: one, Unreadable: one, PartialModule: "example.com/all", OutsideModules: one, NotCheckedOut: []string{"a/a.go"}}).Notes,
 		OfChange(Facts{Platform: platform, NotBuilt: two, Excluded: two, Unreadable: two}).Notes...)
 
 	want := []Note{
+		{"files-not-checked-out", "1 Go file in 1 directory (a) is not in this checkout, which is sparse, so what changed in what the code there declares is unknown; " +
+			"have the whole of it with `git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow."},
 		{"files-not-built", "1 file (a.go) does not build for linux/amd64 with cgo, so what changed in what it declares is unknown."},
 		{"files-excluded", "1 file (a.go) was left out by the configuration, so what changed in what it declares is unknown."},
 		{"files-unreadable", "1 file (a.go) could not be read or parsed, so what changed in what it declares is unknown."},

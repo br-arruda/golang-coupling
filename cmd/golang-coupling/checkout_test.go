@@ -55,14 +55,16 @@ func sparseShop(t *testing.T, options ...string) string {
 }
 
 func TestEveryOutputSaysOnceThatTheCheckoutIsSparse(t *testing.T) {
-	const note = "2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, so the couplings of the code there are unknown"
+	const note = "2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, so "
 	clone := sparseShop(t)
 	for _, flags := range []string{
 		"", "--summary", "--json", "--check", "--ai", "--hotspots", "--hotspots --json", "--deps", "--deps --json", "--impact cmd/shop", "--trace Port",
-		"--changed-since HEAD",
 	} {
-		t.Run(flags, func(t *testing.T) { wantSaidOnce(t, succeed(t, append(strings.Fields(flags), clone)...), note) })
+		t.Run(flags, func(t *testing.T) {
+			wantSaidOnce(t, succeed(t, append(strings.Fields(flags), clone)...), note+"the couplings of the code there are unknown")
+		})
 	}
+	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", clone), note+"what changed in what the code there declares is unknown")
 	for _, flags := range []string{"", "--summary", "--check", "--ai", "--json"} {
 		if printed := succeed(t, append(strings.Fields(flags), clone)...); !strings.Contains(printed, "2 Go file(s) are not in the sparse checkout") {
 			t.Errorf("with %q the reason of the grade is not that the checkout is sparse:\n%s", flags, printed)
