@@ -20,8 +20,6 @@ type Summary struct {
 	Project  *coupling.Project
 	Report   balance.Report
 	Manifest manifest.Manifest
-	// AllIssues says that the Low issues were asked for: without it the report leaves them out.
-	AllIssues bool
 	// BlindSpots asks for the description of each blind spot, in place of their number.
 	BlindSpots bool
 }
@@ -73,14 +71,13 @@ func (s Summary) issues() string {
 			lines = append(lines, fmt.Sprintf("%s %s: %d%s", each.symbol, each.is, count, each.advice))
 		}
 	}
-	switch {
-	case len(lines) > 0:
-		return section("Detected Issues:", lines...)
-	case s.AllIssues:
-		return "Detected Issues: None\n"
-	default:
-		return "Detected Issues: None (use --all to see Low severity)\n"
+	if s.Report.LowLeftOut > 0 {
+		lines = append(lines, fmt.Sprintf("⚪ Low: %d not listed — see --all", s.Report.LowLeftOut))
 	}
+	if len(lines) == 0 {
+		return "Detected Issues: None\n"
+	}
+	return section("Detected Issues:", lines...)
 }
 
 // maxPriorities is how many issues are shown one by one.

@@ -31,6 +31,7 @@ Balance State:
 Detected Issues:
   🟠 High: 1 (should fix)
   🟡 Medium: 3
+  ⚪ Low: 1 not listed — see --all
 
 Top Priorities:
   - [High] Cascading Change Risk: ./internal/order → ./internal/store

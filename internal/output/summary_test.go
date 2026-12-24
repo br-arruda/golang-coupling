@@ -46,9 +46,23 @@ func TestTheListedIssuesAreCountedBySeverity(t *testing.T) {
 	}
 }
 
-func TestWithNoIssueListedTheSummarySaysSoAndHowToSeeThoseLeftOut(t *testing.T) {
-	expect(t, Summary{Project: coupling.NewProject(module)}, "\nDetected Issues: None (use --all to see Low severity)\n")
-	expect(t, Summary{Project: coupling.NewProject(module), AllIssues: true}, "\nDetected Issues: None\n")
+func TestTheLowIssuesLeftOutAreCountedWithHowToSeeThem(t *testing.T) {
+	const line = "  ⚪ Low: 10 not listed — see --all\n"
+	for _, test := range []struct {
+		listed []balance.Issue
+		want   string
+	}{
+		{issuesOf(balance.Medium, 1), "  🟡 Medium: 1\n" + line},
+		{nil, line},
+	} {
+		summary := Summary{Project: coupling.NewProject(module), Report: balance.Report{Issues: test.listed, LowLeftOut: 10}}
+
+		expect(t, summary, "\nDetected Issues:\n"+test.want+"\n")
+	}
+}
+
+func TestWithNoIssueAtAllTheSummarySaysSo(t *testing.T) {
+	expect(t, Summary{Project: coupling.NewProject(module)}, "\nDetected Issues: None\n")
 }
 
 func TestTheFirstThreeIssuesAreTheTopPriorities(t *testing.T) {
