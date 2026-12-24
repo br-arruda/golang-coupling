@@ -49,7 +49,7 @@ func (r Report) volatile(packages []coupling.Package) string {
 // commitsAndBasis does not repeat the commits when it is them that the volatility rests on. Those of a package that the
 // history does not cover are not known.
 func commitsAndBasis(evidence coupling.VolatilityEvidence) []string {
-	commits := atLeast(evidence) + fmt.Sprint(evidence.Commits)
+	commits := atLeast(evidence.HistoryCut) + fmt.Sprint(evidence.Commits)
 	switch {
 	case !evidence.HistoryRead:
 		return []string{"not known", basisOf(evidence)}
@@ -66,7 +66,7 @@ func (r Report) together() string {
 	}
 	var rows [][]string
 	for _, each := range firstOf(slices.SortedFunc(slices.Values(r.CoChanges), compareCoChanges), r.All) {
-		rows = append(rows, []string{"`" + each.FirstFile + "`", "`" + each.SecondFile + "`", fmt.Sprint(each.Commits), ratioOf(each)})
+		rows = append(rows, []string{"`" + each.FirstFile + "`", "`" + each.SecondFile + "`", atLeast(each.HistoryCut) + fmt.Sprint(each.Commits), ratioOf(each)})
 	}
 	return "This is what the history shows, evidence to confirm and not issues: the two files may share knowledge, or have " +
 		"changed together by chance. Pairs between packages that refer to each other are listed too.\n\n" +

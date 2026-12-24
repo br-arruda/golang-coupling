@@ -45,7 +45,7 @@ func TestTheHistoryShowsTheCommitsOfThePackagesOfHighVolatility(t *testing.T) {
 
 func TestTheFilesThatChangedTogetherComeFromTheHighestRatio(t *testing.T) {
 	together := []balance.CoChange{
-		{FirstFile: "a/a.go", SecondFile: "b/b.go", Commits: 14, Ratio: 0.28},
+		{FirstFile: "a/a.go", SecondFile: "b/b.go", Commits: 14, HistoryCut: true, Ratio: 0.28},
 		{FirstFile: "a/a.go", SecondFile: "c/c.go", Commits: 4, Ratio: 2.0 / 3},
 		{FirstFile: "a/z.go", SecondFile: "c/c.go", Commits: 3, Ratio: 1},
 		{FirstFile: "a/b.go", SecondFile: "c/d.go", Commits: 3, Ratio: 1},
@@ -71,7 +71,7 @@ This is what the history shows, evidence to confirm and not issues: the two file
 | 'a/z.go' | 'c/c.go' | 3 | 100% |
 | 'a/a.go' | 'c/c.go' | 4 | 66% |
 | 'a/a.go' | 'e/e.go' | 4 | 57% |
-| 'a/a.go' | 'b/b.go' | 14 | 28% |
+| 'a/a.go' | 'b/b.go' | at least 14 | 28% |
 
 `))
 	if together[0].Commits != 14 {

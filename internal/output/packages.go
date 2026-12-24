@@ -69,15 +69,15 @@ func basisOf(evidence coupling.VolatilityEvidence) string {
 	case coupling.OverrideBasis:
 		return "declared"
 	case coupling.HistoryBasis:
-		return atLeast(evidence) + numbered(evidence.Commits, "%d commit", "%d commits")
+		return atLeast(evidence.HistoryCut) + numbered(evidence.Commits, "%d commit", "%d commits")
 	default:
 		return "no history"
 	}
 }
 
 // atLeast comes before a number of commits when the history is cut, which makes it a lower bound.
-func atLeast(evidence coupling.VolatilityEvidence) string {
-	if evidence.HistoryCut {
+func atLeast(historyCut bool) string {
+	if historyCut {
 		return "at least "
 	}
 	return ""
