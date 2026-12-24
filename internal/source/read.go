@@ -32,6 +32,8 @@ type Reading struct {
 	Untied []Untied
 	// OutsideNotRead says that the project imports packages from outside it, whose types are not known.
 	OutsideNotRead bool
+	// Lost are the uses of a name that the package of the project that should declare it does not, by package, file and line.
+	Lost []Lost
 }
 
 // Unparsed is a file that was not read whole.
@@ -70,7 +72,7 @@ func Read(found *Discovery) *Reading {
 
 // told is the answer, with what each package keeps of what could not be read of it.
 func (r *reader) told() *Reading {
-	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside}
+	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost)}
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
 		reading.Unparsed = append(reading.Unparsed, each.unparsed...)
