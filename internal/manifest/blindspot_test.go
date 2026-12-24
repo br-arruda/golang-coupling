@@ -19,7 +19,7 @@ func TestEveryAnalysisListsWhatNoRunCanSee(t *testing.T) {
 		{"domain-or-integration-type", []string{"struct", "domain", "integration", "Model"}},
 		{"indirect-writes", []string{"address", "method with a pointer receiver"}},
 		{"other-platforms", []string{platform, "other systems"}},
-		{"tests-and-generated-files", []string{"Test files", "generated files", "no sources"}},
+		{"tests-and-generated-files", []string{"Test files", "generated files", "no sources", "imports of the test files", "no hidden coupling"}},
 	}
 
 	got := New(Facts{Platform: platform}).BlindSpots
