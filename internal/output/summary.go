@@ -71,13 +71,17 @@ func (s Summary) issues() string {
 			lines = append(lines, fmt.Sprintf("%s %s: %d%s", each.symbol, each.is, count, each.advice))
 		}
 	}
+	title := "Detected Issues:"
+	if len(lines) == 0 {
+		title += " None"
+	}
 	if s.Report.LowLeftOut > 0 {
 		lines = append(lines, fmt.Sprintf("⚪ Low: %d not listed — see --all", s.Report.LowLeftOut))
 	}
 	if len(lines) == 0 {
-		return "Detected Issues: None\n"
+		return title + "\n"
 	}
-	return section("Detected Issues:", lines...)
+	return section(title, lines...)
 }
 
 // maxPriorities is how many issues are shown one by one.
