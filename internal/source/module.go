@@ -23,9 +23,9 @@ type Module struct {
 
 // ModuleOf is the module of the project that holds an import path, false when none does: the one with the longest path
 // that is the import path or its start up to a "/".
-func (p *Project) ModuleOf(importPath string) (Module, bool) {
+func (d *Discovery) ModuleOf(importPath string) (Module, bool) {
 	var nearest Module
-	for _, each := range p.Modules {
+	for _, each := range d.Modules {
 		if strings.HasPrefix(importPath+"/", each.Path+"/") && len(each.Path) > len(nearest.Path) {
 			nearest = each
 		}

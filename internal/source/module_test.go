@@ -284,7 +284,7 @@ func TestAnImportPathBelongsToTheModuleWithTheLongestPathThatHoldsIt(t *testing.
 	}
 }
 
-func find(t *testing.T, path string) *source.Project {
+func find(t *testing.T, path string) *source.Discovery {
 	t.Helper()
 	project, err := source.Find(path, nil)
 	if err != nil {
@@ -293,7 +293,7 @@ func find(t *testing.T, path string) *source.Project {
 	return project
 }
 
-func modules(t *testing.T, root string, project *source.Project) []string {
+func modules(t *testing.T, root string, project *source.Discovery) []string {
 	t.Helper()
 	var lines []string
 	for _, each := range project.Modules {

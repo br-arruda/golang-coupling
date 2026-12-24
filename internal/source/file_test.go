@@ -165,7 +165,7 @@ func TestAFileThatThePersonCannotOpenIsTold(t *testing.T) {
 	}
 }
 
-func leftOut(t *testing.T, root string, project *source.Project) []string {
+func leftOut(t *testing.T, root string, project *source.Discovery) []string {
 	t.Helper()
 	var lines []string
 	for _, each := range project.LeftOut {
