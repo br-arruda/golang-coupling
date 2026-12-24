@@ -49,8 +49,8 @@ func TestAPackageIsFoundInTheHistoryWhereverItsModuleIsAlsoThroughALink(t *testi
 
 			analysis.DescribeVolatility(project, load(t, analyzed), history, nil)
 
-			wantTraits(t, project, analyzed, ".", false, coupling.VolatilityEvidence{HistoryRead: true, Commits: 1})
-			wantTraits(t, project, analyzed, "pricing", false, coupling.VolatilityEvidence{Subdomain: coupling.Core, HistoryRead: true, Commits: test.commitsOfPricing})
+			wantTraits(t, project, analyzed, ".", false, coupling.VolatilityEvidence{HistoryRead: true, Commits: 1, Days: 1})
+			wantTraits(t, project, analyzed, "pricing", false, coupling.VolatilityEvidence{Subdomain: coupling.Core, HistoryRead: true, Commits: test.commitsOfPricing, Days: 1})
 			wantTraits(t, project, analyzed, "quiet", false, coupling.VolatilityEvidence{HistoryRead: true})
 			if traits, _ := project.Traits(packageOf("quiet")); traits.Volatility.Volatility() != coupling.LowVolatility {
 				t.Errorf("a package that no commit changed is %s, want Low", traits.Volatility.Volatility())
@@ -63,11 +63,16 @@ func TestAPackageIsFoundInTheHistoryWhereverItsModuleIsAlsoThroughALink(t *testi
 // that name the repository of the person.
 func git(t *testing.T, directory string, arguments ...string) {
 	t.Helper()
+	gitAt(t, directory, present.AddDate(0, 0, -9), arguments...)
+}
+
+func gitAt(t *testing.T, directory string, at time.Time, arguments ...string) {
+	t.Helper()
 	command := exec.Command("git", append([]string{
 		"-c", "user.name=Someone", "-c", "user.email=someone@example.com", "-c", "commit.gpgSign=false", "-c", "core.hooksPath=",
 	}, arguments...)...)
 	command.Dir = directory
-	date := present.AddDate(0, 0, -9).Format(time.RFC3339)
+	date := at.Format(time.RFC3339)
 	command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
 	command.Env = append(command.Env, "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
 	if output, err := command.CombinedOutput(); err != nil {
@@ -78,6 +83,11 @@ func git(t *testing.T, directory string, arguments ...string) {
 // commitChange makes one commit that adds a line to each of these files.
 func commitChange(t *testing.T, repository string, files ...string) {
 	t.Helper()
+	commitChangeAt(t, repository, present.AddDate(0, 0, -9), files...)
+}
+
+func commitChangeAt(t *testing.T, repository string, at time.Time, files ...string) {
+	t.Helper()
 	for _, file := range files {
 		before, err := os.ReadFile(file)
 		if err != nil && !os.IsNotExist(err) {
@@ -86,7 +96,7 @@ func commitChange(t *testing.T, repository string, files ...string) {
 		write(t, file, string(before)+"// one more line\n")
 	}
 	git(t, repository, "add", "--all")
-	git(t, repository, "commit", "--quiet", "--message", "a change")
+	gitAt(t, repository, at, "commit", "--quiet", "--message", "a change")
 }
 
 func write(t *testing.T, file, content string) {

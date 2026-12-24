@@ -15,9 +15,10 @@ import (
 func TestThePackagesGetTheirCommitsOfTheWindowUnlessTheHistoryIsTurnedOff(t *testing.T) {
 	repository := repositoryOf(t, writesAVariable)
 	rates := filepath.Join(repository, "internal", "rates", "now.go")
-	for range 3 {
+	for range 2 {
 		commitChange(t, repository, rates)
 	}
+	commitChangeAt(t, repository, present.AddDate(0, 0, -8), rates)
 	twoMonthsLater := present.AddDate(0, 2, 0)
 	for name, test := range map[string]struct {
 		options analysis.Options
@@ -25,9 +26,9 @@ func TestThePackagesGetTheirCommitsOfTheWindowUnlessTheHistoryIsTurnedOff(t *tes
 		history balance.History
 		want    coupling.VolatilityEvidence
 	}{
-		"by default":                 {analysis.Options{}, nil, balance.History{Read: true, Months: 6, Counted: 4}, coupling.VolatilityEvidence{HistoryRead: true, Commits: 4}},
-		"through a link":             {analysis.Options{}, linkTo, balance.History{Read: true, Months: 6, Counted: 4}, coupling.VolatilityEvidence{HistoryRead: true, Commits: 4}},
-		"in a window that is longer": {analysis.Options{Months: 3, Present: twoMonthsLater}, nil, balance.History{Read: true, Months: 3, Counted: 4}, coupling.VolatilityEvidence{HistoryRead: true, Commits: 4}},
+		"by default":                 {analysis.Options{}, nil, balance.History{Read: true, Months: 6, Counted: 4}, coupling.VolatilityEvidence{HistoryRead: true, Commits: 4, Days: 2}},
+		"through a link":             {analysis.Options{}, linkTo, balance.History{Read: true, Months: 6, Counted: 4}, coupling.VolatilityEvidence{HistoryRead: true, Commits: 4, Days: 2}},
+		"in a window that is longer": {analysis.Options{Months: 3, Present: twoMonthsLater}, nil, balance.History{Read: true, Months: 3, Counted: 4}, coupling.VolatilityEvidence{HistoryRead: true, Commits: 4, Days: 2}},
 		"in a window that is over":   {analysis.Options{Months: 1, Present: twoMonthsLater}, nil, balance.History{Read: true, Months: 1}, coupling.VolatilityEvidence{HistoryRead: true}},
 		"with no history":            {analysis.Options{WithoutHistory: true}, nil, balance.History{Months: 6}, coupling.VolatilityEvidence{}},
 	} {
