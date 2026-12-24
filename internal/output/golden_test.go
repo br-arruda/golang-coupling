@@ -195,7 +195,7 @@ func shop() *coupling.Project {
 	command, api, order, tax := in("cmd/shop"), in("internal/api"), in("internal/order"), in("internal/order/tax")
 	billing, store := in("internal/billing"), in("internal/store")
 	sql, memory := in("internal/store/sql"), in("internal/store/memory")
-	project := coupling.NewProject(module)
+	project := analyzed(module)
 	for pkg, traits := range map[coupling.Package]coupling.Traits{
 		command: {Command: true, Volatility: coupling.VolatilityEvidence{Commits: 3}},
 		api:     {Volatility: coupling.VolatilityEvidence{Commits: 4, Override: coupling.MediumVolatility}},
@@ -207,6 +207,7 @@ func shop() *coupling.Project {
 		memory:  {Volatility: coupling.VolatilityEvidence{Commits: 1}},
 	} {
 		traits.Volatility.HistoryRead, traits.Volatility.HistoryCut = true, true
+		traits.Directory = directoryOf(pkg)
 		project.AddPackage(pkg)
 		project.Describe(pkg, traits)
 	}

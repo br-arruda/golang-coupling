@@ -1,6 +1,7 @@
 package coupling
 
 import (
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -74,28 +75,43 @@ func packageIn(module, directory string) Package {
 	return Package{ImportPath: module + "/" + directory, ModulePath: module}
 }
 
-func TestAPersonReadsAPackageOfTheOnlyModuleAsItsDirectoryAndAnyOtherAsItsImportPath(t *testing.T) {
-	project := NewProject(app)
+func TestAPersonReadsAPackageOfTheProjectAsItsDirectoryFromTheAnalyzedOne(t *testing.T) {
+	workspace := NewProject(app, tools)
+	workspace.SetRoot(filepath.FromSlash("/src/app"))
 	for _, test := range []struct {
-		pkg  Package
-		want string
+		pkg       Package
+		directory string
+		want      string
 	}{
-		{packageIn(app, "internal/balance"), "./internal/balance"},
-		{packageIn(app, ""), "."},
-		{packageIn("example.com/other", "internal/balance"), "example.com/other/internal/balance"},
-		{packageIn("example.com/other", ""), "example.com/other"},
-		{Package{ImportPath: "net/http"}, "net/http"},
+		{packageIn(app, ""), "/src/app", "."},
+		{packageIn(app, "internal/store"), "/src/app/internal/store", "./internal/store"},
+		{packageIn(tools, ""), "/src/app/build/tools", "./build/tools"},
+		{packageIn(tools, "internal/store"), "/src/app/build/tools/internal/store", "./build/tools/internal/store"},
+		{packageIn(app, "..odd"), "/src/app/..odd", "./..odd"},
+
+		{packageIn(app, "above"), "/src", "example.com/app/above"},
+		{packageIn(app, "beside"), "/src/application", "example.com/app/beside"},
+		{packageIn(app, "unknown"), "", "example.com/app/unknown"},
+		{packageIn("example.com/other", "store"), "/src/app/store", "example.com/other/store"},
+		{Package{ImportPath: "net/http"}, "/src/app/http", "net/http"},
 	} {
-		if got := project.DisplayName(test.pkg); got != test.want {
-			t.Errorf("%s is shown as %q, want %q", test.pkg.ImportPath, got, test.want)
+		workspace.Describe(test.pkg, Traits{Directory: filepath.FromSlash(test.directory)})
+		if got := workspace.DisplayName(test.pkg); got != test.want {
+			t.Errorf("%s in %q is shown as %q, want %q", test.pkg.ImportPath, test.directory, got, test.want)
 		}
+	}
+	if got, want := workspace.DisplayName(packageIn(app, "cmd")), "example.com/app/cmd"; got != want {
+		t.Errorf("a package that was not described is shown as %q, want %q", got, want)
 	}
 }
 
-func TestAPersonReadsEveryPackageOfAWorkspaceAsItsImportPath(t *testing.T) {
-	workspace := NewProject(app, tools)
-	for _, pkg := range []Package{packageIn(app, ""), packageIn(app, "lint"), packageIn(tools, ""), packageIn(tools, "lint"), {ImportPath: "net/http"}} {
-		if got := workspace.DisplayName(pkg); got != pkg.ImportPath {
+func TestAProjectThatWasNotToldItsDirectoryShowsItsPackagesByTheirImportPaths(t *testing.T) {
+	project := NewProject(app)
+	store, cache := packageIn(app, "store"), packageIn(app, "cache")
+	project.Describe(store, Traits{Directory: filepath.FromSlash("/src/app/store")})
+
+	for _, pkg := range []Package{store, cache} {
+		if got := project.DisplayName(pkg); got != pkg.ImportPath {
 			t.Errorf("%s is shown as %q, want its import path", pkg.ImportPath, got)
 		}
 	}

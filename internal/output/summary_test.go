@@ -3,6 +3,7 @@ package output
 import (
 	"errors"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -104,10 +105,11 @@ func TestAPriorityNamesAPackageAsAPersonReadsIt(t *testing.T) {
 		project *coupling.Project
 		want    string
 	}{
-		{"the root of the module and a package that it does not hold", coupling.NewProject(module), ". → net/http"},
-		{"a workspace of two modules", coupling.NewProject(module, tools), module + " → net/http"},
+		{"the root of the module and a package that it does not hold", analyzed(module), ". → net/http"},
+		{"a workspace of two modules", analyzed(module, tools), ". → net/http"},
 	} {
 		test.project.AddPackage(root)
+		test.project.Describe(root, coupling.Traits{Directory: directoryOf(root)})
 		issue := balance.Issue{Kind: balance.HiddenCoupling, Severity: balance.High, Source: module, Target: "net/http"}
 
 		got := written(t, Summary{Project: test.project, Report: balance.Report{Issues: []balance.Issue{issue}}})
@@ -178,6 +180,18 @@ func written(t *testing.T, output interface{ Write(io.Writer) error }) string {
 		t.Fatal(err)
 	}
 	return text.String()
+}
+
+// analyzed is a project of these modules that knows its directory.
+func analyzed(modules ...string) *coupling.Project {
+	project := coupling.NewProject(modules...)
+	project.SetRoot(filepath.FromSlash("/src/shop"))
+	return project
+}
+
+// directoryOf is where a package of the module is, in the directory of the analyzed project.
+func directoryOf(pkg coupling.Package) string {
+	return filepath.Join(filepath.FromSlash("/src/shop"), filepath.FromSlash(strings.TrimPrefix(pkg.ImportPath, module)))
 }
 
 func in(directory string) coupling.Package {

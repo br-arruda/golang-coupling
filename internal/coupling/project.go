@@ -3,12 +3,15 @@ package coupling
 import (
 	"cmp"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 )
 
 // Project is the set of modules that are analyzed together: one module, or the modules of a workspace.
 type Project struct {
+	// root is the analyzed directory, empty when the project was not told which one it is.
+	root       string
 	modules    map[string]bool
 	packages   map[string]Package
 	references map[pair][]Reference
@@ -48,6 +51,9 @@ func NewProject(modulePaths ...string) *Project {
 	}
 	return project
 }
+
+// SetRoot tells the project which directory is analyzed, by its absolute path. A person reads the packages from there.
+func (p *Project) SetRoot(directory string) { p.root = directory }
 
 // Distance is how far the target is from the source, a package of the project.
 func (p *Project) Distance(source, target Package) Distance {
@@ -89,17 +95,18 @@ func withoutLayout(directory string) []string {
 	})
 }
 
-// DisplayName is the name a person reads: the directory of a package of the project from the root of its module, and
-// the import path of any other package, so that the two never read alike. In a workspace of several modules, which may
-// have the same directories, it is the import path of every package.
+// DisplayName is the name a person reads: the directory of a package of the project from the analyzed one, with "/" on
+// every system, and the import path of any other package, so that the two never read alike. A package whose directory is
+// not known, or not in the analyzed one, reads as its import path too.
 func (p *Project) DisplayName(pkg Package) string {
+	inside, err := filepath.Rel(p.root, p.traits[pkg].Directory)
 	switch {
-	case len(p.modules) > 1 || !p.contains(pkg):
+	case p.root == "" || err != nil || !filepath.IsLocal(inside):
 		return pkg.ImportPath
-	case pkg.directory() == "":
+	case inside == ".":
 		return "."
 	default:
-		return "./" + pkg.directory()
+		return "./" + filepath.ToSlash(inside)
 	}
 }
 
