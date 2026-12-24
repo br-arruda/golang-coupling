@@ -76,3 +76,44 @@ func TestAFileNeverTakesTheChangesOfAnotherWithTheSameEnding(t *testing.T) {
 		t.Errorf("a/store.go, which does not exist, has %d commits", got)
 	}
 }
+
+func TestAnyPathInsideARepositoryReadsTheWholeRepository(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "main.go", "internal/a/store.go")
+
+	for _, path := range []string{".", "internal", "internal/a/store.go"} {
+		history := read(t, filepath.Join(r.dir, filepath.FromSlash(path)), 6)
+
+		wantCommits(t, history, map[string]int{"main.go": 1, "internal/a/store.go": 1})
+	}
+}
+
+func TestAFileOfTheProjectIsMatchedToItsHistoryByItsPathFromTheRoot(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "internal/a/store.go")
+
+	history := read(t, filepath.Join(r.dir, "internal"), 6)
+
+	file, err := filepath.EvalSymlinks(filepath.Join(r.dir, "internal", "a", "store.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromRoot, err := filepath.Rel(history.Root, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := history.Commits[filepath.ToSlash(fromRoot)]; got != 1 {
+		t.Errorf("with the root %q, %q is %q and has %d commits, want 1", history.Root, file, fromRoot, got)
+	}
+}
+
+func TestTheRepositoryIsTheOneOfThePathAlsoInsideAHookOfAnother(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "main.go")
+	other := newRepository(t)
+	other.commitChange(daysAgo(9), "other.go")
+	t.Setenv("GIT_DIR", filepath.Join(other.dir, ".git"))
+	t.Setenv("GIT_WORK_TREE", other.dir)
+
+	wantCommits(t, read(t, r.dir, 6), map[string]int{"main.go": 1})
+}

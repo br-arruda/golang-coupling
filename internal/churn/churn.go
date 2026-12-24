@@ -8,6 +8,9 @@ import (
 
 // History is what the commits of a window say about the Go files of a repository, tests left out.
 type History struct {
+	// Root is the absolute path of the root of the repository, in the form of this system and with its symbolic links
+	// resolved: resolve those of a file too before taking its path from here.
+	Root string
 	// Commits is the number of commits that changed each file, under its path from the root of the repository, with "/".
 	Commits map[string]int
 }
@@ -15,16 +18,20 @@ type History struct {
 // commitMark is what git writes before the files of each commit. No path is mistaken for it: only Go files are read.
 const commitMark = "COMMIT"
 
-// Read reads the commits of the last months.
+// Read reads the commits of the last months of the whole repository that holds the path.
 func Read(path string, months int) (History, error) {
-	log, err := git(path, "log", "--pretty=tformat:"+commitMark, "--name-only", "-z",
+	root, err := rootOf(path)
+	if err != nil {
+		return History{}, err
+	}
+	log, err := git(root, "log", "--pretty=tformat:"+commitMark, "--name-only", "-z",
 		// A renamed or copied file is an added one here: the same paths, without the cost of comparing contents.
 		"--no-renames", "--diff-filter=AM",
 		fmt.Sprintf("--since=%d months ago", months), "--", "*.go")
 	if err != nil {
 		return History{}, err
 	}
-	history := History{Commits: map[string]int{}}
+	history := History{Root: root, Commits: map[string]int{}}
 	for _, files := range changesOf(log) {
 		history.count(files)
 	}
