@@ -28,6 +28,15 @@ func TestAHistoryThatWasNotReadIsToldWithItsReason(t *testing.T) {
 	}
 }
 
+func TestAHistoryCutByAShallowCloneIsToldWithHowToFetchTheRest(t *testing.T) {
+	const remedy = "; fetch the whole history with `git fetch --unshallow`, or with `fetch-depth: 0` in the checkout of a " +
+		"GitHub workflow."
+	expectNotes(t, Facts{Edges: 1}, Note{"shallow-history", "1 commit of the window is at the edge of a shallow clone, so " +
+		"what it changed is not known, commits before it may be missing and the churn may be higher than counted" + remedy})
+	expectNotes(t, Facts{Edges: 12}, Note{"shallow-history", "12 commits of the window are at the edge of a shallow clone, so " +
+		"what they changed is not known, commits before them may be missing and the churn may be higher than counted" + remedy})
+}
+
 func expectNotes(t *testing.T, facts Facts, want ...Note) {
 	t.Helper()
 	facts.Platform = platform

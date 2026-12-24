@@ -19,6 +19,8 @@ type Facts struct {
 	NoHistory NoHistory
 	// GitWords are those with which git failed, when that is why: the text of the error, without "git failed" before it.
 	GitWords string
+	// Edges is the number of commits of the window at the edge of a shallow clone.
+	Edges int
 }
 
 // New writes the manifest of the analysis with these facts.
