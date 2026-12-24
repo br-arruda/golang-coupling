@@ -157,3 +157,40 @@ func TestAFieldOrAMethodThatATypeDoesNotHaveIsANameThatWasNotFoundWhereItsPackag
 		})
 	}
 }
+
+func TestAFileThatIsNotReadMakesAPackageLackNamesOnlyWhenItIsOfThePackage(t *testing.T) {
+	for name, test := range map[string]struct {
+		file, text string
+		want       []string
+	}{
+		"for another platform, by its name":       {"kit/kit_windows.go", "package kit\n", []string{"Gone"}},
+		"for another platform, by its constraint": {"kit/more.go", "//go:build darwin\n\npackage kit\n", []string{"Gone"}},
+		"behind a tag":                        {"kit/more.go", "//go:build enterprise\n\npackage kit\n", []string{"Gone"}},
+		"whose package clause cannot be read": {"kit/more_windows.go", "pakage kit\n", []string{"Gone"}},
+		"excluded":                            {"kit/left.go", "package kit\n", []string{"Gone"}},
+		"of a program beside the package":     {"kit/gen.go", "//go:build ignore\n\npackage main\n", nil},
+		"that only documents the directory":   {"kit/doc.go", "package documentation\n", nil},
+		"of the tests":                        {"kit/kit_test.go", "package kit\n\nconst Gone = 1\n", nil},
+		"of the tests, for another platform":  {"kit/kit_windows_test.go", "package kit\n", nil},
+		"none, when a generated file is read": {"kit/zz_generated.go", "package kit\n", nil},
+	} {
+		root := write(t, map[string]string{
+			"go.mod": "module m\n", "kit/kit.go": "package kit\n", test.file: test.text,
+			"use/use.go": "package use\n\nimport \"m/kit\"\n\nvar _ = kit.Gone\n",
+		})
+		found, err := source.Find(root, func(file string) bool { return path.Base(file) == "left.go" })
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		reading := source.Read(found)
+
+		traits, _ := reading.Project.Traits(coupling.Package{ImportPath: "m/kit", ModulePath: "m"})
+		if !slices.Equal(traits.Unfound.Names, test.want) {
+			t.Errorf("beside a file %s, the names that were not found are %q, want %q", name, traits.Unfound.Names, test.want)
+		}
+		if isMistake := len(reading.TypeErrors) > 0; isMistake != (test.want == nil) {
+			t.Errorf("beside a file %s, the name is a mistake of the code: %t, want %t", name, isMistake, test.want == nil)
+		}
+	}
+}

@@ -12,7 +12,7 @@ import (
 )
 
 // In each project the packages of the test use the hub in thirty commits, and a file of it is read, left out by the
-// configuration or left out by the checkout.
+// configuration, left out by the checkout, or built only with a tag or for another platform.
 func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 	const (
 		dependents = "21 other packages of the project depend on this one (threshold: 20). The package changed in 30 commits of the " +
@@ -133,8 +133,17 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 			write(t, settings, "[analysis]\nexclude = ['hub/gone.go']\n")
 			sparse := checkoutOf(t, repository, "--sparse")
 			git(t, sparse, "sparse-checkout", "set", "--no-cone", "/*", "!/hub/gone.go")
+			tagged := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
+				files := hub(commit)
+				files["hub/gone.go"] = "//go:build enterprise\n\n" + files["hub/gone.go"]
+				return files
+			})
+			elsewhere := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
+				return map[string]string{"hub/hub.go": test.read(commit), "hub/gone_windows.go": test.not(commit)}
+			})
 			for how, options := range map[string]analysis.Options{
 				"read": {Path: repository}, "left out": {Path: repository, ConfigurationFile: settings}, "not checked out": {Path: sparse},
+				"behind a tag": {Path: tagged}, "for another platform": {Path: elsewhere},
 			} {
 				at := 1
 				if how == "read" {
