@@ -160,7 +160,9 @@ local web server for the interactive panel.
 |---------|---------|-----------------|
 | `git` program | History, co-change and past revisions | Command line |
 | GitHub Actions | The checks of each pull request and push | Workflow in `.github/workflows` |
-| SonarQube Cloud | Static analysis and coverage of this repository | Scan step of the workflow |
+| SonarQube Cloud | Static analysis and coverage of this repository | Scan step of the workflow, which sends the analysis itself; the automatic analysis of the service is off |
+| GitHub Releases | The archives of a version, with their checksums and notes | The workflow of a release, on a version tag that the owner pushes (ADR-010) |
+| GitHub Container Registry | The image of a version, `ghcr.io/br-arruda/golang-coupling` | The same workflow; nothing else pushes there |
 
 ## Diagram
 

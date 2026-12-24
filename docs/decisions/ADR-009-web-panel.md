@@ -87,7 +87,8 @@ them is done.
 ## Consequences
 
 - A person sees the panel with no network, and nothing of the analysis leaves the machine.
-- The binary grows by the pages (about 460 KB) and by the graph library, whose size was not
+- The binary grows by the pages, which are 38 KB with the first view (the pages of the original
+  were about 460 KB), and by the graph library when its view comes, whose size was not
   measured. The library is fetched once by someone with a network, who checks its licence and
   records its checksum; a newer version of it is a step made by hand.
 - The panel has a document of its own to keep beside the one of `--json`, and pages of its own to
