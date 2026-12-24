@@ -123,3 +123,64 @@ func TestARevisionThatCannotBeComparedIsToldInALineAndLeavesNothing(t *testing.T
 		wantEmpty(t, left)
 	}
 }
+
+func TestWithABaselineTheGateFailsOnlyOnWhatIsNewOrWorse(t *testing.T) {
+	root := changedShop(t)
+	config := func(name, content string) string {
+		file := filepath.Join(root, name)
+		write(t, file, content)
+		return file
+	}
+	medium := config("medium.toml", "[volatility]\nmedium = ['internal/rates']\n")
+	const blocks = "\nBlocking New/Worsened Issues:\n  - [High] Cascading Change Risk: ./internal/fresh → ./internal/rates\n\nNot Analyzed (blind spots):\n"
+	left := temporary(t)
+	for _, test := range []struct {
+		args   []string
+		status int
+		want   []string
+	}{
+		{[]string{"v1"}, 1, []string{"Coupling Ratchet Gate\n", "\nBaseline: v1\nGrade: D -> D\n", "\nNew issues: 1 (fail-on: High or higher)\nWorsened issues: 0\nStatus: ❌ FAILED\n" + blocks}},
+		{[]string{"v1", "--fail-on", "critical"}, 0, []string{"(fail-on: Critical or higher)\n", "Status: ✅ PASSED\n\nNot Analyzed (blind spots):\n"}},
+		{[]string{"v1", "-c", medium}, 0, []string{"\nNew issues: 1 (fail-on: High or higher)\n", "Status: ✅ PASSED\n"}},
+		{[]string{"v1", "-c", medium, "--fail-on", "medium"}, 1, []string{"\n  - [Medium] Global Complexity: ./internal/fresh → ./internal/rates\n"}},
+	} {
+		var stdout, stderr strings.Builder
+
+		status := run(append([]string{root, "--check", "--baseline"}, test.args...), present, &stdout, &stderr)
+
+		if status != test.status || stderr.Len() != 0 {
+			t.Errorf("golang-coupling --check --baseline %v exited %d and says %q, want %d and nothing", test.args, status, stderr.String(), test.status)
+		}
+		for _, want := range test.want {
+			if !strings.Contains(stdout.String(), want) {
+				t.Errorf("golang-coupling --check --baseline %v printed\n%s\nwant it to contain\n%s", test.args, stdout.String(), want)
+			}
+		}
+		wantEmpty(t, left)
+	}
+}
+
+func TestTheDocumentHasTheDifferenceFromTheBaseline(t *testing.T) {
+	root := changedShop(t)
+	for _, want := range []string{
+		"\n  \"diff\": {\n    \"new_issues\": [\n", `"source": "example.com/shop/internal/fresh",`,
+		`"file_path": "internal/old/old.go",`, `
+    "worsened_issues": [],
+    "unchanged": 1,
+    "score_delta": 0,
+    "grade_change": {
+      "baseline": "D",
+      "current": "D"
+    }
+  }
+}
+`,
+	} {
+		if printed := succeed(t, "--json", "--baseline", "v1", root); !strings.Contains(printed, want) {
+			t.Errorf("golang-coupling --json --baseline v1 printed\n%s\nwant it to contain\n%s", printed, want)
+		}
+	}
+	if printed := succeed(t, "--json", root); strings.Contains(printed, `"diff"`) {
+		t.Errorf("golang-coupling --json printed a difference with no baseline:\n%s", printed)
+	}
+}
