@@ -123,6 +123,42 @@ func TestALinkIsFollowedOnlyToAGoFileOfTheAnalyzedDirectory(t *testing.T) {
 	}
 }
 
+// The server goes on while the person works, and what is then in the place of the project was not analyzed.
+func TestAfterTheAnalyzedDirectoryIsReplacedNothingIsGiven(t *testing.T) {
+	for name, replace := range map[string]struct {
+		by  func(t *testing.T, root, other string)
+		why string
+	}{
+		"by a link": {func(t *testing.T, root, other string) { link(t, other, root) }, "it is outside the analyzed directory"},
+		"by another directory": {func(t *testing.T, root, other string) {
+			if err := os.Rename(other, root); err != nil {
+				t.Fatal(err)
+			}
+		}, "another directory is now in the place of the analyzed one"},
+		"by nothing": {func(*testing.T, string, string) {}, "cannot be read"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			above := newDirectory(t)
+			root, other := filepath.Join(above, "project"), filepath.Join(above, "other")
+			put(t, root, "a.go", "package a\n")
+			put(t, other, "a.go", "SECRET\n")
+			server := handler(address, naming(root, "a.go", 1))
+			given(t, askOf(server, "file=a.go&line=1"))
+
+			if err := os.Rename(root, filepath.Join(above, "moved")); err != nil {
+				t.Fatal(err)
+			}
+			replace.by(t, root, other)
+
+			answer := askOf(server, "file=a.go&line=1")
+			if answer.Code == http.StatusOK || strings.Contains(answer.Body.String(), "SECRET") || strings.Contains(answer.Body.String(), above) {
+				t.Errorf("the answer is %d and\n%s\nwant a refusal with no path of the machine", answer.Code, answer.Body)
+			}
+			wantWhy(t, answer, replace.why)
+		})
+	}
+}
+
 func TestADirectoryAndAFileThatIsNotThereAreRefused(t *testing.T) {
 	root := newDirectory(t)
 	put(t, root, "directory.go/a.go", "package a\n")
@@ -222,10 +258,14 @@ func askLines(analyzed Analyzed, file string, line int) *httptest.ResponseRecord
 }
 
 func askQuery(analyzed Analyzed, query string) *httptest.ResponseRecorder {
+	return askOf(handler(address, analyzed), query)
+}
+
+func askOf(server http.Handler, query string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, "/api/lines", nil)
 	request.URL.RawQuery, request.Host = query, address
 	answer := httptest.NewRecorder()
-	handler(address, analyzed).ServeHTTP(answer, request)
+	server.ServeHTTP(answer, request)
 	return answer
 }
 
