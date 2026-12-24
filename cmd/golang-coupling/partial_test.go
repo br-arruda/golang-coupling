@@ -60,7 +60,7 @@ func TestNoFlagAddsNorChangesAFileOfAPartialClone(t *testing.T) {
 }
 
 func TestWhatAPartialCloneLacksIsToldOnceWithItsRemedy(t *testing.T) {
-	const remedy = "; fetch what is missing with `git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow"
+	const remedy = "; fetch what is missing with `git fetch --refetch --no-filter`, or with `git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow"
 	repository := changingShop(t)
 	for filter, lacks := range map[string]string{"blob:none": "files to read (1 of 3)", "tree:0": "lists of the files in directories (at least 1)"} {
 		clone := partialClone(t, repository, filter)

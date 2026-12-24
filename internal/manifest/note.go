@@ -153,6 +153,7 @@ const fetchAll = "fetch the whole history with `git fetch --unshallow`, or with 
 
 // fetchMissing is what gives a partial clone what it lacks. A checkout of a workflow makes one when it is given either.
 const fetchMissing = "fetch what is missing with `git fetch --refetch --no-filter`, " +
+	"or with `git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, " +
 	"or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow"
 
 // thatLacks says that the clone is a partial one, without this.
