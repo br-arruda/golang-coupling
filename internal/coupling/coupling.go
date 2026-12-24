@@ -3,7 +3,10 @@
 // Software Design".
 package coupling
 
-import "strings"
+import (
+	"cmp"
+	"strings"
+)
 
 // Package is a Go package. Its import path is its identity.
 type Package struct {
@@ -17,17 +20,17 @@ func (p Package) directory() string {
 	return strings.TrimPrefix(strings.TrimPrefix(p.ImportPath, p.ModulePath), "/")
 }
 
-// Coupling is one reference from a package to another.
+func comparePackages(a, b Package) int { return cmp.Compare(a.ImportPath, b.ImportPath) }
+
+// Coupling is what ties a package to another: all the references that it makes to it.
 type Coupling struct {
-	Source   Package
-	Target   Package
-	Strength Strength
-	Distance Distance
-	// Volatility is that of the target.
+	Source Package
+	Target Package
+	// Strength is the strongest among the references.
+	Strength   Strength
+	Distance   Distance
 	Volatility Volatility
-	// File and Line are where the source makes the reference.
-	File string
-	Line int
+	References []Reference
 }
 
 // Internal reports whether the target belongs to the analyzed project.

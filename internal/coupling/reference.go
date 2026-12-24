@@ -1,5 +1,7 @@
 package coupling
 
+import "cmp"
+
 // Reference is one place where a package uses another.
 type Reference struct {
 	Kind Kind
@@ -8,6 +10,28 @@ type Reference struct {
 	Line int
 	// Name is what the reference is to, as the source names it.
 	Name string
+}
+
+// compareReferences leaves no tie between two references that differ, so that the order in which they were added never
+// shows.
+func compareReferences(a, b Reference) int {
+	return cmp.Or(
+		cmp.Compare(a.File, b.File),
+		cmp.Compare(a.Line, b.Line),
+		cmp.Compare(a.Kind, b.Kind),
+		cmp.Compare(a.Name, b.Name),
+	)
+}
+
+// strongest is the greatest strength that the references show.
+func strongest(references []Reference) Strength {
+	var most Strength
+	for _, reference := range references {
+		if strength := reference.Kind.Strength(); strength.Value() > most.Value() {
+			most = strength
+		}
+	}
+	return most
 }
 
 // Kind is how a reference uses the other package, which says what the source knows of it. Its text is its name.

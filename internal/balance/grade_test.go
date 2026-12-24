@@ -73,10 +73,13 @@ func issuesWith(counts map[Severity]int) []Issue {
 
 // projectWith makes a project with this many internal couplings, and one that is external.
 func projectWith(internal int) *coupling.Project {
-	project := coupling.NewProject("example.com/app")
-	project.AddCoupling(coupling.Coupling{Distance: coupling.ExternalModule})
-	for line := range internal {
-		project.AddCoupling(coupling.Coupling{Distance: coupling.DifferentPackage, Line: line})
+	const module = "example.com/app"
+	project := coupling.NewProject(module)
+	hub := coupling.Package{ImportPath: module + "/hub", ModulePath: module}
+	project.AddReference(hub, coupling.Package{ImportPath: "net/http"}, coupling.Reference{Kind: coupling.Call})
+	for i := range internal {
+		target := coupling.Package{ImportPath: fmt.Sprintf("%s/p%d", module, i), ModulePath: module}
+		project.AddReference(hub, target, coupling.Reference{Kind: coupling.Call})
 	}
 	return project
 }

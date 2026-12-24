@@ -9,29 +9,20 @@ import (
 
 // Project is the set of modules that are analyzed together: one module, or the modules of a workspace.
 type Project struct {
-	modules   map[string]bool
-	packages  map[string]Package
-	couplings []Coupling
-	// By import path: the other packages of the project that each package refers to, and those that refer to it.
-	dependencies, dependents neighbours
+	modules    map[string]bool
+	packages   map[string]Package
+	references map[pair][]Reference
 }
 
-type neighbours map[string]map[string]bool
-
-func (n neighbours) add(pkg, neighbour Package) {
-	if n[pkg.ImportPath] == nil {
-		n[pkg.ImportPath] = map[string]bool{}
-	}
-	n[pkg.ImportPath][neighbour.ImportPath] = true
-}
+// pair is what a coupling ties.
+type pair struct{ source, target Package }
 
 // NewProject makes a project of the modules with these paths.
 func NewProject(modulePaths ...string) *Project {
 	project := &Project{
-		modules:      map[string]bool{},
-		packages:     map[string]Package{},
-		dependencies: neighbours{},
-		dependents:   neighbours{},
+		modules:    map[string]bool{},
+		packages:   map[string]Package{},
+		references: map[pair][]Reference{},
 	}
 	for _, path := range modulePaths {
 		project.modules[path] = true
@@ -98,41 +89,34 @@ func (p *Project) AddPackage(pkg Package) { p.packages[pkg.ImportPath] = pkg }
 
 // Packages lists the packages by import path.
 func (p *Project) Packages() []Package {
-	return slices.SortedFunc(maps.Values(p.packages), func(a, b Package) int {
-		return cmp.Compare(a.ImportPath, b.ImportPath)
-	})
+	return slices.SortedFunc(maps.Values(p.packages), comparePackages)
 }
 
-// AddCoupling puts in the project a coupling whose source is one of its packages.
-func (p *Project) AddCoupling(c Coupling) {
-	p.couplings = append(p.couplings, c)
-	if c.Internal() && c.Source.ImportPath != c.Target.ImportPath {
-		p.dependencies.add(c.Source, c.Target)
-		p.dependents.add(c.Target, c.Source)
+// AddReference puts in the project a reference that one of its packages makes to another package, of the project or not.
+// What a package refers to inside itself is no coupling, and is not kept.
+func (p *Project) AddReference(source, target Package, reference Reference) {
+	if source.ImportPath == target.ImportPath {
+		return
 	}
+	tied := pair{source, target}
+	p.references[tied] = append(p.references[tied], reference)
 }
 
-// Couplings lists the couplings by source, target, file and line.
+// Couplings lists the couplings by source and target, each with its references by file and line.
 func (p *Project) Couplings() []Coupling {
-	return slices.SortedFunc(slices.Values(p.couplings), compareCouplings)
+	couplings := make([]Coupling, 0, len(p.references))
+	for tied, references := range p.references {
+		couplings = append(couplings, Coupling{
+			Source:     tied.source,
+			Target:     tied.target,
+			Strength:   strongest(references),
+			Distance:   p.Distance(tied.source, tied.target),
+			Volatility: UnknownVolatility,
+			References: slices.SortedFunc(slices.Values(references), compareReferences),
+		})
+	}
+	slices.SortFunc(couplings, func(a, b Coupling) int {
+		return cmp.Or(comparePackages(a.Source, b.Source), comparePackages(a.Target, b.Target))
+	})
+	return couplings
 }
-
-// compareCouplings leaves no tie between two couplings that differ, so that the order in which they were added never
-// shows.
-func compareCouplings(a, b Coupling) int {
-	return cmp.Or(
-		cmp.Compare(a.Source.ImportPath, b.Source.ImportPath),
-		cmp.Compare(a.Target.ImportPath, b.Target.ImportPath),
-		cmp.Compare(a.File, b.File),
-		cmp.Compare(a.Line, b.Line),
-		cmp.Compare(a.Strength, b.Strength),
-		cmp.Compare(a.Distance, b.Distance),
-		cmp.Compare(a.Volatility, b.Volatility),
-	)
-}
-
-// DependencyCount is the number of other packages of the project that the package refers to.
-func (p *Project) DependencyCount(pkg Package) int { return len(p.dependencies[pkg.ImportPath]) }
-
-// DependentCount is the number of other packages of the project that refer to the package.
-func (p *Project) DependentCount(pkg Package) int { return len(p.dependents[pkg.ImportPath]) }
