@@ -136,8 +136,25 @@ func (r *Revision) run(directory string, now *source.Discovery, told func(taken)
 		return nil, made.explain(err, r.options, r.name)
 	}
 	read := what.withoutUnused(got.found)
+	got.Unsure = r.packagesOf(read.unsure, now)
 	got.Manifest.Notes = append(got.Manifest.Notes, r.notesOf(made, without, read, told(read))...)
 	return got, nil
+}
+
+// packagesOf are the import paths of the packages of now with one of these files, given by their paths from the analyzed directory.
+func (r *Revision) packagesOf(files []string, now *source.Discovery) map[string]bool {
+	if len(files) == 0 {
+		return nil
+	}
+	packages := map[string]bool{}
+	for _, pkg := range now.Packages {
+		for _, file := range pkg.Files {
+			if slices.Contains(files, pathFrom(r.root, file.Path)) {
+				packages[pkg.ImportPath] = true
+			}
+		}
+	}
+	return packages
 }
 
 // notesOf tell what the copy has that the revision had not, in these words, and what it does not have of the revision.

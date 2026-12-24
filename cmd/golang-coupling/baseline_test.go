@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -281,4 +282,43 @@ func TestTheGatePassesOnGeneratedCodeThatGitIgnoresUntilAChangeWritesInIt(t *tes
 	if status, printed := gate(); status != 1 || !strings.Contains(printed, blocks) {
 		t.Errorf("with a new coupling the gate exited %d and printed\n%s\nwant 1 and\n%s", status, printed, blocks)
 	}
+}
+
+// Two examples declare the same module path, both moved and every file of both was edited: nothing tells which is which.
+func TestIssuesOfAModuleThatNobodyKnowsWhichItWasAreNotComparedAndFailNoGate(t *testing.T) {
+	example := func(directory, edit, code string) map[string]string {
+		return map[string]string{
+			directory + "/go.mod":     "module example\n",
+			directory + "/web/web.go": "package web\n\nimport \"example/gen\"\n\nfunc Set() { " + code + " }\n" + edit,
+		}
+	}
+	files := map[string]string{"go.mod": "module ex.com/m\n", "m.go": "package m\n", ".gitignore": "gen/\n", ".coupling.toml": "[subdomains]\ncore = ['**']\n"}
+	maps.Copy(files, example("one", "", "gen.A = 1"))
+	maps.Copy(files, example("two", "", "gen.B = 1"))
+	root := projectOf(t, files)
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "a start")
+	for from, to := range map[string]string{"one": "demo/one", "two": "demo/two"} {
+		if err := os.MkdirAll(filepath.Join(root, "demo"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(filepath.Join(root, from), filepath.Join(root, filepath.FromSlash(to))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files = example("demo/one", "\n// Edited.\n", "gen.A = 1")
+	maps.Copy(files, example("demo/two", "\n// Edited.\n", "gen.B = 1"))
+	files["demo/one/gen/gen.go"], files["demo/two/gen/gen.go"] = "package gen\n\nvar A int\n", "package gen\n\nvar B int\n"
+	for file, content := range files {
+		write(t, filepath.Join(root, filepath.FromSlash(file)), content)
+	}
+	const note = "2 files that no revision has (demo/one/gen/gen.go, demo/two/gen/gen.go) are of a module, or import one, that may have been more than one of the revision, " +
+		"or in the place of another one, so their couplings there are not compared: an issue about them is told apart, and fails no gate."
+
+	gate, text, document := succeed(t, "--check", "--baseline", "HEAD", root), succeed(t, "--baseline", "HEAD", root), succeed(t, "--baseline", "HEAD", "--json", root)
+
+	wantSaidOnce(t, gate, "New issues: 0 ", "Not compared issues: 1, which do not fail the gate: see the notes of the baseline.\n", "PASSED", note)
+	wantSaidOnce(t, text, "  New: 0\n", "  Not compared: 1\n", "Issues Not Compared:\n  - [High] Cascading Change Risk: ", note)
+	wantSaidOnce(t, document, `"not_compared_issues": [`, `"new_issues": []`, note)
 }

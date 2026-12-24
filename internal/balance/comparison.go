@@ -2,9 +2,12 @@ package balance
 
 import (
 	"cmp"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 // Comparison is what changed from the report of a revision to a later one of the same project.
@@ -16,6 +19,9 @@ type Comparison struct {
 	Worsened []Change
 	// Unchanged is how many of the other issues are in both, those that got better too.
 	Unchanged int
+	// NotCompared are the issues that would be in the first three lists and are about packages of which nobody knows what they
+	// were: those of the later report, and then those of the earlier one.
+	NotCompared []Issue
 	// ScoreDelta is the later balance score less the earlier one.
 	ScoreDelta    float64
 	Before, After Grade
@@ -75,6 +81,42 @@ func Compare(before, after Report) Comparison {
 		}
 	}
 	return comparison
+}
+
+// SetAside is the comparison with the issues about these packages of the later project, by their import paths, as not compared:
+// what changed in them is not known. One that counts the couplings of a package is also about the packages of these.
+func (c Comparison) SetAside(unsure map[string]bool, project *coupling.Project) Comparison {
+	if len(unsure) == 0 {
+		return c
+	}
+	near := maps.Clone(unsure)
+	for _, each := range project.Couplings() {
+		if unsure[each.Source.ImportPath] {
+			near[each.Target.ImportPath] = true
+		}
+		if unsure[each.Target.ImportPath] {
+			near[each.Source.ImportPath] = true
+		}
+	}
+	isUnsure := func(issue Issue) bool {
+		if issue.Kind == HighEfferentCoupling || issue.Kind == HighAfferentCoupling {
+			return near[issue.Source] || near[issue.Target]
+		}
+		return unsure[issue.Source] || unsure[issue.Target]
+	}
+	var worsened []Issue
+	c.Worsened = slices.DeleteFunc(slices.Clone(c.Worsened), func(each Change) bool {
+		if isUnsure(each.Issue) {
+			worsened = append(worsened, each.Issue)
+		}
+		return isUnsure(each.Issue)
+	})
+	of := func(issues []Issue, isWanted bool) []Issue {
+		return slices.DeleteFunc(slices.Clone(issues), func(each Issue) bool { return isUnsure(each) != isWanted })
+	}
+	c.NotCompared = slices.Concat(of(c.New, true), worsened, of(c.Resolved, true))
+	c.New, c.Resolved = of(c.New, false), of(c.Resolved, false)
+	return c
 }
 
 // pairsOf gives, by its place in the later report, the place in the earlier one of each issue that is in both. An issue is

@@ -47,7 +47,7 @@ func baselineOf(name string, revision *analysis.Revision, current *analysis.Anal
 		Project:    then.Project,
 		Manifest:   then.Manifest,
 		CoChanges:  then.CoChanges,
-		Comparison: balance.Compare(then.Report, current.Report),
+		Comparison: balance.Compare(then.Report, current.Report).SetAside(then.Unsure, current.Project),
 	}, nil
 }
 

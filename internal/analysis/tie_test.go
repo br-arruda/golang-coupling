@@ -15,7 +15,7 @@ func TestAFileOfNoRevisionMeansAtTheBaselineWhatItMeansNow(t *testing.T) {
 	const (
 		taken = "1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 that git ignores ("
 		apart = "1 file that no revision has ("
-		isNew = ") is of a module, or imports one, that the revision has neither in the same directory nor with the same path, so its couplings there are told as new."
+		isNew = ") is of a module, or imports one, that the revision did not have, so its couplings there are told as new."
 	)
 	generated := func(imports string) string {
 		return "package gen\n\nimport (\n\t\"fmt\"\n\n\tr \"" + imports + "\"\n)\n\nfunc Set() { r.Current = len(fmt.Sprint()) }\n"
@@ -235,8 +235,7 @@ func TestAReviewFindsTheUsesInAFileOfNoRevisionWhereItsModuleWas(t *testing.T) {
 		"a module in another directory with another path": {
 			path: "example.com/store", moved: true,
 			uses: "shop/rates [] [] anyone\n  Of\n  Old\nstore/rates [] [] anyone\n",
-			note: "1 file that no revision has (store/gen/g.go) is of a module, or imports one, that the revision has neither in the same directory " +
-				"nor with the same path, so its uses of other packages are not told of the revision.",
+			note: "1 file that no revision has (store/gen/g.go) is of a module, or imports one, that the revision did not have, so its uses of other packages are not told of the revision.",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

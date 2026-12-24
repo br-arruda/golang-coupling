@@ -60,6 +60,9 @@ type Analysis struct {
 	Outside balance.Outside
 	// Manifest is what was not looked at.
 	Manifest manifest.Manifest
+	// Unsure are the packages, by their import paths, with code that no revision has and of which nobody knows where it was, when
+	// this is the analysis of a revision for a comparison with now: what changed in their couplings is not known.
+	Unsure map[string]bool
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
 	ConfigurationFile string
 	// found is what there was to read, and notRead the packages of the project that it lacks, as the note tells them.

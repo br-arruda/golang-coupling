@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"bytes"
+	"cmp"
 	"io/fs"
 	"os"
 	"path"
@@ -17,16 +18,20 @@ import (
 type ties struct {
 	repository string
 	now        *source.Discovery
+	// ofNoRevision are the absolute paths of the files of now that no revision has.
+	ofNoRevision map[string]bool
 	// copied is what stands for the repository in the copy.
 	copied string
-	// byPath are the directories of the modules of the copy, by the paths of the modules, and byModule those found for the
-	// modules of now, empty for one that nothing ties.
+	// byPath are the directories of the modules of the copy, by the paths of the modules, and byModule those of the modules of now,
+	// each of one at most. The unknown ones are those for which more than one is as good as another.
 	byPath   map[string][]string
 	byModule map[source.Module]string
+	unknown  map[source.Module]bool
 }
 
-func newTies(repository string, now *source.Discovery, made revisionCopy) (*ties, error) {
-	found := &ties{repository: repository, now: now, copied: made.root, byPath: map[string][]string{}, byModule: map[source.Module]string{}}
+func newTies(repository string, now *source.Discovery, ofNoRevision map[string]bool, made revisionCopy) (*ties, error) {
+	found := &ties{repository: repository, now: now, ofNoRevision: ofNoRevision, copied: made.root, byPath: map[string][]string{},
+		byModule: map[source.Module]string{}, unknown: map[source.Module]bool{}}
 	err := filepath.WalkDir(made.root, func(file string, entry fs.DirEntry, err error) error {
 		if err == nil && entry.IsDir() && file != made.root && source.IsNoPartOfAProject(entry.Name()) {
 			return filepath.SkipDir
@@ -39,51 +44,122 @@ func newTies(repository string, now *source.Discovery, made revisionCopy) (*ties
 		}
 		return nil
 	})
-	return found, err
+	if err != nil {
+		return nil, err
+	}
+	found.tieAll()
+	return found, nil
 }
 
-// directoryOf is where a module of now is in the copy, false when it is not there: the directory of the module with the same
-// path or the same directory, whichever has more of its packages. A module gets another path or goes to another directory, and
-// two may change places. With as many packages it is the one with more of its files, and only then the one with its path.
+// directoryOf is where a module of now is in the copy, false when it is not known to be there.
 func (t *ties) directoryOf(module source.Module) (string, bool) {
-	if found, isKnown := t.byModule[module]; isKnown {
-		return found, found != ""
-	}
-	best := mostOf(t.candidates(module), func(each string) int { return t.packagesAt(module, each) })
-	if len(best) > 1 {
-		best = mostOf(best, func(each string) int { return t.filesAt(module, each) })
-	}
-	t.byModule[module] = append(best, "")[0]
-	return t.byModule[module], len(best) > 0
+	place, isTied := t.byModule[module]
+	return place, isTied
 }
 
-// candidates are the directories of the copy where the module may be, each once: that of the module with the same path, of many
-// with it the one that did not move first, and the same directory.
-func (t *ties) candidates(module source.Module) []string {
-	here := t.placeOf(module.Dir)
-	all := slices.Clone(t.byPath[module.Path])
-	if at := slices.Index(all, here); at >= 0 {
-		return slices.Insert(slices.Delete(all, at, at+1), 0, here)
-	}
-	if isDirectory(here) {
-		all = append(all, here)
-	}
-	return all
+// claim is that a module of now was at a place of the copy.
+type claim struct {
+	module source.Module
+	place  string
+	// packages is how many of the packages of the module have a directory there, and files how many of its files have the same
+	// text there: it is -1 until it is asked for, as it takes to read them.
+	packages, files int
+	// hasPath says that the module there has the same path, and stayed that the place is the one of now.
+	hasPath, stayed bool
 }
 
-// mostOf are those with the highest count, in their order.
-func mostOf(places []string, count func(place string) int) []string {
-	var best []string
-	most := -1
-	for _, each := range places {
-		switch counted := count(each); {
-		case counted > most:
-			best, most = []string{each}, counted
-		case counted == most:
-			best = append(best, each)
+// tieAll gives each module of now its place, and each place to one module: of the claims to the same place and of those of the
+// same module, the strongest one wins, and then every other claim to that place and of that module falls. Where nothing tells
+// two of them apart, nobody knows which module was there: it is given to none, and their modules are not known.
+func (t *ties) tieAll() {
+	var open []*claim
+	for _, module := range t.now.Modules {
+		open = append(open, t.claimsOf(module)...)
+	}
+	for len(open) > 0 {
+		var given, unsure []*claim
+		for _, each := range open {
+			switch t.standing(each, open) {
+			case 1:
+				given = append(given, each)
+			case 0:
+				unsure = append(unsure, each)
+			}
+		}
+		for _, each := range given {
+			t.byModule[each.module] = each.place
+		}
+		if len(given) == 0 { // each of the strongest has one that is as strong
+			for _, each := range unsure {
+				t.unknown[each.module] = true
+			}
+			given = unsure
+		}
+		open = slices.DeleteFunc(open, func(one *claim) bool { return slices.ContainsFunc(given, one.isAgainst) })
+	}
+}
+
+// isAgainst says whether two claims cannot both be right. Each is against itself.
+func (c *claim) isAgainst(other *claim) bool {
+	return c.module == other.module || c.place == other.place
+}
+
+// standing is 1 for a claim that is stronger than any that is against it, 0 for one that is as strong as the strongest, and -1.
+func (t *ties) standing(one *claim, among []*claim) int {
+	standing := 1
+	for _, other := range among {
+		if other != one && one.isAgainst(other) {
+			standing = min(standing, t.compare(one, other))
 		}
 	}
-	return best
+	return standing
+}
+
+// compare is 1 when the first claim is the stronger one, -1 when it is the weaker and 0 when nothing tells: by the packages that
+// are there, then by the files, then by the path, as that is what names a module for Go, and then by the one that did not move.
+func (t *ties) compare(one, other *claim) int {
+	if by := cmp.Compare(one.packages, other.packages); by != 0 {
+		return by
+	}
+	if by := cmp.Compare(t.filesOf(one), t.filesOf(other)); by != 0 {
+		return by
+	}
+	return cmp.Or(compareBool(one.hasPath, other.hasPath), compareBool(one.stayed, other.stayed))
+}
+
+func compareBool(one, other bool) int {
+	switch {
+	case one == other:
+		return 0
+	case one:
+		return 1
+	default:
+		return -1
+	}
+}
+
+// claimsOf are those of a module: to the place of each module of the copy with its path, and to the place that it has now.
+func (t *ties) claimsOf(module source.Module) []*claim {
+	here := t.placeOf(module.Dir)
+	places := slices.Clone(t.byPath[module.Path])
+	hasPath := len(places)
+	if !slices.Contains(places, here) && isDirectory(here) {
+		places = append(places, here)
+	}
+	var claims []*claim
+	for i, each := range places {
+		claims = append(claims, &claim{
+			module: module, place: each, packages: t.packagesAt(module, each), files: -1, hasPath: i < hasPath, stayed: each == here,
+		})
+	}
+	return claims
+}
+
+func (t *ties) filesOf(one *claim) int {
+	if one.files < 0 {
+		one.files = t.filesAt(one.module, one.place)
+	}
+	return one.files
 }
 
 // placeOf is the same place in the copy.
@@ -95,11 +171,13 @@ func (t *ties) placeOf(directory string) string {
 	return filepath.Join(t.copied, inside)
 }
 
-// packagesAt is how many packages of the module have a directory in this one of the copy.
+// packagesAt is how many packages of the module have a directory in this one of the copy. One with only files that no revision
+// has says nothing of where the module was: the directory that the copy has with its name is of something else.
 func (t *ties) packagesAt(module source.Module, directory string) int {
 	count := 0
 	for _, each := range t.now.Packages {
-		if each.Module == module && isDirectory(filepath.Join(directory, strings.TrimPrefix(each.Dir, module.Dir))) {
+		isOfNone := !slices.ContainsFunc(each.Files, func(file source.File) bool { return !t.ofNoRevision[file.Path] })
+		if each.Module == module && !isOfNone && isDirectory(filepath.Join(directory, strings.TrimPrefix(each.Dir, module.Dir))) {
 			count++
 		}
 	}
@@ -131,43 +209,62 @@ func withoutImports(text []byte) []byte {
 	return source.WithImports(text, func(string) string { return "" })
 }
 
-// place is where a file of now goes in the copy, by its path from the root, false when nothing ties its module.
-func (t *ties) place(file string) (string, bool) {
-	var own source.Module
-	for _, each := range t.now.Modules {
-		if inside, err := filepath.Rel(each.Dir, file); err == nil && filepath.IsLocal(inside) && len(each.Dir) > len(own.Dir) {
-			own = each
-		}
+// tie is what is known of a module of now.
+type tie int
+
+const (
+	// tied is one that has its place in the copy.
+	tied tie = iota
+	// apart is one that the revision did not have.
+	apart
+	// unsure is one that may be more than one of those of the revision, or that was where another one may have been.
+	unsure
+)
+
+func (t *ties) tieOf(module source.Module) tie {
+	if _, isTied := t.byModule[module]; isTied {
+		return tied
 	}
-	if own.Dir == "" { // no module of the project has it
-		place, err := filepath.Rel(t.repository, file)
-		return place, err == nil
+	if t.unknown[module] {
+		return unsure
+	}
+	return apart
+}
+
+// place is where a file of now goes in the copy, by its path from the root, empty when its module has no place there.
+func (t *ties) place(file string) (string, tie) {
+	own, isOfOne := t.now.ModuleAt(file)
+	if !isOfOne {
+		return pathIn(t.repository, file), tied
 	}
 	directory, isTied := t.directoryOf(own)
 	if !isTied {
-		return "", false
+		return "", t.tieOf(own)
 	}
-	place, err := filepath.Rel(t.copied, filepath.Join(directory, strings.TrimPrefix(file, own.Dir)))
-	return place, err == nil
+	return pathIn(t.copied, filepath.Join(directory, strings.TrimPrefix(file, own.Dir))), tied
 }
 
-// importPath is the one that a package had at the revision, false when it is of a module of now that nothing ties.
-func (t *ties) importPath(now string) (string, bool) {
+// pathIn is the path of a file from a directory that it is in.
+func pathIn(directory, file string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(file, directory), string(filepath.Separator))
+}
+
+// importPath is the one that a package had at the revision, and the one of now when its module has no place there.
+func (t *ties) importPath(now string) (string, tie) {
 	module, isOfProject := t.now.ModuleOf(now)
 	if !isOfProject {
-		return now, true
+		return now, tied
 	}
 	directory, isTied := t.directoryOf(module)
 	if !isTied {
-		return now, false
+		return now, t.tieOf(module)
 	}
 	directory = filepath.Join(directory, filepath.FromSlash(strings.TrimPrefix(now, module.Path)))
 	holds, err := source.NearestModule(directory)
 	if err != nil {
-		return now, false
+		return now, apart
 	}
-	inside, err := filepath.Rel(holds.Dir, directory)
-	return path.Join(holds.Path, filepath.ToSlash(inside)), err == nil
+	return path.Join(holds.Path, filepath.ToSlash(pathIn(holds.Dir, directory))), tied
 }
 
 func isDirectory(path string) bool {
