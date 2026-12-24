@@ -37,7 +37,8 @@ type UseChange struct {
 // Unfound is what is not known of how the other packages of the project use a package. With any of it, a declaration that no
 // reference names may be one that they use.
 type Unfound struct {
-	// Names are those that they use and that were not found in what was read of the package, in alphabetical order.
+	// Names are those that they use and that were not found in what was read of the package, in alphabetical order. A field or
+	// a method has the name of its type in front, as a reference names it.
 	Names []string
 	// Resting are the declarations that they use and that rest on a type which was not found in what was read of the package, by
 	// their names in alphabetical order: what they reach through a value of that type is of no reference.

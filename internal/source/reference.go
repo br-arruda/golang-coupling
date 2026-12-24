@@ -27,6 +27,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 			case *ast.Ident:
 				in.addUse(node, around)
 				in.addAlone(node, around)
+				in.addMember(node, around)
 			case *ast.CompositeLit:
 				in.addPositions(node)
 			case *ast.SelectorExpr:

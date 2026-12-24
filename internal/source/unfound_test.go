@@ -1,6 +1,7 @@
 package source_test
 
 import (
+	"path"
 	"reflect"
 	"slices"
 	"testing"
@@ -75,5 +76,84 @@ func TestANameThatWasNotFoundCountsOnceForAllThatUseItAndAlsoFromPackagesInACycl
 		if traits, _ := project.Traits(pkg); pkg.ImportPath == "m/kit" && !slices.Equal(traits.Unfound.Names, []string{"Also", "Gone"}) {
 			t.Errorf("the names that were not found are %q, want Also and Gone", traits.Unfound.Names)
 		}
+	}
+}
+
+func TestAFieldOrAMethodThatATypeDoesNotHaveIsANameThatWasNotFoundWhereItsPackageMayDeclareIt(t *testing.T) {
+	for name, test := range map[string]struct {
+		use  string
+		want map[string][]string // by import path
+	}{
+		"nothing, when each is found":                          {"func f(c kit.Client) { c.Kept(); c.Rate++ }", nil},
+		"a method of what a function gives":                    {"func f() { kit.New().Do() }", map[string][]string{"m/kit": {"Client.Do"}}},
+		"a method of a variable, used twice":                   {"func f(c *kit.Client) { c.Do(); c.Do() }", map[string][]string{"m/kit": {"Client.Do"}}},
+		"a method that is no call":                             {"func f(c kit.Client) any { return (c).Do }", map[string][]string{"m/kit": {"Client.Do"}}},
+		"a method of the type":                                 {"var x = (*kit.Client).Do", map[string][]string{"m/kit": {"Client.Do"}}},
+		"a method of a generic type":                           {"func f(b kit.Box[int]) { b.Do() }", map[string][]string{"m/kit": {"Box.Do"}}},
+		"a field":                                              {"func f(c kit.Client) int { return c.Gone }", map[string][]string{"m/kit": {"Client.Gone"}}},
+		"a field that is written":                              {"func f(c kit.Client) { c.Gone = 1 }", map[string][]string{"m/kit": {"Client.Gone"}}},
+		"a field in a literal":                                 {"var x = []*kit.Client{{Gone: 1}}", map[string][]string{"m/kit": {"Client.Gone"}}},
+		"of the type that another one embeds":                  {"type own struct{ *kit.Client }\n\nfunc f(o own) { o.Do() }", map[string][]string{"m/kit": {"Client.Do"}}},
+		"of a type of a whole package that has it":             {"func f(h whole.Holder) { h.Do() }", map[string][]string{"m/kit": {"Client.Do"}}},
+		"of the outer one of two of a package":                 {"func f(o kit.Outer) { o.Do() }", map[string][]string{"m/kit": {"Outer.Do"}}},
+		"of each package that may have it":                     {"type own struct {\n\t*kit.Client\n\tcut.Part\n}\n\nfunc f(o own) { o.Do() }", map[string][]string{"m/kit": {"Client.Do"}, "m/cut": {"Part.Do"}}},
+		"of a type that embeds itself":                         {"func f(n kit.Node) { n.Do() }", map[string][]string{"m/kit": {"Node.Do"}}},
+		"of a type parameter":                                  {"func f[T kit.Doer](d T) { d.Gone() }", map[string][]string{"m/kit": {"Doer.Gone"}}},
+		"of another module, which may ask for another version": {"func f(n newer.Type) { n.Do() }", map[string][]string{"n": {"Type.Do"}}},
+
+		"of a type that embeds one from outside":                                                     {"func f(m kit.Mixed) { m.Do() }", map[string][]string{"m/kit": {"Mixed.Do"}}},
+		"nothing, for an interface that embeds one from outside: its declaration has all of its own": {"func f(m kit.MixedDoer) { m.Gone() }", nil},
+		"nothing, for what embeds one from outside in a whole package":                               {"func f(m whole.Mixed) { m.Do() }", nil},
+		"nothing, for what embeds one from outside in a whole package of another module":             {"func f(m newer.Mixed) { m.Do() }", nil},
+
+		"nothing, for a mistake":                    {"func f(p whole.Part) { p.Do() }", nil},
+		"nothing, for a name that no other may use": {"func f(c kit.Client) { c.do() }", nil},
+		"nothing, for a type of the package itself": {"type own struct{}\n\nfunc f(o own) { o.Do() }", nil},
+		"nothing, for a type of Go":                 {"func f(e error) { e.Do() }", nil},
+		"nothing, for a value that is not known":    {"func f() { x := outside.New(); x.Do() }", nil},
+		"nothing, for one that two of them have":    {"func f(t kit.Twice) { t.Kept() }", nil},
+		"nothing, for one that only a pointer has":  {"func f() { kit.Give().Pointed() }", nil},
+		"nothing, for a key that is no field":       {"var x = kit.Table{Gone: 1}", nil},
+		"nothing, for the value of a field":         {"var x = kit.Client{Rate: Gone}", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := write(t, map[string]string{
+				"go.mod": "module m\n",
+				"kit/kit.go": "package kit\n\nimport \"example.org/outside\"\n\ntype Client struct{ Rate int }\n\nfunc (Client) Kept() {}\n\nfunc (*Client) Pointed() {}\n\n" +
+					"type Other struct{}\n\nfunc (Other) Kept() {}\n\ntype Twice struct {\n\tClient\n\tOther\n}\n\ntype Outer struct{ Client }\n\ntype Box[T any] struct{}\n\n" +
+					"type Node struct{ *Node }\n\ntype Table map[int]int\n\ntype Mixed struct{ outside.T }\n\ntype Doer interface{ Close() }\n\ntype MixedDoer interface{ outside.Doer }\n\n" +
+					"func New() *Client { return nil }\n\nfunc Give() (c Client) { return }\n",
+				"kit/left.go":    "package kit\n\nfunc (*Client) Do() {}\n\nfunc (Mixed) Do() {}\n",
+				"cut/cut.go":     "package cut\n\ntype Part struct{}\n",
+				"cut/left.go":    "package cut\n",
+				"whole/whole.go": "package whole\n\nimport (\n\t\"m/kit\"\n\n\t\"example.org/outside\"\n)\n\ntype Part struct{}\n\ntype Mixed struct{ outside.T }\n\ntype Holder struct{ *kit.Client }\n",
+				"newer/go.mod":   "module n\n",
+				"newer/newer.go": "package newer\n\nimport \"example.org/outside\"\n\ntype Type struct{}\n\ntype Mixed struct{ outside.T }\n",
+				"use/use.go":     "package use\n\nimport (\n\t\"m/cut\"\n\t\"m/kit\"\n\t\"m/whole\"\n\tnewer \"n\"\n\n\t\"example.org/outside\"\n)\n\n" + test.use + "\n",
+			})
+			found, err := source.Find(root, func(file string) bool { return path.Base(file) == "left.go" })
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			reading := source.Read(found)
+
+			got := map[string][]string{}
+			for _, pkg := range reading.Project.Packages() {
+				if traits, _ := reading.Project.Traits(pkg); len(traits.Unfound.Names) > 0 {
+					got[pkg.ImportPath] = traits.Unfound.Names
+				}
+			}
+			if len(got) != len(test.want) || len(got) > 0 && !reflect.DeepEqual(got, test.want) {
+				t.Errorf("%s\nthe names that were not found are %q, want %q", test.use, got, test.want)
+			}
+			var told []source.Untied
+			if len(test.want) > 0 {
+				told = []source.Untied{{File: "use/use.go", Names: 1}}
+			}
+			if !reflect.DeepEqual(reading.Missing, told) {
+				t.Errorf("%s\nthe names that are told as missing are %+v, want %+v", test.use, reading.Missing, told)
+			}
+		})
 	}
 }

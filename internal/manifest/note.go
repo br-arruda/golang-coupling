@@ -226,11 +226,11 @@ func untiedAlone(facts Facts) string {
 }
 
 func notFound(facts Facts) string {
-	of := " could not be found in what was read of the package of the project that declares it"
+	of := " could not be found in what was read of the package of the project that may declare it"
 	if facts.MissingNames > 1 {
-		of = " could not be found in what was read of the packages of the project that declare them"
+		of = " could not be found in what was read of the packages of the project that may declare them"
 	}
-	missing := of + missingThrough(facts.MissingNames, ", but for the writes")
+	missing := of + missingThrough(facts.MissingNames, ", but for the writes of a variable")
 	return about(listed(facts.Missing, "file {names}"+missing, "files {names}"+missing),
 		counted(facts.MissingNames, "name", "names")+" in ", "")
 }

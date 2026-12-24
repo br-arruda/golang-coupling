@@ -33,8 +33,9 @@ type Reading struct {
 	// Alone are the files that use exported names which stand alone and that nothing declares, when more than one import with a
 	// dot may give them, or the package itself, which was not read whole. The references through these names are missing.
 	Alone []Untied
-	// Missing are the files that use names of packages of the project where they were not found, when a package was not read
-	// whole or is maybe not in the version that is used. The references through these names are missing.
+	// Missing are the files that use names of packages of the project where they were not found, or fields and methods that a
+	// type of one was not found to have, when a package was not read whole or is maybe not in the version that is used. The
+	// references through these names are missing.
 	Missing []Untied
 	// OutsideNotRead says that the project imports packages from outside it, whose types are not known.
 	OutsideNotRead bool
