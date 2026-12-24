@@ -39,6 +39,18 @@ func modulesOf(directories []directory) ([]Module, error) {
 	return modules, nil
 }
 
+// moduleAbove is the module that holds a directory, by the nearest go.mod from it upward.
+func moduleAbove(directory string) (Module, error) {
+	for at := directory; ; at = filepath.Dir(at) {
+		if hasGoMod(at) {
+			return readModule(at)
+		}
+		if at == filepath.Dir(at) {
+			return Module{}, fmt.Errorf("%s is %w", directory, ErrNoModule)
+		}
+	}
+}
+
 func hasGoMod(directory string) bool {
 	info, err := os.Stat(filepath.Join(directory, goModFile))
 	return err == nil && !info.IsDir()

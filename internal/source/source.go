@@ -8,13 +8,16 @@ import (
 	"path/filepath"
 )
 
-// Project is what there is to read at and below the analyzed directory. Everything in it is in the order of the
-// directories, each one before those below it, which is the same on every run and on every system.
+// Project is what there is to read at and below the analyzed directory. Every list is in the order of the directories,
+// each one before those below it, which is the same on every run and on every system.
 type Project struct {
-	Modules []Module
+	Modules  []Module
+	Packages []Package
+	// Partial says that the analyzed directory is inside its module, and that the rest of the module was not read.
+	Partial bool
 }
 
-// Find walks the analyzed directory, whose symbolic links in the path are kept as they are given, so every path of the
+// Find walks the analyzed directory. The symbolic links in its path are kept as they are given, so every path of the
 // answer starts with the absolute form of this one.
 func Find(path string, excludes func(file string) bool) (*Project, error) {
 	root, err := directoryAt(path)
@@ -29,10 +32,32 @@ func Find(path string, excludes func(file string) bool) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
+	project := &Project{Modules: modules}
 	if len(modules) == 0 {
-		return nil, fmt.Errorf("%s is %w", root, ErrNoModule)
+		above, err := moduleAbove(root)
+		if err != nil {
+			return nil, err
+		}
+		project.Modules, project.Partial = []Module{above}, true
 	}
-	return &Project{Modules: modules}, nil
+	project.addPackages(directories)
+	return project, nil
+}
+
+// addPackages puts in the project the packages of these directories.
+func (p *Project) addPackages(directories []directory) {
+	homes := map[string]Module{}
+	for _, each := range p.Modules {
+		homes[each.Dir] = each
+	}
+	if p.Partial {
+		homes[""] = p.Modules[0]
+	}
+	for _, each := range directories {
+		if pkg, ok := readPackage(each, homes[each.home]); ok {
+			p.Packages = append(p.Packages, pkg)
+		}
+	}
 }
 
 // directoryAt is the absolute path of a directory, or an error when there is none.
