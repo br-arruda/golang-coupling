@@ -31,18 +31,18 @@ function leave() {
     keepPlace();
 }
 
-function show(page) {
+function show(page, isSaid = true) {
     const contents = contentsAt(content);
     document.title = page.title;
     content.replaceChildren(page.content);
     putContents(content, contents);
     signCuts(content);
-    said.textContent = page.said;
+    if (isSaid) said.textContent = page.said;
 }
 
-/** Draws the page that was reached, with these lists open. */
-function draw(open) {
-    show(pageOf(panel, last.route, open, code, report));
+/** Draws the page that was reached, with these lists open, and says what it is unless it was said already. */
+function draw(open, isSaid) {
+    show(pageOf(panel, last.route, open, code, report), isSaid);
     last.open = open;
     open.forEach(read);
 }
@@ -197,7 +197,7 @@ const does = {
         leave();
         keep({ open });
         const { scroll } = history.state;
-        draw(open);
+        draw(open, false);
         scrollTo(0, scroll);
         markSection(content);
         const whole = document.getElementById(list);

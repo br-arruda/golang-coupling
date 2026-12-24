@@ -38,7 +38,7 @@ class Node {
     contains(node) { return within(this, each => each === node).length > 0; }
     blur() { document.activeElement = null; }
     closest(tag) { return this.tag === tag ? this : null; }
-    set textContent(value) { this.children = [value]; }
+    set textContent(value) { this.children = [value]; this.told?.push(value); }
     get textContent() { return this.children.map(child => (typeof child === 'string' ? child : child.textContent)).join(''); }
 }
 
@@ -68,6 +68,7 @@ const later = () => new Promise(done => setTimeout(done, 0));
  *  code is told with givesLines. */
 export async function browserAt(hash, ...answers) {
     const ids = Object.fromEntries(['content', 'query', 'said', 'search', 'skip'].map(id => [id, new Node(id)]));
+    ids.said.told = [];
     const listeners = {};
     const entries = [{ hash, state: null }];
     let now = 0;
@@ -134,6 +135,8 @@ export async function browserAt(hash, ...answers) {
         get hash() { return location.hash; },
         get entries() { return entries.length; },
         get text() { return text(ids.content); },
+        /** All that was put in the element that a reader of screens says, also what it had already. */
+        get told() { return ids.said.told; },
         get said() { return ids.said.textContent; },
         get written() { return ids.query.value; },
         get focused() { return document.activeElement?.attributes.id ?? document.activeElement?.tag ?? null; },

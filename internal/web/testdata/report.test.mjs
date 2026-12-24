@@ -351,3 +351,21 @@ test('going forward to a section of the report leaves the focus where it was', a
     await browser.forward();
     assert.equal(document.activeElement.attributes['aria-labelledby'], 'worst', 'the box of a table');
 });
+
+test('that the report has no such section is said once, and not again when a list of the page is opened', async () => {
+    const browser = await browserAt('#/', shop());
+    const long = { kind: 'list', items: Array.from({ length: 30 }, (_, i) => ({ text: plain(`row ${i}`) })) };
+    browser.givesLines(() => reportOfShop({ sections: [section(2, 'Long', 'long', long, long)] }));
+    location.hash = '#/report/?nope';
+    for (let i = 0; i < 4; i += 1) await browser.settle();
+    const times = () => browser.told.filter(each => each === 'This report has no such section.').length;
+    assert.equal(times(), 1);
+    await browser.press('Show all 30');
+    await browser.press('Show all 30');
+    assert.match(browser.text, /row 29.*row 29/);
+    assert.match(browser.text, /no such section/);
+    assert.equal(times(), 1);
+    location.hash = '#/report/?nor-this';
+    await browser.settle();
+    assert.equal(times(), 2, 'another address');
+});
