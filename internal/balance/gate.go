@@ -49,7 +49,7 @@ func (g Gate) Judge(report Report) Verdict {
 	if g.MaxCritical != nil {
 		maxCritical = *g.MaxCritical
 	}
-	verdict := Verdict{Cap: capOf(report)}
+	verdict := Verdict{Cap: report.Cap()}
 	block := func(issues []Issue, format string, values ...any) {
 		verdict.Blocking = append(verdict.Blocking, Blocker{Reason: fmt.Sprintf(format, values...), Issues: issues})
 	}
@@ -64,15 +64,6 @@ func (g Gate) Judge(report Report) Verdict {
 		block(severe, "%s at %v severity or higher", counted(len(severe), "issue"), g.FailOn)
 	}
 	return verdict
-}
-
-// capOf is the sentence with which the reason for the grade tells the same.
-func capOf(report Report) string {
-	on := evidence{report.InternalCouplings, report.UnknownVolatility}
-	if report.Grade != GradeB || on.certifies() {
-		return ""
-	}
-	return on.shortage()
 }
 
 // failing are the issues of the severity to fail on or above.
