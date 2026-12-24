@@ -10,7 +10,8 @@ commit="$(git rev-parse HEAD)"
 directory="$(mktemp -d)"
 trap 'rm -rf "$directory"' EXIT
 
-git clone --quiet --bare . "$directory/repository"
+# With no tag: where one is of this commit, as in the workflow of a release, Go would answer it in place of the commit.
+git clone --quiet --bare --no-tags . "$directory/repository"
 # In a workflow the commit that is checked out is of no branch, and a clone has only what branches lead to.
 git push --quiet --force "$directory/repository" "$commit:refs/heads/checked"
 

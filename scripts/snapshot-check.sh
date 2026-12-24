@@ -15,9 +15,11 @@ version="$(field version)" commit="$(field commit)"
 images="ghcr.io/br-arruda/golang-coupling"
 image="$images:v$version-$(docker version --format '{{.Server.Arch}}')"
 
-project="$(mktemp -d)"
+directory="$(mktemp -d)"
+project="$directory/project" said="$directory/said" wrong="$directory/wrong"
+mkdir "$project"
 cleanup() {
-  rm -rf "$project"
+  rm -rf "$directory"
   for tag in "v$version" latest; do
     docker image rm "$images:$tag-amd64" "$images:$tag-arm64" >/dev/null 2>&1 || true
   done
@@ -35,14 +37,39 @@ of_image="$(docker run --rm "$image" --version)"
 [[ $of_image == "$want"* ]] || fail "The image of the snapshot answers '$of_image', want '$want'"
 [ "$(docker run --rm --entrypoint id "$image" -u)" != 0 ] || fail "The image of the snapshot runs as root"
 
-git clone --quiet --no-local . "$project/clone"
-chmod -R a+rX "$project"
-for flags in --summary "--baseline HEAD~1" --history=3; do
-  # shellcheck disable=SC2086 # a flag and its value are two words
-  docker run --rm --volume "$project/clone:/workspace:ro" "$image" $flags >"$project/said" 2>"$project/wrong" ||
-    fail "The image fails with $flags: $(cat "$project/wrong")"
-  if [ -s "$project/wrong" ] || grep -q "history was not read" "$project/said"; then
-    fail "The image does not read the history with $flags: $(cat "$project/wrong" "$project/said")"
+# The project is made here, and is no clone of this repository: what is checked out may be of any history. That of a pull
+# request is a merge whose first parent is the default branch, whatever it holds, and another may have one commit.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
+now="$(date +%s)"
+commit_of() { # <days ago> <message>
+  GIT_AUTHOR_DATE="$((now - $1 * 86400)) +0000" GIT_COMMITTER_DATE="$((now - $1 * 86400)) +0000" \
+    git -C "$project" commit --quiet --all --message "$2"
+}
+git -C "$project" init --quiet
+mkdir -p "$project/internal/rates" "$project/internal/web"
+printf 'module example.com/shop\n' >"$project/go.mod"
+printf 'package rates\n\nvar Current int\n\nfunc Now() int { return Current }\n' >"$project/internal/rates/rates.go"
+printf 'package web\n' >"$project/internal/web/web.go"
+git -C "$project" add .
+commit_of 3 "two packages"
+printf 'package web\n\nimport "example.com/shop/internal/rates"\n\nfunc Show() int { return rates.Now() }\n' >"$project/internal/web/web.go"
+commit_of 2 "one calls the other"
+printf 'package web\n\nimport "example.com/shop/internal/rates"\n\nfunc Reset() { rates.Current = 0 }\n' >"$project/internal/web/web.go"
+commit_of 1 "one writes a variable of the other"
+chmod -R a+rX "$directory"
+
+# reads <what only its history gives> <flags>
+reads() {
+  local want="$1"
+  shift
+  docker run --rm --volume "$project:/workspace:ro" "$image" "$@" >"$said" 2>"$wrong" ||
+    fail "The image fails with $*: $(cat "$wrong")"
+  if [ -s "$wrong" ] || grep -q "history was not read" "$said" || ! grep -qF -- "$want" "$said"; then
+    fail "The image does not read the history with $*, want '$want': $(cat "$wrong" "$said")"
   fi
-done
+}
+reads "Packages: 2" --summary
+reads "  New: 1" --baseline HEAD~1
+reads "3 of 3 commits of the branch" --history=3
 echo "The image of the snapshot answers the same, and reads the history of a project mounted read only"
