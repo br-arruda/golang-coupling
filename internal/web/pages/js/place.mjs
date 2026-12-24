@@ -1,4 +1,4 @@
-import { addressOf } from './route.mjs';
+import { routeOf } from './route.mjs';
 
 // Where a person is in the report. Its contents have a scroll of their own when they are longer than the screen.
 const contentsIn = page => page.querySelector('.contents');
@@ -20,8 +20,27 @@ export function showInContents(page, link) {
     else if (bottom > box.bottom) contents.scrollTop += bottom - box.bottom;
 }
 
-export const entryOf = (page, section) => [...contentsIn(page)?.querySelectorAll('a') ?? []]
-    .find(link => link.getAttribute('href') === addressOf('report', '', section));
+/** Marks in the contents the entry of the section that was chosen, or else of the one that is read where the page is. */
+export function markSection(page, chosen) {
+    const links = [...contentsIn(page)?.querySelectorAll('a') ?? []];
+    const sections = links.map(link => routeOf(link.getAttribute('href')).section);
+    const at = sections.includes(chosen) ? sections.indexOf(chosen) : placeIn(sections);
+    if (links[at]?.getAttribute('aria-current')) return;
+    links.forEach((link, i) => (i === at ? link.setAttribute('aria-current', 'location') : link.removeAttribute('aria-current')));
+    showInContents(page, links[at]);
+}
+
+// A title that was chosen stops 16 px below the top of the window.
+const TOP = 32;
+
+/** The last section that began at the top of the window or above it. Before all of them it is the first, once it is in sight, and
+ *  at the end of the page the last, whose title may never reach the top. */
+function placeIn(sections) {
+    if (scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 1) return sections.length - 1;
+    const tops = sections.map(section => document.getElementById(section).getBoundingClientRect().top);
+    const last = tops.findLastIndex(top => top <= TOP);
+    return last < 0 && tops[0] < innerHeight ? 0 : last;
+}
 
 /** Says of each table that is wider than its box on which sides more of it is out of sight. The stylesheet puts the sign there. */
 export function signCuts(page) {

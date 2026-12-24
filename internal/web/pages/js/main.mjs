@@ -1,5 +1,5 @@
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
-import { contentsAt, entryOf, putContents, showInContents, signCuts } from './place.mjs';
+import { contentsAt, markSection, putContents, showInContents, signCuts } from './place.mjs';
 import { addressOf, routeOf } from './route.mjs';
 import { search } from './search.mjs';
 import { failurePage, pageOf } from './views.mjs';
@@ -10,7 +10,7 @@ const said = document.getElementById('said');
 const linksOf = node => [...node.querySelectorAll('a')];
 let panel = null;
 let failure = null;
-let last = null; // the route of the page that is shown, and the lists that are open in it
+let last = null; // the route of the page that is shown, the lists that are open in it, and where the page was put for a section
 let settled; // the wait for the end of a scroll
 const code = new Map(); // the lines around each place that was asked for, or why there are none
 let report = {}; // the report, once its view was opened, or why there is none
@@ -105,6 +105,7 @@ function render(how) {
     const isNew = how === 'followed' || how === 'tried' || scroll === undefined;
     if (isNew && route.section && !isWriting) return reach(route.section);
     scrollTo(0, isNew ? 0 : scroll);
+    markSection(content);
     if (!isNew) putContents(content, contents ?? 0);
     if (isWriting || how === 'opened') return;
     const used = how === 'back' && linksOf(content)[link];
@@ -116,7 +117,8 @@ function reach(section) {
     const heading = document.getElementById(section) ?? content.querySelector('h1');
     heading.scrollIntoView();
     heading.focus({ preventScroll: true });
-    showInContents(content, entryOf(content, section));
+    markSection(content, section);
+    last.chosenAt = scrollY;
 }
 
 /** An entry of the history that was never shown is a link that was followed; any other is a way back. */
@@ -135,9 +137,13 @@ addEventListener('scroll', ({ target }) => {
     clearTimeout(settled);
     settled = setTimeout(keepPlace, 150);
     if (target !== document) signCuts(content);
+    else if (last && scrollY !== last.chosenAt) markSection(content);
 }, true);
 
-addEventListener('resize', () => signCuts(content));
+addEventListener('resize', () => {
+    signCuts(content);
+    markSection(content);
+});
 
 function leaveSearch() {
     query.value = '';
@@ -180,6 +186,7 @@ const does = {
         const { scroll } = history.state;
         draw(open);
         scrollTo(0, scroll);
+        markSection(content);
         const whole = document.getElementById(list);
         (linksOf(whole)[first] ?? whole.querySelectorAll('summary')[first] ?? whole.children[first]).focus({ preventScroll: true });
     },

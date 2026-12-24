@@ -274,3 +274,38 @@ test('a table that is cut says on which side more is out of sight, to who sees i
     browser.resize();
     assert.deepEqual(cutAt(), [null, '']);
 });
+
+test('the entry of the section that is read is marked in the contents, and stays in sight there', async () => {
+    const browser = await loaded('#/');
+    // The sections begin 200, 1200, 1300, 1400 and 2400 px from the start of a page of 2900, which moves 2100 at most.
+    const starts = { 'executive-summary': 200, priorities: 1200, 'to-review': 1300, later: 1400, worst: 2400 };
+    const contents = () => browser.element('.contents');
+    browser.isHigh(2900);
+    browser.lays(node => {
+        const start = starts[node.attributes.id];
+        if (start) return { top: start - scrollY, bottom: start + 26 - scrollY, reach: () => scrollTo(0, Math.min(start - 16, 2100)) };
+        const i = contents()?.querySelectorAll('a').indexOf(node) ?? -1;
+        if (node === contents()) return { top: 16, bottom: 116 };
+        return i < 0 ? {} : { top: 16 + i * 40 - contents().scrollTop, bottom: 56 + i * 40 - contents().scrollTop };
+    });
+    const marked = () => all(contents(), 'a').filter(link => link.attributes['aria-current'] === 'location').map(text);
+    await browser.follow('#/report/');
+    assert.deepEqual(marked(), ['Executive Summary'], 'the first one is in sight, and none began above it');
+    await browser.scrollTo(1100);
+    assert.deepEqual(marked(), ['Executive Summary']);
+    await browser.scrollTo(1290);
+    assert.deepEqual(marked(), ['To Review']);
+    assert.equal(contents().scrollTop, 20);
+    await browser.follow('#/report/?priorities');
+    assert.deepEqual(marked(), ['🔧 Priorities']);
+    await browser.scrollTo(2100);
+    assert.deepEqual(marked(), ['Worst'], 'the end of the page is the last section, whose title does not reach the top');
+    starts.later = 2350;
+    await browser.scrollTo(0);
+    await browser.follow('#/report/?later');
+    await browser.scrollTo(2100);
+    assert.deepEqual(marked(), ['Later'], 'what was chosen, where the page can move no further');
+    starts['executive-summary'] = 900;
+    await browser.scrollTo(0);
+    assert.deepEqual(marked(), [], 'what is above the first section, as the contents on a narrow screen');
+});

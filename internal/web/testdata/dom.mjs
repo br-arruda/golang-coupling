@@ -13,7 +13,10 @@ class Node {
     replaceChildren(...children) { this.children = children; }
     addEventListener(name, listener) { this.listeners[name] = listener; }
     focus() { document.activeElement = this; }
-    scrollIntoView() { document.shownFrom = this.attributes.id ?? this.tag; }
+    scrollIntoView() {
+        document.shownFrom = this.attributes.id ?? this.tag;
+        layout(this).reach?.();
+    }
     removeAttribute(name) { delete this.attributes[name]; }
     getAttribute(name) { return this.attributes[name] ?? null; }
     get dataset() { return Object.fromEntries(Object.entries(this.attributes).filter(([name]) => name.startsWith('data-')).map(([name, value]) => [name.slice(5), value])); }
@@ -72,8 +75,11 @@ export async function browserAt(hash, ...answers) {
     wait = null;
     layout = () => ({});
     Object.assign(document, { activeElement: null, title: '', getElementById: id => ids[id] ?? find(ids.content, id) });
+    let height = 0;
+    document.documentElement = { get scrollHeight() { return height; } };
     Object.defineProperty(globalThis, 'scrollY', { configurable: true, get: () => scroll });
     Object.assign(globalThis, {
+        innerHeight: 800,
         addEventListener: (name, listener) => { listeners[name] = listener; },
         scrollTo: (x, y) => { scroll = y; },
         location: {
@@ -107,6 +113,8 @@ export async function browserAt(hash, ...answers) {
         get focus() { return document.activeElement && (text(document.activeElement) || document.activeElement.tag); },
         /** Lays the page out: what the function gives of each element is where it is. */
         lays: where => { layout = where; },
+        /** How high the whole page is, in a window of 800 px. */
+        isHigh: value => { height = value; },
         resize: () => listeners.resize({}),
         element: selector => ids.content.querySelector(selector),
         /** The box of an element is scrolled by the person. */

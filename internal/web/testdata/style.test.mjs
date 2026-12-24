@@ -34,7 +34,7 @@ test('the links of the first page are rows of a list, each as high as a row and 
 
 test('an entry of the contents is a row, with 8 px above and below its lines', () => {
     const { padding, 'min-height': height, 'line-height': line } = declared('.contents a');
-    assert.deepEqual([height, padding, line], ['var(--row)', '8px 8px 8px 0', '20px'], 'one of one line stays 36 px high, and one of two is 56');
+    assert.deepEqual([height, padding, line], ['var(--row)', '8px 8px 8px 12px', '20px'], 'one of one line stays 36 px high, and one of two is 56');
 });
 
 test('code is one step of the scale below the text around it, and never between two steps', () => {
@@ -68,4 +68,10 @@ test('the edge where a table is cut has a line and a shade, only while more is o
         assert.equal(sign['pointer-events'], 'none');
     }
     assert.equal(sheet.match(/--shade:/g).length, 2, 'one of each theme');
+});
+
+test('the entry of the section that is read has a bar before it, and not only another colour', () => {
+    assert.equal(declared('.contents a').position, 'relative');
+    const { content, 'border-left': bar } = declared('.contents a[aria-current]::before');
+    assert.deepEqual([content, bar], ['""', '4px solid var(--link)']);
 });
