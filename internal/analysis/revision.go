@@ -83,21 +83,30 @@ func (r *Revision) Commit() string { return r.at.Commit }
 
 // Run analyzes the directory as it was, with a window of the history that ends at the same moment as that of now. The files
 // of the revision are copied below another directory, which has to be there and empty: the caller makes it and removes it.
-// To compare it with the analysis of now, that one is given, and what it read that no revision can have counts as unchanged.
+// To compare it with the analysis of now, that one is given: the files of the revision are then as this checkout writes them,
+// and what the analysis read that no revision can have counts as unchanged. Without it, they are as they were committed.
 func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
-	var present *source.Discovery
+	if now == nil {
+		return r.run(directory, nil, taken.compared)
+	}
+	return r.run(directory, now.found, taken.compared)
+}
+
+// run is Run with what there is to read now, and with the words for what was taken of it.
+func (r *Revision) run(directory string, now *source.Discovery, told func(taken) string) (*Analysis, error) {
+	copies := r.at.Copy
 	if now != nil {
-		present = now.found
+		copies = r.at.CopyAsCheckedOut
 	}
-	made, err := copyOf(r.at, r.root, directory)
+	made, err := copyWith(copies, r.at, r.root, directory)
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
-	taken, err := r.take(present, made)
+	what, err := r.take(now, made)
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
-	got, err := r.options.analyze(rules{r.settings, made.analyzed, r.root}, func(months int, present time.Time) (churn.History, error) {
+	got, err := r.options.analyze(rules{r.settings, made.analyzed, r.root}, fromAnalyzed(r.at.Root, r.root, made.passedOver.NotCheckedOut), func(months int, present time.Time) (churn.History, error) {
 		history, err := r.at.Read(months, present)
 		history.Root = made.root // where the packages that were read are
 		return history, err
@@ -105,15 +114,15 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	if err != nil {
 		return nil, made.explain(err, r.options, r.name)
 	}
-	got.Manifest.Notes = append(got.Manifest.Notes, r.notesOf(made, taken)...)
+	got.Manifest.Notes = append(got.Manifest.Notes, r.notesOf(made, what, told(what))...)
 	return got, nil
 }
 
-// notesOf tell what the copy has that the revision had not, and what it does not have of the revision.
-func (r *Revision) notesOf(made revisionCopy, taken taken) []manifest.Note {
+// notesOf tell what the copy has that the revision had not, in these words, and what it does not have of the revision.
+func (r *Revision) notesOf(made revisionCopy, what taken, told string) []manifest.Note {
 	return slices.DeleteFunc([]manifest.Note{
-		{Name: "files-of-no-revision", Text: taken.told()},
-		{Name: "links-and-submodules", Text: r.notRead(made.passedOver, taken)},
+		{Name: "files-of-no-revision", Text: told},
+		{Name: "links-and-submodules", Text: r.notRead(made.passedOver, what)},
 	}, func(each manifest.Note) bool { return each.Text == "" })
 }
 
@@ -171,7 +180,13 @@ type revisionCopy struct {
 	passedOver churn.PassedOver
 }
 
+// copyOf copies what was committed for the analyzed directory below another.
 func copyOf(at churn.Revision, analyzed, directory string) (revisionCopy, error) {
+	return copyWith(at.Copy, at, analyzed, directory)
+}
+
+// copyWith is copyOf with the function of the revision that copies.
+func copyWith(copies func(directory, to string) (churn.PassedOver, error), at churn.Revision, analyzed, directory string) (revisionCopy, error) {
 	directory, err := resolve(directory)
 	if err != nil {
 		return revisionCopy{}, err
@@ -192,7 +207,7 @@ func copyOf(at churn.Revision, analyzed, directory string) (revisionCopy, error)
 	if err := made.prepareIn(directory, goMod); err != nil {
 		return made, err
 	}
-	made.passedOver, err = at.Copy(filepath.ToSlash(inside), root)
+	made.passedOver, err = copies(filepath.ToSlash(inside), root)
 	return made, err
 }
 
@@ -230,7 +245,8 @@ func (c revisionCopy) prepareIn(directory string, goMod []byte) error {
 // those of the copy, which are gone, nor by where the person has them.
 func (c revisionCopy) explain(err error, asked Options, revision string) error {
 	if errors.Is(err, churn.ErrNoDirectory) {
-		return atRevision{revision, fmt.Sprintf("the directory %s did not exist", asked.typed()), err}
+		_, why, _ := strings.Cut(err.Error(), churn.ErrNoDirectory.Error())
+		return atRevision{revision, fmt.Sprintf("the directory %s did not exist%s", asked.typed(), why), err}
 	}
 	if strings.Contains(err.Error(), c.barrier) {
 		err = fmt.Errorf("the directory %s is %w", asked.typed(), source.ErrNoModule)

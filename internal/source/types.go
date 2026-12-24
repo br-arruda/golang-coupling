@@ -55,7 +55,12 @@ type unit struct {
 	unparsed []Unparsed
 	// untied are its files with names of packages that no import explains.
 	untied []Untied
-	// lacksFiles says that a file of its directory, which it may need, was left out by the caller or could not be read.
+	// alone are its files with names that stand alone and are of no certain package.
+	alone []Untied
+	// missing are its files with names that were not found in the packages of the project that they are of.
+	missing []Untied
+	// lacksFiles says that a file of its directory, which it may need, was left out by the caller or by the checkout, or could
+	// not be read.
 	lacksFiles bool
 	// tests are the absolute paths of the test files of its directory, those of its "_test" twin too.
 	tests []string
@@ -73,7 +78,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 	for _, each := range found.LeftOut {
 		directory := filepath.Dir(each.Path)
 		switch each.Reason {
-		case Excluded, Unreadable:
+		case Excluded, Unreadable, NotCheckedOut:
 			lacking[directory] = true
 		case TestFile:
 			tests[directory] = append(tests[directory], each.Path)

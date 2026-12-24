@@ -120,8 +120,14 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"1 cycle of imports (a) was found, which Go does not compile, so references between and through its packages may be missing.",
 			"2 cycles of imports (a and b) were found, which Go does not compile, so references between and through their packages may be missing."},
 		{"package-names-untied", Facts{Untied: one, UntiedNames: 1}, Facts{Untied: two, UntiedNames: 3},
-			"1 name of a package in 1 file (a) could not be tied to one of its imports, so the references through it are missing.",
-			"3 names of packages in 2 files (a and b) could not be tied to one of their imports, so the references through them are missing."},
+			"1 name of a package in 1 file (a) could not be tied to one of its imports, so the references through it are missing" + stillTold,
+			"3 names of packages in 2 files (a and b) could not be tied to one of their imports, so the references through them are missing" + stillTold},
+		{"names-alone-untied", Facts{UntiedAlone: one, UntiedAloneNames: 1}, Facts{UntiedAlone: two, UntiedAloneNames: 3},
+			"1 name that stands alone in 1 file (a) could not be tied to its package nor to an import with a dot, so the references through it are missing" + stillTold,
+			"3 names that stand alone in 2 files (a and b) could not be tied to their package nor to an import with a dot, so the references through them are missing" + stillTold},
+		{"names-not-found", Facts{Missing: one, MissingNames: 1}, Facts{Missing: two, MissingNames: 3},
+			"1 name in 1 file (a) could not be found in what was read of the package of the project that declares it, so the references through it are missing" + stillTold,
+			"3 names in 2 files (a and b) could not be found in what was read of the packages of the project that declare them, so the references through them are missing" + stillTold},
 		{"patterns-unmatched", Facts{Unmatched: one}, Facts{Unmatched: two},
 			"1 pattern of the configuration (a) selected nothing, so what it declares is not in effect; correct it or remove it.",
 			"2 patterns of the configuration (a and b) selected nothing, so what they declare is not in effect; correct them or remove them."},
@@ -138,9 +144,22 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 	}
 }
 
+func TestTheFilesOfASparseCheckoutAreToldWithTheirNumberAndTheirDirectories(t *testing.T) {
+	const remedy = "; have the whole of it with `git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow."
+	expectNotes(t, Facts{NotCheckedOut: []string{"a/a.go"}}, Note{"files-not-checked-out",
+		"1 Go file in 1 directory (a) is not in this checkout, which is sparse, so the couplings of the code there are unknown" + remedy})
+	expectNotes(t, Facts{NotCheckedOut: []string{"a/b.go", "a/a.go"}}, Note{"files-not-checked-out",
+		"2 Go files in 1 directory (a) are not in this checkout, which is sparse, so the couplings of the code there are unknown" + remedy})
+	expectNotes(t, Facts{NotCheckedOut: []string{"b/deep/a.go", "b/b.go", "b/a.go", "root.go"}}, Note{"files-not-checked-out",
+		"4 Go files in 3 directories (., b and b/deep) are not in this checkout, which is sparse, so the couplings of the code there are unknown" + remedy})
+}
+
+// stillTold ends each note about names that are tied to nothing.
+const stillTold = "; an import left with none is told as one Contract reference with no name, which says only that the package is used."
+
 func TestTheNamesThatAreTiedToNoImportAreCountedApartFromTheirFiles(t *testing.T) {
 	expectNotes(t, Facts{Untied: []string{"a"}, UntiedNames: 2}, Note{"package-names-untied",
-		"2 names of packages in 1 file (a) could not be tied to one of its imports, so the references through them are missing."})
+		"2 names of packages in 1 file (a) could not be tied to one of its imports, so the references through them are missing" + stillTold})
 }
 
 func TestANoteNamesTheFirstFiveAndSaysHowManyMoreThereAre(t *testing.T) {
@@ -192,11 +211,12 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
-		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-built", "files-excluded", "files-unreadable",
+		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "files-not-built", "files-excluded", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
-		"package-names-untied", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
+		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
+	facts.NotCheckedOut = []string{"m/m.go"}
 	first := New(facts).Notes
 	slices.Reverse(facts.Excluded)
 	slices.Reverse(facts.TypeErrors)
@@ -233,7 +253,7 @@ func TestTheNotesOfTheHistoryAndOfTheVolatilityAreToldApartFromThoseOfWhatWasRea
 				want = append(want, note)
 			}
 		}
-		if len(want) != 13 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
+		if len(want) != 15 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
 			t.Errorf("the notes of what was read are\n%q, want\n%q and all the blind spots", got.Notes, want)
 		}
 		if again := New(each); !slices.Equal(all.Notes, again.Notes) {
@@ -248,7 +268,7 @@ func everything() Facts {
 		Platform: platform, NoHistory: TurnedOff, Edges: 1, WideCommits: 1, PartialModule: "example.com/app",
 		ConfigurationOutside: "../.coupling.toml", OutsideNotRead: true, ExportsNotRead: true,
 		NotBuilt: []string{"a.go"}, Excluded: []string{"b.go", "c.go"}, Unreadable: []string{"d.go"}, Mixed: []string{"e"},
-		Closed: []string{"m"}, Untied: []string{"n.go"}, UntiedNames: 1,
+		Closed: []string{"m"}, Untied: []string{"n.go"}, UntiedNames: 1, UntiedAlone: []string{"o.go"}, UntiedAloneNames: 1, Missing: []string{"p.go"}, MissingNames: 1,
 		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, ImportCycles: []string{"./i -> ./j -> ./i"},
 		Unmatched: []string{"subdomains.core: k"}, UnknownVolatility: []string{"./l"},
 	}
@@ -268,10 +288,12 @@ func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
 func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplings(t *testing.T) {
 	one, two := []string{"a.go"}, []string{"a.go", "b.go"}
 
-	got := append(OfChange(Facts{Platform: platform, NotBuilt: one, Excluded: one, Unreadable: one, PartialModule: "example.com/all", OutsideModules: one}).Notes,
+	got := append(OfChange(Facts{Platform: platform, NotBuilt: one, Excluded: one, Unreadable: one, PartialModule: "example.com/all", OutsideModules: one, NotCheckedOut: []string{"a/a.go"}}).Notes,
 		OfChange(Facts{Platform: platform, NotBuilt: two, Excluded: two, Unreadable: two}).Notes...)
 
 	want := []Note{
+		{"files-not-checked-out", "1 Go file in 1 directory (a) is not in this checkout, which is sparse, so what the code there uses and what changed in what it declares are unknown; " +
+			"have the whole of it with `git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow."},
 		{"files-not-built", "1 file (a.go) does not build for linux/amd64 with cgo, so what it uses and what changed in what it declares are unknown."},
 		{"files-excluded", "1 file (a.go) was left out by the configuration, so what it uses and what changed in what it declares are unknown."},
 		{"files-unreadable", "1 file (a.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown."},

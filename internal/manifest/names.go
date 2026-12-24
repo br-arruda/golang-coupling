@@ -1,0 +1,31 @@
+package manifest
+
+import "slices"
+
+// namesOf are all the names, sorted, of the notes that write only the first of them, by the name of the note.
+func namesOf(facts Facts) map[string][]string {
+	all := map[string][]string{
+		"files-not-checked-out":        directoriesOf(facts.NotCheckedOut),
+		"files-not-built":              facts.NotBuilt,
+		"files-excluded":               facts.Excluded,
+		"files-unreadable":             facts.Unreadable,
+		"directories-unreadable":       facts.Closed,
+		"directories-of-many-packages": facts.Mixed,
+		"files-in-no-module":           facts.OutsideModules,
+		"type-errors":                  facts.TypeErrors,
+		"import-cycles":                facts.ImportCycles,
+		"package-names-untied":         facts.Untied,
+		"names-alone-untied":           facts.UntiedAlone,
+		"names-not-found":              facts.Missing,
+		"patterns-unmatched":           facts.Unmatched,
+		"volatility-unknown":           facts.UnknownVolatility,
+	}
+	for note, names := range all {
+		if len(names) <= maxNames {
+			delete(all, note)
+			continue
+		}
+		all[note] = slices.Sorted(slices.Values(names))
+	}
+	return all
+}

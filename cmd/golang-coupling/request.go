@@ -40,6 +40,9 @@ type request struct {
 	history *int
 	// changedSince is the revision from which a change is reviewed, empty for none.
 	changedSince string
+	// web asks for the panel in the browser, at this port of the machine, and notOpen for the browser to be left alone.
+	web, notOpen bool
+	port         int
 	analysis     analysis.Options
 	gate         balance.Gate
 }
@@ -60,7 +63,7 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 			"(default: the first twenty paths and the first five of those packages);\n"+
 			"with --hotspots, list the issues that do not count for the grade\n(default: their number);\n"+
 			"with --deps, list every package that uses each module (default: the first five);\n"+
-			"with --changed-since, name what no other package sees, the packages reached through others\nand every file (default: their number, and the first five files)")
+			"with --changed-since, name what no other package sees, the packages reached\nthrough others and every file (default: their number, and the first five files)")
 	flags.BoolVar(&asked.blindSpots, "blind-spots", false, "describe each thing that no analysis can see (default: only their number)")
 	flags.StringVarP(&asked.output, "output", "o", "", "write to `FILE` (default: the standard output)")
 	flags.StringVarP(&asked.analysis.ConfigurationFile, "config", "c", "",
@@ -83,6 +86,7 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 		"print the modules outside the project that its packages use, the one that the most of\nthem use first (default: the report)")
 	asked.addHistory(flags)
 	asked.addReview(flags)
+	asked.addWeb(flags)
 	flags.BoolVarP(&asked.help, "help", "h", false, "print this help and exit")
 	flags.BoolVarP(&asked.version, "version", "V", false, "print the version, with its commit and the date of it, and exit")
 	tellRefusals(flags)
@@ -114,8 +118,8 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 	}
 	// The document has each issue with its severity, for the program to choose. A gate judges the Low ones too, and shows them
 	// only when they block. In a comparison, one that became a Medium one is worsened, and not new. A hotspot
-	// and a series count them.
-	r.analysis.AllIssues = r.all || r.json || r.check || r.baseline != "" || r.hotspots != nil || r.history != nil
+	// and a series count them, and so does the panel.
+	r.analysis.AllIssues = r.all || r.json || r.check || r.baseline != "" || r.hotspots != nil || r.history != nil || r.web
 	// Neither shows a finding nor a score, which are all that the history bears on, and reading it takes long.
 	r.analysis.WithoutHistory = r.analysis.WithoutHistory || r.trace != "" || r.deps
 	switch flags.NArg() {

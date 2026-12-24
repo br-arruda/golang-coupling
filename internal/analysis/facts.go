@@ -35,7 +35,9 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 	shown := reading.Project.DisplayNames()
 	facts.TypeErrors = typeErrors(reading, shown)
 	facts.ImportCycles = importCycles(reading, shown)
-	facts.Untied, facts.UntiedNames = untiedIn(reading)
+	facts.Untied, facts.UntiedNames = untiedIn(reading.Untied)
+	facts.Missing, facts.MissingNames = untiedIn(reading.Missing)
+	facts.UntiedAlone, facts.UntiedAloneNames = untiedIn(reading.Alone)
 	return facts
 }
 
@@ -45,6 +47,7 @@ func factsOfFiles(settings rules, found *source.Discovery) manifest.Facts {
 		Platform:             source.Platform(),
 		PartialModule:        partialModule(found),
 		ConfigurationOutside: outside(settings.analyzed, settings.File()),
+		NotCheckedOut:        leftOut(found, source.NotCheckedOut),
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),
 		Unreadable:           leftOut(found, source.Unreadable),
@@ -116,9 +119,9 @@ func unparsed(reading *source.Reading) []string {
 	return files
 }
 
-// untiedIn are the files with names of packages that no import explains, and the number of these names.
-func untiedIn(reading *source.Reading) (files []string, names int) {
-	for _, each := range reading.Untied {
+// untiedIn are the files with names that are tied to nothing, and the number of these names.
+func untiedIn(untied []source.Untied) (files []string, names int) {
+	for _, each := range untied {
 		files = append(files, each.File)
 		names += each.Names
 	}

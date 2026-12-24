@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,16 +38,16 @@ const (
 	TurnedOff    NoHistory = "it was turned off"
 )
 
-// lost is what nobody knows of a file, of many and of the other packages of a module that were not read, in words that
-// "unknown" follows.
-type lost struct{ inOne, inMany, inOthers string }
+// lost is what nobody knows of a file, of many, of the code of a place and of the other packages of a module that were not
+// read, in words that "unknown" follows.
+type lost struct{ inOne, inMany, inPlace, inOthers string }
 
 var (
-	ofCouplings = lost{"the couplings in it are", "the couplings in them are", "the couplings of its other packages are"}
+	ofCouplings = lost{"the couplings in it are", "the couplings in them are", "the couplings of the code there are", "the couplings of its other packages are"}
 
 	ofDeclarations = lost{
 		"what it uses and what changed in what it declares are", "what they use and what changed in what they declare are",
-		"what its other packages use and what changed in them are",
+		"what the code there uses and what changed in what it declares are", "what its other packages use and what changed in them are",
 	}
 )
 
@@ -58,6 +59,7 @@ func notes(facts Facts, unknown lost) []Note {
 		{"mostly-wide-history", mostlyWideHistory(facts)},
 		{"wide-commits", wideCommits(facts)},
 		{"exports-not-read", exportsNotRead(facts)},
+		{"files-not-checked-out", notCheckedOut(facts.NotCheckedOut, unknown)},
 		{"files-not-built", listed(facts.NotBuilt,
 			"file {names} does not build for "+facts.Platform+", so "+unknown.inOne+" unknown",
 			"files {names} do not build for "+facts.Platform+", so "+unknown.inMany+" unknown")},
@@ -86,6 +88,8 @@ func notes(facts Facts, unknown lost) []Note {
 			"cycle of imports {names} was found, which Go does not compile, so references between and through its packages may be missing",
 			"cycles of imports {names} were found, which Go does not compile, so references between and through their packages may be missing")},
 		{"package-names-untied", untied(facts)},
+		{"names-alone-untied", untiedAlone(facts)},
+		{"names-not-found", notFound(facts)},
 		{"patterns-unmatched", listed(facts.Unmatched,
 			"pattern of the configuration {names} selected nothing, so what it declares is not in effect; correct it or remove it",
 			"patterns of the configuration {names} selected nothing, so what they declare is not in effect; correct them or remove them")},
@@ -184,16 +188,61 @@ func exportsNotRead(facts Facts) string {
 		"that many others depend on, or whose variables others write, counts" + remedy + "."
 }
 
-func untied(facts Facts) string {
-	through := "them"
-	if facts.UntiedNames == 1 {
-		through = "it"
+func notCheckedOut(files []string, unknown lost) string {
+	are := " are"
+	if len(files) == 1 {
+		are = " is"
 	}
-	missing := ", so the references through " + through + " are missing"
+	follows := are + " not in this checkout, which is sparse, so " + unknown.inPlace + " unknown; have the whole of it with " +
+		"`git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow"
+	return about(listed(directoriesOf(files), "directory {names}"+follows, "directories {names}"+follows),
+		counted(len(files), "Go file", "Go files")+" in ", "")
+}
+
+// directoriesOf are those of the files, sorted, each once.
+func directoriesOf(files []string) []string {
+	directories := make([]string, len(files))
+	for i, each := range files {
+		directories[i] = path.Dir(each)
+	}
+	slices.Sort(directories)
+	return slices.Compact(directories)
+}
+
+func untied(facts Facts) string {
+	missing := missingThrough(facts.UntiedNames)
 	return about(listed(facts.Untied,
 		"file {names} could not be tied to one of its imports"+missing,
 		"files {names} could not be tied to one of their imports"+missing),
 		counted(facts.UntiedNames, "name of a package", "names of packages")+" in ", "")
+}
+
+func untiedAlone(facts Facts) string {
+	missing := missingThrough(facts.UntiedAloneNames)
+	return about(listed(facts.UntiedAlone,
+		"file {names} could not be tied to its package nor to an import with a dot"+missing,
+		"files {names} could not be tied to their package nor to an import with a dot"+missing),
+		counted(facts.UntiedAloneNames, "name that stands alone", "names that stand alone")+" in ", "")
+}
+
+func notFound(facts Facts) string {
+	of := " could not be found in what was read of the package of the project that declares it"
+	if facts.MissingNames > 1 {
+		of = " could not be found in what was read of the packages of the project that declare them"
+	}
+	missing := of + missingThrough(facts.MissingNames)
+	return about(listed(facts.Missing, "file {names}"+missing, "files {names}"+missing),
+		counted(facts.MissingNames, "name", "names")+" in ", "")
+}
+
+// missingThrough says what follows for a reader from this number of names that are tied to nothing, and what is still told.
+func missingThrough(names int) string {
+	through := "them"
+	if names == 1 {
+		through = "it"
+	}
+	return ", so the references through " + through + " are missing; an import left with none is told as one Contract " +
+		"reference with no name, which says only that the package is used"
 }
 
 // unknownVolatility says also what it leaves as it is: a coupling that is weak or near scores the same whatever changes.

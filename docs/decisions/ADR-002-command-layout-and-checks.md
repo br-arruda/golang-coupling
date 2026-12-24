@@ -57,7 +57,12 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
 
 **The programs it calls**
 
-- Git is called as the `git` program, as the original does; there is no git library.
+- Git is called as the `git` program, as the original does; there is no git library. One place of
+  the code starts it, and tells every command to write nothing in the repository, to take no lock
+  and to fetch nothing (bug 83).
+- The only other program is the one that opens the browser for `--web`, the opener of the system,
+  started in one place and never with `--no-open` (ADR-009). A test fails when a third place starts
+  a program.
 - The history is read with the plumbing commands of git (`rev-parse`, `rev-list`, `diff-tree`), whose
   output does not follow the settings of a person, and never by the words of a message of git, which
   change with its version and its language. The tests pass with git 2.30, the oldest that was tried.

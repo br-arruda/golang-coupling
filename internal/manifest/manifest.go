@@ -10,6 +10,8 @@ type Manifest struct {
 	BlindSpots []BlindSpot
 	// Notes are what this run lost, always in the same order.
 	Notes []Note
+	// Names are all of those of a note that writes only the first, by the name of the note.
+	Names map[string][]string
 }
 
 // Facts are what happened in one analysis that a report has to tell. A field with its zero value tells that nothing did.
@@ -50,6 +52,8 @@ type Facts struct {
 
 	// NotBuilt are the files that do not build for the platform.
 	NotBuilt []string
+	// NotCheckedOut are the Go files that the repository has and a sparse checkout does not.
+	NotCheckedOut []string
 	// Excluded are the files that the configuration leaves out.
 	Excluded []string
 	// Unreadable are the files that could not be read or did not parse.
@@ -68,6 +72,14 @@ type Facts struct {
 	// number of these names.
 	Untied      []string
 	UntiedNames int
+	// UntiedAlone are the files with exported names that stand alone and that could not be tied to their package nor to one of
+	// their imports with a dot, and UntiedAloneNames is the number of these names.
+	UntiedAlone      []string
+	UntiedAloneNames int
+	// Missing are the files with names that were not found in what was read of the packages of the project that declare them,
+	// and MissingNames is the number of these names.
+	Missing      []string
+	MissingNames int
 	// Unmatched are the patterns of the configuration that selected nothing, each with its key, as "subdomains.core: a/**".
 	Unmatched []string
 	// UnknownVolatility are the packages whose volatility is not known.
@@ -76,12 +88,12 @@ type Facts struct {
 
 // New writes the manifest of the analysis with these facts.
 func New(facts Facts) Manifest {
-	return Manifest{BlindSpots: blindSpots(facts.Platform), Notes: notes(facts, ofCouplings)}
+	return Manifest{BlindSpots: blindSpots(facts.Platform), Notes: notes(facts, ofCouplings), Names: namesOf(facts)}
 }
 
 // OfChange is New for an output that compares what the files declare with what they declared, and tells no coupling.
 func OfChange(facts Facts) Manifest {
-	return Manifest{BlindSpots: blindSpots(facts.Platform), Notes: notes(facts, ofDeclarations)}
+	return Manifest{BlindSpots: blindSpots(facts.Platform), Notes: notes(facts, ofDeclarations), Names: namesOf(facts)}
 }
 
 // OfReading leaves out the notes about the history and the volatility, for an output with no finding and no score, which are

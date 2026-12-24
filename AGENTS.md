@@ -27,6 +27,7 @@ what you change. When the code and a decision disagree, say so: one of the two i
 
 ```bash
 mise run check          # formatting, vet, lint and tests: what every change passes before it is handed over
+mise run readme         # the outputs that the README shows, written again as the command prints them
 mise run coupling       # the coupling of this repository, by the command built from this source
 mise run release-check  # the archives and the images of every platform, built and not published; it needs Docker
 mise run install-check  # the command installed from this commit, as `go install` does from GitHub
@@ -51,6 +52,7 @@ The command prints the report, or one of these in its place:
 | `--impact PACKAGE` | What a change of a package would reach |
 | `--trace NAME` | Where a name is declared, what it uses and what uses it |
 | `--deps` | The modules outside the project that its packages use |
+| `--web` | The analysis in the browser, served by the command on this machine until Ctrl+C |
 
 ## Packages
 
@@ -65,6 +67,7 @@ The command prints the report, or one of these in its place:
 | `internal/analysis` | Joins the reading, the history, the configuration and the model into one answer |
 | `internal/manifest` | Tells what was not analyzed |
 | `internal/output` | Writes the answer: the texts and the documents |
+| `internal/web` | Serves the web panel: its pages, which are in the binary, and the document that they show |
 | `cmd/golang-coupling` | Reads the command line and chooses what is printed |
 
 `.coupling.toml` says which of them are the core of the tool, which support it and which are plumbing,
@@ -103,7 +106,9 @@ understanding all the code. That works only while the signal deserves the trust.
   command prints are kept whole under `cmd/golang-coupling/testdata`, and the comments of the tests say
   how to write them again after a change that is wanted.
 - The same project, configuration and history give the same bytes, on every machine and in any order.
-- When a flag or a text changes, its help, the README and the skills change with it.
+- When a flag or a text changes, its help, the README and the skills change with it. `mise run readme`
+  writes the outputs of the README again, and `mise run check` fails while one is stale: a change of the
+  couplings of this repository makes its first one so.
 - A commit is a Conventional Commit that states the intent, as `feat(balance): ...`, with the trailer
   `Refs: xp-<number>` in the last block of the message.
 - A pull request says what a person who uses the tool sees change, with the new flags and keys, names
@@ -122,7 +127,7 @@ git show e0ec005:src/balance/grade.rs          # reads the original of a removed
 git ls-tree -r --name-only e0ec005 src/        # lists what was there
 ```
 
-`web-assets/` has the pages of the original panel, whole, as the reference of the stories of the web
+`web-assets/` has the pages of the original panel, but for the icon that the new panel took, as the reference of the stories of the web
 panel that are still to come ([ADR-009](docs/decisions/ADR-009-web-panel.md)). Do not change them.
 
 ## Notes for agents

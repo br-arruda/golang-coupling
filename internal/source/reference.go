@@ -18,13 +18,16 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 		in := &user{
 			reader: r, pkg: pkg, file: r.fromRoot(file.Path), info: checked.info,
 			imports: r.importsOf(file.tree), used: map[string]bool{}, undeclared: map[string][]coupling.Reference{},
+			dotted: map[string]bool{}, missing: map[string]bool{}, alone: map[string][]coupling.Reference{},
 		}
+		in.unsure = r.unsureDots(in.imports, pkg)
 		ast.PreorderStack(file.tree, nil, func(node ast.Node, around []ast.Node) bool {
 			in.enter(node, around)
 			switch node := node.(type) {
 			case *ast.Ident:
 				in.addUse(node, around)
 				in.addLostName(node, around)
+				in.addAlone(node, around)
 			case *ast.CompositeLit:
 				in.addPositions(node)
 			case *ast.SelectorExpr:
@@ -35,7 +38,9 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 		})
 		in.within = ""
 		in.explain()
+		in.explainAlone()
 		in.addBareImports()
+		in.countMissing()
 		in.addLinknames(file.tree.Comments)
 	}
 }
@@ -54,11 +59,19 @@ type user struct {
 	pkg  *unit
 	file string
 	info *types.Info
-	// imports are the packages that the file imports, and used the names of those of which it uses one.
+	// imports are the packages that the file imports, and used the names of those to which a reference is tied.
 	imports []*imported
 	used    map[string]bool
 	// undeclared are the references by each name, in front of another, that nothing declares.
 	undeclared map[string][]coupling.Reference
+	// missing are the names that the file takes from packages of the project where they are not, after the import paths.
+	missing map[string]bool
+	// dotted are the import paths of the packages that are imported with a dot and of which the file uses a name.
+	dotted map[string]bool
+	// unsure are the imports with a dot that may give more names than those that are known, and alone the references by each
+	// name that stands alone and that nothing declares.
+	unsure []*imported
+	alone  map[string][]coupling.Reference
 	// within is the top-level declaration that is being read, as a reference names it.
 	within string
 }
@@ -70,6 +83,9 @@ func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 		object = u.skipped(name, around)
 	}
 	if target := u.otherPackageOf(object); target != nil {
+		if isOfPackage(object) {
+			u.dotted[target.ImportPath] = true
+		}
 		u.add(target.identity(), u.referenceAt(u.kindOf(object, placeOf(name, around)), u.nameOf(object), name.Pos()))
 	}
 }

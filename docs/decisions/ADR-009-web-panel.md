@@ -1,7 +1,7 @@
-# ADR-009 — The web panel: the pages of the original in the binary, fed by a document of its own
+# ADR-009 — The web panel: pages of its own in the binary, after the views of the original, fed by a document of its own
 
 **Date:** 2026-12-24
-**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the panel of the original out, so the owner is told of it and may ask for the rest
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the panel of the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first view (story 76): the pages are written anew, and are not those of the original changed
 
 ## Context
 
@@ -32,9 +32,19 @@ frontends before it is called ready.
 
 ## Decision
 
-**The panel is the pages of the original, kept as plain files with no build step, carried inside the
-binary with all that they load, and fed by one document that the server writes for them.** The
-browser shows; it judges nothing.
+**The panel follows the views of the original, one at a time, in pages written anew for Go, kept as
+plain files with no build step, carried inside the binary with all that they load, and fed by one
+document that the server writes for them.** The browser shows; it judges nothing.
+
+The pages of the original could not be kept and changed, as first decided here. They break what the
+same decision asks: the page loads its four libraries from another host and has a handler written
+in it, and seven of its scripts write into the page as HTML, which the rule of no network and the
+policy of content forbid. And they conclude in the browser: the script of the first view groups the
+modules and counts the pairs by itself, and accepts only files of Rust. What the first view takes
+from the original is its idea — the directories first, a search, and what a package depends on
+beside what depends on it — and each view to come takes the layout and the words of its own, with
+the gestures and the colours of the graph. `web-assets/` stays as that reference until the last of
+them is done.
 
 - `--web` serves on the machine alone, at `--port` or 3000, and opens the browser unless `--no-open`.
 - The binary carries the pages and the one library that stays, the one of the graph with its layout,
@@ -80,8 +90,11 @@ browser shows; it judges nothing.
 - The binary grows by the pages (about 460 KB) and by the graph library, whose size was not
   measured. The library is fetched once by someone with a network, who checks its licence and
   records its checksum; a newer version of it is a step made by hand.
-- The panel has a document of its own to keep beside the one of `--json`, and the scripts of the
-  original are changed wherever they judged: they are no longer a copy that follows the original.
+- The panel has a document of its own to keep beside the one of `--json`, and pages of its own to
+  keep: nothing of it follows the original by itself, and a change there is read and ported by hand.
+- Opening the browser is the second program that the command starts, after git (ADR-002). It is
+  started in one place, only when `--web` is given without `--no-open`, and no test or check of the
+  repository may reach the real one.
 - Each screen waits for the critic of frontends, and a story of the panel is not done before its
   approval, at 1280 and at 390 pixels of width.
 - `web-assets/` stayed when the Rust sources were removed (story 65); `src/web/` went with them,

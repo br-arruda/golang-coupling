@@ -95,6 +95,32 @@ func TestTheNamesOfPackagesThatNoImportExplainsAreTold(t *testing.T) {
 	})
 }
 
+func TestTheNamesThatStandAloneAndAreOfNoCertainPackageAreTold(t *testing.T) {
+	root := directoryOf(t, map[string]string{
+		".coupling.toml": "[subdomains]\ngeneric = ['**']\n",
+		"go.mod":         "module example.com/shop\n",
+		"a/a.go":         "package a\n\nimport (\n\t. \"example.org/one\"\n\t. \"example.org/two\"\n)\n\nvar x, y = New(), Limit\n",
+	})
+
+	wantFacts(t, run(t, analysis.Options{Path: root, WithoutHistory: true}), manifest.Facts{
+		NoHistory: manifest.TurnedOff, OutsideNotRead: true, UntiedAlone: []string{"a/a.go"}, UntiedAloneNames: 2,
+	})
+}
+
+func TestTheNamesThatThePackagesOfTheProjectLackAreTold(t *testing.T) {
+	root := directoryOf(t, map[string]string{
+		".coupling.toml": "[analysis]\nexclude = ['b/gone.go']\n[subdomains]\ngeneric = ['**']\n",
+		"go.mod":         "module example.com/shop\n",
+		"a/a.go":         "package a\n\nimport \"example.com/shop/b\"\n\nvar x, y = b.New(), b.Limit\n",
+		"b/b.go":         "package b\n",
+		"b/gone.go":      "package b\n\nconst Limit = 1\n\nfunc New() int { return 1 }\n",
+	})
+
+	wantFacts(t, run(t, analysis.Options{Path: root, WithoutHistory: true}), manifest.Facts{
+		NoHistory: manifest.TurnedOff, Excluded: []string{"b/gone.go"}, Missing: []string{"a/a.go"}, MissingNames: 2,
+	})
+}
+
 func TestADirectoryOrAGoModThatCannotBeReadIsToldAndItsPatternIsNoMistake(t *testing.T) {
 	for _, closed := range []string{"data/db", "data/db/go.mod"} {
 		t.Run(closed, func(t *testing.T) {

@@ -22,6 +22,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	if err != nil {
 		return nil, err
 	}
+	leaveOut(now.found, notCheckedOut(r.root), rules{r.settings, r.root, r.root})
 	if len(now.found.Packages) == 0 {
 		return nil, nothingIn(r.options.typed(), now.found)
 	}
@@ -64,7 +65,7 @@ func (r *Revision) Review(directory string) (*review.Review, error) {
 	}
 	reviewer.compare()
 	if reviewer.lookForUses(r.settings, r.root) {
-		made.Unknown.AtRevision = slices.DeleteFunc(append(made.Unknown.AtRevision, r.notesOf(copied, taken)...), func(each manifest.Note) bool {
+		made.Unknown.AtRevision = slices.DeleteFunc(append(made.Unknown.AtRevision, r.notesOf(copied, taken, taken.compared())...), func(each manifest.Note) bool {
 			return slices.Contains(made.Unknown.Manifest.Notes, each)
 		})
 	}

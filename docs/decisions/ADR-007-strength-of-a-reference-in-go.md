@@ -52,10 +52,17 @@ strength.**
 | Intrusive | What was not offered for integration | A `//go:linkname` that names a symbol of the other package; a conversion through `unsafe` that names one of its types, which depends on how its memory is laid out |
 | Functional | State that both packages change | A write to a variable of the other package: an assignment, `++`, `--`, an operation with assignment, or a write to a field or an element reached through it |
 | Model | The shape of its data | The read, the write or the address of a field of a struct it declares; a field given in a literal of such a struct; the embedding of such a struct; a type defined from such a struct |
-| Contract | What it promises to do | Everything else: a call of a function or of a method, on a concrete type or through an interface; the use of a type, of a constant or of the value of a function; the read of a variable; the embedding of an interface; an import with no name used |
+| Contract | What it promises to do | Everything else: a call of a function or of a method, on a concrete type or through an interface; the use of a type, of a constant or of the value of a function; the read of a variable; the embedding of an interface; an import to which no name that the file uses is tied, because it uses none or because which ones they are is not known |
 
 - A reference belongs to the package that declares what is referred to: a field or a method reached
   through an embedded type is of the package that declares that field or method.
+- **Every import that a file uses gives at least one reference.** Go refuses an import of which
+  nothing is used, so the import alone proves that the package is used, and says nothing of how.
+  Where the names cannot be tied to it — an import with a dot of a package that was not read, two
+  imports whose package names are not sure, a name that is declared in a file that was not read —
+  the import gives one reference with no name, Contract, the weakest claim, and a note counts the
+  names that were not tied. Before the review of round 12 such an import gave nothing, and
+  `--deps` did not list a module that was imported with a dot.
 - **The coupling of two packages has the strongest strength among its references** (ADR-003).
 - **A coupling is strong when it is Functional or Intrusive, and weak when it is Model or Contract.**
   The five classifications of a coupling use this cut.

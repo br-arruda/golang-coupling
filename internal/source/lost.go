@@ -64,7 +64,7 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 		return
 	}
 	for _, each := range u.imports {
-		if pkg := u.byPath[each.path]; pkg != nil && pkg.types != nil && each.name == "." {
+		if pkg := u.byPath[each.path]; pkg != nil && pkg.types != nil && each.name == dot {
 			u.addLost(pkg.types, name.Name, at, name)
 		}
 	}

@@ -29,6 +29,7 @@ mise run release-check   # the archives and the images of every platform, built 
 mise run install-check   # what `go install` gives from this commit
 ```
 
+The README of the commit names the version of the tag, in every line that installs it.
 The commit of the tag is in the history of `master`, and the three pass on it: the workflow runs
 them again, and publishes nothing when one fails. When `scoring_version` or `schema_version`
 changed since the last version, the notes of the release say what moved.

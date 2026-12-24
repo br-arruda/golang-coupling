@@ -31,7 +31,7 @@ type referenceDocument struct {
 	File string        `json:"file_path"`
 	Line int           `json:"line"`
 	Kind coupling.Kind `json:"kind"`
-	// Name is absent for an import of which no name is used.
+	// Name is absent for an import of which no name is known to be used.
 	Name     string            `json:"name,omitempty"`
 	Strength coupling.Strength `json:"inferred_strength"`
 }

@@ -38,7 +38,9 @@ The command exits with 1 when nothing declares the name.
 
 With --history, it analyzes the path at commits of the branch that is checked out, spread across the window of
 --git-months: of those that changed a Go file or a go.mod in it, tests aside, the oldest, the newest and others
-between them. Each has the configuration of now and the history that it had on its day. What is not committed is in none. It writes nothing in the repository.
+between them. Each has the configuration of now and the history that it had on its day. What is not committed
+is in none, but for what no commit has, as the code that git ignores, which is in each as it is now. It writes
+nothing in the repository.
 
 With --changed-since, it tells what the working tree changed from a revision of git, with what is staged, what
 is not and the new files: for each package, the functions, types, methods, fields, constants and variables that
@@ -46,6 +48,10 @@ were added, removed, changed in what other packages see, or changed only inside.
 that other packages can see are its uses in them: those of now or, for one that was removed, those at the
 revision and those that are left. Where no use was found, it says what could hide one.
 It writes nothing in the repository.
+
+With --web, it shows the analysis in the browser: the grade with its reason, the packages by directory with what
+ties them, and what was not analyzed. The panel is served by the command itself, on this machine alone and with
+no network, until Ctrl+C ends it. It shows the project as it was when the command started.
 
 Flags:
   -s, --summary             print a short summary (default: the whole report)
@@ -62,8 +68,8 @@ Flags:
                             with --hotspots, list the issues that do not count for the grade
                             (default: their number);
                             with --deps, list every package that uses each module (default: the first five);
-                            with --changed-since, name what no other package sees, the packages reached through others
-                            and every file (default: their number, and the first five files)
+                            with --changed-since, name what no other package sees, the packages reached
+                            through others and every file (default: their number, and the first five files)
       --blind-spots         describe each thing that no analysis can see (default: only their number)
   -o, --output FILE         write to FILE (default: the standard output)
   -c, --config FILE         read the configuration in FILE (default: the nearest .coupling.toml or
@@ -113,6 +119,12 @@ Flags:
                             packages use it: REF is as for --baseline (default: the report);
                             it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
                             --deps, --history, --no-git, --max-deps, --max-dependents nor --git-months
+      --web                 show the analysis in the browser, from this machine alone, until Ctrl+C
+                            (default: the report);
+                            it does not go with --summary, --json, --baseline, --check, --impact, --trace, --ai,
+                            --hotspots, --deps, --history, --changed-since, --output, --all nor --blind-spots
+      --port N              with --web, serve the panel at this port N (default: 3000)
+      --no-open             with --web, print the address and do not open the browser (default: it is opened)
   -h, --help                print this help and exit
   -V, --version             print the version, with its commit and the date of it, and exit
 `
@@ -121,6 +133,12 @@ func TestTheHelpShowsTheUsageAndEachFlagOnStandardOutput(t *testing.T) {
 	for _, flag := range []string{"--help", "-h"} {
 		if printed := succeed(t, flag); printed != help {
 			t.Errorf("golang-coupling %s printed\n%s\nwant\n%s", flag, printed, help)
+		}
+	}
+	const widest = 117 // with the end of the line
+	for line := range strings.Lines(help) {
+		if len(line) > widest {
+			t.Errorf("a line of the help has %d characters, want %d at most:\n%s", len(line), widest, line)
 		}
 	}
 }

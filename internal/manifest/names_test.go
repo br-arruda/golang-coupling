@@ -1,0 +1,40 @@
+package manifest
+
+import (
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestTheManifestHasEveryNameOfANoteThatHasOnlyTheFirst(t *testing.T) {
+	names := []string{"g", "b", "a", "c", "d", "e", "f"}
+	facts := Facts{
+		NotBuilt: names, Excluded: names, Unreadable: names, Closed: names, Mixed: names, OutsideModules: names, TypeErrors: names,
+		ImportCycles: names, Untied: names, UntiedNames: 9, UntiedAlone: names, UntiedAloneNames: 9, Missing: names, MissingNames: 9, Unmatched: names, UnknownVolatility: names,
+	}
+	for _, directory := range names { // the note names the directories of these files
+		facts.NotCheckedOut = append(facts.NotCheckedOut, directory+"/1.go", directory+"/2.go")
+	}
+
+	got := New(facts)
+
+	var cut []string
+	for _, note := range got.Notes {
+		if strings.Contains(note.Text, "and 2 more") {
+			cut = append(cut, note.Name)
+			if want := []string{"a", "b", "c", "d", "e", "f", "g"}; !slices.Equal(got.Names[note.Name], want) {
+				t.Errorf("of %s the names are %q, want %q", note.Name, got.Names[note.Name], want)
+			}
+		}
+	}
+	if len(cut) != 14 || len(got.Names) != len(cut) {
+		t.Errorf("the notes that are cut are %q and those with names are %q, want the same fourteen", cut, slices.Sorted(maps.Keys(got.Names)))
+	}
+}
+
+func TestANoteThatHasAllItsNamesHasNoOtherList(t *testing.T) {
+	if got := New(Facts{NotBuilt: []string{"a", "b", "c", "d", "e", "f"}[:5]}).Names; len(got) != 0 {
+		t.Errorf("the names are %q, want none", got)
+	}
+}

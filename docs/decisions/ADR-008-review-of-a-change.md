@@ -1,7 +1,7 @@
 # ADR-008 — The review of a change is told by declarations, and the design review of the original is not ported whole
 
 **Date:** 2026-12-24
-**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side
 
 ## Context
 
@@ -61,6 +61,33 @@ What follows from it:
   scenarios; the priorities with a value and an effort; the exposures; the four findings of
   abstractions; the hierarchy; and the absolute path, the state of the tree and the fingerprints of
   the provenance, which the rule of the same bytes on every machine forbids.
+
+**What another package sees of a declaration.** A change is told as one for others only when what a
+package that uses the declaration depends on is not as it was, and as a change inside otherwise:
+
+- of a function or a method, its signature, with no name of a parameter, and never its body;
+- of a type, what it is, without the members that are declarations of their own: the exported fields
+  of a struct and the exported methods of an interface, each compared by itself;
+- of a field, its type; a field whose type has no name is one declaration, whole, so a change of a
+  part of it is told by the name of the field, where a trace names the part;
+- of a constant, its type and its value as it is written, since the value goes into the packages
+  that use it;
+- of a variable, its type or, when none is written, what of its first value tells it; the value is
+  inside.
+
+A type that is not exported is seen, with its exported fields and methods, when another package may
+get a value of it. Nothing that a `main` package declares is seen, since no package can import it:
+its changes are counted and listed only with `--all`. How the code is laid out, and its comments, are
+in no comparison. The texts of the declarations are compared, and not their types: a declaration
+whose text is as it was and that rests on another that changed is not told, and the output says so.
+
+**What is compared on neither side.** A changed file that could not be read or that does not parse,
+on one side at least, is compared on none, and is told with its first error: what it declares would
+read as all new or all gone. A changed file that the analysis leaves out — a test, a generated file,
+a file for another system, one that the configuration excludes — is told by its reason and not
+compared. And a Go file that the analysis reads and of which nothing tells an earlier version — one
+that git ignores, one behind a link, one of a submodule — is told under what is not known: whether it
+changed cannot be said.
 
 ## Alternatives considered
 

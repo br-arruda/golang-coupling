@@ -110,6 +110,17 @@ func (d *Discovery) leaveOut(from directory, reason Reason) {
 	}
 }
 
+// notCheckedOut is how many files are left out by the checkout.
+func (d *Discovery) notCheckedOut() int {
+	count := 0
+	for _, each := range d.LeftOut {
+		if each.Reason == NotCheckedOut {
+			count++
+		}
+	}
+	return count
+}
+
 // directoryAt is the absolute path of a directory, or an error when there is none.
 func directoryAt(path string) (string, error) {
 	path, err := filepath.Abs(path)
