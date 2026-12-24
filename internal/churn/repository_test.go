@@ -130,17 +130,7 @@ func (r repository) commitChange(at time.Time, files ...string) {
 	r.commit(at)
 }
 
-func daysAgo(days int) time.Time { return time.Now().AddDate(0, 0, -days) }
+// present is the moment at which the tests read a history, whatever the clock of the machine says.
+var present = time.Date(2026, time.August, 31, 12, 0, 0, 0, time.UTC)
 
-// commitSigned commits with a signature that no key made: showing it makes git write lines about it.
-func (r repository) commitSigned(at time.Time, files ...string) {
-	r.t.Helper()
-	r.commitChange(at, files...)
-	head := r.git("cat-file", "commit", "HEAD")
-	signature := "gpgsig -----BEGIN SSH SIGNATURE-----\n U1NIU0lH\n -----END SSH SIGNATURE-----\n\n"
-	signed := filepath.Join(r.t.TempDir(), "commit")
-	if err := os.WriteFile(signed, []byte(strings.Replace(head, "\n\n", "\n"+signature, 1)+"\n"), 0o600); err != nil {
-		r.t.Fatal(err)
-	}
-	r.git("reset", "--quiet", "--hard", r.git("hash-object", "-t", "commit", "-w", signed))
-}
+func daysAgo(days int) time.Time { return present.AddDate(0, 0, -days) }

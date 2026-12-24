@@ -26,7 +26,7 @@ func rootOf(path string) (string, error) {
 	if !info.IsDir() {
 		path = filepath.Dir(path)
 	}
-	root, err := git(path, "rev-parse", "--show-toplevel")
+	root, err := git(path, "", "rev-parse", "--show-toplevel")
 	if errors.Is(err, ErrGitFailed) && !holdsRepository(path) {
 		return "", fmt.Errorf("%s is %w", path, ErrNoRepository)
 	}
@@ -36,7 +36,7 @@ func rootOf(path string) (string, error) {
 // holdsRepository tells a directory of a repository that git refused to read from one that has none. Git ends both with
 // the same status and only its words differ, which change with its version and language: its layout does not.
 func holdsRepository(directory string) bool {
-	if _, err := git(directory, "rev-parse", "--git-dir"); err == nil {
+	if _, err := git(directory, "", "rev-parse", "--git-dir"); err == nil {
 		return true // a bare repository, which has no ".git"
 	}
 	directory, err := filepath.Abs(directory)
@@ -58,12 +58,13 @@ func holdsRepository(directory string) bool {
 	}
 }
 
-// git runs a command of git in a directory and gives what it wrote.
-func git(directory string, arguments ...string) (string, error) {
+// git runs a command of git in a directory, with that input, and gives what it wrote.
+func git(directory, input string, arguments ...string) (string, error) {
 	// Go refuses a git found in the current directory, which is how another program could take its place.
 	command := exec.Command("git", arguments...) // NOSONAR go:S4036: the git of the person, found through their PATH by design (ADR-002)
 	command.Dir = directory
-	command.Env = slices.DeleteFunc(command.Environ(), changesTheReading)
+	command.Stdin = strings.NewReader(input)
+	command.Env = slices.DeleteFunc(command.Environ(), namesARepository)
 	output, err := command.Output()
 	if err != nil {
 		return "", failure(err)
@@ -82,12 +83,9 @@ func failure(err error) error {
 	return fmt.Errorf("%w: %w: %s", ErrGitFailed, err, message)
 }
 
-// changesTheReading tells a variable that makes git read another repository than the one of its directory, or take a
-// pattern of paths for something else. Git sets them for the programs that a hook runs.
-func changesTheReading(variable string) bool {
+// namesARepository tells a variable that makes git read another repository than the one of its directory. Git sets them
+// for the programs that a hook runs.
+func namesARepository(variable string) bool {
 	name, _, _ := strings.Cut(variable, "=")
-	return slices.Contains([]string{
-		"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
-		"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS",
-	}, name)
+	return slices.Contains([]string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"}, name)
 }
