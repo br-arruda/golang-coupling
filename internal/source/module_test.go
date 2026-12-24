@@ -123,6 +123,28 @@ func TestAPathThatIsNoDirectoryIsAnError(t *testing.T) {
 	}
 }
 
+func TestADirectoryOrAGoModThatCannotBeOpenedIsAnErrorThatNamesIt(t *testing.T) {
+	for _, closed := range []string{"b", "b/go.mod"} {
+		t.Run(closed, func(t *testing.T) {
+			root := write(t, map[string]string{"go.mod": "module example.com/a\n", "b/go.mod": "module example.com/b\n"})
+			path := filepath.Join(root, filepath.FromSlash(closed))
+			closeTo(t, path)
+
+			if _, err := source.Find(root, nil); err == nil || !strings.Contains(err.Error(), path) {
+				t.Errorf("the error is %v, want one that names %s", err, path)
+			}
+		})
+	}
+}
+
+func TestADirectoryNamedGoModMakesNoModule(t *testing.T) {
+	root := write(t, map[string]string{"go.mod": "module example.com/a\n", "b/go.mod/x.go": "package x\n"})
+
+	if got := modules(t, root, find(t, root)); !slices.Equal(got, []string{"example.com/a in ."}) {
+		t.Errorf("the modules are %q, want only the one with a file go.mod", got)
+	}
+}
+
 func TestTheFilesThatAreInNoModuleOfTheProjectAreTold(t *testing.T) {
 	root := write(t, map[string]string{
 		"go.mod":              "module example.com/outer\n",

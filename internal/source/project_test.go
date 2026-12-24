@@ -42,3 +42,16 @@ func from(t *testing.T, root, path string) string {
 	}
 	return filepath.ToSlash(relative)
 }
+
+// closeTo makes a file or a directory one that the person who runs the tests cannot open, where the system obeys.
+func closeTo(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o700) }) // so that the directory of the test can be removed
+	if opened, err := os.Open(path); err == nil {
+		_ = opened.Close()
+		t.Skip("this system lets the person who runs the tests open anything")
+	}
+}

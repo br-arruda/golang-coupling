@@ -1,7 +1,6 @@
 package source_test
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -161,14 +160,7 @@ func TestThePlatformOfTheMachineChangesNothing(t *testing.T) {
 
 func TestAFileThatThePersonCannotOpenIsTold(t *testing.T) {
 	root := write(t, map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n"})
-	file := filepath.Join(root, "a.go")
-	if err := os.Chmod(file, 0); err != nil {
-		t.Fatal(err)
-	}
-	if opened, err := os.Open(file); err == nil {
-		_ = opened.Close()
-		t.Skip("this system lets the person who runs the tests open any file")
-	}
+	closeTo(t, filepath.Join(root, "a.go"))
 
 	if got := leftOut(t, root, find(t, root)); !slices.Equal(got, []string{"a.go: " + string(source.Unreadable)}) {
 		t.Errorf("the files left out are %q, want the one that cannot be opened", got)

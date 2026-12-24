@@ -83,6 +83,41 @@ func TestADirectoryInsideAModuleGivesOnlyItsPackagesAndSaysThatTheRestWasNotRead
 	}
 }
 
+func TestEveryListIsInTheOrderOfTheDirectoriesWithTheFilesOfEachOneFirst(t *testing.T) {
+	files := map[string]string{"go.mod": "module example.com/z\n", "a/go.mod": "module example.com/y\n", "a-b/go.mod": "module example.com/x\n"}
+	for _, directory := range []string{"", "a/", "a/b/", "a-b/", "B/"} {
+		files[directory+"z.go"] = "package p\n"
+		files[directory+"Y.go"] = "package p\n"
+		files[directory+"z_test.go"] = "package p\n"
+		files[directory+"mixed/a.go"] = "package a\n"
+		files[directory+"mixed/b.go"] = "package b\n"
+	}
+	root := write(t, files)
+
+	project := find(t, root)
+
+	want := []string{".", "B", "a", "a/b", "a-b"}
+	var packages, leftOut, mixed []string
+	for _, each := range project.Packages {
+		packages = append(packages, from(t, root, each.Dir))
+	}
+	for _, each := range project.LeftOut {
+		leftOut = append(leftOut, from(t, root, filepath.Dir(each.Path)))
+	}
+	for _, each := range project.Mixed {
+		mixed = append(mixed, from(t, root, each.Dir))
+	}
+	if !slices.Equal(packages, want) || !slices.Equal(leftOut, want) {
+		t.Errorf("the packages are in %q and the files left out in %q, want %q for both", packages, leftOut, want)
+	}
+	if want := []string{"B/mixed", "a/b/mixed", "a/mixed", "a-b/mixed", "mixed"}; !slices.Equal(mixed, want) {
+		t.Errorf("the mixed directories are %q, want %q", mixed, want)
+	}
+	if got := modules(t, root, project); !slices.Equal(got, []string{"example.com/z in .", "example.com/y in a", "example.com/x in a-b"}) {
+		t.Errorf("the modules are %q, want them by directory", got)
+	}
+}
+
 // packages describes each package in a line, with the files that are read.
 func packages(t *testing.T, root string, project *source.Project) []string {
 	t.Helper()
@@ -101,6 +136,17 @@ func packages(t *testing.T, root string, project *source.Project) []string {
 		lines = append(lines, line)
 	}
 	return lines
+}
+
+func TestThePathsOfTheAnswerGoThroughTheLinkByWhichTheDirectoryIsGiven(t *testing.T) {
+	root := write(t, map[string]string{"real/go.mod": "module example.com/a\n", "real/b/b.go": "package b\n"})
+	link(t, root, "linked", "real")
+
+	project := find(t, filepath.Join(root, "linked"))
+
+	if got := packages(t, root, project); !slices.Equal(got, []string{"example.com/a/b: b in linked/b of example.com/a: b.go"}) {
+		t.Errorf("the packages are %q, want the one behind the link, with the path through it", got)
+	}
 }
 
 func TestADirectoryWhoseFilesDeclareMoreThanOneNameIsLeftOutWithTheNames(t *testing.T) {
