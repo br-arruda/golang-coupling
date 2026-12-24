@@ -279,7 +279,7 @@ func TestTheConfigurationOfTheReadmeIsReadAndEachPatternSelectsSomething(t *test
 
 func TestEveryFlagThatTheReadmeNamesIsOneOfTheCommand(t *testing.T) {
 	text := block.ReplaceAllString(readmeText(t), "")
-	ofDocker := []string{"--read-only", "--tmpfs"}
+	ofDocker := []string{"--read-only", "--tmpfs", "--user"}
 	_, flags := newRequest(present)
 	named := regexp.MustCompile("`(?:golang-coupling )?(--?[a-z][a-z-]*)[^`]*`").FindAllStringSubmatch(text, -1)
 	if len(named) == 0 {

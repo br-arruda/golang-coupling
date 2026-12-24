@@ -78,13 +78,69 @@ chmod +x "$directory/bin/docker"
 docker="$(command -v docker)"
 named_image="ghcr.io/br-arruda/golang-coupling:v$version"
 built_image="$named_image-$(docker version --format '{{.Server.Arch}}')"
+# as_told <project> <line of the README>
+as_told() {
+  (cd "$1" && PATH="$directory/bin:$PATH" DOCKER="$docker" NAMED="$named_image" BUILT="$built_image" bash -euo pipefail -c "$2") \
+    >"$directory/said" 2>"$directory/wrong" </dev/null
+}
+# reads <project> <line of the README>
+reads() {
+  as_told "$1" "$2" || fail "The README says '$2', and it fails: $(cat "$directory/wrong")"
+  if [ -s "$directory/wrong" ] || ! grep -q '^Not Analyzed' "$directory/said"; then
+    fail "The README says '$2', and it answers: $(cat "$directory/wrong" "$directory/said")"
+  fi
+}
+image_lines="$(scripts/readme-block.sh image | of_snapshot)"
 lines=0
 while IFS= read -r line; do
-  (cd "$project" && PATH="$directory/bin:$PATH" DOCKER="$docker" NAMED="$named_image" BUILT="$built_image" bash -euo pipefail -c "$line") >"$directory/said" 2>"$directory/wrong" </dev/null ||
-    fail "The README says '$line', and it fails: $(cat "$directory/wrong")"
-  if [ -s "$directory/wrong" ] || ! grep -q '^Not Analyzed' "$directory/said"; then
-    fail "The README says '$line', and it answers: $(cat "$directory/wrong" "$directory/said")"
-  fi
+  reads "$project" "$line"
   lines=$((lines + 1))
-done < <(scripts/readme-block.sh image | of_snapshot)
+done <<<"$image_lines"
 echo "The $lines lines of the README for the image run"
+
+# What the README says of the image, in prose.
+prose="$(tr '\n' ' ' <README.md)"
+if ! [[ $prose =~ "The image is Alpine "([0-9]+\.[0-9]+)" with ".*" "([0-9]+)" MB to download and "([0-9]+)" MB unpacked" ]]; then
+  fail "The README does not say what the image is built from and its size"
+fi
+base="${BASH_REMATCH[1]}" download="${BASH_REMATCH[2]}" unpacked="${BASH_REMATCH[3]}"
+bases="$(sed -nE 's/^FROM .*alpine:([0-9]+\.[0-9]+)\..*/\1/p' Dockerfile | sort -u)"
+[ "$bases" = "$base" ] || fail "The README says that the image is Alpine $base, and the Dockerfile has '$bases'"
+# Docker reads the digest of the base and not the number beside it, so the image has the last word.
+has="$(docker run --rm --pull never --entrypoint cat "$built_image" /etc/alpine-release)"
+[[ $has == "$base".* ]] || fail "The README says that the image is Alpine $base, and it is $has"
+
+# about <what> <MB that the README says> <bytes>: a quarter more or less is the same size, and twice is another.
+about() {
+  local megabytes=$((($3 + 500000) / 1000000))
+  ((4 * $3 >= 3 * $2 * 1000000 && 4 * $3 <= 5 * $2 * 1000000)) || fail "The README says $2 MB for $1, and it is $megabytes MB"
+  echo "The README says $2 MB for $1, and it is $megabytes MB"
+}
+# The size that Docker tells depends on how it stores images, so what is measured is what the image holds.
+for architecture in amd64 arm64; do
+  container="$(docker create --pull never --platform "linux/$architecture" "$named_image-$architecture")"
+  docker export "$container" >"$directory/image.tar"
+  docker rm "$container" >/dev/null
+  about "the image of $architecture, unpacked" "$unpacked" "$(wc -c <"$directory/image.tar")"
+  about "the image of $architecture, to download" "$download" "$(gzip -c "$directory/image.tar" | wc -c)"
+done
+
+summary="$(head -n 1 <<<"$image_lines")"
+closed="$directory/closed" linked="$directory/linked"
+cp -R "$project" "$closed"
+chmod -R go-rwx "$closed"
+if as_told "$closed" "$summary" || ! grep -q "permission denied" "$directory/wrong"; then
+  fail "The README says that the image cannot read a project that is closed to other users, and it answers: $(cat "$directory/wrong" "$directory/said")"
+fi
+# shellcheck disable=SC2016 # the option is taken as it is written
+option="$(grep -oE '`--user [^`]+`' README.md | tr -d '`')"
+[ -n "$option" ] || fail "The README does not say how the image reads a project that is closed to other users"
+reads "$closed" "${summary/docker run /docker run $option }"
+! grep -q "history was not read" "$directory/said" || fail "With $option the image does not read the history: $(cat "$directory/said")"
+echo "The image reads a project that is closed to other users with $option"
+
+of_shop worktree add --quiet "$linked"
+chmod -R a+rX "$linked"
+reads "$linked" "$summary"
+grep -q "history was not read" "$directory/said" || fail "The README says that the image finds no history in a linked worktree, and it answers: $(cat "$directory/said")"
+echo "The image finds no history in a linked worktree, as the README says"
