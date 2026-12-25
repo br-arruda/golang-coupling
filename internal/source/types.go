@@ -207,9 +207,8 @@ func (r *reader) check(pkg *unit) checked {
 	var mistakes []types.Error
 	pkg.types = r.checkWithNamed(endless, pkg, files, info, func(err error) {
 		mistake, ok := errors.AsType[types.Error](err)
-		// A line that starts with a tab only goes on with the error before it. The types with no end are counted by their
-		// fields, as Go tells them only of a package with no other error.
-		if ok && !strings.HasPrefix(mistake.Msg, "\t") && (len(endless) == 0 || !strings.HasPrefix(mistake.Msg, "instantiation cycle")) {
+		// A line that starts with a tab only goes on with the error before it.
+		if ok && !strings.HasPrefix(mistake.Msg, "\t") && !isOfEndless(mistake, endless) {
 			mistakes = append(mistakes, mistake)
 		}
 	})

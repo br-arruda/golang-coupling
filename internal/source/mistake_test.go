@@ -64,6 +64,32 @@ func TestTheErrorsOfTypesOfTheCodeItselfAreTold(t *testing.T) {
 	})
 }
 
+// Go refuses each of them, and then the type is of none that is known.
+func TestATypeThatIsMadeOfItselfIsAnErrorOfTypes(t *testing.T) {
+	mistakeCases(t, map[string]struct {
+		code string
+		want int
+	}{
+		"an interface that embeds itself":            {"type own interface{ own }", 1},
+		"one that is used":                           {"type own interface{ own }\n\ntype has struct{ in own }\n\nfunc f(h has) { h.in.Do() }", 1},
+		"one that is larger each time":               {"type own[P any] interface{ own[[]P] }\n\ntype has struct{ in own[int] }", 1},
+		"an instance of itself":                      {"type own[P any] interface{ own[P] }", 1},
+		"through another":                            {"type own interface{ more }\n\ntype more interface{ own }", 1},
+		"two of them":                                {"type own interface{ own }\n\ntype more interface{ more }", 2},
+		"a struct that embeds itself":                {"type own struct{ own }", 1},
+		"a struct with a field of itself":            {"type own struct{ in [2]own }", 1},
+		"a struct that is larger each time":          {"type own[P any] struct{ own[[]P] }", 1},
+		"a field of a struct larger each time":       {"type own[P any] struct{ in own[[]P] }", 1},
+		"a type that is itself":                      {"type own own", 1},
+		"an alias of itself":                         {"type own = own", 1},
+		"beside what is not known":                   {"type own interface{ own; outside.I }", 1},
+		"in a union":                                 {"type own interface{ ~int | own }", 1},
+		"none, for one that a pointer leads back to": {"type own struct{ in *own; all []own; by map[string]own; f func(own) own }", 0},
+		"none, for one in the methods of it":         {"type own interface{ Do(own) own }", 0},
+		"none, for one given to a type from outside": {"type own struct{ in outside.Box[own] }\n\ntype more outside.Box[more]\n\ntype sized [outside.N]*sized", 0},
+	})
+}
+
 func TestAnErrorOfTypesThatWhatIsOutsideMayCauseIsNotTold(t *testing.T) {
 	mistakeCases(t, map[string]struct {
 		code string
