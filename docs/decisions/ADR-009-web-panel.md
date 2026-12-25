@@ -1,7 +1,7 @@
 # ADR-009 — The web panel: pages of its own in the binary, after the views of the original, fed by a document of its own
 
 **Date:** 2026-12-24
-**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the panel of the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first view (story 76): the pages are written anew, and are not those of the original changed. Revised with story 79: the report of the panel is the whole one, given by the server as a document that the page draws
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the panel of the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first view (story 76): the pages are written anew, and are not those of the original changed. Revised with story 79: the report of the panel is the whole one, given by the server as a document that the page draws. Revised on 2026-12-25 with story 78: the graph is the tool's own SVG laid out by dagre, with no Cytoscape, and always of a scope of at most 60 couplings.
 
 ## Context
 
@@ -47,9 +47,18 @@ the gestures and the colours of the graph. `web-assets/` stays as that reference
 them is done.
 
 - `--web` serves on the machine alone, at `--port` or 3000, and opens the browser unless `--no-open`.
-- The binary carries the pages and the one library that stays, the one of the graph with its layout,
-  with the text of its licence and the checksum of the file as it was fetched. Nothing is loaded
-  from another host, and a test fails when a page names one. The report is shown without a library.
+- The binary carries the pages and one library, the layout of the graph (`@dagrejs/dagre` 3.1.5,
+  MIT, 50,596 bytes), with the text of its licence and the checksum of the file as it was fetched,
+  in `internal/web/libraries.json`. The picture of the couplings is the tool's own SVG, laid out by
+  that library (story 78): Cytoscape, which the original loads from another host, is not carried —
+  it would add 442 KB, it draws on a canvas that the keyboard and a reader of screens do not reach,
+  and it writes a style element that the policy of content of the server refuses. What a person
+  loses is dragging a box and zooming. The picture is always of a scope with at most 60 couplings —
+  the whole of a small project, else a directory or one package — since no layout makes a dense
+  graph read, and a list on the same page has all of it; the server filters and counts for it
+  (`/api/graph`), and the picture that is saved is the SVG of the screen. With the library taken out
+  the lists stand in for the picture. Nothing is loaded from another host, and a test fails when a
+  page names one. The report is shown without a library.
 - The document of the panel comes from the same analysis as every other output. It has the list of
   the couplings, the grade with its reason, the issues with their evidence, and what was not
   analyzed; what is not known is told as not known. No count, level, classification, impact or

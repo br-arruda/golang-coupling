@@ -1,7 +1,7 @@
 # ADR-002 — The command, the layout of the module and its checks
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24: which git commands are used and what they ask of git, the release check, and the finding of SonarQube about the `PATH`; and what the command prints is one thing at a time, by one table of its flags. Revised again with bugs 90 and 99 and story 95: the oldest git that is supported and the job that tests with it, what keeps git from writing while it reads an index, and the linters of the workflows and of the scripts. Revised again on 2026-12-25 with bugs 103, 104, 113 and 114: a name that cannot be read is quoted in every output, where a directory is in its repository is asked of git, one script runs the tests with their limit of time, and no value of an option is the name of a program for an older git. Revised again with story 105: the check lints every script and every composite action that git has, and a rule of a linter is turned off only with its reason beside it.
+**Status:** Accepted — revised in place on 2026-12-24: which git commands are used and what they ask of git, the release check, and the finding of SonarQube about the `PATH`; and what the command prints is one thing at a time, by one table of its flags. Revised again with bugs 90 and 99 and story 95: the oldest git that is supported and the job that tests with it, what keeps git from writing while it reads an index, and the linters of the workflows and of the scripts. Revised again on 2026-12-25 with bugs 103, 104, 113 and 114: a name that cannot be read is quoted in every output, where a directory is in its repository is asked of git, one script runs the tests with their limit of time, and no value of an option is the name of a program for an older git. Revised again with story 105: the check lints every script and every composite action that git has, and a rule of a linter is turned off only with its reason beside it. Revised again with the second turn of bug 113 and with bug 104 seen on Windows: the limit of the tests, the tests below a link, and the name that git gives for a directory below a junction.
 
 ## Context
 
@@ -43,10 +43,14 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
 - `mise run check` is the one command for a person, an agent and CI: formatting (`gofmt`), `go vet`,
   `golangci-lint` and the tests, which write the coverage profile `coverage/go.out`. One script runs
   the tests, `scripts/run-tests.sh`, for the check, for the workflow and for the job of the oldest
-  git, so that their limit of time is written once: 20 minutes for each package, where `go test`
-  gives ten and two packages had grown past them on Windows, with no test that hangs (bug 113). It
-  prints the tests that were skipped, the time of each package and the 30 slowest tests, also when a
-  package runs out of time.
+  git, so that their limit of time is written once: 15 minutes for each package, where `go test`
+  gives ten and two packages had grown past them on Windows, with no test that hangs (bug 113); the
+  limit was 20 minutes until the tests started fewer programs, and is now twice what the slowest
+  package took on Windows. `mise run check` runs every test with the temporary directory below a
+  symbolic link, as macOS and Windows have it, and the check with the oldest git runs them without:
+  three tests failed on those two systems alone because git gives a directory by its resolved name.
+  It prints the tests that were skipped, the time of each package and the 30 slowest tests, also
+  when a package runs out of time.
 - `mise.toml` pins the versions of the tools that are not Go itself.
 - The check also lints the workflows and the scripts, with `actionlint` 1.7.12, `shellcheck` 0.12.0
   at its lowest level, `style`, and `zizmor` 1.33.1, which runs offline so that a commit has the
@@ -136,7 +140,10 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   change with its version and its language.
 - Where the analyzed directory is in its repository is asked of git, and not taken from two absolute
   paths: git and Go may write the same directory in two ways, as behind a junction or a drive made
-  by `subst` on Windows (bug 104).
+  by `subst` on Windows (bug 104). The name that git gives is used where Go keeps it as it is,
+  because Go resolves nothing that is below a junction: with the junction as the root of the
+  repository no package was found in the history, and a directory below a junction was refused
+  outright. An error about the analyzed directory names it as the person wrote it.
 - A name with a character that a person cannot read as it is — a control character, one that is not
   seen, one that turns the text around — is shown as Go quotes it in every text and error of the
   command, and the words that the tool passes on from git and from the system are escaped the same

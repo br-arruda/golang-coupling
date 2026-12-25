@@ -94,7 +94,8 @@ func (r *Revision) wholeOf(there tree, then *Analysis) (whole, error) {
 		return whole{}, there.explain(err, r.options, r.name)
 	}
 	leaveOut(found, there.without, settings)
-	return whole{sideOf(found, there.without), source.Read(found)}, nil
+	reading := source.Read(found) // it sets apart what is test support, which the side has to know
+	return whole{sideOf(found, there.without), reading}, nil
 }
 
 // notesOfReview are those of the analysis of the revision, in the words of a review, and those of the tree. It finds what of the
@@ -149,7 +150,9 @@ type side struct {
 	// others. The directories and the files are named by their paths from the root, with "/".
 	packages map[string]source.Package
 	reasons  map[string]review.Reason
-	mixed    map[string]bool
+	// support are the packages that are test support, by directory too.
+	support map[string]source.Package
+	mixed   map[string]bool
 	// lacksTests are the directories with a test file that the checkout does not have.
 	lacksTests map[string]bool
 }
@@ -165,9 +168,9 @@ var reasonsOf = map[source.Reason]review.Reason{
 	source.BehindTag:      review.BehindTag,
 }
 
-// sideOf sorts what was found in the directory, which does not have what is absent.
+// sideOf sorts what was found and read in the directory, which does not have what is absent.
 func sideOf(found *source.Discovery, absent absent) *side {
-	of := &side{found.Root, found, map[string]source.Package{}, map[string]review.Reason{}, map[string]bool{}, map[string]bool{}}
+	of := &side{found.Root, found, map[string]source.Package{}, map[string]review.Reason{}, map[string]source.Package{}, map[string]bool{}, map[string]bool{}}
 	for _, pkg := range found.Packages {
 		of.packages[pathFrom(of.root, pkg.Dir)] = pkg
 		for _, file := range pkg.Files {
@@ -175,6 +178,12 @@ func sideOf(found *source.Discovery, absent absent) *side {
 			if file.Generated {
 				of.reasons[pathFrom(of.root, file.Path)] = review.Generated
 			}
+		}
+	}
+	for _, pkg := range found.TestSupport {
+		of.support[pathFrom(of.root, pkg.Dir)] = pkg
+		for _, file := range pkg.Files {
+			of.reasons[pathFrom(of.root, file.Path)] = review.TestSupport
 		}
 	}
 	for _, file := range absent.files {
@@ -191,6 +200,12 @@ func sideOf(found *source.Discovery, absent absent) *side {
 		of.mixed[pathFrom(of.root, directory.Dir)] = true
 	}
 	return of
+}
+
+// isOfProduct says whether there is a package in this directory that is no test support.
+func (s *side) isOfProduct(directory string) bool {
+	_, isPackage := s.packages[directory]
+	return isPackage
 }
 
 // pathOf is the absolute path of a file of this side.

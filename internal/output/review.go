@@ -325,6 +325,7 @@ func (r Review) first(files []string) string {
 // reasonWords are how a number of files that were not compared is told, for one and for many.
 var reasonWords = map[review.Reason][2]string{
 	review.Tests:         {"%d test file", "%d test files"},
+	review.TestSupport:   {"%d file of a package that is test support", "%d files of packages that are test support"},
 	review.Generated:     {"%d generated file", "%d generated files"},
 	review.NotGo:         {"%d file that is not Go", "%d files that are not Go"},
 	review.NotBuilt:      {"%d file for another platform", "%d files for another platform"},

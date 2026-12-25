@@ -29,10 +29,20 @@ type OutsideModule struct {
 	Required []coupling.Requirement
 	// Users are the packages of the project that refer to it, by import path.
 	Users []coupling.Package
+	// Uses is what each of them relies on the module by, in the same order.
+	Uses []OutsideUse
 	// References is how many they make.
 	References int
 	// Strength is the one of most of the references, the stronger one on a tie.
 	Strength coupling.Strength
+}
+
+// OutsideUse is all the references that a package of the project makes to a module.
+type OutsideUse struct {
+	User coupling.Package
+	// Strength is the strongest of them, as it is of a coupling.
+	Strength   coupling.Strength
+	References int
 }
 
 // References is how many the packages of the project make to the modules.
@@ -83,17 +93,25 @@ func isStandard(importPath string) bool {
 
 // usage gathers the couplings to one thing outside the project.
 type usage struct {
-	users, targets map[coupling.Package]bool
-	required       map[coupling.Requirement]bool
-	references     map[coupling.Strength]int
+	users      map[coupling.Package]*OutsideUse
+	targets    map[coupling.Package]bool
+	required   map[coupling.Requirement]bool
+	references map[coupling.Strength]int
 }
 
 func newUsage() *usage {
-	return &usage{map[coupling.Package]bool{}, map[coupling.Package]bool{}, map[coupling.Requirement]bool{}, map[coupling.Strength]int{}}
+	return &usage{map[coupling.Package]*OutsideUse{}, map[coupling.Package]bool{}, map[coupling.Requirement]bool{}, map[coupling.Strength]int{}}
 }
 
 func (u *usage) add(c coupling.Coupling, required coupling.Requirement) {
-	u.users[c.Source] = true
+	if u.users[c.Source] == nil {
+		u.users[c.Source] = &OutsideUse{User: c.Source}
+	}
+	of := u.users[c.Source]
+	of.References += len(c.References)
+	if c.Strength.Value() > of.Strength.Value() {
+		of.Strength = c.Strength
+	}
 	u.targets[c.Target] = true
 	if required.Path != "" {
 		u.required[required] = true
@@ -121,6 +139,9 @@ func (u *usage) module(path string) OutsideModule {
 			return cmp.Or(compareVersions(a.Version, b.Version), falseFirst(a.Replaced, b.Replaced))
 		}),
 		Users: slices.SortedFunc(maps.Keys(u.users), func(a, b coupling.Package) int { return cmp.Compare(a.ImportPath, b.ImportPath) }),
+	}
+	for _, user := range module.Users {
+		module.Uses = append(module.Uses, *u.users[user])
 	}
 	for strength, count := range u.references {
 		module.References += count

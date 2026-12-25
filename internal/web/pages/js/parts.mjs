@@ -9,6 +9,12 @@ export const withNumber = (name, number) => (number === undefined ? `${name}: ${
 export const SEVERITIES = ['Critical', 'High', 'Medium', 'Low'];
 
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
+/** The words of the link to all the issues. They have an order only when their severities are not all one. */
+export function seeTheIssues({ summary, total_issues: total }) {
+    if (total === 1) return 'See the issue';
+    const [first, ...others] = SEVERITIES.filter(name => summary[`${name.toLowerCase()}_issues`] > 0);
+    return `See the ${total} issues, ${others.length ? 'the worst first' : `all of them ${first}`}`;
+}
 export const packages = number => count(number, 'package');
 /** What is typed in a terminal. It breaks only between two words, and only when no line of a narrow screen has room for it. */
 export const command = text => (text.length > FITS_A_LINE
@@ -32,7 +38,7 @@ export const sectionIn = (content, name) => ['h2', 'h3', '.ranked'].flatMap(whic
 
 const VIEWS = {
     overview: 'The first page', directory: 'The page of this directory', package: 'The page of this package', issues: 'The list of issues',
-    issue: 'The page of this issue', report: 'This report', start: 'The page “Where to start”', search: 'The search',
+    issue: 'The page of this issue', report: 'This report', start: 'The page “Where to start”', search: 'The search', couplings: 'This page of couplings',
 };
 
 /** The page of a route, which says that the address names a section that the page does not have, when it does, and has apart what it
@@ -77,8 +83,8 @@ export function linkTo(panel, place) {
     return el('a', { href: addressOf('package', pkg.path) }, isRoot(pkg) ? nameInWords(pkg) : pathParts(pkg.name));
 }
 
-/** Links that are rows, each a text and its address. */
-export const ways = (...links) => el('ul', { class: 'ways' }, links.filter(Boolean).map(([text, address]) => el('li', null, el('a', { href: address }, text))));
+/** Links that are rows, each a text and its address, and the name of the file that it is saved in when it is. */
+export const ways = (...links) => el('ul', { class: 'ways' }, links.filter(Boolean).map(([text, address, file]) => el('li', null, el('a', { href: address, ...(file && { download: file }) }, el('span', null, withPaths(text))))));
 
 /** The way back to the whole project, above the name of what is in it. */
 export const project = panel => el('nav', { 'aria-label': 'Project' }, el('a', { href: addressOf('overview') }, pathParts(panel.project)));

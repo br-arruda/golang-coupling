@@ -81,6 +81,7 @@ type Reason string
 // The reasons.
 const (
 	Tests         Reason = "test"
+	TestSupport   Reason = "test-support"
 	Generated     Reason = "generated"
 	NotGo         Reason = "not-go"
 	Ignored       Reason = "ignored"
@@ -100,7 +101,7 @@ const (
 // Reasons are those of the changed files, in the order of a report. No file that git ignores is known to have changed. A
 // Filtered one may be as it was: only a filter of git, which is not started, would tell.
 var Reasons = []Reason{
-	Tests, Generated, NotGo, NotBuilt, BehindTag, Excluded, NotCheckedOut, NeverRead, Links, Submodules, Filtered, InNoModule, InMixedPlace, InClosedPlace,
+	Tests, TestSupport, Generated, NotGo, NotBuilt, BehindTag, Excluded, NotCheckedOut, NeverRead, Links, Submodules, Filtered, InNoModule, InMixedPlace, InClosedPlace,
 }
 
 // Broken is a changed file that could not be read or does not parse, on one side at least. It is compared on none, as what

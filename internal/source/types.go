@@ -95,6 +95,9 @@ type unit struct {
 	// lacksFiles says that a file of it was left out by the caller or by the checkout, is behind a tag, or could not be read, and
 	// may declare what the code that is built uses.
 	lacksFiles bool
+	// lacksCode says that any file of it was left out, also one that no tag builds for the platform: what is counted of it is then
+	// a lower bound.
+	lacksCode bool
 	// tests are the absolute paths of the test files of its directory, those of its "_test" twin too.
 	tests []string
 	// mistakes is the number of errors of types that its code has.
@@ -121,12 +124,13 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		}
 	}
 	for _, each := range found.Packages {
+		ofIt := slices.DeleteFunc(notRead[each.Dir], func(file string) bool {
+			return !mayDeclare(file, func(name string) bool { return name == each.Name })
+		})
 		pkg := &unit{
 			Package: each, tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{},
 			untyped: map[string]bool{}, reasons: map[token.Pos]reason{},
-			lacksFiles: slices.ContainsFunc(notRead[each.Dir], func(file string) bool {
-				return canBeBuilt(file) && mayDeclare(file, func(name string) bool { return name == each.Name })
-			}),
+			lacksFiles: slices.ContainsFunc(ofIt, canBeBuilt), lacksCode: len(ofIt) > 0,
 		}
 		r.lacksSome = r.lacksSome || pkg.lacksFiles
 		r.all = append(r.all, pkg)

@@ -23,6 +23,9 @@ test('the first page leads to the issues, and each count to those that it counts
     const told = links(at(shop(), 'overview', ''));
     for (const want of ['See the 7 issues, the worst first -> #/issues/', '2 -> #/issues/medium', '5 -> #/issues/low']) assert.ok(told.includes(want), `${want} in ${told}`);
     assert.ok(!told.some(link => /critical|high/.test(link)));
+    const { summary } = shop();
+    const ofLow = links(at(shop({ summary: { ...summary, medium_issues: 0 }, total_issues: 5 }), 'overview', ''));
+    assert.ok(ofLow.includes('See the 5 issues, all of them Low -> #/issues/'), `${ofLow}`);
     assert.doesNotMatch(text(at(shop(), 'overview', '')), /--all/, 'the panel lists every issue, and sends nobody to the terminal for them');
 });
 

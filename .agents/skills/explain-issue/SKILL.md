@@ -44,6 +44,15 @@ What changes a severity, and belongs in the explanation when it applies:
   does not count for a Hidden Coupling; the issue says how many were left out.
 - The many dependencies of an entrypoint are Low: a `main` package, or a package that only `main`
   packages import.
+- A package that is large only by its types, and whose own code has at most 700 statements, is a
+  vocabulary: its God Package is Low whatever its volatility, and the issue says how many statements it
+  runs and what would make it count. Those of its functions, its methods and its function literals
+  count, and those of generated files and of tests do not. It is no vocabulary when a file of it was not
+  read, and the issue says so. It stays listed because its types may be of many subjects: look at
+  whether its users take it apart.
+- A package that is wholly test support makes no issue and counts for none, as a test file: each file of
+  it that is no test imports `testing`, and no code of the product that was found imports it. The note
+  `test-support` names them. A package where only some file does so is code of the product.
 - The project may have its own limits and its own subdomains in `.coupling.toml`.
 
 Recommend a remedy only for a problem that was shown. An interface, a facade or a package that is

@@ -1,5 +1,5 @@
-// Package web serves the web panel: its pages, which are in the binary, the document that they show, the report and the lines of
-// code that the evidence names.
+// Package web serves the web panel: its pages, which are in the binary, the document that they show, the report, the
+// couplings of a part of the project and the lines of code that the evidence names.
 package web
 
 import (
@@ -35,13 +35,14 @@ type panel struct {
 	address string
 	files   map[string]file
 	code    code
+	graphs  graphs
 }
 
 func handler(address string, analyzed Analyzed) http.Handler {
 	files := pagesByPath()
 	files["/api/panel"] = file{"application/json", analyzed.Document}
 	files["/api/report"] = file{"application/json", analyzed.Report}
-	return panel{address, files, codeOf(analyzed)}
+	return panel{address, files, codeOf(analyzed), graphsOf(analyzed.Document)}
 }
 
 // kinds are those of the pages, told here because what the system says of an extension changes from one machine to another.
@@ -49,7 +50,9 @@ var kinds = map[string]string{
 	".html": "text/html; charset=utf-8",
 	".css":  "text/css; charset=utf-8",
 	".mjs":  "text/javascript; charset=utf-8",
+	".js":   "text/javascript; charset=utf-8",
 	".svg":  "image/svg+xml",
+	".txt":  "text/plain; charset=utf-8",
 }
 
 func pagesByPath() map[string]file {
@@ -94,6 +97,8 @@ func (p panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusMethodNotAllowed, "The panel can only be read.")
 	case r.URL.Path == "/api/lines":
 		p.code.answer(w, r.URL.RawQuery)
+	case r.URL.Path == "/api/graph":
+		p.graphs.answer(w, r.URL.RawQuery)
 	case !isThere:
 		refuse(w, http.StatusNotFound, fmt.Sprintf("The panel has no such page. It starts at http://%s/", p.address))
 	default:

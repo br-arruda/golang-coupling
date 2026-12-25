@@ -1,6 +1,6 @@
 import { el, pathParts } from './dom.mjs';
 import { issuesOf, prose } from './issues.mjs';
-import { FIRST_OF_A_LIST, heading, isRoot, listOf, missing, nameInWords, page, project, ways, withNumber } from './parts.mjs';
+import { FIRST_OF_A_LIST, heading, isRoot, listOf, missing, nameInWords, page, project, seeTheIssues, ways, withNumber } from './parts.mjs';
 import { addressOf } from './route.mjs';
 import { wideTable } from './table.mjs';
 
@@ -21,10 +21,12 @@ export const openFor = (panel, { view, section }) => (view === 'start'
     && panel.start.ranking.packages.slice(FIRST_OF_A_LIST).some(at => inRanking(panel.packages[at]) === section) ? [LIST] : []);
 
 /** Of these lists, open in the page of a route, those that stay open in that of another, or none for a page to open as at first. The
- *  pairs of files in another order are another list, and the ranking is the same. */
-export function stillOpen(from, to, open) {
+ *  pairs of files in another order are another list, and the ranking is the same. The filters of the couplings stay as they are, for
+ *  another one to be chosen, but on a narrow screen, where they are above the list. */
+export function stillOpen(from, to, open, isNarrow) {
     if (from.view !== to.view) return undefined;
     if (from.value === to.value) return open;
+    if (to.view === 'couplings') return open.filter(id => id === 'filters' && !isNarrow);
     return to.view === 'start' ? open.filter(id => id !== PAIRS) : undefined;
 }
 
@@ -57,7 +59,7 @@ function rankingIn(panel, { order, not_here: notHere, none, history, total, pack
         order ? el('p', { class: 'quiet' }, order) : null,
         history ? [el('p', null, prose(history)), ways(['See why', addressOf('start', name, TOGETHER.id)])] : null,
         none ? [el('p', null, none), ways(
-            number > 0 && [number === 1 ? 'See the issue' : `See the ${number} issues, the worst first`, addressOf('issues')],
+            number > 0 && [seeTheIssues(panel), addressOf('issues')],
             ['See what was not analyzed', addressOf('overview', '', 'not-analyzed')])] : null,
         packages.length ? listOf(packages.map(at => rankedIn(panel, panel.packages[at], open)), FIRST_OF_A_LIST, LIST, open,
             shown => el('ol', { id: LIST, class: 'ranking' }, shown), total) : null,

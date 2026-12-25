@@ -74,8 +74,9 @@ type TypeErrors struct {
 }
 
 // Read reads the packages that the discovery found and the references that they make. It compiles nothing and runs no
-// program: the types come from the files of the project alone.
+// program: the types come from the files of the project alone. The packages that are test support are set apart first.
 func Read(found *Discovery) *Reading {
+	found.setTestSupportApart()
 	modules := make([]string, len(found.Modules))
 	for i, each := range found.Modules {
 		modules[i] = each.Path
@@ -84,6 +85,9 @@ func Read(found *Discovery) *Reading {
 	project.SetRoot(found.Root)
 	project.SetNotCheckedOut(found.notCheckedOut())
 	project.SetSubmodulesNotRead(found.submodulesNotRead())
+	for _, each := range found.TestSupport {
+		project.AddTestSupport(coupling.Package{ImportPath: each.ImportPath, ModulePath: each.Module.Path}, each.Dir)
+	}
 	reader := newReader(found, project)
 	reader.readAll()
 	reading := reader.told()
@@ -139,7 +143,10 @@ func (p Package) identity() coupling.Package {
 
 // describe keeps what the files of a package declare.
 func (r *reader) describe(pkg *unit, checked checked) {
-	traits := coupling.Traits{Directory: pkg.Dir, Command: pkg.Name == "main", Signatures: r.signaturesIn(checked)}
+	traits := coupling.Traits{
+		Directory: pkg.Dir, Command: pkg.Name == "main", Signatures: r.signaturesIn(checked),
+		Statements: statementsIn(checked.files), ReadWhole: pkg.isWhole() && !pkg.lacksCode,
+	}
 	counted := r.countedIn(checked.files)
 	for _, each := range counted {
 		if each.Kind == coupling.TypeDeclaration {
@@ -185,4 +192,24 @@ func (r *reader) countedIn(files []syntax) []coupling.Declaration {
 		}
 	}
 	return counted
+}
+
+// statementsIn is the number of statements in the files that a person wrote, which are those that the size of a package counts.
+// Each one counts, also inside another and in a function literal, as in a table of functions. A block is no statement by itself.
+func statementsIn(files []syntax) int {
+	count := 0
+	for _, file := range files {
+		if file.Generated {
+			continue
+		}
+		ast.Inspect(file.tree, func(node ast.Node) bool {
+			if _, isStatement := node.(ast.Stmt); isStatement {
+				if _, isBlock := node.(*ast.BlockStmt); !isBlock {
+					count++
+				}
+			}
+			return true
+		})
+	}
+	return count
 }

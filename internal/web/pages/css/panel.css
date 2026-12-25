@@ -96,8 +96,10 @@ button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); c
 .letter-d, .letter-f { background: var(--bad); }
 .why { display: grid; gap: 8px; align-content: center; }
 .next { font-weight: 600; }
-/* Each link has a row of its own, and none is over another. */
-.ways a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); }
+/* Each link has a row of its own, and none is over another. What it says is in one element: each child of it is a column. */
+.ways { display: grid; gap: 8px; }
+.ways li { min-width: 0; }
+.ways a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); padding: 8px 0; }
 .counts { max-width: 360px; }
 .counts dl { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .counts p { margin-top: 4px; }
@@ -146,7 +148,7 @@ p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width:
 .title h1 .name { text-decoration: underline; }
 .title nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .title nav a, .numbers a { display: inline-block; min-width: var(--row); padding: calc((var(--row) - 24px) / 2) 0; }
-.numbers { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.numbers { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 
 .halves h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .list { border: 1px solid var(--line); border-radius: 6px; }
@@ -168,10 +170,21 @@ p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width:
 /* The level of an issue is on the left, with whether it is a diagnostic below it, and its kind has its packages below. */
 .list.issues { max-width: 840px; }
 .list.issues li { display: block; padding: 0; }
-.list.issues a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 8px 12px; text-decoration: none; }
+.list.issues a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 8px 12px; line-height: 1.5; text-decoration: none; }
 .level { display: grid; align-content: start; justify-items: center; gap: 4px; font-size: 14px; color: var(--text); }
 .issues .kind { display: block; font-weight: 600; text-decoration: underline; }
 .issues .ends { display: block; font-size: 14px; color: var(--text); }
+
+/* A coupling in a list: the line that it has in the picture, the names of its ends, and what it is in words. */
+.list.ties { max-width: 840px; }
+.list.ties li { display: block; padding: 0; }
+.list.ties a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 8px 12px; line-height: 1.5; text-decoration: none; }
+.ties .kind { display: block; font-weight: 600; text-decoration: underline; }
+.ties .ends { display: block; font-size: 14px; color: var(--text); }
+.ties .sample { margin-top: 4px; }
+/* What is chosen has a bar before it, as what is read in the contents of the report. */
+.list a[aria-current] { font-weight: 600; }
+.list a[aria-current]::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 0; border-left: 4px solid var(--link); }
 
 .standing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
 .reason { display: grid; gap: 8px; max-width: 840px; }
@@ -231,6 +244,79 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .grouped summary:hover { background: var(--raised); }
 .grouped .more { padding: 12px; border-top: 1px solid var(--line); }
 
+/* The couplings: their filters, their picture and their list, and beside them, or over the end of the screen, what is chosen. */
+.filters { border: 1px solid var(--line); border-radius: 6px; }
+.filters summary { min-height: var(--row); padding: calc((var(--row) - 24px) / 2) 12px; cursor: pointer; }
+.filters summary:hover { background: var(--raised); }
+.filters summary:focus-visible { outline-offset: -2px; border-radius: 4px; }
+.filters > div { display: grid; gap: 12px; padding: 12px; border-top: 1px solid var(--line); }
+.filters nav { display: grid; gap: 4px; }
+.filters h2 { font-size: 14px; color: var(--quiet); }
+.left-out { margin-top: -12px; font-size: 14px; }
+.left-out li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.left-out a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); }
+.parts { display: grid; gap: 24px; min-width: 0; }
+.parts > *, .deep > * { min-width: 0; }
+.closer .list, .parts > section > .list { max-width: 840px; }
+/* Its name and the way to close it stay in sight, and what is below them moves in its own box, and never the page with it. */
+.chosen { position: fixed; right: 0; bottom: 0; left: 0; z-index: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; max-height: 45vh; padding: 12px 16px; background: var(--ground); border: 1px solid var(--edge); border-radius: 6px 6px 0 0; }
+.topic { display: flex; flex: none; align-items: start; gap: 16px; }
+/* A name of many lines leaves room for the rest. Where it has more than fit, the script puts it with the rest, which moves. */
+.topic h2 { flex: 1; min-width: 0; max-height: 22vh; padding: calc((var(--row) - 24px) / 2) 0; overflow-y: auto; font-size: 16px; line-height: 24px; }
+.close { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--row); min-height: var(--row); }
+/* An outline has 8 px on each side of the text to be drawn in. */
+.chosen .cut { display: flex; flex-direction: column; min-height: 0; max-width: none; margin: 0 -8px; }
+.deep { display: grid; gap: 12px; align-content: start; min-height: 0; padding: 0 8px 4px; scroll-padding: 4px 0; overflow-y: auto; overscroll-behavior: contain; }
+.deep:focus-visible { outline-offset: -2px; }
+.topic h2:focus { outline-offset: 2px; }
+/* The name moves there with all below it, beside the place of what closes it: this is of the box around, and so it stays. */
+.deep:has(.topic) { padding: 4px calc(44px + 16px + 8px) 4px 8px; }
+.deep .topic h2 { max-height: none; overflow: visible; }
+.deep .close { position: absolute; top: 4px; right: 8px; z-index: 2; min-width: 44px; background: var(--ground); }
+.chosen .standing { margin-top: 0; }
+.chosen .facts { gap: 12px 24px; }
+.chosen .facts .quiet { flex-basis: 100%; }
+.chosen.is-empty { display: none; }
+
+/* A coupling has its kind in the width and in the dashes of its line, and in a colour. What is not known has none of what is good. */
+.picture .cut { max-width: none; }
+.picture .wide > svg { display: block; }
+.picture a { text-decoration: none; }
+.picture path, .sample path { fill: none; }
+.tie { --tie: var(--quiet); }
+.tie .line { stroke: var(--tie); stroke-width: 1.5px; }
+.tie .head { fill: var(--tie); }
+.tie.pain-zone { --tie: var(--bad); }
+.tie.pain-zone .line { stroke-width: 6px; }
+.tie.pain-zone .core { stroke: var(--ground); stroke-width: 2px; }
+.tie.not-classified .line { stroke-width: 2px; stroke-dasharray: 10px 4px 2px 4px; }
+.tie.global-complexity { --tie: var(--fair); }
+.tie.global-complexity .line { stroke-width: 3px; stroke-dasharray: 6px 4px; }
+.tie.acceptable { --tie: var(--link); }
+.tie.acceptable .line { stroke-width: 2px; stroke-dasharray: 14px 4px; }
+.tie.loose-coupling, .tie.high-cohesion { --tie: var(--good); }
+.tie.high-cohesion .line { stroke-width: 4px; }
+.tie.history { --tie: var(--text); }
+.tie.history .line { stroke-width: 3px; stroke-dasharray: 0.1px 7px; stroke-linecap: round; }
+.tie.outside .line { stroke-dasharray: 3px 3px; }
+.box rect { fill: var(--raised); stroke: var(--edge); stroke-width: 1px; }
+.box.module rect { stroke-dasharray: 8px 3px; }
+.box.not-read rect { stroke-dasharray: 2px 3px; }
+.picture text { fill: var(--text); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 14px; font-weight: 400; }
+.picture .above { fill: var(--quiet); font-size: 12px; }
+.picture .name { font-size: 20px; font-weight: 600; }
+.picture .ground { fill: var(--ground); stroke: none; }
+/* The space around a line that a pointer finds, and the edge of the one that is chosen. */
+.picture .touch { stroke: transparent; stroke-width: 14px; pointer-events: stroke; }
+.picture a:hover .touch { stroke: var(--line); }
+.picture a:hover rect { stroke: var(--text); stroke-width: 2px; }
+.picture .is-chosen .band { stroke: var(--link); stroke-width: 12px; }
+.picture .is-chosen .gap { stroke: var(--ground); stroke-width: 8px; }
+.picture .is-chosen rect { stroke: var(--link); stroke-width: 3px; }
+.key { display: grid; gap: 4px; font-size: 14px; }
+.key li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: start; }
+.sample { margin-top: 2px; }
+
 /* The report is read from its start to its end, with its contents above it, or beside it where there is room. */
 .report { display: grid; gap: 24px 32px; }
 .report > * { min-width: 0; }
@@ -257,6 +343,8 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
 .cut { position: relative; max-width: 840px; }
 .cut[data-more~="left"]::before { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 24px; border-left: 2px solid var(--edge); border-radius: 6px 0 0 6px; background: linear-gradient(to right, var(--shade), transparent); pointer-events: none; }
 .cut[data-more~="right"]::after { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; right: 0; width: 24px; border-right: 2px solid var(--edge); border-radius: 0 6px 6px 0; background: linear-gradient(to left, var(--shade), transparent); pointer-events: none; }
+.cut[data-more~="top"]::before { content: ""; position: absolute; z-index: 1; top: 0; right: 0; left: 0; height: 24px; border-top: 2px solid var(--edge); background: linear-gradient(to bottom, var(--shade), transparent); pointer-events: none; }
+.cut[data-more~="bottom"]::after { content: ""; position: absolute; z-index: 1; right: 0; bottom: 0; left: 0; height: 24px; border-bottom: 2px solid var(--edge); background: linear-gradient(to top, var(--shade), transparent); pointer-events: none; }
 .wide table { max-width: none; border: 0; border-radius: 0; }
 .wide tbody th:hover { background: none; }
 /* The link of a cell is as large as the cell, and has in itself the space above and below its lines. */
@@ -270,9 +358,22 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     /* A path of 20 letters of code: a shorter one is in one piece, and a longer one breaks into pieces of this width. */
     .wide .path { display: block; min-width: 180px; }
     .halves { grid-template-columns: 1fr 1fr; }
+    /* A row of one line is 36 px high with 8 px above and below it, and one of two lines is 56 px. */
+    .ways a, .title nav a, .numbers a, tbody th a, .list a { line-height: 20px; }
+    .title nav a, .numbers a, tbody th a, .list a { padding: calc((var(--row) - 20px) / 2) 0; }
+}
+
+/* What is chosen is over the end of the screen: what gets the focus stops above it, and so does the end of the page, which
+   stays as long after it is closed. */
+@media (max-width: 1023px) {
+    :root:has(.topic) { scroll-padding-bottom: calc(45vh + 16px); }
+    :root:has([data-room]) main { padding-bottom: calc(45vh + 48px); }
 }
 
 @media (min-width: 1024px) {
+    .couplings { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px 32px; }
+    .chosen { position: sticky; top: 16px; right: auto; bottom: auto; left: auto; align-self: start; max-height: calc(100vh - 32px); border-radius: 6px; }
+    .chosen.is-empty { display: block; border-color: var(--line); }
     .grade { grid-template-columns: auto 1fr auto; align-items: center; }
     .columns { grid-template-columns: 1fr 360px; }
     .report { grid-template-columns: 264px minmax(0, 1fr); }
@@ -307,7 +408,9 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .wide td:empty { display: none; }
     .wide td::before { content: attr(data-label) " "; font-size: 14px; font-weight: 400; color: var(--quiet); }
     /* A part of a path that is wider than the screen breaks inside itself, and any other goes whole to the next line. */
-    .report .part, .wide .part { display: inline-block; max-width: 100%; white-space: normal; }
+    .report .part, .wide .part, .chosen .part { display: inline-block; max-width: 100%; white-space: normal; }
+    /* The line below a link does not go into such a part by itself. */
+    .report a .part, .wide a .part, .chosen a .part { text-decoration: underline; }
     .list li { display: block; }
     .list .quiet { padding-bottom: 8px; }
     /* The level is above the name, which has the whole width. */

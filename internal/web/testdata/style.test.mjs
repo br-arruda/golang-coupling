@@ -25,10 +25,10 @@ function declared(selector, part = whole) {
 test('the links of the first page are rows of a list, each as high as a row and none over another', () => {
     const why = panel => all(pageOf(panel, { view: 'overview', value: '' }).content, 'div').find(each => each.attributes.class === 'why');
     const waysOf = panel => all(why(panel), 'ul').find(each => each.attributes.class === 'ways').children.map(text);
-    assert.deepEqual(waysOf(shop()), ['See the 7 issues, the worst first', 'See where to start', 'See what was not analyzed', 'Read the whole report']);
+    assert.deepEqual(waysOf(shop()), ['See the 7 issues, the worst first', 'See where to start', 'See the couplings between the packages', 'See what was not analyzed', 'Read the whole report']);
     const clean = shop({ total_issues: 0, issues: [] });
-    assert.deepEqual(waysOf(clean), ['See where to start', 'See what was not analyzed', 'Read the whole report']);
-    assert.equal(all(why(clean), 'a').length, 3, 'no link in the text above the rows, whose area would be over theirs');
+    assert.deepEqual(waysOf(clean), ['See where to start', 'See the couplings between the packages', 'See what was not analyzed', 'Read the whole report']);
+    assert.equal(all(why(clean), 'a').length, 4, 'no link in the text above the rows, whose area would be over theirs');
     const { display, 'min-height': height } = declared('.ways a');
     assert.deepEqual([display, height], ['inline-flex', 'var(--row)']);
 });
@@ -60,12 +60,12 @@ test('a column of long paths is 180 px wide at least where a row is a line, and 
 });
 
 test('the edge where a table is cut has a line and a shade, only while more is out of sight there', () => {
-    for (const [side, edge] of [['left', '::before'], ['right', '::after']]) {
+    for (const [side, edge, across] of [['left', '::before', 'width'], ['right', '::after', 'width'], ['top', '::before', 'height'], ['bottom', '::after', 'height']]) {
         const sign = declared(`.cut[data-more~="${side}"]${edge}`);
         assert.equal(sign[side], '0');
         assert.equal(sign[`border-${side}`], '2px solid var(--edge)');
         assert.match(sign.background, /^linear-gradient\(.*var\(--shade\), transparent\)$/);
-        assert.equal(sign.width, '24px');
+        assert.equal(sign[across], '24px');
         assert.equal(sign['pointer-events'], 'none');
     }
     assert.equal(sheet.match(/--shade:/g).length, 2, 'one of each theme');
@@ -89,6 +89,47 @@ test('what is touched where to start is a row, and none is over another', () => 
     assert.equal(declared('.wide td:empty', narrow).display, 'none');
 });
 
+const KINDS = ['pain-zone', 'not-classified', 'global-complexity', 'acceptable', 'loose-coupling', 'high-cohesion', 'history', 'outside'];
+
+/** How much one colour is told from another, as the rules of access count it. */
+function contrast(...colours) {
+    const light = colours.map(colour => {
+        const [r, g, b] = [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16) / 255).map(part => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    });
+    return (Math.max(...light) + 0.05) / (Math.min(...light) + 0.05);
+}
+
+test('each kind of line is told from the ground and by more than its colour, and what is not known has not the one of what is good', () => {
+    const [light, dark] = [...sheet.matchAll(/:root \{([^}]*)\}/g)].map(([, body]) => Object.fromEntries([...body.matchAll(/--([a-z]+): (#[0-9a-f]{6});/g)].map(([, name, value]) => [name, value])));
+    const colourOf = kind => (declared(`.tie.${kind}`)['--tie'] ?? declared('.tie')['--tie']).match(/--([a-z]+)/)[1];
+    for (const theme of [light, { ...light, ...dark }]) {
+        for (const name of [...KINDS.map(colourOf), 'edge']) assert.ok(contrast(theme[name], theme.ground) >= 3, `${name} ${theme[name]} on ${theme.ground}`);
+    }
+    const drawn = KINDS.map(kind => {
+        const { 'stroke-width': width, 'stroke-dasharray': dashes } = { ...declared('.tie .line'), ...declared(`.tie.${kind} .line`) };
+        return `${width} ${dashes}`;
+    });
+    assert.equal(new Set(drawn).size, KINDS.length, drawn.join(', '));
+    assert.notEqual(colourOf('not-classified'), colourOf('loose-coupling'));
+    assert.notEqual(colourOf('outside'), colourOf('loose-coupling'));
+});
+
+test('what is chosen is in sight where the page is: beside it on a wide screen, and else over the end of it', () => {
+    const wide = sheet.split('\n@media (min-width: 1024px) {')[1].split('\n}')[0];
+    const { position, right, bottom, left, 'max-height': most } = declared('.chosen');
+    assert.deepEqual([position, right, bottom, left, most], ['fixed', '0', '0', '0', '45vh']);
+    assert.deepEqual([declared('.deep')['overflow-y'], declared('.deep')['overscroll-behavior'], declared('.topic').flex], ['auto', 'contain', 'none'], 'the rest moves, and its name does not');
+    for (const inColumn of ['.chosen .cut', '.deep']) assert.equal(declared(inColumn)['min-height'], '0', 'else it would be as high as what it has');
+    const { position: beside, top, bottom: end, 'align-self': align, 'max-height': high } = declared('.chosen', wide);
+    assert.deepEqual([beside, top, end, align, high], ['sticky', '16px', 'auto', 'start', 'calc(100vh - 32px)']);
+    // The ring of the focus is 2 px wide and 2 px from the name, and what is below the name is 8 px from it.
+    assert.deepEqual([declared('.topic h2:focus')['outline-offset'], declared('.chosen').gap, declared('.deep').padding], ['2px', '8px', '0 8px 4px']);
+    const narrower = sheet.split('\n@media (max-width: 1023px) {')[1].split('\n}')[0];
+    assert.equal(declared(':root:has([data-room]) main', narrower)['padding-bottom'], 'calc(45vh + 48px)', 'the page goes on until its last item is above the sheet');
+    assert.equal(declared('.couplings').display, undefined, 'in a grid of one column it would stay in its own row');
+});
+
 test('a table that moves in a box is 840 px wide at most, as any other', () => {
     assert.equal(declared('.cut')['max-width'], '840px');
     // Its cells have less space beside them than those of the others, for its columns to fit.
@@ -98,7 +139,7 @@ test('a table that moves in a box is 840 px wide at most, as any other', () => {
 
 test('what is wider than its place moves or breaks there, and the page never moves sideways', () => {
     // An element of a grid is as wide as its content when nothing says that it may be less, and the page with it.
-    for (const inGrid of ['.page > *', '.columns > *', '.halves > *', 'section > *', '.report > *', '.code > *']) assert.equal(declared(inGrid)['min-width'], '0', inGrid);
+    for (const inGrid of ['.page > *', '.columns > *', '.halves > *', '.ways li', 'section > *', '.report > *', '.code > *']) assert.equal(declared(inGrid)['min-width'], '0', inGrid);
     assert.equal(declared('.wide')['overflow-x'], 'auto');
     const { 'max-width': widest, 'white-space': breaks } = declared('.wide .part', narrow);
     assert.deepEqual([widest, breaks], ['100%', 'normal']);
