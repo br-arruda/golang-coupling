@@ -175,43 +175,45 @@ a product package, and the sign, took the product package out of the grade, so t
 from D to B (the review of round 18). A package whose import path another package of the project has
 is never test support, and a note names it: the review of round 20 found an issue of such a package
 told as resolved, with the directory of the other, since the model had one place for each import
-path then, which bug 130 corrected (ADR-006). Where the `go.work` of the analyzed directory uses a
-module outside it, that module is not read, so no package is test support, and a note names the
-module; it does not hold the grade, as the rest of a module whose `go.mod` is above the directory
-does not either. A `go.work` above the analyzed directory is not read: it is often one person's, so
-the same directory would give different answers, and the copy of a revision does not have it. So one
-module of a workspace that is analyzed alone still sets its helper apart (bug 134). Not taken for
-the sign, each tried on the eleven projects, where none moves a grade or an issue: a type that is
-declared as a map or a list of a type of a test, or with one as its type parameter, as `type X
-map[string]testing.TB` — though a function with such a parameter, and a struct with such a field,
-have the sign; a file that Go never builds, as `_x.go`; a file for another platform that has the
-sign itself; a file with only methods of a type that holds a test in another file; a table of
-`func(*testing.T)` in a variable; and an import with a dot. Each one more is one more way to take
-code out of the grade. An import of `testing` is no sign, as code of the product may ask
-`testing.Testing()`: as first written it was the sign, and a review found that one such import, or
-one `var _ = testing.Short`, took a package of the product out of the grade, and a gate then passed
-from D to B. Where code of the project was not read, no package is test support, as that code may
-import it, and a note names those that would be; so a change that removes a package that is still
-imported makes all test support count as the product, with its issues as new, until the project
-compiles again. When nothing else would be left, all is product. The outputs name the packages that
-were taken so, in a note. On the eleven projects this takes 44 packages and moves no grade, with
-either sign. An issue that is gone because its package became test support is told apart: it is not
-resolved, and it fails no gate; in the other direction the issues of the package are new, and the
-gate fails. A package that only `main` packages and test support import is an entrypoint, so its
-High Efferent Coupling is Low: of the eleven it happens to `tests/robustness/traffic` of etcd, and
-no issue moved. The two issues that it was made for, both judged false, are gone. *Its price is two
-cases.* A third issue went with them, which one reader judged true: a hub of Grafana with 21
-dependents against a limit of 20, one of them a helper of tests; with exactly 20 in the product it
-is not above the limit, and counting test support as a dependent would make test support and test
-files two things. And a write from `models/unittest` of gitea, where two of eight files import
-`testing`, still counts as High though it was judged false. *Rejected:* a package where some file
-imports `testing`, which would have reached twelve issues, most of them judged true; and a library
-such as testify as the sign, since it can be used outside a test and a list of libraries would have
-to be kept. *How it can be gamed:* a declaration that takes a type of `testing` in every file takes
-a package out of the grade, but only one that nothing in the product imports and only where all the
-code of the project was read, at the cost of a dependency on `testing` in code that ships; a
-reviewer sees the declaration in each file, the note with the name, and the issues in a list of
-their own, which are not resolved.
+path then, which bug 130 corrected (ADR-006). Where a `use` or a `replace` in the analyzed directory
+names a directory outside it, the code there is not read and may import any package, so no package
+is test support, and a note names the directory; it does not hold the grade, as the rest of a module
+whose `go.mod` is above the directory does not either. The price is paid only by the analysis of a
+part of a repository: of 18 such parts of the eleven projects none changes its grade, and in 4 of
+them one to three helpers count as product, as in `etcd/server`, from 160 to 163 couplings. A
+`go.work` above the analyzed directory is not read: it is often one person's, so the same directory
+would give different answers, and the copy of a revision does not have it. So one module of a
+workspace that is analyzed alone still sets its helper apart (bug 134). Not taken for the sign, each
+tried on the eleven projects, where none moves a grade or an issue: a type that is declared as a map
+or a list of a type of a test, or with one as its type parameter, as `type X map[string]testing.TB`
+— though a function with such a parameter, and a struct with such a field, have the sign; a file
+that Go never builds, as `_x.go`; a file for another platform that has the sign itself; a file with
+only methods of a type that holds a test in another file; a table of `func(*testing.T)` in a
+variable; and an import with a dot. Each one more is one more way to take code out of the grade. An
+import of `testing` is no sign, as code of the product may ask `testing.Testing()`: as first written
+it was the sign, and a review found that one such import, or one `var _ = testing.Short`, took a
+package of the product out of the grade, and a gate then passed from D to B. Where code of the
+project was not read, no package is test support, as that code may import it, and a note names those
+that would be; so a change that removes a package that is still imported makes all test support
+count as the product, with its issues as new, until the project compiles again. When nothing else
+would be left, all is product. The outputs name the packages that were taken so, in a note. On the
+eleven projects this takes 44 packages and moves no grade, with either sign. An issue that is gone
+because its package became test support is told apart: it is not resolved, and it fails no gate; in
+the other direction the issues of the package are new, and the gate fails. A package that only
+`main` packages and test support import is an entrypoint, so its High Efferent Coupling is Low: of
+the eleven it happens to `tests/robustness/traffic` of etcd, and no issue moved. The two issues that
+it was made for, both judged false, are gone. *Its price is two cases.* A third issue went with
+them, which one reader judged true: a hub of Grafana with 21 dependents against a limit of 20, one
+of them a helper of tests; with exactly 20 in the product it is not above the limit, and counting
+test support as a dependent would make test support and test files two things. And a write from
+`models/unittest` of gitea, where two of eight files import `testing`, still counts as High though
+it was judged false. *Rejected:* a package where some file imports `testing`, which would have
+reached twelve issues, most of them judged true; and a library such as testify as the sign, since it
+can be used outside a test and a list of libraries would have to be kept. *How it can be gamed:* a
+declaration that takes a type of `testing` in every file takes a package out of the grade, but only
+one that nothing in the product imports and only where all the code of the project was read, at the
+cost of a dependency on `testing` in code that ships; a reviewer sees the declaration in each file,
+the note with the name, and the issues in a list of their own, which are not resolved.
 
 **A hub is weighed by what its dependents use.** What the packages that depend on a hub know of it
 is what they refer to. So the volatility that decides the severity of a High Afferent Coupling, when
@@ -667,10 +669,16 @@ only reads it, whatever the name was of, the coupling was no strong one, and a G
 a Cascading Change Risk on it is new and fails the gate. The same holds for an issue that is worse:
 a strong coupling by what is there is known, and only what the code did with the lost names can hide
 more. It stays not compared where a write of the revision went through a type that was not found, as
-its severity may have been higher, unless the code of now lacks that type too and nothing else of
-the package is lost (bug 139). In 6,000 random changes that raise a severity, with the generated
-files ignored against the same files in git, none is told wrongly as new, one is told wrongly as
-worse, where 11 were, and 93 of 445 that are truly worse are set aside, where 196 were. A write, an
+its severity may have been higher, unless the code of now lacks the same name and nothing else of
+the package is lost. The names are compared one by one, and one is missed also where something known
+stands beside it, as in `New(Conf{N: 1})` or `Box[L]` (bug 139, which the review of round 23 found
+corrected for some shapes only). In 6,000 random changes for each state of the generated file, none
+is told wrongly as new. With the file back in git none is told wrongly as worse, and 232 of 479 that
+are truly worse are set aside; with the file still ignored and there, none and none. With the file
+gone on both sides nothing tells a type that was generated from a mistake of the code, so an issue
+beside such a write may be told as worse though it is not: 11 of the 6,000, and 46 of 450 on the
+shapes of a review. The number depends on how many writes go through a lost type with no other lost
+name in the package. A pipeline that generates nothing is in that state on every run. A write, an
 address given away, a slice or a selection of it, a conversion to it of what the file shows to be an
 unsafe pointer, a package that was not found, and a file of the using package that git ignores and
 no tool is told to have written keep the issue among those not compared: the rule tells an issue as
