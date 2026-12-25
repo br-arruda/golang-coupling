@@ -1,7 +1,7 @@
 # ADR-006 — How a Go project is read: types from source, with nothing compiled
 
 **Date:** 2026-12-24
-**Status:** Accepted — revised in place on 2026-12-24, after its review and story 12: the person chooses the reading of the packages outside the project, and a package belongs to the nearest module at or above it. Revised again after bug 91: a module of another repository below the analyzed one is of the project only where the build takes it from there. Revised again with bug 98: a generic type that grows with no end is found before the check, so that the reading ends. Revised again on 2026-12-25 with bugs 94, 101 and 102: a package below `testdata` that a read file imports is read, a `replace` names a directory in every form that Go takes, and each repository below the root is asked for its own sparse checkout. Revised again with bug 109: a package is read whole by the files that some choice of tags builds for the platform of the analysis. Revised again with story 120: a package that is wholly test support is set apart before the reading.
+**Status:** Accepted — revised in place on 2026-12-24, after its review and story 12: the person chooses the reading of the packages outside the project, and a package belongs to the nearest module at or above it. Revised again after bug 91: a module of another repository below the analyzed one is of the project only where the build takes it from there. Revised again with bug 98: a generic type that grows with no end is found before the check, so that the reading ends. Revised again on 2026-12-25 with bugs 94, 101 and 102: a package below `testdata` that a read file imports is read, a `replace` names a directory in every form that Go takes, and each repository below the root is asked for its own sparse checkout. Revised again with bug 109: a package is read whole by the files that some choice of tags builds for the platform of the analysis. Revised again with story 120: a package that is wholly test support is set apart before the reading. Revised again with bug 94: a package that was not read, of a module that two importers put in different directories, is as volatile as the most volatile of these places.
 
 ## Context
 
@@ -76,10 +76,15 @@ request, and for the history of the grade over several revisions.
   note, is not read, and what the project uses of its path is outside the project. Go code there
   with no `go.mod` of its own belongs to the module above it, as for the go command. Where the
   analyzed directory is in no repository, every module below it is of the project.
-- The volatility of a package of such a module that is taken is not known, since the history that
-  is read is not its own: its findings are at their worst case and the grade is no A, unless the
-  project declares it. Each side of a comparison and each point of a series decides by its own
-  files, with the code of the other repository as it is now.
+- The volatility of a package of such a module that is taken is not known, since the history that is
+  read is not its own: its findings are at their worst case and the grade is no A, unless the
+  project declares it. When two importers put a module in different directories, a package of it
+  that was not read is as volatile as the most volatile of these places, and one of which nothing is
+  known is taken at its worst; the finding names the places, and a missing package is named in each
+  place where a module that imports it puts it. As first written the place was the first that a map
+  gave, and the severity of a write changed between two runs of the same command (bug 94). Each side
+  of a comparison and each point of a series decides by its own files, with the code of the other
+  repository as it is now.
 - Each Go file is a source, a generated file (kept with its package, because the others refer to what
   it declares; it is no source of couplings, ADR-003), a test file, a file that does not build for the
   platform of the analysis, a file that the configuration leaves out, or a file that cannot be read.

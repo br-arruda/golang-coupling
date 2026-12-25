@@ -159,6 +159,18 @@ func TestAfterTheAnalyzedDirectoryIsReplacedNothingIsGiven(t *testing.T) {
 	}
 }
 
+// As the caller gives it on Windows, where Go takes a junction for no link.
+func TestTheLinesAreGivenWhereALinkIsLeftInThePathOfTheDirectory(t *testing.T) {
+	above := newDirectory(t)
+	put(t, above, "real/shop/a.go", "package a\n")
+	link(t, filepath.Join(above, "real"), filepath.Join(above, "absolute"))
+	link(t, "absolute", filepath.Join(above, "relative"))
+
+	for _, through := range []string{"absolute", "relative"} {
+		given(t, askOf(handler(address, naming(filepath.Join(above, through, "shop"), "a.go", 1)), "file=a.go&line=1"))
+	}
+}
+
 func TestADirectoryAndAFileThatIsNotThereAreRefused(t *testing.T) {
 	root := newDirectory(t)
 	put(t, root, "directory.go/a.go", "package a\n")
@@ -196,11 +208,11 @@ func TestALongLineIsCutAndSaysSo(t *testing.T) {
 // A letter that turns the text around shows a code that is not the one that runs.
 func TestALetterThatIsNotSeenIsWritten(t *testing.T) {
 	root := newDirectory(t)
-	put(t, root, "a.go", "\tif x \u202e{ // <b>\x00\x1b[31m\xff é 世界\u200b\n")
+	put(t, root, "a.go", "\tif x \u202e{ // <b>\x00\x1b[31m\xff é 世界\u200b\u3164\n")
 
 	got := given(t, askLines(naming(root, "a.go", 1), "a.go", 1)).Lines[0].Text
 
-	if want := "\tif x \\u202e{ // <b>\\x00\\x1b[31m\ufffd é 世界\\u200b"; got != want {
+	if want := "\tif x \\u202e{ // <b>\\x00\\x1b[31m\ufffd é 世界\\u200b\\u3164"; got != want {
 		t.Errorf("the line is %q, want %q", got, want)
 	}
 }

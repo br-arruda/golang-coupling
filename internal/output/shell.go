@@ -51,9 +51,9 @@ func canBeShown(word string) bool {
 const plainCharacters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+%=:"
 
 // forShell writes a word that canBeShown so that a shell gives it back as it is. Nothing between single quotes means anything
-// to a shell but the quote that ends them.
+// to a shell but the quote that ends them. A word that starts with "=" is, to zsh, the path of the program with that name.
 func forShell(word string) string {
-	if word != "" && strings.Trim(word, plainCharacters) == "" {
+	if word != "" && strings.Trim(word, plainCharacters) == "" && !strings.HasPrefix(word, "=") {
 		return word
 	}
 	return "'" + word + "'"

@@ -45,10 +45,14 @@ type Reading struct {
 	// Lost are the uses of a name that the package of the project that should declare it does not, and the values that literals
 	// with no keys have for a struct with no field, by package, file and line.
 	Lost []Lost
+	// MayConvert are the packages that convert a pointer to a type of another through what was not found, which may be unsafe.
+	MayConvert map[Tie]bool
 	// Unkeyed are the uses of a field that are a value in a struct literal with no keys, which its place ties to the field.
 	Unkeyed map[coupling.Use]bool
 	// Literals are the literals with no keys that have a value, once for each type of another package that they are of.
 	Literals []Literal
+	// Variables are the types of the variables that the packages export, but for those that are not known whole.
+	Variables map[TypeName]string
 	// Embedded are the types of the project that a struct or an interface embeds, and Embedding the structs that embed a type.
 	Embedded, Embedding map[TypeName]bool
 }
@@ -85,6 +89,7 @@ func Read(found *Discovery) *Reading {
 	project.SetRoot(found.Root)
 	project.SetNotCheckedOut(found.notCheckedOut())
 	project.SetSubmodulesNotRead(found.submodulesNotRead())
+	project.SetSparseNotAsked(found.sparseNotAsked())
 	for _, each := range found.TestSupport {
 		project.AddTestSupport(coupling.Package{ImportPath: each.ImportPath, ModulePath: each.Module.Path}, each.Dir)
 	}
@@ -97,10 +102,11 @@ func Read(found *Discovery) *Reading {
 
 // told is the answer, with what each package keeps of what could not be read of it.
 func (r *reader) told() *Reading {
-	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), Unkeyed: r.unkeyed, Literals: literalsInOrder(r.literals),
-		Embedded: r.embedded, Embedding: r.embedding}
+	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), MayConvert: r.converted, Unkeyed: r.unkeyed, Literals: literalsInOrder(r.literals),
+		Embedded: r.embedded, Embedding: r.embedding, Variables: map[TypeName]string{}}
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
+		r.addVariables(reading.Variables, each)
 		reading.Unparsed = append(reading.Unparsed, each.unparsed...)
 		reading.Untied = append(reading.Untied, each.untied...)
 		reading.Alone = append(reading.Alone, each.alone...)

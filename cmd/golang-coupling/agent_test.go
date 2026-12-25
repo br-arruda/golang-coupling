@@ -181,7 +181,7 @@ func TestAPackageInFocusIsNeverToldAsChanged(t *testing.T) {
 	for _, name := range []string{"internal/store", "store", "example.com/shop/internal/store"} {
 		printed := succeed(t, "--agent", "--focus", name, root)
 		document := fieldsOf(t, printed)
-		notes := fmt.Sprint(at(t, document, "not_analyzed", "notes"))
+		notes := strings.ReplaceAll(fmt.Sprint(at(t, document, "not_analyzed", "notes")), "commits that changed Go code", "") // the past
 
 		if strings.Contains(notes, "changed") || strings.Contains(printed, `"change"`) || strings.Contains(printed, `"changed_`) || strings.Contains(printed, `"is_changed`) || strings.Contains(printed, `"revision"`) {
 			t.Errorf("the document of the focus %s is\n%s\nwant nothing told as changed", name, printed)

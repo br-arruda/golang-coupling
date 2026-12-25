@@ -177,6 +177,29 @@ directory-left-out: internal/testdata/no.go
 	}
 }
 
+// Go passes over a directory named testdata but where an import names one below it, and a sparse checkout changes nothing of that.
+func TestAPackageBelowTestdataThatASparseCheckoutLeavesOutIsLeftOutByGoUnlessAnImportNamesIt(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct{ web, want string }{
+		"with no import": {"package web\n", "directory-left-out: internal/testdata/deep/kit/kit.go, internal/testdata/other/o.go, web/.gen/g.go\n"},
+		"with one": {"package web\n\nimport (\n\t\"example.com/shop/internal/testdata/deep/kit\"\n\t\"example.com/shop/web/.gen\"\n)\n\nvar W, V = kit.X, gen.X\n",
+			"not-checked-out: internal/testdata/deep/kit/kit.go\ndirectory-left-out: internal/testdata/other/o.go, web/.gen/g.go\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repository := repositoryOf(t, map[string]string{
+				"go.mod": goModOfShop, "web/web.go": test.web, "internal/testdata/deep/kit/kit.go": "package kit\n\nvar X int\n", "internal/testdata/other/o.go": "package other\n", "web/.gen/g.go": "package gen\n",
+			})
+			commitChange(t, repository, filepath.Join(repository, "internal", "testdata", "deep", "kit", "kit.go"), filepath.Join(repository, "internal", "testdata", "other", "o.go"),
+				filepath.Join(repository, "web", ".gen", "g.go"))
+
+			if told := notComparedIn(reviewOf(t, sparseShop(t, repository, "web"), "HEAD~1")); told != test.want {
+				t.Errorf("not compared are\n%s\nwant\n%s", told, test.want)
+			}
+		})
+	}
+}
+
 // The package still has a file, which the checkout does not have: that it is gone would be untrue.
 func TestAFileRemovedWhereASparseCheckoutDoesNotLookTellsNothingOfItsPackage(t *testing.T) {
 	withEachGit(t, func(t *testing.T) {
@@ -616,6 +639,116 @@ func TestAPackageThatIsImportedAndIsNotThereKeepsTheGradeAtABAtBest(t *testing.T
 	files[".coupling.toml"] += "[analysis]\nexclude = ['gen/**']\n"
 	if got := run(t, analysis.Options{Path: directoryOf(t, files), Present: present}); got.Report.Grade != balance.GradeA || noteNamed(got.Manifest, "packages-not-read") != "" {
 		t.Errorf("with the package left out by the configuration the grade is %s and the notes are %+v, want A and nothing of it", got.Report.Grade, got.Manifest.Notes)
+	}
+}
+
+const nothingToLeaveOut = "1 package, module or submodule (./gen) with which the project is built is left out by the configuration, and no Go file of it was found, " +
+	"so there was nothing there to leave out, and the couplings of the code there are unknown."
+
+// The grade is that of the same project with the code generated, as the configuration leaves it out there too. That it was not there
+// is told, and the pattern is not said to be wrong.
+func TestAPackageThatTheConfigurationLeavesOutAndThatIsNotThereIsTold(t *testing.T) {
+	files := writingTheGenerated()
+	declared := strings.Replace(files[".coupling.toml"], "'gen'", "'gen/pb', '**/pb'", 1) // they select the package too, and are no mistake
+	files["web/web.go"] = "package web\n\nimport \"example.com/shop/gen/pb\"\n\nfunc Set() { pb.X = 1 }\n"
+	told := func(name string) string { return strings.Replace(nothingToLeaveOut, "./gen", name, 1) }
+	for name, test := range map[string]struct {
+		pattern, note string
+		files         map[string]string
+		grade         balance.Grade
+		// unmatched is the pattern of the configuration that is told to have selected nothing.
+		unmatched string
+	}{
+		"by its directory":                                    {"gen/**", told("./gen/pb"), nil, balance.GradeA, ""},
+		"by any directory of its name":                        {"**/pb/**", told("./gen/pb"), nil, balance.GradeA, ""},
+		"by a pattern beside a wrong one":                     {"gen/**', 'gne/**", told("./gen/pb"), nil, balance.GradeA, "analysis.exclude: gne/**"},
+		"by some of its files, which leave others to be read": {"gen/pb/*.pb.go", "", nil, balance.GradeB, ""},
+		"when it is there":                                    {"gen/**", "", map[string]string{"gen/pb/a.go": "package pb\n\nvar X int\n"}, balance.GradeA, ""},
+		"as a module that a replace names": {"gen/**", nothingToLeaveOut, map[string]string{
+			"go.mod": "module example.com/shop\n\nrequire example.com/shop/gen v1.0.0\n\nreplace example.com/shop/gen => ./gen\n"}, balance.GradeA, "subdomains.core: **/pb"}, // what is in the module is not known
+	} {
+		t.Run(name, func(t *testing.T) {
+			all := maps.Clone(files)
+			all[".coupling.toml"] = declared + "[analysis]\nexclude = ['" + test.pattern + "']\n"
+			maps.Copy(all, test.files)
+
+			got := run(t, analysis.Options{Path: directoryOf(t, all), Present: present})
+
+			for output, told := range map[string]manifest.Manifest{"the report": got.Manifest, "an output with no finding": got.Manifest.OfReading()} {
+				if note := noteNamed(told, "packages-excluded-not-found"); note != test.note {
+					t.Errorf("the note of %s is\n%q, want\n%q", output, note, test.note)
+				}
+			}
+			if got.Report.Grade != test.grade {
+				t.Errorf("the grade is %s, want %s", got.Report.Grade, test.grade)
+			}
+			if note := noteNamed(got.Manifest, "patterns-unmatched"); (note == "") != (test.unmatched == "") || test.unmatched != "" && !strings.HasPrefix(note, "1 pattern of the configuration ("+test.unmatched+") ") {
+				t.Errorf("the note of the patterns is %q, want one of %q", note, test.unmatched)
+			}
+		})
+	}
+}
+
+// Nobody knows what is in a directory that is closed, which has a note of its own.
+func TestADirectoryThatTheConfigurationLeavesOutAndThatIsClosedIsToldOnlyAsClosed(t *testing.T) {
+	files := writingTheGenerated()
+	files[".coupling.toml"] += "[analysis]\nexclude = ['gen/**']\n"
+	files["gen/gen.go"] = "package gen\n\nvar X int\n"
+	root := directoryOf(t, files)
+	closeTo(t, filepath.Join(root, "gen"), 0)
+
+	got := run(t, analysis.Options{Path: root, Present: present}).Manifest
+
+	if noteNamed(got, "packages-excluded-not-found") != "" || noteNamed(got, "directories-unreadable") == "" {
+		t.Errorf("the notes are %+v, want the directory as one that could not be read, and no more of it", got.Notes)
+	}
+}
+
+func TestASubmoduleThatTheConfigurationLeavesOutAndThatIsNotCheckedOutIsToldWhereTheProjectUsesIt(t *testing.T) {
+	files := writingTheGenerated()
+	files[".coupling.toml"] += "[analysis]\nexclude = ['gen/**', 'ui/**']\n"
+	repository := repositoryOf(t, files)
+	withSubmodule(t, repository, "gen", map[string]string{"gen.go": "package gen\n\nvar X int\n"})
+	withSubmodule(t, repository, "ui", map[string]string{"a.js": ""})
+
+	got := run(t, analysis.Options{Path: checkoutOf(t, repository), Present: present})
+
+	if note := noteNamed(got.Manifest, "packages-excluded-not-found"); note != nothingToLeaveOut || got.Report.Grade != balance.GradeA || submodulesNote(got.Manifest) != "" {
+		t.Errorf("the grade is %s, the note is %q and that of the submodules %q; want A, %q and none", got.Report.Grade, note, submodulesNote(got.Manifest), nothingToLeaveOut)
+	}
+}
+
+// Whether the generator ran changes nothing of what a change made.
+func TestAPackageThatTheConfigurationLeavesOutMakesNoIssueOfAChangeWhetherItIsThereOrNot(t *testing.T) {
+	files := writingTheGenerated()
+	files[".coupling.toml"], files[".gitignore"] = files[".coupling.toml"]+"[analysis]\nexclude = ['gen/**']\n", "gen/\n"
+	repository := repositoryOf(t, files)
+	for _, isThere := range []bool{false, true} {
+		if isThere {
+			write(t, filepath.Join(repository, "gen", "gen.go"), "package gen\n\nvar X int\n")
+		}
+		now, then, changed, _ := comparedWith(t, repository, "HEAD")
+		changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
+
+		if len(changed.New)+len(changed.Resolved)+len(changed.Worsened)+len(changed.NotCompared) != 0 || changed.Before != changed.After {
+			t.Errorf("with the package there: %t, the comparison is %+v, want no change", isThere, changed)
+		}
+		want := nothingToLeaveOut
+		if isThere {
+			want = ""
+		}
+		if got := noteNamed(now.Manifest, "packages-excluded-not-found"); got != want || noteNamed(then.Manifest, "packages-excluded-not-found") != want ||
+			noteNamed(then.Manifest, "packages-not-read") != "" {
+			t.Errorf("with the package there: %t, the notes are\n%+v and\n%+v, want %q in both", isThere, now.Manifest.Notes, then.Manifest.Notes, want)
+		}
+		of := reviewOf(t, repository, "HEAD")
+		inReview := ""
+		if !isThere {
+			inReview = strings.Replace(nothingToLeaveOut, "the couplings of the code there are", "what the code there uses and what changed in what it declares are", 1)
+		}
+		if got := noteNamed(of.Unknown.Manifest, "packages-excluded-not-found"); got != inReview || len(of.Packages) != 0 || len(of.Unknown.AtRevision) != 0 {
+			t.Errorf("with the package there: %t, the review has %d packages, the note %q and of the revision %+v; want none, %q and nothing", isThere, len(of.Packages), got, of.Unknown.AtRevision, inReview)
+		}
 	}
 }
 

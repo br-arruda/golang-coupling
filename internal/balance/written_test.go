@@ -51,6 +51,8 @@ func TestAWriteQuotesThePackageThatItNamesWhenItCannotBeReadAsItIs(t *testing.T)
 		"(high volatility of \"example.com/app/far\\x1b7\", which has the type Shape that the write depends on, Core subdomain).": {Volatility: core},
 		"or the type \"example.com/app/far\\x1b7.Shape\", " + doubt: {
 			Volatility: still, Used: coupling.UseEvidence{Read: true, Changes: manyDoubtful(26, "Shape")}, Unfound: coupling.Unfound{Names: []string{"Shape"}}},
+		"as a type that \"example.com/app/far\\x1b7.Shape\" rests on was not found in what was read: ": {
+			Volatility: still, Used: coupling.UseEvidence{Read: true, Changes: manyDoubtful(26, "Shape")}, Unfound: coupling.Unfound{Resting: []string{"Shape"}}},
 	} {
 		project := coupling.NewProject(appModule)
 		project.AddReference(appPackage("api"), appPackage("store"), writing)
@@ -58,6 +60,9 @@ func TestAWriteQuotesThePackageThatItNamesWhenItCannotBeReadAsItIs(t *testing.T)
 		project.Describe(appPackage("api"), coupling.Traits{Volatility: still})
 		project.Describe(appPackage("store"), coupling.Traits{Volatility: still, Used: coupling.UseEvidence{Read: true}})
 		project.Describe(far, traits)
+		if len(traits.Unfound.Resting) > 0 {
+			project.AddRestingWrite(appPackage("api"), appPackage("store"), far, "Shape")
+		}
 
 		if got := onlyIssue(t, StrongCouplings(project)); !strings.Contains(got.Description, want) {
 			t.Errorf("the finding says\n%q\nwant in it\n%q", got.Description, want)

@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // Analyzed is what the panel shows.
@@ -25,7 +27,7 @@ type Analyzed struct {
 	// Impact gives what a change of the package with this name may reach, as its page reads it: up to so many steps away, 0 for
 	// no limit. Its error tells the person that the name is not of one package.
 	Impact func(name string, maxDepth int, strongestFirst bool) ([]byte, error)
-	// Root is the absolute path of the analyzed directory, with no link in it.
+	// Root is the absolute path of the analyzed directory, with no link in it that Go follows.
 	Root string
 	// Since is a moment before the first file was read, so that a file that was written later is told as one that changed.
 	Since time.Time
@@ -67,6 +69,8 @@ type code struct {
 	// directory is the analyzed one as it was when the server began, nil when it could not be read. Its path may lead to
 	// another later.
 	directory os.FileInfo
+	// resolved is the path of that directory by which Go finds the files below it.
+	resolved string
 }
 
 func codeOf(analyzed Analyzed) code {
@@ -82,7 +86,11 @@ func codeOf(analyzed Analyzed) code {
 			named[each] = true
 		}
 	}
-	return code{analyzed, named, directoryAt(analyzed.Root)}
+	resolved, err := filepath.EvalSymlinks(withoutJunctions(analyzed.Root))
+	if err != nil {
+		resolved = analyzed.Root // no file is found below it, and the answer says so
+	}
+	return code{analyzed, named, directoryAt(analyzed.Root), resolved}
 }
 
 func directoryAt(path string) os.FileInfo {
@@ -198,11 +206,11 @@ func (c code) resolve(name string) (string, error) {
 	if !filepath.IsLocal(filepath.FromSlash(name)) {
 		return "", notShown(name, outside)
 	}
-	resolved, err := filepath.EvalSymlinks(filepath.Join(c.Root, filepath.FromSlash(name)))
+	resolved, err := filepath.EvalSymlinks(filepath.Join(c.resolved, filepath.FromSlash(name)))
 	if err != nil {
 		return "", unreadable(name, err)
 	}
-	inside, err := filepath.Rel(c.Root, resolved)
+	inside, err := filepath.Rel(c.resolved, resolved)
 	switch {
 	case err != nil || !filepath.IsLocal(inside):
 		return "", notShown(name, outside)
@@ -210,6 +218,30 @@ func (c code) resolve(name string) (string, error) {
 		return "", notShown(name, "it is not a Go file")
 	}
 	return inside, nil
+}
+
+// withoutJunctions gives an absolute path without the junctions of Windows in it. For Go one is neither a link nor a directory,
+// so filepath.EvalSymlinks leaves it and finds nothing below it, but os.Readlink tells where it leads.
+func withoutJunctions(path string) string {
+	const most = 40 // junctions, which may go round
+	for range most {
+		leads := ""
+		for at := path; leads == "" && at != filepath.Dir(at); at = filepath.Dir(at) {
+			to, err := os.Readlink(at)
+			if err != nil {
+				continue // it is a directory
+			}
+			if !filepath.IsAbs(to) {
+				to = filepath.Join(filepath.Dir(at), to)
+			}
+			leads = filepath.Join(to, strings.TrimPrefix(path, at))
+		}
+		if leads == "" {
+			break
+		}
+		path = leads
+	}
+	return path
 }
 
 // unreadable leaves out of an error the path on the machine.
@@ -233,11 +265,11 @@ func shown(line string) (string, bool) {
 			return text.String(), true
 		}
 		letters++
-		if letter == '\t' || letter == utf8.RuneError || strconv.IsPrint(letter) {
+		if letter == '\t' || letter == utf8.RuneError || strconv.IsPrint(letter) && legible.Is(string(letter)) {
 			text.WriteRune(letter)
 			continue
 		}
-		written := strconv.QuoteRune(letter)
+		written := strconv.QuoteRuneToASCII(letter)
 		text.WriteString(written[1 : len(written)-1])
 	}
 	return text.String(), false

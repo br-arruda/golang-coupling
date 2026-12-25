@@ -27,7 +27,7 @@ type Impact struct {
 func (i Impact) Write(w io.Writer) error {
 	reach := i.Project.Reach(i.Of, i.MaxDepth)
 	dependencies, dependents := i.neighbours()
-	_, err := io.WriteString(w, joined("\n",
+	return writeText(w, joined("\n",
 		i.heading(reach),
 		listing("Direct Dependencies", dependencies, func(c coupling.Coupling) string {
 			return fmt.Sprintf("→ %s (%s, %s)", nameOf(i.Project, c.Target), strengthsOf(c), c.Distance)
@@ -37,7 +37,6 @@ func (i Impact) Write(w io.Writer) error {
 		}),
 		i.cascading(reach), i.notAnalyzed(plain),
 	))
-	return err
 }
 
 // neighbours are the couplings of the package with the others of the project, those that start at it and those that end

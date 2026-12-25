@@ -2,6 +2,7 @@ package churn
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -28,7 +29,7 @@ func Temporary(use string) (directory string, remove func() error, err error) {
 			return "", nil, err
 		}
 		if temporary.directory, err = os.MkdirTemp(system, "golang-coupling-"); err != nil {
-			return "", nil, err
+			return "", nil, fmt.Errorf("nothing can be written in the temporary directory %s: %w", system, err)
 		}
 	}
 	directory, err = os.MkdirTemp(temporary.directory, use+"-")

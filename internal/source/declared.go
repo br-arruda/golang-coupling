@@ -23,9 +23,15 @@ type Declared struct {
 	Visible bool
 	// Seen is what a package that uses it depends on, and is empty when it is not visible. Of a function or a method it is
 	// the signature, with no name of a parameter; of a type, what it is, without the members that are declarations of their
-	// own; of a field, its type; of a constant, its type and its value as it is written; and of a variable its type or, when
-	// it has none, what of its value tells it.
+	// own; of a field, its type; of a constant, its type and its value as it is written; and of a variable its type, the one that
+	// its value names when none is written. When that names none either, it is the value.
 	Seen string
+	// IsUntold says of a variable that its text does not name its type, so that the same text may be of two types and another text
+	// of the same.
+	IsUntold bool
+	// Type is the one that the check of the package gave to a variable, empty when it is not known. The text does not have it: who
+	// compares two versions adds it.
+	Type string
 	// Whole is all of it, but for those members.
 	Whole string
 	// Members are the names of them, in the order in which the type has them, when the order can matter.
@@ -44,6 +50,8 @@ type Declared struct {
 	Tags map[string]string
 	// In is the type that it is written inside of, for a field and for a method of an interface.
 	In string
+	// IsEmbedded says that it is a field that is written with its type alone, so that the type that it is in has what it has.
+	IsEmbedded bool
 	// Line is where it starts.
 	Line int
 }
@@ -123,6 +131,12 @@ func (a Around) DeclaredIn(text string) ([]Declared, error) {
 	if err != nil {
 		return nil, err
 	}
+	ast.Inspect(tree, func(node ast.Node) bool {
+		if structure, ok := node.(*ast.StructType); ok {
+			structure.Fields = eachFieldAlone(structure.Fields)
+		}
+		return true
+	})
 	of := &declaration{around: a, files: files}
 	for _, each := range tree.Decls {
 		switch each := each.(type) {
@@ -155,6 +169,7 @@ type declaration struct {
 // add keeps a declaration with its line. One that is not visible shows nothing.
 func (d *declaration) add(at token.Pos, declared Declared) {
 	declared.Line = d.files.PositionFor(at, false).Line
+	declared.Visible = declared.Visible || d.around.tied[declared.Name]
 	if !declared.Visible {
 		declared.Seen = ""
 	}
@@ -176,9 +191,31 @@ func (d *declaration) addFunction(function *ast.FuncDecl) {
 
 // seen is the text of what another package sees of a node, which keeps only that. The names of one line share their type, so
 // what is wanted whole of any of them is printed before.
+//
+// A struct that is written with no name stays whole, its tags and what it does not export too: all of it makes the type, and
+// another package that writes one out has to write the same.
 func seen(node ast.Node) string {
-	ast.Inspect(node, keepWhatIsSeen)
+	ast.Inspect(node, func(node ast.Node) bool {
+		if _, isStruct := node.(*ast.StructType); isStruct {
+			return true
+		}
+		return keepWhatIsSeen(node)
+	})
 	return printed(node)
+}
+
+// eachFieldAlone gives each field of a struct a line of its own.
+func eachFieldAlone(fields *ast.FieldList) *ast.FieldList {
+	alone := &ast.FieldList{}
+	for _, each := range fields.List {
+		if len(each.Names) == 0 {
+			alone.List = append(alone.List, each)
+		}
+		for _, name := range each.Names {
+			alone.List = append(alone.List, &ast.Field{Names: []*ast.Ident{name}, Type: each.Type, Tag: each.Tag})
+		}
+	}
+	return alone
 }
 
 // addGroup adds the types, the constants or the variables that are declared together.

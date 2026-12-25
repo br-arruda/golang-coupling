@@ -58,12 +58,12 @@ func impactIn(query string) (impactAsked, *refusal) {
 	if limit, isAsked := values["max-depth"]; isAsked {
 		var err error
 		if asked.maxDepth, err = strconv.Atoi(limit); err != nil || asked.maxDepth < 1 {
-			return wrong("The limit " + legible.Quoted(limit) + " is no number of steps: it is a whole number, from 1.")
+			return wrong("The limit " + legible.Repeated(limit) + " is no number of steps: it is a whole number, from 1.")
 		}
 	}
 	if order, isAsked := values["order"]; isAsked {
 		if asked.strongestFirst = order == "strongest"; !asked.strongestFirst {
-			return wrong("The order " + legible.Quoted(order) + " is not known: the list is by name, or with the order strongest.")
+			return wrong("The order " + legible.Repeated(order) + " is not known: the list is by name, or with the order strongest.")
 		}
 	}
 	if asked.name == "" {

@@ -56,7 +56,7 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 		opening = "Acceptable: " + strings.ToLower(opening)
 		note = "low volatility neutralizes the distance"
 	}
-	note = cmp.Or(changesOfVariables(project, c), note+whyAllOfTargetCount(project, c)+beside) + whyPackagesWeigh(project, c)
+	note = cmp.Or(changesOfVariables(project, c), note+whyAllOfTargetCount(project, c)+beside) + whyPackagesWeigh(project, c) + whyMostVolatile(project, c)
 	issue.Description = fmt.Sprintf("%s to a distant package: %s (%s).", opening, strong, note)
 	return issue
 }
@@ -129,6 +129,22 @@ func whyPackagesWeigh(project *coupling.Project, c coupling.Coupling) string {
 		return ""
 	}
 	return "; nothing tells every type that the write goes through, so the two packages weigh it"
+}
+
+// whyMostVolatile says which packages of the types on the way the project puts in more than one place, as only one of them is that
+// of each. It is empty for any other coupling.
+func whyMostVolatile(project *coupling.Project, c coupling.Coupling) string {
+	said := ""
+	for _, each := range project.Evidence(c).Types {
+		if places := project.CandidateNames(each.Package); len(places) > 0 {
+			for i := range places {
+				places[i] = legible.Name(places[i])
+			}
+			said += fmt.Sprintf("; the project puts %s in more than one place (%s), and nothing says which of them this is, so the most volatile of them counts",
+				legible.Name(each.Package.ImportPath), someOf(places))
+		}
+	}
+	return said
 }
 
 // changesBesidePackages says that a commit changed one of the variables that the source writes, or may have, where the
@@ -313,7 +329,7 @@ func oneOf(variables int, word string) string {
 
 // withPlace says what a strong reference does, to what and where.
 func withPlace(reference coupling.Reference) string {
-	text := fmt.Sprintf("%s %s at %s:%d", strongKinds[reference.Kind].use, reference.Name, legible.Name(reference.File), reference.Line)
+	text := fmt.Sprintf("%s %s at %s:%d", strongKinds[reference.Kind].use, legible.Name(reference.Name), legible.Name(reference.File), reference.Line)
 	if reference.OfUnread {
 		text += ", from a value whose type was not read"
 	}

@@ -16,8 +16,8 @@ import (
 func (r *request) addAgent(flags *pflag.FlagSet) {
 	flags.BoolVar(&r.agent, "agent", false, "print one JSON document for a coding agent, in which each list has a limit: the review\n"+
 		"of --changed-since, or the package of --focus (default: the report)")
-	flags.Func("focus", "with --agent, tell who uses each name of this `PACKAGE`, which is about to change, and\n"+
-		"the packages whose tests may cover it (default: none); it is named as for --impact", func(name string) error {
+	flags.Func("focus", "with --agent, tell the issues of this `PACKAGE`, which is about to change, who uses each\n"+
+		"of its names and the packages whose tests may cover it (default: none); it is named as\nfor --impact", func(name string) error {
 		if name == "" {
 			return errors.New("it takes the name of a package")
 		}
@@ -36,9 +36,14 @@ func focusOf(asked *request) (func(io.Writer) error, error) {
 	if err != nil {
 		return nil, err
 	}
-	focus := found.Focus(pkg)
+	focus, settings := found.Focus(pkg), settingsOf(found)
+	if asked.analysis.WithoutHistory {
+		settings.Months = 0
+	}
 	return output.Agent{
-		Focus: focus, Review: output.Review{Review: &review.Review{Name: focus.Name, Tests: focus.Tests}}, Settings: settingsOf(found), Version: ownVersion(),
+		Focus: focus, Project: found.Project, Report: found.Report,
+		Review:   output.Review{Review: &review.Review{Name: focus.Name, Tests: focus.Tests}, CoChanges: found.CoChanges},
+		Settings: settings, Version: ownVersion(),
 	}.Write, nil
 }
 

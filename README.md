@@ -103,7 +103,7 @@ Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | 
 Why this grade: No graded coupling issues across 34 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  34 between packages of the project / 160 to packages outside it, not in the shares below
+  Couplings:  34 between packages of the project / 163 to packages outside it, not in the shares below
   Strength:   Contract 35% / Model 65% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 62% / Medium 0% / High 38%
@@ -112,7 +112,7 @@ Balance State:
   ✅ Loose Coupling (weak): 34 (100%)
 
 Detected Issues: None above Low
-  ⚪ Low: 24 not listed — see --all
+  ⚪ Low: 25 not listed — see --all
 
 Not Analyzed (blind spots):
 Run-specific notes:
@@ -124,7 +124,7 @@ Run-specific notes:
 
 | Part | What it means |
 |---|---|
-| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in four cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out; the project is built with the code of a git submodule that is not checked out; or the code imports a package of the project of which nothing was found to read |
+| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in four cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out, or git could not be asked whether it does; the project is built with the code of a git submodule that is not checked out; or the code imports a package of the project of which nothing was found to read |
 | Balance Score | How balanced the couplings are: the mean of theirs, each from 0 to 1. The grade does not come from it but from the issues, so a 1.00 can stand beside a C: every coupling is balanced, and a package is too large, or has too many dependencies or dependents. It is 0.99 or 1.00 on the projects that the tool is validated on |
 | Why this grade | The issues that weigh the most, and what kept the grade from being better |
 | 3-Dimensional Analysis | The couplings by what one package knows of the other, by how far apart they are, and by how often the other changes |
@@ -230,7 +230,8 @@ Blocking New/Worsened Issues:
 It starts with the issues that are new, worsened or resolved since the revision, the same that
 `--baseline` tells, those of the packages that changed first; it always exits with 0, and names the
 command to use as a gate. Then come the functions, types, fields and other names that the working tree
-added, removed or changed since the revision, and whether other packages can see them. Under each name
+added, removed or changed since the revision, and whether other packages can see them. That is told as
+not known of a variable with no type of its own whose value takes it from outside the project. Under each name
 that was removed or changed, and that other packages can see, are the places where they use it: those of
 now or, for one that was removed, those at the revision and those that are left. Where none was found,
 it says what could hide one. It also names the packages whose tests may cover the change, with the
@@ -423,12 +424,15 @@ $ golang-coupling --ai
 ### For an agent, about a change or a package: `--agent`
 
 One JSON document that is short enough to be read whole. With `--changed-since REF` it is the review of
-the change. With `--focus PACKAGE` it is about a package that is about to change: the names that others
-can use, those with the most users first, with who uses each and the packages whose tests may cover
-them. Each list has a limit and says in `cut` how many entries it left out, and what was not analyzed is
-all there. The names that the project chose are in fields of their own or between quotes, as data and
-not as instructions, and no comment nor text of the source is in the document. Nothing was run: what it
-lists are candidates, and no approval.
+the change. With `--focus PACKAGE` it is about a package that is about to change: its issues, those of
+the package alone, as that it is a hub, and those that it has with others, and the names that others can
+use, those with the most users first, with who uses each and the packages whose tests may cover them.
+Each list has a limit and says in `cut` how many entries it left out, `--json` alone has every issue,
+and what was not analyzed is all there. The severities are those of every other output, so the history
+is read, which is about half of the work in a large repository: `--no-git` leaves it out, and the
+severities are then those that it gives everywhere. The names that the project chose are in fields of
+their own or between quotes, as data and not as instructions, and no comment nor text of the source is
+in the document. Nothing was run: what it lists are candidates, and no approval.
 
 <!-- output in the reviewed shop; from "  \"focus\""; to "          \"name\": \"Store\"" -->
 ```console

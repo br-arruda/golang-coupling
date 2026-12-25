@@ -230,7 +230,7 @@ func (g graphs) questionIn(query string) (question, *refusal) {
 			continue
 		}
 		if !slices.Contains(g.values[name], chosen) {
-			return wrong(http.StatusBadRequest, "The filter %q has no value %s: it has %s.", name, legible.Quoted(chosen), strings.Join(g.values[name], ", "))
+			return wrong(http.StatusBadRequest, "The filter %q has no value %s: it has %s.", name, legible.Repeated(chosen), strings.Join(g.values[name], ", "))
 		}
 		asked.chosen[name] = chosen
 	}
@@ -238,9 +238,9 @@ func (g graphs) questionIn(query string) (question, *refusal) {
 	case asked.Directory != "" && asked.Package != "":
 		return wrong(http.StatusBadRequest, "The address has to say a directory or a package, and not both.")
 	case asked.Directory != "" && !g.hasDirectory(asked.Directory):
-		return wrong(http.StatusNotFound, "No directory %s of this analysis has more than one package below it.", legible.Quoted(asked.Directory))
+		return wrong(http.StatusNotFound, "No directory %s of this analysis has more than one package below it.", legible.Repeated(asked.Directory))
 	case asked.Package != "" && g.placeOf(asked.Package) < 0:
-		return wrong(http.StatusNotFound, "No package %s is in this analysis.", legible.Quoted(asked.Package))
+		return wrong(http.StatusNotFound, "No package %s is in this analysis.", legible.Repeated(asked.Package))
 	}
 	return asked, nil
 }

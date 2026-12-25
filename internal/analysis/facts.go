@@ -43,6 +43,7 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		SparseBelow:          sparseBelow(settings, found),
 		InSubmodules:         inSubmodules(settings, found),
 		IndexNotRead:         found.IndexNotRead,
+		Refused:              refusedIn(found),
 		ModulesUnused:        unusedIn(found),
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		BehindTags:           leftOut(found, source.BehindTag),
@@ -53,11 +54,12 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		Mixed:                mixed(found),
 		OutsideModules:       leftOut(found, source.OutsideModules),
 		TestSupport:          testSupportIn(found),
-		Unmatched:            unmatched(settings, found),
+		Unmatched:            unmatched(settings, found, reading.Unread),
 	}
 	facts.OutsideNotRead = reading.OutsideNotRead
 	unread := unreadIn(settings, found.Root, reading.Unread)
 	facts.PackagesNotRead, facts.NotSearched, facts.ModulesNotFound, facts.Published = unread.packages, unread.notSearched, unread.modules, unread.published
+	facts.ExcludedNotFound = excludedNotFound(found, unread)
 	facts.Unreadable = append(facts.Unreadable, unparsed(reading)...)
 	shown := reading.Project.DisplayNames()
 	facts.TypeErrors = typeErrors(reading, shown)
@@ -185,6 +187,23 @@ func sparseBelow(settings rules, found *source.Discovery) []string {
 	return names
 }
 
+// whyUnasked are the reasons why git was not asked, as the note of the history has them.
+var whyUnasked = map[churn.Unasked]manifest.NoHistory{
+	churn.NotInstalled: manifest.NoGit, churn.IndexUnread: manifest.UnreadIndex, churn.ListsMissing: manifest.PartialClone,
+}
+
+// refusedIn are the repositories of which git tells nothing, by the names of their directories.
+func refusedIn(found *source.Discovery) []manifest.RefusedRepository {
+	var all []manifest.RefusedRepository
+	for _, each := range found.Refused {
+		all = append(all, manifest.RefusedRepository{
+			Name: pathFrom(found.Root, each.Dir), IsOfAnotherOwner: each.IsOfAnotherOwner, Words: each.Words, IsSparse: each.IsSparse,
+			Unasked: whyUnasked[churn.Unasked(each.Unasked)], IndexRemedy: each.Remedy,
+		})
+	}
+	return all
+}
+
 // repositoryOf is the directory of the nearest repository below the analyzed directory that holds a file of the tree in the
 // checkout, and the analyzed directory when there is none.
 func (r rules) repositoryOf(file string) string {
@@ -236,10 +255,11 @@ func unreadPackages(root string, all []source.Unread) map[string]string {
 	return names
 }
 
-// unread is the code that the project is built with and that was not read, by the names of the directories where it would be,
-// but for what the configuration would leave out.
+// unread is the code that the project is built with and that was not read, by the names of the directories where it would be.
 type unread struct {
 	packages, notSearched, modules, closed []string
+	// excluded are those that the configuration would leave out: they are in no other list, and no grade is that of a part by them.
+	excluded []string
 	// published are the import paths of what the build takes from outside the checkout.
 	published []string
 }
@@ -249,12 +269,13 @@ type unread struct {
 func unreadIn(settings rules, root string, all []source.Unread) unread {
 	var found unread
 	for _, each := range all {
-		if settings.Excludes(filepath.Join(each.Directory, "any.go")) {
-			continue
-		}
+		isExcluded := settings.Excludes(filepath.Join(each.Directory, "any.go"))
 		name, place := directoryName(root, each.Directory), settings.placeOf(each.Directory)
 		isThere := func(file string) bool { _, err := os.Stat(filepath.Join(place, file)); return err == nil }
 		switch {
+		case isExcluded && each.Why == source.InClosed: // the directory that cannot be read is told
+		case isExcluded:
+			found.excluded = append(found.excluded, name)
 		case each.Why == source.Published:
 			found.published = append(found.published, each.ImportPath)
 		case each.Why == source.InClosed:
@@ -269,6 +290,18 @@ func unreadIn(settings rules, root string, all []source.Unread) unread {
 		}
 	}
 	return found
+}
+
+// excludedNotFound are the names of what the project is built with, that the configuration leaves out and of which there was no
+// file, those of the submodules that are not checked out too.
+func excludedNotFound(found *source.Discovery, unread unread) []string {
+	names := unread.excluded
+	for _, each := range found.Submodules {
+		if each.IsUsed && each.IsExcluded && !each.IsGone {
+			names = append(names, directoryName(found.Root, each.Dir))
+		}
+	}
+	return slices.Compact(slices.Sorted(slices.Values(names)))
 }
 
 // ofProject are the names of what is of the project, each once, whatever tells it: a grade without it is that of a part.
@@ -344,8 +377,8 @@ func mixed(found *source.Discovery) []string {
 
 // unmatched are the patterns that selected no directory with a Go file and, of exclude, those that left no file out. One
 // whose package could not be read, or would be in a submodule that was not or in a module that is not used, is no mistake of
-// the configuration.
-func unmatched(settings rules, found *source.Discovery) []string {
+// the configuration, and neither is one for a package that the project is built with and that is not there.
+func unmatched(settings rules, found *source.Discovery, unread []source.Unread) []string {
 	var notRead []string
 	for _, each := range found.Submodules {
 		notRead = append(notRead, each.Dir)
@@ -368,6 +401,10 @@ func unmatched(settings rules, found *source.Discovery) []string {
 		if each.Reason == source.Excluded {
 			excluded = append(excluded, each.Path)
 		}
+	}
+	for _, each := range unread {
+		notRead, directories = append(notRead, each.Directory), append(directories, each.Directory)
+		excluded = append(excluded, filepath.Join(each.Directory, "any.go"))
 	}
 	var patterns []string
 	for _, each := range settings.Unmatched(directories, excluded) {

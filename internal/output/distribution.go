@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // What each level says to a person who does not know the model.
@@ -99,5 +100,5 @@ func (r Report) quoted(pkg coupling.Package) string { return "`" + nameOf(r.Proj
 func strongestReference(c coupling.Coupling) string {
 	at := slices.IndexFunc(c.References, func(each coupling.Reference) bool { return each.Kind.Strength() == c.Strength })
 	reference := c.References[at]
-	return fmt.Sprintf("%s of `%s` at %s", reference.Kind, reference.Name, placeOf(reference.File, reference.Line))
+	return fmt.Sprintf("%s of `%s` at %s", reference.Kind, legible.Name(reference.Name), placeOf(reference.File, reference.Line))
 }

@@ -81,14 +81,19 @@ func TestAPackageInFocusTellsWhatWasNotReadAndNothingAsChanged(t *testing.T) {
 
 	focus := focusOn(t, files, "store")
 
-	if len(focus.Manifest.Notes) != 2 || focus.OtherPlatform != 1 || focus.BehindTags != 1 {
-		t.Fatalf("the notes are %+v, %d files are for another platform and %d behind a tag, want two notes and one of each file",
-			focus.Manifest.Notes, focus.OtherPlatform, focus.BehindTags)
+	var names []string
+	for _, each := range focus.Manifest.Notes {
+		names = append(names, each.Name)
 	}
-	if note := focus.Manifest.Notes[1]; note.Name != "files-behind-tags" || !strings.Contains(note.Quoted, `("web/slow.go")`) {
+	// The first and the last are of the issues that the package has.
+	want := []string{"history-not-read", "files-not-built", "files-behind-tags", "volatility-unknown"}
+	if !slices.Equal(names, want) || focus.OtherPlatform != 1 || focus.BehindTags != 1 {
+		t.Fatalf("the notes are %q, %d files are for another platform and %d behind a tag, want %q and one of each file", names, focus.OtherPlatform, focus.BehindTags, want)
+	}
+	if note := focus.Manifest.Notes[2]; !strings.Contains(note.Quoted, `("web/slow.go")`) {
 		t.Errorf("the note is %+v, want the file behind the tag", note)
 	}
-	if note := focus.Manifest.Notes[0]; note.Name != "files-not-built" || !strings.Contains(note.Quoted, `("web/web_windows.go")`) || strings.Contains(note.Text, "changed") {
+	if note := focus.Manifest.Notes[1]; note.Name != "files-not-built" || !strings.Contains(note.Quoted, `("web/web_windows.go")`) || strings.Contains(note.Text, "changed") {
 		t.Errorf("the note is %+v, want the file and nothing told as changed", note)
 	}
 }

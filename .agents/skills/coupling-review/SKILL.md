@@ -31,7 +31,8 @@ the packages whose tests may cover the change, with the `go test` command to run
 of them, and a candidate is no proof that a behaviour is tested: say which ones you ran.
 
 `--agent` with `--changed-since` gives the same review as one JSON document in which each list has a
-limit, and before an edit `--agent --focus PACKAGE` tells who uses each name of the package:
+limit, and before an edit `--agent --focus PACKAGE` tells the issues of the package and who uses each of
+its names:
 
 ```bash
 go run ./cmd/golang-coupling --agent --changed-since HEAD~1 .

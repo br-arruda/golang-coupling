@@ -73,13 +73,7 @@ var choices = []choice{
 // ownRefuses are the flags that one which goes only with a choice does not go with, though the choice does.
 var ownRefuses = map[string][]refusal{
 	"verbose": {{"json", "the document has no explanation to add"}},
-	"focus": {
-		{"changed-since", "the document is of a change or of a package"},
-		{"max-deps", "it lists no issue"},
-		{"max-dependents", "it lists no issue"},
-		{"git-months", "it does not read the history"},
-		{"no-git", "it does not read the history"},
-	},
+	"focus":   {{"changed-since", "the document is of a change or of a package"}},
 }
 
 // refusalsOf are the flags that the one at this place of the choices does not go with: the choices before it and its own.

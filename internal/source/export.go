@@ -1,6 +1,7 @@
 package source
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -10,6 +11,20 @@ import (
 	"slices"
 	"strings"
 )
+
+// Exporter gives what the texts of Go files export. The versions of a file have most of their declarations in common, and to
+// write one in its text costs more than to read it, so each is written once. It keeps what it wrote and not the texts that it
+// got, which are large together.
+type Exporter struct{ written map[identity]written }
+
+// identity is the one of a declaration as a file has it, with all that its text comes from.
+type identity [sha256.Size]byte
+
+// written is the text of a declaration, and whether its value depends on its place in its group.
+type written struct {
+	text     string
+	usesIota bool
+}
 
 // Exports gives what the text of a Go file offers to other packages: a text for each exported declaration, for each type and
 // for each exported method, by its name, "Name" or "Type.Method". A type that is not exported is here too, as another package
@@ -21,14 +36,16 @@ import (
 //
 // The functions, the methods, the constants and the variables that are not exported are given apart, in the same way: another
 // package sees one only through a variable that is set from it.
-func Exports(text string) (seen, inside map[string]string, err error) {
+func (e *Exporter) Exports(text string) (seen, inside map[string]string, err error) {
 	// The comments are left out, so that none is printed.
 	tree, err := parser.ParseFile(token.NewFileSet(), "", text, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, nil, err
 	}
-	ast.Inspect(tree, keepWhatIsSeen)
-	found := exports{seen: map[string]string{}, inside: map[string]string{}}
+	if e.written == nil {
+		e.written = map[identity]written{}
+	}
+	found := exports{e, text, tree.FileStart, map[string]string{}, map[string]string{}}
 	for _, declaration := range tree.Decls {
 		switch declaration := declaration.(type) {
 		case *ast.FuncDecl:
@@ -41,7 +58,34 @@ func Exports(text string) (seen, inside map[string]string, err error) {
 }
 
 // exports is the text of each declaration that Exports gives, by its name.
-type exports struct{ seen, inside map[string]string }
+type exports struct {
+	by *Exporter
+	// text is the one of the file, which starts at that position.
+	text  string
+	start token.Pos
+
+	seen, inside map[string]string
+}
+
+// asInFile is what the file has between two positions.
+func (e exports) asInFile(from, to token.Pos) string { return e.text[from-e.start : to-e.start] }
+
+// written gives the text of a node, which comes from nothing but these parts of the file: one of a function or of a type, and
+// the name, the type and the values of a constant or of a variable. What another package cannot see is taken from the node only
+// when it is written, after which its positions are no longer those of the file.
+func (e exports) written(node ast.Node, parts ...string) written {
+	is := identity(sha256.Sum256([]byte(strings.Join(parts, "\x00"))))
+	known, isKnown := e.by.written[is]
+	if !isKnown {
+		ast.Inspect(node, keepWhatIsSeen)
+		known.text = printed(node)
+		if values, isOfValues := node.(*ast.ValueSpec); isOfValues {
+			known.usesIota = usesIota(values.Values)
+		}
+		e.by.written[is] = known
+	}
+	return known
+}
 
 // of are those that a function or a value with this name is one of.
 func (e exports) of(name string) map[string]string {
@@ -61,36 +105,57 @@ func (e exports) addFunction(function *ast.FuncDecl) {
 		}
 		name = owner.Name + "." + name
 	}
-	texts[name] = printed(function)
+	texts[name] = e.written(function, e.asInFile(function.Pos(), function.Type.End())).text // without its body
 }
 
 // addGroup adds the types, the constants or the variables that are declared together.
 func (e exports) addGroup(group *ast.GenDecl) {
-	var given ast.ValueSpec
+	var given givenValues
 	for place, spec := range group.Specs {
 		switch spec := spec.(type) {
 		case *ast.TypeSpec:
-			e.seen[spec.Name.Name] = printed(spec)
+			e.seen[spec.Name.Name] = e.written(spec, e.asInFile(spec.Pos(), spec.End())).text
 		case *ast.ValueSpec:
 			// A constant with neither a type nor a value has those of the one before it.
 			if spec.Type != nil || spec.Values != nil {
-				given = *spec
+				given = e.givenBy(spec)
 			}
 			e.addValues(spec.Names, given, place)
 		}
 	}
 }
 
+// givenValues is the type and the values that constants or variables are declared with, each with its text in the file.
+type givenValues struct {
+	kind         ast.Expr
+	values       []ast.Expr
+	kindInFile   string
+	valuesInFile []string
+}
+
+func (e exports) givenBy(spec *ast.ValueSpec) givenValues {
+	all := givenValues{kind: spec.Type, values: spec.Values}
+	if spec.Type != nil {
+		all.kindInFile = e.asInFile(spec.Type.Pos(), spec.Type.End())
+	}
+	for _, value := range spec.Values {
+		all.valuesInFile = append(all.valuesInFile, e.asInFile(value.Pos(), value.End()))
+	}
+	return all
+}
+
 // addValues adds constants or variables with what they are given, at that place of their group.
-func (e exports) addValues(names []*ast.Ident, given ast.ValueSpec, place int) {
+func (e exports) addValues(names []*ast.Ident, given givenValues, place int) {
 	for i, name := range names {
-		own := ast.ValueSpec{Names: []*ast.Ident{name}, Type: given.Type, Values: given.Values}
-		if len(given.Values) == len(names) {
-			own.Values = given.Values[i : i+1]
+		own := &ast.ValueSpec{Names: []*ast.Ident{name}, Type: given.kind, Values: given.values}
+		inFile := given.valuesInFile
+		if len(given.values) == len(names) {
+			own.Values, inFile = own.Values[i:i+1], inFile[i:i+1]
 		}
+		wrote := e.written(own, append([]string{name.Name, given.kindInFile}, inFile...)...)
 		texts := e.of(name.Name)
-		texts[name.Name] = printed(&own)
-		if usesIota(own.Values) {
+		texts[name.Name] = wrote.text
+		if wrote.usesIota {
 			texts[name.Name] += fmt.Sprintf(" with iota = %d", place)
 		}
 	}
@@ -200,11 +265,77 @@ func exportedFields(fields *ast.FieldList) *ast.FieldList {
 	return seen
 }
 
-// printed writes a node in one way however its lines were broken: the printer looks for them in the positions of the file,
-// which this empty set of files does not have.
+// printed writes a node in one way however its lines were broken.
 func printed(node ast.Node) string {
 	var text strings.Builder
-	// It fails only when the text cannot be written, which a strings.Builder never refuses.
-	_ = printer.Fprint(&text, token.NewFileSet(), node)
+	if values, isOfValues := node.(*ast.ValueSpec); isOfValues {
+		printValues(&text, values)
+	} else {
+		printNode(&text, node)
+	}
 	return text.String()
+}
+
+// printNode looks for the lines in the positions of the file, which this empty set of files does not have.
+func printNode(text *strings.Builder, node ast.Node) {
+	// It fails only when the text cannot be written, which a strings.Builder never refuses.
+	_ = printer.Fprint(text, token.NewFileSet(), node)
+}
+
+// printValues writes constants or variables as the printer does.
+func printValues(text *strings.Builder, values *ast.ValueSpec) {
+	for i, name := range values.Names {
+		if i > 0 {
+			text.WriteString(", ")
+		}
+		text.WriteString(name.Name)
+	}
+	if values.Type != nil {
+		text.WriteString(" ")
+		printNode(text, values.Type)
+	}
+	if len(values.Values) > 0 {
+		text.WriteString(" = ")
+		printEach(text, values.Values)
+	}
+}
+
+func printEach(text *strings.Builder, expressions []ast.Expr) {
+	for i, each := range expressions {
+		if i > 0 {
+			text.WriteString(", ")
+		}
+		printExpression(text, each)
+	}
+}
+
+// printExpression writes by itself what the rows of a table are made of. The printer writes each part of a literal once more
+// for each literal that it is in, to know its size, and a table may be all that a file has.
+func printExpression(text *strings.Builder, expression ast.Expr) {
+	if of, isUnary := expression.(*ast.UnaryExpr); isUnary && of.Op == token.AND {
+		text.WriteString("&")
+		expression = of.X
+	}
+	switch expression := expression.(type) {
+	case *ast.Ident:
+		text.WriteString(expression.Name)
+	case *ast.BasicLit:
+		text.WriteString(expression.Value)
+	case *ast.SelectorExpr:
+		printExpression(text, expression.X)
+		text.WriteString("." + expression.Sel.Name)
+	case *ast.KeyValueExpr:
+		printExpression(text, expression.Key)
+		text.WriteString(": ")
+		printExpression(text, expression.Value)
+	case *ast.CompositeLit:
+		if expression.Type != nil {
+			printExpression(text, expression.Type)
+		}
+		text.WriteString("{")
+		printEach(text, expression.Elts)
+		text.WriteString("}")
+	default:
+		printNode(text, expression)
+	}
 }

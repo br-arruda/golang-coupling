@@ -28,7 +28,7 @@ func valuesIn(query string, names []string, others string) (map[string]string, *
 		}
 	}
 	if len(unknown) > 0 {
-		return wrong("The address has " + legible.Quoted(slices.Min(unknown)) + ", " + others)
+		return wrong("The address has " + legible.Repeated(slices.Min(unknown)) + ", " + others)
 	}
 	values := map[string]string{}
 	for _, name := range names {
@@ -37,7 +37,7 @@ func valuesIn(query string, names []string, others string) (map[string]string, *
 			continue
 		}
 		if len(given) != 1 || given[0] == "" {
-			return wrong("The address has to say one value of " + legible.Quoted(name) + ".")
+			return wrong("The address has to say one value of " + legible.Repeated(name) + ".")
 		}
 		values[name] = given[0]
 	}

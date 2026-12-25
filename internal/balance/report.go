@@ -22,6 +22,10 @@ type Report struct {
 	SubmodulesNotRead int
 	// PackagesNotRead is the number of the other packages of the project that what was read imports, and of which no file was found.
 	PackagesNotRead int
+	// IsSparseNotAsked says that the checkout of the analyzed directory is sparse and that git could not be asked which files it
+	// leaves out, and SparseNotAskedBelow is the number of the repositories below it of which that is so.
+	IsSparseNotAsked    bool
+	SparseNotAskedBelow int
 	// Score is the mean of those of the internal couplings, from 0 to 1, the best and that of a project with none.
 	Score float64
 	// Grade follows the issues that are neither diagnostics nor Low. It is an A only when every volatility is known
@@ -43,6 +47,7 @@ func NewReport(project *coupling.Project, found []Issue, history History, all bo
 		NotCheckedOut: project.NotCheckedOut(), SubmodulesNotRead: project.SubmodulesNotRead(),
 		PackagesNotRead: project.PackagesNotRead(),
 	}
+	report.IsSparseNotAsked, report.SparseNotAskedBelow = project.SparseNotAsked()
 	report.LowLeftOut = len(list(found, true)) - len(report.Issues)
 	total := 0.0
 	for _, c := range project.Couplings() {
@@ -63,7 +68,7 @@ func NewReport(project *coupling.Project, found []Issue, history History, all bo
 }
 
 func (r Report) evidence() evidence {
-	return evidence{r.InternalCouplings, r.UnknownVolatility, r.NotCheckedOut, r.SubmodulesNotRead, r.PackagesNotRead}
+	return evidence{r.InternalCouplings, r.UnknownVolatility, r.NotCheckedOut, r.SubmodulesNotRead, r.PackagesNotRead, r.IsSparseNotAsked, r.SparseNotAskedBelow}
 }
 
 // Count is the number of listed issues of this severity, with the diagnostics.

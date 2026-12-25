@@ -47,13 +47,18 @@ func TestEachDeclarationHasItsUsesBelowItOrASentence(t *testing.T) {
 		uses     review.Uses
 		want     string
 	}{
-		"used":            {review.Visible, "Shop", coupling.TypeDeclaration, review.Uses{Found: usersOfShop("Shop")}, "      Used by 2 packages, 3 times:\n" + web},
-		"used once":       {review.Inside, "Shop", coupling.VariableDeclaration, review.Uses{Found: one}, "      Used by 1 package, 1 time:\n        .\n"},
-		"not used":        {review.Visible, "Shop", coupling.FunctionDeclaration, review.Uses{}, "      No use was found.\n  No other"},
-		"used in parts":   {review.Visible, "Shop", coupling.TypeDeclaration, review.Uses{OfParts: 2}, ":5\n      2 uses are of parts of it that changed too, and are told there.\n  No other"},
-		"used in both":    {review.Visible, "Shop", coupling.TypeDeclaration, review.Uses{Found: one, OfParts: 1}, "a.go:9\n      1 use is of a part of it that changed too, and is told there.\n"},
-		"not left":        {review.Removed, "Shop", coupling.TypeDeclaration, review.Uses{Found: one}, "      Used at v1 by 1 package, 1 time:\n        .\n          🟢 Run (Call, Contract) - a.go:9\n      No use in the working tree was found to be left without it.\n"},
-		"left":            {review.Removed, "Shop", coupling.TypeDeclaration, review.Uses{Found: one, Left: usersOfShop("Shop")}, "      Still used in the working tree, where nothing declares it any more, by 2 packages, 3 times:\n" + web},
+		"used":          {review.Visible, "Shop", coupling.TypeDeclaration, review.Uses{Found: usersOfShop("Shop")}, "      Used by 2 packages, 3 times:\n" + web},
+		"used once":     {review.Inside, "Shop", coupling.VariableDeclaration, review.Uses{Found: one}, "      Used by 1 package, 1 time:\n        .\n"},
+		"not used":      {review.Visible, "Shop", coupling.FunctionDeclaration, review.Uses{}, "      No use was found.\n  No other"},
+		"used in parts": {review.Visible, "Shop", coupling.TypeDeclaration, review.Uses{OfParts: 2}, ":5\n      2 uses are of parts of it that changed too, and are told there.\n  No other"},
+		"used in both":  {review.Visible, "Shop", coupling.TypeDeclaration, review.Uses{Found: one, OfParts: 1}, "a.go:9\n      1 use is of a part of it that changed too, and is told there.\n"},
+		"not left":      {review.Removed, "Shop", coupling.TypeDeclaration, review.Uses{Found: one}, "      Used at v1 by 1 package, 1 time:\n        .\n          🟢 Run (Call, Contract) - a.go:9\n      No use in the working tree was found to be left without it.\n"},
+		"left":          {review.Removed, "Shop", coupling.TypeDeclaration, review.Uses{Found: one, Left: usersOfShop("Shop")}, "      Still used in the working tree, where nothing declares it any more, by 2 packages, 3 times:\n" + web},
+		"left of what it had": {review.Visible, "Shop.Base", coupling.FieldDeclaration, review.Uses{Left: usersOfShop("Shop.Name")[1:]},
+			"store/a.go:5\n      Names that came with it, and that nothing declares any more, are still used in the working tree by 1 package, 2 times:\n        ./web\n"},
+		"used, if it is seen": {review.Unsure, "Shop", coupling.VariableDeclaration, review.Uses{Found: one},
+			"  Changed, and whether other packages can see it is not known, as each is written with no type and the one of its value was not found on both sides:\n" +
+				"    - Shop (variable) - store/a.go:5\n      Used by 1 package, 1 time:\n"},
 		"never used":      {review.Removed, "Shop", coupling.TypeDeclaration, review.Uses{}, "store/a.go:5 at v1\n      No use was found at v1.\n  No other"},
 		"with no name":    {review.Visible, "shop", coupling.TypeDeclaration, review.Uses{}, "      No other package can write this name, and no use of its methods and fields was found.\n"},
 		"a part of it is": {review.Visible, "shop", coupling.TypeDeclaration, review.Uses{Found: one}, "      Used by 1 package, 1 time:\n        .\n          🟢 Run (Call, Contract) - a.go:9, of Shop\n"},
@@ -157,7 +162,7 @@ func TestAPackageSaysWhoDependsOnItAndHowFarWhatWasNotFollowedMayReach(t *testin
 		"with what is not visible and no user": {review.Package{}, []review.Declaration{hidden}, false, "depends on it.\n" + notFollowed + "\n\nNot Known"},
 		"a command":                            {review.Package{Command: true}, []review.Declaration{hidden}, false, "1 changed — see --all\n\nNot Known"},
 		"with one that is new":                 {review.Package{}, []review.Declaration{used, added}, false, "depends on it.\n\nNot Known"},
-		"only what is new":                     {review.Package{}, []review.Declaration{added}, false, "1 added — see --all\n\nNot Known:\n  The texts"},
+		"only what is new":                     {review.Package{}, []review.Declaration{added}, false, "1 added — see --all\n\nNot Known:\n  The declarations"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			of := reviewWith(test.pkg, test.declarations...)
@@ -228,4 +233,12 @@ func TestTheDocumentHasTheUsesOfEachDeclarationAndWhoDependsOnThePackage(t *test
 			t.Errorf("the document is\n%s\nwant in it\n%s", got, want)
 		}
 	}
+}
+
+func TestTheNameOfAUseIsQuotedWhenItIsNotReadAsItIs(t *testing.T) {
+	uses := review.Uses{Found: []review.User{{Neighbour: review.Neighbour{Directory: "web"}, References: []review.Reference{
+		{Reference: coupling.Reference{Kind: coupling.Linkname, File: "web/a.go", Line: 7, Name: "Shop.\x1b7", In: "serve\x1b7"}},
+	}}}}
+	expect(t, reviewWith(review.Package{}, changedWith(review.Visible, "Shop", coupling.TypeDeclaration, uses)),
+		"          🔴 \"serve\\x1b7\" (Linkname, Intrusive) - web/a.go:7, of \"Shop.\\x1b7\"\n")
 }

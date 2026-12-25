@@ -86,6 +86,27 @@ func TestAReplaceNamesADirectoryInEveryFormThatGoTakesAsOneOnEverySystem(t *test
 	}
 }
 
+// A write through a type of a module that is replaced goes through code of the project where a directory takes its place, and through
+// code from outside where another module does.
+func TestAPathWithTheLetterOfADriveIsADirectoryOnEverySystem(t *testing.T) {
+	for form, want := range map[string]int{`C:\lib`: 1, "c:/lib": 1, "C:lib": 1, "/lib": 1, "example.com/other v1.0.0": 0} {
+		root := write(t, map[string]string{
+			"go.mod":     "module example.com/shop\n\nrequire example.com/lib v1.0.0\n\nreplace example.com/lib => " + form + "\n",
+			"hub/hub.go": "package hub\n\nimport \"example.com/lib\"\n\nvar X lib.T\n",
+			"w/w.go":     "package w\n\nimport \"example.com/shop/hub\"\n\nfunc f() { hub.X.N = 1 }\n",
+		})
+		project := source.Read(find(t, root)).Project
+		for _, c := range project.Couplings() {
+			if c.Target.ImportPath != "example.com/shop/hub" {
+				continue
+			}
+			if got := project.WrittenTypes(c); len(got) != want {
+				t.Errorf("with %s in its place, the write goes through %v, want %d of the project", form, got, want)
+			}
+		}
+	}
+}
+
 func TestASubmoduleBelowAPartOfAModuleIsNamedFromTheRootOfTheModule(t *testing.T) {
 	root := write(t, map[string]string{"go.mod": "module example.com/shop\n", "web/web.go": "package web\n\nimport _ \"example.com/shop/web/lib\"\n"})
 	found, err := source.Find(filepath.Join(root, "web"), nil)
@@ -100,3 +121,25 @@ func TestASubmoduleBelowAPartOfAModuleIsNamedFromTheRootOfTheModule(t *testing.T
 }
 
 func readsAll(string) bool { return false }
+
+// Nobody says which of the two modules with one path is the one of an import, so what is missing of either is of the project. It is
+// read many times, as an order that is not kept shows only in some of them.
+func TestASubmoduleInOneOfTwoModulesWithOnePathIsOfTheProjectInEveryRun(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "web/web.go": "package web\n\nimport _ \"example.com/x/dep\"\n",
+		"xa/go.mod": "module example.com/x\n", "xb/go.mod": "module example.com/x\n",
+	})
+	for _, module := range []string{"xa", "xb"} {
+		for range 20 {
+			found, err := source.Find(root, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			found.TellSubmodules([]source.Submodule{{Dir: filepath.Join(root, module, "dep")}}, readsAll)
+
+			if got := source.Read(found).Project.SubmodulesNotRead(); got != 1 {
+				t.Fatalf("%d submodules of %s have code of the project, want 1", got, module)
+			}
+		}
+	}
+}

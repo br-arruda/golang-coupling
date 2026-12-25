@@ -23,10 +23,14 @@ func Compare(before, after []File, importable bool) []Declaration {
 	for name, was := range were {
 		if is, ok := are[name]; !ok {
 			if stands(was, are) {
-				found = append(found, was.changed(Removed, importable))
+				gone := was.changed(Removed, importable)
+				gone.Unembedded = was[0].IsEmbedded
+				found = append(found, gone)
 			}
 		} else if change := changeOf(was, is, importable); change != "" {
-			found = append(found, is.changed(change, importable))
+			told := is.changed(change, importable)
+			told.Unembedded = was[0].IsEmbedded && !is[0].IsEmbedded
+			found = append(found, told)
 		}
 		if is := are[name]; is != nil && importable && is[0].Visible && !source.SameUnkeyed(was[0].Declared, is[0].Declared) {
 			found = slices.DeleteFunc(found, func(each Declaration) bool { return each.Name == name })
@@ -99,17 +103,32 @@ func stands(of named, other names) bool {
 	return owner == "" || other[owner] != nil
 }
 
+// changeOf judges what the text of a declaration has otherwise: one whose text is as it was is no change.
 func changeOf(was, is named, importable bool) Change {
-	seen := func(d declared) string { return d.Seen }
-	whole := func(d declared) string { return d.Whole }
 	switch {
-	case importable && is[0].Visible && !sameTexts(was, is, seen):
-		return Visible
-	case !sameTexts(was, is, whole) || !source.SameOrder(was[0].Declared, is[0].Declared):
-		return Inside
-	default:
+	case sameTexts(was, is, func(d declared) string { return d.Whole }) && source.SameOrder(was[0].Declared, is[0].Declared):
 		return ""
+	case importable && is[0].Visible:
+		return seenOf(was, is)
+	default:
+		return Inside
 	}
+}
+
+// seenOf says whether what another package depends on is not as it was. Of a variable that is its type: the one that the check
+// gave on the two sides or, when one of them has none, the one that the two texts name.
+func seenOf(was, is named) Change {
+	isSame := was[0].Type == is[0].Type
+	if was[0].Type == "" || is[0].Type == "" {
+		if slices.ContainsFunc(slices.Concat(was, is), func(d declared) bool { return d.IsUntold }) {
+			return Unsure
+		}
+		isSame = sameTexts(was, is, func(d declared) string { return d.Seen })
+	}
+	if isSame {
+		return Inside
+	}
+	return Visible
 }
 
 func sameTexts(a, b named, text func(declared) string) bool {

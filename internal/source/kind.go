@@ -130,6 +130,9 @@ func isAssigned(at place) bool {
 	}
 }
 
+// writersOfGo are the functions of Go that put elements in their first argument, or take them out of it.
+var writersOfGo = []string{"clear", "copy", "delete"}
+
 // isWrittenByGo says whether a function of Go puts elements in an expression or takes them out of it.
 func (u *user) isWrittenByGo(at place) bool {
 	call, ok := at.parent().(*ast.CallExpr)
@@ -141,7 +144,7 @@ func (u *user) isWrittenByGo(at place) bool {
 		return false
 	}
 	_, ofGo := u.info.Uses[name].(*types.Builtin)
-	return ofGo && slices.Contains([]string{"clear", "copy", "delete"}, name.Name)
+	return ofGo && slices.Contains(writersOfGo, name.Name)
 }
 
 // place is an expression in the tree of its file.

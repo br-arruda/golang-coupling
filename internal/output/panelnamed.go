@@ -29,9 +29,9 @@ type panelCandidate struct {
 // Write writes the document at once, on one line, as only the pages read it.
 func (p PanelNotNamed) Write(w io.Writer) error {
 	named := p.Project.Named(p.Name)
-	told := panelNotNamedDocument{Why: fmt.Sprintf("No package of the project has the name %s.", legible.Quoted(p.Name))}
+	told := panelNotNamedDocument{Why: fmt.Sprintf("No package of the project has the name %s.", legible.Repeated(p.Name))}
 	if len(named) > 0 {
-		told.Why = fmt.Sprintf("The name %s fits %d packages. Choose the one that changes.", legible.Quoted(p.Name), len(named))
+		told.Why = fmt.Sprintf("The name %s fits %d packages. Choose the one that changes.", legible.Repeated(p.Name), len(named))
 	}
 	told.Candidates = listOf(named, func(each coupling.Package) panelCandidate {
 		return panelCandidate{Summary{Project: p.Project}.pathOf(each), nameOf(p.Project, each)}

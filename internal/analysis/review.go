@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/review"
 	"github.com/br-arruda/golang-coupling/internal/source"
@@ -37,13 +38,13 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	if err != nil {
 		return nil, nil, err
 	}
-	is := whole{sideOf(now.found, now.absent), now.reading}
+	is := wholeOf(now.found, now.absent, now.reading)
 	made.Unknown.Unversioned = r.unversioned(is.side, copied, changed) // before the copy gets files of now
 	there, err := r.treeOf(copied, now.found)
 	if err != nil {
 		return nil, nil, err
 	}
-	then, err := r.analyzeIn(there, now.found)
+	then, err := r.analyzeIn(there, now.found, now.past)
 	if err != nil && !errors.Is(err, ErrNoPackage) {
 		return nil, nil, err
 	}
@@ -86,7 +87,7 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 // wholeOf is the tree of the revision with what the analysis read of it. Without one, it has no package.
 func (r *Revision) wholeOf(there tree, then *Analysis) (whole, error) {
 	if then != nil {
-		return whole{sideOf(then.found, there.without), then.reading}, nil
+		return wholeOf(then.found, there.without, then.reading), nil
 	}
 	settings := rules{r.settings, there.analyzed, r.root}
 	found, err := source.Find(settings.read, settings.Excludes)
@@ -95,7 +96,7 @@ func (r *Revision) wholeOf(there tree, then *Analysis) (whole, error) {
 	}
 	leaveOut(found, there.without, settings)
 	reading := source.Read(found) // it sets apart what is test support, which the side has to know
-	return whole{sideOf(found, there.without), reading}, nil
+	return wholeOf(found, there.without, reading), nil
 }
 
 // notesOfReview are those of the analysis of the revision, in the words of a review, and those of the tree. It finds what of the
@@ -107,7 +108,7 @@ func (r *Revision) notesOfReview(there tree, was whole, then, now *Analysis) []m
 	}
 	told := &Analysis{Manifest: manifest.OfChange(then.facts), notRead: then.notRead}
 	unknown := then.findUnknown(now)
-	told.tellNotRead(now.notRead, unknown)
+	told.tellNotRead(now.notRead, unknown.all())
 	return append(told.Manifest.Notes, withUnknown(ofTree, unknown)...)
 }
 
@@ -153,6 +154,9 @@ type side struct {
 	// support are the packages that are test support, by directory too.
 	support map[string]source.Package
 	mixed   map[string]bool
+	// reached are the directories where a Go file was found, to be read or not, and those of the packages that an
+	// import names and that a sparse checkout leaves out.
+	reached map[string]bool
 	// lacksTests are the directories with a test file that the checkout does not have.
 	lacksTests map[string]bool
 }
@@ -170,9 +174,10 @@ var reasonsOf = map[source.Reason]review.Reason{
 
 // sideOf sorts what was found and read in the directory, which does not have what is absent.
 func sideOf(found *source.Discovery, absent absent) *side {
-	of := &side{found.Root, found, map[string]source.Package{}, map[string]review.Reason{}, map[string]source.Package{}, map[string]bool{}, map[string]bool{}}
+	of := &side{found.Root, found, map[string]source.Package{}, map[string]review.Reason{}, map[string]source.Package{}, map[string]bool{}, map[string]bool{}, map[string]bool{}}
 	for _, pkg := range found.Packages {
 		of.packages[pathFrom(of.root, pkg.Dir)] = pkg
+		of.reached[pathFrom(of.root, pkg.Dir)] = true
 		for _, file := range pkg.Files {
 			of.reasons[pathFrom(of.root, file.Path)] = ""
 			if file.Generated {
@@ -195,9 +200,11 @@ func sideOf(found *source.Discovery, absent absent) *side {
 	}
 	for _, file := range found.LeftOut {
 		of.reasons[pathFrom(of.root, file.Path)] = reasonsOf[file.Reason]
+		of.reached[pathFrom(of.root, filepath.Dir(file.Path))] = true
 	}
 	for _, directory := range found.Mixed {
 		of.mixed[pathFrom(of.root, directory.Dir)] = true
+		of.reached[pathFrom(of.root, directory.Dir)] = true
 	}
 	return of
 }
@@ -222,6 +229,12 @@ func (s *side) reasonOf(file string) review.Reason {
 	default:
 		return review.InClosedPlace
 	}
+}
+
+// passesOver says whether a file of this side is in a directory that Go leaves out, and that no import made the reading go to.
+func (s *side) passesOver(file string) bool {
+	directory := path.Dir(file)
+	return source.IsPassedOver(directory) && !s.reached[directory]
 }
 
 // leavesOutOf says whether a sparse checkout leaves out a file that the package in this directory has on this side.
@@ -263,7 +276,7 @@ func (r *reviewer) reasonOf(file churn.Difference) review.Reason {
 		return review.Submodules
 	case !strings.HasSuffix(file.Path, ".go"):
 		return review.NotGo
-	case source.IsPassedOver(path.Dir(file.Path)):
+	case file.After && r.now.passesOver(file.Path), file.Before && r.before.passesOver(file.Path):
 		return review.NeverRead
 	case file.Special == churn.Link:
 		return review.Links
@@ -306,7 +319,7 @@ func (r *reviewer) around(of whole, directory string) source.Around {
 			unread = append(unread, textOf(file.Path))
 		}
 	}
-	return source.AroundOf(read, unread)
+	return source.AroundOf(read, unread).Tied(of.tiedIn(of.packageIn(directory)))
 }
 
 // unversionedIn are the files of a package that have no earlier version.
@@ -342,6 +355,12 @@ func (r *reviewer) read(from whole, around source.Around, file string, isThere b
 		line, says := source.FirstError(string(text), err)
 		r.review.Unknown.Broken = append(r.review.Unknown.Broken, review.Broken{File: file, AtRevision: from.side == r.before.side, Line: line, Error: says})
 		return review.File{}, false
+	}
+	pkg := from.packageIn(path.Dir(file))
+	for i, each := range declared {
+		if each.Kind == coupling.VariableDeclaration {
+			declared[i].Type = from.Variables[source.TypeName{Package: pkg, Name: each.Name}]
+		}
 	}
 	return review.File{Path: file, Declared: declared}, true
 }

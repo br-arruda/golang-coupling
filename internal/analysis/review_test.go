@@ -167,6 +167,58 @@ many-packages: mixed/a.go, mixed/b.go
 }
 
 // What a filter would give of a file is not known, because it is not started. A Go file is compared all the same, by its text.
+// An import names a package that the search does not go through: the go command builds it, so its change is one of the project.
+func TestAPackageOfADirectoryThatGoLeavesOutIsComparedWhenAnImportNamesIt(t *testing.T) {
+	const gone = ""
+	const use, noUse = "package web\n\nimport _ \"example.com/s/testdata/shared\"\n", "package web\n"
+	const was, is = "package shared\n", "package shared\n\nfunc New() {}\n"
+	const compared, left = "testdata/shared example.com/s/testdata/shared shared testdata/shared/s.go; added New testdata/shared/s.go:3\n", "directory-left-out: testdata/shared/s.go\n"
+	for name, each := range map[string]struct {
+		before, now   map[string]string
+		packages, not string
+	}{
+		"imported on both sides": {map[string]string{"web/web.go": use, "testdata/shared/s.go": was}, map[string]string{"testdata/shared/s.go": is}, compared, ""},
+		"imported by none":       {map[string]string{"web/web.go": noUse, "testdata/shared/s.go": was}, map[string]string{"testdata/shared/s.go": is}, "", left},
+		"imported only now": {map[string]string{"web/web.go": noUse, "testdata/shared/s.go": was}, map[string]string{"web/web.go": use, "testdata/shared/s.go": is},
+			"web example.com/s/web web web/web.go\n", left},
+		"imported only before": {map[string]string{"web/web.go": use, "testdata/shared/s.go": was}, map[string]string{"web/web.go": noUse, "testdata/shared/s.go": is},
+			"web example.com/s/web web web/web.go\n", left},
+		"of files for another platform alone": {map[string]string{"web/web.go": use, "testdata/shared/s_windows.go": was}, map[string]string{"testdata/shared/s_windows.go": is},
+			"", "other-platform: testdata/shared/s_windows.go\n"},
+		"removed with its import": {map[string]string{"web/web.go": use, "testdata/shared/s.go": is}, map[string]string{"web/web.go": noUse, "testdata/shared/s.go": gone},
+			"testdata/shared example.com/s/testdata/shared shared removed testdata/shared/s.go; removed New testdata/shared/s.go:3\nweb example.com/s/web web web/web.go\n", ""},
+		"of two packages": {map[string]string{"web/web.go": use, "testdata/shared/a.go": "package other\n", "testdata/shared/s.go": was}, map[string]string{"testdata/shared/s.go": is},
+			"", "many-packages: testdata/shared/s.go\n"},
+		"added with its import": {map[string]string{"web/web.go": noUse}, map[string]string{"web/web.go": use, "testdata/shared/s.go": is},
+			strings.Replace(compared, "shared testdata", "shared added testdata", 1) + "web example.com/s/web web web/web.go\n", ""},
+		"beside one that no import names": {map[string]string{"web/web.go": use, "testdata/shared/s.go": was, "testdata/other/o.go": "package other\n"},
+			map[string]string{"testdata/other/o.go": "package other\n\nvar X int\n"}, "", "directory-left-out: testdata/other/o.go\n"},
+		"a test and a file of another platform of it": {
+			map[string]string{"web/web.go": use, "testdata/shared/s.go": was, "testdata/shared/s_test.go": was, "testdata/shared/s_windows.go": was},
+			map[string]string{"testdata/shared/s_test.go": is, "testdata/shared/s_windows.go": is}, "",
+			"test: testdata/shared/s_test.go\nother-platform: testdata/shared/s_windows.go\n"},
+	} {
+		repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/s\n"})
+		for _, files := range []map[string]string{each.before, each.now} {
+			for file, text := range files {
+				if place := filepath.Join(repository, filepath.FromSlash(file)); text != gone {
+					write(t, place, text)
+				} else if err := os.Remove(place); err != nil {
+					t.Fatal(err)
+				}
+			}
+			git(t, repository, "add", "--all")
+			git(t, repository, "commit", "--quiet", "--message", "a change")
+		}
+
+		got := reviewOf(t, repository, "HEAD~1")
+
+		if packages, not := packagesIn(got), notComparedIn(got); packages != each.packages || not != each.not {
+			t.Errorf("%s: the packages are\n%s\nand not compared are\n%s\nwant\n%s\nand\n%s", name, packages, not, each.packages, each.not)
+		}
+	}
+}
+
 func TestAFileBehindAFilterIsComparedWhenItIsGoAndElseItsChangeIsNotKnown(t *testing.T) {
 	repository := repositoryOf(t, map[string]string{
 		".gitattributes": "* filter=words\n", "shop/go.mod": "module example.com/shop\n", "shop/a.go": "package shop\n\nfunc A() {}\n", "shop/b.go": "package shop\n",
@@ -441,6 +493,176 @@ func TestAPackageOfWhichGitHasNoFileYetIsNewOnlyWhenItIgnoresNone(t *testing.T) 
 
 		if told := packagesIn(reviewOf(t, repository, "HEAD")); told != want {
 			t.Errorf("with %s the packages are\n%s\nwant\n%s", file, told, want)
+		}
+	}
+}
+
+// What a variable is, when its text does not say it, is what the check of the two sides gave, and where one of them has none it
+// is not known. Each value but for the last ones needs more than the text.
+func TestAVariableWithNoTypeChangedForOthersWhenTheTypeOfItsValueDid(t *testing.T) {
+	const rest = `
+func Of[T any](v T) *T { return &v }
+
+func Two() (int, string) { return 1, "" }
+
+type Box[T any] struct{ V T }
+
+func In[T any](v T) Box[T] { return Box[T]{v} }
+
+type S struct{ A int; B string }
+
+type Other = S
+
+type hidden struct{ A int }
+
+type Slice[T any] = []T
+
+const Unknown string = outside.Word
+
+var (
+	S1, S2   = S{}, S{}
+	List     = []int{1, 2}
+	ByName   = map[string]string{}
+	Any  any = 1
+	Channel  = make(chan int)
+	Words    = make(chan string)
+	Pointer  = &S1
+	Tagged   = struct{ A int ` + "`a:\"\"`" + ` }{}
+	Untagged = struct{ A int }{}
+	Array    [2]int
+	Longer   [3]int
+	Same     = errors.New("a")
+	Many     = []outside.T{}
+	Resized  = [len(Unknown)]int{}
+	Grown    = [len(Unknown) + 1]int{}
+	One1     = Box[[]outside.T]{}
+	One2     = Box[[]outside.U]{}
+	Name1    = Slice[[]outside.T]{}
+	Name2    = Slice[[]outside.U]{}
+)
+
+const One, Word = 1, "a"
+`
+	const others, inside, unsure = string(review.Visible), string(review.Inside), string(review.Unsure)
+	values := []struct{ was, is, want string }{
+		{"Of(5)", `Of("five")`, others}, {"Of(5)", "Of(6)", inside}, {"Of(1).V", "Of(2).V", unsure}, {"In(1).V", `In("a").V`, others}, {"In(1).V", "In(2).V", inside},
+		{"append([]int{}, 1)", `append([]string{}, "a")`, others}, {"append([]int{}, 1)", "append([]int{}, 2)", inside},
+		{"min(1, 2)", "min(1, 2.5)", others}, {"min(1, 2)", "min(1, 3)", inside}, {"len(List)", "len(ByName)", inside}, {"new(int)", "new(string)", others},
+		{"sync.OnceValue(func() int { return 1 })", `sync.OnceValue(func() string { return "" })`, unsure}, {`errors.New("a")`, `errors.New("b")`, unsure},
+		{"1", "len(outside.X)", unsure}, {"1", "outside.X", unsure}, {"outside.X", "1", unsure}, {"Of(outside.X)", "Of(outside.Y)", unsure}, {"In(outside.X)", "In(1)", unsure},
+		{"[]any{outside.X}", "[]any{outside.Y}", inside}, {"map[string]outside.T{}", `map[string]outside.T{"a": {}}`, inside}, {"map[string]outside.T{}", "map[string]outside.U{}", others},
+		{"One", "One + 1", inside}, {"One", "Word", others}, {"One + 1", "One + 1.5", others}, {"One << 2", "One << 3", inside}, {"true", "false", inside}, {"true", "1", others},
+		{"S1", "S2", inside}, {"S1", "&S1", others}, {"S1", "Pointer", others}, {"S1", "*Pointer", inside}, {"S1", "Other(S1)", others}, {"S(S1)", "S(S2)", inside},
+		{"S1.A", "S1.B", others}, {"S1.A", "S2.A", inside}, {"List[0]", "List[1]", inside}, {"List[0]", `ByName["a"]`, others}, {"List[1:]", "List[:1]", inside}, {"List[1:]", "Array[:]", inside},
+		{"Any.(int)", "Any.(string)", others}, {"<-Channel", "<-Words", others}, {"Of[int](1)", "Of[string](Word)", others}, {"Of[int]", "Of[string]", others}, {"&List[0]", "&List[1]", inside},
+		{"Tagged", "Untagged", others}, {"Array", "Longer", others}, {"[...]int{1}", "[...]int{2}", inside}, {"[...]int{1}", "[...]int{1, 2}", others}, {"Many", "Same", unsure}, {"Resized", "Grown", unsure}, {"One1", "One2", unsure}, {"Name1", "Name2", unsure}, {"[...]int{1: 1}", "[...]int{2: 1}", others},
+		{"Of(hidden{})", "Of(hidden{1})", inside}, {"func() int { return 1 }", "func() int { return 2 }", inside}, {"func() int { return 1 }", "func() uint { return 2 }", others},
+	}
+	was, is := "", ""
+	for i, each := range values {
+		was += fmt.Sprintf("var X%d = %s\n", i, each.was)
+		is += fmt.Sprintf("var X%d = %s\n", i, each.is)
+	}
+	const start = "package s\n\nimport (\n\t\"errors\"\n\t\"sync\"\n\n\t\"example.org/outside\"\n)\n\n"
+	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/s\n", "s.go": start + was + rest})
+	write(t, filepath.Join(repository, "s.go"), start+is+rest)
+
+	declarations := reviewOf(t, repository, "HEAD").Packages[0].Declarations
+
+	for i, each := range values {
+		at := slices.IndexFunc(declarations, func(of review.Declaration) bool { return of.Name == fmt.Sprintf("X%d", i) })
+		if at < 0 || string(declarations[at].Change) != each.want {
+			t.Errorf("from %s to %s, the declaration of %d of %d is %+v, want %s", each.was, each.is, at, len(declarations), declarations[max(at, 0)], each.want)
+		}
+	}
+	if len(declarations) != len(values) {
+		t.Errorf("%d declarations changed, want %d", len(declarations), len(values))
+	}
+}
+
+// To Go, two types are the same whatever their parameters and their results are called, and so they are to who uses the variable.
+func TestTheNamesInTheTypeOfAVariableAreNoChangeForOthers(t *testing.T) {
+	const others, inside = string(review.Visible), string(review.Inside)
+	types := []struct{ was, is, want string }{
+		{"func(a int)", "func(b int)", inside}, {"func(int)", "func(a int)", inside}, {"func(a, b int)", "func(a int, c int)", inside},
+		{"func() (n int)", "func() int", inside}, {"func() (n int, err error)", "func() (int, error)", inside}, {"func(a ...int)", "func(b ...int)", inside},
+		{"*func(a int)", "*func(b int)", inside}, {"[]func(a int)", "[]func(b int)", inside}, {"[2]func(a int)", "[2]func(b int)", inside},
+		{"map[string]func(a int)", "map[string]func(b int)", inside}, {"map[interface{ M(a int) }]int", "map[interface{ M(b int) }]int", inside},
+		{"<-chan func(a int)", "<-chan func(b int)", inside}, {"func(func(a int)) func(c int)", "func(func(b int)) func(d int)", inside},
+		{"struct{ F func(a int) (n int) `x` }", "struct{ F func(b int) (m int) `x` }", inside}, {"struct{ Box[func(a int)] }", "struct{ Box[func(b int)] }", inside},
+		{"interface{ M(a int) (n int); N() }", "interface{ M(b int) (m int); N() }", inside}, {"interface{ I; interface{ M(a int) } }", "interface{ I; interface{ M(b int) } }", inside},
+		{"Box[func(a int)]", "Box[func(b int)]", inside}, {"List[func(a int)]", "List[func(b int)]", inside}, {"func(a outside.T)", "func(b outside.T)", inside},
+		{"func(a int)", "func(a uint)", others}, {"func(a int)", "func(a, b int)", others}, {"func(a int)", "func(a ...int)", others}, {"func(a []int)", "func(a ...int)", others},
+		{"func() (n int)", "func() (n uint)", others}, {"func() (n int)", "func() (n int, err error)", others}, {"func(n int)", "func() (n int)", others},
+		{"*func(a int)", "**func(a int)", others}, {"[2]func(a int)", "[3]func(a int)", others}, {"<-chan func(a int)", "chan<- func(a int)", others},
+		{"map[string]func(a int)", "map[int]func(a int)", others}, {"map[string]func(a int)", "map[string]func(a uint)", others},
+		{"struct{ F func(a int) }", "struct{ G func(a int) }", others}, {"struct{ F func(a int) `x` }", "struct{ F func(a int) `y` }", others},
+		{"struct{ F func(a int) }", "struct{ F func(a uint) }", others}, {"struct{ Box[func(a int)] }", "struct{ Box Box[func(a int)] }", others},
+		{"interface{ M(a int) }", "interface{ M(a uint) }", others}, {"interface{ M(a int) }", "interface{ N(a int) }", others},
+		{"interface{ I; M(a int) }", "interface{ J; M(a int) }", others}, {"interface{ I; M(a int) }", "interface{ M(a int) }", others},
+		{"Box[func(a int)]", "Box[func(a uint)]", others}, {"Box[func(a int)]", "Other[func(a int)]", others}, {"List[func(a int)]", "List[func(a uint)]", others},
+		{"func(a outside.T)", "func(a outside.U)", others},
+	}
+	values := []struct{ was, is, want string }{
+		{"func(a int) int { return a }", "func(b int) int { return b }", inside}, {"func() (n int) { return }", "func() (m int) { return }", inside},
+		{"func(a int) int { return a }", "func(a, b int) int { return a }", others}, {"Of(func(a int) {})", "Of(func(b int) {})", inside},
+		{"Of(func(a int) {})", "Of(func(a uint) {})", others}, {"first", "second", inside}, {"first", "third", others},
+		{"T{}.F", "U{}.F", inside}, {"Given()", "Given(1)", inside},
+	}
+	const rest = `
+func Of[V any](v V) V { return v }
+
+type Box[V any] struct{ V V }
+
+type Other[V any] struct{ V V }
+
+type List[V any] = []V
+
+type I interface{ Close(a int) }
+
+type J interface{ Open(a int) }
+
+type T struct{ F func(a int) }
+
+type U struct{ F func(b int) }
+
+var Rests Handler
+
+var RestsToo = T{}.F
+
+func first(a int) (n int) { return }
+
+func second(b int) (m int) { return }
+
+func third(b string) (m int) { return }
+`
+	declared := func(of func(was, is string) string) string {
+		text := "package s\n\nimport \"example.org/outside\"\n\n"
+		for i, each := range types {
+			text += fmt.Sprintf("var X%d %s\n", i, of(each.was, each.is))
+		}
+		for i, each := range values {
+			text += fmt.Sprintf("var X%d = %s\n", len(types)+i, of(each.was, each.is))
+		}
+		return text + rest + of("type Handler func(a int) (n int)\n\nfunc Given(is ...int) func(a int) { return nil }\n",
+			"type Handler func(b int) (m int)\n\nfunc Given(is ...int) func(b int) { return nil }\n")
+	}
+	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/s\n", "s.go": declared(func(was, _ string) string { return was })})
+	write(t, filepath.Join(repository, "s.go"), declared(func(_, is string) string { return is }))
+
+	got := map[string]string{}
+	for _, each := range reviewOf(t, repository, "HEAD").Packages[0].Declarations {
+		got[each.Name] = string(each.Change)
+	}
+
+	for i, each := range slices.Concat(types, values) {
+		if told := got[fmt.Sprintf("X%d", i)]; told != each.want {
+			t.Errorf("a variable from %s to %s is told as %q, want %s", each.was, each.is, told, each.want)
+		}
+	}
+	for name, want := range map[string]string{"Handler": inside, "Given": inside, "Rests": "", "RestsToo": ""} {
+		if got[name] != want {
+			t.Errorf("%s, of which only names changed, is told as %q, want %q", name, got[name], want)
 		}
 	}
 }
