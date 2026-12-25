@@ -47,20 +47,22 @@ func (r *reader) unreadIn(found *Discovery) []Unread {
 	requirements := found.Requirements()
 	var all []Unread
 	for each := range r.asked {
-		if _, own := requirements.For(each.from, each.importPath); !own {
+		modulePath, isOfProject := found.moduleWith(each.importPath)
+		if required, own := requirements.For(each.from, each.importPath); !isOfProject || !own && len(required.Path) > len(modulePath) {
 			continue
 		}
-		module, _ := found.ModuleOf(each.importPath)
-		lacks := Unread{Directory: filepath.Join(module.Dir, filepath.FromSlash(strings.TrimPrefix(each.importPath, module.Path))), ImportPath: each.importPath}
-		switch {
-		case !isIn(found.Root, lacks.Directory), found.explains(lacks.Directory):
-			continue
-		case found.isClosed(lacks.Directory):
-			lacks.Why = InClosed
-		case requirements.arePublished(each.from, module):
-			lacks.Why = Published
+		for _, module := range found.everyModuleAt(found.directoriesOf(modulePath, map[string]bool{each.from.ModulePath: true})) {
+			lacks := Unread{Directory: placeIn(module.Dir, modulePath, each.importPath), ImportPath: each.importPath}
+			switch {
+			case !isIn(found.Root, lacks.Directory), found.explains(lacks.Directory):
+				continue
+			case found.isClosed(lacks.Directory):
+				lacks.Why = InClosed
+			case requirements.arePublished(each.from, module):
+				lacks.Why = Published
+			}
+			all = append(all, lacks)
 		}
-		all = append(all, lacks)
 	}
 	for _, place := range found.placesOfModules(r.asked) {
 		if _, isThere := found.modules[place]; isThere || !isIn(found.Root, place) || found.isInSubmodule(place) {
@@ -73,7 +75,7 @@ func (r *reader) unreadIn(found *Discovery) []Unread {
 		all = append(all, lacks)
 	}
 	slices.SortFunc(all, func(a, b Unread) int {
-		return cmp.Or(cmp.Compare(a.Directory, b.Directory), cmp.Compare(a.Why, b.Why))
+		return cmp.Or(cmp.Compare(a.Directory, b.Directory), cmp.Compare(a.Why, b.Why), cmp.Compare(a.ImportPath, b.ImportPath))
 	})
 	return slices.Compact(all)
 }
@@ -132,6 +134,11 @@ func isOfModule(modulePath, importPath string) bool {
 // everyModule has them by directory, also those with no package.
 func (d *Discovery) everyModule() []Module {
 	return slices.SortedFunc(maps.Values(d.modules), func(a, b Module) int { return cmp.Compare(a.Dir, b.Dir) })
+}
+
+// everyModuleAt are those of these directories. One that is not there has a place all the same, and is told as what is missing.
+func (d *Discovery) everyModuleAt(directories []string) []Module {
+	return slices.DeleteFunc(d.everyModule(), func(each Module) bool { return !slices.Contains(directories, each.Dir) })
 }
 
 // placeIn is the directory of a package in that of its module.

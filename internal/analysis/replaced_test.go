@@ -112,3 +112,54 @@ func TestAPackageThatIsInOneOfTwoPlacesIsAsVolatileAsTheMostVolatileOfThem(t *te
 		})
 	}
 }
+
+func TestThePlaceOfAPackageThatIsNotThereIsTheOneOfTheModuleThatImportsIt(t *testing.T) {
+	const module = "module example.com/x\n"
+	told := func(names string) string {
+		if strings.Contains(names, " and ") {
+			return "2 packages of the project (" + names + ") that the code imports were not read, "
+		}
+		return "1 package of the project (" + names + ") that the code imports was not read, "
+	}
+	for name, test := range map[string]struct {
+		one, two string // what each puts in the place of the module, nothing when empty
+		xa, xb   string // a file beside the go.mod of each
+		work     string
+		note     string
+	}{
+		"both in the second":                    {"xb", "xb", "a.go", "a.go", "", told("./xb/dep")},
+		"both in the first":                     {"xa", "xa", "a.go", "a.go", "", told("./xa/dep")},
+		"each in its own":                       {"xa", "xb", "a.go", "a.go", "", told("./xa/dep and ./xb/dep")},
+		"none says it":                          {"", "", "a.go", "a.go", "", told("./xa/dep and ./xb/dep")},
+		"in a module with nothing but its name": {"xb", "xb", "a.go", "", "", told("./xb/dep")},
+		"in the only one, with nothing in it":   {"xa", "xa", "", "none", "", told("./xa/dep")},
+		"by a go.work":                          {"xa", "xa", "a.go", "a.go", "use (\n\t./one\n\t./two\n)\n\nreplace example.com/x => ./xb\n", told("./xb/dep")},
+		"in a module that is not there":         {"xc", "xc", "a.go", "a.go", "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{}
+			for at, place := range map[string]string{"one": test.one, "two": test.two} {
+				files[at+"/go.mod"], files[at+"/a.go"] = "module example.com/"+at+"\n", "package "+at+"\n\nimport \"example.com/x/dep\"\n\nvar _ dep.S\n"
+				if place != "" {
+					files[at+"/go.mod"] += "\nrequire example.com/x v1.0.0\n\nreplace example.com/x => ../" + place + "\n"
+				}
+			}
+			for at, beside := range map[string]string{"xa": test.xa, "xb": test.xb} {
+				if beside != "none" {
+					files[at+"/go.mod"] = module
+				}
+				if strings.HasSuffix(beside, ".go") {
+					files[at+"/in"+at+"/"+beside] = "package in\n"
+				}
+			}
+			if test.work != "" {
+				files["go.work"] = test.work
+			}
+			got := run(t, analysis.Options{Path: directoryOf(t, files), WithoutHistory: true})
+
+			if note := noteNamed(got.Manifest, "packages-not-read"); !strings.HasPrefix(note, test.note) || (note == "") != (test.note == "") {
+				t.Errorf("the note is %q, want one that starts with %q", note, test.note)
+			}
+		})
+	}
+}
