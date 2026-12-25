@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -603,6 +604,12 @@ func TestAPathOutsideOfARepositoryIsSaidSo(t *testing.T) {
 	directory := t.TempDir()
 
 	wantFailure(t, directory, churn.ErrNoRepository, directory+" is not inside a git repository")
+
+	directory = filepath.Join(directory, "turned\u202e")
+	if err := os.Mkdir(directory, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	wantFailure(t, directory, churn.ErrNoRepository, strconv.Quote(directory)+" is not inside a git repository")
 }
 
 func TestAGitThatIsNotInstalledIsSaidSo(t *testing.T) {

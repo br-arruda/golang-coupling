@@ -172,6 +172,9 @@ func TestARevisionThatIsNotReadAsItIsIsQuotedInWhatGivesIt(t *testing.T) {
 	for _, test := range []struct{ directory, name, want string }{
 		{shallow.dir, "gone\x1b7", "does not have the revision \"gone\\x1b7\"; fetch"},
 		{whole.dir, "gone\x1b7", "the revision \"gone\\x1b7\" does not exist"},
+		{whole.dir, "-gone\x1b7", "the revision \"-gone\\x1b7\" is not that of a commit"},
+		{whole.dir, "gone\x1b7..HEAD", "the revision \"gone\\x1b7..HEAD\" is not that of a commit"},
+		{whole.dir, ":/gone\x1b7", "the revision \":/gone\\x1b7\" has a form that is not taken: give \"HEAD^{/gone\\x1b7}\" in its place"},
 		{whole.dir, "turned\u202e", "the branch \"origin/turned\\u202e\" of a remote does: give \"origin/turned\\u202e\" in its place"},
 	} {
 		if _, err := located(t, test.directory).RevisionOf(test.name); err == nil || !strings.Contains(err.Error(), test.want) {

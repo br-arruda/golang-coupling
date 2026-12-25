@@ -166,8 +166,8 @@ func TestADirectoryThatARevisionDoesNotHaveIsSaidSo(t *testing.T) {
 
 func TestAnObjectThatIsNotInTheRepositoryIsAnError(t *testing.T) {
 	r := newRepository(t)
-	r.commitChange(daysAgo(9), "a.go")
-	revision, object := revisionOf(t, r.dir, "HEAD"), r.git("rev-parse", "HEAD:a.go")
+	r.commitChange(daysAgo(9), "turned\u202e.go")
+	revision, object := revisionOf(t, r.dir, "HEAD"), r.git("rev-parse", "HEAD:turned\u202e.go")
 	file := filepath.Join(r.dir, ".git", "objects", object[:2], object[2:])
 	if err := errors.Join(os.Chmod(file, 0o600), os.Remove(file)); err != nil {
 		t.Fatal(err)
@@ -175,7 +175,7 @@ func TestAnObjectThatIsNotInTheRepositoryIsAnError(t *testing.T) {
 
 	_, err := revision.Copy(".", t.TempDir())
 
-	if !errors.Is(err, churn.ErrGitFailed) || !strings.Contains(err.Error(), "a.go") {
+	if !errors.Is(err, churn.ErrGitFailed) || !strings.Contains(err.Error(), `the content of "turned\u202e.go" is not in the repository`) {
 		t.Errorf("the error is %v, want one of git that names the file", err)
 	}
 }
