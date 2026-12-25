@@ -420,3 +420,33 @@ func descriptions(issues []Issue) []string {
 	}
 	return all
 }
+
+func TestAPackageThatDependsOnTooManyNamesTheOneThatItChangesWithTheMost(t *testing.T) {
+	const depends = "The package depends on 45 other packages of the project (threshold: 30)."
+	store := appPackage("store")
+	commits := func(count int) coupling.VolatilityEvidence {
+		return coupling.VolatilityEvidence{HistoryRead: true, Commits: count}
+	}
+	for name, test := range map[string]struct {
+		traits coupling.Traits
+		says   string
+	}{
+		"in most of its commits": {coupling.Traits{Volatility: commits(104), MostChangedWith: coupling.Companion{Package: store, Commits: 85}},
+			" It changed with example.com/app/store the most: 85 of its 104 commits in the window of the history changed both."},
+		"in half of them": {coupling.Traits{Volatility: commits(6), MostChangedWith: coupling.Companion{Package: store, Commits: 3}},
+			" It changed with example.com/app/store the most: 3 of its 6 commits in the window of the history changed both."},
+		"in a history that is cut": {coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 6, HistoryCut: true},
+			MostChangedWith: coupling.Companion{Package: store, Commits: 4}},
+			" It changed with example.com/app/store the most: at least 4 of its commits in the window of the history changed both."},
+		"in fewer than half": {coupling.Traits{Volatility: commits(104), MostChangedWith: coupling.Companion{Package: store, Commits: 51}}, ""},
+		"in two commits":     {coupling.Traits{Volatility: commits(2), MostChangedWith: coupling.Companion{Package: store, Commits: 2}}, ""},
+		"none":               {coupling.Traits{Volatility: commits(104)}, ""},
+	} {
+		project := wiredTo(45)
+		project.Describe(appPackage("app"), test.traits)
+
+		if got := onlyIssue(t, Structure(project, defaultLimits)).Description; !strings.HasPrefix(got, depends+test.says+" Its volatility is ") {
+			t.Errorf("of a package that changes with one %s the issue says\n%q, want it to start with\n%q", name, got, depends+test.says)
+		}
+	}
+}

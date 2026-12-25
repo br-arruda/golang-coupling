@@ -91,6 +91,7 @@ func highEfferentCoupling(pkg coupling.Package, traits coupling.Traits, on neigh
 		TimesLimit: timesLimit(count, limit),
 	}
 	if !entrypoint {
+		issue.Description += changesWithTheMost(traits)
 		return weigh(issue, traits.Volatility)
 	}
 	issue.Severity = min(issue.Severity, Low)
@@ -98,6 +99,20 @@ func highEfferentCoupling(pkg coupling.Package, traits coupling.Traits, on neigh
 		"expected where a program starts, not a defect.", count, limit, leavingOut)
 	issue.Action = "No action needed: an entrypoint is expected to depend on many packages."
 	return issue
+}
+
+// changesWithTheMost names the dependency that most of the commits of a package changed too, so that a reader starts with it, and
+// is empty when half of them did not, or too few did to tell. The history shows it, and it weighs nothing.
+func changesWithTheMost(traits coupling.Traits) string {
+	with, all := traits.MostChangedWith, traits.Volatility
+	if with.Commits < minCommitsTogether || float64(with.Commits) < minRatioTogether*float64(all.Commits) {
+		return ""
+	}
+	of := fmt.Sprintf("%d of its %d commits", with.Commits, all.Commits)
+	if all.HistoryCut {
+		of = fmt.Sprintf("at least %d of its commits", with.Commits)
+	}
+	return fmt.Sprintf(" It changed with %s the most: %s in the window of the history changed both.", with.Package.ImportPath, of)
 }
 
 func highAfferentCoupling(pkg coupling.Package, traits coupling.Traits, by neighbours) Issue {

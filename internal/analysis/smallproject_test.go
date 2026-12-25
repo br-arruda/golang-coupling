@@ -221,3 +221,37 @@ func repositoryThatChanged(t *testing.T, first map[string]string, change func(co
 	git(t, root, "reset", "--quiet", "--hard")
 	return root
 }
+
+// Of the packages that it depends on, the one that the most commits changed with it, and not another that changes with it too.
+func TestTheDependencyThatAPackageChangesWithTheMostIsNamed(t *testing.T) {
+	limit := uint(1)
+	first := map[string]string{
+		"app/app.go": "package app\n\nimport (\n\t\"example.com/shop/a\"\n\t\"example.com/shop/b\"\n)\n\nvar _, _ = a.A, b.B\n", "a/a.go": "package a\n\nconst A = 1\n",
+		"b/b.go": "package b\n\nconst B = 1\n", "near/near.go": "package near\n", "main.go": "package main\n\nimport _ \"example.com/shop/app\"\n\nfunc main() {}\n",
+		"use/use.go": "package use\n\nimport _ \"example.com/shop/app\"\n",
+	}
+	repository := repositoryThatChanged(t, first, func(commit int) map[string]string {
+		more := fmt.Sprintf("\n// %d\n", commit)
+		changed := map[string]string{"app/app.go": first["app/app.go"] + more, "near/near.go": first["near/near.go"] + more}
+		if commit < 20 {
+			changed["b/b.go"] = first["b/b.go"] + more
+		}
+		if commit < 16 {
+			changed["a/a.go"] = first["a/a.go"] + more
+		}
+		return changed
+	})
+
+	for _, test := range []struct {
+		options analysis.Options
+		isSaid  bool
+	}{{analysis.Options{Path: repository, MaxDependencies: &limit}, true}, {analysis.Options{Path: repository, MaxDependencies: &limit, WithoutHistory: true}, false}} {
+		got := run(t, test.options)
+
+		at := slices.IndexFunc(got.Report.Issues, func(issue balance.Issue) bool { return issue.Kind == balance.HighEfferentCoupling })
+		const says = " It changed with example.com/shop/b the most: 20 of its 30 commits in the window of the history changed both."
+		if at < 0 || strings.Contains(got.Report.Issues[at].Description, says) != test.isSaid {
+			t.Errorf("without the history: %t, the issues are %+v, want one that says %t\n%q", test.options.WithoutHistory, got.Report.Issues, test.isSaid, says)
+		}
+	}
+}
