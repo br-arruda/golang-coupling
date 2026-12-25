@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { all, browserAt, links, text } from './dom.mjs';
-import { looksAlone, looksIn } from './looks.mjs';
+import { looksAlone, looksIn, ownLooksAt } from './looks.mjs';
 import { pkg, shop } from './shop.mjs';
 import { drawingFor, fileNameOf } from '../pages/js/couplings.mjs';
 import { el } from '../pages/js/dom.mjs';
@@ -224,6 +224,56 @@ test('a link that is a row has its text in one piece, however many parts its pat
     const rows = pages.flatMap(({ content }) => ['ways', 'left-out'].flatMap(name => byClass(content, name))).flatMap(list => all(list, 'a'));
     assert.ok(rows.some(row => text(row) === `See only the couplings of ./${long}`));
     for (const row of rows) assert.equal(row.children.length, 1, text(row));
+});
+
+/** A length of the stylesheet, in pixels: "8px", or a calc of some. */
+const pixels = value => (value === undefined ? 0 : Function(`return ${value.replace(/calc|px/g, '')}`)());
+
+/** The links that are rows of these pages, but for those of a table of the report, which has more in a row. */
+async function rowsOfPages() {
+    const chosen = { from: 'internal/order', to: 'internal/store' };
+    const pages = [
+        ...['', 'package=internal%2Fstore', 'directory=internal%2Forder'].map(query => drawnAt(query, { chosen: query ? undefined : chosen })), drawnAt('', { isNarrow: true }), drawnAt('', { graph: answers.large[''] }),
+        ...[['overview', ''], ['package', 'internal/order'], ['directory', 'internal'], ['start', '']].map(([view, value]) => pageOf(shop(), { view, value, section: '' })),
+    ];
+    const lists = (await Promise.all(pages)).flatMap(({ content }) => {
+        el('main', null, content);
+        return [...byClass(content, 'ways'), ...byClass(content, 'numbers'), ...all(content, 'nav').filter(nav => nav.attributes['aria-label'] === 'Project'), ...byClass(content, 'list')];
+    });
+    return lists.flatMap(list => all(list, 'a'));
+}
+
+test('a link that is a row has 8 px above and below its text, however many lines it takes, and one line is as high as any row', async () => {
+    const rows = await rowsOfPages();
+    for (const want of ['See only the couplings of ./internal/order', 'See the couplings between the packages', 'See its couplings, and how strong each is', 'See the couplings inside this directory', 'Why there is no picture, and the parts that have one']) {
+        assert.ok(rows.some(row => text(row) === want), want);
+    }
+    for (const [width, high] of [[390, 44], [767, 44], [768, 36], [1280, 36]]) {
+        const [own, looks] = [ownLooksAt(width), looksIn('light', width)];
+        for (const row of rows) {
+            const [above] = own(row, 'padding').match(/calc\(.*\)(?= )|\S+/);
+            const line = looks(row).getPropertyValue('line-height') ?? '24px';
+            assert.ok(pixels(above) >= 8, `${text(row)} at ${width} px: ${above}`);
+            if (row.querySelector('.kind')) continue; // what a coupling or an issue is has a line of its own below its names
+            assert.equal(Math.max(pixels(own(row, 'min-height')), pixels(line) + 2 * pixels(above)), high, `${text(row)} at ${width} px`);
+        }
+    }
+});
+
+test('what a coupling or an issue is keeps the height of its lines, whose names are links as those of the other lists', () => {
+    for (const kind of ['issues', 'ties']) {
+        const row = el('a', null, el('span', { class: 'ends' }));
+        el('main', null, el('ul', { class: `list ${kind}` }, el('li', null, row)));
+        for (const width of [390, 1280]) assert.equal(looksIn('light', width)(row.children[0]).getPropertyValue('line-height'), '1.5');
+    }
+});
+
+test('two links that are rows, one below the other, have 8 px between them', () => {
+    for (const width of [390, 1280]) {
+        const gapOf = name => ownLooksAt(width)(el('div', { class: name }), 'gap');
+        assert.deepEqual(['ways', 'numbers'].map(gapOf), ['8px', '8px 24px']);
+        assert.equal(ownLooksAt(width)(el('div', { class: 'ways' }), 'display'), 'grid');
+    }
 });
 
 test('an address that names what is not here says so in true words, with where it is', async () => {

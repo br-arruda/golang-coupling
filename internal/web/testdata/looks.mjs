@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 
-// What a browser makes of the stylesheet of the panel, for the looks that a drawing has: the rules that match an element where it is
-// in the page now, by its own classes and by those of what it is in, the strongest of them, and else what it has from its parent.
-// It is a sheet with no width: what holds at every one, and in the dark theme when it is asked for.
+// What a browser makes of the stylesheet of the panel, on a screen of a width and in a theme: the rules that match an element where it
+// is in the page now, by its own classes and by those of what it is in, the strongest of them, and else what it has from its parent.
+// Nothing is laid out: where a line breaks is not known here.
 const text = readFileSync(new URL('../pages/css/panel.css', import.meta.url), 'utf8').replace(/\/\*[^]*?\*\//g, '');
 
 function rulesOf(sheet) {
@@ -14,10 +14,17 @@ function rulesOf(sheet) {
     return rules;
 }
 
-const [atEveryWidth] = text.split(/\n@media \(min-width: 768px\)/);
-const media = /@media ([^{]+)\{((?:[^{}]|\{[^{}]*\})*)\}/g;
-const plain = rulesOf(atEveryWidth.replace(media, ''));
-const dark = [...atEveryWidth.matchAll(media)].filter(([, asked]) => asked.includes('prefers-color-scheme: dark')).flatMap(([, , body]) => rulesOf(body));
+// The sheet in its order, each part with what it asks of the screen.
+const parts = [...text.matchAll(/@media ([^{]+)\{((?:[^{}]|\{[^{}]*\})*)\}|[^{}@]+\{[^{}]*\}/g)].map(([all, asked, body]) => ({ asked: asked?.trim() ?? '', rules: rulesOf(body ?? all) }));
+
+function rulesAt(width, theme) {
+    const isMet = asked => asked.split(',').some(each => {
+        const [, side, pixels] = each.match(/\((min|max)-width: (\d+)px\)/) ?? [];
+        if (side) return side === 'min' ? width >= Number(pixels) : width <= Number(pixels);
+        return each === '' || each.includes(`prefers-color-scheme: ${theme}`); // and no finger
+    });
+    return parts.filter(({ asked }) => isMet(asked)).flatMap(({ rules }) => rules);
+}
 
 const classesOf = element => (element.attributes.class ?? '').split(' ').filter(Boolean);
 
@@ -46,6 +53,13 @@ const strengthOf = selector => (selector.match(/\.|\[|:root/g) ?? []).length * 1
 const AT_FIRST = { fill: 'rgb(0, 0, 0)', stroke: 'none', 'stroke-width': '1px', 'stroke-dasharray': 'none', 'stroke-linecap': 'butt', 'font-size': '16px', 'font-weight': '400', 'font-family': 'serif' };
 
 function valueOf(element, name, rules) {
+    const found = strongest(element, name, rules);
+    if (!found) return element.parent ? valueOf(element.parent, name, rules) : AT_FIRST[name];
+    return found.value.replace(/var\((--[\w-]+)\)/g, (_, variable) => valueOf(element, variable, rules));
+}
+
+/** What the sheet says of the element itself, and not of what it is in. */
+function strongest(element, name, rules) {
     let found; // an attribute is weaker than any rule
     if (!name.startsWith('--') && element.attributes[name] !== undefined) found = { value: element.attributes[name], strength: -1 };
     for (const { selector, declared } of rules) {
@@ -54,12 +68,20 @@ function valueOf(element, name, rules) {
         const strength = strengthOf(selector);
         if (!found || strength >= found.strength) found = { value, strength };
     }
-    if (!found) return element.parent ? valueOf(element.parent, name, rules) : AT_FIRST[name];
-    return found.value.replace(/var\((--[\w-]+)\)/g, (_, variable) => valueOf(element, variable, rules));
+    return found;
 }
 
 /** What getComputedStyle gives in a theme. As that of a browser, it is read when it is asked, and not before. */
-export const looksIn = theme => element => ({ getPropertyValue: name => valueOf(element, name, theme === 'dark' ? [...plain, ...dark] : plain) });
+export function looksIn(theme, width = 1280) {
+    const rules = rulesAt(width, theme);
+    return element => ({ getPropertyValue: name => valueOf(element, name, rules) });
+}
+
+/** What the sheet says of an element itself at a width, for what no element has from its parent; undefined when it says nothing. */
+export function ownLooksAt(width) {
+    const rules = rulesAt(width, 'light');
+    return (element, name) => strongest(element, name, rules) && valueOf(element, name, rules);
+}
 
 /** The looks of a file that is opened alone: there is no stylesheet. */
 export const looksAlone = element => ({ getPropertyValue: name => valueOf(element, name, []) });

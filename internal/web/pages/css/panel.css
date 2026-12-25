@@ -97,7 +97,9 @@ button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); c
 .why { display: grid; gap: 8px; align-content: center; }
 .next { font-weight: 600; }
 /* Each link has a row of its own, and none is over another. What it says is in one element: each child of it is a column. */
-.ways a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); }
+.ways { display: grid; gap: 8px; }
+.ways li { min-width: 0; }
+.ways a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); padding: 8px 0; }
 .counts { max-width: 360px; }
 .counts dl { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .counts p { margin-top: 4px; }
@@ -146,7 +148,7 @@ p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width:
 .title h1 .name { text-decoration: underline; }
 .title nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .title nav a, .numbers a { display: inline-block; min-width: var(--row); padding: calc((var(--row) - 24px) / 2) 0; }
-.numbers { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.numbers { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 
 .halves h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .list { border: 1px solid var(--line); border-radius: 6px; }
@@ -168,7 +170,7 @@ p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width:
 /* The level of an issue is on the left, with whether it is a diagnostic below it, and its kind has its packages below. */
 .list.issues { max-width: 840px; }
 .list.issues li { display: block; padding: 0; }
-.list.issues a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 8px 12px; text-decoration: none; }
+.list.issues a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 8px 12px; line-height: 1.5; text-decoration: none; }
 .level { display: grid; align-content: start; justify-items: center; gap: 4px; font-size: 14px; color: var(--text); }
 .issues .kind { display: block; font-weight: 600; text-decoration: underline; }
 .issues .ends { display: block; font-size: 14px; color: var(--text); }
@@ -176,7 +178,7 @@ p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width:
 /* A coupling in a list: the line that it has in the picture, the names of its ends, and what it is in words. */
 .list.ties { max-width: 840px; }
 .list.ties li { display: block; padding: 0; }
-.list.ties a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 8px 12px; text-decoration: none; }
+.list.ties a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 8px 12px; line-height: 1.5; text-decoration: none; }
 .ties .kind { display: block; font-weight: 600; text-decoration: underline; }
 .ties .ends { display: block; font-size: 14px; color: var(--text); }
 .ties .sample { margin-top: 4px; }
@@ -351,6 +353,9 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     /* A path of 20 letters of code: a shorter one is in one piece, and a longer one breaks into pieces of this width. */
     .wide .path { display: block; min-width: 180px; }
     .halves { grid-template-columns: 1fr 1fr; }
+    /* A row of one line is 36 px high with 8 px above and below it, and one of two lines is 56 px. */
+    .ways a, .title nav a, .numbers a, tbody th a, .list a { line-height: 20px; }
+    .title nav a, .numbers a, tbody th a, .list a { padding: calc((var(--row) - 20px) / 2) 0; }
 }
 
 /* What is chosen is over the end of the screen: what gets the focus stops above it, and so does the end of the page, which
