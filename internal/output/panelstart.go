@@ -158,7 +158,7 @@ func (p Panel) historyOfRanking() string {
 func (p Panel) noteOf(name string) string {
 	for _, note := range p.Manifest.Notes {
 		if note.Name == name {
-			return legible.Words(note.Text)
+			return legible.Words(note.Marked())
 		}
 	}
 	return ""

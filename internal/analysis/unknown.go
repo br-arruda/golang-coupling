@@ -122,8 +122,7 @@ func withUnknown(notes []manifest.Note, of unknown) []manifest.Note {
 			return fmt.Sprintf(words, counted(len(each.names), "package", "packages"), source.FirstNames(in.All(each.names)))
 		})
 		at := slices.IndexFunc(notes, func(each manifest.Note) bool { return each.Name == ofNoRevision })
-		notes[at].Text += " " + text.Text
-		notes[at].Quoted += " " + text.Quoted
+		notes[at] = notes[at].And(text)
 	}
 	return notes
 }

@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"cmp"
 	"fmt"
 	"path"
 	"slices"
@@ -19,17 +20,49 @@ type Note struct {
 	// Quoted is the same sentence with each name in it between quotes that the name cannot close, and without the words of git,
 	// for a reader that has to tell what the tool says from what a project may have written.
 	Quoted string
+	// marked is Text with the backquotes of its names told from those of the sentence, and empty where no name needs it.
+	marked string
+}
+
+// Marked is the same sentence as Text, in which what is between two backquotes is code: a "\" comes before each backquote of a
+// name, which is a letter as any other, and before each "\" of one.
+func (n Note) Marked() string { return cmp.Or(n.marked, n.Text) }
+
+// And is the note with another sentence after its own, which is of the other note.
+func (n Note) And(other Note) Note {
+	marked := n.Marked() + " " + other.Marked()
+	n.Text += " " + other.Text
+	n.Quoted += " " + other.Quoted
+	return n.withMarked(marked)
+}
+
+func (n Note) withMarked(sentence string) Note {
+	n.marked = ""
+	if sentence != n.Text {
+		n.marked = sentence
+	}
+	return n
 }
 
 // Naming is how a sentence writes the names that it has.
-type Naming struct{ isQuoted bool }
+type Naming struct{ isQuoted, isMarked bool }
 
 // Name writes one name.
 func (n Naming) Name(name string) string {
 	if n.isQuoted {
 		return legible.Quoted(name)
 	}
-	return legible.Name(name)
+	return n.words(legible.Name(name))
+}
+
+var asLetters = strings.NewReplacer(`\`, `\\`, "`", "\\`")
+
+// words are those of a project or of git, in which nothing is a mark.
+func (n Naming) words(text string) string {
+	if n.isMarked {
+		return asLetters.Replace(text)
+	}
+	return text
 }
 
 // All writes each of these names.
@@ -43,16 +76,16 @@ func (n Naming) All(names []string) []string {
 
 // NoteOf is the note with this name and what the function says, which is empty when there is nothing to tell.
 func NoteOf(name string, says func(in Naming) string) Note {
-	return Note{Name: name, Text: says(Naming{}), Quoted: says(Naming{isQuoted: true})}
+	return Note{Name: name, Text: says(Naming{}), Quoted: says(Naming{isQuoted: true})}.withMarked(says(Naming{isMarked: true}))
 }
 
 // notesOf are the notes with these names and sentences that have something to tell.
 func notesOf(sentences func(in Naming) [][2]string) []Note {
 	var all []Note
-	quoted := sentences(Naming{isQuoted: true})
+	quoted, marked := sentences(Naming{isQuoted: true}), sentences(Naming{isMarked: true})
 	for at, each := range sentences(Naming{}) {
 		if each[1] != "" {
-			all = append(all, Note{Name: each[0], Text: each[1], Quoted: quoted[at][1]})
+			all = append(all, Note{Name: each[0], Text: each[1], Quoted: quoted[at][1]}.withMarked(marked[at][1]))
 		}
 	}
 	return all
@@ -224,7 +257,7 @@ func historyNotRead(facts Facts, in Naming) string {
 		return ""
 	}
 	reason, remedy := string(facts.NoHistory), ""
-	words := legible.Words(onOneLine(facts.GitWords))
+	words := in.words(legible.Words(onOneLine(facts.GitWords)))
 	if words != "" && !in.isQuoted {
 		reason += " (" + words + ")"
 	}

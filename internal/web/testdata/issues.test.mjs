@@ -213,6 +213,13 @@ test('the wait for the lines is seen', async () => {
     assert.match(text(document.getElementById('lines-evidence-0')), /line 21/);
 });
 
+test('a backquote in the name of a file that cannot be read is told as any other letter', async () => {
+    const browser = await browserAt('#/issues/', shop());
+    browser.givesLines(() => ({ status: 404, text: '`a`/main.go cannot be read: no such file or directory.\n' }));
+    await browser.follow('#/issue/worst');
+    assert.match(browser.text, /could not be shown\. `a`\/main\.go cannot be read/);
+});
+
 test('lines that the server refuses, or that do not arrive, are told with what to do, and are asked for again', async () => {
     const browser = await browserAt('#/issues/', shop());
     browser.givesLines(() => ({ status: 404, text: 'cmd/shop/main.go cannot be read: no such file or directory.\n' }));

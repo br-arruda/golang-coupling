@@ -54,11 +54,11 @@ func (d dimension) table(couplings []coupling.Coupling, name, meaning string, me
 	return table([]string{name, "Count", "%", meaning}, rows)
 }
 
-// table is one of Markdown.
+// table is one of Markdown, which reads a "|" of a cell as the end of it, in code too, but after a "\".
 func table(header []string, rows [][]string) string {
 	text := "| " + strings.Join(header, " | ") + " |\n" + strings.Repeat("|---", len(header)) + "|\n"
 	for _, row := range rows {
-		text += "| " + strings.Join(row, " | ") + " |\n"
+		text += "| " + strings.Join(listOf(row, func(cell string) string { return strings.ReplaceAll(cell, "|", `\|`) }), " | ") + " |\n"
 	}
 	return text
 }

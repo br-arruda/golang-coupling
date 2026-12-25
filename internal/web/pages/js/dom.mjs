@@ -36,5 +36,7 @@ const FITS_A_CELL = 20;
 export const isLongPath = word => isPath(word) && word.length > FITS_A_CELL;
 export const cellParts = path => (isLongPath(path) ? pathParts(path) : el('span', { class: 'part' }, path));
 
-/** A text with what is between two backquotes as code. */
-export const withCode = text => text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? el('code', null, part) : part));
+/** A sentence of the command with what is between two backquotes as code. One that comes after a "\" is of a name, as a "\" after
+ *  another is. */
+export const withCode = text => [...text.matchAll(/`([^`]+)`|(?:\\[\\`]|[^`])+|`/g)]
+    .map(([part, code]) => (code ? el('code', null, code) : part.replace(/\\([\\`])/g, '$1')));

@@ -160,7 +160,7 @@ export function linesOf(evidence, id, state = {}) {
     }
     if (!why) return el('p', { class: 'quiet wait' }, 'Loading the lines…');
     return el('div', { class: 'failure' },
-        el('p', null, `${failureOf(tries)} `, isRefused ? prose(why) : `The command that serves this panel may have ended (${why}).`),
+        el('p', null, `${failureOf(tries)} `, isRefused ? withPaths(why) : `The command that serves this panel may have ended (${why}).`),
         el('p', null, isRefused ? 'Run the command again to analyze the project as it is now: ' : 'Start it again, then try again: ', command('golang-coupling --web')),
         el('button', { type: 'button', 'data-does': 'read', 'data-evidence': id, 'aria-disabled': Boolean(isTrying) }, isTrying ? 'Trying…' : 'Try again'));
 }

@@ -197,23 +197,10 @@ func plainOf(texts []reportText) string {
 	return strings.Join(listOf(texts, func(each reportText) string { return each.Text }), "")
 }
 
-// cellsOf gives the cells of a row. What is code may have the mark that is between two of them.
+// cellsOf gives the cells of a row. The mark that is between two of them is a letter of one after a "\", in code too.
 func cellsOf(line string) [][]reportText {
 	line = strings.TrimSuffix(strings.TrimPrefix(line, "| "), " |")
-	var cells [][]reportText
-	start := 0
-	for at := 0; at < len(line); {
-		switch {
-		case strings.HasPrefix(line[at:], " | "):
-			cells = append(cells, textsOf(line[start:at]))
-			at += len(" | ")
-			start = at
-		default:
-			_, _, length := codeAt(line[at:])
-			at += length
-		}
-	}
-	return append(cells, textsOf(line[min(start, len(line)):]))
+	return listOf(strings.Split(line, " | "), func(cell string) []reportText { return textsOf(strings.ReplaceAll(cell, `\|`, "|")) })
 }
 
 // codeAt tells what is between a run of backquotes at the start of a text and the next run of as many, as asCode writes it, and
@@ -278,7 +265,7 @@ func textsOf(line string) []reportText {
 
 // isEscaped says whether the text starts with a letter that inMarkdown or inProse kept from being read as a mark.
 func isEscaped(text string) bool {
-	return len(text) > 1 && text[0] == '\\' && strings.IndexByte("\\*<`", text[1]) >= 0
+	return len(text) > 1 && text[0] == '\\' && strings.IndexByte(marks+"_", text[1]) >= 0
 }
 
 func hasBoldMark(text string) bool {

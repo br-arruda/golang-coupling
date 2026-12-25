@@ -57,6 +57,18 @@ func TestAPackageOfThePanelHasTheNameOfTheTerminalAndAPathThatNoOtherHas(t *test
 	}
 }
 
+func TestANoteOfThePanelTellsTheBackquotesOfANameFromThoseOfItsCode(t *testing.T) {
+	_, document := oddly()
+	note := manifest.NoteOf("wide-commits", func(in manifest.Naming) string { return "Of " + in.Name("a`b") + ": run `git`." })
+
+	told := toldOf(t, Panel{Summary: Summary{Project: document.Project, Manifest: manifest.Manifest{Notes: []manifest.Note{note}}}})
+
+	const want = "Of a\\`b: run `git`."
+	if got := []string{told.Manifest.Notes[0].Description, told.Start.Together.Notes[0]}; got[0] != want || got[1] != want {
+		t.Errorf("the note is told as %q, want %q in both places", got, want)
+	}
+}
+
 func TestAnImportPathThatIsNotReadAsItIsHasTheOtherFormToo(t *testing.T) {
 	_, document := oddly()
 

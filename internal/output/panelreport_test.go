@@ -4,18 +4,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
 func TestTheReportOfThePanelHasASectionForEachHeadingAndAKindForEachForm(t *testing.T) {
 	const report = "# Report\n\n**Project**: `shop`\n\n" +
 		"## First ✅\n\nA **bold one** and 2 \\* 3 \\< 7, of `a/**` and `b\\*`.\n\n- **`x` → y**\n  - below\n- z\n\n> quoted\n> again\n\n" +
-		"### Below (2 instances)\n\n| Name | Count | % |\n|---|---|---|\n| `a | b` | 3 | <1% |\n| c |  | 99% |\n\n" +
+		"### Below (2 instances)\n\n| Name | Count | % |\n|---|---|---|\n| `a \\| b` | 3 | <1% |\n| c |  | 99% |\n\n" +
 		"### Below (3 instances)\n\nUnclosed ** and ` stay.\n"
 
 	got := reportDocumentOf(report)
@@ -128,6 +130,119 @@ func TestANameWithABackquoteIsInItsOwnCodeInTheReport(t *testing.T) {
 		}
 		if got := textsOf("a " + want + " b"); !reflect.DeepEqual(got, []reportText{{Text: "a "}, {Text: name, Code: true}, {Text: " b"}}) {
 			t.Errorf("%s is read as %+v, want the code %q alone", want, got, name)
+		}
+	}
+}
+
+// oddNames are of directories and files, each with something that Markdown, a table or a page reads as its own.
+var oddNames = []string{
+	"a|b", "a | b", "| a |", `a\|b`, `a\`, `\`, `a\\b`, "a`b", "`a`", "``a", "a``b`c", "`|`", "[a](b)", "![a](b)", "[a]", "a_b", "_a_", "__a__", "~a~", "~~a~~",
+	"*a*", "**a**", "# a", "> a", "- a", "1. a", " a", "a ", " a ", "a  b", "<b>a</b>", "<!--a-->", "&lt;", "&#124;", "%5Cxff", "a?b#c", "a\ufffd", "a:b", "---", "$a$",
+	"a\xff", "a\xfe", `a\xff`, "a\u200b", "a\u202eb", "a\x1b7", "a\nb",
+}
+
+// rowsOf are those of a table in Markdown, its header first, each by its cells.
+func rowsOf(report string) (tables [][]int) {
+	isIn := false
+	for line := range strings.Lines(report) {
+		if !strings.HasPrefix(line, "|") {
+			isIn = false
+			continue
+		}
+		if !isIn {
+			tables = append(tables, nil)
+		}
+		isIn = true
+		last := len(tables) - 1
+		tables[last] = append(tables[last], strings.Count(strings.ReplaceAll(line, `\|`, ""), "|")-1)
+	}
+	return tables
+}
+
+func TestEachRowOfATableHasTheCellsOfItsHeaderWhateverItsNamesHave(t *testing.T) {
+	for _, name := range oddNames {
+		project, odd := analyzed(module), in(name)
+		project.AddPackage(odd)
+		project.Describe(odd, coupling.Traits{Directory: directoryOf(odd), Functions: 1, Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 40}})
+		file, other := name+"/"+name+".go", "b/"+name+".go"
+		project.AddReference(odd, in("b"), coupling.Reference{Kind: coupling.VariableWrite, Name: "Limit", File: file, Line: 7})
+		report := Report{Summary: documentWith(project).Summary, All: true, CoChanges: []balance.CoChange{{FirstFile: file, SecondFile: other, Commits: 3, Ratio: 1}}}
+
+		text := written(t, report)
+		document := reportDocumentOf(text)
+
+		for _, rows := range rowsOf(text) {
+			for _, cells := range rows {
+				if cells != rows[0] {
+					t.Errorf("with the name %q a table has rows of %v cells, want each to have those of the header:\n%s", name, rows, text)
+					break
+				}
+			}
+		}
+		directory := nameOf(project, odd)
+		for title, want := range map[string][]string{
+			"Worst Balanced Couplings":      {directory, "VariableWrite of Limit at " + placeOf(file, 7)},
+			"Package Statistics":            {directory},
+			"Packages with High Volatility": {directory},
+			"Files That Changed Together":   {legible.Name(file), legible.Name(other)},
+		} {
+			row := rowWith(document, title, want[0])
+			for _, cell := range want {
+				if !slices.Contains(row, cell) {
+					t.Errorf("with the name %q the row of %s is %q, want in it the cell %q", name, title, row, cell)
+				}
+			}
+		}
+	}
+}
+
+// rowWith is the row of the section that starts with this cell.
+func rowWith(document reportDocument, title, first string) []string {
+	for _, section := range document.Sections {
+		for _, block := range section.Blocks {
+			for _, row := range block.Rows {
+				if cells := listOf(row, plainOf); section.Title == title && cells[0] == first {
+					return cells
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func TestANameInASentenceOfTheReportIsNoMarkOfMarkdown(t *testing.T) {
+	for name, want := range map[string]string{
+		"[a](b)": `\[a](b)`, "~a~": `\~a\~`, "&lt;": `\&lt;`, "<b>": `\<b>`, `a\*b`: `a\\\*b`, "a_b_test.go": "a_b_test.go", "_a_": `\_a\_`, "é__a": "é__a", "a|b": "a|b",
+		"_a": "_a", "__a__/b_.go": `\_\_a\_\_/b\_.go`,
+	} {
+		if got := inProse(name); got != want {
+			t.Errorf("%q is written %s, want %s", name, got, want)
+		}
+	}
+	for _, name := range oddNames {
+		sentence := "The files " + legible.Name(name) + " and _x_/" + legible.Name(name) + " changed."
+		if got := textsOf(inProse(sentence)); !reflect.DeepEqual(got, []reportText{{Text: sentence}}) {
+			t.Errorf("the page reads %+v, want the one text %q", got, sentence)
+		}
+	}
+}
+
+// A note has code of its own beside the names of the project.
+func TestANameOfANoteIsToldFromItsCodeInTheReport(t *testing.T) {
+	for _, name := range oddNames {
+		note := manifest.NoteOf("odd", func(in manifest.Naming) string {
+			return "The files " + strings.Join(in.All([]string{name, name}), " and ") + " are left out: run `a <b> *`."
+		})
+		unseen := documentWith(analyzed(module)).Summary
+		unseen.Manifest.Notes = []manifest.Note{note}
+
+		document := reportDocumentOf(written(t, Report{Summary: unseen}))
+
+		shown := legible.Name(name)
+		want := []reportText{{Text: "The files " + shown + " and " + shown + " are left out: run "}, {Text: "a <b> *", Code: true}, {Text: "."}}
+		sections := document.Sections
+		if got := sections[len(sections)-1].Blocks[1].Items[0].Text; !reflect.DeepEqual(got, want) {
+			t.Errorf("with the name %q the note is read as %+v, want %+v", name, got, want)
 		}
 	}
 }

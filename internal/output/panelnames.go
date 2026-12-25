@@ -49,11 +49,11 @@ func addressOf(path string) string {
 	return address.String()
 }
 
-// manifest is the one of the document of --json, with its texts as the terminal prints them.
+// manifest is the one of the document of --json, with its names as the terminal prints them and its sentences as Marked gives them.
 func (p Panel) manifest() manifestDocument {
 	told := manifestOf(p.Manifest)
 	for i := range told.Notes {
-		told.Notes[i].Description = legible.Words(told.Notes[i].Description)
+		told.Notes[i].Description = legible.Words(p.Manifest.Notes[i].Marked())
 		told.Notes[i].Names = listOf(told.Notes[i].Names, legible.Name)
 	}
 	return told

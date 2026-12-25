@@ -77,6 +77,13 @@ test('what is between backquotes in a text is code', () => {
     for (const want of ['git fetch', 'unsafe', 'C']) assert.ok(code.includes(want), want);
 });
 
+test('a backquote of a name in a note is no mark of code', () => {
+    const description = '2 files (a\\`b/x.go and c\\\\`run it`d) are left out: run `git fetch`, not ` alone.';
+    const page = at(shop({ analysis_manifest: { notes: [{ area: 'odd', description }], blind_spots: [] } }), 'overview', '');
+    assert.match(text(page), /2 files \(a`b\/x\.go and c\\ ?run it ?d\) are left out: run ?git fetch ?, not ` alone\./);
+    assert.deepEqual(all(page, 'code').map(text).slice(0, 2), ['run it', 'git fetch']);
+});
+
 test('every name that a note leaves out can be read', () => {
     const names = ['a/a.go', 'a/b.go', 'a/c.go', 'a/d.go', 'a/e.go', 'a/f.go'];
     const panel = shop({ names_not_analyzed: { 'wide-commits': names } });

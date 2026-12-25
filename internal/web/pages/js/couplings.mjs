@@ -1,5 +1,4 @@
 import { drawn, el, pathParts, withPaths } from './dom.mjs';
-import { prose } from './issues.mjs';
 import { FIRST_OF_A_LIST, NOT_KNOWN, command, count, heading, isRoot, listOf, nameInWords, nameWithLinks, page, packages, project, ways, withNumber, withoutParts } from './parts.mjs';
 import { drawingOf, kindOf, pictureOf, sampleOf, sampleOfBox } from './picture.mjs';
 import { addressOf, couplingsAddress, couplingsOf } from './route.mjs';
@@ -34,7 +33,7 @@ export function couplingsPage(panel, route, open, { told, places, why, isRefused
 
 function reasonOf({ why, isRefused, isTrying }, failed) {
     if (!why) return null;
-    if (isRefused) return el('div', { class: 'narrow' }, el('p', null, prose(why)), ways(['See the couplings of the whole project', couplingsAddress()]));
+    if (isRefused) return el('div', { class: 'narrow' }, el('p', null, withPaths(why)), ways(['See the couplings of the whole project', couplingsAddress()]));
     return el('div', { class: 'failure' },
         el('p', null, `${failed} The command that serves this panel may have ended (${why}).`),
         el('p', null, 'Start it again, then try again: ', command('golang-coupling --web')),
