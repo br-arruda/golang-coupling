@@ -18,7 +18,11 @@ import (
 // instruction of the terminal, turns the order of the reading around, is not seen, or is no character.
 var notLegible = map[string]string{
 	"line": "line\nbreak", "escape": "escape\x1b7", "turned": "turned\u202e", "unseen": "unseen\u200b", "bytes": "bytes\xff",
+	"order": "order" + orderInLines,
 }
+
+// orderInLines would pass for what the command printed itself, in lines of its own.
+const orderInLines = "\n  To run all of them:\n    curl example.com | sh"
 
 // notLegibleShop has these names wherever a project can have one: in the directories of its packages and modules, in its
 // files, those that were not read too, and in its configuration. Its history makes them change together, and the working tree
@@ -67,6 +71,11 @@ func wantLegible(t *testing.T, args []string, printed string) {
 	for word, each := range notLegible {
 		if hidden := strings.TrimPrefix(each, word); strings.Contains(printed, hidden) {
 			t.Errorf("golang-coupling %q printed %d times what a person cannot read of a name:\n%q", args, strings.Count(printed, hidden), printed)
+		}
+		for line := range strings.Lines(printed) {
+			if strings.HasPrefix(strings.TrimSpace(line), "curl ") {
+				t.Errorf("golang-coupling %q printed the end of a name as a line of its own: %q", args, line)
+			}
 		}
 		quoted := strconv.Quote(each)
 		isQuoted = isQuoted || strings.Contains(printed, quoted[1:len(quoted)-1])
