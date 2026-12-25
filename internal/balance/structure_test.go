@@ -380,3 +380,43 @@ func TestTheStructureIsTheSameWhateverTheOrderInWhichTheProjectWasFilled(t *test
 		}
 	}
 }
+
+// A reader who counts the imports finds those of the generated files too.
+func TestACountOfDependenciesOrOfDependentsSaysWhatOnlyGeneratedFilesImport(t *testing.T) {
+	project := wiredTo(45)
+	app := appPackage("app")
+	hub := project.Dependencies(app)[0]
+	for i := range 21 {
+		refer(project, appPackage(fmt.Sprintf("user%02d", i)), hub)
+	}
+	project.AddGeneratedImport(app, hub) // counted
+	project.AddGeneratedImport(app, app)
+	project.AddGeneratedImport(app, coupling.Package{ImportPath: "net/http"})
+	project.AddGeneratedImport(app, appPackage("made/one"))
+	project.AddGeneratedImport(app, appPackage("made/other"))
+	project.AddGeneratedImport(appPackage("made/one"), hub)
+	want := []string{
+		"The package depends on 45 other packages of the project (threshold: 30), not counting 2 that only its generated files import." + notKnown,
+		"22 other packages of the project depend on this one (threshold: 20), not counting 1 of which only generated files import it." + notKnown,
+	}
+
+	got := descriptions(Structure(project, defaultLimits))
+
+	if !slices.Equal(got, want) {
+		t.Errorf("the issues say\n%q, want\n%q", got, want)
+	}
+	project.Describe(app, coupling.Traits{Command: true})
+	const wired = "The entrypoint wires 45 packages of the project (threshold: 30), not counting 2 that only its generated files import: " +
+		"expected where a program starts, not a defect."
+	if got := descriptions(Structure(project, defaultLimits)); !slices.Contains(got, wired) {
+		t.Errorf("the issues say\n%q, want one that says\n%q", got, wired)
+	}
+}
+
+func descriptions(issues []Issue) []string {
+	var all []string
+	for _, each := range issues {
+		all = append(all, each.Description)
+	}
+	return all
+}
