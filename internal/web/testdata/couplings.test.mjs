@@ -268,6 +268,30 @@ test('what a coupling or an issue is keeps the height of its lines, whose names 
     }
 });
 
+// The line below a link does not go into a piece of it that is a box in the line, as those of a path are on a narrow screen.
+test('every piece of a path in a link is underlined as the rest of the link, at every width', async () => {
+    const chosen = { from: 'internal/order', to: 'internal/store' };
+    const { content } = await drawnAt('', { chosen });
+    el('main', null, content);
+    const links = [...byClass(content, 'ways').flatMap(list => all(list, 'a')), ...['wide', 'report'].map(name => {
+        const link = el('a', null, el('span', { class: 'part' }, 'pkg/'));
+        el('main', null, el('div', { class: name }, link));
+        return link;
+    })];
+    const pieces = links.flatMap(link => byClass(link, 'part'));
+    assert.ok(pieces.length > 4);
+    for (const width of [390, 767, 768, 1280]) {
+        const own = ownLooksAt(width);
+        for (const piece of pieces) {
+            const isBox = own(piece, 'display') === 'inline-block';
+            assert.equal(isBox, width < 768);
+            if (isBox) assert.equal(own(piece, 'text-decoration'), 'underline', `${text(piece)} at ${width} px`);
+        }
+    }
+    const [title] = byClass(content, 'topic');
+    for (const piece of byClass(title, 'part')) assert.equal(ownLooksAt(390)(piece, 'text-decoration'), undefined, 'the name of what is chosen is no link');
+});
+
 test('two links that are rows, one below the other, have 8 px between them', () => {
     for (const width of [390, 1280]) {
         const gapOf = name => ownLooksAt(width)(el('div', { class: name }), 'gap');

@@ -404,6 +404,8 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .wide td::before { content: attr(data-label) " "; font-size: 14px; font-weight: 400; color: var(--quiet); }
     /* A part of a path that is wider than the screen breaks inside itself, and any other goes whole to the next line. */
     .report .part, .wide .part, .chosen .part { display: inline-block; max-width: 100%; white-space: normal; }
+    /* The line below a link does not go into such a part by itself. */
+    .report a .part, .wide a .part, .chosen a .part { text-decoration: underline; }
     .list li { display: block; }
     .list .quiet { padding-bottom: 8px; }
     /* The level is above the name, which has the whole width. */
