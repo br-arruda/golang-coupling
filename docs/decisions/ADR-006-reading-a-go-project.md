@@ -1,7 +1,7 @@
 # ADR-006 — How a Go project is read: types from source, with nothing compiled
 
 **Date:** 2026-12-24
-**Status:** Accepted — revised in place on 2026-12-24, after its review and story 12: the person chooses the reading of the packages outside the project, and a package belongs to the nearest module at or above it. Revised again after bug 91: a module of another repository below the analyzed one is of the project only where the build takes it from there. Revised again with bug 98: a generic type that grows with no end is found before the check, so that the reading ends. Revised again on 2026-12-25 with bugs 94, 101 and 102: a package below `testdata` that a read file imports is read, a `replace` names a directory in every form that Go takes, and each repository below the root is asked for its own sparse checkout.
+**Status:** Accepted — revised in place on 2026-12-24, after its review and story 12: the person chooses the reading of the packages outside the project, and a package belongs to the nearest module at or above it. Revised again after bug 91: a module of another repository below the analyzed one is of the project only where the build takes it from there. Revised again with bug 98: a generic type that grows with no end is found before the check, so that the reading ends. Revised again on 2026-12-25 with bugs 94, 101 and 102: a package below `testdata` that a read file imports is read, a `replace` names a directory in every form that Go takes, and each repository below the root is asked for its own sparse checkout. Revised again with bug 109: a package is read whole by the files that some choice of tags builds for the platform of the analysis.
 
 ## Context
 
@@ -44,9 +44,16 @@ request, and for the history of the grade over several revisions.
   that hold one of them. When one has its `go.mod` above the analyzed directory, only its packages at
   or below the directory are read, and the report says that the rest was not.
 - `vendor`, `testdata` and the directories whose name starts with `.` or `_` are not walked, and a
-  symbolic link to a directory is never followed, as for the go command. A package below `testdata`,
-  or below a name that starts with `_`, is read when a file that is read imports it, as Go builds it
-  then (bug 94).
+  symbolic link to a directory is never followed, as for the go command. A package is read whole
+  when every file that some choice of tags builds for the platform of the analysis was read (bug
+  109): the system, the architecture, `cgo`, the compiler and the version of Go are fixed, and every
+  other tag is free; the name of a file and its constraint must both allow it. A file that no choice
+  builds cannot declare what the built code uses, or that code would not compile; what it uses, and
+  what changed in what it declares, stays unknown, and a note says so. More than eight free tags, or
+  a constraint that cannot be read, count as a file that may be built. A file that only a tag leaves
+  out is told apart from one for another platform, with the fewest tags that build it. A package
+  below `testdata`, or below a name that starts with `_`, is read when a file that is read imports
+  it, as Go builds it then (bug 94).
 - The modules above are all of the project when they are of its repository, also when one requires
   a published version of another: their code and their history are of this repository. Every other
   package is outside it, and an import path belongs to the module of the project with the longest
