@@ -91,15 +91,15 @@ func TestANameWithASingleQuoteOfAnyFormIsInNoCommand(t *testing.T) {
 	for _, quote := range []string{"'", "\u2018", "\u2019", "\u201a", "\u201b"} {
 		name := "a" + quote + "; touch pwned; echo " + quote + "b"
 		of := reviewWithIssues()
-		of.Path = "."
+		of.Path, of.Directory = ".", "."
 		of.Tests.Packages = []review.Candidate{{Neighbour: inShop(name), Module: ".", Changed: true}, {Neighbour: inShop("store"), Module: ".", Changed: true}}
 		expect(t, of, "  To run all of them:\n    go test ./store\n  In no command, as the name of the directory has a character that cannot be written in one:\n    - ./"+name+"\n")
 		if got := onOneLine(t, written(t, ReviewJSON{Review: of})); !strings.Contains(got, `"is_in_commands":false}`) || !strings.Contains(got, `"commands":[{"arguments":["go","test","./store"]}]`) {
 			t.Errorf("the document is\n%s\nwant the directory %s in no command", got, name)
 		}
-		of.Path = name
+		of.Path, of.Directory = name, name
 		expect(t, of, "  No command is shown, as the path "+name+" has a character that cannot be written in one.\n")
-		of.Path, of.Revision = ".", name
+		of.Path, of.Directory, of.Revision = ".", ".", name
 		expect(t, of, "  No command is shown, as the revision "+name+" has a character that cannot be written in one.\n")
 	}
 }
@@ -109,7 +109,7 @@ func TestAReviewSaysForWhichShellsItsCommandsAreWrittenWhenOneIsNotPlain(t *test
 		"One that starts with GOWORK=off is for a POSIX shell. In PowerShell, set the variable before the rest of it, in a line of its own: $env:GOWORK = 'off'.\n"
 	of := func(change func(*Review)) string {
 		of := reviewWithIssues()
-		of.Path, of.Revision = "", "v1"
+		of.Path, of.Directory, of.Revision = "", "", "v1"
 		of.Tests.Packages = []review.Candidate{{Neighbour: inShop("store"), Module: ".", Changed: true}}
 		change(&of)
 		return written(t, of)
@@ -123,7 +123,7 @@ func TestAReviewSaysForWhichShellsItsCommandsAreWrittenWhenOneIsNotPlain(t *test
 		"a branch":            {func(r *Review) { r.Revision = "@{upstream}" }, true, false},
 		"a directory":         {func(r *Review) { r.Tests.Packages[0].Neighbour = inShop("x y") }, true, false},
 		"a module apart":      {func(r *Review) { r.Tests.Packages[0].Module, r.Tests.Packages[0].OutOfWorkspace = "store", true }, false, true},
-		"no command to quote": {func(r *Review) { r.Path = "a\nb" }, false, false},
+		"no command to quote": {func(r *Review) { r.Path, r.Directory = "a\nb", "a\nb" }, false, false},
 	} {
 		got := of(test.change)
 		if strings.Contains(got, quoted) != test.saysQuoted || strings.Contains(got, variable) != test.saysVariable {
@@ -138,7 +138,7 @@ func TestAReviewSaysForWhichShellsItsCommandsAreWrittenWhenOneIsNotPlain(t *test
 func TestAWordOfACommandIsQuotedUnlessEachOfItsCharactersIsKnownToBePlain(t *testing.T) {
 	for name, want := range map[string]string{
 		"./store/v2.1_a-b+c%e=f:g": "./store/v2.1_a-b+c%e=f:g", "a,b": "'a,b'", "": "''", "@head": "'@head'", "e$(touch pwned)": "'e$(touch pwned)'", "a`b": "'a`b'",
-		"st*r": "'st*r'", "a b": "'a b'", `a\b`: `'a\b'`, `a"b`: `'a"b'`, "~a": "'~a'", "a#b": "'a#b'", "a!b": "'a!b'", "é": "'é'", "a\nb": "'a\nb'",
+		"st*r": "'st*r'", "a b": "'a b'", `a\b`: `'a\b'`, `a"b`: `'a"b'`, "~a": "'~a'", "=ls": "'=ls'", "a=ls": "a=ls", "a#b": "'a#b'", "a!b": "'a!b'", "é": "'é'", "a\nb": "'a\nb'",
 	} {
 		if got := forShell(name); got != want {
 			t.Errorf("%q is written %s, want %s", name, got, want)
@@ -146,7 +146,7 @@ func TestAWordOfACommandIsQuotedUnlessEachOfItsCharactersIsKnownToBePlain(t *tes
 	}
 	const plain = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+%=:"
 	for each := rune(0); each < 256; each++ {
-		if name := string(each); (forShell(name) == name) != strings.Contains(plain, name) {
+		if name := "a" + string(each); (forShell(name) == name) != strings.Contains(plain, string(each)) {
 			t.Errorf("%q is written %s, want it quoted unless it is one of %s", name, forShell(name), plain)
 		}
 	}
@@ -179,7 +179,13 @@ func TestThePathAndTheRevisionOfACommandAreWrittenAsTheOtherWords(t *testing.T) 
 	of.Path = "-x"
 	expect(t, of, "\n    golang-coupling --check --baseline 'v1;ls' ./-x\n")
 
-	of.Path = "a\nb"
+	of.Path, of.Flags = "shop", []string{"--config", "=my limits", "--max-deps", "2"}
+	expect(t, of, "\n    golang-coupling --check --baseline 'v1;ls' --config '=my limits' --max-deps 2 shop\n")
+	of.Flags = []string{"--config", "it's"}
+	expect(t, of, "\n    No command is shown, as the name of the configuration has a character that cannot be written in one.\n")
+	of.Flags = nil
+
+	of.Path, of.Directory = "a\nb", "a\nb"
 	of.Parted = &review.Parted{At: commitOfReview}
 	of.Tests.Packages = []review.Candidate{{Neighbour: inShop("store"), Module: ".", Changed: true}}
 	const none = "No command is shown, as the path \"a\\nb\" has a character that cannot be written in one."

@@ -20,8 +20,11 @@ type Review struct {
 	// compared. CoChanges are the pairs of files of now that changed together.
 	Issues    *Comparison
 	CoChanges []balance.CoChange
-	// Path is the analyzed one as the person typed it, for the command that the text may give.
-	Path string
+	// Path is the analyzed one as the person typed it, for the commands of this tool that the text may give, and Directory the one that
+	// it stands for, for those of another. Both are "." or empty for where the command was started.
+	Path, Directory string
+	// Flags are those that the person gave and that change what is judged, with their values, for the same commands.
+	Flags []string
 	// All names what no other package sees and every file, in place of their number.
 	All bool
 	// BlindSpots asks for the description of each blind spot, in place of their number.
@@ -124,11 +127,11 @@ func (r Review) commands() []commandLine {
 
 // command is one of this program about the same path, with these flags for this revision, or nil when a word cannot be shown.
 func (r Review) command(revision string, flags ...string) *commandLine {
-	command := commandLine{arguments: append(append([]string{"golang-coupling"}, flags...), revision)}
+	command := commandLine{arguments: slices.Concat([]string{"golang-coupling"}, flags, []string{revision}, r.Flags)}
 	if r.Path != "" && r.Path != "." {
 		command.arguments = append(command.arguments, notAFlag(r.Path))
 	}
-	if !canBeShown(revision) || !canBeShown(r.Path) {
+	if slices.ContainsFunc(command.arguments, func(word string) bool { return !canBeShown(word) }) {
 		return nil
 	}
 	return &command
@@ -141,8 +144,10 @@ func (r Review) shown(command *commandLine) string {
 		return command.String()
 	case !canBeShown(r.Path):
 		return "No command is shown, as the path " + legible.Name(r.Path) + " has a character that cannot be written in one."
-	default:
+	case !canBeShown(r.Revision):
 		return "No command is shown, as the revision " + r.since() + " has a character that cannot be written in one."
+	default:
+		return "No command is shown, as the name of the configuration has a character that cannot be written in one."
 	}
 }
 

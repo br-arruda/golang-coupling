@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"io"
+	"strconv"
 
 	"github.com/spf13/pflag"
 
@@ -21,6 +22,24 @@ func (r *request) addReview(flags *pflag.FlagSet) {
 		r.changedSince = revision
 		return nil
 	})
+}
+
+// judgingFlags are the ones that were given and that change what is judged, with their values, for a command that judges the same.
+func judgingFlags(given analysis.Options) []string {
+	var flags []string
+	if given.ConfigurationFile != "" {
+		flags = append(flags, "--config", given.ConfigurationFile)
+	}
+	if given.Months != 0 {
+		flags = append(flags, "--git-months", strconv.Itoa(given.Months))
+	}
+	if given.MaxDependencies != nil {
+		flags = append(flags, "--max-deps", strconv.FormatUint(uint64(*given.MaxDependencies), 10))
+	}
+	if given.MaxDependents != nil {
+		flags = append(flags, "--max-dependents", strconv.FormatUint(uint64(*given.MaxDependents), 10))
+	}
+	return flags
 }
 
 // reviewOf is what writes the review of a change, as a text or as a document.
@@ -42,7 +61,7 @@ func reviewOf(asked *request) (func(io.Writer) error, error) {
 	if err != nil {
 		return nil, err
 	}
-	review := output.Review{Review: found, CoChanges: current.CoChanges, Path: asked.path, All: asked.all, BlindSpots: asked.blindSpots}
+	review := output.Review{Review: found, CoChanges: current.CoChanges, Path: asked.path, Directory: directoryOf(asked.path), Flags: judgingFlags(asked.analysis), All: asked.all, BlindSpots: asked.blindSpots}
 	if then != nil {
 		review.Issues = &output.Comparison{
 			Summary:  output.Summary{Name: current.Name, Project: current.Project, Report: current.Report, Manifest: found.Unknown.Manifest},

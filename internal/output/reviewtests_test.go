@@ -76,7 +76,7 @@ Not Known:
 
 func TestTheListsOfTestsAreCutAndTheCommandIsWhole(t *testing.T) {
 	of := reviewWith(review.Package{})
-	of.Path = "../my shop/"
+	of.Path, of.Directory = "../my shop/...", "../my shop/"
 	command := "go test -C '../my shop'"
 	for i := range 7 {
 		directory := "p" + strconv.Itoa(i)
@@ -99,4 +99,19 @@ func TestAReviewSaysWhenNoCandidateWasFoundAndNothingWhenNoCodeChanged(t *testin
 	of.Tests.Without = []review.Neighbour{inShop("tax")}
 	expect(t, of, "\nTests to Run, as Candidates:\nNone in what was read.\n  Changed, with no test file in the directory, though")
 	expect(t, of, "\n  "+limitOfTests+"\n")
+}
+
+func TestADirectoryOfTheProjectIsWrittenFromWhereTheCommandWasStarted(t *testing.T) {
+	for _, test := range []struct{ analyzed, directory, want string }{
+		{"", ".", "."}, {".", "store", "./store"}, {"./", ".", "."}, {"./", "store", "./store"},
+		{"shop", ".", "shop"}, {"shop/", "store", "shop/store"}, {"../shop", "a/b", "../shop/a/b"},
+		{"/", ".", "/"}, {"/", "store", "/store"},
+	} {
+		if got := (Review{Directory: test.analyzed}).fromHere(test.directory); got != test.want {
+			t.Errorf("%s of the project at %q is written %q, want %q", test.directory, test.analyzed, got, test.want)
+		}
+	}
+	if got := (Review{Directory: "."}).moduleFromHere("tools"); got != "tools" {
+		t.Errorf("the module of tools is written %q, want it as it is", got)
+	}
 }

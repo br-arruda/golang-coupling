@@ -534,7 +534,7 @@ func weightOfPackage(pkg review.Package) int {
 // tests are the candidates and the commands that run them from the analyzed directory, wherever the machine has it.
 func (a Agent) tests() agentTests {
 	whole := a.Review
-	whole.Path = "."
+	whole.Directory = "."
 	listed := whole
 	of := *whole.Review
 	of.Tests.Packages = firstUpTo(maxAgentEntries, of.Tests.Packages)
