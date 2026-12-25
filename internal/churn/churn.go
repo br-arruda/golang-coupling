@@ -42,6 +42,8 @@ type History struct {
 	repository string
 	// changes are those of the counted commits and of the wide ones, the last commit first.
 	changes []Change
+	// byCommit is what git told of each commit of the window, tests included.
+	byCommit map[string]change
 }
 
 // IsCut tells whether the counts may be lower than those of the whole history.
@@ -65,11 +67,11 @@ func Read(path string, months int, present time.Time) (History, error) {
 	if err != nil {
 		return History{}, err
 	}
-	return readFrom(root, "HEAD", months, present)
+	return readFrom(root, "HEAD", months, present, nil)
 }
 
-// readFrom reads the commits of the window among this one and all those before it.
-func readFrom(root, last string, months int, present time.Time) (History, error) {
+// readFrom reads the commits of the window among this one and all those before it, and does not ask git for what is known of them.
+func readFrom(root, last string, months int, present time.Time, known map[string]change) (History, error) {
 	if months < 0 {
 		return History{}, fmt.Errorf("a history of %d months: the number cannot be negative", months)
 	}
@@ -77,19 +79,20 @@ func readFrom(root, last string, months int, present time.Time) (History, error)
 	if err != nil {
 		return History{}, err
 	}
-	changes, err := changesOf(root, commits)
+	changes, err := changesOf(root, commits, known)
 	if err != nil {
 		return History{}, err
 	}
 	history := History{
 		Root: root, Edges: edges, Commits: map[string]int{}, DirectoryCommits: map[string]int{}, DirectoryDays: map[string]int{},
-		WideDirectoryCommits: map[string]int{}, repository: root,
+		WideDirectoryCommits: map[string]int{}, repository: root, byCommit: map[string]change{},
 	}
 	together, seen := map[[2]string]int{}, map[directoryOnDay]bool{}
 	for _, each := range changes {
+		history.byCommit[each.commit] = each
 		isSweep := len(each.written) > maxGoFilesOfPairs
-		files := slices.DeleteFunc(each.written, isTest)
-		directories := directoriesOf(slices.DeleteFunc(each.touched, isTest))
+		files := slices.DeleteFunc(slices.Clone(each.written), isTest)
+		directories := directoriesOf(slices.DeleteFunc(slices.Clone(each.touched), isTest))
 		isWide := len(directories) > MaxDirectories
 		history.changes = append(history.changes, Change{Files: each.versions, commit: each.commit})
 		if isWide {

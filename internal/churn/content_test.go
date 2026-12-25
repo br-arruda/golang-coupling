@@ -29,7 +29,7 @@ func (r repository) write(file, content string) {
 func wantChanges(t *testing.T, history churn.History, directories []string, want ...map[string][2]string) {
 	t.Helper()
 	texts := map[churn.Version]string{}
-	changes, err := history.ChangesIn(directories, func(version churn.Version, text string) {
+	changes, err := history.ChangesIn(directories, noneIsKnown, func(version churn.Version, text string) {
 		if _, again := texts[version]; again {
 			t.Errorf("the text %q is given again", text)
 		}
@@ -90,7 +90,7 @@ func TestTheSameContentHasTheSameIdentityWhereverItIs(t *testing.T) {
 	r.git("mv", "a/one.go", "a/two.go")
 	r.commit(daysAgo(8))
 
-	changes, err := read(t, r.dir, 6).ChangesIn([]string{"a"}, func(churn.Version, string) {})
+	changes, err := read(t, r.dir, 6).ChangesIn([]string{"a"}, noneIsKnown, func(churn.Version, string) {})
 
 	if err != nil || len(changes) != 2 || len(changes[0].Files) != 2 {
 		t.Fatalf("the changes are %v and the error %v, want two, the first of two files", changes, err)
@@ -144,7 +144,7 @@ func TestTheVersionsThatTheRepositoryHasAreGivenAlsoWhenAnotherIsMissing(t *test
 	history := read(t, r.clone("--filter=blob:none").dir, 6) // it has only the files of the last commit
 
 	var given []string
-	changes, err := history.ChangesIn([]string{"a"}, func(_ churn.Version, text string) { given = append(given, text) })
+	changes, err := history.ChangesIn([]string{"a"}, noneIsKnown, func(_ churn.Version, text string) { given = append(given, text) })
 
 	if _, isPartial := errors.AsType[churn.Partial](err); !isPartial || changes != nil || !slices.Equal(given, []string{"one, changed"}) {
 		t.Errorf("the changes are %v, the texts %q and the error %v, want none, only the text of the last commit and a partial clone",

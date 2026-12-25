@@ -33,7 +33,7 @@ func TestTheHistoryOfARevisionIsThatOfItsCommitsAlone(t *testing.T) {
 		"v1": {"a/a.go": 1}, "before": {"a/a.go": 2, "b/b.go": 1}, commit: {"a/a.go": 2, "b/b.go": 1}, commit[:12]: {"a/a.go": 2, "b/b.go": 1},
 		"HEAD~2": {"a/a.go": 1}, "HEAD": {"a/a.go": 3, "b/b.go": 1, "c.go": 1},
 	} {
-		history, err := revisionOf(t, filepath.Join(r.dir, "a"), name).Read(6, present)
+		history, err := revisionOf(t, filepath.Join(r.dir, "a"), name).Read(6, present, churn.History{})
 
 		if err != nil {
 			t.Fatal(err)

@@ -117,7 +117,7 @@ func TestAGitThatDoesNotKnowHowToForgoTheFetchMakesNoneEither(t *testing.T) {
 			_, notCopied := revisionOf(t, clone.dir, first).Copy(".", t.TempDir())
 			history, notRead := churn.Read(clone.dir, 6, present)
 			if notRead == nil {
-				_, notRead = history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
+				_, notRead = history.ChangesIn([]string{"a"}, noneIsKnown, func(churn.Version, string) {})
 			}
 
 			for _, err := range []error{notCopied, notRead} {
@@ -148,8 +148,8 @@ func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, missing := churn.RevisionOf(r.dir, "missing") // it is looked for in more ways
-	history, err := revision.Read(6, present)
-	_, failed := history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
+	history, err := revision.Read(6, present, churn.History{})
+	_, failed := history.ChangesIn([]string{"a"}, noneIsKnown, func(churn.Version, string) {})
 	_, notCopied := revision.Copy(".", t.TempDir())
 	branch, noBranch := churn.BranchOf(r.dir, 6, present)
 	_, noChange := branch.Changed("a")

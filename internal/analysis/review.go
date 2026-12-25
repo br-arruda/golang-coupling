@@ -43,7 +43,7 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	if err != nil {
 		return nil, nil, err
 	}
-	then, err := r.analyzeIn(there)
+	then, err := r.analyzeIn(there, now.past)
 	if err != nil && !errors.Is(err, ErrNoPackage) {
 		return nil, nil, err
 	}

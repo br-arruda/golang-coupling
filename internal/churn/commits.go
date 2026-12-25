@@ -71,36 +71,63 @@ type change struct {
 	versions []FileChange
 }
 
-// changesOf gives the change of each of the commits. A renamed file is a removed one and an added one, because git is not
+// changesOf gives the change of each of the commits, by its name and in their order. What is known of one is not asked again:
+// git gives a name to nothing but one content. A renamed file is a removed one and an added one, because git is not
 // told to look for renames: both directories are changed, whether or not git would find that it is one file. A merge
 // changes nothing: its files are those of the commits it joins.
-func changesOf(root string, commits []commit) ([]change, error) {
+func changesOf(root string, commits []commit, known map[string]change) ([]change, error) {
+	var unknown []commit
+	for _, each := range commits {
+		if _, isKnown := known[each.name]; !isKnown {
+			unknown = append(unknown, each)
+		}
+	}
+	var asked map[string]*change
+	if len(unknown) > 0 || len(known) == 0 { // the first to ask does so for no commit too, as it finds what git cannot read
+		var err error
+		if asked, err = askedOf(root, unknown); err != nil {
+			var read []string
+			for _, each := range commits {
+				read = append(read, each.name, each.name+"^@") // it is compared with its parents, which may be before the window
+			}
+			return nil, ofLists(root, err, read...)
+		}
+	}
+	changes := make([]change, len(commits))
+	for i, each := range commits {
+		if did, isKnown := known[each.name]; isKnown {
+			changes[i] = did
+		} else {
+			changes[i] = *asked[each.name]
+		}
+	}
+	return changes, nil
+}
+
+// askedOf asks git for the changes of commits, by their names.
+func askedOf(root string, commits []commit) (map[string]*change, error) {
 	var names strings.Builder
-	days := map[string]int64{}
+	changes := map[string]*change{}
 	for _, each := range commits {
 		names.WriteString(each.name + "\n")
-		days[each.name] = each.day
+		changes[each.name] = &change{commit: each.name, day: each.day}
 	}
 	output, err := git(root, names.String(), "diff-tree", "--stdin", "-r", "--root", "--raw", "-z")
 	if err != nil {
-		var read []string
-		for _, each := range commits {
-			read = append(read, each.name, each.name+"^@") // it is compared with its parents, which may be before the window
-		}
-		return nil, ofLists(root, err, read...)
+		return nil, err
 	}
-	var changes []change
+	var at *change
 	done := ""
 	for record := range strings.SplitSeq(output, "\x00") {
-		day, isCommit := days[record]
+		next, isCommit := changes[record]
 		switch {
 		case done != "": // git writes what was done to a file before its path
 			if strings.HasSuffix(record, ".go") {
-				changes[len(changes)-1].add(record, done)
+				at.add(record, done)
 			}
 			done = ""
 		case isCommit: // and the name of a commit before its files
-			changes = append(changes, change{commit: record, day: day})
+			at = next
 		default:
 			done = record
 		}

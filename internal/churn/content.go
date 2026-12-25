@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -34,9 +35,10 @@ type Version string
 
 // ChangesIn gives what the commits of the history did to the Go files of these directories, those of the directories below
 // them left out, the last commit first. The directories are named as in DirectoryCommits, and the commits are those that
-// count there and the wide ones. Before that it gives the text of each version to read, once and in no order, and keeps none,
-// because together they are large. A text that the repository does not have is an error, which is a Partial in a partial clone.
-func (h History) ChangesIn(directories []string, read func(version Version, text string)) ([]Change, error) {
+// count there and the wide ones. Before that it gives the text of each version that is not known to read, once and in no
+// order, and keeps none, because together they are large. A text that the repository does not have is an error, which is a
+// Partial in a partial clone.
+func (h History) ChangesIn(directories []string, isKnown func(Version) bool, read func(version Version, text string)) ([]Change, error) {
 	var changes []Change
 	wanted := map[Version]bool{}
 	for _, each := range h.changes {
@@ -52,17 +54,19 @@ func (h History) ChangesIn(directories []string, read func(version Version, text
 		}
 	}
 	delete(wanted, "")
+	needed := len(wanted)
+	maps.DeleteFunc(wanted, func(version Version, _ bool) bool { return isKnown(version) })
 	if len(wanted) == 0 {
 		return changes, nil
 	}
-	if err := readTexts(h.repository, wanted, read); err != nil {
+	if err := readTexts(h.repository, wanted, needed, read); err != nil {
 		return nil, err
 	}
 	return changes, nil
 }
 
-// readTexts gives the text of each version as one process of git writes it.
-func readTexts(root string, wanted map[Version]bool, read func(version Version, text string)) error {
+// readTexts gives the text of each version as one process of git writes it. They are what is not known of so many that are needed.
+func readTexts(root string, wanted map[Version]bool, needed int, read func(version Version, text string)) error {
 	var input strings.Builder
 	for version := range wanted {
 		input.WriteString(string(version) + "\n")
@@ -80,7 +84,7 @@ func readTexts(root string, wanted map[Version]bool, read func(version Version, 
 	if err := command.Wait(); err != nil {
 		return ofContents(root, failure(err), what, 0, 0)
 	}
-	return ofContents(root, lost, what, missing, len(wanted))
+	return ofContents(root, lost, what, missing, needed)
 }
 
 // splitTexts takes apart what git writes of each text: a line with its identity, its kind and its size, then the text and

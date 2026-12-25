@@ -89,9 +89,9 @@ func (r *Revision) Commit() string { return r.at.Commit }
 // and what the analysis read that no revision can have counts as unchanged. Without it, they are as they were committed.
 func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	if now == nil {
-		return r.run(directory, nil, taken.compared)
+		return r.run(directory, nil, newPast(), taken.compared)
 	}
-	then, err := r.run(directory, now.found, taken.compared)
+	then, err := r.run(directory, now.found, now.past, taken.compared)
 	if err != nil {
 		return nil, err
 	}
@@ -116,8 +116,8 @@ func (a *Analysis) tellNotRead(now []string) {
 	}
 }
 
-// run is Run with what there is to read now, and with the words for what was taken of it.
-func (r *Revision) run(directory string, now *source.Discovery, told func(taken, manifest.Naming) string) (*Analysis, error) {
+// run is Run with what there is to read now, with what is known of the past, and with the words for what was taken of now.
+func (r *Revision) run(directory string, now *source.Discovery, past *past, told func(taken, manifest.Naming) string) (*Analysis, error) {
 	made, err := r.copied(directory, now != nil)
 	if err != nil {
 		return nil, err
@@ -126,7 +126,7 @@ func (r *Revision) run(directory string, now *source.Discovery, told func(taken,
 	if err != nil {
 		return nil, err
 	}
-	got, err := r.analyzeIn(there)
+	got, err := r.analyzeIn(there, past)
 	if err != nil {
 		return nil, err
 	}
@@ -163,9 +163,9 @@ func (r *Revision) treeOf(made revisionCopy, now *source.Discovery) (tree, error
 	return tree{made, what, r.notRead(now, made, what)}, nil
 }
 
-func (r *Revision) analyzeIn(there tree) (*Analysis, error) {
-	got, err := r.options.analyze(rules{r.settings, there.analyzed, r.root}, there.without, func(months int, present time.Time) (churn.History, error) {
-		history, err := r.at.Read(months, present)
+func (r *Revision) analyzeIn(there tree, past *past) (*Analysis, error) {
+	got, err := r.options.analyze(rules{r.settings, there.analyzed, r.root}, there.without, past, func(months int, present time.Time) (churn.History, error) {
+		history, err := r.at.Read(months, present, past.history)
 		history.Root = there.root // where the packages that were read are
 		return history, err
 	})

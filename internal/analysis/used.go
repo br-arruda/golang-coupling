@@ -10,14 +10,13 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
-	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // describeUsed gives the packages that the detectors weigh by it what the commits of the history did to what other packages
 // use of them. The others are not looked at, because the old texts of the files have to be read for it. A package that does not
 // get it, because the repository does not have the old texts, as a partial clone, has all its commits as the evidence, the
 // wide ones too, and that is the error.
-func describeUsed(project *coupling.Project, history churn.History, maxDependents uint) error {
+func describeUsed(project *coupling.Project, history churn.History, past *past, maxDependents uint) error {
 	packages, used, unfound := map[string]coupling.Package{}, map[string]namesOfToday{}, map[string]coupling.Unfound{}
 	for pkg, names := range sharedPackages(project, maxDependents) {
 		traits, _ := project.Traits(pkg)
@@ -25,12 +24,8 @@ func describeUsed(project *coupling.Project, history churn.History, maxDependent
 			packages[place], used[place], unfound[place] = pkg, names, traits.Unfound
 		}
 	}
-	texts, inside := exportsOfTexts{}, exportsOfTexts{}
-	var exporter source.Exporter
-	changes, err := history.ChangesIn(slices.Collect(maps.Keys(packages)), func(version churn.Version, text string) {
-		texts[version], inside[version], _ = exporter.Exports(text) // nil with an error
-	})
-	evidence := texts.changesTo(inside, used, unfound, changes)
+	changes, err := history.ChangesIn(slices.Collect(maps.Keys(packages)), past.isRead, past.read)
+	evidence := past.seen.changesTo(past.inside, used, unfound, changes)
 	for place, pkg := range packages {
 		traits, _ := project.Traits(pkg)
 		traits.Used.Changes = evidence[place]

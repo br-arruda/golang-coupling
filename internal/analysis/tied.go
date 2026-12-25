@@ -15,16 +15,16 @@ import (
 // packages imported the other: at those the code showed the tie (ADR-005). Only these pairs are read, because the files of both
 // packages have to be read at each of their commits. It gives the number of the pairs with a commit of which that is not known,
 // because the repository lacks a file: such a commit stays as evidence.
-func countTied(project *coupling.Project, history churn.History, together []pairOfFiles) (unknown int) {
-	past := &pastOfPackages{Past: history.Past(), tied: map[tiedAt]answer{}, declared: map[churn.Version]declared{}}
-	defer past.Close()
+func countTied(project *coupling.Project, history churn.History, past *past, together []pairOfFiles) (unknown int) {
+	packages := &pastOfPackages{Past: history.Past(), tied: past.tied, declared: past.declared}
+	defer packages.Close()
 	for i, each := range together {
 		if !balance.IsHidden(project, each.CoChange) {
 			continue
 		}
 		isUnknown := false
 		for _, commit := range history.Together(each.files) {
-			answer := past.areTiedAt(commit, placedIn(each.files.First, each.First), placedIn(each.files.Second, each.Second))
+			answer := packages.areTiedAt(commit, placedIn(each.files.First, each.First), placedIn(each.files.Second, each.Second))
 			if answer.isTied {
 				together[i].Tied++
 			}

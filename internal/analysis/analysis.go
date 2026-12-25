@@ -70,6 +70,8 @@ type Analysis struct {
 	found   *source.Discovery
 	absent  absent
 	reading *source.Reading
+	// past is what was learned of the history, for another analysis of the same repository.
+	past *past
 	// facts are those of the manifest.
 	facts manifest.Facts
 	// settings are the rules by which it was read.
@@ -83,8 +85,10 @@ func Run(options Options) (*Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
-	return options.analyze(rules{settings, root, root}, notCheckedOut(root), func(months int, present time.Time) (churn.History, error) {
-		return churn.Read(root, months, present)
+	past := newPast()
+	return options.analyze(rules{settings, root, root}, notCheckedOut(root), past, func(months int, present time.Time) (history churn.History, err error) {
+		past.history, err = churn.Read(root, months, present)
+		return past.history, err
 	})
 }
 
@@ -104,8 +108,9 @@ func (o Options) open() (string, *config.Config, error) {
 	return root, settings, nil
 }
 
-// analyze analyzes the tree of the rules, which does not have what is absent. The function reads its history.
-func (o Options) analyze(settings rules, absent absent, reader historyReader) (*Analysis, error) {
+// analyze analyzes the tree of the rules, which does not have what is absent. The function reads its history, and what is known of
+// the past is not read again.
+func (o Options) analyze(settings rules, absent absent, past *past, reader historyReader) (*Analysis, error) {
 	found, err := source.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return nil, err
@@ -119,9 +124,9 @@ func (o Options) analyze(settings rules, absent absent, reader historyReader) (*
 	history, noHistory := o.readHistory(reader)
 	limits := o.limits(settings.Config)
 	DescribeVolatility(project, settings, history, noHistory)
-	notDescribed := describeUsed(project, history, limits.Dependents)
+	notDescribed := describeUsed(project, history, past, limits.Dependents)
 	pairs := coChanges(found, history)
-	tiesNotRead := countTied(project, history, pairs)
+	tiesNotRead := countTied(project, history, past, pairs)
 	together := coChangesOf(pairs)
 	read := balance.History{
 		Read: noHistory == nil, Months: o.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
@@ -146,6 +151,7 @@ func (o Options) analyze(settings rules, absent absent, reader historyReader) (*
 		found:             found,
 		absent:            absent,
 		reading:           reading,
+		past:              past,
 		facts:             facts,
 		settings:          settings,
 	}, nil

@@ -117,7 +117,7 @@ func spread(length, points int) []int {
 // Run analyzes the directory as it was, as Revision.Run does for a comparison with now: what no revision can have is there as
 // it is now, so that the newest moment of a tree with no change is the analysis of now. Its error does not name the commit, for a list that does.
 func (m Moment) Run(directory string) (*Analysis, error) {
-	found, err := m.revision.run(directory, m.now, taken.atMoment)
+	found, err := m.revision.run(directory, m.now, newPast(), taken.atMoment)
 	if at, ok := errors.AsType[atRevision](err); ok {
 		at.revision = ""
 		return nil, at

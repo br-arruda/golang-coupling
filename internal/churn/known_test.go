@@ -1,0 +1,91 @@
+package churn_test
+
+import (
+	"errors"
+	"reflect"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/churn"
+)
+
+func TestAHistoryIsTheSameWhenAnotherOfTheRepositoryIsKnown(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(200), "old.go")
+	r.commitChange(daysAgo(30), "a/a.go", "a/a_test.go")
+	r.commitChange(daysAgo(29), inDirectories(8, "one.go")...)
+	r.git("checkout", "--quiet", "-b", "other")
+	r.commitChange(daysAgo(28), "b/b.go")
+	r.git("checkout", "--quiet", "main")
+	r.commitChange(daysAgo(20), "a/a.go", "notes.md")
+	r.git("merge", "--quiet", "--no-edit", "other")
+	r.git("checkout", "--quiet", "-b", "apart", "HEAD~1")
+	r.commitChange(daysAgo(10), "a/a.go", "c/c.go")
+	r.git("checkout", "--quiet", "main")
+	whole := read(t, r.dir, 6)
+	for _, name := range []string{"HEAD", "HEAD~1", "HEAD~3", "other", "apart"} {
+		revision := revisionOf(t, r.dir, name)
+		want, err := revision.Read(6, present, churn.History{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 2 { // what is known stays as it was
+			if got, err := revision.Read(6, present, whole); !reflect.DeepEqual(got, want) || err != nil {
+				t.Errorf("the history of %s is %+v with the error %v, want %+v and none", name, got, err, want)
+			}
+		}
+	}
+}
+
+// The clone lacks the lists of the files of the first commits, so to ask git what those changed is an error.
+func TestOnlyTheCommitsThatAreNotKnownAreAskedOfGit(t *testing.T) {
+	clone, _ := partialClone(t, "tree:0", 3)
+	revision := revisionOf(t, clone.dir, "HEAD")
+	if _, err := revision.Read(6, present, churn.History{}); err == nil {
+		t.Fatal("the clone lacks nothing")
+	}
+	of := read(t, clone.git("config", "remote.origin.url"), 6)
+	clone.commitChange(daysAgo(1), "a/a.go", "new/new.go")
+
+	got, err := revisionOf(t, clone.dir, "HEAD").Read(6, present, of)
+
+	if err != nil || got.Counted != of.Counted+1 || got.Commits["a/a.go"] != of.Commits["a/a.go"]+1 || got.Commits["new/new.go"] != 1 {
+		t.Errorf("the history is %+v with the error %v, want one commit more than in %+v", got, err, of)
+	}
+}
+
+func TestATextThatIsKnownIsNotGivenAgain(t *testing.T) {
+	r := newRepository(t)
+	r.write("a/one.go", "one")
+	r.commit(daysAgo(9))
+	r.write("a/one.go", "two")
+	r.commit(daysAgo(8))
+	history := read(t, r.dir, 6)
+	texts := map[churn.Version]string{}
+	take := func(version churn.Version, text string) { texts[version] = text }
+	first := func(version churn.Version) bool {
+		return version == churn.Version(r.git("rev-parse", "HEAD~1:a/one.go"))
+	}
+
+	changes, err := history.ChangesIn([]string{"a"}, first, take)
+
+	if len(changes) != 2 || len(texts) != 1 || texts[changes[0].Files[0].After] != "two" || err != nil {
+		t.Errorf("the changes are %v, the texts %q and the error %v, want two, that of the last commit and none", changes, texts, err)
+	}
+}
+
+func TestATextThatIsMissingIsCountedAmongAllThoseThatAreNeeded(t *testing.T) {
+	clone, _ := partialClone(t, "blob:none", 3)
+	history := read(t, clone.dir, 6)
+	isLast := func(version churn.Version) bool {
+		return version == churn.Version(clone.git("rev-parse", "HEAD:a/a.go"))
+	}
+
+	_, alone := history.ChangesIn([]string{"a"}, noneIsKnown, func(churn.Version, string) {})
+	_, known := history.ChangesIn([]string{"a"}, isLast, func(churn.Version, string) {})
+
+	if _, isPartial := errors.AsType[churn.Partial](known); !isPartial || known.Error() != alone.Error() {
+		t.Errorf("the error is %v, want %v", known, alone)
+	}
+}
+
+func noneIsKnown(churn.Version) bool { return false }

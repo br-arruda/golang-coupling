@@ -130,7 +130,8 @@ func isShallow(root string) bool {
 	return err == nil && strings.TrimSpace(answer) == "true"
 }
 
-// Read reads the history of the repository as Read does, from this commit backward.
-func (r Revision) Read(months int, present time.Time) (History, error) {
-	return readFrom(r.Root, r.Commit, months, present)
+// Read reads the history of the repository as Read does, from this commit backward. What another history of the repository has
+// of the same commits is taken from it, and changes nothing of the answer: a zero one has none.
+func (r Revision) Read(months int, present time.Time, known History) (History, error) {
+	return readFrom(r.Root, r.Commit, months, present, known.byCommit)
 }
