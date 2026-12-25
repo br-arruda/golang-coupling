@@ -189,6 +189,12 @@ var errNoPart = UnreadIndex{
 		"write it again with `git reset`, which changes no file of yours and leaves nothing staged",
 }
 
+// errNoIndex is of a sparse checkout whose index is gone. Git takes that as an index with nothing in it, with no error.
+var errNoIndex = UnreadIndex{
+	Why:    "is not there",
+	remedy: "write it again with `git reset`, which changes no file of yours and leaves nothing staged",
+}
+
 // unread is what is left to read of an index. After its end it gives zeros, and says so.
 type unread struct {
 	left    []byte

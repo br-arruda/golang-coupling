@@ -3,10 +3,47 @@ package balance
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
+
+// The package that became test support is the one of the same directory, or the one of the same import path when no package of the
+// product has it still, as another module may have a package of that path.
+func TestThePackageThatBecameTestSupportIsFoundByItsDirectoryOrByItsPath(t *testing.T) {
+	store, hub := coupling.Package{ImportPath: "ex/store", ModulePath: "ex"}, coupling.Package{ImportPath: "ex/hub", ModulePath: "ex"}
+	of := func(product ...coupling.Package) *coupling.Project {
+		made := coupling.NewProject("ex")
+		made.SetRoot("/src")
+		for _, each := range product {
+			made.AddPackage(each)
+			made.Describe(each, coupling.Traits{Directory: "/src/" + strings.TrimPrefix(each.ImportPath, "ex/")})
+		}
+		return made
+	}
+	issue := Issue{Kind: CascadingChangeRisk, Severity: High, Source: store.ImportPath, Target: hub.ImportPath}
+	for name, test := range map[string]struct {
+		now       *coupling.Project
+		support   coupling.Package
+		directory string
+		isLeft    bool
+	}{
+		"where it was":                          {of(hub), store, "/src/store", true},
+		"in a module that has another path":     {of(hub), coupling.Package{ImportPath: "other/store"}, "/src/store", true},
+		"in another directory":                  {of(hub), store, "/src/moved/store", true},
+		"beside one of the product of its path": {of(hub, store), store, "/src/examples/store", false},
+		"that is another":                       {of(hub), coupling.Package{ImportPath: "ex/kit"}, "/src/kit", false},
+	} {
+		test.now.AddTestSupport(test.support, test.directory)
+
+		got := Comparison{Resolved: []Issue{issue}}.SetTestSupportAside(of(store, hub), test.now, Limits{})
+
+		if (len(got.OfTestSupport) == 1) != test.isLeft || (len(got.Resolved) == 0) != test.isLeft {
+			t.Errorf("%s: the comparison is %+v, want the issue as one of test support: %t", name, got, test.isLeft)
+		}
+	}
+}
 
 // A package that is test support since the change took its issues with it, and those of a hub that counted it. None is resolved, and
 // no other issue is told so.

@@ -206,12 +206,16 @@ func TestASparseCheckoutThatGitCannotBeAskedAboutHoldsTheGrade(t *testing.T) {
 	for name, test := range map[string]struct {
 		keep  func(t *testing.T, project string)
 		noGit string // the start of the note where the history was turned off, whose own note does not say why
+		// readsHistory says that the history is read all the same, so that no note of it says why.
+		readsHistory bool
 	}{
 		"another owner": {refuse, "1 sparse checkout (.) could not be asked which files it leaves out, because git takes its repository as one of another owner, so if it leaves out Go files, " +
-			"the couplings in them are unknown; if you trust its owner, run `git config --global --add safe.directory <path>` with its whole path as the <path>."},
+			"the couplings in them are unknown; if you trust its owner, run `git config --global --add safe.directory <path>` with its whole path as the <path>.", false},
 		"no git": {noGit, "1 sparse checkout (.) could not be asked which files it leaves out, because git is not installed, so if it leaves out Go files, " +
-			"the couplings in them are unknown; install git."},
-		"a damaged index": {damage, "1 sparse checkout (.) could not be asked which files it leaves out, because git failed ("},
+			"the couplings in them are unknown; install git.", false},
+		"a damaged index": {damage, "1 sparse checkout (.) could not be asked which files it leaves out, because git failed (", false},
+		"no index": {func(t *testing.T, project string) { without(t, project, "index") }, "1 sparse checkout (.) could not be asked which files it leaves out, because the index of the repository is not there, " +
+			"so if it leaves out Go files, the couplings in them are unknown; write it again with `git reset`, which changes no file of yours and leaves nothing staged.", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for list, isHeld := range map[string]bool{"/*\n!/*/\n/base/\n/p?/\n/web/\n": true, "/*\n": false} {
@@ -237,7 +241,7 @@ func TestASparseCheckoutThatGitCannotBeAskedAboutHoldsTheGrade(t *testing.T) {
 						for _, isTurnedOff := range []bool{false, true} {
 							got := run(t, analysis.Options{Path: project, WithoutHistory: isTurnedOff, Present: present})
 							note := noteNamed(got.Manifest, "sparse-checkout-not-asked")
-							if isNoted := isHeld && isTurnedOff; (note != "") != isNoted || isNoted && !strings.HasPrefix(note, test.noGit) {
+							if isNoted := isHeld && (isTurnedOff || test.readsHistory); (note != "") != isNoted || isNoted && !strings.HasPrefix(note, test.noGit) {
 								t.Errorf("with the list %q and the history turned off: %t, the note is %q, want one that starts with %q: %t", list, isTurnedOff, note, test.noGit, isNoted)
 							}
 							if (got.Report.Cap() == reason) != isHeld || isHeld != (got.Report.Grade == balance.GradeB) {
@@ -251,6 +255,34 @@ func TestASparseCheckoutThatGitCannotBeAskedAboutHoldsTheGrade(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func without(t *testing.T, repository, part string) {
+	t.Helper()
+	if err := os.RemoveAll(filepath.Join(repository, ".git", part)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A clone that lost a part of its .git is sparse still by its other files, and git answers for the repository above it.
+func TestASparseRepositoryBelowThatLostAPartOfItsGitHoldsTheGrade(t *testing.T) {
+	t.Parallel()
+	for part, want := range map[string][2]string{
+		"index":   {"sparse-checkout-not-asked", "1 sparse checkout (gen) could not be asked which files it leaves out, because the index of the repository is not there,"},
+		"HEAD":    {"repositories-refused", "1 repository below the analyzed directory (gen) is refused by git, for a reason of its own: its .git lacks a part, "},
+		"objects": {"repositories-refused", "1 repository below the analyzed directory (gen) is refused by git, for a reason of its own: its .git lacks a part, "},
+	} {
+		project := repositoryOf(t, shopOfParts(map[string]string{".gitignore": "gen/\n"}))
+		git(t, project, "clone", "--quiet", repositoryOf(t, partOfTheShop), "gen")
+		lookOnlyIn(t, filepath.Join(project, "gen"), "a")
+		without(t, filepath.Join(project, "gen"), part)
+
+		got := run(t, analysis.Options{Path: project, Present: present})
+
+		if note := noteNamed(got.Manifest, want[0]); got.Report.Grade != balance.GradeB || !strings.HasPrefix(note, want[1]) {
+			t.Errorf("without its %s the grade is %s for %q and the note is %q, want B and %q", part, got.Report.Grade, got.Report.Cap(), note, want[1])
+		}
 	}
 }
 

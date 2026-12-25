@@ -110,6 +110,8 @@ var onlyToRead = []string{
 	// Git may write in the repository as it reads the index. So no command has one to read, and fails where it would, but for
 	// those to which the function git gives what indexToRead makes. This is no index.
 	"GIT_INDEX_FILE=" + os.DevNull,
+	// Git says why it failed in its own words, and not in those of the language of the person: the line that has them is found by its mark.
+	"LC_ALL=C",
 }
 
 // gitCommand is the one place that starts git, or any program. What is not asked of git here is as important: no command writes

@@ -33,10 +33,10 @@ func (d *Discovery) setTestSupportApart() {
 			lacksFiles[filepath.Dir(each.Path)] = true
 		}
 	}
-	support := map[string]bool{} // by import path
+	support := map[string]bool{} // by directory, as two modules of the project may have one path
 	for _, each := range d.Packages {
 		if !lacksFiles[each.Dir] && each.helpsTests() {
-			support[each.ImportPath] = true
+			support[each.Dir] = true
 		}
 	}
 	if len(support) == 0 {
@@ -47,7 +47,7 @@ func (d *Discovery) setTestSupportApart() {
 		return
 	}
 	var found []Package
-	isSupport := func(each Package) bool { return support[each.ImportPath] }
+	isSupport := func(each Package) bool { return support[each.Dir] }
 	for _, each := range d.Packages {
 		if isSupport(each) {
 			found = append(found, each)
@@ -150,13 +150,14 @@ func takesATest(declaration ast.Decl, names []string) bool {
 	return false
 }
 
-// keepWhatTheProductImports takes out of these packages, given by import path, the ones that a file of the project outside of them
-// imports, also one that was left out, and then those that these import. It says whether the imports of each such file are known.
+// keepWhatTheProductImports takes out of these packages, given by directory, the ones that a file of the project outside of them
+// imports, also one that was left out, and then those that these import. Of several with one import path all are taken out, as nothing
+// tells which one is imported. It says whether the imports of each such file are known.
 func (d *Discovery) keepWhatTheProductImports(support map[string]bool) (areKnown bool) {
-	of := map[string]string{} // the import paths of these packages, by directory
+	with := map[string][]string{} // the directories of these packages, by import path
 	for _, each := range d.Packages {
-		if support[each.ImportPath] {
-			of[each.Dir] = each.ImportPath
+		if support[each.Dir] {
+			with[each.ImportPath] = append(with[each.ImportPath], each.Dir)
 		}
 	}
 	files := []string{}
@@ -178,8 +179,8 @@ func (d *Discovery) keepWhatTheProductImports(support map[string]bool) (areKnown
 			continue
 		}
 		paths, err := pathsIn(file)
-		if importPath := of[filepath.Dir(file)]; importPath != "" {
-			imports[importPath] = append(imports[importPath], paths...)
+		if directory := filepath.Dir(file); support[directory] {
+			imports[directory] = append(imports[directory], paths...)
 			continue
 		}
 		areKnown = areKnown && err == nil
@@ -189,10 +190,11 @@ func (d *Discovery) keepWhatTheProductImports(support map[string]bool) (areKnown
 		last := len(product) - 1
 		each := product[last]
 		product = product[:last]
-		if support[each] {
-			delete(support, each)
-			product = append(product, imports[each]...)
+		for _, directory := range with[each] {
+			delete(support, directory)
+			product = append(product, imports[directory]...)
 		}
+		delete(with, each)
 	}
 	return areKnown
 }

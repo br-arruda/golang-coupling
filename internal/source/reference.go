@@ -21,6 +21,12 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 		in.unsure = r.unsureDots(in.imports, pkg)
 		if file.Generated {
 			in.explainGenerated(file.tree)
+			ast.PreorderStack(file.tree, nil, func(node ast.Node, around []ast.Node) bool {
+				if name, ok := node.(*ast.Ident); ok {
+					in.keepUnknown(name, around)
+				}
+				return true
+			})
 			for _, each := range in.imports {
 				r.project.AddGeneratedImport(pkg.identity(), r.target(each.path))
 			}
@@ -34,6 +40,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 				in.addLostName(node, around)
 				in.addAlone(node, around)
 				in.explainBeside(node, around)
+				in.keepUnknown(node, around)
 				in.addMember(node, around)
 			case *ast.CompositeLit:
 				in.addUnkeyed(node, around)
@@ -50,6 +57,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 		})
 		in.within = ""
 		in.explain()
+		in.addLostInFront()
 		in.explainAlone()
 		in.addBareImports()
 		in.countMissing()
@@ -86,6 +94,8 @@ type user struct {
 	// name that stands alone and that nothing declares.
 	unsure []*imported
 	alone  map[string][]nameUse
+	// inFront are the names in front of a dot that a package which is imported with a dot does not have.
+	inFront []lostInFront
 	// isGenerated says that nothing that the file refers to counts, and only why the types of what it declares are not known.
 	isGenerated bool
 	// within is the top-level declaration that is being read, as a reference names it.
@@ -111,6 +121,8 @@ func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 			_, reference.OfUnread = u.reinterpretation(at)
 		} else if _, isType := object.(*types.TypeName); isType && u.mayConvert(at, nil) {
 			u.converted[Tie{u.pkg.identity(), target.identity()}] = true
+		} else if isType {
+			u.keepOfUnknown(at, ofUnknown{tie: Tie{u.pkg.identity(), target.identity()}, lost: noneLost})
 		}
 		u.add(target.identity(), reference)
 	}
