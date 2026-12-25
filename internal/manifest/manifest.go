@@ -93,6 +93,8 @@ type Facts struct {
 	Mixed []string
 	// OutsideModules are the Go files in no module.
 	OutsideModules []string
+	// TestSupport are the packages that were read as test files are.
+	TestSupport []string
 	// TypeErrors are the packages with errors of types.
 	TypeErrors []string
 	// ImportCycles are the cycles of imports, each as "a -> b -> a".
