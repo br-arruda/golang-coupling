@@ -2,6 +2,7 @@ package analysis_test
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -84,5 +85,24 @@ func TestAPackageInFocusTellsWhatWasNotReadAndNothingAsChanged(t *testing.T) {
 	}
 	if note := focus.Manifest.Notes[0]; note.Name != "files-not-built" || !strings.Contains(note.Quoted, `("web/web_windows.go")`) || strings.Contains(note.Text, "changed") {
 		t.Errorf("the note is %+v, want the file and nothing told as changed", note)
+	}
+}
+
+func TestTheNamesOfAPackageInFocusAreInTheOrderOfTheirUsersAndThenOfTheirUses(t *testing.T) {
+	const imports = "\n\nimport \"example.com/shop/store\"\n\n"
+
+	focus := focusOn(t, map[string]string{
+		"go.mod":         goModOfShop,
+		"store/store.go": "package store\n\nfunc Never() {}\n\nfunc Once() {}\n\nfunc Thrice() {}\n\nfunc Wide() {}\n",
+		"a/a.go":         "package a" + imports + "func A() { store.Wide(); store.Once(); store.Thrice(); store.Thrice(); store.Thrice() }\n",
+		"b/b.go":         "package b" + imports + "func B() { store.Wide() }\n",
+	}, "store")
+
+	var names []string
+	for _, each := range focus.Package.Declarations {
+		names = append(names, each.Name)
+	}
+	if want := []string{"Wide", "Thrice", "Once", "Never"}; !slices.Equal(names, want) {
+		t.Errorf("the names are %q, want %q", names, want)
 	}
 }
