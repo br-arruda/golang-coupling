@@ -6,10 +6,12 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
@@ -21,6 +23,8 @@ type PanelImpact struct {
 	Ties Ties
 	// StrongestFirst is the order of who depends on the package directly, which else is by name, as --impact has it.
 	StrongestFirst bool
+	// Path is of the analyzed directory as the person wrote it, for the command that gives the same answer.
+	Path string
 }
 
 // Ties are what is told of each coupling of a project by its two packages, the one that relies on the other first.
@@ -88,8 +92,7 @@ type panelImpactDocument struct {
 	Order string `json:"order,omitempty"`
 	// Farthest is absent when no package depends on the one that changes through others.
 	Farthest *panelFarthest `json:"farthest,omitempty"`
-	// Depths has, for the first limits that leave something out and for the one of this search, how many packages are within
-	// it, and at its end how many there are.
+	// Depths are the first limits that leave something out, and the one of this search, with no limit at the end.
 	Depths []panelDepth `json:"depths"`
 	// Reached are the packages that depend on the one that changes, with those that depend on it directly first.
 	Reached []panelReached     `json:"reached"`
@@ -99,6 +102,7 @@ type panelImpactDocument struct {
 	Couplings []panelStep        `json:"couplings"`
 	Picture   panelImpactPicture `json:"picture"`
 	Attention panelAttention     `json:"attention"`
+	Kept      panelKept          `json:"kept"`
 	// NotRead says what the analysis did not read of the code, where more may depend on the package. It is empty when it read all.
 	NotRead string `json:"not_read,omitempty"`
 }
@@ -112,9 +116,10 @@ type panelImpactNode struct {
 
 type panelDepth struct {
 	// Steps is absent for no limit.
-	Steps int    `json:"steps,omitempty"`
+	Steps int `json:"steps,omitempty"`
+	// Limit is what it is in words, and Text has how many packages are within it too.
+	Limit string `json:"limit"`
 	Text  string `json:"text"`
-	Count int    `json:"count"`
 	// Chosen is of the one that this search had, which is no limit when it left nothing out.
 	Chosen bool `json:"chosen,omitempty"`
 }
@@ -173,6 +178,12 @@ type panelAttention struct {
 	Text  string `json:"text"`
 }
 
+// panelKept says how to keep the answer. Command is absent when none can be written, and Text says why.
+type panelKept struct {
+	Text    string `json:"text"`
+	Command string `json:"command,omitempty"`
+}
+
 // Write writes the document at once, on one line, as only the pages read it.
 func (p PanelImpact) Write(w io.Writer) error { return writeOnOneLine(w, p.document()) }
 
@@ -181,7 +192,7 @@ func (p PanelImpact) document() panelImpactDocument {
 	told := panelImpactDocument{
 		Version: panelImpactVersion, Project: p.Name,
 		Name: p.shownName(p.Of), MaxDepth: p.MaxDepth, Cut: reach.Cut, Total: len(reach.Paths), Farthest: farthestOf(reach),
-		Depths: p.depths(reach.Cut), Attention: p.attention(reach), NotRead: p.notRead(),
+		Depths: p.depths(reach.Cut), Attention: p.attention(reach), NotRead: p.notRead(), Kept: p.kept(),
 	}
 	told.Title = "What a change of " + told.Name + " may reach"
 	p.addReached(&told, reach)
@@ -305,13 +316,18 @@ func stepsInWords(steps int) string { return numbered(steps, "%d step", "%d step
 func (p PanelImpact) depths(isCut bool) []panelDepth {
 	whole := p.Project.Reach(p.Of, 0)
 	depths, count := []panelDepth{}, 0
+	within := func(limit string, count int) string {
+		return capitalized(limit) + ": " + numbered(count, "%d package", "%d packages")
+	}
 	for steps := 1; steps < farthest(whole); steps++ {
 		count += len(whole.At(steps))
 		if steps <= maxDepths || steps == p.MaxDepth {
-			depths = append(depths, panelDepth{steps, stepsInWords(steps), count, isCut && steps == p.MaxDepth})
+			limit := stepsInWords(steps)
+			depths = append(depths, panelDepth{steps, limit, within(limit, count), isCut && steps == p.MaxDepth})
 		}
 	}
-	return append(depths, panelDepth{Text: "No limit", Count: len(whole.Paths), Chosen: !isCut})
+	const none = "no limit"
+	return append(depths, panelDepth{Limit: none, Text: within(none, len(whole.Paths)), Chosen: !isCut})
 }
 
 // groups are those that depend on the package directly, and those that do so through others.
@@ -442,6 +458,24 @@ func (p PanelImpact) attention(reach coupling.Reach) panelAttention {
 		Title: fmt.Sprintf("Review attention: %s, %s%d of 100.", told.Level, atLeast(reach.Cut && told.Score < 100), told.Score),
 		Text:  capitalized(attentionMeaning) + p.basis() + ".",
 	}
+}
+
+// kept has the command that prints the document of --impact about the same package, up to the same limit.
+func (p PanelImpact) kept() panelKept {
+	changed := p.Project.DisplayName(p.Of)
+	for _, each := range []struct{ what, word string }{{"name", changed}, {"path", p.Path}} {
+		if !canBeShown(each.word) {
+			return panelKept{Text: "No command that keeps this answer is shown, as the " + each.what + " " + legible.Name(each.word) + " has a character that cannot be written in one."}
+		}
+	}
+	command := commandLine{arguments: []string{"golang-coupling", "--impact", changed, "--json"}}
+	if p.MaxDepth > 0 {
+		command.arguments = append(command.arguments, "--max-depth", strconv.Itoa(p.MaxDepth))
+	}
+	if p.Path != "" && p.Path != "." {
+		command.arguments = append(command.arguments, notAFlag(p.Path))
+	}
+	return panelKept{aboutShells([]commandLine{command}) + "To keep this answer in a file, run this where the panel was started, with the same options, and write there what it prints:", command.String()}
 }
 
 // notRead counts the notes of the run that are about the code: what they left out may depend on the package.

@@ -144,10 +144,8 @@ tbody th:hover, .list li:hover { background: var(--raised); }
 p a { position: relative; padding: 14px 0; }
 p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--row); }
 
-/* The name of a page has a link to each directory above it. */
-.title h1 { line-height: var(--row); }
-/* A name with no link in it has the lines of any title. */
-.title.plain h1 { line-height: 1.25; }
+/* A name with a link to each directory above it has rows for its lines, and any other has those of a title. */
+.title h1:has(a) { line-height: var(--row); }
 .title h1 a { padding: 2px 0; text-decoration: none; }
 .title h1 .name { text-decoration: underline; }
 .title nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
@@ -261,10 +259,11 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .left-out { margin-top: -12px; font-size: 14px; }
 .left-out li, .order { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
 .left-out a, .order a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); }
+.order a { padding: 0; }
 .limits { display: grid; gap: 4px; }
 .limits h2 { font-size: 14px; color: var(--quiet); }
-.parts { display: grid; gap: 24px; min-width: 0; }
-.parts > *, .deep > * { min-width: 0; }
+.parts, .above-parts { display: grid; gap: 24px; min-width: 0; }
+.parts > *, .above-parts > *, .deep > * { min-width: 0; }
 .closer .list, .parts > section > .list { max-width: 840px; }
 /* Its name and the way to close it stay in sight, and what is below them moves in its own box, and never the page with it. */
 .chosen { position: fixed; right: 0; bottom: 0; left: 0; z-index: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; max-height: 45vh; padding: 12px 16px; background: var(--ground); border: 1px solid var(--edge); border-radius: 6px 6px 0 0; }
@@ -322,6 +321,7 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .box.changed rect { fill: var(--line); stroke: var(--text); stroke-width: 2px; }
 .picture text { fill: var(--text); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 14px; font-weight: 400; }
 .picture .above { fill: var(--quiet); font-size: 12px; }
+.picture .changed .above { fill: var(--text); }
 .picture .name { font-size: 20px; font-weight: 600; }
 .picture .ground { fill: var(--ground); stroke: none; }
 /* The space around a line that a pointer finds, and the edge of the one that is chosen. */
@@ -394,6 +394,8 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .couplings { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px 32px; }
     .chosen { position: sticky; top: 16px; right: auto; bottom: auto; left: auto; align-self: start; max-height: calc(100vh - 32px); border-radius: 6px; }
     .chosen.is-empty { display: block; border-color: var(--line); }
+    /* It starts with the page, 93 px from the top of the screen, and all of it is on the screen from the first. */
+    .from-the-top .chosen { max-height: calc(100vh - 109px); }
     .grade { grid-template-columns: auto 1fr auto; align-items: center; }
     .columns { grid-template-columns: 1fr 360px; }
     .report { grid-template-columns: 264px minmax(0, 1fr); }

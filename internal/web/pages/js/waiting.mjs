@@ -12,10 +12,9 @@ export function waitingPage(panel, { title, waits, name, refused }, { why, isRef
         reasonOf({ why, isRefused, isTrying }, failed, refused) ?? el('p', { class: 'quiet' }, waits)), isRefused ? why : (why && !isTrying ? failed : waits)));
 }
 
-/** A reason of many lines has each on its own, as the names to choose from are. */
 function reasonOf({ why, isRefused, isTrying }, failed, refused) {
     if (!why) return null;
-    if (isRefused) return el('div', { class: 'narrow failure' }, why.split('\n').filter(Boolean).map(line => el('p', null, prose(line.trim()))), refused.next);
+    if (isRefused) return el('div', { class: 'narrow failure' }, el('p', null, prose(why)), refused.next);
     return el('div', { class: 'failure' },
         el('p', null, `${failed} The command that serves this panel may have ended (${why}).`),
         el('p', null, 'Start it again, then try again: ', command('golang-coupling --web')),

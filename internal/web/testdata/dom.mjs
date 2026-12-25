@@ -129,7 +129,8 @@ export async function browserAt(hash, ...answers) {
             await wait;
             const answer = address !== '/api/panel' ? lines(address) : (answers.length > 1 ? answers.shift() : answers[0]);
             if (answer instanceof Error) throw answer;
-            return { ok: answer.status === undefined, status: answer.status ?? 200, json: async () => answer, text: async () => answer.text };
+            const headers = { get: () => (answer.document ? 'application/json' : 'text/plain; charset=utf-8') }; // of what is refused
+            return { ok: answer.status === undefined, status: answer.status ?? 200, headers, json: async () => answer.document ?? answer, text: async () => answer.text };
         },
     });
     await import(`../pages/js/main.mjs?${browsers++}`);

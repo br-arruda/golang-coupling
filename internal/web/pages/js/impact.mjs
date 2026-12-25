@@ -1,6 +1,6 @@
 import { drawn, el, pathParts, withPaths } from './dom.mjs';
-import { PICTURE, besideTheRest, chosenFrame, current, isDrawn, isHigh, linkInPicture, looksOfSubject, markChosen, noPictureFrame, notLoaded, nothingChosen, pictureFrame } from './frames.mjs';
-import { FIRST_OF_A_LIST, heading, isRoot, listOf, nameInWords, page, project, ways } from './parts.mjs';
+import { PICTURE, besideThePage, chosenFrame, current, isDrawn, isHigh, linkInPicture, looksOfSubject, markChosen, noPictureFrame, notLoaded, nothingChosen, pictureFrame } from './frames.mjs';
+import { FIRST_OF_A_LIST, command, heading, isRoot, listOf, nameInWords, page, project, ways } from './parts.mjs';
 import { pictureOf, sampleOf, sampleOfBox } from './picture.mjs';
 import { addressOf, impactOf } from './route.mjs';
 import { waitingPage } from './waiting.mjs';
@@ -11,6 +11,8 @@ const listOfGroup = i => `list-reached-${i}`;
 // The names of the lists in an address.
 const SECTIONS = ['direct', 'through-others'];
 const ABOUT = 'about-this-answer';
+const LIMITS = 'limits';
+const FITTING = 'list-named';
 
 /** What the server is asked for the page of this package. */
 export const requestOf = asked => `/api/impact${asked && `?${asked}`}`;
@@ -20,12 +22,20 @@ export const requestOf = asked => `/api/impact${asked && `?${asked}`}`;
 export function impactPage(panel, route, open, answer, screen) {
     const { told, places } = answer;
     if (told) return pageOfImpact({ panel, told, places, route, open, ...screen });
-    const pkg = panel.packages.find(({ path }) => path === new URLSearchParams(route.value).get('package'));
+    const asked = Object.fromEntries(new URLSearchParams(route.value));
+    const pkg = panel.packages.find(({ path }) => path === asked.package);
     return waitingPage(panel, {
         title: 'What a change may reach', waits: `Finding what a change of ${pkg ? nameInWords(pkg) : 'the package'} may reach…`, name: 'What a change may reach',
-        refused: { title: 'There is no answer for this address', next: ways(['See all the packages', addressOf('overview')]) },
+        refused: { title: 'There is no answer for this address', next: waysFrom(asked, answer.candidates ?? [], open) },
     }, answer);
 }
+
+/** Where to go from a name that is of no package, or of more than one: to what a change of each of these may reach, or to the search. */
+const waysFrom = ({ package: name, 'max-depth': steps, order }, candidates, open) => [
+    candidates.length ? listOf(candidates.map(({ path, name: shown }) => el('li', null, el('a', { href: impactOf(path, { steps, order }) }, path === '.' ? nameInWords({ path }) : pathParts(shown)))),
+        FIRST_OF_A_LIST, FITTING, open, rows => el('ul', { id: FITTING, class: 'list' }, rows)) : null,
+    ways(!candidates.length && name && [`Search the packages for ${name}`, addressOf('search', name)], ['See all the packages', addressOf('overview')]),
+];
 
 function pageOfImpact(shown) {
     const { panel, told, places, route } = shown;
@@ -33,10 +43,10 @@ function pageOfImpact(shown) {
     const none = route.chosen && !chosen ? whyNotChosen(panel, told, route.chosen) : '';
     const lists = told.groups.map((group, i) => listSection(shown, chosen, group, i));
     const picture = isDrawn(places) ? pictureSection(shown, chosen) : withoutPicture(shown);
-    const drawnPage = page(panel, told.title, el('div', { class: 'page' },
-        headerOf(shown, none),
-        limitsOf(told),
-        told.total ? besideTheRest(chosen, isPictureFirst(shown) ? [picture, lists] : [lists, aboutSection(shown), picture], chosenSection(shown, chosen)) : null),
+    const about = aboutSection(shown);
+    const drawnPage = page(panel, told.title, el('div', { class: 'page' }, told.total
+        ? besideThePage(chosen, [headerOf(shown, none), limitsOf(shown)], isPictureFirst(shown) ? [picture, lists, about] : [lists, about, picture], chosenSection(shown, chosen))
+        : [headerOf(shown, none), about]),
     none ? `${none} ${told.summary}` : told.summary);
     return { ...drawnPage, none: none || undefined };
 }
@@ -56,7 +66,7 @@ function headerOf(shown, none) {
     const { title, name, summary, farthest, reached } = told;
     const [before, after] = title.split(name);
     const first = farthest && reached[farthest.reached[0]];
-    return el('header', { class: 'title plain' }, project(panel), heading(before, pathParts(name), after),
+    return el('header', { class: 'title' }, project(panel), heading(before, pathParts(name), after),
         none ? el('div', { class: 'notice' }, el('p', null, withPaths(none))) : null,
         el('p', { class: 'quiet' }, summary),
         isNotReadBelow(shown) ? null : notReadIn(told),
@@ -84,18 +94,27 @@ const isNotReadBelow = ({ told, isNarrow }) => isNarrow && told.total > 0;
 const notReadIn = ({ not_read: notRead }) => (notRead ? el('p', { class: 'quiet' }, notRead) : null);
 const attentionIn = ({ attention }) => el('p', { class: 'quiet' }, el('strong', null, attention.title), ` ${attention.text}`);
 
+/** What is not above of how much the answer asks for and rests on, and how to keep it. */
 function aboutSection(shown) {
     const { told } = shown;
-    if (!isAttentionBelow(shown)) return null;
+    const { kept } = told;
     return el('section', { 'aria-labelledby': ABOUT }, el('h2', { id: ABOUT, tabindex: '-1' }, 'About this answer'),
-        isNotReadBelow(shown) ? notReadIn(told) : null, attentionIn(told),
-        isNotReadBelow(shown) && told.not_read ? ways(['See what was not analyzed', addressOf('overview', '', 'not-analyzed')]) : null);
+        isNotReadBelow(shown) ? notReadIn(told) : null, isAttentionBelow(shown) ? attentionIn(told) : null,
+        isNotReadBelow(shown) && told.not_read ? ways(['See what was not analyzed', addressOf('overview', '', 'not-analyzed')]) : null,
+        el('p', { class: 'quiet' }, kept.text, kept.command ? [' ', command(kept.command)] : null));
 }
 
-/** How far the search may go, when it is not the same for all. */
-const limitsOf = told => (told.depths.length < 2 ? null : el('nav', { class: 'limits', 'aria-labelledby': 'limits' }, el('h2', { id: 'limits' }, 'How far to search'),
-    el('ul', { class: 'filter' }, told.depths.map(({ steps, text, count, chosen }) =>
-        el('li', null, el('a', { href: impactOf(changed(told).path, { steps, order: told.order }), ...(chosen && { 'aria-current': 'page' }) }, `${text} ${count}`))))));
+/** How far the search may go, when it is not the same for all. On a narrow screen it is folded, with the limit that the answer has: the
+ *  limits have many rows there, which would be before the first package. */
+function limitsOf({ told: { depths, order, ...told }, isNarrow, open }) {
+    if (depths.length < 2) return null;
+    const TITLE = 'How far to search';
+    const list = el('ul', { class: 'filter' }, depths.map(({ steps, text, chosen }) =>
+        el('li', null, el('a', { href: impactOf(changed(told).path, { steps, order }), ...(chosen && { 'aria-current': 'page' }) }, text))));
+    if (!isNarrow) return el('nav', { class: 'limits', 'aria-labelledby': LIMITS }, el('h2', { id: LIMITS }, TITLE), list);
+    return el('details', { class: 'filters', id: LIMITS, ...(open.includes(LIMITS) && { open: '' }) },
+        el('summary', null, `${TITLE}: ${depths.find(({ chosen }) => chosen).limit}`), el('div', null, el('nav', { 'aria-label': TITLE }, list)));
+}
 
 /** Puts what the route has chosen in the page of the same impact that is drawn already. */
 export function chooseIn(content, panel, route, { told, places }, screen) {

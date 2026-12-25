@@ -114,7 +114,7 @@ func (c code) answer(w http.ResponseWriter, query string) {
 		return
 	}
 	text, _ := json.Marshal(around) // it has only texts and numbers
-	give(w, file{"application/json", text})
+	give(w, file{asJSON, text})
 }
 
 func (c code) around(query string) (codeAround, error) {

@@ -13,7 +13,10 @@ import (
 func askImpact(method, host, query string) *httptest.ResponseRecorder {
 	server := handler(address, Analyzed{Impact: func(name string, maxDepth int, strongestFirst bool) ([]byte, error) {
 		if name == "none" {
-			return nil, errors.New("no package of the project has the name \"none\"\n\nAvailable packages:\n  1. ./shop")
+			return nil, NotNamed{[]byte(`{"why":"No package."}`)}
+		}
+		if name == "broken" {
+			return nil, errors.New("no more")
 		}
 		return fmt.Appendf(nil, "%q up to %d, strongest first: %t", name, maxDepth, strongestFirst), nil
 	}})
@@ -55,12 +58,16 @@ func TestARequestForNoImpactIsRefusedInWords(t *testing.T) {
 		"package=a&order=farthest":        {http.StatusBadRequest, `The order "farthest" is not known: the list is by name, or with the order strongest.`},
 		"package=a&scope=b":               {http.StatusBadRequest, `The address has "scope", and what a change reaches is asked with package, max-depth and order.`},
 		"package=%zz":                     {http.StatusBadRequest, "The address cannot be read."},
-		"package=none":                    {http.StatusNotFound, "No package of the project has the name \"none\"\n\nAvailable packages:\n  1. ./shop"},
+		"package=none":                    {http.StatusNotFound, `{"why":"No package."}`},
+		"package=broken":                  {http.StatusInternalServerError, "What a change of the package may reach could not be written: no more"},
 	} {
 		answer := askImpact(http.MethodGet, address, query)
 
 		if text := strings.TrimSpace(answer.Body.String()); answer.Code != want.status || text != want.text {
 			t.Errorf("%q answers %d and\n%s\nwant %d and\n%s", query, answer.Code, text, want.status, want.text)
+		}
+		if kind := answer.Header().Get("Content-Type"); (kind == "application/json") != (query == "package=none") {
+			t.Errorf("%q is answered as %q, and only the name that is of no package has a document", query, kind)
 		}
 	}
 }

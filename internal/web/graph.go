@@ -208,7 +208,7 @@ func (g graphs) answer(w http.ResponseWriter, query string) {
 		return
 	}
 	text, _ := json.Marshal(g.graphFor(asked)) // it has only texts and numbers
-	give(w, file{"application/json", text})
+	give(w, file{asJSON, text})
 }
 
 // questionIn takes each name once, with one of the values that it may have.

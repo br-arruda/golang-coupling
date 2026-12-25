@@ -41,8 +41,8 @@ type panel struct {
 
 func handler(address string, analyzed Analyzed) http.Handler {
 	files := pagesByPath()
-	files["/api/panel"] = file{"application/json", analyzed.Document}
-	files["/api/report"] = file{"application/json", analyzed.Report}
+	files["/api/panel"] = file{asJSON, analyzed.Document}
+	files["/api/report"] = file{asJSON, analyzed.Report}
 	return panel{address, files, codeOf(analyzed), graphsOf(analyzed.Document), analyzed.Impact}
 }
 
@@ -108,6 +108,8 @@ func (p panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		give(w, found)
 	}
 }
+
+const asJSON = "application/json"
 
 func give(w http.ResponseWriter, found file) {
 	w.Header().Set("Content-Type", found.kind)

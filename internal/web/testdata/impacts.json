@@ -39,13 +39,13 @@
   "depths": [
    {
     "steps": 1,
-    "text": "1 step",
-    "count": 4,
+    "limit": "1 step",
+    "text": "1 step: 4 packages",
     "chosen": true
    },
    {
-    "text": "No limit",
-    "count": 6
+    "limit": "no limit",
+    "text": "No limit: 6 packages"
    }
   ],
   "reached": [
@@ -139,6 +139,10 @@
    "title": "Review attention: MEDIUM, at least 40 of 100.",
    "text": "A heuristic of the attention that a change asks for, not a probability of failure."
   },
+  "kept": {
+   "text": "To keep this answer in a file, run this where the panel was started, with the same options, and write there what it prints:",
+   "command": "golang-coupling --impact ./internal/store --json --max-depth 1"
+  },
   "not_read": "A note of this run tells what was not read of the code: more packages may depend on it there."
  },
  "direct": {
@@ -174,8 +178,8 @@
   "summary": "3 packages, 75% of the project: 3 depend on it directly, and none through others.",
   "depths": [
    {
-    "text": "No limit",
-    "count": 3,
+    "limit": "no limit",
+    "text": "No limit: 3 packages",
     "chosen": true
    }
   ],
@@ -254,6 +258,10 @@
   "attention": {
    "title": "Review attention: MEDIUM, 50 of 100.",
    "text": "A heuristic of the attention that a change asks for, not a probability of failure; its volatility is not known, and counts as High."
+  },
+  "kept": {
+   "text": "To keep this answer in a file, run this where the panel was started, with the same options, and write there what it prints:",
+   "command": "golang-coupling --impact ./internal/store --json"
   },
   "not_read": "A note of this run tells what was not read of the code: more packages may depend on it there."
  },
@@ -532,17 +540,17 @@
   "depths": [
    {
     "steps": 1,
-    "text": "1 step",
-    "count": 25
+    "limit": "1 step",
+    "text": "1 step: 25 packages"
    },
    {
     "steps": 2,
-    "text": "2 steps",
-    "count": 49
+    "limit": "2 steps",
+    "text": "2 steps: 49 packages"
    },
    {
-    "text": "No limit",
-    "count": 50,
+    "limit": "no limit",
+    "text": "No limit: 50 packages",
     "chosen": true
    }
   ],
@@ -1358,6 +1366,10 @@
    "title": "Review attention: HIGH, 100 of 100.",
    "text": "A heuristic of the attention that a change asks for, not a probability of failure; its volatility is not known, and counts as High."
   },
+  "kept": {
+   "text": "To keep this answer in a file, run this where the panel was started, with the same options, and write there what it prints:",
+   "command": "golang-coupling --impact ./internal/store --json"
+  },
   "not_read": "A note of this run tells what was not read of the code: more packages may depend on it there."
  },
  "large cut": {
@@ -1654,18 +1666,18 @@
   "depths": [
    {
     "steps": 1,
-    "text": "1 step",
-    "count": 25
+    "limit": "1 step",
+    "text": "1 step: 25 packages"
    },
    {
     "steps": 2,
-    "text": "2 steps",
-    "count": 49,
+    "limit": "2 steps",
+    "text": "2 steps: 49 packages",
     "chosen": true
    },
    {
-    "text": "No limit",
-    "count": 50
+    "limit": "no limit",
+    "text": "No limit: 50 packages"
    }
   ],
   "reached": [
@@ -2481,7 +2493,15 @@
    "title": "Review attention: HIGH, 100 of 100.",
    "text": "A heuristic of the attention that a change asks for, not a probability of failure; its volatility is not known, and counts as High."
   },
+  "kept": {
+   "text": "To keep this answer in a file, run this where the panel was started, with the same options, and write there what it prints:",
+   "command": "golang-coupling --impact ./internal/store --json --max-depth 2"
+  },
   "not_read": "A note of this run tells what was not read of the code: more packages may depend on it there."
+ },
+ "none": {
+  "why": "No package of the project has the name \"stor\".",
+  "candidates": []
  },
  "nothing": {
   "schema_version": 1,
@@ -2501,8 +2521,8 @@
   "summary": "No package of the project depends on it, so a change of it reaches no other.",
   "depths": [
    {
-    "text": "No limit",
-    "count": 0,
+    "limit": "no limit",
+    "text": "No limit: 0 packages",
     "chosen": true
    }
   ],
@@ -2530,7 +2550,24 @@
    "title": "Review attention: LOW, 20 of 100.",
    "text": "A heuristic of the attention that a change asks for, not a probability of failure; its volatility is not known, and counts as High."
   },
+  "kept": {
+   "text": "To keep this answer in a file, run this where the panel was started, with the same options, and write there what it prints:",
+   "command": "golang-coupling --impact ./internal/store/memory --json"
+  },
   "not_read": "A note of this run tells what was not read of the code: more packages may depend on it there."
+ },
+ "several": {
+  "why": "The name \"store\" fits 2 packages. Choose the one that changes.",
+  "candidates": [
+   {
+    "path": "internal/store",
+    "name": "./internal/store"
+   },
+   {
+    "path": "lib/store",
+    "name": "./lib/store"
+   }
+  ]
  },
  "strongest": {
   "schema_version": 1,
@@ -2589,12 +2626,12 @@
   "depths": [
    {
     "steps": 1,
-    "text": "1 step",
-    "count": 4
+    "limit": "1 step",
+    "text": "1 step: 4 packages"
    },
    {
-    "text": "No limit",
-    "count": 6,
+    "limit": "no limit",
+    "text": "No limit: 6 packages",
     "chosen": true
    }
   ],
@@ -2727,6 +2764,10 @@
    "title": "Review attention: MEDIUM, 50 of 100.",
    "text": "A heuristic of the attention that a change asks for, not a probability of failure."
   },
+  "kept": {
+   "text": "To keep this answer in a file, run this where the panel was started, with the same options, and write there what it prints:",
+   "command": "golang-coupling --impact ./internal/store --json"
+  },
   "not_read": "A note of this run tells what was not read of the code: more packages may depend on it there."
  },
  "whole": {
@@ -2785,12 +2826,12 @@
   "depths": [
    {
     "steps": 1,
-    "text": "1 step",
-    "count": 4
+    "limit": "1 step",
+    "text": "1 step: 4 packages"
    },
    {
-    "text": "No limit",
-    "count": 6,
+    "limit": "no limit",
+    "text": "No limit: 6 packages",
     "chosen": true
    }
   ],
@@ -2923,6 +2964,10 @@
   "attention": {
    "title": "Review attention: MEDIUM, 50 of 100.",
    "text": "A heuristic of the attention that a change asks for, not a probability of failure."
+  },
+  "kept": {
+   "text": "To keep this answer in a file, run this where the panel was started, with the same options, and write there what it prints:",
+   "command": "golang-coupling --impact ./internal/store --json"
   },
   "not_read": "A note of this run tells what was not read of the code: more packages may depend on it there."
  }

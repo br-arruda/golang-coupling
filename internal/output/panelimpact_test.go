@@ -63,7 +63,7 @@ func TestThePanelTellsApartWhoDependsOnAPackageDirectlyAndThroughOthersWithThePa
 	wantSame(t, "order", got.Groups[1].Text, "The nearest first, and those of one distance in the order of their names. "+
 		"Each has one of the shortest paths to the package that changes, and there may be others.")
 	wantSame(t, "attention", got.Attention, panelAttention{"Review attention: MEDIUM, 50 of 100.", "A heuristic of the attention that a change asks for, not a probability of failure."})
-	wantSame(t, "depths", got.Depths, []panelDepth{{1, "1 step", 4, false}, {0, "No limit", 6, true}})
+	wantSame(t, "depths", got.Depths, []panelDepth{{1, "1 step", "1 step: 4 packages", false}, {0, "no limit", "No limit: 6 packages", true}})
 	wantSame(t, "the package", got.Nodes[got.Package], panelImpactNode{"changed", "internal/store", "./internal/store"})
 	for i, each := range got.Couplings {
 		if path, steps := got.Reached[i].Path, got.Reached[i].Steps; each.From != path[steps] || each.To != path[steps-1] || (each.Kind == "direct") != (steps == 1) {
@@ -151,7 +151,7 @@ func TestASearchOfThePanelThatWasCutSaysThatItsNumbersAreLowerBounds(t *testing.
 			t.Errorf("a search that found all says %q and %q", whole.Summary, whole.Groups[1].Text)
 		}
 	}
-	wantSame(t, "depths", one.Depths, []panelDepth{{1, "1 step", 2, true}, {2, "2 steps", 3, false}, {0, "No limit", 4, false}})
+	wantSame(t, "depths", one.Depths, []panelDepth{{1, "1 step", "1 step: 2 packages", true}, {2, "2 steps", "2 steps: 3 packages", false}, {0, "no limit", "No limit: 4 packages", false}})
 }
 
 func TestThePanelTellsWhichPackagesAreTheFarthest(t *testing.T) {
@@ -191,7 +191,7 @@ func TestThePanelOffersTheFirstLimitsOfTheSearchAndTheOneOfTheAddress(t *testing
 		impact.MaxDepth = limit
 		var offered []string
 		for _, each := range panelImpactIn(t, PanelImpact{Impact: impact}).Depths {
-			if each.Count != cmp.Or(each.Steps, 9) {
+			if count := cmp.Or(each.Steps, 9); !strings.HasSuffix(each.Text, ": "+numbered(count, "%d package", "%d packages")) {
 				t.Errorf("up to %d the limit %+v has not one package for each step", limit, each)
 			}
 			steps := strconv.Itoa(each.Steps)
@@ -212,7 +212,7 @@ func TestAPackageThatNothingDependsOnHasNoPathInThePanel(t *testing.T) {
 		{Title: "Depend on it directly 0", Text: "No package of the project does.", Reached: []int{}}, {Title: "Depend on it through others 0", Text: "No package of the project does.", Reached: []int{}},
 	})
 	wantSame(t, "picture", got.Picture, panelImpactPicture{[]int{}, "There is no path to draw."})
-	wantSame(t, "depths", got.Depths, []panelDepth{{0, "No limit", 0, true}})
+	wantSame(t, "depths", got.Depths, []panelDepth{{0, "no limit", "No limit: 0 packages", true}})
 }
 
 func TestThePictureOfAnImpactHasAllThePathsWhileAPersonCanFollowThem(t *testing.T) {
@@ -294,6 +294,42 @@ func TestANameThatIsNotReadAsItIsIsQuotedInTheWordsOfAnImpact(t *testing.T) {
 	}
 }
 
+func TestThePanelHasTheCommandThatGivesTheSameAnswerOrSaysWhyItHasNone(t *testing.T) {
+	const run = "To keep this answer in a file, run this where the panel was started, with the same options, and write there what it prints:"
+	project := shop()
+	joining(project, "it's", "internal/store")
+	joining(project, "a b", "internal/store")
+	for _, test := range []struct {
+		of, path string
+		maxDepth int
+		want     panelKept
+	}{
+		{"internal/store", ".", 0, panelKept{run, "golang-coupling --impact ./internal/store --json"}},
+		{"internal/store", "../shop", 2, panelKept{run, "golang-coupling --impact ./internal/store --json --max-depth 2 ../shop"}},
+		{"it's", ".", 0, panelKept{Text: "No command that keeps this answer is shown, as the name ./it's has a character that cannot be written in one."}},
+		{"internal/store", "it's", 0, panelKept{Text: "No command that keeps this answer is shown, as the path it's has a character that cannot be written in one."}},
+	} {
+		impact := PanelImpact{Impact: impactOn(project, test.of), Path: test.path}
+		impact.MaxDepth = test.maxDepth
+		wantSame(t, test.of+" in "+test.path, panelImpactIn(t, impact).Kept, test.want)
+	}
+	quoted := panelImpactIn(t, PanelImpact{Impact: impactOn(project, "a b")}).Kept
+	if quoted.Command != "golang-coupling --impact './a b' --json" || !strings.Contains(quoted.Text, "for a POSIX shell, as bash, and for PowerShell") {
+		t.Errorf("a name with a space has %+v, want it quoted, with the shells that read it", quoted)
+	}
+}
+
+func TestANameThatIsNotOfOnePackageHasTheOnesThatItFitsInThePanel(t *testing.T) {
+	project := shop()
+	joining(project, "lib/store", "internal/order")
+	for name, want := range map[string]string{
+		"store": `{"why":"The name \"store\" fits 2 packages. Choose the one that changes.","candidates":[{"path":"internal/store","name":"./internal/store"},{"path":"lib/store","name":"./lib/store"}]}`,
+		"stor":  `{"why":"No package of the project has the name \"stor\".","candidates":[]}`,
+	} {
+		wantSame(t, name, written(t, PanelNotNamed{project, name}), want+"\n")
+	}
+}
+
 // The notes about the history bear on a finding, and not on who depends on a package.
 func TestThePanelSaysThatWhatWasNotReadOfTheCodeMayDependOnThePackage(t *testing.T) {
 	impact := impactOn(shop(), "internal/store")
@@ -343,6 +379,11 @@ func TestThePageOfAnImpactIsTestedWithWhatThePanelIsGiven(t *testing.T) {
 		impact.MaxDepth = test.maxDepth
 		impact.Manifest = manifest.Manifest{Notes: []manifest.Note{{Name: "files-not-built"}}}
 		answers[title] = json.RawMessage(written(t, PanelImpact{Impact: impact, Ties: TiesOf(test.project), StrongestFirst: test.strongestFirst}))
+	}
+	two := shop()
+	joining(two, "lib/store", "internal/order")
+	for title, name := range map[string]string{"several": "store", "none": "stor"} {
+		answers[title] = json.RawMessage(written(t, PanelNotNamed{two, name}))
 	}
 	want, err := json.MarshalIndent(answers, "", " ")
 	if err != nil {

@@ -1,15 +1,23 @@
 package web
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 )
 
 // impacts gives the impact of a change of a package. It is as Analyzed has it: nothing is concluded here.
 type impacts func(name string, maxDepth int, strongestFirst bool) ([]byte, error)
+
+// NotNamed is the error of a name that is not of exactly one package.
+type NotNamed struct {
+	// Document has why, and the packages that the name may be of, as the page reads them.
+	Document []byte
+}
+
+func (NotNamed) Error() string { return "the name is not of one package" }
 
 // impactAsked is what a request asks for: the package by any name that --impact takes, and the limit of the search as
 // --max-depth has it, 0 for none. Who depends on it directly is by name, or the strongest first.
@@ -26,12 +34,17 @@ func (i impacts) answer(w http.ResponseWriter, query string) {
 		return
 	}
 	document, err := i(asked.name, asked.maxDepth, asked.strongestFirst)
-	if err != nil {
-		why := err.Error()
-		refuse(w, http.StatusNotFound, strings.ToUpper(why[:1])+why[1:]) // a sentence of a page
+	if notNamed, ok := errors.AsType[NotNamed](err); ok {
+		w.Header().Set("Content-Type", asJSON)
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write(notNamed.Document) // a browser that left is told to nobody
 		return
 	}
-	give(w, file{"application/json", document})
+	if err != nil {
+		refuse(w, http.StatusInternalServerError, "What a change of the package may reach could not be written: "+err.Error())
+		return
+	}
+	give(w, file{asJSON, document})
 }
 
 // impactIn takes each name once.

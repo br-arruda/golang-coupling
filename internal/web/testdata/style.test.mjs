@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { contrast } from './contrast.mjs';
 import { all, text } from './dom.mjs';
 import { shop } from './shop.mjs';
 import { BESIDE_A_CELL } from '../pages/js/place.mjs';
@@ -92,22 +93,13 @@ test('what is touched where to start is a row, and none is over another', () => 
 // A class that two parts of the sheet give to things of two pages changes one with the other.
 test('a class that the page of a change brought is of nothing else', () => {
     const scripts = new URL('../pages/js/', import.meta.url);
-    for (const name of ['way', 'steps', 'limits', 'plain', 'reached']) {
+    for (const name of ['way', 'steps', 'limits', 'reached', 'quiet order']) {
         const users = readdirSync(scripts).filter(file => new RegExp(`class: '(?:[\\w ]* )?${name}(?: [\\w ]*)?'`).test(readFileSync(new URL(file, scripts), 'utf8')));
         assert.deepEqual(users, ['impact.mjs'], name);
     }
 });
 
 const KINDS = ['pain-zone', 'not-classified', 'global-complexity', 'acceptable', 'loose-coupling', 'high-cohesion', 'history', 'outside'];
-
-/** How much one colour is told from another, as the rules of access count it. */
-function contrast(...colours) {
-    const light = colours.map(colour => {
-        const [r, g, b] = [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16) / 255).map(part => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    });
-    return (Math.max(...light) + 0.05) / (Math.min(...light) + 0.05);
-}
 
 test('each kind of line is told from the ground and by more than its colour, and what is not known has not the one of what is good', () => {
     const [light, dark] = [...sheet.matchAll(/:root \{([^}]*)\}/g)].map(([, body]) => Object.fromEntries([...body.matchAll(/--([a-z]+): (#[0-9a-f]{6});/g)].map(([, name, value]) => [name, value])));

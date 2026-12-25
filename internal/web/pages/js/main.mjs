@@ -96,7 +96,9 @@ async function read(id) {
 async function given(address, name) {
     try {
         const answer = await fetch(address);
-        return answer.ok ? { [name]: await answer.json() } : { isRefused: true, why: (await answer.text()).trim() || `it answered ${answer.status}` };
+        if (answer.ok) return { [name]: await answer.json() };
+        if (answer.headers.get('Content-Type') === 'application/json') return { isRefused: true, ...await answer.json() };
+        return { isRefused: true, why: (await answer.text()).trim() || `it answered ${answer.status}` };
     } catch (error) {
         return { why: error.message };
     }

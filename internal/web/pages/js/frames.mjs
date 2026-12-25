@@ -46,7 +46,13 @@ export const chosenFrame = (title, closed, about) => el('aside', { class: 'chose
         el('div', { class: 'deep', role: 'group', 'aria-labelledby': CHOSEN, 'aria-describedby': 'chosen-cut' }, about)));
 
 /** What is chosen is beside the rest, or over the end of the screen, for which the page then keeps room. */
-export const besideTheRest = (isChosen, parts, aside) => el('div', { class: 'couplings', ...(isChosen && { 'data-room': 'kept' }) }, el('div', { class: 'parts' }, parts), aside);
+export const besideTheRest = (isChosen, parts, aside) => el('div', { class: 'couplings', ...roomFor(isChosen) }, el('div', { class: 'parts' }, parts), aside);
+
+/** The same with what is above the parts beside what is chosen too, which then starts where the page does. */
+export const besideThePage = (isChosen, above, parts, aside) => el('div', { class: 'couplings from-the-top', ...roomFor(isChosen) },
+    el('div', { class: 'above-parts' }, above, el('div', { class: 'parts' }, parts)), aside);
+
+const roomFor = isChosen => isChosen && { 'data-room': 'kept' };
 
 /** Puts a choice in a page that is drawn already, which is then as if it was drawn again: that takes seconds with thousands of rows. The
  *  row has this address, and what is marked in the picture these. */

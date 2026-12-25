@@ -93,19 +93,22 @@ func panelOf(asked *request, progress *progress) (web.Analyzed, error) {
 		output.Panel{Summary: summary, Version: ownVersion(), CoChanges: found.CoChanges, Outside: found.Outside, Months: found.History.Months, MostPackages: churn.MaxDirectories}.Write(&document),
 		output.PanelReport{Report: reportOf(summary, found, true)}.Write(&report),
 	)
-	return web.Analyzed{Document: document.Bytes(), Report: report.Bytes(), Impact: impactsIn(summary), Root: found.Root, Since: since}, err
+	return web.Analyzed{Document: document.Bytes(), Report: report.Bytes(), Impact: impactsIn(summary, asked.path), Root: found.Root, Since: since}, err
 }
 
 // impactsIn answers as --impact does, for the same names.
-func impactsIn(summary output.Summary) func(string, int, bool) ([]byte, error) {
+func impactsIn(summary output.Summary, path string) func(string, int, bool) ([]byte, error) {
 	ties := sync.OnceValue(func() output.Ties { return output.TiesOf(summary.Project) })
 	return func(name string, maxDepth int, strongestFirst bool) ([]byte, error) {
+		var document bytes.Buffer
 		changed, err := output.PackageNamed(summary.Project, name)
 		if err != nil {
-			return nil, err
+			if err := (output.PanelNotNamed{Project: summary.Project, Name: name}).Write(&document); err != nil {
+				return nil, err
+			}
+			return nil, web.NotNamed{Document: document.Bytes()}
 		}
-		var document bytes.Buffer
-		err = output.PanelImpact{Impact: output.Impact{Summary: summary, Of: changed, MaxDepth: maxDepth}, Ties: ties(), StrongestFirst: strongestFirst}.Write(&document)
+		err = output.PanelImpact{Impact: output.Impact{Summary: summary, Of: changed, MaxDepth: maxDepth}, Ties: ties(), StrongestFirst: strongestFirst, Path: path}.Write(&document)
 		return document.Bytes(), err
 	}
 }
