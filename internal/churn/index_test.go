@@ -3,6 +3,7 @@ package churn_test
 import (
 	"crypto/sha1"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"os"
@@ -69,6 +70,13 @@ func sparseIndex(r repository, directories ...string) repository {
 	return r
 }
 
+// entriesOf is the number of entries that an index starts with. A sparse one has fewer than there are files, and this tells it from
+// one with every file: a text that is looked for in an index is also found in the date or the inode of a file, once in many runs.
+func entriesOf(index string) int { return int(binary.BigEndian.Uint32([]byte(index[8:12]))) }
+
+// filesOf counts the zero bytes, and not the lines: git may add an advice about a sparse index, which has none.
+func filesOf(r repository) int { return strings.Count(r.git("ls-files", "-z"), "\x00") }
+
 func TestAnIndexOfAnyFormIsReadAsOneWithEveryFileInOnePart(t *testing.T) {
 	whole := func(r repository) { r.git("sparse-checkout", "init", "--cone", "--no-sparse-index") }
 	inOnePart := func(r repository) { r.git("update-index", "--no-split-index") }
@@ -90,9 +98,9 @@ func TestAnIndexOfAnyFormIsReadAsOneWithEveryFileInOnePart(t *testing.T) {
 		r.change("b/deep.go", "go.mod")
 		r.git("add", "b", "go.mod")
 	}
-	isUsual := func(r repository) bool { // it has the path of a file that did not change, and of no directory
+	isUsual := func(r repository) bool { // that it is in two parts does not show in its entries, which may be all in the first one
 		index := filesIn(t, filepath.Join(r.dir, ".git"))["index"]
-		return strings.Contains(index, ".b/a.go\x00") && !strings.Contains(index, "z/\x00")
+		return entriesOf(index) == filesOf(r) && r.git("rev-parse", "--shared-index-path") == ""
 	}
 	for name, test := range map[string]struct {
 		options []string
@@ -282,6 +290,7 @@ func TestTheCopyOfAnIndexHasTheSumOfItsContent(t *testing.T) {
 	} {
 		t.Run(format, func(t *testing.T) {
 			r := sparseIndex(manyFiles(t, "--object-format="+format), "a")
+			files := filesOf(r)
 			kept := filepath.Join(t.TempDir(), "kept")
 			t.Setenv(toldGit, kept)
 			replaceGit(t, keepsTheIndex)
@@ -295,7 +304,7 @@ func TestTheCopyOfAnIndexHasTheSumOfItsContent(t *testing.T) {
 				t.Fatal(err)
 			}
 			index := string(read)
-			if strings.Contains(index, "z/\x00") || !strings.Contains(index, "z/a.go\x00") {
+			if entriesOf(index) != files {
 				t.Fatal("git was not given the copy")
 			}
 			at := len(index) - len(sum(""))
