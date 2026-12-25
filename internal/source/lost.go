@@ -76,14 +76,16 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 	}
 }
 
-// isOfProjectByDot says whether a name that stands alone, and that nothing declares, may be of a package that the file imports with a dot.
-func (u *user) isOfProjectByDot() bool { return u.importsWithADot() }
+// isOfProjectByDot says whether a name that stands alone, and that nothing declares, may be of a package of the project that the file
+// imports with a dot. When it imports one from outside so too, nothing tells of which one the name is.
+func (u *user) isOfProjectByDot() bool {
+	return slices.ContainsFunc(u.imports, func(each *imported) bool {
+		return each.name == dot && (u.byPath[each.path] != nil || u.unreadFor(u.pkg, each.path) != nil)
+	})
+}
 
-// withADot are the packages of the project that may have a name that stands alone and that nothing declares.
+// withADot are the packages of the project that the file imports with a dot and that were read.
 func (u *user) withADot() []*unit {
-	if !u.isOfProjectByDot() {
-		return nil
-	}
 	var found []*unit
 	for _, each := range u.imports {
 		if pkg := u.byPath[each.path]; pkg != nil && pkg.types != nil && each.name == dot {
