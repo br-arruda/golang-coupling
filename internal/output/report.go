@@ -51,7 +51,7 @@ var gradeMarks = map[balance.Grade]string{
 }
 
 func (r Report) grade() string {
-	return fmt.Sprintf("## Executive Summary\n\n**Health Grade**: %s %s\n\n**Why this grade**: %s\n",
+	return fmt.Sprintf("## Executive Summary\n\n**Health Grade**: %s %s"+gradeOf+"\n\n**Why this grade**: %s\n",
 		gradeMarks[r.Report.Grade], r.Report.Grade, r.Report.Reason.Summary)
 }
 
@@ -63,10 +63,10 @@ func (r Report) numbers() string {
 | Total Packages | %d |
 | Couplings Between Packages of the Project | %d |
 | Couplings to Packages Outside It | %d |
-| Balance Score | %s |
+| %s | %s |
 | Balanced | %s |
 | Issues Surfaced | %s |
-`, r.Files, len(r.Project.Packages()), len(inside), len(outside), r.balanceScore(), balanced(inside), r.surfaced())
+`, r.Files, len(r.Project.Packages()), len(inside), len(outside), scoreName, r.balanceScore(), balanced(inside), r.surfaced())
 }
 
 // balanced counts the couplings that score 1: those that are weak or near, and the others whose target is stable. What is

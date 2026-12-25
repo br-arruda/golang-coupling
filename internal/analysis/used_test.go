@@ -344,7 +344,7 @@ func TestWhatOthersUseOfAHubIsNotToldByAHistoryThatIsNoEvidence(t *testing.T) {
 }
 
 func TestTheEarlierFilesThatTheRepositoryLacksAreToldInANoteAndInTheIssuesThatNeedThem(t *testing.T) {
-	const why = ", because the earlier versions of the files of the"
+	const why = ", because the earlier versions of the files of"
 	repository := repositoryOf(t, writesAVariable)
 	commitChanges(t, repository, 26, filepath.Join(repository, "internal", "rates", "now.go"))
 	git(t, repository, "config", "uploadpack.allowFilter", "true")
@@ -401,7 +401,7 @@ func TestInAShallowCloneNoVariableAndNoHubIsToldAsStable(t *testing.T) {
 				"not known, and what is not known is not taken as stable, so the severity is not lowered",
 			"none of those that were read", balance.GlobalComplexity, coupling.NotClassified},
 		"that a commit there changed": {"package rates\n\nvar Current int = 1\n", altered("Current"),
-			"high volatility of the other package, commits in the window of the history: at least 27; " +
+			"high volatility of example.com/shop/internal/rates, commits in the window of the history: at least 27; " +
 				"at least 1 commit of the window changed the type or the initial value of the variable",
 			"at least 1 of them", balance.CascadingChangeRisk, coupling.GlobalComplexity},
 	} {

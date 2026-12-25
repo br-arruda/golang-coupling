@@ -13,7 +13,7 @@ Couplings are those between packages of the project, and Unknown is how many of 
 
 From the first point to the last:
   Grade: B* -> D
-  Balance Score: 1.000 -> 0.000 (-1.000)
+  Balance Score (mean of the couplings): 1.000 -> 0.000 (-1.000)
   Packages: 2 -> 3 (+1)
   Couplings: 1 -> 1 (0)
   Unknown: 0 -> 0 (0)

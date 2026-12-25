@@ -23,7 +23,7 @@ func (r Review) issues() string {
 	changed, found := r.Issues.Baseline.Comparison, r.attribution()
 	lines := []string{
 		fmt.Sprintf("New: %d, worsened: %d, resolved: %d, no worse than they were: %d", len(changed.New), len(changed.Worsened), len(changed.Resolved), changed.Unchanged),
-		fmt.Sprintf("Grade: %s -> %s, Balance Score delta: %s", changed.Before, changed.After, deltaText(changed.ScoreDelta, 3)),
+		fmt.Sprintf("Grade: %s -> %s, "+scoreDelta+": %s", changed.Before, changed.After, deltaText(changed.ScoreDelta, 3)),
 	}
 	if notCompared := len(changed.NotCompared); notCompared > 0 {
 		lines[0] += fmt.Sprintf(", not compared: %d", notCompared)

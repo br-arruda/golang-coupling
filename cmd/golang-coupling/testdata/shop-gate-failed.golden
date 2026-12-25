@@ -4,7 +4,7 @@ Grade: B  ❌ FAILED
 9 internal coupling(s): fewer than 10, and the volatility of 6 is not known, too little data to certify balance; grade capped at B.
 
 Metrics:
-  Balance Score: 1.00/1.00
+  Balance Score (mean of the couplings): 1.00/1.00
   Critical issues: 0
   High issues: 0
   Medium issues: 0

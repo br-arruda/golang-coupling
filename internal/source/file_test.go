@@ -90,7 +90,7 @@ func TestAFileNamedAsTheGeneratorsOfKubernetesNameTheirsIsGeneratedWithNoHeader(
 }
 
 func TestEachFileThatIsNotReadIsToldWithTheReason(t *testing.T) {
-	const testFile, notBuilt, unreadable = source.TestFile, source.NotBuilt, source.Unreadable
+	const testFile, notBuilt, behindTag, unreadable = source.TestFile, source.NotBuilt, source.BehindTag, source.Unreadable
 	for name, test := range map[string]struct {
 		content string
 		want    source.Reason // empty for a file that is read
@@ -109,10 +109,12 @@ func TestEachFileThatIsNotReadIsToldWithTheReason(t *testing.T) {
 		"cgo.go":               {"//go:build cgo\n\npackage a\n\nimport \"C\"\n", ""},
 		"import_c.go":          {"package a\n\nimport \"C\"\n", ""},
 		"no_cgo.go":            {"//go:build !cgo\n\npackage a\n", notBuilt},
-		"ignore.go":            {"//go:build ignore\n\npackage main\n", notBuilt},
+		"ignore.go":            {"//go:build ignore\n\npackage main\n", behindTag},
 		"darwin.go":            {"//go:build darwin || windows\n\npackage a\n", notBuilt},
 		"plus.go":              {"// +build windows\n\npackage a\n", notBuilt},
-		"tag.go":               {"//go:build integration\n\npackage a\n", notBuilt},
+		"tag.go":               {"//go:build integration\n\npackage a\n", behindTag},
+		"either.go":            {"//go:build windows || integration\n\npackage a\n", behindTag},
+		"tag_windows.go":       {"//go:build integration\n\npackage a\n", notBuilt},
 		"release.go":           {"//go:build go1.21\n\npackage a\n", ""},
 		"future.go":            {"//go:build go1.9999\n\npackage a\n", notBuilt},
 		"constraint.go":        {"//go:build linux &&\n\npackage a\n", notBuilt},
@@ -122,7 +124,7 @@ func TestEachFileThatIsNotReadIsToldWithTheReason(t *testing.T) {
 		"b_test.go":            {"", testFile},
 		"empty.go":             {"", unreadable},
 		"template.go":          {"package {{.Name}}\n", unreadable},
-		"template_ignore.go":   {"//go:build ignore\n\npackage {{.Name}}\n", notBuilt},
+		"template_ignore.go":   {"//go:build ignore\n\npackage {{.Name}}\n", behindTag},
 		"template_windows.go":  {"package {{.Name}}\n", notBuilt},
 		"constraint_broken.go": {"//go:build linux &&\n\npackage {{.Name}}\n", unreadable},
 		"body.go":              {"package a\n\nfunc a( {\n", ""},
@@ -231,4 +233,22 @@ func leftOut(t *testing.T, root string, project *source.Discovery) []string {
 		lines = append(lines, from(t, root, each.Path)+": "+string(each.Reason))
 	}
 	return lines
+}
+
+func TestAFileBehindATagIsToldWithTheFewestTagsThatBuildIt(t *testing.T) {
+	for constraint, want := range map[string]string{
+		"enterprise":                                "enterprise",
+		"windows || enterprise":                     "enterprise",
+		"linux && enterprise && !free":              "enterprise",
+		"(b && a) || (a && c && d)":                 "b,a",
+		"(a && b) || pro":                           "pro",
+		"windows && enterprise":                     "",
+		"a && b && c && d && e && f && g && h && i": "", // more tags than are tried
+	} {
+		root := write(t, map[string]string{"go.mod": "module m\n", "a/a.go": "//go:build " + constraint + "\n\npackage a\n"})
+
+		if got := find(t, root).LeftOut; len(got) != 1 || got[0].Tags != want {
+			t.Errorf("a file that builds with %s is left out as %+v, want the tags %q", constraint, got, want)
+		}
+	}
 }

@@ -2,7 +2,7 @@ Coupling Baseline Diff
 ═══════════════════════════════════════════════════════════
 Baseline: v1 (79baf0424b0f)
 Grade: D -> D
-Balance Score delta: +0.333
+Balance Score delta (mean of the couplings): +0.333
 
 Issues:
   New: 1

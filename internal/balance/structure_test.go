@@ -380,3 +380,73 @@ func TestTheStructureIsTheSameWhateverTheOrderInWhichTheProjectWasFilled(t *test
 		}
 	}
 }
+
+// A reader who counts the imports finds those of the generated files too.
+func TestACountOfDependenciesOrOfDependentsSaysWhatOnlyGeneratedFilesImport(t *testing.T) {
+	project := wiredTo(45)
+	app := appPackage("app")
+	hub := project.Dependencies(app)[0]
+	for i := range 21 {
+		refer(project, appPackage(fmt.Sprintf("user%02d", i)), hub)
+	}
+	project.AddGeneratedImport(app, hub) // counted
+	project.AddGeneratedImport(app, app)
+	project.AddGeneratedImport(app, coupling.Package{ImportPath: "net/http"})
+	project.AddGeneratedImport(app, appPackage("made/one"))
+	project.AddGeneratedImport(app, appPackage("made/other"))
+	project.AddGeneratedImport(appPackage("made/one"), hub)
+	want := []string{
+		"The package depends on 45 other packages of the project (threshold: 30), not counting 2 that only its generated files import." + notKnown,
+		"22 other packages of the project depend on this one (threshold: 20), not counting 1 of which only generated files import it." + notKnown,
+	}
+
+	got := descriptions(Structure(project, defaultLimits))
+
+	if !slices.Equal(got, want) {
+		t.Errorf("the issues say\n%q, want\n%q", got, want)
+	}
+	project.Describe(app, coupling.Traits{Command: true})
+	const wired = "The entrypoint wires 45 packages of the project (threshold: 30), not counting 2 that only its generated files import: " +
+		"expected where a program starts, not a defect."
+	if got := descriptions(Structure(project, defaultLimits)); !slices.Contains(got, wired) {
+		t.Errorf("the issues say\n%q, want one that says\n%q", got, wired)
+	}
+}
+
+func descriptions(issues []Issue) []string {
+	var all []string
+	for _, each := range issues {
+		all = append(all, each.Description)
+	}
+	return all
+}
+
+func TestAPackageThatDependsOnTooManyNamesTheOneThatItChangesWithTheMost(t *testing.T) {
+	const depends = "The package depends on 45 other packages of the project (threshold: 30)."
+	store := appPackage("store")
+	commits := func(count int) coupling.VolatilityEvidence {
+		return coupling.VolatilityEvidence{HistoryRead: true, Commits: count}
+	}
+	for name, test := range map[string]struct {
+		traits coupling.Traits
+		says   string
+	}{
+		"in most of its commits": {coupling.Traits{Volatility: commits(104), MostChangedWith: coupling.Companion{Package: store, Commits: 85}},
+			" Of the 45, it changed with example.com/app/store the most: 85 of its 104 commits in the window of the history changed both."},
+		"in half of them": {coupling.Traits{Volatility: commits(6), MostChangedWith: coupling.Companion{Package: store, Commits: 3}},
+			" Of the 45, it changed with example.com/app/store the most: 3 of its 6 commits in the window of the history changed both."},
+		"in a history that is cut": {coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 6, HistoryCut: true},
+			MostChangedWith: coupling.Companion{Package: store, Commits: 4}},
+			" Of the 45, it changed with example.com/app/store the most: at least 4 of its commits in the window of the history changed both."},
+		"in fewer than half": {coupling.Traits{Volatility: commits(104), MostChangedWith: coupling.Companion{Package: store, Commits: 51}}, ""},
+		"in two commits":     {coupling.Traits{Volatility: commits(2), MostChangedWith: coupling.Companion{Package: store, Commits: 2}}, ""},
+		"none":               {coupling.Traits{Volatility: commits(104)}, ""},
+	} {
+		project := wiredTo(45)
+		project.Describe(appPackage("app"), test.traits)
+
+		if got := onlyIssue(t, Structure(project, defaultLimits)).Description; !strings.HasPrefix(got, depends+test.says+" Its volatility is ") {
+			t.Errorf("of a package that changes with one %s the issue says\n%q, want it to start with\n%q", name, got, depends+test.says)
+		}
+	}
+}

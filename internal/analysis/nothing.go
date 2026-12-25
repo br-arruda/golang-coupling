@@ -20,6 +20,7 @@ var passedOver = []struct {
 }{
 	{source.TestFile, "tests"},
 	{source.NotBuilt, "not built for " + source.Platform()},
+	{source.BehindTag, "behind a build tag"},
 	{source.Excluded, "left out by the configuration"},
 	{source.NotCheckedOut, string(source.NotCheckedOut)},
 	{source.OutsideModules, "in no module"},

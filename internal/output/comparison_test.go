@@ -57,7 +57,7 @@ func TestTheComparisonTellsWhatChangedAndEachIssueOfIt(t *testing.T) {
 ═══════════════════════════════════════════════════════════
 Baseline: main (0123456789ab)
 Grade: B -> C
-Balance Score delta: -0.012
+Balance Score delta (mean of the couplings): -0.012
 
 Issues:
   New: 4
@@ -107,7 +107,7 @@ func TestAComparisonWithNoChangeHasNoIssueInItsLists(t *testing.T) {
 	comparison := changed()
 	comparison.Baseline.Comparison = balance.Comparison{Before: balance.GradeA, After: balance.GradeA}
 
-	expect(t, comparison, "Grade: A -> A\nBalance Score delta: 0.000\n")
+	expect(t, comparison, "Grade: A -> A\nBalance Score delta (mean of the couplings): 0.000\n")
 	expect(t, comparison, "\nNew Issues:\n  (none)\n\nResolved Issues:\n  (none)\n\nWorsened Issues:\n  (none)\n\nNot Analyzed")
 }
 
@@ -150,7 +150,7 @@ func TestTheDifferenceOfTheScoreNeverHidesItsSign(t *testing.T) {
 		document := documentOfShop()
 		document.Baseline = &comparison.Baseline
 
-		expect(t, comparison, "\nBalance Score delta: "+want[0]+"\n")
+		expect(t, comparison, "\nBalance Score delta (mean of the couplings): "+want[0]+"\n")
 		if got := field(t, document, "diff"); !strings.Contains(got, `"score_delta":`+want[1]+`,`) {
 			t.Errorf("the difference of a score of %v is\n%s\nwant the number %s", delta, got, want[1])
 		}
@@ -166,7 +166,7 @@ func TestTheComparisonAndTheRatchetSayWhatTheCurrentGradeRestsOn(t *testing.T) {
 	if limit == "" {
 		t.Fatal("the report of this test is not capped")
 	}
-	want := "\nGrade: B -> C\n2 of 2 at worst case.\n" + limit + "\nBalance Score delta: -0.012\n"
+	want := "\nGrade: B -> C\n2 of 2 at worst case.\n" + limit + "\nBalance Score delta (mean of the couplings): -0.012\n"
 
 	expect(t, comparison, want)
 	expect(t, ratchetOf(comparison, balance.High), want)

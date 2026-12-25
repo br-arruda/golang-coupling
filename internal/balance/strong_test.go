@@ -16,17 +16,18 @@ func appPackage(directory string) coupling.Package {
 
 // The evidence that gives a package each volatility.
 var (
-	core         = coupling.VolatilityEvidence{Subdomain: coupling.Core}
-	declared     = coupling.VolatilityEvidence{Override: coupling.HighVolatility}
-	churned      = coupling.VolatilityEvidence{HistoryRead: true, Commits: 31}
-	cut          = coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 31}
-	changing     = coupling.VolatilityEvidence{HistoryRead: true, Commits: 12}
-	still        = coupling.VolatilityEvidence{HistoryRead: true, Commits: 1}
-	nothingKnown = coupling.VolatilityEvidence{}
-	writing      = coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 12, Name: "Limit"}
-	linking      = coupling.Reference{Kind: coupling.Linkname, File: "api/clock.go", Line: 7, Name: "now"}
-	converted    = coupling.Reference{Kind: coupling.UnsafeConversion, File: "api/raw.go", Line: 30, Name: "Item"}
-	reading      = coupling.Reference{Kind: coupling.FieldRead, File: "api/api.go", Line: 3, Name: "Item.ID"}
+	core            = coupling.VolatilityEvidence{Subdomain: coupling.Core}
+	declared        = coupling.VolatilityEvidence{Override: coupling.HighVolatility}
+	churned         = coupling.VolatilityEvidence{HistoryRead: true, Commits: 31}
+	cut             = coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 31}
+	changing        = coupling.VolatilityEvidence{HistoryRead: true, Commits: 12}
+	still           = coupling.VolatilityEvidence{HistoryRead: true, Commits: 1}
+	nothingKnown    = coupling.VolatilityEvidence{}
+	writing         = coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 12, Name: "Limit"}
+	linking         = coupling.Reference{Kind: coupling.Linkname, File: "api/clock.go", Line: 7, Name: "now"}
+	converted       = coupling.Reference{Kind: coupling.UnsafeConversion, File: "api/raw.go", Line: 30, Name: "Item"}
+	convertedUnread = coupling.Reference{Kind: coupling.UnsafeConversion, File: "api/raw.go", Line: 30, Name: "Item", OfUnread: true}
+	reading         = coupling.Reference{Kind: coupling.FieldRead, File: "api/api.go", Line: 3, Name: "Item.ID"}
 )
 
 // tiedPackages is a project in which the package api makes these references to the package store.
@@ -59,21 +60,21 @@ func TestAStrongCouplingToADistantPackageIsAsSevereAsItsVolatility(t *testing.T)
 		note       string
 	}{
 		{"of a Core target", still, core, linking, CascadingChangeRisk, High, 0,
-			"(high volatility of the other package, Core subdomain)."},
+			"(high volatility of example.com/app/store, Core subdomain)."},
 		{"that is Intrusive, of a Core target and a Core source", core, core, linking, CascadingChangeRisk, High, 0,
-			"to now at api/clock.go:7 (high volatility of the other package, Core subdomain)."},
+			"to now at api/clock.go:7 (high volatility of example.com/app/store, Core subdomain)."},
 		{"of a target declared volatile", still, declared, linking, CascadingChangeRisk, High, 0,
-			"(high volatility of the other package, declared by the project)."},
+			"(high volatility of example.com/app/store, declared by the project)."},
 		{"of a target that changed often", still, churned, linking, CascadingChangeRisk, High, 0,
-			"(high volatility of the other package, commits in the window of the history: 31)."},
+			"(high volatility of example.com/app/store, commits in the window of the history: 31)."},
 		{"of a target that changed often in a history that is cut", still, cut, linking, CascadingChangeRisk, High, 0,
-			"(high volatility of the other package, commits in the window of the history: at least 31)."},
+			"(high volatility of example.com/app/store, commits in the window of the history: at least 31)."},
 		{"of a state shared with a Core source", core, still, writing, CascadingChangeRisk, High, 0,
-			"(high volatility of the package, Core subdomain)."},
+			"(high volatility of example.com/app/api, Core subdomain)."},
 		{"of a state shared by two volatile packages", churned, core, writing, CascadingChangeRisk, High, 0,
 			"(both packages are volatile; " +
-				"high volatility of the other package, Core subdomain; " +
-				"high volatility of the package, commits in the window of the history: 31)."},
+				"high volatility of example.com/app/store, Core subdomain; " +
+				"high volatility of example.com/app/api, commits in the window of the history: 31)."},
 		{"that is Intrusive, whatever its source", core, changing, converted, GlobalComplexity, Medium, 0.5,
 			"(medium volatility)."},
 		{"of a target that changed", still, changing, writing, GlobalComplexity, Medium, 0.5,
@@ -176,6 +177,10 @@ func TestAStrongCouplingNamesWhatMakesItStrongAndWhatToDoAboutIt(t *testing.T) {
 			"Intrusive coupling to a distant package: a conversion through unsafe of Item at api/raw.go:30 " +
 				"(medium volatility).",
 			convertByField},
+		{"a conversion of what was not read", []coupling.Reference{convertedUnread},
+			"Intrusive coupling to a distant package: a conversion through unsafe of Item at api/raw.go:30, " +
+				"from a value whose type was not read (medium volatility).",
+			convertByField},
 		{"a conversion and a written variable", []coupling.Reference{reading, writing, converted},
 			"Intrusive coupling to a distant package: a conversion through unsafe of Item at api/raw.go:30, " +
 				"one of 2 strong references; it also writes the variable Limit at api/api.go:12 (medium volatility).",
@@ -199,8 +204,8 @@ func TestAStrongCouplingNamesWhatMakesItStrongAndWhatToDoAboutIt(t *testing.T) {
 func TestAnIntrusiveCouplingThatWritesAVariableNamesTheWriteWhenItsSourceIsVolatile(t *testing.T) {
 	const (
 		linked   = "Intrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7"
-		ofTarget = "high volatility of the other package, Core subdomain"
-		ofSource = "high volatility of the package, commits in the window of the history: 31"
+		ofTarget = "high volatility of example.com/app/store, Core subdomain"
+		ofSource = "high volatility of example.com/app/api, commits in the window of the history: 31"
 		written  = "; it also writes the variable Limit at api/api.go:12"
 	)
 	for _, test := range []struct {

@@ -12,7 +12,7 @@ import (
 )
 
 // In each project the packages of the test use the hub in thirty commits, and a file of it is read, left out by the
-// configuration, left out by the checkout, or built only with a tag or for another platform. The configuration leaves it out for
+// configuration, left out by the checkout, or built only with a tag. The configuration leaves it out for
 // every case, and the others for one of each kind: a name of a function, a type that another rests on, and a variable whose
 // file changes or not.
 func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
@@ -26,7 +26,7 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 		medium  = ": the volatility of what they use is Medium, so the severity is Medium at most."
 
 		writes    = "unctional coupling to a distant package: writes the variable Now at w/w.go:5 ("
-		ofHub     = "F" + writes + "high volatility of the other package, commits in the window of the history: 30"
+		ofHub     = "F" + writes + "high volatility of example.com/shop/hub, commits in the window of the history: 30"
 		busy      = ofHub + "; 25 commits of the window "
 		altered   = busy + "changed the type or the initial value of the variable"
 		unchanged = "Acceptable: f" + writes + "no commit of the window, the wide ones included, changed the type or the initial value of the variable"
@@ -155,10 +155,10 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 					files["hub/gone.go"] = "//go:build enterprise\n\n" + files["hub/gone.go"]
 					return files
 				})
-				elsewhere := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
-					return map[string]string{"hub/hub.go": test.read(commit), "hub/gone_windows.go": test.not(commit)}
+				forPlatform := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
+					return map[string]string{"hub/hub.go": test.read(commit), "hub/gone_linux.go": "//go:build enterprise\n\n" + test.not(commit)}
 				})
-				ways["not checked out"], ways["behind a tag"], ways["for another platform"] = analysis.Options{Path: sparse}, analysis.Options{Path: tagged}, analysis.Options{Path: elsewhere}
+				ways["not checked out"], ways["behind a tag"], ways["behind a tag, for a platform"] = analysis.Options{Path: sparse}, analysis.Options{Path: tagged}, analysis.Options{Path: forPlatform}
 			}
 			for how, options := range ways {
 				at := 1
@@ -180,5 +180,26 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The hub has a type that embeds one from outside, and what thirty commits change is in the file beside it.
+func TestAFileForAnotherPlatformRaisesNoSeverityOfAHub(t *testing.T) {
+	users := usersOfHub(21, "var X = hub.New().Close()")
+	hub := "package hub\n\nimport \"os\"\n\ntype File struct{ *os.File }\n\nfunc New() *File { return nil }\n"
+	for beside, want := range map[string]balance.Severity{"": balance.Low, "//go:build windows\n\n": balance.Low, "//go:build windows || enterprise\n\n": balance.Medium} {
+		repository := repositoryThatChanged(t, together(users, map[string]string{"hub/hub.go": hub}), func(commit int) map[string]string {
+			if beside == "" {
+				return map[string]string{"hub/more.go": fmt.Sprintf("package hub\n\nvar inside = %d\n", commit)}
+			}
+			return map[string]string{"hub/more.go": beside + fmt.Sprintf("package hub\n\nfunc Lock() [%d]int { panic(0) }\n", commit+2)}
+		})
+
+		got := run(t, analysis.Options{Path: repository, AllIssues: true})
+
+		at := slices.IndexFunc(got.Report.Issues, func(issue balance.Issue) bool { return issue.Kind == balance.HighAfferentCoupling })
+		if at < 0 || got.Report.Issues[at].Severity != want {
+			t.Errorf("beside a file that starts with %q the issues are %+v, want a %s one of the hub", beside, got.Report.Issues, want)
+		}
 	}
 }

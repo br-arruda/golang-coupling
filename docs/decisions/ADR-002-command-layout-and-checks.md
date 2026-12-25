@@ -1,7 +1,7 @@
 # ADR-002 — The command, the layout of the module and its checks
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24: which git commands are used and what they ask of git, the release check, and the finding of SonarQube about the `PATH`; and what the command prints is one thing at a time, by one table of its flags. Revised again with bugs 90 and 99 and story 95: the oldest git that is supported and the job that tests with it, what keeps git from writing while it reads an index, and the linters of the workflows and of the scripts. Revised again on 2026-12-25 with bugs 103, 104, 113 and 114: a name that cannot be read is quoted in every output, where a directory is in its repository is asked of git, one script runs the tests with their limit of time, and no value of an option is the name of a program for an older git.
+**Status:** Accepted — revised in place on 2026-12-24: which git commands are used and what they ask of git, the release check, and the finding of SonarQube about the `PATH`; and what the command prints is one thing at a time, by one table of its flags. Revised again with bugs 90 and 99 and story 95: the oldest git that is supported and the job that tests with it, what keeps git from writing while it reads an index, and the linters of the workflows and of the scripts. Revised again on 2026-12-25 with bugs 103, 104, 113 and 114: a name that cannot be read is quoted in every output, where a directory is in its repository is asked of git, one script runs the tests with their limit of time, and no value of an option is the name of a program for an older git. Revised again with story 105: the check lints every script and every composite action that git has, and a rule of a linter is turned off only with its reason beside it.
 
 ## Context
 
@@ -51,8 +51,19 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
 - The check also lints the workflows and the scripts, with `actionlint` 1.7.12, `shellcheck` 0.12.0
   at its lowest level, `style`, and `zizmor` 1.33.1, which runs offline so that a commit has the
   same answer on every day. They are tools of the `lint` task alone, so no other task installs them.
-  The jobs of the release use no cache, because a workflow that publishes should take nothing that
-  another run left (story 95).
+  The check lints what runs with no compiler that reads it (story 105): the files are those that git
+  has, and the new ones that it does not ignore — each shell script, by its name or by a first line
+  that names a shell; the workflows; and the composite actions. `actionlint` reads no steps of an
+  action, so it is given each one as a workflow that is called with its inputs, by `yq` 4.55.1, and
+  `zizmor` reads the actions too and fails on one that it cannot read. What turns a rule of these
+  linters off, in a script, in a workflow, in an action or in a configuration, has its reason beside
+  it, or the check fails. A test puts in one mistake of each kind, 21 in all, and wants it told, as
+  a linter that reads nothing finds nothing. The jobs of a release take no cache and no artifact of
+  another run: `zizmor` refuses the caches that it knows, and the one of
+  `docker/setup-buildx-action`, on by default, is turned off by hand. Not read: a script inside
+  another one, as what a heredoc writes; the commands in `mise.toml` and in the `Dockerfile`; and a
+  rule that is turned off by a flag or by a variable of the environment. The jobs of the release use
+  no cache, because a workflow that publishes should take nothing that another run left (story 95).
 - GitHub Actions runs the check on Linux for every pull request and every push to `master`, builds
   and tests on macOS on Intel and on Windows, and runs the SonarQube Cloud scan (organization
   `br-arruda`, region `us`), which waits for the quality gate. The actions are pinned by commit.

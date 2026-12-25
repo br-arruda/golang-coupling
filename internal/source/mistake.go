@@ -200,7 +200,7 @@ func (r *reader) isTrusted(importPath string, by *unit) bool {
 	return ok && pkg.isWhole() && pkg.Module == by.Module
 }
 
-// isWhole says whether all that a package declares was read.
+// isWhole says whether all that a package declares for the platform of the analysis was read.
 func (p *unit) isWhole() bool { return !p.lacksFiles && len(p.unparsed) == 0 }
 
 // knows says whether a type is known, with those that it leads to.
