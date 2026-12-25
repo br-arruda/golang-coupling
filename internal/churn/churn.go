@@ -57,11 +57,11 @@ const MaxDirectories = 8
 // DefaultMonths is the window when none is given.
 const DefaultMonths = 6
 
-// Read reads the commits of the whole repository that holds the path, from that number of calendar months before the
+// Read reads the commits of the whole repository that holds the place, from that number of calendar months before the
 // present. Zero months stand for none given, and a negative number is an error. A history that cannot be read whole is
 // an error, ErrNoRepository, ErrNoGit, OldGit, UnreadIndex or ErrGitFailed when git is why.
-func Read(path string, months int, present time.Time) (History, error) {
-	root, err := repositoryOf(path)
+func (p *Place) Read(months int, present time.Time) (History, error) {
+	root, err := p.repository()
 	if err != nil {
 		return History{}, err
 	}

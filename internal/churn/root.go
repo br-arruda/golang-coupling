@@ -6,35 +6,60 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
-// rootOf finds the repository that holds a file or a directory.
-func rootOf(path string) (string, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", err
-	}
-	if !info.IsDir() {
-		path = filepath.Dir(path)
-	}
-	_, root, err := inOneForm(path)
-	if errors.Is(err, ErrGitFailed) && !holdsRepository(path) {
-		return "", fmt.Errorf("%s is %w", path, ErrNoRepository)
-	}
-	return root, err
+// Place is a directory with the repository that holds it, for which git is asked once: what is read of the history through the
+// same place starts no program to find it again.
+type Place struct {
+	// Directory is absolute and has no symbolic link. It is in the same form as the root of the repository, so that the path of
+	// one is found in that of the other.
+	Directory string
+	// root is the one of the repository, and why there is none is an error for whatever needs it.
+	root string
+	why  error
+	// whyNotSupported is asked when it is needed.
+	whyNotSupported func() error
 }
 
-// Resolve gives the one form of a path that the root of a repository is told in: absolute, with no symbolic link, and with
-// the root above it where git finds one there.
-func Resolve(directory string) (string, error) {
+// Locate finds the place of a directory. That it is in no repository is no error here.
+func Locate(directory string) (*Place, error) {
 	resolved, err := withoutLinks(directory)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if here, _, err := inOneForm(resolved); err == nil {
-		return here, nil
+	return placeOf(resolved), nil
+}
+
+// placeOf is the place of a directory, or of the one that has a file.
+func placeOf(path string) *Place {
+	info, err := os.Stat(path)
+	if err != nil {
+		return &Place{Directory: path, why: err}
 	}
-	return resolved, nil
+	directory := path
+	if !info.IsDir() {
+		directory = filepath.Dir(path)
+	}
+	here, root, err := inOneForm(directory)
+	if errors.Is(err, ErrGitFailed) && !holdsRepository(directory) {
+		err = fmt.Errorf("%s is %w", directory, ErrNoRepository)
+	}
+	if err != nil || !info.IsDir() {
+		here = path // whoever wanted a directory says that it is none
+	}
+	if err != nil {
+		return &Place{Directory: here, why: err}
+	}
+	return &Place{Directory: here, root: root, whyNotSupported: sync.OnceValue(func() error { return isSupported(root) })}
+}
+
+// repository gives the root for what needs a git that is supported.
+func (p *Place) repository() (string, error) {
+	if p.why != nil {
+		return "", p.why
+	}
+	return p.root, p.whyNotSupported()
 }
 
 func withoutLinks(path string) (string, error) {

@@ -51,7 +51,7 @@ func TestWhatAPartialCloneLacksIsToldWithHowMuchAndWithTheRemedy(t *testing.T) {
 				t.Errorf("the lists of the files are there, and what each commit changed gives the error %v", err)
 			}
 
-			history, err := churn.Read(clone.dir, 6, present)
+			history, err := located(t, clone.dir).Read(6, present)
 			if test.history != "" {
 				wantPartial(t, err, test.history)
 				return
@@ -122,7 +122,7 @@ func TestAFailureOfAnotherCauseIsNotToldAsThatOfAPartialClone(t *testing.T) {
 		}
 	}
 
-	_, err = churn.Read(clone.dir, 6, present)
+	_, err = located(t, clone.dir).Read(6, present)
 
 	if _, isPartial := errors.AsType[churn.Partial](err); isPartial || !errors.Is(err, churn.ErrGitFailed) {
 		t.Errorf("the error is %v, want one of git", err)

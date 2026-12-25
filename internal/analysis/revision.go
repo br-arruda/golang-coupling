@@ -60,7 +60,9 @@ func (r rules) Unmatched(directories, excluded []string) []config.Pattern {
 type Revision struct {
 	options Options
 	// name is as the person gave it.
-	name     string
+	name string
+	// place is the analyzed directory of now, and root its path.
+	place    *churn.Place
 	root     string
 	settings *config.Config
 	at       churn.Revision
@@ -69,16 +71,20 @@ type Revision struct {
 // RevisionOf finds the revision, which is a commit, a branch or a tag, for an analysis of the same directory and with the
 // same configuration as Run. It reads no code and no history, so that a wrong name is told at once.
 func RevisionOf(options Options, name string) (*Revision, error) {
-	root, settings, err := options.open()
+	place, settings, err := options.open()
 	if err != nil {
 		return nil, err
 	}
-	at, err := churn.RevisionOf(root, name)
+	at, err := place.RevisionOf(name)
 	if err != nil {
 		return nil, err
 	}
-	return &Revision{options: options, name: name, root: root, settings: settings, at: at}, nil
+	return &Revision{options: options, name: name, place: place, root: place.Directory, settings: settings, at: at}, nil
 }
+
+// Now is Run for the options with which the revision was looked for. Neither the configuration nor the repository is looked for
+// again.
+func (r *Revision) Now() (*Analysis, error) { return r.options.runAt(r.place, r.settings) }
 
 // Commit is the whole name of the one that the revision is.
 func (r *Revision) Commit() string { return r.at.Commit }

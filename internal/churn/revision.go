@@ -33,10 +33,10 @@ type Revision struct {
 }
 
 // RevisionOf finds the commit that a person names, by its own name or by a branch, a tag or any other way that git knows,
-// in the repository that holds the path. Its errors are those of Read and the ones above, which say what to do when there
+// in the repository that holds the place. Its errors are those of Read and the ones above, which say what to do when there
 // is a sign of the revision.
-func RevisionOf(path, name string) (Revision, error) {
-	root, err := repositoryOf(path)
+func (p *Place) RevisionOf(name string) (Revision, error) {
+	root, err := p.repository()
 	if err != nil {
 		return Revision{}, err
 	}

@@ -43,11 +43,12 @@ type Moment struct {
 // configuration of now, which is read here, once, as are the names of the files of now. No package is read whole, so that
 // what is wrong is told at once.
 func SeriesOf(options Options, points int) (*Series, error) {
-	root, settings, err := options.open()
+	analyzed, settings, err := options.open()
 	if err != nil {
 		return nil, err
 	}
-	branch, err := churn.BranchOf(root, options.Months, options.Present)
+	root := analyzed.Directory
+	branch, err := analyzed.BranchOf(options.Months, options.Present)
 	if err != nil {
 		return nil, err
 	}
@@ -86,14 +87,14 @@ func SeriesOf(options Options, points int) (*Series, error) {
 	if err != nil {
 		now = nil
 	} else {
-		leaveOut(now, notCheckedOut(now), rules{settings, root, root})
+		leaveOut(now, notCheckedOutOf(analyzed)(now), rules{settings, root, root})
 	}
 	for _, place := range spread(len(commits), points) {
 		commit := commits[place]
 		// The window of the history ends at the date of the commit, as on the day when it was made.
 		options.Present = commit.Date
 		series.Moments = append(series.Moments, Moment{commit, &Revision{
-			options: options, name: commit.Name, root: root, settings: settings,
+			options: options, name: commit.Name, place: analyzed, root: root, settings: settings,
 			at: churn.Revision{Root: branch.Root, Commit: commit.Name},
 		}, now})
 	}

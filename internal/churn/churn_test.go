@@ -19,7 +19,7 @@ import (
 
 func read(t *testing.T, path string, months int) churn.History {
 	t.Helper()
-	history, err := churn.Read(path, months, present)
+	history, err := located(t, path).Read(months, present)
 	if err != nil {
 		t.Fatalf("Read(%q, %d) failed: %v", path, months, err)
 	}
@@ -584,7 +584,7 @@ func TestThePairsComeInTheSameOrderOnEveryRun(t *testing.T) {
 
 func wantFailure(t *testing.T, path string, want error, message string) {
 	t.Helper()
-	history, err := churn.Read(path, 6, present)
+	history, err := located(t, path).Read(6, present)
 	for _, kind := range []error{churn.ErrNoRepository, churn.ErrNoGit, churn.ErrGitFailed} {
 		if got := errors.Is(err, kind); got != (kind == want) {
 			t.Errorf("the error %q is %q: %v, want %v", err, kind, got, kind == want)
@@ -697,7 +697,7 @@ func TestANegativeNumberOfMonthsIsAnError(t *testing.T) {
 	r := newRepository(t)
 	r.commitChange(daysAgo(9), "main.go")
 
-	history, err := churn.Read(r.dir, -1, present)
+	history, err := located(t, r.dir).Read(-1, present)
 
 	if err == nil || !strings.Contains(err.Error(), "-1 months") {
 		t.Errorf("the error is %v, want one that names the -1 months", err)
@@ -708,7 +708,7 @@ func TestANegativeNumberOfMonthsIsAnError(t *testing.T) {
 }
 
 func TestAPathThatDoesNotExistIsNotAFailureOfGit(t *testing.T) {
-	_, err := churn.Read(filepath.Join(t.TempDir(), "nothing"), 6, present)
+	_, err := churn.Locate(filepath.Join(t.TempDir(), "nothing"))
 
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the error is %v, want one that says that the path does not exist", err)

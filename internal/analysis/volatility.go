@@ -21,7 +21,7 @@ type Declarations interface {
 
 // DescribeVolatility gives each package of the project whose directory is known all the evidence there is of its
 // volatility: what the configuration declares for it, and its commits with their days. What the reading of the code
-// learned of it stays. The history and the error are the two that churn.Read gave. One that is no evidence counts for no
+// learned of it stays. The history and the error are the two that churn.Place.Read gave. One that is no evidence counts for no
 // package, as if it had not been read.
 func DescribeVolatility(project *coupling.Project, settings Declarations, history churn.History, noHistory error) {
 	for _, pkg := range slices.Concat(project.Packages(), project.NotRead()) {
