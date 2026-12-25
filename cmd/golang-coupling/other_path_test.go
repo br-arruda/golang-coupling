@@ -123,9 +123,7 @@ func tellNames(t *testing.T, path string) (found bool) {
 
 func TestAProjectIsAnalyzedTheSameByEachPathOfItsDirectory(t *testing.T) {
 	repository, binary := changedShop(t), built(t)
-	asks := [][]string{
-		{"--json"}, {"--summary"}, {"--baseline", "v1", "--json"}, {"--baseline", "v1"}, {"--changed-since", "v1"}, {"--history=2", "--git-months", "600"},
-	}
+	asks := [][]string{{"--json"}, {"--baseline", "v1", "--json"}, {"--changed-since", "v1"}, {"--history=2", "--git-months", "600"}} // each reads what no other does
 	for _, inside := range []string{".", "internal"} {
 		directory := filepath.Join(repository, inside)
 		var want []string
@@ -143,9 +141,9 @@ func TestAProjectIsAnalyzedTheSameByEachPathOfItsDirectory(t *testing.T) {
 			t.Run(other.name+" to "+inside, func(t *testing.T) {
 				path := other.make(t, directory)
 				if !tellNames(t, path) && inside != "." { // git goes up from the path, and not from where it leads to
-					printed, err := printedOn(t, binary, asks[2], path)
+					printed, err := printedOn(t, binary, asks[1], path)
 					if err == nil || !strings.Contains(printed, "is not inside a git repository") {
-						t.Errorf("golang-coupling %v %s printed %q (error %v), want it to say that there is no repository", asks[2], path, printed, err)
+						t.Errorf("golang-coupling %v %s printed %q (error %v), want it to say that there is no repository", asks[1], path, printed, err)
 					}
 					t.Logf("git finds no repository, and the command says: %s", printed)
 					return

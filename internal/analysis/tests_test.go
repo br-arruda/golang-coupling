@@ -157,6 +157,7 @@ func TestTheCandidatesOfAChangeHaveTheirReasons(t *testing.T) {
 }
 
 func TestATestFileThatWasNotReadIsNoReasonToSayThatThereIsNone(t *testing.T) {
+	t.Parallel()
 	files := shopWithTests()
 	delete(files, "cmd/cmd.go")
 	files["store/more_test.go"], files["lib/lib.go"] = "package store\n", "package lib\n"

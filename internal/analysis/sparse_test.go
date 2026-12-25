@@ -36,6 +36,7 @@ func shopOfParts(more map[string]string) map[string]string {
 
 // A repository below that of the project may be sparse with a parent that is not: git tells it only in that one.
 func TestWhatTheSparseCheckoutOfARepositoryBelowLeavesOutIsToldOnBothSides(t *testing.T) {
+	t.Parallel()
 	updated := func(t *testing.T, repository string) string {
 		write(t, filepath.Join(repository, "web", "more.go"), "package web\n") // a commit of a series, with the submodule
 		git(t, repository, "add", "--all")
@@ -95,9 +96,7 @@ func TestWhatTheSparseCheckoutOfARepositoryBelowLeavesOutIsToldOnBothSides(t *te
 				t.Fatal("the checkout of the repository below is not sparse")
 			}
 
-			wantNoChange(t, project, 0)
-
-			now, then, _, _ := comparedWith(t, project, "HEAD")
+			now, then, _ := wantNoChange(t, project, 0)
 			moment, err := seriesOf(t, analysis.Options{Path: project, Present: present}, 1).Moments[0].Run(realDirectory(t))
 			if err != nil {
 				t.Fatal(err)
@@ -136,6 +135,7 @@ func TestWhatTheSparseCheckoutOfACloneLeavesOutIsToldInADirectoryThatIsInNoRepos
 
 // The files of a submodule inside another one are of it, also where the outer one has none of its own.
 func TestAFileOfASubmoduleThatIsThereIsNotToldAsOneOfNone(t *testing.T) {
+	t.Parallel()
 	repository, middle := repositoryOf(t, shopOfParts(map[string]string{"web/web.go": "package web\n\nimport _ \"example.com/shop/gen/deep\"\n"})), repositoryOf(t, map[string]string{"m.go": "package gen\n"})
 	withSubmodule(t, middle, "deep", map[string]string{"deep.go": "package deep\n"})
 	git(t, repository, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", middle, "gen")

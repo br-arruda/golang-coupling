@@ -44,6 +44,7 @@ func hiddenIn(t *testing.T, got *analysis.Analysis) string {
 }
 
 func TestACommitAtWhichOneOfThePackagesImportedTheOtherIsNoEvidenceOfAHiddenCoupling(t *testing.T) {
+	t.Parallel()
 	const (
 		web   = "import \"example.com/shop/internal/web\"\n"
 		files = "Strong temporal co-change without code dependency: internal/billing/sum.go and internal/web/page.go changed together in "

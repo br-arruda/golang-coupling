@@ -224,6 +224,7 @@ func TestAModuleThatTakesTheDirectoryOrThePathOfAnotherOneKeepsItsIssues(t *test
 
 // The generated file, which git ignores, is the only user of what was removed from the package.
 func TestAReviewFindsTheUsesInAFileOfNoRevisionWhereItsModuleWas(t *testing.T) {
+	t.Parallel()
 	const user = "package gen\n\nimport \"%s/rates\"\n\nfunc Set() { rates.Old() }\n"
 	for name, test := range map[string]struct {
 		path, uses, note string

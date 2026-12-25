@@ -203,7 +203,7 @@ func repositoryThatChanged(t *testing.T, first map[string]string, change func(co
 		writeCommit(&written, present.AddDate(0, 0, i-40), "", change(i))
 	}
 	root := realDirectory(t)
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	startRepository(t, root)
 	importCommits(t, root, written.String())
 	git(t, root, "reset", "--quiet", "--hard")
 	return root
