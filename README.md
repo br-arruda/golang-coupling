@@ -103,7 +103,7 @@ Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | 
 Why this grade: No graded coupling issues across 33 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  33 between packages of the project / 157 to packages outside it, not in the shares below
+  Couplings:  33 between packages of the project / 159 to packages outside it, not in the shares below
   Strength:   Contract 33% / Model 67% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 61% / Medium 0% / High 39%
@@ -377,8 +377,15 @@ around it. The page of a package has its issues, its place among the packages to
 volatile it is and what that rests on. The whole report is there too, as `--all` and `--blind-spots`
 print it, with a table of contents. Where to start has every package that `--hotspots` ranks, each
 with why and with its issues, and the files that the same commits changed, in two orders, as
-evidence of the history; with no history it says why, and what to do to have one. The other views,
-as the graph and the history of the grade, are still to come.
+evidence of the history; with no history it says why, and what to do to have one.
+
+The couplings of the whole project, of a directory or of one package are there as a picture and as a
+list, each with its strength, its distance, its volatility and what they add up to. The lowest balance
+score comes first, and the page says so when all have the same. A pair that only the history ties is told apart from the couplings of the code. A person filters
+them by issue, strength, distance and volatility, and may show the modules outside the project; what is
+left out is counted. A picture has at most 60 couplings, as nobody follows more: a larger part leads to
+the directories that make one. The address keeps the part, the filters and what is chosen, and the
+picture is saved as SVG and its couplings as JSON. The history of the grade is still to come.
 
 The command serves the pages itself, from the binary and with no network, to this machine alone, until
 Ctrl+C. It opens the browser unless you say `--no-open`, and uses the port 3000 unless you say
@@ -619,5 +626,7 @@ thresholds were decided again for Go, with the package as the unit, in
 [the decisions](docs/decisions). The model is Vlad Khononov's, and mistakes in applying it are of this
 tool.
 
-Under the MIT licence, with the copyright of the original: [LICENSE](LICENSE). Who changes the tool
-starts at [AGENTS.md](AGENTS.md).
+Under the MIT licence, with the copyright of the original: [LICENSE](LICENSE). The binary carries, for
+the web panel, [dagre](https://github.com/dagrejs/dagre), by Chris Pettitt, under
+[its own MIT licence](internal/web/pages/lib/dagre.LICENSE.txt). Who changes the tool starts at
+[AGENTS.md](AGENTS.md).

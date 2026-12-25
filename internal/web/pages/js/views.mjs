@@ -1,19 +1,20 @@
+import { couplingsPage } from './couplings.mjs';
 import { el, pathParts, withCode } from './dom.mjs';
 import { issuePage, issuesOf, issuesPage, noIssue } from './issues.mjs';
-import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, showAll, ways, withNumber, withSectionOf } from './parts.mjs';
+import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, seeTheIssues, showAll, ways, withNumber, withSectionOf } from './parts.mjs';
 import { reportPage } from './report.mjs';
-import { addressOf } from './route.mjs';
+import { addressOf, couplingsAddress, couplingsOf } from './route.mjs';
 import { isNamed, nameIn, search } from './search.mjs';
 import { inRanking, startPage } from './start.mjs';
 
 const FIRST_OF_A_SEARCH = 50;
 
 /** The page of a route: its title, its content, and what is said to a person who does not see that it changed. The lists whose
- *  names are open are shown whole, and the code and the report have what the server gave of each place that was asked for and of
- *  the report. A button says in data-does what it does, and the panel does it. */
+ *  names are open are shown whole, the code has what the server gave of each place that was asked for, and the answer what it gave
+ *  for the page, when it is one that asks. A button says in data-does what it does, and the panel does it. */
 export const pageOf = (panel, route, ...drawnWith) => withSectionOf(route, drawnFor(panel, route, ...drawnWith));
 
-function drawnFor(panel, route, open = [], code = new Map(), report = {}) {
+function drawnFor(panel, route, open = [], code = new Map(), answer = {}, isNarrow = false) {
     switch (route.view) {
     case 'overview':
         return page(panel, 'Overview', overview(panel, open));
@@ -30,7 +31,9 @@ function drawnFor(panel, route, open = [], code = new Map(), report = {}) {
     case 'issue':
         return issuePage(panel, route.value, open, code);
     case 'report':
-        return reportPage(panel, report, open);
+        return reportPage(panel, answer, open);
+    case 'couplings':
+        return couplingsPage(panel, route, open, answer, isNarrow);
     case 'start':
         return startPage(panel, route.value, open);
     case 'search':
@@ -84,8 +87,9 @@ function gradeSection(panel) {
             panel.total_issues === 0 ? noIssue(false) : null,
             el('ul', { class: 'ways' },
                 panel.total_issues === 0 ? null : el('li', { class: 'next' },
-                    el('a', { href: addressOf('issues') }, panel.total_issues === 1 ? 'See the issue' : `See the ${panel.total_issues} issues, the worst first`)),
+                    el('a', { href: addressOf('issues') }, seeTheIssues(panel))),
                 el('li', null, el('a', { href: addressOf('start') }, 'See where to start')),
+                summary.internal_couplings === 0 ? null : el('li', null, el('a', { href: couplingsAddress() }, 'See the couplings between the packages')),
                 el('li', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed')),
                 el('li', null, el('a', { href: addressOf('report') }, 'Read the whole report')))),
         el('div', { class: 'counts' },
@@ -164,7 +168,8 @@ function directoryPage(panel, directory, open) {
             heading(nameWithLinks(panel, directoryName(path), path)),
             el('p', { class: 'quiet' }, `Directory with ${packages(directory.packages)}`),
             directory.not_read ? el('p', null, `${count(directory.not_read, 'more package was', 'more packages were')} not analyzed, so what ${directory.not_read === 1 ? 'it depends' : 'they depend'} on is not in the numbers.`) : null,
-            numbers('directory', path, out, used)),
+            numbers('directory', path, out, used),
+            ways(['See the couplings inside this directory', couplingsOf('directory', path)])),
         packagesSection(panel, directory, open),
         el('div', { class: 'halves' },
             ties(panel, 'Depends on', out, directory.depends_on, 'No dependency on a package outside it was found.', open),
@@ -182,7 +187,8 @@ function packagePage(panel, pkg, open) {
             el('p', { class: 'quiet' }, isRoot(pkg) ? '' : 'Package ', pathParts(pkg.import_path)),
             around ? el('p', null, 'It is in the directory ', el('a', { href: addressOf('directory', pkg.path) }, pathParts(directoryName(pkg.path))), `, with ${packages(around.packages)}.`) : null,
             pkg.not_read ? el('p', { class: 'notice' }, 'This package was not analyzed, so only what uses it is known.') : null,
-            numbers('package', pkg.path, pkg.couplings_out, pkg.couplings_in)),
+            numbers('package', pkg.path, pkg.couplings_out, pkg.couplings_in),
+            ways(['See its couplings, and how strong each is', couplingsOf('package', pkg.path)])),
         issuesSection(panel, pkg, open),
         el('section', { 'aria-labelledby': 'volatility' }, el('h2', { id: 'volatility', tabindex: '-1' }, 'Volatility and declarations'),
             el('dl', { class: 'facts' },

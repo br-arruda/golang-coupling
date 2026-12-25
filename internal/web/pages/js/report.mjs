@@ -20,7 +20,7 @@ export function reportPage(panel, { told, why, isTrying, tries }, open) {
         why ? el('div', { class: 'failure' },
             el('p', null, `${failed} The command that serves this panel may have ended (${why}).`),
             el('p', null, 'Start it again, then try again: ', command('golang-coupling --web')),
-            el('button', { type: 'button', 'data-does': 'report', 'aria-disabled': Boolean(isTrying) }, isTrying ? 'Trying…' : 'Try again'))
+            el('button', { type: 'button', 'data-does': 'ask', 'aria-disabled': Boolean(isTrying) }, isTrying ? 'Trying…' : 'Try again'))
             : el('p', { class: 'quiet' }, waits)), why && !isTrying ? failed : waits));
 }
 
