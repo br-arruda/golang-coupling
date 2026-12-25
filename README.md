@@ -370,8 +370,15 @@ around it. The page of a package has its issues, its place among the packages to
 volatile it is and what that rests on. The whole report is there too, as `--all` and `--blind-spots`
 print it, with a table of contents. Where to start has every package that `--hotspots` ranks, each
 with why and with its issues, and the files that the same commits changed, in two orders, as
-evidence of the history; with no history it says why, and what to do to have one. The other views,
-as the graph and the history of the grade, are still to come.
+evidence of the history; with no history it says why, and what to do to have one.
+
+The couplings of the whole project, of a directory or of one package are there as a picture and as a
+list, the worst balance first, each with its strength, its distance, its volatility and what they add
+up to. A pair that only the history ties is told apart from the couplings of the code. A person filters
+them by issue, strength, distance and volatility, and may show the modules outside the project; what is
+left out is counted. A picture has at most 60 couplings, as nobody follows more: a larger part leads to
+the directories that make one. The address keeps the part, the filters and what is chosen, and the
+picture is saved as SVG and its couplings as JSON. The history of the grade is still to come.
 
 The command serves the pages itself, from the binary and with no network, to this machine alone, until
 Ctrl+C. It opens the browser unless you say `--no-open`, and uses the port 3000 unless you say

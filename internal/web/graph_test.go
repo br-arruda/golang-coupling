@@ -198,10 +198,10 @@ func TestTheGraphOfAPackageHasOnlyItsOwnCouplingsEachWithItsDirection(t *testing
 	wantText(t, "packages", got.ended(), "Packages, and then modules outside the project 5: The packages are in the order of their names. "+
 		"./internal/order, ./internal/order/tax, ./internal/store, ./internal/store/gone, x.io/sql")
 
-	wantText(t, "groups", got.grouped(), "Depends on 2: The worst balance first. | Used by 1: The worst balance first. | "+
+	wantText(t, "groups", got.grouped(), "Depends on 2: The worst balance first, and of those with the same one the strongest. | Used by 1: The worst balance first, and of those with the same one the strongest. | "+
 		"Changed together, with no code between them 1: No code ties the two, and the same commits changed them. It is evidence of the history, to confirm: it may be a chance.")
 	wantText(t, "a package that was not read", small.graph(t, "package=internal/store/gone").grouped(),
-		"Depends on 0: Not known, as the analysis did not read this package. | Used by 1: The worst balance first.")
+		"Depends on 0: Not known, as the analysis did not read this package. | Used by 1: The worst balance first, and of those with the same one the strongest.")
 	alone := small.graph(t, "package=tools")
 	wantText(t, "a package with none", alone.Summary+" "+alone.Picture.Text+" "+alone.grouped(),
 		"No coupling is here. There is no coupling to draw. Depends on 0: No coupling that is here starts at it. | Used by 0: No coupling that is here leads to it.")

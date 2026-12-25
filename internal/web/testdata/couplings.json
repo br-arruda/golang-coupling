@@ -1437,7 +1437,7 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first.",
+     "text": "The worst balance first, and of those with the same one the strongest.",
      "count": 85,
      "couplings": [
       0,
@@ -2212,7 +2212,7 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first.",
+     "text": "The worst balance first, and of those with the same one the strongest.",
      "count": 24,
      "couplings": [
       0,
@@ -3214,7 +3214,7 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first.",
+     "text": "The worst balance first, and of those with the same one the strongest.",
      "count": 61,
      "couplings": [
       0,
@@ -3921,7 +3921,7 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first.",
+     "text": "The worst balance first, and of those with the same one the strongest.",
      "count": 4,
      "couplings": [
       0,
@@ -4207,7 +4207,7 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first.",
+     "text": "The worst balance first, and of those with the same one the strongest.",
      "count": 3,
      "couplings": [
       0,
@@ -4470,7 +4470,7 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first.",
+     "text": "The worst balance first, and of those with the same one the strongest.",
      "count": 1,
      "couplings": [
       0
@@ -5031,7 +5031,7 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first.",
+     "text": "The worst balance first, and of those with the same one the strongest.",
      "count": 6,
      "couplings": [
       0,
@@ -5321,7 +5321,7 @@
    "groups": [
     {
      "title": "Depends on",
-     "text": "The worst balance first.",
+     "text": "The worst balance first, and of those with the same one the strongest.",
      "count": 2,
      "couplings": [
       1,
@@ -5330,7 +5330,7 @@
     },
     {
      "title": "Used by",
-     "text": "The worst balance first.",
+     "text": "The worst balance first, and of those with the same one the strongest.",
      "count": 1,
      "couplings": [
       0
@@ -5588,7 +5588,7 @@
    "groups": [
     {
      "title": "Depends on",
-     "text": "The worst balance first.",
+     "text": "The worst balance first, and of those with the same one the strongest.",
      "count": 1,
      "couplings": [
       1
@@ -5596,7 +5596,7 @@
     },
     {
      "title": "Used by",
-     "text": "The worst balance first.",
+     "text": "The worst balance first, and of those with the same one the strongest.",
      "count": 1,
      "couplings": [
       0
@@ -5828,7 +5828,7 @@
     },
     {
      "title": "Used by",
-     "text": "The worst balance first.",
+     "text": "The worst balance first, and of those with the same one the strongest.",
      "count": 1,
      "couplings": [
       0
@@ -6235,7 +6235,7 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first.",
+     "text": "The worst balance first, and of those with the same one the strongest.",
      "count": 2,
      "couplings": [
       0,

@@ -447,7 +447,7 @@ func (d *drawing) groups() []group {
 		if len(places) == 0 {
 			return group{title, none, 0, places}
 		}
-		return group{title, "The worst balance first.", len(places), places}
+		return group{title, "The worst balance first, and of those with the same one the strongest.", len(places), places}
 	}
 	groups := []group{}
 	if d.Package == "" {
