@@ -18,6 +18,8 @@ type absent struct {
 	submodules []string
 	// gone are, of a revision, those that were not read and that the checkout has no more.
 	gone []string
+	// isIndexNotRead says that git could not read the index of a repository, so that there may be more.
+	isIndexNotRead bool
 }
 
 // told is what is known to be absent, whatever is found.
@@ -30,6 +32,7 @@ func notCheckedOut(found *source.Discovery) absent {
 	var all absent
 	for _, directory := range append([]string{found.Root}, found.Repositories()...) {
 		root, lacks, err := churn.NotCheckedOut(directory)
+		all.isIndexNotRead = all.isIndexNotRead || err != nil && root != ""
 		if err != nil || directory != found.Root && !isSame(root, directory) { // what has the mark of a repository may be none
 			continue
 		}
@@ -86,5 +89,6 @@ func leaveOut(found *source.Discovery, absent absent, settings rules) {
 	}
 	take(absent.submodules, false)
 	take(absent.gone, true)
+	found.IndexNotRead = absent.isIndexNotRead
 	found.TellSubmodules(submodules, settings.Excludes)
 }

@@ -81,9 +81,9 @@ func notes(facts Facts, unknown lost) []Note {
 			"Go file {names} is in the directory of a submodule that is not checked out: it is not of the submodule, and was read as one of the project",
 			"Go files {names} are in the directories of submodules that are not checked out: they are not of the submodules, and were read as those of the project")},
 		{"packages-not-read", listed(facts.PackagesNotRead,
-			"package of the project {names} that the code imports was not read, because no Go file of it was found to read, so "+unknown.inPlace+" unknown; "+
+			"package of the project {names} that the code imports was not read, because no Go file of it was found to read, so "+unknown.inPlace+" unknown; "+indexNotRead(facts, "it has")+
 				"generate it, or analyze where it is generated or checked out",
-			"packages of the project {names} that the code imports were not read, because no Go file of them was found to read, so "+unknown.inPlace+" unknown; "+
+			"packages of the project {names} that the code imports were not read, because no Go file of them was found to read, so "+unknown.inPlace+" unknown; "+indexNotRead(facts, "they have")+
 				"generate them, or analyze where they are generated or checked out")},
 		{"directories-not-searched", listed(facts.NotSearched,
 			"directory {names} with code that the project is built with was not read, because "+notSearched+", so "+unknown.inPlace+" unknown; "+
@@ -242,6 +242,14 @@ func exportsNotRead(facts Facts) string {
 
 // notBuiltWith is what is said of the code of another repository for which there is no sign that the project needs it here.
 const notBuiltWith = "nothing that was read (a go.work above the repository is not) says that the project is built with what is there:"
+
+// indexNotRead is what is said before the remedy of packages that were not found: they may be there for git.
+func indexNotRead(facts Facts, theyHave string) string {
+	if !facts.IndexNotRead {
+		return ""
+	}
+	return "which files a sparse checkout leaves out could not be told, as an index of git could not be read: if " + theyHave + " none of them, "
+}
 
 // notSearched is why a directory was not read that is there.
 const notSearched = "the search does not go through a symbolic link nor into `vendor`, `testdata` or a name that starts with \".\" or \"_\""

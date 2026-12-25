@@ -55,6 +55,7 @@ func factsOfFiles(settings rules, found *source.Discovery) manifest.Facts {
 		SubmodulesUnused:     submodulesIn(found, false),
 		SparseBelow:          sparseBelow(settings, found),
 		InSubmodules:         inSubmodules(settings, found),
+		IndexNotRead:         found.IndexNotRead,
 		ModulesUnused:        unusedIn(found),
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),

@@ -129,6 +129,13 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 				"generate it, or analyze where it is generated or checked out.",
 			"2 packages of the project (a and b) that the code imports were not read, because no Go file of them was found to read, so the couplings of the code there are unknown; " +
 				"generate them, or analyze where they are generated or checked out."},
+		{"packages-not-read", Facts{PackagesNotRead: one, IndexNotRead: true}, Facts{PackagesNotRead: two, IndexNotRead: true},
+			"1 package of the project (a) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; " +
+				"which files a sparse checkout leaves out could not be told, as an index of git could not be read: if it has none of them, " +
+				"generate it, or analyze where it is generated or checked out.",
+			"2 packages of the project (a and b) that the code imports were not read, because no Go file of them was found to read, so the couplings of the code there are unknown; " +
+				"which files a sparse checkout leaves out could not be told, as an index of git could not be read: if they have none of them, " +
+				"generate them, or analyze where they are generated or checked out."},
 		{"directories-not-searched", Facts{NotSearched: one}, Facts{NotSearched: two},
 			"1 directory (a) with code that the project is built with was not read, because the search does not go through a symbolic link nor into `vendor`, `testdata` or a name " +
 				"that starts with \".\" or \"_\", so the couplings of the code there are unknown; to have it read, put the code in a directory that is searched.",

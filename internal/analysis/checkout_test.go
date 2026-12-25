@@ -617,6 +617,24 @@ func TestAPackageThatIsImportedAndIsNotThereKeepsTheGradeAtABAtBest(t *testing.T
 	}
 }
 
+// The package may be one that a sparse checkout leaves out, which only the index tells.
+func TestAPackageThatIsNotThereIsNotSaidToBeGeneratedBeforeTheIndexIsRead(t *testing.T) {
+	repository := repositoryOf(t, writingTheGenerated())
+	write(t, filepath.Join(repository, ".git", "index"), "DIRC\x00\x00\x00\x09\x00\x00\x00\x00")
+
+	got := run(t, analysis.Options{Path: repository, Present: present})
+
+	want := "1 package of the project (./gen) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; " +
+		"which files a sparse checkout leaves out could not be told, as an index of git could not be read: if it has none of them, " +
+		"generate it, or analyze where it is generated or checked out."
+	if note := noteNamed(got.Manifest, "packages-not-read"); note != want || got.Report.Grade != balance.GradeB {
+		t.Errorf("the grade is %s and the note is\n%q, want B and\n%q", got.Report.Grade, note, want)
+	}
+	if note := noteNamed(run(t, analysis.Options{Path: directoryOf(t, writingTheGenerated()), Present: present}).Manifest, "packages-not-read"); note != notGenerated {
+		t.Errorf("with no repository, and so with no index, the note is %q, want %q", note, notGenerated)
+	}
+}
+
 // Whatever the project is built with is of the grade when it is of the project, and is told with what is true of it.
 func TestTheGradeIsOfThePartOfTheProjectThatWasRead(t *testing.T) {
 	const generator = "//go:build ignore\n\npackage main\n"

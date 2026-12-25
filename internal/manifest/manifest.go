@@ -70,6 +70,8 @@ type Facts struct {
 	// PackagesNotRead are the packages of the project that what was read imports, of which no file was found and which nothing
 	// else here tells.
 	PackagesNotRead []string
+	// IndexNotRead says that nothing tells what a sparse checkout leaves out, as git could not read the index of a repository.
+	IndexNotRead bool
 	// NotSearched are the directories of such packages and of modules with which the project is built that the search for the files
 	// does not go into, and ModulesNotFound those that a go.mod or a go.work names for a module and that have no go.mod.
 	NotSearched, ModulesNotFound []string
