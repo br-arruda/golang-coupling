@@ -159,6 +159,18 @@ func TestAfterTheAnalyzedDirectoryIsReplacedNothingIsGiven(t *testing.T) {
 	}
 }
 
+// As the caller gives it on Windows, where Go takes a junction for no link.
+func TestTheLinesAreGivenWhereALinkIsLeftInThePathOfTheDirectory(t *testing.T) {
+	above := newDirectory(t)
+	put(t, above, "real/shop/a.go", "package a\n")
+	link(t, filepath.Join(above, "real"), filepath.Join(above, "absolute"))
+	link(t, "absolute", filepath.Join(above, "relative"))
+
+	for _, through := range []string{"absolute", "relative"} {
+		given(t, askOf(handler(address, naming(filepath.Join(above, through, "shop"), "a.go", 1)), "file=a.go&line=1"))
+	}
+}
+
 func TestADirectoryAndAFileThatIsNotThereAreRefused(t *testing.T) {
 	root := newDirectory(t)
 	put(t, root, "directory.go/a.go", "package a\n")

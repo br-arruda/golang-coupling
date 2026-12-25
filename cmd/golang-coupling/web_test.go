@@ -237,6 +237,35 @@ func ofEach(list any, field string) []any {
 	return values
 }
 
+// evidence is a place that an issue of the panel names.
+type evidence struct {
+	File string
+	Line int
+}
+
+// asked is the path of the request for the lines around the place.
+func (e evidence) asked() string {
+	return fmt.Sprintf("/api/lines?file=%s&line=%d", url.QueryEscape(e.File), e.Line)
+}
+
+// placesIn are those of each issue, at least one.
+func placesIn(t *testing.T, served served) (places []evidence) {
+	t.Helper()
+	var document struct {
+		Issues []struct{ Evidence []evidence }
+	}
+	if err := json.Unmarshal([]byte(served.get(t, "/api/panel")), &document); err != nil {
+		t.Fatal(err)
+	}
+	for _, issue := range document.Issues {
+		places = append(places, issue.Evidence...)
+	}
+	if len(places) == 0 {
+		t.Fatal("no issue has a place to look at")
+	}
+	return places
+}
+
 // Each place that an evidence names is given, from the directory that the person named, through a link or not. What git
 // ignores, what the configuration excludes and the rest of the project are not.
 func TestThePanelGivesTheLinesOfItsEvidenceAndNoOther(t *testing.T) {
@@ -250,43 +279,24 @@ func TestThePanelGivesTheLinesOfItsEvidenceAndNoOther(t *testing.T) {
 		t.Skipf("this system makes no link: %v", err)
 	}
 	served := serving(t, exec.Command(built(t), "--no-git", "--max-dependents", "1", "--max-deps", "1", "--web", "--no-open", "--port", freePort(t), linked))
-	var document struct {
-		Issues []struct {
-			Evidence []struct {
-				File string
-				Line int
-			}
+	places := placesIn(t, served)
+	for _, each := range places {
+		text, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(each.File)))
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if err := json.Unmarshal([]byte(served.get(t, "/api/panel")), &document); err != nil {
-		t.Fatal(err)
-	}
-
-	places := 0
-	for _, issue := range document.Issues {
-		for _, each := range issue.Evidence {
-			places++
-			text, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(each.File)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			want, _ := json.Marshal(strings.Split(string(text), "\n")[each.Line-1])
-			got := served.get(t, fmt.Sprintf("/api/lines?file=%s&line=%d", url.QueryEscape(each.File), each.Line))
-			if line := fmt.Sprintf(`{"number":%d,"text":%s}`, each.Line, want); !strings.Contains(got, line) || !strings.Contains(got, `"changed":false`) {
-				t.Errorf("the lines around %s:%d are\n%s\nwant in them %s", each.File, each.Line, got, line)
-			}
+		want, _ := json.Marshal(strings.Split(string(text), "\n")[each.Line-1])
+		got := served.get(t, each.asked())
+		if line := fmt.Sprintf(`{"number":%d,"text":%s}`, each.Line, want); !strings.Contains(got, line) || !strings.Contains(got, `"changed":false`) {
+			t.Errorf("the lines around %s:%d are\n%s\nwant in them %s", each.File, each.Line, got, line)
 		}
-	}
-	if places == 0 {
-		t.Fatal("no issue has a place to look at")
 	}
 	above := filepath.Join(t.TempDir(), "above")
 	if err := os.Symlink(filepath.Dir(root), above); err != nil {
 		t.Fatal(err)
 	}
-	first := document.Issues[0].Evidence[0]
 	below := serving(t, exec.Command(built(t), "--no-git", "--max-dependents", "1", "--max-deps", "1", "--web", "--no-open", "--port", freePort(t), filepath.Join(above, filepath.Base(root))))
-	below.get(t, fmt.Sprintf("/api/lines?file=%s&line=%d", url.QueryEscape(first.File), first.Line)) // given below a link too
+	below.get(t, places[0].asked()) // given below a link too
 	for _, file := range []string{"ignored/keys.go", "excluded/keys.go", ".coupling.toml", ".gitignore", "go.mod"} {
 		answer, err := http.Get(served.address + "api/lines?line=1&file=" + url.QueryEscape(file))
 		if err != nil {
