@@ -727,10 +727,12 @@ func TestAPathThatDoesNotExistIsNotAFailureOfGit(t *testing.T) {
 func TestWhatIsNoPartOfTheProjectIsAsIfNoCommitHadChangedIt(t *testing.T) {
 	r := newRepository(t)
 	var others []string
-	for i := range churn.MaxDirectories + 1 {
-		others = append(others, fmt.Sprintf("other/d%d/o.go", i))
+	for i := range 51 { // more than the directories, and than the files or the tests, of a commit that ties files
+		others = append(others, fmt.Sprintf("other/d%d/o.go", i), fmt.Sprintf("other/d%d/o_test.go", i))
 	}
-	r.commitChange(daysAgo(9), append(others, "a/a.go", "b/b.go")...)
+	for i := range 3 {
+		r.commitChange(daysAgo(12-i), append(others, "a/a.go", "b/b.go")...)
+	}
 	r.commitChange(daysAgo(8), others...)
 	asked := map[string]int{}
 	place := located(t, r.dir)
@@ -747,10 +749,10 @@ func TestWhatIsNoPartOfTheProjectIsAsIfNoCommitHadChangedIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if history.Counted != 1 || history.Wide != 0 || len(history.WideDirectoryCommits) != 0 {
-		t.Errorf("the history is %+v, want one commit that is counted and none that is wide", history)
+	if history.Counted != 3 || len(history.Pairs) != 1 || history.Wide != 0 || len(history.WideDirectoryCommits) != 0 {
+		t.Errorf("the history is %+v, want three commits that are counted, none that is wide and one pair", history)
 	}
-	if want := map[string]int{"a": 1, "b": 1}; !maps.Equal(history.DirectoryCommits, want) || len(history.Commits) != 2 {
+	if want := map[string]int{"a": 3, "b": 3}; !maps.Equal(history.DirectoryCommits, want) || len(history.Commits) != 2 {
 		t.Errorf("the history is %+v, want the commits of a and b", history)
 	}
 	for directory, times := range asked {
