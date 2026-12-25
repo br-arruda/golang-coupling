@@ -242,7 +242,8 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 	}
 	directories := inDirectories(cases)
 	var commits []map[string]string
-	for name, test := range cases {
+	for _, name := range slices.Sorted(maps.Keys(cases)) {
+		test := cases[name]
 		using := map[string]string{"use/use.go": "package use\n\nimport \"example.com/shop/kit\"\n\n" + test.uses + "\n"}
 		for _, files := range slices.Concat([]map[string]string{aHub}, test.commits, []map[string]string{using}) {
 			commits = append(commits, below(directories[name], files))

@@ -2,6 +2,7 @@ package analysis_test
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -80,7 +81,8 @@ func TestACommitMayHaveChangedAVariableOnlyWhenAVersionOfTheFileThatDeclaresItCa
 	}
 	directories := inDirectories(cases)
 	var commits []map[string]string
-	for name, test := range cases {
+	for _, name := range slices.Sorted(maps.Keys(cases)) {
+		test := cases[name]
 		commits = append(commits, below(directories[name], together(map[string]string{"go.mod": "module example.com/shop\n"}, writerOfHub)))
 		for _, each := range test.commits {
 			commits = append(commits, below(directories[name], each))
