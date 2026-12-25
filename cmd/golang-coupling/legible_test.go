@@ -219,3 +219,16 @@ func TestThePanelHasEachNameAsItIsInItsDocumentAndQuotedInItsReport(t *testing.T
 		t.Errorf("the report of the panel is\n%q\nwant each name as Go quotes it", report)
 	}
 }
+
+func TestAnIssueOfAPackageThatChangedIsTiedToItWhateverItsNameHas(t *testing.T) {
+	root := notLegibleShop(t)
+	directory := notLegible["escape"]
+	write(t, filepath.Join(root, directory, "new.go"), "package escape\n\nfunc New(a, b, c, d, e, f, g string) {}\n")
+
+	document := fieldsOf(t, succeed(t, "--json", "--changed-since", "HEAD", root))
+
+	issues := document["issues"].(map[string]any)["new_issues"].([]any)
+	if len(issues) != 1 || issues[0].(map[string]any)["has_changed_package"] != true {
+		t.Errorf("the new issues are %v, want one with a changed package", issues)
+	}
+}

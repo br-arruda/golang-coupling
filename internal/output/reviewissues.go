@@ -5,11 +5,12 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 // attribution tells the issues of the comparison that have a changed package from the others.
 func (r Review) attribution() balance.Attribution {
-	changed := listOf(r.Changed, directoryName)
+	changed := listOf(r.Changed, coupling.DirectoryName) // by which the packages are found, however they are shown
 	return r.Issues.Baseline.Comparison.Attribute(balance.Sides{Before: r.Issues.Baseline.Project, After: r.Issues.Project}, changed)
 }
 
