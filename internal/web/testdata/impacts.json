@@ -2889,6 +2889,19 @@
    }
   ]
  },
+ "several with the root": {
+  "why": "The name \"shop\" fits 2 packages. Choose the one that changes.",
+  "candidates": [
+   {
+    "path": ".",
+    "name": "."
+   },
+   {
+    "path": "cmd/shop",
+    "name": "./cmd/shop"
+   }
+  ]
+ },
  "strongest": {
   "schema_version": 1,
   "project": "",

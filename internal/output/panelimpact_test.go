@@ -351,6 +351,7 @@ func TestThePanelHasTheCommandThatGivesTheSameAnswerOrSaysWhyItHasNone(t *testin
 	}{
 		{"internal/store", ".", 0, panelKept{run, "golang-coupling --impact ./internal/store --json"}},
 		{"internal/store", "../shop", 2, panelKept{run, "golang-coupling --impact ./internal/store --json --max-depth 2 ../shop"}},
+		{"internal/store", "-shop", 0, panelKept{run, "golang-coupling --impact ./internal/store --json ./-shop"}},
 		{"it's", ".", 0, panelKept{Text: "No command that keeps this answer is shown, as the name ./it's has a character that cannot be written in one."}},
 		{"internal/store", "it's", 0, panelKept{Text: "No command that keeps this answer is shown, as the path it's has a character that cannot be written in one."}},
 	} {
@@ -460,9 +461,13 @@ func TestThePageOfAnImpactIsTestedWithWhatThePanelIsGiven(t *testing.T) {
 	}
 	two := shop()
 	joining(two, "lib/store", "internal/order")
+	withRoot, root := shop(), coupling.Package{ModulePath: module, ImportPath: module}
+	withRoot.AddPackage(root)
+	withRoot.Describe(root, coupling.Traits{Directory: directoryOf(root)})
 	support := shop()
 	support.AddTestSupport(in("tests/kit"), directoryOf(in("tests/kit")))
-	for title, notNamed := range map[string]PanelNotNamed{"several": {two, "store"}, "none": {two, "stor"}, "test support": {support, "kit"}, "odd several": {odd, "user"}, "odd none": {odd, noText + "/none"}} {
+	for title, notNamed := range map[string]PanelNotNamed{"several": {two, "store"}, "none": {two, "stor"}, "several with the root": {withRoot, "shop"}, "test support": {support, "kit"},
+		"odd several": {odd, "user"}, "odd none": {odd, noText + "/none"}} {
 		answers[title] = json.RawMessage(written(t, notNamed))
 	}
 	want, err := json.MarshalIndent(answers, "", " ")

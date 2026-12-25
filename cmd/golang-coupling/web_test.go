@@ -206,6 +206,33 @@ func TestEachPackageOfThePanelHasItsOwnImpactWhateverItsNameIs(t *testing.T) {
 	}
 }
 
+func TestThePanelTakesForAnImpactAnyNameThatTheCommandTakes(t *testing.T) {
+	files := maps.Clone(chain)
+	files["lib/web/web.go"] = "package web\n"
+	files["internal/kit/kit.go"] = "package kit\n\nimport \"testing\"\n\nfunc Open(t *testing.T) {}\n"
+	served := serving(t, exec.Command(built(t), "--web", "--no-open", "--port", freePort(t), "--no-git", projectOf(t, files)))
+	want := served.get(t, "/api/impact?package=internal/rates")
+	for _, name := range []string{"rates", "./internal/rates", "example.com/shop/internal/rates"} {
+		if got := served.get(t, "/api/impact?package="+url.QueryEscape(name)); got != want {
+			t.Errorf("the impact of %s is\n%s\nwant that of internal/rates\n%s", name, got, want)
+		}
+	}
+	for name, want := range map[string]string{
+		"web": `{"why":"The name \"web\" fits 2 packages. `, "rate": `{"why":"No package of the project has the name \"rate\".`,
+		"kit": `{"why":"The name \"kit\" is that of test support (./internal/kit): `,
+	} {
+		answer, err := http.Get(strings.TrimSuffix(served.address, "/") + "/api/impact?package=" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, err := io.ReadAll(answer.Body)
+		_ = answer.Body.Close()
+		if err != nil || answer.StatusCode != http.StatusNotFound || !strings.HasPrefix(string(text), want) {
+			t.Errorf("%s is answered %d and\n%s\n(error %v), want 404 and\n%s", name, answer.StatusCode, text, err, want)
+		}
+	}
+}
+
 // The rule of the ranking is written in the help and in the panel.
 func TestThePanelSaysOfTheRankingWhatTheHelpSays(t *testing.T) {
 	served := serving(t, exec.Command(built(t), "--web", "--no-open", "--port", freePort(t), "--no-git", projectOf(t, shop)))
