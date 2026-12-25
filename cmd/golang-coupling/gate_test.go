@@ -62,6 +62,7 @@ func TestTheNumberOfCriticalIssuesToAllowReachesTheGate(t *testing.T) {
 }
 
 func TestTheGateJudgesTheAnalysisThatTheOtherFlagsAskFor(t *testing.T) {
+	t.Parallel()
 	root := changingShop(t)
 	write(t, filepath.Join(root, "internal", "tax", "tax.go"), "package tax\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Of() int { return rates.Current }\n")
 	write(t, filepath.Join(root, "internal", "web", "page.go"), "package web\n\nimport \"example.com/shop/internal/tax\"\n\nfunc Page() int { return tax.Of() }\n")

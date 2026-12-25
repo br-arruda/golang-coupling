@@ -13,7 +13,7 @@ import (
 
 func revisionOf(t *testing.T, path, name string) churn.Revision {
 	t.Helper()
-	revision, err := churn.RevisionOf(path, name)
+	revision, err := located(t, path).RevisionOf(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestTheHistoryOfARevisionIsThatOfItsCommitsAlone(t *testing.T) {
 		"v1": {"a/a.go": 1}, "before": {"a/a.go": 2, "b/b.go": 1}, commit: {"a/a.go": 2, "b/b.go": 1}, commit[:12]: {"a/a.go": 2, "b/b.go": 1},
 		"HEAD~2": {"a/a.go": 1}, "HEAD": {"a/a.go": 3, "b/b.go": 1, "c.go": 1},
 	} {
-		history, err := revisionOf(t, filepath.Join(r.dir, "a"), name).Read(6, present)
+		history, err := revisionOf(t, filepath.Join(r.dir, "a"), name).Read(6, present, everything)
 
 		if err != nil {
 			t.Fatal(err)
@@ -49,18 +49,18 @@ func TestARevisionThatDoesNotExistIsSaidSo(t *testing.T) {
 	r := newRepository(t)
 	r.commitChange(daysAgo(1), "a.go")
 	for _, name := range []string{"mian", "", "HEAD~5", "a.go", "0123456789012345678901234567890123456789", "0123", "012"} {
-		got, err := churn.RevisionOf(r.dir, name)
+		got, err := located(t, r.dir).RevisionOf(name)
 
 		want := "the revision " + name + " does not exist in the repository"
 		if !errors.Is(err, churn.ErrNoRevision) || err.Error() != want {
 			t.Errorf("the revision %q is %+v with the error %v, want %q", name, got, err, want)
 		}
 	}
-	if _, err := churn.RevisionOf(t.TempDir(), "HEAD"); !errors.Is(err, churn.ErrNoRepository) {
+	if _, err := located(t, t.TempDir()).RevisionOf("HEAD"); !errors.Is(err, churn.ErrNoRepository) {
 		t.Errorf("the error of a directory in no repository is %v, want %v", err, churn.ErrNoRepository)
 	}
 	t.Setenv("PATH", t.TempDir())
-	if _, err := churn.RevisionOf(r.dir, "HEAD"); !errors.Is(err, churn.ErrNoGit) {
+	if _, err := located(t, r.dir).RevisionOf("HEAD"); !errors.Is(err, churn.ErrNoGit) {
 		t.Errorf("the error with no git is %v, want %v", err, churn.ErrNoGit)
 	}
 }
@@ -69,7 +69,7 @@ func TestANameOfSomethingElseThanACommitIsRefused(t *testing.T) {
 	r := newRepository(t)
 	r.commitChange(daysAgo(1), "a.go")
 	for _, name := range []string{"^HEAD", "--all", "-q", "HEAD..HEAD", "HEAD...HEAD", "HEAD:a.go", ":a.go", r.git("rev-parse", "HEAD^{tree}")} {
-		got, err := churn.RevisionOf(r.dir, name)
+		got, err := located(t, r.dir).RevisionOf(name)
 
 		want := "the revision " + name + " is not that of a commit: give the name of one, of a branch or of a tag"
 		if !errors.Is(err, churn.ErrNoCommitName) || err.Error() != want {
@@ -84,14 +84,14 @@ func TestACommitNamedByItsMessageIsToldTheFormThatIsTaken(t *testing.T) {
 	r.commitChange(daysAgo(1), "a.go")
 	r.git("commit", "--quiet", "--allow-empty", "--message", "the rates of now")
 	for _, text := range []string{"the rates", "none has it"} {
-		_, err := churn.RevisionOf(r.dir, ":/"+text)
+		_, err := located(t, r.dir).RevisionOf(":/" + text)
 
 		want := "the revision :/" + text + " has a form that is not taken: give HEAD^{/" + text + "} in its place"
 		if !errors.Is(err, churn.ErrOtherForm) || err.Error() != want {
 			t.Errorf("the error of :/%s is %v, want %q", text, err, want)
 		}
 	}
-	if got, err := churn.RevisionOf(r.dir, "HEAD^{/the rates}"); err != nil || got.Commit != r.git("rev-parse", "HEAD") {
+	if got, err := located(t, r.dir).RevisionOf("HEAD^{/the rates}"); err != nil || got.Commit != r.git("rev-parse", "HEAD") {
 		t.Errorf("the form that is given in its place gives %+v (error %v), want the last commit", got, err)
 	}
 }
@@ -118,7 +118,7 @@ func TestTheStartOfTheNamesOfManyCommitsIsToldAsAmbiguousWithEach(t *testing.T) 
 			continue
 		}
 
-		_, err := churn.RevisionOf(r.dir, start)
+		_, err := located(t, r.dir).RevisionOf(start)
 
 		if !errors.Is(err, churn.ErrAmbiguous) || !strings.HasPrefix(err.Error(), "the revision "+start+" is ambiguous: git has 2 commits that start so ("+start) {
 			t.Errorf("the error of %s is %v, want one that says that it is ambiguous", start, err)
@@ -148,7 +148,7 @@ func TestARevisionThatAShallowCloneDoesNotHaveIsToldWithHowToFetchIt(t *testing.
 	r.git("branch", "before", "HEAD~1")
 	shallow := r.clone("--depth=1")
 	for _, name := range []string{"before", "HEAD~2"} {
-		_, err := churn.RevisionOf(shallow.dir, name)
+		_, err := located(t, shallow.dir).RevisionOf(name)
 
 		want := "the repository is a shallow clone that does not have the revision " + name + "; fetch the whole history with " +
 			"`git fetch --unshallow`, or with `fetch-depth: 0` in the checkout of a GitHub workflow"
@@ -175,7 +175,7 @@ func TestARevisionThatOnlyARemoteHasIsToldWithTheNameToGive(t *testing.T) {
 		clone.git("checkout", "--quiet", "--detach")
 		clone.git("branch", "--quiet", "--delete", "--force", "main")
 		for name, remote := range map[string]string{"main": "origin/main", "team/topic": "origin/team/topic", "only": "fork/only"} {
-			_, err := churn.RevisionOf(clone.dir, name)
+			_, err := located(t, clone.dir).RevisionOf(name)
 
 			want := "the revision " + name + " does not exist in the repository, but the branch " + remote + " of a remote does: give " + remote + " in its place"
 			if !errors.Is(err, churn.ErrNoRevision) || err.Error() != want {
@@ -184,7 +184,7 @@ func TestARevisionThatOnlyARemoteHasIsToldWithTheNameToGive(t *testing.T) {
 			revisionOf(t, clone.dir, remote)
 		}
 		for _, name := range []string{"topic", "mai", "m*", "in/main"} {
-			if _, err := churn.RevisionOf(clone.dir, name); err == nil || strings.Contains(err.Error(), "remote") {
+			if _, err := located(t, clone.dir).RevisionOf(name); err == nil || strings.Contains(err.Error(), "remote") {
 				t.Errorf("the error of the revision %s is %v, want one that names no branch of a remote", name, err)
 			}
 		}

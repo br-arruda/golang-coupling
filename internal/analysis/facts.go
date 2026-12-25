@@ -13,7 +13,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
-// factsOf gathers what this analysis did not look at. The history and the error are the two that churn.Read gave.
+// factsOf gathers what this analysis did not look at. The history and the error are the two that churn.Place.Read gave.
 func factsOf(settings rules, found *source.Discovery, reading *source.Reading, history churn.History, noHistory error) manifest.Facts {
 	facts := factsOfReading(settings, found, reading)
 	facts.NoHistory, facts.GitWords = whyNoHistory(noHistory)

@@ -17,7 +17,7 @@ func analyzed(asked *request) (*analysis.Analysis, *output.Baseline, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	current, err := analysis.Run(asked.analysis)
+	current, err := revision.Now()
 	if err != nil {
 		return nil, nil, err
 	}

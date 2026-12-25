@@ -57,19 +57,20 @@ const MaxDirectories = 8
 // DefaultMonths is the window when none is given.
 const DefaultMonths = 6
 
-// Read reads the commits of the whole repository that holds the path, from that number of calendar months before the
+// Read reads the commits of the whole repository that holds the place, from that number of calendar months before the
 // present. Zero months stand for none given, and a negative number is an error. A history that cannot be read whole is
 // an error, ErrNoRepository, ErrNoGit, OldGit, UnreadIndex or ErrGitFailed when git is why.
-func Read(path string, months int, present time.Time) (History, error) {
-	root, err := repositoryOf(path)
+// What a commit did in a directory that is no part of the project, by its absolute path, is as if it were not there.
+func (p *Place) Read(months int, present time.Time, isPart func(directory string) bool) (History, error) {
+	root, err := p.repository()
 	if err != nil {
 		return History{}, err
 	}
-	return readFrom(root, "HEAD", months, present)
+	return readFrom(root, "HEAD", months, present, isPart)
 }
 
 // readFrom reads the commits of the window among this one and all those before it.
-func readFrom(root, last string, months int, present time.Time) (History, error) {
+func readFrom(root, last string, months int, present time.Time, isPart func(directory string) bool) (History, error) {
 	if months < 0 {
 		return History{}, fmt.Errorf("a history of %d months: the number cannot be negative", months)
 	}
@@ -77,7 +78,7 @@ func readFrom(root, last string, months int, present time.Time) (History, error)
 	if err != nil {
 		return History{}, err
 	}
-	changes, err := changesOf(root, commits)
+	changes, err := changesOf(root, commits, isPart)
 	if err != nil {
 		return History{}, err
 	}

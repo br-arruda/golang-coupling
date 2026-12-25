@@ -60,6 +60,7 @@ func TestTheSeriesOfASmallRepositoryIsTheOneThatIsKept(t *testing.T) {
 }
 
 func TestTheSeriesTakesTwelveCommitsWithNoNumberAndGoesWithTheOtherFlags(t *testing.T) {
+	t.Parallel()
 	root := changingShop(t) // of 26 commits
 	stable := filepath.Join(root, "stable.toml")
 	write(t, stable, "[subdomains]\ngeneric = ['**']\n")

@@ -152,12 +152,16 @@ type Absent struct {
 // reads no content, and asks for none. It asks also a git that is not supported, whose answer to this is the same: without it,
 // the code that is left out would look like code that nobody has.
 func NotCheckedOut(directory string) (root string, absent Absent, err error) {
-	root, err = rootOf(directory)
-	if err != nil {
-		return "", Absent{}, err
+	return placeOf(directory).NotCheckedOut()
+}
+
+// NotCheckedOut is the function of this name for a place that was found.
+func (p *Place) NotCheckedOut() (root string, absent Absent, err error) {
+	if p.why != nil {
+		return "", Absent{}, p.why
 	}
-	index, err := indexOf(root, directory)
-	return root, Absent{index.skipped, submodulesNotIn(root, index.submodules)}, err
+	index, err := indexOf(p.root, p.Directory)
+	return p.root, Absent{index.skipped, submodulesNotIn(p.root, index.submodules)}, err
 }
 
 // submodulesNotIn are those of these submodules of a repository that are not checked out, and those of the others.

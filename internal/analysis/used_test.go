@@ -279,9 +279,7 @@ func TestAPackageThatOftenChangesInsideIsNoRiskForThoseThatShareWhatDoesNotChang
 		files[fmt.Sprintf("p%d/p.go", i)] = fmt.Sprintf("package p%d\n", i)
 	}
 	repository := repositoryOf(t, files)
-	for range 26 {
-		commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"))
-	}
+	commitChanges(t, repository, 26, filepath.Join(repository, "internal", "rates", "now.go"))
 	none := uint(0)
 	options := analysis.Options{Path: repository, AllIssues: true, MaxDependents: &none}
 
@@ -351,9 +349,7 @@ func TestWhatOthersUseOfAHubIsNotToldByAHistoryThatIsNoEvidence(t *testing.T) {
 func TestTheEarlierFilesThatTheRepositoryLacksAreToldInANoteAndInTheIssuesThatNeedThem(t *testing.T) {
 	const why = ", because the earlier versions of the files of the"
 	repository := repositoryOf(t, writesAVariable)
-	for range 26 {
-		commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"))
-	}
+	commitChanges(t, repository, 26, filepath.Join(repository, "internal", "rates", "now.go"))
 	git(t, repository, "config", "uploadpack.allowFilter", "true")
 	partial := filepath.Join(realDirectory(t), "partial")
 	git(t, repository, "clone", "--quiet", "--no-local", "--filter=blob:none", repository, partial)
@@ -414,9 +410,7 @@ func TestInAShallowCloneNoVariableAndNoHubIsToldAsStable(t *testing.T) {
 	} {
 		t.Run("a variable "+name, func(t *testing.T) {
 			repository := repositoryOf(t, writesAVariable)
-			for range 27 {
-				commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"))
-			}
+			commitChanges(t, repository, 27, filepath.Join(repository, "internal", "rates", "now.go"))
 			commitFiles(t, repository, map[string]string{"internal/rates/now.go": test.last})
 			clone := filepath.Join(realDirectory(t), "clone")
 			git(t, repository, "clone", "--quiet", "--no-local", "--depth=28", repository, clone) // 27 commits and the edge
@@ -460,9 +454,7 @@ func TestWhatAPackageSharesIsWeighedAtARevisionAsInTheCheckout(t *testing.T) {
 	files["internal/rates/spare.go"] = "package rates\n\nconst Spare = 1\n"
 	repository := repositoryOf(t, files) // in one commit, which is wide
 	rates := filepath.Join(repository, "internal", "rates", "now.go")
-	for range 25 {
-		commitChange(t, repository, rates)
-	}
+	commitChanges(t, repository, 25, rates)
 	commitFiles(t, repository, map[string]string{"internal/rates/spare.go": "package rates\n\nconst Spare = 2\n"})
 	together := usersOf("rates.Limit")
 	together["internal/rates/made.go"] = generated + "const Limit = 2\n"

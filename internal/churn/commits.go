@@ -1,6 +1,8 @@
 package churn
 
 import (
+	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -71,10 +73,20 @@ type change struct {
 	versions []FileChange
 }
 
-// changesOf gives the change of each of the commits. A renamed file is a removed one and an added one, because git is not
+// changesOf gives the change of each of the commits to the directories that are part of the project. A renamed file is a removed one and an added one, because git is not
 // told to look for renames: both directories are changed, whether or not git would find that it is one file. A merge
 // changes nothing: its files are those of the commits it joins.
-func changesOf(root string, commits []commit) ([]change, error) {
+func changesOf(root string, commits []commit, isPart func(directory string) bool) ([]change, error) {
+	known := map[string]bool{}
+	isPartWith := func(file string) bool {
+		directory := path.Dir(file)
+		is, isKnown := known[directory]
+		if !isKnown {
+			is = isPart(filepath.Join(root, filepath.FromSlash(directory)))
+			known[directory] = is
+		}
+		return is
+	}
 	var names strings.Builder
 	days := map[string]int64{}
 	for _, each := range commits {
@@ -95,7 +107,7 @@ func changesOf(root string, commits []commit) ([]change, error) {
 		day, isCommit := days[record]
 		switch {
 		case done != "": // git writes what was done to a file before its path
-			if strings.HasSuffix(record, ".go") {
+			if strings.HasSuffix(record, ".go") && isPartWith(record) {
 				changes[len(changes)-1].add(record, done)
 			}
 			done = ""

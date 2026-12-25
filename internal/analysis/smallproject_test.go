@@ -3,12 +3,9 @@ package analysis_test
 import (
 	"fmt"
 	"maps"
-	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
@@ -201,24 +198,13 @@ func constantsFrom(first int) string {
 func repositoryThatChanged(t *testing.T, first map[string]string, change func(commit int) map[string]string) string {
 	t.Helper()
 	var written strings.Builder
-	commit := func(at time.Time, files map[string]string) {
-		fmt.Fprintf(&written, "commit refs/heads/main\ncommitter Someone <someone@example.com> %d +0000\ndata 8\na change\n", at.Unix())
-		for _, name := range slices.Sorted(maps.Keys(files)) {
-			fmt.Fprintf(&written, "M 100644 inline %s\ndata %d\n%s\n", name, len(files[name]), files[name])
-		}
-	}
-	commit(present.AddDate(-1, 0, 0), together(map[string]string{"go.mod": "module example.com/shop\n"}, first))
+	writeCommit(&written, present.AddDate(-1, 0, 0), "", together(map[string]string{"go.mod": "module example.com/shop\n"}, first))
 	for i := range 30 {
-		commit(present.AddDate(0, 0, i-40), change(i))
+		writeCommit(&written, present.AddDate(0, 0, i-40), "", change(i))
 	}
 	root := realDirectory(t)
 	git(t, root, "init", "--quiet", "--initial-branch=main")
-	command := exec.Command("git", "fast-import", "--quiet")
-	command.Dir, command.Stdin = root, strings.NewReader(written.String())
-	command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("this test needs git: git fast-import: %v\n%s", err, output)
-	}
+	importCommits(t, root, written.String())
 	git(t, root, "reset", "--quiet", "--hard")
 	return root
 }

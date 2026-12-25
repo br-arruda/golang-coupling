@@ -19,15 +19,6 @@ var (
 	ErrGitFailed    = errors.New("git failed")
 )
 
-// repositoryOf is rootOf for what needs a git that is supported.
-func repositoryOf(path string) (string, error) {
-	root, err := rootOf(path)
-	if err != nil {
-		return "", err
-	}
-	return root, isSupported(root)
-}
-
 // oldestMinor is the number after "2." of the oldest git that is supported, the one of Ubuntu 22.04. The tests run with it.
 const oldestMinor = 34
 

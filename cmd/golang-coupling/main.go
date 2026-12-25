@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
-	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/output"
@@ -116,7 +115,7 @@ func analyze(asked *request, stdout, stderr io.Writer) (passed bool, err error) 
 // writeTo writes in this file, or to the standard output when there is none. The temporary files are removed first: a command
 // that is being ended waits there, and does not write an answer that was made without them.
 func writeTo(file string, stdout io.Writer, write func(io.Writer) error) error {
-	if err := churn.RemoveTemporary(); err != nil {
+	if err := removeTemporary(); err != nil {
 		return err
 	}
 	if file != "" {

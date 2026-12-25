@@ -1,7 +1,7 @@
 # ADR-008 — The review of a change is told by declarations, and the design review of the original is not ported whole
 
 **Date:** 2026-12-24
-**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed. Revised after the review of round 12: a struct changes for others, by the order or the number of its fields, where a literal of it with no keys was found. Revised with story 70: the packages whose tests may cover a change, as candidates. Revised again after the review of round 13: a literal with no keys depends on the sequence of the fields with their types, of any struct that an exported name leads to. Revised with story 71: the review starts with the issues that the change made
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed. Revised after the review of round 12: a struct changes for others, by the order or the number of its fields, where a literal of it with no keys was found. Revised with story 70: the packages whose tests may cover a change, as candidates. Revised again after the review of round 13: a literal with no keys depends on the sequence of the fields with their types, of any struct that an exported name leads to. Revised with story 71: the review starts with the issues that the change made. Revised again on 2026-12-25 with story 72 and bugs 103 and 113: the document for an agent, and a command that can be pasted into a POSIX shell and into PowerShell.
 
 ## Context
 
@@ -74,20 +74,22 @@ package that uses the declaration depends on is not as it was, and as a change i
   was found in another package: such a literal stops compiling, or gives another field with no
   error. Where one was found, any change of that sequence — a field more or less, another order, a
   field in a place that is another field or has another type — tells the struct as changed for
-  others. Another package can write one of a struct whose fields are all exported and that an
-  exported name leads to: its own, an alias, a type defined from it, or a list or a map that leaves
-  the type out; the literal is found by the type that it is written for, through the types that
-  other packages define from the struct. A field that only has another name in the same place, with
-  the same type, is no change of the struct. The review says the reason and shows those literals
-  first. Where none was found in what was read, the struct is told as if there were none, and is
-  named under what is not known: one may be in a test, in a generated file or outside the project. A
-  struct that lost its last field has no field to tie the values of such a literal to, and the
-  literal is found all the same. Where a field is removed and such a literal is found, the entry of
-  the field says that the literals are told with the struct, and not that nothing is left without
-  it. As first written the rule compared the order and the number of the fields of an exported
-  struct, and the review of round 13 showed a field removed with another put in its place, and a
-  struct that is not exported reached by an exported alias, both told as inside. The order of the
-  methods of an interface is nothing that another package depends on;
+  others. Fields that change places in a struct with one that is not exported are a change only
+  inside, since no other package can write such a literal. Another package can write one of a struct
+  whose fields are all exported and that an exported name leads to: its own, an alias, a type
+  defined from it, or a list or a map that leaves the type out; the literal is found by the type
+  that it is written for, through the types that other packages define from the struct. A field that
+  only has another name in the same place, with the same type, is no change of the struct. The
+  review says the reason and shows those literals first. Where none was found in what was read, the
+  struct is told as if there were none, and is named under what is not known: one may be in a test,
+  in a generated file or outside the project. A struct that lost its last field has no field to tie
+  the values of such a literal to, and the literal is found all the same. Where a field is removed
+  and such a literal is found, the entry of the field says that the literals are told with the
+  struct, and not that nothing is left without it. As first written the rule compared the order and
+  the number of the fields of an exported struct, and the review of round 13 showed a field removed
+  with another put in its place, and a struct that is not exported reached by an exported alias,
+  both told as inside. The order of the methods of an interface is nothing that another package
+  depends on;
 - of a field, its type; a field whose type has no name is one declaration, whole, so a change of a
   part of it is told by the name of the field, where a trace names the part;
 - of a constant, its type and its value as it is written, since the value goes into the packages
@@ -161,12 +163,26 @@ A changed package with no test file is told as that, and not as untested; one wh
 not read is told apart. Of a test file only the imports are read, so a package whose tests reach the
 change through other packages, or through a name that is as it was, is missed. On 60 commits each of
 Helm and of Jaeger a change had a median of 4 and of 3 candidates, and at most 21. A command that
-the review prints, pasted into a POSIX shell, runs exactly the program and the arguments that it
-shows, whatever the names are: a word that is not all of characters known to be plain is between
-single quotes, a name with a character that is not seen as it is gets no command and is told, and
-`--json` gives each command as a list of arguments. As first written such a name was put between
-double quotes, inside which a shell still runs what `$(…)` holds, and the join of the story ran the
-command of a directory name by pasting the line.
+the review prints, pasted into a POSIX shell or into PowerShell, runs exactly the program and the
+arguments that it shows, whatever the names are, by one rule on every system: a word that is not all
+of characters known to be plain is between single quotes, `@` and `,` among them; a name with a
+single quote, straight or typographic, or with a character that is not seen as it is gets no command
+and is told; and `--json` gives each command as a list of arguments, which is what a program uses.
+`cmd.exe` is not supported, as it takes no single quotes, and `GOWORK=off` in front is for a POSIX
+shell alone: the review says both, and what to do in PowerShell. As first written such a name was
+put between double quotes, inside which a shell still runs what `$(…)` holds, and the join of the
+story ran the command of a directory name by pasting the line. As corrected then, the rule was for a
+POSIX shell alone; in PowerShell a single quote inside a name ends the text, a typographic one too,
+and what follows it ran (bug 113). The cost of the one rule is that a path such as `/home/o'brien/x`
+gets no command, in any shell nor in `--json`.
+
+`--agent` gives one JSON document with a format and a version of its own,
+`golang-coupling/agent-review`, for a change (`--changed-since REF`) or for a package that is about
+to change (`--focus PACKAGE`), and is refused without one of the two (story 72). Each list has a
+limit and says how many entries it left out; what was not analyzed is never cut. It has no path of
+the machine and nothing of its state. Nothing that the project wrote is in it but names, each in a
+field of its own or between quotes in a sentence, because an agent may take what it reads for a
+request. A focus tells no change and no issue.
 
 **The issues of the change** (story 71). The review starts with the issues of the comparison with
 the revision, from the same two analyses that `--baseline` makes: those with a changed package as
