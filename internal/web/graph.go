@@ -42,8 +42,8 @@ type graph struct {
 	// Groups are the parts of the list of the couplings.
 	Groups  []group `json:"groups"`
 	Summary string  `json:"summary"`
-	// Alone are the packages of the scope with no coupling here.
-	Alone alone `json:"alone"`
+	// Ends are the packages and the modules of all these couplings, and the packages of the scope that have none.
+	Ends ends `json:"ends"`
 	// LeftOut says what is not here, each with the query that brings it, when one does.
 	LeftOut []notice `json:"left_out"`
 	Beyond  beyond   `json:"beyond"`
@@ -73,9 +73,14 @@ type group struct {
 	Couplings []int  `json:"couplings"`
 }
 
-type alone struct {
-	Count int   `json:"count"`
-	Nodes []int `json:"nodes"`
+// ends has places in the list of the nodes, in the order that Text says.
+type ends struct {
+	Title string `json:"title"`
+	Text  string `json:"text"`
+	Count int    `json:"count"`
+	Nodes []int  `json:"nodes"`
+	// Alone are those with no coupling here.
+	Alone []int `json:"alone"`
 }
 
 type filter struct {
@@ -364,7 +369,7 @@ func (g graphs) graphFor(asked question) graph {
 	all, across := g.split(asked.scope)
 	d := drawing{g, asked, graph{
 		Version: graphVersion, Project: g.document.Project, Query: asked.query(), Scope: asked.scope, Above: g.above(asked),
-		Nodes: []node{}, Couplings: []line{}, Alone: alone{Nodes: []int{}}, LeftOut: []notice{}, Inside: []way{},
+		Nodes: []node{}, Couplings: []line{}, LeftOut: []notice{}, Inside: []way{},
 	}, map[node]int{}}
 	d.Title, d.Name = g.titleOf(asked.scope)
 	shown := g.passing(asked, all)
@@ -373,7 +378,7 @@ func (g graphs) graphFor(asked question) graph {
 		d.Couplings = append(d.Couplings, d.lineOf(each))
 	}
 	linked := len(d.Nodes)
-	d.addAlone()
+	d.Ends = d.allEnds(linked)
 	d.Summary = d.summary(linked)
 	d.Groups = d.groups()
 	d.addBeyond(g.passing(asked, across))
@@ -523,17 +528,41 @@ func (d *drawing) lineOf(each tie) line {
 	return told
 }
 
-func (d *drawing) addAlone() {
-	linked := len(d.Nodes)
-	for place := range d.document.Packages {
-		if !d.has(d.scope, place) {
+// allEnds adds to the nodes, of which the first have couplings here, the packages of the scope that have none.
+func (d *drawing) allEnds(linked int) ends {
+	told := ends{Title: "Packages", Nodes: []int{}, Alone: []int{}}
+	isHere := map[string]bool{}
+	for _, each := range d.Nodes {
+		isHere[each.Path] = each.Kind == "package" || isHere[each.Path]
+	}
+	for place, pkg := range d.document.Packages { // which are in the order of their names
+		if !isHere[pkg.Path] && !d.has(d.scope, place) {
 			continue
 		}
-		if at := d.packageAt(place); at >= linked {
-			d.Alone.Nodes = append(d.Alone.Nodes, at)
-			d.Alone.Count++
+		at := d.packageAt(place)
+		told.Nodes = append(told.Nodes, at)
+		if at >= linked {
+			told.Alone = append(told.Alone, at)
 		}
 	}
+	for at, each := range d.Nodes[:linked] {
+		if each.Kind == "module" {
+			told.Title = "Packages, and then modules outside the project"
+			told.Nodes = append(told.Nodes, at)
+		}
+	}
+	told.Count, told.Text = len(told.Nodes), "In the order of their names."
+	if told.Title != "Packages" {
+		told.Text = "The packages are in the order of their names."
+	}
+	if count := len(told.Alone); count > 0 {
+		verb := "have"
+		if count == 1 {
+			verb = "has"
+		}
+		told.Text += fmt.Sprintf(" %s no coupling here.", counted(count, "package")+" "+verb)
+	}
+	return told
 }
 
 func (d *drawing) summary(linked int) string {
@@ -552,11 +581,11 @@ func (d *drawing) summary(linked int) string {
 	case history > 0:
 		how = fmt.Sprintf(", %d of them only in the history", history)
 	}
-	return fmt.Sprintf("%s between %s%s.", counted(len(d.Couplings), "coupling"), d.ends(linked), how)
+	return fmt.Sprintf("%s between %s%s.", counted(len(d.Couplings), "coupling"), d.linkedEnds(linked), how)
 }
 
-// ends counts the packages and the modules among the first nodes, which are those of the couplings.
-func (d *drawing) ends(linked int) string {
+// linkedEnds counts the packages and the modules among the first nodes, which are those of the couplings.
+func (d *drawing) linkedEnds(linked int) string {
 	modules := 0
 	for _, each := range d.Nodes[:linked] {
 		if each.Kind == "module" {
@@ -666,7 +695,7 @@ func (d *drawing) addLeftOut(all, shown []tie) {
 		d.LeftOut = append(d.LeftOut, notice{fmt.Sprintf("The filters leave out %d of %s.", hidden, counted(considered, "coupling")), "Take the filters away", new(plain.query())})
 	}
 	if modules > 0 {
-		d.LeftOut = append(d.LeftOut, notice{notHere(modules, "to modules outside the project"), "Show them", new(d.with("modules", modulesShown))})
+		d.LeftOut = append(d.LeftOut, notice{notHere(modules, "to modules outside the project"), "Show the modules", new(d.with("modules", modulesShown))})
 	}
 	if d.Package == "" {
 		return

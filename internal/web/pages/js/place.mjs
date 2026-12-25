@@ -14,6 +14,27 @@ export function putContents(page, scroll) {
     if (contents) contents.scrollTop = scroll;
 }
 
+// So has a picture that is wider than its place.
+const pictureIn = page => page.querySelector('.picture')?.querySelector('.wide');
+
+export const pictureAt = page => pictureIn(page)?.scrollLeft ?? 0;
+
+export function putPicture(page, scroll) {
+    const box = pictureIn(page);
+    if (box) box.scrollLeft = scroll;
+}
+
+/** Moves the picture, and not the page, as little as it takes to have in sight what is chosen in it. */
+export function showInPicture(page) {
+    const box = pictureIn(page);
+    const chosen = box?.querySelector('.is-chosen');
+    if (!chosen) return;
+    const { left, right } = box.getBoundingClientRect();
+    const at = chosen.getBoundingClientRect();
+    if (at.left < left || at.right - at.left > right - left) box.scrollLeft -= left - at.left;
+    else if (at.right > right) box.scrollLeft += at.right - right;
+}
+
 /** Moves the contents, and not the page, as little as it takes to have this link of theirs in sight. */
 export function showInContents(page, link) {
     const contents = contentsIn(page);
@@ -49,7 +70,7 @@ function placeIn(sections) {
 /** The space that the stylesheet has on each side of the text of a cell, which hides nothing when it is out of sight. */
 export const BESIDE_A_CELL = 8;
 
-/** Says of each table that is wider than its box on which sides more of what it has is out of sight. The stylesheet puts the sign
+/** Says of each table or picture that is wider than its box on which sides more of what it has is out of sight. The stylesheet puts the sign
  *  there. */
 export function signCuts(page) {
     for (const cut of page.querySelectorAll('.cut')) {
@@ -58,6 +79,6 @@ export function signCuts(page) {
         if (sides.join(' ') === (cut.getAttribute('data-more') ?? '')) continue;
         if (sides.length) cut.setAttribute('data-more', sides.join(' '));
         else cut.removeAttribute('data-more');
-        cut.querySelector('.unseen').textContent = sides.length ? `More of this table is out of sight ${sides.map(side => `on the ${side}`).join(' and ')}.` : '';
+        cut.querySelector('.unseen').textContent = sides.length ? `More of this ${cut.getAttribute('data-what') ?? 'table'} is out of sight ${sides.map(side => `on the ${side}`).join(' and ')}.` : '';
     }
 }

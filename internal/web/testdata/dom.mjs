@@ -30,23 +30,26 @@ class Node {
     getAttribute(name) { return this.attributes[name] ?? null; }
     get dataset() { return Object.fromEntries(Object.entries(this.attributes).filter(([name]) => name.startsWith('data-')).map(([name, value]) => [name.slice(5), value])); }
     /** Where the page has it, as the test lays the page out: at the top of the window, with no height, when it does not. */
-    getBoundingClientRect() { return { top: 0, bottom: 0, ...layout(this) }; }
+    getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0, ...layout(this) }; }
     get scrollWidth() { return layout(this).scrollWidth ?? 0; }
     get clientWidth() { return layout(this).clientWidth ?? 0; }
     querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
-    /** The selector is a tag, a class, or a class of a tag. */
+    /** The selector is a tag, a class, a class of a tag, or "*" for all that is in it. */
     querySelectorAll(selector) {
+        if (selector === '*') return within(this, node => node !== this);
         const [tag, name] = selector.split('.');
         return within(this, node => (!tag || node.tag === tag) && (!name || (node.attributes.class ?? '').split(' ').includes(name)));
     }
     contains(node) { return within(this, each => each === node).length > 0; }
     blur() { document.activeElement = null; }
-    closest(tag) { return this.tag === tag ? this : null; }
+    closest(tag) { return this.tag === tag ? this : this.parent?.closest(tag) ?? null; }
+    remove() { this.parent.children = this.parent.children.filter(child => child !== this); }
+    click() { document.clicked?.(this); }
     set textContent(value) { this.children = [value]; this.told?.push(value); }
     get textContent() { return this.children.map(child => (typeof child === 'string' ? child : child.textContent)).join(''); }
 }
 
-globalThis.document = { createElement: tag => new Node(tag) };
+globalThis.document = { createElement: tag => new Node(tag), createElementNS: (_, tag) => new Node(tag) };
 
 function within(node, isWanted) {
     if (typeof node === 'string') return [];
@@ -71,6 +74,8 @@ const later = () => new Promise(done => setTimeout(done, 0));
  *  a text. The answers are what the server gives to each request of the document, the last of them for good. What it gives of the
  *  code is told with givesLines. */
 export async function browserAt(hash, ...answers) {
+    let onWidth;
+    const width = { matches: false, addEventListener: (_, listener) => { onWidth = listener; } };
     const ids = Object.fromEntries(['content', 'query', 'said', 'search', 'skip'].map(id => [id, new Node(id)]));
     ids.said.told = [];
     const listeners = {};
@@ -90,6 +95,7 @@ export async function browserAt(hash, ...answers) {
     Object.defineProperty(globalThis, 'scrollY', { configurable: true, get: () => scroll });
     Object.assign(globalThis, {
         innerHeight: 800,
+        matchMedia: () => width,
         addEventListener: (name, listener) => { listeners[name] = listener; },
         scrollTo: (x, y) => { scroll = y; },
         location: {
@@ -126,6 +132,8 @@ export async function browserAt(hash, ...answers) {
         /** How high the whole page is, in a window of 800 px. */
         isHigh: value => { height = value; },
         resize: () => listeners.resize({}),
+        /** The screen is as narrow as that of a phone, or it is not. */
+        narrow: async isSo => { width.matches = isSo; await later(); onWidth?.(); },
         element: selector => ids.content.querySelector(selector),
         /** The box of an element is scrolled by the person. */
         scrollBox: (box, y, x = 0) => { Object.assign(box, { scrollTop: y, scrollLeft: x }); listeners.scroll({ target: box }); return new Promise(done => setTimeout(done, 160)); },
@@ -149,6 +157,12 @@ export async function browserAt(hash, ...answers) {
             if (!link) throw new Error(`no link leads to ${address}`);
             press(link);
             if (!link.isStopped) location.hash = address;
+        }),
+        /** An element of the page is pressed, as what is drawn in a link of the picture. */
+        touch: element => act(() => {
+            press(element);
+            const link = element.closest('a');
+            if (!link.isStopped && !element.isStopped) location.hash = link.attributes.href;
         }),
         back: () => act(() => history.back()),
         forward: () => act(() => moveTo(now + 1)),

@@ -1,7 +1,10 @@
+import { drawingFor, fileNameOf, openForChosen, requestOf } from './couplings.mjs';
+import { el } from './dom.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
-import { contentsAt, elementAt, markSection, placeOf, putContents, showInContents, signCuts } from './place.mjs';
-import { addressOf, routeOf } from './route.mjs';
+import { keepLooks, placesIn } from './picture.mjs';
+import { contentsAt, elementAt, markSection, pictureAt, placeOf, putContents, putPicture, showInContents, showInPicture, signCuts } from './place.mjs';
+import { addressOf, couplingsAddress, routeOf } from './route.mjs';
 import { search } from './search.mjs';
 import { openFor, stillOpen } from './start.mjs';
 import { failurePage, pageOf } from './views.mjs';
@@ -15,15 +18,21 @@ let last = null; // the route of the page that is shown, the lists that are open
 // what is said of one that it does not have, until the person does more there
 let settled; // the wait for the end of a scroll
 const code = new Map(); // the lines around each place that was asked for, or why there are none
-let report = {}; // the report, once its view was opened, or why there is none
-let reached; // how the page of the report was reached while the report is awaited, and where it was left
+const answers = new Map(); // what the server gave to each request of a page, or why there is none
+let drawnFor; // what the page that is shown asked for
+let reached = null; // how the page that awaits an answer was reached, and where it was left
+const narrow = matchMedia('(max-width: 767px)'); // where the list of the couplings is above their picture
+
+/** What the page of a route asks of the server, which stays as it was when the command started. */
+const askedBy = ({ view, value }) => ({ report: '/api/report', couplings: requestOf(value) })[view];
+const answerTo = route => answers.get(askedBy(route)) ?? {};
 
 // Each entry of the history keeps how its page was left: the lists that were open, where it was scrolled to, with the contents of
 // the report, and what had the focus last. The page is drawn again on a way back or forward, so the panel puts it as it was, and
 // not the browser. The focus is kept when it moves: once the browser went to another entry, that of the page is out of reach.
 history.scrollRestoration = 'manual';
 const keep = more => history.replaceState({ ...history.state, ...more }, '');
-const keepPlace = more => keep({ scroll: scrollY, contents: contentsAt(content), ...more });
+const keepPlace = more => keep({ scroll: scrollY, contents: contentsAt(content), picture: pictureAt(content), ...more });
 
 const keepFocus = element => keep({ focus: placeOf(content, element) });
 
@@ -43,8 +52,11 @@ function show(page, isSaid = true) {
 
 /** Draws the page that was reached, with these lists open, and says what it is unless it was said already. */
 function draw(open, isSaid = true) {
-    const page = pageOf(panel, last.route, open, code, report);
+    const page = pageOf(panel, last.route, open, code, answerTo(last.route), narrow.matches);
+    const picture = drawnFor === askedBy(last.route) ? pictureAt(content) : 0;
     show(page, isSaid);
+    putPicture(content, picture);
+    drawnFor = askedBy(last.route);
     if (isSaid) last.none = page.none;
     last.open = open;
     open.forEach(read);
@@ -81,13 +93,17 @@ async function given(address, name) {
     }
 }
 
-/** Asks for the report, which stays as it was when the command started: once, or again when it did not arrive. */
-async function readReport() {
-    const tries = (report.tries ?? 0) + 1;
-    report = { ...report, isTrying: true };
-    report = { ...await given('/api/report', 'told'), tries };
-    if (last.route.view !== 'report') return;
-    if (report.told) {
+/** Asks for what the page of the route shows: once, or again when it did not arrive. A picture has its places before it is shown. */
+async function ask(route) {
+    const address = askedBy(route);
+    const before = answerTo(route);
+    const tries = (before.tries ?? 0) + 1;
+    answers.set(address, { ...before, isTrying: true });
+    const answer = { ...await given(address, 'told'), tries };
+    if (answer.told && route.view === 'couplings') answer.places = await placesIn(answer.told);
+    answers.set(address, answer);
+    if (askedBy(last.route) !== address) return;
+    if (answer.told) {
         const { how, ...left } = reached;
         keep(left); // the page that waited was short, and may have been scrolled since
         render(how);
@@ -99,14 +115,20 @@ async function readReport() {
 function render(how) {
     if (!panel) return;
     const route = routeOf(location.hash);
+    const { told, isTrying, isRefused } = answerTo(route);
     const open = history.state?.open ?? openFirst(panel, route);
-    keep({ open: [...open, ...openFor(panel, route).filter(id => !open.includes(id))] });
-    const { scroll, focus, contents } = history.state;
+    const wanted = [...openFor(panel, route), ...(told && route.chosen ? openForChosen(told, route.chosen) : [])];
+    keep({ open: [...open, ...wanted.filter(id => !open.includes(id))] });
+    const { scroll, focus, contents, picture } = history.state;
     const isWriting = document.activeElement === query;
+    const from = last?.route;
+    const isWaiting = Boolean(reached);
+    reached = null;
+    if (told && !isWaiting && how === 'followed' && isChoiceIn(from, route)) return choose(from, route);
     last = { route };
-    if (route.view === 'report' && !report.told) {
-        reached = { how, scroll, focus, contents };
-        if (!report.isTrying) readReport();
+    if (askedBy(route) && !told) {
+        reached = { how, scroll, focus, contents, picture };
+        if (!isTrying && !isRefused) ask(route);
     }
     draw(history.state.open);
     if (!isWriting || route.view !== 'search') query.value = route.view === 'search' ? route.value : '';
@@ -118,6 +140,8 @@ function render(how) {
     scrollTo(0, isNew ? 0 : scroll);
     markSection(content);
     if (!isNew) putContents(content, contents ?? 0);
+    if (!isNew) putPicture(content, picture ?? 0);
+    else showInPicture(content);
     if (isWriting) return;
     keepPlace();
     if (how === 'opened') return;
@@ -125,6 +149,27 @@ function render(how) {
     (focused || content.querySelector('h1')).focus({ preventScroll: true });
     showInContents(content, focused);
 }
+
+/** Whether a link leads from the page of some couplings to the same page, with something else chosen in it. */
+const isChoiceIn = (from, to) => from?.view === 'couplings' && to.view === 'couplings' && from.value === to.value && !to.section;
+
+/** Shows what was chosen in a page of couplings, which stays where it is, or closes it. What is chosen is said beside the list and the
+ *  picture, and has the focus; after it is closed, what it was chosen in has it. */
+function choose(from, route) {
+    const scroll = scrollY;
+    last = { route };
+    draw(history.state.open, false);
+    scrollTo(0, scroll);
+    showInPicture(content);
+    signCuts(content);
+    (whatIsChosen() ?? rowTo(couplingsAddress(from.value, from.chosen ?? {})) ?? content.querySelector('h1')).focus({ preventScroll: true });
+    keepPlace();
+}
+
+const whatIsChosen = () => content.querySelector('.chosen')?.querySelector('h2');
+
+/** The link of the list to this address, which the picture may have too. */
+const rowTo = address => [...content.querySelectorAll('li')].map(item => item.querySelector('a')).find(link => link?.getAttribute('href') === address);
 
 function reach(section) {
     const heading = sectionIn(content, section) ?? content.querySelector('h1');
@@ -140,7 +185,7 @@ addEventListener('popstate', () => {
     clearTimeout(settled);
     const how = history.state ? 'returned' : 'followed';
     if (how === 'followed') {
-        const open = last && stillOpen(last.route, routeOf(location.hash), last.open);
+        const open = last && stillOpen(last.route, routeOf(location.hash), last.open, narrow.matches);
         keep(open ? { open } : {});
     }
     render(how);
@@ -213,14 +258,29 @@ const does = {
         await reading;
         (again() ?? document.getElementById(`lines-${id}`)?.querySelector('pre'))?.focus({ preventScroll: true });
     },
-    async report() {
-        if (report.isTrying) return;
+    async ask() {
+        const { route } = last;
+        if (answerTo(route).isTrying) return;
         reached.how = 'tried';
-        const reading = readReport();
+        const asking = ask(route);
         draw(last.open);
         content.querySelector('button').focus();
-        await reading;
-        if (!report.told && last.route.view === 'report') content.querySelector('button').focus();
+        await asking;
+        if (answerTo(route).why && askedBy(last.route) === askedBy(route)) content.querySelector('button')?.focus();
+    },
+    /** Saves the picture as a file, which has the looks that the page gives to it now. */
+    save() {
+        const { told, places } = answerTo(last.route);
+        const drawing = drawingFor(panel, told, places);
+        const box = el('div', { class: 'unseen', 'aria-hidden': 'true' }, drawing);
+        content.append(box);
+        const text = new XMLSerializer().serializeToString(keepLooks(drawing, getComputedStyle));
+        box.remove();
+        const name = `${fileNameOf(told)}.svg`;
+        const address = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
+        el('a', { href: address, download: name }).click();
+        setTimeout(() => URL.revokeObjectURL(address), 1000);
+        said.textContent = `The picture is saved as ${name}.`;
     },
     async try() {
         if (failure.isTrying) return;
@@ -234,11 +294,15 @@ const does = {
 content.addEventListener('click', event => {
     const link = event.target.closest('a');
     if (link) {
+        const address = link.getAttribute('href');
         leave();
-        keepFocus(link); // which not every browser gives the focus to when it is clicked
-        if (link.getAttribute('href') === location.hash) { // the browser would do nothing
+        // Not every browser gives the focus to a link that is clicked, and the one of a picture is out of reach of the keyboard.
+        keepFocus(link.closest('svg') ? rowTo(address) ?? content.querySelector('.picture').querySelector('.wide') : link);
+        if (address === location.hash) { // the browser would do nothing
             event.preventDefault();
-            reach(routeOf(location.hash).section);
+            const { section, chosen } = routeOf(address);
+            if (chosen && !section && whatIsChosen()) whatIsChosen().focus({ preventScroll: true });
+            else reach(section);
         }
         return;
     }
@@ -256,6 +320,13 @@ content.addEventListener('toggle', ({ target }) => {
     keep({ open: last.open });
     if (target.open) read(target.id);
 }, true);
+
+// The order of the list and the picture is of the page, and not only of its looks, so that the keyboard goes as the eye does.
+narrow.addEventListener('change', () => {
+    if (last?.route.view !== 'couplings') return;
+    draw(last.open, false);
+    signCuts(content);
+});
 
 document.getElementById('skip').addEventListener('click', event => {
     event.preventDefault();

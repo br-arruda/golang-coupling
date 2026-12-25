@@ -132,6 +132,7 @@ test('a directory has what is in it, how much it is tied to with a link to where
     assert.deepEqual(rows(page), ['Name | Depends on | Used by', './internal/order package in this directory | 2 | 1', './internal/order/tax | 0 | 1']);
     assert.deepEqual(links(page), ['example.com/shop -> #/', './internal/ -> #/directories/internal',
         'Depends on 1 -> #/directories/internal/order?depends-on', 'Used by 1 -> #/directories/internal/order?used-by',
+        'See the couplings inside this directory -> #/couplings/?directory=internal%2Forder',
         './internal/order -> #/packages/internal/order', './internal/order/tax -> #/packages/internal/order/tax',
         './internal/store -> #/packages/internal/store', './cmd/shop -> #/packages/cmd/shop']);
     assert.equal(text(all(page, 'h1')[0]), './internal/order/');
@@ -149,7 +150,7 @@ test('a package has its facts, what it depends on and what uses it', () => {
     const own = all(page, 'section').find(each => each.attributes['aria-labelledby'] === 'volatility');
     assert.match(text(own), /^Volatility and declarations Volatility High .* Declares 3 functions, 1 type/);
     assert.deepEqual(links(page), ['example.com/shop -> #/', './internal/ -> #/directories/internal', './internal/order/ -> #/directories/internal/order',
-        'Depends on 2 -> #/packages/internal/order?depends-on', 'Used by 1 -> #/packages/internal/order?used-by',
+        'Depends on 2 -> #/packages/internal/order?depends-on', 'Used by 1 -> #/packages/internal/order?used-by', 'See its couplings, and how strong each is -> #/couplings/?package=internal%2Forder',
         'See the ranking -> #/start/?package/internal/order', 'Medium Global Complexity ./cmd/shop → ./internal/order -> #/issue/worst',
         'Medium Diagnostic Hidden Coupling ./cmd/shop → ./internal/store -> #/issue/hidden',
         './internal/order/tax -> #/packages/internal/order/tax', './internal/store -> #/packages/internal/store', './cmd/shop -> #/packages/cmd/shop']);

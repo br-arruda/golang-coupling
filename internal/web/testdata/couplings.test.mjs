@@ -1,0 +1,383 @@
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { all, browserAt, links, text } from './dom.mjs';
+import { pkg, shop } from './shop.mjs';
+import { drawingFor, fileNameOf } from '../pages/js/couplings.mjs';
+import { el } from '../pages/js/dom.mjs';
+import { keepLooks, kindOf, linesOfName, placesIn } from '../pages/js/picture.mjs';
+import { couplingsAddress, couplingsOf, routeOf } from '../pages/js/route.mjs';
+import { pageOf } from '../pages/js/views.mjs';
+
+// What the server gives, which a test of the server holds.
+const answers = JSON.parse(readFileSync(new URL('couplings.json', import.meta.url), 'utf8'));
+const small = query => structuredClone(answers.small[query]);
+
+const named = (...names) => names.map(name => ({ name, meaning: `What ${name} is` }));
+const levels = {
+    classification: named('Pain Zone', 'Not Classified', 'Global Complexity', 'Acceptable', 'Loose Coupling', 'High Cohesion'), strength: named('Intrusive', 'Functional', 'Model', 'Contract'),
+    distance: named('Adjacent', 'Different'), volatility: named('High', 'Medium', 'Low', 'Not known'), issue: named('Cascading Change Risk', 'Global Complexity', 'Hidden Coupling'),
+};
+
+/** The document of the project that has the couplings of an answer. */
+function panelOf({ nodes, couplings, ends }) {
+    const of = kind => ends.nodes.map(at => nodes[at]).filter(node => node.kind === kind);
+    const [packages, modules] = [of('package'), of('module')];
+    return shop({
+        packages: packages.map(({ path, not_read: notRead }, i) => pkg(path, notRead ? { not_read: true, volatility: {}, couplings_out: undefined } : { couplings_out: i, couplings_in: 2 })),
+        modules: modules.map(({ path }) => ({ path, versions: 'version: v0.1.0' })),
+        couplings: couplings.map(({ from, to }) => ({ source: packages.indexOf(nodes[from]), ...(nodes[to].kind === 'module' ? { module: modules.indexOf(nodes[to]) } : { target: packages.indexOf(nodes[to]) }) })),
+        levels, start: { ranking: { packages: [], total: 0 }, changed_together: { total: 0, lists: [], pairs: [], notes: [] } },
+    });
+}
+const panel = panelOf(small('modules=shown'));
+
+const byClass = (node, name) => node.querySelectorAll(`.${name}`);
+async function drawnAt(query, { chosen = null, open, isNarrow, section = '', graph = small(query), load } = {}) {
+    const places = await placesIn(graph, load);
+    return pageOf(panel, { view: 'couplings', value: query, chosen, section }, open, undefined, { told: graph, places }, isNarrow);
+}
+const pictureIn = page => byClass(page.content, 'picture')[0];
+const linesIn = page => pictureIn(page).querySelectorAll('.wide')[0].querySelectorAll('.tie');
+const boxesIn = page => pictureIn(page).querySelectorAll('.wide')[0].querySelectorAll('.box');
+const titles = page => all(page.content, 'h2').filter(title => !title.parent.attributes['aria-label']).map(text);
+
+test('an address has the part, the filters and what is chosen, and leads back to them', () => {
+    for (const [asked, chosen, section, address] of [
+        ['', null, '', '#/couplings/'], ['directory=pkg%2Fchart&strength=Model', null, '', '#/couplings/?directory=pkg%2Fchart&strength=Model'],
+        ['volatility=Not+known', { chosen: 'a b/c&d' }, '', '#/couplings/?volatility=Not+known&chosen=a+b%2Fc%26d'],
+        ['', { from: 'a', to: 'x.io/sql' }, 'picture', '#/couplings/?from=a&to=x.io%2Fsql&section=picture'],
+    ]) {
+        assert.equal(couplingsAddress(asked, chosen ?? {}, section), address);
+        assert.deepEqual(routeOf(address), { view: 'couplings', value: asked, chosen, section });
+    }
+    assert.equal(routeOf('#/couplings').view, 'couplings');
+    assert.equal(couplingsOf('package', '.'), '#/couplings/?package=.');
+});
+
+test('the picture has one line for each pair that the server says to draw, of the kind of its classification', async () => {
+    const graph = small('');
+    const page = await drawnAt('');
+    const lines = linesIn(page);
+    assert.equal(lines.length, graph.picture.couplings.length);
+    graph.picture.couplings.forEach((at, i) => {
+        const coupling = graph.couplings[at];
+        const { class: looks, href } = lines[i].attributes;
+        assert.equal(looks, `tie ${kindOf(coupling)}`);
+        assert.deepEqual(routeOf(href).chosen, { from: graph.nodes[coupling.from].path, to: graph.nodes[coupling.to].path });
+        assert.equal(byClass(lines[i], 'head').length, coupling.history ? 0 : 1, 'what only the history ties has no arrow');
+    });
+    assert.deepEqual(graph.couplings.map(kindOf), ['not-classified', 'loose-coupling', 'loose-coupling', 'loose-coupling', 'history']);
+    assert.deepEqual(boxesIn(page).map(box => box.attributes.class), ['box package', 'box package', 'box package not-read', 'box package', 'box package']);
+});
+
+test('the key says in words each kind of line and of box that is in the picture, and no other', async () => {
+    const keyAt = async query => all(byClass(pictureIn(await drawnAt(query)), 'key')[0], 'li').map(text);
+    const history = 'Only in the history: no code ties the two, and the same commits changed them';
+    assert.deepEqual(await keyAt(''), ['Not Classified: What Not Classified is', 'Loose Coupling: What Loose Coupling is', history, 'A package that was not analyzed']);
+    assert.deepEqual(await keyAt('issue=Hidden+Coupling'), [history]);
+    assert.ok((await keyAt('modules=shown')).includes('A module outside the project'));
+});
+
+test('the list has all that the server gives, in its order and its groups, with its numbers', async () => {
+    for (const query of ['', 'modules=shown', 'directory=internal%2Forder', 'package=internal%2Fstore', 'package=internal%2Fstore%2Fgone']) {
+        const graph = small(query);
+        const { content } = await drawnAt(query);
+        const sections = [...graph.groups, ...(graph.beyond.count ? [{ title: 'With the rest of the project', ...graph.beyond }] : []), graph.ends];
+        const told = titles({ content });
+        for (const { title, count: number, text: words } of sections) {
+            assert.ok(told.includes(`${title} ${number}`), `${title} ${number} in ${told}`);
+            assert.ok(text(content).includes(words), words);
+        }
+        const rows = byClass(content, 'ties').flatMap(list => all(list, 'a')).map(row => routeOf(row.attributes.href).chosen);
+        const pair = ({ from, to }) => ({ from: graph.nodes[from].path, to: graph.nodes[to].path });
+        assert.deepEqual(rows, [...graph.groups.flatMap(({ couplings }) => couplings.map(at => pair(graph.couplings[at]))), ...graph.beyond.couplings.map(pair)]);
+    }
+});
+
+test('a row says in words how strong a coupling is, and of a pair of the history that no code ties it', async () => {
+    const rows = all((await drawnAt('')).content, 'a').map(text);
+    assert.ok(rows.includes('./internal/order → ./internal/store Not Classified · Strength Functional · distance Different · volatility not known · 2 references · issue: Global Complexity, High'), rows.join('\n'));
+    assert.ok(rows.includes('./internal/order/tax and ./internal/store Only in the history · issue: Hidden Coupling, Medium'));
+    const ofPackage = (await drawnAt('package=internal%2Fstore')).content;
+    assert.ok(all(ofPackage, 'a').map(text).includes('./internal/order Not Classified · Strength Functional · distance Different · volatility not known · 2 references · issue: Global Complexity, High'), 'the title says the other end');
+    assert.deepEqual(titles({ content: ofPackage }).filter(title => /Depends|Used|together/.test(title)), ['Depends on 1', 'Used by 1', 'Changed together, with no code between them 1']);
+});
+
+test('each filter has its values with what each would show, and what they leave out is said with the way back to it', async () => {
+    const { content } = await drawnAt('strength=Contract');
+    const [filters] = byClass(content, 'filters');
+    assert.equal(text(all(filters, 'summary')[0]), 'Filters: strength contract');
+    for (const want of ['Contract 2 -> #/couplings/?strength=Contract', 'All 5 -> #/couplings/', 'Not known 0', 'Shown 3 -> #/couplings/?modules=shown&strength=Contract']) {
+        assert.ok(want.endsWith(' 0') ? text(filters).includes(want) : links(filters).includes(want), `${want} in ${links(filters)}`);
+    }
+    assert.equal(text(byClass(content, 'left-out')[0]), 'The filters leave out 3 of 5 couplings. Take the filters away 2 couplings to modules outside the project are not here. Show the modules');
+    assert.ok(links(byClass(content, 'left-out')[0]).includes('Take the filters away -> #/couplings/'));
+    assert.equal(text(all((await drawnAt('')).content, 'summary')[0]), 'Filters: none');
+});
+
+test('filters that leave nothing say so, with the way back, and draw nothing', async () => {
+    const { content, said } = await drawnAt('strength=Intrusive');
+    assert.equal(said, 'No coupling is here.');
+    assert.match(text(content), /No coupling is here\..*The filters leave out 5 of 5 couplings\. Take the filters away/);
+    assert.equal(pictureIn({ content }), undefined);
+    assert.ok(!text(content).includes('Save the picture'));
+});
+
+test('on a narrow screen the list is before the picture, which a link leads to, in the order of the page', async () => {
+    const [wide, narrow] = [titles(await drawnAt('')), titles(await drawnAt('', { isNarrow: true }))];
+    assert.ok(wide.indexOf('Picture') < wide.indexOf('Couplings of the code 4'));
+    assert.ok(narrow.indexOf('Picture') > narrow.indexOf('Packages 6'));
+    assert.ok(links((await drawnAt('', { isNarrow: true })).content).includes('The picture -> #/couplings/?section=picture'));
+});
+
+test('a large project has no picture and says why, then the directories, with those that have one told from the others', async () => {
+    const graph = answers.large[''];
+    const { content } = await drawnAt('', { graph });
+    assert.equal(pictureIn({ content }), undefined);
+    const [closer] = byClass(content, 'closer');
+    assert.equal(text(closer), 'Choose a part to see its picture 85 couplings would make a picture that nobody can follow: it has at most 60. '
+        + './a/ 25 packages, 24 couplings: has a picture ./b/ 25 packages, 61 couplings: too many for a picture ./c/ 25 packages, no coupling here');
+    assert.ok(titles({ content }).indexOf('Choose a part to see its picture') < titles({ content }).indexOf('Couplings of the code 85'));
+    assert.match(text((await drawnAt('directory=b', { graph: answers.large['directory=b'] })).content), /There is no directory below this one to choose\./);
+});
+
+test('what is chosen is told beside the picture and the list, and marked in both', async () => {
+    const page = await drawnAt('', { chosen: { from: 'internal/order', to: 'internal/store' } });
+    const [about] = byClass(page.content, 'chosen');
+    const told = text(about);
+    for (const want of ['./internal/order → ./internal/store', 'Not Classified', 'Strength Functional What Functional is', 'Volatility Not known What Not known is', 'References 2']) assert.ok(told.includes(want), `${want} in ${told}`);
+    assert.ok(links(about).includes('See the issue: Global Complexity, High -> #/issue/a1'));
+    assert.ok(links(about).includes('Close -> #/couplings/'));
+    assert.equal(byClass(pictureIn(page), 'is-chosen').length, 1);
+    assert.deepEqual(all(page.content, 'a').filter(link => link.attributes['aria-current'] === 'true').map(link => routeOf(link.attributes.href).chosen), [{ from: 'internal/order', to: 'internal/store' }]);
+    const node = await drawnAt('', { chosen: { chosen: 'internal/store' } });
+    assert.equal(byClass(pictureIn(node), 'is-chosen').length, 4, 'a package is marked with its three lines');
+    assert.match(text(byClass(node.content, 'chosen')[0]), /Used by 2 packages/);
+    const hidden = text(byClass((await drawnAt('', { chosen: { from: 'internal/order/tax', to: 'internal/store' } })).content, 'chosen')[0]);
+    assert.match(hidden, /Only in the history What Hidden Coupling is/);
+    assert.doesNotMatch(hidden, /Strength|Volatility/);
+});
+
+test('an address that names what is not here says so in true words, with where it is', async () => {
+    for (const [query, chosen, want, link] of [
+        ['', { chosen: 'nothing' }, 'nothing is not in this analysis.'],
+        ['directory=internal%2Forder', { chosen: 'tools' }, './tools is in the project, and has no coupling here.', 'See the couplings of ./tools -> #/couplings/?package=tools'],
+        ['', { chosen: 'x.io/sql' }, 'x.io/sql is a module outside the project, and no coupling with it is here.'],
+        ['', { from: 'tools', to: 'cmd/shop' }, 'The project has no coupling ./tools → ./cmd/shop.'],
+        ['strength=Contract', { from: 'internal/order', to: 'internal/store' }, 'The coupling ./internal/order → ./internal/store is in the project, and not here.',
+            'See it among those of its package -> #/couplings/?package=internal%2Forder&from=internal%2Forder&to=internal%2Fstore'],
+        ['', { from: 'cmd/shop', to: 'x.io/sql' }, 'The coupling ./cmd/shop → x.io/sql is in the project, and not here.',
+            'See it among those of its package -> #/couplings/?package=cmd%2Fshop&modules=shown&from=cmd%2Fshop&to=x.io%2Fsql'],
+        ['', { from: 'cmd/shop', to: '' }, 'The address names one end of a coupling, ./cmd/shop, and not the other.'],
+    ]) {
+        const page = await drawnAt(query, { chosen });
+        const [notice] = byClass(page.content, 'notice');
+        assert.ok(text(notice).startsWith(want), `${text(notice)}, want ${want}`);
+        assert.deepEqual(links(notice), link ? [link] : []);
+        assert.ok(page.said.startsWith(want));
+        assert.deepEqual(byClass(page.content, 'chosen').map(each => each.attributes.class), ['chosen is-empty']);
+    }
+    const tools = await drawnAt('', { chosen: { chosen: 'tools' } });
+    assert.match(text(byClass(tools.content, 'chosen')[0]), /^\.\/tools It has no coupling here\./, 'a package of the part is told, though it has none');
+});
+
+test('with no library the page says what to do, and has all the rest', async () => {
+    const page = await drawnAt('', { load: () => Promise.reject(new Error('Failed to fetch')) });
+    assert.match(text(pictureIn(page)), /^Picture The picture could not be drawn, .*did not load \(Failed to fetch\)\. The list has every coupling of it\..*load this page again\.$/);
+    assert.equal(all(byClass(page.content, 'ties')[0], 'a').length, 4);
+    assert.ok(!text(page.content).includes('Save the picture'));
+});
+
+test('when the file of the library is not there, only the picture is missing', async () => {
+    const pages = mkdtempSync(join(tmpdir(), 'pages-'));
+    try {
+        cpSync(new URL('../pages', import.meta.url), pages, { recursive: true });
+        rmSync(join(pages, 'lib'), { recursive: true });
+        const [views, picture] = await Promise.all(['views', 'picture'].map(name => import(join(pages, 'js', `${name}.mjs`))));
+        const graph = small('');
+        const places = await picture.placesIn(graph);
+        assert.match(places.why, /dagre/);
+        const couplings = views.pageOf(panel, { view: 'couplings', value: '', chosen: null, section: '' }, [], undefined, { told: graph, places });
+        assert.match(text(couplings.content), /The picture could not be drawn.*Couplings of the code 4/);
+        for (const [view, value] of [['overview', ''], ['directory', 'internal'], ['package', 'tools'], ['issues', ''], ['issue', 'worst'], ['start', ''], ['search', 'order']]) {
+            assert.ok(text(views.pageOf(panel, { view, value, section: '' }).content).length > 20, view);
+        }
+    } finally {
+        rmSync(pages, { recursive: true });
+    }
+});
+
+test('every number of the page is one that the server gave, and nothing is put in another order', async () => {
+    const graph = answers.large['directory=b'];
+    const told = structuredClone(graph);
+    told.groups[0].count = 1234;
+    told.ends.count = 5678;
+    told.filters[1].values[3].count = 4321;
+    told.summary = 'What the server says.';
+    told.groups[0].couplings.reverse();
+    const page = await drawnAt('directory=b', { graph: told });
+    const words = text(page.content);
+    for (const want of ['Couplings of the code 1234', 'Show all 1234', 'Packages 5678', 'Show all 5678', 'Model 4321', 'What the server says.']) assert.ok(words.includes(want), want);
+    const [first] = all(byClass(page.content, 'ties')[0], 'a').map(row => routeOf(row.attributes.href).chosen);
+    const last = graph.couplings.at(-1);
+    assert.deepEqual(first, { from: graph.nodes[last.from].path, to: graph.nodes[last.to].path });
+    for (const name of ['couplings', 'picture', 'layers']) {
+        assert.doesNotMatch(readFileSync(new URL(`../pages/js/${name}.mjs`, import.meta.url), 'utf8'), /\.(?:sort|toSorted|reduce)\(/, name);
+    }
+});
+
+test('the drawing for a file is whole, says what it shows, and has its looks in itself', async () => {
+    const graph = small('strength=Contract');
+    const drawing = drawingFor(panel, graph, await placesIn(graph));
+    const words = text(drawing);
+    for (const want of ['The couplings of the whole project', 'shop', '2 couplings between 3 packages.', 'Filters. Strength: Contract.', 'Loose Coupling: What Loose Coupling is', './internal/order']) assert.ok(words.includes(want), `${want} in ${words}`);
+    assert.equal(all(drawing, 'a').length, 0);
+    const looks = element => ({ getPropertyValue: name => `${name} of ${element.attributes.class}` });
+    keepLooks(drawing, looks);
+    const parts = drawing.querySelectorAll('*');
+    assert.ok(parts.every(({ attributes }) => attributes.class === undefined && attributes.style === undefined));
+    for (const tag of ['path', 'rect']) for (const part of all(drawing, tag)) assert.match(part.attributes.stroke, /^stroke of /);
+    for (const part of all(drawing, 'text')) assert.match(part.attributes['font-size'], /^font-size of /);
+    assert.equal(fileNameOf(small('directory=internal%2Forder')), 'couplings-internal-order');
+    assert.equal(fileNameOf(graph), 'couplings');
+});
+
+test('a name is in two lines, the directories and what it is called, with its version', () => {
+    const lines = name => linesOfName({ path: name, name });
+    assert.deepEqual(lines('./pkg/chart/v2/loader'), ['./pkg/chart/v2/', 'loader']);
+    assert.deepEqual(lines('github.com/spf13/cobra/v2'), ['github.com/spf13/', 'cobra/v2']);
+    for (const one of ['./cmd', 'sql']) assert.deepEqual(lines(one), [one]);
+    assert.deepEqual(lines('.'), ['root of the', 'project']);
+});
+
+test('a name with a tag is a text of the picture', async () => {
+    const graph = small('');
+    graph.nodes[0].name = './<img src=x>';
+    const page = await drawnAt('', { graph });
+    assert.equal(all(page.content, 'img').length, 0);
+    assert.ok(text(boxesIn(page)[0]).includes('<img src=x>'));
+});
+
+// ---- In a browser ----
+
+const answersOf = address => small(address.replace(/^\/api\/graph\??/, '')) ?? { status: 404, text: 'No package "nope" is in this analysis.' };
+async function opened(hash, given = answersOf) {
+    const slow = await browserAt('#/', panel);
+    slow.givesLines(given);
+    if (hash !== '#/') await go(slow, hash);
+    return slow;
+}
+const go = async (browser, hash) => {
+    location.hash = hash;
+    for (let i = 0; i < 8; i++) await browser.settle();
+    await new Promise(done => setTimeout(done, 60));
+};
+const settled = () => new Promise(done => setTimeout(done, 60));
+
+test('a coupling is chosen in the picture or in the list, and the page stays where it is', async () => {
+    const browser = await opened('#/couplings/');
+    await browser.scrollTo(420);
+    const [line] = browser.element('.picture').querySelectorAll('.tie').filter(each => each.tag === 'a');
+    await browser.touch(line.querySelector('.line'));
+    assert.equal(browser.hash, line.attributes.href);
+    assert.equal(browser.focused, 'chosen');
+    assert.equal(browser.scroll, 420);
+    assert.equal(browser.asked.length, 1, 'nothing is asked again');
+    await browser.back();
+    assert.equal(document.activeElement.attributes.href, line.attributes.href, 'the row of the list has the focus, as nobody reaches the picture with the keyboard');
+    assert.equal(document.activeElement.closest('svg'), null);
+    await browser.forward();
+    assert.equal(browser.focused, 'chosen');
+    await browser.follow('#/couplings/');
+    assert.equal(document.activeElement.attributes.href, line.attributes.href);
+    assert.equal(browser.scroll, 420);
+});
+
+test('what is chosen again gets the focus, and the page does not go to its start', async () => {
+    const browser = await opened('#/couplings/?from=cmd%2Fshop&to=internal%2Forder');
+    await browser.scrollTo(300);
+    await browser.follow('#/couplings/?from=cmd%2Fshop&to=internal%2Forder');
+    assert.equal(browser.focused, 'chosen');
+    assert.equal(browser.scroll, 300);
+});
+
+test('the picture stays where it was moved to, also on the way back', async () => {
+    const browser = await opened('#/couplings/');
+    await browser.scrollBox(browser.element('.picture').querySelector('.wide'), 0, 90);
+    await browser.follow('#/couplings/?chosen=internal%2Fstore');
+    assert.equal(browser.element('.picture').querySelector('.wide').scrollLeft, 90);
+    await go(browser, '#/packages/tools');
+    await browser.back();
+    assert.equal(browser.element('.picture').querySelector('.wide').scrollLeft, 90);
+});
+
+test('another filter asks the server, and the filters stay open but on a narrow screen', async () => {
+    const browser = await opened('#/couplings/');
+    await browser.toggle('filters', true);
+    await browser.scrollTo(200);
+    await browser.follow('#/couplings/?strength=Contract');
+    await settled();
+    assert.equal(browser.element('.filters').attributes.open, '');
+    assert.equal(browser.said, '2 couplings between 3 packages.');
+    assert.equal(browser.scroll, 0);
+    assert.deepEqual(browser.asked, ['/api/graph', '/api/graph?strength=Contract']);
+    await browser.narrow(true);
+    await browser.follow('#/couplings/');
+    await settled();
+    assert.equal(browser.element('.filters').attributes.open, undefined);
+    assert.equal(browser.asked.length, 2, 'what was given is kept');
+});
+
+test('a screen that gets narrow has the list first', async () => {
+    const browser = await opened('#/couplings/');
+    const at = word => browser.text.indexOf(word);
+    assert.ok(at('An arrow goes') < at('Couplings of the code 4'));
+    await browser.narrow(true);
+    assert.ok(at('An arrow goes') > at('Couplings of the code 4'));
+});
+
+test('couplings that the server refuses, or that do not arrive, are told with what to do', async () => {
+    const refused = await opened('#/couplings/?package=nope', () => ({ status: 404, text: 'No package "nope" is in this analysis.\n' }));
+    assert.match(refused.text, /There are no such couplings No package "nope" is in this analysis\. See the couplings of the whole project/);
+    assert.equal(refused.said, 'No package "nope" is in this analysis.');
+
+    const browser = await opened('#/couplings/', () => new Error('Failed to fetch'));
+    assert.match(browser.text, /The couplings could not be loaded\. The command that serves this panel may have ended \(Failed to fetch\)/);
+    await browser.press('Try again');
+    await settled();
+    assert.match(browser.text, /still could not be loaded, after 2 tries/);
+    browser.givesLines(answersOf);
+    await browser.press('Try again');
+    await settled();
+    assert.match(browser.text, /The couplings of the whole project/);
+});
+
+test('a link to what is far in a list opens the list', async () => {
+    const browser = await opened('#/couplings/?directory=b', () => structuredClone(answers.large['directory=b']));
+    assert.match(browser.text, /Show all 61/);
+    const last = answers.large['directory=b'].couplings.at(-1);
+    const { nodes } = answers.large['directory=b'];
+    await go(browser, couplingsAddress('directory=b', { from: nodes[last.from].path, to: nodes[last.to].path }));
+    assert.doesNotMatch(browser.text, /Show all 61/);
+});
+
+test('the picture is saved as a file with the name of its part', async () => {
+    const browser = await opened('#/couplings/?directory=internal%2Forder');
+    Object.assign(globalThis, {
+        getComputedStyle: () => ({ getPropertyValue: () => 'red' }),
+        XMLSerializer: class { serializeToString(node) { return `<${node.tag}>${text(node)}`; } },
+    });
+    let saved;
+    document.clicked = link => { saved = link; };
+    await browser.press('Save the picture (SVG)');
+    assert.equal(saved.attributes.download, 'couplings-internal-order.svg');
+    assert.match(await (await import('node:buffer')).resolveObjectURL(saved.attributes.href).text(), /^<svg>The couplings inside \.\/internal\/order\//);
+    assert.equal(browser.said, 'The picture is saved as couplings-internal-order.svg.');
+    assert.equal(browser.element('.unseen .ground'), null);
+    assert.ok(browser.links.includes('Save these couplings (JSON) -> /api/graph?directory=internal%2Forder'));
+    assert.ok(el);
+});

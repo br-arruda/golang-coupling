@@ -25,10 +25,10 @@ function declared(selector, part = whole) {
 test('the links of the first page are rows of a list, each as high as a row and none over another', () => {
     const why = panel => all(pageOf(panel, { view: 'overview', value: '' }).content, 'div').find(each => each.attributes.class === 'why');
     const waysOf = panel => all(why(panel), 'ul').find(each => each.attributes.class === 'ways').children.map(text);
-    assert.deepEqual(waysOf(shop()), ['See the 7 issues, the worst first', 'See where to start', 'See what was not analyzed', 'Read the whole report']);
+    assert.deepEqual(waysOf(shop()), ['See the 7 issues, the worst first', 'See where to start', 'See the couplings between the packages', 'See what was not analyzed', 'Read the whole report']);
     const clean = shop({ total_issues: 0, issues: [] });
-    assert.deepEqual(waysOf(clean), ['See where to start', 'See what was not analyzed', 'Read the whole report']);
-    assert.equal(all(why(clean), 'a').length, 3, 'no link in the text above the rows, whose area would be over theirs');
+    assert.deepEqual(waysOf(clean), ['See where to start', 'See the couplings between the packages', 'See what was not analyzed', 'Read the whole report']);
+    assert.equal(all(why(clean), 'a').length, 4, 'no link in the text above the rows, whose area would be over theirs');
     const { display, 'min-height': height } = declared('.ways a');
     assert.deepEqual([display, height], ['inline-flex', 'var(--row)']);
 });
@@ -87,6 +87,39 @@ test('what is touched where to start is a row, and none is over another', () => 
     assert.deepEqual([display, padding, margin, height], ['flex', '8px 0', undefined, 'var(--row)']);
     assert.equal(declared('.wide .link', wide)['white-space'], 'nowrap');
     assert.equal(declared('.wide td:empty', narrow).display, 'none');
+});
+
+const KINDS = ['pain-zone', 'not-classified', 'global-complexity', 'acceptable', 'loose-coupling', 'high-cohesion', 'history', 'outside'];
+
+/** How much one colour is told from another, as the rules of access count it. */
+function contrast(...colours) {
+    const light = colours.map(colour => {
+        const [r, g, b] = [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16) / 255).map(part => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    });
+    return (Math.max(...light) + 0.05) / (Math.min(...light) + 0.05);
+}
+
+test('each kind of line is told from the ground and by more than its colour, and what is not known has not the one of what is good', () => {
+    const [light, dark] = [...sheet.matchAll(/:root \{([^}]*)\}/g)].map(([, body]) => Object.fromEntries([...body.matchAll(/--([a-z]+): (#[0-9a-f]{6});/g)].map(([, name, value]) => [name, value])));
+    const colourOf = kind => (declared(`.tie.${kind}`)['--tie'] ?? declared('.tie')['--tie']).match(/--([a-z]+)/)[1];
+    for (const theme of [light, { ...light, ...dark }]) {
+        for (const name of [...KINDS.map(colourOf), 'edge']) assert.ok(contrast(theme[name], theme.ground) >= 3, `${name} ${theme[name]} on ${theme.ground}`);
+    }
+    const drawn = KINDS.map(kind => {
+        const { 'stroke-width': width, 'stroke-dasharray': dashes } = { ...declared('.tie .line'), ...declared(`.tie.${kind} .line`) };
+        return `${width} ${dashes}`;
+    });
+    assert.equal(new Set(drawn).size, KINDS.length, drawn.join(', '));
+    assert.notEqual(colourOf('not-classified'), colourOf('loose-coupling'));
+    assert.notEqual(colourOf('outside'), colourOf('loose-coupling'));
+});
+
+test('what is chosen is in sight where the page is: beside it on a wide screen, and else over the end of it', () => {
+    const wide = sheet.split('\n@media (min-width: 1024px) {')[1].split('\n}')[0];
+    assert.deepEqual([declared('.chosen').position, declared('.chosen').bottom, declared('.chosen')['max-height']], ['sticky', '0', '45vh']);
+    assert.deepEqual([declared('.chosen', wide).top, declared('.chosen', wide).bottom, declared('.chosen', wide)['align-self']], ['16px', 'auto', 'start']);
+    assert.equal(declared('.couplings').display, undefined, 'in a grid of one column it would stay in its own row');
 });
 
 test('a table that moves in a box is 840 px wide at most, as any other', () => {

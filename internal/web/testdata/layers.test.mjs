@@ -32,3 +32,11 @@ test('each line goes from the edge of its first box to that of its last, and the
 test('with no library there is no picture, and why is told', async () => {
     assert.deepEqual(await inLayers(boxes, lines, () => Promise.reject(new Error('Failed to fetch'))), { why: 'Failed to fetch' });
 });
+
+test('a line with no arrow turns none of those that have one', async () => {
+    const drawn = await inLayers([box, box, box], [{ from: 0, to: 1 }, { from: 1, to: 2 }, { from: 2, to: 0, hasNoArrow: true }]);
+    const [first, second, third] = drawn.boxes.map(({ x }) => x);
+    assert.ok(first < second && second < third);
+    const points = drawn.lines[2];
+    assert.ok(points[0].x > points.at(-1).x, 'its points still go from the first of its ends to the other');
+});

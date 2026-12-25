@@ -1,11 +1,14 @@
 package web
 
 import (
+	"bytes"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -105,6 +108,15 @@ func (g graph) grouped() string {
 	return strings.Join(told, " | ")
 }
 
+// ended are the packages and the modules, with what is said of them.
+func (g graph) ended() string {
+	var names []string
+	for _, each := range g.Ends.Nodes {
+		names = append(names, g.Nodes[each].Name)
+	}
+	return fmt.Sprintf("%s %d: %s %s", g.Ends.Title, g.Ends.Count, g.Ends.Text, strings.Join(names, ", "))
+}
+
 // ties are the couplings by the names of their ends, with their directions.
 func (g graph) ties(lines []line) []string {
 	var told []string
@@ -152,8 +164,10 @@ func TestTheGraphOfTheProjectHasItsCouplingsInTheOrderOfTheDocument(t *testing.T
 	wantText(t, "title", got.Title, "The couplings of the whole project")
 	wantText(t, "summary", got.Summary, "5 couplings between 5 packages, 1 of them only in the history.")
 	wantText(t, "left out", got.texts(), "2 couplings to modules outside the project are not here.")
-	if got.Alone.Count != 1 || got.Nodes[got.Alone.Nodes[0]].Name != "./tools" || len(got.Picture.Couplings) != 5 || got.Picture.Text != "" {
-		t.Errorf("alone are %v and the picture is %+v, want tools and all the couplings", got.Alone, got.Picture)
+	wantText(t, "packages", got.ended(), "Packages 6: In the order of their names. 1 package has no coupling here. "+
+		"./cmd/shop, ./internal/order, ./internal/order/tax, ./internal/store, ./internal/store/gone, ./tools")
+	if len(got.Ends.Alone) != 1 || got.Nodes[got.Ends.Alone[0]].Name != "./tools" || len(got.Picture.Couplings) != 5 || got.Picture.Text != "" {
+		t.Errorf("alone are %v and the picture is %+v, want tools and all the couplings", got.Ends.Alone, got.Picture)
 	}
 	if want := []way{{"internal", "./internal/", "4 packages, 4 couplings: has a picture", 4, 4, true, "directory=internal"}}; !slices.Equal(got.Inside, want) {
 		t.Errorf("inside are %+v, want %+v", got.Inside, want)
@@ -168,9 +182,7 @@ func TestTheGraphOfADirectoryTellsApartWhatTiesItToTheRest(t *testing.T) {
 	wantText(t, "beyond", got.Beyond.Text, "3 couplings with the rest of the project: 1 from it, 1 to it, 1 only in the history.")
 	wantText(t, "title", got.Title, "The couplings inside ./internal/order/")
 	wantText(t, "summary", got.Summary, "1 coupling between 2 packages.")
-	if got.Alone.Count != 0 {
-		t.Errorf("alone are %v, want none", got.Alone)
-	}
+	wantText(t, "packages", got.ended(), "Packages 2: In the order of their names. ./internal/order, ./internal/order/tax")
 
 	filtered := small.graph(t, "directory=internal/order&strength=Contract")
 	wantTies(t, "beyond a filter", filtered.ties(filtered.Beyond.Couplings), "cmd/shop > internal/order")
@@ -183,6 +195,8 @@ func TestTheGraphOfAPackageHasOnlyItsOwnCouplingsEachWithItsDirection(t *testing
 		"in internal/order > internal/store", "out internal/store > internal/store/gone", "together internal/order/tax > internal/store", "out internal/store > x.io/sql")
 	wantText(t, "summary", got.Summary, "4 couplings between 4 packages and 1 module, 1 of them only in the history.")
 	wantText(t, "left out", got.texts(), "1 coupling of these packages with each other is not here.")
+	wantText(t, "packages", got.ended(), "Packages, and then modules outside the project 5: The packages are in the order of their names. "+
+		"./internal/order, ./internal/order/tax, ./internal/store, ./internal/store/gone, x.io/sql")
 
 	wantText(t, "groups", got.grouped(), "Depends on 2: The worst balance first. | Used by 1: The worst balance first. | "+
 		"Changed together, with no code between them 1: No code ties the two, and the same commits changed them. It is evidence of the history, to confirm: it may be a chance.")
@@ -315,6 +329,58 @@ func chain(packages, couplings int) drawn {
 		many.couplings = append(many.couplings, fmt.Sprintf(`p%03d > p%03d|"strength":"Contract","distance":"Different","volatility":"Low"`, from, to))
 	}
 	return many
+}
+
+// large has three directories: one that makes a picture, one with too many couplings for one, and one with none.
+func large() drawn {
+	many := drawn{directories: map[string][]string{"": {"a", "b", "c"}, "a": {}, "b": {}, "c": {}}}
+	for _, directory := range []string{"a", "b", "c"} {
+		for i := range 25 {
+			many.packages = append(many.packages, fmt.Sprintf("%s/p%02d", directory, i))
+		}
+	}
+	for i := range 85 {
+		directory, from, to := "a", i%24, i%24+1
+		if i >= 24 {
+			directory, from, to = "b", (i-24)%20, (i-24)%20+1+(i-24)/20
+		}
+		many.couplings = append(many.couplings, fmt.Sprintf(
+			`%s/p%02d > %s/p%02d|"strength":"Model","distance":"Adjacent","volatility":"Low","classification":"Loose Coupling","score":"1.00","references":%d`,
+			directory, from, directory, to, i+1))
+	}
+	return many
+}
+
+var writeAnswers = flag.Bool("write-answers", false, "write again the answers that the tests of the pages read")
+
+// The pages are tested with what the server gives, and not with what somebody wrote that it gives. After a change that is wanted:
+//
+//	go test ./internal/web -run TestThePagesAreTestedWithWhatTheServerGives -write-answers
+func TestThePagesAreTestedWithWhatTheServerGives(t *testing.T) {
+	const name = "testdata/couplings.json"
+	answers := map[string]map[string]graph{"small": {}, "large": {}}
+	for _, query := range []string{
+		"", "modules=shown", "directory=internal", "directory=internal%2Forder", "package=internal%2Fstore", "modules=shown&package=internal%2Fstore",
+		"package=internal%2Fstore%2Fgone", "package=tools", "issue=Hidden+Coupling", "strength=Intrusive", "strength=Contract",
+	} {
+		answers["small"][query] = small.graph(t, query)
+	}
+	for _, query := range []string{"", "directory=a", "directory=b", "directory=c"} {
+		answers["large"][query] = large().graph(t, query)
+	}
+	want, err := json.MarshalIndent(answers, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, '\n')
+	if *writeAnswers {
+		if err := os.WriteFile(name, want, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := os.ReadFile(name); err != nil || !bytes.Equal(got, want) {
+		t.Errorf("%s is not what the server gives (error %v): write it again as the comment of this test says", name, err)
+	}
 }
 
 func TestAPictureIsDrawnOnlyWhileAPersonCanFollowIt(t *testing.T) {
