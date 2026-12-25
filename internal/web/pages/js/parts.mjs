@@ -9,6 +9,12 @@ export const withNumber = (name, number) => (number === undefined ? `${name}: ${
 export const SEVERITIES = ['Critical', 'High', 'Medium', 'Low'];
 
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
+/** The words of the link to all the issues. They have an order only when their severities are not all one. */
+export function seeTheIssues({ summary, total_issues: total }) {
+    if (total === 1) return 'See the issue';
+    const [first, ...others] = SEVERITIES.filter(name => summary[`${name.toLowerCase()}_issues`] > 0);
+    return `See the ${total} issues, ${others.length ? 'the worst first' : `all of them ${first}`}`;
+}
 export const packages = number => count(number, 'package');
 /** What is typed in a terminal. It breaks only between two words, and only when no line of a narrow screen has room for it. */
 export const command = text => (text.length > FITS_A_LINE

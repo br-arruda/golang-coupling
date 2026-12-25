@@ -1,6 +1,6 @@
 import { el, pathParts, withCode } from './dom.mjs';
 import { issuePage, issuesOf, issuesPage, noIssue } from './issues.mjs';
-import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, showAll, ways, withNumber, withSectionOf } from './parts.mjs';
+import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, seeTheIssues, showAll, ways, withNumber, withSectionOf } from './parts.mjs';
 import { reportPage } from './report.mjs';
 import { addressOf } from './route.mjs';
 import { isNamed, nameIn, search } from './search.mjs';
@@ -84,7 +84,7 @@ function gradeSection(panel) {
             panel.total_issues === 0 ? noIssue(false) : null,
             el('ul', { class: 'ways' },
                 panel.total_issues === 0 ? null : el('li', { class: 'next' },
-                    el('a', { href: addressOf('issues') }, panel.total_issues === 1 ? 'See the issue' : `See the ${panel.total_issues} issues, the worst first`)),
+                    el('a', { href: addressOf('issues') }, seeTheIssues(panel))),
                 el('li', null, el('a', { href: addressOf('start') }, 'See where to start')),
                 el('li', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed')),
                 el('li', null, el('a', { href: addressOf('report') }, 'Read the whole report')))),
