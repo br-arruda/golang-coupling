@@ -42,7 +42,9 @@ func (c commandLine) document() commandDocument { return commandDocument{c.envir
 const singleQuotes = "'\u2018\u2019\u201a\u201b"
 
 // canBeShown says whether a word can be written so that a person can read it and that each of the two shells gives it back.
-func canBeShown(word string) bool { return legible.Is(word) && !strings.ContainsAny(word, singleQuotes) }
+func canBeShown(word string) bool {
+	return legible.Is(word) && !strings.ContainsAny(word, singleQuotes)
+}
 
 // plainCharacters are the characters that both shells take for themselves wherever they are in a word. Any other one may mean
 // something to one of them, as "@" and "," to PowerShell, so what has one is quoted.
