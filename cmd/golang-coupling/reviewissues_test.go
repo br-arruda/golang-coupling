@@ -78,6 +78,7 @@ func sparseOfAMove(t *testing.T) string {
 }
 
 func TestAReviewTellsTheIssuesThatTheComparisonTells(t *testing.T) {
+	t.Parallel()
 	changed, history := changedShop(t), shopWithAHistory(t)
 	sparse := sparseOfAMove(t)
 	for name, test := range map[string]struct {
@@ -114,6 +115,7 @@ func TestAReviewTellsTheIssuesThatTheComparisonTells(t *testing.T) {
 }
 
 func TestAnIssueThatOnlyCommitsMadeIsToldApartWithTheReason(t *testing.T) {
+	t.Parallel()
 	printed := succeed(t, "--changed-since", "v2", "--all", shopWithAHistory(t))
 
 	wantSaidOnce(t, printed, "\nNothing changed: no file is otherwise than at v2.\n", ", with no package that changed as its source or its target:\n",
@@ -147,6 +149,7 @@ func TestARevisionWithNoPackageHasItsIssuesNotCompared(t *testing.T) {
 
 // The review reads the revision for the declarations, for the uses and for the issues, and says once what it lacks.
 func TestAReviewSaysOnceWhatTheComparisonAndItLack(t *testing.T) {
+	t.Parallel()
 	sparse, renamed := sparseOfAMove(t), changedShop(t)
 	write(t, filepath.Join(renamed, "go.mod"), "module example.com/store\n\ngo 1.27\n")
 	generates := projectOf(t, map[string]string{

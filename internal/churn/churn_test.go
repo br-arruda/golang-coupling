@@ -19,7 +19,7 @@ import (
 
 func read(t *testing.T, path string, months int) churn.History {
 	t.Helper()
-	history, err := churn.Read(path, months, present)
+	history, err := located(t, path).Read(months, present, everything)
 	if err != nil {
 		t.Fatalf("Read(%q, %d) failed: %v", path, months, err)
 	}
@@ -584,7 +584,7 @@ func TestThePairsComeInTheSameOrderOnEveryRun(t *testing.T) {
 
 func wantFailure(t *testing.T, path string, want error, message string) {
 	t.Helper()
-	history, err := churn.Read(path, 6, present)
+	history, err := located(t, path).Read(6, present, everything)
 	for _, kind := range []error{churn.ErrNoRepository, churn.ErrNoGit, churn.ErrGitFailed} {
 		if got := errors.Is(err, kind); got != (kind == want) {
 			t.Errorf("the error %q is %q: %v, want %v", err, kind, got, kind == want)
@@ -697,7 +697,7 @@ func TestANegativeNumberOfMonthsIsAnError(t *testing.T) {
 	r := newRepository(t)
 	r.commitChange(daysAgo(9), "main.go")
 
-	history, err := churn.Read(r.dir, -1, present)
+	history, err := located(t, r.dir).Read(-1, present, everything)
 
 	if err == nil || !strings.Contains(err.Error(), "-1 months") {
 		t.Errorf("the error is %v, want one that names the -1 months", err)
@@ -708,9 +708,41 @@ func TestANegativeNumberOfMonthsIsAnError(t *testing.T) {
 }
 
 func TestAPathThatDoesNotExistIsNotAFailureOfGit(t *testing.T) {
-	_, err := churn.Read(filepath.Join(t.TempDir(), "nothing"), 6, present)
+	_, err := churn.Locate(filepath.Join(t.TempDir(), "nothing"))
 
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the error is %v, want one that says that the path does not exist", err)
+	}
+}
+
+func TestWhatIsNoPartOfTheProjectIsAsIfNoCommitHadChangedIt(t *testing.T) {
+	r := newRepository(t)
+	var others []string
+	for i := range churn.MaxDirectories + 1 {
+		others = append(others, fmt.Sprintf("other/d%d/o.go", i))
+	}
+	r.commitChange(daysAgo(9), append(others, "a/a.go", "b/b.go")...)
+	r.commitChange(daysAgo(8), others...)
+	asked := map[string]int{}
+	isPart := func(directory string) bool {
+		asked[directory]++
+		return !strings.HasPrefix(directory, filepath.Join(r.dir, "other")+string(filepath.Separator))
+	}
+
+	history, err := located(t, r.dir).Read(6, present, isPart)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if history.Counted != 1 || history.Wide != 0 || len(history.WideDirectoryCommits) != 0 {
+		t.Errorf("the history is %+v, want one commit that is counted and none that is wide", history)
+	}
+	if want := map[string]int{"a": 1, "b": 1}; !maps.Equal(history.DirectoryCommits, want) || len(history.Commits) != 2 {
+		t.Errorf("the history is %+v, want the commits of a and b", history)
+	}
+	for directory, times := range asked {
+		if times != 1 {
+			t.Errorf("%s was asked for %d times, want once", directory, times)
+		}
 	}
 }

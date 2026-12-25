@@ -10,21 +10,19 @@ run = [
 ]
 
 [tasks.lint]
-description = "Check formatting, vet and lint of the code, the workflows and the scripts, without rewriting any file"
+description = "Check formatting, vet and lint of the code, the workflows, the actions and the scripts, without rewriting any file"
 # Of this task alone, so that no other one installs them. actionlint also runs shellcheck, on the steps of the workflows, and
-# says nothing where it finds none.
-tools = { actionlint = "1.7.12", shellcheck = "0.12.0", zizmor = "1.33.1" }
+# says nothing where it finds none. yq reads the actions for it.
+tools = { actionlint = "1.7.12", shellcheck = "0.12.0", yq = "4.55.1", zizmor = "1.33.1" }
 # `golangci-lint run` reads only the files that this system builds; `fmt` reads every Go file, with the formatter
 # that .golangci.yml enables, gofmt.
 run = [
   "golangci-lint fmt --diff",
   "go vet ./...",
   "golangci-lint run",
-  # `style` is the lowest severity: every finding fails.
-  "shellcheck --severity=style scripts/*.sh",
-  "actionlint",
-  # Offline, so that the same commit has the same answer on every day.
-  "zizmor --offline --no-progress .github/workflows",
+  "scripts/lint-automation.sh",
+  # That each kind of mistake is still told: a linter that reads nothing finds nothing.
+  "scripts/lint-automation-test.sh",
 ]
 
 [tasks.test]

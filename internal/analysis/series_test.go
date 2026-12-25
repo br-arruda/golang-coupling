@@ -41,9 +41,9 @@ func analyzedAt(t *testing.T, moment analysis.Moment) *analysis.Analysis {
 func TestTheMomentsOfASeriesAreSpreadEvenlyFromTheOldestCommitToTheNewest(t *testing.T) {
 	t.Parallel()
 	repository := repositoryOf(t, writesAVariable) // of nine days before
-	for day := range 9 {
-		commitChangeAt(t, repository, present.AddDate(0, 0, day-8), filepath.Join(repository, "internal", "web", "web.go"))
-	}
+	days := daysBack(9)
+	slices.Reverse(days)
+	commitChangesAt(t, repository, days, filepath.Join(repository, "internal", "web", "web.go"))
 	for points, want := range map[int][]int{ // the days before the present
 		1: {0}, 2: {9, 0}, 3: {9, 5, 0}, 4: {9, 6, 3, 0}, 9: {9, 8, 7, 6, 5, 4, 3, 2, 0}, 10: {9, 8, 7, 6, 5, 4, 3, 2, 1, 0}, 12: {9, 8, 7, 6, 5, 4, 3, 2, 1, 0},
 	} {
@@ -92,9 +92,11 @@ func TestAMomentIsAnalyzedAsTheDirectoryWasOnItsDayWithTheConfigurationOfNow(t *
 	files["internal/tax/tax.go"] = "package tax\n"
 	repository := repositoryOf(t, files)
 	rates := filepath.Join(repository, "internal", "rates", "now.go")
+	var months []time.Time
 	for month := range 5 {
-		commitChangeAt(t, repository, present.AddDate(0, month+3, 0), rates, filepath.Join(repository, "internal", "tax", "tax.go"))
+		months = append(months, present.AddDate(0, month+3, 0))
 	}
+	commitChangesAt(t, repository, months, rates, filepath.Join(repository, "internal", "tax", "tax.go"))
 	now := present.AddDate(0, 7, 0)
 	checkout := filepath.Join(realDirectory(t), filepath.Base(repository))
 	git(t, repository, "clone", "--quiet", "--no-local", ".", checkout)
@@ -168,9 +170,7 @@ func TestTheReasonWhyAMomentCannotBeAnalyzedNamesNoRevision(t *testing.T) {
 
 func TestASeriesIsCutWhereTheHistoryOfAShallowCloneStarts(t *testing.T) {
 	repository := repositoryOf(t, writesAVariable)
-	for range 3 {
-		commitChange(t, repository, filepath.Join(repository, "internal", "web", "web.go"))
-	}
+	commitChanges(t, repository, 3, filepath.Join(repository, "internal", "web", "web.go"))
 	clone := filepath.Join(realDirectory(t), "clone")
 	git(t, repository, "clone", "--quiet", "--no-local", "--depth=2", repository, clone)
 

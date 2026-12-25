@@ -37,9 +37,7 @@ func shopThatChanged(t *testing.T) string {
 	in := func(file string) string {
 		return filepath.Join(repository, "services", "shop", "internal", filepath.FromSlash(file))
 	}
-	for range 2 {
-		commitChange(t, repository, in("bill/bill.go"), in("web/web.go"))
-	}
+	commitChanges(t, repository, 2, in("bill/bill.go"), in("web/web.go"))
 	git(t, repository, "tag", "v1")
 	git(t, repository, "rm", "--quiet", "-r", "services/shop/internal/old")
 	write(t, in("rates/now.go"), "package rates\n\nvar Current, Next int\n")
@@ -131,16 +129,12 @@ func TestTheAccidentalVolatilityOfARevisionCountsTheDaysOfItsOwnCommits(t *testi
 	files[".coupling.toml"] = "[subdomains]\ngeneric = ['internal/legacy']\n"
 	repository := repositoryOf(t, files)
 	legacy := filepath.Join(repository, "internal", "legacy", "large.go")
-	for range 11 {
-		commitChange(t, repository, legacy)
-	}
+	commitChanges(t, repository, 11, legacy)
 	git(t, repository, "tag", "one-day")
-	for day := range 7 {
-		if day == 5 {
-			git(t, repository, "tag", "six-days")
-		}
-		commitChangeAt(t, repository, present.AddDate(0, 0, -day), legacy)
-	}
+	days := daysBack(7)
+	commitChangesAt(t, repository, days[:5], legacy)
+	git(t, repository, "tag", "six-days")
+	commitChangesAt(t, repository, days[5:], legacy)
 	for revision, want := range map[string][]string{
 		"one-day":  nil,
 		"six-days": {"The package is Generic but changed on 6 days, in 17 commits (top-quartile threshold: 6 days)."},
