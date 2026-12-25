@@ -28,7 +28,7 @@ func TestTheSummaryOfAPathOrOfTheCurrentDirectoryIsPrinted(t *testing.T) {
 		printed := succeed(t, args...)
 
 		for _, want := range []string{
-			"Balanced Coupling Analysis: example.com/shop\n", "\nGrade: D | ", "- [High] Global Complexity: ./internal/web → ./internal/rates\n",
+			"Balanced Coupling Analysis: example.com/shop\n", "\nGrade: D (from the issues) | ", "- [High] Global Complexity: ./internal/web → ./internal/rates\n",
 		} {
 			if !strings.Contains(printed, want) {
 				t.Errorf("golang-coupling %v printed\n%s\nwant it to contain %q", args, printed, want)

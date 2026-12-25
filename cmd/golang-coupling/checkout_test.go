@@ -337,9 +337,9 @@ func TestCodeInASubmoduleThatIsNotCheckedOutKeepsTheGradeAtABAtBest(t *testing.T
 		files["web/web.go"] = "package web\n\nimport \"example.com/lib\"\n\nvar Port int\n\nfunc Set() { lib.Set() }\n"
 		whole, clone := shopWithASubmodule(t, files)
 
-		wantSaidOnce(t, succeed(t, "--summary", whole), "\nGrade: D | ", "\n  - [High] Global Complexity: ./lib → ./lib/state\n")
+		wantSaidOnce(t, succeed(t, "--summary", whole), "\nGrade: D (from the issues) | ", "\n  - [High] Global Complexity: ./lib → ./lib/state\n")
 		exits(t, 1, "--check", whole)
-		wantSaidOnce(t, succeed(t, "--summary", clone), "\nGrade: B | ", "\nWhy this grade: "+capped, note)
+		wantSaidOnce(t, succeed(t, "--summary", clone), "\nGrade: B (from the issues) | ", "\nWhy this grade: "+capped, note)
 		wantSaidOnce(t, exits(t, 0, "--check", clone), note)
 		wantSaidOnce(t, exits(t, 1, "--check", "--min-grade", "A", clone), note)
 		wantSaidOnce(t, succeed(t, "--baseline", "HEAD", clone), "\nGrade: B -> B\n"+capped+"\nBalance Score delta (mean of the couplings): 0.000\n",
