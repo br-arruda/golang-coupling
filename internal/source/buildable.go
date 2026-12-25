@@ -16,9 +16,10 @@ const maxFreeTags = 8
 
 // canBeBuilt says whether some choice of tags builds a file for the platform of the analysis. One that no choice builds, as one
 // for another system, declares nothing that the code that is built uses: that code would not compile. The system, the
-// architecture, cgo, the compiler and the version of Go are those of the platform, and any other tag is one that a build of the
-// project may set, that of an experiment of Go too. What cannot be told is taken as built by some choice; of a file that is not
-// there only the name tells.
+// architecture, cgo, the compiler and the version of Go are those of the platform, with the tags that Go always sets for them.
+// Any other tag is one that a build of the project may set, that of an experiment of Go too, and an experiment that Go turns on
+// by itself is one that a build may turn off. What cannot be told is taken as built by some choice; of a file that is not there
+// only the name tells.
 func canBeBuilt(file string) bool {
 	tags, isKnown := tagsFor(file)
 	return !isKnown || tags != nil
@@ -53,16 +54,16 @@ func tagsFor(file string) (tags []string, isKnown bool) {
 	return tags, true
 }
 
-// platformWith is the platform of the analysis with these tags, for which every file has this text.
+// platformWith is the platform of the analysis with these choices of tags, for which every file has this text.
 func platformWith(tags []string, text []byte) *build.Context {
 	with := platform
-	with.BuildTags = tags
+	with.BuildTags, with.ToolTags = tags, toolTags(tags)
 	with.OpenFile = func(string) (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(text)), nil }
 	return &with
 }
 
-// freeTags are the tags that decide whether Go builds a file and that a build for the platform may set. Go itself tells which
-// ones it reads, in the header and in the name, as it does for a directory in which this file is the only one.
+// freeTags are the choices of tags that decide whether Go builds a file and that a build for the platform may make. Go itself
+// tells which tags it reads, in the header and in the name, as it does for a directory in which this file is the only one.
 func freeTags(file string, text []byte) []string {
 	itself, err := os.Stat(file)
 	if err != nil {
@@ -71,9 +72,11 @@ func freeTags(file string, text []byte) []string {
 	alone := platformWith(nil, text)
 	alone.ReadDir = func(string) ([]fs.FileInfo, error) { return []fs.FileInfo{itself}, nil }
 	read, _ := alone.ImportDir(filepath.Dir(file), 0) // the error is that nothing builds, or one that MatchFile gives too
-	free := slices.DeleteFunc(read.AllTags, isOfAnotherPlatform)
-	if at := slices.Index(free, "boringcrypto"); at >= 0 {
-		free[at] = "goexperiment.boringcrypto" // the only name by which Go takes it: the other is an old one, for a file
+	var free []string
+	for _, tag := range read.AllTags {
+		if choice, isOne := choiceOf(tag); isOne && !isOfAnotherPlatform(tag) {
+			free = append(free, choice)
+		}
 	}
 	return free
 }
