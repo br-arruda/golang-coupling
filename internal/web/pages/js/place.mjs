@@ -68,10 +68,13 @@ const hasSheet = () => matchMedia('(max-width: 1023px)').matches;
 const MARGIN = 16;
 
 /** Moves the page as little as it takes to have an element of it in sight, above what is over the end of the screen: or, for one that a
- *  person was led to, to have it at the top. */
+ *  person was led to, to have it at the top. Of a line of the picture, which may go from one end of it to the other, a part is enough. */
 export function bringInSight(page, element, isLedTo) {
     if (!element || sheetIn(page)?.contains(element)) return;
-    moveTo(element.getBoundingClientRect(), endOfSight(page), isLedTo);
+    const place = element.getBoundingClientRect();
+    const isLine = element.closest('svg') && !element.querySelector('rect');
+    if (isLine && place.top < endOfSight(page) && place.bottom > MARGIN) return;
+    moveTo(place, endOfSight(page), isLedTo);
 }
 
 /** Moves the page as little as it takes to have in sight what showInPicture gave, or only what was chosen when that is higher than the
@@ -91,7 +94,7 @@ const endOfSight = page => (sheetIn(page) && hasSheet() ? sheetIn(page).getBound
 
 function moveTo({ top, bottom }, end, isLedTo) {
     if (top >= MARGIN && bottom <= end) return;
-    if (bottom - top > end - MARGIN && top < end && bottom > MARGIN) return; // a line of the picture may be higher than the screen
+    if (bottom - top > end - MARGIN && top < end && bottom > MARGIN) return;
     scrollTo(0, scrollY + (top < MARGIN || isLedTo ? top - MARGIN : bottom - end));
 }
 

@@ -516,6 +516,16 @@ test('a coupling chosen in the picture is told with no move of the page, and clo
     assert.deepEqual([browser.focus, browser.scroll], ['Close', 420], 'what had the focus there has it again');
 });
 
+test('a box or a line that is pressed in the picture has the focus again when it is closed', async () => {
+    const browser = await opened('#/couplings/');
+    const links = [...browser.element('.picture').querySelectorAll('.box'), ...browser.element('.picture').querySelectorAll('.tie')].filter(({ tag }) => tag === 'a');
+    for (const link of links) {
+        await browser.touch(link);
+        await browser.key('Escape');
+        assert.ok(document.activeElement === link, link.attributes.href);
+    }
+});
+
 test('a row chosen where the sheet comes is brought above it, and the page moves no more', async () => {
     const browser = await opened('#/couplings/');
     browser.isWide(1023);

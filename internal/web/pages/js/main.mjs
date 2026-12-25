@@ -22,7 +22,7 @@ const code = new Map(); // the lines around each place that was asked for, or wh
 const answers = new Map(); // what the server gave to each request of a page, or why there is none
 let drawnFor; // what the page that is shown asked for
 let reached = null; // how the page that awaits an answer was reached, and where it was left
-let pressed; // the last link that chose something: its address, and where it is when it is not in a list
+let pressed; // the last link that chose something, with its address, and where it is when it is not in a list
 
 // The pages in which something is chosen, in a picture or in a list. Each does the same for its own.
 const choosing = { couplings, impact };
@@ -201,11 +201,14 @@ function drawChoice(shown) {
 
 const whatIsChosen = () => content.querySelector('.topic')?.querySelector('h2');
 
-/** What was pressed for this to be chosen, in the page as it is now, or the link of the list to it when an address chose it. */
+/** What was pressed for this to be chosen, or the link of the list to it when an address chose it. Where the page was drawn again since,
+ *  it is the one in its place: of a picture the box, which is after the line that may have the same address. */
 function openerOf(route) {
     const address = askingAddress(route, route.chosen);
-    const pressedIn = pressed?.address === address && pressed.isIn && content.querySelector(pressed.isIn);
-    return (pressedIn && [...pressedIn.querySelectorAll('a')].find(link => link.getAttribute('href') === address)) || rowTo(address);
+    if (pressed?.address !== address) return rowTo(address);
+    if (content.contains(pressed.link)) return pressed.link;
+    const drawnIn = pressed.isIn && content.querySelector(pressed.isIn);
+    return (drawnIn && [...drawnIn.querySelectorAll('a')].findLast(link => link.getAttribute('href') === address)) || rowTo(address);
 }
 
 /** The link of the list to this address, which the picture and the text above it may have too. */
@@ -337,7 +340,7 @@ content.addEventListener('click', event => {
     if (link) {
         const address = link.getAttribute('href');
         leave();
-        if (!link.closest('aside') && routeOf(address).chosen) pressed = { address, isIn: (link.closest('svg') && '.picture') || (link.closest('header') && 'header') };
+        if (!link.closest('aside') && routeOf(address).chosen) pressed = { address, link, isIn: (link.closest('svg') && '.picture') || (link.closest('header') && 'header') };
         keepFocus(link); // which not every browser gives to a link that is clicked
         if (address === location.hash) { // the browser would do nothing
             event.preventDefault();
