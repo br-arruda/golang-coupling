@@ -192,6 +192,39 @@ func TestANameThatIsNotReadAsItIsIsQuotedInAnError(t *testing.T) {
 	}
 }
 
+func TestAnErrorHasTheNameOfADirectoryBetweenTheQuotesOfGo(t *testing.T) {
+	root := notLegibleShop(t)
+	const odd = "new" + orderInLines
+	write(t, filepath.Join(root, odd, "a.go"), "package a\n")
+	write(t, filepath.Join(root, "empty "+odd, "a.txt"), "x\n")
+	t.Chdir(root)
+	for _, test := range []struct {
+		args  []string
+		named string
+	}{
+		{[]string{"empty " + odd}, "empty " + odd},
+		{[]string{"--baseline", "HEAD", odd}, odd},
+	} {
+		var stdout, stderr strings.Builder
+		status := run(test.args, present, &stdout, &stderr)
+		if said := stderr.String(); status != 1 || !strings.Contains(said, " "+strconv.Quote(test.named)) {
+			t.Errorf("golang-coupling %q exited %d and says %q, want 1 and the name as Go quotes it", test.args, status, said)
+		}
+	}
+}
+
+func TestATestFileThatChangedIsQuotedInTheReview(t *testing.T) {
+	root := notLegibleShop(t)
+	inside := notLegible["order"] + "/in/in_test.go"
+	write(t, filepath.Join(root, inside), "package in\n\nvar more = 1\n")
+
+	printed := succeed(t, "--changed-since", "HEAD", "--all", root)
+
+	if want := "- " + strconv.Quote(inside) + ", changed\n"; !strings.Contains(printed, want) {
+		t.Errorf("the review is\n%s\nwant %q in it", printed, want)
+	}
+}
+
 func TestAnErrorAboutARevisionNamesTheDirectoryOfThePersonAndNotItsCopy(t *testing.T) {
 	root := notLegibleShop(t)
 	directory := filepath.Join(root, notLegible["line"])
