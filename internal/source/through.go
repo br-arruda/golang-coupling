@@ -22,6 +22,10 @@ type through struct {
 	// way are the declarations whose types were followed, from the variable on.
 	way       []declared
 	following map[typeOnTheWay]bool
+	// explained says, of each declaration that was looked at for why a type is not known, whether it tells.
+	explained map[types.Object]bool
+	// workedOut are the types that a type which is not known may be, or be made of.
+	workedOut []types.Type
 	// isUnfound says that a type was not found in what was read of the package of the variable, and isUntold that nothing tells
 	// what a type is nor where it is declared.
 	isUnfound, isUntold bool
@@ -42,14 +46,16 @@ type declared struct {
 // named.
 func (u *user) addWrite(variable *types.Var, at place) {
 	target := u.otherPackageOf(variable)
-	walk := &through{user: u, target: target, following: map[typeOnTheWay]bool{}}
-	of := walk.enter(variable)
+	walk := &through{user: u, target: target, following: map[typeOnTheWay]bool{}, explained: map[types.Object]bool{}}
+	reached := walk.possible(walk.enter(variable))
 	walk.setFrom(variable, map[types.Object]bool{variable: true})
 	for !isAssigned(at) && !u.isWrittenByGo(at) {
 		at, _ = at.holder()
-		of = walk.into(ast.Unparen(at.node.(ast.Expr)), of)
+		reached = walk.follow(ast.Unparen(at.node.(ast.Expr)), reached)
 	}
-	walk.keep(of, walk.way[len(walk.way)-1], true)
+	for _, each := range reached {
+		walk.keep(each, walk.last(), true)
+	}
 
 	u.project.AddWrittenTypes(u.pkg.identity(), target.identity(), walk.found...)
 	if walk.isUnfound {
@@ -66,8 +72,104 @@ func (u *user) addWrite(variable *types.Var, at place) {
 	}
 }
 
-// into takes the type of a value to that of the part of it that an expression reaches, nil when it is not known.
-func (t *through) into(expression ast.Expr, of types.Type) types.Type {
+// follow takes the types that a value may have to those of the part of it that an expression reaches. Where none of the types that
+// another is worked out from has that part, the code from outside that it is worked out with too may have it, and may go on to any
+// of them.
+func (t *through) follow(expression ast.Expr, from []types.Type) []types.Type {
+	var to []types.Type
+	for _, each := range from {
+		to = with(to, t.possible(t.step(expression, each))...)
+	}
+	if len(to) > 0 {
+		return to
+	}
+	if _, isField := expression.(*ast.SelectorExpr); isField {
+		for _, each := range from {
+			t.lacks(each, t.mayLackField)
+		}
+	}
+	return t.workedOut
+}
+
+// possible are the types that a value may have by the one that the check of Go tells: that one or, when it is not known, those
+// that it is worked out from. The parameter of a generic type may stand for any of these.
+func (t *through) possible(of types.Type) []types.Type {
+	switch of.(type) {
+	case nil:
+		return nil
+	case *types.TypeParam:
+		return t.workedOut
+	}
+	if !isUnknown(of) {
+		return []types.Type{of}
+	}
+	from := t.behind(of, t.last(), map[types.Object]bool{})
+	t.workedOut = with(t.workedOut, from...)
+	return from
+}
+
+// isUnknown says whether the check of Go does not know a type, or what it points to.
+func isUnknown(of types.Type) bool { return underlying(pointedBy(of)) == types.Typ[types.Invalid] }
+
+// with adds to the types those that are not there.
+func with(all []types.Type, more ...types.Type) []types.Type {
+	for _, each := range more {
+		if !slices.Contains(all, each) {
+			all = append(all, each)
+		}
+	}
+	return all
+}
+
+// behind are the types that one is worked out from when it is not known, by the declaration of its name or, when it has none, by the
+// one that has it. Any other is itself.
+func (t *through) behind(of types.Type, by declared, seen map[types.Object]bool) []types.Type {
+	if !isUnknown(of) {
+		return []types.Type{of}
+	}
+	if named, ok := pointedBy(of).(interface{ Obj() *types.TypeName }); ok {
+		by = declared{t.otherPackageOf(named.Obj()), named.Obj()}
+	}
+	object := origin(by.object)
+	if by.pkg == nil || seen[object] {
+		return nil
+	}
+	seen[object] = true
+	var found []types.Type
+	from := slices.Clone(by.pkg.reasons[object.Pos()].beside)
+	switch object := object.(type) {
+	case *types.Var:
+		from = append(from, t.givers[object]...)
+	case *types.TypeName:
+		if definition := t.definitions[object]; definition != nil {
+			found = t.behind(definition, by, seen)
+		}
+	}
+	for _, each := range from {
+		for _, given := range typesGivenBy(each) {
+			found = append(found, t.behind(given, declared{t.otherPackageOf(each), each}, seen)...)
+		}
+	}
+	return found
+}
+
+// typesGivenBy are the types of the results of a function, or the only one of another object.
+func typesGivenBy(object types.Object) []types.Type {
+	results, ok := typeGivenBy(object).(*types.Tuple)
+	if !ok {
+		return []types.Type{object.Type()}
+	}
+	var given []types.Type
+	for each := range results.Variables() {
+		given = append(given, each.Type())
+	}
+	return given
+}
+
+func (t *through) last() declared { return t.way[len(t.way)-1] }
+
+// step takes the type of a value to that of the part of it that an expression reaches, nil when it has none.
+func (t *through) step(expression ast.Expr, of types.Type) types.Type {
 	switch expression := expression.(type) {
 	case *ast.SelectorExpr:
 		return t.field(expression.Sel.Name, of)
@@ -90,7 +192,7 @@ func (t *through) into(expression ast.Expr, of types.Type) types.Type {
 // reach keeps the types of a part that has no declaration of its own, and gives its type.
 func (t *through) reach(of types.Type) types.Type {
 	if of != nil {
-		t.keep(of, t.way[len(t.way)-1], false)
+		t.keep(of, t.last(), false)
 	}
 	return of
 }
@@ -102,7 +204,6 @@ func (t *through) field(name string, of types.Type) types.Type {
 	}
 	_, places, _ := types.LookupFieldOrMethod(of, true, t.pkg.types, name)
 	if places == nil {
-		t.lacks(of)
 		return nil
 	}
 	for _, at := range places {
@@ -116,8 +217,8 @@ func (t *through) field(name string, of types.Type) types.Type {
 }
 
 // lacks looks for why a type does not have a name: one that it embeds was not found, or one of its declared types may have it in
-// what was not read.
-func (t *through) lacks(of types.Type) {
+// what was not read, by this rule.
+func (t *through) lacks(of types.Type, mayHave func(holder types.Object, pkg *unit, areAllKnown bool) bool) {
 	for _, embedded := range unknownEmbeddedIn(of) {
 		if pkg := t.otherPackageOf(embedded); pkg != nil {
 			t.explain(declared{pkg, embedded})
@@ -125,7 +226,7 @@ func (t *through) lacks(of types.Type) {
 	}
 	holders, areAllKnown := t.holdersOf(of)
 	for _, holder := range holders {
-		if pkg := t.otherPackageOf(holder); pkg != nil && t.mayLackField(holder, pkg, areAllKnown) {
+		if pkg := t.otherPackageOf(holder); pkg != nil && mayHave(holder, pkg, areAllKnown) {
 			t.restsOn(declared{pkg, holder})
 		}
 	}
@@ -133,9 +234,9 @@ func (t *through) lacks(of types.Type) {
 
 // mayLackField says whether a type may have a field that was not found in it. A type that was read has all of its own fields in its
 // declaration, whatever else of its package was not read, unless a part of the declaration could not be parsed or another version
-// of the module is the one that is used.
+// of the module is the one that is used. Code from outside may have the field in place of all this.
 func (t *through) mayLackField(holder types.Object, pkg *unit, areAllKnown bool) bool {
-	return t.isInBrokenFile(holder, pkg) || areAllKnown && pkg.Module != t.pkg.Module
+	return t.isInBrokenFile(holder, pkg) || areAllKnown && len(t.workedOut) == 0 && pkg.Module != t.pkg.Module
 }
 
 // isInBrokenFile says whether a file with an error of syntax has a declaration, which may then lack a part.
@@ -171,7 +272,7 @@ func unknownEmbeddedIn(of types.Type) []*types.Var {
 func (t *through) enter(object *types.Var) types.Type {
 	if pkg := t.otherPackageOf(object); pkg != nil {
 		t.way = append(t.way, declared{pkg, object})
-		t.keep(object.Type(), t.way[len(t.way)-1], false)
+		t.keep(object.Type(), t.last(), false)
 	}
 	return object.Type()
 }
@@ -220,11 +321,11 @@ func (t *through) keepNamed(name *types.TypeName, arguments *types.TypeList, by 
 // explain says why the type of a declaration is not known: by its own text or, for a type argument, by those of the way to it,
 // the nearest one first. When nothing does, it is told so, unless all of the project was read.
 func (t *through) explain(by declared) {
-	if t.isExplainedBy(by, map[types.Object]bool{}) {
+	if t.isExplainedBy(by) {
 		return
 	}
 	for _, each := range slices.Backward(t.way) {
-		if t.isExplainedBy(each, map[types.Object]bool{}) {
+		if t.isExplainedBy(each) {
 			return
 		}
 	}
@@ -233,28 +334,34 @@ func (t *through) explain(by declared) {
 
 // isExplainedBy keeps what the text of a declaration names that was not found, or that of what a variable is set from, and says
 // whether there was any.
-func (t *through) isExplainedBy(by declared, seen map[types.Object]bool) bool {
+func (t *through) isExplainedBy(by declared) bool {
 	object := origin(by.object)
-	if by.pkg == nil || seen[object] {
-		return false
+	if isExplained, isKnown := t.explained[object]; isKnown || by.pkg == nil {
+		return isExplained
 	}
-	seen[object] = true
+	t.explained[object] = false // while it is looked at, for one that leads to itself
 	why := by.pkg.reasons[object.Pos()]
 	t.found = append(t.found, why.lost...)
-	t.isUntold = t.isUntold || why.isUntold || len(why.lost)+len(why.beside) > 0
+	t.isUntold = t.isUntold || why.isUntold || len(why.lost) > 0
 	for _, each := range why.beside {
 		t.keepBeside(each)
 	}
+	for _, each := range why.lacking {
+		t.lacks(each, func(holder types.Object, pkg *unit, areAllKnown bool) bool {
+			return t.mayGiveMore(holder, pkg, areAllKnown, by.pkg)
+		})
+	}
 	isExplained := !why.isEmpty()
-	if by.pkg.resting != nil && by.pkg.resting.rests(t.nameOf(object)) {
+	if why.isUnfound || by.pkg.resting != nil && by.pkg.resting.rests(t.nameOf(object)) {
 		t.restsOn(by)
 		isExplained = true
 	}
 	if variable, ok := object.(*types.Var); ok {
 		for _, giver := range t.givers[variable] {
-			isExplained = t.isExplainedBy(declared{t.otherPackageOf(giver), giver}, seen) || isExplained
+			isExplained = t.isExplainedBy(declared{t.otherPackageOf(giver), giver}) || isExplained
 		}
 	}
+	t.explained[object] = isExplained
 	return isExplained
 }
 
@@ -267,12 +374,7 @@ func (t *through) keepBeside(object types.Object) {
 	if written, isDeclaration := t.declarationOf(object, pkg); isDeclaration && object != t.way[0].object {
 		t.found = append(t.found, written)
 	}
-	switch given := typeGivenBy(object).(type) {
-	case *types.Tuple:
-		for each := range given.Variables() {
-			t.keep(each.Type(), declared{pkg, object}, false)
-		}
-	default:
+	for _, given := range typesGivenBy(object) {
 		t.keep(given, declared{pkg, object}, false)
 	}
 }

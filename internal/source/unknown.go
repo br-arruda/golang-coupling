@@ -1,6 +1,7 @@
 package source
 
 import (
+	"cmp"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -21,14 +22,21 @@ type reason struct {
 	// beside are the types, the functions and the variables of the project from which the type is worked out together with such
 	// a name, as Box is for "Box[outside.T]": the check of Go then tells nothing of the whole.
 	beside []types.Object
+	// lacking are the types in which a field or a method that the text names was not found.
+	lacking []types.Type
+	// isUnfound says that a name that is a part of the text is of this package and was not found in what was read of it.
+	isUnfound bool
 }
 
 func (r reason) isEmpty() bool {
-	return len(r.lost)+len(r.beside) == 0 && !r.isOutside && !r.isUntold
+	return len(r.lost)+len(r.beside)+len(r.lacking) == 0 && !r.isOutside && !r.isUntold && !r.isUnfound
 }
 
 func (r reason) and(other reason) reason {
-	return reason{slices.Concat(r.lost, other.lost), r.isOutside || other.isOutside, r.isUntold || other.isUntold, slices.Concat(r.beside, other.beside)}
+	return reason{
+		slices.Concat(r.lost, other.lost), r.isOutside || other.isOutside, r.isUntold || other.isUntold,
+		slices.Concat(r.beside, other.beside), slices.Concat(r.lacking, other.lacking), r.isUnfound || other.isUnfound,
+	}
 }
 
 // declaredWith is what is declared with a name in its text, by where that is.
@@ -144,13 +152,33 @@ func (u *user) explainByImport(of declaredWith, importPath, name string) {
 	u.explainBy(of, reason{lost: []coupling.WrittenType{lost}})
 }
 
-// explainBeside keeps a type, a function or a variable of the project that is named in a type, or in a value, that is not known.
+// explainBeside keeps a type, a function or a variable of the project that is named in a type, or in a value, that is not known,
+// and the type that has not the field or the method that is named there.
 func (u *user) explainBeside(name *ast.Ident, around []ast.Node) {
-	object := u.info.Uses[name]
-	if object == nil || object.Pkg() == nil || u.byPath[object.Pkg().Path()] == nil || !u.isMadeWith(name, around) || !u.leadsToProject(typeGivenBy(object)) {
+	object := cmp.Or(u.info.Uses[name], u.skipped(name, around)) // the check of Go passes over what is made with a type that it does not know
+	if object == nil && u.standsAlone(name, around) {
+		object = u.meaningOf(name, around)
+		if object == nil && u.isOfThisPackage(name, around) && u.isMadeWith(name, around) {
+			u.explainBy(declaredWithName(name, around), reason{isUnfound: true})
+		}
+	}
+	if on := u.typeWith(name, around); object == nil && on != nil && u.isMadeWith(name, around) {
+		u.explainBy(declaredWithName(name, around), reason{lacking: []types.Type{on}})
+	}
+	if _, isPackage := object.(*types.PkgName); isPackage {
+		return
+	}
+	if object == nil || u.byPath[pathOf(object)] == nil || !u.isMadeWith(name, around) || !u.leadsToProject(typeGivenBy(object)) {
 		return
 	}
 	u.explainBy(declaredWithName(name, around), reason{beside: []types.Object{origin(object)}})
+}
+
+// isOfThisPackage says whether a name that nothing declares can only be of what was not read of this package: it is not before a
+// dot, where it may name an import.
+func (u *user) isOfThisPackage(name *ast.Ident, around []ast.Node) bool {
+	_, isBeforeDot := around[len(around)-1].(*ast.SelectorExpr)
+	return !u.pkg.isWhole() && !isBeforeDot
 }
 
 // isMadeWith says whether a name is a part of a type or of a value that is not known, and that may have its type from it.
@@ -198,9 +226,11 @@ func typeGivenBy(object types.Object) types.Type {
 	return object.Type()
 }
 
-// leadsToProject says whether a type of the project makes up a type.
+// leadsToProject says whether a type of the project makes up a type, or one that is not known, which may be of it.
 func (u *user) leadsToProject(of types.Type) bool {
 	switch of := of.(type) {
+	case *types.Basic:
+		return of.Kind() == types.Invalid
 	case *types.Alias:
 		return u.byPath[pathOf(of.Obj())] != nil || slices.ContainsFunc(slices.Collect(of.TypeArgs().Types()), u.leadsToProject)
 	case *types.Named:
@@ -226,11 +256,13 @@ func pathOf(object types.Object) string {
 	return object.Pkg().Path()
 }
 
-// explainByAny keeps the reason that names of no certain package give, each of which is of one of these imports.
+// explainByAny keeps the reason that names of no certain package give, each of which is of one of these imports. Go refuses an
+// import that is not used, so with more names than imports some are of what was not read of this package.
 func (u *user) explainByAny(uses []nameUse, imports []*imported) {
+	isUnfound := !u.pkg.isWhole() && len(u.undeclared) > len(imports)
 	mayBeOfProject := slices.ContainsFunc(imports, func(each *imported) bool { return u.unreadAt(each.path) != nil })
 	for _, each := range uses {
-		u.explainBy(each.of, reason{isOutside: !mayBeOfProject, isUntold: mayBeOfProject})
+		u.explainBy(each.of, reason{isOutside: !mayBeOfProject, isUntold: mayBeOfProject, isUnfound: isUnfound})
 	}
 }
 
