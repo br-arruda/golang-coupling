@@ -254,10 +254,18 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .left-out li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
 .left-out a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); }
 .parts { display: grid; gap: 24px; min-width: 0; }
-.parts > *, .chosen > * { min-width: 0; }
+.parts > *, .deep > * { min-width: 0; }
 .closer .list, .parts > section > .list { max-width: 840px; }
-.chosen { position: sticky; bottom: 0; z-index: 1; display: grid; gap: 12px; align-content: start; max-height: 45vh; margin-top: 24px; padding: 12px 16px; overflow-y: auto; background: var(--ground); border: 1px solid var(--edge); border-radius: 6px; }
-.chosen h2 { font-size: 16px; }
+/* Its name and the way to close it stay in sight, and what is below them moves in its own box, and never the page with it. */
+.chosen { position: fixed; right: 0; bottom: 0; left: 0; z-index: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; max-height: 45vh; padding: 12px 16px; background: var(--ground); border: 1px solid var(--edge); border-radius: 6px 6px 0 0; }
+.topic { display: flex; flex: none; align-items: start; gap: 16px; }
+/* A name of many lines leaves room for the rest on the lowest screens. */
+.topic h2 { flex: 1; min-width: 0; max-height: 22vh; padding: calc((var(--row) - 24px) / 2) 0; overflow-y: auto; font-size: 16px; line-height: 24px; }
+.close { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--row); min-height: var(--row); }
+/* An outline has 8 px on each side of the text to be drawn in. */
+.chosen .cut { display: flex; flex-direction: column; min-height: 0; max-width: none; margin: 0 -8px; }
+.deep { display: grid; gap: 12px; align-content: start; min-height: 0; padding: 4px 8px; overflow-y: auto; overscroll-behavior: contain; }
+.deep:focus-visible { outline-offset: -2px; }
 .chosen .standing { margin-top: 0; }
 .chosen .facts { gap: 12px 24px; }
 .chosen .facts .quiet { flex-basis: 100%; }
@@ -328,6 +336,8 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
 .cut { position: relative; max-width: 840px; }
 .cut[data-more~="left"]::before { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 24px; border-left: 2px solid var(--edge); border-radius: 6px 0 0 6px; background: linear-gradient(to right, var(--shade), transparent); pointer-events: none; }
 .cut[data-more~="right"]::after { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; right: 0; width: 24px; border-right: 2px solid var(--edge); border-radius: 0 6px 6px 0; background: linear-gradient(to left, var(--shade), transparent); pointer-events: none; }
+.cut[data-more~="top"]::before { content: ""; position: absolute; z-index: 1; top: 0; right: 0; left: 0; height: 24px; border-top: 2px solid var(--edge); background: linear-gradient(to bottom, var(--shade), transparent); pointer-events: none; }
+.cut[data-more~="bottom"]::after { content: ""; position: absolute; z-index: 1; right: 0; bottom: 0; left: 0; height: 24px; border-bottom: 2px solid var(--edge); background: linear-gradient(to top, var(--shade), transparent); pointer-events: none; }
 .wide table { max-width: none; border: 0; border-radius: 0; }
 .wide tbody th:hover { background: none; }
 /* The link of a cell is as large as the cell, and has in itself the space above and below its lines. */
@@ -343,15 +353,16 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .halves { grid-template-columns: 1fr 1fr; }
 }
 
-/* What is chosen is over the end of the screen: what gets the focus stops above it. */
+/* What is chosen is over the end of the screen: what gets the focus stops above it, and so does the end of the page. */
 @media (max-width: 1023px) {
-    :root:has(.chosen:not(.is-empty)) { scroll-padding-bottom: 48vh; }
+    :root:has(.topic) { scroll-padding-bottom: calc(45vh + 16px); }
+    :root:has(.topic) main { padding-bottom: calc(45vh + 48px); }
 }
 
 @media (min-width: 1024px) {
     .couplings { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px 32px; }
-    .chosen { top: 16px; bottom: auto; align-self: start; max-height: calc(100vh - 32px); margin-top: 0; }
-    .chosen.is-empty { display: grid; border-color: var(--line); }
+    .chosen { position: sticky; top: 16px; right: auto; bottom: auto; left: auto; align-self: start; max-height: calc(100vh - 32px); border-radius: 6px; }
+    .chosen.is-empty { display: block; border-color: var(--line); }
     .grade { grid-template-columns: auto 1fr auto; align-items: center; }
     .columns { grid-template-columns: 1fr 360px; }
     .report { grid-template-columns: 264px minmax(0, 1fr); }

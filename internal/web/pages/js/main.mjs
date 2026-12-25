@@ -3,7 +3,7 @@ import { el } from './dom.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
 import { keepLooks, placesIn } from './picture.mjs';
-import { contentsAt, elementAt, markSection, pictureAt, placeOf, putContents, putPicture, showInContents, showInPicture, signCuts } from './place.mjs';
+import { bringInSight, contentsAt, elementAt, markSection, pictureAt, placeOf, putContents, putPicture, showInContents, showInPicture, signCuts } from './place.mjs';
 import { addressOf, couplingsAddress, routeOf } from './route.mjs';
 import { search } from './search.mjs';
 import { openFor, stillOpen } from './start.mjs';
@@ -21,6 +21,7 @@ const code = new Map(); // the lines around each place that was asked for, or wh
 const answers = new Map(); // what the server gave to each request of a page, or why there is none
 let drawnFor; // what the page that is shown asked for
 let reached = null; // how the page that awaits an answer was reached, and where it was left
+let pressed; // the last link to a coupling or a package that was pressed: its address, and whether it is in the picture
 const narrow = matchMedia('(max-width: 767px)'); // where the list of the couplings is above their picture
 
 /** What the page of a route asks of the server, which stays as it was when the command started. */
@@ -138,14 +139,16 @@ function render(how) {
         return keepPlace();
     }
     scrollTo(0, isNew ? 0 : scroll);
+    if (isNew && whatIsChosen()) bringInSight(content, rowTo(couplingsAddress(route.value, route.chosen)), true);
     markSection(content);
     if (!isNew) putContents(content, contents ?? 0);
     if (!isNew) putPicture(content, picture ?? 0);
     else showInPicture(content);
     if (isWriting) return;
     keepPlace();
-    if (how === 'opened') return;
-    const focused = !isNew && elementAt(content, focus);
+    if (how === 'opened' && !whatIsChosen()) return;
+    const focused = isNew || how === 'opened' ? whatIsChosen() : elementAt(content, focus);
+    if (focused && route.view === 'couplings') bringInSight(content, focused);
     (focused || content.querySelector('h1')).focus({ preventScroll: true });
     showInContents(content, focused);
 }
@@ -153,8 +156,9 @@ function render(how) {
 /** Whether a link leads from the page of some couplings to the same page, with something else chosen in it. */
 const isChoiceIn = (from, to) => from?.view === 'couplings' && to.view === 'couplings' && from.value === to.value && !to.section;
 
-/** Shows what was chosen in a page of couplings, which stays where it is, or closes it. What is chosen is said beside the list and the
- *  picture, and has the focus; after it is closed, what it was chosen in has it. */
+/** Shows what was chosen in a page of couplings, or closes it. What is chosen is said beside the list and the picture, or over the end
+ *  of the screen, and has the focus; after it is closed, what opened it has it. The page moves only as much as it takes for what was
+ *  pressed, and then for what gets the focus again, to be in sight. */
 function choose(from, route) {
     const scroll = scrollY;
     last = { route };
@@ -162,11 +166,20 @@ function choose(from, route) {
     scrollTo(0, scroll);
     showInPicture(content);
     signCuts(content);
-    (whatIsChosen() ?? rowTo(couplingsAddress(from.value, from.chosen ?? {})) ?? content.querySelector('h1')).focus({ preventScroll: true });
+    const opener = openerOf(route.chosen ? route : from);
+    bringInSight(content, opener);
+    (whatIsChosen() ?? opener ?? content.querySelector('h1')).focus({ preventScroll: true });
     keepPlace();
 }
 
-const whatIsChosen = () => content.querySelector('.chosen')?.querySelector('h2');
+const whatIsChosen = () => content.querySelector('.topic')?.querySelector('h2');
+
+/** What was pressed for this to be chosen, in the page as it is now, or the link of the list to it when an address chose it. */
+function openerOf({ value, chosen }) {
+    const address = couplingsAddress(value, chosen ?? {});
+    const inPicture = pressed?.isInPicture && pressed.address === address && content.querySelector('.picture');
+    return (inPicture && [...inPicture.querySelectorAll('a')].find(link => link.getAttribute('href') === address)) || rowTo(address);
+}
 
 /** The link of the list to this address, which the picture may have too. */
 const rowTo = address => [...content.querySelectorAll('li')].map(item => item.querySelector('a')).find(link => link?.getAttribute('href') === address);
@@ -296,8 +309,8 @@ content.addEventListener('click', event => {
     if (link) {
         const address = link.getAttribute('href');
         leave();
-        // Not every browser gives the focus to a link that is clicked, and the one of a picture is out of reach of the keyboard.
-        keepFocus(link.closest('svg') ? rowTo(address) ?? content.querySelector('.picture').querySelector('.wide') : link);
+        if (!link.closest('aside') && routeOf(address).chosen) pressed = { address, isInPicture: Boolean(link.closest('svg')) };
+        keepFocus(link); // which not every browser gives to a link that is clicked
         if (address === location.hash) { // the browser would do nothing
             event.preventDefault();
             const { section, chosen } = routeOf(address);
@@ -311,6 +324,11 @@ content.addEventListener('click', event => {
 });
 
 content.addEventListener('focusin', ({ target }) => keepFocus(target));
+
+addEventListener('keydown', event => {
+    const close = event.key === 'Escape' && document.activeElement !== query && content.querySelector('.close');
+    if (close) close.click();
+});
 
 // A detail that is opened is kept with the lists. The event does not bubble.
 content.addEventListener('toggle', ({ target }) => {

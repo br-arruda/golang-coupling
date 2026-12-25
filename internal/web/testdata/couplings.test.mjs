@@ -228,7 +228,7 @@ test('an address that names what is not here says so in true words, with where i
         assert.deepEqual(byClass(page.content, 'chosen').map(each => each.attributes.class), ['chosen is-empty']);
     }
     const tools = await drawnAt('', { chosen: { chosen: 'tools' } });
-    assert.match(text(byClass(tools.content, 'chosen')[0]), /^\.\/tools It has no coupling here\./, 'a package of the part is told, though it has none');
+    assert.match(text(byClass(tools.content, 'chosen')[0]), /^\.\/tools Close It has no coupling here\./, 'a package of the part is told, though it has none');
 });
 
 test('with no library the page says what to do, and has all the rest', async () => {
@@ -345,23 +345,79 @@ const go = async (browser, hash) => {
 };
 const settled = () => new Promise(done => setTimeout(done, 60));
 
-test('a coupling is chosen in the picture or in the list, and the page stays where it is', async () => {
+const LINE = '#/couplings/?from=internal%2Forder&to=internal%2Fstore';
+const lineIn = browser => browser.element('.picture').querySelectorAll('a').find(link => link.attributes.href === LINE);
+const rowIn = browser => browser.element('.ties').querySelectorAll('a').find(link => link.attributes.href === LINE);
+
+/** Lays the page out in a window of 800 px: where the row, the line and the sheet are in it, from the top of the page. */
+const laidOut = (browser, { row = 1500, line = 300 }) => browser.lays(node => {
+    const [isRow, isLine] = [node === rowIn(browser), node === (browser.element('.picture') && lineIn(browser))];
+    if (isRow || isLine) return { top: (isRow ? row : line) - browser.scroll, bottom: (isRow ? row : line) + 40 - browser.scroll };
+    return node.tag === 'aside' ? { top: 440, bottom: 800 } : {};
+});
+
+test('a coupling chosen in the picture is told with no move of the page, and closing it gives the focus back to its line', async () => {
     const browser = await opened('#/couplings/');
+    laidOut(browser, { row: 1900, line: 700 });
     await browser.scrollTo(420);
-    const [line] = browser.element('.picture').querySelectorAll('.tie').filter(each => each.tag === 'a');
-    await browser.touch(line.querySelector('.line'));
-    assert.equal(browser.hash, line.attributes.href);
-    assert.equal(browser.focused, 'chosen');
-    assert.equal(browser.scroll, 420);
+    const picked = lineIn(browser);
+    await browser.touch(picked.querySelector('.line'));
+    assert.deepEqual([browser.hash, browser.focused, browser.scroll], [LINE, 'chosen', 420]);
     assert.equal(browser.asked.length, 1, 'nothing is asked again');
+    await browser.key('Escape');
+    assert.deepEqual([document.activeElement === lineIn(browser), browser.scroll], [true, 420]);
     await browser.back();
-    assert.equal(document.activeElement.attributes.href, line.attributes.href, 'the row of the list has the focus, as nobody reaches the picture with the keyboard');
-    assert.equal(document.activeElement.closest('svg'), null);
-    await browser.forward();
-    assert.equal(browser.focused, 'chosen');
-    await browser.follow('#/couplings/');
-    assert.equal(document.activeElement.attributes.href, line.attributes.href);
     assert.equal(browser.scroll, 420);
+    await browser.back();
+    assert.deepEqual([document.activeElement === lineIn(browser), browser.scroll], [true, 420], 'and so does the way back');
+    await browser.forward();
+    assert.deepEqual([browser.focus, browser.scroll], ['Close', 420], 'what had the focus there has it again');
+});
+
+test('a row chosen where the sheet comes is brought above it, and the page moves no more', async () => {
+    const browser = await opened('#/couplings/');
+    browser.isWide(1023);
+    laidOut(browser, { row: 1100 });
+    await browser.scrollTo(420);
+    await browser.touch(rowIn(browser));
+    assert.equal(browser.scroll, 1140 - (440 - 16), 'the end of the row is 16 px above the sheet');
+    await browser.key('Escape');
+    assert.deepEqual([browser.hash, document.activeElement === rowIn(browser), browser.scroll], ['#/couplings/', true, 716]);
+    await browser.touch(rowIn(browser));
+    await browser.scrollTo(3000);
+    await browser.key('Escape');
+    assert.deepEqual([document.activeElement === rowIn(browser), browser.scroll], [true, 1100 - 16], 'after the person moved the page the row is brought back in sight');
+    await browser.key('Escape');
+    assert.equal(browser.hash, '#/couplings/', 'with nothing chosen the key does nothing');
+
+    browser.isWide(1024);
+    await browser.scrollTo(420);
+    await browser.touch(rowIn(browser));
+    assert.equal(browser.scroll, 420, 'beside the list it covers nothing');
+});
+
+test('an address that names a coupling gives the focus to its title, and has its row in sight', async () => {
+    const browser = await browserAt(LINE, panel);
+    browser.givesLines(answersOf);
+    laidOut(browser, { row: 1100 });
+    await browser.press('Try again');
+    await settled();
+    assert.deepEqual([browser.focused, browser.scroll], ['chosen', 1100 - 16]);
+    assert.equal(rowIn(browser).attributes['aria-current'], 'true');
+});
+
+test('what is chosen says on which side it goes on, and is a stop of the keyboard only then', async () => {
+    const browser = await opened(LINE);
+    const box = browser.element('.deep');
+    browser.lays(node => (node === box ? { scrollHeight: 500, clientHeight: 300 } : {}));
+    const signs = () => [browser.element('.chosen').querySelector('.cut').attributes['data-more'], text(document.getElementById('chosen-cut')), box.attributes.tabindex];
+    await browser.scrollBox(box, 100);
+    assert.deepEqual(signs(), ['top bottom', 'More of this text is out of sight above and below.', '0']);
+    await browser.scrollBox(box, 200);
+    assert.deepEqual(signs(), ['top', 'More of this text is out of sight above.', '0']);
+    browser.lays(() => ({}));
+    await browser.scrollBox(box, 0);
+    assert.deepEqual(signs(), [undefined, '', undefined]);
 });
 
 test('what is chosen again gets the focus, and the page does not go to its start', async () => {

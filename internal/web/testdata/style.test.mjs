@@ -60,12 +60,12 @@ test('a column of long paths is 180 px wide at least where a row is a line, and 
 });
 
 test('the edge where a table is cut has a line and a shade, only while more is out of sight there', () => {
-    for (const [side, edge] of [['left', '::before'], ['right', '::after']]) {
+    for (const [side, edge, across] of [['left', '::before', 'width'], ['right', '::after', 'width'], ['top', '::before', 'height'], ['bottom', '::after', 'height']]) {
         const sign = declared(`.cut[data-more~="${side}"]${edge}`);
         assert.equal(sign[side], '0');
         assert.equal(sign[`border-${side}`], '2px solid var(--edge)');
         assert.match(sign.background, /^linear-gradient\(.*var\(--shade\), transparent\)$/);
-        assert.equal(sign.width, '24px');
+        assert.equal(sign[across], '24px');
         assert.equal(sign['pointer-events'], 'none');
     }
     assert.equal(sheet.match(/--shade:/g).length, 2, 'one of each theme');
@@ -117,8 +117,14 @@ test('each kind of line is told from the ground and by more than its colour, and
 
 test('what is chosen is in sight where the page is: beside it on a wide screen, and else over the end of it', () => {
     const wide = sheet.split('\n@media (min-width: 1024px) {')[1].split('\n}')[0];
-    assert.deepEqual([declared('.chosen').position, declared('.chosen').bottom, declared('.chosen')['max-height']], ['sticky', '0', '45vh']);
-    assert.deepEqual([declared('.chosen', wide).top, declared('.chosen', wide).bottom, declared('.chosen', wide)['align-self']], ['16px', 'auto', 'start']);
+    const { position, right, bottom, left, 'max-height': most } = declared('.chosen');
+    assert.deepEqual([position, right, bottom, left, most], ['fixed', '0', '0', '0', '45vh']);
+    assert.deepEqual([declared('.deep')['overflow-y'], declared('.deep')['overscroll-behavior'], declared('.topic').flex], ['auto', 'contain', 'none'], 'the rest moves, and its name does not');
+    for (const inColumn of ['.chosen .cut', '.deep']) assert.equal(declared(inColumn)['min-height'], '0', 'else it would be as high as what it has');
+    const { position: beside, top, bottom: end, 'align-self': align, 'max-height': high } = declared('.chosen', wide);
+    assert.deepEqual([beside, top, end, align, high], ['sticky', '16px', 'auto', 'start', 'calc(100vh - 32px)']);
+    const narrower = sheet.split('\n@media (max-width: 1023px) {')[1].split('\n}')[0];
+    assert.equal(declared(':root:has(.topic) main', narrower)['padding-bottom'], 'calc(45vh + 48px)', 'the page goes on until its last item is above the sheet');
     assert.equal(declared('.couplings').display, undefined, 'in a grid of one column it would stay in its own row');
 });
 

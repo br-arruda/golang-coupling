@@ -7,6 +7,7 @@ import { addressOf, couplingsAddress, couplingsOf } from './route.mjs';
 const FILTERS = 'filters';
 const PICTURE = 'picture';
 const CLOSER = 'closer';
+const CHOSEN = 'chosen';
 const FIRST_TO_LOOK_AT = 5;
 
 const NAMES = { issue: 'Issue', strength: 'Strength', distance: 'Distance', volatility: 'Volatility', modules: 'Modules outside the project' };
@@ -283,15 +284,18 @@ function whyNotChosen(panel, graph, { chosen, from, to }) {
     return { text: `The coupling ${pair} is in the project, and not here.`, link: ['See it among those of its package', couplingsAddress(whole, { from, to })] };
 }
 
-/** What the panel has of what is chosen, or how to choose something. */
+/** What the panel has of what is chosen, or how to choose something. Its name and the way to close it stay in sight, and the rest moves
+ *  below them when it has no room. */
 function chosenSection({ panel, graph }, chosen) {
     if (!chosen) {
         return graph.nodes.length === 0 ? null : el('aside', { class: 'chosen is-empty', 'aria-label': 'What is chosen' },
             el('p', { class: 'quiet' }, 'Choose a coupling or a package, in the picture or in the list, to see here what is known of it.'));
     }
-    return el('aside', { class: 'chosen', 'aria-labelledby': 'chosen' },
-        chosen.node ? aboutNode(panel, graph, chosen.node) : aboutCoupling(panel, graph, chosen.coupling),
-        ways(['Close', couplingsAddress(graph.query)]));
+    const [title, ...about] = chosen.node ? aboutNode(panel, graph, chosen.node) : aboutCoupling(panel, graph, chosen.coupling);
+    return el('aside', { class: 'chosen', 'aria-labelledby': CHOSEN },
+        el('div', { class: 'topic' }, el('h2', { id: CHOSEN, tabindex: '-1' }, title), el('a', { class: 'close', href: couplingsAddress(graph.query) }, 'Close')),
+        el('div', { class: 'cut', 'data-what': 'text' }, el('p', { class: 'unseen', id: 'chosen-cut' }),
+            el('div', { class: 'deep', role: 'group', 'aria-labelledby': CHOSEN, 'aria-describedby': 'chosen-cut' }, about)));
 }
 
 const facts = (...entries) => el('dl', { class: 'facts' }, entries.filter(Boolean).map(([name, value, more]) => el('div', null, el('dt', null, name), el('dd', null, value, more ? el('span', { class: 'quiet' }, more) : null))));
@@ -301,7 +305,7 @@ function aboutCoupling({ levels }, graph, coupling) {
     const level = (kind, name) => name && [levels[kind].find(each => each.name === name).meaning];
     const alone = node => node.query !== undefined && node.path !== graph.scope.package && [`See only the couplings of ${nameOf(node)}`, couplingsAddress(node.query)];
     return [
-        el('h2', { id: 'chosen', tabindex: '-1' }, endsOf(graph, coupling, nameParts)),
+        endsOf(graph, coupling, nameParts),
         el('p', { class: 'standing' }, sampleOf(coupling), el('strong', null, history ? 'Only in the history' : classification ?? 'To a module outside the project')),
         el('p', { class: 'quiet' }, history ? level('issue', issue.kind) : level('classification', classification) ?? 'Nothing but the strength is known of what is outside the project.'),
         issue ? ways([`See the issue: ${issue.kind}, ${issue.severity}`, addressOf('issue', issue.id)]) : null,
@@ -316,7 +320,7 @@ function aboutCoupling({ levels }, graph, coupling) {
 }
 
 function aboutNode(panel, graph, node) {
-    const title = el('h2', { id: 'chosen', tabindex: '-1' }, nameParts(node));
+    const title = nameParts(node);
     if (node.kind === 'module') return [title, el('p', null, 'A module outside the project'), el('p', { class: 'quiet' }, panel.modules.find(({ path }) => path === node.path).versions)];
     const pkg = panel.packages.find(({ path }) => path === node.path);
     const { level, basis } = pkg.volatility;

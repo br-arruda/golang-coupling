@@ -33,6 +33,8 @@ class Node {
     getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0, ...layout(this) }; }
     get scrollWidth() { return layout(this).scrollWidth ?? 0; }
     get clientWidth() { return layout(this).clientWidth ?? 0; }
+    get scrollHeight() { return layout(this).scrollHeight ?? 0; }
+    get clientHeight() { return layout(this).clientHeight ?? 0; }
     querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
     /** The selector is a tag, a class, a class of a tag, or "*" for all that is in it. */
     querySelectorAll(selector) {
@@ -44,7 +46,10 @@ class Node {
     blur() { document.activeElement = null; }
     closest(tag) { return this.tag === tag ? this : this.parent?.closest(tag) ?? null; }
     remove() { this.parent.children = this.parent.children.filter(child => child !== this); }
-    click() { document.clicked?.(this); }
+    click() {
+        if (document.getElementById('content').contains(this)) document.follow(this);
+        else document.clicked?.(this);
+    }
     set textContent(value) { this.children = [value]; this.told?.push(value); }
     get textContent() { return this.children.map(child => (typeof child === 'string' ? child : child.textContent)).join(''); }
 }
@@ -75,7 +80,11 @@ const later = () => new Promise(done => setTimeout(done, 0));
  *  code is told with givesLines. */
 export async function browserAt(hash, ...answers) {
     let onWidth;
-    const width = { matches: false, addEventListener: (_, listener) => { onWidth = listener; } };
+    let screenWidth = 1280;
+    const media = query => {
+        const [, most] = query.match(/^\(max-width: (\d+)px\)$/);
+        return { get matches() { return screenWidth <= Number(most); }, addEventListener: (_, listener) => { onWidth = listener; } };
+    };
     const ids = Object.fromEntries(['content', 'query', 'said', 'search', 'skip'].map(id => [id, new Node(id)]));
     ids.said.told = [];
     const listeners = {};
@@ -95,7 +104,7 @@ export async function browserAt(hash, ...answers) {
     Object.defineProperty(globalThis, 'scrollY', { configurable: true, get: () => scroll });
     Object.assign(globalThis, {
         innerHeight: 800,
-        matchMedia: () => width,
+        matchMedia: media,
         addEventListener: (name, listener) => { listeners[name] = listener; },
         scrollTo: (x, y) => { scroll = y; },
         location: {
@@ -119,6 +128,10 @@ export async function browserAt(hash, ...answers) {
     await import(`../pages/js/main.mjs?${browsers++}`);
     await later();
     const press = button => { button.focus(); ids.content.listeners.click({ target: button, preventDefault() { button.isStopped = true; } }); };
+    document.follow = link => {
+        press(link);
+        if (!link.isStopped) location.hash = link.attributes.href;
+    };
     const act = async action => { action(); await later(); await later(); };
     return {
         get scroll() { return scroll; },
@@ -133,7 +146,10 @@ export async function browserAt(hash, ...answers) {
         isHigh: value => { height = value; },
         resize: () => listeners.resize({}),
         /** The screen is as narrow as that of a phone, or it is not. */
-        narrow: async isSo => { width.matches = isSo; await later(); onWidth?.(); },
+        narrow: async isSo => { screenWidth = isSo ? 390 : 1280; await later(); onWidth?.(); },
+        /** The screen is this wide, and as wide as that from then on: what the page heard of its width does not change. */
+        isWide: value => { screenWidth = value; },
+        key: name => act(() => listeners.keydown({ key: name })),
         element: selector => ids.content.querySelector(selector),
         /** The box of an element is scrolled by the person. */
         scrollBox: (box, y, x = 0) => { Object.assign(box, { scrollTop: y, scrollLeft: x }); listeners.scroll({ target: box }); return new Promise(done => setTimeout(done, 160)); },
