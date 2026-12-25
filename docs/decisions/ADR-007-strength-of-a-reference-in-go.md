@@ -54,14 +54,17 @@ strength.**
 | Model | The shape of its data | The read, the write or the address of a field of a struct it declares; a field given in a literal of such a struct; the embedding of such a struct; a type defined from such a struct |
 | Contract | What it promises to do | Everything else: a call of a function or of a method, on a concrete type or through an interface; the use of a type, of a constant or of the value of a function; the read of a variable; the embedding of an interface; an import to which no name that the file uses is tied, because it uses none or because which ones they are is not known |
 
-- A conversion through `unsafe` is Intrusive when all that the pointer is set to in the function is
-  the address of a value, unless the type of that value is known to be the target's own (bug 108): a
-  pointer converted back to its own type reads no memory of another. A type that was not read, as
-  one of C or of a module that is not read, counts as another, and the sentence says so. A pointer
-  from a parameter, a field, a call or an address that was moved shows nothing, and the reference is
-  the use of the type. Left unseen: a value given to a callback as another type, a pointer to a type
-  that was not read held in a field or given by a function, and the package of the type that is
-  converted from.
+- A conversion through `unsafe` is Intrusive when at least one of the things that the function sets
+  the pointer to is the address of a value whose type is not known to be the target's own (bugs 108
+  and 125): a pointer converted back to its own type reads no memory of another. What else it is set
+  to clears nothing, whether of the target's own type or given by a parameter, a field or a call: in
+  some branch the value is still read as the target. A pointer that is only given shows nothing, and
+  the reference is the use of the type. So it is too when the address is moved, when a loop sets the
+  pointer, or when another function has the pointer's address, since the conversion may then never
+  see the address that was set. The order of the assignments is not followed. A type that was not
+  read, as one of C or of a module that is not read, counts as another, and the sentence says so.
+  Left unseen: a value given to a callback as another type, a pointer to a type that was not read
+  held in a field or given by a function, and the package of the type that is converted from.
 - A reference belongs to the package that declares what is referred to: a field or a method reached
   through an embedded type is of the package that declares that field or method.
 - **Every import that a file uses gives at least one reference.** Go refuses an import of which
