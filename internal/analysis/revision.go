@@ -443,11 +443,26 @@ func (c revisionCopy) explain(err error, asked Options, revision string) error {
 	if strings.Contains(err.Error(), c.barrier) {
 		err = fmt.Errorf("the directory %s is %w", legible.Name(asked.typed()), source.ErrNoModule)
 	}
-	says := moved(err.Error(), c.analyzed, filepath.Clean(asked.Path))
+	says := moved(err.Error(), c.analyzed, nameFrom(asked.Path, "."))
 	if up, failed := filepath.Rel(c.analyzed, c.root); failed == nil {
-		says = moved(says, c.root, filepath.Join(asked.Path, up))
+		says = moved(says, c.root, nameFrom(asked.Path, up))
 	}
 	return atRevision{revision, says, err}
+}
+
+// nameFrom is a short name for a directory that is told by its way from the one that the person gave: its text or, where a link on
+// the way makes that lead to another, its absolute path.
+func nameFrom(given, way string) string {
+	short := filepath.Join(given, way)
+	resolved, err := churn.WithoutLinks(given)
+	if err != nil {
+		return short
+	}
+	whole := filepath.Join(resolved, way)
+	if leads, err := churn.WithoutLinks(short); err != nil || leads != whole {
+		return whole
+	}
+	return short
 }
 
 // moved is a text with another path in place of this one, also where it is quoted as legible.Name does.
