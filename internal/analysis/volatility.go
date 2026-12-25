@@ -42,26 +42,36 @@ func DescribeVolatility(project *coupling.Project, settings Declarations, histor
 	}
 }
 
-// partOfTheProject tells the directories of the checkout whose commits the history counts: those that the search goes through, and
-// that of each package, as the search passes over one that is read, or told as not read, because an import names it. What is
-// outside of the analyzed directory is judged by its path from the nearest one above both.
-func partOfTheProject(project *coupling.Project, settings rules) func(directory string) bool {
-	isOfAPackage := map[string]bool{}
+// partsOf tells what each directory of the checkout is to the project, for the commits that the history counts. Of the product are
+// those that the search goes through, and that of each package, as the search passes over one that is read, or told as not read,
+// because an import names it. Test support is of the tests. What is outside of the analyzed directory is judged by its path from the
+// nearest one above both.
+func partsOf(project *coupling.Project, testSupport []source.Package, settings rules) func(directory string) churn.Part {
+	known := map[string]churn.Part{}
 	for _, pkg := range slices.Concat(project.Packages(), project.NotRead()) {
 		if traits, _ := project.Traits(pkg); traits.Directory != "" {
-			isOfAPackage[settings.placeOf(traits.Directory)] = true
+			known[settings.placeOf(traits.Directory)] = churn.OfProduct
 		}
 	}
-	return func(directory string) bool {
+	for _, each := range testSupport {
+		known[settings.placeOf(each.Dir)] = churn.OfTests
+	}
+	return func(directory string) churn.Part {
+		if part, isKnown := known[directory]; isKnown {
+			return part
+		}
 		inside, err := filepath.Rel(settings.analyzed, directory)
-		if err != nil || isOfAPackage[directory] {
-			return true
+		if err != nil {
+			return churn.OfProduct
 		}
 		inside = filepath.ToSlash(inside)
 		for inside == ".." || strings.HasPrefix(inside, "../") {
 			inside = strings.TrimPrefix(inside[len(".."):], "/")
 		}
-		return !source.IsPassedOver(inside)
+		if source.IsPassedOver(inside) {
+			return churn.NoPart
+		}
+		return churn.OfProduct
 	}
 }
 

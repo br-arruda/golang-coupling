@@ -734,12 +734,15 @@ func TestWhatIsNoPartOfTheProjectIsAsIfNoCommitHadChangedIt(t *testing.T) {
 	r.commitChange(daysAgo(8), others...)
 	asked := map[string]int{}
 	place := located(t, r.dir)
-	isPart := func(directory string) bool {
+	partOf := func(directory string) churn.Part {
 		asked[directory]++
-		return !strings.HasPrefix(directory, filepath.Join(place.Directory, "other")+string(filepath.Separator))
+		if strings.HasPrefix(directory, filepath.Join(place.Directory, "other")+string(filepath.Separator)) {
+			return churn.NoPart
+		}
+		return churn.OfProduct
 	}
 
-	history, err := place.Read(6, present, isPart)
+	history, err := place.Read(6, present, partOf)
 
 	if err != nil {
 		t.Fatal(err)

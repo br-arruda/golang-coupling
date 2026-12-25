@@ -57,20 +57,31 @@ const MaxDirectories = 8
 // DefaultMonths is the window when none is given.
 const DefaultMonths = 6
 
+// Part is what the files of a directory are to the project whose history is read.
+type Part int
+
+// The parts of a project. What a commit did to the files of NoPart is as if it were not there, and to those OfTests as what it did
+// to a test file.
+const (
+	OfProduct Part = iota
+	OfTests
+	NoPart
+)
+
 // Read reads the commits of the whole repository that holds the place, from that number of calendar months before the
 // present. Zero months stand for none given, and a negative number is an error. A history that cannot be read whole is
 // an error, ErrNoRepository, ErrNoGit, OldGit, UnreadIndex or ErrGitFailed when git is why.
-// What a commit did in a directory that is no part of the project, by its absolute path, is as if it were not there.
-func (p *Place) Read(months int, present time.Time, isPart func(directory string) bool) (History, error) {
+// The function says what part of the project a directory is, by its absolute path.
+func (p *Place) Read(months int, present time.Time, partOf func(directory string) Part) (History, error) {
 	root, err := p.repository()
 	if err != nil {
 		return History{}, err
 	}
-	return readFrom(root, "HEAD", months, present, isPart)
+	return readFrom(root, "HEAD", months, present, partOf)
 }
 
 // readFrom reads the commits of the window among this one and all those before it.
-func readFrom(root, last string, months int, present time.Time, isPart func(directory string) bool) (History, error) {
+func readFrom(root, last string, months int, present time.Time, partOf func(directory string) Part) (History, error) {
 	if months < 0 {
 		return History{}, fmt.Errorf("a history of %d months: the number cannot be negative", months)
 	}
@@ -78,7 +89,7 @@ func readFrom(root, last string, months int, present time.Time, isPart func(dire
 	if err != nil {
 		return History{}, err
 	}
-	changes, err := changesOf(root, commits, isPart)
+	changes, err := changesOf(root, commits, partOf)
 	if err != nil {
 		return History{}, err
 	}
@@ -88,9 +99,7 @@ func readFrom(root, last string, months int, present time.Time, isPart func(dire
 	}
 	together, seen := map[[2]string]int{}, map[directoryOnDay]bool{}
 	for _, each := range changes {
-		isSweep := len(each.written) > maxGoFilesOfPairs
-		files := slices.DeleteFunc(each.written, isTest)
-		directories := directoriesOf(slices.DeleteFunc(each.touched, isTest))
+		directories := directoriesOf(each.touched)
 		isWide := len(directories) > MaxDirectories
 		history.changes = append(history.changes, Change{Files: each.versions, commit: each.commit, isWide: isWide})
 		if isWide {
@@ -100,11 +109,11 @@ func readFrom(root, last string, months int, present time.Time, isPart func(dire
 			}
 			continue
 		}
-		history.count(files, directories)
+		history.count(each.written, directories)
 		history.countDays(seen, directories, each.day)
-		if !isSweep {
-			countPairs(together, files)
-			history.changes[len(history.changes)-1].paired = files
+		if len(each.written)+each.writtenTests <= maxGoFilesOfPairs {
+			countPairs(together, each.written)
+			history.changes[len(history.changes)-1].paired = each.written
 		}
 	}
 	history.Pairs = pairsOf(together, history.Commits)

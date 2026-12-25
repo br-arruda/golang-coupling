@@ -62,30 +62,35 @@ func edgesAmong(root string, parentless []string) ([]string, error) {
 	return edges, nil
 }
 
-// change is what one commit did to Go files, tests included.
+// change is what one commit did to Go files.
 type change struct {
 	commit string
 	// day is the one of the commit.
 	day int64
-	// touched are all the files that it changed in any way, and written those that it added or modified.
+	// touched are all the files that it changed in any way, and written those that it added or modified, tests left out of both.
 	touched, written []string
-	// versions are what it did to the files that are not tests.
+	// writtenTests is how many files of tests it added or modified.
+	writtenTests int
+	// versions are what it did to the files that it touched.
 	versions []FileChange
 }
 
-// changesOf gives the change of each of the commits to the directories that are part of the project. A renamed file is a removed one and an added one, because git is not
-// told to look for renames: both directories are changed, whether or not git would find that it is one file. A merge
-// changes nothing: its files are those of the commits it joins.
-func changesOf(root string, commits []commit, isPart func(directory string) bool) ([]change, error) {
-	known := map[string]bool{}
-	isPartWith := func(file string) bool {
+// changesOf gives the change of each of the commits to the directories that are part of the project. A renamed file is a removed
+// one and an added one, because git is not told to look for renames: both directories are changed, whether or not git would find
+// that it is one file. A merge changes nothing: its files are those of the commits it joins.
+func changesOf(root string, commits []commit, partOf func(directory string) Part) ([]change, error) {
+	known := map[string]Part{}
+	partWith := func(file string) Part {
 		directory := path.Dir(file)
-		is, isKnown := known[directory]
+		part, isKnown := known[directory]
 		if !isKnown {
-			is = isPart(filepath.Join(root, filepath.FromSlash(directory)))
-			known[directory] = is
+			part = partOf(filepath.Join(root, filepath.FromSlash(directory)))
+			known[directory] = part
 		}
-		return is
+		if part == OfProduct && isTest(file) {
+			return OfTests
+		}
+		return part
 	}
 	var names strings.Builder
 	days := map[string]int64{}
@@ -107,8 +112,8 @@ func changesOf(root string, commits []commit, isPart func(directory string) bool
 		day, isCommit := days[record]
 		switch {
 		case done != "": // git writes what was done to a file before its path
-			if strings.HasSuffix(record, ".go") && isPartWith(record) {
-				changes[len(changes)-1].add(record, done)
+			if strings.HasSuffix(record, ".go") {
+				changes[len(changes)-1].add(record, done, partWith(record))
 			}
 			done = ""
 		case isCommit: // and the name of a commit before its files
@@ -122,16 +127,20 @@ func changesOf(root string, commits []commit, isPart func(directory string) bool
 
 // add adds what was done to a file, which git writes as the two modes, the two identities and a letter:
 // ":100644 100644 <identity> <identity> M".
-func (c *change) add(file, done string) {
-	c.touched = append(c.touched, file)
+func (c *change) add(file, done string, part Part) {
 	fields := strings.Fields(done)
-	if status := fields[4]; status == "A" || status == "M" {
-		c.written = append(c.written, file)
-	}
-	if !isTest(file) {
+	isWritten := fields[4] == "A" || fields[4] == "M"
+	switch {
+	case part == OfProduct:
+		c.touched = append(c.touched, file)
+		if isWritten {
+			c.written = append(c.written, file)
+		}
 		c.versions = append(c.versions, FileChange{
 			Path: file, Before: versionOf(fields[0][1:], fields[2]), After: versionOf(fields[1], fields[3]),
 		})
+	case part == OfTests && isWritten:
+		c.writtenTests++
 	}
 }
 
