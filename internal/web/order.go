@@ -43,9 +43,12 @@ func orderOf(lines []line, more bool) (text string, differ bool) {
 	case below == len(scored):
 		text = fmt.Sprintf("%s have a balance score below %s: from the lowest.", all, withPlace(bestScore))
 	default:
-		have, come := "have", "come first, from the lowest"
+		have, come := "have", "come first"
 		if below == 1 {
 			have, come = "has", "comes first"
+		}
+		if first != scored[below-1].Score {
+			come += ", from the lowest"
 		}
 		text = fmt.Sprintf("%d of the %d%s %s a balance score below %s, and %s.", below, len(scored), which, have, withPlace(bestScore), come)
 	}

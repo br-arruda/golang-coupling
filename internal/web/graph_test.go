@@ -206,20 +206,21 @@ func TestTheGraphOfAPackageHasOnlyItsOwnCouplingsEachWithItsDirection(t *testing
 		"Depends on 0: Not known, as the analysis did not read this package. | Used by 1: The balance score is 1.00, the best there is.")
 	alone := small.graph(t, "package=tools")
 	wantText(t, "a package with none", alone.Summary+" "+alone.Picture.Text+" "+alone.grouped(),
-		"No coupling is here. There is no coupling to draw. Depends on 0: No coupling that is here starts at it. | Used by 0: No coupling that is here leads to it.")
+		"No coupling is here, so there is no picture. There is no coupling to draw. Depends on 0: No coupling that is here starts at it. | Used by 0: No coupling that is here leads to it.")
 }
 
 // The sentence says of a list what is true of it, and a row has the score when the scores of its list are not all the same.
 func TestAListSaysItsOrderByTheScoresThatItHas(t *testing.T) {
 	const ties = ", then the strongest, through which a change passes most easily, and then the most used."
 	for want, scores := range map[string][]string{
-		"All 3 have the balance score 1.00, the best there is: the strongest first, through which a change passes most easily, and then the most used.": {"1.00", "1.00", "1.00"},
-		"All 3 have the balance score 1.00, the best there is: those with an issue first" + ties:                                                        {"1.00!", "1.00", "1.00"},
-		"Both have the balance score 0.00, the worst there is: the strongest first, through which a change passes most easily, and then the most used.": {"0.00!", "0.00!"},
-		"Both have the balance score 0.25: the strongest first, through which a change passes most easily, and then the most used.":                     {"0.25", "0.25"},
-		"1 of the 3 has a balance score below 1.00, the best there is, and comes first. Of those with the same score: those with an issue first" + ties: {"0.00!", "1.00!", "1.00"},
-		"2 of the 3 have a balance score below 1.00, the best there is, and come first, from the lowest.":                                               {"0.00!", "0.25", "1.00"},
-		"Both have a balance score below 1.00, the best there is: from the lowest.":                                                                     {"0.00", "0.25"},
+		"All 3 have the balance score 1.00, the best there is: the strongest first, through which a change passes most easily, and then the most used.":                                                        {"1.00", "1.00", "1.00"},
+		"All 3 have the balance score 1.00, the best there is: those with an issue first" + ties:                                                                                                               {"1.00!", "1.00", "1.00"},
+		"Both have the balance score 0.00, the worst there is: the strongest first, through which a change passes most easily, and then the most used.":                                                        {"0.00!", "0.00!"},
+		"Both have the balance score 0.25: the strongest first, through which a change passes most easily, and then the most used.":                                                                            {"0.25", "0.25"},
+		"1 of the 3 has a balance score below 1.00, the best there is, and comes first. Of those with the same score: those with an issue first" + ties:                                                        {"0.00!", "1.00!", "1.00"},
+		"2 of the 3 have a balance score below 1.00, the best there is, and come first, from the lowest.":                                                                                                      {"0.00!", "0.25", "1.00"},
+		"2 of the 3 have a balance score below 1.00, the best there is, and come first. Of those with the same score: the strongest first, through which a change passes most easily, and then the most used.": {"0.00", "0.00", "1.00"},
+		"Both have a balance score below 1.00, the best there is: from the lowest.":                                                                                                                            {"0.00", "0.25"},
 		"The balance score is 0.25.": {"0.25"},
 		"The balance score of the one between packages is 1.00, the best there is. The 2 to modules outside the project have no score, and come last.": {"1.00", "", ""},
 		"They are to modules outside the project, which have no balance score: first the module that the most packages use.":                           {"", ""},

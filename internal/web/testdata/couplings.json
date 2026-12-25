@@ -3619,7 +3619,7 @@
    ],
    "couplings": [],
    "groups": [],
-   "summary": "No coupling is here.",
+   "summary": "No coupling is here, so there is no picture.",
    "ends": {
     "title": "Packages",
     "text": "In the order of their names. 25 packages have no coupling here.",
@@ -6021,7 +6021,7 @@
      "couplings": []
     }
    ],
-   "summary": "No coupling is here.",
+   "summary": "No coupling is here, so there is no picture.",
    "ends": {
     "title": "Packages",
     "text": "In the order of their names. 1 package has no coupling here.",
@@ -6472,7 +6472,7 @@
    ],
    "couplings": [],
    "groups": [],
-   "summary": "No coupling is here.",
+   "summary": "No coupling is here, so there is no picture.",
    "ends": {
     "title": "Packages",
     "text": "In the order of their names. 6 packages have no coupling here.",

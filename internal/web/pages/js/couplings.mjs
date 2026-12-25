@@ -13,6 +13,8 @@ const FIRST_TO_LOOK_AT = 5;
 const NAMES = { issue: 'Issue', strength: 'Strength', distance: 'Distance', volatility: 'Volatility', modules: 'Modules outside the project' };
 // The values that the server calls by a word of its own.
 const VALUES = { issue: { '': 'All', any: 'With an issue' }, modules: { '': 'Not shown', shown: 'Shown' } };
+// The same after the word "Filters", where a value of the server has the name of its filter before it.
+const IN_A_LINE = { issue: { any: 'with an issue' }, modules: { shown: 'modules outside the project shown' } };
 const valueInWords = (filter, value = '') => VALUES[filter]?.[value] ?? (value || 'All');
 
 /** What the server is asked for the page of these couplings. */
@@ -116,7 +118,7 @@ function linksOf({ query, scope, above }, chosen, below) {
 
 /** The filters, folded, with what they are now. Each value has how many couplings there would be with it. */
 function filtersOf({ graph: { filters }, open }) {
-    const chosen = filters.filter(each => each.chosen).map(({ name, chosen: value }) => `${NAMES[name].toLowerCase()} ${valueInWords(name, value).toLowerCase()}`);
+    const chosen = filters.filter(each => each.chosen).map(({ name, chosen: value }) => IN_A_LINE[name]?.[value] ?? `${NAMES[name].toLowerCase()} ${value}`);
     return el('details', { class: 'filters', id: FILTERS, ...(open.includes(FILTERS) && { open: '' }) },
         el('summary', null, `Filters: ${chosen.join(', ') || 'none'}`),
         el('div', null, filters.map(({ name, chosen: value = '', values }) => el('nav', { 'aria-label': NAMES[name] }, el('h2', null, NAMES[name]),
@@ -296,8 +298,8 @@ function whyNotChosen(panel, graph, { chosen, from, to }) {
     const named = path => panel.packages.find(each => each.path === path);
     const isModule = path => panel.modules.some(each => each.path === path);
     const inWords = path => (named(path) ? nameInWords(named(path)) : path);
-    const unknown = [chosen, from, to].filter(Boolean).find(path => !named(path) && !isModule(path));
-    if (unknown) return { text: `${unknown} is not in this analysis.` };
+    const unknown = [...new Set([chosen, from, to])].filter(path => path && !named(path) && !isModule(path)).map(path => `"${path}"`);
+    if (unknown.length) return { text: `${unknown.join(' and ')} ${unknown.length > 1 ? 'are' : 'is'} not in this analysis.` };
     if (chosen && named(chosen)) {
         return { text: `${inWords(chosen)} is in the project, and has no coupling here.`, link: [`See the couplings of ${inWords(chosen)}`, couplingsOf('package', chosen)] };
     }
@@ -314,10 +316,10 @@ function whyNotChosen(panel, graph, { chosen, from, to }) {
 
 /** What the panel has of what is chosen, or how to choose something. Its name and the way to close it stay in sight, and the rest moves
  *  below them when it has no room. */
-function chosenSection({ panel, graph }, chosen) {
+function chosenSection({ panel, graph, places }, chosen) {
     if (!chosen) {
         return graph.nodes.length === 0 ? null : el('aside', { class: 'chosen is-empty', 'aria-label': 'What is chosen' },
-            el('p', { class: 'quiet' }, 'Choose a coupling or a package, in the picture or in the list, to see here what is known of it.'));
+            el('p', { class: 'quiet' }, `Choose ${graph.couplings.length + graph.beyond.count ? 'a coupling or a package' : 'a package'}, ${isDrawn(places) ? 'in the picture or in the list' : 'in the list'}, to see here what is known of it.`));
     }
     const [title, ...about] = chosen.node ? aboutNode(panel, graph, chosen.node) : aboutCoupling(panel, graph, chosen.coupling);
     return el('aside', { class: 'chosen', 'aria-labelledby': CHOSEN },

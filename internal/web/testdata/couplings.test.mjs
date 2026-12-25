@@ -121,7 +121,7 @@ test('a row shows its score where the scores of its list differ, and else the te
 test('each filter has its values with what each would show, and what they leave out is said with the way back to it', async () => {
     const { content } = await drawnAt('strength=Contract');
     const [filters] = byClass(content, 'filters');
-    assert.equal(text(all(filters, 'summary')[0]), 'Filters: strength contract');
+    assert.equal(text(all(filters, 'summary')[0]), 'Filters: strength Contract');
     for (const want of ['Contract 2 -> #/couplings/?strength=Contract', 'All 5 -> #/couplings/', 'Not known 0', 'Shown 3 -> #/couplings/?modules=shown&strength=Contract']) {
         assert.ok(want.endsWith(' 0') ? text(filters).includes(want) : links(filters).includes(want), `${want} in ${links(filters)}`);
     }
@@ -132,10 +132,28 @@ test('each filter has its values with what each would show, and what they leave 
 
 test('filters that leave nothing say so, with the way back, and draw nothing', async () => {
     const { content, said } = await drawnAt('strength=Intrusive');
-    assert.equal(said, 'No coupling is here.');
-    assert.match(text(content), /No coupling is here\..*The filters leave out 5 of 5 couplings\. Take the filters away/);
+    assert.equal(said, 'No coupling is here, so there is no picture.');
+    assert.match(text(content), /No coupling is here, so there is no picture\..*The filters leave out 5 of 5 couplings\. Take the filters away/);
     assert.equal(pictureIn({ content }), undefined);
     assert.ok(!text(content).includes('Save the picture'));
+});
+
+test('before a choice the page says what to choose, and only from what it has', async () => {
+    const hint = async (...asked) => text(byClass((await drawnAt(...asked)).content, 'is-empty')[0]);
+    assert.equal(await hint(''), 'Choose a coupling or a package, in the picture or in the list, to see here what is known of it.');
+    assert.equal(await hint('strength=Intrusive'), 'Choose a package, in the list, to see here what is known of it.');
+    assert.equal(await hint('', { graph: answers.large[''] }), 'Choose a coupling or a package, in the list, to see here what is known of it.');
+});
+
+test('the filters that are chosen are named as in the rest of the page', async () => {
+    const graph = small('issue=Hidden+Coupling');
+    const chosen = (name, value) => { graph.filters.find(each => each.name === name).chosen = value; };
+    const told = async () => text(all((await drawnAt('', { graph })).content, 'summary')[0]);
+    chosen('strength', 'Intrusive');
+    assert.equal(await told(), 'Filters: issue Hidden Coupling, strength Intrusive');
+    chosen('issue', 'any');
+    chosen('modules', 'shown');
+    assert.equal(await told(), 'Filters: with an issue, strength Intrusive, modules outside the project shown');
 });
 
 test('on a narrow screen the list is before the picture, which a link leads to, in the order of the page', async () => {
@@ -210,7 +228,10 @@ test('a link that is a row has its text in one piece, however many parts its pat
 
 test('an address that names what is not here says so in true words, with where it is', async () => {
     for (const [query, chosen, want, link] of [
-        ['', { chosen: 'nothing' }, 'nothing is not in this analysis.'],
+        ['', { chosen: 'nothing' }, '"nothing" is not in this analysis.'],
+        ['', { from: 'x', to: 'y' }, '"x" and "y" are not in this analysis.'],
+        ['', { from: 'x', to: 'x' }, '"x" is not in this analysis.'],
+        ['', { from: 'tools', to: 'a b/c' }, '"a b/c" is not in this analysis.'],
         ['directory=internal%2Forder', { chosen: 'tools' }, './tools is in the project, and has no coupling here.', 'See the couplings of ./tools -> #/couplings/?package=tools'],
         ['', { chosen: 'x.io/sql' }, 'x.io/sql is a module outside the project, and no coupling with it is here.'],
         ['', { from: 'tools', to: 'cmd/shop' }, 'The project has no coupling ./tools → ./cmd/shop.'],

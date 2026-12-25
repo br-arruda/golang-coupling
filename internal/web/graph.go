@@ -581,7 +581,7 @@ func (d *drawing) allEnds(linked int) ends {
 
 func (d *drawing) summary(linked int) string {
 	if len(d.Couplings) == 0 {
-		return "No coupling is here."
+		return "No coupling is here, so there is no picture."
 	}
 	how, history := "", 0
 	for _, each := range d.Couplings {
