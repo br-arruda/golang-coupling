@@ -94,6 +94,36 @@ func TestThePanelTellsWhatTheDocumentTellsForTheSameFlags(t *testing.T) {
 	}
 }
 
+// The graph is made of the document, so what it names has to be there under the same names.
+func TestTheGraphHasEachCouplingOfTheDocumentWithItsIssue(t *testing.T) {
+	served := serving(t, exec.Command(built(t), "--web", "--no-open", "--port", freePort(t), "--no-git", projectOf(t, shop)))
+	document, graph := fieldsOf(t, served.get(t, "/api/panel")), fieldsOf(t, served.get(t, "/api/graph?modules=shown"))
+
+	couplings, _ := graph["couplings"].([]any)
+	if all, _ := document["couplings"].([]any); len(all) == 0 || len(couplings) != len(all) {
+		t.Fatalf("the graph has %d couplings, and the document %d", len(couplings), len(all))
+	}
+	for _, field := range []string{"strength", "distance", "classification", "score", "references"} {
+		if got, want := ofEach(graph["couplings"], field), ofEach(document["couplings"], field); !reflect.DeepEqual(got, want) {
+			t.Errorf("the couplings of the graph have as %s\n%v\nand those of the document have\n%v", field, got, want)
+		}
+	}
+	issues := 0
+	for _, each := range ofEach(graph["couplings"], "issue") {
+		told, has := each.(map[string]any)
+		if !has {
+			continue
+		}
+		issues++
+		if told["id"] == "" || told["kind"] != "Global Complexity" || told["severity"] == "" {
+			t.Errorf("a coupling has the issue %v, want its id, its kind and its severity", told)
+		}
+	}
+	if issues == 0 {
+		t.Error("no coupling has an issue")
+	}
+}
+
 // The rule of the ranking is written in the help and in the panel.
 func TestThePanelSaysOfTheRankingWhatTheHelpSays(t *testing.T) {
 	served := serving(t, exec.Command(built(t), "--web", "--no-open", "--port", freePort(t), "--no-git", projectOf(t, shop)))

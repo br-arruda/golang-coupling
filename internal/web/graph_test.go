@@ -1,0 +1,372 @@
+package web
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// drawn is the document of a project with these packages, whose couplings are written as "from > to" with the fields of a
+// coupling after a "|", as the document has them. A name that no package has is a module.
+type drawn struct {
+	packages    []string
+	directories map[string][]string
+	couplings   []string
+}
+
+// levelsOfTests are those of the document, but for what each says.
+const levelsOfTests = `{
+	"issue": [{"name": "Cascading Change Risk"}, {"name": "Global Complexity"}, {"name": "Hidden Coupling"}],
+	"strength": [{"name": "Intrusive"}, {"name": "Functional"}, {"name": "Model"}, {"name": "Contract"}],
+	"distance": [{"name": "Adjacent"}, {"name": "Different"}],
+	"volatility": [{"name": "High"}, {"name": "Medium"}, {"name": "Low"}, {"name": "Not known"}]
+}`
+
+// small is a shop: a command, three packages below one directory, one that was not read, and one that nothing uses.
+var small = drawn{
+	packages:    []string{"cmd/shop", "internal/order", "internal/order/tax", "internal/store", "internal/store/gone", "tools"},
+	directories: map[string][]string{"": {"internal"}, "internal": {"internal/order", "internal/store"}, "internal/order": {}, "internal/store": {}},
+	couplings: []string{
+		`internal/order > internal/store|"strength":"Functional","distance":"Different","classification":"Not Classified","score":"0.00","references":2,"issue":0`,
+		`internal/store > internal/store/gone|"strength":"Model","distance":"Adjacent","volatility":"High","classification":"Loose Coupling","score":"1.00","references":9`,
+		`internal/order > internal/order/tax|"strength":"Contract","distance":"Adjacent","volatility":"Low","classification":"Loose Coupling","score":"1.00","references":1`,
+		`cmd/shop > internal/order|"strength":"Contract","distance":"Different","volatility":"Low","classification":"Loose Coupling","score":"1.00","references":1`,
+		`internal/order/tax > internal/store|"history":true,"issue":1`,
+		`internal/store > x.io/sql|"strength":"Model","references":4`,
+		`cmd/shop > x.io/sql|"strength":"Contract","references":1`,
+	},
+}
+
+func (d drawn) document() []byte {
+	var packages, directories, couplings, modules, paths []string
+	places := map[string]int{}
+	for i, path := range d.packages {
+		places[path] = i
+		packages = append(packages, fmt.Sprintf(`{"path":%q,"not_read":%t}`, path, strings.HasSuffix(path, "/gone")))
+	}
+	for path := range d.directories {
+		paths = append(paths, path)
+	}
+	slices.Sort(paths)
+	for _, path := range paths {
+		var entries []string
+		for _, entry := range d.directories[path] {
+			entries = append(entries, fmt.Sprintf(`{"directory":%d}`, slices.Index(paths, entry)))
+		}
+		directories = append(directories, fmt.Sprintf(`{"path":%q,"entries":[{"package":0},%s]}`, path, strings.Join(append(entries, `{"package":1}`), ",")))
+	}
+	moduleAt := map[string]int{}
+	for _, each := range d.couplings {
+		ends, fields, _ := strings.Cut(each, "|")
+		source, target, _ := strings.Cut(ends, " > ")
+		to := fmt.Sprintf(`"target":%d`, places[target])
+		if _, isPackage := places[target]; !isPackage {
+			if _, known := moduleAt[target]; !known {
+				moduleAt[target] = len(modules)
+				modules = append(modules, fmt.Sprintf(`{"path":%q}`, target))
+			}
+			to = fmt.Sprintf(`"module":%d`, moduleAt[target])
+		}
+		couplings = append(couplings, fmt.Sprintf(`{"source":%d,%s,%s}`, places[source], to, fields))
+	}
+	return fmt.Appendf(nil, `{"project":"shop","packages":[%s],"directories":[%s],"couplings":[%s],"modules":[%s],"levels":%s,"issues":[
+		{"id":"a1","issue_type":"Global Complexity","severity":"High"},{"id":"b2","issue_type":"Hidden Coupling","severity":"Medium"}]}`,
+		strings.Join(packages, ","), strings.Join(directories, ","), strings.Join(couplings, ","), strings.Join(modules, ","), levelsOfTests)
+}
+
+func (d drawn) ask(query string) *httptest.ResponseRecorder {
+	answer := httptest.NewRecorder()
+	graphsOf(d.document()).answer(answer, query)
+	return answer
+}
+
+func (d drawn) graph(t *testing.T, query string) graph {
+	t.Helper()
+	answer := d.ask(query)
+	var got graph
+	if err := json.Unmarshal(answer.Body.Bytes(), &got); err != nil || answer.Code != http.StatusOK || answer.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("%q answers %d and\n%s\n(error %v), want a graph", query, answer.Code, answer.Body, err)
+	}
+	return got
+}
+
+// ties are the couplings by the names of their ends, with their directions.
+func (g graph) ties(lines []line) []string {
+	var told []string
+	for _, each := range lines {
+		told = append(told, strings.TrimPrefix(each.Direction+" "+g.Nodes[each.From].Path+" > "+g.Nodes[each.To].Path, " "))
+	}
+	return told
+}
+
+func (g graph) texts() string {
+	var texts []string
+	for _, each := range g.LeftOut {
+		texts = append(texts, each.Text)
+	}
+	return strings.Join(texts, " ")
+}
+
+func wantTies(t *testing.T, of string, got []string, want ...string) {
+	t.Helper()
+	if !slices.Equal(got, want) {
+		t.Errorf("%s: the couplings are\n%s\nwant\n%s", of, strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func wantText(t *testing.T, of, got, want string) {
+	t.Helper()
+	if got != want {
+		t.Errorf("%s: the text is\n%s\nwant\n%s", of, got, want)
+	}
+}
+
+func TestTheGraphOfTheProjectHasItsCouplingsInTheOrderOfTheDocument(t *testing.T) {
+	got := small.graph(t, "")
+
+	wantTies(t, "the project", got.ties(got.Couplings),
+		"internal/order > internal/store", "internal/store > internal/store/gone", "internal/order > internal/order/tax", "cmd/shop > internal/order", "internal/order/tax > internal/store")
+	first := line{From: 0, To: 1, Strength: "Functional", Distance: "Different", Volatility: "Not known", Classification: "Not Classified", Score: "0.00", References: 2,
+		Issue: &issue{"a1", "Global Complexity", "High"}}
+	if !reflect.DeepEqual(got.Couplings[0], first) {
+		t.Errorf("the first is %+v, want %+v", got.Couplings[0], first)
+	}
+	if last := got.Couplings[4]; !last.History || last.Volatility+last.Strength+last.Classification != "" || *last.Issue != (issue{"b2", "Hidden Coupling", "Medium"}) {
+		t.Errorf("what the history shows is %+v, want its issue and no level", last)
+	}
+	wantText(t, "title", got.Title, "The couplings of the whole project")
+	wantText(t, "summary", got.Summary, "5 couplings between 5 packages, the worst balance first, with 1 that only the history shows at the end.")
+	wantText(t, "left out", got.texts(), "2 couplings to modules outside the project are not here.")
+	if len(got.Alone) != 1 || got.Nodes[got.Alone[0]].Path != "tools" || len(got.Picture.Couplings) != 5 || got.Picture.Text != "" {
+		t.Errorf("alone are %v and the picture is %+v, want tools and all the couplings", got.Alone, got.Picture)
+	}
+	if want := []way{{"internal", 4, 4, true, "directory=internal"}}; !slices.Equal(got.Inside, want) {
+		t.Errorf("inside are %+v, want %+v", got.Inside, want)
+	}
+}
+
+func TestTheGraphOfADirectoryTellsApartWhatTiesItToTheRest(t *testing.T) {
+	got := small.graph(t, "directory=internal/order")
+
+	wantTies(t, "inside", got.ties(got.Couplings), "internal/order > internal/order/tax")
+	wantTies(t, "beyond", got.ties(got.Beyond.Couplings), "internal/order > internal/store", "cmd/shop > internal/order", "internal/order/tax > internal/store")
+	wantText(t, "beyond", got.Beyond.Text, "3 couplings with the rest of the project: 1 from it, 1 to it, 1 only in the history.")
+	wantText(t, "title", got.Title, "The couplings inside internal/order")
+	wantText(t, "summary", got.Summary, "1 coupling between 2 packages, the worst balance first.")
+	if len(got.Alone) != 0 {
+		t.Errorf("alone are %v, want none", got.Alone)
+	}
+
+	filtered := small.graph(t, "directory=internal/order&strength=Contract")
+	wantTies(t, "beyond a filter", filtered.ties(filtered.Beyond.Couplings), "cmd/shop > internal/order")
+}
+
+func TestTheGraphOfAPackageHasOnlyItsOwnCouplingsEachWithItsDirection(t *testing.T) {
+	got := small.graph(t, "package=internal/store&modules=shown")
+
+	wantTies(t, "the package", got.ties(got.Couplings),
+		"in internal/order > internal/store", "out internal/store > internal/store/gone", "together internal/order/tax > internal/store", "out internal/store > x.io/sql")
+	wantText(t, "summary", got.Summary, "4 couplings between 4 packages and 1 module, the worst balance first, with 1 that only the history shows at the end.")
+	wantText(t, "left out", got.texts(), "1 coupling of these packages with each other is not here.")
+
+	wantText(t, "a package that was not read", small.graph(t, "package=internal/store/gone").texts(), "What it depends on is not known, as the analysis did not read it.")
+	alone := small.graph(t, "package=tools")
+	wantText(t, "a package with none", alone.Summary+" "+alone.Picture.Text, "No coupling is here. There is no coupling to draw.")
+}
+
+func TestAFilterSaysWhatItHidesAndHowManyEachOfItsValuesWouldShow(t *testing.T) {
+	got := small.graph(t, "volatility=Not+known")
+	wantTies(t, "not known", got.ties(got.Couplings), "internal/order > internal/store")
+	wantText(t, "left out", got.texts(), "The filters leave out 4 of 5 couplings. 2 couplings to modules outside the project are not here.")
+	if got.LeftOut[0].Query != "" || got.LeftOut[1].Query != "modules=shown&volatility=Not+known" {
+		t.Errorf("what is left out comes back with %+v, want no filter, and the modules besides", got.LeftOut)
+	}
+	wantTies(t, "a module is not known either", small.graph(t, got.LeftOut[1].Query).ties(small.graph(t, got.LeftOut[1].Query).Couplings),
+		"internal/order > internal/store", "internal/store > x.io/sql", "cmd/shop > x.io/sql")
+
+	hidden := small.graph(t, "issue=Hidden+Coupling")
+	wantTies(t, "hidden", hidden.ties(hidden.Couplings), "internal/order/tax > internal/store")
+	wantText(t, "hidden", hidden.Summary, "1 coupling between 2 packages, which no code ties: the same commits changed them.")
+
+	counts := map[string]string{}
+	for _, filter := range got.Filters {
+		for _, each := range filter.Values {
+			counts[filter.Name] += fmt.Sprintf("%s %d, ", each.Name, each.Count)
+		}
+		if want := map[string]string{"volatility": "Not known"}[filter.Name]; filter.Chosen != want {
+			t.Errorf("%s has %q chosen, want %q", filter.Name, filter.Chosen, want)
+		}
+	}
+	for name, want := range map[string]string{
+		"issue":      " 1, any 1, Cascading Change Risk 0, Global Complexity 1, Hidden Coupling 0, ",
+		"strength":   " 1, Intrusive 0, Functional 1, Model 0, Contract 0, ",
+		"distance":   " 1, Adjacent 0, Different 1, ",
+		"volatility": " 5, High 1, Medium 0, Low 2, Not known 1, ",
+		"modules":    " 1, shown 3, ",
+	} {
+		wantText(t, name, counts[name], want)
+	}
+}
+
+// A page only follows what the answer gives, so each query leads to what was told of it.
+func TestEveryQueryOfAnAnswerGivesWhatItWasToldToGive(t *testing.T) {
+	graphs, asked := graphsOf(small.document()), map[string]bool{}
+	ask := func(query string) graph {
+		question, refused := graphs.questionIn(query)
+		if refused != nil {
+			t.Fatalf("%q, which an answer gives, is refused: %v", query, refused)
+		}
+		return graphs.graphFor(question)
+	}
+	var follow func(query string)
+	follow = func(query string) {
+		if asked[query] {
+			return
+		}
+		asked[query] = true
+		got := ask(query)
+		if got.Query != query {
+			t.Errorf("the answer to %q says that it answers %q", query, got.Query)
+		}
+		if again := ask(query); !reflect.DeepEqual(again, got) {
+			t.Errorf("%q gives two answers", query)
+		}
+		for _, filter := range got.Filters {
+			for _, each := range filter.Values {
+				if count := len(ask(each.Query).Couplings); count != each.Count {
+					t.Errorf("%q has %d couplings, and %q told %d", each.Query, count, query, each.Count)
+				}
+				if strings.Count(each.Query, "&") <= 2 {
+					follow(each.Query)
+				}
+			}
+		}
+		for _, each := range got.Inside {
+			if inside := ask(each.Query); len(inside.Couplings) != each.Couplings || each.Picture != (len(inside.Picture.Couplings) > 0) {
+				t.Errorf("%q has %d couplings, and %q told %+v", each.Query, len(inside.Couplings), query, each)
+			}
+			follow(each.Query)
+		}
+		for _, each := range got.LeftOut {
+			ask(each.Query) // refused, it fails
+		}
+		for _, each := range got.Nodes {
+			if each.Kind == "package" && ask(each.Query).Scope.Package != each.Path {
+				t.Errorf("%q is not of %s", each.Query, each.Path)
+			}
+		}
+	}
+	follow("")
+	if len(asked) < 200 {
+		t.Errorf("only %d queries were followed", len(asked))
+	}
+}
+
+// chain has this many packages, each of which depends on the next, and then more couplings from the first.
+func chain(packages, couplings int) drawn {
+	many := drawn{directories: map[string][]string{"": {}}}
+	for i := range packages {
+		many.packages = append(many.packages, fmt.Sprintf("p%03d", i))
+	}
+	for i := range couplings {
+		from, to := i, i+1
+		if to >= packages {
+			from, to = 0, i-packages+3
+		}
+		many.couplings = append(many.couplings, fmt.Sprintf(`p%03d > p%03d|"strength":"Contract","distance":"Different","volatility":"Low"`, from, to))
+	}
+	return many
+}
+
+func TestAPictureIsDrawnOnlyWhileAPersonCanFollowIt(t *testing.T) {
+	for _, test := range []struct {
+		packages, couplings int
+		drawn               bool
+	}{{40, 60, true}, {61, 60, true}, {40, 61, false}, {62, 61, false}} {
+		got := chain(test.packages, test.couplings).graph(t, "")
+		if isDrawn := len(got.Picture.Couplings) == test.couplings; isDrawn != test.drawn || isDrawn != (got.Picture.Text == "") || len(got.Couplings) != test.couplings {
+			t.Errorf("%d couplings between %d packages: %d of %d are drawn, and %q", test.couplings, test.packages, len(got.Picture.Couplings), len(got.Couplings), got.Picture.Text)
+		}
+	}
+	wantText(t, "too many", chain(41, 61).graph(t, "").Picture.Text,
+		"61 couplings would make a picture that nobody can follow: it has at most 60. Choose a directory, a package or a filter.")
+}
+
+func TestWhatIsManyOfOneKindIsCutAndCounted(t *testing.T) {
+	star := drawn{packages: []string{"in/hub"}, directories: map[string][]string{"": {"in"}, "in": {}}}
+	for i := range 25 {
+		star.packages = append(star.packages, fmt.Sprintf("a%02d", i), fmt.Sprintf("b%02d", i))
+		star.couplings = append(star.couplings, fmt.Sprintf(`a%02d > in/hub|"strength":"Model"`, i))
+		if i < 20 {
+			star.couplings = append(star.couplings, fmt.Sprintf(`in/hub > b%02d|"strength":"Model"`, i))
+		}
+	}
+
+	got := star.graph(t, "package=in%2Fhub")
+	if len(got.Couplings) != 45 || len(got.Picture.Couplings) != 40 {
+		t.Errorf("%d couplings and %d drawn, want 45 and 40", len(got.Couplings), len(got.Picture.Couplings))
+	}
+	wantText(t, "picture", got.Picture.Text, "The picture has only 20 of the 25 that depend on it, those with the worst balance. The list has all.")
+
+	beyond := star.graph(t, "directory=in").Beyond
+	if beyond.Count != 45 || len(beyond.Couplings) != 20 {
+		t.Errorf("beyond are %d of %d, want 20 of 45", len(beyond.Couplings), beyond.Count)
+	}
+	wantText(t, "beyond", beyond.Text, "45 couplings with the rest of the project: 20 from it, 25 to it. These are the 20 with the worst balance.")
+}
+
+// The other sites of the browser are kept from it as from the rest of the panel.
+func TestTheGraphIsGivenOnlyToThePagesOfThePanel(t *testing.T) {
+	server := handler(address, Analyzed{Document: small.document()})
+	for host, want := range map[string]int{address: http.StatusOK, "elsewhere.example": http.StatusMisdirectedRequest} {
+		answer := askTo(server, http.MethodGet, host, "/api/graph")
+		if answer.Code != want || answer.Header().Get("Cross-Origin-Resource-Policy") != "same-origin" {
+			t.Errorf("a request to %s is answered %d with %v, want %d", host, answer.Code, answer.Header(), want)
+		}
+	}
+	if answer := askTo(server, http.MethodPost, address, "/api/graph"); answer.Code != http.StatusMethodNotAllowed {
+		t.Errorf("a POST is answered %d, want 405", answer.Code)
+	}
+}
+
+func TestARequestForNoGraphIsRefusedInWords(t *testing.T) {
+	for query, want := range map[string]struct {
+		status int
+		why    string
+	}{
+		"directory=internal&package=tools":   {400, "of a directory or of a package"},
+		"directory=":                         {400, `"directory" has to have one value`},
+		"package=tools&package=cmd/shop":     {400, `"package" has to have one value`},
+		"strength=Model&strength=Contract":   {400, `"strength" has to have one value`},
+		"strength=":                          {400, `"strength" has to have one value`},
+		"strength=model":                     {400, `it has Intrusive, Functional, Model, Contract`},
+		"distance=External":                  {400, `it has Adjacent, Different`},
+		"volatility=Unknown":                 {400, `it has High, Medium, Low, Not known`},
+		"issue=God Module":                   {400, `it has any, Cascading Change Risk`},
+		"modules=hidden":                     {400, `it has shown`},
+		"root=/":                             {400, `Nothing is asked by the name "root"`},
+		"classification=Pain Zone":           {400, `Nothing is asked by the name "classification"`},
+		"Directory=internal":                 {400, `Nothing is asked by the name "Directory"`},
+		"directory=%zz":                      {400, "cannot be read"},
+		"directory=internal;strength=Model":  {400, "cannot be read"},
+		"directory=internal/":                {404, `No directory "internal/"`},
+		"directory=../internal":              {404, `No directory "../internal"`},
+		"directory=/etc":                     {404, `No directory "/etc"`},
+		"directory=cmd":                      {404, "has more than one package below it"},
+		"package=internal":                   {404, `No package "internal" is in this analysis`},
+		"package=x.io/sql":                   {404, `No package "x.io/sql"`},
+		"package=tools\x00&strength=Model":   {404, `No package "tools\x00"`},
+		"package=" + url.QueryEscape("<b>x"): {404, `No package "<b>x"`},
+	} {
+		answer := small.ask(query)
+		if answer.Code != want.status || !strings.Contains(answer.Body.String(), want.why) || answer.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+			t.Errorf("%q answers %d and %q, want %d and %q", query, answer.Code, answer.Body, want.status, want.why)
+		}
+	}
+}

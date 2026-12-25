@@ -32,7 +32,7 @@ func TestTheServerGivesThePagesAndTheDocument(t *testing.T) {
 }
 
 func TestWhatIsNoFileOfThePanelIsNotFound(t *testing.T) {
-	for _, path := range []string{"/js", "/js/", "/index.html", "/server.go", "/../server.go", "/api/", "/api/graph", "/pages/index.html"} {
+	for _, path := range []string{"/js", "/js/", "/index.html", "/server.go", "/../server.go", "/api/", "/api/graph/", "/pages/index.html"} {
 		if answer := ask(http.MethodGet, address, path); answer.Code != http.StatusNotFound {
 			t.Errorf("%s answers %d, want 404", path, answer.Code)
 		}
