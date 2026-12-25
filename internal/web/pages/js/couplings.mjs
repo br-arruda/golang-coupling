@@ -21,7 +21,7 @@ export const requestOf = asked => `/api/graph${asked && `?${asked}`}`;
 
 /** The page of the couplings of a part of the project: what the server gave of them with the places of their picture, why it gave
  *  nothing, or that they are awaited. The first thing to do there is to choose a coupling, in the picture or in the list. */
-export function couplingsPage(panel, route, open, answer, isNarrow) {
+export function couplingsPage(panel, route, open, answer, { isNarrow }) {
     const { told, places } = answer;
     if (told) return pageOfCouplings({ panel, graph: told, places, route, open, isNarrow });
     return waitingPage(panel, {
@@ -60,7 +60,7 @@ function wayBelow(isNarrow, places) {
 }
 
 /** Puts what the route has chosen in the page of the same couplings that is drawn already. */
-export function chooseIn(content, panel, route, { told: graph, places }, isNarrow) {
+export function chooseIn(content, panel, route, { told: graph, places }, { isNarrow }) {
     const shown = { panel, graph, places, route, isNarrow };
     const chosen = chosenIn(graph, route.chosen);
     const row = chosen && (chosen.node ? addressOfNode(graph, chosen.node) : addressOfCoupling(graph, chosen.coupling));

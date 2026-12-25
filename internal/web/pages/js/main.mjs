@@ -26,10 +26,10 @@ let pressed; // the last link that chose something: its address, and where it is
 
 // The pages in which something is chosen, in a picture or in a list. Each does the same for its own.
 const choosing = { couplings, impact };
-// Where the lists of each are above its picture.
+// The widths at which a page has another order, and the pages that have it.
 const [narrow, low] = ['(max-width: 767px)', '(max-width: 1023px)'].map(asked => matchMedia(asked));
-const listFirst = { couplings: narrow, impact: low };
-const isListFirst = () => Boolean(listFirst[last.route.view]?.matches);
+const ordered = [[narrow, ['couplings', 'impact']], [low, ['impact']]];
+const screenNow = () => ({ isNarrow: narrow.matches, isLow: low.matches });
 
 /** What the page of a route asks of the server, which stays as it was when the command started. */
 const askedBy = ({ view, value }) => (view === 'report' ? '/api/report' : choosing[view]?.requestOf(value));
@@ -60,7 +60,7 @@ function show(page, isSaid = true) {
 
 /** Draws the page that was reached, with these lists open, and says what it is unless it was said already. */
 function draw(open, isSaid = true) {
-    const page = pageOf(panel, last.route, open, code, answerTo(last.route), isListFirst());
+    const page = pageOf(panel, last.route, open, code, answerTo(last.route), screenNow());
     const picture = drawnFor === askedBy(last.route) ? pictureAt(content) : undefined;
     show(page, isSaid);
     if (picture === undefined) openPicture(content);
@@ -191,7 +191,7 @@ function drawChoice(shown) {
     const { open } = history.state;
     const isSame = open.length === shown.open.length && open.every(id => shown.open.includes(id));
     if (!isSame) return draw(open, false);
-    choosing[last.route.view].chooseIn(content, panel, last.route, answerTo(last.route), isListFirst());
+    choosing[last.route.view].chooseIn(content, panel, last.route, answerTo(last.route), screenNow());
     last.open = open;
 }
 
@@ -364,9 +364,9 @@ content.addEventListener('toggle', ({ target }) => {
 }, true);
 
 // The order of the list and the picture is of the page, and not only of its looks, so that the keyboard goes as the eye does.
-for (const [view, screen] of Object.entries(listFirst)) {
-    screen.addEventListener('change', () => {
-        if (last?.route.view !== view) return;
+for (const [width, views] of ordered) {
+    width.addEventListener('change', () => {
+        if (!views.includes(last?.route.view)) return;
         draw(last.open, false);
         signCuts(content);
     });

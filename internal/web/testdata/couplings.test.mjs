@@ -40,7 +40,7 @@ const panel = panelOf(small('modules=shown'));
 const byClass = (node, name) => node.querySelectorAll(`.${name}`);
 async function drawnAt(query, { chosen = null, open, isNarrow, section = '', graph = small(query), load } = {}) {
     const places = await placesIn(graph, load);
-    return pageOf(panel, { view: 'couplings', value: query, chosen, section }, open, undefined, { told: graph, places }, isNarrow);
+    return pageOf(panel, { view: 'couplings', value: query, chosen, section }, open, undefined, { told: graph, places }, { isNarrow });
 }
 const pictureIn = page => byClass(page.content, 'picture')[0];
 const linesIn = page => pictureIn(page).querySelectorAll('.wide')[0].querySelectorAll('.tie');

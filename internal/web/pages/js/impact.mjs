@@ -8,15 +8,16 @@ import { waitingPage } from './waiting.mjs';
 // What a change of a package may reach. All that is said of it, with every number, is what the server gave: nothing is followed here.
 
 const listOfGroup = i => `list-reached-${i}`;
+const ABOUT = 'about-this-answer';
 
 /** What the server is asked for the page of this package. */
 export const requestOf = asked => `/api/impact${asked && `?${asked}`}`;
 
 /** The page of what a change of a package may reach: what the server gave of it with the places of its picture, why it gave nothing, or
  *  that it is awaited. The first thing to do there is to choose a package, to see the path by which the change goes to it. */
-export function impactPage(panel, route, open, answer, isLow) {
+export function impactPage(panel, route, open, answer, screen) {
     const { told, places } = answer;
-    if (told) return pageOfImpact({ panel, told, places, route, open, isLow });
+    if (told) return pageOfImpact({ panel, told, places, route, open, ...screen });
     const pkg = panel.packages.find(({ path }) => path === new URLSearchParams(route.value).get('package'));
     return waitingPage(panel, {
         title: 'What a change may reach', waits: `Finding what a change of ${pkg ? nameInWords(pkg) : 'the package'} may reach…`, name: 'What a change may reach',
@@ -25,7 +26,7 @@ export function impactPage(panel, route, open, answer, isLow) {
 }
 
 function pageOfImpact(shown) {
-    const { panel, told, places, route, isLow } = shown;
+    const { panel, told, places, route } = shown;
     const chosen = chosenIn(told, route.chosen);
     const none = route.chosen && !chosen ? whyNotChosen(panel, told, route.chosen) : '';
     const lists = told.groups.map((group, i) => listSection(shown, chosen, group, listOfGroup(i)));
@@ -33,7 +34,7 @@ function pageOfImpact(shown) {
     const drawnPage = page(panel, told.title, el('div', { class: 'page' },
         headerOf(shown, none),
         limitsOf(told),
-        told.total ? besideTheRest(chosen, isPictureFirst(shown) ? [picture, lists] : [lists, isLow ? trustSection(told) : null, picture], chosenSection(shown, chosen)) : null),
+        told.total ? besideTheRest(chosen, isPictureFirst(shown) ? [picture, lists] : [lists, aboutSection(shown), picture], chosenSection(shown, chosen)) : null),
     none ? `${none} ${told.summary}` : told.summary);
     return { ...drawnPage, none: none || undefined };
 }
@@ -56,31 +57,38 @@ function headerOf(shown, none) {
     return el('header', { class: 'title plain' }, project(panel), heading(before, pathParts(name), after),
         none ? el('div', { class: 'notice' }, el('p', null, withPaths(none))) : null,
         el('p', { class: 'quiet' }, summary),
-        isTrustBelow(shown) ? null : trustIn(told),
+        isNotReadBelow(shown) ? null : notReadIn(told),
+        isAttentionBelow(shown) ? null : attentionIn(told),
         first ? ways([`${farthest.text} ${nameOf(nodeOf(told, first))}`, addressOfReached(told, first)]) : null,
         el('p', { class: 'numbers' }, linksOf(shown).map(([address, words]) => el('a', { href: address }, words))));
 }
 
-/** The links below the title. The last is to what is far below in the page, when something is. */
+/** The links below the title. The last are to what is far below in the page, when something is. On a narrow screen they have one line. */
 function linksOf(shown) {
-    const { told, places, route: { chosen } } = shown;
-    const links = [[addressOf('package', changed(told).path), 'The page of this package']];
-    if (told.not_read && !isTrustBelow(shown)) links.push([addressOf('overview', '', 'not-analyzed'), 'What was not analyzed']);
+    const { told, places, isNarrow, route: { chosen } } = shown;
+    const links = [[addressOf('package', changed(told).path), isNarrow ? 'Its page' : 'The page of this package']];
+    if (told.not_read && !isNotReadBelow(shown)) links.push([addressOf('overview', '', 'not-analyzed'), 'What was not analyzed']);
     if (isDrawn(places) && !isPictureFirst(shown)) links.push([addressIn(told, chosen, PICTURE), 'The picture']);
     else if (isDrawn(places) && isHigh(places)) links.push([addressIn(told, chosen, `of-${listOfGroup(0)}`), 'The list']);
+    if (told.not_read && isNotReadBelow(shown)) links.push([addressIn(told, chosen, ABOUT), 'What was not read']);
     return links;
 }
 
-// How much the answer asks for and rests on is above the lists where the first of them is still on the first screen.
-const isTrustBelow = ({ told, isLow }) => isLow && told.total > 0;
+// How much the answer asks for and rests on is above the lists where the first of them is still on the first screen. On a narrow one,
+// where nothing of it is, a link above says that code was not read.
+const isAttentionBelow = ({ told, isLow }) => isLow && told.total > 0;
+const isNotReadBelow = ({ told, isNarrow }) => isNarrow && told.total > 0;
 
-const trustIn = ({ attention, not_read: notRead }) => [
-    notRead ? el('p', { class: 'quiet' }, notRead) : null,
-    el('p', { class: 'quiet' }, el('strong', null, attention.title), ` ${attention.text}`),
-];
+const notReadIn = ({ not_read: notRead }) => (notRead ? el('p', { class: 'quiet' }, notRead) : null);
+const attentionIn = ({ attention }) => el('p', { class: 'quiet' }, el('strong', null, attention.title), ` ${attention.text}`);
 
-const trustSection = told => el('section', { 'aria-labelledby': 'trust' }, el('h2', { id: 'trust', tabindex: '-1' }, 'About this answer'), trustIn(told),
-    told.not_read ? ways(['See what was not analyzed', addressOf('overview', '', 'not-analyzed')]) : null);
+function aboutSection(shown) {
+    const { told } = shown;
+    if (!isAttentionBelow(shown)) return null;
+    return el('section', { 'aria-labelledby': ABOUT }, el('h2', { id: ABOUT, tabindex: '-1' }, 'About this answer'),
+        isNotReadBelow(shown) ? notReadIn(told) : null, attentionIn(told),
+        isNotReadBelow(shown) && told.not_read ? ways(['See what was not analyzed', addressOf('overview', '', 'not-analyzed')]) : null);
+}
 
 /** How far the search may go, when it is not the same for all. */
 const limitsOf = told => (told.depths.length < 2 ? null : el('nav', { class: 'limits', 'aria-labelledby': 'limits' }, el('h2', { id: 'limits' }, 'How far to search'),
@@ -88,8 +96,8 @@ const limitsOf = told => (told.depths.length < 2 ? null : el('nav', { class: 'li
         el('li', null, el('a', { href: impactOf(changed(told).path, steps), ...(chosen && { 'aria-current': 'page' }) }, `${text} ${count}`))))));
 
 /** Puts what the route has chosen in the page of the same impact that is drawn already. */
-export function chooseIn(content, panel, route, { told, places }, isLow) {
-    const shown = { panel, told, places, route, isLow };
+export function chooseIn(content, panel, route, { told, places }, screen) {
+    const shown = { panel, told, places, route, ...screen };
     const chosen = chosenIn(told, route.chosen);
     markChosen(content, {
         header: headerOf(shown), aside: chosenSection(shown, chosen), row: chosen && addressOfReached(told, chosen), inPicture: new Set(onPathTo(told, chosen).map(each => addressOfReached(told, each))),

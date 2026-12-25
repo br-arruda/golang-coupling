@@ -18,8 +18,8 @@ const paths = [...new Set([...Object.values(answers).flatMap(({ nodes }) => node
 const panel = shop({ packages: paths.map(path => pkg(path)), couplings: [], modules: [] });
 
 const byClass = (node, name) => node.querySelectorAll(`.${name}`);
-async function drawnAt(name, { chosen = null, open, isLow, told = answerOf(name), load, section = '' } = {}) {
-    return pageOf(panel, { view: 'impact', value: 'package=internal%2Fstore', chosen: chosen && { chosen }, section }, open, undefined, { told, places: await placesIn(told, load) }, isLow);
+async function drawnAt(name, { chosen = null, open, isLow, isNarrow, told = answerOf(name), load, section = '' } = {}) {
+    return pageOf(panel, { view: 'impact', value: 'package=internal%2Fstore', chosen: chosen && { chosen }, section }, open, undefined, { told, places: await placesIn(told, load) }, { isLow: isLow || isNarrow, isNarrow });
 }
 /** The titles of the page in their order, and the drawing of the picture among them as "drawing". */
 const orderOf = ({ content }) => content.querySelectorAll('*').filter(({ tag, attributes }) => tag === 'h2' || attributes.class === 'wide').map(each => (each.tag === 'h2' ? text(each) : 'drawing'));
@@ -166,15 +166,27 @@ test('a high picture of all the paths has a link to the list above it', async ()
     assert.ok((await header()).includes('The list -> #/impact/?package=internal%2Fstore&section=of-list-reached-0'));
 });
 
-test('on a low screen only the summary, the farthest and the limits are before the lists, and what the answer rests on is after them', async () => {
+test('the first screen says what was not read at every width: with its sentence, or on a narrow one with a link to it', async () => {
     const wide = await drawnAt('large');
     assert.match(text(all(wide.content, 'header')[0]), /A note of this run .* Review attention: HIGH/);
     assert.ok(links(all(wide.content, 'header')[0]).includes('What was not analyzed -> #/not-analyzed'));
     assert.ok(!orderOf(wide).includes('About this answer'));
     const low = await drawnAt('large', { isLow: true });
-    assert.doesNotMatch(text(all(low.content, 'header')[0]), /note of this run|Review attention/);
+    assert.match(text(all(low.content, 'header')[0]), /A note of this run/);
+    assert.doesNotMatch(text(all(low.content, 'header')[0]), /Review attention/);
+    assert.ok(links(all(low.content, 'header')[0]).includes('What was not analyzed -> #/not-analyzed'));
+    assert.match(text(low.content), /About this answer Review attention: HIGH, 100 of 100\./);
+
+    const narrow = await drawnAt('large', { isNarrow: true });
+    assert.doesNotMatch(text(all(narrow.content, 'header')[0]), /note of this run|Review attention/);
+    const inLine = page => links(byClass(all(page.content, 'header')[0], 'numbers')[0]);
+    assert.deepEqual(inLine(narrow), ['Its page -> #/packages/internal/store', 'The picture -> #/impact/?package=internal%2Fstore&section=picture', 'What was not read -> #/impact/?package=internal%2Fstore&section=about-this-answer']);
     assert.deepEqual(orderOf(low), ['How far to search', 'Depend on it directly 25', 'Depend on it through others 25', 'About this answer', 'Picture', 'drawing']);
-    assert.match(text(low.content), /About this answer A note of this run .* Review attention: HIGH, 100 of 100\. A heuristic .* See what was not analyzed/);
+    assert.match(text(narrow.content), /About this answer A note of this run .* Review attention: HIGH, 100 of 100\. A heuristic .* See what was not analyzed/);
+
+    const told = answerOf('large');
+    delete told.not_read;
+    assert.deepEqual(inLine(await drawnAt('', { told, isNarrow: true })).map(link => link.split(' ->')[0]), ['Its page', 'The picture'], 'and there is no such link when all was read');
 });
 
 test('between the title of a list and its first package there is only the sentence of its order', async () => {
@@ -404,6 +416,14 @@ test('below 1024 px the lists are before the picture, also when the screen gets 
     await browser.follow('#/packages/internal/store');
     await browser.back();
     assert.ok(!isPictureFirst());
+});
+
+test('on a narrow screen the link to what was not read leads to its sentence, with what is chosen as it was', async () => {
+    const browser = await opened(impactOf('internal/store', undefined, { chosen: 'cmd/shop' }));
+    await browser.narrow(true);
+    await browser.follow(impactOf('internal/store', undefined, { chosen: 'cmd/shop' }, 'about-this-answer'));
+    assert.deepEqual([browser.focused, browser.shownFrom], ['about-this-answer', 'about-this-answer']);
+    assert.match(text(browser.element('.chosen')), /^\.\/cmd\/shop Close/);
 });
 
 test('a link to what is far in a list opens that list alone', async () => {
