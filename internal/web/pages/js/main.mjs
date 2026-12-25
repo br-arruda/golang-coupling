@@ -3,7 +3,7 @@ import { el } from './dom.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
 import { keepLooks, placesIn } from './picture.mjs';
-import { bringInSight, contentsAt, elementAt, markSection, pictureAt, placeOf, putContents, putPicture, showInContents, showInPicture, signCuts } from './place.mjs';
+import { bringInSight, contentsAt, elementAt, markSection, pictureAt, placeOf, putContents, putPicture, showInContents, showInPicture, signCuts, trimRoom } from './place.mjs';
 import { addressOf, couplingsAddress, routeOf } from './route.mjs';
 import { search } from './search.mjs';
 import { openFor, stillOpen } from './start.mjs';
@@ -153,6 +153,7 @@ function render(how) {
     const focused = isNew || how === 'opened' ? whatIsChosen() : elementAt(content, focus);
     if (focused && route.view === 'couplings') bringInSight(content, focused);
     (focused || content.querySelector('h1')).focus({ preventScroll: true });
+    trimRoom(content);
     showInContents(content, focused);
 }
 
@@ -173,6 +174,7 @@ function choose(from, route) {
     const opener = openerOf(route.chosen ? route : from);
     bringInSight(content, opener);
     (whatIsChosen() ?? opener ?? content.querySelector('h1')).focus({ preventScroll: true });
+    trimRoom(content);
     keepPlace();
 }
 
@@ -221,6 +223,7 @@ addEventListener('popstate', () => {
 addEventListener('scroll', ({ target }) => {
     clearTimeout(settled);
     settled = setTimeout(keepPlace, 150);
+    if (target === document) trimRoom(content);
     if (target !== document) signCuts(content);
     else if (last && scrollY !== last.chosenAt) markSection(content);
 }, true);

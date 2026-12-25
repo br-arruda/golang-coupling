@@ -123,6 +123,8 @@ test('what is chosen is in sight where the page is: beside it on a wide screen, 
     for (const inColumn of ['.chosen .cut', '.deep']) assert.equal(declared(inColumn)['min-height'], '0', 'else it would be as high as what it has');
     const { position: beside, top, bottom: end, 'align-self': align, 'max-height': high } = declared('.chosen', wide);
     assert.deepEqual([beside, top, end, align, high], ['sticky', '16px', 'auto', 'start', 'calc(100vh - 32px)']);
+    // The ring of the focus is 2 px wide and 2 px from the name, and what is below the name is 8 px from it.
+    assert.deepEqual([declared('.topic h2:focus')['outline-offset'], declared('.chosen').gap, declared('.deep').padding], ['2px', '8px', '0 8px 4px']);
     const narrower = sheet.split('\n@media (max-width: 1023px) {')[1].split('\n}')[0];
     assert.equal(declared(':root:has([data-room]) main', narrower)['padding-bottom'], 'calc(45vh + 48px)', 'the page goes on until its last item is above the sheet');
     assert.equal(declared('.couplings').display, undefined, 'in a grid of one column it would stay in its own row');

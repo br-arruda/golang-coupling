@@ -51,7 +51,7 @@ function pageOfCouplings(shown) {
         headerOf(shown, none),
         filtersOf(shown),
         leftOutOf(graph),
-        el('div', { class: 'couplings', ...(chosen && { 'data-room': '' }) },
+        el('div', { class: 'couplings', ...(chosen && { 'data-room': 'kept' }) },
             el('div', { class: 'parts' },
                 picture ? (isNarrow ? [list, picture] : [picture, list]) : [list.slice(0, 1), noPicture(shown), list.slice(1)],
                 picture || graph.picture.couplings.length ? directoriesIn(graph, 'Directories inside') : null,
@@ -65,7 +65,16 @@ const isDrawn = places => Boolean(places) && !places.why;
 const headerOf = ({ panel, graph, places, route, isNarrow }, none) => el('header', { class: 'title' }, project(panel), titleOf(panel, graph),
     none ? el('div', { class: 'notice' }, el('p', null, withPaths(none.text)), none.link ? ways(none.link) : null) : null,
     el('p', { class: 'quiet' }, graph.summary),
-    linksOf(graph, route.chosen, isDrawn(places) ? isNarrow && [PICTURE, 'The picture'] : wayToNoPicture(graph, places)));
+    linksOf(graph, route.chosen, isDrawn(places) ? wayBelow(isNarrow, places) : wayToNoPicture(graph, places)));
+
+// With a picture of this height the list below it starts out of the first screen.
+const HIGH = 400;
+
+/** What comes second in the page, for a link above to lead to it when it is far. */
+function wayBelow(isNarrow, { height }) {
+    if (isNarrow) return [PICTURE, 'The picture'];
+    return height > HIGH && [`of-${listOfGroup(0)}`, 'The list'];
+}
 
 /** Puts what the route has chosen in the page of the same couplings that is drawn already, which is then as it would be drawn again: that
  *  takes seconds with thousands of rows. */
@@ -74,8 +83,7 @@ export function chooseIn(content, panel, route, { told: graph, places }, isNarro
     const chosen = chosenIn(graph, route.chosen);
     content.querySelector('header').replaceWith(headerOf(shown));
     content.querySelector('.chosen')?.replaceWith(chosenSection(shown, chosen));
-    // The room for it at the end of the page stays after it is closed: a page that got shorter would move.
-    if (chosen) content.querySelector('.couplings').setAttribute('data-room', '');
+    if (chosen) content.querySelector('.couplings').setAttribute('data-room', 'kept'); // it is taken away where the page is known to stay
     const row = chosen && (chosen.node ? addressOfNode(graph, chosen.node) : addressOfCoupling(graph, chosen.coupling));
     const inPicture = new Set([row, ...(chosen?.node ? graph.couplings.filter(each => touches(graph, each, chosen.node)).map(each => addressOfCoupling(graph, each)) : [])]);
     for (const link of content.querySelector('.parts').querySelectorAll('a')) {

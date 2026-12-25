@@ -556,7 +556,6 @@ test('a choice only marks the page, which is then as if it was drawn again, and 
         assert.deepEqual(written(browser.element('.page')), await drawnAgain(address), `back to ${address}`);
     }
     assert.equal(browser.element('.ties'), list, 'no row was drawn again');
-    assert.equal(browser.element('.couplings').attributes['data-room'], '', 'the page is as long as before, and does not move');
     assert.equal(browser.asked.length, 1);
 });
 
@@ -580,6 +579,70 @@ test('what is chosen says on which side it goes on, and is a stop of the keyboar
     browser.lays(() => ({}));
     await browser.scrollBox(box, 0);
     assert.deepEqual(signs(), [undefined, '', undefined]);
+});
+
+test('the room that what was chosen had at the end of the page is taken away as the person goes up, and the page never moves', async () => {
+    const browser = await opened('#/couplings/');
+    browser.isWide(390);
+    let end = 2000; // where the last thing of the page ends
+    browser.lays(node => ((node.attributes.class ?? '') === 'page' ? { top: -browser.scroll, bottom: end - browser.scroll } : { top: 100, bottom: 140 }));
+    const room = () => browser.element('.couplings').attributes['data-room'];
+    await browser.touch(rowIn(browser));
+    await browser.scrollTo(1600);
+    assert.equal(room(), 'kept', 'it is there while something is chosen');
+    await browser.key('Escape');
+    assert.deepEqual([browser.scroll, room()], [1600, 'kept'], 'it is in sight');
+    await browser.scrollTo(1500);
+    assert.equal(room(), 'kept', 'some of it still is');
+    await browser.scrollTo(1232);
+    assert.equal(room(), undefined);
+    await browser.scrollTo(1600);
+    assert.equal(room(), undefined, 'and it does not come back');
+
+    await browser.touch(rowIn(browser));
+    assert.equal(room(), 'kept');
+    await browser.scrollTo(700);
+    await browser.key('Escape');
+    assert.equal(room(), undefined, 'out of sight it goes at once');
+    end = 500;
+    await browser.touch(rowIn(browser));
+    await browser.scrollTo(0);
+    await browser.key('Escape');
+    assert.equal(room(), undefined, 'a page that is at its start cannot move');
+});
+
+test('a name with more lines than its room moves with the rest of what is told, and the focus stays on it', async () => {
+    const browser = await opened('#/couplings/');
+    const isLong = (node, high) => node.tag === 'h2' && node.attributes.id === 'chosen' && { scrollHeight: high, clientHeight: 125 };
+    browser.lays(node => isLong(node, 125) || {});
+    await browser.touch(rowIn(browser));
+    const topic = () => browser.element('.topic');
+    assert.equal(browser.element('.deep').contains(topic()), false, 'one that fits stays above');
+    await browser.key('Escape');
+    browser.lays(node => isLong(node, 164) || {});
+    await browser.touch(rowIn(browser));
+    assert.equal(browser.element('.deep').children[0], topic());
+    assert.equal(browser.focused, 'chosen');
+    const own = ownLooksAt(320);
+    const [close, name] = [byClass(topic(), 'close')[0], topic().querySelector('h2')];
+    assert.deepEqual([own(close, 'position'), own(name, 'max-height'), own(name, 'overflow')], ['absolute', 'none', 'visible']);
+    assert.deepEqual(all(topic(), 'a').map(text), ['Close'], 'the next stop of the keyboard after the name');
+    assert.equal(ownLooksAt(320)(browser.element('.deep'), 'position'), undefined, 'else what closes it would move too');
+});
+
+test('a list that is far below a high picture has a link above the picture', async () => {
+    const page = async () => links(all((await drawnAt('package=internal%2Fstore', { graph })).content, 'header')[0]);
+    const graph = small('package=internal%2Fstore');
+    assert.ok(!(await page()).some(link => link.startsWith('The list')));
+    const [first] = graph.couplings;
+    for (let i = 0; i < 12; i++) {
+        graph.nodes.push({ ...graph.nodes[first.from], path: `more/p${i}`, name: `./more/p${i}` });
+        graph.couplings.push({ ...first, from: graph.nodes.length - 1 });
+        graph.picture.couplings.push(graph.couplings.length - 1);
+    }
+    assert.ok((await page()).includes('The list -> #/couplings/?package=internal%2Fstore&section=of-list-couplings-0'));
+    const { content } = await drawnAt('package=internal%2Fstore', { graph });
+    assert.ok(all(content, 'h2').some(({ attributes }) => attributes.id === 'of-list-couplings-0'));
 });
 
 test('what is chosen again gets the focus, and the page does not go to its start', async () => {

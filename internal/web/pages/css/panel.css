@@ -259,15 +259,20 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .parts > *, .deep > * { min-width: 0; }
 .closer .list, .parts > section > .list { max-width: 840px; }
 /* Its name and the way to close it stay in sight, and what is below them moves in its own box, and never the page with it. */
-.chosen { position: fixed; right: 0; bottom: 0; left: 0; z-index: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; max-height: 45vh; padding: 12px 16px; background: var(--ground); border: 1px solid var(--edge); border-radius: 6px 6px 0 0; }
+.chosen { position: fixed; right: 0; bottom: 0; left: 0; z-index: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; max-height: 45vh; padding: 12px 16px; background: var(--ground); border: 1px solid var(--edge); border-radius: 6px 6px 0 0; }
 .topic { display: flex; flex: none; align-items: start; gap: 16px; }
-/* A name of many lines leaves room for the rest on the lowest screens. */
+/* A name of many lines leaves room for the rest. Where it has more than fit, the script puts it with the rest, which moves. */
 .topic h2 { flex: 1; min-width: 0; max-height: 22vh; padding: calc((var(--row) - 24px) / 2) 0; overflow-y: auto; font-size: 16px; line-height: 24px; }
 .close { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--row); min-height: var(--row); }
 /* An outline has 8 px on each side of the text to be drawn in. */
 .chosen .cut { display: flex; flex-direction: column; min-height: 0; max-width: none; margin: 0 -8px; }
-.deep { display: grid; gap: 12px; align-content: start; min-height: 0; padding: 4px 8px; overflow-y: auto; overscroll-behavior: contain; }
+.deep { display: grid; gap: 12px; align-content: start; min-height: 0; padding: 0 8px 4px; scroll-padding: 4px 0; overflow-y: auto; overscroll-behavior: contain; }
 .deep:focus-visible { outline-offset: -2px; }
+.topic h2:focus { outline-offset: 2px; }
+/* The name moves there with all below it, beside the place of what closes it: this is of the box around, and so it stays. */
+.deep:has(.topic) { padding: 4px calc(44px + 16px + 8px) 4px 8px; }
+.deep .topic h2 { max-height: none; overflow: visible; }
+.deep .close { position: absolute; top: 4px; right: 8px; z-index: 2; min-width: 44px; background: var(--ground); }
 .chosen .standing { margin-top: 0; }
 .chosen .facts { gap: 12px 24px; }
 .chosen .facts .quiet { flex-basis: 100%; }

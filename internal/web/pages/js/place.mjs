@@ -51,6 +51,18 @@ export function bringInSight(page, element, isLedTo) {
     scrollTo(0, scrollY + (top < MARGIN || isLedTo ? top - MARGIN : bottom - end));
 }
 
+// The least space that the stylesheet has at the end of a page.
+const LAST = 32;
+
+/** Takes away the room at the end of the page that was for what is not chosen any more, once none of it is in sight: before, the page
+ *  would move. */
+export function trimRoom(page) {
+    const couplings = page.querySelector('.couplings');
+    if (!couplings?.getAttribute('data-room') || page.querySelector('.topic')) return;
+    const inSight = innerHeight - page.querySelector('.page').getBoundingClientRect().bottom;
+    if (!hasSheet() || scrollY === 0 || inSight <= LAST) couplings.removeAttribute('data-room');
+}
+
 /** Moves the contents, and not the page, as little as it takes to have this link of theirs in sight. */
 export function showInContents(page, link) {
     const contents = contentsIn(page);
@@ -89,9 +101,21 @@ export const BESIDE_A_CELL = 8;
 // How each side is told after "out of sight".
 const SIDES = { left: 'on the left', right: 'on the right', top: 'above', bottom: 'below' };
 
+/** A name with more lines than there is room for on a low screen moves with all that is below it, and only the way to close it stays. */
+function giveRoomToName(page) {
+    const topic = page.querySelector('.topic');
+    const name = topic?.querySelector('h2');
+    const deep = page.querySelector('.deep');
+    if (!name || deep.contains(topic) || name.scrollHeight - name.clientHeight <= 1) return;
+    const hadFocus = document.activeElement === name;
+    deep.prepend(topic);
+    if (hadFocus) name.focus({ preventScroll: true });
+}
+
 /** Says of each table or picture that is wider than its box, and of what is chosen when it is higher than its own, on which sides more of
  *  what it has is out of sight. The stylesheet puts the sign there. */
 export function signCuts(page) {
+    giveRoomToName(page);
     for (const cut of page.querySelectorAll('.cut')) {
         const deep = cut.querySelector('.deep');
         const [first, last] = deep ? ['top', 'bottom'] : ['left', 'right'];
