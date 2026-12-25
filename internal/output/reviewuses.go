@@ -34,7 +34,7 @@ func (r Review) usesOf(declaration review.Declaration) []string {
 		lines = append(lines, fmt.Sprintf("  Used%s by %s, %s:", when,
 			numbered(len(uses.Found), "%d package", "%d packages"), numbered(referencesOf(uses.Found), "%d time", "%d times")))
 		lines = append(lines, of.users(uses.Found)...)
-	case uses.OfParts > 0: // the line below says it
+	case uses.OfParts > 0, len(uses.Left) > 0: // a line below says it
 	case of.cannotBeWritten:
 		lines = append(lines, "  No other package can write this name, and no use of its methods and fields was found"+when+".")
 	default:
@@ -45,6 +45,10 @@ func (r Review) usesOf(declaration review.Declaration) []string {
 			"%d uses are of parts of it that changed too, and are told there."))
 	}
 	switch {
+	case len(uses.Left) > 0 && !isGone:
+		lines = append(lines, fmt.Sprintf("  Names that came with it, and that nothing declares any more, are still used in the working tree by %s, %s:",
+			numbered(len(uses.Left), "%d package", "%d packages"), numbered(referencesOf(uses.Left), "%d time", "%d times")))
+		lines = append(lines, of.users(uses.Left)...)
 	case len(uses.Left) > 0:
 		lines = append(lines, fmt.Sprintf("  Still used in the working tree, where nothing declares it any more, by %s, %s:",
 			numbered(len(uses.Left), "%d package", "%d packages"), numbered(referencesOf(uses.Left), "%d time", "%d times")))
@@ -150,7 +154,7 @@ func hasUnseenChange(pkg review.Package) bool {
 // lacksUse says whether no use was found of a declaration.
 func lacksUse(pkg review.Package) bool {
 	return slices.ContainsFunc(pkg.Declarations, func(each review.Declaration) bool {
-		return each.Uses != nil && len(each.Uses.Found)+each.Uses.OfParts == 0
+		return each.Uses != nil && len(each.Uses.Found)+len(each.Uses.Left)+each.Uses.OfParts == 0
 	})
 }
 

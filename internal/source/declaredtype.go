@@ -35,7 +35,7 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 	}
 	wholes := make([]string, len(members))
 	for i, each := range members {
-		wholes[i] = printed(each.is)
+		wholes[i] = each.how() + printed(each.is)
 		if each.tag != nil {
 			wholes[i] += " " + each.tag.Value
 		}
@@ -47,7 +47,7 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 	d.add(spec.Name.Pos(), declared)
 	for i, each := range members {
 		d.add(each.name.Pos(), Declared{
-			Name: declared.Name + "." + each.name.Name, Kind: each.kind, Visible: true, In: declared.Name, Whole: wholes[i], Seen: declared.Types[i],
+			Name: declared.Name + "." + each.name.Name, Kind: each.kind, Visible: true, In: declared.Name, Whole: wholes[i], Seen: each.how() + declared.Types[i], IsEmbedded: each.isEmbedded,
 		})
 	}
 }
@@ -58,6 +58,16 @@ type part struct {
 	kind coupling.DeclarationKind
 	is   ast.Expr
 	tag  *ast.BasicLit
+	// isEmbedded says that the type has the fields and the methods of this one too, which a field of the same name does not give.
+	isEmbedded bool
+}
+
+// how is before the type of a member in its text.
+func (p part) how() string {
+	if p.isEmbedded {
+		return "embedded "
+	}
+	return ""
 }
 
 // membersOf takes the members out of a type, which keeps the others: the fields that are not exported, the methods that are
@@ -83,7 +93,7 @@ func membersOf(spec *ast.TypeSpec) []part {
 		var hidden []*ast.Ident
 		for _, name := range names {
 			if name.IsExported() {
-				members = append(members, part{name, kind, field.Type, field.Tag})
+				members = append(members, part{name, kind, field.Type, field.Tag, len(field.Names) == 0})
 			} else {
 				hidden = append(hidden, name)
 			}

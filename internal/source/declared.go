@@ -44,6 +44,8 @@ type Declared struct {
 	Tags map[string]string
 	// In is the type that it is written inside of, for a field and for a method of an interface.
 	In string
+	// IsEmbedded says that it is a field that is written with its type alone, so that the type that it is in has what it has.
+	IsEmbedded bool
 	// Line is where it starts.
 	Line int
 }

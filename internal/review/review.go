@@ -193,6 +193,8 @@ type Declaration struct {
 	NoStruct bool
 	// Otherwise is the change that it has without those literals, empty when it has none.
 	Otherwise Change
+	// Unembedded says that the type that it is a field of had what it has, as it was embedded, and no longer does.
+	Unembedded bool
 	// Uses is nil for one that was added and for one that no other package can name.
 	Uses *Uses
 }
@@ -203,7 +205,8 @@ type Declaration struct {
 type Uses struct {
 	// Found are those of now or, for a declaration that was removed, those of the revision.
 	Found []User
-	// Left are those of now of a declaration that was removed.
+	// Left are those of now of a declaration that was removed, and those of what a type no longer has: by the name of the type, and
+	// told of the type or of the field that it had them from.
 	Left []User
 	// LiteralsUnder is the struct of a field that was removed, when it changed for its literals with no keys: they do not write
 	// the name of the field, so they are told under the struct and not in Left. It is empty for any other.

@@ -98,6 +98,9 @@ func addUses(pkg *review.Package, before, now whole) {
 			if owner := ownerIn(each.Name); each.Kind == coupling.FieldDeclaration && unkeyed[owner] {
 				each.Uses.LiteralsUnder = owner
 			}
+			if each.Unembedded {
+				each.Uses.Left = append(each.Uses.Left, lostWith(ownerIn(each.Name), before, now, was, is, removed)...)
+			}
 		case changed[each.Name] && each.Change != review.Added:
 			each.Uses = &review.Uses{}
 			uses := now.Project.UsesOf(is, each.Name)
@@ -107,6 +110,9 @@ func addUses(pkg *review.Package, before, now whole) {
 			each.Uses.Found, each.Uses.OfParts = now.usersOf(uses, each.Name, changed)
 			if each.Unkeyed {
 				putUnkeyedFirst(each.Uses.Found)
+			}
+			if each.Unembedded || each.Kind == coupling.TypeDeclaration {
+				each.Uses.Left = lostWith(ownerIn(each.Name), before, now, was, is, removed)
 			}
 		}
 	}
@@ -155,6 +161,20 @@ func (w whole) lostUsesOf(name string, was, is coupling.Package) []coupling.Use 
 		}
 	}
 	return uses
+}
+
+// lostWith are the uses of what a type had from one that it embedded, and has no longer: all those of a name that it does not
+// have, but for the names that were removed, which are told by themselves, and for those that it did not have either.
+func lostWith(owner string, before, now whole, was, is coupling.Package, removed map[string]bool) []review.User {
+	never := map[string]bool{}
+	for _, each := range before.lostUsesOf(owner, was, was) {
+		never[each.Reference.Name] = true
+	}
+	left := slices.DeleteFunc(now.lostUsesOf(owner, was, is), func(use coupling.Use) bool {
+		return use.Reference.Name == owner || never[use.Reference.Name] || isOfListedPart(use.Reference.Name, owner, removed)
+	})
+	users, _ := now.usersOf(left, owner, nil)
+	return users
 }
 
 // kindOfUse is that of a use of a declaration that is gone, by what its place tells and by what the declaration was: a field

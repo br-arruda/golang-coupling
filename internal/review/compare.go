@@ -23,10 +23,14 @@ func Compare(before, after []File, importable bool) []Declaration {
 	for name, was := range were {
 		if is, ok := are[name]; !ok {
 			if stands(was, are) {
-				found = append(found, was.changed(Removed, importable))
+				gone := was.changed(Removed, importable)
+				gone.Unembedded = was[0].IsEmbedded
+				found = append(found, gone)
 			}
 		} else if change := changeOf(was, is, importable); change != "" {
-			found = append(found, is.changed(change, importable))
+			told := is.changed(change, importable)
+			told.Unembedded = was[0].IsEmbedded && !is[0].IsEmbedded
+			found = append(found, told)
 		}
 		if is := are[name]; is != nil && importable && is[0].Visible && !source.SameUnkeyed(was[0].Declared, is[0].Declared) {
 			found = slices.DeleteFunc(found, func(each Declaration) bool { return each.Name == name })
