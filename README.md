@@ -577,5 +577,7 @@ thresholds were decided again for Go, with the package as the unit, in
 [the decisions](docs/decisions). The model is Vlad Khononov's, and mistakes in applying it are of this
 tool.
 
-Under the MIT licence, with the copyright of the original: [LICENSE](LICENSE). Who changes the tool
-starts at [AGENTS.md](AGENTS.md).
+Under the MIT licence, with the copyright of the original: [LICENSE](LICENSE). The binary carries, for
+the web panel, [dagre](https://github.com/dagrejs/dagre), by Chris Pettitt, under
+[its own MIT licence](internal/web/pages/lib/dagre.LICENSE.txt). Who changes the tool starts at
+[AGENTS.md](AGENTS.md).

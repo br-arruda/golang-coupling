@@ -1,3 +1,5 @@
 # The tests compare what is kept here byte for byte with what the command prints, which ends its lines with "\n" on every
 # system. The rule is of the directory, so that a new file needs none of its own.
 **/testdata/** text=auto eol=lf
+# The files of a library are as they were published, whose checksum a test holds.
+internal/web/pages/lib/** -text

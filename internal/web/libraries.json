@@ -1,0 +1,22 @@
+[
+  {
+    "name": "@dagrejs/dagre",
+    "version": "3.1.5",
+    "address": "https://registry.npmjs.org/@dagrejs/dagre/-/dagre-3.1.5.tgz",
+    "integrity": "sha512-KPbJ8C3/hnevW2itK2B9+xXd8lL6Z6zYqQiMWQ1syhSPSpjP//JOAGPz+jK2aJpfdc6JFAF8gAXIZEohacVJrw==",
+    "licence": "MIT",
+    "has_in_it": ["@dagrejs/graphlib 4.1.0, of the same author and licence"],
+    "files": [
+      {
+        "published_as": "package/dist/dagre.esm.js",
+        "path": "/lib/dagre.esm.js",
+        "sha256": "a9a17e4a52dbd0be77c4a529565e6bd88f0c31ead7461d905f02fe646a27df27"
+      },
+      {
+        "published_as": "package/LICENSE",
+        "path": "/lib/dagre.LICENSE.txt",
+        "sha256": "6a349742a6cb219d5a2fc8d0844f6d89a6efc62e20c664450d884fc7ff2d6015"
+      }
+    ]
+  }
+]

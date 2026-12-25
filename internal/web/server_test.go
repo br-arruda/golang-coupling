@@ -135,9 +135,18 @@ func TestThePanelIsServedAtTheAddressOfTheListenerUntilItCloses(t *testing.T) {
 }
 
 func ask(method, host, path string) *httptest.ResponseRecorder {
+	return askTo(handler(address, Analyzed{Document: []byte(document), Report: []byte(reportDocument)}), method, host, path)
+}
+
+// askAt reads this path at the address of the panel.
+func askAt(server http.Handler, path string) *httptest.ResponseRecorder {
+	return askTo(server, http.MethodGet, address, path)
+}
+
+func askTo(server http.Handler, method, host, path string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, "/", nil)
 	request.URL.Path, request.Host = path, host
 	answer := httptest.NewRecorder()
-	handler(address, Analyzed{Document: []byte(document), Report: []byte(reportDocument)}).ServeHTTP(answer, request)
+	server.ServeHTTP(answer, request)
 	return answer
 }

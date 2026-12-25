@@ -56,8 +56,11 @@ func TestWhatNoFileMayHaveIsFound(t *testing.T) {
 
 var (
 	named    = regexp.MustCompile(`(?:src|href)="([^"#]*)"`)
-	imported = regexp.MustCompile(`from '([^']*)'`)
+	imported = regexp.MustCompile(`(?:from |import\()'([^']*)'`)
 )
+
+// loadedLater are the scripts of the picture of the couplings, whose page is still to come.
+var loadedLater = map[string]bool{"/js/layers.mjs": true}
 
 func TestEveryFileThatThePanelLoadsIsServedWithItsKind(t *testing.T) {
 	files := pagesByPath()
@@ -79,7 +82,7 @@ func TestEveryFileThatThePanelLoadsIsServedWithItsKind(t *testing.T) {
 		}
 	}
 	for name := range files {
-		if !loaded[name] {
+		if isLicence := path.Ext(name) == ".txt"; !loaded[name] && !isLicence && !loadedLater[name] {
 			t.Errorf("%s is served and no page loads it", name)
 		}
 	}
@@ -91,7 +94,7 @@ func TestTheScriptsOfThePanel(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	if said, err := exec.Command(node, "--test", "testdata/panel.test.mjs", "testdata/issues.test.mjs", "testdata/report.test.mjs", "testdata/start.test.mjs", "testdata/style.test.mjs").CombinedOutput(); err != nil {
+	if said, err := exec.Command(node, "--test", "testdata/panel.test.mjs", "testdata/issues.test.mjs", "testdata/layers.test.mjs", "testdata/report.test.mjs", "testdata/start.test.mjs", "testdata/style.test.mjs").CombinedOutput(); err != nil {
 		t.Errorf("%v\n%s", err, said)
 	}
 }
