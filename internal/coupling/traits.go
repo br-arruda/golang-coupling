@@ -10,6 +10,10 @@ type Traits struct {
 	Functions int
 	// Types is the number of its named types.
 	Types int
+	// Statements is the number of those of its own code, in its functions, its methods and its function literals.
+	Statements int
+	// ReadWhole says that no file of it was left out, without which what is counted of it is a lower bound.
+	ReadWhole bool
 	// Signatures are those of its functions and of its methods that have parameters.
 	Signatures []Signature
 	// Prelude says whether the project declared that the package is expected to be used everywhere.

@@ -138,7 +138,10 @@ func (p Package) identity() coupling.Package {
 
 // describe keeps what the files of a package declare.
 func (r *reader) describe(pkg *unit, checked checked) {
-	traits := coupling.Traits{Directory: pkg.Dir, Command: pkg.Name == "main", Signatures: r.signaturesIn(checked)}
+	traits := coupling.Traits{
+		Directory: pkg.Dir, Command: pkg.Name == "main", Signatures: r.signaturesIn(checked),
+		Statements: statementsIn(checked.files), ReadWhole: pkg.isWhole(),
+	}
 	counted := r.countedIn(checked.files)
 	for _, each := range counted {
 		if each.Kind == coupling.TypeDeclaration {
@@ -184,4 +187,24 @@ func (r *reader) countedIn(files []syntax) []coupling.Declaration {
 		}
 	}
 	return counted
+}
+
+// statementsIn is the number of statements in the files that a person wrote, which are those that the size of a package counts.
+// Each one counts, also inside another and in a function literal, as in a table of functions. A block is no statement by itself.
+func statementsIn(files []syntax) int {
+	count := 0
+	for _, file := range files {
+		if file.Generated {
+			continue
+		}
+		ast.Inspect(file.tree, func(node ast.Node) bool {
+			if _, isStatement := node.(ast.Stmt); isStatement {
+				if _, isBlock := node.(*ast.BlockStmt); !isBlock {
+					count++
+				}
+			}
+			return true
+		})
+	}
+	return count
 }
