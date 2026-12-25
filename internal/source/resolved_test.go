@@ -87,6 +87,7 @@ func TestADeclarationIsAnotherToOthersWhenWhatItStandsForChanges(t *testing.T) {
 		"a new line in a text":                                                {"const A = `a\nb`", "const A = `a b`"},
 		"a tab in a key that may be a field":                                  {"var A = l{`a\tb`: 1}\ntype l map[string]int", "var A = l{`a b`: 1}\ntype l map[string]int"},
 		"a tab after a quote in a key":                                        {"var A = l{\"`\\\"\" + `a\tb`: 1}\ntype l map[string]int", "var A = l{\"`\\\"\" + `a b`: 1}\ntype l map[string]int"},
+		"a new line in a text after a quote that is a rune":                   {"var A = l{'`': 1, `a\nb`: 2}\ntype l map[any]int", "var A = l{'`': 1, `a; b`: 2}\ntype l map[any]int"},
 		"another order of fields":                                             {"type A struct{ F, G int }", "type A struct{ G, F int }"}, // a literal with no names of them
 	} {
 		of := "A"

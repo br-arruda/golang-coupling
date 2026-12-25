@@ -6,7 +6,9 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/parser"
+	"go/scanner"
 	"go/token"
+	"iter"
 	"regexp"
 	"slices"
 	"strconv"
@@ -517,19 +519,46 @@ func inOneLine(node ast.Node) string {
 	if !strings.ContainsAny(text, "\n\t") { // as most, which are not looked through
 		return text
 	}
-	return linesOrLiteral.ReplaceAllStringFunc(text, func(found string) string {
-		switch {
-		case strings.Trim(found, "\n\t") != "":
-			return found
-		case strings.Contains(found, "\n"):
-			return "; " // which parts a field from the next one, as the line did
+	var line strings.Builder
+	end := 0
+	for at, lexeme := range lexemes(text) {
+		switch between := text[end:at]; {
+		case strings.Contains(between, "\n"):
+			line.WriteString("; ") // which parts a field from the next one, as the line did
+		case strings.Contains(between, "\t"):
+			line.WriteString(" ")
 		default:
-			return " "
+			line.WriteString(between)
 		}
-	})
+		line.WriteString(lexeme)
+		end = at + len(lexeme)
+	}
+	return line.String()
 }
 
-var linesOrLiteral = regexp.MustCompile("[\n\t]+|`[^`]*`|\"(?:[^\"\\\\]|\\\\.)*\"")
+// lexemes are the words, the signs and the literals of a text, by where they are in it.
+func lexemes(text string) iter.Seq2[int, string] {
+	return func(yield func(int, string) bool) {
+		file := token.NewFileSet().AddFile("", -1, len(text))
+		var scan scanner.Scanner
+		scan.Init(file, []byte(text), nil, scanner.ScanComments)
+		for {
+			at, sign, lexeme := scan.Scan()
+			if sign == token.EOF {
+				return
+			}
+			if sign == token.SEMICOLON && lexeme == "\n" {
+				continue // it is the line itself
+			}
+			if sign.IsOperator() {
+				lexeme = sign.String()
+			}
+			if !yield(file.Offset(at), lexeme) {
+				return
+			}
+		}
+	}
+}
 
 // sameLiteral writes a number, a character or a text in the one way that all that are the same have.
 func sameLiteral(literal *ast.BasicLit) string {
