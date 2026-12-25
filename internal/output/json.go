@@ -2,11 +2,16 @@ package output
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"math"
+	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
@@ -141,12 +146,36 @@ func writeOnOneLine(w io.Writer, document any) error {
 	return encoder.Encode(document)
 }
 
-// writeIndented writes a document as every other is written: its texts as they are, and a line break at the end.
+// writeIndented writes a document as every other is written: its texts as they are, but for the characters that a person cannot
+// read, which are escaped so that they act on no terminal, and a line break at the end.
 func writeIndented(w io.Writer, document any) error {
-	encoder := json.NewEncoder(w)
+	var text strings.Builder
+	encoder := json.NewEncoder(&text)
 	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
-	return encoder.Encode(document)
+	if err := encoder.Encode(document); err != nil {
+		return err
+	}
+	_, err := io.WriteString(w, escaped(text.String()))
+	return err
+}
+
+// escaped is a document of JSON with the same values, in which what the encoder leaves as it is and a person cannot read is
+// written by its number.
+func escaped(document string) string {
+	var text strings.Builder
+	from := 0
+	for at, character := range document {
+		if character < 0x7f || legible.Is(string(character)) { // the encoder escapes those of ASCII, but for the last one
+			continue
+		}
+		text.WriteString(document[from:at])
+		for _, unit := range utf16.Encode([]rune{character}) {
+			_, _ = fmt.Fprintf(&text, `\u%04x`, unit)
+		}
+		from = at + utf8.RuneLen(character)
+	}
+	return text.String() + document[from:]
 }
 
 func (s Summary) totals(inside, outside int) totalsDocument {

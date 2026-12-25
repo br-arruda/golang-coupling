@@ -151,3 +151,20 @@ func onOneLine(t *testing.T, text string) string {
 	}
 	return line.String()
 }
+
+func TestADocumentEscapesWhatIsNotReadAsItIsAndKeepsItsValue(t *testing.T) {
+	const name = "é 日本\u00a0😀 \x1b\x7f\u009b\u200b\u202e\U000e0041\n<b>"
+	var text strings.Builder
+	if err := writeIndented(&text, []string{name}); err != nil {
+		t.Fatal(err)
+	}
+
+	want := "[\n  \"é 日本\u00a0😀 \\u001b\\u007f\\u009b\\u200b\\u202e\\udb40\\udc41\\n<b>\"\n]\n"
+	if text.String() != want {
+		t.Errorf("the document is\n%s\nwant\n%s", text.String(), want)
+	}
+	var got []string
+	if err := json.Unmarshal([]byte(text.String()), &got); err != nil || len(got) != 1 || got[0] != name {
+		t.Errorf("a program reads %q (%v), want %q", got, err, name)
+	}
+}
