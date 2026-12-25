@@ -251,12 +251,32 @@ func writeCommit(commits *strings.Builder, at time.Time, from string, files map[
 // importCommits puts these commits in the repository with one process of git, and leaves the files and the index as they were.
 func importCommits(t *testing.T, repository, commits string) {
 	t.Helper()
-	command := exec.Command("git", "-c", "core.fsync=none", "fast-import", "--quiet")
+	// A small pack stays as it is: git would start another program to have its objects one by one.
+	command := exec.Command("git", "-c", "core.fsync=none", "-c", "fastimport.unpackLimit=1", "fast-import", "--quiet")
 	command.Dir, command.Stdin = repository, strings.NewReader(commits)
 	command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("this test needs git: git fast-import: %v\n%s", err, output)
 	}
+}
+
+// inDirectories gives each case, by its name, a directory of one repository that has them all: an analysis of that repository
+// tells of each case what one of the case alone tells, and starts the programs of one.
+func inDirectories[T any](cases map[string]T) map[string]string {
+	directories := map[string]string{}
+	for i, name := range slices.Sorted(maps.Keys(cases)) {
+		directories[name] = fmt.Sprintf("case%02d", i+1)
+	}
+	return directories
+}
+
+// below gives these files in a directory, whose modules have paths of their own there: example.com/shop is example.com/<directory>/shop.
+func below(directory string, files map[string]string) map[string]string {
+	moved := map[string]string{}
+	for name, content := range files {
+		moved[directory+"/"+name] = strings.ReplaceAll(content, "example.com/", "example.com/"+directory+"/")
+	}
+	return moved
 }
 
 func write(t *testing.T, file, content string) {

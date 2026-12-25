@@ -2,6 +2,7 @@ package analysis_test
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -81,6 +82,7 @@ func shopWithTests() map[string]string {
 	}
 }
 
+// The cases are modules of one repository, and one change has what each of them changes.
 func TestTheCandidatesOfAChangeHaveTheirReasons(t *testing.T) {
 	t.Parallel()
 	const (
@@ -88,7 +90,7 @@ func TestTheCandidatesOfAChangeHaveTheirReasons(t *testing.T) {
 		imported = "e2e example.com/shop/e2e from .: imports store\nslow example.com/shop/slow from .: imports store not built\n" +
 			"tools/x example.com/tools/x from tools: imports store\n"
 	)
-	for name, test := range map[string]struct {
+	cases := map[string]struct {
 		files map[string]string
 		want  string
 	}{
@@ -138,9 +140,6 @@ func TestTheCandidatesOfAChangeHaveTheirReasons(t *testing.T) {
 			"other example.com/shop/other from .: changed\nboth example.com/shop/both from .: imports other not built\n",
 		},
 		"no Go file": {map[string]string{"README.md": "More.\n"}, ""},
-		"a module below, out of the workspace": {
-			map[string]string{"go.work": "use .\n", "tools/x/x.go": "package x\n\nfunc New() {}\n"}, "tools/x example.com/tools/x from tools: changed out of the workspace\n",
-		},
 		"a module below": {
 			map[string]string{"tools/x/x.go": "package x\n\nfunc New() {}\n"}, "tools/x example.com/tools/x from tools: changed\n",
 		},
@@ -150,13 +149,36 @@ func TestTheCandidatesOfAChangeHaveTheirReasons(t *testing.T) {
 			},
 			changed + "tools/x example.com/tools/x from tools: changed imports store\n" + strings.Replace(imported, "tools/x example.com/tools/x from tools: imports store\n", "", 1),
 		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			got, _ := usesAfter(t, shopWithTests(), test.files)
+	}
+	directories := inDirectories(cases)
+	before, after := map[string]string{}, map[string]string{}
+	for name, test := range cases {
+		maps.Copy(before, below(directories[name], shopWithTests()))
+		maps.Copy(after, below(directories[name], test.files))
+	}
 
-			wantTests(t, got, test.want)
+	all, _ := usesAfter(t, before, after)
+
+	told := strings.SplitAfter(testsIn(all), "\n")
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			directory := directories[name]
+			var got strings.Builder
+			for _, line := range told {
+				if strings.Contains(line, directory) {
+					_, _ = strings.NewReplacer("from "+directory+":", "from .:", directory+"/", "").WriteString(&got, line)
+				}
+			}
+			if got.String() != test.want {
+				t.Errorf("the tests are\n%s\nwant\n%s", got.String(), test.want)
+			}
 		})
 	}
+	t.Run("a module below, out of the workspace", func(t *testing.T) { // the workspace is of the whole repository
+		got, _ := usesAfter(t, shopWithTests(), map[string]string{"go.work": "use .\n", "tools/x/x.go": "package x\n\nfunc New() {}\n"})
+
+		wantTests(t, got, "tools/x example.com/tools/x from tools: changed out of the workspace\n")
+	})
 }
 
 func TestATestFileThatWasNotReadIsNoReasonToSayThatThereIsNone(t *testing.T) {

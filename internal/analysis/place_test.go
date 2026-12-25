@@ -5,7 +5,11 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/balance"
 )
 
 // tied is a module of a test: its package web calls or writes a name of its package gen, which generated code declares.
@@ -40,6 +44,22 @@ func (m tied) files() map[string]string {
 	return files
 }
 
+// filesBelow are those of these modules, with their generated code, in a directory in which their paths are their own too.
+func filesBelow(directory string, modules []tied) map[string]string {
+	files := map[string]string{}
+	for _, each := range modules {
+		each.directory, each.path = directory+"/"+each.directory, strings.Replace(each.path, "ex.com/", "ex.com/"+directory+"/", 1)
+		maps.Copy(files, each.files())
+		file, content := each.generated()
+		files[file] = content
+	}
+	return files
+}
+
+func only[T any](all []T, isWanted func(T) bool) []T {
+	return slices.DeleteFunc(slices.Clone(all), func(each T) bool { return !isWanted(each) })
+}
+
 func (m tied) generated() (file, content string) {
 	return m.directory + "/gen/gen.go", "package gen\n\n" + m.declares + "\n"
 }
@@ -60,12 +80,13 @@ func TestAPlaceOfTheRevisionIsOfOneModuleOfNow(t *testing.T) {
 		return module
 	}
 	const other = "\nvar N int\n"
-	for name, test := range map[string]struct {
+	type moving struct {
 		before, now []tied
 		new         int
 		// unsure is how many of the issues are not compared when git ignores the code, in place of new or not.
 		unsure int
-	}{
+	}
+	cases := map[string]moving{
 		"one moves and a new one takes its place":           {[]tied{at(api, "old")}, []tied{api, old}, 0, 0},
 		"one moves and a new one with an issue takes it":    {[]tied{old}, []tied{at(old, "api"), at(api, "old")}, 1, 0},
 		"the new one is before it":                          {[]tied{at(api, "new")}, []tied{at(api, "z"), at(old, "new")}, 0, 0},
@@ -100,50 +121,66 @@ func TestAPlaceOfTheRevisionIsOfOneModuleOfNow(t *testing.T) {
 		"one that is edited moves to a new place":                        {[]tied{api}, []tied{edited(at(api, "z"))}, 0, 0},
 		"one that is edited gets another path":                           {[]tied{api}, []tied{edited(named(api, "ex.com/z"))}, 0, 0},
 		"one that is edited stays and a new one is near":                 {[]tied{api}, []tied{edited(api), {"z", "ex.com/z", writesB, hasB, "", nil}}, 1, 0},
+	}
+	directories := inDirectories(cases)
+	isUnsure := func(_ string, test moving) bool { return test.unsure > 0 }
+	isSure := func(_ string, test moving) bool { return test.unsure == 0 }
+	// Each repository has many of the cases. The unsure ones are apart, as the code of the revision has errors only there.
+	for title, repository := range map[string]struct {
+		isIgnored bool
+		without   func(name string, test moving) bool
+	}{
+		"in git":              {false, func(string, moving) bool { return false }},
+		"ignored":             {true, isUnsure},
+		"ignored, and unsure": {true, isSure},
 	} {
-		for _, isIgnored := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s, ignored %t", name, isIgnored), func(t *testing.T) {
-				files := map[string]string{".coupling.toml": "[subdomains]\ncore = ['**']\n", ".gitignore": "\n"}
-				if isIgnored {
-					files[".gitignore"] = "gen/\n"
+		t.Run(title, func(t *testing.T) {
+			of := maps.Clone(cases)
+			maps.DeleteFunc(of, repository.without)
+			files := map[string]string{".coupling.toml": "[subdomains]\ncore = ['**']\n", ".gitignore": "\n"}
+			if repository.isIgnored {
+				files[".gitignore"] = "gen/\n"
+			}
+			hasErrors := false
+			for name, test := range of {
+				hasErrors = hasErrors || repository.isIgnored && test.unsure > 0
+				maps.Copy(files, filesBelow(directories[name], test.before))
+			}
+			root := repositoryOf(t, files)
+			for name, test := range of {
+				if err := os.RemoveAll(filepath.Join(root, directories[name])); err != nil {
+					t.Fatal(err)
 				}
-				for _, each := range test.before {
-					for file, content := range each.files() {
-						files[file] = content
-					}
-					file, content := each.generated()
-					files[file] = content
+				for file, content := range filesBelow(directories[name], test.now) {
+					write(t, filepath.Join(root, filepath.FromSlash(file)), content)
 				}
-				repository := repositoryOf(t, files)
-				for _, each := range test.before {
-					if err := os.RemoveAll(filepath.Join(repository, each.directory)); err != nil {
-						t.Fatal(err)
-					}
-				}
-				for _, each := range test.now {
-					for file, content := range each.files() {
-						write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
-					}
-					file, content := each.generated()
-					write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
-				}
+			}
 
-				now, then, changed, _ := comparedWith(t, repository, "HEAD")
-				changed = changed.SetAside(then.Unsure, now.Project)
+			now, then, changed, _ := comparedWith(t, root, "HEAD")
+			changed = changed.SetAside(then.Unsure, now.Project)
 
-				wantNew, wantUnsure := test.new, 0
-				if isIgnored && test.unsure > 0 {
-					wantNew, wantUnsure = 0, test.unsure
-				}
-				if len(changed.New) != wantNew || len(changed.NotCompared) != wantUnsure || len(changed.Worsened) != 0 {
-					t.Errorf("the comparison is %+v, want %d new and %d not compared\nthe issues of now are\n%+v\nand those of the revision\n%+v\nwith the notes %+v",
-						changed, wantNew, wantUnsure, now.Report.Issues, then.Report.Issues, then.Manifest.Notes)
-				}
-				if got := noteNamed(then.Manifest, "type-errors"); got != "" && wantUnsure == 0 {
-					t.Errorf("the revision has the note %q, want none: its code is right", got)
-				}
-			})
-		}
+			for name, test := range of {
+				t.Run(name, func(t *testing.T) {
+					isOfIt := func(issue balance.Issue) bool {
+						return strings.HasPrefix(issue.Source, "ex.com/"+directories[name]+"/")
+					}
+					added, unknown := only(changed.New, isOfIt), only(changed.NotCompared, isOfIt)
+					worsened := only(changed.Worsened, func(each balance.Change) bool { return isOfIt(each.Issue) })
+					wantNew, wantUnsure := test.new, 0
+					if repository.isIgnored && test.unsure > 0 {
+						wantNew, wantUnsure = 0, test.unsure
+					}
+					if len(added) != wantNew || len(unknown) != wantUnsure || len(worsened) != 0 {
+						t.Errorf("in %s the new are %+v, those not compared %+v and those that are worse %+v, want %d new and %d not compared\n"+
+							"the issues of now are\n%+v\nand those of the revision\n%+v\nwith the notes %+v", directories[name], added, unknown, worsened, wantNew, wantUnsure,
+							only(now.Report.Issues, isOfIt), only(then.Report.Issues, isOfIt), then.Manifest.Notes)
+					}
+				})
+			}
+			if got := noteNamed(then.Manifest, "type-errors"); got != "" && !hasErrors {
+				t.Errorf("the revision has the note %q, want none: its code is right", got)
+			}
+		})
 	}
 }
 

@@ -1,6 +1,7 @@
 package analysis_test
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -34,66 +35,46 @@ func shopOfParts(more map[string]string) map[string]string {
 	return files
 }
 
-// A repository below that of the project may be sparse with a parent that is not: git tells it only in that one.
+// A repository below that of the project may be sparse with a parent that is not: git tells it only in that one. One project has
+// each kind of them, and what is told of it names each.
 func TestWhatTheSparseCheckoutOfARepositoryBelowLeavesOutIsToldOnBothSides(t *testing.T) {
 	t.Parallel()
-	updated := func(t *testing.T, repository string) string {
-		write(t, filepath.Join(repository, "web", "more.go"), "package web\n") // a commit of a series, with the submodule
-		git(t, repository, "add", "--all")
-		git(t, repository, "commit", "--quiet", "--message", "more")
-		clone := checkoutOf(t, repository)
-		git(t, clone, "-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init", "--recursive")
-		return clone
-	}
+	part := repositoryOf(t, partOfTheShop)
+	middle := repositoryOf(t, map[string]string{".gitignore": "third/\n", "g.go": "package gen\n", "a/a.go": partOfTheShop["a/a.go"]})
+	commitSubmodules(t, middle, map[string]string{"deep": part}, nil)
+	tool := map[string]string{"go.mod": "module example.com/tool\n"}
+	maps.Copy(tool, partOfTheShop)
 	for name, test := range map[string]struct {
-		// prepare gives the project, and the place of the repository to make sparse.
-		prepare func(t *testing.T) (project, place string)
-		files   int
-		note    string
+		// submodules are those of the project, and clones the places at which it has a clone that git ignores.
+		submodules map[string]string
+		clones     []string
+		files      map[string]string
+		// sparse are the places of the repositories whose checkout is then made sparse, told how many of their files are told as
+		// left out, and note what is told of them.
+		sparse []string
+		told   int
+		note   string
 	}{
-		"a submodule": {func(t *testing.T) (string, string) {
-			repository := repositoryOf(t, shopOfParts(nil))
-			withSubmodule(t, repository, "gen", partOfTheShop)
-			clone := updated(t, repository)
-			return clone, "gen"
-		}, 1, "1 Go file in 1 directory (gen/b) is not in this checkout, which is sparse, so the couplings of the code there are unknown; have the whole of it with `git sparse-checkout disable` in gen, which is a repository of its own."},
-		"a submodule of a submodule": {func(t *testing.T) (string, string) {
-			repository, middle := repositoryOf(t, shopOfParts(nil)), repositoryOf(t, map[string]string{"g.go": "package gen\n", "a/a.go": partOfTheShop["a/a.go"]})
-			withSubmodule(t, middle, "deep", partOfTheShop)
-			git(t, repository, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", middle, "gen")
-			git(t, repository, "commit", "--quiet", "--message", "a submodule")
-			clone := updated(t, repository)
-			return clone, "gen/deep"
-		}, 1, "1 Go file in 1 directory (gen/deep/b) is not in this checkout, which is sparse, so the couplings of the code there are unknown; have the whole of it with `git sparse-checkout disable` in gen/deep, which is a repository of its own."},
-		"a clone that git ignores": {func(t *testing.T) (string, string) {
-			repository := repositoryOf(t, shopOfParts(map[string]string{"web/web.go": "package web\n"}))
-			git(t, repository, "clone", "--quiet", repositoryOf(t, partOfTheShop), "third")
-			return repository, "third"
-		}, 1, "1 Go file in 1 directory (third/b) is not in this checkout, which is sparse, so the couplings of the code there are unknown; have the whole of it with `git sparse-checkout disable` in third, which is a repository of its own."},
-		"a clone in a submodule": {func(t *testing.T) (string, string) {
-			repository := repositoryOf(t, shopOfParts(nil))
-			withSubmodule(t, repository, "gen", map[string]string{".gitignore": "third/\n", "g.go": "package gen\n", "a/a.go": partOfTheShop["a/a.go"]})
-			clone := updated(t, repository)
-			git(t, clone, "clone", "--quiet", repositoryOf(t, partOfTheShop), "gen/third")
-			return clone, "gen/third"
-		}, 1, "1 Go file in 1 directory (gen/third/b) is not in this checkout, which is sparse, so the couplings of the code there are unknown; have the whole of it with `git sparse-checkout disable` in gen/third, which is a repository of its own."},
-		"a submodule with which the project is not built": {func(t *testing.T) (string, string) {
-			repository := repositoryOf(t, shopOfParts(map[string]string{"web/web.go": "package web\n"}))
-			files := map[string]string{"go.mod": "module example.com/tool\n"}
-			for file, content := range partOfTheShop {
-				files[file] = content
-			}
-			withSubmodule(t, repository, "gen", files)
-			clone := updated(t, repository)
-			return clone, "gen"
-		}, 0, ""},
+		// A submodule, one of a submodule, a clone that git ignores, and one in a submodule.
+		"with which the project is built": {map[string]string{"gen": part, "mid": middle}, []string{"third", "mid/third"}, nil, []string{"gen", "mid/deep", "third", "mid/third"}, 4,
+			"4 Go files in 4 directories (gen/b, mid/deep/b, mid/third/b and third/b) are not in this checkout, which is sparse, so the couplings of the code there are unknown; " +
+				"have the whole of it with `git sparse-checkout disable` in each repository that is sparse (gen, mid/deep, mid/third and third)."},
+		"with which it is not built": {map[string]string{"gen": repositoryOf(t, tool)}, nil, map[string]string{"web/web.go": "package web\n"}, []string{"gen"}, 0, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			project, place := test.prepare(t)
+			repository := repositoryOf(t, shopOfParts(test.files))
+			commitSubmodules(t, repository, test.submodules, map[string]string{"web/more.go": "package web\n"}) // a commit of a series, with the submodules
+			project := checkoutOf(t, repository)
+			git(t, project, "-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init", "--recursive")
+			for _, place := range test.clones {
+				git(t, project, "clone", "--quiet", part, place)
+			}
 			whole := run(t, analysis.Options{Path: project, Present: present})
-			lookOnlyIn(t, filepath.Join(project, filepath.FromSlash(place)), "a")
-			if _, err := os.Stat(filepath.Join(project, filepath.FromSlash(place), "b")); err == nil {
-				t.Fatal("the checkout of the repository below is not sparse")
+			for _, place := range test.sparse {
+				lookOnlyIn(t, filepath.Join(project, filepath.FromSlash(place)), "a")
+				if _, err := os.Stat(filepath.Join(project, filepath.FromSlash(place), "b")); err == nil {
+					t.Fatalf("the checkout of the repository at %s is not sparse", place)
+				}
 			}
 
 			now, then, _ := wantNoChange(t, project, 0)
@@ -101,18 +82,21 @@ func TestWhatTheSparseCheckoutOfARepositoryBelowLeavesOutIsToldOnBothSides(t *te
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := map[int]balance.Grade{0: balance.GradeA, 1: balance.GradeB}[test.files]
+			want := balance.GradeA
+			if test.told > 0 {
+				want = balance.GradeB
+			}
 			for side, got := range map[string]*analysis.Analysis{"now": now, "the revision": then, "the moment": moment} {
 				note := noteNamed(got.Manifest, "files-not-checked-out")
-				if got.Report.NotCheckedOut != test.files || got.Report.Grade != want || !strings.HasPrefix(note, test.note) || (note == "") != (test.note == "") {
+				if got.Report.NotCheckedOut != test.told || got.Report.Grade != want || note != test.note {
 					t.Errorf("of %s %d files are not checked out, the grade is %s and the note %q; want %d, %s and %q",
-						side, got.Report.NotCheckedOut, got.Report.Grade, note, test.files, want, test.note)
+						side, got.Report.NotCheckedOut, got.Report.Grade, note, test.told, want, test.note)
 				}
 			}
-			if test.files == 0 != reflect.DeepEqual(whole.Report.Grade, now.Report.Grade) {
+			if test.told == 0 != reflect.DeepEqual(whole.Report.Grade, now.Report.Grade) {
 				t.Errorf("the grade of the whole is %s and that of the sparse checkout %s", whole.Report.Grade, now.Report.Grade)
 			}
-			if got := reviewOf(t, project, "HEAD"); len(got.Packages) != 0 || noteNamed(got.Unknown.Manifest, "files-not-checked-out") == "" && test.files > 0 {
+			if got := reviewOf(t, project, "HEAD"); len(got.Packages) != 0 || noteNamed(got.Unknown.Manifest, "files-not-checked-out") == "" && test.told > 0 {
 				t.Errorf("the review with no change has the packages\n%s\nand the notes %+v", packagesIn(got), got.Unknown.Manifest.Notes)
 			}
 		})
