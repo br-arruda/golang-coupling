@@ -59,10 +59,12 @@ func RemoveTemporary() error {
 	return removeAll()
 }
 
-// EndTemporary is RemoveTemporary for a process that ends while it may be writing there. Whatever asks this package for a
-// temporary directory from then on, or to remove one, waits for ever, so nothing goes on without what it had.
-func EndTemporary() {
+// End is for a process that ends while it may be working. It ends each git that runs, and then removes what RemoveTemporary
+// does, which on Windows waits for whatever has a file open. Whatever asks this package for a git or a temporary directory from
+// then on, or is done with one, waits for ever, so nothing goes on without what it had.
+func End() {
 	temporary.Lock()
+	endPrograms()
 	_ = removeAll()
 }
 
