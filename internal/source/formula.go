@@ -118,8 +118,8 @@ func (f *formulas) text(node ast.Node, place int) string {
 		if qualifier, ok := node.X.(*ast.Ident); ok {
 			switch meant := f.info.Uses[qualifier].(type) {
 			case nil:
-				if f.dotted(qualifier) == "" {
-					return f.packageOf(qualifier) + "." + node.Sel.Name
+				if before := f.before(qualifier); before != "" {
+					return before + "." + node.Sel.Name
 				}
 			case *types.PkgName:
 				if f.info.Uses[node.Sel] == nil {
@@ -155,9 +155,25 @@ func (f *formulas) packageOf(name *ast.Ident) string {
 	paths := f.importsAround(name, func(given *ast.Ident) bool { return given == nil })
 	giving := slices.DeleteFunc(slices.Clone(paths), func(importPath string) bool { return nameByPath(importPath) != name.Name })
 	if len(giving) != 1 {
-		giving = givers(name.Name, paths)
+		giving = givers(name.Name, slices.DeleteFunc(paths, f.isOfGo))
 	}
 	return Known{}.anyOf(giving)
+}
+
+// before writes the package that a qualifier that nothing declares stands for, or what it may be, empty when it is the name of a value.
+func (f *formulas) before(qualifier *ast.Ident) string {
+	switch from := f.sourcesOf(qualifier); {
+	case len(from.values) == 0 && len(from.packages) == 0:
+		return f.packageOf(qualifier)
+	case len(from.packages) == 0:
+		return ""
+	case len(from.values) == 0:
+		f.unknown++
+		return Known{}.anyOf(from.packages)
+	default:
+		f.unknown++
+		return Known{}.anyOf(slices.Concat(from.packages, from.values)) + "." + qualifier.Name
+	}
 }
 
 // dotted writes the package that a name that nothing declares is of, when the file has an import with a dot, empty for none.
