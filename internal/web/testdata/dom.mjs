@@ -43,7 +43,7 @@ class Node {
         const [tag, name] = selector.split('.');
         return within(this, node => (!tag || node.tag === tag) && (!name || (node.attributes.class ?? '').split(' ').includes(name)));
     }
-    contains(node) { return within(this, each => each === node).length > 0; }
+    contains(node) { return this === node || this.children.some(child => typeof child !== 'string' && child.contains(node)); }
     blur() { document.activeElement = null; }
     closest(tag) { return this.tag === tag ? this : this.parent?.closest(tag) ?? null; }
     prepend(child) {
@@ -63,9 +63,12 @@ class Node {
 
 globalThis.document = { createElement: tag => new Node(tag), createElementNS: (_, tag) => new Node(tag) };
 
-function within(node, isWanted) {
-    if (typeof node === 'string') return [];
-    return [...(isWanted(node) ? [node] : []), ...node.children.flatMap(child => within(child, isWanted))];
+/** The elements of a page that are wanted, in its order, which are put in one list: a test asks for them thousands of times. */
+function within(node, isWanted, found = []) {
+    if (typeof node === 'string') return found;
+    if (isWanted(node)) found.push(node);
+    for (const child of node.children) within(child, isWanted, found);
+    return found;
 }
 
 export const all = (node, tag) => within(node, each => each.tag === tag);
@@ -80,7 +83,8 @@ export function text(node) {
 export const links = node => all(node, 'a').map(link => `${text(link)} -> ${link.attributes.href}`);
 export const rows = node => all(node, 'tr').map(row => row.children.map(text).join(' | '));
 
-const later = () => new Promise(done => setTimeout(done, 0));
+// A turn of the program, and no time: the clock of Windows wakes one that waits 0 ms after some 16, and the tests wait thousands of times.
+const later = () => new Promise(done => setImmediate(done));
 
 /** A stand-in for the browser at this address, with the panel running in it: what a person does is a call, and what they see is
  *  a text. The answers are what the server gives to each request of the document, the last of them for good. What it gives of the
@@ -108,7 +112,7 @@ export async function browserAt(hash, ...answers) {
     let scroll = 0;
     const asked = [];
     let lines = () => new Error('no lines');
-    const moveTo = place => { now = place; setTimeout(() => listeners.popstate({}), 0); };
+    const moveTo = place => { now = place; setImmediate(() => listeners.popstate({})); };
     empty();
     wait = null;
     layout = () => ({});
