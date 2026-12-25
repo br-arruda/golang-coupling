@@ -52,7 +52,7 @@ func TestAPackageIsFoundInTheHistoryWhereverItsModuleIsAlsoThroughALink(t *testi
 			if notThere != nil {
 				t.Fatal(notThere)
 			}
-			history, err := place.Read(churn.DefaultMonths, present, func(string) bool { return true })
+			history, err := place.Read(churn.DefaultMonths, present, func(string) churn.Part { return churn.OfProduct })
 			if err != nil {
 				t.Fatal(err)
 			}

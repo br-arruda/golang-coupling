@@ -56,7 +56,7 @@ func TestANameOfTestSupportSaysWhyItHasNoAnswer(t *testing.T) {
 		project.AddTestSupport(in(each), "/src/"+each)
 	}
 
-	const rule = ": each file there that is no test imports `testing`, and no code of the product that was found imports it. " +
+	const rule = ": each file there that is no test has a declaration that takes a type of a test, as `testing.T` or `testing.TB`, and no code of the product that was found imports it. " +
 		"It was read as test files are, so what a change of it would reach is not known"
 	for name, want := range map[string]string{
 		"storetest":          `the name "storetest" is that of test support (./internal/store/storetest)` + rule,

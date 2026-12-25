@@ -238,13 +238,16 @@ func scoreChange(before, after float64) string {
 // shared is what was not analyzed of the whole series: the blind spots, the notes of its own and those that every point has
 // in the same words.
 func (s Series) shared() manifest.Manifest {
-	notes := slices.Clone(s.Notes)
-	for _, note := range s.last().unseen.Notes {
-		if !slices.ContainsFunc(s.Points, func(p Point) bool { return !slices.Contains(p.unseen.Notes, note) }) {
+	notes, last := slices.Clone(s.Notes), s.last().unseen
+	for _, note := range last.Notes {
+		isOfAll := !slices.ContainsFunc(s.Points, func(p Point) bool {
+			return !slices.Contains(p.unseen.Notes, note) || !slices.Equal(p.unseen.Names[note.Name], last.Names[note.Name])
+		})
+		if isOfAll {
 			notes = append(notes, note)
 		}
 	}
-	return manifest.Manifest{BlindSpots: s.last().unseen.BlindSpots, Notes: notes}
+	return manifest.Manifest{BlindSpots: last.BlindSpots, Notes: notes, Names: last.Names}
 }
 
 // own are the notes of the point that are not of the whole series.

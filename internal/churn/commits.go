@@ -62,14 +62,17 @@ func edgesAmong(root string, parentless []string) ([]string, error) {
 	return edges, nil
 }
 
-// change is what one commit did to Go files, tests included.
+// change is what one commit did to Go files: to all of them, or to those of a project.
 type change struct {
 	commit string
 	// day is the one of the commit.
 	day int64
-	// touched are all the files that it changed in any way, and written those that it added or modified.
+	// touched are all the files that it changed in any way, and written those that it added or modified. Those of a project are
+	// without its tests.
 	touched, written []string
-	// versions are what it did to the files that are not tests.
+	// writtenTests is how many files of the tests of a project it added or modified.
+	writtenTests int
+	// versions are what it did to the files that it touched.
 	versions []FileChange
 }
 
@@ -106,27 +109,35 @@ func changesOf(root string, commits []commit, known map[string]change) ([]change
 	return changes, nil
 }
 
-// partIn says of a file of the repository, by its path from the root, whether its directory is part of the project, and asks for
-// each directory once.
-func partIn(root string, isPart func(directory string) bool) func(file string) bool {
-	known := map[string]bool{}
-	return func(file string) bool {
-		directory := path.Dir(file)
-		is, isKnown := known[directory]
-		if !isKnown {
-			is = isPart(filepath.Join(root, filepath.FromSlash(directory)))
-			known[directory] = is
+// partsIn says of a file of the repository, by its path from the root, what part of the project it is, and asks for each directory
+// once.
+func partsIn(root string, partOf func(directory string) Part) func(file string) Part {
+	known := map[string]Part{}
+	return func(file string) Part {
+		if isIgnoredByGo(path.Base(file)) {
+			return NoPart
 		}
-		return is
+		directory := path.Dir(file)
+		part, isKnown := known[directory]
+		if !isKnown {
+			part = partOf(filepath.Join(root, filepath.FromSlash(directory)))
+			known[directory] = part
+		}
+		if part == OfProduct && isTest(file) {
+			return OfTests
+		}
+		return part
 	}
 }
 
-// of is what the commit did to these files, in a change that shares nothing with this one.
-func (c change) of(isIn func(file string) bool) change {
-	isOut := func(file string) bool { return !isIn(file) }
-	c.touched = slices.DeleteFunc(slices.Clone(c.touched), isOut)
-	c.written = slices.DeleteFunc(slices.Clone(c.written), isOut)
-	c.versions = slices.DeleteFunc(slices.Clone(c.versions), func(each FileChange) bool { return isOut(each.Path) })
+// of is what a whole change did to the project, by what part of it each file is. It shares nothing with the whole one.
+func (c change) of(partWith func(file string) Part) change {
+	only := func(files []string, part Part) []string {
+		return slices.DeleteFunc(slices.Clone(files), func(file string) bool { return partWith(file) != part })
+	}
+	c.writtenTests = len(only(c.written, OfTests))
+	c.touched, c.written = only(c.touched, OfProduct), only(c.written, OfProduct)
+	c.versions = slices.DeleteFunc(slices.Clone(c.versions), func(each FileChange) bool { return partWith(each.Path) != OfProduct })
 	return c
 }
 
@@ -170,11 +181,9 @@ func (c *change) add(file, done string) {
 	if status := fields[4]; status == "A" || status == "M" {
 		c.written = append(c.written, file)
 	}
-	if !isTest(file) {
-		c.versions = append(c.versions, FileChange{
-			Path: file, Before: versionOf(fields[0][1:], fields[2]), After: versionOf(fields[1], fields[3]),
-		})
-	}
+	c.versions = append(c.versions, FileChange{
+		Path: file, Before: versionOf(fields[0][1:], fields[2]), After: versionOf(fields[1], fields[3]),
+	})
 }
 
 // versionOf is the version with that mode, none when it is no file: a link and a submodule have no text of their own.
@@ -183,6 +192,11 @@ func versionOf(mode, id string) Version {
 		return ""
 	}
 	return Version(id)
+}
+
+// isIgnoredByGo tells the name of a file that no build has, wherever it is.
+func isIgnoredByGo(name string) bool {
+	return strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".")
 }
 
 func isTest(file string) bool { return strings.HasSuffix(file, "_test.go") }

@@ -204,6 +204,9 @@ Worsened Issues:
 ...
 ```
 
+An issue that is gone because its package is test support since the change is told apart, and not as
+resolved: the code may be the same.
+
 With `--check` it is a ratchet, which fails only on an issue that is new or that rose to High, or to
 the severity of `--fail-on`. What was there before does not fail it.
 
@@ -583,10 +586,14 @@ vocabulary. The rules and the reason for each are in the decisions on
 [the strength](docs/decisions/ADR-007-strength-of-a-reference-in-go.md) and
 [the issues](docs/decisions/ADR-005-issues-and-thresholds-for-packages.md).
 
-Test files are in none of this, and neither is a package that is wholly test support: one of which each
-file that is no test imports `testing`, and that no code of the product imports. A note of every output
-names those packages. One file without that import, or that was not read, makes the package one of the
-product, and so does one import of it from there. Another library for tests, as testify, is no sign.
+Test files are in none of this, and neither is a package that is wholly test support: one that no code
+of the product imports, and of which each file that is no test has a declaration that takes a type of a
+test, as `testing.T` or `testing.TB`, by a parameter, a result or a field. One file with none, or that
+was not read, makes the package one of the product, and so does one import of it from there. Code that
+only asks `testing.Testing()` is of the product, and another library for tests, as testify, is no sign.
+Where code of the project was not read, it may import any package: none is taken as test support then,
+and a note says which would be. A note names the first five of these packages, and `--json` has each one,
+as it has for every note that is cut.
 
 ## What it does not see, and what a finding is not
 
