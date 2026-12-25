@@ -3,6 +3,7 @@ package source
 import (
 	"go/ast"
 	"go/types"
+	"iter"
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -77,9 +78,14 @@ func (u *user) addWrite(variable *types.Var, at place) {
 // of them.
 func (t *through) follow(expression ast.Expr, from []types.Type) []types.Type {
 	var to []types.Type
+	before := slices.Clip(t.way)
+	all := before
 	for _, each := range from {
+		t.way = before // the way of one is not that of another
 		to = with(to, t.possible(t.step(expression, each))...)
+		all = append(all, t.way[len(before):]...)
 	}
+	t.way = all
 	if len(to) > 0 {
 		return to
 	}
@@ -145,6 +151,9 @@ func (t *through) behind(of types.Type, by declared, seen map[types.Object]bool)
 			found = t.behind(definition, by, seen)
 		}
 	}
+	for _, each := range by.pkg.reasons[object.Pos()].made {
+		found = append(found, t.behind(each, by, seen)...)
+	}
 	for _, each := range from {
 		for _, given := range typesGivenBy(each) {
 			found = append(found, t.behind(given, declared{t.otherPackageOf(each), each}, seen)...)
@@ -153,15 +162,19 @@ func (t *through) behind(of types.Type, by declared, seen map[types.Object]bool)
 	return found
 }
 
-// typesGivenBy are the types of the results of a function, or the only one of another object.
+// typesGivenBy are the types of the results of a function, or the only one of another object. Of a value that is a function they
+// are those of what it gives too.
 func typesGivenBy(object types.Object) []types.Type {
-	results, ok := typeGivenBy(object).(*types.Tuple)
-	if !ok {
-		return []types.Type{object.Type()}
-	}
 	var given []types.Type
-	for each := range results.Variables() {
-		given = append(given, each.Type())
+	for left := []types.Type{typeGivenBy(object)}; len(left) > 0; left = left[1:] {
+		switch of := left[0].(type) {
+		case *types.Tuple:
+			left = append(left, typesOf(of.Variables())...)
+			continue
+		case *types.Signature:
+			left = append(left, of.Results())
+		}
+		given = append(given, left[0])
 	}
 	return given
 }
@@ -174,9 +187,11 @@ func (t *through) step(expression ast.Expr, of types.Type) types.Type {
 	case *ast.SelectorExpr:
 		return t.field(expression.Sel.Name, of)
 	case *ast.StarExpr:
+		t.enterNames(of)
 		return t.reach(pointedBy(of))
 	case *ast.IndexExpr:
 		holder := underlying(t.reach(pointedBy(of)))
+		t.enterNames(of)
 		if keyed, ok := holder.(*types.Map); ok {
 			t.reach(keyed.Key())
 		}
@@ -186,6 +201,28 @@ func (t *through) step(expression ast.Expr, of types.Type) types.Type {
 		return nil
 	default: // a slice of it, or its address, whose parts are the same
 		return of
+	}
+}
+
+// enterNames goes through the declarations that say what a type is: that of its name, or of the one that it points to, and those of
+// the names that each is defined as. What is not known in it is written in one of them, or where the type is.
+func (t *through) enterNames(of types.Type) {
+	for seen := map[types.Object]bool{}; ; {
+		if pointer, ok := of.(*types.Pointer); ok {
+			of = pointer.Elem()
+			continue
+		}
+		named, ok := of.(interface{ Obj() *types.TypeName })
+		if !ok || seen[named.Obj()] {
+			return
+		}
+		seen[named.Obj()] = true
+		pkg := t.otherPackageOf(named.Obj())
+		if pkg == nil {
+			return
+		}
+		t.way = append(t.way, declared{pkg, named.Obj()})
+		of = t.definitions[named.Obj()]
 	}
 }
 
@@ -199,6 +236,7 @@ func (t *through) reach(of types.Type) types.Type {
 
 // field takes the type of a value to that of a field of it, through each type that is embedded between the two.
 func (t *through) field(name string, of types.Type) types.Type {
+	t.enterNames(of)
 	if of = t.reach(pointedBy(of)); of == nil {
 		return nil
 	}
@@ -206,6 +244,7 @@ func (t *through) field(name string, of types.Type) types.Type {
 	if places == nil {
 		return nil
 	}
+	t.explainEmbedded(of, len(places))
 	for _, at := range places {
 		holder, ok := underlying(pointedBy(of)).(*types.Struct)
 		if !ok || at >= holder.NumFields() {
@@ -219,15 +258,27 @@ func (t *through) field(name string, of types.Type) types.Type {
 // lacks looks for why a type does not have a name: one that it embeds was not found, or one of its declared types may have it in
 // what was not read, by this rule.
 func (t *through) lacks(of types.Type, mayHave func(holder types.Object, pkg *unit, areAllKnown bool) bool) {
-	for _, embedded := range unknownEmbeddedIn(of) {
-		if pkg := t.otherPackageOf(embedded); pkg != nil {
-			t.explain(declared{pkg, embedded})
-		}
-	}
+	t.explainEmbedded(of, 0)
 	holders, areAllKnown := t.holdersOf(of)
 	for _, holder := range holders {
 		if pkg := t.otherPackageOf(holder); pkg != nil && mayHave(holder, pkg, areAllKnown) {
 			t.restsOn(declared{pkg, holder})
+		}
+	}
+}
+
+// explainEmbedded explains the embedded fields of a type with a type that is not known, in which a field may be that was found
+// nowhere, or that hides the one that was found so deep: 0 for none.
+func (t *through) explainEmbedded(of types.Type, found int) {
+	for embedded, depth := range unknownEmbeddedIn(of) {
+		if found > 0 && depth+1 >= found {
+			continue // of two at one depth Go takes none
+		}
+		if pkg := t.otherPackageOf(embedded); pkg != nil {
+			t.way = append(t.way, declared{pkg, embedded})
+			t.enterNames(embedded.Type())
+			t.explain(t.last())
+			t.workedOut = with(t.workedOut, t.behind(embedded.Type(), declared{pkg, embedded}, map[types.Object]bool{})...)
 		}
 	}
 }
@@ -245,27 +296,33 @@ func (r *reader) isInBrokenFile(object types.Object, pkg *unit) bool {
 	return slices.ContainsFunc(pkg.unparsed, func(each Unparsed) bool { return each.File == file })
 }
 
-// unknownEmbeddedIn are the embedded fields with a type that is not known, of a type and of those that it embeds.
-func unknownEmbeddedIn(of types.Type) []*types.Var {
-	var unknown []*types.Var
-	seen := map[types.Type]bool{}
-	for left := []types.Type{of}; len(left) > 0; left = left[1:] {
-		structure := structOf(left[0])
-		if structure == nil || seen[left[0]] {
-			continue
-		}
-		seen[left[0]] = true
-		for field := range structure.Fields() {
-			switch {
-			case !field.Embedded():
-			case types.Unalias(pointedBy(field.Type())) == types.Typ[types.Invalid]:
-				unknown = append(unknown, field)
-			default:
-				left = append(left, field.Type())
+// unknownEmbeddedIn are the embedded fields with a type that is not known, of a type and of those that it embeds, each with how
+// many structs are around it.
+func unknownEmbeddedIn(of types.Type) iter.Seq2[*types.Var, int] {
+	return func(yield func(*types.Var, int) bool) {
+		seen := map[types.Type]bool{}
+		depth := 0
+		for level := []types.Type{of}; len(level) > 0; depth++ {
+			var next []types.Type
+			for _, each := range level {
+				structure := structOf(each)
+				if structure == nil || seen[each] {
+					continue
+				}
+				seen[each] = true
+				for field := range structure.Fields() {
+					switch {
+					case !field.Embedded():
+					case !isUnknown(field.Type()):
+						next = append(next, field.Type())
+					case !yield(field, depth+1):
+						return
+					}
+				}
 			}
+			level = next
 		}
 	}
-	return unknown
 }
 
 // enter keeps the types that a variable or a field is made of, and gives its type.
@@ -339,19 +396,22 @@ func (t *through) isExplainedBy(by declared) bool {
 	if isExplained, isKnown := t.explained[object]; isKnown || by.pkg == nil {
 		return isExplained
 	}
-	t.explained[object] = false // while it is looked at, for one that leads to itself
 	why := by.pkg.reasons[object.Pos()]
+	isExplained := !why.isEmpty()
+	t.explained[object] = isExplained // while it is looked at, for one that leads to itself
 	t.found = append(t.found, why.lost...)
 	t.isUntold = t.isUntold || why.isUntold || len(why.lost) > 0
 	for _, each := range why.beside {
 		t.keepBeside(each)
+	}
+	for _, each := range why.made {
+		t.keep(each, by, false)
 	}
 	for _, each := range why.lacking {
 		t.lacks(each, func(holder types.Object, pkg *unit, areAllKnown bool) bool {
 			return t.mayGiveMore(holder, pkg, areAllKnown, by.pkg)
 		})
 	}
-	isExplained := !why.isEmpty()
 	if why.isUnfound || by.pkg.resting != nil && by.pkg.resting.rests(t.nameOf(object)) {
 		t.restsOn(by)
 		isExplained = true

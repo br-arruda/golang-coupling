@@ -3,6 +3,7 @@ package churn
 import (
 	"errors"
 	"fmt"
+	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -52,7 +53,7 @@ func (p *Place) RevisionOf(name string) (Revision, error) {
 		return Revision{}, fmt.Errorf("the revision %s %w", legible.Name(name), ErrNoRevision)
 	}
 	commit, err := git(root, "", "rev-parse", "--verify", "--quiet", name+"^{commit}")
-	if errors.Is(err, ErrGitFailed) {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.Exited() { // one that a signal ended says nothing of the name
 		return Revision{}, whyMissing(root, name)
 	}
 	return Revision{Root: root, Commit: strings.TrimSpace(commit)}, err
