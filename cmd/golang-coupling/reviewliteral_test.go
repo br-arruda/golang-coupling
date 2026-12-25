@@ -2,7 +2,6 @@ package main
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -19,6 +18,20 @@ func reviewOfHub(t *testing.T, before, after, use string) string {
 	git(t, root, "commit", "--quiet", "--message", "a hub")
 	write(t, filepath.Join(root, "hub", "hub.go"), "package hub\n\n"+after+"\n")
 	return succeed(t, "--changed-since", "HEAD", root)
+}
+
+// isWithNoLiteral says whether the review names a struct of hub among those of which no literal with no keys was found.
+func isWithNoLiteral(printed, name string) bool {
+	_, after, _ := strings.Cut(printed, "None was found in what was read, and whether there is one elsewhere is not known:\n")
+	for line := range strings.Lines(after) {
+		if !strings.HasPrefix(line, "    - ") {
+			return false
+		}
+		if line == "    - "+name+" - ./hub\n" {
+			return true
+		}
+	}
+	return false
 }
 
 const (
@@ -105,7 +118,7 @@ func TestALiteralWithNoKeysIsToldForAStructThatAnotherNameLeadsTo(t *testing.T) 
 			if isInside := strings.Contains(printed, "\n  Changed only inside:\n    - p (type)"); isInside == test.isFound {
 				t.Errorf("the review is\n%s\nwant p as changed only inside: %v", printed, !test.isFound)
 			}
-			if isListed := slices.Contains(strings.Split(printed, "\n"), "    - p - ./hub"); isListed != test.isListed {
+			if isListed := isWithNoLiteral(printed, "p"); isListed != test.isListed {
 				t.Errorf("the review is\n%s\nwant p under what is not known: %v", printed, test.isListed)
 			}
 		})
@@ -141,7 +154,7 @@ func TestATypeWithNoLiteralWithNoKeysIsToldByItsOwnChange(t *testing.T) {
 		if strings.Contains(printed, dependsOnThem) || strings.Contains(printed, isNotJudged) {
 			t.Errorf("of %s the review is\n%s\nwant no literal in it", name, printed)
 		}
-		if isNamed := slices.Contains(strings.Split(printed, "\n"), "    - P - ./hub"); isNamed != test.isNotKnown {
+		if isNamed := isWithNoLiteral(printed, "P"); isNamed != test.isNotKnown {
 			t.Errorf("of %s the review is\n%s\nwant P under what is not known: %v", name, printed, test.isNotKnown)
 		}
 	}
