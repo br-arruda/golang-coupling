@@ -90,7 +90,7 @@ func TestACheckoutThatLeavesOutFilesGivesABAtBest(t *testing.T) {
 }
 
 func TestAPackageThatIsImportedAndWasNotReadGivesABAtBest(t *testing.T) {
-	const notRead = " package(s) of the project that the code imports were not read: too little data to certify balance; grade capped at B."
+	const notRead = " package(s) or module(s) with which the project is built were not read: too little data to certify balance; grade capped at B."
 	for want, count := range map[string]struct{ submodules, packages int }{
 		"":            {0, 0},
 		"2" + notRead: {0, 2},
