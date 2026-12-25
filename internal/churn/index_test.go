@@ -29,11 +29,12 @@ type readings struct {
 
 func readingsOf(t *testing.T, directory string) readings {
 	t.Helper()
-	root, absent, notListed := churn.NotCheckedOut(directory)
+	place := located(t, directory)
+	root, absent, notListed := place.NotCheckedOut()
 	uncommitted, noStatus := churn.Uncommitted(root, ".")
-	differences, noDifference := revisionOf(t, directory, "HEAD~1").Differences()
+	differences, noDifference := revisionIn(t, place, "HEAD~1").Differences()
 	ignored, notAsked := churn.Ignored(root, []string{"b/gen.go", "a/gen.go", "a/kept/gen.go", "a/new.go"})
-	branch, noBranch := located(t, directory).BranchOf(6, present)
+	branch, noBranch := place.BranchOf(6, present)
 	changed, noChange := branch.Changed(".")
 	if err := errors.Join(notListed, noStatus, noDifference, notAsked, noBranch, noChange); err != nil {
 		t.Fatal(err)
@@ -44,9 +45,14 @@ func readingsOf(t *testing.T, directory string) readings {
 // manyFiles is a repository with files at several depths, of which some directories have the same content.
 func manyFiles(t *testing.T, options ...string) repository {
 	t.Helper()
-	isolateGit(t)
-	r := repository{t: t, dir: t.TempDir()}
-	r.git(append([]string{"init", "--quiet", "--initial-branch=main"}, options...)...)
+	r := repository{t: t, dir: copyOf(t, "many files "+strings.Join(options, " "), func(directory string) { newManyFiles(t, directory, options...) })}
+	r.checkOut()
+	return r
+}
+
+func newManyFiles(t *testing.T, directory string, options ...string) {
+	t.Helper()
+	r := newRepositoryIn(t, directory, options...)
 	files := map[string]string{"go.mod": "module example.com/a\n", ".gitignore": "gen.go\n", "a/" + strings.Repeat("long", 40) + "/a.go": "package a\n"}
 	for _, directory := range []string{"a", "a-b", "a.b", "b", "b/deep", "b/deep/er", "c", "c/deep", "c/deep/er", "sub", "z"} {
 		for _, file := range []string{"a.go", "é.go", "link", "sdir", "z.go"} {
@@ -59,8 +65,6 @@ func manyFiles(t *testing.T, options ...string) repository {
 	r.git("add", "--force", "a", "b")
 	r.git("update-index", "--chmod=+x", "b/deep/z.go")
 	r.git("commit", "--quiet", "--message", "a program and a file that is ignored")
-	r.git("reset", "--quiet", "--hard")
-	return r
 }
 
 // sparseIndex leaves in the checkout only these directories, and in the index one entry for each of the others.
@@ -102,20 +106,22 @@ func TestAnIndexOfAnyFormIsReadAsOneWithEveryFileInOnePart(t *testing.T) {
 		index := filesIn(t, filepath.Join(r.dir, ".git"))["index"]
 		return entriesOf(index) == filesOf(r) && r.git("rev-parse", "--shared-index-path") == ""
 	}
+	wants := map[string]readings{} // of the usual form, which is read once for the cases that have the same files, staged and not
 	for name, test := range map[string]struct {
 		options []string
 		prepare func(r repository)
 		plain   func(r repository)
+		has     string // what the checkout and the index have, whatever the form
 	}{
-		"sparse":                {nil, func(r repository) { sparseIndex(r, "a", "c/deep") }, whole},
-		"sparse, with changes":  {nil, func(r repository) { sparseIndex(r, "a", "c/deep"); changes(r) }, whole},
-		"sparse, of the form 4": {nil, func(r repository) { sparseIndex(r, "a"); r.git("update-index", "--index-version", "4"); changes(r) }, whole},
-		"sparse, with SHA-256":  {[]string{"--object-format=sha256"}, func(r repository) { sparseIndex(r, "a"); changes(r) }, whole},
-		"sparse, with a file that is there against the rules": {nil, func(r repository) { sparseIndex(r, "a"); r.change("c/new.go") }, whole},
-		"in two parts":                   {nil, inTwoParts, inOnePart},
-		"in two parts, with SHA-256":     {[]string{"--object-format=sha256"}, inTwoParts, inOnePart},
-		"in two parts, of the form 4":    {nil, func(r repository) { r.git("update-index", "--index-version", "4"); inTwoParts(r) }, inOnePart},
-		"in two parts, as it was shared": {nil, func(r repository) { r.git("update-index", "--split-index") }, inOnePart},
+		"sparse":                {nil, func(r repository) { sparseIndex(r, "a", "c/deep") }, whole, "two directories"},
+		"sparse, with changes":  {nil, func(r repository) { sparseIndex(r, "a", "c/deep"); changes(r) }, whole, "two directories and changes"},
+		"sparse, of the form 4": {nil, func(r repository) { sparseIndex(r, "a"); r.git("update-index", "--index-version", "4"); changes(r) }, whole, "a directory and changes"},
+		"sparse, with SHA-256":  {[]string{"--object-format=sha256"}, func(r repository) { sparseIndex(r, "a"); changes(r) }, whole, "a directory and changes"},
+		"sparse, with a file that is there against the rules": {nil, func(r repository) { sparseIndex(r, "a"); r.change("c/new.go") }, whole, "a directory and a file"},
+		"in two parts":                   {nil, inTwoParts, inOnePart, "everything and changes"},
+		"in two parts, with SHA-256":     {[]string{"--object-format=sha256"}, inTwoParts, inOnePart, "everything and changes"},
+		"in two parts, of the form 4":    {nil, func(r repository) { r.git("update-index", "--index-version", "4"); inTwoParts(r) }, inOnePart, "everything and changes"},
+		"in two parts, as it was shared": {nil, func(r repository) { r.git("update-index", "--split-index") }, inOnePart, "everything"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := manyFiles(t, test.options...)
@@ -126,11 +132,16 @@ func TestAnIndexOfAnyFormIsReadAsOneWithEveryFileInOnePart(t *testing.T) {
 
 			got := readingsOf(t, r.dir)
 
-			test.plain(r)
-			if !isUsual(r) {
-				t.Fatal("git left the index in its form")
+			want, isRead := wants[test.has]
+			if !isRead {
+				test.plain(r)
+				if !isUsual(r) {
+					t.Fatal("git left the index in its form")
+				}
+				want = readingsOf(t, r.dir)
+				wants[test.has] = want
 			}
-			if want := readingsOf(t, r.dir); !reflect.DeepEqual(got, want) {
+			if !reflect.DeepEqual(got, want) {
 				t.Errorf("what is read is\n%+v\nwant, as of the same index in the usual form,\n%+v", got, want)
 			}
 		})
@@ -326,8 +337,9 @@ func TestTheIndexIsTheOneOfTheRepositoryThatGitFindsThere(t *testing.T) {
 		"a file that may be run where the branches go": {"HEAD": "ref: refs/heads/main\n", "objects/pack/none": "", "refs": "#!/bin/sh\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := newRepository(t)
-			r.commitChange(daysAgo(9), "a/a.go", "a/b.go")
+			r := repository{t: t, dir: copyOf(t, "a directory with two files", func(directory string) {
+				newRepositoryIn(t, directory).commitChange(daysAgo(9), "a/a.go", "a/b.go")
+			})}
 			if err := os.WriteFile(filepath.Join(r.dir, "a", "b.go"), []byte("package a\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}

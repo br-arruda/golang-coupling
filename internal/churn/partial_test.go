@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 const remedy = "; fetch what is missing with `git fetch --refetch --no-filter`, " +
@@ -25,33 +26,31 @@ func wantPartial(t *testing.T, err error, lacks string) {
 
 func TestWhatAPartialCloneLacksIsToldWithHowMuchAndWithTheRemedy(t *testing.T) {
 	const lists = "lists of the files in directories (at least "
+	r := historyOf(t, on(daysAgo(9), "a/a.go", "b.go", "go.mod"), on(daysAgo(8), "a/a.go", "b.go"), on(daysAgo(7), "a/a.go"))
+	r.git("config", "uploadpack.allowFilter", "true")
 	for _, test := range []struct{ filter, copied, history, versions string }{
 		{"blob:none", "files to read (2 of 3)", "", "versions of the files that the commits changed (2 of 3)"},
 		{"tree:0", lists + "1)", lists + "2)", ""},
 		{"tree:1", lists + "1)", lists + "2)", ""},
 	} {
 		t.Run(test.filter, func(t *testing.T) {
-			r := newRepository(t)
-			r.git("config", "uploadpack.allowFilter", "true")
-			r.commitChange(daysAgo(9), "a/a.go", "b.go", "go.mod")
-			r.commitChange(daysAgo(8), "a/a.go", "b.go")
-			r.commitChange(daysAgo(7), "a/a.go")
-			clone := r.clone("--filter=" + test.filter)
+			place := located(t, r.clone("--filter="+test.filter).dir)
+			revision := revisionIn(t, place, "HEAD~2")
 
-			_, err := revisionOf(t, clone.dir, "HEAD~2").Copy(".", t.TempDir())
+			_, err := revision.Copy(".", t.TempDir())
 			wantPartial(t, err, test.copied)
-			if _, err := revisionOf(t, clone.dir, "HEAD~2").Differences(); test.history != "" {
+			if _, err := revision.Differences(); test.history != "" {
 				wantPartial(t, err, test.copied)
 			} else if err != nil {
 				t.Errorf("the lists of the files are there, and to compare them gives the error %v", err)
 			}
-			if _, err := branchOf(t, clone.dir, 6).Changed("a"); test.history != "" {
+			if _, err := branchIn(t, place, 6).Changed("a"); test.history != "" {
 				wantPartial(t, err, test.history)
 			} else if err != nil {
 				t.Errorf("the lists of the files are there, and what each commit changed gives the error %v", err)
 			}
 
-			history, err := located(t, clone.dir).Read(6, present, everything)
+			history, err := place.Read(6, present, everything)
 			if test.history != "" {
 				wantPartial(t, err, test.history)
 				return
@@ -77,7 +76,7 @@ func TestTheRemedyGivesAPartialCloneAllThatIsRead(t *testing.T) {
 	for _, command := range commands {
 		for _, filter := range []string{"blob:none", "tree:0"} {
 			t.Run(command[0]+" with "+filter, func(t *testing.T) {
-				clone, first := partialClone(t, filter, 3)
+				clone, first, _ := partialClone(t, filter)
 				version := clone.git("version")
 				if strings.Contains(command[1], "--refetch") && (strings.Contains(version, " 2.34.") || strings.Contains(version, " 2.35.")) {
 					t.Skipf("this command needs git 2.36, and this is %s", version)
@@ -107,10 +106,8 @@ func TestThePartialCloneWithNoCheckoutIsToldAsSuchWhenItIsComparedWithItsLastCom
 
 // The error of a damaged repository is not that it is a partial clone, which no fetch mends.
 func TestAFailureOfAnotherCauseIsNotToldAsThatOfAPartialClone(t *testing.T) {
-	r := newRepository(t)
+	r := historyOf(t, on(daysAgo(9), "a.go"), on(daysAgo(8), "a.go"))
 	r.git("config", "uploadpack.allowFilter", "true")
-	r.commitChange(daysAgo(9), "a.go")
-	r.commitChange(daysAgo(8), "a.go")
 	clone := r.clone("--filter=blob:none")
 	packs, err := filepath.Glob(filepath.Join(clone.dir, ".git", "objects", "pack", "*.pack"))
 	if err != nil {
@@ -133,10 +130,8 @@ func TestAFailureOfAnotherCauseIsNotToldAsThatOfAPartialClone(t *testing.T) {
 func TestTheLinksThatAPartialCloneLacksAreToldAsLinks(t *testing.T) {
 	r := newRepository(t)
 	r.git("config", "uploadpack.allowFilter", "true")
-	r.put(map[string]string{"a.go": "package a\n", "b.go": "package b\n", "to-a": "a.go"})
-	r.git("add", "--all")
-	r.git("update-index", "--add", "--cacheinfo", "120000,"+r.git("hash-object", "-w", "to-a")+",link.go")
-	r.git("commit", "--quiet", "--message", "a link")
+	files := map[string]string{"a.go": "package a\n", "b.go": "package b\n"}
+	gittest.Import(t, r.dir, gittest.Commit{At: daysAgo(9), Files: files, Links: map[string]string{"link.go": "a.go"}})
 
 	_, err := revisionOf(t, r.clone("--filter=blob:none", "--no-checkout").dir, "HEAD").Copy(".", t.TempDir())
 

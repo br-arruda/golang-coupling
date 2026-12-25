@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 func TestAHistoryIsTheSameWhenAnotherOfTheRepositoryIsKnown(t *testing.T) {
@@ -22,9 +23,9 @@ func TestAHistoryIsTheSameWhenAnotherOfTheRepositoryIsKnown(t *testing.T) {
 	r.git("checkout", "--quiet", "-b", "apart", "HEAD~1")
 	r.commitChange(daysAgo(10), "a/a.go", "c/c.go")
 	r.git("checkout", "--quiet", "main")
-	whole := read(t, r.dir, 6)
+	whole, place := read(t, r.dir, 6), located(t, r.dir)
 	for _, name := range []string{"HEAD", "HEAD~1", "HEAD~3", "other", "apart"} {
-		revision := revisionOf(t, r.dir, name)
+		revision := revisionIn(t, place, name)
 		want, err := revision.Read(6, present, churn.History{}, everything)
 		if err != nil {
 			t.Fatal(err)
@@ -41,11 +42,11 @@ func TestAHistoryIsTheSameWhenAnotherOfTheRepositoryIsKnown(t *testing.T) {
 // part of it now, as one that was given a go.mod, was one of its packages at the revision, and the other way around. So is one that
 // is test support at one of them alone.
 func TestWhatIsPartOfTheProjectIsAskedForEachHistoryAndNotTakenWithWhatIsKnown(t *testing.T) {
-	r := newRepository(t)
-	r.commitChange(daysAgo(30), "a/a.go", "b/b.go", "b/b_test.go")
-	r.commitChange(daysAgo(29), "b/b.go")
-	r.commitChange(daysAgo(28), append(inDirectories(churn.MaxDirectories, "one.go"), "b/b.go")...) // wide only with b
-	r.commitChange(daysAgo(27), "a/a.go", "c.go")
+	r := historyOf(t,
+		on(daysAgo(30), "a/a.go", "b/b.go", "b/b_test.go"),
+		on(daysAgo(29), "b/b.go"),
+		on(daysAgo(28), append(inDirectories(churn.MaxDirectories, "one.go"), "b/b.go")...), // wide only with b
+		on(daysAgo(27), "a/a.go", "c.go"))
 	with := func(b churn.Part) func(string) churn.Part {
 		return func(directory string) churn.Part {
 			if filepath.Base(directory) == "b" {
@@ -55,7 +56,8 @@ func TestWhatIsPartOfTheProjectIsAskedForEachHistoryAndNotTakenWithWhatIsKnown(t
 		}
 	}
 	withoutB, bOfTests := with(churn.NoPart), with(churn.OfTests)
-	revision := revisionOf(t, r.dir, "HEAD~1")
+	place := located(t, r.dir)
+	revision := revisionIn(t, place, "HEAD~1")
 	for _, test := range []struct {
 		name      string
 		now, then func(string) churn.Part
@@ -64,7 +66,7 @@ func TestWhatIsPartOfTheProjectIsAskedForEachHistoryAndNotTakenWithWhatIsKnown(t
 		{"no part of it any more", withoutB, everything, 1}, {"part of it only now", everything, withoutB, 0},
 		{"test support only now", bOfTests, everything, 1}, {"no test support any more", everything, bOfTests, 0},
 	} {
-		now, err := located(t, r.dir).Read(6, present, test.now)
+		now, err := place.Read(6, present, test.now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,12 +88,12 @@ func TestWhatIsPartOfTheProjectIsAskedForEachHistoryAndNotTakenWithWhatIsKnown(t
 
 // The clone lacks the lists of the files of the first commits, so to ask git what those changed is an error.
 func TestOnlyTheCommitsThatAreNotKnownAreAskedOfGit(t *testing.T) {
-	clone, _ := partialClone(t, "tree:0", 3)
+	clone, _, origin := partialClone(t, "tree:0")
 	revision := revisionOf(t, clone.dir, "HEAD")
 	if _, err := revision.Read(6, present, churn.History{}, everything); err == nil {
 		t.Fatal("the clone lacks nothing")
 	}
-	of := read(t, clone.git("config", "remote.origin.url"), 6)
+	of := read(t, origin, 6)
 	clone.commitChange(daysAgo(1), "a/a.go", "new/new.go")
 
 	got, err := revisionOf(t, clone.dir, "HEAD").Read(6, present, of, everything)
@@ -103,10 +105,8 @@ func TestOnlyTheCommitsThatAreNotKnownAreAskedOfGit(t *testing.T) {
 
 func TestATextThatIsKnownIsNotGivenAgain(t *testing.T) {
 	r := newRepository(t)
-	r.write("a/one.go", "one")
-	r.commit(daysAgo(9))
-	r.write("a/one.go", "two")
-	r.commit(daysAgo(8))
+	gittest.Import(t, r.dir, gittest.Commit{At: daysAgo(9), Files: map[string]string{"a/one.go": "one"}},
+		gittest.Commit{At: daysAgo(8), Files: map[string]string{"a/one.go": "two"}})
 	history := read(t, r.dir, 6)
 	texts := map[churn.Version]string{}
 	take := func(version churn.Version, text string) { texts[version] = text }
@@ -122,7 +122,7 @@ func TestATextThatIsKnownIsNotGivenAgain(t *testing.T) {
 }
 
 func TestATextThatIsMissingIsCountedAmongAllThoseThatAreNeeded(t *testing.T) {
-	clone, _ := partialClone(t, "blob:none", 3)
+	clone, _, _ := partialClone(t, "blob:none")
 	history := read(t, clone.dir, 6)
 	isLast := func(version churn.Version) bool {
 		return version == churn.Version(clone.git("rev-parse", "HEAD:a/a.go"))

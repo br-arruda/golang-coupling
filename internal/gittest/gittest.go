@@ -1,4 +1,5 @@
-// Package gittest makes the git of a test act as the one of another machine or of another person.
+// Package gittest makes the repositories of the tests with few programs, and the git of a test act as the one of another machine or of
+// another person.
 package gittest
 
 import (

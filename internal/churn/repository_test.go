@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 // The variables that turn the program of the tests into a git that does as the real one, of the path in the first, except
@@ -34,7 +36,11 @@ const (
 func TestMain(m *testing.M) {
 	path := os.Getenv(realGit)
 	if path == "" {
-		os.Exit(m.Run())
+		status := m.Run()
+		if err := os.RemoveAll(replaced.directory); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		os.Exit(status)
 	}
 	if version, isOther := strings.CutPrefix(os.Getenv(otherGit), saysThatItIs); isOther && os.Args[len(os.Args)-1] == "version" {
 		fmt.Println(version)
@@ -89,6 +95,9 @@ func tell(name string) error {
 	return errors.Join(err, file.Close())
 }
 
+// replaced is where the other git is, which is the same program whatever it does. It has some megabytes, so it is written once.
+var replaced struct{ directory string }
+
 // replaceGit puts a git that does this in the place of the one of the machine.
 func replaceGit(t *testing.T, does string) {
 	t.Helper()
@@ -96,23 +105,22 @@ func replaceGit(t *testing.T, does string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tests, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	program, err := os.ReadFile(tests)
-	if err != nil {
-		t.Fatal(err)
-	}
-	directory := t.TempDir()
-	// The ending is what makes it a program on Windows, and means nothing elsewhere.
-	name := "git" + filepath.Ext(path)
-	if err := os.WriteFile(filepath.Join(directory, name), program, 0o700); err != nil {
-		t.Fatal(err)
+	if replaced.directory == "" {
+		tests, notNamed := os.Executable()
+		program, notRead := os.ReadFile(tests)
+		directory, notMade := os.MkdirTemp("", "other-git-")
+		if err := errors.Join(notNamed, notRead, notMade); err != nil {
+			t.Fatal(err)
+		}
+		replaced.directory = directory
+		// The ending is what makes it a program on Windows, and means nothing elsewhere.
+		if err := os.WriteFile(filepath.Join(directory, "git"+filepath.Ext(path)), program, 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Setenv(realGit, path)
 	t.Setenv(otherGit, does)
-	t.Setenv("PATH", directory)
+	t.Setenv("PATH", replaced.directory)
 }
 
 // repository is a temporary git repository that no setting of the machine reaches.
@@ -121,12 +129,87 @@ type repository struct {
 	dir string
 }
 
-func newRepository(t *testing.T) repository {
+func newRepository(t *testing.T, options ...string) repository {
+	t.Helper()
+	return newRepositoryIn(t, t.TempDir(), options...)
+}
+
+// newRepositoryIn is a new repository in this directory, started with these options of git init.
+func newRepositoryIn(t *testing.T, directory string, options ...string) repository {
 	t.Helper()
 	isolateGit(t)
-	r := repository{t: t, dir: t.TempDir()}
-	r.git("init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, directory, options...)
+	return repository{t: t, dir: directory}
+}
+
+// made is a commit of a history that is written at once.
+type made struct {
+	at               time.Time
+	changed, removed []string
+}
+
+// on is what commitChange would commit at that moment.
+func on(at time.Time, files ...string) made { return made{at: at, changed: files} }
+
+func (m made) without(files ...string) made {
+	m.removed = files
+	return m
+}
+
+// historyOf is a repository with these commits, which one git writes in place of two for each. Nothing is checked out: a test that
+// wants the files, and not only the history, asks for them with checkOut.
+func historyOf(t *testing.T, all ...made) repository {
+	t.Helper()
+	r := newRepository(t)
+	r.imports(all...)
 	return r
+}
+
+// imports writes these commits in a repository that has none, and gives their names.
+func (r repository) imports(all ...made) []string {
+	r.t.Helper()
+	has := map[string]string{}
+	var commits []gittest.Commit
+	for _, each := range all {
+		files := map[string]string{}
+		for _, file := range each.changed {
+			has[file] += oneMoreLine(file)
+			files[file] = has[file]
+		}
+		commits = append(commits, gittest.Commit{At: each.at, Files: files, Removed: each.removed})
+	}
+	return gittest.Import(r.t, r.dir, commits...)
+}
+
+// checkOut gives the working tree the files of the last commit.
+func (r repository) checkOut() {
+	r.t.Helper()
+	r.git("reset", "--quiet", "--hard")
+}
+
+// knowsItsFiles has the index of a checkout that was copied take the files for those that it knows. Without it git leaves each file
+// where it is that a sparse checkout would remove, as one that may have changed.
+func (r repository) knowsItsFiles() repository {
+	r.t.Helper()
+	r.git("update-index", "-q", "--refresh")
+	return r
+}
+
+// kept has the directories that several tests want, each as it was made for the first of them. No two of these tests run together.
+var kept = map[string]gittest.Tree{}
+
+// copyOf is a directory of its own for this test, with what is made in the first one of this name.
+func copyOf(t *testing.T, name string, make func(directory string)) string {
+	t.Helper()
+	isolateGit(t)
+	directory := t.TempDir()
+	if tree, isThere := kept[name]; isThere {
+		tree.Write(t, directory)
+		return directory
+	}
+	make(directory)
+	kept[name] = gittest.TreeOf(t, directory)
+	return directory
 }
 
 func isolateGit(t *testing.T) {
@@ -177,11 +260,13 @@ func (r repository) change(files ...string) {
 		if err != nil && !os.IsNotExist(err) {
 			r.t.Fatalf("%q", err)
 		}
-		if err := os.WriteFile(full, append(before, "// one more line of "+file+"\n"...), 0o600); err != nil {
+		if err := os.WriteFile(full, append(before, oneMoreLine(file)...), 0o600); err != nil {
 			r.t.Fatalf("%q", err)
 		}
 	}
 }
+
+func oneMoreLine(file string) string { return "// one more line of " + file + "\n" }
 
 // commit records everything that differs in the working tree, as done at that moment.
 func (r repository) commit(at time.Time) {
@@ -201,9 +286,22 @@ func (r repository) commitChange(at time.Time, files ...string) {
 // clone copies the repository as from another machine, with these options of git.
 func (r repository) clone(options ...string) repository {
 	r.t.Helper()
-	copied := repository{t: r.t, dir: filepath.Join(r.t.TempDir(), "clone")}
-	r.git(append(append([]string{"clone", "--quiet", "--no-local"}, options...), r.dir, copied.dir)...)
-	return copied
+	return r.cloneTo(filepath.Join(r.t.TempDir(), "clone"), options...)
+}
+
+func (r repository) cloneTo(directory string, options ...string) repository {
+	r.t.Helper()
+	r.git(append(append([]string{"clone", "--quiet", "--no-local"}, options...), r.dir, directory)...)
+	return repository{t: r.t, dir: directory}
+}
+
+// cloneBeside makes the clone in the directory of that name beside the repository, and has it know the repository by where it is from
+// there, so that a copy of the two has its own.
+func (r repository) cloneBeside(options ...string) repository {
+	r.t.Helper()
+	clone := r.cloneTo(filepath.Join(filepath.Dir(r.dir), "clone"), options...)
+	clone.git("config", "remote.origin.url", "../"+filepath.Base(r.dir))
+	return clone
 }
 
 // present is the moment at which the tests read a history, whatever the clock of the machine says.

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 // pointerOf is what Git LFS commits in the place of a content.
@@ -24,22 +25,16 @@ func TestAFileBehindAFilterIsToldAsChangedOnlyWhenThatIsKnownWithoutTheFilter(t 
 	r.git("config", "filter.lfs.process", "exit 1")
 	r.git("config", "filter.lfs.required", "true")
 	r.git("config", "filter.secret.clean", "tr a-z A-Z")
-	r.write(".gitattributes", "*.lfs filter=lfs\n*.secret filter=secret\n*.none filter=other\nmine.secret -filter\n")
-	r.write("since.secret", "since\n")
-	r.git("add", ".gitattributes", "since.secret")
-	for file, committed := range map[string]string{
+	const attributes = "*.lfs filter=lfs\n*.secret filter=secret\n*.none filter=other\nmine.secret -filter\n"
+	gittest.Import(t, r.dir, gittest.Commit{At: daysAgo(9), Files: map[string]string{
+		".gitattributes": attributes, "since.secret": "SINCE\n",
 		"touched.lfs": pointerOf("large\n"), "changed.lfs": pointerOf("large\n"), "extended.lfs": strings.Replace(pointerOf("large\n"), "oid", "ext-0-foo sha256:1\noid", 1),
 		"pointer.lfs": pointerOf("not fetched\n"), "touched.secret": "WORD\n", "changed.secret": "WORD\n", "plain.secret": "WORD\n",
 		"touched.none": "word\n", "changed.none": "word\n", "mine.secret": "WORD\n",
-	} {
-		r.write("content", committed)
-		r.git("update-index", "--add", "--cacheinfo", "100644,"+r.git("hash-object", "-w", "--no-filters", "content")+","+file)
-	}
-	if err := os.Remove(filepath.Join(r.dir, "content")); err != nil {
-		t.Fatal(err)
-	}
-	r.git("commit", "--quiet", "--message", "files behind filters")
+	}})
 	r.git("tag", "v1")
+	r.git("read-tree", "v1") // the index knows nothing of the files on the disk
+	r.write(".gitattributes", attributes)
 	for file, content := range map[string]string{
 		"touched.lfs": "large\n", "changed.lfs": "other\n", "extended.lfs": "large\n", "pointer.lfs": pointerOf("not fetched\n"),
 		"touched.secret": "word\n", "changed.secret": "changed\n", "plain.secret": "WORD\n", "touched.none": "word\n", "changed.none": "changed\n",
@@ -52,7 +47,7 @@ func TestAFileBehindAFilterIsToldAsChangedOnlyWhenThatIsKnownWithoutTheFilter(t 
 	if err := os.Chtimes(filepath.Join(r.dir, "since.secret"), present, present); err != nil {
 		t.Fatal(err)
 	}
-	r.git("add", "since.secret")
+	r.git("add", ".gitattributes", "since.secret")
 
 	want := []string{
 		"changed.lfs is is", "changed.none is is", "changed.secret is is or the same", "extended.lfs is is or the same", "mine.secret is is",

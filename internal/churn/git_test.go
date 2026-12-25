@@ -95,23 +95,30 @@ func isImportedAs(file *ast.File, path, name string) bool {
 	})
 }
 
-// partialClone makes a clone without the objects that the filter leaves out, of a repository with this many commits to a
-// file, and gives it with the first commit.
-func partialClone(t *testing.T, filter string, commits int) (clone repository, first string) {
+// partialClone is a clone without the objects that the filter leaves out, of a repository with three commits to the same files, with
+// the first commit and where that repository is.
+func partialClone(t *testing.T, filter string) (clone repository, first, origin string) {
 	t.Helper()
-	r := newRepository(t)
-	r.git("config", "uploadpack.allowFilter", "true")
-	for i := range commits {
-		r.commitChange(daysAgo(commits-i), "a/a.go", "b.go", "go.mod")
-	}
-	return r.clone("--filter=" + filter), r.git("rev-list", "--max-parents=0", "HEAD")
+	directory := copyOf(t, "partial clone with "+filter, func(directory string) {
+		r := newRepositoryIn(t, filepath.Join(directory, "whole"))
+		r.git("config", "uploadpack.allowFilter", "true")
+		var commits []made
+		for i := range 3 {
+			commits = append(commits, on(daysAgo(3-i), "a/a.go", "b.go", "go.mod"))
+		}
+		names := r.imports(commits...)
+		r.cloneBeside("--filter=" + filter)
+		r.put(map[string]string{"first": names[0]})
+	})
+	origin = filepath.Join(directory, "whole")
+	return repository{t: t, dir: filepath.Join(directory, "clone")}, filesIn(t, origin)["first"], origin
 }
 
 // A git before 2.45 does not know the variable that forbids the fetch.
 func TestAGitThatDoesNotKnowHowToForgoTheFetchMakesNoneEither(t *testing.T) {
 	for _, filter := range []string{"blob:none", "tree:0"} {
 		t.Run(filter, func(t *testing.T) {
-			clone, first := partialClone(t, filter, 3)
+			clone, first, _ := partialClone(t, filter)
 			before := filesIn(t, clone.dir)
 			replaceGit(t, forgetsTheVariable)
 
@@ -197,18 +204,19 @@ func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 
 // What is needed of git came to it one version after another, so with an older one some command would fail or say less.
 func TestAGitThatIsTooOldIsSaidSoAndReadsNothing(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "a.go")
 	for answer, version := range map[string]string{
 		"git version 2.30.6": "2.30.6", "git version 2.33.8.windows.1": "2.33.8", "git version 1.99.0": "1.99.0", "git version 2.4": "2.4",
 		"git version 2.34.0": "", "git version 2.39.5 (Apple Git-154)": "", "git version 2.100.0-rc1": "", "git version 3.0.0": "", "git of mine": "",
 	} {
 		t.Run(answer, func(t *testing.T) {
-			r := newRepository(t)
-			r.commitChange(daysAgo(9), "a.go")
 			replaceGit(t, saysThatItIs+answer)
+			place := located(t, r.dir)
 
-			history, unread := located(t, r.dir).Read(6, present, everything)
-			_, noRevision := located(t, r.dir).RevisionOf("HEAD")
-			_, noBranch := located(t, r.dir).BranchOf(6, present)
+			history, unread := place.Read(6, present, everything)
+			_, noRevision := place.RevisionOf("HEAD")
+			_, noBranch := place.BranchOf(6, present)
 
 			for _, err := range []error{unread, noRevision, noBranch} {
 				if version == "" && err != nil {
@@ -222,7 +230,7 @@ func TestAGitThatIsTooOldIsSaidSoAndReadsNothing(t *testing.T) {
 			if isRead := history.Counted > 0; isRead != (version == "") {
 				t.Errorf("the history was read: %t, want %t", isRead, version == "")
 			}
-			if _, _, err := churn.NotCheckedOut(r.dir); err != nil {
+			if _, _, err := place.NotCheckedOut(); err != nil {
 				t.Errorf("what is not checked out, which any git tells, gives the error %v", err)
 			}
 		})

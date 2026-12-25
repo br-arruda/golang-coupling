@@ -12,7 +12,12 @@ import (
 
 func branchOf(t *testing.T, path string, months int) churn.Branch {
 	t.Helper()
-	branch, err := located(t, path).BranchOf(months, present)
+	return branchIn(t, located(t, path), months)
+}
+
+func branchIn(t *testing.T, place *churn.Place, months int) churn.Branch {
+	t.Helper()
+	branch, err := place.BranchOf(months, present)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +39,8 @@ func TestTheCommitsOfABranchAreItsOwnFromTheOldestWithNoneOfThoseThatWereMerged(
 	r.git("merge", "--quiet", "--no-commit", "--no-ff", "feature")
 	merge := named(daysAgo(10), "main.go")
 
-	branch := branchOf(t, r.dir, 6)
+	place := located(t, r.dir)
+	branch := branchIn(t, place, 6)
 
 	want := []churn.Commit{first, second, merge}
 	if !slices.EqualFunc(branch.Commits, want, func(a, b churn.Commit) bool { return a.Name == b.Name && a.Date.Equal(b.Date) }) {
@@ -43,7 +49,7 @@ func TestTheCommitsOfABranchAreItsOwnFromTheOldestWithNoneOfThoseThatWereMerged(
 	if branch.IsCut || branch.Root != read(t, r.dir, 6).Root {
 		t.Errorf("the branch is cut: %t, and its root is %s; want a whole one, with the root of the history", branch.IsCut, branch.Root)
 	}
-	if one := branchOf(t, r.dir, 1).Commits; len(one) != 2 {
+	if one := branchIn(t, place, 1).Commits; len(one) != 2 {
 		t.Errorf("in one month there are %v, want the last two", one)
 	}
 }
@@ -60,6 +66,7 @@ func TestTheFilesThatEachCommitOfABranchChangedAreThoseOfWhatItMerged(t *testing
 	r.commit(daysAgo(15))
 	r.git("rm", "--quiet", "shop/gone.go")
 	r.commit(daysAgo(10))
+	branch := branchOf(t, r.dir, 6)
 	for directory, want := range map[string][][]string{
 		"shop": {{"shop/a.go", "shop/go.mod", "shop/gone.go"}, nil, {"shop/a_test.go", "shop/deep/with space é.go"}, {"shop/gone.go"}},
 		".": {
@@ -68,7 +75,7 @@ func TestTheFilesThatEachCommitOfABranchChangedAreThoseOfWhatItMerged(t *testing
 		},
 		"*": {nil, nil, nil, nil},
 	} {
-		got, err := branchOf(t, r.dir, 6).Changed(directory)
+		got, err := branch.Changed(directory)
 
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("in %s the commits changed %q (error %v), want %q", directory, got, err, want)
@@ -78,6 +85,7 @@ func TestTheFilesThatEachCommitOfABranchChangedAreThoseOfWhatItMerged(t *testing
 
 func TestABranchIsCutWhenTheEdgeOfAShallowCloneIsInTheWindow(t *testing.T) {
 	whole := newRepositoryOfFiveCommits(t)
+	shallow := whole.clone("--depth", "3") // the edge is of three months ago
 	for _, test := range []struct {
 		name            string
 		from            repository
@@ -85,8 +93,8 @@ func TestABranchIsCutWhenTheEdgeOfAShallowCloneIsInTheWindow(t *testing.T) {
 		isCut           bool
 	}{
 		{"a complete clone", whole.clone(), 6, 5, false},
-		{"a clone with its edge in the window", whole.clone("--depth", "3"), 6, 3, true},
-		{"a clone with its edge before the window", whole.clone("--depth", "3"), 2, 2, false},
+		{"a clone with its edge in the window", shallow, 6, 3, true},
+		{"a clone with its edge before the window", shallow, 2, 2, false},
 		{"a clone of all the commits", whole.clone("--depth", "5"), 6, 5, false},
 	} {
 		if branch := branchOf(t, test.from.dir, test.months); len(branch.Commits) != test.commits || branch.IsCut != test.isCut {
@@ -96,8 +104,7 @@ func TestABranchIsCutWhenTheEdgeOfAShallowCloneIsInTheWindow(t *testing.T) {
 }
 
 func TestABranchWithNoCommitInTheWindowIsAnErrorThatSaysHowLongItIs(t *testing.T) {
-	empty, old := newRepository(t), newRepository(t)
-	old.commitChange(present.AddDate(0, -7, 0), "main.go")
+	empty, old := newRepository(t), historyOf(t, on(present.AddDate(0, -7, 0), "main.go"))
 	for _, test := range []struct {
 		path   string
 		months int
