@@ -129,7 +129,8 @@ var onlyToRead = []string{
 func gitCommand(directory, input string, arguments ...string) *exec.Cmd {
 	arguments = append([]string{
 		// The daemon that watches the files has its own in the repository, and a command that looks at the files starts it.
-		"-c", "core.fsmonitor=false",
+		// It is turned off with no value: a git before 2.36 takes any, as "false", for the name of a program that it starts.
+		"-c", "core.fsmonitor=",
 		// An index with every file is not made sparse as it is read, for which git writes the lists of the directories.
 		"-c", "index.sparse=false",
 	}, arguments...)
