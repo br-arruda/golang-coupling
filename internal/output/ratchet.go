@@ -44,7 +44,7 @@ func ofTestSupport(issues int) string {
 	return fmt.Sprintf("Issues of test support now: %d, which are not resolved and do not fail the gate: the grade no longer counts them.", issues)
 }
 
-// letThrough says how many of the worsened issues do not fail the gate, and why, empty when there is none.
+// letThrough says how many of the issues do not fail the gate, and why, empty when there is none.
 func (r Ratchet) letThrough() string {
 	var why []string
 	if r.Verdict.Already > 0 {
@@ -53,10 +53,15 @@ func (r Ratchet) letThrough() string {
 	if r.Verdict.Below > 0 {
 		why = append(why, fmt.Sprintf("%d below %s", r.Verdict.Below, r.Verdict.FailOn))
 	}
-	if len(why) == 0 {
-		return ""
+	var lines []string
+	if len(why) > 0 {
+		lines = append(lines, "Worsened with no failure: "+strings.Join(why, ", ")+".")
 	}
-	return "Worsened with no failure: " + strings.Join(why, ", ") + "."
+	if r.Verdict.OfOneImport > 0 {
+		lines = append(lines, fmt.Sprintf("New or worsened with no failure: %d of an import that may be of more than one package, and that had an issue %s or higher at the baseline.",
+			r.Verdict.OfOneImport, r.Verdict.FailOn))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (r Ratchet) blocking() string {

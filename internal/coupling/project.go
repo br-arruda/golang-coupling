@@ -34,8 +34,10 @@ type Project struct {
 	testImports neighbours
 	// The other packages of the project that the generated files of each package import, and those whose generated files import it.
 	generatedImports, generatedImporters neighbours
-	// undecided are the written paths by which a package imports one of some, and nothing tells which.
-	undecided map[Package]map[string]bool
+	// choices are those that nothing decides, and undecided the places among them of the one that each written path is imported by, by the
+	// path of the module that imports it.
+	choices   []Choice
+	undecided map[string]map[string]int
 	// What each package declares, by name.
 	declarations map[Package][]Declaration
 	// The functions and the types that the size of each package counts.
@@ -93,7 +95,7 @@ func NewProject(modulePaths ...string) *Project {
 		generatedImports:   neighbours{},
 		generatedImporters: neighbours{},
 
-		undecided:    map[Package]map[string]bool{},
+		undecided:    map[string]map[string]int{},
 		declarations: map[Package][]Declaration{},
 		counted:      map[Package][]Declaration{},
 	}

@@ -44,7 +44,7 @@ type Point struct {
 // NewPoint gives the point of a commit, with its whole name and its date. The report of its analysis has to list all the
 // issues.
 func NewPoint(commit string, date time.Time, found Summary, history balance.History) Point {
-	_, outside := found.couplings()
+	outside := found.Project.CountedOutside()
 	return Point{
 		commit: commit, date: date.UTC(), name: found.Name,
 		totals:      found.totals(len(outside)),

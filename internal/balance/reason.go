@@ -58,7 +58,7 @@ func (s Severity) weight() int { return int(s) }
 
 // reasonFor explains the grade of a report from the issues that it lists.
 func reasonFor(report Report, history History) Reason {
-	listed, internalCouplings := report.Issues, report.InternalCouplings
+	listed, internalCouplings := asCounted(report.Issues), report.InternalCouplings
 	limit := report.Cap() // what keeps the grade from being better than a B, empty when nothing does
 	issues := graded(listed)
 	diagnostics := countIf(listed, func(issue Issue) bool { return issue.Kind.Diagnostic() })
@@ -206,18 +206,21 @@ func lackOfIssues(internalCouplings int) string {
 func (e evidence) shortage() string {
 	var reasons []string
 	var missing string
-	switch {
-	case e.couplings == 0:
+	switch counted := e.couplings + e.fewer; {
+	case counted == 0:
 		missing = "0 internal couplings:"
-	case e.couplings >= enoughCouplings:
-		missing = fmt.Sprintf("The volatility of %d of %d internal coupling(s) is not known:", e.unknown, e.couplings)
+	case counted >= enoughCouplings && e.unknown > 0:
+		missing = fmt.Sprintf("The volatility of %d of %d internal coupling(s) is not known:", e.unknown, counted)
 	case e.unknown > 0:
 		missing = fmt.Sprintf("%d internal coupling(s): fewer than %d, and the volatility of %d is not known,",
-			e.couplings, enoughCouplings, e.unknown)
-	default:
-		missing = fmt.Sprintf("%d internal coupling(s): fewer than %d,", e.couplings, enoughCouplings)
+			counted, enoughCouplings, e.unknown)
+	case counted < enoughCouplings:
+		missing = fmt.Sprintf("%d internal coupling(s): fewer than %d,", counted, enoughCouplings)
+	case e.couplings < enoughCouplings && e.ofAnother == 0:
+		missing = fmt.Sprintf("%d of %d internal coupling(s) are of only one of the modules that an import may be of, and fewer than %d are not:",
+			e.fewer, counted, enoughCouplings)
 	}
-	if !e.isEnough() {
+	if missing != "" {
 		reasons = append(reasons, missing)
 	}
 	if e.notCheckedOut > 0 {

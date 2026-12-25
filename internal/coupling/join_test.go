@@ -33,7 +33,7 @@ func TestTwoReadingsOfAProjectAreJoined(t *testing.T) {
 
 	project := readWith(one, 1, "A")
 	project.Join(readWith(other, 3, "A", "B"))
-	project.TakeForAny(use, "ex.com/m/x")
+	project.TakeForAny(coupling.Choice{By: "ex.com/c", Among: []string{"ex.com/m(b)", "ex.com/m(a)"}}, "ex.com/m/x")
 
 	var got []string
 	for _, each := range project.Couplings() {

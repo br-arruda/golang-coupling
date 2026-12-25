@@ -258,6 +258,7 @@ func TestHighEfferentCouplingCountsTheDependencies(t *testing.T) {
 		TimesLimit: 1.5,
 
 		atWorstCase: true,
+		limit:       30,
 	}}
 	if got := Structure(wiredTo(45), defaultLimits); !slices.Equal(got, want) {
 		t.Errorf("the issues are\n%+v, want\n%+v", got, want)
@@ -274,6 +275,8 @@ func TestTheWiringOfAnEntrypointIsExpected(t *testing.T) {
 		Action:      "No action needed: an entrypoint is expected to depend on many packages.",
 		Score:       0,
 		TimesLimit:  3,
+
+		limit: 30,
 	}}
 	app, command := appPackage("app"), appPackage("cmd/app")
 	volatile := coupling.VolatilityEvidence{Subdomain: coupling.Core}
@@ -335,6 +338,7 @@ func TestHighAfferentCouplingCountsTheDependents(t *testing.T) {
 		TimesLimit:  1.5,
 
 		atWorstCase: true,
+		limit:       20,
 	}}
 	if got := Structure(usedBy(30), defaultLimits); !slices.Equal(got, want) {
 		t.Errorf("the issues are\n%+v, want\n%+v", got, want)

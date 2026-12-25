@@ -51,8 +51,10 @@ const enoughCouplings = 10
 
 // evidence is what a grade rests on besides the issues: the internal couplings, those whose volatility is not known, the
 // files that a sparse checkout leaves out, the submodules with code of the project that were not read, the other packages of
-// it that are imported and were not, and those that only one of the modules with their path has.
+// it that are imported and were not, and those that only one of the modules with their path has. The couplings are those of the reading
+// that gives the grade, and fewer is how many more are counted, as an import of which nothing tells the module may give them.
 type evidence struct {
+	fewer                                                              int
 	couplings, unknown, notCheckedOut, submodules, packages, ofAnother int
 	isSparseNotAsked                                                   bool
 	sparseNotAskedBelow                                                int
@@ -68,8 +70,8 @@ func (e evidence) isEnough() bool { return e.couplings >= enoughCouplings && e.u
 
 // gradeOf follows the graded issues over the number of internal couplings. With no coupling there is no share of issues to
 // speak of, and only the rules that count them hold.
-func gradeOf(graded []Issue, on evidence) Grade {
-	critical, high, medium := count(graded, Critical), count(graded, High), count(graded, Medium)
+func gradeOf(issues severities, on evidence) Grade {
+	critical, high, medium := issues[Critical], issues[High], issues[Medium]
 	over := func(issues int, share float64) bool {
 		return on.couplings > 0 && float64(issues)/float64(on.couplings) > share
 	}
