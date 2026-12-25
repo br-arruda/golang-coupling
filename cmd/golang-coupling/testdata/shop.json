@@ -161,6 +161,7 @@
       },
       "functions": 1,
       "types": 0,
+      "statements": 1,
       "couplings_out": 3,
       "couplings_in": 0,
       "balance_score": 1
@@ -174,6 +175,7 @@
       },
       "functions": 1,
       "types": 0,
+      "statements": 1,
       "couplings_out": 0,
       "couplings_in": 1
     },
@@ -187,6 +189,7 @@
       },
       "functions": 0,
       "types": 1,
+      "statements": 3,
       "couplings_out": 2,
       "couplings_in": 2,
       "balance_score": 1
@@ -201,6 +204,7 @@
       },
       "functions": 1,
       "types": 1,
+      "statements": 1,
       "couplings_out": 0,
       "couplings_in": 2
     },
@@ -214,6 +218,7 @@
       },
       "functions": 0,
       "types": 2,
+      "statements": 0,
       "couplings_out": 0,
       "couplings_in": 2
     },
@@ -227,6 +232,7 @@
       },
       "functions": 1,
       "types": 1,
+      "statements": 2,
       "couplings_out": 1,
       "couplings_in": 1,
       "balance_score": 1
@@ -240,6 +246,7 @@
       },
       "functions": 1,
       "types": 0,
+      "statements": 6,
       "couplings_out": 3,
       "couplings_in": 1,
       "balance_score": 0.6667

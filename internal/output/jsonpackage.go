@@ -15,6 +15,8 @@ type packageDocument struct {
 	Volatility volatilityDocument `json:"volatility"`
 	Functions  *int               `json:"functions,omitempty"`
 	Types      *int               `json:"types,omitempty"`
+	// Statements are those of its own code, by which a package that is large only by its types is a vocabulary or not.
+	Statements *int `json:"statements,omitempty"`
 	// Out and In are how many other packages of the project it depends on, and how many depend on it.
 	Out int `json:"couplings_out"`
 	In  int `json:"couplings_in"`
@@ -60,7 +62,7 @@ func (j JSON) packages(inside []coupling.Coupling) []packageDocument {
 			Score:      mean(scores[pkg]),
 		}
 		if described {
-			told.Functions, told.Types = &traits.Functions, &traits.Types
+			told.Functions, told.Types, told.Statements = &traits.Functions, &traits.Types, &traits.Statements
 		}
 		return told
 	})
