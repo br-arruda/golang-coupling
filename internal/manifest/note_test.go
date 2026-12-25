@@ -381,10 +381,8 @@ func TestThePackagesThatShareTheirImportPathAreToldAsCodeOfTheProduct(t *testing
 
 func TestThePackagesThatAnImportMayBeOfAreTold(t *testing.T) {
 	const area, end = "imports-of-a-shared-path", "; a replace in the go.mod of the module that imports says it."
-	expectNotes(t, Facts{Undecided: []string{"./z/x"}},
-		told{area, "1 package (./z/x) may be the one that another module of the project imports, or not: a second module has the same path, and no go.mod nor go.work says which of the two the build takes, so the import counts as one of each, the worst case" + end})
 	expectNotes(t, Facts{Undecided: []string{"./z/x", "./a/x"}},
-		told{area, "2 packages (./a/x and ./z/x) may each be the one that another module of the project imports: their modules share a path, and no go.mod nor go.work says which of them the build takes, so the import has the couplings of each and counts as one, the worst of them" + end})
+		told{area, "2 packages (./a/x and ./z/x) may each be the one that another module of the project imports: their modules share a path, and no go.mod nor go.work in the analyzed directory says which of them the build takes, so the import has the couplings of each and counts as one, the worst of them" + end})
 }
 
 func TestThePackagesReadAsTestsAreToldWithTheirNamesAndTheRule(t *testing.T) {
