@@ -15,8 +15,8 @@ type Reason struct {
 	// Leading are the kinds of the issues that drive the grade, those that weigh most, three at most. With a High or a
 	// Critical issue, or with no coupling, the Medium ones drive nothing and are not counted here.
 	Leading []Contribution
-	// Dimension is the one that weighs most among the issues that drive the grade, empty when none does and when nothing lowers
-	// the score, to which it would contribute.
+	// Dimension is the one that weighs most among the issues that drive the grade. It is empty when none does, when the size of
+	// packages and the number of their couplings, which are about no dimension, weigh as much, and when every coupling is balanced.
 	Dimension Dimension
 	// VolatilityNote says how many of the issues that count are of volatility, and how many diagnostics do not count, empty
 	// when there is neither.
@@ -45,14 +45,12 @@ const (
 	VolatilityDimension Dimension = "volatility"
 )
 
-// The kinds that are graded, by dimension.
+// The kinds that are graded and that are about how two packages are coupled, by dimension. The others count what a package has:
+// its functions and types, the packages that it depends on, or those that depend on it.
 var dimensions = map[Kind]Dimension{
-	GlobalComplexity:     DistanceDimension,
-	CascadingChangeRisk:  VolatilityDimension,
-	HighEfferentCoupling: DistanceDimension,
-	HighAfferentCoupling: DistanceDimension,
-	GodPackage:           DistanceDimension,
-	PrimitiveObsession:   StrengthDimension,
+	GlobalComplexity:    DistanceDimension,
+	CascadingChangeRisk: VolatilityDimension,
+	PrimitiveObsession:  StrengthDimension,
 }
 
 // weight is how much a graded issue of this severity counts in the reason for the grade.
@@ -81,12 +79,13 @@ func reasonFor(report Report, history History) Reason {
 	}
 	reason.WorstCaseNote = worstCaseNote(reason.AtWorstCase, drivers, history)
 	contributor := ""
-	switch {
-	case report.Score < 1:
+	if report.Score < 1 {
 		reason.Dimension = dominantDimension(drivers)
-		contributor = fmt.Sprintf("; %s is the largest contributor", reason.Dimension)
-	case internalCouplings > 0:
+	} else if internalCouplings > 0 {
 		contributor = "; every coupling is balanced, and none lowers the score"
+	}
+	if reason.Dimension != "" {
+		contributor = fmt.Sprintf("; %s is the largest contributor", reason.Dimension)
 	}
 	reason.Summary = inOneLine(
 		fmt.Sprintf("Driven by %s, led by %s%s.", severityPhrase(drivers), kindsPhrase(reason.Leading), contributor),
@@ -151,13 +150,14 @@ func leadingKinds(issues []Issue) []Contribution {
 	return ranked[:min(3, len(ranked))]
 }
 
-// dominantDimension gives a tie to the volatility, then to the distance.
+// dominantDimension gives a tie to the volatility, then to the distance. It is empty when no dimension weighs more than the
+// issues that are about none.
 func dominantDimension(issues []Issue) Dimension {
 	weights := map[Dimension]int{}
 	for _, issue := range issues {
 		weights[dimensions[issue.Kind]] += issue.Severity.weight()
 	}
-	byPrecedence := []Dimension{VolatilityDimension, DistanceDimension, StrengthDimension}
+	byPrecedence := []Dimension{"", VolatilityDimension, DistanceDimension, StrengthDimension}
 	return slices.MaxFunc(byPrecedence, func(a, b Dimension) int { return cmp.Compare(weights[a], weights[b]) })
 }
 

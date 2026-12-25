@@ -41,7 +41,7 @@ func TestWithNoIssueThatCountsTheReasonIsTheNumberOfInternalCouplings(t *testing
 
 func TestTheReasonOfABSaysWhatKeepsItFromBeingBetter(t *testing.T) {
 	const (
-		medium  = "Driven by 1 medium issue(s), led by God Package (1); distance is the largest contributor."
+		medium  = "Driven by 1 medium issue(s), led by God Package (1)."
 		note    = " 1 diagnostic(s) reported but not graded."
 		capped  = "too little data to certify balance; grade capped at B."
 		none    = "0 internal couplings: " + capped
@@ -63,7 +63,7 @@ func TestTheReasonOfABSaysWhatKeepsItFromBeingBetter(t *testing.T) {
 		{"an issue that is enough for a B", 9, 9, god,
 			medium + " 9 internal coupling(s): fewer than 10, and the volatility of 9 is not known, " + capped},
 		{"a grade worse than a B", 12, 12, issuesOfKind(GodPackage, High),
-			"Driven by 1 high/critical issue(s), led by God Package (1); distance is the largest contributor."},
+			"Driven by 1 high/critical issue(s), led by God Package (1)."},
 		{"an issue and no coupling", 0, 0, god, none + " 1 medium issue(s) reported, with no coupling to weigh against."},
 		{"issues, a diagnostic and no coupling", 0, 0, slices.Concat(issuesOfKind(GodPackage, Medium, Medium), diagnostic),
 			none + " 2 medium issue(s) reported, with no coupling to weigh against. 1 diagnostic(s) reported but not graded."},
@@ -81,7 +81,7 @@ func TestTheReasonSaysHowManyOfTheIssuesThatDriveTheGradeAreAtTheirWorstCase(t *
 	const (
 		settled = " at worst case, for a volatility that is not known: the history or declared subdomains would settle this."
 		high    = "Driven by 2 high/critical issue(s), led by Global Complexity (2); distance is the largest contributor."
-		medium  = "Driven by 2 medium issue(s), led by God Package (2); distance is the largest contributor."
+		medium  = "Driven by 2 medium issue(s), led by God Package (2)."
 		note    = " Volatility/churn contributes through 1 issue(s)."
 		capped  = " The volatility of 12 of 12 internal coupling(s) is not known: too little data to certify balance; grade capped at B."
 	)
@@ -173,7 +173,8 @@ func TestTheReasonNamesUpToThreeKindsThatWeighMost(t *testing.T) {
 }
 
 func TestTheReasonNamesTheDimensionThatWeighsMost(t *testing.T) {
-	strength, distance, volatility := issuesOfKind(PrimitiveObsession, Medium), issuesOfKind(GodPackage, Medium), issuesOfKind(CascadingChangeRisk, Medium)
+	strength, distance, volatility := issuesOfKind(PrimitiveObsession, Medium), issuesOfKind(GlobalComplexity, Medium), issuesOfKind(CascadingChangeRisk, Medium)
+	size := issuesOfKind(GodPackage, Medium)
 	for _, test := range []struct {
 		name  string
 		found []Issue
@@ -187,16 +188,21 @@ func TestTheReasonNamesTheDimensionThatWeighsMost(t *testing.T) {
 		{"a tie of the three", slices.Concat(strength, distance, volatility), VolatilityDimension},
 		{"a tie of strength and distance", slices.Concat(strength, distance), DistanceDimension},
 		{"a tie of strength and volatility", slices.Concat(strength, volatility), VolatilityDimension},
-		{"a worse issue of strength", slices.Concat(issuesOfKind(PrimitiveObsession, High), issuesOfKind(GodPackage, Medium), volatility), StrengthDimension},
-		{"two kinds of one dimension", slices.Concat(
-			issuesOfKind(PrimitiveObsession, Critical), issuesOfKind(GodPackage, High), issuesOfKind(GlobalComplexity, High),
+		{"a worse issue of strength", slices.Concat(issuesOfKind(PrimitiveObsession, High), distance, volatility), StrengthDimension},
+		{"two issues of one dimension", slices.Concat(
+			issuesOfKind(CascadingChangeRisk, Critical), issuesOfKind(GlobalComplexity, High, High),
 		), DistanceDimension},
+		{"a size that weighs less", slices.Concat(size, issuesOfKind(CascadingChangeRisk, Medium, Medium)), VolatilityDimension},
+		{"a size that weighs as much", slices.Concat(size, volatility), ""},
+		{"sizes and numbers that weigh more together", slices.Concat(
+			size, issuesOfKind(HighEfferentCoupling, Medium), issuesOfKind(HighAfferentCoupling, Medium), issuesOfKind(CascadingChangeRisk, Medium, Medium),
+		), ""},
 
 		{"global complexity", issuesOfKind(GlobalComplexity, Medium), DistanceDimension},
 		{"cascading change risk", volatility, VolatilityDimension},
-		{"high efferent coupling", issuesOfKind(HighEfferentCoupling, Medium), DistanceDimension},
-		{"high afferent coupling", issuesOfKind(HighAfferentCoupling, Medium), DistanceDimension},
-		{"a god package", distance, DistanceDimension},
+		{"high efferent coupling", issuesOfKind(HighEfferentCoupling, Medium), ""},
+		{"high afferent coupling", issuesOfKind(HighAfferentCoupling, Medium), ""},
+		{"a god package", size, ""},
 		{"primitive obsession", strength, StrengthDimension},
 	} {
 		if got := NewReport(unbalanced(projectWith(100)), test.found, History{}, true).Reason.Dimension; got != test.want {
@@ -249,7 +255,7 @@ func TestTheReasonForAGradeWithIssuesReadsAsOneLine(t *testing.T) {
 	}{
 		{
 			found: issuesOfKind(GodPackage, Medium, Medium, Low),
-			want:  "Driven by 2 medium issue(s), led by God Package (2); distance is the largest contributor.",
+			want:  "Driven by 2 medium issue(s), led by God Package (2).",
 		},
 		{
 			found: slices.Concat(issuesOfKind(GlobalComplexity, Critical, High), issuesOfKind(CascadingChangeRisk, High, Medium, Low), issuesOfKind(PrimitiveObsession, Medium)),
@@ -265,7 +271,7 @@ func TestTheReasonForAGradeWithIssuesReadsAsOneLine(t *testing.T) {
 		},
 		{
 			found: slices.Concat(issuesOfKind(GodPackage, Medium), diagnostics),
-			want: "Driven by 1 medium issue(s), led by God Package (1); distance is the largest contributor. " +
+			want: "Driven by 1 medium issue(s), led by God Package (1). " +
 				"2 diagnostic(s) reported but not graded.",
 			note: "2 diagnostic(s) reported but not graded.",
 		},
@@ -299,10 +305,9 @@ func TestTheReasonIsAboutTheWorstIssuesAlone(t *testing.T) {
 		{"Medium issues of the same kind and of a heavier dimension", slices.Concat(
 			severe, issuesOfKind(HighAfferentCoupling, Critical, Medium, Medium), issuesOfKind(PrimitiveObsession, Medium, Medium, Medium, Medium),
 		), Reason{
-			Summary: "Driven by 2 high/critical issue(s), led by High Afferent Coupling (1), Cascading Change Risk (1); distance is " +
-				"the largest contributor. Volatility/churn contributes through 1 issue(s).",
+			Summary: "Driven by 2 high/critical issue(s), led by High Afferent Coupling (1), Cascading Change Risk (1). " +
+				"Volatility/churn contributes through 1 issue(s).",
 			Leading:        []Contribution{{HighAfferentCoupling, 1, Critical}, {CascadingChangeRisk, 1, High}},
-			Dimension:      DistanceDimension,
 			VolatilityNote: "Volatility/churn contributes through 1 issue(s).",
 		}},
 	} {
@@ -400,7 +405,7 @@ func unbalanced(project *coupling.Project) *coupling.Project {
 	return project
 }
 
-// A dimension contributes to a score that something lowers.
+// The number of the packages that one depends on is about none of the dimensions, which are of a coupling.
 func TestTheReasonNamesNoContributorWhereEveryCouplingIsBalanced(t *testing.T) {
 	const driven = "Driven by 1 high/critical issue(s), led by High Efferent Coupling (1)"
 	found := slices.Concat(issuesOfKind(HighEfferentCoupling, High), issuesOfKind(AccidentalVolatility, Medium))
@@ -411,7 +416,7 @@ func TestTheReasonNamesNoContributorWhereEveryCouplingIsBalanced(t *testing.T) {
 	}{
 		"every coupling balanced":              {projectWith(12), "", driven + "; every coupling is balanced, and none lowers the score."},
 		"every one, and an unknown volatility": {projectKnownBut(1, 12), "", driven + "; every coupling is balanced, and none lowers the score."},
-		"one that is not":                      {unbalanced(projectWith(12)), DistanceDimension, driven + "; distance is the largest contributor."},
+		"one that is not":                      {unbalanced(projectWith(12)), "", driven + "."},
 		"no coupling":                          {projectWith(0), "", driven + "."},
 	} {
 		got := NewReport(test.project, found, History{}, false).Reason
