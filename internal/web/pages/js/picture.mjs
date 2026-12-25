@@ -136,14 +136,19 @@ export function drawingOf(graph, places, [title, ...texts], key) {
 const LOOKS = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap'];
 const LOOKS_OF_TEXT = ['fill', 'font-family', 'font-size', 'font-weight'];
 
-/** Writes in each element of a drawing the looks that it has in the page, as attributes: alone, it looks the same. */
+/** Writes in each element of a drawing the looks that it has in the page, as attributes: alone, it looks the same. All are read before
+ *  one is written: what an element looks like comes also from the class of those that it is in. */
 export function keepLooks(drawing, looksIn) {
-    for (const element of drawing.querySelectorAll('*')) {
+    const elements = [...drawing.querySelectorAll('*')];
+    const read = elements.map(element => {
         const looks = looksIn(element);
         const names = { text: LOOKS_OF_TEXT, path: LOOKS, rect: LOOKS }[element.localName] ?? [];
-        for (const name of names) element.setAttribute(name, looks.getPropertyValue(name));
+        return names.map(name => [name, looks.getPropertyValue(name)]);
+    });
+    elements.forEach((element, i) => {
+        for (const [name, value] of read[i]) element.setAttribute(name, value);
         element.removeAttribute('class');
-    }
+    });
     drawing.removeAttribute('class');
     return drawing;
 }

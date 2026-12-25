@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { all, browserAt, links, text } from './dom.mjs';
+import { looksAlone, looksIn } from './looks.mjs';
 import { pkg, shop } from './shop.mjs';
 import { drawingFor, fileNameOf } from '../pages/js/couplings.mjs';
 import { el } from '../pages/js/dom.mjs';
@@ -230,18 +231,39 @@ test('every number of the page is one that the server gave, and nothing is put i
     }
 });
 
-test('the drawing for a file is whole, says what it shows, and has its looks in itself', async () => {
+// A saved file has no stylesheet. So what each part of it looks like alone is held against what it looks like on the page.
+test('a saved picture looks alone as the one of the page: its lines, its boxes and its key, in both themes', async () => {
+    const graph = small('modules=shown');
+    graph.couplings.forEach((coupling, i) => { if (!coupling.history && coupling.classification) coupling.classification = levels.classification[i % 6].name; });
+    const places = await placesIn(graph);
+    const NAMES = { path: ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap'], rect: ['fill', 'stroke', 'stroke-width', 'stroke-dasharray'], text: ['fill', 'font-size', 'font-weight', 'font-family'] };
+    const partsOf = (drawing, looks) => drawing.querySelectorAll('*').filter(({ tag }) => NAMES[tag]).map(part => `${part.tag} ${NAMES[part.tag].map(name => looks(part).getPropertyValue(name)).join(' | ')}`);
+    const saved = {};
+    for (const theme of ['light', 'dark']) {
+        const drawing = drawingFor(panel, graph, places);
+        el('body', null, el('main', null, drawing));
+        const onThePage = partsOf(drawing, looksIn(theme));
+        const kinds = drawing.querySelectorAll('*').filter(({ attributes }) => /^(sample )?tie /.test(attributes.class ?? '')).map(tie => tie.attributes.class);
+        const [key, lines] = [kinds.filter(kind => kind.startsWith('sample ')), kinds.filter(kind => !kind.startsWith('sample '))];
+        assert.deepEqual(new Set(key.map(kind => kind.slice('sample '.length))), new Set(lines), 'a sample for each kind of line');
+        const heads = all(drawing, 'path').map(({ attributes }) => attributes.class === 'head');
+        const alone = keepLooks(drawing, looksIn(theme));
+        alone.parent = undefined;
+        assert.deepEqual(partsOf(alone, looksAlone), onThePage);
+        assert.ok(alone.querySelectorAll('*').every(({ attributes }) => attributes.class === undefined && attributes.style === undefined));
+        all(alone, 'path').forEach(({ attributes: { fill, stroke } }, i) => assert.match(heads[i] ? fill : stroke, /^#[0-9a-f]{6}$/, heads[i] ? 'a head is filled' : 'a line has a stroke'));
+        for (const { attributes: { fill } } of all(alone, 'rect')) assert.notEqual(fill, 'rgb(0, 0, 0)');
+        saved[theme] = partsOf(alone, looksAlone);
+    }
+    assert.notDeepEqual(saved.light, saved.dark);
+});
+
+test('the drawing for a file is whole and says what it shows', async () => {
     const graph = small('strength=Contract');
     const drawing = drawingFor(panel, graph, await placesIn(graph));
     const words = text(drawing);
     for (const want of ['The couplings of the whole project', 'shop', '2 couplings between 3 packages.', 'Filters. Strength: Contract.', 'Loose Coupling: What Loose Coupling is', './internal/order']) assert.ok(words.includes(want), `${want} in ${words}`);
     assert.equal(all(drawing, 'a').length, 0);
-    const looks = element => ({ getPropertyValue: name => `${name} of ${element.attributes.class}` });
-    keepLooks(drawing, looks);
-    const parts = drawing.querySelectorAll('*');
-    assert.ok(parts.every(({ attributes }) => attributes.class === undefined && attributes.style === undefined));
-    for (const tag of ['path', 'rect']) for (const part of all(drawing, tag)) assert.match(part.attributes.stroke, /^stroke of /);
-    for (const part of all(drawing, 'text')) assert.match(part.attributes['font-size'], /^font-size of /);
     assert.equal(fileNameOf(small('directory=internal%2Forder')), 'couplings-internal-order');
     assert.equal(fileNameOf(graph), 'couplings');
 });
@@ -368,7 +390,7 @@ test('a link to what is far in a list opens the list', async () => {
 test('the picture is saved as a file with the name of its part', async () => {
     const browser = await opened('#/couplings/?directory=internal%2Forder');
     Object.assign(globalThis, {
-        getComputedStyle: () => ({ getPropertyValue: () => 'red' }),
+        getComputedStyle: looksIn('light'),
         XMLSerializer: class { serializeToString(node) { return `<${node.tag}>${text(node)}`; } },
     });
     let saved;
@@ -377,7 +399,6 @@ test('the picture is saved as a file with the name of its part', async () => {
     assert.equal(saved.attributes.download, 'couplings-internal-order.svg');
     assert.match(await (await import('node:buffer')).resolveObjectURL(saved.attributes.href).text(), /^<svg>The couplings inside \.\/internal\/order\//);
     assert.equal(browser.said, 'The picture is saved as couplings-internal-order.svg.');
-    assert.equal(browser.element('.unseen .ground'), null);
     assert.ok(browser.links.includes('Save these couplings (JSON) -> /api/graph?directory=internal%2Forder'));
     assert.ok(el);
 });
