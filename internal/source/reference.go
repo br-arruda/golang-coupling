@@ -12,15 +12,17 @@ import (
 // addReferences puts in the model what the source files of a package refer to in the others.
 func (r *reader) addReferences(pkg *unit, checked checked) {
 	for _, file := range checked.files {
-		if file.Generated {
-			continue
-		}
 		in := &user{
 			reader: r, pkg: pkg, file: r.fromRoot(file.Path), info: checked.info,
-			imports: r.importsOf(file.tree), used: map[string]bool{}, undeclared: map[string][]coupling.Reference{},
-			dotted: map[string]bool{}, missing: map[string]bool{}, lacking: map[string]bool{}, alone: map[string][]coupling.Reference{},
+			imports: r.importsOf(file.tree), used: map[string]bool{}, undeclared: map[string][]nameUse{},
+			dotted: map[string]bool{}, missing: map[string]bool{}, lacking: map[string]bool{}, alone: map[string][]nameUse{},
+			isGenerated: file.Generated,
 		}
 		in.unsure = r.unsureDots(in.imports, pkg)
+		if file.Generated {
+			in.explainGenerated(file.tree)
+			continue
+		}
 		ast.PreorderStack(file.tree, nil, func(node ast.Node, around []ast.Node) bool {
 			in.enter(node, around)
 			switch node := node.(type) {
@@ -28,6 +30,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 				in.addUse(node, around)
 				in.addLostName(node, around)
 				in.addAlone(node, around)
+				in.explainBeside(node, around)
 				in.addMember(node, around)
 			case *ast.CompositeLit:
 				in.addPositions(node)
@@ -64,7 +67,7 @@ type user struct {
 	imports []*imported
 	used    map[string]bool
 	// undeclared are the references by each name, in front of another, that nothing declares.
-	undeclared map[string][]coupling.Reference
+	undeclared map[string][]nameUse
 	// missing are the names that the file takes from packages of the project where they are not, after the import paths.
 	missing map[string]bool
 	// lacking are the import paths of the packages of the project that do not have a name that the file uses, or may not have it.
@@ -74,7 +77,9 @@ type user struct {
 	// unsure are the imports with a dot that may give more names than those that are known, and alone the references by each
 	// name that stands alone and that nothing declares.
 	unsure []*imported
-	alone  map[string][]coupling.Reference
+	alone  map[string][]nameUse
+	// isGenerated says that nothing that the file refers to counts, and only why the types of what it declares are not known.
+	isGenerated bool
 	// within is the top-level declaration that is being read, as a reference names it.
 	within string
 }
@@ -92,7 +97,7 @@ func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 		at := placeOf(name, around)
 		reference := u.referenceAt(u.kindOf(object, at), u.nameOf(object), name.Pos())
 		if variable, ok := object.(*types.Var); ok && reference.Kind == coupling.VariableWrite {
-			u.project.AddWrittenTypes(u.pkg.identity(), target.identity(), u.typesOfWrite(variable, at)...)
+			u.addWrite(variable, at)
 		}
 		u.add(target.identity(), reference)
 	}
@@ -129,6 +134,9 @@ func (u *user) otherPackageOf(object types.Object) *unit {
 }
 
 func (u *user) add(target coupling.Package, reference coupling.Reference) {
+	if u.isGenerated {
+		return
+	}
 	u.project.AddReference(u.pkg.identity(), target, reference)
 	if pkg := u.byPath[target.ImportPath]; pkg != nil {
 		pkg.used[reference.Name] = true

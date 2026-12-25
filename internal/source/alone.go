@@ -26,7 +26,7 @@ func (u *user) addAlone(name *ast.Ident, around []ast.Node) {
 		return
 	}
 	kind := u.outsideKind(place{name, around}.withoutParentheses())
-	u.alone[name.Name] = append(u.alone[name.Name], u.referenceAt(kind, name.Name, name.Pos()))
+	u.alone[name.Name] = append(u.alone[name.Name], nameUse{u.referenceAt(kind, name.Name, name.Pos()), declaredWithName(name, around)})
 }
 
 // standsAlone says whether a name uses what a file, a package or an import with a dot declares under it. It is false for a
@@ -79,14 +79,20 @@ func (u *user) explainAlone() {
 		case !isCertain:
 			untied++
 			u.mayBeOfTheProject(name)
+			for _, each := range u.alone[name] {
+				for _, unsure := range u.unsure {
+					u.explainByImport(each.of, unsure.path, name)
+				}
+			}
 		default:
-			for _, reference := range u.alone[name] {
-				u.add(u.target(u.unsure[0].path), reference)
+			for _, each := range u.alone[name] {
+				u.add(u.target(u.unsure[0].path), each.reference)
+				u.explainByImport(each.of, u.unsure[0].path, name)
 			}
 			u.dotted[u.unsure[0].path] = true
 		}
 	}
-	if untied > 0 {
+	if untied > 0 && !u.isGenerated {
 		u.pkg.alone = append(u.pkg.alone, Untied{File: u.file, Names: untied})
 	}
 }
@@ -94,7 +100,7 @@ func (u *user) explainAlone() {
 // mayBeOfTheProject keeps a name of no certain import as one that was not found in each package of the project that may give it.
 func (u *user) mayBeOfTheProject(name string) {
 	for _, each := range u.unsure {
-		if pkg := u.byPath[each.path]; pkg != nil {
+		if pkg := u.byPath[each.path]; pkg != nil && !u.isGenerated {
 			pkg.unfound[name] = true
 			u.lacking[each.path] = true
 		}

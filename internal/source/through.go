@@ -2,37 +2,60 @@ package source
 
 import (
 	"go/ast"
-	"go/token"
 	"go/types"
+	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 // through gathers the types of the project that a write of a variable goes through: the one of the variable, that of each
-// field and of each element on the way to what is written, and those that make up what is written there. A type that has a
-// name is a declaration of its own, whose text the one of the variable does not have. A type from outside the project is
-// not kept, as no commit of the project changes it.
+// field, element and key on the way to what is written, and those that make up what is written there. A type that has a name is
+// a declaration of its own, whose text the one of the variable does not have. One from outside the project is not kept, as no
+// commit of the project changes it.
 type through struct {
 	*user
-	found     []coupling.WrittenType
+	target *unit
+	found  []coupling.WrittenType
+	// way are the declarations whose types were followed, from the variable on.
+	way       []declared
 	following map[types.Type]bool
-	// isUnfound says that one of them was not found in what was read of the package of the variable.
-	isUnfound bool
+	// isUnfound says that a type was not found in what was read of the package of the variable, and isUntold that nothing tells
+	// what a type is nor where it is declared.
+	isUnfound, isUntold bool
 }
 
-// typesOfWrite are those of a write of a variable of another package, from the place where the variable is named.
-func (u *user) typesOfWrite(variable *types.Var, at place) []coupling.WrittenType {
-	walk := &through{user: u, following: map[types.Type]bool{}}
+// declared is a variable, a field, a function or a type, with its package.
+type declared struct {
+	pkg    *unit
+	object types.Object
+}
+
+// addWrite tells the project what a write of a variable of another package goes through, from the place where the variable is
+// named.
+func (u *user) addWrite(variable *types.Var, at place) {
+	target := u.otherPackageOf(variable)
+	walk := &through{user: u, target: target, following: map[types.Type]bool{}}
 	of := walk.enter(variable)
 	walk.setFrom(variable, map[types.Object]bool{variable: true})
 	for !isAssigned(at) && !u.isWrittenByGo(at) {
 		at, _ = at.holder()
 		of = walk.into(ast.Unparen(at.node.(ast.Expr)), of)
 	}
+	walk.keep(of, walk.way[len(walk.way)-1])
+
+	u.project.AddWrittenTypes(u.pkg.identity(), target.identity(), walk.found...)
 	if walk.isUnfound {
-		u.otherPackageOf(variable).untyped[u.nameOf(variable)] = true
+		target.untyped[u.nameOf(variable)] = true
+		u.project.AddRestingWrite(u.pkg.identity(), target.identity(), target.identity(), u.nameOf(variable))
 	}
-	return walk.found
+	if walk.isUntold {
+		u.project.AddUntoldWrite(u.pkg.identity(), target.identity())
+	}
+	for _, each := range walk.found {
+		if unread := u.unreadAt(each.Package.ImportPath); unread != nil {
+			unread.types[each.Name] = true
+		}
+	}
 }
 
 // into takes the type of a value to that of the part of it that an expression reaches, nil when it is not known.
@@ -41,10 +64,14 @@ func (t *through) into(expression ast.Expr, of types.Type) types.Type {
 	case *ast.SelectorExpr:
 		return t.field(expression.Sel.Name, of)
 	case *ast.StarExpr:
-		return pointedBy(of)
+		return t.reach(pointedBy(of))
 	case *ast.IndexExpr:
-		if holder, ok := underlying(pointedBy(of)).(interface{ Elem() types.Type }); ok {
-			return holder.Elem()
+		holder := underlying(t.reach(pointedBy(of)))
+		if keyed, ok := holder.(*types.Map); ok {
+			t.reach(keyed.Key())
+		}
+		if holder, ok := holder.(interface{ Elem() types.Type }); ok {
+			return t.reach(holder.Elem())
 		}
 		return nil
 	default: // a slice of it, or its address, whose parts are the same
@@ -52,9 +79,17 @@ func (t *through) into(expression ast.Expr, of types.Type) types.Type {
 	}
 }
 
+// reach keeps the types of a part that has no declaration of its own, and gives its type.
+func (t *through) reach(of types.Type) types.Type {
+	if of != nil {
+		t.keep(of, t.way[len(t.way)-1])
+	}
+	return of
+}
+
 // field takes the type of a value to that of a field of it, through each type that is embedded between the two.
 func (t *through) field(name string, of types.Type) types.Type {
-	if of == nil {
+	if of = t.reach(pointedBy(of)); of == nil {
 		return nil
 	}
 	_, places, _ := types.LookupFieldOrMethod(of, true, t.pkg.types, name)
@@ -72,35 +107,69 @@ func (t *through) field(name string, of types.Type) types.Type {
 	return of
 }
 
-// lacks looks for why a type has no such field: one that it embeds was not found, or is from outside the project.
+// lacks looks for why a type has no such field: one that it embeds was not found, or is from outside the project, or the
+// package of the type was not read whole.
 func (t *through) lacks(of types.Type) {
+	isExplained := underlying(of) == types.Typ[types.Invalid] // when it was kept
+	for _, embedded := range unknownEmbeddedIn(of) {
+		if pkg := t.otherPackageOf(embedded); pkg != nil {
+			t.explain(declared{pkg, embedded})
+			isExplained = true
+		}
+	}
 	holders, areAllKnown := t.holdersOf(of)
 	for _, holder := range holders {
 		if pkg := t.otherPackageOf(holder); pkg != nil && t.mayGiveMore(holder, pkg, areAllKnown) {
-			t.isUnfound = true
+			t.restsOn(declared{pkg, holder})
+			isExplained = true
 		}
 	}
+	t.isUntold = t.isUntold || !isExplained && t.lacksSome
+}
+
+// unknownEmbeddedIn are the embedded fields with a type that is not known, of a type and of those that it embeds.
+func unknownEmbeddedIn(of types.Type) []*types.Var {
+	var unknown []*types.Var
+	seen := map[types.Type]bool{}
+	for left := []types.Type{of}; len(left) > 0; left = left[1:] {
+		structure := structOf(left[0])
+		if structure == nil || seen[left[0]] {
+			continue
+		}
+		seen[left[0]] = true
+		for field := range structure.Fields() {
+			switch {
+			case !field.Embedded():
+			case types.Unalias(pointedBy(field.Type())) == types.Typ[types.Invalid]:
+				unknown = append(unknown, field)
+			default:
+				left = append(left, field.Type())
+			}
+		}
+	}
+	return unknown
 }
 
 // enter keeps the types that a variable or a field is made of, and gives its type.
 func (t *through) enter(object *types.Var) types.Type {
 	if pkg := t.otherPackageOf(object); pkg != nil {
-		t.keep(object.Type(), declared{pkg, t.nameOf(object), object.Pos()})
+		t.way = append(t.way, declared{pkg, object})
+		t.keep(object.Type(), t.way[len(t.way)-1])
 	}
 	return object.Type()
 }
 
-// keep keeps the types with a name that make up a type, and what each of them is defined as. The declaration of the package
-// that has it tells why one is not known.
+// keep keeps the types with a name that make up a type, and what each of them is defined as. The declaration that has it tells
+// why one is not known.
 func (t *through) keep(of types.Type, by declared) {
-	if t.following[of] {
+	if of == nil || t.following[of] {
 		return
+	} else if of != types.Typ[types.Invalid] { // which is the same for all that are not known
+		t.following[of] = true
 	}
-	t.following[of] = true
 	switch of := of.(type) {
 	case *types.Basic:
 		if of.Kind() == types.Invalid {
-			delete(t.following, of) // it is the same for all that are not known
 			t.explain(by)
 		}
 	case *types.Alias:
@@ -125,22 +194,82 @@ func (t *through) keepNamed(name *types.TypeName, arguments *types.TypeList, by 
 	}
 	t.found = append(t.found, coupling.WrittenType{Package: owner.identity(), Name: name.Name()})
 	if definition := t.definitions[name]; definition != nil {
-		t.keep(definition, declared{owner, name.Name(), name.Pos()})
+		t.keep(definition, declared{owner, name})
 	}
 }
 
-// explain says why a type is not known: the declaration names one that was not found in another package of the project, which
-// is then kept by its name, or one that was not found in its own. Any other is from outside the project.
+// explain says why the type of a declaration is not known: by its own text or, for a type argument, by those of the way to it,
+// the nearest one first. When nothing does, it is told so, unless all of the project was read.
 func (t *through) explain(by declared) {
-	t.found = append(t.found, by.pkg.lost[by.at]...)
-	t.isUnfound = t.isUnfound || by.pkg.resting != nil && by.pkg.resting.rests(by.name)
+	if t.isExplainedBy(by, map[types.Object]bool{}) {
+		return
+	}
+	for _, each := range slices.Backward(t.way) {
+		if t.isExplainedBy(each, map[types.Object]bool{}) {
+			return
+		}
+	}
+	t.isUntold = t.isUntold || t.lacksSome
 }
 
-// declared is a variable, a field or a type, by its name in its package and by where it is declared.
-type declared struct {
-	pkg  *unit
-	name string
-	at   token.Pos
+// isExplainedBy keeps what the text of a declaration names that was not found, or that of what a variable is set from, and says
+// whether there was any.
+func (t *through) isExplainedBy(by declared, seen map[types.Object]bool) bool {
+	object := origin(by.object)
+	if by.pkg == nil || seen[object] {
+		return false
+	}
+	seen[object] = true
+	why := by.pkg.reasons[object.Pos()]
+	t.found = append(t.found, why.lost...)
+	t.isUntold = t.isUntold || why.isUntold || len(why.beside) > 0
+	for _, each := range why.beside {
+		t.keepBeside(each)
+	}
+	isExplained := !why.isEmpty()
+	if by.pkg.resting != nil && by.pkg.resting.rests(t.nameOf(object)) {
+		t.restsOn(by)
+		isExplained = true
+	}
+	if variable, ok := object.(*types.Var); ok {
+		for _, giver := range t.givers[variable] {
+			isExplained = t.isExplainedBy(declared{t.otherPackageOf(giver), giver}, seen) || isExplained
+		}
+	}
+	return isExplained
+}
+
+// keepBeside keeps what a type that is not known is worked out from, whether or not the write goes through it.
+func (t *through) keepBeside(object types.Object) {
+	pkg := t.otherPackageOf(object)
+	if pkg == nil {
+		return
+	}
+	if written, isDeclaration := t.declarationOf(object, pkg); isDeclaration && object != t.way[0].object {
+		t.found = append(t.found, written)
+	}
+	switch given := typeGivenBy(object).(type) {
+	case *types.Tuple:
+		for each := range given.Variables() {
+			t.keep(each.Type(), declared{pkg, object})
+		}
+	default:
+		t.keep(given, declared{pkg, object})
+	}
+}
+
+// restsOn keeps that a declaration rests on a type that was not found in what was read of its package.
+func (t *through) restsOn(by declared) {
+	if by.pkg == t.target {
+		t.isUnfound = true
+		return
+	}
+	written, isDeclaration := t.declarationOf(origin(by.object), by.pkg)
+	by.pkg.untyped[written.Name] = true
+	t.project.AddRestingWrite(t.pkg.identity(), t.target.identity(), written.Package, written.Name)
+	if isDeclaration {
+		t.found = append(t.found, written)
+	}
 }
 
 // pointedBy is what a pointer points to, and any other type itself.

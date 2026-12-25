@@ -38,8 +38,14 @@ type reader struct {
 	linked map[string][]string
 	// importsOutside says that a package outside the project was asked for.
 	importsOutside bool
-	// asked are the imports of the packages that were not read.
-	asked map[asked]bool
+	// asked are the imports of the packages that were not read, and unread those of them that are of the project, each with the
+	// names of its types that a write goes through.
+	asked  map[asked]bool
+	unread map[string]*unread
+	// found is what there was to read.
+	found *Discovery
+	// lacksSome says that a part of the project was not read, so that a type that nothing explains may be of it.
+	lacksSome bool
 	// lost are the uses of what no package that was read declares.
 	lost []Lost
 	// unkeyed are the uses of a field that are a value in a struct literal with no keys.
@@ -77,10 +83,11 @@ type unit struct {
 	// that was not. It is nil for a package that was read whole.
 	used    map[string]bool
 	resting *resting
-	// untyped are its variables that the others write through a type that was not found, and lost are the names that were not
-	// found in the other packages of the project, by where the variable, the field or the type that has it is declared.
+	// untyped are its variables that the others write through a type that was not found, and the declarations of it on such a
+	// way that rest on one.
 	untyped map[string]bool
-	lost    map[token.Pos][]coupling.WrittenType
+	// reasons are why the type of what it declares may not be known, by where that is declared.
+	reasons map[token.Pos]reason
 	// lacksFiles says that a file of it was left out by the caller or by the checkout, is not built for the platform of the
 	// analysis, or could not be read.
 	lacksFiles bool
@@ -96,7 +103,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
-		unkeyed: map[coupling.Use]bool{}, asked: map[asked]bool{},
+		unkeyed: map[coupling.Use]bool{}, asked: map[asked]bool{}, unread: map[string]*unread{}, found: found,
 	}
 	notRead, tests := map[string][]string{}, map[string][]string{}
 	for _, each := range found.LeftOut {
@@ -111,9 +118,10 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 	for _, each := range found.Packages {
 		pkg := &unit{
 			Package: each, tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{},
-			untyped: map[string]bool{}, lost: map[token.Pos][]coupling.WrittenType{},
+			untyped: map[string]bool{}, reasons: map[token.Pos]reason{},
 			lacksFiles: slices.ContainsFunc(notRead[each.Dir], func(file string) bool { return mayBeOf(file, each.Name) }),
 		}
+		r.lacksSome = r.lacksSome || pkg.lacksFiles
 		r.all = append(r.all, pkg)
 		r.byPath[each.ImportPath] = pkg
 	}
@@ -145,6 +153,7 @@ func (r *reader) readAll() {
 		r.declare(each)
 		r.describeUnfound(each)
 	}
+	r.describeUnread()
 }
 
 // read checks a package, those that it imports first, and puts it in the model with its references.
@@ -240,7 +249,7 @@ func (i importer) Import(importPath string) (*types.Package, error) {
 		if pkg.types != nil {
 			return pkg.types, nil
 		}
-		i.to.isCut = true
+		i.to.isCut, i.lacksSome = true, true
 		if cycle := cycleOf(i.to, pkg); !slices.ContainsFunc(i.cycles, func(each []string) bool { return slices.Equal(each, cycle) }) {
 			i.cycles = append(i.cycles, cycle) // a package may be checked more than once
 		}
@@ -248,6 +257,7 @@ func (i importer) Import(importPath string) (*types.Package, error) {
 	}
 	i.importsOutside = true
 	i.asked[asked{i.to.identity(), importPath}] = true
+	i.lacksSome = i.lacksSome || i.unreadAt(importPath) != nil
 	return emptyPackage(importPath, "not read: "+importPath), nil
 }
 
@@ -285,6 +295,7 @@ func (r *reader) parse(pkg *unit) []syntax {
 		tree, err := parser.ParseFile(r.positions, file.Path, nil, mode)
 		if err != nil {
 			pkg.unparsed = append(pkg.unparsed, r.unparsed(file, tree, err))
+			r.lacksSome = true
 		}
 		if tree != nil {
 			parsed = append(parsed, syntax{File: file, tree: tree})

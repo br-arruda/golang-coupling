@@ -52,7 +52,17 @@ func TestAWriteTellsWhatTheVariableIsSetFrom(t *testing.T) {
 		"func() int { return build() }":   "",
 		"func() int { return build() }()": "",
 		"outside.New()":                   "",
-		"outside.New(New())":              "",
+		"outside.New(New())":              "hub.S function hub.New", // which may give what it gets
+		"outside.New(limit, build())":     "",
+		"outside.T{F: New()}":             "",
+		"outside.New().F(New)":            "hub.S function hub.New",
+		"[]outside.T{}[count(New())]":     "",
+		"Pick(outside.New())":             "function hub.Pick",
+		"Wrap(outside.New())":             "hub.Box function hub.Wrap",
+		"Box[outside.T]{}":                "hub.Box",
+		"new(Box[outside.T])":             "hub.Box",
+		"[outside.N]S{}":                  "hub.S",
+		"map[outside.K]*S{}":              "hub.S",
 		"3":                               "",
 		"nil":                             "",
 	} {
@@ -104,6 +114,10 @@ func loop() int              { return 0 }
 func two() (int, int)        { return 0, 0 }
 func Pick[T any](t T) T      { return t }
 func Keep(*S) int            { return 0 }
+func count(*S) int           { return 0 }
+func Wrap[T any](T) *Box[T]  { return nil }
+
+type Box[V any] struct{ In V }
 
 var doer I
 var plain struct{ In int; All []int }

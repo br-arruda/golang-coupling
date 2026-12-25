@@ -110,7 +110,7 @@ func (o Options) analyze(settings rules, absent absent, reader historyReader) (*
 	history, noHistory := o.readHistory(reader)
 	limits := o.limits(settings.Config)
 	DescribeVolatility(project, settings, history, noHistory)
-	notDescribed := describeUsed(project, history, limits.Dependents)
+	notDescribed := describeUsed(project, found, history, limits.Dependents)
 	pairs := coChanges(found, history)
 	tiesNotRead := countTied(project, history, pairs)
 	together := coChangesOf(pairs)

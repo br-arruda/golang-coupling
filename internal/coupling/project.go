@@ -17,6 +17,12 @@ type Project struct {
 	references map[pair][]Reference
 	// through are the types that the writes of a package to the variables of another go through.
 	through map[pair][]WrittenType
+	// resting are the declarations by which the writes go through a type that was not found, and untold the writes with a type
+	// of which nothing is known.
+	resting map[pair][]WrittenType
+	untold  map[pair]bool
+	// notRead are the packages of the project that were described and of which nothing was read.
+	notRead map[Package]bool
 	traits  map[Package]Traits
 	// The other packages of the project that each package refers to, and those that refer to it.
 	dependencies, dependents neighbours
@@ -57,6 +63,9 @@ func NewProject(modulePaths ...string) *Project {
 		packages:     map[string]Package{},
 		references:   map[pair][]Reference{},
 		through:      map[pair][]WrittenType{},
+		resting:      map[pair][]WrittenType{},
+		untold:       map[pair]bool{},
+		notRead:      map[Package]bool{},
 		traits:       map[Package]Traits{},
 		dependencies: neighbours{},
 		dependents:   neighbours{},
@@ -172,6 +181,16 @@ func (p *Project) Describe(pkg Package, traits Traits) {
 	}
 }
 
+// DescribeNotRead keeps what is known of a package of the project of which nothing was read, and which is none of its Packages.
+func (p *Project) DescribeNotRead(pkg Package, traits Traits) {
+	p.notRead[pkg], p.traits[pkg] = true, traits
+}
+
+// NotRead lists by import path the packages that were so described.
+func (p *Project) NotRead() []Package {
+	return slices.SortedFunc(maps.Keys(p.notRead), comparePackages)
+}
+
 // Traits is what was learned of a package; false when it was not described.
 func (p *Project) Traits(pkg Package) (Traits, bool) {
 	traits, described := p.traits[pkg]
@@ -236,6 +255,9 @@ type CouplingEvidence struct {
 	// Types is the evidence of the other packages that declare one of these types and whose commits do not count one by one:
 	// the project declared how volatile they are, or nobody looked at what their commits changed.
 	Types []TypeEvidence
+	// Untold says that nothing is known of a type that the writes go through, so that the two packages count whatever the
+	// commits did to the others.
+	Untold bool
 }
 
 // TypeEvidence is the evidence of a package for the first of its types that a write goes through.
@@ -271,15 +293,15 @@ func (p *Project) Evidence(c Coupling) CouplingEvidence {
 // packages. The highest of them counts.
 //
 // When nothing stronger ties the two packages, the state that they share is only what is on the way (ADR-005). So where the
-// history says that no commit changed it, no commit of the two packages counts. Where one did, those of the two packages count too, and may only raise what
-// the others give.
+// history says that no commit changed it, no commit of the two packages counts. Where one did, or where nobody knows what is on
+// the way, those of the two packages count too, and may only raise what the others give.
 func (p *Project) evidence(tied pair, references []Reference) CouplingEvidence {
 	source, target := p.traits[tied.source], p.traits[tied.target]
 	if len(variablesWritten(references)) == 0 {
 		return CouplingEvidence{Target: &target.Volatility}
 	}
 	ofTarget := target.VolatilityForWriters()
-	found := CouplingEvidence{Target: &ofTarget, Source: &source.Volatility, Types: p.evidenceOfTypes(tied)}
+	found := CouplingEvidence{Target: &ofTarget, Source: &source.Volatility, Types: p.evidenceOfTypes(tied), Untold: p.isUntold(tied, references)}
 	if strongest(references) != VariableWrite.Strength() {
 		return found
 	}
@@ -290,7 +312,7 @@ func (p *Project) evidence(tied pair, references []Reference) CouplingEvidence {
 			HistoryRead: true, HistoryCut: p.isCutFor(tied), Commits: found.Counted.Altered + found.Counted.MayAlter,
 		}
 	}
-	if !target.Used.Read || written.Altered+written.MayAlter > 0 {
+	if !target.Used.Read || found.Untold || written.Altered+written.MayAlter > 0 {
 		return found
 	}
 	if !target.Volatility.IsDeclared() {
@@ -308,11 +330,27 @@ func (p *Project) isCutFor(tied pair) bool {
 		slices.ContainsFunc(p.typesWritten(tied), func(each WrittenType) bool { return p.traits[each.Package].Volatility.HistoryCut })
 }
 
+// isUntold says whether something on the way of the writes was not found and is not in the history either.
+func (p *Project) isUntold(tied pair, references []Reference) bool {
+	isLacking := func(name string) bool {
+		return p.isUnfoundAndLacking(tied, WrittenType{Package: tied.target, Name: name})
+	}
+	return p.untold[tied] || slices.ContainsFunc(variablesWritten(references), isLacking) ||
+		slices.ContainsFunc(p.typesWritten(tied), func(each WrittenType) bool { return p.isUnfoundAndLacking(tied, each) })
+}
+
+func (p *Project) isUnfoundAndLacking(tied pair, each WrittenType) bool {
+	traits := p.traits[each.Package]
+	isUnfound := slices.Contains(traits.Unfound.Names, each.Name) || p.isRestingOnTheWay(tied, each.Package, each.Name)
+	return isUnfound && traits.Used.LacksSome && !traits.Volatility.IsDeclared()
+}
+
 // evidenceOfTypes is the one of each package but the target whose commits do not tell how much its types change.
 func (p *Project) evidenceOfTypes(tied pair) []TypeEvidence {
 	var found []TypeEvidence
 	for _, each := range p.typesWritten(tied) {
-		if each.Package == tied.target || p.isCountedByCommits(each.Package) || len(found) > 0 && found[len(found)-1].Package == each.Package {
+		isOfLast := len(found) > 0 && found[len(found)-1].Package == each.Package
+		if each.Package == tied.target || p.isCountedByCommits(each.Package) || isOfLast || p.isUnfoundAndLacking(tied, each) {
 			continue
 		}
 		evidence := p.traits[each.Package].Volatility

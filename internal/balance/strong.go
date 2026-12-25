@@ -55,7 +55,7 @@ func strongCoupling(project *coupling.Project, c coupling.Coupling) Issue {
 		opening = "Acceptable: " + strings.ToLower(opening)
 		note = "low volatility neutralizes the distance"
 	}
-	note = cmp.Or(changesOfVariables(project, c), note+whyAllOfTargetCount(project, c)+beside)
+	note = cmp.Or(changesOfVariables(project, c), note+whyAllOfTargetCount(project, c)+beside) + whyPackagesWeigh(project, c)
 	issue.Description = fmt.Sprintf("%s to a distant package: %s (%s).", opening, strong, note)
 	return issue
 }
@@ -123,6 +123,14 @@ func changesOfVariables(project *coupling.Project, c coupling.Coupling) string {
 	}
 	return fmt.Sprintf("%s, the wide ones included, %s %s%s: %s volatility is %s, %s",
 		who, did, what, why, whose, levelOf(*evidence.Variables), consequenceOf(c.Volatility))
+}
+
+// whyPackagesWeigh says that a type that the source writes is not known. It is empty for any other coupling.
+func whyPackagesWeigh(project *coupling.Project, c coupling.Coupling) string {
+	if c.Strength != coupling.VariableWrite.Strength() || !project.Evidence(c).Untold {
+		return ""
+	}
+	return "; nothing tells every type that the write goes through, so the two packages weigh it"
 }
 
 // changesBesidePackages says that a commit changed one of the variables that the source writes, or may have, where the
@@ -266,12 +274,16 @@ func notFoundOfWritten(project *coupling.Project, c coupling.Coupling, written c
 	if haveAny(written.Variables, target.Unfound.Names) {
 		found = append(found, namesNotFound(target.Unfound, "the other package"))
 	}
-	if haveAny(written.Variables, target.Unfound.Resting) {
+	restsOn := func(name string) bool { return project.RestsOnTheWay(c, c.Target, name) }
+	if slices.ContainsFunc(written.Variables, restsOn) {
 		found = append(found, "a type that "+oneOf(len(written.Variables), "one")+" rests on was not found in what was read")
 	}
 	for _, each := range written.Types {
-		if traits, _ := project.Traits(each.Package); slices.Contains(traits.Unfound.Names, each.Name) {
+		switch traits, _ := project.Traits(each.Package); {
+		case slices.Contains(traits.Unfound.Names, each.Name):
 			found = append(found, each.Package.ImportPath+"."+each.Name+" was not found in what was read")
+		case each.Package != c.Target && project.RestsOnTheWay(c, each.Package, each.Name):
+			found = append(found, "a type that "+each.Package.ImportPath+"."+each.Name+" rests on was not found in what was read")
 		}
 	}
 	return found
