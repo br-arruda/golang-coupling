@@ -49,12 +49,17 @@ func TestTheOutsideModulesAreListedByHowManyPackagesUseThem(t *testing.T) {
 	log := []coupling.Requirement{
 		{Path: "x.io/log", Version: "v1.1.0"}, {Path: "x.io/log", Version: "v1.1.0", Replaced: true}, {Path: "x.io/log", Version: "v1.2.0", Replaced: true},
 	}
+	uses := func(directory string, strength coupling.Strength, references int) OutsideUse {
+		return OutsideUse{User: appPackage(directory), Strength: strength, References: references}
+	}
 	want := Outside{Modules: []OutsideModule{
 		{Path: "x.io/log", Required: log, Users: []coupling.Package{appPackage("api"), appPackage("store"), appPackage("web")},
+			Uses:       []OutsideUse{uses("api", coupling.Model, 3), uses("store", coupling.Contract, 1), uses("web", coupling.Contract, 1)},
 			References: 5, Strength: coupling.Contract},
 		{Path: "x.io/sql", Required: []coupling.Requirement{{Path: "x.io/sql", Version: "v0.1.0"}}, Users: []coupling.Package{appPackage("api")},
-			References: 5, Strength: coupling.Contract},
-		{Path: "y.io/far/away", Users: []coupling.Package{appPackage("store")}, References: 1, Strength: coupling.Contract},
+			Uses: []OutsideUse{uses("api", coupling.Contract, 5)}, References: 5, Strength: coupling.Contract},
+		{Path: "y.io/far/away", Users: []coupling.Package{appPackage("store")}, Uses: []OutsideUse{uses("store", coupling.Contract, 1)},
+			References: 1, Strength: coupling.Contract},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the project uses outside it\n%+v, want\n%+v", got, want)

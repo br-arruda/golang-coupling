@@ -18,6 +18,8 @@ type Panel struct {
 	Version string
 	// CoChanges are the pairs of files that the same commits changed, the evidence of a hidden coupling.
 	CoChanges []balance.CoChange
+	// Outside is what the packages of the project use outside it.
+	Outside balance.Outside
 	// Months is the window of the history, 0 when none was read.
 	Months int
 	// MostPackages is how many packages a commit changes at most to count for how often each of them changes.
@@ -47,6 +49,10 @@ type panelDocument struct {
 	Names       map[string][]string `json:"names_not_analyzed,omitempty"`
 	Packages    []panelPackage      `json:"packages"`
 	Directories []panelDirectory    `json:"directories"`
+	// Couplings are in the order in which a page lists them, and Modules are those outside the project that some of them name.
+	Couplings []panelCoupling `json:"couplings"`
+	Modules   []panelModule   `json:"modules"`
+	Levels    panelLevels     `json:"levels"`
 	// Issues are those of the report in its order, and Kinds what is said of all those of a kind.
 	Issues []panelIssue               `json:"issues"`
 	Kinds  map[balance.Kind]panelKind `json:"kinds"`
@@ -87,6 +93,7 @@ func (p Panel) Write(w io.Writer) error {
 	inside, outside := p.couplings()
 	packages := p.packages()
 	ranking := p.rank(packages)
+	couplings, modules := p.tiesOf(packages)
 	return writeOnOneLine(w, panelDocument{
 		PanelVersion:    panelVersion,
 		AnalyzerVersion: p.Version,
@@ -101,6 +108,9 @@ func (p Panel) Write(w io.Writer) error {
 		Names:           p.Manifest.Names,
 		Packages:        packages,
 		Directories:     directoriesWith(packages),
+		Couplings:       couplings,
+		Modules:         modules,
+		Levels:          levelsOfPanel(),
 		Issues:          p.issues(packages),
 		Kinds:           p.kinds(),
 		Start:           panelStart{ranking, p.together()},

@@ -19,11 +19,14 @@ func TestTheAnalysisTellsTheModulesThatTheProjectUsesOutsideIt(t *testing.T) {
 	in := func(directory string) coupling.Package {
 		return coupling.Package{ImportPath: "example.com/shop/" + directory, ModulePath: "example.com/shop"}
 	}
+	once := func(directory string) []balance.OutsideUse {
+		return []balance.OutsideUse{{User: in(directory), Strength: coupling.Contract, References: 1}}
+	}
 	log := balance.OutsideModule{
 		Path: "x.io/log", Required: []coupling.Requirement{{Path: "x.io/log", Version: "v1.2.0", Replaced: true}},
-		Users: []coupling.Package{in("web")}, References: 1, Strength: coupling.Contract,
+		Users: []coupling.Package{in("web")}, Uses: once("web"), References: 1, Strength: coupling.Contract,
 	}
-	sql := balance.OutsideModule{Path: "y.io/sql", Users: []coupling.Package{in("store")}, References: 1, Strength: coupling.Contract}
+	sql := balance.OutsideModule{Path: "y.io/sql", Users: []coupling.Package{in("store")}, Uses: once("store"), References: 1, Strength: coupling.Contract}
 
 	got := run(t, analysis.Options{Path: root}).Outside
 
