@@ -3,6 +3,7 @@ package analysis_test
 import (
 	"cmp"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -211,6 +212,34 @@ func TestAModuleWithAnotherPathChangesNothingOfAPackageThatIsNotThere(t *testing
 				t.Errorf("the review tells %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+// One that the revision has and that is gone now is another matter: what the file names now is not what it named, by whatever path.
+func TestAPackageThatIsGoneIsNotTheOneOfItsPathInTheModuleOfNow(t *testing.T) {
+	t.Parallel()
+	const uses = "\n\nconst n = o.Behind\n\nconst N = n\n"
+	root := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/old\n\ngo 1.24\n", "a/a.go": "package a\n\nimport \"example.com/old/o\"" + uses,
+		"o/o.go": "package o\n", "o/b.go": "//go:build some\n\npackage o\n\nconst Behind = 3\n",
+	})
+	write(t, filepath.Join(root, "go.mod"), "module example.com/new\n\ngo 1.24\n")
+	write(t, filepath.Join(root, "a", "a.go"), "package a\n\nimport \"example.com/new/o\""+uses)
+	if err := os.RemoveAll(filepath.Join(root, "o")); err != nil {
+		t.Fatal(err)
+	}
+
+	var told []string
+	for _, pkg := range reviewOf(t, root, "HEAD").Packages {
+		if pkg.Directory == "a" {
+			for _, each := range pkg.Declarations {
+				told = append(told, fmt.Sprintf("%s %s", each.Name, each.Change))
+			}
+		}
+	}
+
+	if got, want := strings.Join(told, ", "), "N"+unsure+", n"+inside; got != want {
+		t.Errorf("the review tells %q, want %q", got, want)
 	}
 }
 
