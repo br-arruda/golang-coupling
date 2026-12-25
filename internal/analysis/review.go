@@ -364,7 +364,7 @@ func (w whole) declaredIn(around source.Around, file string) (declared review.Fi
 	if err != nil {
 		return review.File{}, "", err
 	}
-	all, err := around.DeclaredIn(string(read))
+	all, err := around.WithLengths(w.Lengths[file]).DeclaredIn(string(read))
 	if err != nil {
 		return review.File{}, string(read), err
 	}
@@ -378,7 +378,9 @@ func (w whole) declaredIn(around source.Around, file string) (declared review.Fi
 			if known, isKnown := w.Constants[name]; isKnown {
 				all[i].Type = w.asNow.Replace(known.Type) + " = " + known.Value.ExactString()
 			}
+			all[i].RestsOn = w.Formulas[name]
 		}
+		all[i].RestsOn = w.asNow.Replace(all[i].RestsOn)
 	}
 	return review.File{Path: file, Declared: all}, string(read), nil
 }

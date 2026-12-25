@@ -5,11 +5,24 @@ import (
 	"go/ast"
 	"go/token"
 	"slices"
+	"strings"
 )
 
 // oneWay writes a type in one of the ways that Go takes for the same, whichever of them the file has. The lengths are those of the
-// arrays that are known.
-type oneWay struct{ lengths map[*ast.ArrayType]string }
+// arrays that are known, and the formulas those of the others.
+type oneWay struct{ lengths, formulas map[*ast.ArrayType]string }
+
+// formulasIn are those of the arrays in what another package sees of a node, which has no more than that.
+func (w oneWay) formulasIn(seen ast.Node) string {
+	var text strings.Builder
+	ast.Inspect(seen, func(node ast.Node) bool {
+		if array, ok := node.(*ast.ArrayType); ok {
+			text.WriteString(w.formulas[array])
+		}
+		return true
+	})
+	return text.String()
+}
 
 // goNames are the names that Go has for a type that has another too.
 var goNames = map[string]string{"byte": "uint8", "rune": "int32", "any": "interface{}"}

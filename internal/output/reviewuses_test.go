@@ -57,7 +57,7 @@ func TestEachDeclarationHasItsUsesBelowItOrASentence(t *testing.T) {
 		"left of what it had": {review.Visible, "Shop.Base", coupling.FieldDeclaration, review.Uses{Left: usersOfShop("Shop.Name")[1:]},
 			"store/a.go:5\n      Names that came with it, and that nothing declares any more, are still used in the working tree by 1 package, 2 times:\n        ./web\n"},
 		"used, if it is seen": {review.Unsure, "Shop", coupling.VariableDeclaration, review.Uses{Found: one},
-			"  Changed, and whether other packages can see it is not known, as each is written with no type and the one of its value was not found on both sides:\n" +
+			"  Changed, or what it rests on did, and whether other packages can see it is not known, as its type, its value or a length in it was not found on both sides:\n" +
 				"    - Shop (variable) - store/a.go:5\n      Used by 1 package, 1 time:\n"},
 		"never used":      {review.Removed, "Shop", coupling.TypeDeclaration, review.Uses{}, "store/a.go:5 at v1\n      No use was found at v1.\n  No other"},
 		"with no name":    {review.Visible, "shop", coupling.TypeDeclaration, review.Uses{}, "      No other package can write this name, and no use of its methods and fields was found.\n"},

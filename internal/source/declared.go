@@ -32,6 +32,9 @@ type Declared struct {
 	// Type is the one that the check of the package gave to a variable or, to a constant, its type and its value, empty when it is not
 	// known. The text does not have it: who compares two versions adds it.
 	Type string
+	// RestsOn is what a value that is not known comes from: that of a constant, which is added too, or the lengths of the arrays in
+	// Seen. It is empty when all is known.
+	RestsOn string
 	// OnPointer says of a method that its receiver is a pointer: only a pointer, or what has an address, has the method.
 	OnPointer bool
 	// Whole is all of it, but for those members.
@@ -133,7 +136,13 @@ func (a Around) DeclaredIn(text string) ([]Declared, error) {
 	if err != nil {
 		return nil, err
 	}
-	way := oneWay{a.nameWhole(files, tree)}
+	way := oneWay{a.nameWhole(files, tree), map[*ast.ArrayType]string{}}
+	ast.Inspect(tree, func(node ast.Node) bool {
+		if array, ok := node.(*ast.ArrayType); ok && a.lengths != nil {
+			way.formulas[array] = a.lengths[files.PositionFor(array.Pos(), false).Offset]
+		}
+		return true
+	})
 	ast.Inspect(tree, func(node ast.Node) bool {
 		if structure, ok := node.(*ast.StructType); ok {
 			structure.Fields = eachFieldAlone(structure.Fields)
@@ -194,6 +203,7 @@ func (d *declaration) addFunction(function *ast.FuncDecl) {
 		declared.OnPointer = withoutPointer(function.Recv.List[0])
 	}
 	declared.Seen = d.seen(function)
+	declared.RestsOn = d.way.formulasIn(function)
 	d.add(function.Name.Pos(), declared)
 }
 

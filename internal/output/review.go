@@ -171,7 +171,7 @@ var changeWords = map[review.Change]struct{ title, count, one string }{
 	review.Added:   {"Added:", "added", "added"},
 	review.Removed: {"Removed:", "removed", "removed"},
 	review.Visible: {"Changed in what other packages see:", "changed in what other packages see", "changed"},
-	review.Unsure: {"Changed, and whether other packages can see it is not known, as each is written with no type and the one of its value was not found on both sides:",
+	review.Unsure: {"Changed, or what it rests on did, and whether other packages can see it is not known, as its type, its value or a length in it was not found on both sides:",
 		"changed, and whether other packages can see it is not known", "changed"},
 	review.Inside: {"Changed only inside:", "changed only inside", "changed"},
 }
