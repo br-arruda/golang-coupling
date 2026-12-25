@@ -64,6 +64,16 @@ const row = issue => el('li', null, el('a', { href: addressOf('issue', issue.id)
     el('span', { class: 'level' }, badge(issue), issue.diagnostic ? [' ', el('span', null, 'Diagnostic')] : null), ' ',
     el('span', { class: 'named' }, el('span', { class: 'kind' }, issue.issue_type), ' ', el('span', { class: 'ends' }, ends(issue, name => pathParts(name))))));
 
+/** The issues of a package: those that count for the grade, and the others behind how many they are. The names of its lists end
+ *  as this one, for a page that has many packages. */
+export function issuesOf(panel, { counted, others, others_left_out: leftOut }, end, open) {
+    const list = (name, places) => listOf(places.map(place => row(panel.issues[place])), FIRST_OF_A_LIST, `${name}${end}`, open,
+        shown => el('ul', { id: `${name}${end}`, class: 'list issues' }, shown));
+    if (counted.length === 0) return list('others', others);
+    const id = `rest${end}`;
+    return [list('counted', counted), leftOut ? el('details', { id, ...(open.includes(id) && { open: '' }) }, el('summary', null, leftOut), list('others', others)) : null];
+}
+
 /** An issue, and what it rests on. The first thing to do there is to read the code of its evidence, so the first is open. */
 export function issuePage(panel, id, open, code) {
     const issue = panel.issues.find(each => each.id === id);

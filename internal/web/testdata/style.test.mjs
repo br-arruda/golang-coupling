@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 import { all, text } from './dom.mjs';
 import { shop } from './shop.mjs';
+import { BESIDE_A_CELL } from '../pages/js/place.mjs';
 import { pageOf } from '../pages/js/views.mjs';
 
 // The measures that the stylesheet gives, for what no browser is needed to tell.
@@ -24,10 +25,10 @@ function declared(selector, part = whole) {
 test('the links of the first page are rows of a list, each as high as a row and none over another', () => {
     const why = panel => all(pageOf(panel, { view: 'overview', value: '' }).content, 'div').find(each => each.attributes.class === 'why');
     const waysOf = panel => all(why(panel), 'ul').find(each => each.attributes.class === 'ways').children.map(text);
-    assert.deepEqual(waysOf(shop()), ['See the 7 issues, the worst first', 'See what was not analyzed', 'Read the whole report']);
+    assert.deepEqual(waysOf(shop()), ['See the 7 issues, the worst first', 'See where to start', 'See what was not analyzed', 'Read the whole report']);
     const clean = shop({ total_issues: 0, issues: [] });
-    assert.deepEqual(waysOf(clean), ['See what was not analyzed', 'Read the whole report']);
-    assert.equal(all(why(clean), 'a').length, 2, 'no link in the text above the rows, whose area would be over theirs');
+    assert.deepEqual(waysOf(clean), ['See where to start', 'See what was not analyzed', 'Read the whole report']);
+    assert.equal(all(why(clean), 'a').length, 3, 'no link in the text above the rows, whose area would be over theirs');
     const { display, 'min-height': height } = declared('.ways a');
     assert.deepEqual([display, height], ['inline-flex', 'var(--row)']);
 });
@@ -52,9 +53,9 @@ test('the source and the target of a coupling have one size also where a row is 
     assert.equal(declared('.wide td::before', narrow)['font-size'], '14px');
 });
 
-test('a column of long paths is 216 px wide at least where a row is a line, and has no least width where it is a block', () => {
+test('a column of long paths is 180 px wide at least where a row is a line, and has no least width where it is a block', () => {
     const wide = sheet.split(/\n@media \(min-width: 768px\) \{/)[1].split('\n}')[0];
-    assert.deepEqual(declared('.wide .path', wide), { display: 'block', 'min-width': '216px' });
+    assert.deepEqual(declared('.wide .path', wide), { display: 'block', 'min-width': '180px' });
     assert.deepEqual([declared('.wide .path'), declared('.wide .path', narrow)], [{}, {}]);
 });
 
@@ -74,4 +75,31 @@ test('the entry of the section that is read has a bar before it, and not only an
     assert.equal(declared('.contents a').position, 'relative');
     const { content, 'border-left': bar } = declared('.contents a[aria-current]::before');
     assert.deepEqual([content, bar], ['""', '4px solid var(--link)']);
+});
+
+test('what is touched where to start is a row, and none is over another', () => {
+    for (const row of ['.ranked', '.grouped summary']) assert.equal(declared(row)['min-height'], 'var(--row)');
+    assert.equal(declared('.ranked').padding, '8px 12px');
+    // The cell of a link has no space of its own above and below it: the link has 8 px there, for one line or for two.
+    const [medium, wide] = [768, 1024].map(width => sheet.split(`\n@media (min-width: ${width}px) {`)[1].split('\n}')[0]);
+    assert.equal(declared('.wide tbody td.link', medium).padding, '0 8px');
+    const { display, padding, margin, 'min-height': height } = declared('.wide .link a');
+    assert.deepEqual([display, padding, margin, height], ['flex', '8px 0', undefined, 'var(--row)']);
+    assert.equal(declared('.wide .link', wide)['white-space'], 'nowrap');
+    assert.equal(declared('.wide td:empty', narrow).display, 'none');
+});
+
+test('a table that moves in a box is 840 px wide at most, as any other', () => {
+    assert.equal(declared('.cut')['max-width'], '840px');
+    // Its cells have less space beside them than those of the others, for its columns to fit.
+    const medium = sheet.split('\n@media (min-width: 768px) {')[1].split('\n}')[0];
+    for (const cell of ['.wide thead th', '.wide tbody th']) assert.equal(declared(cell, medium).padding, `${BESIDE_A_CELL}px`);
+});
+
+test('what is wider than its place moves or breaks there, and the page never moves sideways', () => {
+    // An element of a grid is as wide as its content when nothing says that it may be less, and the page with it.
+    for (const inGrid of ['.page > *', '.columns > *', '.halves > *', 'section > *', '.report > *', '.code > *']) assert.equal(declared(inGrid)['min-width'], '0', inGrid);
+    assert.equal(declared('.wide')['overflow-x'], 'auto');
+    const { 'max-width': widest, 'white-space': breaks } = declared('.wide .part', narrow);
+    assert.deepEqual([widest, breaks], ['100%', 'normal']);
 });

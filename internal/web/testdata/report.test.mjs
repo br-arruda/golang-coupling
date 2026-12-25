@@ -246,13 +246,28 @@ test('a section that is opened by its address has its entry in sight in the cont
 
 test('a path in a table breaks only when it is long, and then in a column with a least width', () => {
     const long = './pkg/registry/apps/alerting/notifications';
-    const cells = [[{ text: './pkg/kube', code: true }], [{ text: long, code: true }], [{ text: 'VariableWrite of ' }, { text: 'Env', code: true }, { text: ' at cmd/helm/helm.go:36' }],
+    const cells = [[{ text: './pkg/chart/v2/util', code: true }], [{ text: long, code: true }], [{ text: 'VariableWrite of ' }, { text: 'Env', code: true }, { text: ' at cmd/helm/helm.go:36' }],
         [{ text: 'VariableWrite at pkg/registry/apps/register.go:260' }]];
     const told = reportOfShop({ sections: [section(2, 'Worst', 'worst', { kind: 'table', header: ['a', 'b', 'c', 'd'], rows: [cells] })] });
     const [row] = all(all(pageAt(told).content, 'tbody')[0], 'tr');
     assert.deepEqual(row.children.map(cell => [byClass(cell, 'span', 'path').length, all(cell, 'wbr').length]), [[0, 0], [1, 5], [0, 0], [1, 3]]);
-    assert.deepEqual(row.children.map(cell => cell.textContent), ['./pkg/kube', long, 'VariableWrite of Env at cmd/helm/helm.go:36', 'VariableWrite at pkg/registry/apps/register.go:260']);
-    assert.deepEqual(byClass(row.children[0], 'span', 'part').map(text), ['./pkg/kube']);
+    assert.deepEqual(row.children.map(cell => cell.textContent), ['./pkg/chart/v2/util', long, 'VariableWrite of Env at cmd/helm/helm.go:36', 'VariableWrite at pkg/registry/apps/register.go:260']);
+    assert.deepEqual(byClass(row.children[0], 'span', 'part').map(text), ['./pkg/chart/v2/util']);
+});
+
+test('a path of 21 letters is a long one, as the least width has room for 20', () => {
+    const cells = [[{ text: './a/2345678901234567', code: true }], [{ text: './a/23456789012345678', code: true }]];
+    const told = reportOfShop({ sections: [section(2, 'Worst', 'worst', { kind: 'table', header: ['a', 'b'], rows: [cells] })] });
+    const [row] = all(pageAt(told).content, 'tbody')[0].children;
+    assert.deepEqual(row.children.map(cell => byClass(cell, 'span', 'path').length), [0, 1]);
+});
+
+test('a table with one column of paths has no least width for it, and its paths break after each directory', () => {
+    const cells = [[{ text: './pkg/kube', code: true }], [{ text: '3' }], [{ text: 'Unknown' }]];
+    const told = reportOfShop({ sections: [section(2, 'Packages', 'packages', { kind: 'table', header: ['a', 'b', 'c'], rows: [cells, [[{ text: './pkg/registry/apps/alerting', code: true }], cells[1], cells[2]]] })] });
+    const [body] = all(pageAt(told).content, 'tbody');
+    assert.equal(byClass(body, 'span', 'path').length, 0);
+    assert.deepEqual(byClass(body.children[0], 'span', 'part').map(text), ['./', 'pkg/', 'kube']);
 });
 
 test('a table that is cut says on which side more is out of sight, to who sees it and to who does not, for as long as it is so', async () => {
@@ -267,9 +282,17 @@ test('a table that is cut says on which side more is out of sight, to who sees i
     const box = document.getElementById('content').querySelectorAll('.wide')[1];
     await browser.scrollBox(box, 0, 80);
     assert.deepEqual(cutAt(), ['left right', 'More of this table is out of sight on the left and on the right.']);
-    await browser.scrollBox(box, 0, 159.5);
+    await browser.scrollBox(box, 0, 152);
     assert.deepEqual(cutAt(), ['left', 'More of this table is out of sight on the left.']);
     await browser.scrollBox(box, 0, 0);
+    width = 992; // what is out of sight is the space beside the text of the last column
+    browser.resize();
+    assert.deepEqual(cutAt(), [null, '']);
+    await browser.scrollBox(box, 0, 8);
+    assert.deepEqual(cutAt(), [null, '']);
+    width = 991;
+    await browser.scrollBox(box, 0, 0);
+    assert.deepEqual(cutAt()[0], 'right');
     width = 1000;
     browser.resize();
     assert.deepEqual(cutAt(), [null, '']);

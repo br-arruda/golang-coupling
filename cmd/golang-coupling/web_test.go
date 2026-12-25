@@ -94,6 +94,37 @@ func TestThePanelTellsWhatTheDocumentTellsForTheSameFlags(t *testing.T) {
 	}
 }
 
+// The rule of the ranking is written in the help and in the panel.
+func TestThePanelSaysOfTheRankingWhatTheHelpSays(t *testing.T) {
+	served := serving(t, exec.Command(built(t), "--web", "--no-open", "--port", freePort(t), "--no-git", projectOf(t, shop)))
+	var document struct {
+		Start struct {
+			Ranking  struct{ Order string }
+			Together struct {
+				Notes  []string
+				Remedy string
+			} `json:"changed_together"`
+		}
+	}
+	if err := json.Unmarshal([]byte(served.get(t, "/api/panel")), &document); err != nil {
+		t.Fatal(err)
+	}
+	help, err := exec.Command(built(t), "--help").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	order, isFirst := strings.CutPrefix(document.Start.Ranking.Order, "First come ")
+	order, _, _ = strings.Cut(order, ".")
+
+	if !isFirst || !strings.Contains(strings.Join(strings.Fields(string(help)), " "), order+" (default:") {
+		t.Errorf("the panel says %q of the ranking, want the words of the help\n%s", document.Start.Ranking.Order, help)
+	}
+	if together := document.Start.Together; len(together.Notes) != 1 || !strings.Contains(together.Remedy, "without `--no-git`") {
+		t.Errorf("the panel says of the history %+v, want why there is none and what to do", together)
+	}
+}
+
 // The panel is given neither --all nor --blind-spots, as it shows what both ask for.
 func TestTheReportOfThePanelIsTheWholeOneThatTheCommandPrints(t *testing.T) {
 	root := projectOf(t, shop)
