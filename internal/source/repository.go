@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 // UnusedModule is a module that is below the analyzed directory in a repository of its own, as a submodule is, and with which
@@ -197,15 +200,21 @@ type moduleFile struct{ text, directory string }
 // replacements are the directories that the file puts in the place of a module, for these go.mod.
 func (f moduleFile) replacements(requiring []string) []namedPlace {
 	var places []namedPlace
+	required := sync.OnceValue(func() (all []map[string]coupling.Requirement) { // most of the files replace nothing
+		for _, goMod := range requiring {
+			all = append(all, requirementsOf(goMod))
+		}
+		return all
+	})
 	for _, words := range directives(f.text, "replace") {
 		to := slices.Index(words, "=>") + 1
 		if to == 0 || to == len(words) {
 			continue
 		}
 		if path := words[to]; isDirectoryPath(path) {
-			places = append(places, namedPlace{placeFrom(f.directory, path), words[0], slices.ContainsFunc(requiring, func(goMod string) bool {
-				required, isRequired := requirementsOf(goMod)[words[0]]
-				return isRequired && (to == 2 || words[1] == required.Version)
+			places = append(places, namedPlace{placeFrom(f.directory, path), words[0], slices.ContainsFunc(required(), func(all map[string]coupling.Requirement) bool {
+				one, isRequired := all[words[0]]
+				return isRequired && (to == 2 || words[1] == one.Version)
 			})})
 		}
 	}
