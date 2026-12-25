@@ -65,6 +65,8 @@ type panelPackage struct {
 	// Path is the directory of the package from the analyzed one, or its import path when it is not known, as addressOf writes
 	// it. No other package of the list has it.
 	Path string `json:"path"`
+	// Directory is the true one, for a search, where Path is another text.
+	Directory string `json:"directory,omitempty"`
 	// Name is the one that a person reads in every text of the command.
 	Name       string `json:"name"`
 	ImportPath string `json:"import_path"`
@@ -151,7 +153,7 @@ func (p Panel) packages() []panelPackage {
 		traits, described := p.Project.Traits(pkg)
 		dependencies, dependents := p.Project.Dependencies(pkg), p.Project.Dependents(pkg)
 		told := panelPackage{
-			Path: addressOf(p.pathOf(pkg)), Name: nameOf(p.Project, pkg), ImportPath: textOf(pkg.ImportPath), ImportName: nameIfOther(pkg.ImportPath),
+			Path: addressOf(p.pathOf(pkg)), Directory: directoryIfOther(p.pathOf(pkg)), Name: nameOf(p.Project, pkg), ImportPath: textOf(pkg.ImportPath), ImportName: nameIfOther(pkg.ImportPath),
 			is: pkg, directory: p.pathOf(pkg),
 			NotRead:    !wasRead[pkg],
 			Volatility: p.volatilityOf(pkg, wasRead[pkg]),

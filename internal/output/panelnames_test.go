@@ -57,6 +57,22 @@ func TestAPackageOfThePanelHasTheNameOfTheTerminalAndAPathThatNoOtherHas(t *test
 	}
 }
 
+func TestAPackageOfThePanelHasItsTrueDirectoryWhereItsPathIsAnotherText(t *testing.T) {
+	_, document := oddly()
+
+	got := map[string]string{}
+	for _, each := range toldOf(t, Panel{Summary: document.Summary}).Packages {
+		if each.Directory != "" {
+			got[each.Path] = each.Directory
+		}
+	}
+
+	want := map[string]string{`x\\xfe`: `x\xfe`, `x\xfe`: `"x\xfe"`, `x\xfe/a`: `"x\xfe/a"`, `x\xfe/b`: `"x\xfe/b"`, `x\xff/a`: `"x\xff/a"`, `x\xff/b`: `"x\xff/b"`}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the directories are %q, want %q", got, want)
+	}
+}
+
 func TestANoteOfThePanelTellsTheBackquotesOfANameFromThoseOfItsCode(t *testing.T) {
 	_, document := oddly()
 	note := manifest.NoteOf("wide-commits", func(in manifest.Naming) string { return "Of " + in.Name("a`b") + ": run `git`." })

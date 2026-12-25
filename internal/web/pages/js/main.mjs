@@ -244,11 +244,10 @@ function leaveSearch() {
 
 query.addEventListener('input', () => {
     const isSearching = routeOf(location.hash).view === 'search';
-    const text = query.value.trim();
-    if (text) {
+    if (query.value.trim()) {
         if (!isSearching) leave();
         const state = { open: [], fromPage: isSearching ? history.state.fromPage : true };
-        history[isSearching ? 'replaceState' : 'pushState'](state, '', addressOf('search', text));
+        history[isSearching ? 'replaceState' : 'pushState'](state, '', addressOf('search', query.value));
         render('followed');
     } else if (isSearching) leaveSearch();
 });

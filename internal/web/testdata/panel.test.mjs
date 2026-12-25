@@ -34,6 +34,28 @@ test('the search has first the packages of exactly this name, the nearest to the
     assert.match(text(at(shop(), 'search', 'Internal order')), /Packages named “order” come first, the nearest to the root of the project before the others; the rest are in the order of their names\./);
 });
 
+test('the search finds a package by its true name and by the one that the page shows, and first the one that has the text as its name', () => {
+    const of = (directory, path = directory, shown = `./${directory}`) => pkg(path, { name: shown, import_path: `example.com/shop/${directory}`, ...(path !== directory && { directory }) });
+    const raw = String.raw;
+    const bytes = of(raw`"x\xff"`, raw`x\xff`, raw`"./x\xff"`);
+    const packages = [of(raw`0a\b`, raw`0a\\b`), of(raw`a\b`, raw`a\\b`), bytes, of(raw`x\xff`, raw`x\\xff`), { ...of('zero\u200bw', 'zero\u200bw', raw`"./zero\u200bw"`), import_name: raw`"example.com/shop/zero\u200bw"` },
+        of('0x | y'), of('x | y'), of('y'), of(' s'), of(' s '), of('0 s '), of('"q"'), of('q'), of('a#b?c%5C'), of('Up'), of('up')];
+    const found = query => search(packages, query).map(each => each.name);
+    for (const [query, ...names] of [
+        [raw`a\b`, raw`./a\b`, raw`./0a\b`], [raw`./a\b`, raw`./a\b`, raw`./0a\b`], [raw`a\\b`],
+        [raw`x\xff`, raw`./x\xff`, bytes.name], [bytes.name, bytes.name, raw`./x\xff`],
+        ['zero\u200bw', raw`"./zero\u200bw"`], [raw`"./zero\u200bw"`, raw`"./zero\u200bw"`], [raw`zero\u200bw`, raw`"./zero\u200bw"`], [raw`"./zero\u20`, raw`"./zero\u200bw"`],
+        ['x | y', './x | y', './0x | y'], ['./x | y', './x | y', './0x | y'], [' ./x | y ', './x | y', './0x | y'], ['| y', './0x | y', './x | y'],
+        [raw`"example.com/shop/zero\u200bw"`, raw`"./zero\u200bw"`],
+        ['./ s ', './ s ', './ s', './0 s '], [' s', './ s', './ s ', './0 s '], ['./"q"', './"q"'], ['"q"', './"q"'], ['q', './q', './"q"'], ['a#b?c%5c', './a#b?c%5C'],
+        ['up', './up', './Up'], ['Up', './Up', './up'],
+    ]) assert.deepEqual(found(query), names, query);
+    const unseen = [of('zero\u200bw/a', 'zero\u200bw/a', raw`"./zero\u200bw/a"`), of('zz/zero\u200bw', 'zz/zero\u200bw', raw`"./zz/zero\u200bw"`)];
+    assert.deepEqual(search(unseen, 'zero\u200bw'), [unseen[1], unseen[0]]);
+    assert.match(text(at(shop({ packages }), 'search', './x | y')), /Packages named “x \| y” come first/);
+    assert.match(text(at(shop({ packages }), 'search', '| y')), /The packages are in the order of their names\. Enter opens the first\./);
+});
+
 test('the search speaks of the packages of exactly this name only when there is one', () => {
     for (const query of ['ord', 'internal', 'example.com']) {
         const told = text(at(shop(), 'search', query));
@@ -423,6 +445,14 @@ test('writing in the search shows what it finds, says how many, and is one step 
     assert.match(browser.text, /Directory with/);
     assert.equal(browser.written, '');
     assert.equal(browser.scroll, 90);
+});
+
+test('the space at the end of a name that is searched is kept, and Enter opens the package that has it', async () => {
+    const browser = await browserAt('#/', shop({ packages: ['a', 'a '].map(path => pkg(path)) }));
+    await browser.write('a ');
+    assert.equal(browser.hash, '#/search/a%20');
+    await browser.enter();
+    assert.equal(browser.hash, '#/packages/a%20');
 });
 
 test('a search that is emptied or cleared gives back the page where it started', async () => {

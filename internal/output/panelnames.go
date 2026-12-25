@@ -49,6 +49,14 @@ func addressOf(path string) string {
 	return address.String()
 }
 
+// directoryIfOther is the path of a package, or nothing when it is its address.
+func directoryIfOther(path string) string {
+	if directory := textOf(path); directory != addressOf(path) {
+		return directory
+	}
+	return ""
+}
+
 // manifest is the one of the document of --json, with its names as the terminal prints them and its sentences as Marked gives them.
 func (p Panel) manifest() manifestDocument {
 	told := manifestOf(p.Manifest)

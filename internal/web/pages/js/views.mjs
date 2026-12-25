@@ -4,7 +4,7 @@ import { issuePage, issuesOf, issuesPage, noIssue } from './issues.mjs';
 import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, nameWithLinks, packages, page, project, seeTheIssues, showAll, ways, withNumber, withSectionOf } from './parts.mjs';
 import { reportPage } from './report.mjs';
 import { addressOf, couplingsAddress, couplingsOf } from './route.mjs';
-import { isNamed, nameIn, search } from './search.mjs';
+import { nameIn, search } from './search.mjs';
 import { inRanking, startPage } from './start.mjs';
 
 const FIRST_OF_A_SEARCH = 50;
@@ -253,8 +253,9 @@ function ties(panel, label, number, places, none, open) {
 /** How the packages that a search found are ordered, and what Enter does. */
 function orderOf(found, query) {
     if (found.length === 1) return 'Enter opens it.';
-    const order = isNamed(found[0], query)
-        ? `Packages named “${nameIn(query)}” come first, the nearest to the root of the project before the others; the rest are in the order of their names.`
+    const name = nameIn(found, query);
+    const order = name
+        ? `Packages named “${name}” come first, the nearest to the root of the project before the others; the rest are in the order of their names.`
         : 'The packages are in the order of their names.';
     return `${order} Enter opens the first.`;
 }
