@@ -285,7 +285,8 @@ func TestAPackageThatUsesGeneratedCodeSinceTheChangeIsNewBesideOneWhoseNameChang
 	}
 	const want = "The code of the revision uses names that were not found there, as those of code that is generated and that git did not have then, or that the configuration leaves out. " +
 		"It may do more than read those of 1 package (./gen), as write one, give its address away or convert to it, so its couplings there are not compared: " +
-		"an issue about them is told apart, and fails no gate."
+		"an issue about them is told apart, and fails no gate. " +
+		"To compare with generated code as it was, prepare the revision with it in a directory, and name that one with --baseline-tree beside --baseline."
 	if note := noteNamed(then.Manifest, "names-not-at-the-revision"); note != want {
 		t.Errorf("the note is\n%q, want\n%q", note, want)
 	}

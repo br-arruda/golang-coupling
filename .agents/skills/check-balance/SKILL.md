@@ -25,6 +25,9 @@ go run ./cmd/golang-coupling --check --baseline HEAD~1 --fail-on high .
 - With `--baseline`, it is a ratchet: it fails only on an issue that is new, or that rose, to the
   severity of `--fail-on` or above, High when it is not given. An issue that only grew within its
   severity is listed as worsened and does not fail it.
+- For a project whose generated code is not in git, `--baseline-tree DIR` beside `--baseline` reads the
+  revision from a directory where the project made that code again, so that nothing stays not compared.
+  How to prepare it is in [the commands](../golang-coupling/commands.md).
 - A diagnostic fails no gate, and `--no-git` is refused with `--check`.
 
 The command exits with 0 when the gate passes, 1 when it fails or when the analysis cannot run, and 2

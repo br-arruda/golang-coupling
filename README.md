@@ -233,6 +233,23 @@ Blocking New/Worsened Issues:
 ...
 ```
 
+Code that is generated and that git ignores is of no revision, so it is taken as it is now, and what
+the code of the revision used of it and is gone cannot be compared: a note says so. For a comparison
+with nothing unknown, make the revision whole in a directory and name it with `--baseline-tree`. Here
+`$BASE` is the revision, and the second command is whatever generates the code of your project:
+
+<!-- pipeline of a project that generates code -->
+```bash
+git worktree add ../base "$BASE"
+(cd ../base && go generate ./...)
+golang-coupling --check --baseline "$BASE" --baseline-tree ../base
+```
+
+The directory is that of the root of the repository, and has to be outside the analyzed one. Every file
+that git has at the revision has to be there as git has it, tests and documents too: the command names
+the ones that are not, and exits with 1. The files that it has besides are told in a note. The command
+runs nothing there and writes nothing.
+
 ### What a change declares: `--changed-since REF`
 
 It starts with the issues that are new, worsened or resolved since the revision, the same that
@@ -529,6 +546,8 @@ jobs:
   and no grade is above B. The comparison leaves it out of the revision too, so it is not told as
   resolved. The limit is the same for a git submodule that the project is built with: the action
   fetches none unless you add `submodules: recursive`.
+- **It does not generate code.** When git ignores code of the project that is generated, generate it in
+  the checkout before the comparison, and for the revision as `--baseline-tree` above needs it.
 - **It names the version that it runs.** A new version may weigh an issue otherwise, so take one on
   purpose. The ratchet reads both sides with the same version, so an upgrade alone makes nothing new.
 

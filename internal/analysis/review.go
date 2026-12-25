@@ -111,7 +111,7 @@ func (r *Revision) notesOfReview(there tree, was whole, then, now *Analysis) []m
 	told := &Analysis{Manifest: manifest.OfChange(then.facts), notRead: then.notRead}
 	unknown := then.findUnknown(now)
 	told.tellNotRead(now.notRead, unknown.all())
-	return append(told.Manifest.Notes, then.withUnknown(ofTree, unknown)...)
+	return append(told.Manifest.Notes, then.withUnknown(ofTree, unknown, r.prepared != nil)...)
 }
 
 // unversioned are the files of the packages of now that neither the revision has nor git tells as new, and those behind a link

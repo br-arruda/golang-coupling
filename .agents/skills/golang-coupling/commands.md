@@ -46,6 +46,20 @@ Each of the three reads the revisions into a temporary copy and writes nothing i
 `--history` could not analyze are listed as skipped: tell them. A revision older than the `go.mod` of
 the project cannot be a baseline.
 
+Git does not have the code that it ignores, so the revision is read with the one of now. When the project
+generates code, and a note says that names were not found at the revision, prepare the revision outside
+the analyzed directory, with the generator of the project, and compare with that:
+
+```bash
+git worktree add ../base HEAD~1
+(cd ../base && go generate ./...)
+go run ./cmd/golang-coupling --baseline HEAD~1 --baseline-tree ../base .
+```
+
+The command refuses a directory in which a file of the revision is missing or changed, and names it. It
+runs no generator: the second line runs programs of the project, so ask before it when the project is
+not yours.
+
 ## One bounded document
 
 ```bash
