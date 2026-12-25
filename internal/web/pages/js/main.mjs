@@ -144,8 +144,10 @@ function render(how) {
         reached = { how, scroll, focus, contents, picture, sheet };
         if (!isTrying && !isRefused) ask(route);
     }
-    if (isInPage) drawChoice(shown);
-    else draw(history.state.open);
+    if (isInPage) {
+        drawChoice(shown);
+        signCuts(content);
+    } else draw(history.state.open);
     if (!isWriting || route.view !== 'search') query.value = route.view === 'search' ? route.value : '';
     const isNew = how === 'followed' || how === 'tried' || scroll === undefined;
     if (isNew && route.section && !isWriting) {

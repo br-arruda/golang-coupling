@@ -454,6 +454,17 @@ test('on the way back what is chosen is where it was left in its box, with the f
     }
 });
 
+test('what is chosen says that more of it is out of sight, and is a stop of the keyboard, also on the way back to it', async () => {
+    const [first, next] = ['cmd/shop', 'internal/store/sql'].map(chosen => impactOf('internal/store', undefined, { chosen }));
+    const browser = await opened(first, given, node => (node.attributes.class === 'deep' ? { scrollHeight: 900, clientHeight: 300 } : {}));
+    const signs = () => [browser.hash, browser.element('.deep').parent.attributes['data-more'], browser.element('.deep').attributes.tabindex];
+    assert.deepEqual(signs(), [first, 'bottom', '0']);
+    await browser.follow(next);
+    assert.deepEqual(signs(), [next, 'bottom', '0']);
+    await browser.back();
+    assert.deepEqual(signs(), [first, 'bottom', '0']);
+});
+
 /** An answer with this many packages at each step, whose picture has all their paths. */
 function reaching(counts, nameAt = (step, i) => `internal/area${String(step).padStart(2, '0')}/part${String(i).padStart(2, '0')}`) {
     const told = answerOf('whole');
