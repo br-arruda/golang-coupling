@@ -144,7 +144,7 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	history, noHistory := o.readHistory(reader, partsOf(project, found.TestSupport, settings))
 	limits := o.limits(settings.Config)
 	DescribeVolatility(project, settings, history, noHistory)
-	notDescribed := describeUsed(project, history, past, limits.Dependents)
+	notDescribed := describeUsed(project, history, past, filesByDirectory(found), limits.Dependents)
 	describeCompanions(project, history, limits.Dependencies)
 	pairs := coChanges(found, history)
 	tiesNotRead := countTied(project, history, past, pairs)

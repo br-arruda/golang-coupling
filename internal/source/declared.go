@@ -133,7 +133,7 @@ func (a Around) DeclaredIn(text string) ([]Declared, error) {
 	if err != nil {
 		return nil, err
 	}
-	way := oneWay{a.nameWhole(files, tree)}
+	way := oneWay{lengths: a.nameWhole(files, tree)}
 	ast.Inspect(tree, func(node ast.Node) bool {
 		if structure, ok := node.(*ast.StructType); ok {
 			structure.Fields = eachFieldAlone(structure.Fields)

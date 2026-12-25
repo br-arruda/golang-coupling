@@ -9,8 +9,8 @@ import (
 
 // reinterpretation says whether a type is named in a conversion through unsafe.Pointer of the address of a value that is not
 // known to have that type, so that the memory of the two has to be laid out in the same way, and whether the type of the value
-// was not read. One such value among those that the pointer is set to is enough, whatever else it is set to. A pointer that is only
-// given to the function shows no such thing: most get back the type that they had, as a callback that gets its value so does.
+// was not read. One such value among those that the pointer may hold there is enough, whatever else it may hold. A pointer that is
+// only given to the function shows no such thing: most get back the type that they had, as a callback that gets its value so does.
 func (u *user) reinterpretation(at place) (isRead, isOfUnread bool) {
 	for {
 		switch parent := at.parent().(type) {
@@ -27,12 +27,17 @@ func (u *user) reinterpretation(at place) (isRead, isOfUnread bool) {
 			if !from.isThroughUnsafe || from.isElsewhere {
 				return false, false
 			}
+			others := 0
 			for _, each := range from.types {
 				if isAnother(each, to.Elem()) {
-					isRead, isOfUnread = true, isOfUnread || isUnread(each)
+					others++
+					isOfUnread = isOfUnread || isUnread(each)
 				}
 			}
-			return isRead, isOfUnread
+			if from.isUnsure && (from.isGiven || others < len(from.types)) { // it may never see the other
+				return false, false
+			}
+			return others > 0, isOfUnread
 		case ast.Stmt, ast.Decl:
 			return false, false
 		}
@@ -97,9 +102,18 @@ type pointed struct {
 	// isElsewhere says that it is not known to have, where it is used, any of the addresses that it is set to: it is moved from
 	// them, a loop sets it, or another function may.
 	isElsewhere bool
+	// isUnsure says that a function inside sets it, or uses it, and that nothing tells when that one runs. isGiven says that it may
+	// have what the function is given.
+	isUnsure, isGiven bool
 	// isThroughUnsafe says that it was an unsafe.Pointer on the way.
 	isThroughUnsafe bool
-	followed        []*types.Var
+	followed        []variableSet
+}
+
+// variableSet is a variable at one of its settings: a statement may set more than one.
+type variableSet struct {
+	*types.Var
+	setting
 }
 
 // follow goes from an expression back to the pointers that say what they point to. An address that was moved is not followed:
@@ -143,9 +157,11 @@ func (p *pointed) follow(expression ast.Expr) {
 			p.types = append(p.types, types.Typ[types.Invalid])
 			return
 		case variable.Kind() != types.PackageVar:
-			p.followVariable(variable)
+			p.followVariable(variable, expression.Pos())
+			return
 		}
 	}
+	p.isGiven = true
 	p.isElsewhere = p.isElsewhere || p.isMoved(expression)
 }
 
@@ -161,39 +177,46 @@ func (p *pointed) isMoved(address ast.Expr) bool {
 	return false
 }
 
-// followVariable follows all that a variable of a function is set to, wherever that is done in the function: which of them it
-// has where it is used is not told.
-func (p *pointed) followVariable(variable *types.Var) {
-	if slices.Contains(p.followed, variable) {
-		return
-	}
-	p.followed = append(p.followed, variable)
+// followVariable follows what a variable of a function may hold at a place of it.
+func (p *pointed) followVariable(variable *types.Var, at token.Pos) {
 	isIt := func(expression ast.Expr) bool { return p.isOf(expression, variable) }
 	ast.Inspect(p.declaration, func(node ast.Node) bool {
-		switch node := node.(type) {
+		address, ok := node.(*ast.UnaryExpr) // who has the address may set it
+		p.isElsewhere = p.isElsewhere || ok && address.Op == token.AND && isIt(address.X)
+		return true
+	})
+	settings := settingsAt(p.info, p.declaration, variable, at)
+	for _, each := range settings.inOrder() {
+		p.isUnsure = p.isUnsure || settings[each]
+		if slices.Contains(p.followed, variableSet{variable, each}) {
+			continue
+		}
+		p.followed = append(p.followed, variableSet{variable, each})
+		switch node := each.Node.(type) {
+		case nil:
+			p.isGiven = true
 		case *ast.AssignStmt:
 			at := slices.IndexFunc(node.Lhs, isIt)
 			switch {
-			case at < 0:
 			case node.Tok != token.ASSIGN && node.Tok != token.DEFINE: // the address moves
 				p.isElsewhere = true
-			case len(node.Rhs) == len(node.Lhs): // and not one of what a function gives
+			case len(node.Rhs) == len(node.Lhs):
 				p.follow(node.Rhs[at])
+			default: // one of what a function gives
+				p.isGiven = true
 			}
 		case *ast.ValueSpec:
-			at := p.indexOf(node.Names, variable)
-			if at >= 0 && len(node.Values) == len(node.Names) { // or it is nil, or one of what a function gives
-				p.follow(node.Values[at])
+			switch len(node.Values) {
+			case 0: // it is nil
+			case len(node.Names):
+				p.follow(node.Values[p.indexOf(node.Names, variable)])
+			default:
+				p.isGiven = true
 			}
-		case *ast.IncDecStmt:
-			p.isElsewhere = p.isElsewhere || isIt(node.X)
-		case *ast.RangeStmt:
-			p.isElsewhere = p.isElsewhere || isIt(node.Key) || isIt(node.Value)
-		case *ast.UnaryExpr: // who has the address may set it
-			p.isElsewhere = p.isElsewhere || node.Op == token.AND && isIt(node.X)
+		default: // it is counted up, or a loop sets it
+			p.isElsewhere = true
 		}
-		return true
-	})
+	}
 }
 
 // isWrittenAsPointer says whether the declaration says that a variable is a pointer, for one whose type is not known because what
