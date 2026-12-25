@@ -96,8 +96,12 @@ func TestWhatTheSparseCheckoutOfARepositoryBelowLeavesOutIsToldOnBothSides(t *te
 			if test.told == 0 != reflect.DeepEqual(whole.Report.Grade, now.Report.Grade) {
 				t.Errorf("the grade of the whole is %s and that of the sparse checkout %s", whole.Report.Grade, now.Report.Grade)
 			}
-			if got := reviewOf(t, project, "HEAD"); len(got.Packages) != 0 || noteNamed(got.Unknown.Manifest, "files-not-checked-out") == "" && test.told > 0 {
-				t.Errorf("the review with no change has the packages\n%s\nand the notes %+v", packagesIn(got), got.Unknown.Manifest.Notes)
+			got := reviewOf(t, project, "HEAD")
+			ofReview := strings.Replace(test.note, "the couplings of the code there are", "what the code there uses and what changed in what it declares are", 1)
+			note, atRevision := noteNamed(got.Unknown.Manifest, "files-not-checked-out"), noteNamed(manifest.Manifest{Notes: got.Unknown.AtRevision}, "files-not-checked-out")
+			if len(got.Packages) != 0 || note != ofReview || atRevision != "" {
+				t.Errorf("the review with no change has the packages\n%s\nwith the note %q, and %q of the revision; want none, %q and nothing",
+					packagesIn(got), note, atRevision, ofReview)
 			}
 		})
 	}
