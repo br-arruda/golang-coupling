@@ -129,6 +129,32 @@ func TestAModuleThatLacksWhatIsImportedLowersNoGrade(t *testing.T) {
 	}
 }
 
+// Where nothing decides which of two packages an import is of, it is one coupling wherever they are counted: the worse of the two.
+func TestAnImportThatMayBeOfTwoPackagesIsOneCouplingInEveryOutput(t *testing.T) {
+	t.Parallel()
+	root := repositoryOf(t, twins(map[string]string{"c/go.mod": "module ex.com/c\n", "c/zz/yy/use/use.go": strings.ReplaceAll(helperOfTwin, "package helper", "package use")}))
+	for flag, want := range map[string][]string{
+		"--summary": {"Couplings:  2 between packages of the project", "Functional 100%", "Pain Zone (strong+far+volatile): 2 (100%)"},
+		"":          {"| Couplings Between Packages of the Project | 2 |", "| Functional | 2 | 100% |", "Below a score of 1: 2 of 2 couplings"},
+		"--history": {"  D      0.000         4          2  "},
+	} {
+		args := []string{root}
+		if flag != "" {
+			args = []string{flag, root}
+		}
+		wantSaidOnce(t, succeed(t, args...), want...)
+	}
+	for _, flag := range []string{"--json", "--history"} {
+		args := []string{"--json", root}
+		if flag != "--json" {
+			args = []string{flag, "--json", root}
+		}
+		if got := succeed(t, args...); !strings.Contains(got, `"internal_couplings": 2`) {
+			t.Errorf("%s does not count 2 couplings:\n%s", flag, got)
+		}
+	}
+}
+
 // A second module with the path of the first one makes nothing of the first new, resolved nor worse, and what the first one gets with it is
 // new for the gate.
 func TestAModuleThatTakesThePathOfAnotherChangesNothingOfIt(t *testing.T) {

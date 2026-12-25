@@ -145,7 +145,7 @@ func (r Report) grade() string {
 }
 
 func (r Report) numbers() string {
-	inside, outside := r.couplings()
+	inside, outside := r.counted()
 	return fmt.Sprintf(`| Metric | Value |
 |--------|-------|
 | Files Analyzed | %d |

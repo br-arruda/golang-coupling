@@ -2,7 +2,11 @@
 // the reason for it.
 package balance
 
-import "github.com/br-arruda/golang-coupling/internal/coupling"
+import (
+	"slices"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+)
 
 // Report is what the analysis concludes of a project. Every output takes its findings, its score and its grade from it.
 type Report struct {
@@ -58,31 +62,15 @@ func NewReport(project *coupling.Project, found []Issue, history History, all bo
 // countCouplings counts the internal ones and gives their score. Those of one import, of which nothing tells the package, are one: the
 // worst that it may be.
 func (r *Report) countCouplings(project *coupling.Project) {
-	type ends struct {
-		source coupling.Package
-		target string
-	}
-	scores, unknown, order := map[ends]float64{}, map[ends]bool{}, []ends{}
-	for _, c := range project.Couplings() {
-		if !c.Internal() {
-			continue
-		}
-		at := ends{c.Source, project.CountedAs(c.Source, c.Target)}
-		score, isCounted := scores[at]
-		if !isCounted {
-			score, order = c.Score(), append(order, at)
-		}
-		scores[at], unknown[at] = min(score, c.Score()), unknown[at] || !c.Volatility.Known()
-	}
-	total := 0.0
-	for _, each := range order {
-		total += scores[each]
-		if unknown[each] {
+	counted, total := project.CountedCouplings(), 0.0
+	for _, each := range counted {
+		total += each[0].Score()
+		if slices.ContainsFunc(each, func(c coupling.Coupling) bool { return !c.Volatility.Known() }) {
 			r.UnknownVolatility++
 		}
 	}
-	if r.InternalCouplings = len(order); len(order) > 0 {
-		r.Score = total / float64(len(order))
+	if r.InternalCouplings = len(counted); len(counted) > 0 {
+		r.Score = total / float64(len(counted))
 	}
 }
 

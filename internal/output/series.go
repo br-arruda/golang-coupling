@@ -45,7 +45,7 @@ func NewPoint(commit string, date time.Time, found Summary, history balance.Hist
 	_, outside := found.couplings()
 	return Point{
 		commit: commit, date: date.UTC(), name: found.Name,
-		totals:      found.totals(found.Report.InternalCouplings, len(outside)),
+		totals:      found.totals(len(outside)),
 		rationale:   found.rationale(),
 		history:     historyOf(history),
 		unknown:     found.Report.UnknownVolatility,

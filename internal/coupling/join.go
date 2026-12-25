@@ -22,6 +22,32 @@ func (p *Project) CountedAs(source, target Package) string {
 	return target.ImportPath
 }
 
+// CountedCouplings are the couplings between packages of the project as they are counted, those that one import may be of together: only one of
+// them is there. The first of each is the worst that it may be.
+func (p *Project) CountedCouplings() [][]Coupling {
+	type ends struct {
+		source Package
+		target string
+	}
+	places, counted := map[ends]int{}, [][]Coupling{}
+	for _, each := range p.Couplings() {
+		if !each.Internal() {
+			continue
+		}
+		at := ends{each.Source, p.CountedAs(each.Source, each.Target)}
+		place, isThere := places[at]
+		if !isThere {
+			place = len(counted)
+			places[at], counted = place, append(counted, nil)
+		}
+		if counted[place] = append(counted[place], each); each.Score() < counted[place][0].Score() {
+			last := len(counted[place]) - 1
+			counted[place][0], counted[place][last] = counted[place][last], counted[place][0]
+		}
+	}
+	return counted
+}
+
 // DependencyCount is the number of the Dependencies, with those that one import may be of as one.
 func (p *Project) DependencyCount(pkg Package) int {
 	counted := map[string]bool{}
