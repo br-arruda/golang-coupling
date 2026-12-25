@@ -198,8 +198,9 @@ var errTurnedOff = errors.New("the history was turned off")
 func loadConfiguration(root, named string) (*config.Config, error) {
 	if named != "" {
 		// A directory that cannot be resolved stays as it is, and reading the file says why.
-		if place, err := churn.Locate(filepath.Dir(named)); err == nil {
-			named = filepath.Join(place.Directory, filepath.Base(named))
+		directory, name := filepath.Split(named) // which keeps a ".." after a link, for the system to follow the link first
+		if place, err := churn.Locate(directory); err == nil {
+			named = filepath.Join(place.Directory, name)
 		}
 	}
 	return config.Load(root, named)

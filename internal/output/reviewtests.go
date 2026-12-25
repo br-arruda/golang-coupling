@@ -131,7 +131,7 @@ func (r Review) testCommands() (commands []commandLine, notShown []string) {
 			command.environment = []string{"GOWORK=off"}
 		}
 		if at := r.moduleFromHere(module); at != "." {
-			command.arguments = append(command.arguments, "-C", notAFlag(at))
+			command.arguments = append(command.arguments, "-C", NotAFlag(at))
 		}
 		command.arguments = append(command.arguments, packages[module]...)
 		return command

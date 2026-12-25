@@ -128,7 +128,7 @@ func (r Review) commands() []commandLine {
 func (r Review) command(revision string, flags ...string) *commandLine {
 	command := commandLine{arguments: slices.Concat([]string{"golang-coupling"}, flags, []string{revision}, r.Flags)}
 	if r.Path != "" && r.Path != "." {
-		command.arguments = append(command.arguments, notAFlag(r.Path))
+		command.arguments = append(command.arguments, NotAFlag(r.Path))
 	}
 	if slices.ContainsFunc(command.arguments, func(word string) bool { return !canBeShown(word) }) {
 		return nil
