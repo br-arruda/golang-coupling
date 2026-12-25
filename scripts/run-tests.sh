@@ -11,7 +11,18 @@ limit=20m
 slowest=30
 
 all="$(mktemp)"
-trap 'rm -f "$all"' EXIT
+below=""
+trap 'rm -f "$all"; [ -z "$below" ] || rm -rf "$below"' EXIT
+
+# On macOS the temporary directory is below a link, and on Windows it is written in two ways, so what compares the name that a
+# test has with the one that git or the system gives fails there alone. With this it fails on every system.
+if [ -n "${TESTS_BELOW_A_LINK:-}" ]; then
+  below="$(mktemp -d "${GOTMPDIR:-${TMPDIR:-/tmp}}/tests-XXXXXX")"
+  mkdir "$below/directory"
+  ln -s "$below/directory" "$below/link"
+  export TMPDIR="$below/link"
+  unset GOTMPDIR # the tests take it before the other one
+fi
 
 # A test that skips itself is silent without `-v`, which also tells each one that passed: those are left out here.
 status=0
