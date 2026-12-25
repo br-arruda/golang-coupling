@@ -27,7 +27,7 @@ func (u *user) kindOf(object types.Object, at place) coupling.Kind {
 }
 
 func (u *user) typeKind(object types.Object, at place) coupling.Kind {
-	if u.isReadAsAnother(at) {
+	if isRead, _ := u.reinterpretation(at); isRead {
 		return coupling.UnsafeConversion
 	}
 	at = at.withoutArguments()

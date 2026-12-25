@@ -312,7 +312,11 @@ func oneOf(variables int, word string) string {
 
 // withPlace says what a strong reference does, to what and where.
 func withPlace(reference coupling.Reference) string {
-	return fmt.Sprintf("%s %s at %s:%d", strongKinds[reference.Kind].use, reference.Name, reference.File, reference.Line)
+	text := fmt.Sprintf("%s %s at %s:%d", strongKinds[reference.Kind].use, reference.Name, reference.File, reference.Line)
+	if reference.OfUnread {
+		text += ", from a value whose type was not read"
+	}
+	return text
 }
 
 // whatIsStrong names a reference with its place, and counts the strong ones of the coupling.

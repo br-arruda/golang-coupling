@@ -7,42 +7,44 @@ import (
 	"slices"
 )
 
-// isReadAsAnother says whether a type is named in a conversion through unsafe.Pointer of the address of a value of another
-// type, so that the memory of the two has to be laid out in the same way. A pointer of which the function does not say what it
-// points to shows no such thing: most are given back the type that they had, as a callback that gets its value so does.
-func (u *user) isReadAsAnother(at place) bool {
+// reinterpretation says whether a type is named in a conversion through unsafe.Pointer of the address of a value that is not
+// known to have that type, so that the memory of the two has to be laid out in the same way, and whether the type of the value
+// was not read. A pointer of which the function does not say what it points to shows no such thing: most are given back the
+// type that they had, as a callback that gets its value so does.
+func (u *user) reinterpretation(at place) (isRead, isOfUnread bool) {
 	for {
 		switch parent := at.parent().(type) {
 		case *ast.CallExpr:
-			if parent.Fun != at.node || len(parent.Args) != 1 || !u.info.Types[parent.Fun].IsType() ||
-				!isUnsafePointer(u.info.TypeOf(parent.Args[0])) {
-				return false
+			if parent.Fun != at.node || len(parent.Args) != 1 || !u.info.Types[parent.Fun].IsType() {
+				return false, false
 			}
 			to, isPointer := u.info.TypeOf(parent.Fun).Underlying().(*types.Pointer)
 			if !isPointer {
-				return false
+				return false, false
 			}
 			from := pointed{user: u, declaration: at.around[1]}
 			from.follow(parent.Args[0])
-			return !from.isUnknown && len(from.types) > 0 &&
-				!slices.ContainsFunc(from.types, func(each types.Type) bool { return !isAnother(each, to.Elem()) })
+			if !from.isThroughUnsafe || from.isUnknown || len(from.types) == 0 {
+				return false, false
+			}
+			for _, each := range from.types {
+				if !isAnother(each, to.Elem()) {
+					return false, false
+				}
+				isOfUnread = isOfUnread || isUnread(each)
+			}
+			return true, isOfUnread
 		case ast.Stmt, ast.Decl:
-			return false
+			return false, false
 		}
 		at = at.outward()
 	}
 }
 
-// isAnother says whether memory that has one type is laid out by a type that is known to be another than the one it is read as.
-// A list in place shares the type of its elements, and an unsafe pointer does not say what it points to.
+// isAnother says whether a value of one type, read as one of the other, is read as what it is not known to be. A list in place
+// shares the type of its elements, and an unsafe pointer does not say what it points to.
 func isAnother(from, to types.Type) bool {
 	from, to = inPlace(from), inPlace(to)
-	if from == types.Typ[types.Invalid] {
-		return false
-	}
-	if _, isAny := from.(*types.TypeParam); isAny {
-		return false
-	}
 	if pointer, ok := to.(*types.Pointer); ok {
 		if isUnsafePointer(from) {
 			return false
@@ -52,6 +54,20 @@ func isAnother(from, to types.Type) bool {
 		}
 	}
 	return !types.Identical(from, to)
+}
+
+// isUnread says whether a type is one that was not read, or a list of it or a pointer to it.
+func isUnread(of types.Type) bool {
+	switch of := types.Unalias(of).(type) {
+	case *types.Pointer:
+		return isUnread(of.Elem())
+	case *types.Slice:
+		return isUnread(of.Elem())
+	case *types.Array:
+		return isUnread(of.Elem())
+	default:
+		return of == types.Typ[types.Invalid]
+	}
 }
 
 func inPlace(list types.Type) types.Type {
@@ -81,17 +97,20 @@ type pointed struct {
 	types       []types.Type
 	// isUnknown says that it may point to something that the declaration does not show.
 	isUnknown bool
-	followed  []*types.Var
+	// isThroughUnsafe says that it was an unsafe.Pointer on the way.
+	isThroughUnsafe bool
+	followed        []*types.Var
 }
 
-// follow goes from an expression back to the pointers that have a type. An address that was moved is not followed: nothing says
-// what is there.
+// follow goes from an expression back to the pointers that say what they point to. An address that was moved is not followed:
+// nothing says what is there. Where a type was not read, only the way the expression is written tells.
 func (p *pointed) follow(expression ast.Expr) {
 	expression = ast.Unparen(expression)
 	value := p.info.Types[expression]
 	if value.IsNil() {
 		return
 	}
+	p.isThroughUnsafe = p.isThroughUnsafe || isUnsafePointer(value.Type)
 	if value.Type != nil {
 		if pointer, ok := value.Type.Underlying().(*types.Pointer); ok {
 			p.types = append(p.types, pointer.Elem())
@@ -100,12 +119,29 @@ func (p *pointed) follow(expression ast.Expr) {
 	}
 	switch expression := expression.(type) {
 	case *ast.CallExpr:
-		if p.info.Types[expression.Fun].IsType() && len(expression.Args) == 1 && isOneOf(value.Type, types.UnsafePointer, types.Uintptr) {
+		if name, ok := expression.Fun.(*ast.Ident); ok && p.info.Uses[name] == types.Universe.Lookup("new") {
+			p.types = append(p.types, types.Typ[types.Invalid])
+			return
+		}
+		to := p.info.Types[expression.Fun]
+		if to.IsType() && len(expression.Args) == 1 && isOneOf(to.Type, types.UnsafePointer, types.Uintptr) {
+			p.isThroughUnsafe = p.isThroughUnsafe || isUnsafePointer(to.Type)
 			p.follow(expression.Args[0])
 			return
 		}
+	case *ast.UnaryExpr:
+		if expression.Op == token.AND {
+			p.types = append(p.types, types.Typ[types.Invalid])
+			return
+		}
 	case *ast.Ident:
-		if variable, ok := p.info.ObjectOf(expression).(*types.Var); ok && variable.Kind() == types.LocalVar {
+		variable, _ := p.info.ObjectOf(expression).(*types.Var)
+		switch {
+		case variable == nil:
+		case p.isWrittenAsPointer(variable):
+			p.types = append(p.types, types.Typ[types.Invalid])
+			return
+		case variable.Kind() == types.LocalVar:
 			p.followVariable(variable)
 			return
 		}
@@ -120,10 +156,7 @@ func (p *pointed) followVariable(variable *types.Var) {
 		return
 	}
 	p.followed = append(p.followed, variable)
-	isIt := func(expression ast.Expr) bool {
-		name, ok := ast.Unparen(expression).(*ast.Ident)
-		return ok && p.info.ObjectOf(name) == variable
-	}
+	isIt := func(expression ast.Expr) bool { return p.isOf(expression, variable) }
 	ast.Inspect(p.declaration, func(node ast.Node) bool {
 		switch node := node.(type) {
 		case *ast.AssignStmt:
@@ -136,7 +169,7 @@ func (p *pointed) followVariable(variable *types.Var) {
 				p.isUnknown = true
 			}
 		case *ast.ValueSpec:
-			at := slices.IndexFunc(node.Names, func(name *ast.Ident) bool { return isIt(name) })
+			at := p.indexOf(node.Names, variable)
 			switch {
 			case at < 0 || len(node.Values) == 0: // nil, until it is set
 			case len(node.Values) == len(node.Names):
@@ -153,4 +186,34 @@ func (p *pointed) followVariable(variable *types.Var) {
 		}
 		return true
 	})
+}
+
+// isWrittenAsPointer says whether the declaration says that a variable is a pointer, for one whose type is not known because what
+// it points to was not read.
+func (p *pointed) isWrittenAsPointer(variable *types.Var) bool {
+	isPointer := false
+	ast.Inspect(p.declaration, func(node ast.Node) bool {
+		var names []*ast.Ident
+		var written ast.Expr
+		switch node := node.(type) {
+		case *ast.Field:
+			names, written = node.Names, node.Type
+		case *ast.ValueSpec:
+			names, written = node.Names, node.Type
+		}
+		if _, ok := ast.Unparen(written).(*ast.StarExpr); ok && p.indexOf(names, variable) >= 0 {
+			isPointer = true
+		}
+		return !isPointer
+	})
+	return isPointer
+}
+
+func (p *pointed) isOf(expression ast.Expr, variable *types.Var) bool {
+	name, ok := ast.Unparen(expression).(*ast.Ident)
+	return ok && p.info.ObjectOf(name) == variable
+}
+
+func (p *pointed) indexOf(names []*ast.Ident, variable *types.Var) int {
+	return slices.IndexFunc(names, func(name *ast.Ident) bool { return p.isOf(name, variable) })
 }

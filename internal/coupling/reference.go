@@ -19,6 +19,8 @@ type Reference struct {
 	// ForEffect is of a BareImport that is written with "_", so that the file uses no name through it. Of any other, which
 	// names the file uses is not known.
 	ForEffect bool
+	// OfUnread is of an UnsafeConversion of a value whose type was not read, as a struct of C or of another module.
+	OfUnread bool
 }
 
 // compareReferences leaves no tie between two references that differ, so that the order in which they were added never
@@ -31,6 +33,7 @@ func compareReferences(a, b Reference) int {
 		cmp.Compare(a.Name, b.Name),
 		cmp.Compare(a.In, b.In),
 		compareBools(a.ForEffect, b.ForEffect),
+		compareBools(a.OfUnread, b.OfUnread),
 	)
 }
 

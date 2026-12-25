@@ -16,17 +16,18 @@ func appPackage(directory string) coupling.Package {
 
 // The evidence that gives a package each volatility.
 var (
-	core         = coupling.VolatilityEvidence{Subdomain: coupling.Core}
-	declared     = coupling.VolatilityEvidence{Override: coupling.HighVolatility}
-	churned      = coupling.VolatilityEvidence{HistoryRead: true, Commits: 31}
-	cut          = coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 31}
-	changing     = coupling.VolatilityEvidence{HistoryRead: true, Commits: 12}
-	still        = coupling.VolatilityEvidence{HistoryRead: true, Commits: 1}
-	nothingKnown = coupling.VolatilityEvidence{}
-	writing      = coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 12, Name: "Limit"}
-	linking      = coupling.Reference{Kind: coupling.Linkname, File: "api/clock.go", Line: 7, Name: "now"}
-	converted    = coupling.Reference{Kind: coupling.UnsafeConversion, File: "api/raw.go", Line: 30, Name: "Item"}
-	reading      = coupling.Reference{Kind: coupling.FieldRead, File: "api/api.go", Line: 3, Name: "Item.ID"}
+	core            = coupling.VolatilityEvidence{Subdomain: coupling.Core}
+	declared        = coupling.VolatilityEvidence{Override: coupling.HighVolatility}
+	churned         = coupling.VolatilityEvidence{HistoryRead: true, Commits: 31}
+	cut             = coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 31}
+	changing        = coupling.VolatilityEvidence{HistoryRead: true, Commits: 12}
+	still           = coupling.VolatilityEvidence{HistoryRead: true, Commits: 1}
+	nothingKnown    = coupling.VolatilityEvidence{}
+	writing         = coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 12, Name: "Limit"}
+	linking         = coupling.Reference{Kind: coupling.Linkname, File: "api/clock.go", Line: 7, Name: "now"}
+	converted       = coupling.Reference{Kind: coupling.UnsafeConversion, File: "api/raw.go", Line: 30, Name: "Item"}
+	convertedUnread = coupling.Reference{Kind: coupling.UnsafeConversion, File: "api/raw.go", Line: 30, Name: "Item", OfUnread: true}
+	reading         = coupling.Reference{Kind: coupling.FieldRead, File: "api/api.go", Line: 3, Name: "Item.ID"}
 )
 
 // tiedPackages is a project in which the package api makes these references to the package store.
@@ -175,6 +176,10 @@ func TestAStrongCouplingNamesWhatMakesItStrongAndWhatToDoAboutIt(t *testing.T) {
 		{"a conversion", []coupling.Reference{converted},
 			"Intrusive coupling to a distant package: a conversion through unsafe of Item at api/raw.go:30 " +
 				"(medium volatility).",
+			convertByField},
+		{"a conversion of what was not read", []coupling.Reference{convertedUnread},
+			"Intrusive coupling to a distant package: a conversion through unsafe of Item at api/raw.go:30, " +
+				"from a value whose type was not read (medium volatility).",
 			convertByField},
 		{"a conversion and a written variable", []coupling.Reference{reading, writing, converted},
 			"Intrusive coupling to a distant package: a conversion through unsafe of Item at api/raw.go:30, " +

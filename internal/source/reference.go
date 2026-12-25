@@ -104,6 +104,9 @@ func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 		if variable, ok := object.(*types.Var); ok && reference.Kind == coupling.VariableWrite {
 			u.addWrite(variable, at)
 		}
+		if reference.Kind == coupling.UnsafeConversion {
+			_, reference.OfUnread = u.reinterpretation(at)
+		}
 		u.add(target.identity(), reference)
 	}
 }

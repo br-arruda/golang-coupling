@@ -144,7 +144,11 @@ func undeclared(project *coupling.Project) []string {
 }
 
 func describe(target coupling.Package, reference coupling.Reference) string {
-	return fmt.Sprintf("%s %s:%d %s.%s", reference.Kind, reference.File, reference.Line, path.Base(target.ImportPath), reference.Name)
+	line := fmt.Sprintf("%s %s:%d %s.%s", reference.Kind, reference.File, reference.Line, path.Base(target.ImportPath), reference.Name)
+	if reference.OfUnread {
+		line += " of a type not read"
+	}
+	return line
 }
 
 // useCases checks, by its name, what each code refers to in any order, separated by commas.
@@ -463,22 +467,30 @@ func TestAConversionThroughUnsafeIsToldWhereItReadsAValueAsAnotherType(t *testin
 		ofAnother = "type own struct{ n int }\n\n"
 	)
 	useCases(t, map[string][2]string{
-		"the address of another":               {ofAnother + "func f(x own) { _ = *(*store.Part)(unsafe.Pointer(&x)) }", part},
-		"a pointer to another":                 {"func f(p *int) { _ = (*store.Part)(unsafe.Pointer(p)) }", part},
-		"another of the same package":          {"func f(x *store.Item) { _ = (*store.Part)(unsafe.Pointer(x)) }", "TypeUse store.Item, " + part},
-		"a list of another":                    {ofAnother + "func f(x []own) { _ = *(*[]store.Part)(unsafe.Pointer(&x)) }", part},
-		"a pointer to a pointer to another":    {ofAnother + "func f(x *own) { _ = *(**store.Part)(unsafe.Pointer(&x)) }", part},
-		"an element of another":                {"func f(x []byte) { _ = (*store.Part)(unsafe.Pointer(&x[0])) }", part},
-		"the elements of a list":               {"func f(x []byte) { _ = (*store.Part)(unsafe.Pointer(unsafe.SliceData(x))) }", part},
-		"through a uintptr":                    {"func f(x *int) { _ = (*store.Part)(unsafe.Pointer(uintptr(unsafe.Pointer(x)))) }", part},
-		"through a variable":                   {"func f(x int) { p := unsafe.Pointer(&x); _ = (*store.Part)(p) }", part},
-		"through a variable declared so":       {"func f(x int) { var p unsafe.Pointer = (unsafe.Pointer)(&x); func() { _ = (*store.Part)(p) }() }", part},
-		"through a variable set later":         {"func f(x int) { var p unsafe.Pointer; p = unsafe.Pointer(&x); _ = (*store.Part)(p) }", part},
-		"through a variable set twice":         {"func f(x int, y string) { p := unsafe.Pointer(&x); p = unsafe.Pointer(&y); _ = (*store.Part)(p) }", part},
-		"through two variables":                {"func f(x int) { p := unsafe.Pointer(&x); q, n := p, 1; _, _ = (*store.Part)(q), n }", part},
-		"through a variable set to itself":     {"func f(x int) { p := unsafe.Pointer(&x); p = p; _ = (*store.Part)(p) }", part},
-		"through a variable, nil at first":     {"func f(x int) { p := unsafe.Pointer(nil); p = nil; p = unsafe.Pointer(&x); _ = (*store.Part)(p) }", part},
-		"in a list of elements that are added": {"func f(p *int, n int) { _ = unsafe.Slice((*store.Part)(unsafe.Pointer(p)), n) }", part},
+		"the address of another":                             {ofAnother + "func f(x own) { _ = *(*store.Part)(unsafe.Pointer(&x)) }", part},
+		"a pointer to another":                               {"func f(p *int) { _ = (*store.Part)(unsafe.Pointer(p)) }", part},
+		"another of the same package":                        {"func f(x *store.Item) { _ = (*store.Part)(unsafe.Pointer(x)) }", "TypeUse store.Item, " + part},
+		"a list of another":                                  {ofAnother + "func f(x []own) { _ = *(*[]store.Part)(unsafe.Pointer(&x)) }", part},
+		"a pointer to a pointer to another":                  {ofAnother + "func f(x *own) { _ = *(**store.Part)(unsafe.Pointer(&x)) }", part},
+		"an element of another":                              {"func f(x []byte) { _ = (*store.Part)(unsafe.Pointer(&x[0])) }", part},
+		"the elements of a list":                             {"func f(x []byte) { _ = (*store.Part)(unsafe.Pointer(unsafe.SliceData(x))) }", part},
+		"through a uintptr":                                  {"func f(x *int) { _ = (*store.Part)(unsafe.Pointer(uintptr(unsafe.Pointer(x)))) }", part},
+		"through a variable":                                 {"func f(x int) { p := unsafe.Pointer(&x); _ = (*store.Part)(p) }", part},
+		"through a variable declared so":                     {"func f(x int) { var p unsafe.Pointer = (unsafe.Pointer)(&x); func() { _ = (*store.Part)(p) }() }", part},
+		"through a variable set later":                       {"func f(x int) { var p unsafe.Pointer; p = unsafe.Pointer(&x); _ = (*store.Part)(p) }", part},
+		"through a variable set twice":                       {"func f(x int, y string) { p := unsafe.Pointer(&x); p = unsafe.Pointer(&y); _ = (*store.Part)(p) }", part},
+		"through two variables":                              {"func f(x int) { p := unsafe.Pointer(&x); q, n := p, 1; _, _ = (*store.Part)(q), n }", part},
+		"through a variable set to itself":                   {"func f(x int) { p := unsafe.Pointer(&x); p = p; _ = (*store.Part)(p) }", part},
+		"through a variable, nil at first":                   {"func f(x int) { p := unsafe.Pointer(nil); p = nil; p = unsafe.Pointer(&x); _ = (*store.Part)(p) }", part},
+		"a pointer to a type parameter":                      {"func f[T any](x *T) { _ = (*store.Part)(unsafe.Pointer(x)) }", part},
+		"the address of a type of a module that is not read": {"func f(x outside.T) { _ = (*store.Part)(unsafe.Pointer(&x)) }", part + " of a type not read"},
+		"the address of a field that is not known":           {"func f(x outside.T) { _ = (*store.Part)(unsafe.Pointer(&x.Part)) }", part + " of a type not read"},
+		"a pointer to a type of a module that is not read":   {"func f(x *outside.T) { _ = (*store.Part)(unsafe.Pointer(x)) }", part + " of a type not read"},
+		"a list of a type that is not read":                  {"func f(x []outside.T) { _ = *(*[]store.Part)(unsafe.Pointer(&x)) }", part + " of a type not read"},
+		"through a variable declared as such a pointer":      {"func f() { var x *outside.T; _ = (*store.Part)(unsafe.Pointer(x)) }", part + " of a type not read"},
+		"a new value of a type that is not read":             {"func f() { x := new(outside.T); _ = (*store.Part)(unsafe.Pointer(x)) }", part + " of a type not read"},
+		"through a variable set from such an address":        {"func f(x outside.T) { p := &x; q := unsafe.Pointer(p); _ = (*store.Part)(q) }", part + " of a type not read"},
+		"in a list of elements that are added":               {"func f(p *int, n int) { _ = unsafe.Slice((*store.Part)(unsafe.Pointer(p)), n) }", part},
 
 		"of a parameter":                         {"func f(p unsafe.Pointer) { _ = (*store.Part)(p) }", noUnsafe},
 		"of a parameter, for a field":            {"func f(p unsafe.Pointer) int { return (*store.Item)(p).ID }", "TypeUse store.Item, FieldRead store.Item.ID"},
@@ -500,10 +512,9 @@ func TestAConversionThroughUnsafeIsToldWhereItReadsAValueAsAnotherType(t *testin
 		"of a uintptr that is counted up":        {"func f(x *int) { u := uintptr(unsafe.Pointer(x)); u++; _ = (*store.Part)(unsafe.Pointer(u)) }", noUnsafe},
 		"of a pointer that moved":                {"func f(x *int) { _ = (*store.Part)(unsafe.Add(unsafe.Pointer(x), 8)) }", noUnsafe},
 		"of what is not known":                   {"var x = (*store.Part)(outside.Pointer())", noUnsafe},
-		"of a pointer to what is not known":      {"func f(x outside.T) { _ = (*store.Part)(unsafe.Pointer(&x)) }", noUnsafe},
-		"of a pointer to a type parameter":       {"func f[T any](x *T) { _ = (*store.Part)(unsafe.Pointer(x)) }", noUnsafe},
 		"of a pointer to an unsafe pointer":      {"func f(p unsafe.Pointer) { _ = *(**store.Part)(unsafe.Pointer(&p)) }", noUnsafe},
 		"of the second that a declaration gives": {"func g() (int, unsafe.Pointer) { return 0, nil }\n\nfunc f() { var _, p = g(); _ = (*store.Part)(p) }", noUnsafe},
+		"of a pointer that is not known":         {"func f() { p := outside.New(); _, _ = (*store.Part)(unsafe.Pointer(p)), (*store.Part)(unsafe.Pointer(outside.New())) }", "TypeUse store.Part, TypeUse store.Part"},
 		"of nothing":                             {"var x = (*store.Part)(unsafe.Pointer(nil))", noUnsafe},
 
 		"back to the same type":                {"func f(x store.Part) { _ = (*store.Part)(unsafe.Pointer(&x)) }", "TypeUse store.Part, TypeUse store.Part"},
@@ -522,6 +533,23 @@ func TestAConversionThroughUnsafeIsToldWhereItReadsAValueAsAnotherType(t *testin
 		"a text from a pointer": {"func f(p *byte) { _ = unsafe.String(p, store.Limit) }", "ConstantUse store.Limit"},
 		"a pointer that moves":  {"func f(p *store.Part) { _ = unsafe.Add(unsafe.Pointer(p), 8) }", "TypeUse store.Part"},
 	})
+}
+
+func TestAValueOfCThatIsConvertedThroughUnsafeIsReadAsAnotherType(t *testing.T) {
+	files := maps.Clone(declared)
+	files["use/c.go"] = "package use\n\n// struct part { int count; };\n// struct part *give(void);\nimport \"C\"\n\nimport (\n\t\"example.com/a/store\"\n\t\"unsafe\"\n)\n\n" +
+		"func f(x C.struct_part, y *C.struct_part) {\n\t_ = (*store.Part)(unsafe.Pointer(&x))\n\t_ = (*store.Part)(unsafe.Pointer(y))\n\t_ = (*store.Part)(unsafe.Pointer(C.give()))\n}\n"
+
+	got := slices.DeleteFunc(references(t, write(t, files)), func(each string) bool { return !strings.Contains(each, "use/c.go") })
+
+	want := []string{
+		"UnsafeConversion use/c.go:13 store.Part of a type not read",
+		"UnsafeConversion use/c.go:14 store.Part of a type not read",
+		"TypeUse use/c.go:15 store.Part",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the references are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
 }
 
 func TestATypeParameterThatIsMadeOfItselfEndsTheReading(t *testing.T) {
