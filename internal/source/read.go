@@ -102,6 +102,7 @@ func Read(found *Discovery) *Reading {
 
 // told is the answer, with what each package keeps of what could not be read of it.
 func (r *reader) told() *Reading {
+	r.settleOfUnknown()
 	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), MayConvert: r.converted, Unkeyed: r.unkeyed, Literals: literalsInOrder(r.literals),
 		Embedded: r.embedded, Embedding: r.embedding, Variables: map[TypeName]string{}}
 	slices.SortFunc(reading.Cycles, slices.Compare)

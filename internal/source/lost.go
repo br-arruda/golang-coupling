@@ -30,7 +30,7 @@ func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
 	if qualifier, ok := selector.X.(*ast.Ident); ok {
 		if imported, ok := u.meaningOf(qualifier, around).(*types.PkgName); ok {
 			if imported.Imported().Scope().Lookup(selector.Sel.Name) == nil {
-				u.addLost(imported.Imported(), selector.Sel.Name, u.outsideKind(at), selector.Sel, u.onlyReads(at, selector.Sel))
+				u.addLostOfPackage(imported.Imported(), at, selector.Sel)
 			}
 			return
 		}
@@ -62,13 +62,53 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 			return
 		}
 	}
-	if selector, ok := at.parent().(*ast.SelectorExpr); ok && selector.Sel == name {
+	selector, isInFront := at.parent().(*ast.SelectorExpr)
+	if isInFront && selector.Sel == name {
 		return
 	}
 	for _, each := range u.imports {
 		if pkg := u.byPath[each.path]; pkg != nil && pkg.types != nil && each.name == dot {
-			u.addLost(pkg.types, name.Name, u.outsideKind(at), name, u.onlyReads(at.withoutParentheses(), name))
+			before := len(u.lost)
+			u.addLostOfPackage(pkg.types, at.withoutParentheses(), name)
+			if isInFront {
+				u.inFront = append(u.inFront, lostInFront{u.lost[before:len(u.lost):len(u.lost)], declaredWithName(name, around)})
+				u.lost = u.lost[:before]
+			} else {
+				u.keepWithLost(declaredWithName(name, around))
+			}
 		}
+	}
+}
+
+// lostInFront are the uses of a name in front of a dot that nothing declares, which may be the one of an import, and what is declared
+// with it.
+type lostInFront struct {
+	uses []Lost
+	of   declaredWith
+}
+
+// addLostInFront keeps those that are no name of an import, once the imports were explained: with as many imports left as names, or
+// more, each name is taken as the one of an import.
+func (u *user) addLostInFront() {
+	if len(u.undeclared) <= len(u.unexplained(func(string) bool { return true })) {
+		return
+	}
+	for _, each := range u.inFront {
+		for _, use := range each.uses {
+			if _, isLeft := u.undeclared[use.Reference.Name]; isLeft {
+				u.lost = append(u.lost, use)
+				u.keepWithLost(each.of)
+			}
+		}
+	}
+}
+
+// addLostOfPackage keeps the use of a name that the package itself does not declare.
+func (u *user) addLostOfPackage(target *types.Package, at place, name *ast.Ident) {
+	before := len(u.lost)
+	u.addLost(target, name.Name, u.outsideKind(at), name, u.onlyReads(at, name))
+	if len(u.lost) > before && u.lost[before].OnlyReads {
+		u.keepOfUnknown(at, ofUnknown{lost: before})
 	}
 }
 

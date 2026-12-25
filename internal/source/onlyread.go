@@ -100,3 +100,121 @@ func (u *user) mayBeOfProject(qualifier types.Object) bool {
 	imported, isPackage := qualifier.(*types.PkgName)
 	return isPackage && isOne(imported.Imported().Path())
 }
+
+// ofUnknown is a place that names a type, or what may be one, to which the declaration converts a value whose type is not known.
+type ofUnknown struct {
+	tie Tie
+	// lost is the place of the name among those that were not found, and noneLost where the name was.
+	lost int
+	// from are what has the value, as far as it is declared, and lacking the types that do not have a member which the value is of.
+	from    []types.Object
+	lacking []types.Type
+}
+
+const noneLost = -1
+
+// keepOfUnknown keeps the place when it converts such a value. Why the type is not known is told once every package was read.
+func (u *user) keepOfUnknown(at place, of ofUnknown) {
+	for {
+		switch parent := at.parent().(type) {
+		case *ast.CallExpr:
+			if parent.Fun != at.node || len(parent.Args) != 1 {
+				return
+			}
+			if u.addSourcesOf(parent.Args[0], &of) {
+				u.addSourcesOf(at.around[1], &of)
+			}
+			u.ofUnknown = append(u.ofUnknown, of)
+			return
+		case ast.Stmt, ast.Decl:
+			return
+		}
+		at = at.outward()
+	}
+}
+
+// addSourcesOf adds the values and the functions that a node names, and the types that do not have a member which is named there. It says
+// whether one of the values is declared in a function, where only the whole of the function tells what it is.
+func (u *user) addSourcesOf(node ast.Node, of *ofUnknown) (isLocal bool) {
+	ast.Inspect(node, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.SelectorExpr:
+			if holder := u.info.TypeOf(node.X); holder != nil && u.info.Uses[node.Sel] == nil {
+				of.lacking = append(of.lacking, holder)
+			}
+		case *ast.Ident:
+			object := u.info.Uses[node]
+			switch object.(type) {
+			case *types.Var, *types.Func:
+				of.from = append(of.from, object)
+				isLocal = isLocal || object.Parent() != nil && object.Pkg() == u.pkg.types && object.Parent() != u.pkg.types.Scope()
+			}
+		}
+		return true
+	})
+	return isLocal
+}
+
+// settleOfUnknown makes a conversion of each that was kept and whose value has a type that rests on a name of the project that was not
+// found: it may be an unsafe pointer, or be made one, as may be anything that is not found. One from outside the project tells nothing.
+func (r *reader) settleOfUnknown() {
+	for _, each := range r.ofUnknown {
+		if !r.isOfLost(each.from, each.lacking, map[types.Object]bool{}) {
+			continue
+		}
+		if each.lost == noneLost {
+			r.converted[each.tie] = true
+		} else {
+			r.lost[each.lost].OnlyReads = false
+		}
+	}
+}
+
+// mayHaveLostMember says whether a member that this type of the project does not have may be one that is gone: of a type that is not
+// known and that it embeds, or of the type itself, when it embeds none from outside, which may have the member.
+func (r *reader) mayHaveLostMember(of types.Type, seen map[types.Object]bool) bool {
+	isLost, isOutside, visited := false, false, map[types.Object]bool{}
+	var visit func(of types.Type)
+	visit = func(of types.Type) {
+		holder := declaredBehind(of)
+		if holder == nil || r.byPath[pathOf(holder)] == nil {
+			isOutside = true
+			return
+		}
+		if visited[holder] {
+			return
+		}
+		visited[holder] = true
+		isLost = r.restsOnLost(holder, seen) || isLost
+		structure, isStruct := holder.Type().Underlying().(*types.Struct)
+		for i := 0; isStruct && i < structure.NumFields(); i++ {
+			if field := structure.Field(i); field.Embedded() {
+				if r.restsOnLost(field, seen) {
+					isLost = true
+				} else {
+					visit(field.Type())
+				}
+			}
+		}
+	}
+	visit(of)
+	return isLost || !isOutside
+}
+
+// restsOnLost says whether the type of what is declared is not known for a name of the project that was not found.
+func (r *reader) restsOnLost(object types.Object, seen map[types.Object]bool) bool {
+	object = origin(object)
+	pkg := r.byPath[pathOf(object)]
+	if pkg == nil || seen[object] {
+		return false
+	}
+	seen[object] = true
+	why := pkg.reasons[object.Pos()]
+	return r.withLost[object.Pos()] || len(why.lost) > 0 || why.isUntold || why.isUnfound || r.isOfLost(why.beside, why.lacking, seen)
+}
+
+// isOfLost says whether any of these declarations rests on a name that was not found, or any of these types may have lost a member.
+func (r *reader) isOfLost(from []types.Object, lacking []types.Type, seen map[types.Object]bool) bool {
+	return slices.ContainsFunc(from, func(each types.Object) bool { return r.restsOnLost(each, seen) }) ||
+		slices.ContainsFunc(lacking, func(each types.Type) bool { return r.mayHaveLostMember(each, seen) })
+}

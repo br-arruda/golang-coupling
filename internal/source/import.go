@@ -97,11 +97,19 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 	default:
 		u.lacking[importPath] = true
 		u.explainByImport(of, importPath, reference.Name)
+		u.keepWithLost(of)
 		if !u.isTrusted(importPath, u.pkg) && !u.isGenerated { // of any other package it is a mistake of the code
 			u.missing[importPath+"."+selector.Sel.Name] = true
 			u.byPath[importPath].unfound[selector.Sel.Name] = true
 			u.addWriteOf(qualifier.Name, importPath, reference)
 		}
+	}
+}
+
+// keepWithLost keeps where something is declared with a name that was not found in a package of the project.
+func (u *user) keepWithLost(of declaredWith) {
+	for _, at := range of.at {
+		u.withLost[at] = true
 	}
 }
 
