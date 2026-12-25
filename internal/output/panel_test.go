@@ -51,12 +51,12 @@ func TestThePanelTellsHowManyIssuesOfEachSeverityAreDiagnostics(t *testing.T) {
 func TestThePanelTellsOfAPackageWhatIsKnown(t *testing.T) {
 	project, order := analyzed(module), in("internal/order")
 	project.AddPackage(order)
-	project.Describe(order, coupling.Traits{Directory: directoryOf(order), Functions: 3, Statements: 40})
+	project.Describe(order, coupling.Traits{Directory: directoryOf(order), Functions: 3, Methods: 2, Statements: 40})
 
 	got := panelFields(t, panelOf(project))["packages"]
 
 	start := `[{"path":"internal/order","name":"./internal/order","import_path":"example.com/shop/internal/order","volatility":{`
-	end := `},"functions":3,"types":0,"statements":40,"couplings_out":0,"couplings_in":0,"depends_on":[],"depended_on_by":[]}]`
+	end := `},"functions":3,"methods":2,"types":0,"statements":40,"couplings_out":0,"couplings_in":0,"depends_on":[],"depended_on_by":[]}]`
 	if !strings.HasPrefix(got, start) || !strings.HasSuffix(got, end) {
 		t.Errorf("the package is\n%s\nwant it to start with\n%s\nand to end with\n%s", got, start, end)
 	}
