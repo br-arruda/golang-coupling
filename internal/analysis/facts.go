@@ -16,6 +16,9 @@ import (
 func factsOf(settings rules, found *source.Discovery, reading *source.Reading, history churn.History, noHistory error) manifest.Facts {
 	facts := factsOfReading(settings, found, reading)
 	facts.NoHistory, facts.GitWords = whyNoHistory(noHistory)
+	if index, isUnread := errors.AsType[churn.UnreadIndex](noHistory); isUnread {
+		facts.IndexRemedy = index.Remedy()
+	}
 	facts.LackingHistory = lackingIn(noHistory)
 	facts.Edges = history.Edges
 	facts.WideCommits = history.Wide

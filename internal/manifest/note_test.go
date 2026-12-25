@@ -19,9 +19,9 @@ func TestAHistoryThatWasNotReadIsToldWithItsReason(t *testing.T) {
 			"The history was not read because git is not installed, " + follows + "; install git to have it read."},
 		{Facts{NoHistory: OldGit, GitWords: "git 2.30.6 is older than 2.34, the oldest that is supported"},
 			"The history was not read because git 2.30.6 is older than 2.34, the oldest that is supported, " + follows + "; install a newer git to have it read."},
-		{Facts{NoHistory: UnreadIndex, GitWords: "the index of the repository has a form that is not known here"},
+		{Facts{NoHistory: UnreadIndex, GitWords: "the index of the repository has a form that is not known here", IndexRemedy: "see `git status`"},
 			"The history was not read because the index of the repository has a form that is not known here, " + follows +
-				"; see what `git status` says of it and, where it reads it, install a newer golang-coupling."},
+				"; see `git status`."},
 		{Facts{NoHistory: TurnedOff}, "The history was not read because it was turned off, " + follows + "."},
 		{Facts{NoHistory: GitFailed, GitWords: "exit status 128: fatal: detected dubious ownership\nTo add an exception, call:\n\n\tgit config\n"},
 			"The history was not read because git failed (exit status 128: fatal: detected dubious ownership To add an " +

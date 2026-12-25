@@ -150,7 +150,7 @@ func historyNotRead(facts Facts) string {
 	case OldGit:
 		reason, remedy = facts.GitWords, "; install a newer git to have it read"
 	case UnreadIndex:
-		reason, remedy = onOneLine(facts.GitWords), "; see what `git status` says of it and, where it reads it, install a newer golang-coupling"
+		reason, remedy = onOneLine(facts.GitWords), "; "+facts.IndexRemedy
 	case PartialClone:
 		reason, remedy = thatLacks(facts.LackingHistory), "; "+fetchMissing
 	}

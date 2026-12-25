@@ -240,6 +240,40 @@ func TestAnIndexWithASharedPartThatIsNotItsOwnIsAnErrorAsItIsForGit(t *testing.T
 	}
 }
 
+// Git lists files that are not so in the index that it writes with both settings, and what its remedy says is all that mends it.
+func TestAnIndexInTwoPartsWithNoNameForTheSharedOneIsMendedByWhatTheErrorSays(t *testing.T) {
+	r := manyFiles(t)
+	r.git("sparse-checkout", "set", "a")
+	want := r.git("ls-files", "-t")
+	r.git("config", "index.skipHash", "true")
+	r.git("update-index", "--split-index")
+	r.put(map[string]string{"a/new.go": "package a\n"})
+	r.git("add", "a/new.go")
+	if found, _ := filepath.Glob(filepath.Join(r.dir, ".git", "sharedindex."+strings.Repeat("0", 40))); len(found) == 0 {
+		t.Skip("this git does not know index.skipHash, which is of git 2.40")
+	}
+
+	_, _, err := churn.NotCheckedOut(r.dir)
+
+	const told = "the index of the repository is in two parts, where index.skipHash leaves out the name of the shared one, so git " +
+		"itself lists files that are not so; turn it off with `git config index.skipHash false`, remove the file that " +
+		"`git rev-parse --git-path index` names, and write it again with `git reset`, which changes no file of yours and leaves nothing staged"
+	if err == nil || err.Error() != told {
+		t.Fatalf("the error is %v, want %q", err, told)
+	}
+	r.git("config", "index.skipHash", "false")
+	if err := os.Remove(filepath.Join(r.dir, r.git("rev-parse", "--git-path", "index"))); err != nil {
+		t.Fatal(err)
+	}
+	r.git("reset", "--quiet")
+	if _, _, err := churn.NotCheckedOut(r.dir); err != nil {
+		t.Errorf("after what the error says, the error is %v", err)
+	}
+	if got := r.git("ls-files", "-t"); got != want {
+		t.Errorf("after what the error says, git lists\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestTheCopyOfAnIndexHasTheSumOfItsContent(t *testing.T) {
 	for format, sum := range map[string]func(content string) string{
 		"sha1":   func(content string) string { all := sha1.Sum([]byte(content)); return string(all[:]) },
