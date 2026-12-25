@@ -85,6 +85,41 @@ func only[T any](all []T, isWanted func(T) bool) []T {
 	return slices.DeleteFunc(slices.Clone(all), func(each T) bool { return !isWanted(each) })
 }
 
+// way is how the generated code of a table is there at the revision.
+type way struct {
+	name string
+	// isIgnored says that nobody knows it, as git was told to ignore it, and isPrepared that the project made it again in a directory.
+	isIgnored, isPrepared bool
+}
+
+// everyWay is that of each: what is told with the generated code in git is told with the revision prepared.
+var everyWay = []way{{"in git", false, false}, {"ignored", true, false}, {"ignored, and prepared", false, true}}
+
+// ignored is this pattern, where git ignores the code.
+func (w way) ignored(pattern string) string {
+	if w.isIgnored || w.isPrepared {
+		return pattern
+	}
+	return ""
+}
+
+// prepared is a directory with the last commit and all that these cases have at the revision, and empty when the way has none.
+func (w way) prepared(t *testing.T, repository string, cases map[string]became) string {
+	t.Helper()
+	if !w.isPrepared {
+		return ""
+	}
+	base := worktreeOf(t, repository, "HEAD")
+	for directory, each := range cases {
+		for file, content := range below(directory, each.before) {
+			if content != "" {
+				write(t, filepath.Join(base, filepath.FromSlash(file)), content)
+			}
+		}
+	}
+	return base
+}
+
 func (m tied) generated() (file, content string) {
 	return m.directory + "/gen/gen.go", "package gen\n\n" + m.declares + "\n"
 }
@@ -310,7 +345,7 @@ func TestAHubThatIsNewIsToldAlsoWhenAGeneratedNameThatItOrItsUserHadIsGone(t *te
 		},
 	}
 	directories := inDirectories(cases)
-	for _, isIgnored := range []bool{false, true} {
+	for _, way := range everyWay {
 		all, core := map[string]became{}, []string{}
 		for name, test := range cases {
 			before := together(map[string]string{"go.mod": "module example.com/shop\n"}, test.before)
@@ -318,13 +353,13 @@ func TestAHubThatIsNewIsToldAlsoWhenAGeneratedNameThatItOrItsUserHadIsGone(t *te
 			core = append(core, "'"+directories[name]+"/app'", "'"+directories[name]+"/gen'")
 		}
 		settings := "[subdomains]\ncore = [" + strings.Join(core, ", ") + "]\n\n[thresholds]\nmax_dependents = 3\nmax_dependencies = 3\n"
-		root := repositoryOfCases(t, map[bool]string{true: "*.pb.go"}[isIgnored], map[string]string{".coupling.toml": settings}, all)
+		root := repositoryOfCases(t, way.ignored("*.pb.go"), map[string]string{".coupling.toml": settings}, all)
 
-		now, then, changed, _ := comparedWith(t, root, "HEAD")
+		now, then, changed, _ := comparedFrom(t, root, "HEAD", way.prepared(t, root, all))
 		changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 
 		for name, test := range cases {
-			t.Run(fmt.Sprintf("%s, ignored %t", name, isIgnored), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s, %s", name, way.name), func(t *testing.T) {
 				of := ofDirectory(directories[name], changed, now)
 				var got []string
 				for _, each := range of.added {
@@ -379,18 +414,19 @@ func TestThePackagesOfOneModuleThatGoToAnotherAreToldAsWithTheirCodeInGit(t *tes
 			joined(outer, inner, pkg("sub", "ex.com/sub", writesB, hasB, ""), pkg("moved", "ex.com/m/moved", writesA, hasA, "")), 1, 1},
 	}
 	directories := inDirectories(cases)
-	for _, isIgnored := range []bool{false, true} {
+	for _, way := range everyWay {
+		isIgnored := way.isIgnored
 		all := map[string]became{}
 		for name, test := range cases {
 			all[directories[name]] = became{test.before, test.now}
 		}
-		root := repositoryOfCases(t, map[bool]string{true: "gen/"}[isIgnored], map[string]string{".coupling.toml": "[subdomains]\ncore = ['**']\n"}, all)
+		root := repositoryOfCases(t, way.ignored("gen/"), map[string]string{".coupling.toml": "[subdomains]\ncore = ['**']\n"}, all)
 
-		now, then, changed, _ := comparedWith(t, root, "HEAD")
+		now, then, changed, _ := comparedFrom(t, root, "HEAD", way.prepared(t, root, all))
 		changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 
 		for name, test := range cases {
-			t.Run(fmt.Sprintf("%s, ignored %t", name, isIgnored), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s, %s", name, way.name), func(t *testing.T) {
 				wantNew, wantUnsure := test.new, 0
 				if isIgnored && test.unsure > 0 {
 					wantNew, wantUnsure = 0, test.unsure
@@ -434,7 +470,8 @@ func TestAWriteSinceTheChangeIsNewOnlyWhereTheRevisionShowsThatWhatIsGoneWasOnly
 	// Each has a strong coupling by what is there, while what is gone was only read.
 	wereStrong := map[string]bool{"a read, beside a write of a name that is": true, "a read, beside a linkname": true}
 	directories := inDirectories(cases)
-	for _, isIgnored := range []bool{false, true} {
+	for _, way := range everyWay {
+		isIgnored := way.isIgnored
 		all := map[string]became{}
 		for name, test := range cases {
 			files := map[string]string{"go.mod": "module example.com/shop\n", "web/web.go": test.was,
@@ -443,9 +480,9 @@ func TestAWriteSinceTheChangeIsNewOnlyWhereTheRevisionShowsThatWhatIsGoneWasOnly
 			before := together(files, test.files)
 			all[directories[name]] = became{before, together(before, map[string]string{"gen/x.pb.go": "package gen\n\nvar B int\n", "web/web.go": uses(test.now)})}
 		}
-		root := repositoryOfCases(t, map[bool]string{true: "*.pb.go"}[isIgnored], map[string]string{".coupling.toml": "[subdomains]\ncore = ['**']\n"}, all)
+		root := repositoryOfCases(t, way.ignored("*.pb.go"), map[string]string{".coupling.toml": "[subdomains]\ncore = ['**']\n"}, all)
 
-		now, then, changed, _ := comparedWith(t, root, "HEAD")
+		now, then, changed, _ := comparedFrom(t, root, "HEAD", way.prepared(t, root, all))
 		changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 
 		var read []string // the packages of which the code of the revision only read what is gone
@@ -454,7 +491,7 @@ func TestAWriteSinceTheChangeIsNewOnlyWhereTheRevisionShowsThatWhatIsGoneWasOnly
 			if test.isNew || wereStrong[name] {
 				read = append(read, "./"+directory+"/gen")
 			}
-			t.Run(fmt.Sprintf("%s, ignored %t", name, isIgnored), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s, %s", name, way.name), func(t *testing.T) {
 				got, want := ofDirectory(directory, changed, now), test.isInAnyCase
 				if isIgnored {
 					want = test.isNew
@@ -495,7 +532,8 @@ func TestAnIssueThatRisesIsWorseOnlyWhereTheRevisionShowsWhatItWas(t *testing.T)
 		"nothing that is gone":                             {"gen.W = 1", "gen.W = 1; " + rises, true, true},
 	}
 	directories := inDirectories(cases)
-	for _, isIgnored := range []bool{false, true} {
+	for _, way := range everyWay {
+		isIgnored := way.isIgnored
 		all := map[string]became{}
 		for name, test := range cases {
 			web := func(body string) string {
@@ -513,13 +551,13 @@ func TestAnIssueThatRisesIsWorseOnlyWhereTheRevisionShowsWhatItWas(t *testing.T)
 			}
 			all[directories[name]] = became{files, now}
 		}
-		root := repositoryOfCases(t, map[bool]string{true: "*.pb.go"}[isIgnored], map[string]string{".coupling.toml": "[subdomains]\ncore = ['**/lib']\nsupporting = ['**']\n"}, all)
+		root := repositoryOfCases(t, way.ignored("*.pb.go"), map[string]string{".coupling.toml": "[subdomains]\ncore = ['**/lib']\nsupporting = ['**']\n"}, all)
 
-		now, then, changed, _ := comparedWith(t, root, "HEAD")
+		now, then, changed, _ := comparedFrom(t, root, "HEAD", way.prepared(t, root, all))
 		changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 
 		for name, test := range cases {
-			t.Run(fmt.Sprintf("%s, ignored %t", name, isIgnored), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s, %s", name, way.name), func(t *testing.T) {
 				got, want := ofDirectory(directories[name], changed, now), test.inGit
 				if isIgnored {
 					want = test.isWorse
@@ -665,25 +703,26 @@ func TestNothingIsNewByWhatBecameOfAGeneratedFileThatGitIgnored(t *testing.T) {
 			reading("a", "b", "gen"), reading("a", "b", "c", "d"), map[string]string{"gen/x.pb.go": "package gen\n\nvar X int\n"}, "", 1, 0},
 	}
 	directories := inDirectories(cases)
-	for _, isIgnored := range []bool{false, true} {
+	for _, way := range everyWay {
+		isIgnored := way.isIgnored
 		all := map[string]became{}
 		for name, test := range cases {
 			files := map[string]string{"go.mod": "module example.com/shop\n", "core/core.go": core}
 			all[directories[name]] = became{together(files, test.before, test.generated), together(files, test.before, test.now)}
 		}
 		settings := "[subdomains]\ncore = ['**']\n\n[thresholds]\nmax_dependencies = 3\n"
-		root := repositoryOfCases(t, map[bool]string{true: "*.pb.go"}[isIgnored], map[string]string{".coupling.toml": settings}, all)
+		root := repositoryOfCases(t, way.ignored("*.pb.go"), map[string]string{".coupling.toml": settings}, all)
 		for name, test := range cases {
 			if test.inGit != "" {
 				git(t, root, "add", "--force", directories[name]+"/"+test.inGit)
 			}
 		}
 
-		now, then, changed, _ := comparedWith(t, root, "HEAD")
+		now, then, changed, _ := comparedFrom(t, root, "HEAD", way.prepared(t, root, all))
 		changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 
 		for name, test := range cases {
-			t.Run(fmt.Sprintf("%s, ignored %t", name, isIgnored), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s, %s", name, way.name), func(t *testing.T) {
 				got, isNew, unsure := ofDirectory(directories[name], changed, now), test.new, 0
 				if isIgnored {
 					isNew, unsure = isNew+max(0, -test.unsure), max(0, test.unsure)

@@ -68,6 +68,8 @@ type Revision struct {
 	root     string
 	settings *config.Config
 	at       churn.Revision
+	// prepared is where the project prepared the revision, nil where it did not.
+	prepared *prepared
 }
 
 // RevisionOf finds the revision, which is a commit, a branch or a tag, for an analysis of the same directory and with the
@@ -168,9 +170,13 @@ func (r *Revision) copied(directory string, asCheckedOut bool) (revisionCopy, er
 	return made, nil
 }
 
-// treeOf adds to a copy what there is to take of now.
+// treeOf adds to a copy what no revision has: that of the directory where the project prepared this one, or what there is to take of now.
 func (r *Revision) treeOf(made revisionCopy, now *source.Discovery) (tree, error) {
-	what, err := r.take(now, made)
+	take := r.take
+	if r.prepared != nil && now != nil {
+		take = r.takePrepared
+	}
+	what, err := take(now, made)
 	if err != nil {
 		return tree{}, made.explain(err, r.options, r.name)
 	}
@@ -241,6 +247,7 @@ func (r *Revision) notesOf(there tree, found *source.Discovery, told func(taken,
 	what := there.taken.withoutUnused(found)
 	return slices.DeleteFunc([]manifest.Note{
 		manifest.NoteOf(ofNoRevision, func(in manifest.Naming) string { return told(what, in) }),
+		manifest.NoteOf("prepared-not-known", r.mayDiffer),
 		manifest.NoteOf("links-and-submodules", func(in manifest.Naming) string {
 			return r.notReadOf(there.passedOver.Links, there.without.gone, what, in)
 		}),
