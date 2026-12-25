@@ -57,7 +57,7 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		MayBeTestSupport:     testSupportIn(found.Root, found.MayBeTestSupport),
 		SharingPath:          testSupportIn(found.Root, found.SharingPath),
 		Undecided:            directoryNames(found.Root, reading.Undecided),
-		ModulesOutside:       modulesOutside(found),
+		Outside:              namedOutside(found),
 		Unmatched:            unmatched(settings, found, reading.Unread),
 	}
 	facts.OutsideNotRead = reading.OutsideNotRead
@@ -326,10 +326,10 @@ func (u unread) ofProject() []string {
 	return slices.Compact(slices.Sorted(slices.Values(slices.Concat(u.packages, u.notSearched, u.modules, u.closed))))
 }
 
-// modulesOutside are the paths of these modules from the analyzed directory.
-func modulesOutside(found *source.Discovery) []string {
+// namedOutside are the paths of these directories from the analyzed one.
+func namedOutside(found *source.Discovery) []string {
 	var names []string
-	for _, each := range found.ModulesOutside() {
+	for _, each := range found.NamedOutside() {
 		names = append(names, pathFrom(found.Root, each))
 	}
 	return names

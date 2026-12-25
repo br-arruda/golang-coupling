@@ -226,11 +226,11 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 			"modules {names} share their module path with another one, and nothing in the analyzed directory says of which of them an import of another module is, "+
 				"so it has the couplings of each and counts as one, the worst of them, also where one of them lacks the package; "+
 				"a `replace` in the go.mod of the module that imports, or a go.work in the analyzed directory, says it")},
-		{"modules-outside", in.listed(facts.ModulesOutside,
-			"module {names} that a `use` of a go.work or a `replace` names is outside the analyzed directory, so it was not read, and what in it uses the packages here is unknown; "+
-				"analyze a directory that has all of them",
-			"modules {names} that a `use` of a go.work or a `replace` names are outside the analyzed directory, so they were not read, and what in them uses the packages here is unknown; "+
-				"analyze a directory that has all of them")},
+		{"modules-outside", in.listed(facts.Outside,
+			"directory {names} that a `use` or a `replace` names is outside the analyzed one, so no code there was read, and what it uses of the packages here is unknown: "+
+				"none of these is taken for test support; analyze a directory that has all of them",
+			"directories {names} that a `use` or a `replace` names are outside the analyzed one, so no code there was read, and what it uses of the packages here is unknown: "+
+				"none of these is taken for test support; analyze a directory that has all of them")},
 		{"module-partly-read", about(in.nameOf(facts.PartialModule),
 			"Only a part of the module ", " was read, as its go.mod is above the analyzed directory, and "+unknown.inOthers+
 				" unknown; analyze the directory of that go.mod to read all of it.")},

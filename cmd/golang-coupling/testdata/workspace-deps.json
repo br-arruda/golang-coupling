@@ -128,6 +128,10 @@
     ],
     "notes": [
       {
+        "area": "modules-outside",
+        "description": "2 directories (../log and ../sql) that a `use` or a `replace` names are outside the analyzed one, so no code there was read, and what it uses of the packages here is unknown: none of these is taken for test support; analyze a directory that has all of them."
+      },
+      {
         "area": "configuration-outside",
         "description": "The configuration file ../../../../.coupling.toml is outside the analyzed directory, so its patterns start at the directory of that file and those for what was not analyzed are not checked."
       },

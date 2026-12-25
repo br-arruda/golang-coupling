@@ -111,9 +111,8 @@ type Facts struct {
 	// Undecided are the modules that share their path with another one and that an import of a third module may be of, with nothing that
 	// tells which.
 	Undecided []string
-	// ModulesOutside are the modules outside the analyzed directory that the project is built with and that may use it, by a go.work or a
-	// replace.
-	ModulesOutside []string
+	// Outside are the directories outside the analyzed one that a go.work or a go.mod of it names, whose code may use the project.
+	Outside []string
 	// TypeErrors are the packages with errors of types.
 	TypeErrors []string
 	// ImportCycles are the cycles of imports, each as "a -> b -> a".
