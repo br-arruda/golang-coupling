@@ -144,7 +144,9 @@ func directives(file, word string) [][]string {
 		case block == word:
 			found = append(found, unquoted(words))
 		case len(words) > 1 && words[1] == "(":
-			block = words[0]
+			if !slices.Equal(words[2:], []string{")"}) { // or it ends where it starts
+				block = words[0]
+			}
 		case words[0] == word:
 			found = append(found, unquoted(words[1:]))
 		}

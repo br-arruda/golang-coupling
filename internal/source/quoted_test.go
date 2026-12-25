@@ -21,13 +21,15 @@ func TestADirectoryIsNamedAsGoReadsIt(t *testing.T) {
 		`"./a ` + "`" + `b"`, `"./é ü"`, `"./a" // "./b"`, `"./a // b" // c`, `"./=> b"`,
 	} {
 		for name, text := range map[string]struct{ goWork, goMod string }{
-			"a use":                     {goWork: "use " + path + "\n"},
-			"a use in a block":          {goWork: "use (\n\t.\n\t" + path + "\n)\n"},
-			"a replace":                 {goMod: "replace x.io/b => " + path + "\n"},
-			"a replace of a version":    {goMod: `replace "x.io/b" "v1.0.0" => ` + path + "\n"},
-			"a replace in a block":      {goMod: "replace (\n\tx.io/c => ./c\n\tx.io/b => " + path + "\n)\n"},
-			"a replace of a go.work":    {goWork: "use .\nreplace x.io/b => " + path + "\n"},
-			"one in a block of the two": {goWork: "use .\nreplace (\n\tx.io/b v1.0.0 => " + path + "\n)\n"},
+			"a use":                          {goWork: "use " + path + "\n"},
+			"a use in a block":               {goWork: "use (\n\t.\n\t" + path + "\n)\n"},
+			"a replace":                      {goMod: "replace x.io/b => " + path + "\n"},
+			"a replace of a version":         {goMod: `replace "x.io/b" "v1.0.0" => ` + path + "\n"},
+			"a replace in a block":           {goMod: "replace (\n\tx.io/c => ./c\n\tx.io/b => " + path + "\n)\n"},
+			"a replace of a go.work":         {goWork: "use .\nreplace x.io/b => " + path + "\n"},
+			"a use after an empty block":     {goWork: "use ()\nuse " + path + "\n"},
+			"a replace after an empty block": {goMod: "replace ( ) // none\n\nreplace x.io/b => " + path + "\n"},
+			"one in a block of the two":      {goWork: "use .\nreplace (\n\tx.io/b v1.0.0 => " + path + "\n)\n"},
 		} {
 			files := map[string]string{"go.mod": "module example.com/a\n\ngo 1.27\n\nrequire x.io/b v1.0.0\n\n" + text.goMod, "a.go": "package a\n"}
 			if text.goWork != "" {
