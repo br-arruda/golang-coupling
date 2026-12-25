@@ -5,6 +5,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"regexp"
 	"slices"
 	"strconv"
 )
@@ -37,15 +38,30 @@ func (r *reader) addConstants(all map[TypeName]Constant, pkg *unit) {
 }
 
 // textOf writes a type in one way for all that is the same to Go. A part that is long is written after the rest, once, and is a
-// number where it is.
+// number where it is: the place that it has among them by the order in which they are met in the text itself. So the text has no more
+// than the import paths, which a review may still write as others.
 func (r *reader) textOf(of types.Type) string {
-	u := &unnamer{reader: r, made: map[types.Type]types.Type{}, places: map[string]int{}}
-	text := u.textOfType(u.unnamedIn(of))
-	for _, long := range u.long {
-		text += "; " + long
+	u := &unnamer{reader: r, made: map[types.Type]types.Type{}, long: map[string]string{}}
+	var met []string
+	numbered := func(text string) string {
+		return nameOfLong.ReplaceAllStringFunc(text, func(name string) string {
+			if _, isKnown := u.long[name]; !isKnown {
+				return name
+			}
+			if !slices.Contains(met, name) {
+				met = append(met, name)
+			}
+			return "#" + strconv.Itoa(slices.Index(met, name))
+		})
+	}
+	text := numbered(u.textOfType(u.unnamedIn(of)))
+	for i := 0; i < len(met); i++ {
+		text += "; " + numbered(u.long[met[i]])
 	}
 	return text
 }
+
+var nameOfLong = regexp.MustCompile(`#[0-9a-f]{64}`)
 
 // textOfType names each package by the import path that files write, in quotes, as the texts of the declarations do.
 func (r *reader) textOfType(of types.Type) string {
@@ -79,13 +95,9 @@ type unnamer struct {
 	*reader
 	// made is what each type became.
 	made map[types.Type]types.Type
-	// long are the texts of the long parts, and places where each of them is.
-	long   []string
-	places map[string]int
+	// long are the texts of the long parts, by the names that short gives them.
+	long map[string]string
 }
-
-// mostOfPart is the most that a part has in the text of what it is a part of.
-const mostOfPart = 4096
 
 // unnamedIn is a type with no name of a parameter or of a result anywhere in what is written with no name, as two types are the
 // same whatever these are.
@@ -94,13 +106,10 @@ func (u *unnamer) unnamedIn(of types.Type) types.Type {
 		return made
 	}
 	made := u.unnamed(of)
-	if text := u.textOfType(made); len(text) > mostOfPart {
-		if _, isThere := u.places[text]; !isThere {
-			u.places[text] = len(u.long)
-			u.long = append(u.long, text)
-		}
-		name := types.NewTypeName(token.NoPos, nil, "#"+strconv.Itoa(u.places[text]), nil)
-		made = types.NewNamed(name, types.Typ[types.Invalid], nil)
+	if text := u.textOfType(made); isLong(text) && isLong(types.TypeString(made, func(*types.Package) string { return "" })) {
+		// It is long without the import paths, so that another path for the module does not make a part long.
+		u.long[short(text)] = text
+		made = types.NewNamed(types.NewTypeName(token.NoPos, nil, short(text), nil), types.Typ[types.Invalid], nil)
 	}
 	u.made[of] = made
 	return made
@@ -172,8 +181,27 @@ func (u *unnamer) unnamedInMethods(of *types.Interface) *types.Interface {
 			embedded = append(embedded, of)
 		}
 	}
-	slices.SortFunc(embedded, func(a, b types.Type) int { return cmp.Compare(u.textOfType(a), u.textOfType(b)) })
+	slices.SortFunc(embedded, func(a, b types.Type) int {
+		return cmp.Or(cmp.Compare(u.startOf(a), u.startOf(b)), cmp.Compare(u.textOfType(a), u.textOfType(b)))
+	})
 	return types.NewInterfaceType(methods, embedded)
+}
+
+// startOf is how the text of a type starts with its long parts written out, as far as a text can be. The names of these are in no order
+// that stays when an import path is written as another.
+func (u *unnamer) startOf(of types.Type) string {
+	return u.startOfText(u.textOfType(of))
+}
+
+func (u *unnamer) startOfText(text string) string {
+	start, at := "", 0
+	for _, place := range nameOfLong.FindAllStringIndex(text, -1) {
+		if long, isKnown := u.long[text[place[0]:place[1]]]; isKnown && len(start) < mostOfText {
+			start, at = start+text[at:place[0]]+u.startOfText(long), place[1]
+		}
+	}
+	start += text[at:]
+	return start[:min(len(start), mostOfText)]
 }
 
 // withArguments is a type that has a name, with what its type parameters stand for told in the same way.
