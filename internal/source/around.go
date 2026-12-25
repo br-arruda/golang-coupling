@@ -21,6 +21,18 @@ type Around struct {
 	// hidden are the names of Go that the package gives to something of its own. When isBroken, a file may do it that does not parse.
 	hidden   map[string]bool
 	isBroken bool
+	// tied are the names that are not exported and that a //go:linkname of another package reaches.
+	tied map[string]bool
+}
+
+// Tied is the same with the names that are not exported and that a //go:linkname of another package reaches, which no file of this
+// one tells.
+func (a Around) Tied(names []string) Around {
+	a.tied = map[string]bool{}
+	for _, name := range names {
+		a.tied[name] = true
+	}
+	return a
 }
 
 // AroundOf takes the texts of the files of a package that are read, and those of the ones beside them that are not, as for
@@ -54,7 +66,7 @@ func AroundOf(read, unread []string) Around {
 	return of
 }
 
-// With is for the files of one side of a change, with the types that are reached on the other side too.
+// With is for the files of one side of a change, with what is reached on the other side too.
 func (a Around) With(other Around) Around {
 	both := func(one, other map[string]bool) map[string]bool {
 		all := map[string]bool{}
@@ -64,7 +76,7 @@ func (a Around) With(other Around) Around {
 	}
 	return Around{
 		aliases: a.aliases, reached: both(a.reached, other.reached), isLost: a.isLost || other.isLost, literal: both(a.literal, other.literal),
-		hidden: both(a.hidden, other.hidden), isBroken: a.isBroken || other.isBroken,
+		hidden: both(a.hidden, other.hidden), isBroken: a.isBroken || other.isBroken, tied: both(a.tied, other.tied),
 	}
 }
 

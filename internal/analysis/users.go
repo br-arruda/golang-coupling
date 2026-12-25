@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"cmp"
+	"go/ast"
 	"path"
 	"slices"
 	"strings"
@@ -59,6 +60,17 @@ func wholeOf(found *source.Discovery, absent absent, reading *source.Reading) wh
 func (w whole) packageIn(directory string) coupling.Package {
 	found := w.packages[directory]
 	return coupling.Package{ImportPath: found.ImportPath, ModulePath: found.Module.Path}
+}
+
+// tiedIn are the names of a package that are not exported and that a //go:linkname of another one reaches.
+func (w whole) tiedIn(pkg coupling.Package) []string {
+	var tied []string
+	for _, each := range w.Project.Declarations(pkg) {
+		if !ast.IsExported(each.Name[strings.LastIndex(each.Name, ".")+1:]) {
+			tied = append(tied, each.Name)
+		}
+	}
+	return tied
 }
 
 func (w whole) neighbour(pkg coupling.Package) review.Neighbour {
@@ -172,6 +184,11 @@ func (w whole) lostUsesOf(name string, was, is coupling.Package) []coupling.Use 
 			uses = append(uses, coupling.Use{Package: each.Source, Reference: each.Reference})
 		}
 	}
+	for _, each := range w.Project.UsesOf(is, name) { // a directive names what it ties to, whether or not anything declares it
+		if each.Reference.Kind == coupling.Linkname {
+			uses = append(uses, each)
+		}
+	}
 	return uses
 }
 
@@ -195,6 +212,8 @@ func lostWith(owner string, before, now whole, was, is coupling.Package, removed
 func kindOfUse(left coupling.Use, of coupling.DeclarationKind, were []coupling.Use) coupling.Kind {
 	told := left.Reference.Kind
 	switch {
+	case told == coupling.Linkname:
+		return told
 	case of == coupling.FieldDeclaration && told == coupling.Call:
 		return coupling.FieldRead
 	case of == coupling.VariableDeclaration && told != coupling.VariableWrite:

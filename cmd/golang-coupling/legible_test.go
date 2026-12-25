@@ -228,7 +228,7 @@ func TestANameInTheCodeThatIsNotReadAsItIsActsOnNobody(t *testing.T) {
 		{[]string{"--no-git", "--all"}, `"hidden\x1b[2K"`}, {[]string{"--no-git", "--summary", "--all"}, "./core"}, {[]string{"--no-git", "--ai"}, `"hidden\x1b[2K"`},
 		{[]string{"--check", "--fail-on", "low"}, "./core"}, {[]string{"--no-git", "--hotspots", "--verbose"}, "./core"},
 		{[]string{"--impact", "core", "--all"}, "use"}, {[]string{"--trace", "V\u3164"}, `V\u3164`}, {[]string{"--trace", "V"}, `- "V\u3164" (variable`},
-		{[]string{"--trace", "hidden"}, `"y\x1b[1A" (Linkname`}, {[]string{"--baseline", "HEAD"}, "core"}, {[]string{"--changed-since", "HEAD", "--all"}, `"U\u3164" (VariableWrite`},
+		{[]string{"--trace", "hidden"}, `"y\x1b[1A" (Linkname`}, {[]string{"--baseline", "HEAD"}, "core"}, {[]string{"--changed-since", "HEAD", "--all"}, `"y\x1b[1A" (Linkname`},
 		{[]string{"--changed-since", "HEAD"}, `New\u3164 (function)`}, {[]string{"--json"}, `hidden\u001b[2K`}, {[]string{"--agent", "--changed-since", "HEAD"}, `New\u3164`},
 		{[]string{"--agent", "--focus", "core"}, `V\u3164`},
 	} {

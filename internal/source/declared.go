@@ -169,6 +169,7 @@ type declaration struct {
 // add keeps a declaration with its line. One that is not visible shows nothing.
 func (d *declaration) add(at token.Pos, declared Declared) {
 	declared.Line = d.files.PositionFor(at, false).Line
+	declared.Visible = declared.Visible || d.around.tied[declared.Name]
 	if !declared.Visible {
 		declared.Seen = ""
 	}

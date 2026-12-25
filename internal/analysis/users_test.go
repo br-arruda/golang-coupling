@@ -376,3 +376,40 @@ func TestTheUsesOfWhatATypeNoLongerHasFromOneThatItEmbeddedAreLeft(t *testing.T)
 		}
 	}
 }
+
+func TestANewUseOfWhatATypeHasIsNotLeftFromATypeThatItEmbedded(t *testing.T) {
+	of := func(declared string) string {
+		return "package store\n\ntype Base struct{ N int }\n\ntype T struct{ " + declared + " }\n\nfunc New() (made T) { return }\n"
+	}
+	_, got := usesAfter(t, map[string]string{"go.mod": goModOfShop, "store/store.go": of("Base"), "web/web.go": webOfShop + "var A = store.New().N\n"},
+		map[string]string{"store/store.go": of("Base Base; Own int"), "web/web.go": webOfShop + "var A = store.New().N\n\nvar B = store.New().Own\n"})
+
+	if want := "store [web] [] anyone\n  T.Base; left in web: FieldRead T.N web/web.go:5\nweb [] [] anyone\n"; got != want {
+		t.Errorf("the uses are\n%s\nwant\n%s", got, want)
+	}
+}
+
+// A name that is not exported is of others all the same where a //go:linkname of theirs reaches it.
+func TestAChangeOfANameThatALinknameReachesIsForThePackageThatTiesIt(t *testing.T) {
+	const ties = "package web\n\nimport _ \"unsafe\"\n\n//go:linkname hold example.com/shop/store.hold\nfunc hold()\n\n//go:linkname drop example.com/shop/store.(*pool).drop\nfunc drop()\n\n" +
+		"//go:linkname gone example.com/shop/store.gone\nfunc gone()\n"
+	root := repositoryOf(t, map[string]string{
+		"go.mod": goModOfShop, "web/web.go": ties,
+		"store/store.go": "package store\n\ntype pool struct{}\n\nfunc (*pool) drop() {}\n\nfunc (*pool) own() {}\n\nfunc hold() {}\n\nfunc gone() {}\n\nfunc other() {}\n",
+	})
+	write(t, filepath.Join(root, "store", "store.go"), "package store\n\ntype pool struct{}\n\nfunc (*pool) drop(int) {}\n\nfunc (*pool) own(int) {}\n\nfunc hold() { other(1) }\n\nfunc other(int) {}\n")
+
+	got := reviewOf(t, root, "HEAD")
+
+	want := "store [web] [] anyone\n" +
+		"  gone; by web: Linkname gone web/web.go:11; left in web: Linkname gone web/web.go:11\n" +
+		"  pool.drop; by web: Linkname pool.drop web/web.go:8\n" +
+		"  hold; by web: Linkname hold web/web.go:5\n"
+	if told := usesIn(got); told != want {
+		t.Errorf("the uses are\n%s\nwant\n%s", told, want)
+	}
+	if told, want := packagesIn(got), "store example.com/shop/store store store/store.go; removed gone store/store.go:11; changed-for-others pool.drop store/store.go:5; "+
+		"changed-inside hold store/store.go:9; changed-inside other store/store.go:11; changed-inside pool.own store/store.go:7\n"; told != want {
+		t.Errorf("the packages are\n%s\nwant\n%s", told, want)
+	}
+}
