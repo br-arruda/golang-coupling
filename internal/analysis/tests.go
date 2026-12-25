@@ -74,18 +74,19 @@ func (r *reviewer) findTests(settings rules) {
 }
 
 // takeFiles gives a directory the changed packages that its test files import, and says whether it is a candidate.
-func takeFiles(candidate *review.Candidate, files []source.TestedFile, changed map[string]review.Neighbour) bool {
+func takeFiles(candidate *review.Candidate, files []source.TestedFile, changed map[string][]review.Neighbour) bool {
 	isBuilt, isImportBuilt := false, false
 	for _, file := range files {
 		isBuilt = isBuilt || file.Builds
 		for _, importPath := range file.Imports {
-			neighbour, isChanged := changed[importPath]
-			if !isChanged || neighbour.Directory == candidate.Directory {
-				continue
-			}
-			isImportBuilt = isImportBuilt || file.Builds
-			if !slices.Contains(candidate.Imports, neighbour) {
-				candidate.Imports = append(candidate.Imports, neighbour)
+			for _, neighbour := range changed[importPath] {
+				if neighbour.Directory == candidate.Directory {
+					continue
+				}
+				isImportBuilt = isImportBuilt || file.Builds
+				if !slices.Contains(candidate.Imports, neighbour) {
+					candidate.Imports = append(candidate.Imports, neighbour)
+				}
 			}
 		}
 	}
@@ -156,8 +157,8 @@ func (r *reviewer) usesByDirectory() map[string][]review.Used {
 }
 
 // changedForTests are the packages in which something that they declare is otherwise, or may be, by the import paths that
-// they have and had.
-func (r *reviewer) changedForTests() map[string]review.Neighbour {
+// they have and had. Two may have one path, in two modules, and nothing tells which one a test imports.
+func (r *reviewer) changedForTests() map[string][]review.Neighbour {
 	differs := map[string]bool{}
 	for directory, each := range r.touched {
 		differs[directory] = each.isUncompared
@@ -168,12 +169,12 @@ func (r *reviewer) changedForTests() map[string]review.Neighbour {
 			differs[directory] = true
 		}
 	}
-	changed := map[string]review.Neighbour{}
+	changed := map[string][]review.Neighbour{}
 	for directory, is := range differs {
 		for _, side := range []whole{r.before, r.now} {
 			for _, packages := range []map[string]source.Package{side.packages, side.support} {
 				if pkg, isThere := packages[directory]; is && isThere {
-					changed[pkg.ImportPath] = review.Neighbour{ImportPath: pkg.ImportPath, Directory: directory}
+					changed[pkg.ImportPath] = append(changed[pkg.ImportPath], review.Neighbour{ImportPath: pkg.ImportPath, Directory: directory})
 				}
 			}
 		}

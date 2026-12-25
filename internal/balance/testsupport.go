@@ -10,13 +10,7 @@ import (
 // in the later one told as such, and not as resolved. They are those about the package, and those of a hub that would be one still with
 // these dependents. A package is the same as it is for an issue, by its directory or by its import path.
 func (c Comparison) SetTestSupportAside(before, now *coupling.Project, limits Limits) Comparison {
-	isSupport := map[string]bool{}
-	for _, each := range now.TestSupport() {
-		isSupport[now.DisplayName(each)], isSupport[each.ImportPath] = true, true
-	}
-	left := func(pkg coupling.Package) bool {
-		return isSupport[before.DisplayName(pkg)] || isSupport[pkg.ImportPath]
-	}
+	left := func(pkg coupling.Package) bool { return now.IsTestSupport(before.DisplayName(pkg), pkg) }
 	isLeft, dependents := map[string]bool{}, map[string]int{}
 	for _, each := range before.Packages() {
 		isLeft[each.ImportPath] = left(each)

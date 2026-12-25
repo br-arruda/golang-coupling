@@ -172,8 +172,8 @@ func TestNothingIsLookedForWhenNothingThatWasThereIsOtherwise(t *testing.T) {
 	if want := "store [] [] anyone\n"; got != want {
 		t.Errorf("the uses are\n%s\nwant\n%s", got, want)
 	}
-	if notes := of.Unknown.Manifest.Notes; len(notes) != 1 || notes[0].Name != "type-errors" || len(of.Unknown.AtRevision) > 0 {
-		t.Errorf("the notes are %+v and of the revision %+v, want the error of types once, as the issues come from a whole reading", notes, of.Unknown.AtRevision)
+	if notes := of.Unknown.Manifest.Notes; len(notes) != 1 || notes[0].Name != "type-errors" || len(of.Unknown.AtRevision) != 1 || of.Unknown.AtRevision[0].Name != "names-not-at-the-revision" {
+		t.Errorf("the notes are %+v and of the revision %+v, want the error of types once, as the issues come from a whole reading, and what it leaves unsure there", notes, of.Unknown.AtRevision)
 	}
 }
 

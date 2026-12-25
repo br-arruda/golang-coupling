@@ -240,16 +240,16 @@ func TestAPackageThatUsesGeneratedCodeSinceTheChangeIsNewBesideOneWhoseNameChang
 	write(t, filepath.Join(repository, "web", "web.go"), uses("B"))
 	write(t, filepath.Join(repository, "more", "more.go"), uses("B"))
 
-	now, then, changed, note := comparedWith(t, repository, "HEAD")
+	now, then, changed, _ := comparedWith(t, repository, "HEAD")
 	changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 
 	if len(changed.New) != 1 || changed.New[0].Source != "example.com/shop/more" || len(changed.NotCompared) != 1 || changed.NotCompared[0].Source != "example.com/shop/web" {
 		t.Errorf("the comparison is %+v, want the issue of more as new and that of web as not compared", changed)
 	}
-	want := "1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 that git ignores (gen/gen.go). " +
-		"1 package with such a file (./gen) does not have there what the code of the revision uses of it, and that code may do more than read it, as write it, give its address away or convert it, so its couplings with that code are not compared: " +
+	const want = "The code of the revision uses names that were not found there, as those of code that is generated and that git did not have then, or that the configuration leaves out. " +
+		"It may do more than read those of 1 package (./gen), as write one, give its address away or convert to it, so its couplings there are not compared: " +
 		"an issue about them is told apart, and fails no gate."
-	if note != want {
+	if note := noteNamed(then.Manifest, "names-not-at-the-revision"); note != want {
 		t.Errorf("the note is\n%q, want\n%q", note, want)
 	}
 }
@@ -423,7 +423,7 @@ func TestAWriteSinceTheChangeIsNewOnlyWhereTheRevisionShowsThatWhatIsGoneWasOnly
 		"a read, beside a write of a name that is":    {uses("println(gen.A); gen.Own = 1"), "gen.B = 1", nil, false, false},
 		"a read, beside a conversion through a name":  {uses("println(gen.A); _ = (*gen.Kept)(gen.P(a))"), "gen.B = 1", nil, false, false},
 		"a read, beside a linkname":                   {uses("println(gen.A)") + "\n//go:linkname own example.com/shop/gen.hidden\nfunc own()\n", "gen.B = 1", nil, false, false},
-		"a read, and a name that now lacks as well":   {uses("println(gen.A); gen.Never = 1"), "gen.Never = 1; gen.B = 1", nil, false, true},
+		"a read, and a name that now lacks as well":   {uses("println(gen.A); gen.Never = 1"), "gen.Never = 1; gen.B = 1", nil, false, false},
 		"a read, with an ignored file of the package": {uses("println(gen.A)"), "gen.B = 1", map[string]string{"web/more.pb.go": "package web\n"}, false, true},
 		"a read, with an ignored file of it that a tool is told to have written": {uses("println(gen.A)"), "gen.B = 1",
 			map[string]string{"web/more.pb.go": marked + "package web\n"}, true, true},
@@ -440,7 +440,7 @@ func TestAWriteSinceTheChangeIsNewOnlyWhereTheRevisionShowsThatWhatIsGoneWasOnly
 		}
 		root := repositoryOfCases(t, map[bool]string{true: "*.pb.go"}[isIgnored], map[string]string{".coupling.toml": "[subdomains]\ncore = ['**']\n"}, all)
 
-		now, then, changed, note := comparedWith(t, root, "HEAD")
+		now, then, changed, _ := comparedWith(t, root, "HEAD")
 		changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 
 		var read []string // the packages of which the code of the revision only read what is gone
@@ -464,7 +464,7 @@ func TestAWriteSinceTheChangeIsNewOnlyWhereTheRevisionShowsThatWhatIsGoneWasOnly
 			})
 		}
 		slices.Sort(read)
-		told := fmt.Sprintf("%d packages with such files (%s) do not have there what the code of the revision only reads of them", len(read), strings.Join(read, ", "))
+		told, note := fmt.Sprintf("It only reads those of %d packages (%s)", len(read), strings.Join(read, ", ")), noteNamed(then.Manifest, "names-not-at-the-revision")
 		if isIgnored && !strings.Contains(note, told) {
 			t.Errorf("the note is %q, want one with %q", note, told)
 		}
@@ -480,9 +480,10 @@ func TestThePackageWithCodeOfNoRevisionThatTheRevisionOnlyReadIsNamed(t *testing
 	write(t, filepath.Join(repository, "gen", "x.pb.go"), "package gen\n\nvar B int\n")
 	write(t, filepath.Join(repository, "web", "web.go"), fmt.Sprintf(uses, "gen.B = 1"))
 
-	_, _, _, note := comparedWith(t, repository, "HEAD")
+	_, then, _, _ := comparedWith(t, repository, "HEAD")
 
-	const want = "1 package with such a file (./gen) does not have there what the code of the revision only reads of it, so a strong coupling of that code with it that is new is told as new, "
+	const want = "It only reads those of 1 package (./gen), so a strong coupling there that is new is told as new, "
+	note := noteNamed(then.Manifest, "names-not-at-the-revision")
 	if !strings.Contains(note, want) {
 		t.Errorf("the note is %q, want one with %q", note, want)
 	}
@@ -510,6 +511,85 @@ func TestAWriteSinceTheChangeIsNotToldAsNewByAPackageThatWasNotFound(t *testing.
 
 		if len(then.Unsure.Packages) != 0 || len(changed.New) != 0 || len(changed.NotCompared) != 1 {
 			t.Errorf("the comparison is %+v with %+v, want the write as not compared, for its coupling alone, where the revision read %s\n%s", changed, then.Unsure, read, note)
+		}
+	}
+}
+
+// The code of the revision used what a generated file had. That file is ignored still, is in git since the change, is gone, or what it had
+// is in another file now: what that code did is the same in each, and so is what is new.
+func TestNothingIsNewByWhatBecameOfAGeneratedFileThatGitIgnored(t *testing.T) {
+	t.Parallel()
+	const (
+		core = "package core\n\nvar V int\n\ntype Item struct{ N int }\n"
+		of   = "package use\n\nimport \"example.com/shop/core\"\n\nfunc Do() { %s }\n"
+		made = "package core\n\nvar G int\n\nfunc NewT() *int { return nil }\n"
+	)
+	useOf := func(what string) map[string]string { return map[string]string{"use/use.go": fmt.Sprintf(of, what)} }
+	reading := func(others ...string) map[string]string {
+		files, imports, body := map[string]string{}, "", ""
+		for _, each := range others {
+			if each != "gen" {
+				files[each+"/p.go"] = "package " + each + "\n\nvar X int\n"
+			}
+			imports, body = imports+"\t\"example.com/shop/"+each+"\"\n", body+"var _ = "+each+".X\n"
+		}
+		files["use/use.go"] = "package use\n\nimport (\n" + imports + ")\n\n" + body
+		return files
+	}
+	through := map[string]string{"use/use.go": "package use\n\nimport (\n\t\"unsafe\"\n\n\t\"example.com/shop/core\"\n\t\"example.com/shop/gen\"\n)\n\n" +
+		"var made = gen.NewT()\n\nfunc Do() any { return (*core.Item)(unsafe.Pointer(made)) }\n"}
+	cases := map[string]struct {
+		before, now map[string]string
+		// generated is what the ignored file had at the revision, and inGit says that git has it now.
+		generated map[string]string
+		inGit     string
+		new       int
+		// unsure is how many issues are not compared when the revision did not have the file.
+		unsure int
+	}{
+		"it is in git now": {useOf("core.G = 1"), map[string]string{"core/x.pb.go": made}, map[string]string{"core/x.pb.go": made}, "core/x.pb.go", 0, 1},
+		"it is gone, and its user writes another variable": {useOf("core.G = 1"), useOf("core.V = 1"), map[string]string{"core/x.pb.go": made}, "", 0, 1},
+		"it is gone, and a person writes what it had":      {useOf("core.G = 1"), map[string]string{"core/core.go": core + "\nvar G int\n"}, map[string]string{"core/x.pb.go": made}, "", 0, 1},
+		"it is gone, and its user is a hub by another package": {
+			reading("a", "b", "c", "gen"), reading("a", "b", "c", "d"), map[string]string{"gen/x.pb.go": "package gen\n\nvar X int\n"}, "", 0, 1},
+		"it is gone, and its user is no worse a hub": {
+			reading("a", "b", "c", "d", "e", "f", "gen"), reading("a", "b", "c", "d", "e", "f", "g"), map[string]string{"gen/x.pb.go": "package gen\n\nvar X int\n"}, "", 0, 1},
+		"it is gone, and what it had was converted to a type of a third package": {through, useOf("core.V = 1"),
+			map[string]string{"gen/x.pb.go": "package gen\n\nfunc NewT() *int { return nil }\n"}, "", 0, 1},
+		"it is gone, and its user, which uses it still, was a hub with it": {
+			reading("a", "b", "c", "gen"), reading("a", "b", "c", "d", "gen"), map[string]string{"gen/x.pb.go": "package gen\n\nvar X int\n"}, "", 0, 1},
+		"it is gone, and its user only read it": {useOf("println(core.G)"), useOf("core.V = 1"), map[string]string{"core/x.pb.go": made}, "", 1, 0},
+		"it is gone, and its user was within the limit with it": {
+			reading("a", "b", "gen"), reading("a", "b", "c", "d"), map[string]string{"gen/x.pb.go": "package gen\n\nvar X int\n"}, "", 1, 0},
+	}
+	directories := inDirectories(cases)
+	for _, isIgnored := range []bool{false, true} {
+		all := map[string]became{}
+		for name, test := range cases {
+			files := map[string]string{"go.mod": "module example.com/shop\n", "core/core.go": core}
+			all[directories[name]] = became{together(files, test.before, test.generated), together(files, test.before, test.now)}
+		}
+		settings := "[subdomains]\ncore = ['**']\n\n[thresholds]\nmax_dependencies = 3\n"
+		root := repositoryOfCases(t, map[bool]string{true: "*.pb.go"}[isIgnored], map[string]string{".coupling.toml": settings}, all)
+		for name, test := range cases {
+			if test.inGit != "" {
+				git(t, root, "add", "--force", directories[name]+"/"+test.inGit)
+			}
+		}
+
+		now, then, changed, _ := comparedWith(t, root, "HEAD")
+		changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
+
+		for name, test := range cases {
+			t.Run(fmt.Sprintf("%s, ignored %t", name, isIgnored), func(t *testing.T) {
+				got, unsure := ofDirectory(directories[name], changed, now), 0
+				if isIgnored {
+					unsure = test.unsure
+				}
+				if len(got.added) != test.new || len(got.worsened) != 0 || len(got.unknown) != unsure {
+					t.Errorf("the comparison is %+v, want %d new, none worse and %d not compared", got, test.new, unsure)
+				}
+			})
 		}
 	}
 }

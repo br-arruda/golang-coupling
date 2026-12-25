@@ -56,6 +56,14 @@ func TestAPackageOfTheProjectThatIsImportedAndHasNoFileToReadIsUnread(t *testing
 		"the same with a replace": {files: map[string]string{
 			"go.mod": "module example.com/shop\n\nrequire example.com/shop/api v1.0.0\n\nreplace example.com/shop/api => ./api\n", "web/web.go": importing("example.com/shop/api/old"),
 			"api/go.mod": "module example.com/shop/api\n", "api/api.go": "package api\n"}, want: "api/old"},
+		"the same with a replace of another module of the project": {files: map[string]string{
+			"go.mod": "module example.com/shop\n\nrequire example.com/shop/api v1.0.0\n", "web/web.go": importing("example.com/shop/api/old"),
+			"tool/go.mod": "module example.com/shop/tool\n\nreplace example.com/shop/api => ../api\n", "tool/tool.go": "package tool\n",
+			"api/go.mod": "module example.com/shop/api\n", "api/api.go": "package api\n"}, want: "api/old"},
+		"the same with a replace of another module by another directory": {files: map[string]string{
+			"go.mod": "module example.com/shop\n\nrequire example.com/shop/api v1.0.0\n", "web/web.go": importing("example.com/shop/api/old"),
+			"tool/go.mod": "module example.com/shop/tool\n\nreplace example.com/shop/api => ../../elsewhere\n", "tool/tool.go": "package tool\n",
+			"api/go.mod": "module example.com/shop/api\n", "api/api.go": "package api\n"}, want: "published api/old"},
 		"the same with a go.work": {files: map[string]string{
 			"go.mod": "module example.com/shop\n\nrequire example.com/shop/api v1.0.0\n", "go.work": "use (\n\t.\n\t./api\n)\n", "web/web.go": importing("example.com/shop/api/old"),
 			"api/go.mod": "module example.com/shop/api\n", "api/api.go": "package api\n"}, want: "api/old"},

@@ -26,7 +26,7 @@ func (u *user) addAlone(name *ast.Ident, around []ast.Node) {
 		return
 	}
 	kind := u.outsideKind(place{name, around}.withoutParentheses())
-	u.alone[name.Name] = append(u.alone[name.Name], nameUse{u.referenceAt(kind, name.Name, name.Pos()), declaredWithName(name, around)})
+	u.alone[name.Name] = append(u.alone[name.Name], nameUse{reference: u.referenceAt(kind, name.Name, name.Pos()), of: declaredWithName(name, around)})
 }
 
 // standsAlone says whether a name uses what a file, a package or an import with a dot declares under it. It is false for a
