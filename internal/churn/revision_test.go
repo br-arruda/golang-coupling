@@ -178,7 +178,7 @@ func TestARevisionThatIsNotReadAsItIsIsQuotedInWhatGivesIt(t *testing.T) {
 		{whole.dir, "turned\u202e", "the branch \"origin/turned\\u202e\" of a remote does: give \"origin/turned\\u202e\" in its place"},
 	} {
 		if _, err := located(t, test.directory).RevisionOf(test.name); err == nil || !strings.Contains(err.Error(), test.want) {
-			t.Errorf("the error of the revision %q is %v, want in it %q", test.name, err, test.want)
+			t.Errorf("the error of the revision %q is %q, want in it %q", test.name, err, test.want)
 		}
 	}
 }

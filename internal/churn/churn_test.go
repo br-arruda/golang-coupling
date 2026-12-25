@@ -592,10 +592,10 @@ func wantFailure(t *testing.T, path string, want error, message string) {
 		}
 	}
 	if err == nil || !strings.Contains(err.Error(), message) {
-		t.Errorf("the error is %v, want it to contain %q", err, message)
+		t.Errorf("the error is %q, want it to contain %q", err, message)
 	}
 	if !reflect.DeepEqual(history, churn.History{}) {
-		t.Errorf("the failure %v came with the history %+v, want none", err, history)
+		t.Errorf("the failure %q came with the history %+v, want none", err, history)
 	}
 }
 
@@ -607,7 +607,7 @@ func TestAPathOutsideOfARepositoryIsSaidSo(t *testing.T) {
 
 	turned := filepath.Join(directory, "turned\u202e")
 	if err := os.Mkdir(turned, 0o750); err != nil {
-		t.Fatal(err)
+		t.Fatalf("%q", err)
 	}
 	wantFailure(t, turned, churn.ErrNoRepository, strconv.Quote(turned)+" is not inside a git repository")
 

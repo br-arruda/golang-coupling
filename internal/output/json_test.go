@@ -161,7 +161,7 @@ func TestADocumentEscapesWhatIsNotReadAsItIsAndKeepsItsValue(t *testing.T) {
 
 	want := "[\n  \"é 日本\u00a0😀 \\u001b\\u007f\\u009b\\u200b\\u202e\\udb40\\udc41\\n<b>\"\n]\n"
 	if text.String() != want {
-		t.Errorf("the document is\n%s\nwant\n%s", text.String(), want)
+		t.Errorf("the document is\n%q\nwant\n%q", text.String(), want)
 	}
 	var got []string
 	if err := json.Unmarshal([]byte(text.String()), &got); err != nil || len(got) != 1 || got[0] != name {

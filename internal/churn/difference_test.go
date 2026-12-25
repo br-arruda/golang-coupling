@@ -153,7 +153,7 @@ func TestAFileWithAnyCharacterInItsNameIsComparedByItsContent(t *testing.T) {
 	r.commitChange(daysAgo(9), same, changed)
 	r.change(changed)
 	if err := os.Chtimes(filepath.Join(r.dir, same), present, present); err != nil {
-		t.Fatal(err)
+		t.Fatalf("%q", err)
 	}
 
 	if got, want := differences(t, r, "HEAD"), []string{changed + " is is"}; !slices.Equal(got, want) {

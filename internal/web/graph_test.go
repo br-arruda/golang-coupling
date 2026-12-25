@@ -144,7 +144,7 @@ func wantTies(t *testing.T, of string, got []string, want ...string) {
 func wantText(t *testing.T, of, got, want string) {
 	t.Helper()
 	if got != want {
-		t.Errorf("%s: the text is\n%s\nwant\n%s", of, got, want)
+		t.Errorf("%s: the text is\n%q\nwant\n%q", of, got, want)
 	}
 }
 
@@ -434,7 +434,7 @@ func TestTheGraphHasTheNamesThatTheTerminalPrints(t *testing.T) {
 		graphsOf([]byte(document)).answer(answer, query)
 		var got graph
 		if err := json.Unmarshal(answer.Body.Bytes(), &got); err != nil {
-			t.Fatalf("%q is answered\n%s\n(error %v)", query, answer.Body, err)
+			t.Fatalf("%q is answered\n%q\n(error %v)", query, answer.Body, err)
 		}
 		return got
 	}
@@ -449,12 +449,12 @@ func TestTheGraphHasTheNamesThatTheTerminalPrints(t *testing.T) {
 		t.Errorf("the nodes are %q, want %q", names, want)
 	}
 	if len(whole.Inside) != 1 || whole.Inside[0].Name != `"./in/a\u200b/"` {
-		t.Fatalf("the directories inside are %+v, want one with the name of the terminal", whole.Inside)
+		t.Fatalf("the directories inside are %#v, want one with the name of the terminal", whole.Inside)
 	}
 	below := ask(whole.Inside[0].Query)
 	wantText(t, "the title", below.Title, `The couplings inside "./in/a\u200b/"`)
 	if len(below.Couplings) != 3 {
-		t.Errorf("the directory has the couplings %+v, want the three of its packages", below.Couplings)
+		t.Errorf("the directory has the couplings %#v, want the three of its packages", below.Couplings)
 	}
 }
 
