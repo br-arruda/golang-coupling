@@ -262,7 +262,7 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 			{"kit/kit.go": moved("old.org/one", "two/t")}, {"kit/kit.go": moved("old.org/shop", "two/t")}, {"kit/kit.go": moved("example.com/shop", "two/t")},
 		}, altered("Page")},
 		"a package of the module in the place of one from outside": {"var _ = kit.Page()", []map[string]string{
-			{"kit/kit.go": "package kit\n\nimport \"example.com/shop/one\"\nimport \"example.org/t\"\n\nfunc Page() (_ t.T) { return }\n\nfunc More() (_ one.T) { return }\n", "one/one.go": "package one\n\ntype T int\n", "t/t.go": "package t\n\ntype T int\n"},
+			{"kit/kit.go": "package kit\n\nimport \"example.com/shop/one\"\nimport \"a.org/t\"\n\nfunc Page() (_ t.T) { return }\n\nfunc More() (_ one.T) { return }\n", "one/one.go": "package one\n\ntype T int\n", "t/t.go": "package t\n\ntype T int\n"},
 			{"kit/kit.go": "package kit\n\nimport \"example.com/shop/one\"\nimport \"example.com/shop/t\"\n\nfunc Page() (_ t.T) { return }\n\nfunc More() (_ one.T) { return }\n"},
 		}, altered("Page")},
 		"the package at the root of the module in the place of one from outside": {"var _ = kit.Page()", []map[string]string{
