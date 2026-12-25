@@ -57,6 +57,7 @@ func TestWhatAPartialCloneLacksLowersNoSeverity(t *testing.T) {
 }
 
 func TestAPartialCloneWithoutTheListsOfFilesHasNoHistory(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, writesAVariable)
 	commitChanges(t, repository, 3, filepath.Join(repository, "internal", "rates", "now.go"))
 

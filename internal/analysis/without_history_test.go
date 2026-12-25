@@ -78,6 +78,7 @@ func balancedProject() map[string]string {
 }
 
 func TestWithoutTheHistoryNoProjectIsAnA(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, balancedProject())
 	commitChange(t, repository, filepath.Join(repository, "hub", "use0.go")) // the first is wide, and alone it is no evidence
 
@@ -93,6 +94,7 @@ func TestWithoutTheHistoryNoProjectIsAnA(t *testing.T) {
 }
 
 func TestAProjectWithAHiddenCouplingIsNotBetterWithoutItsHistory(t *testing.T) {
+	t.Parallel()
 	const large = "example.com/shop/p2 -> 241 functions, 0 types"
 	for _, test := range []struct {
 		name          string

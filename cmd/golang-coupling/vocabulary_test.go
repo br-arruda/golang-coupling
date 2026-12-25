@@ -24,7 +24,7 @@ func typesOfAnAPI(t *testing.T, statements int) string {
 }
 
 func TestAVocabularyIsLowInEachOutputInTheGateAndInThePanel(t *testing.T) {
-	const what = "The package is a vocabulary: it is large only by its types (functions: 0/120, types: 70/60) and runs 700 statements of its own (threshold: 700)."
+	const what = "The package is a vocabulary: it is large only by its types (functions: 0/120, types: 70/60) and has little code of its own (functions and methods together: 1/120, statements: 700/700)."
 	vocabulary := typesOfAnAPI(t, 700)
 
 	gate := succeed(t, "--check", "--fail-on", "medium", "--min-grade", "f", vocabulary)
@@ -50,6 +50,39 @@ func TestAPackageOfTypesThatRunsMoreCodeStaysAGodPackageThatCounts(t *testing.T)
 
 	if want := "[Medium] God Package: ./api"; status != 1 || !strings.Contains(stdout.String(), want) {
 		t.Errorf("the gate exited %d, says %q and printed\n%s\nwant 1 and %q", status, stderr.String(), stdout.String(), want)
+	}
+}
+
+// servicesOf is a project whose package p, declared Core, has 125 services with five methods each, which run this body.
+func servicesOf(t *testing.T, body string) string {
+	t.Helper()
+	var text strings.Builder
+	text.WriteString("package p\n\ntype DB struct{}\n\nfunc (d *DB) Do(what string, a, b int) int { return a + b }\n\n")
+	for _, helper := range []string{"validate", "taxed", "rate", "fee"} {
+		fmt.Fprintf(&text, "func %s(n int) int { return n }\n\n", helper)
+	}
+	for i := range 125 {
+		fmt.Fprintf(&text, "type Svc%d struct{ db *DB }\n\n", i)
+		for _, method := range []string{"Create", "Pay", "Mail", "Ship", "Bill"} {
+			fmt.Fprintf(&text, "func (s *Svc%d) %s(id, n int) int {\n%s}\n\n", i, method, strings.ReplaceAll(body, "WHAT", method))
+		}
+	}
+	return projectOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n\ngo 1.24\n", "p/p.go": text.String(),
+		".coupling.toml": "[subdomains]\ncore = [\"p\"]\n",
+	})
+}
+
+func TestALayerOfServicesIsNoVocabularyHoweverShortItsMethodsAre(t *testing.T) {
+	for of, body := range map[string]string{
+		"one expression":      "\treturn s.db.Do(\"WHAT\", validate(id), taxed(n)*rate(id)+fee(n))\n",
+		"two local variables": "\tv := validate(id)\n\tt := taxed(n)*rate(id) + fee(n)\n\treturn s.db.Do(\"WHAT\", v, t)\n",
+	} {
+		var stdout, stderr strings.Builder
+		status := run([]string{"--check", "--fail-on", "high", "--min-grade", "f", servicesOf(t, body)}, present, &stdout, &stderr)
+		if want := "[High] God Package: ./p"; status != 1 || !strings.Contains(stdout.String(), want) {
+			t.Errorf("%s in each method: the gate exited %d, says %q and printed\n%s\nwant 1 and %q", of, status, stderr.String(), stdout.String(), want)
+		}
 	}
 }
 

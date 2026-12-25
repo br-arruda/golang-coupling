@@ -2,6 +2,7 @@ package analysis_test
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -81,6 +82,7 @@ func shopWithTests() map[string]string {
 	}
 }
 
+// The cases are modules of one repository, and one change has what each of them changes.
 func TestTheCandidatesOfAChangeHaveTheirReasons(t *testing.T) {
 	t.Parallel()
 	const (
@@ -88,7 +90,7 @@ func TestTheCandidatesOfAChangeHaveTheirReasons(t *testing.T) {
 		imported = "e2e example.com/shop/e2e from .: imports store\nslow example.com/shop/slow from .: imports store not built\n" +
 			"tools/x example.com/tools/x from tools: imports store\n"
 	)
-	for name, test := range map[string]struct {
+	cases := map[string]struct {
 		files map[string]string
 		want  string
 	}{
@@ -138,9 +140,6 @@ func TestTheCandidatesOfAChangeHaveTheirReasons(t *testing.T) {
 			"other example.com/shop/other from .: changed\nboth example.com/shop/both from .: imports other not built\n",
 		},
 		"no Go file": {map[string]string{"README.md": "More.\n"}, ""},
-		"a module below, out of the workspace": {
-			map[string]string{"go.work": "use .\n", "tools/x/x.go": "package x\n\nfunc New() {}\n"}, "tools/x example.com/tools/x from tools: changed out of the workspace\n",
-		},
 		"a module below": {
 			map[string]string{"tools/x/x.go": "package x\n\nfunc New() {}\n"}, "tools/x example.com/tools/x from tools: changed\n",
 		},
@@ -150,13 +149,36 @@ func TestTheCandidatesOfAChangeHaveTheirReasons(t *testing.T) {
 			},
 			changed + "tools/x example.com/tools/x from tools: changed imports store\n" + strings.Replace(imported, "tools/x example.com/tools/x from tools: imports store\n", "", 1),
 		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			got, _ := usesAfter(t, shopWithTests(), test.files)
+	}
+	directories := inDirectories(cases)
+	before, after := map[string]string{}, map[string]string{}
+	for name, test := range cases {
+		maps.Copy(before, below(directories[name], shopWithTests()))
+		maps.Copy(after, below(directories[name], test.files))
+	}
 
-			wantTests(t, got, test.want)
+	all, _ := usesAfter(t, before, after)
+
+	told := strings.SplitAfter(testsIn(all), "\n")
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			directory := directories[name]
+			var got strings.Builder
+			for _, line := range told {
+				if strings.Contains(line, directory) {
+					_, _ = strings.NewReplacer("from "+directory+":", "from .:", directory+"/", "").WriteString(&got, line)
+				}
+			}
+			if got.String() != test.want {
+				t.Errorf("the tests are\n%s\nwant\n%s", got.String(), test.want)
+			}
 		})
 	}
+	t.Run("a module below, out of the workspace", func(t *testing.T) { // the workspace is of the whole repository
+		got, _ := usesAfter(t, shopWithTests(), map[string]string{"go.work": "use .\n", "tools/x/x.go": "package x\n\nfunc New() {}\n"})
+
+		wantTests(t, got, "tools/x example.com/tools/x from tools: changed out of the workspace\n")
+	})
 }
 
 func TestATestFileThatWasNotReadIsNoReasonToSayThatThereIsNone(t *testing.T) {
@@ -166,7 +188,8 @@ func TestATestFileThatWasNotReadIsNoReasonToSayThatThereIsNone(t *testing.T) {
 	files["store/more_test.go"], files["lib/lib.go"] = "package store\n", "package lib\n"
 	repository := repositoryOf(t, files)
 	clone := checkoutOf(t, repository, "--sparse")
-	git(t, clone, "sparse-checkout", "set", "--no-cone", "/go.mod", "/store/*", "!/store/*_test.go", "/lib/", "/web/")
+	git(t, clone, "sparse-checkout", "init", "--no-cone") // git 2.34 takes this option of "set" for a pattern
+	git(t, clone, "sparse-checkout", "set", "/go.mod", "/store/*", "!/store/*_test.go", "/lib/", "/web/")
 	write(t, filepath.Join(clone, "store", "store.go"), strings.Replace(storeOfShop, "Close() {}", "Close() error { return nil }", 1))
 	write(t, filepath.Join(clone, "lib", "lib.go"), "package lib\n\nfunc New() {}\n")
 
@@ -179,6 +202,7 @@ func TestATestFileThatWasNotReadIsNoReasonToSayThatThereIsNone(t *testing.T) {
 }
 
 func TestTheTestsOfADirectoryOfAModuleAreRunFromIt(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"go.mod": "module example.com/all\n"}
 	for name, content := range map[string]string{"a.go": "package shop\n", "a_test.go": "package shop\n", "b/b_test.go": "package b\n\nimport _ \"example.com/all/shop\"\n"} {
 		files["shop/"+name] = content
@@ -191,6 +215,7 @@ func TestTheTestsOfADirectoryOfAModuleAreRunFromIt(t *testing.T) {
 }
 
 func TestADirectoryChangedWhenAGoFileOfItThatIsNoTestDid(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"go.mod": goModOfShop, "same/s.go": "package same\n"}
 	for _, each := range []string{"code", "gone", "tested", "generated", "broken"} {
 		files[each+"/a.go"] = "package " + each + "\n"

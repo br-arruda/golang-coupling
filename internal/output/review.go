@@ -79,6 +79,14 @@ func (r Review) notesOfRevision() []manifest.Note {
 	return append(r.Issues.Baseline.notesOfPairs(r.Issues.Summary, func(in manifest.Naming) string { return in.Name(r.Revision) }), r.Unknown.AtRevision...)
 }
 
+// namesOfRevision are all those of its notes that write only the first.
+func (r Review) namesOfRevision() map[string][]string {
+	if r.Issues == nil {
+		return nil
+	}
+	return r.Issues.Baseline.Manifest.Names
+}
+
 func (r Review) heading() string {
 	return linesOf("Review of a Change: "+legible.Name(r.Name), strings.Repeat("═", 59),
 		fmt.Sprintf("From: %s (commit %s)", r.since(), ShortCommit(r.Commit)),

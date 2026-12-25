@@ -12,6 +12,7 @@ import (
 )
 
 func TestEveryDetectorFindsItsIssueInOneProject(t *testing.T) {
+	t.Parallel()
 	got := run(t, withEveryIssue(t))
 
 	wantIssues(t, got,

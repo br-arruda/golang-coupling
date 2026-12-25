@@ -38,21 +38,31 @@ func TestAHistoryIsTheSameWhenAnotherOfTheRepositoryIsKnown(t *testing.T) {
 }
 
 // What a commit did is shared whole. What is part of the project may not be the same at the two moments: a directory that is no
-// part of it now, as one that was given a go.mod, was one of its packages at the revision, and the other way around.
+// part of it now, as one that was given a go.mod, was one of its packages at the revision, and the other way around. So is one that
+// is test support at one of them alone.
 func TestWhatIsPartOfTheProjectIsAskedForEachHistoryAndNotTakenWithWhatIsKnown(t *testing.T) {
 	r := newRepository(t)
 	r.commitChange(daysAgo(30), "a/a.go", "b/b.go", "b/b_test.go")
 	r.commitChange(daysAgo(29), "b/b.go")
 	r.commitChange(daysAgo(28), append(inDirectories(churn.MaxDirectories, "one.go"), "b/b.go")...) // wide only with b
 	r.commitChange(daysAgo(27), "a/a.go", "c.go")
-	withoutB := func(directory string) bool { return filepath.Base(directory) != "b" }
+	with := func(b churn.Part) func(string) churn.Part {
+		return func(directory string) churn.Part {
+			if filepath.Base(directory) == "b" {
+				return b
+			}
+			return churn.OfProduct
+		}
+	}
+	withoutB, bOfTests := with(churn.NoPart), with(churn.OfTests)
 	revision := revisionOf(t, r.dir, "HEAD~1")
 	for _, test := range []struct {
 		name      string
-		now, then func(string) bool
+		now, then func(string) churn.Part
 		wide      int
 	}{
 		{"no part of it any more", withoutB, everything, 1}, {"part of it only now", everything, withoutB, 0},
+		{"test support only now", bOfTests, everything, 1}, {"no test support any more", everything, bOfTests, 0},
 	} {
 		now, err := located(t, r.dir).Read(6, present, test.now)
 		if err != nil {
@@ -69,7 +79,7 @@ func TestWhatIsPartOfTheProjectIsAskedForEachHistoryAndNotTakenWithWhatIsKnown(t
 			t.Errorf("with a directory that is %s, the history is %+v with the error %v, want %+v and none", test.name, got, err, want)
 		}
 		if _, isThere := got.DirectoryCommits["b"]; got.Wide != test.wide || isThere != (test.wide == 1) {
-			t.Errorf("with a directory that is %s, the history is %+v, want %d wide commits, and b in it only where it is a part", test.name, got, test.wide)
+			t.Errorf("with a directory that is %s, the history is %+v, want %d wide commits, and b in it only where it is of the product", test.name, got, test.wide)
 		}
 	}
 }

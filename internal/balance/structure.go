@@ -13,9 +13,13 @@ const (
 	maxTypes     = 60
 )
 
-// maxStatements is the number of statements above which a package that is large only by its types is no vocabulary (ADR-005). It
-// is a total and not a number for each type, so that no type that is added makes a finding lighter.
-const maxStatements = 700
+// The numbers above which a package that is large only by its types is no vocabulary (ADR-005). A method of one statement is a
+// behaviour as much as one of ten, so the methods count beside the statements, together with the functions. Both are totals and
+// not numbers for each type, so that no type that is added makes a finding lighter.
+const (
+	maxBehaviours = maxFunctions
+	maxStatements = 700
+)
 
 const splitByResponsibility = "If its responsibilities evolve independently, consider a package for each, named after what " +
 	"it provides, as net/http leaves cookies to net/http/cookiejar."
@@ -81,14 +85,17 @@ func godPackage(pkg coupling.Package, traits coupling.Traits) Issue {
 		Score:       0.5,
 		TimesLimit:  max(timesLimit(traits.Functions, maxFunctions), timesLimit(traits.Types, maxTypes)),
 	}
-	mayBeVocabulary := traits.Functions <= maxFunctions && traits.Types > maxTypes && traits.Statements <= maxStatements
+	behaviours := traits.Functions + traits.Methods
+	code := fmt.Sprintf("functions and methods together: %d/%d, statements: %d/%d",
+		behaviours, maxBehaviours, traits.Statements, maxStatements)
+	mayBeVocabulary := traits.Types > maxTypes && behaviours <= maxBehaviours && traits.Statements <= maxStatements
 	if mayBeVocabulary && traits.ReadWhole {
-		return asVocabulary(issue, counts, traits.Statements)
+		return asVocabulary(issue, counts, code)
 	}
 	issue = weigh(issue, traits.Volatility)
 	if mayBeVocabulary && issue.Severity > Low {
-		issue.Description += fmt.Sprintf(" What was read of it runs %s, and not all of it was read, so it is not taken "+
-			"for a vocabulary.", counted(traits.Statements, "statement"))
+		issue.Description += fmt.Sprintf(" What was read of it has little code (%s), and not all of it was read, so it is not "+
+			"taken for a vocabulary.", code)
 	}
 	return issue
 }
@@ -96,11 +103,11 @@ func godPackage(pkg coupling.Package, traits coupling.Traits) Issue {
 // asVocabulary makes an issue about the size of a package only Low, whatever its volatility. Types with little behaviour are a
 // contract that others share, and the size of a contract is no mix of responsibilities by itself. It stays listed because the
 // types may be the contracts of many subjects.
-func asVocabulary(issue Issue, counts string, statements int) Issue {
+func asVocabulary(issue Issue, counts, code string) Issue {
 	issue.Severity = Low
-	issue.Description = fmt.Sprintf("The package is a vocabulary: it is large only by its types (%s) and runs %s of "+
-		"its own (threshold: %d). It would count with more than %d functions, or with more than %d statements.",
-		counts, counted(statements, "statement"), maxStatements, maxFunctions, maxStatements)
+	issue.Description = fmt.Sprintf("The package is a vocabulary: it is large only by its types (%s) and has little code of its "+
+		"own (%s). It would count with more than %d functions and methods together, or with more than %d statements.",
+		counts, code, maxBehaviours, maxStatements)
 	issue.Action = "No action needed for its size. If its types are of subjects that change apart, consider a package for each."
 	return issue
 }

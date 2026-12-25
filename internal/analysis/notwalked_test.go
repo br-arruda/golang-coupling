@@ -42,6 +42,7 @@ func repositoryBesides(t *testing.T, files, others map[string]string) (repositor
 
 // An update of a dependency changes many packages that are no part of the project, and is no sweep of the project for it.
 func TestWhatTheSearchPassesOverMakesNoCommitWideNorCounted(t *testing.T) {
+	t.Parallel()
 	const web, rates = "internal/web/web.go", "internal/rates/now.go"
 	for _, start := range []string{
 		"vendor/example.org/dep", "internal/vendor/dep", "testdata/case", "internal/web/testdata/case", ".tools/tool", "_old/part", "internal/_draft",
@@ -73,6 +74,7 @@ func TestWhatTheSearchPassesOverMakesNoCommitWideNorCounted(t *testing.T) {
 // Go builds the package below testdata, or in a directory that starts with "_", that an import names, so it is read, and its
 // commits are those of a package.
 func TestAPackageThatIsReadBecauseItIsImportedCountsWhereverItIs(t *testing.T) {
+	t.Parallel()
 	for _, directory := range []string{"testdata/shared", "_shared/names"} {
 		t.Run(directory, func(t *testing.T) {
 			others, paths := filesIn(directory+"/below", 9)
@@ -97,6 +99,7 @@ func TestAPackageThatIsReadBecauseItIsImportedCountsWhereverItIs(t *testing.T) {
 // Go builds also with a package that is itself in a directory named vendor. It is told as not read, and when a write of a variable
 // goes through it nobody takes it for one that no commit changed.
 func TestAPackageThatWasNotReadForWhereItIsKeepsItsCommits(t *testing.T) {
+	t.Parallel()
 	repository, in := repositoryBesides(t, map[string]string{
 		"go.mod":           "module example.com/shop\n",
 		"web/web.go":       "package web\n\nimport \"example.com/shop/rates\"\n\nfunc Reset() { rates.Now.Current = 0 }\n",
@@ -116,6 +119,7 @@ func TestAPackageThatWasNotReadForWhereItIsKeepsItsCommits(t *testing.T) {
 
 // The directory that a person names is analyzed whatever its name is, and what is outside of it is judged from there.
 func TestTheDirectoryThatIsAnalyzedIsPartOfTheProjectWhereverItIs(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"go.mod": "module example.com/all\n", "main.go": "package main\n"}
 	for file, content := range writesAVariable {
 		files["testdata/_shop/"+file] = content
@@ -171,6 +175,7 @@ func TestARevisionAndAMomentOfASeriesCountTheCommitsOfTheProjectAlone(t *testing
 }
 
 func TestTheSeriesHasTheCommitsOfAPackageThatIsReadBecauseItIsImported(t *testing.T) {
+	t.Parallel()
 	const shared, file, notImported = "testdata/shared", "testdata/shared/now.go", "testdata/other/o.go"
 	repository, in := repositoryBesides(t, map[string]string{
 		"go.mod":                      "module example.com/shop\n",
