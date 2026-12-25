@@ -3,6 +3,7 @@ package source_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/source"
@@ -77,6 +78,7 @@ func TestADeclarationIsAnotherToOthersWhenWhatItStandsForChanges(t *testing.T) {
 		"the struct that a name for some types stands for":                    {"func A() (_ C[int]) { return }\ntype C[T any] = v[T]\ntype v[T any] struct{}\ntype w[T any] struct{}", "func A() (_ C[int]) { return }\ntype C[T any] = w[T]\ntype v[T any] struct{}\ntype w[T any] struct{}"},
 		"the name of what is embedded, for the same struct":                   {"type A struct{ C }\ntype C = v\ntype D = v\ntype v struct{ V int }", "type A struct{ D }\ntype C = v\ntype D = v\ntype v struct{ V int }"},
 		"what a type parameter of a name for some types has to be":            {"func A() (_ C[int]) { return }\ntype C[T n] = []T\ntype n interface{ ~int }", "func A() (_ C[int]) { return }\ntype C[T n] = []T\ntype n interface{ ~int | ~uint }"},
+		"what a constraint embeds by a name that was written before":          {"func A[T interface{ M(C) }, U i]() {}\ntype i interface{ C }\ntype C = v\ntype v struct{ V int }", "func A[T interface{ M(C) }, U i]() {}\ntype i interface{ C }\ntype C = v\ntype v struct{ V string }"},
 		"another order of fields":                                             {"type A struct{ F, G int }", "type A struct{ G, F int }"}, // a literal with no names of them
 	} {
 		of := "A"
@@ -132,6 +134,41 @@ func TestADeclarationIsTheSameToOthersWhenOnlyHowItIsWrittenChanges(t *testing.T
 	} {
 		if before, after := resolvedIn(t, "A", versions[0]), resolvedIn(t, "A", versions[1]); !slices.Equal(before, after) {
 			t.Errorf("%s: it is %q in\n%s\n\nand %q in\n%s", name, before, versions[0], after, versions[1])
+		}
+	}
+}
+
+// A long type is told by what it is, and never by the names that lead to it nor by what is before it.
+func TestALongTypeIsTheSameByEachNameAndAnotherWhenItIsAnother(t *testing.T) {
+	for _, parameters := range []int{3, 20, 600} {
+		long := "func(" + strings.Repeat("map[string]t, ", parameters) + "u) "
+		types := "\ntype P = " + long + "int\ntype Q = " + long + "string\ntype t int\ntype u interface{ M(t) u }\n"
+		of := func(declaration string) string { return declaration + types }
+		written := strings.TrimSpace(long + "int")
+		first := of("func A(H, O) (_ H) { return }\ntype H = P\ntype O = Q")
+		for name, same := range map[string][2]string{
+			"another name behind it":               {first, of("func A(H, O) (_ H) { return }\ntype H = middle\ntype middle = P\ntype O = Q")},
+			"another name for the result":          {of("func A(H) (_ H) { return }\ntype H = P"), of("func A(H) (_ S) { return }\ntype H = P\ntype S = P")},
+			"it is written out in the first use":   {of("func A(H) (_ H) { return }\ntype H = P"), of("func A(" + written + ") (_ H) { return }\ntype H = P")},
+			"it is written out in the last use":    {of("func A(H) (_ H) { return }\ntype H = P"), of("func A(H) (_ " + written + ") { return }\ntype H = P")},
+			"it is written out in a value":         {of("var A = []any{b, []P{}}\nvar b = map[string]P{}"), of("var A = []any{b, []" + written + "{}}\nvar b = map[string]" + written + "{}")},
+			"the names are the ones of the others": {first, of("func A(O, H) (_ O) { return }\ntype O = P\ntype H = Q")},
+		} {
+			if before, after := resolvedIn(t, "A", same[0]), resolvedIn(t, "A", same[1]); !slices.Equal(before, after) {
+				t.Errorf("%s, with %d parameters: it is %.300q and then %.300q", name, parameters, before, after)
+			}
+		}
+		for name, other := range map[string][2]string{
+			"a result that is the other type, with the first written out": {first, of("func A(" + written + ", O) (_ O) { return }\ntype O = Q")},
+			"a result that is the other type":                             {first, of("func A(H, O) (_ O) { return }\ntype H = P\ntype O = Q")},
+			"the two types in the place of each other":                    {first, of("func A(H, O) (_ H) { return }\ntype H = Q\ntype O = P")},
+			"the name of a method with that signature":                    {of("type A interface{ M(" + long[len("func("):] + "int }"), of("type A interface{ N(" + long[len("func("):] + "int }")},
+			"what a type that it names is":                                {first, strings.Replace(first, "type t int", "type t uint", 1)},
+			"what a method takes":                                         {of("type A interface{ M(H); N() }\ntype H = P"), of("type A interface{ M(H); O() }\ntype H = P")},
+		} {
+			if before, after := resolvedIn(t, "A", other[0]), resolvedIn(t, "A", other[1]); slices.Equal(before, after) {
+				t.Errorf("%s, with %d parameters: it is %.300q in both", name, parameters, before)
+			}
 		}
 	}
 }
