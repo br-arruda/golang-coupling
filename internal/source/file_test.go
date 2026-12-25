@@ -246,6 +246,15 @@ func TestAFileBehindATagIsToldWithTheFewestTagsThatBuildIt(t *testing.T) {
 		"(a && b) || pro":                           "pro",
 		"windows && enterprise":                     "",
 		"a && b && c && d && e && f && g && h && i": "", // more tags than are tried
+		"goexperiment.arenas":                       "goexperiment.arenas",
+		"goexperiment.jsonv2 && enterprise":         "enterprise",
+		"!goexperiment.jsonv2":                      "!goexperiment.jsonv2",
+		"!goexperiment.jsonv2 && enterprise":        "enterprise,!goexperiment.jsonv2",
+		"!goexperiment.regabiargs":                  "", // Go has it on for the architecture, whatever is asked
+		"!goexperiment.regabiargs && enterprise":    "",
+		"amd64.v1 && enterprise":                    "enterprise",
+		"!amd64.v1":                                 "",
+		"amd64.v3":                                  "amd64.v3",
 	} {
 		root := write(t, map[string]string{"go.mod": "module m\n", "a/a.go": "//go:build " + constraint + "\n\npackage a\n"})
 
