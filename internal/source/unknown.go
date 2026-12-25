@@ -30,6 +30,9 @@ type reason struct {
 	isUnfound bool
 	// isMistaken says that a name is of a package of the project that was read whole and does not declare it.
 	isMistaken bool
+	// nowhere are the names that nothing declares though the package that they are of was read whole. They are no reason by themselves,
+	// as such a name may be a mistake: what is told of the type is the same without them.
+	nowhere []coupling.WrittenType
 }
 
 func (r reason) isEmpty() bool {
@@ -40,7 +43,7 @@ func (r reason) and(other reason) reason {
 	return reason{
 		slices.Concat(r.lost, other.lost), r.isOutside || other.isOutside, r.isUntold || other.isUntold,
 		slices.Concat(r.beside, other.beside), slices.Concat(r.made, other.made), slices.Concat(r.lacking, other.lacking), r.isUnfound || other.isUnfound,
-		r.isMistaken || other.isMistaken,
+		r.isMistaken || other.isMistaken, slices.Concat(r.nowhere, other.nowhere),
 	}
 }
 
@@ -161,12 +164,12 @@ func (u *user) explainBeside(name *ast.Ident, around []ast.Node) {
 	}
 	if object == nil && u.standsAlone(name, around) {
 		object = u.meaningOf(name, around)
-		if object == nil && u.isOfThisPackage(name, around) {
-			u.explainBy(declaredWithName(name, around), reason{isUnfound: true})
+		if object == nil && !isBesideDot(around) {
+			u.explainBy(declaredWithName(name, around), u.whyUndeclared(name.Name))
 		}
 	}
 	if on := u.typeWith(name, around); object == nil && on != nil {
-		u.explainBy(declaredWithName(name, around), reason{lacking: []types.Type{on}})
+		u.explainBy(declaredWithName(name, around), reason{lacking: []types.Type{on}, nowhere: u.memberOf(on, name.Name)})
 	}
 	if _, isPackage := object.(*types.PkgName); isPackage || object == nil || u.byPath[pathOf(object)] == nil {
 		return
@@ -181,11 +184,40 @@ func (u *user) explainBeside(name *ast.Ident, around []ast.Node) {
 	u.explainBy(declaredWithName(name, around), why)
 }
 
-// isOfThisPackage says whether a name that nothing declares can only be of what was not read of this package: it is not before a
-// dot, where it may name an import.
+// isOfThisPackage says whether a name that nothing declares can only be of what was not read of this package.
 func (u *user) isOfThisPackage(name *ast.Ident, around []ast.Node) bool {
-	_, isBeforeDot := around[len(around)-1].(*ast.SelectorExpr)
-	return !u.pkg.isWhole() && !isBeforeDot
+	return !u.pkg.isWhole() && !isBesideDot(around)
+}
+
+// isBesideDot says whether a name is before a dot, where it may be the one of an import, or after it, as that of a type of another
+// package that is embedded.
+func isBesideDot(around []ast.Node) bool {
+	_, isOne := around[len(around)-1].(*ast.SelectorExpr)
+	return isOne
+}
+
+// whyUndeclared is the reason that a name of this package gives, which nothing that was read of it declares. An import with a dot may
+// give the name too, and tells it by itself.
+func (u *user) whyUndeclared(name string) reason {
+	switch {
+	case !u.pkg.isWhole():
+		return reason{isUnfound: true}
+	case len(u.unsure) == 0:
+		return reason{nowhere: []coupling.WrittenType{{Package: u.pkg.identity(), Name: name}}}
+	default:
+		return reason{}
+	}
+}
+
+// memberOf is a field or a method that a type does not have, by the outermost of the declared types of the project that may have it.
+func (u *user) memberOf(on types.Type, name string) []coupling.WrittenType {
+	holders, _ := u.holdersOf(on)
+	for _, holder := range holders {
+		if pkg := u.byPath[pathOf(holder)]; pkg != nil {
+			return []coupling.WrittenType{{Package: pkg.identity(), Name: u.nameOf(holder) + "." + name}}
+		}
+	}
+	return nil
 }
 
 // isMadeWith says whether a name is a type or a value that is not known, or a part of one that may have its type from it, and

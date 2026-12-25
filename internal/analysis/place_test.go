@@ -532,6 +532,82 @@ func TestAnIssueThatRisesIsWorseOnlyWhereTheRevisionShowsWhatItWas(t *testing.T)
 	}
 }
 
+// What a name that is gone is written with may be known, as the argument of a constructor that is generated and a generic type of the
+// project are: the type is as unknown for it. Nothing changes but that the generated code is there.
+func TestAWriteThroughATypeThatIsGoneIsNotWorseWhateverIsKnownBesideIt(t *testing.T) {
+	t.Parallel()
+	const (
+		constructor = "func New(c Conf) *lib.T { return nil }"
+		record      = "type L = lib.T"
+		conf        = "type Conf struct{ N int }\n\n"
+		box         = "type Box[T any] struct {\n\tF T\n\tP *T\n}\n\n"
+		list        = "type List[T any] []T\n\n"
+		keyed       = "type Map[K comparable, T any] map[K]T\n\n"
+	)
+	cases := map[string]struct{ kept, generated, write string }{
+		"a constructor that takes nothing":       {"var X = New()", "func New() *lib.T { return nil }", "gen.X.F = 1"},
+		"one that takes a value of the project":  {conf + "var X = New(Conf{N: 1})", constructor, "gen.X.F = 1"},
+		"one that takes a variable of it":        {conf + "var Cfg Conf\n\nvar X = New(Cfg)", constructor, "gen.X.F = 1"},
+		"a method of a type of the project":      {conf + "var Cfg Conf\n\nvar X = Cfg.New()", "func (c Conf) New() *lib.T { return nil }", "gen.X.F = 1"},
+		"the whole of a generic type":            {box + "var X Box[L]", record, "gen.X = gen.X"},
+		"a field of it":                          {box + "var X Box[L]", record, "gen.X.F = gen.X.F"},
+		"what is deeper in it":                   {box + "var X Box[L]", record, "gen.X.F.F = 1"},
+		"a pointer to it":                        {box + "var X *Box[L]", record, "gen.X.F.F = 1"},
+		"an element of a list of the project":    {list + "var X List[L]", record, "gen.X[0].F = 1"},
+		"one of a map of it":                     {keyed + "var X Map[string, L]", record, "gen.X[\"\"] = gen.X[\"\"]"},
+		"a field with such a type":               {box + "type Has struct{ In Box[L] }\n\nvar X Has", record, "gen.X.In.F.F = 1"},
+		"one that is embedded":                   {box + "type Has struct{ Box[L] }\n\nvar X Has", record, "gen.X.F.F = 1"},
+		"an alias of it":                         {box + "type Is = Box[L]\n\nvar X Is", record, "gen.X.F.F = 1"},
+		"a type that is defined as it":           {box + "type Is Box[L]\n\nvar X Is", record, "gen.X.F.F = 1"},
+		"what a generic function makes of it":    {box + "func Mk[T any](of T) Box[T] { return Box[T]{F: of} }\n\nvar X = Mk(New())", record + "\n\nfunc New() L { return L{} }", "gen.X.F.F = 1"},
+		"a type from outside, and what it is of": {"var X []atomic.Pointer[L]", record, "gen.X[0] = gen.X[0]"},
+		"one of a package that is there":         {"var X []atomic.Pointer[lib.Z]", "", "gen.X[0] = gen.X[0]"},
+		"a value of a type of another package":   {conf + "var X = lib.New(Conf{N: 1})", "", "gen.X.F = 1"},
+		"a channel of it":                        {"var X chan L", record, "gen.X = gen.X"},
+		"a struct with no name":                  {"var X struct{ In L }", record, "gen.X.In.F = 1"},
+	}
+	directories := inDirectories(cases)
+	for _, state := range []string{"in git again", "still ignored"} {
+		all := map[string]became{}
+		for name, test := range cases {
+			gen := func(body string) string {
+				text := "package gen\n\n"
+				for _, each := range []string{"sync/atomic", "example.com/shop/lib"} {
+					if strings.Contains(body, filepath.Base(each)+".") {
+						text += "import \"" + each + "\"\n\n"
+					}
+				}
+				return text + body + "\n"
+			}
+			files := map[string]string{"go.mod": "module example.com/shop\n",
+				"web/web.go":  "package web\n\nimport \"example.com/shop/gen\"\n\nfunc Do() { " + test.write + " }\n",
+				"lib/lib.go":  "package lib\n\ntype T struct{ F int }\n",
+				"lib/z.pb.go": "package lib\n\ntype Z struct{ F int }\n\nfunc New(of any) *T { return nil }\n",
+				"gen/kept.go": gen(test.kept), "gen/x.pb.go": gen(test.generated)}
+			all[directories[name]] = became{files, files}
+		}
+		root := repositoryOfCases(t, "*.pb.go", map[string]string{".coupling.toml": "[subdomains]\ncore = ['**/lib']\nsupporting = ['**']\n"}, all)
+		if state == "in git again" {
+			write(t, filepath.Join(root, ".gitignore"), "")
+		}
+
+		now, then, changed, _ := comparedWith(t, root, "HEAD")
+		changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
+
+		for name := range cases {
+			t.Run(name+", "+state, func(t *testing.T) {
+				got := ofDirectory(directories[name], changed, now)
+				if all := slices.Concat(got.unknown, got.unchanged); len(got.worsened)+len(got.added) != 0 || len(all) != 1 || all[0].Severity != balance.High {
+					t.Errorf("the comparison is %+v, want nothing new and nothing worse, and one issue that is High", got)
+				}
+				if isTold := len(got.unknown) == 1; isTold != (state == "in git again") {
+					t.Errorf("the issue is told as not compared: %t", isTold)
+				}
+			})
+		}
+	}
+}
+
 func TestThePackageWithCodeOfNoRevisionThatTheRevisionOnlyReadIsNamed(t *testing.T) {
 	t.Parallel()
 	const uses = "package web\n\nimport \"example.com/shop/gen\"\n\nfunc Do() { %s }\n"

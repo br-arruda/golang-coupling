@@ -403,7 +403,7 @@ func (t *through) isExplainedBy(by declared) bool {
 	isExplained := !why.isEmpty()
 	t.explained[object] = isExplained // while it is looked at, for one that leads to itself
 	t.found = append(t.found, why.lost...)
-	t.isUntold, t.isMistaken = t.isUntold || why.isUntold || len(why.lost) > 0, t.isMistaken || why.isMistaken
+	t.isUntold, t.isMistaken = t.isUntold || why.isUntold || len(why.lost) > 0, t.isMistaken || why.isMistaken || len(why.nowhere) > 0
 	for _, each := range why.beside {
 		t.keepBeside(each)
 	}
