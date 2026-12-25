@@ -15,7 +15,8 @@ type Reason struct {
 	// Leading are the kinds of the issues that drive the grade, those that weigh most, three at most. With a High or a
 	// Critical issue, or with no coupling, the Medium ones drive nothing and are not counted here.
 	Leading []Contribution
-	// Dimension is the one that weighs most among the issues that drive the grade, empty when none does.
+	// Dimension is the one that weighs most among the issues that drive the grade, empty when none does and when nothing lowers
+	// the score, to which it would contribute.
 	Dimension Dimension
 	// VolatilityNote says how many of the issues that count are of volatility, and how many diagnostics do not count, empty
 	// when there is neither.
@@ -57,9 +58,10 @@ var dimensions = map[Kind]Dimension{
 // weight is how much a graded issue of this severity counts in the reason for the grade.
 func (s Severity) weight() int { return int(s) }
 
-// reasonFor explains a grade from the issues that are listed. The limit is what keeps it from being better than a B, empty
-// when nothing does.
-func reasonFor(listed []Issue, internalCouplings int, limit string, history History) Reason {
+// reasonFor explains the grade of a report from the issues that it lists.
+func reasonFor(report Report, history History) Reason {
+	listed, internalCouplings := report.Issues, report.InternalCouplings
+	limit := report.Cap() // what keeps the grade from being better than a B, empty when nothing does
 	issues := graded(listed)
 	diagnostics := countIf(listed, func(issue Issue) bool { return issue.Kind.Diagnostic() })
 	uncounted := notGraded(diagnostics, "diagnostic(s)")
@@ -74,14 +76,20 @@ func reasonFor(listed []Issue, internalCouplings int, limit string, history Hist
 	drivers := driving(issues)
 	reason := Reason{
 		Leading:        leadingKinds(drivers),
-		Dimension:      dominantDimension(drivers),
 		VolatilityNote: volatilityNote(issues, uncounted),
 		AtWorstCase:    countIf(drivers, Issue.AtWorstCase),
 	}
 	reason.WorstCaseNote = worstCaseNote(reason.AtWorstCase, drivers, history)
+	contributor := ""
+	switch {
+	case report.Score < 1:
+		reason.Dimension = dominantDimension(drivers)
+		contributor = fmt.Sprintf("; %s is the largest contributor", reason.Dimension)
+	case internalCouplings > 0:
+		contributor = "; every coupling is balanced, and none lowers the score"
+	}
 	reason.Summary = inOneLine(
-		fmt.Sprintf("Driven by %s, led by %s; %s is the largest contributor.",
-			severityPhrase(drivers), kindsPhrase(reason.Leading), reason.Dimension),
+		fmt.Sprintf("Driven by %s, led by %s%s.", severityPhrase(drivers), kindsPhrase(reason.Leading), contributor),
 		reason.VolatilityNote, reason.WorstCaseNote, limit,
 	)
 	return reason
