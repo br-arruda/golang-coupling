@@ -127,6 +127,46 @@ func TestAModuleWithAnotherPathChangesNoNameOfItsPackages(t *testing.T) {
 	})
 }
 
+// The parts of an interface and what a long text is cut to have an order and a name of their own, which no path of a module may decide.
+func TestNoPathOfAModuleChangesWhatADeclarationIs(t *testing.T) {
+	t.Parallel()
+	sharing := "" // methods that two interfaces have before those by which they differ, longer than any text that is written whole
+	for i := range 100 {
+		sharing += fmt.Sprintf("\tDescribe%02dResource(in *t.T, options ...func(*t.T) error) (out *t.T, failure error)\n", i)
+	}
+	twice := "\n\nconst c0 = t.Size(math.MaxInt8)\n"
+	for i := range 12 {
+		twice += fmt.Sprintf("\nconst c%d = c%d - c%d\n", i+1, i, i)
+	}
+	const imports = "import \"example.com/m/t\"\n\n"
+	for name, was := range map[string]string{
+		"two parts that are the same up to their end": imports + "type reader = interface {\n" + sharing + "\tReadAll() error\n}\n\ntype writer = interface {\n" + sharing + "\tWriteAll() error\n}\n\nvar V interface{ reader; writer }",
+		"a part with others in it":                    imports + "type reader = interface {\n" + sharing + "\tReadAll() error\n}\n\nvar V interface{ interface{ reader; A() }; interface{ reader; B() } }",
+		"a long formula":                              "import (\n\t\"math\"\n\n\t\"example.com/m/t\"\n)\n\nconst N = c12" + twice,
+		"a name that was not found":                   imports + "const N = t.Behind * 2",
+		"a name by one of two imports":                "import (\n\t. \"example.com/m/t\"\n\t. \"example.com/n/t2\"\n)\n\nvar _ T\n\nvar _ J\n\nconst N = Behind * 2",
+		"a short part of another module":              "import (\n\t\"example.com/m/t\"\n\t\"example.com/n/t2\"\n)\n\nvar V interface{ t.I; t2.I }",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{"go.mod": "module example.com/m\n\ngo 1.24\n", "a/a.go": "package a\n\n" + was + "\n", "t/t.go": oneT + "\ntype Size int8\n\ntype I interface{ M() }\n", "t/b.go": "//go:build some\n\npackage t\n\nconst Behind = 3\n",
+				"n/go.mod": "module example.com/n\n\ngo 1.24\n", "n/t2/t.go": "package t2\n\ntype I interface{ N() }\n\ntype J int\n"}
+			root := repositoryOf(t, files)
+			for i := range 12 {
+				path := fmt.Sprintf("%c%d.org/x", 'a'+2*i, i)
+				write(t, filepath.Join(root, "go.mod"), "module "+path+"\n\ngo 1.24\n")
+				write(t, filepath.Join(root, "a", "a.go"), strings.Replace(files["a/a.go"], "example.com/m/", path+"/", 1))
+
+				for _, pkg := range reviewOf(t, root, "HEAD").Packages {
+					for _, each := range pkg.Declarations {
+						t.Errorf("with the path %s of the module, the review tells %s.%s %s, want nothing", path, pkg.Directory, each.Name, each.Change)
+					}
+				}
+			}
+		})
+	}
+}
+
 // What stands behind a name of the package itself is told with the declaration that rests on it, where the reading knows it.
 func TestWhatADeclarationRestsOnIsPartOfItWhereItIsNotToldByItself(t *testing.T) {
 	t.Parallel()

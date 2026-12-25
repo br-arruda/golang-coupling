@@ -52,8 +52,8 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	if err != nil {
 		return nil, nil, err
 	}
-	was.seeFrom(is)
-	is.seeFrom(is)
+	was.knowPackages()
+	is.knowPackages()
 	reviewer := reviewer{review: made, before: was, now: is, packages: map[string][]churn.Difference{}, touched: map[string]touched{}}
 	for _, each := range changed {
 		inside, err := filepath.Rel(r.root, filepath.Join(r.at.Root, filepath.FromSlash(each.Path)))
@@ -373,14 +373,13 @@ func (w whole) declaredIn(around source.Around, file string) (declared review.Fi
 		name := source.TypeName{Package: pkg, Name: each.Name}
 		switch each.Kind {
 		case coupling.VariableDeclaration:
-			all[i].Type = w.asNow.Replace(w.Variables[name])
+			all[i].Type = w.Variables[name]
 		case coupling.ConstantDeclaration:
 			if known, isKnown := w.Constants[name]; isKnown {
-				all[i].Type = w.asNow.Replace(known.Type) + " = " + known.Value.ExactString()
+				all[i].Type = known.Type + " = " + known.Value.ExactString()
 			}
 			all[i].RestsOn = w.Formulas[name]
 		}
-		all[i].RestsOn = w.asNow.Replace(all[i].RestsOn)
 	}
 	return review.File{Path: file, Declared: all}, string(read), nil
 }

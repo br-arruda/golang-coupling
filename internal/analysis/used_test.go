@@ -569,7 +569,8 @@ func TestACommitCountsForAHubWhenItChangedWhatAUsedDeclarationStandsFor(t *testi
 	t.Parallel()
 	cases := map[string]struct {
 		uses string // is what another package has
-		// declares is in a file that no commit changes, and changes in one that each does, with NUMBER for its own number.
+		// declares is in a file that no commit changes, and changes in one that each does, with NUMBER for its own number, or with one
+		// of some texts after the other, which OR parts.
 		declares, changes string
 		name              string            // is the one that is told as changed, empty for none
 		more              map[string]string // files that no commit changes
@@ -584,6 +585,12 @@ func TestACommitCountsForAHubWhenItChangedWhatAUsedDeclarationStandsFor(t *testi
 		"what a struct embeds":                        {"var _ hub.T", "type T struct{ t }", "type t struct{ A [NUMBER]int }", "T", nil, ""},
 		"the type of a field":                         {"var _ hub.T", "type T struct{ F t }", "type t [NUMBER]int", "T", nil, ""},
 		"what an interface has to have":               {"func _(x hub.I) { hub.Do(x) }", "func Do(I) {}\n\ntype I interface{ M(t) }", "type t [NUMBER]int", "Do I", nil, ""},
+
+		"the length of an array, by constants that are met in another order": {"var _ = hub.Do", "const n, m, q = 2, 3, 4",
+			"func Do([n]int, [3]int, [q]int, [q]int) {} OR func Do([n]int, [m]int, [4]int, [m]int) {}", "Do", nil, ""},
+
+		"a struct in a struct, by a name or written out": {"var _ = hub.Do", "type R = struct{ G int; H int }",
+			"func Do(struct{ F struct{ G int; H int }; I int }) {} OR func Do(struct{ F R; I int }) {}", "", nil, ""},
 
 		"a constant by one for another system": {"var _ = hub.A", "const A = a", "const b = NUMBER", "A", map[string]string{
 			"hub/a_linux.go": "package hub\n\nconst a = 1\n", "hub/a_windows.go": "package hub\n\nconst a = b\n",
@@ -603,7 +610,8 @@ func TestACommitCountsForAHubWhenItChangedWhatAUsedDeclarationStandsFor(t *testi
 	directories, projects := inDirectories(cases), map[string]thirtyCommits{}
 	for name, test := range cases {
 		change := func(commit int) map[string]string {
-			return map[string]string{"hub/changes.go": "package hub\n\n" + strings.ReplaceAll(test.changes, "NUMBER", fmt.Sprint(commit+2)) + "\n"}
+			texts := strings.Split(test.changes, " OR ")
+			return map[string]string{"hub/changes.go": "package hub\n\n" + strings.ReplaceAll(texts[(commit+1)%len(texts)], "NUMBER", fmt.Sprint(commit+2)) + "\n"}
 		}
 		projects[directories[name]] = thirtyCommits{change: change, settings: test.settings, first: together(change(-1), test.more, map[string]string{
 			"go.mod":     "module example.com/shop\n",

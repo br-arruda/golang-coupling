@@ -56,6 +56,8 @@ type Discovery struct {
 	NotCompared bool
 	// StandsFor is the absolute path of the directory that the analyzed one is a copy of, or empty or its own when it is no copy.
 	StandsFor string
+	// Now is what was found at another moment, by which the texts of Reading name the packages, as AsNow tells; nil for none.
+	Now *Discovery
 	// lacksPackages says that an import names code of the project that is not there.
 	lacksPackages bool
 	// workspaces are the go.work files at and below the analyzed directory.
