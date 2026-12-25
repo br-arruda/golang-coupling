@@ -269,6 +269,16 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 			{"kit/kit.go": "package kit\n\nimport t \"example.org/t\"\n\nfunc Page() (_ t.T) { return }\n", "shop.go": "package shop\n\ntype T int\n"},
 			{"kit/kit.go": "package kit\n\nimport t \"example.com/shop\"\n\nfunc Page() (_ t.T) { return }\n"},
 		}, altered("Page")},
+		"what a function takes that a variable is set to": {"var _ = kit.Now", []map[string]string{
+			kit("func now(int) {}\nvar Now = now"), kit("func now(string) {}\nvar Now = now"),
+		}, altered("Now")},
+		"the struct that the name of a result stands for": {"var _ = kit.New().Size", []map[string]string{
+			kit("type a struct{ Size int }\ntype b struct{ Size int }\ntype C = a\nfunc New() (_ C) { return }"),
+			kit("type a struct{ Size int }\ntype b struct{ Size int }\ntype C = b\nfunc New() (_ C) { return }"),
+		}, altered("New")},
+		"another name for the type of a result": {"var _ = kit.New()", []map[string]string{
+			kit("func New() []int { return nil }"), kit("type list = []int\nfunc New() list { return nil }"),
+		}, of()},
 		"a constant that is now a variable": {"var _ = kit.Limit", []map[string]string{kit("const Limit = 5"), kit("var Limit = 5")}, altered("Limit")},
 		"another package by the same name": {"var _ = kit.Page()", []map[string]string{
 			kit("import \"text/template\"\n\nfunc Page() *template.Template { return nil }"), kit("import \"html/template\"\n\nfunc Page() *template.Template { return nil }"),
