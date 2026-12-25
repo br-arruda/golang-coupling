@@ -181,7 +181,7 @@ func TestANameThatIsNotReadAsItIsIsQuotedInAnError(t *testing.T) {
 	const odd = "line\nbreak \x1b7 turned\u202e unseen\u200b bytes\xff"
 	for _, args := range [][]string{
 		{odd}, {"--summary", "none/" + odd + "/..."}, {"--config", odd}, {"--impact", odd}, {"--baseline", odd}, {"--changed-since", odd}, {"--changed-since", "-" + odd},
-		{"--changed-since", ":" + odd}, {"--changed-since", odd + "..HEAD"}, {"--output", odd + "/none"}, {odd, odd}, {"--" + odd}, {"-z" + odd}, {"--web=" + odd}, {"--port", odd}, {"--git-months", odd},
+		{"--changed-since", ":" + odd}, {"--changed-since", ":/" + odd}, {"--changed-since", odd + "..HEAD"}, {"--output", odd + "/none"}, {odd, odd}, {"--" + odd}, {"-z" + odd}, {"--web=" + odd}, {"--port", odd}, {"--git-months", odd},
 		{"--fail-on", odd}, {"--config", "key.toml"}, {"--config", "value.toml"}, {"--config", "text.toml"}, {"--history", odd},
 	} {
 		var stdout, stderr strings.Builder

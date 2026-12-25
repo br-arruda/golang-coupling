@@ -27,6 +27,7 @@ func partialCloneOf(t *testing.T, repository, filter string) string {
 // The commits change the package whose variable the other writes, and never the variable, which only the earlier versions of
 // its file tell. Without them the finding is as severe as the commits alone make it.
 func TestWhatAPartialCloneLacksLowersNoSeverity(t *testing.T) {
+	t.Parallel()
 	repository := directoryOf(t, writesAVariable)
 	git(t, repository, "init", "--quiet", "--initial-branch=main")
 	git(t, repository, "add", "--all")
@@ -95,6 +96,7 @@ func TestAPartialCloneWithoutTheRevisionGivesTheRemedyOfTheNoteOfItsHistory(t *t
 // are not wide. The wide ones are no evidence of the package, and they may have changed what others use of it, which only the
 // earlier versions of its files tell.
 func TestInAPartialCloneTheWideCommitsCountForWhatOthersUse(t *testing.T) {
+	t.Parallel()
 	const (
 		dependents = "21 other packages of the project depend on this one (threshold: 20). "
 		writes     = "unctional coupling to a distant package: writes the variable Now at w/w.go:5 ("

@@ -27,12 +27,6 @@ version="$(git version)"
 echo "$version"
 [[ $version == "git version 2.34."* ]] || { echo "Want git 2.34" >&2; exit 1; }
 
-# The result of a test is kept with what it read, and git is not of that. As `-v` also tells each test that passed, those
-# are left out here.
-status=0
-setpriv --reuid "$user" --regid "$group" --clear-groups go test -v -count=1 "$@" 2>&1 </dev/null |
-  tee /tmp/tests.txt | grep -vE '^(=== |PASS$)|^ *--- PASS: ' || status=$?
-echo "Skipped with this git, for the reasons above:"
-grep -E '^ *--- SKIP: ' /tmp/tests.txt || echo "none"
-exit "$status"
+# The result of a test is kept with what it read, and git is not of that.
+setpriv --reuid "$user" --regid "$group" --clear-groups scripts/run-tests.sh -count=1 "$@"
 IN_THE_CONTAINER

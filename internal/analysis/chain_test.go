@@ -63,6 +63,7 @@ func TestAFunctionWithNoNameToBeCalledByCountsOnlyForTheSizeOfItsPackage(t *test
 }
 
 func TestTheSameAnalysisGivesTheSameAnswer(t *testing.T) {
+	t.Parallel()
 	options := withEveryIssue(t)
 	first := run(t, options)
 

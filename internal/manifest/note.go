@@ -212,7 +212,7 @@ func historyNotRead(facts Facts, in Naming) string {
 	case OldGit:
 		reason, remedy = facts.GitWords, "; install a newer git to have it read"
 	case UnreadIndex:
-		remedy = "; see what `git status` says of it and, where it reads it, install a newer golang-coupling"
+		remedy = "; " + facts.IndexRemedy
 		if !in.isQuoted {
 			reason = words
 		}
