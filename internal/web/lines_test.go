@@ -9,12 +9,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/legible"
+	"github.com/br-arruda/golang-coupling/internal/nametest"
 )
 
 // The evidence of the document names a line, and that is what a page asks for.
@@ -186,11 +187,9 @@ func TestADirectoryAndAFileThatIsNotThereAreRefused(t *testing.T) {
 
 // The document has the name between the quotes of Go, as JSON holds no such byte.
 func TestTheLinesOfAFileWhoseNameIsNoTextAreGiven(t *testing.T) {
-	root := newDirectory(t)
 	const name = "x\xff/b.go"
-	if err := os.Mkdir(filepath.Join(root, "x\xff"), 0o750); err != nil {
-		t.Skipf("this system has no directory with such a name: %q", err)
-	}
+	nametest.Need(t, name)
+	root := newDirectory(t)
 	put(t, root, name, numberedLines(3))
 	quoted := legible.Quoted(name)
 
@@ -220,22 +219,23 @@ func TestTheNameOfAFileIsAsTheTerminalPrintsItInEachRefusal(t *testing.T) {
 		{"more" + odd, "file"}:       "has no line 9 now",
 	} {
 		name := place[0]
-		if place[1] != "gone" && runtime.GOOS == "windows" {
-			continue // it has no file with such a name
-		}
-		switch place[1] {
-		case "file":
-			put(t, root, name, "package a\n")
-		case "directory":
-			put(t, root, name+"/a.go", "package a\n")
-		}
+		t.Run(place[1]+" "+strconv.Quote(name), func(t *testing.T) {
+			switch place[1] {
+			case "file":
+				nametest.Need(t, name)
+				put(t, root, name, "package a\n")
+			case "directory":
+				nametest.Need(t, name)
+				put(t, root, name+"/a.go", "package a\n")
+			}
 
-		answer := askLines(naming(root, name, 9), name, 9)
+			answer := askLines(naming(root, name, 9), name, 9)
 
-		text := strings.TrimSuffix(answer.Body.String(), "\n")
-		if answer.Code < 400 || !strings.HasPrefix(text, legible.Quoted(name)+" ") || !strings.Contains(text, why) || !legible.Is(text) {
-			t.Errorf("of %q the server answers %d %q, want its name between quotes and %q", name, answer.Code, text, why)
-		}
+			text := strings.TrimSuffix(answer.Body.String(), "\n")
+			if answer.Code < 400 || !strings.HasPrefix(text, legible.Quoted(name)+" ") || !strings.Contains(text, why) || !legible.Is(text) {
+				t.Errorf("of %q the server answers %d %q, want its name between quotes and %q", name, answer.Code, text, why)
+			}
+		})
 	}
 }
 

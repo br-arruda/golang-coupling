@@ -12,6 +12,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
+	"github.com/br-arruda/golang-coupling/internal/nametest"
 )
 
 func TestTheReportOfThePanelHasASectionForEachHeadingAndAKindForEachForm(t *testing.T) {
@@ -160,7 +161,7 @@ func rowsOf(report string) (tables [][]int) {
 }
 
 func TestEachRowOfATableHasTheCellsOfItsHeaderWhateverItsNamesHave(t *testing.T) {
-	for _, name := range oddNames {
+	for _, name := range nametest.Whole(t, oddNames...) {
 		project, odd := analyzed(module), in(name)
 		project.AddPackage(odd)
 		project.Describe(odd, coupling.Traits{Directory: directoryOf(odd), Functions: 1, Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 40}})

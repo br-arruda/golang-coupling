@@ -6,12 +6,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/nametest"
 )
 
 // differences gives what the working tree has otherwise than the revision, each file in a line with the sides that have it.
@@ -145,11 +145,9 @@ func TestAFileOfAMergeThatIsNotSolvedIsToldOnce(t *testing.T) {
 }
 
 func TestAFileWithAnyCharacterInItsNameIsComparedByItsContent(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows does not allow these names")
-	}
-	r := newRepository(t)
 	same, changed := "a/\"same\" \\n\nof all.go", "a/\"changed\" \\n\nof all.go"
+	nametest.Need(t, same, changed)
+	r := newRepository(t)
 	r.commitChange(daysAgo(9), same, changed)
 	r.change(changed)
 	if err := os.Chtimes(filepath.Join(r.dir, same), present, present); err != nil {
