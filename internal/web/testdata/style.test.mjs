@@ -124,7 +124,7 @@ test('what is chosen is in sight where the page is: beside it on a wide screen, 
     const { position: beside, top, bottom: end, 'align-self': align, 'max-height': high } = declared('.chosen', wide);
     assert.deepEqual([beside, top, end, align, high], ['sticky', '16px', 'auto', 'start', 'calc(100vh - 32px)']);
     const narrower = sheet.split('\n@media (max-width: 1023px) {')[1].split('\n}')[0];
-    assert.equal(declared(':root:has(.topic) main', narrower)['padding-bottom'], 'calc(45vh + 48px)', 'the page goes on until its last item is above the sheet');
+    assert.equal(declared(':root:has([data-room]) main', narrower)['padding-bottom'], 'calc(45vh + 48px)', 'the page goes on until its last item is above the sheet');
     assert.equal(declared('.couplings').display, undefined, 'in a grid of one column it would stay in its own row');
 });
 

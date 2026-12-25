@@ -51,7 +51,7 @@ function pageOfCouplings(shown) {
         headerOf(shown, none),
         filtersOf(shown),
         leftOutOf(graph),
-        el('div', { class: 'couplings' },
+        el('div', { class: 'couplings', ...(chosen && { 'data-room': '' }) },
             el('div', { class: 'parts' },
                 picture ? (isNarrow ? [list, picture] : [picture, list]) : [list.slice(0, 1), noPicture(shown), list.slice(1)],
                 picture || graph.picture.couplings.length ? directoriesIn(graph, 'Directories inside') : null,
@@ -74,6 +74,8 @@ export function chooseIn(content, panel, route, { told: graph, places }, isNarro
     const chosen = chosenIn(graph, route.chosen);
     content.querySelector('header').replaceWith(headerOf(shown));
     content.querySelector('.chosen')?.replaceWith(chosenSection(shown, chosen));
+    // The room for it at the end of the page stays after it is closed: a page that got shorter would move.
+    if (chosen) content.querySelector('.couplings').setAttribute('data-room', '');
     const row = chosen && (chosen.node ? addressOfNode(graph, chosen.node) : addressOfCoupling(graph, chosen.coupling));
     const inPicture = new Set([row, ...(chosen?.node ? graph.couplings.filter(each => touches(graph, each, chosen.node)).map(each => addressOfCoupling(graph, each)) : [])]);
     for (const link of content.querySelector('.parts').querySelectorAll('a')) {

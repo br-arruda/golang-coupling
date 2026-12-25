@@ -353,10 +353,11 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .halves { grid-template-columns: 1fr 1fr; }
 }
 
-/* What is chosen is over the end of the screen: what gets the focus stops above it, and so does the end of the page. */
+/* What is chosen is over the end of the screen: what gets the focus stops above it, and so does the end of the page, which
+   stays as long after it is closed. */
 @media (max-width: 1023px) {
     :root:has(.topic) { scroll-padding-bottom: calc(45vh + 16px); }
-    :root:has(.topic) main { padding-bottom: calc(45vh + 48px); }
+    :root:has([data-room]) main { padding-bottom: calc(45vh + 48px); }
 }
 
 @media (min-width: 1024px) {

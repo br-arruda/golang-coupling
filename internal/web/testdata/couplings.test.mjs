@@ -462,7 +462,7 @@ test('an address that names a coupling gives the focus to its title, and has its
 });
 
 /** All that a page has, to compare two of them. */
-const written = node => (typeof node === 'string' ? node : [node.tag, Object.entries(node.attributes).filter(([name]) => name !== 'data-more').sort(), node.children.map(written)]);
+const written = node => (typeof node === 'string' ? node : [node.tag, Object.entries(node.attributes).filter(([name]) => !['data-more', 'data-room'].includes(name)).sort(), node.children.map(written)]);
 
 test('a choice only marks the page, which is then as if it was drawn again, and the way back too', async () => {
     const browser = await opened('#/couplings/?modules=shown', address => small(address.split('?')[1]));
@@ -482,6 +482,7 @@ test('a choice only marks the page, which is then as if it was drawn again, and 
         assert.deepEqual(written(browser.element('.page')), await drawnAgain(address), `back to ${address}`);
     }
     assert.equal(browser.element('.ties'), list, 'no row was drawn again');
+    assert.equal(browser.element('.couplings').attributes['data-room'], '', 'the page is as long as before, and does not move');
     assert.equal(browser.asked.length, 1);
 });
 
