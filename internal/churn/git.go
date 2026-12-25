@@ -49,7 +49,8 @@ func repositoryOf(path string) (string, error) {
 // oldestMinor is the number after "2." of the oldest git that is supported, the one of Ubuntu 22.04. The tests run with it.
 const oldestMinor = 34
 
-// OldGit is why nothing was read of a repository: git is older than the oldest one that is supported. It has its version.
+// OldGit is why no history and no revision was read of a repository: git is older than the oldest one that is supported. It
+// has its version. NotCheckedOut alone asks such a git.
 type OldGit struct{ Version string }
 
 func (o OldGit) Error() string {

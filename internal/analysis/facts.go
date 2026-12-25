@@ -58,7 +58,7 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 	return facts
 }
 
-// whyNoHistory gives the reason and, when git failed, its words.
+// whyNoHistory gives the reason and, when it needs more than that, the words of the error.
 func whyNoHistory(err error) (reason manifest.NoHistory, words string) {
 	switch {
 	case err == nil:
@@ -71,6 +71,8 @@ func whyNoHistory(err error) (reason manifest.NoHistory, words string) {
 		return manifest.NoGit, ""
 	case isOldGit(err):
 		return manifest.OldGit, err.Error()
+	case whyUnread(err) != "":
+		return manifest.UnreadIndex, whyUnread(err)
 	case lackingIn(err) != "":
 		return manifest.PartialClone, ""
 	default:
@@ -81,6 +83,14 @@ func whyNoHistory(err error) (reason manifest.NoHistory, words string) {
 func isOldGit(err error) bool {
 	_, isOld := errors.AsType[churn.OldGit](err)
 	return isOld
+}
+
+// whyUnread says what the index of the repository is, when that is the error, and is empty when it is another or there is none.
+func whyUnread(err error) string {
+	if index, isUnread := errors.AsType[churn.UnreadIndex](err); isUnread {
+		return index.Reason()
+	}
+	return ""
 }
 
 // lackingIn is what a partial clone does not have, when that is the error, and empty when it is another or there is none.
