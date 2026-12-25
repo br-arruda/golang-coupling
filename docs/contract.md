@@ -76,5 +76,12 @@
   `docs/`, nor any PDF, and quote the book by a sentence at most: it is a private reading copy and
   the repository is public.**
   _Source: owner's decision 2026-12-24_
+- **As an agent, remove, move and overwrite nothing outside your own worktree and a scratch directory
+  that you made yourself with `mktemp -d`; for anything else, ask the navigator, with the exact path
+  and the reason. In a shell, write absolute paths, check the variable of a scratch directory before
+  you remove it, let no command go on after a `cd` that failed, and remove or copy to no path that
+  has `..`.**
+  _Source: owner's decision 2026-12-25, after the agent that joins the branches ran `rm -rf` on a
+  path beside the checkout when a `cd` had failed; no directory was there, and nothing was lost_
 
 ## Revoked

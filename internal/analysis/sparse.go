@@ -28,10 +28,14 @@ func (a absent) told(*source.Discovery) absent { return a }
 // notCheckedOut is what the checkout does not have at or below the analyzed directory: that of its repository, and that of each
 // repository below it with code of the project, which may be sparse when the one above is not. It is empty where git does not
 // tell it, as the note of the history does.
-func notCheckedOut(found *source.Discovery) absent {
+func notCheckedOut(analyzed *churn.Place, found *source.Discovery) absent {
 	var all absent
 	for _, directory := range append([]string{found.Root}, found.Repositories()...) {
-		root, lacks, err := churn.NotCheckedOut(directory)
+		read := analyzed.NotCheckedOut
+		if directory != found.Root {
+			read = func() (string, churn.Absent, error) { return churn.NotCheckedOut(directory) }
+		}
+		root, lacks, err := read()
 		all.isIndexNotRead = all.isIndexNotRead || err != nil && root != ""
 		if err != nil || directory != found.Root && !isSame(root, directory) { // what has the mark of a repository may be none
 			continue
@@ -42,6 +46,11 @@ func notCheckedOut(found *source.Discovery) absent {
 	slices.Sort(all.submodules) // those of a submodule are told also by the one above it
 	all.submodules = slices.Compact(all.submodules)
 	return all
+}
+
+// notCheckedOutOf is notCheckedOut for what is found in the analyzed directory.
+func notCheckedOutOf(analyzed *churn.Place) lacks {
+	return func(found *source.Discovery) absent { return notCheckedOut(analyzed, found) }
 }
 
 func isSame(one, other string) bool {

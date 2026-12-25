@@ -25,6 +25,7 @@ import (
 //	go run . --deps --output testdata/workspace-deps.golden testdata/workspace
 //	go run -ldflags "-X main.version=1.2.3" . --deps --json --output testdata/workspace-deps.json testdata/workspace
 func TestTheBuiltCommandPrintsTheTextsThatAreKept(t *testing.T) {
+	t.Parallel()
 	binary := built(t, "-ldflags", "-X main.version=1.2.3")
 	shop, workspace := filepath.Join("testdata", "shop"), filepath.Join("testdata", "workspace")
 	for file, args := range map[string][]string{
@@ -45,6 +46,7 @@ func TestTheBuiltCommandPrintsTheTextsThatAreKept(t *testing.T) {
 //
 //	go run . --check --config <copy>/stable-prices.toml --output testdata/shop-gate-passed.golden <copy>
 func TestTheBuiltCommandPrintsTheGatesThatAreKept(t *testing.T) {
+	t.Parallel()
 	binary, project := built(t), t.TempDir()
 	if err := os.CopyFS(project, os.DirFS(filepath.Join("testdata", "shop"))); err != nil {
 		t.Fatal(err)

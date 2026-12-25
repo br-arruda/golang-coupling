@@ -1,20 +1,46 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
 // shared is a directory for what takes long to make and is the same for many tests, which only read it. The names are those
-// of what was made there. No test of this package runs beside another.
+// of what was made there. Each is made once, also when two tests that run side by side want it.
 var shared struct {
 	directory string
-	made      map[string]string
+	sync.Mutex
+	made map[string]*sharedThing
+}
+
+// sharedThing is what is made once, in a directory of its own, and its path, empty until then.
+type sharedThing struct {
+	sync.Mutex
+	directory, path string
+}
+
+// madeOnce gives the path of the thing of this name, which the function makes in a new directory the first time.
+func madeOnce(name string, make func(directory string) (path string)) string {
+	shared.Lock()
+	thing, isKnown := shared.made[name]
+	if !isKnown {
+		thing = &sharedThing{directory: filepath.Join(shared.directory, fmt.Sprintf("thing%d", len(shared.made)))}
+		shared.made[name] = thing
+	}
+	shared.Unlock()
+	thing.Lock()
+	defer thing.Unlock()
+	if thing.path == "" {
+		thing.path = make(thing.directory) // it may want another one
+	}
+	return thing.path
 }
 
 func TestMain(m *testing.M) {
@@ -23,9 +49,10 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	shared.directory, shared.made = directory, map[string]string{}
+	shared.directory, shared.made = directory, map[string]*sharedThing{}
 	status := m.Run()
-	if err := os.RemoveAll(directory); err != nil {
+	// Two commands that ended side by side may have left to each other what could not be removed at once.
+	if err := errors.Join(removeTemporary(), os.RemoveAll(directory)); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	os.Exit(status)
@@ -34,34 +61,28 @@ func TestMain(m *testing.M) {
 // built is the path of the command, built once with these options.
 func built(t *testing.T, options ...string) string {
 	t.Helper()
-	name := "built " + strings.Join(options, " ")
-	if binary, isMade := shared.made[name]; isMade {
+	return madeOnce("built "+strings.Join(options, " "), func(directory string) string {
+		binary := filepath.Join(directory, "golang-coupling")
+		if runtime.GOOS == "windows" {
+			binary += ".exe"
+		}
+		arguments := append(append([]string{"build"}, options...), "-o", binary, ".")
+		command := exec.Command("go", arguments...)
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("building the command: %v\n%s", err, output)
+		}
 		return binary
-	}
-	binary := filepath.Join(shared.directory, fmt.Sprintf("command%d", len(shared.made)), "golang-coupling")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
-	}
-	arguments := append(append([]string{"build"}, options...), "-o", binary, ".")
-	command := exec.Command("go", arguments...)
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("building the command: %v\n%s", err, output)
-	}
-	shared.made[name] = binary
-	return binary
+	})
 }
 
 // copyOfOne gives a new copy of the repository of this name, which the function makes the first time. A copy of the files costs
 // less than the many commands of git that made them, and on Windows, where a program starts slowly, far less.
 func copyOfOne(t *testing.T, name string, make func() string) string {
 	t.Helper()
-	kept, isMade := shared.made[name]
-	if !isMade {
-		first := make() // it may keep others here
-		kept = filepath.Join(shared.directory, fmt.Sprintf("repository%d", len(shared.made)))
-		copyTree(t, first, kept)
-		shared.made[name] = kept
-	}
+	kept := madeOnce(name, func(directory string) string {
+		copyTree(t, make(), directory)
+		return directory
+	})
 	copied := filepath.Join(t.TempDir(), "copy")
 	copyTree(t, kept, copied)
 	git(t, copied, "status", "--porcelain") // it writes in the index that the files are other ones with the same content

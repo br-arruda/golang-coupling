@@ -36,10 +36,10 @@ type Branch struct {
 	IsCut bool
 }
 
-// BranchOf reads the branch that is checked out in the repository that holds the path, with the window of Read. Its errors
+// BranchOf reads the branch that is checked out in the repository that holds the place, with the window of Read. Its errors
 // are those of Read and ErrNoCommit.
-func BranchOf(path string, months int, present time.Time) (Branch, error) {
-	last, err := RevisionOf(path, "HEAD")
+func (p *Place) BranchOf(months int, present time.Time) (Branch, error) {
+	last, err := p.RevisionOf("HEAD")
 	if errors.Is(err, ErrNoRevision) {
 		return Branch{}, ErrNoCommit
 	}

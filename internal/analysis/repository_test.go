@@ -1,6 +1,9 @@
 package analysis_test
 
 import (
+	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,7 +45,11 @@ func TestAPackageIsFoundInTheHistoryWhereverItsModuleIsAlsoThroughALink(t *testi
 			analyzed := filepath.Join(given, filepath.FromSlash(test.module))
 			write(t, filepath.Join(below, ".coupling.toml"), "[subdomains]\ncore = ['pricing']\n")
 			project := projectIn(t, analyzed, ".", "pricing", "quiet")
-			history, err := churn.Read(analyzed, churn.DefaultMonths, present)
+			place, notThere := churn.Locate(analyzed)
+			if notThere != nil {
+				t.Fatal(notThere)
+			}
+			history, err := place.Read(churn.DefaultMonths, present, func(string) bool { return true })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -104,6 +111,75 @@ func commitChangeAt(t *testing.T, repository string, at time.Time, files ...stri
 	}
 	git(t, repository, "add", "--all")
 	gitAt(t, repository, at, "commit", "--quiet", "--message", "a change")
+}
+
+// commitChanges makes that number of commits as commitChange does.
+func commitChanges(t *testing.T, repository string, number int, files ...string) {
+	t.Helper()
+	commitChangesAt(t, repository, slices.Repeat([]time.Time{present.AddDate(0, 0, -9)}, number), files...)
+}
+
+// commitChangesAt makes a commit at each of these moments, and each adds a line to each of these files. The first takes also
+// what else there is to commit, as commitChangeAt does. One process of git writes all the others.
+func commitChangesAt(t *testing.T, repository string, moments []time.Time, files ...string) {
+	t.Helper()
+	if len(moments) == 0 {
+		return
+	}
+	commitChangeAt(t, repository, moments[0], files...)
+	if len(moments) == 1 {
+		return
+	}
+	contents := map[string]string{} // by the path from the root, with "/"
+	for _, file := range files {
+		content, err := os.ReadFile(file)
+		inside, notInside := filepath.Rel(repository, file)
+		if err := errors.Join(err, notInside); err != nil {
+			t.Fatal(err)
+		}
+		contents[filepath.ToSlash(inside)] = string(content)
+	}
+	var commits strings.Builder
+	for i, at := range moments[1:] {
+		for name := range contents {
+			contents[name] += "// one more line\n"
+		}
+		from := "" // the one before it in what is written here
+		if i == 0 {
+			from = "from refs/heads/main^0\n"
+		}
+		writeCommit(&commits, at, from, contents)
+	}
+	importCommits(t, repository, commits.String())
+	git(t, repository, "reset", "--quiet", "--hard")
+}
+
+// daysBack are that number of days, from the present backward.
+func daysBack(number int) []time.Time {
+	var all []time.Time
+	for day := range number {
+		all = append(all, present.AddDate(0, 0, -day))
+	}
+	return all
+}
+
+// writeCommit adds a commit of the branch main with these files to what importCommits reads.
+func writeCommit(commits *strings.Builder, at time.Time, from string, files map[string]string) {
+	fmt.Fprintf(commits, "commit refs/heads/main\ncommitter Someone <someone@example.com> %d +0000\ndata 8\na change\n%s", at.Unix(), from)
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		fmt.Fprintf(commits, "M 100644 inline %s\ndata %d\n%s\n", name, len(files[name]), files[name])
+	}
+}
+
+// importCommits puts these commits in the repository with one process of git, and leaves the files and the index as they were.
+func importCommits(t *testing.T, repository, commits string) {
+	t.Helper()
+	command := exec.Command("git", "-c", "core.fsync=none", "fast-import", "--quiet")
+	command.Dir, command.Stdin = repository, strings.NewReader(commits)
+	command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("this test needs git: git fast-import: %v\n%s", err, output)
+	}
 }
 
 func write(t *testing.T, file, content string) {

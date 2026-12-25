@@ -67,6 +67,7 @@ func TestThePanelStaysWhenTheTerminalClosesIfItWasStartedToPassOverThat(t *testi
 }
 
 func TestThePanelTellsWhatTheDocumentTellsForTheSameFlags(t *testing.T) {
+	t.Parallel()
 	root := projectOf(t, shop)
 	stable := filepath.Join(root, "stable.toml")
 	write(t, stable, "[subdomains]\ngeneric = ['**']\n")

@@ -27,6 +27,7 @@ func wantSaidOnce(t *testing.T, printed string, texts ...string) {
 }
 
 func TestACheckoutThatHasNoLinksAndNoChangeIsToldWithNoChangeAndItsUnreadFilesOnce(t *testing.T) {
+	t.Parallel()
 	repository := changingShop(t)
 	write(t, filepath.Join(repository, "to"), "../rates/now.go")
 	link := strings.TrimSpace(git(t, repository, "hash-object", "-w", "to"))
@@ -72,6 +73,7 @@ func newSparseShop(t *testing.T, options ...string) string {
 }
 
 func TestEveryOutputSaysOnceThatTheCheckoutIsSparse(t *testing.T) {
+	t.Parallel()
 	const note = "2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, so "
 	clone := sparseShop(t)
 	for _, flags := range []string{
@@ -91,6 +93,7 @@ func TestEveryOutputSaysOnceThatTheCheckoutIsSparse(t *testing.T) {
 
 // A point is read as the revision of a comparison is, so the newest one of a clean tree is what the summary says of it.
 func TestTheNewestPointOfTheSeriesHasTheGradeOfTheSummary(t *testing.T) {
+	t.Parallel()
 	generates := projectOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", ".gitignore": "gen/\n", ".coupling.toml": "[subdomains]\ncore = ['gen']\n",
 		"web/web.go": "package web\n\nimport \"example.com/shop/gen\"\n\nfunc Set() { gen.X = 1 }\n", "main.go": "package main\n\nfunc main() {}\n",
@@ -120,6 +123,7 @@ func TestTheNewestPointOfTheSeriesHasTheGradeOfTheSummary(t *testing.T) {
 
 // Git tells of the commit where a shallow clone starts the files that it has, and not which of them it changed.
 func TestTheSeriesOfAShallowCloneSaysThatWhatItsFirstCommitChangedIsNotKnown(t *testing.T) {
+	t.Parallel()
 	const counted = "The first of them is counted, although it may have changed none of these files: this shallow clone starts there, and does not have what it changed.\n"
 	repository := changingShop(t)
 	commit := func(file, content string) {
@@ -150,6 +154,7 @@ func TestTheSeriesOfAShallowCloneSaysThatWhatItsFirstCommitChangedIsNotKnown(t *
 }
 
 func TestAChangedFileThatASparseCheckoutLeavesOutIsToldOnceWithThatReason(t *testing.T) {
+	t.Parallel()
 	repository := changingShop(t)
 	write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nfunc main() {}\n")
 	git(t, repository, "add", "--all")
@@ -169,6 +174,7 @@ func TestAChangedFileThatASparseCheckoutLeavesOutIsToldOnceWithThatReason(t *tes
 
 // In the clone that a workflow makes with a filter and a sparse checkout, the files that the checkout has are all there is.
 func TestASparseCheckoutWithNoChangeIsToldWithNoChange(t *testing.T) {
+	t.Parallel()
 	const note = "2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, "
 	for name, options := range map[string][]string{"a clone": nil, "a partial clone": {"--filter=blob:none"}} {
 		t.Run(name, func(t *testing.T) {
@@ -191,6 +197,7 @@ func TestASparseCheckoutWithNoChangeIsToldWithNoChange(t *testing.T) {
 }
 
 func TestAReviewTellsWhatChangedOnlyInWhatTheCheckoutHas(t *testing.T) {
+	t.Parallel()
 	repository := changingShop(t)
 	git(t, repository, "mv", "internal/web", "internal/site")
 	write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nfunc main() {}\n")
@@ -209,6 +216,7 @@ func TestAReviewTellsWhatChangedOnlyInWhatTheCheckoutHas(t *testing.T) {
 
 // The package has its issue where it is now, which the checkout does not have.
 func TestAnIssueToldAsResolvedMayBeInTheFilesThatASparseCheckoutLeavesOut(t *testing.T) {
+	t.Parallel()
 	const note = "  - 1 issue of the baseline is told as resolved, and may be in the Go files that are not in this checkout, which is sparse.\n"
 	repository := changingShop(t)
 	git(t, repository, "mv", "internal/web", "site")
@@ -259,6 +267,7 @@ func shopWithASubmodule(t *testing.T, files map[string]string) (whole, clone str
 }
 
 func TestEveryOutputSaysOnceWhichSubmodulesAreNotCheckedOut(t *testing.T) {
+	t.Parallel()
 	const start = "1 submodule (lib) is not checked out, and nothing that was read (a go.work above the repository is not) says that the project is built with what is there: a module in it would not be read " +
 		"as one of the project, and "
 	const end = " unknown if any of it is Go with no go.mod of its own; have it with "
@@ -285,6 +294,7 @@ func TestEveryOutputSaysOnceWhichSubmodulesAreNotCheckedOut(t *testing.T) {
 // The uses of a name that was removed are those of the revision, which lacks the same submodule as the checkout, and is not built
 // with the one that the checkout has.
 func TestAReviewThatReadsTheRevisionSaysOnceWhichSubmoduleWasNotRead(t *testing.T) {
+	t.Parallel()
 	whole, clone := shopWithASubmodule(t, nil)
 	for repository, note := range map[string]string{whole: "1 module (lib) of another repository", clone: "1 submodule (lib) is not checked out"} {
 		write(t, filepath.Join(repository, "web", "web.go"), "package web\n")
@@ -299,6 +309,7 @@ func TestAReviewThatReadsTheRevisionSaysOnceWhichSubmoduleWasNotRead(t *testing.
 }
 
 func TestEveryOutputSaysOnceWhichPackageThatIsImportedWasNotRead(t *testing.T) {
+	t.Parallel()
 	const start = "1 package of the project (./gen) that the code imports was not read, because no Go file of it was found to read, so "
 	root := projectOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", "main.go": "package main\n\nimport \"example.com/shop/web\"\n\nfunc main() { web.Set() }\n",
@@ -331,6 +342,7 @@ func exits(t *testing.T, code int, args ...string) string {
 
 // Twelve packages with no issue, and a library with one that is graded, in a submodule.
 func TestCodeInASubmoduleThatIsNotCheckedOutKeepsTheGradeAtABAtBest(t *testing.T) {
+	t.Parallel()
 	files, imports, calls := map[string]string{}, "", ""
 	for i := range 12 {
 		name := fmt.Sprintf("p%d", i)

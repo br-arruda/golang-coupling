@@ -32,9 +32,7 @@ func TestWhatAPartialCloneLacksLowersNoSeverity(t *testing.T) {
 	git(t, repository, "init", "--quiet", "--initial-branch=main")
 	git(t, repository, "add", "--all")
 	gitAt(t, repository, present.AddDate(-1, 0, 0), "commit", "--quiet", "--message", "before the window")
-	for range 26 {
-		commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"))
-	}
+	commitChanges(t, repository, 26, filepath.Join(repository, "internal", "rates", "now.go"))
 	for path, want := range map[string]struct {
 		severity   balance.Severity
 		volatility coupling.Volatility
@@ -60,9 +58,7 @@ func TestWhatAPartialCloneLacksLowersNoSeverity(t *testing.T) {
 
 func TestAPartialCloneWithoutTheListsOfFilesHasNoHistory(t *testing.T) {
 	repository := repositoryOf(t, writesAVariable)
-	for range 3 {
-		commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"))
-	}
+	commitChanges(t, repository, 3, filepath.Join(repository, "internal", "rates", "now.go"))
 
 	got := run(t, analysis.Options{Path: partialCloneOf(t, repository, "tree:0")})
 

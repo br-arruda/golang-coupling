@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +32,7 @@ func readingsOf(t *testing.T, directory string) readings {
 	uncommitted, noStatus := churn.Uncommitted(root, ".")
 	differences, noDifference := revisionOf(t, directory, "HEAD~1").Differences()
 	ignored, notAsked := churn.Ignored(root, []string{"b/gen.go", "a/gen.go", "a/kept/gen.go", "a/new.go"})
-	branch, noBranch := churn.BranchOf(directory, 6, present)
+	branch, noBranch := located(t, directory).BranchOf(6, present)
 	changed, noChange := branch.Changed(".")
 	if err := errors.Join(notListed, noStatus, noDifference, notAsked, noBranch, noChange); err != nil {
 		t.Fatal(err)
@@ -300,6 +301,39 @@ func TestTheCopyOfAnIndexHasTheSumOfItsContent(t *testing.T) {
 			at := len(index) - len(sum(""))
 			if got, want := index[at:], sum(index[:at]); got != want {
 				t.Errorf("the sum of the copy is %x, want %x", got, want)
+			}
+		})
+	}
+}
+
+// Git passes over what only has the name of the directory of a repository, and reads the index of the one above.
+func TestTheIndexIsTheOneOfTheRepositoryThatGitFindsThere(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"nothing":                      {},
+		"a mark of no branch":          {"HEAD": "somewhere\n", "objects/pack/none": "", "refs/none": ""},
+		"no objects":                   {"HEAD": "ref: refs/heads/main\n", "refs/none": ""},
+		"a file where the branches go": {"HEAD": "ref: refs/heads/main\n", "objects/pack/none": "", "refs": ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRepository(t)
+			r.commitChange(daysAgo(9), "a/a.go", "a/b.go")
+			if err := os.WriteFile(filepath.Join(r.dir, "a", "b.go"), []byte("package a\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			inside := filepath.Join(r.dir, "a", ".git")
+			err := os.MkdirAll(inside, 0o700)
+			for file, content := range files {
+				file = filepath.Join(inside, filepath.FromSlash(file))
+				err = errors.Join(err, os.MkdirAll(filepath.Dir(file), 0o700), os.WriteFile(file, []byte(content), 0o600))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := churn.Uncommitted(r.dir, "a")
+
+			if want := []string{"a/b.go"}; err != nil || !slices.Equal(got, want) {
+				t.Errorf("not committed are %q (error %v), want %q", got, err, want)
 			}
 		})
 	}

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,11 +22,10 @@ import (
 // place of its files, it writes their lists among the objects, or renews the dates of those that it has; for one in two
 // parts, it renews the date of the shared one. The copy has every file and one part, and is no part of the repository.
 func indexToRead(directory string) (file string, remove func(), err error) {
-	told, err := git(directory, "", "rev-parse", "--absolute-git-dir")
+	gitDirectory, err := gitDirectoryOf(directory)
 	if err != nil {
 		return "", nil, err
 	}
-	gitDirectory := filepath.FromSlash(strings.TrimSuffix(told, "\n"))
 	file = filepath.Join(gitDirectory, "index")
 	content, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) || err == nil && !mayNeedACopy(content) {
@@ -39,6 +39,34 @@ func indexToRead(directory string) (file string, remove func(), err error) {
 		return "", nil, err
 	}
 	return copyOfIndex(file, whole)
+}
+
+// gitDirectoryOf is the directory where git keeps the repository. Git is asked for it only where it is not the one named .git
+// there: in a linked worktree, in a submodule, and below the root.
+func gitDirectoryOf(directory string) (string, error) {
+	if found := filepath.Join(directory, ".git"); isRepository(found) {
+		return found, nil
+	}
+	told, err := git(directory, "", "rev-parse", "--absolute-git-dir")
+	return filepath.FromSlash(strings.TrimSuffix(told, "\n")), err
+}
+
+// headOfARepository is what git wants in the file HEAD of a repository.
+var headOfARepository = regexp.MustCompile(`^(ref:\s*refs/|[0-9a-f]{40})`)
+
+// isRepository tells a directory that git takes for a repository, by what git looks at. One that is not is passed over, and git
+// looks above.
+func isRepository(directory string) bool {
+	head, err := os.ReadFile(filepath.Join(directory, "HEAD"))
+	if err != nil || !headOfARepository.Match(head) {
+		return false
+	}
+	for _, each := range []string{"objects", "refs"} {
+		if info, err := os.Stat(filepath.Join(directory, each)); err != nil || !info.IsDir() {
+			return false
+		}
+	}
+	return true
 }
 
 // copyOfIndex writes this content with the date of the index: git compares the text of a file that changed at that moment or

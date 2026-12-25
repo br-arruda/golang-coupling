@@ -12,6 +12,7 @@ import (
 )
 
 func TestTheHistoryOfTheWindowReachesTheSummaryAndTheDocument(t *testing.T) {
+	t.Parallel()
 	root := changingShop(t)
 	const volatile, stable = "Volatility: Low 0% / Medium 0% / High 100%", "Volatility: Low 100% / Medium 0% / High 0%"
 	for _, test := range []struct {

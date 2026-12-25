@@ -288,13 +288,9 @@ func TestAProjectWhoseCommitsAreMostlyWideIsNotReadAsStable(t *testing.T) {
 	for i, file := range wide {
 		wide[i] = full(file)
 	}
-	for range 3 {
-		commitChange(t, repository, full("internal/web/web.go"), full("internal/p0/a.go")) // two that would be tied
-	}
+	commitChanges(t, repository, 3, full("internal/web/web.go"), full("internal/p0/a.go")) // two that would be tied
 	commitChange(t, repository, full("internal/p1/a.go"))
-	for range 3 {
-		commitChange(t, repository, wide...)
-	}
+	commitChanges(t, repository, 3, wide...)
 	options := analysis.Options{Path: repository, AllIssues: true}
 
 	// With the first one, 4 of 8 commits are wide: half of them, and the history is still evidence.
@@ -307,9 +303,7 @@ func TestAProjectWhoseCommitsAreMostlyWideIsNotReadAsStable(t *testing.T) {
 		t.Errorf("the files that changed together are %+v, want one pair", half.CoChanges)
 	}
 
-	for range 2 {
-		commitChange(t, repository, wide...)
-	}
+	commitChanges(t, repository, 2, wide...)
 
 	most := run(t, options)
 	unknown := []string{"./internal/rates", "./internal/web"}

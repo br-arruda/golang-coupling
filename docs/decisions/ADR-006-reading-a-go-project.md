@@ -1,7 +1,7 @@
 # ADR-006 — How a Go project is read: types from source, with nothing compiled
 
 **Date:** 2026-12-24
-**Status:** Accepted — revised in place on 2026-12-24, after its review and story 12: the person chooses the reading of the packages outside the project, and a package belongs to the nearest module at or above it. Revised again after bug 91: a module of another repository below the analyzed one is of the project only where the build takes it from there. Revised again with bug 98: a generic type that grows with no end is found before the check, so that the reading ends
+**Status:** Accepted — revised in place on 2026-12-24, after its review and story 12: the person chooses the reading of the packages outside the project, and a package belongs to the nearest module at or above it. Revised again after bug 91: a module of another repository below the analyzed one is of the project only where the build takes it from there. Revised again with bug 98: a generic type that grows with no end is found before the check, so that the reading ends. Revised again on 2026-12-25 with bugs 94, 101 and 102: a package below `testdata` that a read file imports is read, a `replace` names a directory in every form that Go takes, and each repository below the root is asked for its own sparse checkout.
 
 ## Context
 
@@ -44,7 +44,9 @@ request, and for the history of the grade over several revisions.
   that hold one of them. When one has its `go.mod` above the analyzed directory, only its packages at
   or below the directory are read, and the report says that the rest was not.
 - `vendor`, `testdata` and the directories whose name starts with `.` or `_` are not walked, and a
-  symbolic link to a directory is not followed, as for the go command.
+  symbolic link to a directory is never followed, as for the go command. A package below `testdata`,
+  or below a name that starts with `_`, is read when a file that is read imports it, as Go builds it
+  then (bug 94).
 - The modules above are all of the project when they are of its repository, also when one requires
   a published version of another: their code and their history are of this repository. Every other
   package is outside it, and an import path belongs to the module of the project with the longest
@@ -52,13 +54,17 @@ request, and for the history of the grade over several revisions.
 - A module in a repository of its own below the analyzed one — a submodule, a clone inside a clone
   or a linked working tree, each known by its `.git` entry, with no command of git — is of the
   project only where the build takes it from there: a local `replace` of a `go.mod` or of a
-  `go.work`, a `use` of a `go.work`, or an import whose path falls in its directory. These three
-  are read for that decision alone, also from a `go.work` above the analyzed directory in the same
-  repository, and a module taken so may have others to take. A published version that a `go.mod`
-  requires is no such sign, since the build does not take it from the disk. Any other such module
-  is told in a note, is not read, and what the project uses of its path is outside the project. Go
-  code there with no `go.mod` of its own belongs to the module above it, as for the go command.
-  Where the analyzed directory is in no repository, every module below it is of the project.
+  `go.work`, a `use` of a `go.work`, or an import whose path falls in its directory. These three are
+  read for that decision alone, also from a `go.work` above the analyzed directory in the same
+  repository, and a module taken so may have others to take. A `replace` names a directory in every
+  form that `modfile.IsDirectoryPath` takes, on every system, so one written as `.\lib` is a
+  directory on Linux too (bug 102). A `go.work` above the repository is not read, and the notes on
+  code with which the project may be built say so. Each repository below the root is asked for what
+  its own sparse checkout leaves out (bug 101). A published version that a `go.mod` requires is no
+  such sign, since the build does not take it from the disk. Any other such module is told in a
+  note, is not read, and what the project uses of its path is outside the project. Go code there
+  with no `go.mod` of its own belongs to the module above it, as for the go command. Where the
+  analyzed directory is in no repository, every module below it is of the project.
 - The volatility of a package of such a module that is taken is not known, since the history that
   is read is not its own: its findings are at their worst case and the grade is no A, unless the
   project declares it. Each side of a comparison and each point of a series decides by its own
@@ -93,8 +99,10 @@ read the code.
 type that embeds an ever larger instance of itself is refused by Go, but its type checker looks for
 a missing member of it without end. The rule of Go, a cycle of instances that grows, is looked for
 before the check. The embedded fields on such a cycle are read as fields with a name, so the members
-that they would promote are not found, and the package is told among those with errors of types
-(bug 98).
+that they would promote are not found, and the package is told among those with errors of types. A
+type made of itself — an interface that embeds itself, a struct that holds itself, an alias of
+itself — is always an error of the code, as every name on the way was found in the package, and is
+told as one (bug 98).
 
 **Every report says what the reading left out:** the platform; the files left out, by reason; the
 directories with more than one package name; the part of a module outside the analyzed directory;

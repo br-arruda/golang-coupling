@@ -246,9 +246,7 @@ func (r *reviewer) reasonOf(file churn.Difference) review.Reason {
 		return review.Submodules
 	case !strings.HasSuffix(file.Path, ".go"):
 		return review.NotGo
-	case slices.ContainsFunc(strings.Split(path.Dir(file.Path), "/"), func(name string) bool {
-		return name != "." && source.IsNoPartOfAProject(name)
-	}):
+	case source.IsPassedOver(path.Dir(file.Path)):
 		return review.NeverRead
 	case file.Special == churn.Link:
 		return review.Links

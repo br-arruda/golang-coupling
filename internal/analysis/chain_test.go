@@ -33,12 +33,8 @@ func withEveryIssue(t *testing.T) analysis.Options {
 	files[".coupling.toml"] = "[subdomains]\ncore = ['internal/rates']\ngeneric = ['internal/legacy']\n"
 	repository := repositoryOf(t, files)
 	in := func(file string) string { return filepath.Join(repository, "internal", filepath.FromSlash(file)) }
-	for range 2 {
-		commitChange(t, repository, in("web/web.go"), in("billing/sum.go"))
-	}
-	for day := range 6 {
-		commitChangeAt(t, repository, present.AddDate(0, 0, -day), in("legacy/large.go"))
-	}
+	commitChanges(t, repository, 2, in("web/web.go"), in("billing/sum.go"))
+	commitChangesAt(t, repository, daysBack(6), in("legacy/large.go"))
 	none := uint(0)
 	return analysis.Options{Path: repository, AllIssues: true, MaxDependencies: &none, MaxDependents: &none}
 }
