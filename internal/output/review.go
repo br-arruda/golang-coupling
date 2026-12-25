@@ -122,15 +122,22 @@ func (r Review) sinceTheyParted() *commandLine {
 // commands are all those that the text shows.
 func (r Review) commands() []commandLine {
 	all, _ := r.testCommands()
-	if r.Parted != nil && r.Parted.At != "" && !r.Parted.IsCut {
-		if command := r.sinceTheyParted(); command != nil {
-			all = append(all, *command)
-		}
+	if command := r.fromMergeBase(); command != nil {
+		all = append(all, *command)
 	}
 	if command := r.gateCommand(); r.Issues != nil && command != nil {
 		all = append(all, *command)
 	}
 	return all
+}
+
+// fromMergeBase is the command that reviews only what was done since the revision parted from what is checked out, nil when it did
+// not, when nobody knows where, or when it cannot be shown.
+func (r Review) fromMergeBase() *commandLine {
+	if r.Parted == nil || r.Parted.At == "" || r.Parted.IsCut {
+		return nil
+	}
+	return r.sinceTheyParted()
 }
 
 // command is one of this program about the same path, with these flags for this revision, or nil when a word cannot be shown.
