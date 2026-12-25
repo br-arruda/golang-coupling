@@ -46,7 +46,7 @@ func (h held) inOrder() []setting {
 // reaching runs through a function to find which settings of a variable one place in it may see. An assignment takes the place of
 // those before it, a branch counts for what comes after it unless it leaves, and what a loop does counts for its next turn too.
 type reaching struct {
-	info *types.Info
+	*user
 	// root is the body of the function that has the variable.
 	root     *ast.BlockStmt
 	variable *types.Var
@@ -73,12 +73,12 @@ type jump struct {
 
 // settingsAt gives the settings of a variable that a place may see, in a declaration that has both. Where a goto leads to is not
 // followed, so one that is only seen by it is left out.
-func settingsAt(info *types.Info, declaration ast.Node, variable *types.Var, at token.Pos) held {
+func settingsAt(in *user, declaration ast.Node, variable *types.Var, at token.Pos) held {
 	body := bodyWith(declaration, variable.Pos())
 	if body == nil {
 		return nil
 	}
-	r := &reaching{info: info, root: body, variable: variable, at: at}
+	r := &reaching{user: in, root: body, variable: variable, at: at}
 	r.list(body.List, held{setting{}: false})
 	return r.seen
 }
@@ -150,7 +150,9 @@ func (r *reaching) run(statement ast.Stmt, label string, now held) held {
 		now = r.cases(statement.Body, r.run(statement.Assign, "", r.run(statement.Init, "", now)))
 	case *ast.SelectStmt:
 		around.takesBreak = true
-		now = r.cases(statement.Body, now)
+		if now = r.cases(statement.Body, now); len(statement.Body.List) == 0 {
+			return nil // it waits for nothing, without end
+		}
 	case *ast.ForStmt:
 		around.takesBreak, around.takesNext = true, true
 		now = r.run(statement.Init, "", now)
@@ -253,15 +255,47 @@ func (r *reaching) runSimple(statement ast.Stmt, now held) held {
 		return r.jump(statement, now)
 	case *ast.ExprStmt:
 		now = r.evaluate(now, statement)
-		if call, ok := ast.Unparen(statement.X).(*ast.CallExpr); ok {
-			if name, ok := ast.Unparen(call.Fun).(*ast.Ident); ok && r.info.Uses[name] == types.Universe.Lookup("panic") {
-				return nil
-			}
+		if call, ok := ast.Unparen(statement.X).(*ast.CallExpr); ok && r.neverReturns(call) {
+			return nil
 		}
 	default:
 		return r.evaluate(now, statement)
 	}
 	return now
+}
+
+// endingCalls are the functions of the standard library after which Go goes on with nothing, as each says of itself, by their
+// packages. One of the project that always ends with one of them is not known as such.
+var endingCalls = map[string][]string{
+	"log":     {"Fatal", "Fatalf", "Fatalln", "Panic", "Panicf", "Panicln"},
+	"os":      {"Exit"},
+	"runtime": {"Goexit"},
+}
+
+func (r *reaching) neverReturns(call *ast.CallExpr) bool {
+	switch function := ast.Unparen(call.Fun).(type) {
+	case *ast.Ident:
+		return r.info.Uses[function] == types.Universe.Lookup("panic")
+	case *ast.SelectorExpr:
+		if name, ok := function.X.(*ast.Ident); ok {
+			return slices.Contains(endingCalls[r.importNamed(name)], function.Sel.Name)
+		}
+	}
+	return false
+}
+
+// importNamed is the import path that a name before a dot stands for, empty when it is of something else. Nothing declares the one
+// of a package that was not read and whose import says no name; one of the standard library here has that of its path.
+func (r *reaching) importNamed(name *ast.Ident) string {
+	switch meaning := r.info.Uses[name].(type) {
+	case *types.PkgName:
+		return meaning.Imported().Path()
+	case nil:
+		if slices.ContainsFunc(r.imports, func(each *imported) bool { return each.path == name.Name }) {
+			return name.Name
+		}
+	}
+	return ""
 }
 
 func (r *reaching) declares(spec *ast.ValueSpec) bool {

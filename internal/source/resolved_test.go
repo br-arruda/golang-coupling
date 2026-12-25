@@ -1,6 +1,7 @@
 package source_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -65,6 +66,17 @@ func TestADeclarationIsAnotherToOthersWhenWhatItStandsForChanges(t *testing.T) {
 		"another package whose name its path does not tell":                   {"import \"m/one\"\nimport \"m/kit\"\nvar A t.T\nvar _ kit.T", "import \"m/two\"\nimport \"m/kit\"\nvar A t.T\nvar _ kit.T"},
 		"a type of the package with the name of one of Go, no longer":         {"var A []byte\ntype byte struct{ F int }", "var A []byte"},
 		"a type of the package with the name of one of Go, by the other name": {"func A(byte) {}\ntype byte struct{ F int }", "func A(uint8) {}\ntype byte struct{ F int }"},
+		"what a function that a variable is set to takes":                     {"var A = a\nfunc a(int) {}", "var A = a\nfunc a(string) {}"},
+		"what a function takes that is in a list":                             {"var A = []any{a}\nfunc a(int) {}", "var A = []any{a}\nfunc a(string) {}"},
+		"what a function takes that is given to another":                      {"var A = b(a)\nfunc a(int) {}\nfunc b(any) int { return 0 }", "var A = b(a)\nfunc a(string) {}\nfunc b(any) int { return 0 }"},
+		"what a function takes that is an argument of itself":                 {"var A = a(a)\nfunc a(...any) int { return 0 }", "var A = a(a)\nfunc a(any) int { return 0 }"},
+		"what a function takes, for some types":                               {"var A = a[int]\nfunc a[T any](T) {}", "var A = a[int]\nfunc a[T any](T, T) {}"},
+		"what a method that a variable is set to takes":                       {"var A = t{}.M\ntype t struct{}\nfunc (t) M(int) {}", "var A = t{}.M\ntype t struct{}\nfunc (t) M(string) {}"},
+		"what a method that a variable is set to by its type takes":           {"var A = t.M\ntype t struct{}\nfunc (t) M(int) {}", "var A = t.M\ntype t struct{}\nfunc (t) M(string) {}"},
+		"the struct that a name of a result stands for":                       {"func A() (_ C) { return }\ntype C = v\ntype v struct{ V int }\ntype w struct{ V int }", "func A() (_ C) { return }\ntype C = w\ntype v struct{ V int }\ntype w struct{ V int }"},
+		"the struct that a name for some types stands for":                    {"func A() (_ C[int]) { return }\ntype C[T any] = v[T]\ntype v[T any] struct{}\ntype w[T any] struct{}", "func A() (_ C[int]) { return }\ntype C[T any] = w[T]\ntype v[T any] struct{}\ntype w[T any] struct{}"},
+		"the name of what is embedded, for the same struct":                   {"type A struct{ C }\ntype C = v\ntype D = v\ntype v struct{ V int }", "type A struct{ D }\ntype C = v\ntype D = v\ntype v struct{ V int }"},
+		"what a type parameter of a name for some types has to be":            {"func A() (_ C[int]) { return }\ntype C[T n] = []T\ntype n interface{ ~int }", "func A() (_ C[int]) { return }\ntype C[T n] = []T\ntype n interface{ ~int | ~uint }"},
 		"another order of fields":                                             {"type A struct{ F, G int }", "type A struct{ G, F int }"}, // a literal with no names of them
 	} {
 		of := "A"
@@ -88,6 +100,13 @@ func TestADeclarationIsTheSameToOthersWhenOnlyHowItIsWrittenChanges(t *testing.T
 		"a text with other quotes":                                               {"const A = \"a\\n\"", "const A = `a\n`"},
 		"any":                                                                    {"func A(any) {}", "func A(interface{}) {}"},
 		"a byte and a rune":                                                      {"var A map[byte]rune", "var A map[uint8]int32"},
+		"another name for the type of a result":                                  {"func A() []int { return nil }", "func A() l { return nil }\ntype l = []int"},
+		"another name, twice, for a type of the package":                         {"func A([]t, []t) {}\ntype t int", "func A(l, l) {}\ntype l = []t\ntype t int"},
+		"another name for one that others may write":                             {"func A() (_ C) { return }\ntype C = int", "func A() (_ D) { return }\ntype D = int"},
+		"a name for a name":                                                      {"type A = C\ntype C = int", "type A = int"},
+		"another name for a struct":                                              {"func A() (_ t) { return }\ntype t struct{ F int }", "func A() (_ C) { return }\ntype C = t\ntype t struct{ F int }"},
+		"another name for the type of a value":                                   {"var A = []int{1}", "var A = l{1}\ntype l = []int"},
+		"what a function takes that is called in a value":                        {"var A = []int{(a)(1), b[int](1)}\nfunc a(int) int { return 0 }\nfunc b[T any](T) int { return 0 }", "var A = []int{(a)(1), b[int](1)}\nfunc a(any) int { return 0 }\nfunc b[T any](any) int { return 0 }"},
 		"parentheses around a type":                                              {"func A([]t, map[string]int) {}\ntype t int", "func A([](t), (map[(string)]int)) {}\ntype t (int)"},
 		"parentheses around a type in a value":                                   {"var A = []int{}", "var A = [](int){}"},
 		"parentheses around a struct, whose fields others use by name":           {"func A() T { return T{} }\ntype T (struct{ F int })", "func A() T { return T{} }\ntype T (struct{ F, G int })"},
@@ -128,6 +147,13 @@ func TestATypeThatNamesItselfAndATextThatIsNoDeclarationAreResolved(t *testing.T
 			t.Errorf("%s: it is %q in both of\n%s\n\n%s", name, before, versions[0], versions[1])
 		}
 	}
+	manyNames := "var A a40\ntype a0 = int"
+	for i := range 40 {
+		manyNames += fmt.Sprintf("\ntype a%d = map[a%d]a%d", i+1, i, i)
+	}
+	if got := resolvedIn(t, "A", manyNames); len(got[0]) > 100_000 {
+		t.Errorf("names that each stand for the one before, twice, give %d bytes", len(got[0]))
+	}
 	textsOf := func(string) []string { return []string{"no text of Go"} }
 	if got := source.Resolved("A", "", textsOf); !slices.Equal(got, textsOf("")) {
 		t.Errorf("a text that cannot be parsed resolves to %q", got)
@@ -151,7 +177,7 @@ func TestTheNamesOfEachFileAreOfWhatThatFileImports(t *testing.T) {
 		}
 		return source.Resolved("A", "m", func(name string) []string { return texts[name] })
 	}
-	want := []string{`func(_ = func("./two".T), "./one".T)`}
+	want := []string{`func(func("./two".T), "./one".T)`}
 	if got := resolved("import t \"m/two\"\ntype b = func(t.T)"); !slices.Equal(got, want) {
 		t.Errorf("it is %q, want %q", got, want)
 	}

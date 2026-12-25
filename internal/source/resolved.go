@@ -45,6 +45,8 @@ var word = regexp.MustCompile(`[\pL_][\pL\pN_]*`)
 type resolver struct {
 	module  string
 	textsOf func(name string) []string
+	// aliases are how many were written as what they stand for.
+	aliases int
 	// places are the names that were followed, by the order in which they were: each is written out once.
 	places map[string]int
 	// imports are those of the text that is written, by their names.
@@ -169,12 +171,16 @@ func (r *resolver) value(spec *ast.ValueSpec) string {
 type placeOfName int
 
 const (
-	// itself is the type that the declaration is, or that it embeds.
+	// itself is the type that the declaration is, or that an interface embeds.
 	itself placeOfName = iota
+	// ofField is a type that a struct embeds, whose name is the one of a field.
+	ofField
 	// ofValue is the type of a value that others get or give.
 	ofValue
 	// inValue is a part of a value.
 	inValue
+	// called is what a value calls, of which it has what that gives.
+	called
 )
 
 // follow puts what the names in an expression stand for in their place.
@@ -208,7 +214,7 @@ func (r *resolver) follow(expression ast.Expr, as placeOfName) {
 		r.followFields(expression.Params, ofValue)
 		r.followFields(expression.Results, ofValue)
 	case *ast.StructType:
-		r.followFields(expression.Fields, itself)
+		r.followFields(expression.Fields, ofField)
 	case *ast.InterfaceType:
 		r.followFields(expression.Methods, itself)
 	case *ast.IndexExpr:
@@ -222,9 +228,9 @@ func (r *resolver) follow(expression ast.Expr, as placeOfName) {
 	case *ast.TypeAssertExpr:
 		r.follow(expression.Type, ofValue)
 	case *ast.CallExpr:
-		r.follow(expression.Fun, as)
+		r.follow(expression.Fun, called)
 		for _, each := range expression.Args {
-			r.follow(each, as)
+			r.follow(each, inValue)
 		}
 	case *ast.FuncLit:
 		r.follow(expression.Type, ofValue)
@@ -254,7 +260,7 @@ func mayBeStruct(written ast.Expr) bool {
 func (r *resolver) followArguments(of ast.Expr, arguments []ast.Expr, as placeOfName) {
 	r.follow(of, as)
 	for _, each := range arguments {
-		r.follow(each, max(as, ofValue))
+		r.follow(each, min(max(as, ofValue), inValue))
 	}
 }
 
@@ -284,36 +290,68 @@ func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 	}
 	_, declaration := splitImports(texts[0])
 	isType, isFunction := strings.HasPrefix(declaration, typeKeyword), strings.HasPrefix(declaration, functionKeyword)
-	if isType && as != itself && r.isStruct(name.Name, map[string]bool{}) {
+	if isType && as != ofField && r.isAlias(texts) {
+		r.aliases++
+		name.Name = strings.Join(r.each(name.Name, func(declaration ast.Decl) string { return r.target(declaration, as) }), "|")
+		return
+	}
+	if isType && as >= ofValue && r.isStruct(name.Name, map[string]bool{}) {
 		return
 	}
 	shown := ""
 	if name.IsExported() && (isType || isFunction) {
 		shown = name.Name
 	}
-	if place, isWritten := r.places[name.Name]; isWritten {
+	write, written := r.whole, name.Name
+	if isFunction && as == called {
+		write, written = r.given, name.Name+"()"
+	}
+	if place, isWritten := r.places[written]; isWritten {
 		name.Name = shown + "#" + strconv.Itoa(place)
 		return
 	}
-	r.places[name.Name] = len(r.places)
-	write := r.whole
-	if isFunction {
-		write = r.given
-	}
+	r.places[written] = len(r.places)
 	name.Name = shown + strings.Join(r.each(name.Name, write), "|")
+}
+
+// mostAliases is how many are written out in one declaration: a few lines of them, each twice the one before it, would have no end.
+const mostAliases = 1000
+
+// isAlias says whether a name only is another one for a type, on each system.
+func (r *resolver) isAlias(texts []string) bool {
+	return r.aliases < mostAliases && !slices.ContainsFunc(texts, func(text string) bool {
+		declaration, _ := parsedText(text)
+		group, ok := declaration.(*ast.GenDecl)
+		if !ok || group.Tok != token.TYPE {
+			return true
+		}
+		return !group.Specs[0].(*ast.TypeSpec).Assign.IsValid()
+	})
+}
+
+// target writes what an alias stands for, with the type parameters that it has.
+func (r *resolver) target(alias ast.Decl, as placeOfName) string {
+	spec := alias.(*ast.GenDecl).Specs[0].(*ast.TypeSpec)
+	r.followFields(spec.TypeParams, ofValue)
+	r.follow(spec.Type, as)
+	if spec.TypeParams == nil {
+		return printed(spec.Type)
+	}
+	spec.Name = ast.NewIdent("_")
+	return "(" + printed(spec) + ")"
 }
 
 // followSelector writes a name of another package with the import path of that one, whatever the file calls it. In a value, what is
 // before the dot may be of this package.
 func (r *resolver) followSelector(selector *ast.SelectorExpr, as placeOfName) {
-	if name, ok := selector.X.(*ast.Ident); ok && (as != inValue || len(r.textsOf(name.Name)) == 0) {
+	if name, ok := selector.X.(*ast.Ident); ok && (as < inValue || len(r.textsOf(name.Name)) == 0) {
 		if importPath := r.imports[name.Name]; importPath != "" {
 			name.Name = r.written(importPath)
 		}
 		return
 	}
-	r.followMethod(selector)
-	r.follow(selector.X, as)
+	r.followMethod(selector, as)
+	r.follow(selector.X, min(as, inValue))
 }
 
 // written is an import path as no name of Go is, and as no other path is when it is of the module.
@@ -330,15 +368,15 @@ func BelowModule(importPath, module string) (below string, isOfModule bool) {
 	return below, isOfModule && module != "" && (below == "" || below[0] == '/')
 }
 
-// followMethod puts what a method gives beside its name, where the value that has it is written with its type.
-func (r *resolver) followMethod(selector *ast.SelectorExpr) {
+// followMethod puts what a method gives, or is where it is not called, beside its name, where the value that has it is written with its type.
+func (r *resolver) followMethod(selector *ast.SelectorExpr, as placeOfName) {
 	of := typeWrittenIn(selector.X)
 	if of == "" {
 		return
 	}
 	method := &ast.Ident{Name: of + "." + selector.Sel.Name}
 	if len(r.textsOf(method.Name)) > 0 {
-		r.followName(method, inValue)
+		r.followName(method, as)
 		selector.Sel.Name += method.Name
 	}
 }
@@ -361,7 +399,7 @@ func typeWrittenIn(value ast.Expr) string {
 	}
 }
 
-// given writes what a function gives, which is what a value that names it has of it.
+// given writes what a function gives, which is what a value that calls it has of it.
 func (r *resolver) given(function ast.Decl) string {
 	declared, ok := function.(*ast.FuncDecl)
 	if !ok {
