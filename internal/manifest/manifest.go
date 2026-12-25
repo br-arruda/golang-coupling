@@ -72,6 +72,8 @@ type Facts struct {
 	PackagesNotRead []string
 	// IndexNotRead says that nothing tells what a sparse checkout leaves out, as git could not read the index of a repository.
 	IndexNotRead bool
+	// Refused are the repositories below the analyzed directory that git refuses to read, with code that was read.
+	Refused []RefusedRepository
 	// NotSearched are the directories of such packages and of modules with which the project is built that the search for the files
 	// does not go into, and ModulesNotFound those that a go.mod or a go.work names for a module and that have no go.mod.
 	NotSearched, ModulesNotFound []string

@@ -40,6 +40,7 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		SparseBelow:          sparseBelow(settings, found),
 		InSubmodules:         inSubmodules(settings, found),
 		IndexNotRead:         found.IndexNotRead,
+		Refused:              refusedIn(found),
 		ModulesUnused:        unusedIn(found),
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),
@@ -156,6 +157,17 @@ func sparseBelow(settings rules, found *source.Discovery) []string {
 		return nil
 	}
 	return names
+}
+
+// refusedIn are the repositories that git refuses, by the names of their directories.
+func refusedIn(found *source.Discovery) []manifest.RefusedRepository {
+	var all []manifest.RefusedRepository
+	for _, each := range found.Refused {
+		all = append(all, manifest.RefusedRepository{
+			Name: pathFrom(found.Root, each.Dir), IsOfAnotherOwner: each.IsOfAnotherOwner, Words: each.Words, IsSparse: each.IsSparse,
+		})
+	}
+	return all
 }
 
 // repositoryOf is the directory of the nearest repository below the analyzed directory that holds a file of the tree in the

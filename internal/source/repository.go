@@ -96,6 +96,12 @@ func (d *Discovery) IsUnused(path string) bool {
 	return isUnused
 }
 
+// IsAllUnused says whether a directory is in one of those modules and has no other one in it that is of the project.
+func (d *Discovery) IsAllUnused(place string) bool {
+	return d.IsUnused(filepath.Join(place, "any.go")) &&
+		!slices.ContainsFunc(d.directories, func(each directory) bool { return isIn(place, each.path) })
+}
+
 // homeOf is the home of the nearest module at or above a place, empty when that one is above the analyzed directory.
 func homeOf(homes map[string]Module, place string) string {
 	nearest := ""

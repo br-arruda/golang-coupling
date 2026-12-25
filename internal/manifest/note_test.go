@@ -265,13 +265,14 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
-		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "directories-not-searched", "modules-not-found", "packages-published", "modules-unused", "files-not-built", "files-excluded", "files-unreadable",
+		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "repositories-of-another-owner", "repositories-refused", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "directories-not-searched", "modules-not-found", "packages-published", "modules-unused", "files-not-built", "files-excluded", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
 		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
 	facts.NotCheckedOut, facts.Submodules, facts.SubmodulesUnused, facts.ModulesUnused = []string{"m/m.go"}, []string{"n"}, []string{"o"}, []string{"p"}
 	facts.InSubmodules, facts.PackagesNotRead = []string{"n/a.go"}, []string{"./q"}
+	facts.Refused = []RefusedRepository{{Name: "u"}, {Name: "v", IsOfAnotherOwner: true}}
 	facts.NotSearched, facts.ModulesNotFound, facts.Published = []string{"./r"}, []string{"./s"}, []string{"t"}
 	first := New(facts).Notes
 	slices.Reverse(facts.Excluded)

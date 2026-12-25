@@ -52,11 +52,11 @@ const enoughCouplings = 10
 // evidence is what a grade rests on besides the issues: the internal couplings, those whose volatility is not known, the
 // files that a sparse checkout leaves out, the submodules with code of the project that were not read, and the other packages of
 // it that are imported and were not.
-type evidence struct{ couplings, unknown, notCheckedOut, submodules, packages int }
+type evidence struct{ couplings, unknown, notCheckedOut, submodules, packages, refusedSparse int }
 
 // certifies says whether the absence of issues is a sign of balance. What is not known is not taken as stable (ADR-005).
 func (e evidence) certifies() bool {
-	return e.isEnough() && e.notCheckedOut+e.submodules+e.packages == 0
+	return e.isEnough() && e.notCheckedOut+e.submodules+e.packages+e.refusedSparse == 0
 }
 
 // isEnough is certifies for what was read.

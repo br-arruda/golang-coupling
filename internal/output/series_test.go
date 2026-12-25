@@ -147,6 +147,14 @@ func TestAGradeIsHeldDownAlsoByAPackageThatWasNotRead(t *testing.T) {
 	expect(t, held, "with a volatility that is not known, or with a package or a module with which the project is built and that was not read, it is a B at best, ")
 }
 
+func TestAGradeIsHeldDownAlsoByASparseRepositoryThatGitRefuses(t *testing.T) {
+	report := balance.Report{Grade: balance.GradeB, InternalCouplings: 12, RefusedSparse: 1}
+	held := Series{Points: []Point{pointOf(1, "aaaaaaaaaaaaaaaaaaaa", report, []string{"a"})}, Commits: 1, Months: 6}
+
+	expect(t, held, "  aaaaaaaaaaaa  B*  ")
+	expect(t, held, "with a volatility that is not known, or with a sparse checkout that git refuses to read, it is a B at best, ")
+}
+
 func TestTheScoresOfAChangeAreToldApartWithTheirDifference(t *testing.T) {
 	for scores, want := range map[[2]float64]string{
 		{0.9, 0.9}: "0.900 -> 0.900 (0.000)", {0.9164, 0.9056}: "0.916 -> 0.906 (-0.010)", {0.90001, 0.90004}: "0.90001 -> 0.90004 (+0.00003)",

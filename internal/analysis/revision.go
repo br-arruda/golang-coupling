@@ -221,6 +221,7 @@ func (r *Revision) notRead(now *source.Discovery, made revisionCopy, taken taken
 	found := absent{files: append(fromAnalyzed(r.at.Root, r.root, made.passedOver.NotCheckedOut), r.notInNested(now, taken)...)}
 	isOfNow := map[string]bool{}
 	if now != nil {
+		found.refused = r.refusedNow(now, taken)
 		for _, each := range now.Submodules {
 			place := pathFrom(r.at.Root, each.Dir)
 			outermost := func(submodule string) bool {
@@ -243,26 +244,47 @@ func (r *Revision) notInNested(now *source.Discovery, taken taken) []string {
 	if now == nil {
 		return nil
 	}
-	isThere := map[string]bool{} // by the repository
 	var files []string
+	isAsNow := r.isAsNow(taken)
 	for _, each := range now.LeftOut {
-		inside, err := filepath.Rel(r.at.Root, each.Path)
-		if each.Reason != source.NotCheckedOut || err != nil || !filepath.IsLocal(inside) {
-			continue
+		if each.Reason == source.NotCheckedOut && isAsNow(filepath.Dir(each.Path)) {
+			files = append(files, pathFrom(r.root, each.Path))
 		}
-		nested := filepath.ToSlash(nestedRepository(r.at.Root, filepath.Dir(inside)))
+	}
+	return files
+}
+
+// refusedNow are the repositories inside this one that git refuses now, where the revision has them as they are now.
+func (r *Revision) refusedNow(now *source.Discovery, taken taken) []refused {
+	var all []refused
+	isAsNow := r.isAsNow(taken)
+	for _, each := range now.Refused {
+		if isAsNow(each.Dir) {
+			all = append(all, refused{pathFrom(r.root, each.Dir), churn.Refusal{IsOfAnotherOwner: each.IsOfAnotherOwner, Words: each.Words, IsSparse: each.IsSparse}})
+		}
+	}
+	return all
+}
+
+// isAsNow gives what says whether a directory, by its absolute path, is in a repository inside this one that the revision has as
+// it is now.
+func (r *Revision) isAsNow(taken taken) func(directory string) bool {
+	isThere := map[string]bool{} // by the repository
+	return func(directory string) bool {
+		inside, err := filepath.Rel(r.at.Root, directory)
+		if err != nil || !filepath.IsLocal(inside) {
+			return false
+		}
+		nested := filepath.ToSlash(nestedRepository(r.at.Root, inside))
 		if nested == "" {
-			continue
+			return false
 		}
 		if _, isKnown := isThere[nested]; !isKnown {
 			ignored, err := churn.Ignored(r.at.Root, []string{nested})
 			isThere[nested] = taken.places[nested] || err == nil && len(ignored) > 0
 		}
-		if isThere[nested] {
-			files = append(files, pathFrom(r.root, each.Path))
-		}
+		return isThere[nested]
 	}
-	return files
 }
 
 // notReadOf tells the links of which nothing was taken and that an analysis of now would read, and these submodules, empty

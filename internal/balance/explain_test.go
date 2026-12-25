@@ -109,6 +109,21 @@ func TestAPackageThatIsImportedAndWasNotReadGivesABAtBest(t *testing.T) {
 	}
 }
 
+func TestASparseRepositoryThatGitRefusesGivesABAtBest(t *testing.T) {
+	const refused = " repository(ies) with a sparse checkout are refused by git: too little data to certify balance; grade capped at B."
+	for want, files := range map[string]int{"1" + refused: 0, "3 Go file(s) are not in the sparse checkout, and 1" + refused: 3} {
+		project := projectKnownBut(0, 20)
+		project.SetNotCheckedOut(files)
+		project.SetRefusedSparse(1)
+
+		report := NewReport(project, nil, History{}, true)
+
+		if got := report.Cap(); got != want || report.Grade != GradeB {
+			t.Errorf("the cap of the grade %s is %q, want %q for B", report.Grade, got, want)
+		}
+	}
+}
+
 func TestAHiddenCouplingTellsThePairOfFilesThatItIsAbout(t *testing.T) {
 	best := filesTogether("price.go", "tax.go", 9, 0.9)
 	together := []CoChange{

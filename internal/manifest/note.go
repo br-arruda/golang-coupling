@@ -70,6 +70,8 @@ func notes(facts Facts, unknown lost) []Note {
 		{"wide-commits", wideCommits(facts)},
 		{"exports-not-read", exportsNotRead(facts)},
 		{"files-not-checked-out", notCheckedOut(facts, unknown)},
+		{"repositories-of-another-owner", ofAnotherOwner(facts, unknown)},
+		{"repositories-refused", refusedForMore(facts, unknown)},
 		{"submodules-not-checked-out", listed(facts.Submodules,
 			"submodule {names} with which the project is built is not checked out, so "+unknown.inPlace+" unknown; have it "+checkOutSubmodules,
 			"submodules {names} with which the project is built are not checked out, so "+unknown.inPlace+" unknown; have them "+checkOutSubmodules)},
@@ -248,10 +250,14 @@ const notBuiltWith = "nothing that was read (a go.work above the repository is n
 
 // indexNotRead is what is said before the remedy of packages that were not found: they may be there for git.
 func indexNotRead(facts Facts, theyHave string) string {
-	if !facts.IndexNotRead {
+	why := "git refuses its repository"
+	switch {
+	case facts.IndexNotRead:
+		why = "an index of git could not be read"
+	case !slices.ContainsFunc(facts.Refused, func(each RefusedRepository) bool { return each.IsSparse }):
 		return ""
 	}
-	return "which files a sparse checkout leaves out could not be told, as an index of git could not be read: if " + theyHave + " none of them, "
+	return "which files a sparse checkout leaves out could not be told, as " + why + ": if " + theyHave + " none of them, "
 }
 
 // notSearched is why a directory was not read that is there.

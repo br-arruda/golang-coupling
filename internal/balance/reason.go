@@ -215,6 +215,9 @@ func (e evidence) shortage() string {
 	if e.notCheckedOut > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d Go file(s) are not in the sparse checkout:", e.notCheckedOut))
 	}
+	if e.refusedSparse > 0 {
+		reasons = append(reasons, fmt.Sprintf("%d repository(ies) with a sparse checkout are refused by git:", e.refusedSparse))
+	}
 	if e.submodules > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d submodule(s) with Go code of the project were not read:", e.submodules))
 	}
