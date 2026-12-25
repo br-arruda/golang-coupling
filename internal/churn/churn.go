@@ -40,8 +40,6 @@ type History struct {
 
 	// repository is the root of the one that was read, which has the texts of the files wherever Root is.
 	repository string
-	// last is the commit from which the history was read, as it was named.
-	last string
 	// changes are those of the counted commits and of the wide ones, the last commit first.
 	changes []Change
 }
@@ -85,7 +83,7 @@ func readFrom(root, last string, months int, present time.Time) (History, error)
 	}
 	history := History{
 		Root: root, Edges: edges, Commits: map[string]int{}, DirectoryCommits: map[string]int{}, DirectoryDays: map[string]int{},
-		WideDirectoryCommits: map[string]int{}, repository: root, last: last,
+		WideDirectoryCommits: map[string]int{}, repository: root,
 	}
 	together, seen := map[[2]string]int{}, map[directoryOnDay]bool{}
 	for _, each := range changes {

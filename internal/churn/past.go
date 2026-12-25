@@ -61,9 +61,6 @@ func Before(commit string) State { return State{commit, true} }
 // After is the state that a commit made.
 func After(commit string) State { return State{commit, false} }
 
-// Last is the state of the files after the last commit of the history.
-func (h History) Last() State { return After(h.last) }
-
 // Files gives the files in a directory at a state, those of the directories below it left out, by their names. Neither a link nor
 // a submodule is a file. The directory is named as in History.DirectoryCommits. There is none when the directory was not there.
 func (p *Past) Files(state State, directory string) (map[string]Version, error) {

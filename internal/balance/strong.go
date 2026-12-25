@@ -109,9 +109,6 @@ func changesOfVariables(project *coupling.Project, c coupling.Coupling) string {
 		if isCut {
 			who = "none of the commits that were read"
 		}
-		if reasons := notFoundOfWritten(project, c, written); len(reasons) > 0 {
-			why = ", nor may have, though " + strings.Join(reasons, " and ")
-		}
 	case written.Altered == 0:
 		did, what, why = "may have changed", whatMayHaveChanged(written), ", as "+whyMayHave(project, c, written)
 	case written.MayAlter > 0:
@@ -125,7 +122,7 @@ func changesOfVariables(project *coupling.Project, c coupling.Coupling) string {
 		who, did, what, why, whose, levelOf(*evidence.Variables), consequenceOf(c.Volatility))
 }
 
-// whyPackagesWeigh says that a type that the source writes is not known. It is empty for any other coupling.
+// whyPackagesWeigh says that something on the way of what the source writes was not found. It is empty for any other coupling.
 func whyPackagesWeigh(project *coupling.Project, c coupling.Coupling) string {
 	if c.Strength != coupling.VariableWrite.Strength() || !project.Evidence(c).Untold {
 		return ""

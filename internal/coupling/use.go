@@ -15,9 +15,6 @@ type UseEvidence struct {
 	Changes []UseChange
 	// Unreadable says of a package to look at that the repository did not give the earlier versions of its files.
 	Unreadable bool
-	// LacksSome says that a file of the package that was not read is not in the history either, or that no file of it is, so that
-	// the commits do not tell what became of a name that was not found.
-	LacksSome bool
 }
 
 // UseChange is what one commit did to the declarations of a package that others use. They have the names of today, "Name" or

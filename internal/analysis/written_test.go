@@ -20,6 +20,7 @@ func TestAWriteIsWeighedByTheTypesOfItsPathToo(t *testing.T) {
 		low    = ": its volatility is Low, which neutralizes the distance)."
 
 		leftOut = "[analysis]\nexclude = ['hub/type.go']\n"
+		untold  = "; nothing tells every type that the write goes through, so the two packages weigh it)."
 	)
 	number := func(commit int) string { return []string{"int", "int64"}[(commit+2)%2] }
 	file := func(name, text string) func(int) map[string]string {
@@ -94,15 +95,15 @@ func TestAWriteIsWeighedByTheTypesOfItsPathToo(t *testing.T) {
 			balance.High, "(high volatility of example.com/shop/far, which has the type F that the write depends on, Core subdomain)."},
 
 		"a type in a file that was not read": {"hub.X.B = 2", leftOut, apart("var X S", "type S struct{ B NUMBER }"),
-			balance.High, ofHub + "; 30 commits of the window may have changed the variable, as a type that the variable rests on was not found in what was read)."},
+			balance.High, ofHub + "; 30 commits of the window may have changed the variable, as a type that the variable rests on was not found in what was read" + untold},
 		"a type that does not change, in a file that was not read": {"hub.X.B = 2", leftOut, apart("var X S", "type S struct{ B int }"),
-			balance.Low, "(no commit" + window + itself + ", nor may have, though a type that the variable rests on was not found in what was read" + low},
+			balance.High, ofHub + untold},
 		"a variable and its type in a file that was not read": {"hub.X.B = 2", leftOut, apart("", "type S struct{ B NUMBER }\n\nvar X S"),
-			balance.High, ofHub + "; 30 commits of the window may have changed the variable, as 1 name that others use of the other package was not found in what was read)."},
+			balance.High, ofHub + "; 30 commits of the window may have changed the variable, as 1 name that others use of the other package was not found in what was read" + untold},
 		"a variable of a type of Go in a file that was not read": {"hub.X = 2", leftOut, apart("", "type S struct{ B NUMBER }\n\nvar X struct{ B int }"),
-			balance.Low, "(no commit" + window + itself + ", nor may have, though 1 name that others use of the other package was not found in what was read" + low},
+			balance.High, ofHub + untold},
 		"a type of another package in a file that was not read": {"hub.X.B = 2", "[analysis]\nexclude = ['far/far.go']\n", far(3, 28),
-			balance.High, "(29 commits" + window + farWritten + ": its volatility is High, so the severity is not lowered)."},
+			balance.High, "(29 commits" + window + farWritten + ": its volatility is High, so the severity is not lowered" + untold},
 
 		"a field that is no type argument": {"hub.X.C = 2", "", hub("type T struct{ N NUMBER }\n\ntype Box[V any] struct{ In V; C int }\n\nvar X Box[T]"),
 			balance.Low, "(no commit" + window + itself + ", nor the type Box, which this write depends on" + low},
@@ -114,7 +115,7 @@ func TestAWriteIsWeighedByTheTypesOfItsPathToo(t *testing.T) {
 			balance.High, ofHub + "; 30 commits of the window changed the type K, which this write depends on)."},
 		"an array with a length from outside the project": {"hub.X[0].N = 2", "", func(commit int) map[string]string {
 			return map[string]string{"hub/hub.go": "package hub\n\nimport \"example.org/outside\"\n\ntype T struct{ N " + number(commit) + " }\n\nvar X [outside.N]T\n"}
-		}, balance.High, ofHub + "; 30 commits of the window changed the type T, which this write depends on; nothing tells every type that the write goes through, so the two packages weigh it)."},
+		}, balance.High, ofHub + "; 30 commits of the window changed the type T, which this write depends on" + untold},
 
 		"a function that gives the variable": {"hub.X = nil", "", hub("func New() *NUMBER { return nil }\n\nvar X = New()"),
 			balance.High, ofHub + "; 30 commits of the window changed the function New, which the variable is set from)."},
@@ -134,9 +135,9 @@ func TestAWriteIsWeighedByTheTypesOfItsPathToo(t *testing.T) {
 		"a function of another package that the project declares volatile": {"hub.X = nil", "[subdomains]\ncore = ['far']\n", fromFar("func New() *[%d]int { return nil }"),
 			balance.High, "(high volatility of example.com/shop/far, which has the function New that the write depends on, Core subdomain)."},
 		"a function of another package in a file that was not read": {"hub.X = nil", "[analysis]\nexclude = ['far/far.go']\n", fromFar("func New() *[%d]int { return nil }"),
-			balance.Medium, "(7 commits" + window + "the declaration example.com/shop/far.New, which the variable is set from: its volatility is Medium, so the severity is Medium at most)."},
+			balance.Medium, "(7 commits" + window + "the declaration example.com/shop/far.New, which the variable is set from: its volatility is Medium, so the severity is Medium at most" + untold},
 		"a function in a file that was not read": {"hub.X = nil", leftOut, apart("var X = New()", "func New() *NUMBER { return nil }"),
-			balance.High, ofHub + "; 30 commits of the window may have changed the variable, as a type that the variable rests on was not found in what was read)."},
+			balance.High, ofHub + "; 30 commits of the window may have changed the variable, as a type that the variable rests on was not found in what was read" + untold},
 		"a function that is not exported, in versions that cannot be parsed": {"hub.X = nil", "", func(commit int) map[string]string {
 			broken := map[bool]string{true: "\n\nvar = 1"}[commit >= 0 && commit%2 == 0]
 			return map[string]string{
@@ -175,9 +176,9 @@ func wantOfWrite(t *testing.T, got *analysis.Analysis, is balance.Severity, says
 // it that is not read, and the write goes through a type of it or not.
 func TestAWriteThroughAPackageThatWasNotReadIsNotTakenAsStable(t *testing.T) {
 	const (
-		ofS    = "(30 commits of the window, the wide ones included, changed the type example.com/shop/dep.S, which this write depends on: its volatility is High, so the severity is not lowered)."
-		stable = "(no commit of the window, the wide ones included, changed the type or the initial value of the variable: its volatility is Low, which neutralizes the distance)."
 		untold = "nothing tells every type that the write goes through, so the two packages weigh it)."
+		ofS    = "(30 commits of the window, the wide ones included, changed the type example.com/shop/dep.S, which this write depends on: its volatility is High, so the severity is not lowered; " + untold
+		stable = "(no commit of the window, the wide ones included, changed the type or the initial value of the variable: its volatility is Low, which neutralizes the distance)."
 	)
 	hub := func(text string) string {
 		return "package hub\n\nimport \"example.com/shop/dep\"\n\nvar _ dep.Kept\n\n" + text + "\n"
@@ -192,7 +193,6 @@ func TestAWriteThroughAPackageThatWasNotReadIsNotTakenAsStable(t *testing.T) {
 		return map[string]string{"dep/dep.go": dep(1), "hub/gone.go": fmt.Sprintf("package hub\n\ntype Gone struct{ B int; A [%d]int }\n\nfunc New() *Gone { return nil }\n", commit+2)}
 	}
 	const unread = "[analysis]\nexclude = ['dep/**']\n"
-	unsureOfS := strings.TrimSuffix(ofS, ").") + "; " + untold
 	for name, test := range map[string]struct {
 		hub, write, settings string
 		files                func(commit int) map[string]string // those of dep, its only file for nil
@@ -207,18 +207,18 @@ func TestAWriteThroughAPackageThatWasNotReadIsNotTakenAsStable(t *testing.T) {
 		"left out, in what is embedded":      {hub("type T struct{ *dep.S }\n\nvar X T"), "hub.X.B = 2", unread, nil, balance.High, ofS},
 		"left out, in an element":            {hub("var X map[string][]*dep.S"), "hub.X[\"a\"][0].B = 2", unread, nil, balance.High, ofS},
 		"left out, in an alias":              {hub("type T = dep.S\n\nvar X T"), "hub.X.B = 2", unread, nil, balance.High, ofS},
-		"left out, in a type argument":       {hub("type Box[V any] struct{ In V }\n\nvar X Box[dep.S]"), "hub.X.In.B = 2", unread, nil, balance.High, unsureOfS},
-		"left out, by a function of the hub": {hub("func New() (*dep.S, error) { return nil, nil }\n\nvar X, _ = New()"), "hub.X.B = 2", unread, nil, balance.High, "changed the type example.com/shop/dep.S, which this write depends on: its volatility is High, so the severity is not lowered)."},
+		"left out, in a type argument":       {hub("type Box[V any] struct{ In V }\n\nvar X Box[dep.S]"), "hub.X.In.B = 2", unread, nil, balance.High, ofS},
+		"left out, by a function of the hub": {hub("func New() (*dep.S, error) { return nil, nil }\n\nvar X, _ = New()"), "hub.X.B = 2", unread, nil, balance.High, "changed the type example.com/shop/dep.S, which this write depends on: its volatility is High, so the severity is not lowered; " + untold},
 		"left out, by a method of an interface of the hub": {hub("type I interface{ Make() *dep.S }\n\nvar doer I\n\nvar X = doer.Make()"), "hub.X.B = 2", unread, nil, balance.High,
-			"changed the type example.com/shop/dep.S, which this write depends on: its volatility is High, so the severity is not lowered)."},
+			"changed the type example.com/shop/dep.S, which this write depends on: its volatility is High, so the severity is not lowered; " + untold},
 		"left out, in a generated file of the hub": {"// Code generated by x. DO NOT EDIT.\n\n" + hub("var X dep.S"), "hub.X.B = 2", unread, nil, balance.High, ofS},
 		"left out, and not on the way":             {hub("type T struct{ In dep.S; C int }\n\nvar X T"), "hub.X.C = 2", unread, nil, balance.Low, stableOf("T")},
-		"left out, in a type argument that is not on the way, of which the check of Go does not tell": {hub("type Box[V any] struct{ In V; C int }\n\nvar X Box[dep.S]"), "hub.X.C = 2", unread, nil, balance.High, unsureOfS},
+		"left out, in a type argument that is not on the way, of which the check of Go does not tell": {hub("type Box[V any] struct{ In V; C int }\n\nvar X Box[dep.S]"), "hub.X.C = 2", unread, nil, balance.High, ofS},
 		"left out, of which another type changes only": {hub("var X dep.Kept"), "hub.X.B = 2", unread, nil, balance.Low,
-			"nor the type example.com/shop/dep.Kept, which this write depends on, nor may have, though example.com/shop/dep.Kept was not found in what was read: its volatility is Low, which neutralizes the distance)."},
+			"(low volatility neutralizes the distance; " + untold},
 		"left out, beside a type from outside that is written": {hub("var X outside.T"), "hub.X.B = 2", unread, nil, balance.Low, stable},
 		"left out, and declared volatile": {hub("var X dep.Kept"), "hub.X.B = 2", unread + "[subdomains]\ncore = ['dep']\n", nil, balance.High,
-			"(high volatility of example.com/shop/dep, which has the type Kept that the write depends on, Core subdomain)."},
+			"(high volatility of example.com/shop/dep, which has the type Kept that the write depends on, Core subdomain; " + untold},
 		"behind a tag": {hub("var X dep.S"), "hub.X.B = 2", "", func(commit int) map[string]string {
 			return map[string]string{"dep/dep.go": "//go:build enterprise\n\n" + dep(commit)}
 		}, balance.High, ofS},
@@ -231,17 +231,20 @@ func TestAWriteThroughAPackageThatWasNotReadIsNotTakenAsStable(t *testing.T) {
 		"left out in part": {hub("var X dep.S"), "hub.X.B = 2", "[analysis]\nexclude = ['dep/dep.go']\n", func(commit int) map[string]string {
 			return map[string]string{"dep/dep.go": dep(commit), "dep/more.go": "package dep\n"}
 		}, balance.High, ofS},
+		"left out in part, in a generated file of the hub": {"// Code generated by x. DO NOT EDIT.\n\n" + hub("var X dep.S"), "hub.X.B = 2", "[analysis]\nexclude = ['dep/dep.go']\n", func(commit int) map[string]string {
+			return map[string]string{"dep/dep.go": dep(commit), "dep/more.go": "package dep\n"}
+		}, balance.High, ofS},
 		"left out in part, and on the way of another writer only": {hub("var X dep.In"), "hub.X.C = 2", "[analysis]\nexclude = ['dep/dep.go']\n", func(commit int) map[string]string {
 			return map[string]string{"dep/dep.go": dep(commit), "dep/more.go": "package dep\n\ntype In struct{ S S; C int }\n", "v/v.go": other("hub.X.S.B = 2")}
 		}, balance.Low, "nor the type example.com/shop/dep.In, which this write depends on: its volatility is Low, which neutralizes the distance)."},
 		"left out in part, and on the way of a type that was read": {hub("var X dep.In"), "hub.X.S.B = 2", "[analysis]\nexclude = ['dep/dep.go']\n", func(commit int) map[string]string {
 			return map[string]string{"dep/dep.go": dep(commit), "dep/more.go": "package dep\n\ntype In struct{ S S; C int }\n"}
-		}, balance.High, "may have changed the type or the initial value of the variable, or the type example.com/shop/dep.In, which this write depends on, as a type that example.com/shop/dep.In rests on was not found in what was read: its volatility is High, so the severity is not lowered)."},
+		}, balance.High, "may have changed the type or the initial value of the variable, or the type example.com/shop/dep.In, which this write depends on, as a type that example.com/shop/dep.In rests on was not found in what was read: its volatility is High, so the severity is not lowered; " + untold},
 		"a file of the hub, and on the way of another writer only": {hub("type S struct{ In Gone; C int }\n\nvar X S"), "hub.X.C = 2", "[analysis]\nexclude = ['hub/gone.go']\n", func(commit int) map[string]string {
 			return together(gone(commit), map[string]string{"v/v.go": other("hub.X.In.B = 2")})
 		}, balance.Low, stableOf("S")},
 		"a file of the hub, and on the way": {hub("type S struct{ In Gone; C int }\n\nvar X S"), "hub.X.In.B = 2", "[analysis]\nexclude = ['hub/gone.go']\n", gone, balance.High,
-			"30 commits of the window may have changed the variable, or the type S, which this write depends on, as a type that the variable rests on was not found in what was read)."},
+			"30 commits of the window may have changed the variable, or the type S, which this write depends on, as a type that the variable rests on was not found in what was read; " + untold},
 		"of another module": {strings.ReplaceAll(hub("var X dep.S"), "example.com/shop/dep", "example.com/dep"), "hub.X.B = 2", unread, func(commit int) map[string]string {
 			return map[string]string{"dep/dep.go": dep(commit), "dep/go.mod": "module example.com/dep\n"}
 		}, balance.High, strings.ReplaceAll(ofS, "example.com/shop/dep", "example.com/dep")},
@@ -279,4 +282,73 @@ func TestAWriteThroughAPackageThatWasNotReadIsNotTakenAsStable(t *testing.T) {
 func stableOf(name string) string {
 	return "(no commit of the window, the wide ones included, changed the type or the initial value of the variable, nor the type " + name +
 		", which this write depends on: its volatility is Low, which neutralizes the distance)."
+}
+
+// Each write goes through what thirty commits change, behind something that was not read. A count of commits on what was found
+// can only be a part of it, so it does not make the write stable: the two packages weigh it.
+func TestAWriteWithSomethingNotFoundOnItsWayIsWeighedByThePackages(t *testing.T) {
+	const (
+		untold = "nothing tells every type that the write goes through, so the two packages weigh it)."
+		quiet  = "(low volatility neutralizes the distance; " + untold
+		busy   = "(high volatility of the other package, commits in the window of the history: 30; " + untold
+	)
+	ofDep := func(text string) string {
+		return "package hub\n\nimport \"example.com/shop/dep\"\n\n" + text + "\n"
+	}
+	grows := func(name string, commit int) string {
+		return fmt.Sprintf("package %s\n\ntype T struct{ C int; A [%d]int }\n", name, commit+2)
+	}
+	depWithFar := func(commit int) map[string]string {
+		return map[string]string{"far/far.go": grows("far", commit), "dep/dep.go": "package dep\n\nimport \"example.com/shop/far\"\n\ntype S struct{ In far.T }\n"}
+	}
+	dep := func(commit int) map[string]string { return map[string]string{"dep/dep.go": grows("dep", commit)} }
+	for name, test := range map[string]struct {
+		hub, left, write, settings string // left is the text of a file of the hub
+		leftOut                    string
+		files                      func(commit int) map[string]string
+		changed                    string
+	}{
+		"a type that goes on to another": {ofDep("var X dep.S"), "package hub\n", "hub.X.In.C = 2", "", "dep/**", depWithFar, "far.T"},
+		"a type of a package that is declared stable, and that goes on to another": {
+			ofDep("var X dep.S"), "package hub\n", "hub.X.In.C = 2", "[subdomains]\ngeneric = ['dep']\n", "dep/**", depWithFar, "far.T"},
+		"the variable":                   {"package hub\n", ofDep("var X dep.T"), "hub.X.C = 2", "", "hub/left.go", dep, "dep.T"},
+		"an alias":                       {"package hub\n\nvar X A\n", ofDep("type A = dep.T"), "hub.X.C = 2", "", "hub/left.go", dep, "dep.T"},
+		"a function that gives the type": {"package hub\n\nvar X = New()\n", ofDep("func New() *dep.T { return nil }"), "hub.X.C = 2", "", "hub/left.go", dep, "dep.T"},
+	} {
+		for _, isBusy := range []bool{false, true} {
+			for _, isWhole := range []bool{true, false} {
+				t.Run(fmt.Sprintf("%s, busy %t, whole %t", name, isBusy, isWhole), func(t *testing.T) {
+					files := func(commit int) map[string]string {
+						if isBusy {
+							return together(test.files(commit), map[string]string{"hub/more.go": fmt.Sprintf("package hub\n\nvar inside = %d\n", commit)})
+						}
+						return test.files(commit)
+					}
+					settings := test.settings
+					if !isWhole {
+						settings = "[analysis]\nexclude = ['" + test.leftOut + "']\n\n" + settings
+					}
+					repository := repositoryThatChanged(t, together(files(-1), map[string]string{
+						"hub/hub.go": test.hub, "hub/left.go": test.left, ".coupling.toml": settings,
+						"w/w.go": "package w\n\nimport \"example.com/shop/hub\"\n\nfunc f() { " + test.write + " }\n",
+					}), files)
+					got := run(t, analysis.Options{Path: repository, AllIssues: true})
+
+					switch {
+					case isWhole:
+						changed := "30 commits of the window changed the type example.com/shop/" + test.changed + ", which this write depends on"
+						if !isBusy {
+							changed = "(30 commits of the window, the wide ones included, changed the type example.com/shop/" + test.changed +
+								", which this write depends on: its volatility is High, so the severity is not lowered"
+						}
+						wantOfWrite(t, got, balance.High, changed+").")
+					case isBusy:
+						wantOfWrite(t, got, balance.High, busy)
+					default:
+						wantOfWrite(t, got, balance.Low, quiet)
+					}
+				})
+			}
+		}
+	}
 }

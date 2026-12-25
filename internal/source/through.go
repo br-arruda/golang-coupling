@@ -232,7 +232,7 @@ func (t *through) isExplainedBy(by declared, seen map[types.Object]bool) bool {
 	seen[object] = true
 	why := by.pkg.reasons[object.Pos()]
 	t.found = append(t.found, why.lost...)
-	t.isUntold = t.isUntold || why.isUntold || len(why.beside) > 0
+	t.isUntold = t.isUntold || why.isUntold || len(why.lost)+len(why.beside) > 0
 	for _, each := range why.beside {
 		t.keepBeside(each)
 	}

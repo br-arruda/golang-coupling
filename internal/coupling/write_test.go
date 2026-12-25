@@ -100,3 +100,39 @@ func TestWhatIsDeclaredOfAPackageStandsForTheCommitsOfThatPackageOnly(t *testing
 		}
 	}
 }
+
+func TestWhatWasNotFoundOnTheWayOfAWriteLowersNothingAndItsCommitsMayRaise(t *testing.T) {
+	source, target, far := packageIn(app, "a"), packageIn(app, "b"), packageIn(app, "c")
+	quiet, busy := VolatilityEvidence{HistoryRead: true, Commits: 1}, VolatilityEvidence{HistoryRead: true, Commits: 30}
+	stable := VolatilityEvidence{Override: LowVolatility, HistoryRead: true, Commits: 30}
+	for name, test := range map[string]struct {
+		ofSource, ofTarget, ofFar VolatilityEvidence
+		changes                   int // of the type
+		isFound                   bool
+		want                      Volatility
+	}{
+		"a type that was found, in a busy target":                        {quiet, busy, quiet, 0, true, LowVolatility},
+		"one that was not, in a busy target":                             {quiet, busy, quiet, 0, false, HighVolatility},
+		"one that was not, by a busy source":                             {busy, quiet, quiet, 0, false, HighVolatility},
+		"one that was not, between quiet packages":                       {quiet, quiet, quiet, 0, false, LowVolatility},
+		"one that was not and that changed, between quiet packages":      {quiet, quiet, busy, 30, false, HighVolatility},
+		"one that was not, of a stable package, in a busy target":        {quiet, busy, stable, 30, false, HighVolatility},
+		"one that was not, of a stable package, in a stable target":      {quiet, stable, stable, 30, false, LowVolatility},
+		"one that was not, by a busy source that writes a stable target": {busy, stable, quiet, 0, false, HighVolatility},
+	} {
+		project := NewProject(app)
+		project.AddReference(source, target, Reference{Kind: VariableWrite, Name: "Limit"})
+		project.AddWrittenTypes(source, target, WrittenType{Package: far, Name: "Shape"})
+		project.Describe(source, Traits{Volatility: test.ofSource})
+		project.Describe(target, Traits{Volatility: test.ofTarget, Used: UseEvidence{Read: true}})
+		ofFar := Traits{Volatility: test.ofFar, Used: UseEvidence{Read: true, Changes: slices.Repeat([]UseChange{{Altered: []string{"Shape"}}}, test.changes)}}
+		if !test.isFound {
+			ofFar.Unfound.Names = []string{"Shape"}
+		}
+		project.Describe(far, ofFar)
+
+		if got := project.Couplings()[0].Volatility; got != test.want {
+			t.Errorf("a write through %s has the volatility %s, want %s", name, got, test.want)
+		}
+	}
+}

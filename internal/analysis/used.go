@@ -17,7 +17,7 @@ import (
 // use of them. The others are not looked at, because the old texts of the files have to be read for it. A package that does not
 // get it, because the repository does not have the old texts, as a partial clone, has all its commits as the evidence, the
 // wide ones too, and that is the error.
-func describeUsed(project *coupling.Project, found *source.Discovery, history churn.History, maxDependents uint) error {
+func describeUsed(project *coupling.Project, history churn.History, maxDependents uint) error {
 	packages, used, unfound := map[string]coupling.Package{}, map[string]namesOfToday{}, map[string]coupling.Unfound{}
 	for pkg, names := range sharedPackages(project, maxDependents) {
 		traits, _ := project.Traits(pkg)
@@ -37,9 +37,6 @@ func describeUsed(project *coupling.Project, found *source.Discovery, history ch
 		traits.Used.Read = err == nil
 		traits.Used.Unreadable = err != nil
 		describe(project, pkg, traits)
-	}
-	if err == nil && history.Root != "" {
-		tellLacking(project, found, history)
 	}
 	return err
 }

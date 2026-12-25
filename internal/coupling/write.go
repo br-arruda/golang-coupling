@@ -157,7 +157,7 @@ func (p *Project) AddRestingWrite(source, target, of Package, name string) {
 	p.resting[tied] = append(p.resting[tied], WrittenType{Package: of, Name: name})
 }
 
-// AddUntoldWrite tells that a write of a variable of the target goes through a type of which nothing is known.
+// AddUntoldWrite tells that a write of a variable of the target goes through something that was not found.
 func (p *Project) AddUntoldWrite(source, target Package) { p.untold[pair{source, target}] = true }
 
 // WrittenTypes are the types that the writes of a coupling go through and those of what they write, each once, the ones of the
