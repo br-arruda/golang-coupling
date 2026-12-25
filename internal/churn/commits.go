@@ -156,6 +156,8 @@ func versionOf(mode, id string) Version {
 }
 
 // isIgnoredByGo tells the name of a file that no build has, wherever it is.
-func isIgnoredByGo(name string) bool { return strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") }
+func isIgnoredByGo(name string) bool {
+	return strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".")
+}
 
 func isTest(file string) bool { return strings.HasSuffix(file, "_test.go") }

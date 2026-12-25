@@ -103,7 +103,7 @@ Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | 
 Why this grade: No graded coupling issues across 33 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  33 between packages of the project / 159 to packages outside it, not in the shares below
+  Couplings:  33 between packages of the project / 160 to packages outside it, not in the shares below
   Strength:   Contract 33% / Model 67% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 61% / Medium 0% / High 39%
@@ -112,7 +112,7 @@ Balance State:
   ✅ Loose Coupling (weak): 33 (100%)
 
 Detected Issues: None above Low
-  ⚪ Low: 23 not listed — see --all
+  ⚪ Low: 25 not listed — see --all
 
 Not Analyzed (blind spots):
 Run-specific notes:
@@ -124,7 +124,7 @@ Run-specific notes:
 
 | Part | What it means |
 |---|---|
-| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in four cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out; the project is built with the code of a git submodule that is not checked out; or the code imports a package of the project of which nothing was found to read |
+| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in four cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out, or git could not be asked whether it does; the project is built with the code of a git submodule that is not checked out; or the code imports a package of the project of which nothing was found to read |
 | Balance Score | How balanced the couplings are: the mean of theirs, each from 0 to 1. The grade does not come from it but from the issues, so a 1.00 can stand beside a C: every coupling is balanced, and a package is too large, or has too many dependencies or dependents. It is 0.99 or 1.00 on the projects that the tool is validated on |
 | Why this grade | The issues that weigh the most, and what kept the grade from being better |
 | 3-Dimensional Analysis | The couplings by what one package knows of the other, by how far apart they are, and by how often the other changes |

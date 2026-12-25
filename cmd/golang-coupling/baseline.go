@@ -41,11 +41,12 @@ func baselineOf(name string, revision *analysis.Revision, current *analysis.Anal
 // comparedWith is the comparison of the current analysis with that of the revision, the same for every output that tells one.
 func comparedWith(name string, revision *analysis.Revision, then, current *analysis.Analysis) *output.Baseline {
 	return &output.Baseline{
-		Revision:   name,
-		Commit:     revision.Commit(),
-		Project:    then.Project,
-		Manifest:   then.Manifest,
-		CoChanges:  then.CoChanges,
-		Comparison: balance.Compare(then.Report, current.Report).SetAside(then.Unsure, current.Project).SetTestSupportAside(then.Project, current.Project, current.Limits),
+		Revision:  name,
+		Commit:    revision.Commit(),
+		Project:   then.Project,
+		Manifest:  then.Manifest,
+		CoChanges: then.CoChanges,
+		Comparison: balance.Compare(then.Report, current.Report).SetAside(then.Unsure, then.Project, current.Project, current.Limits).
+			SetTestSupportAside(then.Project, current.Project, current.Limits),
 	}
 }

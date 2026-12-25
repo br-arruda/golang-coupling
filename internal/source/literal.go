@@ -115,6 +115,8 @@ func (r *reader) namesBehind(of types.Type) []*types.TypeName {
 
 // literalsInOrder puts them by package and by place, whatever the order in which the packages were read.
 func literalsInOrder(all []Literal) []Literal {
-	slices.SortFunc(all, func(a, b Literal) int { return compareLost(Lost(a), Lost(b)) })
+	slices.SortFunc(all, func(a, b Literal) int {
+		return compareLost(Lost{Source: a.Source, Target: a.Target, Reference: a.Reference}, Lost{Source: b.Source, Target: b.Target, Reference: b.Reference})
+	})
 	return slices.Compact(all)
 }

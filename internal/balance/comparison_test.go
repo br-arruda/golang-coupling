@@ -1,13 +1,10 @@
 package balance
 
 import (
-	"fmt"
 	"math"
 	"reflect"
 	"slices"
 	"testing"
-
-	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 func TestTheIssuesOfTwoReportsAreComparedByTheirKeys(t *testing.T) {
@@ -227,11 +224,10 @@ func TestTheIssuesAboutAPackageThatIsNotKnownAreNotCompared(t *testing.T) {
 	size, grown, gone := issue(GodPackage, c, "145 functions, 39 types"), issue(HighEfferentCoupling, b, "40 dependencies"), issue(GlobalComplexity, b, c)
 	was := issue(HighEfferentCoupling, b, "30 dependencies")
 	was.Severity = Medium
-	project := coupling.NewProject("")
-	project.AddReference(coupling.Package{ImportPath: a}, coupling.Package{ImportPath: b}, coupling.Reference{Kind: coupling.Call})
+	earlier, project := tiedBy(), tiedBy(a+" "+b)
 	all := Compare(Report{Issues: []Issue{was, gone}}, Report{Issues: []Issue{ofIt, ofOthers, ofOne, size, grown}})
 
-	got := all.SetAside(Unsure{Packages: map[string]bool{b: true}}, project)
+	got := all.SetAside(Unsure{Packages: map[string]bool{b: true}}, earlier, project, Limits{})
 
 	if !slices.Equal(got.New, []Issue{ofOthers, size}) || len(got.Resolved)+len(got.Worsened) != 0 || !slices.Equal(got.NotCompared, []Issue{ofIt, ofOne, grown, gone}) {
 		t.Errorf("the comparison is\n%+v\nwant only what is about no other package than %s and %s", got, a, c)
@@ -239,64 +235,11 @@ func TestTheIssuesAboutAPackageThatIsNotKnownAreNotCompared(t *testing.T) {
 	if verdict := got.Ratchet(High); len(verdict.Blocking) != 2 {
 		t.Errorf("the gate is blocked by %+v, want only the two that are compared", verdict.Blocking)
 	}
-	got = all.SetAside(Unsure{Couplings: map[Ends]bool{{a, b}: true}}, project)
-	if !slices.Equal(got.New, []Issue{ofOthers, size}) || !slices.Equal(got.NotCompared, []Issue{ofIt, ofOne, grown}) || !slices.Equal(got.Resolved, []Issue{gone}) {
-		t.Errorf("with only the coupling of %s with %s not known the comparison is\n%+v\nwant what is about it and what counts it apart", a, b, got)
+	got = all.SetAside(Unsure{Couplings: map[Ends]bool{{a, b}: true}}, earlier, project, Limits{})
+	if !slices.Equal(got.New, []Issue{ofOthers, size}) || !slices.Equal(got.NotCompared, []Issue{ofIt, ofOne}) || len(got.Worsened) != 1 || !slices.Equal(got.Resolved, []Issue{gone}) {
+		t.Errorf("with only the coupling of %s with %s not known the comparison is\n%+v\nwant apart what is about it and what counts it, and not the dependencies of %[2]s", a, b, got)
 	}
-	if got := all.SetAside(Unsure{}, project); !reflect.DeepEqual(got, all) {
+	if got := all.SetAside(Unsure{}, earlier, project, Limits{}); !reflect.DeepEqual(got, all) {
 		t.Errorf("with every package known the comparison is %+v, want %+v", got, all)
-	}
-}
-
-// A package that is test support since the change took its issues with it, and those of a hub that counted it. None is resolved, and
-// no other issue is told so.
-func TestAnIssueThatWentAwayWithTestSupportIsNotResolved(t *testing.T) {
-	in := func(path string) coupling.Package { return coupling.Package{ImportPath: path} }
-	project := func(support []string, couplings ...string) *coupling.Project {
-		made := coupling.NewProject("")
-		for _, each := range couplings {
-			var from, to string
-			_, _ = fmt.Sscan(each, &from, &to)
-			made.AddPackage(in(from))
-			made.AddPackage(in(to))
-			made.AddReference(in(from), in(to), coupling.Reference{Kind: coupling.Call})
-		}
-		for _, each := range support {
-			made.AddTestSupport(in(each), "")
-		}
-		return made
-	}
-	of := func(kind Kind, source, target string) Issue {
-		return Issue{Kind: kind, Severity: High, Source: source, Target: target}
-	}
-	before := project(nil, "kit hub", "x hub", "y hub", "y other")
-	limits := Limits{Dependencies: 1, Dependents: 2}
-	hub := of(HighAfferentCoupling, "3 dependents", "hub")
-	for name, test := range map[string]struct {
-		issue     Issue
-		now       *coupling.Project
-		isSupport bool
-	}{
-		"a coupling of it":                             {of(CascadingChangeRisk, "kit", "hub"), project([]string{"kit"}, "x hub", "y hub"), true},
-		"a coupling with it":                           {of(HiddenCoupling, "hub", "kit"), project([]string{"kit"}, "x hub", "y hub"), true},
-		"its size":                                     {of(GodPackage, "kit", "130 functions, 2 types"), project([]string{"kit"}, "x hub", "y hub"), true},
-		"a hub that it made one":                       {hub, project([]string{"kit"}, "x hub", "y hub"), true},
-		"a hub that would be none with it":             {hub, project([]string{"kit"}, "x hub"), false},
-		"a hub that is gone":                           {hub, project([]string{"kit"}, "x other"), false},
-		"another hub":                                  {of(HighAfferentCoupling, "3 dependents", "other"), project([]string{"kit"}, "x hub", "y hub"), false},
-		"a coupling of others":                         {of(CascadingChangeRisk, "x", "hub"), project([]string{"kit"}, "x hub", "y hub"), false},
-		"a coupling of it, and it is of the product":   {of(CascadingChangeRisk, "kit", "hub"), project(nil, "x hub", "y hub"), false},
-		"a coupling of it, and other is test support":  {of(CascadingChangeRisk, "kit", "hub"), project([]string{"other"}, "x hub", "y hub"), false},
-		"a hub of which a dependent is of the product": {hub, project(nil, "x hub", "y hub"), false},
-	} {
-		got := Comparison{New: []Issue{test.issue}, Resolved: []Issue{test.issue}}.SetTestSupportAside(before, test.now, limits)
-
-		support, resolved := []Issue{}, []Issue{test.issue}
-		if test.isSupport {
-			support, resolved = resolved, support
-		}
-		if !slices.Equal(got.OfTestSupport, support) || !slices.Equal(got.Resolved, resolved) || len(got.New) != 1 {
-			t.Errorf("%s: the comparison is %+v, want it as one of test support: %t", name, got, test.isSupport)
-		}
 	}
 }

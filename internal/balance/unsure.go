@@ -1,0 +1,154 @@
+package balance
+
+import (
+	"slices"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+)
+
+// Ends are the import paths of the two packages of a coupling.
+type Ends struct{ Source, Target string }
+
+// Unsure is what of the later project cannot be compared, as what it was is not known: every coupling of some packages, by their
+// import paths, and some couplings.
+type Unsure struct {
+	Packages  map[string]bool
+	Couplings map[Ends]bool
+	// OnlyRead are those of Couplings of which the code of the revision shows that they were no strong ones, by what it did with
+	// each name that is gone. How many couplings there were, and whether two packages were tied, is as unsure by them.
+	OnlyRead map[Ends]bool
+}
+
+func (u Unsure) has(ends Ends) bool {
+	return u.Packages[ends.Source] || u.Packages[ends.Target] || u.Couplings[ends]
+}
+
+// isKnownAsNew says whether an issue that the revision does not show is new for sure: one about a strong coupling, which was not so.
+func (u Unsure) isKnownAsNew(issue Issue) bool {
+	return (issue.Kind == GlobalComplexity || issue.Kind == CascadingChangeRisk) && u.OnlyRead[Ends{issue.Source, issue.Target}] &&
+		!u.Packages[issue.Source] && !u.Packages[issue.Target]
+}
+
+// SetAside is the comparison with the issues that rest on what is not sure as not compared. They are of these two projects, with
+// these limits. An issue rests only on what it is about, and never on another coupling of its packages:
+//   - a Global Complexity or a Cascading Change Risk, on the coupling of its source with its target; a new one does not when the
+//     revision only read what is gone, as the coupling was no strong one then;
+//   - a Hidden Coupling, on what ties its two packages, either of which may refer to the other;
+//   - a High Afferent Coupling, on the couplings whose target is its package, and a High Efferent Coupling on those whose source is:
+//     the ones that it counts;
+//   - a God Package, a Primitive Obsession and an Accidental Volatility, on no coupling: on their package alone.
+//
+// Every issue rests also on the packages that it names, when nobody knows what one of them was.
+func (c Comparison) SetAside(unsure Unsure, before, after *coupling.Project, limits Limits) Comparison {
+	if len(unsure.Packages)+len(unsure.Couplings) == 0 {
+		return c
+	}
+	hubs := hubs{unsure, before, after, limits}
+	isUnsure := func(issue Issue, isUnsureHub func(hub) bool) bool {
+		if hub, isHub := hubs.of(issue); isHub {
+			return isUnsureHub(hub)
+		}
+		return unsure.has(Ends{issue.Source, issue.Target}) || issue.Kind == HiddenCoupling && unsure.has(Ends{issue.Target, issue.Source})
+	}
+	var aside, resolved []Issue
+	c.New = slices.DeleteFunc(slices.Clone(c.New), func(each Issue) bool {
+		return addWhen(!unsure.isKnownAsNew(each) && isUnsure(each, hub.mayHaveBeenOne), &aside, each)
+	})
+	c.Worsened = slices.DeleteFunc(slices.Clone(c.Worsened), func(each Change) bool {
+		return addWhen(isUnsure(each.Issue, func(of hub) bool { return of.mayHaveBeenAsBad(each) }), &aside, each.Issue)
+	})
+	c.Resolved = slices.DeleteFunc(slices.Clone(c.Resolved), func(each Issue) bool {
+		return addWhen(isUnsure(each, hub.mayHaveBeenNone), &resolved, each)
+	})
+	c.NotCompared = slices.Concat(aside, resolved)
+	return c
+}
+
+func addWhen(isOne bool, all *[]Issue, issue Issue) bool {
+	if isOne {
+		*all = append(*all, issue)
+	}
+	return isOne
+}
+
+// hubs has what tells how many couplings a hub had.
+type hubs struct {
+	unsure        Unsure
+	before, after *coupling.Project
+	limits        Limits
+}
+
+// hub is what is known of the couplings that an issue about a hub counts. How many there are now is known: only at the revision
+// may there have been others.
+type hub struct {
+	limit      uint
+	now, known int
+	// others are those of now that the revision may have had and does not show.
+	others int
+	// isUnknown says that nobody knows what the package was, and hasUnknown that it is so of one at the other end.
+	isUnknown, hasUnknown bool
+}
+
+// of tells the hub that an issue is about, false for an issue of another kind.
+func (h hubs) of(issue Issue) (hub, bool) {
+	var importPath string
+	var counted func(*coupling.Project, coupling.Package) []coupling.Package
+	var ends func(other string) Ends
+	found := hub{}
+	switch issue.Kind {
+	case HighAfferentCoupling:
+		importPath, found.limit, counted = issue.Target, h.limits.Dependents, (*coupling.Project).Dependents
+		ends = func(other string) Ends { return Ends{other, importPath} }
+	case HighEfferentCoupling:
+		importPath, found.limit, counted = issue.Source, h.limits.Dependencies, (*coupling.Project).Dependencies
+		ends = func(other string) Ends { return Ends{importPath, other} }
+	default:
+		return hub{}, false
+	}
+	pkg := packageBy(h.after, func(each coupling.Package) bool { return each.ImportPath == importPath })
+	was, now := counted(h.before, h.earlier(pkg, importPath)), counted(h.after, pkg)
+	found.known, found.now, found.isUnknown = len(was), len(now), h.unsure.Packages[importPath]
+	for _, each := range slices.Concat(was, now) {
+		found.hasUnknown = found.hasUnknown || h.unsure.Packages[each.ImportPath]
+	}
+	for _, each := range now {
+		isShown := slices.ContainsFunc(was, func(one coupling.Package) bool { return one.ImportPath == each.ImportPath })
+		if h.unsure.Packages[each.ImportPath] || h.unsure.Couplings[ends(each.ImportPath)] && !isShown {
+			found.others++
+		}
+	}
+	return found, true
+}
+
+// earlier is the package at the revision of one of now: that of its directory or, when there is none, that of its import path, as
+// the issues of the two are paired.
+func (h hubs) earlier(pkg coupling.Package, importPath string) coupling.Package {
+	name := h.after.DisplayName(pkg)
+	if found := packageBy(h.before, func(each coupling.Package) bool { return h.before.DisplayName(each) == name }); found != (coupling.Package{}) {
+		return found
+	}
+	return packageBy(h.before, func(each coupling.Package) bool { return each.ImportPath == importPath })
+}
+
+// packageBy is the first package for which the function answers yes, the zero one when there is none.
+func packageBy(project *coupling.Project, is func(coupling.Package) bool) coupling.Package {
+	all := project.Packages()
+	if at := slices.IndexFunc(all, is); at >= 0 {
+		return all[at]
+	}
+	return coupling.Package{}
+}
+
+// mayHaveBeenOne says whether the hub, which is new, may be so only because the revision does not show all that it counts.
+func (h hub) mayHaveBeenOne() bool {
+	return h.isUnknown || h.others > 0 && severityOfCount(h.known+h.others, h.limit) > 0
+}
+
+// mayHaveBeenAsBad says the same of one that is worse than it was.
+func (h hub) mayHaveBeenAsBad(change Change) bool {
+	isMore := change.Severity > change.Was.Severity || h.now > h.known+h.others
+	return h.isUnknown || h.others > 0 && (severityOfCount(h.known+h.others, h.limit) != severityOfCount(h.known, h.limit) || !isMore)
+}
+
+// mayHaveBeenNone says whether one that is gone may never have been: the revision may show a package that was another one.
+func (h hub) mayHaveBeenNone() bool { return h.isUnknown || h.hasUnknown }

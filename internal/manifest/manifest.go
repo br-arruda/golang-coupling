@@ -79,6 +79,8 @@ type Facts struct {
 	PackagesNotRead []string
 	// IndexNotRead says that nothing tells what a sparse checkout leaves out, as git could not read the index of a repository.
 	IndexNotRead bool
+	// Refused are the repositories with code that was read and of which git tells nothing.
+	Refused []RefusedRepository
 	// NotSearched are the directories of such packages and of modules with which the project is built that the search for the files
 	// does not go into, and ModulesNotFound those that a go.mod or a go.work names for a module and that have no go.mod.
 	NotSearched, ModulesNotFound []string
@@ -89,6 +91,9 @@ type Facts struct {
 	ModulesUnused []string
 	// Excluded are the files that the configuration leaves out.
 	Excluded []string
+	// ExcludedNotFound are the packages, the modules and the submodules with which the project is built, that the configuration
+	// leaves out and of which no Go file was found.
+	ExcludedNotFound []string
 	// Unreadable are the files that could not be read or did not parse.
 	Unreadable []string
 	// Closed are the directories, and the go.mod files, that could not be read.

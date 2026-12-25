@@ -61,7 +61,7 @@ func (u *user) addWrite(variable *types.Var, at place) {
 	}
 	for _, each := range walk.found {
 		if unread := u.unreadAt(each.Package.ImportPath); unread != nil {
-			unread.types[each.Name] = true
+			unread.types[each.Name], unread.written[target.identity()] = true, true
 		}
 	}
 }

@@ -16,6 +16,8 @@ type Lost struct {
 	Source    coupling.Package
 	Target    coupling.Package
 	Reference coupling.Reference
+	// OnlyReads says that the file shows the use to be no more than a read, whatever the name was of.
+	OnlyReads bool
 }
 
 // addLostSelection keeps a name after a dot that what is in front of it does not have. One that it may have from a package
@@ -28,7 +30,7 @@ func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
 	if qualifier, ok := selector.X.(*ast.Ident); ok {
 		if imported, ok := u.meaningOf(qualifier, around).(*types.PkgName); ok {
 			if imported.Imported().Scope().Lookup(selector.Sel.Name) == nil {
-				u.addLost(imported.Imported(), selector.Sel.Name, u.outsideKind(at), selector.Sel)
+				u.addLost(imported.Imported(), selector.Sel.Name, u.outsideKind(at), selector.Sel, u.onlyReads(at, selector.Sel))
 			}
 			return
 		}
@@ -41,7 +43,7 @@ func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
 		holders = append(holders, value) // the parts of a type with no name are of the variable or of the field that has it
 	}
 	for _, each := range holders {
-		u.addLost(each.Pkg(), u.nameOf(each)+"."+selector.Sel.Name, memberKind(at), selector.Sel)
+		u.addLost(each.Pkg(), u.nameOf(each)+"."+selector.Sel.Name, memberKind(at), selector.Sel, true)
 	}
 }
 
@@ -55,7 +57,7 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 		literal, ok := around[len(around)-2].(*ast.CompositeLit)
 		if ok && structOf(u.info.TypeOf(literal)) != nil {
 			if holder := declaredBehind(u.info.TypeOf(literal)); holder != nil {
-				u.addLost(holder.Pkg(), u.nameOf(holder)+"."+name.Name, memberKind(at), name)
+				u.addLost(holder.Pkg(), u.nameOf(holder)+"."+name.Name, memberKind(at), name, true)
 			}
 			return
 		}
@@ -65,17 +67,19 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 	}
 	for _, each := range u.imports {
 		if pkg := u.byPath[each.path]; pkg != nil && pkg.types != nil && each.name == dot {
-			u.addLost(pkg.types, name.Name, u.outsideKind(at), name)
+			u.addLost(pkg.types, name.Name, u.outsideKind(at), name, u.onlyReads(at.withoutParentheses(), name))
 		}
 	}
 }
 
-func (u *user) addLost(target *types.Package, name string, kind coupling.Kind, where *ast.Ident) {
+// addLost keeps the use. A field or a method, which is no variable of the package and no type, is only read by its name: a variable
+// that has it is a name of its own.
+func (u *user) addLost(target *types.Package, name string, kind coupling.Kind, where *ast.Ident, onlyReads bool) {
 	if target == nil || target == u.pkg.types || u.byPath[target.Path()] == nil {
 		return
 	}
 	u.lost = append(u.lost, Lost{
-		Source: u.pkg.identity(), Target: u.target(target.Path()), Reference: u.referenceAt(kind, name, where.Pos()),
+		Source: u.pkg.identity(), Target: u.target(target.Path()), Reference: u.referenceAt(kind, name, where.Pos()), OnlyReads: onlyReads,
 	})
 }
 
@@ -122,7 +126,15 @@ func compareLost(a, b Lost) int {
 		cmp.Compare(a.Target.ImportPath, b.Target.ImportPath),
 		cmp.Compare(a.Reference.Name, b.Reference.Name),
 		cmp.Compare(a.Reference.Kind, b.Reference.Kind),
+		cmp.Compare(rankOf(a), rankOf(b)),
 	)
+}
+
+func rankOf(of Lost) int {
+	if of.OnlyReads {
+		return 1
+	}
+	return 0
 }
 
 // lostOnce puts them in order, each once: a pointer and what it points to lead to the same type.

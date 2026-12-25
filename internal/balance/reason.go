@@ -223,6 +223,12 @@ func (e evidence) shortage() string {
 	if e.notCheckedOut > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d Go file(s) are not in the sparse checkout:", e.notCheckedOut))
 	}
+	if e.isSparseNotAsked {
+		reasons = append(reasons, "the checkout of this repository is sparse, and git could not be asked which files its list leaves out:")
+	}
+	if e.sparseNotAskedBelow > 0 {
+		reasons = append(reasons, fmt.Sprintf("%d repository(ies) below the analyzed directory have a sparse checkout, and git could not be asked which files it leaves out:", e.sparseNotAskedBelow))
+	}
 	if e.submodules > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d submodule(s) with Go code of the project were not read:", e.submodules))
 	}
@@ -232,5 +238,6 @@ func (e evidence) shortage() string {
 	for i := range reasons[:len(reasons)-1] {
 		reasons[i] = strings.TrimRight(reasons[i], ":,")
 	}
+	reasons[0] = strings.ToUpper(reasons[0][:1]) + reasons[0][1:]
 	return strings.Join(reasons, ", and ") + " too little data to certify balance; grade capped at B."
 }

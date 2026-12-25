@@ -54,7 +54,6 @@ low = ["old"]
 	})
 }
 
-// Test support has no volatility to be told as unknown, and a pattern that selects it selects something.
 // What would be test support is told when a file whose imports nobody knows may be of the product.
 func TestAPackageThatMayBeTestSupportIsToldAndCounts(t *testing.T) {
 	root := directoryOf(t, map[string]string{
@@ -66,12 +65,14 @@ func TestAPackageThatMayBeTestSupportIsToldAndCounts(t *testing.T) {
 
 	got := run(t, analysis.Options{Path: root, WithoutHistory: true})
 
-	wantFacts(t, got, manifest.Facts{NoHistory: manifest.TurnedOff, MayBeTestSupport: []string{"./tests"}, Unreadable: []string{"use/broken.go"}})
+	wantFacts(t, got, manifest.Facts{NoHistory: manifest.TurnedOff, MayBeTestSupport: []string{"./tests"}, Unreadable: []string{"use/broken.go"},
+		OutsideNotRead: true, UnknownVolatility: []string{"./core", "./tests"}})
 	if packages := got.Project.Packages(); len(packages) != 2 {
 		t.Errorf("the packages are %v, want core and tests", packages)
 	}
 }
 
+// Test support has no volatility to be told as unknown, and a pattern that selects it selects something.
 func TestThePackagesReadAsTestsAreTold(t *testing.T) {
 	const support = "\n\nimport \"testing\"\n\nfunc Open(testing.TB) {}\n"
 	root := directoryOf(t, map[string]string{

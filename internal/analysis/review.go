@@ -107,7 +107,7 @@ func (r *Revision) notesOfReview(there tree, was whole, then, now *Analysis) []m
 	}
 	told := &Analysis{Manifest: manifest.OfChange(then.facts), notRead: then.notRead}
 	unknown := then.findUnknown(now)
-	told.tellNotRead(now.notRead, unknown)
+	told.tellNotRead(now.notRead, unknown.all())
 	return append(told.Manifest.Notes, withUnknown(ofTree, unknown)...)
 }
 

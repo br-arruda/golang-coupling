@@ -48,6 +48,8 @@ type reader struct {
 	lacksSome bool
 	// lost are the uses of what no package that was read declares.
 	lost []Lost
+	// converted are the ties of a package with another of which it may convert a pointer to a type through unsafe.
+	converted map[Tie]bool
 	// unkeyed are the uses of a field that are a value in a struct literal with no keys.
 	unkeyed map[coupling.Use]bool
 	// literals are those with no keys, by the types of other packages that they are of.
@@ -110,7 +112,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
-		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{},
+		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, converted: map[Tie]bool{},
 		unread: map[string]*unread{}, found: found,
 	}
 	notRead, tests := map[string][]string{}, map[string][]string{}

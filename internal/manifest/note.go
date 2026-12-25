@@ -120,6 +120,9 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 		{"exports-not-read", exportsNotRead(facts)},
 		{"ties-not-read", tiesNotRead(facts)},
 		{"files-not-checked-out", notCheckedOut(facts, unknown, in)},
+		{"sparse-checkout-not-asked", notAsked(facts, unknown, in)},
+		{"repositories-of-another-owner", ofAnotherOwner(facts, unknown, in)},
+		{"repositories-refused", refusedForMore(facts, unknown, in)},
 		{"submodules-not-checked-out", in.listed(facts.Submodules,
 			"submodule {names} with which the project is built is not checked out, so "+unknown.inPlace+" unknown; have it "+checkOutSubmodules,
 			"submodules {names} with which the project is built are not checked out, so "+unknown.inPlace+" unknown; have them "+checkOutSubmodules)},
@@ -163,6 +166,11 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 		{"files-excluded", in.listed(facts.Excluded,
 			"file {names} was left out by the configuration, so "+unknown.inOne+" unknown",
 			"files {names} were left out by the configuration, so "+unknown.inMany+" unknown")},
+		{"packages-excluded-not-found", in.listed(facts.ExcludedNotFound,
+			"package, module or submodule {names} with which the project is built is left out by the configuration, and no Go file of it was found, "+
+				"so there was nothing there to leave out, and "+unknown.inPlace+" unknown",
+			"packages, modules or submodules {names} with which the project is built are left out by the configuration, and no Go file of them was found, "+
+				"so there was nothing there to leave out, and "+unknown.inPlace+" unknown")},
 		{"files-unreadable", in.listed(facts.Unreadable,
 			"file {names} could not be read or parsed, so "+unknown.inOne+" unknown",
 			"files {names} could not be read or parsed, so "+unknown.inMany+" unknown")},
@@ -320,10 +328,14 @@ const notBuiltWith = "nothing that was read (a go.work above the repository is n
 
 // indexNotRead is what is said before the remedy of packages that were not found: they may be there for git.
 func indexNotRead(facts Facts, theyHave string) string {
-	if !facts.IndexNotRead {
+	why := "git could not be asked"
+	switch {
+	case facts.IndexNotRead:
+		why = "an index of git could not be read"
+	case !slices.ContainsFunc(facts.Refused, func(each RefusedRepository) bool { return each.IsSparse }):
 		return ""
 	}
-	return "which files a sparse checkout leaves out could not be told, as an index of git could not be read: if " + theyHave + " none of them, "
+	return "which files a sparse checkout leaves out could not be told, as " + why + ": if " + theyHave + " none of them, "
 }
 
 // notSearched is why a directory was not read that is there.

@@ -5,8 +5,6 @@ import (
 	"math"
 	"regexp"
 	"slices"
-
-	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 // Comparison is what changed from the report of a revision to a later one of the same project.
@@ -83,88 +81,6 @@ func Compare(before, after Report) Comparison {
 		}
 	}
 	return comparison
-}
-
-// Ends are the import paths of the two packages of a coupling.
-type Ends struct{ Source, Target string }
-
-// Unsure is what of the later project cannot be compared, as what it was is not known: every coupling of some packages, by their
-// import paths, and some couplings.
-type Unsure struct {
-	Packages  map[string]bool
-	Couplings map[Ends]bool
-}
-
-// SetAside is the comparison with the issues about these couplings of the later project as not compared. One that counts the
-// couplings of a package is about each of them.
-func (c Comparison) SetAside(unsure Unsure, project *coupling.Project) Comparison {
-	if len(unsure.Packages)+len(unsure.Couplings) == 0 {
-		return c
-	}
-	near := map[string]bool{}
-	for _, each := range project.Couplings() {
-		if ends := (Ends{each.Source.ImportPath, each.Target.ImportPath}); unsure.has(ends) {
-			near[ends.Source], near[ends.Target] = true, true
-		}
-	}
-	isUnsure := func(issue Issue) bool {
-		if issue.Kind == HighEfferentCoupling || issue.Kind == HighAfferentCoupling {
-			return near[issue.Source] || near[issue.Target]
-		}
-		return unsure.has(Ends{issue.Source, issue.Target})
-	}
-	var worsened []Issue
-	c.Worsened = slices.DeleteFunc(slices.Clone(c.Worsened), func(each Change) bool {
-		if isUnsure(each.Issue) {
-			worsened = append(worsened, each.Issue)
-		}
-		return isUnsure(each.Issue)
-	})
-	of := func(issues []Issue, isWanted bool) []Issue {
-		return slices.DeleteFunc(slices.Clone(issues), func(each Issue) bool { return isUnsure(each) != isWanted })
-	}
-	c.NotCompared = slices.Concat(of(c.New, true), worsened, of(c.Resolved, true))
-	c.New, c.Resolved = of(c.New, false), of(c.Resolved, false)
-	return c
-}
-
-// SetTestSupportAside is the comparison with the issues that went away only because a package of the earlier project is test support
-// in the later one told as such, and not as resolved. They are those about the package, and those of a hub that would be one still with
-// these dependents. A package is the same as it is for an issue, by its directory or by its import path.
-func (c Comparison) SetTestSupportAside(before, now *coupling.Project, limits Limits) Comparison {
-	isSupport := map[string]bool{}
-	for _, each := range now.TestSupport() {
-		isSupport[now.DisplayName(each)], isSupport[each.ImportPath] = true, true
-	}
-	left := func(pkg coupling.Package) bool {
-		return isSupport[before.DisplayName(pkg)] || isSupport[pkg.ImportPath]
-	}
-	isLeft, dependents := map[string]bool{}, map[string]int{}
-	for _, each := range before.Packages() {
-		isLeft[each.ImportPath] = left(each)
-		for _, dependent := range before.Dependents(each) {
-			if left(dependent) {
-				dependents[before.DisplayName(each)]++
-			}
-		}
-	}
-	for _, each := range now.Packages() {
-		if name := now.DisplayName(each); dependents[name] > 0 {
-			dependents[name] += len(now.Dependents(each))
-		}
-	}
-	names := before.DisplayNames()
-	isOfSupport := func(issue Issue) bool {
-		isStillOne := issue.Kind == HighAfferentCoupling && dependents[names[issue.Target]] > int(limits.Dependents)
-		return isLeft[issue.Source] || isLeft[issue.Target] || isStillOne
-	}
-	c.OfTestSupport = slices.DeleteFunc(slices.Clone(c.Resolved), func(each Issue) bool { return !isOfSupport(each) })
-	c.Resolved = slices.DeleteFunc(slices.Clone(c.Resolved), isOfSupport)
-	return c
-}
-
-func (u Unsure) has(ends Ends) bool {
-	return u.Packages[ends.Source] || u.Packages[ends.Target] || u.Couplings[ends]
 }
 
 // pairsOf gives, by its place in the later report, the place in the earlier one of each issue that is in both. An issue is

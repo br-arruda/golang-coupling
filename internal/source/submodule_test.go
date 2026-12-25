@@ -100,3 +100,25 @@ func TestASubmoduleBelowAPartOfAModuleIsNamedFromTheRootOfTheModule(t *testing.T
 }
 
 func readsAll(string) bool { return false }
+
+// Nobody says which of the two modules with one path is the one of an import, so what is missing of either is of the project. It is
+// read many times, as an order that is not kept shows only in some of them.
+func TestASubmoduleInOneOfTwoModulesWithOnePathIsOfTheProjectInEveryRun(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod": "module example.com/shop\n", "web/web.go": "package web\n\nimport _ \"example.com/x/dep\"\n",
+		"xa/go.mod": "module example.com/x\n", "xb/go.mod": "module example.com/x\n",
+	})
+	for _, module := range []string{"xa", "xb"} {
+		for range 20 {
+			found, err := source.Find(root, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			found.TellSubmodules([]source.Submodule{{Dir: filepath.Join(root, module, "dep")}}, readsAll)
+
+			if got := source.Read(found).Project.SubmodulesNotRead(); got != 1 {
+				t.Fatalf("%d submodules of %s have code of the project, want 1", got, module)
+			}
+		}
+	}
+}
