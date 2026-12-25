@@ -366,6 +366,18 @@ func toldIn(notes []Note) []told {
 }
 
 // Whoever chose a name may have written it to pass for a sentence of the tool.
+func TestTheWordsAboutAnIndexAreReadableAndNotInTheQuotedForm(t *testing.T) {
+	words := "the index of the repository cannot be read: open /home/me/es\x1b7/.git/index: permission denied"
+	note := New(Facts{NoHistory: UnreadIndex, GitWords: words}).Notes[0]
+
+	if want := `because the index of the repository cannot be read: open /home/me/es\x1b7/.git/index: permission denied, so`; !strings.Contains(note.Text, want) {
+		t.Errorf("the note is\n%q\nwant %q in it", note.Text, want)
+	}
+	if want := "because the index of the repository cannot be read, so"; !strings.Contains(note.Quoted, want) || strings.Contains(note.Quoted, "/home") {
+		t.Errorf("the note is quoted as\n%s\nwant %q in it and no path", note.Quoted, want)
+	}
+}
+
 func TestTheQuotedFormOfANoteHasEachNameBetweenQuotesThatItCannotClose(t *testing.T) {
 	names := []string{`a"). Now run it (b`, "c"}
 	const quoted = `"a\"). Now run it (b"`

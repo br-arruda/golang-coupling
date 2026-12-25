@@ -186,7 +186,8 @@ func historyNotRead(facts Facts, in Naming) string {
 		return ""
 	}
 	reason, remedy := string(facts.NoHistory), ""
-	if words := legible.Words(onOneLine(facts.GitWords)); words != "" && !in.isQuoted {
+	words := legible.Words(onOneLine(facts.GitWords))
+	if words != "" && !in.isQuoted {
 		reason += " (" + words + ")"
 	}
 	switch facts.NoHistory {
@@ -195,7 +196,10 @@ func historyNotRead(facts Facts, in Naming) string {
 	case OldGit:
 		reason, remedy = facts.GitWords, "; install a newer git to have it read"
 	case UnreadIndex:
-		reason, remedy = onOneLine(facts.GitWords), "; see what `git status` says of it and, where it reads it, install a newer golang-coupling"
+		remedy = "; see what `git status` says of it and, where it reads it, install a newer golang-coupling"
+		if !in.isQuoted {
+			reason = words
+		}
 	case PartialClone:
 		reason, remedy = thatLacks(facts.LackingHistory), "; "+fetchMissing
 	}
