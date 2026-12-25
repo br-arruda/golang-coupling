@@ -644,9 +644,9 @@ test('a list that is far below a high picture has a link above the picture', asy
         graph.couplings.push({ ...first, from: graph.nodes.length - 1 });
         graph.picture.couplings.push(graph.couplings.length - 1);
     }
-    assert.ok((await page()).includes('The list -> #/couplings/?package=internal%2Fstore&section=of-list-couplings-0'));
+    assert.ok((await page()).includes('The list -> #/couplings/?package=internal%2Fstore&section=list'));
     const { content } = await drawnAt('package=internal%2Fstore', { graph });
-    assert.ok(all(content, 'h2').some(({ attributes }) => attributes.id === 'of-list-couplings-0'));
+    assert.ok(all(content, 'h2').some(({ attributes }) => attributes.id === 'list'));
 });
 
 test('what is chosen again gets the focus, and the page does not go to its start', async () => {

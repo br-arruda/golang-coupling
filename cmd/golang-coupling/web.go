@@ -97,15 +97,15 @@ func panelOf(asked *request, progress *progress) (web.Analyzed, error) {
 }
 
 // impactsIn answers as --impact does, for the same names.
-func impactsIn(summary output.Summary) func(string, int) ([]byte, error) {
+func impactsIn(summary output.Summary) func(string, int, bool) ([]byte, error) {
 	ties := sync.OnceValue(func() output.Ties { return output.TiesOf(summary.Project) })
-	return func(name string, maxDepth int) ([]byte, error) {
+	return func(name string, maxDepth int, strongestFirst bool) ([]byte, error) {
 		changed, err := output.PackageNamed(summary.Project, name)
 		if err != nil {
 			return nil, err
 		}
 		var document bytes.Buffer
-		err = output.PanelImpact{Impact: output.Impact{Summary: summary, Of: changed, MaxDepth: maxDepth}, Ties: ties()}.Write(&document)
+		err = output.PanelImpact{Impact: output.Impact{Summary: summary, Of: changed, MaxDepth: maxDepth}, Ties: ties(), StrongestFirst: strongestFirst}.Write(&document)
 		return document.Bytes(), err
 	}
 }

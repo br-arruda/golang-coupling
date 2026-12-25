@@ -56,7 +56,7 @@ const headerOf = ({ panel, graph, places, route, isNarrow }, none) => el('header
 /** What comes second in the page, for a link above to lead to it when it is far. */
 function wayBelow(isNarrow, places) {
     if (isNarrow) return [PICTURE, 'The picture'];
-    return isHigh(places) && [`of-${listOfGroup(0)}`, 'The list'];
+    return isHigh(places) && [LIST, 'The list'];
 }
 
 /** Puts what the route has chosen in the page of the same couplings that is drawn already. */
@@ -190,6 +190,7 @@ const directoriesIn = ({ inside }, title) => (inside.length === 0 ? null : el('s
 // ---- The list, which has all that there is ----
 
 const listOfGroup = i => `list-couplings-${i}`;
+const LIST = 'list'; // the name of the first in an address
 const [BEYOND, ENDS] = ['list-beyond', 'list-ends'];
 
 /** The parts of the list, each with its name in the page, the couplings or the nodes that it has, and the row of one of them. */
@@ -209,8 +210,8 @@ export function openForChosen(graph, asked) {
 }
 
 function listSections({ graph, open }, chosen) {
-    return partsOf(graph).map(({ id, title, text, count: number, of, isOfNodes, scores_differ: scoresDiffer }) => el('section', { 'aria-labelledby': `of-${id}` },
-        el('h2', { id: `of-${id}`, tabindex: '-1' }, withNumber(title, number)),
+    return partsOf(graph).map(({ id, title, text, count: number, of, isOfNodes, scores_differ: scoresDiffer }, i) => el('section', { 'aria-labelledby': i ? `of-${id}` : LIST },
+        el('h2', { id: i ? `of-${id}` : LIST, tabindex: '-1' }, withNumber(title, number)),
         text ? el('p', { class: 'quiet' }, text) : null,
         of.length ? listOf(of.map(each => (isOfNodes ? rowOfNode(graph, each, chosen) : rowOfCoupling(graph, each, chosen, scoresDiffer))), FIRST_OF_A_LIST, id, open,
             shown => el('ul', { id, class: isOfNodes ? 'list' : 'list ties' }, shown), number) : null));

@@ -259,8 +259,8 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .filters nav { display: grid; gap: 4px; }
 .filters h2 { font-size: 14px; color: var(--quiet); }
 .left-out { margin-top: -12px; font-size: 14px; }
-.left-out li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
-.left-out a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); }
+.left-out li, .order { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.left-out a, .order a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); }
 .limits { display: grid; gap: 4px; }
 .limits h2 { font-size: 14px; color: var(--quiet); }
 .parts { display: grid; gap: 24px; min-width: 0; }

@@ -11,11 +11,11 @@ import (
 
 // askImpact asks a panel whose impacts tell what they were asked for, and which knows no package named "none".
 func askImpact(method, host, query string) *httptest.ResponseRecorder {
-	server := handler(address, Analyzed{Impact: func(name string, maxDepth int) ([]byte, error) {
+	server := handler(address, Analyzed{Impact: func(name string, maxDepth int, strongestFirst bool) ([]byte, error) {
 		if name == "none" {
 			return nil, errors.New("no package of the project has the name \"none\"\n\nAvailable packages:\n  1. ./shop")
 		}
-		return fmt.Appendf(nil, "%q up to %d", name, maxDepth), nil
+		return fmt.Appendf(nil, "%q up to %d, strongest first: %t", name, maxDepth, strongestFirst), nil
 	}})
 	request := httptest.NewRequest(method, "/api/impact?"+query, nil)
 	request.Host = host
@@ -26,9 +26,10 @@ func askImpact(method, host, query string) *httptest.ResponseRecorder {
 
 func TestTheImpactOfAPackageIsAskedByItsNameWithTheLimitOfTheSearch(t *testing.T) {
 	for query, want := range map[string]string{
-		"package=internal/store":        `"internal/store" up to 0`,
-		"package=.&max-depth=2":         `"." up to 2`,
-		"max-depth=1&package=a%20b%2Fc": `"a b/c" up to 1`,
+		"package=internal/store":                `"internal/store" up to 0, strongest first: false`,
+		"package=.&max-depth=2":                 `"." up to 2, strongest first: false`,
+		"max-depth=1&package=a%20b%2Fc":         `"a b/c" up to 1, strongest first: false`,
+		"package=a&max-depth=3&order=strongest": `"a" up to 3, strongest first: true`,
 	} {
 		answer := askImpact(http.MethodGet, address, query)
 
@@ -51,8 +52,8 @@ func TestARequestForNoImpactIsRefusedInWords(t *testing.T) {
 		"package=a&max-depth=0":           {http.StatusBadRequest, `The limit "0" is no number of steps: it is a whole number, from 1.`},
 		"package=a&max-depth=-1":          {http.StatusBadRequest, `The limit "-1" is no number of steps: it is a whole number, from 1.`},
 		"package=a&max-depth=two":         {http.StatusBadRequest, `The limit "two" is no number of steps: it is a whole number, from 1.`},
-		"package=a&order=farthest":        {http.StatusBadRequest, `The address has "order", and what a change reaches is asked with package and max-depth.`},
-		"package=a&scope=b":               {http.StatusBadRequest, `The address has "scope", and what a change reaches is asked with package and max-depth.`},
+		"package=a&order=farthest":        {http.StatusBadRequest, `The order "farthest" is not known: the list is by name, or with the order strongest.`},
+		"package=a&scope=b":               {http.StatusBadRequest, `The address has "scope", and what a change reaches is asked with package, max-depth and order.`},
 		"package=%zz":                     {http.StatusBadRequest, "The address cannot be read."},
 		"package=none":                    {http.StatusNotFound, "No package of the project has the name \"none\"\n\nAvailable packages:\n  1. ./shop"},
 	} {

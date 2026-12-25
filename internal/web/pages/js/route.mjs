@@ -26,8 +26,10 @@ export function askingAddress({ view, value = '' }, chosen, section = '') {
 /** The address of the couplings of a package or inside a directory. */
 export const couplingsOf = (kind, path) => couplingsAddress(new URLSearchParams(path && { [kind]: path }));
 
-/** The address of what a change of a package may reach, up to so many steps from it, or with no limit. */
-export const impactOf = (path, steps, chosen, section) => askingAddress({ view: 'impact', value: new URLSearchParams({ package: path, ...(steps && { 'max-depth': steps }) }) }, chosen, section);
+/** The address of what a change of a package may reach, up to so many steps from it or with no limit, with its first list in an order
+ *  or as the command has it. */
+export const impactOf = (path, { steps, order } = {}, chosen, section) =>
+    askingAddress({ view: 'impact', value: new URLSearchParams({ package: path, ...(steps && { 'max-depth': steps }), ...(order && { order }) }) }, chosen, section);
 
 const OF_THE_PAGE = ['chosen', 'from', 'to', 'section'];
 

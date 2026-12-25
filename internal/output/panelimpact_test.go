@@ -57,8 +57,8 @@ func TestThePanelTellsApartWhoDependsOnAPackageDirectlyAndThroughOthersWithThePa
 
 	wantSame(t, "title", got.Title, "What a change of ./internal/store may reach")
 	wantSame(t, "summary", got.Summary, "6 packages, 75% of the project: 4 depend on it directly, and 2 through others, up to 2 steps away.")
-	wantSame(t, "directly", got.told(0), "1 ./internal/store → ./internal/billing Model · 1 reference\n1 ./internal/store → ./internal/order Functional · 1 reference\n"+
-		"1 ./internal/store → ./internal/store/memory Functional · 1 reference\n1 ./internal/store → ./internal/store/sql Model · 1 reference")
+	wantSame(t, "directly", got.told(0), "1 ./internal/store → ./internal/billing Strength Model · 1 reference\n1 ./internal/store → ./internal/order Strength Functional · 1 reference\n"+
+		"1 ./internal/store → ./internal/store/memory Strength Functional · 1 reference\n1 ./internal/store → ./internal/store/sql Strength Model · 1 reference")
 	wantSame(t, "through others", got.told(1), "2 ./internal/store → ./internal/store/sql → ./cmd/shop 2 steps away, through ./internal/store/sql\n2 ./internal/store → ./internal/billing → ./internal/api 2 steps away, through ./internal/billing")
 	wantSame(t, "order", got.Groups[1].Text, "The nearest first, and those of one distance in the order of their names. "+
 		"Each has one of the shortest paths to the package that changes, and there may be others.")
@@ -71,6 +71,32 @@ func TestThePanelTellsApartWhoDependsOnAPackageDirectlyAndThroughOthersWithThePa
 		}
 	}
 	wantSame(t, "picture", got.Picture, panelImpactPicture{Couplings: []int{0, 1, 2, 3, 4, 5}})
+}
+
+func TestThePanelGivesTheDirectOnesByNameOrTheStrongestFirstWithTheWayToTheOtherOrder(t *testing.T) {
+	project := shop() // where billing and sql use a type of the store, and order and memory write a variable of it
+	refer(project, in("internal/store/sql"), in("internal/store"), coupling.VariableWrite)
+	refer(project, in("internal/store/sql"), in("internal/store"), coupling.VariableWrite)
+	joining(project, "a/much", "internal/store")
+	refer(project, in("a/much"), in("internal/store"), coupling.VariableWrite)
+	impact := PanelImpact{Impact: impactOn(project, "internal/store"), Ties: TiesOf(project)}
+	byName := panelImpactIn(t, impact)
+	impact.StrongestFirst = true
+	strongest := panelImpactIn(t, impact)
+
+	names := func(told panelImpactDocument, group int) string {
+		return strings.Join(listOf(told.Groups[group].Reached, func(at int) string { return told.Nodes[told.Reached[at].Package].Path }), " ")
+	}
+	wantSame(t, "by name", names(byName, 0), "a/much internal/billing internal/order internal/store/memory internal/store/sql")
+	wantSame(t, "the strongest first", names(strongest, 0), "internal/store/sql a/much internal/order internal/store/memory internal/billing")
+	wantSame(t, "the others", names(strongest, 1), names(byName, 1))
+	wantSame(t, "the words of by name", []any{byName.Order, byName.Groups[0].Text, *byName.Groups[0].Other}, []any{"", "By name, with the strengths of the references.", panelOrder{"See the strongest first", "strongest"}})
+	wantSame(t, "the words of the strongest", []any{strongest.Order, strongest.Groups[0].Text, *strongest.Groups[0].Other},
+		[]any{"strongest", "The strongest first, among equals the most references, and then by name.", panelOrder{"See them by name", ""}})
+	wantSame(t, "the strength of one with two", strongest.Reached[4].Text, "Strength Functional · 3 references: 2 Functional, 1 Model")
+	if one := panelImpactIn(t, PanelImpact{Impact: impactOn(hub(1, 1), "internal/store")}); one.Groups[0].Other != nil || byName.Groups[1].Other != nil {
+		t.Errorf("one package alone, and those through others, whose order is their distance, have another order: %+v, %+v", one.Groups[0].Other, byName.Groups[1].Other)
+	}
 }
 
 // The panel is one more output of the search of --impact, and never a second search.
@@ -110,7 +136,7 @@ func TestASearchOfThePanelThatWasCutSaysThatItsNumbersAreLowerBounds(t *testing.
 	one := at(1)
 	wantSame(t, "summary of one step", one.Summary, "At least 2 packages, at least 40% of the project: 2 depend on it directly, and more through others. "+
 		"The search stopped at 1 step, so these are lower bounds.")
-	wantSame(t, "group of one step", one.Groups[1], panelImpactGroup{"Depend on it through others", "The search went no farther than 1 step, and there are more beyond it.", 0, []int{}})
+	wantSame(t, "group of one step", one.Groups[1], panelImpactGroup{Title: "Depend on it through others", Text: "The search went no farther than 1 step, and there are more beyond it.", Reached: []int{}})
 	if one.Groups[0].Title != "Depend on it directly 2" || !strings.Contains(one.Attention.Title, ", at least ") {
 		t.Errorf("the direct ones are all found, and the score may be higher: %+v, %+v", one.Groups[0], one.Attention)
 	}
@@ -183,7 +209,7 @@ func TestAPackageThatNothingDependsOnHasNoPathInThePanel(t *testing.T) {
 
 	wantSame(t, "summary", got.Summary, "No package of the project depends on it, so a change of it reaches no other.")
 	wantSame(t, "groups", got.Groups, []panelImpactGroup{
-		{"Depend on it directly 0", "No package of the project does.", 0, []int{}}, {"Depend on it through others 0", "No package of the project does.", 0, []int{}},
+		{Title: "Depend on it directly 0", Text: "No package of the project does.", Reached: []int{}}, {Title: "Depend on it through others 0", Text: "No package of the project does.", Reached: []int{}},
 	})
 	wantSame(t, "picture", got.Picture, panelImpactPicture{[]int{}, "There is no path to draw."})
 	wantSame(t, "depths", got.Depths, []panelDepth{{0, "No limit", 0, true}})
@@ -304,17 +330,19 @@ func TestThePageOfAnImpactIsTestedWithWhatThePanelIsGiven(t *testing.T) {
 	joining(large, "third", "far/0")
 	answers := map[string]json.RawMessage{}
 	for title, test := range map[string]struct {
-		project  *coupling.Project
-		changed  string
-		maxDepth int
+		project        *coupling.Project
+		changed        string
+		maxDepth       int
+		strongestFirst bool
 	}{
-		"whole": {shop(), "internal/store", 0}, "cut": {shop(), "internal/store", 1}, "nothing": {shop(), "internal/store/memory", 0},
-		"direct": {hub(3, 0), "internal/store", 0}, "large": {large, "internal/store", 0}, "large cut": {large, "internal/store", 2},
+		"whole": {shop(), "internal/store", 0, false}, "cut": {shop(), "internal/store", 1, false}, "nothing": {shop(), "internal/store/memory", 0, false},
+		"direct": {hub(3, 0), "internal/store", 0, false}, "large": {large, "internal/store", 0, false}, "large cut": {large, "internal/store", 2, false},
+		"strongest": {shop(), "internal/store", 0, true},
 	} {
 		impact := impactOn(test.project, test.changed)
 		impact.MaxDepth = test.maxDepth
 		impact.Manifest = manifest.Manifest{Notes: []manifest.Note{{Name: "files-not-built"}}}
-		answers[title] = json.RawMessage(written(t, PanelImpact{Impact: impact, Ties: TiesOf(test.project)}))
+		answers[title] = json.RawMessage(written(t, PanelImpact{Impact: impact, Ties: TiesOf(test.project), StrongestFirst: test.strongestFirst}))
 	}
 	want, err := json.MarshalIndent(answers, "", " ")
 	if err != nil {

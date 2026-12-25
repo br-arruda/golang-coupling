@@ -126,6 +126,15 @@ func TestTheGraphHasEachCouplingOfTheDocumentWithItsIssue(t *testing.T) {
 }
 
 // Each package is asked for by the path that the panel names it by, which has to mean that package alone.
+func TestThePanelGivesWhoDependsOnAPackageDirectlyInTheOrderThatIsAsked(t *testing.T) {
+	served := serving(t, exec.Command(built(t), "--web", "--no-open", "--port", freePort(t), "--no-git", projectOf(t, chain)))
+	for order, address := range map[any]string{nil: "/api/impact?package=internal/rates", "strongest": "/api/impact?package=internal/rates&order=strongest"} {
+		if got := fieldsOf(t, served.get(t, address))["order"]; got != order {
+			t.Errorf("%s has the order %v, want %v", address, got, order)
+		}
+	}
+}
+
 func TestThePanelReachesFromEachPackageWhatTheImpactPrints(t *testing.T) {
 	root := projectOf(t, chain)
 	served := serving(t, exec.Command(built(t), "--web", "--no-open", "--port", freePort(t), "--no-git", root))

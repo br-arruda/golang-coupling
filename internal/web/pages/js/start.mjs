@@ -22,12 +22,20 @@ export const openFor = (panel, { view, section }) => (view === 'start'
 
 /** Of these lists, open in the page of a route, those that stay open in that of another, or none for a page to open as at first. The
  *  pairs of files in another order are another list, and the ranking is the same. The filters of the couplings stay as they are, for
- *  another one to be chosen, but on a narrow screen, where they are above the list. */
+ *  another one to be chosen, but on a narrow screen, where they are above the list. In another order of who depends on a package
+ *  directly, the list of the others is the same. */
 export function stillOpen(from, to, open, isNarrow) {
     if (from.view !== to.view) return undefined;
     if (from.value === to.value) return open;
     if (to.view === 'couplings') return open.filter(id => id === 'filters' && !isNarrow);
+    if (to.view === 'impact') return withoutOrder(from) === withoutOrder(to) ? open.filter(id => id !== 'list-reached-0') : undefined;
     return to.view === 'start' ? open.filter(id => id !== PAIRS) : undefined;
+}
+
+function withoutOrder({ value }) {
+    const asked = new URLSearchParams(value);
+    asked.delete('order');
+    return String(asked);
 }
 
 /** Where to start: the packages that weigh the most, and what the history shows of the files, in the list of this name. The first

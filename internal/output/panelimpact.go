@@ -1,6 +1,7 @@
 package output
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"maps"
@@ -18,24 +19,42 @@ type PanelImpact struct {
 	Impact
 	// Ties are those of the project, found by TiesOf.
 	Ties Ties
+	// StrongestFirst is the order of who depends on the package directly, which else is by name, as --impact has it.
+	StrongestFirst bool
 }
 
 // Ties are what is told of each coupling of a project by its two packages, the one that relies on the other first.
 type Ties map[[2]coupling.Package]panelTie
 
 type panelTie struct {
-	strengths  string
+	strength   coupling.Strength
 	references int
+	text       string
 }
 
 // TiesOf finds them once for many impacts, as it goes through all the references of the project.
 func TiesOf(project *coupling.Project) Ties {
 	ties := Ties{}
 	for _, each := range project.Couplings() {
-		ties[[2]coupling.Package{each.Source, each.Target}] = panelTie{strengthsOf(each), len(each.References)}
+		ties[[2]coupling.Package{each.Source, each.Target}] = panelTie{each.Strength, len(each.References), strengthInWords(each)}
 	}
 	return ties
 }
+
+// strengthInWords says the strength of a coupling, how many references it has, and of what strengths, the strongest first, when
+// they are not of one.
+func strengthInWords(c coupling.Coupling) string {
+	text := fmt.Sprintf("Strength %s · %s", c.Strength, numbered(len(c.References), "%d reference", "%d references"))
+	counts := countsOf(c)
+	if len(counts) == 1 {
+		return text
+	}
+	slices.SortFunc(counts, func(a, b strengthCount) int { return byStrength(a.is, b.is) })
+	return text + ": " + strings.Join(listOf(counts, func(each strengthCount) string { return fmt.Sprintf("%d %s", each.count, each.is) }), ", ")
+}
+
+// byStrength puts the strongest first.
+func byStrength(a, b coupling.Strength) int { return cmp.Compare(b.Value(), a.Value()) }
 
 // A picture with more lines than these cannot be followed, which is the limit of the picture of the couplings, and one with more
 // boxes than these in a step is higher than any screen.
@@ -65,6 +84,8 @@ type panelImpactDocument struct {
 	Cut      bool   `json:"truncated"`
 	Total    int    `json:"total"`
 	Summary  string `json:"summary"`
+	// Order is "strongest" when who depends on the package directly was asked for in that order, and absent for by name.
+	Order string `json:"order,omitempty"`
 	// Farthest is absent when no package depends on the one that changes through others.
 	Farthest *panelFarthest `json:"farthest,omitempty"`
 	// Depths has, for the first limits that leave something out and for the one of this search, how many packages are within
@@ -120,7 +141,18 @@ type panelImpactGroup struct {
 	Text    string `json:"text"`
 	Count   int    `json:"count"`
 	Reached []int  `json:"reached"`
+	// Other is the other order that the list may have. It is absent when there is none.
+	Other *panelOrder `json:"other,omitempty"`
 }
+
+// panelOrder has the words of the way to an order, and its name as in Order.
+type panelOrder struct {
+	Text  string `json:"text"`
+	Order string `json:"order,omitempty"`
+}
+
+// strongest is the name of an order in an address.
+const strongest = "strongest"
 
 type panelStep struct {
 	From int `json:"from"`
@@ -155,6 +187,9 @@ func (p PanelImpact) document() panelImpactDocument {
 	p.addReached(&told, reach)
 	told.Summary = p.summary(reach)
 	told.Groups = p.groups(reach)
+	if p.StrongestFirst {
+		told.Order = strongest
+	}
 	told.Picture = pictureOf(reach, told)
 	return told
 }
@@ -215,13 +250,17 @@ func (p PanelImpact) addReached(told *panelImpactDocument, reach coupling.Reach)
 func (p PanelImpact) wayTo(path []coupling.Package) string {
 	switch steps := stepsTo(path); steps {
 	case 1:
-		tied := p.Ties[[2]coupling.Package{path[1], path[0]}]
-		return tied.strengths + " · " + numbered(tied.references, "%d reference", "%d references")
+		return p.tieOf(path[1]).text
 	case 2:
 		return "2 steps away, through " + p.shownName(path[1])
 	default:
 		return stepsInWords(steps) + " away, through " + p.shownName(path[1]) + " first"
 	}
+}
+
+// tieOf is of a package that depends directly on the one that changes.
+func (p PanelImpact) tieOf(pkg coupling.Package) panelTie {
+	return p.Ties[[2]coupling.Package{pkg, p.Of}]
 }
 
 // pathOf names a package as the document of the panel does.
@@ -284,6 +323,17 @@ func (p PanelImpact) groups(reach coupling.Reach) []panelImpactGroup {
 	}
 	if direct == 0 {
 		near.Text = "No package of the project does."
+	}
+	if direct > 1 {
+		near.Other = &panelOrder{"See the strongest first", strongest}
+	}
+	if direct > 1 && p.StrongestFirst {
+		near.Text, near.Other = "The strongest first, among equals the most references, and then by name.", &panelOrder{Text: "See them by name"}
+		packages := reach.At(1)
+		slices.SortStableFunc(near.Reached, func(a, b int) int {
+			one, other := p.tieOf(packages[a]), p.tieOf(packages[b])
+			return cmp.Or(byStrength(one.strength, other.strength), cmp.Compare(other.references, one.references))
+		})
 	}
 	far := panelImpactGroup{
 		Title: "Depend on it through others", Count: len(reach.Paths) - direct, Reached: upTo(direct, len(reach.Paths)),

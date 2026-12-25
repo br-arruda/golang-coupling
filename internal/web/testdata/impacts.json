@@ -56,7 +56,7 @@
      0,
      1
     ],
-    "text": "Model · 1 reference"
+    "text": "Strength Model · 1 reference"
    },
    {
     "package": 2,
@@ -65,7 +65,7 @@
      0,
      2
     ],
-    "text": "Functional · 1 reference"
+    "text": "Strength Functional · 1 reference"
    },
    {
     "package": 3,
@@ -74,7 +74,7 @@
      0,
      3
     ],
-    "text": "Functional · 1 reference"
+    "text": "Strength Functional · 1 reference"
    },
    {
     "package": 4,
@@ -83,7 +83,7 @@
      0,
      4
     ],
-    "text": "Model · 1 reference"
+    "text": "Strength Model · 1 reference"
    }
   ],
   "groups": [
@@ -96,7 +96,11 @@
      1,
      2,
      3
-    ]
+    ],
+    "other": {
+     "text": "See the strongest first",
+     "order": "strongest"
+    }
    },
    {
     "title": "Depend on it through others",
@@ -183,7 +187,7 @@
      0,
      1
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 2,
@@ -192,7 +196,7 @@
      0,
      2
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 3,
@@ -201,7 +205,7 @@
      0,
      3
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    }
   ],
   "groups": [
@@ -213,7 +217,11 @@
      0,
      1,
      2
-    ]
+    ],
+    "other": {
+     "text": "See the strongest first",
+     "order": "strongest"
+    }
    },
    {
     "title": "Depend on it through others 0",
@@ -546,7 +554,7 @@
      0,
      1
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 2,
@@ -555,7 +563,7 @@
      0,
      2
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 3,
@@ -564,7 +572,7 @@
      0,
      3
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 4,
@@ -573,7 +581,7 @@
      0,
      4
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 5,
@@ -582,7 +590,7 @@
      0,
      5
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 6,
@@ -591,7 +599,7 @@
      0,
      6
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 7,
@@ -600,7 +608,7 @@
      0,
      7
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 8,
@@ -609,7 +617,7 @@
      0,
      8
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 9,
@@ -618,7 +626,7 @@
      0,
      9
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 10,
@@ -627,7 +635,7 @@
      0,
      10
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 11,
@@ -636,7 +644,7 @@
      0,
      11
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 12,
@@ -645,7 +653,7 @@
      0,
      12
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 13,
@@ -654,7 +662,7 @@
      0,
      13
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 14,
@@ -663,7 +671,7 @@
      0,
      14
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 15,
@@ -672,7 +680,7 @@
      0,
      15
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 16,
@@ -681,7 +689,7 @@
      0,
      16
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 17,
@@ -690,7 +698,7 @@
      0,
      17
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 18,
@@ -699,7 +707,7 @@
      0,
      18
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 19,
@@ -708,7 +716,7 @@
      0,
      19
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 20,
@@ -717,7 +725,7 @@
      0,
      20
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 21,
@@ -726,7 +734,7 @@
      0,
      21
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 22,
@@ -735,7 +743,7 @@
      0,
      22
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 23,
@@ -744,7 +752,7 @@
      0,
      23
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 24,
@@ -753,7 +761,7 @@
      0,
      24
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 25,
@@ -762,7 +770,7 @@
      0,
      25
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 26,
@@ -1047,7 +1055,11 @@
      22,
      23,
      24
-    ]
+    ],
+    "other": {
+     "text": "See the strongest first",
+     "order": "strongest"
+    }
    },
    {
     "title": "Depend on it through others 25",
@@ -1664,7 +1676,7 @@
      0,
      1
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 2,
@@ -1673,7 +1685,7 @@
      0,
      2
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 3,
@@ -1682,7 +1694,7 @@
      0,
      3
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 4,
@@ -1691,7 +1703,7 @@
      0,
      4
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 5,
@@ -1700,7 +1712,7 @@
      0,
      5
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 6,
@@ -1709,7 +1721,7 @@
      0,
      6
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 7,
@@ -1718,7 +1730,7 @@
      0,
      7
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 8,
@@ -1727,7 +1739,7 @@
      0,
      8
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 9,
@@ -1736,7 +1748,7 @@
      0,
      9
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 10,
@@ -1745,7 +1757,7 @@
      0,
      10
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 11,
@@ -1754,7 +1766,7 @@
      0,
      11
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 12,
@@ -1763,7 +1775,7 @@
      0,
      12
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 13,
@@ -1772,7 +1784,7 @@
      0,
      13
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 14,
@@ -1781,7 +1793,7 @@
      0,
      14
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 15,
@@ -1790,7 +1802,7 @@
      0,
      15
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 16,
@@ -1799,7 +1811,7 @@
      0,
      16
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 17,
@@ -1808,7 +1820,7 @@
      0,
      17
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 18,
@@ -1817,7 +1829,7 @@
      0,
      18
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 19,
@@ -1826,7 +1838,7 @@
      0,
      19
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 20,
@@ -1835,7 +1847,7 @@
      0,
      20
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 21,
@@ -1844,7 +1856,7 @@
      0,
      21
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 22,
@@ -1853,7 +1865,7 @@
      0,
      22
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 23,
@@ -1862,7 +1874,7 @@
      0,
      23
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 24,
@@ -1871,7 +1883,7 @@
      0,
      24
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 25,
@@ -1880,7 +1892,7 @@
      0,
      25
     ],
-    "text": "Contract · 1 reference"
+    "text": "Strength Contract · 1 reference"
    },
    {
     "package": 26,
@@ -2154,7 +2166,11 @@
      22,
      23,
      24
-    ]
+    ],
+    "other": {
+     "text": "See the strongest first",
+     "order": "strongest"
+    }
    },
    {
     "title": "Depend on it through others at least 24",
@@ -2516,6 +2532,203 @@
   },
   "not_read": "A note of this run tells what was not read of the code: more packages may depend on it there."
  },
+ "strongest": {
+  "schema_version": 1,
+  "project": "",
+  "title": "What a change of ./internal/store may reach",
+  "name": "./internal/store",
+  "package": 0,
+  "nodes": [
+   {
+    "kind": "changed",
+    "path": "internal/store",
+    "name": "./internal/store"
+   },
+   {
+    "kind": "package",
+    "path": "internal/billing",
+    "name": "./internal/billing"
+   },
+   {
+    "kind": "package",
+    "path": "internal/order",
+    "name": "./internal/order"
+   },
+   {
+    "kind": "package",
+    "path": "internal/store/memory",
+    "name": "./internal/store/memory"
+   },
+   {
+    "kind": "package",
+    "path": "internal/store/sql",
+    "name": "./internal/store/sql"
+   },
+   {
+    "kind": "package",
+    "path": "cmd/shop",
+    "name": "./cmd/shop"
+   },
+   {
+    "kind": "package",
+    "path": "internal/api",
+    "name": "./internal/api"
+   }
+  ],
+  "truncated": false,
+  "total": 6,
+  "summary": "6 packages, 75% of the project: 4 depend on it directly, and 2 through others, up to 2 steps away.",
+  "order": "strongest",
+  "farthest": {
+   "text": "The farthest are 2 packages, each 2 steps away. The first of them:",
+   "reached": [
+    4,
+    5
+   ]
+  },
+  "depths": [
+   {
+    "steps": 1,
+    "text": "1 step",
+    "count": 4
+   },
+   {
+    "text": "No limit",
+    "count": 6,
+    "chosen": true
+   }
+  ],
+  "reached": [
+   {
+    "package": 1,
+    "steps": 1,
+    "path": [
+     0,
+     1
+    ],
+    "text": "Strength Model · 1 reference"
+   },
+   {
+    "package": 2,
+    "steps": 1,
+    "path": [
+     0,
+     2
+    ],
+    "text": "Strength Functional · 1 reference"
+   },
+   {
+    "package": 3,
+    "steps": 1,
+    "path": [
+     0,
+     3
+    ],
+    "text": "Strength Functional · 1 reference"
+   },
+   {
+    "package": 4,
+    "steps": 1,
+    "path": [
+     0,
+     4
+    ],
+    "text": "Strength Model · 1 reference"
+   },
+   {
+    "package": 5,
+    "steps": 2,
+    "path": [
+     0,
+     4,
+     5
+    ],
+    "text": "2 steps away, through ./internal/store/sql"
+   },
+   {
+    "package": 6,
+    "steps": 2,
+    "path": [
+     0,
+     1,
+     6
+    ],
+    "text": "2 steps away, through ./internal/billing"
+   }
+  ],
+  "groups": [
+   {
+    "title": "Depend on it directly 4",
+    "text": "The strongest first, among equals the most references, and then by name.",
+    "count": 4,
+    "reached": [
+     1,
+     2,
+     0,
+     3
+    ],
+    "other": {
+     "text": "See them by name"
+    }
+   },
+   {
+    "title": "Depend on it through others 2",
+    "text": "The nearest first, and those of one distance in the order of their names. Each has one of the shortest paths to the package that changes, and there may be others.",
+    "count": 2,
+    "reached": [
+     4,
+     5
+    ]
+   }
+  ],
+  "couplings": [
+   {
+    "from": 1,
+    "to": 0,
+    "kind": "direct"
+   },
+   {
+    "from": 2,
+    "to": 0,
+    "kind": "direct"
+   },
+   {
+    "from": 3,
+    "to": 0,
+    "kind": "direct"
+   },
+   {
+    "from": 4,
+    "to": 0,
+    "kind": "direct"
+   },
+   {
+    "from": 5,
+    "to": 4,
+    "kind": "through"
+   },
+   {
+    "from": 6,
+    "to": 1,
+    "kind": "through"
+   }
+  ],
+  "picture": {
+   "couplings": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ]
+  },
+  "attention": {
+   "title": "Review attention: MEDIUM, 50 of 100.",
+   "text": "A heuristic of the attention that a change asks for, not a probability of failure."
+  },
+  "not_read": "A note of this run tells what was not read of the code: more packages may depend on it there."
+ },
  "whole": {
   "schema_version": 1,
   "project": "",
@@ -2589,7 +2802,7 @@
      0,
      1
     ],
-    "text": "Model · 1 reference"
+    "text": "Strength Model · 1 reference"
    },
    {
     "package": 2,
@@ -2598,7 +2811,7 @@
      0,
      2
     ],
-    "text": "Functional · 1 reference"
+    "text": "Strength Functional · 1 reference"
    },
    {
     "package": 3,
@@ -2607,7 +2820,7 @@
      0,
      3
     ],
-    "text": "Functional · 1 reference"
+    "text": "Strength Functional · 1 reference"
    },
    {
     "package": 4,
@@ -2616,7 +2829,7 @@
      0,
      4
     ],
-    "text": "Model · 1 reference"
+    "text": "Strength Model · 1 reference"
    },
    {
     "package": 5,
@@ -2649,7 +2862,11 @@
      1,
      2,
      3
-    ]
+    ],
+    "other": {
+     "text": "See the strongest first",
+     "order": "strongest"
+    }
    },
    {
     "title": "Depend on it through others 2",

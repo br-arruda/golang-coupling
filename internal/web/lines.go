@@ -24,7 +24,7 @@ type Analyzed struct {
 	Report []byte
 	// Impact gives what a change of the package with this name may reach, as its page reads it: up to so many steps away, 0 for
 	// no limit. Its error tells the person that the name is not of one package.
-	Impact func(name string, maxDepth int) ([]byte, error)
+	Impact func(name string, maxDepth int, strongestFirst bool) ([]byte, error)
 	// Root is the absolute path of the analyzed directory, with no link in it.
 	Root string
 	// Since is a moment before the first file was read, so that a file that was written later is told as one that changed.

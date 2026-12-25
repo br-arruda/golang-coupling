@@ -30,20 +30,20 @@ const nameIn = (told, reached) => told.nodes[reached.package].name;
 
 test('an address has the package that changes, the limit and what is chosen, and leads back to them', () => {
     assert.equal(impactOf('internal/store'), '#/impact/?package=internal%2Fstore');
-    const address = impactOf('.', 2, { chosen: 'cmd/shop' }, 'picture');
+    const address = impactOf('.', { steps: 2 }, { chosen: 'cmd/shop' }, 'picture');
     assert.equal(address, '#/impact/?package=.&max-depth=2&chosen=cmd%2Fshop&section=picture');
     assert.deepEqual(routeOf(address), { view: 'impact', value: 'package=.&max-depth=2', chosen: { chosen: 'cmd/shop' }, section: 'picture' });
 });
 
 test('the page says what the server gave: how many, the farthest, the limits, and each package with how the change reaches it', async () => {
-    for (const name of ['whole', 'cut', 'direct', 'large', 'large cut']) {
+    for (const name of ['whole', 'cut', 'direct', 'large', 'large cut', 'strongest']) {
         const told = answerOf(name);
         const { content, said } = await drawnAt(name, { open: ['list-reached-0', 'list-reached-1'] });
         const words = text(content);
         assert.equal(text(all(content, 'h1')[0]).replaceAll(' ', ''), told.title.replaceAll(' ', ''));
         assert.equal(said, told.summary);
-        for (const want of [told.summary, told.not_read, told.attention.title, told.attention.text, ...told.groups.flatMap(group => [group.title, group.text])]) assert.ok(words.includes(want), `${want} in ${words}`);
-        assert.deepEqual(byClass(content, 'reached').flatMap(list => all(list, 'li')).map(text), told.reached.map(each => `${nameIn(told, each)} ${each.text}`), 'the list has all, and so all that is in the picture');
+        for (const want of [told.summary, told.not_read, told.attention.title, told.attention.text, ...told.groups.flatMap(group => [group.title, group.text, ...(group.other ? [group.other.text] : [])])]) assert.ok(words.includes(want), `${want} in ${words}`);
+        assert.deepEqual(byClass(content, 'reached').flatMap(list => all(list, 'li')).map(text), told.groups.flatMap(({ reached }) => reached).map(at => `${nameIn(told, told.reached[at])} ${told.reached[at].text}`), 'the list has all, and so all that is in the picture');
         assert.deepEqual(byClass(content, 'limits').flatMap(list => all(list, 'a')).map(text), told.depths.length > 1 ? told.depths.map(each => `${each.text} ${each.count}`) : []);
     }
 });
@@ -163,7 +163,7 @@ test('a high picture of all the paths has a link to the list above it', async ()
         told.couplings.push({ from: at, to: 0, kind: 'direct' });
         told.reached.push({ package: at, steps: 1, path: [0, at], text: 'Model · 1 reference' });
     }
-    assert.ok((await header()).includes('The list -> #/impact/?package=internal%2Fstore&section=of-list-reached-0'));
+    assert.ok((await header()).includes('The list -> #/impact/?package=internal%2Fstore&section=direct'));
 });
 
 test('the first screen says what was not read at every width: with its sentence, or on a narrow one with a link to it', async () => {
@@ -241,6 +241,7 @@ test('what is pressed in the page is a row at every width, with 8 px above and b
             assert.deepEqual([own(row, 'padding'), looks(row).getPropertyValue('line-height'), name, told, own(row, 'display')], ['8px 12px', '1.5', 'block', 'block', 'block'], 'two lines, of 24 and 21 px: 61 px with the space around them');
         }
         for (const step of steps) assert.deepEqual([own(step, 'min-height'), own(step, 'padding'), looks(step).getPropertyValue('line-height') ?? '24px'], [`${high}px`, '8px 0', '24px'], `${text(step)} at ${width} px`);
+        for (const each of byClass(content, 'order').flatMap(told => all(told, 'a'))) assert.deepEqual([own(each, 'min-height'), own(each, 'min-width')], [`${high}px`, `${high}px`]);
         for (const each of filters) assert.deepEqual([own(each, 'min-height'), own(each, 'min-width')], [`${high}px`, `${high}px`]);
         assert.equal(pixels(own(byClass(content, 'steps')[0], 'gap')), 8);
         const [title, farthest] = [all(content, 'header')[0], all(content, 'header')[0].querySelector('.ways')];
@@ -325,7 +326,7 @@ test('a package of the path is chosen where the path is, and the way back choose
     const browser = await opened(impactOf('internal/store', undefined, { chosen: 'cmd/shop' }));
     assert.equal(browser.focused, 'chosen');
     await browser.follow(impactOf('internal/store', undefined, { chosen: 'internal/store/sql' }));
-    assert.match(text(browser.element('.chosen')), /^\.\/internal\/store\/sql Close Model · 1 reference/);
+    assert.match(text(browser.element('.chosen')), /^\.\/internal\/store\/sql Close Strength Model · 1 reference/);
     assert.equal(browser.focused, 'chosen');
     await browser.back();
     assert.match(text(browser.element('.chosen')), /^\.\/cmd\/shop Close/);
@@ -400,7 +401,7 @@ test('a picture that is wider than its frame opens on the package that changes, 
 
 test('another limit asks the server, whose answer says that its numbers are lower bounds', async () => {
     const browser = await opened(STORE);
-    await browser.follow(impactOf('internal/store', 1));
+    await browser.follow(impactOf('internal/store', { steps: 1 }));
     await settled();
     assert.deepEqual(browser.asked, ['/api/impact?package=internal%2Fstore', '/api/impact?package=internal%2Fstore&max-depth=1']);
     assert.match(browser.said, /^At least 4 packages, .*lower bounds\.$/);
@@ -424,6 +425,35 @@ test('on a narrow screen the link to what was not read leads to its sentence, wi
     await browser.follow(impactOf('internal/store', undefined, { chosen: 'cmd/shop' }, 'about-this-answer'));
     assert.deepEqual([browser.focused, browser.shownFrom], ['about-this-answer', 'about-this-answer']);
     assert.match(text(browser.element('.chosen')), /^\.\/cmd\/shop Close/);
+});
+
+test('who depends on the package directly has the other order as a link, and the address keeps it', async () => {
+    const asked = address => answerOf(address.includes('order=strongest') ? 'strongest' : 'whole');
+    const browser = await opened(STORE, asked);
+    const names = () => browser.element('.reached').querySelectorAll('.kind').map(each => text(each).replaceAll(' ', ''));
+    const strongest = '#/impact/?package=internal%2Fstore&order=strongest';
+    assert.deepEqual(names(), ['./internal/billing', './internal/order', './internal/store/memory', './internal/store/sql']);
+    await browser.follow(`${strongest}&section=direct`);
+    await settled();
+    assert.deepEqual(browser.asked, ['/api/impact?package=internal%2Fstore', '/api/impact?package=internal%2Fstore&order=strongest']);
+    assert.deepEqual([names(), browser.focused], [['./internal/order', './internal/store/memory', './internal/billing', './internal/store/sql'], 'direct'], 'the server gave this order');
+    assert.match(browser.text, /Depend on it directly 4 The strongest first, among equals the most references, and then by name\. See them by name/);
+
+    assert.ok(browser.links.includes(`1 step 4 -> #/impact/?package=internal%2Fstore&max-depth=1&order=strongest`));
+    await browser.follow(`${strongest}&chosen=cmd%2Fshop`);
+    await browser.key('Escape');
+    assert.equal(browser.hash, strongest, 'and so does what is chosen, and closed');
+    assert.ok(browser.links.includes('See them by name -> #/impact/?package=internal%2Fstore&section=direct'));
+});
+
+test('another order of a list leaves the other list as it was', async () => {
+    const browser = await opened(STORE, () => answerOf('large'));
+    for (let i = 0; i < 2; i++) await browser.press('Show all 25');
+    const rowsIn = () => browser.element('.parts').querySelectorAll('.reached').map(list => list.children.length);
+    assert.deepEqual(rowsIn(), [25, 25]);
+    await browser.follow('#/impact/?package=internal%2Fstore&order=strongest&section=direct');
+    await settled();
+    assert.deepEqual(rowsIn(), [20, 25]);
 });
 
 test('a link to what is far in a list opens that list alone', async () => {

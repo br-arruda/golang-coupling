@@ -8,6 +8,8 @@ import { waitingPage } from './waiting.mjs';
 // What a change of a package may reach. All that is said of it, with every number, is what the server gave: nothing is followed here.
 
 const listOfGroup = i => `list-reached-${i}`;
+// The names of the lists in an address.
+const SECTIONS = ['direct', 'through-others'];
 const ABOUT = 'about-this-answer';
 
 /** What the server is asked for the page of this package. */
@@ -29,7 +31,7 @@ function pageOfImpact(shown) {
     const { panel, told, places, route } = shown;
     const chosen = chosenIn(told, route.chosen);
     const none = route.chosen && !chosen ? whyNotChosen(panel, told, route.chosen) : '';
-    const lists = told.groups.map((group, i) => listSection(shown, chosen, group, listOfGroup(i)));
+    const lists = told.groups.map((group, i) => listSection(shown, chosen, group, i));
     const picture = isDrawn(places) ? pictureSection(shown, chosen) : withoutPicture(shown);
     const drawnPage = page(panel, told.title, el('div', { class: 'page' },
         headerOf(shown, none),
@@ -43,7 +45,7 @@ function pageOfImpact(shown) {
 const isPictureFirst = ({ told, places, isLow }) => isDrawn(places) && !isLow && !told.picture.text;
 
 const changed = ({ nodes, package: at }) => nodes[at];
-const addressIn = (told, chosen, section) => impactOf(changed(told).path, told.max_depth, chosen, section);
+const addressIn = (told, chosen, section) => impactOf(changed(told).path, { steps: told.max_depth, order: told.order }, chosen, section);
 const nameOf = node => nameInWords(node);
 const nameParts = node => (isRoot(node) ? nameInWords(node) : pathParts(node.name));
 const nodeOf = ({ nodes }, reached) => nodes[reached.package];
@@ -69,7 +71,7 @@ function linksOf(shown) {
     const links = [[addressOf('package', changed(told).path), isNarrow ? 'Its page' : 'The page of this package']];
     if (told.not_read && !isNotReadBelow(shown)) links.push([addressOf('overview', '', 'not-analyzed'), 'What was not analyzed']);
     if (isDrawn(places) && !isPictureFirst(shown)) links.push([addressIn(told, chosen, PICTURE), 'The picture']);
-    else if (isDrawn(places) && isHigh(places)) links.push([addressIn(told, chosen, `of-${listOfGroup(0)}`), 'The list']);
+    else if (isDrawn(places) && isHigh(places)) links.push([addressIn(told, chosen, SECTIONS[0]), 'The list']);
     if (told.not_read && isNotReadBelow(shown)) links.push([addressIn(told, chosen, ABOUT), 'What was not read']);
     return links;
 }
@@ -93,7 +95,7 @@ function aboutSection(shown) {
 /** How far the search may go, when it is not the same for all. */
 const limitsOf = told => (told.depths.length < 2 ? null : el('nav', { class: 'limits', 'aria-labelledby': 'limits' }, el('h2', { id: 'limits' }, 'How far to search'),
     el('ul', { class: 'filter' }, told.depths.map(({ steps, text, count, chosen }) =>
-        el('li', null, el('a', { href: impactOf(changed(told).path, steps), ...(chosen && { 'aria-current': 'page' }) }, `${text} ${count}`))))));
+        el('li', null, el('a', { href: impactOf(changed(told).path, { steps, order: told.order }), ...(chosen && { 'aria-current': 'page' }) }, `${text} ${count}`))))));
 
 /** Puts what the route has chosen in the page of the same impact that is drawn already. */
 export function chooseIn(content, panel, route, { told, places }, screen) {
@@ -153,9 +155,11 @@ const withoutPicture = ({ told, places }) => (places?.why ? notLoaded(places.why
 
 // ---- The lists, which have all that there is ----
 
-const listSection = ({ told, open }, chosen, { title, text, count, reached }, id) => el('section', { 'aria-labelledby': `of-${id}` },
-    el('h2', { id: `of-${id}`, tabindex: '-1' }, title), el('p', { class: 'quiet' }, text),
-    count ? listOf(reached.map(at => rowOf(told, told.reached[at], chosen)), FIRST_OF_A_LIST, id, open, rows => el('ul', { id, class: 'list reached' }, rows), count) : null);
+const listSection = ({ told, open }, chosen, { title, text, count, reached, other }, i) => el('section', { 'aria-labelledby': SECTIONS[i] },
+    el('h2', { id: SECTIONS[i], tabindex: '-1' }, title),
+    el('p', { class: 'quiet order' }, el('span', null, text),
+        other ? el('a', { href: impactOf(changed(told).path, { steps: told.max_depth, order: other.order }, null, SECTIONS[i]) }, other.text) : null),
+    count ? listOf(reached.map(at => rowOf(told, told.reached[at], chosen)), FIRST_OF_A_LIST, listOfGroup(i), open, rows => el('ul', { id: listOfGroup(i), class: 'list reached' }, rows), count) : null);
 
 const rowOf = (told, reached, chosen) => el('li', null, el('a', { href: addressOfReached(told, reached), ...current(reached === chosen) },
     el('span', { class: 'kind' }, nameParts(nodeOf(told, reached))), ' ', el('span', { class: 'ends' }, withPaths(reached.text))));

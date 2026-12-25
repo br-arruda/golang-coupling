@@ -9,13 +9,14 @@ import (
 )
 
 // impacts gives the impact of a change of a package. It is as Analyzed has it: nothing is concluded here.
-type impacts func(name string, maxDepth int) ([]byte, error)
+type impacts func(name string, maxDepth int, strongestFirst bool) ([]byte, error)
 
 // impactAsked is what a request asks for: the package by any name that --impact takes, and the limit of the search as
-// --max-depth has it, 0 for none.
+// --max-depth has it, 0 for none. Who depends on it directly is by name, or the strongest first.
 type impactAsked struct {
-	name     string
-	maxDepth int
+	name           string
+	maxDepth       int
+	strongestFirst bool
 }
 
 func (i impacts) answer(w http.ResponseWriter, query string) {
@@ -24,7 +25,7 @@ func (i impacts) answer(w http.ResponseWriter, query string) {
 		refuse(w, refused.status, refused.why)
 		return
 	}
-	document, err := i(asked.name, asked.maxDepth)
+	document, err := i(asked.name, asked.maxDepth, asked.strongestFirst)
 	if err != nil {
 		why := err.Error()
 		refuse(w, http.StatusNotFound, strings.ToUpper(why[:1])+why[1:]) // a sentence of a page
@@ -54,8 +55,12 @@ func impactIn(query string) (impactAsked, *refusal) {
 			if asked.maxDepth, err = strconv.Atoi(given[0]); err != nil || asked.maxDepth < 1 {
 				return wrong("The limit %q is no number of steps: it is a whole number, from 1.", given[0])
 			}
+		case "order":
+			if asked.strongestFirst = given[0] == "strongest"; !asked.strongestFirst {
+				return wrong("The order %q is not known: the list is by name, or with the order strongest.", given[0])
+			}
 		default:
-			return wrong("The address has %q, and what a change reaches is asked with package and max-depth.", name)
+			return wrong("The address has %q, and what a change reaches is asked with package, max-depth and order.", name)
 		}
 	}
 	if asked.name == "" {
