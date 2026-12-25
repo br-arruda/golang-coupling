@@ -17,7 +17,8 @@ const maxFreeTags = 8
 // canBeBuilt says whether some choice of tags builds a file for the platform of the analysis. One that no choice builds, as one
 // for another system, declares nothing that the code that is built uses: that code would not compile. The system, the
 // architecture, cgo, the compiler and the version of Go are those of the platform, and any other tag is one that a build of the
-// project may set. What cannot be told is taken as built by some choice; of a file that is not there only the name tells.
+// project may set, that of an experiment of Go too. What cannot be told is taken as built by some choice; of a file that is not
+// there only the name tells.
 func canBeBuilt(file string) bool {
 	tags, isKnown := tagsFor(file)
 	return !isKnown || tags != nil
@@ -70,7 +71,11 @@ func freeTags(file string, text []byte) []string {
 	alone := platformWith(nil, text)
 	alone.ReadDir = func(string) ([]fs.FileInfo, error) { return []fs.FileInfo{itself}, nil }
 	read, _ := alone.ImportDir(filepath.Dir(file), 0) // the error is that nothing builds, or one that MatchFile gives too
-	return slices.DeleteFunc(read.AllTags, isOfAnotherPlatform)
+	free := slices.DeleteFunc(read.AllTags, isOfAnotherPlatform)
+	if at := slices.Index(free, "boringcrypto"); at >= 0 {
+		free[at] = "goexperiment.boringcrypto" // the only name by which Go takes it: the other is an old one, for a file
+	}
+	return free
 }
 
 // isOfAnotherPlatform says whether Go gives a meaning to a tag that is not true for the platform: another system or architecture,

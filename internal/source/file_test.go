@@ -256,7 +256,7 @@ func TestAFileBehindATagIsToldWithTheFewestTagsThatBuildIt(t *testing.T) {
 }
 
 func TestTheTagsOfAFileAreThoseThatGoReadsInItsHeader(t *testing.T) {
-	const built, wrong = "it is built", "Go refuses it"
+	const built, never = "it is built", "it is never built"
 	for name, test := range map[string]struct{ text, want string }{
 		"a constraint alone":                            {"//go:build ent\n\npackage a\n", "ent"},
 		"after a byte order mark":                       {"\ufeff//go:build ent\n\npackage a\n", "ent"},
@@ -281,16 +281,18 @@ func TestTheTagsOfAFileAreThoseThatGoReadsInItsHeader(t *testing.T) {
 		"in the old form, after a mark":                 {"\ufeff// +build ent\n\npackage a\n", "ent"},
 		"in the two forms, of which the new one tells":  {"//go:build ent\n// +build old\n\npackage a\n", "ent"},
 		"in the two forms, of which the new one is met": {"//go:build linux\n// +build old\n\npackage a\n", built},
-		"twice":                  {"//go:build ent\n//go:build old\n\npackage a\n", wrong},
-		"that is not one":        {"//go:build ent &&\n\npackage a\n", wrong},
-		"with no clause":         {"//go:build ent\n", "ent"},
-		"of an experiment of Go": {"//go:build goexperiment.ent\n\npackage a\n", "goexperiment.ent"},
+		"twice":                              {"//go:build ent\n//go:build old\n\npackage a\n", never},
+		"that is not one":                    {"//go:build ent &&\n\npackage a\n", never},
+		"with no clause":                     {"//go:build ent\n", "ent"},
+		"of the experiment with an old name": {"//go:build boringcrypto\n\npackage a\n", "goexperiment.boringcrypto"},
+		"that no experiment builds":          {"//go:build !boringcrypto && windows\n\npackage a\n", never},
+		"of an experiment of Go":             {"//go:build goexperiment.ent\n\npackage a\n", "goexperiment.ent"},
 	} {
 		root := write(t, map[string]string{"go.mod": "module m\n", "a/a.go": test.text})
 
 		// The last of these choices with which Go builds the file has its fewest tags.
-		byGo := wrong
-		for _, tags := range []string{"ent,old", "goexperiment.ent", "ent", ""} {
+		byGo := never
+		for _, tags := range []string{"ent,old", "goexperiment.ent", "goexperiment.boringcrypto", "ent", ""} {
 			with := build.Context{GOOS: "linux", GOARCH: "amd64", Compiler: "gc", BuildTags: strings.Split(tags, ",")}
 			if builds, err := with.MatchFile(filepath.Join(root, "a"), "a.go"); builds && err == nil {
 				byGo = cmp.Or(tags, built)
@@ -301,7 +303,7 @@ func TestTheTagsOfAFileAreThoseThatGoReadsInItsHeader(t *testing.T) {
 		}
 		got := built
 		for _, each := range find(t, root).LeftOut {
-			got = cmp.Or(each.Tags, wrong)
+			got = cmp.Or(each.Tags, never)
 		}
 		if got != test.want {
 			t.Errorf("a file with a constraint %s: %q, want %q", name, got, test.want)
