@@ -160,7 +160,7 @@ function noPicture({ panel, graph, places }) {
     const first = scope.directory ? [] : panel.start.ranking.packages.slice(0, FIRST_TO_LOOK_AT).map(at => panel.packages[at]);
     return [
         el('section', { class: 'closer', 'aria-labelledby': 'closer' }, el('h2', { id: 'closer', tabindex: '-1' }, 'Choose a part to see its picture'),
-            el('p', null, picture.text, inside.length ? null : ' There is no directory below this one to choose. Choose a package, or a filter.'),
+            el('p', null, picture.text, inside.length ? ' Choose a directory that has one, or find a package with the search.' : ' There is no directory below this one to choose. Choose a package, or a filter.'),
             inside.length ? listOfDirectories(inside) : null),
         first.length ? el('section', { class: 'closer', 'aria-labelledby': 'first' }, el('h2', { id: 'first' }, 'Or a package to look at first'),
             el('ul', { class: 'list' }, first.map(pkg => el('li', null, el('a', { href: couplingsOf('package', pkg.path) }, isRoot(pkg) ? nameInWords(pkg) : pathParts(pkg.name)), el('span', { class: 'quiet' }, pkg.ranked.why)))),

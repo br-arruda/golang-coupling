@@ -139,7 +139,7 @@ test('a large project has no picture and says why, then the directories, with th
     const { content } = await drawnAt('', { graph });
     assert.equal(pictureIn({ content }), undefined);
     const [closer] = byClass(content, 'closer');
-    assert.equal(text(closer), 'Choose a part to see its picture 85 couplings would make a picture that nobody can follow: it has at most 60. '
+    assert.equal(text(closer), 'Choose a part to see its picture 85 couplings would make a picture that nobody can follow: it has at most 60. Choose a directory that has one, or find a package with the search. '
         + './a/ 25 packages, 24 couplings: has a picture ./b/ 25 packages, 61 couplings: too many for a picture ./c/ 25 packages, no coupling here');
     assert.ok(titles({ content }).indexOf('Choose a part to see its picture') < titles({ content }).indexOf('Couplings of the code 85'));
     assert.match(text((await drawnAt('directory=b', { graph: answers.large['directory=b'] })).content), /There is no directory below this one to choose\./);
