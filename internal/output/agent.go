@@ -277,9 +277,7 @@ func (a Agent) addFocus(document *agentDocument) {
 	document.Scope, document.Focus = "focus", &about
 	document.Settings = settingsDocument{Platform: a.Settings.Platform, Configuration: a.Settings.Configuration}
 	document.Tests = a.tests()
-	document.Unknown = agentUnknown{
-		Limits: append(slices.Clone(limitsOfUses[:1]), limitOfTests), OtherPlatform: a.Focus.OtherPlatform, BehindTags: a.Focus.BehindTags,
-	}
+	document.Unknown = agentUnknown{append(slices.Clone(limitsOfUses[:1]), limitOfTests), a.Focus.OtherPlatform, a.Focus.BehindTags, nil}
 	document.Unseen = unseenOf(a.Focus.Manifest)
 }
 

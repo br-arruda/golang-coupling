@@ -237,8 +237,7 @@ type Focus struct {
 	Package Package
 	// Tests are the candidates to be run for a change of the package, of which it is told as the one that changed.
 	Tests TestCandidates
-	// OtherPlatform and BehindTags are how many files the project has for another platform and behind a build tag, whose uses are
-	// in no list.
+	// OtherPlatform and BehindTags are how many files the project has for another platform and behind a build tag, whose uses are in no list.
 	OtherPlatform, BehindTags int
 	// Manifest is what was not read of the whole project.
 	Manifest manifest.Manifest

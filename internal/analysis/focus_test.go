@@ -77,12 +77,16 @@ func TestAPackageInFocusThatNobodyCanImportHasNoNameAndOneWithNoTestIsTold(t *te
 func TestAPackageInFocusTellsWhatWasNotReadAndNothingAsChanged(t *testing.T) {
 	files := shopWithTests()
 	files["web/web_windows.go"] = "package web\n"
-	files["web/one.go"], files["web/two.go"] = "//go:build some\n\npackage web\n", "//go:build some\n\npackage web\n"
+	files["web/slow.go"] = "//go:build slow\n\npackage web\n"
 
 	focus := focusOn(t, files, "store")
 
-	if len(focus.Manifest.Notes) != 2 || focus.OtherPlatform != 1 || focus.BehindTags != 2 {
-		t.Fatalf("the notes are %+v, %d files are for another platform and %d behind a tag, want two notes, 1 and 2", focus.Manifest.Notes, focus.OtherPlatform, focus.BehindTags)
+	if len(focus.Manifest.Notes) != 2 || focus.OtherPlatform != 1 || focus.BehindTags != 1 {
+		t.Fatalf("the notes are %+v, %d files are for another platform and %d behind a tag, want two notes and one of each file",
+			focus.Manifest.Notes, focus.OtherPlatform, focus.BehindTags)
+	}
+	if note := focus.Manifest.Notes[1]; note.Name != "files-behind-tags" || !strings.Contains(note.Quoted, `("web/slow.go")`) {
+		t.Errorf("the note is %+v, want the file behind the tag", note)
 	}
 	if note := focus.Manifest.Notes[0]; note.Name != "files-not-built" || !strings.Contains(note.Quoted, `("web/web_windows.go")`) || strings.Contains(note.Text, "changed") {
 		t.Errorf("the note is %+v, want the file and nothing told as changed", note)

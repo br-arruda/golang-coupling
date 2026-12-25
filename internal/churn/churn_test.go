@@ -715,24 +715,6 @@ func TestAPathThatDoesNotExistIsNotAFailureOfGit(t *testing.T) {
 	}
 }
 
-func TestTheCommitsOfADirectoryAreCountedByWhatElseTheyChanged(t *testing.T) {
-	r := newRepository(t)
-	r.commitChange(daysAgo(9), "a/one.go", "a/two.go", "b/one.go", "b/two.go")
-	r.commitChange(daysAgo(8), "a/one.go", "b/one.go", "c/one.go")
-	r.commitChange(daysAgo(7), "a/one.go", "a/sql/one.go", "d/one_test.go", "d/notes.md")
-	r.commitChange(daysAgo(6), "b/one.go", "c/one.go")
-	r.commitChange(daysAgo(5), append(inDirectories(8, "one.go"), "a/one.go", "b/one.go")...) // a wide one
-	history := read(t, r.dir, 6)
-
-	for directory, want := range map[string]map[string]int{
-		"a": {"b": 2, "c": 1, "a/sql": 1}, "c": {"a": 1, "b": 2}, "d": {}, "internal/p0": {},
-	} {
-		if got := history.ChangedWith(directory); !maps.Equal(got, want) {
-			t.Errorf("the commits of %s changed others as in %v, want %v", directory, got, want)
-		}
-	}
-}
-
 func TestWhatIsNoPartOfTheProjectIsAsIfNoCommitHadChangedIt(t *testing.T) {
 	r := newRepository(t)
 	var others []string
@@ -761,6 +743,24 @@ func TestWhatIsNoPartOfTheProjectIsAsIfNoCommitHadChangedIt(t *testing.T) {
 	for directory, times := range asked {
 		if times != 1 {
 			t.Errorf("%s was asked for %d times, want once", directory, times)
+		}
+	}
+}
+
+func TestTheCommitsOfADirectoryAreCountedByWhatElseTheyChanged(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "a/one.go", "a/two.go", "b/one.go", "b/two.go")
+	r.commitChange(daysAgo(8), "a/one.go", "b/one.go", "c/one.go")
+	r.commitChange(daysAgo(7), "a/one.go", "a/sql/one.go", "d/one_test.go", "d/notes.md")
+	r.commitChange(daysAgo(6), "b/one.go", "c/one.go")
+	r.commitChange(daysAgo(5), append(inDirectories(8, "one.go"), "a/one.go", "b/one.go")...) // a wide one
+	history := read(t, r.dir, 6)
+
+	for directory, want := range map[string]map[string]int{
+		"a": {"b": 2, "c": 1, "a/sql": 1}, "c": {"a": 1, "b": 2}, "d": {}, "internal/p0": {},
+	} {
+		if got := history.ChangedWith(directory); !maps.Equal(got, want) {
+			t.Errorf("the commits of %s changed others as in %v, want %v", directory, got, want)
 		}
 	}
 }
