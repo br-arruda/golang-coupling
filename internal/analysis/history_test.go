@@ -16,9 +16,7 @@ import (
 func TestThePackagesGetTheirCommitsOfTheWindowUnlessTheHistoryIsTurnedOff(t *testing.T) {
 	repository := repositoryOf(t, writesAVariable)
 	rates := filepath.Join(repository, "internal", "rates", "now.go")
-	for range 2 {
-		commitChange(t, repository, rates)
-	}
+	commitChanges(t, repository, 2, rates)
 	commitChangeAt(t, repository, present.AddDate(0, 0, -8), rates)
 	twoMonthsLater := present.AddDate(0, 2, 0)
 	for name, test := range map[string]struct {
@@ -158,9 +156,7 @@ func analyzedAfterChangingTogether(t *testing.T, repository, analyzed string, fi
 	for i, file := range files {
 		changed[i] = full(file)
 	}
-	for range 2 {
-		commitChange(t, repository, changed...)
-	}
+	commitChanges(t, repository, 2, changed...)
 	for _, file := range deleted {
 		if err := os.Remove(full(file)); err != nil {
 			t.Fatal(err)
@@ -184,17 +180,13 @@ func TestAPackageWrittenInManyCommitsOfOneDayHasNoAccidentalVolatility(t *testin
 		}
 		return descriptions
 	}
-	for range 11 {
-		commitChange(t, repository, legacy)
-	}
+	commitChanges(t, repository, 11, legacy)
 
 	if got := found(); len(got) != 0 {
 		t.Errorf("after 12 commits of one day the accidental volatilities are %q, want none", got)
 	}
 
-	for day := range 5 {
-		commitChangeAt(t, repository, present.AddDate(0, 0, -day), legacy)
-	}
+	commitChangesAt(t, repository, daysBack(5), legacy)
 	want := []string{"The package is Generic but changed on 6 days, in 17 commits (top-quartile threshold: 6 days)."}
 	if got := found(); !slices.Equal(got, want) {
 		t.Errorf("after commits of 5 more days they are %q, want %q", got, want)
