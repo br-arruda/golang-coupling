@@ -189,9 +189,8 @@ func (r *Revision) analyzeIn(there tree, now *source.Discovery, past *past) (*An
 	if now != nil {
 		got.foundSince(now)
 		read := there.taken.withoutUnused(got.found)
-		got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now, anyFile), Couplings: map[balance.Ends]bool{}, OnlyRead: map[balance.Ends]bool{}}
+		got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now, anyFile), Couplings: map[balance.Ends]bool{}, OnlyRead: map[balance.Ends]bool{}, Lacking: map[balance.Ends]bool{}}
 		ofNone := slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure)
-		got.ofNoRevision = r.packagesOf(ofNone, now, anyFile)
 		got.countedOfNone = r.packagesOf(ofNone, now, func(file source.File) bool { return !file.Generated })
 	}
 	return got, nil

@@ -80,9 +80,8 @@ type Analysis struct {
 	settings rules
 	// notRead are the packages and the modules of the project that were not read, by their names.
 	notRead []string
-	// ofNoRevision are the packages of now, by import path, with a file that no revision has, when this is the analysis of one.
-	ofNoRevision map[string]bool
-	// countedOfNone are those of them of which such a file counts for what its package uses, as no tool is told to have written it.
+	// countedOfNone are the packages of now, by import path, with a file that no revision has and that counts for what its package uses,
+	// as no tool is told to have written it, when this is the analysis of a revision.
 	countedOfNone map[string]bool
 }
 
