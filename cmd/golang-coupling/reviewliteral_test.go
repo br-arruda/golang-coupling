@@ -170,6 +170,7 @@ func TestAChangeThatNoUseShowsIsDeclaredOnlyWhenItIsOfThatKind(t *testing.T) {
 		"the tag of a hidden type":        {"type P int\ntype p struct { A int `json:\"a\"` }", "type P int\ntype p struct { A int }", none, otherTag + "    - p.A - ./hub\n"},
 		"the tag of an inner field":       {"type P struct { In []struct { A int `json:\"a\"` } }", "type P struct { In []struct { A int } }", none, otherTag + "    - P.In.A - ./hub\n"},
 		"the tag of a variable":           {"type P int\nvar v struct { A int `json:\"a\"` }", "type P int\nvar v struct { A int }", none, otherTag + "    - v.A - ./hub\n"},
+		"a field less, with its tag":      {"type P struct { a int; B int `json:\"b\"` }", "type P struct { a int }", none, ""},
 		"a field with a tag":              {"type P struct { a int }", "type P struct { a int; B int `json:\"b\"` }", none, ""},
 		"a field that a user embeds":      {"type P struct { a int }", "type P struct { a, B int }", "type Q struct { *hub.P }", promoted + "    - P.B - ./hub\n"},
 		"a method that a user embeds":     {"type P int", "type P int\nfunc (P) F() {}", "type Q struct { hub.P }", promoted + "    - P.F - ./hub\n"},

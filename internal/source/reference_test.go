@@ -469,3 +469,14 @@ func TestAConversionThroughUnsafeIsToldFromTheOthers(t *testing.T) {
 		"inside what it converts":   {"func f(p *int) { _ = (*int)(unsafe.Pointer(&store.Total)) }", "VariableRead store.Total"},
 	})
 }
+
+func TestATypeParameterThatIsMadeOfItselfEndsTheReading(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod":   "module example.com/a\n",
+		"use/a.go": "package use\n\nfunc f[T interface{ *T }]() { _ = T{1} }\n\nfunc g[T interface{ *U }, U interface{ *T }]() { _ = T{1} }\n",
+	})
+
+	if found := source.Read(find(t, root)).Literals; len(found) > 0 {
+		t.Errorf("the literals of other packages are %v, want none", found)
+	}
+}

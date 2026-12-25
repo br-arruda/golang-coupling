@@ -96,7 +96,9 @@ func (r *reader) namesBehind(of types.Type) []*types.TypeName {
 				follow(r.definitions[of.Obj()])
 			}
 		case *types.TypeParam:
-			follow(of.Constraint().Underlying())
+			if isNew(of.Obj()) { // a constraint may be written with the parameter itself
+				follow(of.Constraint().Underlying())
+			}
 		case *types.Interface:
 			for embedded := range of.EmbeddedTypes() {
 				follow(embedded)
