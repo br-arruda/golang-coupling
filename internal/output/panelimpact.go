@@ -161,7 +161,7 @@ func (p PanelImpact) document() panelImpactDocument {
 
 // shownName has words for the package at the root, whose name is a dot.
 func (p PanelImpact) shownName(pkg coupling.Package) string {
-	if name := p.Project.DisplayName(pkg); name != "." {
+	if name := nameOf(p.Project, pkg); name != "." {
 		return name
 	}
 	return "the package at the root of the project"
@@ -182,7 +182,7 @@ func farthest(reach coupling.Reach) int {
 // those of the first two.
 func (p PanelImpact) addReached(told *panelImpactDocument, reach coupling.Reach) {
 	places := map[coupling.Package]int{}
-	placeOf := func(pkg coupling.Package) int {
+	nodeOf := func(pkg coupling.Package) int {
 		place, isThere := places[pkg]
 		if !isThere {
 			place = len(told.Nodes)
@@ -191,7 +191,7 @@ func (p PanelImpact) addReached(told *panelImpactDocument, reach coupling.Reach)
 		}
 		return place
 	}
-	told.Package = placeOf(p.Of)
+	told.Package = nodeOf(p.Of)
 	told.Nodes[told.Package].Kind = "changed"
 	paths := map[coupling.Package][]coupling.Package{}
 	for _, path := range reach.Paths {
@@ -200,7 +200,7 @@ func (p PanelImpact) addReached(told *panelImpactDocument, reach coupling.Reach)
 	told.Reached, told.Couplings = []panelReached{}, []panelStep{}
 	for steps := 1; steps <= farthest(reach); steps++ {
 		for _, pkg := range reach.At(steps) {
-			path := listOf(paths[pkg], placeOf)
+			path := listOf(paths[pkg], nodeOf)
 			kind := "through"
 			if steps == 1 {
 				kind = "direct"

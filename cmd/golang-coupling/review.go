@@ -49,6 +49,9 @@ func reviewOf(asked *request) (func(io.Writer) error, error) {
 			Baseline: *comparedWith(asked.changedSince, revision, then, current),
 		}
 	}
+	if asked.agent {
+		return output.Agent{Review: review, Settings: settingsOf(current), Version: ownVersion()}.Write, nil
+	}
 	if asked.json {
 		return output.ReviewJSON{Review: review, Version: ownVersion()}.Write, nil
 	}

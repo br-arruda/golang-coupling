@@ -41,7 +41,8 @@ func TestALinkIsUnchangedInACheckoutThatHasNoLinksAndNoChange(t *testing.T) {
 	wantNoChange(t, clone, 0)
 
 	now, then, _, _ := comparedWith(t, clone, "HEAD")
-	unread := manifest.Note{Name: "files-unreadable", Text: "2 files (web/outside.go and web/set.go) could not be read or parsed, so the couplings in them are unknown."}
+	unread := manifest.Note{Name: "files-unreadable", Text: "2 files (web/outside.go and web/set.go) could not be read or parsed, so the couplings in them are unknown.",
+		Quoted: `2 files ("web/outside.go" and "web/set.go") could not be read or parsed, so the couplings in them are unknown.`}
 	if !slices.Contains(now.Manifest.Notes, unread) || !slices.Equal(then.Manifest.Notes, now.Manifest.Notes) {
 		t.Errorf("the notes are\n%+v\nand those of the revision\n%+v\nwant the same, with %+v", now.Manifest.Notes, then.Manifest.Notes, unread)
 	}
@@ -551,7 +552,8 @@ func TestASubmoduleThatOnlyTheRevisionHasIsToldAsNotReadAndHoldsItsGradeDown(t *
 
 	now, then, changed, _ := comparedWith(t, checkoutOf(t, repository), "with-library")
 
-	want := manifest.Note{Name: "links-and-submodules", Text: "Not read of the revision: 1 submodule (lib), so the couplings in the code there are unknown."}
+	want := manifest.Note{Name: "links-and-submodules", Text: "Not read of the revision: 1 submodule (lib), so the couplings in the code there are unknown.",
+		Quoted: `Not read of the revision: 1 submodule ("lib"), so the couplings in the code there are unknown.`}
 	if !slices.Contains(then.Manifest.Notes, want) || submodulesNote(then.Manifest) != "" || then.Report.SubmodulesNotRead != 1 {
 		t.Errorf("the notes of the revision are %+v with %d submodules not read, want %+v and 1", then.Manifest.Notes, then.Report.SubmodulesNotRead, want)
 	}
@@ -572,7 +574,7 @@ func TestAPatternForWhatIsInASubmoduleThatIsNotCheckedOutIsNoMistake(t *testing.
 	got := run(t, analysis.Options{Path: checkoutOf(t, repository), WithoutHistory: true}).Manifest
 
 	want := "1 pattern of the configuration (subdomains.core: library) selected nothing, so what it declares is not in effect; correct it or remove it."
-	if !slices.Contains(got.Notes, manifest.Note{Name: "patterns-unmatched", Text: want}) || !strings.HasPrefix(submodulesNote(got), "1 submodule (lib) ") {
+	if !slices.ContainsFunc(got.Notes, func(each manifest.Note) bool { return each.Name == "patterns-unmatched" && each.Text == want }) || !strings.HasPrefix(submodulesNote(got), "1 submodule (lib) ") {
 		t.Errorf("the notes are %+v, want %q and the submodule lib", got.Notes, want)
 	}
 }

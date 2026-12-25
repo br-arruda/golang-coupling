@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -113,14 +115,16 @@ func (a *Analysis) tellNotRead(now, unknown []string) {
 	})
 	only := slices.DeleteFunc(slices.Clone(a.notRead), func(each string) bool { return slices.Contains(now, each) || slices.Contains(unknown, each) })
 	if len(only) > 0 {
-		a.Manifest.Notes = append(a.Manifest.Notes, manifest.Note{Name: "packages-not-read", Text: fmt.Sprintf(
-			"%s with which the project is built (%s) had nothing to read at the revision, so what couples it with others now is told as new.",
-			counted(len(only), "package or module", "packages or modules"), source.FirstNames(only))})
+		a.Manifest.Notes = append(a.Manifest.Notes, manifest.NoteOf("packages-not-read", func(in manifest.Naming) string {
+			return fmt.Sprintf(
+				"%s with which the project is built (%s) had nothing to read at the revision, so what couples it with others now is told as new.",
+				counted(len(only), "package or module", "packages or modules"), source.FirstNames(in.All(only)))
+		}))
 	}
 }
 
 // run is Run with what there is to read now, and with the words for what was taken of it.
-func (r *Revision) run(directory string, now *source.Discovery, told func(taken) string) (*Analysis, error) {
+func (r *Revision) run(directory string, now *source.Discovery, told func(taken, manifest.Naming) string) (*Analysis, error) {
 	made, err := r.copied(directory, now != nil)
 	if err != nil {
 		return nil, err
@@ -207,11 +211,13 @@ func (r *Revision) packagesOf(files []string, now *source.Discovery) map[string]
 const ofNoRevision = "files-of-no-revision"
 
 // notesOf tell what the tree has that the revision had not, in these words, and what it does not have of the revision.
-func (r *Revision) notesOf(there tree, found *source.Discovery, told func(taken) string) []manifest.Note {
+func (r *Revision) notesOf(there tree, found *source.Discovery, told func(taken, manifest.Naming) string) []manifest.Note {
 	what := there.taken.withoutUnused(found)
 	return slices.DeleteFunc([]manifest.Note{
-		{Name: ofNoRevision, Text: told(what)},
-		{Name: "links-and-submodules", Text: r.notReadOf(there.passedOver.Links, there.without.gone, what)},
+		manifest.NoteOf(ofNoRevision, func(in manifest.Naming) string { return told(what, in) }),
+		manifest.NoteOf("links-and-submodules", func(in manifest.Naming) string {
+			return r.notReadOf(there.passedOver.Links, there.without.gone, what, in)
+		}),
 	}, func(each manifest.Note) bool { return each.Text == "" })
 }
 
@@ -267,7 +273,7 @@ func (r *Revision) notInNested(now *source.Discovery, taken taken) []string {
 
 // notReadOf tells the links of which nothing was taken and that an analysis of now would read, and these submodules, empty
 // when there is none.
-func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, taken taken) string {
+func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, taken taken, in manifest.Naming) string {
 	var paths []string
 	for _, each := range ofLinks {
 		if !taken.places[each.Path] {
@@ -276,10 +282,10 @@ func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, 
 	}
 	var what []string
 	if links := shown(r.settings, r.at.Root, r.root, paths, ""); len(links) > 0 {
-		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), source.FirstNames(links)))
+		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), source.FirstNames(in.All(links))))
 	}
 	if len(submodules) > 0 {
-		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), source.FirstNames(submodules)))
+		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), source.FirstNames(in.All(submodules))))
 	}
 	if len(what) == 0 {
 		return ""
@@ -383,16 +389,22 @@ func (c revisionCopy) prepareIn(directory string, goMod []byte) error {
 func (c revisionCopy) explain(err error, asked Options, revision string) error {
 	if errors.Is(err, churn.ErrNoDirectory) {
 		_, why, _ := strings.Cut(err.Error(), churn.ErrNoDirectory.Error())
-		return atRevision{revision, fmt.Sprintf("the directory %s did not exist%s", asked.typed(), why), err}
+		return atRevision{revision, fmt.Sprintf("the directory %s did not exist%s", legible.Name(asked.typed()), why), err}
 	}
 	if strings.Contains(err.Error(), c.barrier) {
-		err = fmt.Errorf("the directory %s is %w", asked.typed(), source.ErrNoModule)
+		err = fmt.Errorf("the directory %s is %w", legible.Name(asked.typed()), source.ErrNoModule)
 	}
-	says := strings.ReplaceAll(err.Error(), c.analyzed, filepath.Clean(asked.Path))
+	says := moved(err.Error(), c.analyzed, filepath.Clean(asked.Path))
 	if up, failed := filepath.Rel(c.analyzed, c.root); failed == nil {
-		says = strings.ReplaceAll(says, c.root, filepath.Join(asked.Path, up))
+		says = moved(says, c.root, filepath.Join(asked.Path, up))
 	}
 	return atRevision{revision, says, err}
+}
+
+// moved is a text with another path in place of this one, also where it is quoted as legible.Name does.
+func moved(text, from, to string) string {
+	text = strings.ReplaceAll(text, from, legible.Words(to))
+	return strings.ReplaceAll(text, strings.Trim(strconv.Quote(from), `"`), strings.Trim(strconv.Quote(to), `"`))
 }
 
 // atRevision is an error about a revision, in the words of the command. With no name of it, the error says only what is
@@ -406,7 +418,7 @@ func (e atRevision) Error() string {
 	if e.revision == "" {
 		return e.says
 	}
-	return fmt.Sprintf("at the revision %s, %s", e.revision, e.says)
+	return fmt.Sprintf("at the revision %s, %s", legible.Name(e.revision), e.says)
 }
 
 func (e atRevision) Unwrap() error { return e.err }

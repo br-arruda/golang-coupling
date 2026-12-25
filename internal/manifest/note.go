@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // Note is something that one run did not look at.
@@ -14,6 +16,46 @@ type Note struct {
 	Name string
 	// Text is one sentence for a person.
 	Text string
+	// Quoted is the same sentence with each name in it between quotes that the name cannot close, and without the words of git,
+	// for a reader that has to tell what the tool says from what a project may have written.
+	Quoted string
+}
+
+// Naming is how a sentence writes the names that it has.
+type Naming struct{ isQuoted bool }
+
+// Name writes one name.
+func (n Naming) Name(name string) string {
+	if n.isQuoted {
+		return strconv.Quote(name)
+	}
+	return legible.Name(name)
+}
+
+// All writes each of these names.
+func (n Naming) All(names []string) []string {
+	written := make([]string, len(names))
+	for at, name := range names {
+		written[at] = n.Name(name)
+	}
+	return written
+}
+
+// NoteOf is the note with this name and what the function says, which is empty when there is nothing to tell.
+func NoteOf(name string, says func(in Naming) string) Note {
+	return Note{Name: name, Text: says(Naming{}), Quoted: says(Naming{isQuoted: true})}
+}
+
+// notesOf are the notes with these names and sentences that have something to tell.
+func notesOf(sentences func(in Naming) [][2]string) []Note {
+	var all []Note
+	quoted := sentences(Naming{isQuoted: true})
+	for at, each := range sentences(Naming{}) {
+		if each[1] != "" {
+			all = append(all, Note{Name: each[0], Text: each[1], Quoted: quoted[at][1]})
+		}
+	}
+	return all
 }
 
 // OnlyForFindings says whether the note is about the history or the volatility, on which only a finding and a score rest. Any
@@ -63,101 +105,105 @@ var (
 
 // notes are what these facts have to tell, in the order of a report.
 func notes(facts Facts, unknown lost) []Note {
-	all := []Note{
-		{"history-not-read", historyNotRead(facts)},
+	return notesOf(func(in Naming) [][2]string { return sentencesOf(facts, unknown, in) })
+}
+
+func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
+	return [][2]string{
+		{"history-not-read", historyNotRead(facts, in)},
 		{"shallow-history", shallowHistory(facts.Edges)},
 		{"mostly-wide-history", mostlyWideHistory(facts)},
 		{"wide-commits", wideCommits(facts)},
 		{"exports-not-read", exportsNotRead(facts)},
 		{"ties-not-read", tiesNotRead(facts)},
-		{"files-not-checked-out", notCheckedOut(facts, unknown)},
-		{"submodules-not-checked-out", listed(facts.Submodules,
+		{"files-not-checked-out", notCheckedOut(facts, unknown, in)},
+		{"submodules-not-checked-out", in.listed(facts.Submodules,
 			"submodule {names} with which the project is built is not checked out, so "+unknown.inPlace+" unknown; have it "+checkOutSubmodules,
 			"submodules {names} with which the project is built are not checked out, so "+unknown.inPlace+" unknown; have them "+checkOutSubmodules)},
-		{"submodules-unused", listed(facts.SubmodulesUnused,
+		{"submodules-unused", in.listed(facts.SubmodulesUnused,
 			"submodule {names} is not checked out, and "+notBuiltWith+" a module in it would not be read as one of the project, and "+
 				unknown.inPlace+" unknown if any of it is Go with no go.mod of its own; have it "+checkOutSubmodules,
 			"submodules {names} are not checked out, and "+notBuiltWith+" a module in them would not be read as one of the project, and "+
 				unknown.inPlace+" unknown if any of it is Go with no go.mod of its own; have them "+checkOutSubmodules)},
-		{"files-in-submodules", listed(facts.InSubmodules,
+		{"files-in-submodules", in.listed(facts.InSubmodules,
 			"Go file {names} is in the directory of a submodule that is not checked out: it is not of the submodule, and was read as one of the project",
 			"Go files {names} are in the directories of submodules that are not checked out: they are not of the submodules, and were read as those of the project")},
-		{"packages-not-read", listed(facts.PackagesNotRead,
+		{"packages-not-read", in.listed(facts.PackagesNotRead,
 			"package of the project {names} that the code imports was not read, because no Go file of it was found to read, so "+unknown.inPlace+" unknown; "+indexNotRead(facts, "it has")+
 				"generate it, or analyze where it is generated or checked out",
 			"packages of the project {names} that the code imports were not read, because no Go file of them was found to read, so "+unknown.inPlace+" unknown; "+indexNotRead(facts, "they have")+
 				"generate them, or analyze where they are generated or checked out")},
-		{"directories-not-searched", listed(facts.NotSearched,
+		{"directories-not-searched", in.listed(facts.NotSearched,
 			"directory {names} with code that the project is built with was not read, because "+notSearched+", so "+unknown.inPlace+" unknown; "+
 				"to have it read, put the code in a directory that is searched",
 			"directories {names} with code that the project is built with were not read, because "+notSearched+", so "+unknown.inPlace+" unknown; "+
 				"to have them read, put the code in directories that are searched")},
-		{"modules-not-found", listed(facts.ModulesNotFound,
+		{"modules-not-found", in.listed(facts.ModulesNotFound,
 			"directory {names} that a local `replace` or a `use` names for a module of the project has no go.mod, so "+unknown.inPlace+" unknown; "+
 				"analyze where the code is there",
 			"directories {names} that a local `replace` or a `use` names for modules of the project have no go.mod, so "+unknown.inPlace+" unknown; "+
 				"analyze where the code is there")},
-		{"packages-published", listed(facts.Published,
+		{"packages-published", in.listed(facts.Published,
 			"package {names} is not in this checkout, which has another version of its module: the build takes it from the published version that a go.mod requires, "+
 				"so it was not read, as any code from outside the project",
 			"packages {names} are not in this checkout, which has other versions of their modules: the build takes them from the published versions that a go.mod requires, "+
 				"so they were not read, as any code from outside the project")},
-		{"modules-unused", listed(facts.ModulesUnused,
+		{"modules-unused", in.listed(facts.ModulesUnused,
 			"module {names} of another repository, as a submodule is, was not read as one of the project, because "+notBuiltWith+
 				" no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in it",
 			"modules {names} of other repositories, as a submodule is, were not read as those of the project, because "+notBuiltWith+
 				" no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in them")},
-		{"files-not-built", listed(facts.NotBuilt,
+		{"files-not-built", in.listed(facts.NotBuilt,
 			"file {names} does not build for "+facts.Platform+", so "+unknown.inOne+" unknown",
 			"files {names} do not build for "+facts.Platform+", so "+unknown.inMany+" unknown")},
-		{"files-excluded", listed(facts.Excluded,
+		{"files-excluded", in.listed(facts.Excluded,
 			"file {names} was left out by the configuration, so "+unknown.inOne+" unknown",
 			"files {names} were left out by the configuration, so "+unknown.inMany+" unknown")},
-		{"files-unreadable", listed(facts.Unreadable,
+		{"files-unreadable", in.listed(facts.Unreadable,
 			"file {names} could not be read or parsed, so "+unknown.inOne+" unknown",
 			"files {names} could not be read or parsed, so "+unknown.inMany+" unknown")},
-		{"directories-unreadable", listed(facts.Closed,
+		{"directories-unreadable", in.listed(facts.Closed,
 			"directory or go.mod {names} could not be read, so the packages there, if any, were not analyzed",
 			"directories or go.mod files {names} could not be read, so the packages there, if any, were not analyzed")},
-		{"directories-of-many-packages", listed(facts.Mixed,
+		{"directories-of-many-packages", in.listed(facts.Mixed,
 			"directory {names} has files of more than one package, which Go does not allow, so it was not read",
 			"directories {names} have files of more than one package, which Go does not allow, so they were not read")},
-		{"files-in-no-module", listed(facts.OutsideModules,
+		{"files-in-no-module", in.listed(facts.OutsideModules,
 			"Go file {names} is in no module that a go.mod defines, so it was not read",
 			"Go files {names} are in no module that a go.mod defines, so they were not read")},
-		{"module-partly-read", about(facts.PartialModule,
+		{"module-partly-read", about(in.nameOf(facts.PartialModule),
 			"Only a part of the module ", " was read, as its go.mod is above the analyzed directory, and "+unknown.inOthers+
 				" unknown; analyze the directory of that go.mod to read all of it.")},
-		{"type-errors", listed(facts.TypeErrors,
+		{"type-errors", in.listed(facts.TypeErrors,
 			"package {names} has errors of types, so some of its references may be missing",
 			"packages {names} have errors of types, so some of their references may be missing")},
-		{"import-cycles", listed(facts.ImportCycles,
+		{"import-cycles", in.listed(facts.ImportCycles,
 			"cycle of imports {names} was found, which Go does not compile, so references between and through its packages may be missing",
 			"cycles of imports {names} were found, which Go does not compile, so references between and through their packages may be missing")},
-		{"package-names-untied", untied(facts)},
-		{"names-alone-untied", untiedAlone(facts)},
-		{"names-not-found", notFound(facts)},
-		{"patterns-unmatched", listed(facts.Unmatched,
+		{"package-names-untied", untied(facts, in)},
+		{"names-alone-untied", untiedAlone(facts, in)},
+		{"names-not-found", notFound(facts, in)},
+		{"patterns-unmatched", in.listed(facts.Unmatched,
 			"pattern of the configuration {names} selected nothing, so what it declares is not in effect; correct it or remove it",
 			"patterns of the configuration {names} selected nothing, so what they declare is not in effect; correct them or remove them")},
-		{"configuration-outside", about(facts.ConfigurationOutside,
+		{"configuration-outside", about(in.nameOf(in.placeOf(facts.ConfigurationOutside)),
 			"The configuration file ", " is outside the analyzed directory, so its patterns start at the directory of that "+
 				"file and those for what was not analyzed are not checked.")},
-		{"volatility-unknown", unknownVolatility(facts.UnknownVolatility)},
+		{"volatility-unknown", unknownVolatility(facts.UnknownVolatility, in)},
 		{"outside-packages-not-read", outsideNotRead(facts.OutsideNotRead)},
 	}
-	return slices.DeleteFunc(all, func(each Note) bool { return each.Text == "" })
 }
 
 // OnlyDeclared is what follows for a reader from a history that gives no evidence.
 const OnlyDeclared = "the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity"
 
-func historyNotRead(facts Facts) string {
+func historyNotRead(facts Facts, in Naming) string {
 	if facts.NoHistory == "" {
 		return ""
 	}
 	reason, remedy := string(facts.NoHistory), ""
-	if words := onOneLine(facts.GitWords); words != "" {
+	words := legible.Words(onOneLine(facts.GitWords))
+	if words != "" && !in.isQuoted {
 		reason += " (" + words + ")"
 	}
 	switch facts.NoHistory {
@@ -166,7 +212,10 @@ func historyNotRead(facts Facts) string {
 	case OldGit:
 		reason, remedy = facts.GitWords, "; install a newer git to have it read"
 	case UnreadIndex:
-		reason, remedy = onOneLine(facts.GitWords), "; see what `git status` says of it and, where it reads it, install a newer golang-coupling"
+		remedy = "; see what `git status` says of it and, where it reads it, install a newer golang-coupling"
+		if !in.isQuoted {
+			reason = words
+		}
 	case PartialClone:
 		reason, remedy = thatLacks(facts.LackingHistory), "; "+fetchMissing
 	}
@@ -269,7 +318,7 @@ const notSearched = "the search does not go through a symbolic link nor into `ve
 // checkOutSubmodules is what gives a checkout its submodules.
 const checkOutSubmodules = "with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow"
 
-func notCheckedOut(facts Facts, unknown lost) string {
+func notCheckedOut(facts Facts, unknown lost, in Naming) string {
 	files, are := facts.NotCheckedOut, " are"
 	if len(files) == 1 {
 		are = " is"
@@ -278,13 +327,13 @@ func notCheckedOut(facts Facts, unknown lost) string {
 	switch below := facts.SparseBelow; len(below) {
 	case 0:
 	case 1:
-		where = " in " + below[0] + ", which is a repository of its own"
+		where = " in " + in.Name(below[0]) + ", which is a repository of its own"
 	default:
-		where = " in each repository that is sparse (" + enumerated(below) + ")"
+		where = " in each repository that is sparse (" + in.enumerated(below) + ")"
 	}
 	follows := are + " not in this checkout, which is sparse, so " + unknown.inPlace + " unknown; have the whole of it with " +
 		"`git sparse-checkout disable`" + where
-	return about(listed(directoriesOf(files), "directory {names}"+follows, "directories {names}"+follows),
+	return about(in.listed(directoriesOf(files), "directory {names}"+follows, "directories {names}"+follows),
 		counted(len(files), "Go file", "Go files")+" in ", "")
 }
 
@@ -298,29 +347,29 @@ func directoriesOf(files []string) []string {
 	return slices.Compact(directories)
 }
 
-func untied(facts Facts) string {
+func untied(facts Facts, in Naming) string {
 	missing := missingThrough(facts.UntiedNames, "")
-	return about(listed(facts.Untied,
+	return about(in.listed(facts.Untied,
 		"file {names} could not be tied to one of its imports"+missing,
 		"files {names} could not be tied to one of their imports"+missing),
 		counted(facts.UntiedNames, "name of a package", "names of packages")+" in ", "")
 }
 
-func untiedAlone(facts Facts) string {
+func untiedAlone(facts Facts, in Naming) string {
 	missing := missingThrough(facts.UntiedAloneNames, "")
-	return about(listed(facts.UntiedAlone,
+	return about(in.listed(facts.UntiedAlone,
 		"file {names} could not be tied to its package nor to an import with a dot"+missing,
 		"files {names} could not be tied to their package nor to an import with a dot"+missing),
 		counted(facts.UntiedAloneNames, "name that stands alone", "names that stand alone")+" in ", "")
 }
 
-func notFound(facts Facts) string {
+func notFound(facts Facts, in Naming) string {
 	of := " could not be found in what was read of the package of the project that may declare it"
 	if facts.MissingNames > 1 {
 		of = " could not be found in what was read of the packages of the project that may declare them"
 	}
 	missing := of + missingThrough(facts.MissingNames, ", but for the writes of a variable")
-	return about(listed(facts.Missing, "file {names}"+missing, "files {names}"+missing),
+	return about(in.listed(facts.Missing, "file {names}"+missing, "files {names}"+missing),
 		counted(facts.MissingNames, "name", "names")+" in ", "")
 }
 
@@ -336,10 +385,10 @@ func missingThrough(names int, exception string) string {
 }
 
 // unknownVolatility says also what it leaves as it is: a coupling that is weak or near scores the same whatever changes.
-func unknownVolatility(packages []string) string {
+func unknownVolatility(packages []string, in Naming) string {
 	const follows = " is not known, so the findings that it weighs are at their worst case, and, of the couplings that it weighs, only " +
 		"a strong one to a distant package scores as if it were High; "
-	return about(listed(packages,
+	return about(in.listed(packages,
 		"package {names}"+follows+"declare its subdomain in the configuration to have it known",
 		"packages {names}"+follows+"declare their subdomains in the configuration to have it known"), "The volatility of ", "")
 }
@@ -349,6 +398,23 @@ func outsideNotRead(happened bool) string {
 		return ""
 	}
 	return "The packages outside the project were not read, so references that pass through their types may be missing."
+}
+
+// nameOf is Name for one that may not be there, and is empty then.
+func (n Naming) nameOf(name string) string {
+	if name == "" {
+		return ""
+	}
+	return n.Name(name)
+}
+
+// placeOf is a file that is not of the project, by its path from the analyzed directory: where the machine has it is nothing
+// that the quoted form tells.
+func (n Naming) placeOf(file string) string {
+	if n.isQuoted && file != "" {
+		return path.Base(file)
+	}
+	return file
 }
 
 // about is a sentence with this text between its two parts, or nothing when there is no text.
@@ -361,18 +427,18 @@ func about(text, before, after string) string {
 
 // listed is a sentence that starts with the number of these names and has the first of them in place of "{names}", or
 // nothing when there is none. They are in brackets, so that the full stop never touches one: the root of a project is ".".
-func listed(names []string, one, many string) string {
+func (n Naming) listed(names []string, one, many string) string {
 	if len(names) == 0 {
 		return ""
 	}
-	return strings.Replace(counted(len(names), one, many), "{names}", "("+enumerated(names)+")", 1) + "."
+	return strings.Replace(counted(len(names), one, many), "{names}", "("+n.enumerated(names)+")", 1) + "."
 }
 
 // maxNames is how many names a note writes.
 const maxNames = 5
 
-func enumerated(names []string) string {
-	names = slices.Sorted(slices.Values(names))
+func (n Naming) enumerated(names []string) string {
+	names = n.All(slices.Sorted(slices.Values(names)))
 	first, last := names[:len(names)-1], names[len(names)-1]
 	if len(names) > maxNames {
 		first, last = names[:maxNames], strconv.Itoa(len(names)-maxNames)+" more"

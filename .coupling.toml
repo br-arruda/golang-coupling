@@ -45,6 +45,8 @@ supporting = [
 generic = [
     # Reads a TOML file and matches patterns.
     "internal/config",
+    # Writes a name so that a person can read it, whatever characters it has.
+    "internal/legible",
     # Reads the command line.
     "cmd/golang-coupling",
 ]

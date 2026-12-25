@@ -253,6 +253,21 @@ func TestThePictureOfTwoOrMoreFarthestThatFitHasAllOfThem(t *testing.T) {
 	wantSame(t, "text", got.Text, "Nobody could follow a picture of 43 packages, so it has only the paths to the 2 farthest. The list has them all.")
 }
 
+func TestANameThatIsNotReadAsItIsIsQuotedInTheWordsOfAnImpact(t *testing.T) {
+	project := hub(1, 1)
+	joining(project, "a\nb", "internal/store")
+	joining(project, "user", "a\nb")
+
+	got := panelImpactIn(t, PanelImpact{Impact: impactOn(project, "a\nb")})
+	far := panelImpactIn(t, PanelImpact{Impact: impactOn(project, "internal/store")})
+
+	wantSame(t, "title", got.Title, "What a change of "+got.Name+" may reach")
+	wantSame(t, "name", got.Name, `"./a\nb"`)
+	if text := far.Reached[len(far.Reached)-1].Text; text != `2 steps away, through "./a\nb"` {
+		t.Errorf("the way to the user is told as %q", text)
+	}
+}
+
 // The notes about the history bear on a finding, and not on who depends on a package.
 func TestThePanelSaysThatWhatWasNotReadOfTheCodeMayDependOnThePackage(t *testing.T) {
 	impact := impactOn(shop(), "internal/store")

@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // ErrNoModule is why there are no packages to find: no go.mod at the path, below it or above it.
@@ -91,6 +94,10 @@ const maxNames = 5
 
 // FirstNames lists names in the order that they have, and of more than a few only the first ones and how many more there are.
 func FirstNames(names []string) string {
+	names = slices.Clone(names)
+	for at := range names {
+		names[at] = legible.Name(names[at])
+	}
 	if more := len(names) - maxNames; more > 0 {
 		return fmt.Sprintf("%s and %d more", strings.Join(names[:maxNames], ", "), more)
 	}
@@ -126,7 +133,7 @@ func NearestModule(directory string) (Module, error) {
 			return readModule(at)
 		}
 		if at == filepath.Dir(at) {
-			return Module{}, fmt.Errorf("%s is %w", directory, ErrNoModule)
+			return Module{}, fmt.Errorf("%s is %w", legible.Name(directory), ErrNoModule)
 		}
 	}
 }
@@ -153,7 +160,7 @@ func readModule(directory string) (Module, error) {
 	}
 	path := declaredPath(string(content))
 	if path == "" {
-		return Module{}, fmt.Errorf("%s %w", file, errNoPath)
+		return Module{}, fmt.Errorf("%s %w", legible.Name(file), errNoPath)
 	}
 	return Module{Path: path, Dir: directory, goMod: string(content)}, nil
 }

@@ -6,11 +6,13 @@ import (
 	"io"
 	"os"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/output"
 )
 
@@ -31,7 +33,7 @@ func main() {
 func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 	asked, flags := newRequest(present)
 	if err := asked.read(flags, args); err != nil {
-		_, _ = fmt.Fprintf(stderr, "%s: %v\nRun '%s --help' for the flags.\n", name, err, name)
+		_, _ = fmt.Fprintf(stderr, "%s: %s\nRun '%s --help' for the flags.\n", name, legible.Words(err.Error()), name)
 		return exitWrongUse
 	}
 
@@ -47,13 +49,22 @@ func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 		passed, err = untilEnded(func() (bool, error) { return analyze(asked, stdout, stderr) })
 	}
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "%s: %v\n", name, err)
+		_, _ = fmt.Fprintf(stderr, "%s: %s\n", name, inLines(err))
 		return exitError
 	}
 	if !passed {
 		return exitNotPassed
 	}
 	return exitSuccess
+}
+
+// inLines are the lines of an error, which may have the words of git or of the system, with the names that these have in them.
+func inLines(err error) string {
+	lines := strings.Split(err.Error(), "\n")
+	for at := range lines {
+		lines[at] = legible.Words(lines[at])
+	}
+	return strings.Join(lines, "\n")
 }
 
 // ownVersion is the one of this build.
@@ -73,6 +84,13 @@ func analyze(asked *request, stdout, stderr io.Writer) (passed bool, err error) 
 	}
 	if asked.changedSince != "" {
 		write, err := reviewOf(asked)
+		if err != nil {
+			return false, explain(asked, err)
+		}
+		return true, writeTo(asked.output, stdout, write)
+	}
+	if asked.focus != "" {
+		write, err := focusOf(asked)
 		if err != nil {
 			return false, explain(asked, err)
 		}

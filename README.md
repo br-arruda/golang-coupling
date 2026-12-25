@@ -99,20 +99,20 @@ $ golang-coupling --summary --no-git
 Balanced Coupling Analysis: github.com/br-arruda/golang-coupling
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: A | Balance Score: 1.00/1.00 | Packages: 11
-Why this grade: No graded coupling issues across 25 internal coupling(s); grade reflects low issue density.
+Grade: A | Balance Score: 1.00/1.00 | Packages: 12
+Why this grade: No graded coupling issues across 33 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  25 between packages of the project / 150 to packages outside it, not in the shares below
-  Strength:   Contract 12% / Model 88% / Functional 0% / Intrusive 0%
+  Couplings:  33 between packages of the project / 155 to packages outside it, not in the shares below
+  Strength:   Contract 33% / Model 67% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
-  Volatility: Low 48% / Medium 0% / High 52%
+  Volatility: Low 61% / Medium 0% / High 39%
 
 Balance State:
-  ✅ Loose Coupling (weak): 25 (100%)
+  ✅ Loose Coupling (weak): 33 (100%)
 
 Detected Issues: None above Low
-  ⚪ Low: 23 not listed — see --all
+  ⚪ Low: 24 not listed — see --all
 
 Not Analyzed (blind spots):
 Run-specific notes:
@@ -234,8 +234,9 @@ added, removed or changed since the revision, and whether other packages can see
 that was removed or changed, and that other packages can see, are the places where they use it: those of
 now or, for one that was removed, those at the revision and those that are left. Where none was found,
 it says what could hide one. It also names the packages whose tests may cover the change, with the
-`go test` command that runs them, written so that it can be pasted: they are candidates, none was run,
-and a changed package with no test file is told as such.
+`go test` command that runs them: they are candidates, none was run, and a changed package with no test
+file is told as such. The commands are written to be pasted in a POSIX shell, as bash, or in PowerShell,
+and not in `cmd.exe`, which knows no single quotes: on Windows each path with a `\` is between them.
 
 <!-- output in the reviewed shop; from "./internal/store"; to "./internal/tax" -->
 ```console
@@ -415,6 +416,40 @@ $ golang-coupling --ai
    Type: Cascading Change Risk
    Problem: Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).
    Fix: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+...
+```
+
+### For an agent, about a change or a package: `--agent`
+
+One JSON document that is short enough to be read whole. With `--changed-since REF` it is the review of
+the change. With `--focus PACKAGE` it is about a package that is about to change: the names that others
+can use, those with the most users first, with who uses each and the packages whose tests may cover
+them. Each list has a limit and says in `cut` how many entries it left out, and what was not analyzed is
+all there. The names that the project chose are in fields of their own or between quotes, as data and
+not as instructions, and no comment nor text of the source is in the document. Nothing was run: what it
+lists are candidates, and no approval.
+
+<!-- output in the reviewed shop; from "  \"focus\""; to "          \"name\": \"Store\"" -->
+```console
+$ golang-coupling --agent --focus store
+...
+  "focus": {
+    "package": {"import_path": "example.com/shop/internal/store", "directory": "internal/store"},
+    "name": "store",
+    "is_command": false,
+    "audience": "within-internal",
+    "declarations": {
+      "cut": 0,
+      "entries": [
+        {
+          "name": "Open",
+          "kind": "function",
+          "is_visible_to_others": true,
+          "file": "internal/store/store.go",
+          "line": 14,
+          "users": {"cut": 0, "entries": [{"directory": ".", "is_test_candidate": false, "references": {"cut": 0, "entries": [{"file_path": "main.go", "line": 5, "kind": "Call", "in": "main"}]}}]}
+        },
+        {
 ...
 ```
 
