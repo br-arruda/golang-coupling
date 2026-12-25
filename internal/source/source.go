@@ -25,6 +25,9 @@ type Discovery struct {
 	// MayBeTestSupport are the packages of the list above that are test support by all that was read, and that nobody knows to be,
 	// as code of the project that was not read may import them. They count as any other.
 	MayBeTestSupport []Package
+	// SharingPath are the packages of the list above that would be test support, if no other package of the project had their import
+	// path. They count as any other.
+	SharingPath []Package
 	// LeftOut are the Go files that are not read, each with the reason.
 	LeftOut []LeftOut
 	// Unused are the modules of other repositories with which the project is not built, so that nothing of them is above.

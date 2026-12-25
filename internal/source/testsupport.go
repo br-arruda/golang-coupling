@@ -21,19 +21,20 @@ var typesOfTests = []string{"T", "B", "F", "M", "TB", "PB"}
 // takes a type of a test, and no code of the product imports it. They are then read as test files are, which is not at all but for
 // the tests of a review. What is not known makes a package one of the product: a file of it that was left out or whose imports do
 // not parse, and code of the project that was not read, as it may import any package. So does what the build says: a command, and
-// what the product imports, is built with it whatever it imports. When there would be no package left, all are the product, as they
-// are of a library for tests.
+// what the product imports, is built with it whatever it imports. A package whose import path another one of the project has, as in two
+// modules with one path, is none either: one is known by its path, so the other one would leave the product, or stay, for it. When there
+// would be no package left, all are the product, as they are of a library for tests.
 //
 // It starts again from all the packages each time, as one that was taken since then may import one that was set apart.
 func (d *Discovery) setTestSupportApart() {
-	d.Packages, d.TestSupport, d.MayBeTestSupport = d.inOrder(slices.Concat(d.Packages, d.TestSupport)), nil, nil
+	d.Packages, d.TestSupport, d.MayBeTestSupport, d.SharingPath = d.inOrder(slices.Concat(d.Packages, d.TestSupport)), nil, nil, nil
 	lacksFiles := map[string]bool{}
 	for _, each := range d.LeftOut {
 		if each.Reason != TestFile {
 			lacksFiles[filepath.Dir(each.Path)] = true
 		}
 	}
-	support := map[string]bool{} // by directory, as two modules of the project may have one path
+	support := map[string]bool{} // by directory
 	for _, each := range d.Packages {
 		if !lacksFiles[each.Dir] && each.helpsTests() {
 			support[each.Dir] = true
@@ -45,6 +46,12 @@ func (d *Discovery) setTestSupportApart() {
 	areKnown := d.keepWhatTheProductImports(support)
 	if len(support) == len(d.Packages) {
 		return
+	}
+	if d.SharingPath = d.sharingPath(support); len(d.SharingPath) > 0 {
+		for _, each := range d.SharingPath {
+			delete(support, each.Dir)
+		}
+		d.keepWhatTheProductImports(support)
 	}
 	var found []Package
 	isSupport := func(each Package) bool { return support[each.Dir] }
@@ -58,6 +65,15 @@ func (d *Discovery) setTestSupportApart() {
 		return
 	}
 	d.TestSupport, d.Packages = found, slices.DeleteFunc(d.Packages, isSupport)
+}
+
+// sharingPath are those of these packages, given by directory, whose import path another package of the project has.
+func (d *Discovery) sharingPath(support map[string]bool) []Package {
+	with := map[string]int{}
+	for _, each := range d.Packages {
+		with[each.ImportPath]++
+	}
+	return slices.DeleteFunc(slices.Clone(d.Packages), func(each Package) bool { return !support[each.Dir] || with[each.ImportPath] == 1 })
 }
 
 // lacksCode says whether the project has code that was not found, whose imports nobody knows.

@@ -384,6 +384,27 @@ func TestAnIssueOfAPackageThatIsTestSupportNowIsNotToldAsResolved(t *testing.T) 
 	}
 }
 
+// The change gives a package the sign of test support, and another module of the project has one with the same import path.
+func TestAPackageThatSharesItsPathStaysInTheProductWithItsIssues(t *testing.T) {
+	t.Parallel()
+	const helper = "package helper\n\nimport (\n\t\"testing\"\n\n\t\"m/deep/x/state\"\n)\n\nvar _ testing.TB\n\nfunc Set(%s) { state.V = 1 }\n"
+	for _, twin := range []string{"0", "z"} { // before and after the other one
+		root := projectOf(t, map[string]string{"a/go.mod": "module m\n", "a/deep/x/state/state.go": "package state\n\nvar V int\n", "a/zz/yy/helper/helper.go": fmt.Sprintf(helper, ""),
+			twin + "/go.mod": "module m\n", twin + "/zz/yy/helper/helper.go": "package helper\n", ".coupling.toml": "[subdomains]\ncore = ['**']\n"})
+		git(t, root, "init", "--quiet", "--initial-branch=main")
+		git(t, root, "add", "--all")
+		git(t, root, "commit", "--quiet", "--message", "a start")
+		write(t, filepath.Join(root, "a", "zz", "yy", "helper", "helper.go"), fmt.Sprintf(helper, "testing.TB"))
+
+		told := succeed(t, "--baseline", "HEAD", root)
+
+		wantSaidOnce(t, told, "Grade: D -> D", "  Resolved: 0\n", "1 package (./a/zz/yy/helper) counts as code of the product, and may be test support")
+		if strings.Contains(told, "Of test support now") {
+			t.Errorf("beside %s, an issue is told as one of test support:\n%s", twin, told)
+		}
+	}
+}
+
 // What the change made the product import, or stopped to help tests, is new.
 func TestAnIssueOfAPackageThatWasTestSupportIsNew(t *testing.T) {
 	const store = "package store\n\nimport (\n\t\"testing\"\n\n\t\"ex.com/m/hub\"\n)\n\nfunc Save(testing.TB) { hub.X = 1 }\n"

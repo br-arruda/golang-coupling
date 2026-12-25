@@ -365,6 +365,14 @@ func TestThePackagesThatMayBeTestSupportAreToldAsCodeOfTheProduct(t *testing.T) 
 		told{area, "2 packages (./kit and ./tests) count as code of the product, and may be test support: each file of them" + takes + "them or not."})
 }
 
+func TestThePackagesThatShareTheirImportPathAreToldAsCodeOfTheProduct(t *testing.T) {
+	const area, takes = "test-support-sharing-a-path", " that is no test has a declaration that takes a type of a test, as `testing.T` or `testing.TB`, and another package of the project has "
+	expectNotes(t, Facts{SharingPath: []string{"./tests"}},
+		told{area, "1 package (./tests) counts as code of the product, and may be test support: each file of it" + takes + "its import path, by which one passes for the other."})
+	expectNotes(t, Facts{SharingPath: []string{"./tests", "./kit"}},
+		told{area, "2 packages (./kit and ./tests) count as code of the product, and may be test support: each file of them" + takes + "the import path of each, by which one passes for the other."})
+}
+
 func TestThePackagesReadAsTestsAreToldWithTheirNamesAndTheRule(t *testing.T) {
 	one, two := Facts{TestSupport: []string{"./tests"}}, Facts{TestSupport: []string{"./tests", "./kit/testing"}}
 	const rule = " that is no test has a declaration that takes a type of a test, as `testing.T` or `testing.TB`, and no code of the product that was found imports "

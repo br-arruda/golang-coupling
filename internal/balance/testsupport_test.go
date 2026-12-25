@@ -9,8 +9,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// The package that became test support is the one of the same directory, or the one of the same import path when no package of the
-// product has it still, as another module may have a package of that path.
+// The package that became test support is the one of the same directory, or the one of the same import path.
 func TestThePackageThatBecameTestSupportIsFoundByItsDirectoryOrByItsPath(t *testing.T) {
 	store, hub := coupling.Package{ImportPath: "ex/store", ModulePath: "ex"}, coupling.Package{ImportPath: "ex/hub", ModulePath: "ex"}
 	of := func(product ...coupling.Package) *coupling.Project {
@@ -29,11 +28,10 @@ func TestThePackageThatBecameTestSupportIsFoundByItsDirectoryOrByItsPath(t *test
 		directory string
 		isLeft    bool
 	}{
-		"where it was":                          {of(hub), store, "/src/store", true},
-		"in a module that has another path":     {of(hub), coupling.Package{ImportPath: "other/store"}, "/src/store", true},
-		"in another directory":                  {of(hub), store, "/src/moved/store", true},
-		"beside one of the product of its path": {of(hub, store), store, "/src/examples/store", false},
-		"that is another":                       {of(hub), coupling.Package{ImportPath: "ex/kit"}, "/src/kit", false},
+		"where it was":                      {of(hub), store, "/src/store", true},
+		"in a module that has another path": {of(hub), coupling.Package{ImportPath: "other/store"}, "/src/store", true},
+		"in another directory":              {of(hub), store, "/src/moved/store", true},
+		"that is another":                   {of(hub), coupling.Package{ImportPath: "ex/kit"}, "/src/kit", false},
 	} {
 		test.now.AddTestSupport(test.support, test.directory)
 

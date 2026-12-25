@@ -100,9 +100,9 @@ func TestATestIsACandidateByEachPackageWithThePathThatItImports(t *testing.T) {
 
 	got, _ := usesAfter(t, files, map[string]string{"kit/kit.go": kitOfShop + "\nfunc New() {}\n", "more/kit/m.go": other + "\nfunc New() {}\n"})
 
-	wantTests(t, got, "web example.com/shop/web from .: imports kit imports more/kit\n")
-	if told := notComparedIn(got); told != "test-support: kit/kit.go, more/kit/m.go\n" {
-		t.Errorf("not compared are %q, want the two files of test support", told)
+	wantTests(t, got, "web example.com/shop/web from .: imports kit imports more/kit\nwithout kit example.com/shop/kit\nwithout more/kit example.com/shop/kit\n")
+	if told := notComparedIn(got); told != "" {
+		t.Errorf("not compared are %q, want none: a package that shares its path is of the product", told)
 	}
 }
 

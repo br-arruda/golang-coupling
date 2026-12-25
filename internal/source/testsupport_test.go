@@ -108,19 +108,21 @@ func TestAFileThatTheCallerLeavesOutMayMakeAPackageOneOfTheProduct(t *testing.T)
 	}
 }
 
-// The path of an import may be that of two packages, each in a module of its own with the same path, and nothing tells which one it is.
-func TestAPackageIsTestSupportByItsOwnFilesWhateverOtherOneHasItsImportPath(t *testing.T) {
+// A package is known by its import path, so what one of two with the same path does would pass for what the other one does.
+func TestAPackageWithTheImportPathOfAnotherOneOfTheProjectIsNoTestSupport(t *testing.T) {
 	const helps = "package kit\n\nimport \"testing\"\n\nfunc H(testing.TB) {}\n"
+	const importsDeep = "package kit\n\nimport (\n\t\"testing\"\n\n\t_ \"example.com/a/deep\"\n)\n\nfunc H(testing.TB) {}\n"
 	for name, test := range map[string]struct {
-		files map[string]string
-		want  string // the directories of test support
+		files         map[string]string
+		want, sharing string // the directories of test support, and of what is not for the path that it shares
 	}{
-		"and the other is of the product":           {map[string]string{"more/kit/m.go": "package kit\n"}, "kit"},
-		"and it is the second":                      {map[string]string{"kit/kit.go": "package kit\n", "more/kit/m.go": helps}, "more/kit"},
-		"and the other is test support too":         {map[string]string{"more/kit/m.go": helps}, "kit more/kit"},
-		"but not when the product imports the path": {map[string]string{"more/kit/m.go": helps, "core/b.go": "package core\n\nimport _ \"example.com/a/kit\"\n"}, ""},
-		"nor what one of them imports, when it does": {map[string]string{"core/b.go": "package core\n\nimport _ \"example.com/a/kit\"\n", "deep/d.go": helps,
-			"more/kit/m.go": "package kit\n\nimport (\n\t\"testing\"\n\n\t_ \"example.com/a/deep\"\n)\n\nfunc H(testing.TB) {}\n"}, ""},
+		"and the other is of the product":       {map[string]string{"more/kit/m.go": "package kit\n"}, "", "kit"},
+		"and it is the second":                  {map[string]string{"kit/kit.go": "package kit\n", "more/kit/m.go": helps}, "", "more/kit"},
+		"and the other is test support too":     {map[string]string{"more/kit/m.go": helps}, "", "kit more/kit"},
+		"and the product imports the path":      {map[string]string{"more/kit/m.go": helps, "core/b.go": "package core\n\nimport _ \"example.com/a/kit\"\n"}, "", ""},
+		"beside one with a path of its own":     {map[string]string{"more/kit/m.go": "package kit\n", "deep/d.go": helps}, "deep", "kit"},
+		"nor is what it imports, as before":     {map[string]string{"deep/d.go": helps, "more/kit/m.go": importsDeep}, "", "kit more/kit"},
+		"and code of the project was not found": {map[string]string{"more/kit/m.go": "package kit\n", "core/b.go": "package core\n\nimport _ \"example.com/a/gone\"\n"}, "", "kit"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := productWithTests()
@@ -131,13 +133,17 @@ func TestAPackageIsTestSupportByItsOwnFilesWhateverOtherOneHasItsImportPath(t *t
 
 			source.Read(found)
 
-			var got []string
-			for _, each := range found.TestSupport {
-				inside, _ := filepath.Rel(found.Root, each.Dir)
-				got = append(got, filepath.ToSlash(inside))
+			in := func(packages []source.Package) string {
+				var directories []string
+				for _, each := range packages {
+					inside, _ := filepath.Rel(found.Root, each.Dir)
+					directories = append(directories, filepath.ToSlash(inside))
+				}
+				return strings.Join(directories, " ")
 			}
-			if strings.Join(got, " ") != test.want || len(found.Packages)+len(got) != all {
-				t.Errorf("test support is in %q and %d of %d packages are left, want %q and the others", got, len(found.Packages), all, test.want)
+			if got, sharing := in(found.TestSupport), in(found.SharingPath); got != test.want || sharing != test.sharing || len(found.Packages)+len(found.TestSupport) != all {
+				t.Errorf("test support is in %q, but for its path in %q, and %d of %d packages are left, want %q, %q and the others",
+					got, sharing, len(found.Packages), all, test.want, test.sharing)
 			}
 		})
 	}
@@ -162,7 +168,7 @@ func TestTestSupportIsNoPartOfTheProject(t *testing.T) {
 	if got, want := with.Project.Couplings(), without.Project.Couplings(); !reflect.DeepEqual(got, want) {
 		t.Errorf("the couplings are %v, want %v", got, want)
 	}
-	if got, want := with.Project.TestSupportNamed("kit"), []string{"./kit"}; !slices.Equal(got, want) {
+	if got, want := with.Project.TestSupportNamed("kit"), []coupling.Package{{ImportPath: "example.com/a/kit", ModulePath: "example.com/a"}}; !slices.Equal(got, want) {
 		t.Errorf("test support named kit is %v, want %v", got, want)
 	}
 	if len(with.Untied)+len(with.TypeErrors)+len(with.Unread) != 0 {
