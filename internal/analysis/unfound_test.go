@@ -149,7 +149,8 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 			ways := map[string]analysis.Options{"read": {Path: repository}, "left out": {Path: repository, ConfigurationFile: settings}}
 			if test.inEachWay {
 				sparse := checkoutOf(t, repository, "--sparse")
-				git(t, sparse, "sparse-checkout", "set", "--no-cone", "/*", "!/hub/gone.go")
+				git(t, sparse, "sparse-checkout", "init", "--no-cone") // git 2.34 takes this option of "set" for a pattern
+				git(t, sparse, "sparse-checkout", "set", "/*", "!/hub/gone.go")
 				tagged := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
 					files := hub(commit)
 					files["hub/gone.go"] = "//go:build enterprise\n\n" + files["hub/gone.go"]

@@ -269,7 +269,8 @@ func TestAWriteThroughAPackageThatWasNotReadIsNotTakenAsStable(t *testing.T) {
 			repository := repositoryThatChanged(t, together(files(-1), writer, map[string]string{".coupling.toml": test.settings}), files)
 			if strings.HasPrefix(name, "absent from the disk") {
 				repository = checkoutOf(t, repository, "--sparse")
-				git(t, repository, "sparse-checkout", "set", "--no-cone", "/*", "!/dep/")
+				git(t, repository, "sparse-checkout", "init", "--no-cone") // git 2.34 takes this option of "set" for a pattern
+				git(t, repository, "sparse-checkout", "set", "/*", "!/dep/")
 			}
 			if strings.HasPrefix(name, "that the history does not have") {
 				write(t, filepath.Join(repository, "dep", "dep.go"), dep(1))

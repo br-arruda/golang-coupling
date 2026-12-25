@@ -242,7 +242,8 @@ func TestAPackageWithAFileThatIsNotCheckedOutIsNeitherGoneNorNew(t *testing.T) {
 	git(t, repository, "revert", "--no-edit", "HEAD")
 	withEachGit(t, func(t *testing.T) {
 		clone := checkoutOf(t, repository, "--sparse")
-		git(t, clone, "sparse-checkout", "set", "--no-cone", "/*", "!/p/two.go", "!/q/x_test.go")
+		git(t, clone, "sparse-checkout", "init", "--no-cone") // git 2.34 takes this option of "set" for a pattern
+		git(t, clone, "sparse-checkout", "set", "/*", "!/p/two.go", "!/q/x_test.go")
 
 		if told, want := packagesIn(reviewOf(t, clone, "removed")),
 			"p example.com/shop/p p p/one.go; added One p/one.go:3\nq example.com/shop/q q added q/one.go; added One q/one.go:3\n"; told != want {

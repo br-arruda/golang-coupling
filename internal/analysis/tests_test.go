@@ -166,7 +166,8 @@ func TestATestFileThatWasNotReadIsNoReasonToSayThatThereIsNone(t *testing.T) {
 	files["store/more_test.go"], files["lib/lib.go"] = "package store\n", "package lib\n"
 	repository := repositoryOf(t, files)
 	clone := checkoutOf(t, repository, "--sparse")
-	git(t, clone, "sparse-checkout", "set", "--no-cone", "/go.mod", "/store/*", "!/store/*_test.go", "/lib/", "/web/")
+	git(t, clone, "sparse-checkout", "init", "--no-cone") // git 2.34 takes this option of "set" for a pattern
+	git(t, clone, "sparse-checkout", "set", "/go.mod", "/store/*", "!/store/*_test.go", "/lib/", "/web/")
 	write(t, filepath.Join(clone, "store", "store.go"), strings.Replace(storeOfShop, "Close() {}", "Close() error { return nil }", 1))
 	write(t, filepath.Join(clone, "lib", "lib.go"), "package lib\n\nfunc New() {}\n")
 
