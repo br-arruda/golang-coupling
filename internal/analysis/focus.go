@@ -11,7 +11,7 @@ import (
 
 // Focus tells who relies on a package of the project, and the packages whose tests may cover a change of it.
 func (a *Analysis) Focus(pkg coupling.Package) *review.Focus {
-	now := whole{sideOf(a.found, a.absent), a.reading}
+	now := wholeOf(a.found, a.absent, a.reading)
 	directory := now.neighbour(pkg).Directory
 	found := now.packages[directory]
 	of := review.Package{Directory: directory, ImportPath: pkg.ImportPath, Name: found.Name, Command: found.Name == "main"}

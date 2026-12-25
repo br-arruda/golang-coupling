@@ -38,7 +38,7 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	if err != nil {
 		return nil, nil, err
 	}
-	is := whole{sideOf(now.found, now.absent), now.reading}
+	is := wholeOf(now.found, now.absent, now.reading)
 	made.Unknown.Unversioned = r.unversioned(is.side, copied, changed) // before the copy gets files of now
 	there, err := r.treeOf(copied, now.found)
 	if err != nil {
@@ -87,7 +87,7 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 // wholeOf is the tree of the revision with what the analysis read of it. Without one, it has no package.
 func (r *Revision) wholeOf(there tree, then *Analysis) (whole, error) {
 	if then != nil {
-		return whole{sideOf(then.found, there.without), then.reading}, nil
+		return wholeOf(then.found, there.without, then.reading), nil
 	}
 	settings := rules{r.settings, there.analyzed, r.root}
 	found, err := source.Find(settings.read, settings.Excludes)
@@ -95,7 +95,7 @@ func (r *Revision) wholeOf(there tree, then *Analysis) (whole, error) {
 		return whole{}, there.explain(err, r.options, r.name)
 	}
 	leaveOut(found, there.without, settings)
-	return whole{sideOf(found, there.without), source.Read(found)}, nil
+	return wholeOf(found, there.without, source.Read(found)), nil
 }
 
 // notesOfReview are those of the analysis of the revision, in the words of a review, and those of the tree. It finds what of the
@@ -151,7 +151,8 @@ type side struct {
 	packages map[string]source.Package
 	reasons  map[string]review.Reason
 	mixed    map[string]bool
-	// reached are the directories where a Go file was found, to be read or not.
+	// reached are the directories where a Go file was found, to be read or not, and those of the packages that an
+	// import names and that a sparse checkout leaves out.
 	reached map[string]bool
 	// lacksTests are the directories with a test file that the checkout does not have.
 	lacksTests map[string]bool

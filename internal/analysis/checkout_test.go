@@ -181,6 +181,29 @@ directory-left-out: internal/testdata/no.go
 	}
 }
 
+// Go passes over a directory named testdata but where an import names one below it, and a sparse checkout changes nothing of that.
+func TestAPackageBelowTestdataThatASparseCheckoutLeavesOutIsLeftOutByGoUnlessAnImportNamesIt(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct{ web, want string }{
+		"with no import": {"package web\n", "directory-left-out: internal/testdata/deep/kit/kit.go, internal/testdata/other/o.go, web/.gen/g.go\n"},
+		"with one": {"package web\n\nimport (\n\t\"example.com/shop/internal/testdata/deep/kit\"\n\t\"example.com/shop/web/.gen\"\n)\n\nvar W, V = kit.X, gen.X\n",
+			"not-checked-out: internal/testdata/deep/kit/kit.go\ndirectory-left-out: internal/testdata/other/o.go, web/.gen/g.go\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repository := repositoryOf(t, map[string]string{
+				"go.mod": goModOfShop, "web/web.go": test.web, "internal/testdata/deep/kit/kit.go": "package kit\n\nvar X int\n", "internal/testdata/other/o.go": "package other\n", "web/.gen/g.go": "package gen\n",
+			})
+			commitChange(t, repository, filepath.Join(repository, "internal", "testdata", "deep", "kit", "kit.go"), filepath.Join(repository, "internal", "testdata", "other", "o.go"),
+				filepath.Join(repository, "web", ".gen", "g.go"))
+
+			if told := notComparedIn(reviewOf(t, sparseShop(t, repository, "web"), "HEAD~1")); told != test.want {
+				t.Errorf("not compared are\n%s\nwant\n%s", told, test.want)
+			}
+		})
+	}
+}
+
 // The package still has a file, which the checkout does not have: that it is gone would be untrue.
 func TestAFileRemovedWhereASparseCheckoutDoesNotLookTellsNothingOfItsPackage(t *testing.T) {
 	withEachGit(t, func(t *testing.T) {

@@ -43,6 +43,18 @@ type whole struct {
 	*source.Reading
 }
 
+func wholeOf(found *source.Discovery, absent absent, reading *source.Reading) whole {
+	of := whole{sideOf(found, absent), reading}
+	// An import names a package that a sparse checkout does not have, so the reading would go to it.
+	for _, each := range reading.Unread {
+		directory := pathFrom(of.root, each.Directory)
+		if slices.ContainsFunc(absent.files, func(file string) bool { return path.Dir(file) == directory }) {
+			of.reached[directory] = true
+		}
+	}
+	return of
+}
+
 // packageIn is the one in a directory, as the model names it, empty when this side has none there.
 func (w whole) packageIn(directory string) coupling.Package {
 	found := w.packages[directory]
