@@ -202,16 +202,19 @@ func TestAnErrorHasTheNameOfADirectoryBetweenTheQuotesOfGo(t *testing.T) {
 	write(t, filepath.Join(root, "empty "+odd, "a.txt"), "x\n")
 	t.Chdir(root)
 	for _, test := range []struct {
-		args  []string
-		named string
+		args   []string
+		named  string
+		status int
 	}{
-		{[]string{"empty " + odd}, "empty " + odd},
-		{[]string{"--baseline", "HEAD", odd}, odd},
+		{[]string{"empty " + odd}, "empty " + odd, 1},
+		{[]string{"--baseline", "HEAD", odd}, odd, 1},
+		{[]string{odd + "/a.go"}, odd + "/a.go", 1},
+		{[]string{odd, odd}, odd, 2},
 	} {
 		var stdout, stderr strings.Builder
 		status := run(test.args, present, &stdout, &stderr)
-		if said := stderr.String(); status != 1 || !strings.Contains(said, " "+strconv.Quote(test.named)) {
-			t.Errorf("golang-coupling %q exited %d and says %q, want 1 and the name as Go quotes it", test.args, status, said)
+		if said := stderr.String(); status != test.status || !strings.Contains(said, " "+strconv.Quote(test.named)) {
+			t.Errorf("golang-coupling %q exited %d and says %q, want %d and the name as Go quotes it", test.args, status, said, test.status)
 		}
 	}
 }
@@ -262,6 +265,21 @@ func TestThePanelHasEachNameAsItIsInItsDocumentAndQuotedInItsReport(t *testing.T
 	report := strings.Join(textsOf(t, string(shown.Report)), "\n")
 	if strings.Contains(report, notLegible["turned"]) || !strings.Contains(report, `turned\u202e`) {
 		t.Errorf("the report of the panel is\n%q\nwant each name as Go quotes it", report)
+	}
+}
+
+func TestTheTerminalIsToldTheNameOfTheAnalyzedDirectoryAsGoQuotesIt(t *testing.T) {
+	path := filepath.Join(notLegibleShop(t), notLegible["escape"])
+	asked, flags := newRequest(present)
+	if err := asked.read(flags, []string{"--web", path}); err != nil {
+		t.Fatal(err)
+	}
+	var said strings.Builder
+
+	_, err := panelOf(asked, &progress{to: &said})
+
+	if err != nil || !strings.HasPrefix(said.String(), "\rgolang-coupling: analyzing "+strconv.Quote(path)+"\r") {
+		t.Errorf("the terminal gets %q with the error %v, want the path as Go quotes it", said.String(), err)
 	}
 }
 
