@@ -88,31 +88,38 @@ type Analysis struct {
 // Run analyzes a directory. A path that is no directory of a Go module, one with no package to read and a configuration that
 // cannot be read are errors.
 func Run(options Options) (*Analysis, error) {
-	root, settings, err := options.open()
+	place, settings, err := options.open()
 	if err != nil {
 		return nil, err
 	}
-	past := newPast()
-	return options.analyze(rules{settings, root, root}, notCheckedOut, past, func(months int, present time.Time) (history churn.History, err error) {
-		past.history, err = churn.Read(root, months, present)
-		return past.history, err
-	})
+	return options.runAt(place, settings)
 }
 
-// open gives the directory to analyze, in the form of resolve, and the configuration that applies to it.
-func (o Options) open() (string, *config.Config, error) {
+// runAt analyzes what the checkout has at the place that was opened.
+func (o Options) runAt(place *churn.Place, settings *config.Config) (*Analysis, error) {
+	past := newPast()
+	return o.analyze(rules{settings, place.Directory, place.Directory}, notCheckedOutOf(place), past,
+		func(months int, present time.Time, isPart func(string) bool) (history churn.History, err error) {
+			past.history, err = place.Read(months, present, isPart)
+			return past.history, err
+		})
+}
+
+// open gives the directory to analyze and the configuration that applies to it. The configuration, the reading and the history get
+// the directory in one form, so that a path of one is found in another.
+func (o Options) open() (*churn.Place, *config.Config, error) {
 	if o.Months < 0 {
-		return "", nil, fmt.Errorf("a history of %d months: the number cannot be negative", o.Months)
+		return nil, nil, fmt.Errorf("a history of %d months: the number cannot be negative", o.Months)
 	}
-	root, err := resolve(o.Path)
+	place, err := churn.Locate(o.Path)
 	if err != nil {
-		return "", nil, err
+		return nil, nil, err
 	}
-	settings, err := loadConfiguration(root, o.ConfigurationFile)
+	settings, err := loadConfiguration(place.Directory, o.ConfigurationFile)
 	if err != nil {
-		return "", nil, cmp.Or(closedTo(root), err)
+		return nil, nil, cmp.Or(closedTo(place.Directory), err)
 	}
-	return root, settings, nil
+	return place, settings, nil
 }
 
 // analyze analyzes the tree of the rules, which lacks what the first function tells. The second one reads its history, and what
@@ -129,10 +136,11 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	}
 	reading := read(found, settings)
 	project := reading.Project
-	history, noHistory := o.readHistory(reader)
+	history, noHistory := o.readHistory(reader, partOfTheProject(project, settings))
 	limits := o.limits(settings.Config)
 	DescribeVolatility(project, settings, history, noHistory)
 	notDescribed := describeUsed(project, history, past, limits.Dependents)
+	describeCompanions(project, history, limits.Dependencies)
 	pairs := coChanges(found, history)
 	tiesNotRead := countTied(project, history, past, pairs)
 	together := coChangesOf(pairs)
@@ -180,23 +188,13 @@ func read(found *source.Discovery, settings rules) *source.Reading {
 // errTurnedOff is why there is no history when the caller wants none.
 var errTurnedOff = errors.New("the history was turned off")
 
-// resolve is the one form of the analyzed path that the configuration, the reading and the history get: absolute and with
-// no symbolic link, so that a path of one is found in another.
-func resolve(path string) (string, error) {
-	absolute, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	return filepath.EvalSymlinks(absolute)
-}
-
 // loadConfiguration reads the named file, or the one that applies to the analyzed directory when none is named. The patterns
 // start at the directory of the file, so its links are resolved as those of the analyzed path are.
 func loadConfiguration(root, named string) (*config.Config, error) {
 	if named != "" {
 		// A directory that cannot be resolved stays as it is, and reading the file says why.
-		if directory, err := resolve(filepath.Dir(named)); err == nil {
-			named = filepath.Join(directory, filepath.Base(named))
+		if place, err := churn.Locate(filepath.Dir(named)); err == nil {
+			named = filepath.Join(place.Directory, filepath.Base(named))
 		}
 	}
 	return config.Load(root, named)
@@ -215,15 +213,16 @@ func closedTo(directory string) error {
 	return nil
 }
 
-// historyReader reads that number of months of a history before the present.
-type historyReader func(months int, present time.Time) (churn.History, error)
+// historyReader reads that number of months of a history before the present, of the directories of the checkout that are part of
+// the project.
+type historyReader func(months int, present time.Time, isPart func(directory string) bool) (churn.History, error)
 
 // readHistory gives the history, or the error that says why there is none, which does not stop the analysis.
-func (o Options) readHistory(read historyReader) (churn.History, error) {
+func (o Options) readHistory(read historyReader, isPart func(directory string) bool) (churn.History, error) {
 	if o.WithoutHistory {
 		return churn.History{}, errTurnedOff
 	}
-	return read(o.months(), o.Present)
+	return read(o.months(), o.Present, isPart)
 }
 
 func (o Options) typed() string { return cmp.Or(o.Typed, o.Path) }

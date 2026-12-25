@@ -34,8 +34,8 @@ type Review struct {
 // limitsOfUses are what no list of uses tells, each a sentence.
 var limitsOfUses = []string{
 	"Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is " +
-		"safe: a user may be hidden in a test, in a generated file, in a file for another platform or in a module outside the project, and " +
-		"so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.",
+		"safe: a user may be hidden in a test, in a generated file, in a file for another platform or behind a build tag, or in a " +
+		"module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.",
 	"Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.",
 }
 
@@ -334,6 +334,7 @@ var reasonWords = map[review.Reason][2]string{
 	review.Generated:     {"%d generated file", "%d generated files"},
 	review.NotGo:         {"%d file that is not Go", "%d files that are not Go"},
 	review.NotBuilt:      {"%d file for another platform", "%d files for another platform"},
+	review.BehindTag:     {"%d file behind a build tag", "%d files behind a build tag"},
 	review.Excluded:      {"%d file that the configuration leaves out", "%d files that the configuration leaves out"},
 	review.NotCheckedOut: {"%d file that is not in this checkout, which is sparse", "%d files that are not in this checkout, which is sparse"},
 	review.NeverRead:     {"%d file in a directory that Go leaves out", "%d files in directories that Go leaves out"},

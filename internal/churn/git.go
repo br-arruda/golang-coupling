@@ -10,8 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // The reasons why there is no history, for a report to say which.
@@ -20,31 +18,6 @@ var (
 	ErrNoGit        = errors.New("git is not installed")
 	ErrGitFailed    = errors.New("git failed")
 )
-
-// rootOf finds the repository that holds a file or a directory.
-func rootOf(path string) (string, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", err
-	}
-	if !info.IsDir() {
-		path = filepath.Dir(path)
-	}
-	root, err := git(path, "", "rev-parse", "--show-toplevel")
-	if errors.Is(err, ErrGitFailed) && !holdsRepository(path) {
-		return "", fmt.Errorf("%s is %w", legible.Name(path), ErrNoRepository)
-	}
-	return filepath.FromSlash(strings.TrimSuffix(root, "\n")), err
-}
-
-// repositoryOf is rootOf for what needs a git that is supported.
-func repositoryOf(path string) (string, error) {
-	root, err := rootOf(path)
-	if err != nil {
-		return "", err
-	}
-	return root, isSupported(root)
-}
 
 // oldestMinor is the number after "2." of the oldest git that is supported, the one of Ubuntu 22.04. The tests run with it.
 const oldestMinor = 34
@@ -84,10 +57,7 @@ func holdsRepository(directory string) bool {
 	if _, err := git(directory, "", "rev-parse", "--git-dir"); err == nil {
 		return true // a bare repository, which has no ".git"
 	}
-	directory, err := filepath.Abs(directory)
-	if err == nil {
-		directory, err = filepath.EvalSymlinks(directory)
-	}
+	directory, err := withoutLinks(directory)
 	if err != nil {
 		return true // its parents are not known, so the words of git stand
 	}
@@ -150,7 +120,8 @@ var onlyToRead = []string{
 func gitCommand(directory, input string, arguments ...string) *exec.Cmd {
 	arguments = append([]string{
 		// The daemon that watches the files has its own in the repository, and a command that looks at the files starts it.
-		"-c", "core.fsmonitor=false",
+		// It is turned off with no value: a git before 2.36 takes any, as "false", for the name of a program that it starts.
+		"-c", "core.fsmonitor=",
 		// An index with every file is not made sparse as it is read, for which git writes the lists of the directories.
 		"-c", "index.sparse=false",
 	}, arguments...)

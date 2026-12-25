@@ -48,7 +48,7 @@ func reviewOf(asked *request) (func(io.Writer) error, error) {
 	if err != nil {
 		return nil, err
 	}
-	current, err := analysis.Run(asked.analysis)
+	current, err := revision.Now()
 	if err != nil {
 		return nil, err
 	}

@@ -170,9 +170,20 @@ func (r Review) audience(of review.Audience) string {
 	default:
 		text += "the package can have users outside the project, which are not known"
 	}
-	if others := r.Unknown.OtherPlatform; others > 0 {
-		text += "; " + numbered(others, "%d file for another platform was not read, and can have a use too",
-			"%d files for another platform were not read, and can have a use too")
+	var notRead []string
+	platforms, behind := r.Unknown.OtherPlatform, r.Unknown.BehindTags
+	if platforms > 0 {
+		notRead = append(notRead, numbered(platforms, reasonWords[review.NotBuilt][0], reasonWords[review.NotBuilt][1]))
+	}
+	if behind > 0 {
+		notRead = append(notRead, numbered(behind, reasonWords[review.BehindTag][0], reasonWords[review.BehindTag][1]))
+	}
+	if len(notRead) > 0 {
+		were := " were"
+		if platforms+behind == 1 {
+			were = " was"
+		}
+		text += "; " + strings.Join(notRead, " and ") + were + " not read, and can have a use too"
 	}
 	return text + "."
 }

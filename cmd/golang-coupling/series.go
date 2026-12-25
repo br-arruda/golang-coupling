@@ -20,7 +20,7 @@ const defaultPoints = 12
 // addHistory declares the flag of the series.
 func (r *request) addHistory(flags *pflag.FlagSet) {
 	flags.Var(optional{number{1, func(n int) { r.history = &n }}}, "history", fmt.Sprintf(
-		"print how the coupling moved: the grade, the score and the issues at up to `N` commits\n"+
+		"print how the coupling moved: grade, balance score and issues at up to `N` commits\n"+
 			"of the branch that changed the code, spread evenly across the window of --git-months,\n"+
 			"each analyzed as on its day (default: the report; without N, %d commits)", defaultPoints))
 	flags.Lookup("history").NoOptDefVal = noNumber

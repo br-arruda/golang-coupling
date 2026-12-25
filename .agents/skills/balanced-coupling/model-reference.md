@@ -10,7 +10,7 @@ kind, the kind gives the strength, and a coupling has the strongest of its refer
 
 | Strength | Value | What the source knows | In Go |
 |---|---|---|---|
-| Intrusive | 1.0 | What was not offered for integration | `//go:linkname`; a conversion through `unsafe` that names a type of the other package |
+| Intrusive | 1.0 | What was not offered for integration | `//go:linkname`; a conversion through `unsafe` that reads a value of another type as a type of the other package |
 | Functional | 0.75 | A state that both packages change | A write to a variable of the other package |
 | Model | 0.5 | The shape of its data | A field read, written or given in a literal; a struct that is embedded, or that another type is defined from |
 | Contract | 0.25 | What it promises to do | Everything else: calls, the use of types and constants, interfaces, the read of a variable |

@@ -20,6 +20,15 @@ type Traits struct {
 	Used UseEvidence
 	// Unfound is what nobody could tell of how its dependents use it.
 	Unfound Unfound
+	// MostChangedWith is the dependency that the most commits of the package changed too. It is only of a package with more
+	// dependencies than the limit, and has no commit when there is none or nobody looked.
+	MostChangedWith Companion
+}
+
+// Companion is a package that commits changed together with another, and how many.
+type Companion struct {
+	Package Package
+	Commits int
 }
 
 // VolatilityForWriters is the evidence of how volatile the package is for those that write its variables: that of the

@@ -92,8 +92,8 @@ type unit struct {
 	untyped map[string]bool
 	// reasons are why the type of what it declares may not be known, by where that is declared.
 	reasons map[token.Pos]reason
-	// lacksFiles says that a file of it was left out by the caller or by the checkout, is not built for the platform of the
-	// analysis, or could not be read.
+	// lacksFiles says that a file of it was left out by the caller or by the checkout, is behind a tag, or could not be read, and
+	// may declare what the code that is built uses.
 	lacksFiles bool
 	// tests are the absolute paths of the test files of its directory, those of its "_test" twin too.
 	tests []string
@@ -114,7 +114,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 	for _, each := range found.LeftOut {
 		directory := filepath.Dir(each.Path)
 		switch each.Reason {
-		case Excluded, Unreadable, NotCheckedOut, NotBuilt:
+		case Excluded, Unreadable, NotCheckedOut, NotBuilt, BehindTag:
 			notRead[directory] = append(notRead[directory], each.Path)
 		case TestFile:
 			tests[directory] = append(tests[directory], each.Path)
@@ -124,7 +124,9 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		pkg := &unit{
 			Package: each, tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{},
 			untyped: map[string]bool{}, reasons: map[token.Pos]reason{},
-			lacksFiles: slices.ContainsFunc(notRead[each.Dir], func(file string) bool { return mayDeclare(file, func(name string) bool { return name == each.Name }) }),
+			lacksFiles: slices.ContainsFunc(notRead[each.Dir], func(file string) bool {
+				return canBeBuilt(file) && mayDeclare(file, func(name string) bool { return name == each.Name })
+			}),
 		}
 		r.lacksSome = r.lacksSome || pkg.lacksFiles
 		r.all = append(r.all, pkg)

@@ -174,17 +174,20 @@ func TestAPackageSaysWhoDependsOnItAndHowFarWhatWasNotFollowedMayReach(t *testin
 
 func TestWhereNoUseWasFoundThePackageSaysWhoElseCouldHaveOne(t *testing.T) {
 	for _, test := range []struct {
-		audience review.Audience
-		others   int
-		want     string
+		audience       review.Audience
+		others, behind int
+		want           string
 	}{
-		{review.WithinInternal, 0, "the package is below a directory internal, so the users found in what was read are all that the language allows."},
-		{review.RestOfModule, 0, "the package is below a directory internal, and can have users in the rest of the module, which was not read."},
-		{review.Anyone, 1, "the package can have users outside the project, which are not known; 1 file for another platform was not read, and can have a use too."},
-		{review.Anyone, 2, "the package can have users outside the project, which are not known; 2 files for another platform were not read, and can have a use too."},
+		{review.WithinInternal, 0, 0, "the package is below a directory internal, so the users found in what was read are all that the language allows."},
+		{review.RestOfModule, 0, 0, "the package is below a directory internal, and can have users in the rest of the module, which was not read."},
+		{review.Anyone, 1, 0, "the package can have users outside the project, which are not known; 1 file for another platform was not read, and can have a use too."},
+		{review.Anyone, 0, 1, "the package can have users outside the project, which are not known; 1 file behind a build tag was not read, and can have a use too."},
+		{review.Anyone, 1, 2, "the package can have users outside the project, which are not known; 1 file for another platform and 2 files behind a build tag were not read, and can have a use too."},
+		{review.Anyone, 1, 1, "the package can have users outside the project, which are not known; 1 file for another platform and 1 file behind a build tag were not read, and can have a use too."},
+		{review.Anyone, 2, 0, "the package can have users outside the project, which are not known; 2 files for another platform were not read, and can have a use too."},
 	} {
 		of := reviewWith(review.Package{Audience: test.audience}, changedWith(review.Visible, "Shop", coupling.TypeDeclaration, review.Uses{}))
-		of.Unknown.OtherPlatform = test.others
+		of.Unknown.OtherPlatform, of.Unknown.BehindTags = test.others, test.behind
 		expect(t, of, "\n  Where no use was found: "+test.want+"\n\nNot Known")
 	}
 	of := reviewWith(review.Package{}, changedWith(review.Visible, "Shop", coupling.TypeDeclaration, review.Uses{Found: usersOfShop("Shop")}),
@@ -211,7 +214,7 @@ func TestTheDocumentHasTheUsesOfEachDeclarationAndWhoDependsOnThePackage(t *test
 		Audience: review.Anyone, Dependents: []review.Neighbour{{ImportPath: "example.com/shop/web", Directory: "web"}},
 		Further: []review.Neighbour{{ImportPath: "example.com/shop", Directory: "."}},
 	}, changedWith(review.Removed, "Shop", coupling.VariableDeclaration, uses))
-	of.Unknown.OtherPlatform = 3
+	of.Unknown.OtherPlatform, of.Unknown.BehindTags = 3, 4
 
 	got := onOneLine(t, written(t, ReviewJSON{Review: of}))
 
@@ -224,7 +227,7 @@ func TestTheDocumentHasTheUsesOfEachDeclarationAndWhoDependsOnThePackage(t *test
 			{"file_path":"a.go","line":9,"kind":"Call","name":"Shop","inferred_strength":"Contract","in":"Run"}]}]}}`,
 		`{"dependents":{"direct":[{"import_path":"example.com/shop/web","directory":"web"}],"through_others":[{"import_path":"example.com/shop","directory":"."}]},
 			"has_reach_not_followed":false,"audience":"anyone"}`,
-		`{"files_for_other_platforms":3}`,
+		`{"files_for_other_platforms":3,"files_behind_build_tags":4}`,
 	} {
 		if want = strings.TrimSuffix(strings.TrimPrefix(onOneLine(t, want), "{"), "}"); !strings.Contains(got, want) {
 			t.Errorf("the document is\n%s\nwant in it\n%s", got, want)

@@ -12,7 +12,7 @@ import (
 
 func branchOf(t *testing.T, path string, months int) churn.Branch {
 	t.Helper()
-	branch, err := churn.BranchOf(path, months, present)
+	branch, err := located(t, path).BranchOf(months, present)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestABranchWithNoCommitInTheWindowIsAnErrorThatSaysHowLongItIs(t *testing.T
 		{old.dir, 1, churn.ErrNoCommit, "the repository has no commit in the last month; the last one is of 2026-01-31"},
 		{t.TempDir(), 6, churn.ErrNoRepository, ""},
 	} {
-		branch, err := churn.BranchOf(test.path, test.months, present)
+		branch, err := located(t, test.path).BranchOf(test.months, present)
 
 		if !errors.Is(err, test.is) || test.says != "" && err.Error() != test.says || branch.Commits != nil {
 			t.Errorf("the branch is %+v and the error %v, want only %q", branch, err, test.says)

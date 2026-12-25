@@ -68,13 +68,13 @@ func withUnknown(notes []manifest.Note, names []string) []manifest.Note {
 	if len(names) > 1 {
 		words = "%s with such files (%s) do not have there what the code of the revision uses of them, so their couplings with that code are not compared: "
 	}
-	added := manifest.NoteOf(ofNoRevision, func(in manifest.Naming) string {
-		return fmt.Sprintf(" "+words+"an issue about them is told apart, and fails no gate.", counted(len(names), "package", "packages"), source.FirstNames(in.All(names)))
+	text := manifest.NoteOf(ofNoRevision, func(in manifest.Naming) string {
+		return fmt.Sprintf(words+"an issue about them is told apart, and fails no gate.", counted(len(names), "package", "packages"), source.FirstNames(in.All(names)))
 	})
 	notes = slices.Clone(notes)
 	at := slices.IndexFunc(notes, func(each manifest.Note) bool { return each.Name == ofNoRevision })
-	notes[at].Text += added.Text
-	notes[at].Quoted += added.Quoted
+	notes[at].Text += " " + text.Text
+	notes[at].Quoted += " " + text.Quoted
 	return notes
 }
 

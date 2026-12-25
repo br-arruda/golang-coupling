@@ -51,6 +51,7 @@ func toldForOthers(printed string) string {
 
 // Most of these literals do not compile after the change, and the others may give their values to something else.
 func TestALiteralWithNoKeysIsToldWithItsStructWhateverChangedOfTheFields(t *testing.T) {
+	t.Parallel()
 	const pair, literal = "type P struct { From string; To string }", `var V = hub.P{"x", "y"}`
 	for name, test := range map[string]struct{ after, use, says, literalOf string }{
 		"another field in the place":        {"type P struct { From string; N int }", literal, dependsOnThem, ", of P.N"},
@@ -93,6 +94,7 @@ func TestALiteralWithNoKeysIsToldWithItsStructWhateverChangedOfTheFields(t *test
 
 // Another package writes a literal of a struct whose name it cannot write by a name that leads to it.
 func TestALiteralWithNoKeysIsToldForAStructThatAnotherNameLeadsTo(t *testing.T) {
+	t.Parallel()
 	const pair, swapped = "type p struct { From, To string }\n", "type p struct { To, From string }\n"
 	for name, test := range map[string]struct {
 		others, use       string
@@ -127,6 +129,7 @@ func TestALiteralWithNoKeysIsToldForAStructThatAnotherNameLeadsTo(t *testing.T) 
 
 // The literal is of a name that stands for another type now, which has other fields.
 func TestATypeThatIsGoneDoesNotSayThatNoLiteralWithNoKeysOfItIsLeft(t *testing.T) {
+	t.Parallel()
 	for use, isLiteral := range map[string]bool{`var V = hub.A{"x", "y"}`: true, `var V = hub.A{From: "x"}`: false} {
 		printed := reviewOfHub(t, "type P struct { From, To string }\ntype A = P", "type Q struct { From string; N int }\ntype A = Q", use)
 
@@ -140,6 +143,7 @@ func TestATypeThatIsGoneDoesNotSayThatNoLiteralWithNoKeysOfItIsLeft(t *testing.T
 }
 
 func TestATypeWithNoLiteralWithNoKeysIsToldByItsOwnChange(t *testing.T) {
+	t.Parallel()
 	const pair = "type P struct { From string; To string }"
 	for name, test := range map[string]struct {
 		after, use string
@@ -172,6 +176,7 @@ const (
 
 // Each of these may break who uses the package, and the review has no use of it to show: it says so, and only then.
 func TestAChangeThatNoUseShowsIsDeclaredOnlyWhenItIsOfThatKind(t *testing.T) {
+	t.Parallel()
 	const pair, none = "type P struct { From, To string }", "var V hub.P"
 	for name, test := range map[string]struct{ before, after, use, says string }{
 		"another order":                   {pair, "type P struct { To, From string }", none, otherOrder + "    - P - ./hub\n"},

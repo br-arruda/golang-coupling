@@ -1,6 +1,8 @@
 package churn
 
 import (
+	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -104,7 +106,32 @@ func changesOf(root string, commits []commit, known map[string]change) ([]change
 	return changes, nil
 }
 
-// askedOf asks git for the changes of commits, by their names.
+// partIn says of a file of the repository, by its path from the root, whether its directory is part of the project, and asks for
+// each directory once.
+func partIn(root string, isPart func(directory string) bool) func(file string) bool {
+	known := map[string]bool{}
+	return func(file string) bool {
+		directory := path.Dir(file)
+		is, isKnown := known[directory]
+		if !isKnown {
+			is = isPart(filepath.Join(root, filepath.FromSlash(directory)))
+			known[directory] = is
+		}
+		return is
+	}
+}
+
+// of is what the commit did to these files, in a change that shares nothing with this one.
+func (c change) of(isIn func(file string) bool) change {
+	isOut := func(file string) bool { return !isIn(file) }
+	c.touched = slices.DeleteFunc(slices.Clone(c.touched), isOut)
+	c.written = slices.DeleteFunc(slices.Clone(c.written), isOut)
+	c.versions = slices.DeleteFunc(slices.Clone(c.versions), func(each FileChange) bool { return isOut(each.Path) })
+	return c
+}
+
+// askedOf asks git for the changes of commits, by their names. They are whole: which files are part of the project is not
+// the same for each history that takes them.
 func askedOf(root string, commits []commit) (map[string]*change, error) {
 	var names strings.Builder
 	changes := map[string]*change{}

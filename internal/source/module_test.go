@@ -457,9 +457,11 @@ func modules(t *testing.T, root string, project *source.Discovery) []string {
 	return lines
 }
 
-// leavingOut is the rule of a caller that leaves out each file with this name.
-func leavingOut(name string) func(file string) bool {
-	return func(file string) bool { return file[strings.LastIndexAny(file, `/\`)+1:] == name }
+// leavingOut is the rule of a caller that leaves out each file with one of these names.
+func leavingOut(names ...string) func(file string) bool {
+	return func(file string) bool {
+		return slices.Contains(names, file[strings.LastIndexAny(file, `/\`)+1:])
+	}
 }
 
 // Find gives the rule the paths as the system writes them, and a rule that reads only one of the two ways leaves out nothing

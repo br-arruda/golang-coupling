@@ -88,7 +88,7 @@ Compared, with no difference in what they declare:
   - ./internal/rates: internal/rates/a.go, internal/rates/b.go
 
 Not Known:
-  Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.
+  Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or behind a build tag, or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.
   Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.
   The declarations were compared by their texts and, where a variable is written with no type, by the one that its value has. One whose text is as it was is not told, though it may rest on another that changed, name another package by an import that changed, or be in a file that a build line now keeps from some systems.
   A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.
@@ -245,7 +245,7 @@ func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 		"test_candidates":{"note":"No test was run. A candidate is a package whose tests may cover the change, and is no proof that they do.",
 			"packages":[],"commands":[],"changed_with_no_test_file":[],"changed_with_test_files_not_read":[],"changed_test_files":[]},
 		"not_known":{
-			"limits":["Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.",
+			"limits":["Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or behind a build tag, or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.",
 				"Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.",
 				"The declarations were compared by their texts and, where a variable is written with no type, by the one that its value has. One whose text is as it was is not told, though it may rest on another that changed, name another package by an import that changed, or be in a file that a build line now keeps from some systems.",
 				"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.",
@@ -254,7 +254,7 @@ func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 			"files_not_read_whole":[{"file":"b.go","at_revision":false,"line":4,"error":"expected ')'"},
 				{"file":"c.go","at_revision":true,"line":2,"error":"expected '}'"},{"file":"d.go","at_revision":false,"error":"permission denied"}],
 			"files_with_no_earlier_version":[],"files_changed_elsewhere":2,"structs_with_no_literal_found":[],"structs_with_other_order_or_more_fields":[],"fields_with_another_tag":[],"new_members_among_embedded_types":[],
-			"files_for_other_platforms":0,"notes_of_revision":[]},
+			"files_for_other_platforms":0,"files_behind_build_tags":0,"notes_of_revision":[]},
 		"analysis_manifest":{"blind_spots":[{"area":"timing","description":"Nor is time."}],"notes":[{"area":"closed","description":"One is closed."}]}}`)
 	if got != want {
 		t.Errorf("the document is\n%s\nwant\n%s", got, want)

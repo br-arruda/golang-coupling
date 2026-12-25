@@ -77,6 +77,7 @@ func TestAPackageInFocusThatNobodyCanImportHasNoNameAndOneWithNoTestIsTold(t *te
 func TestAPackageInFocusTellsWhatWasNotReadAndNothingAsChanged(t *testing.T) {
 	files := shopWithTests()
 	files["web/web_windows.go"] = "package web\n"
+	files["web/slow.go"] = "//go:build slow\n\npackage web\n"
 
 	focus := focusOn(t, files, "store")
 
@@ -85,8 +86,12 @@ func TestAPackageInFocusTellsWhatWasNotReadAndNothingAsChanged(t *testing.T) {
 		names = append(names, each.Name)
 	}
 	// The first and the last are of the issues that the package has.
-	if want := []string{"history-not-read", "files-not-built", "volatility-unknown"}; !slices.Equal(names, want) || focus.OtherPlatform != 1 {
-		t.Fatalf("the notes are %q and %d files are for another platform, want %q and one", names, focus.OtherPlatform, want)
+	want := []string{"history-not-read", "files-not-built", "files-behind-tags", "volatility-unknown"}
+	if !slices.Equal(names, want) || focus.OtherPlatform != 1 || focus.BehindTags != 1 {
+		t.Fatalf("the notes are %q, %d files are for another platform and %d behind a tag, want %q and one of each file", names, focus.OtherPlatform, focus.BehindTags, want)
+	}
+	if note := focus.Manifest.Notes[2]; !strings.Contains(note.Quoted, `("web/slow.go")`) {
+		t.Errorf("the note is %+v, want the file behind the tag", note)
 	}
 	if note := focus.Manifest.Notes[1]; note.Name != "files-not-built" || !strings.Contains(note.Quoted, `("web/web_windows.go")`) || strings.Contains(note.Text, "changed") {
 		t.Errorf("the note is %+v, want the file and nothing told as changed", note)

@@ -27,7 +27,7 @@ func TestTheTextForAnAgentHasEachIssueWithItsProblemAndItsFix(t *testing.T) {
 	const want = `Coupling Issues in shop:
 ────────────────────────────────────────────────────────────
 
-Grade: C | Balance Score: 0.82 | Issues: 1 High, 1 Medium
+Grade: C (from the issues) | Balance Score (mean of the couplings): 0.82 | Issues: 1 High, 1 Medium
 Why this grade: Because of that.
 
 Issues:

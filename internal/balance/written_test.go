@@ -19,7 +19,7 @@ func TestAWriteSaysWhatElseGivesItItsVolatility(t *testing.T) {
 	}{
 		"a package that is declared volatile": {coupling.Traits{Volatility: still, Used: quiet}, coupling.Traits{Volatility: core}, High, false, "(" + ofCore + ")."},
 		"two of them": {coupling.Traits{Volatility: core, Used: quiet}, coupling.Traits{Volatility: core}, High, false,
-			"(high volatility of the other package, Core subdomain; " + ofCore + ")."},
+			"(high volatility of example.com/app/store, Core subdomain; " + ofCore + ")."},
 		"a package of which nothing is known": {coupling.Traits{Volatility: still, Used: quiet}, coupling.Traits{}, High, false,
 			"(its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered)."},
 		"a type that was not found": {coupling.Traits{Volatility: still, Used: quiet},

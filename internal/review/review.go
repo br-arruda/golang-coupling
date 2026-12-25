@@ -58,6 +58,8 @@ type Unknown struct {
 	Elsewhere int
 	// OtherPlatform is how many files for another platform the project has, whose uses are in no list.
 	OtherPlatform int
+	// BehindTags is how many files that are built only with a tag it has, whose uses are in no list either.
+	BehindTags int
 	// Manifest is what was not read of the whole project.
 	Manifest manifest.Manifest
 	// AtRevision has the notes about the revision that the manifest does not have. It is empty when no use was looked for there.
@@ -83,6 +85,7 @@ const (
 	NotGo         Reason = "not-go"
 	Ignored       Reason = "ignored"
 	NotBuilt      Reason = "other-platform"
+	BehindTag     Reason = "build-tag"
 	Excluded      Reason = "excluded"
 	NotCheckedOut Reason = "not-checked-out"
 	NeverRead     Reason = "directory-left-out"
@@ -97,7 +100,7 @@ const (
 // Reasons are those of the changed files, in the order of a report. No file that git ignores is known to have changed. A
 // Filtered one may be as it was: only a filter of git, which is not started, would tell.
 var Reasons = []Reason{
-	Tests, Generated, NotGo, NotBuilt, Excluded, NotCheckedOut, NeverRead, Links, Submodules, Filtered, InNoModule, InMixedPlace, InClosedPlace,
+	Tests, Generated, NotGo, NotBuilt, BehindTag, Excluded, NotCheckedOut, NeverRead, Links, Submodules, Filtered, InNoModule, InMixedPlace, InClosedPlace,
 }
 
 // Broken is a changed file that could not be read or does not parse, on one side at least. It is compared on none, as what
@@ -240,8 +243,8 @@ type Focus struct {
 	Package Package
 	// Tests are the candidates to be run for a change of the package, of which it is told as the one that changed.
 	Tests TestCandidates
-	// OtherPlatform is how many files for another platform the project has, whose uses are in no list.
-	OtherPlatform int
+	// OtherPlatform and BehindTags are how many files the project has for another platform and behind a build tag, whose uses are in no list.
+	OtherPlatform, BehindTags int
 	// Manifest is what was not read of the whole project.
 	Manifest manifest.Manifest
 }

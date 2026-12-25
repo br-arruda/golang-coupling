@@ -32,6 +32,9 @@ low = ["old"]
 		"one/mixed/a.go":          "package a\n",
 		"one/mixed/b.go":          "package b\n",
 		"one/system/x_windows.go": "package system\n",
+		"one/system/pro.go":       "//go:build pro && extra\n\npackage system\n",
+		"one/system/free.go":      "//go:build free\n\npackage system\n",
+		"one/system/more.go":      "//go:build free\n\npackage system\n",
 		"one/skipped/skipped.go":  "package skipped\n",
 	})
 
@@ -41,6 +44,8 @@ low = ["old"]
 	wantFacts(t, got, manifest.Facts{
 		NoHistory:      manifest.TurnedOff,
 		NotBuilt:       []string{"one/system/x_windows.go"},
+		BehindTags:     []string{"one/system/free.go", "one/system/more.go", "one/system/pro.go"},
+		Tags:           []string{"extra", "free", "pro"},
 		Excluded:       []string{"one/skipped/skipped.go"},
 		Unreadable:     []string{"one/broken/broken.go"},
 		Mixed:          []string{"one/mixed"},
@@ -288,13 +293,9 @@ func TestAProjectWhoseCommitsAreMostlyWideIsNotReadAsStable(t *testing.T) {
 	for i, file := range wide {
 		wide[i] = full(file)
 	}
-	for range 3 {
-		commitChange(t, repository, full("internal/web/web.go"), full("internal/p0/a.go")) // two that would be tied
-	}
+	commitChanges(t, repository, 3, full("internal/web/web.go"), full("internal/p0/a.go")) // two that would be tied
 	commitChange(t, repository, full("internal/p1/a.go"))
-	for range 3 {
-		commitChange(t, repository, wide...)
-	}
+	commitChanges(t, repository, 3, wide...)
 	options := analysis.Options{Path: repository, AllIssues: true}
 
 	// With the first one, 4 of 8 commits are wide: half of them, and the history is still evidence.
@@ -307,9 +308,7 @@ func TestAProjectWhoseCommitsAreMostlyWideIsNotReadAsStable(t *testing.T) {
 		t.Errorf("the files that changed together are %+v, want one pair", half.CoChanges)
 	}
 
-	for range 2 {
-		commitChange(t, repository, wide...)
-	}
+	commitChanges(t, repository, 2, wide...)
 
 	most := run(t, options)
 	unknown := []string{"./internal/rates", "./internal/web"}

@@ -79,7 +79,7 @@ func section(title string, lines ...string) string {
 func (s Summary) heading() string {
 	return fmt.Sprintf("Balanced Coupling Analysis: %s\n"+
 		"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"+
-		"Grade: %s | Balance Score: %s | Packages: %d\nWhy this grade: %s\n",
+		"Grade: %s"+gradeOf+" | "+scoreName+": %s | Packages: %d\nWhy this grade: %s\n",
 		legible.Name(s.Name), s.Report.Grade, s.balanceScore(), len(s.Project.Packages()), s.Report.Reason.Summary)
 }
 

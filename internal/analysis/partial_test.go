@@ -27,13 +27,12 @@ func partialCloneOf(t *testing.T, repository, filter string) string {
 // The commits change the package whose variable the other writes, and never the variable, which only the earlier versions of
 // its file tell. Without them the finding is as severe as the commits alone make it.
 func TestWhatAPartialCloneLacksLowersNoSeverity(t *testing.T) {
+	t.Parallel()
 	repository := directoryOf(t, writesAVariable)
 	git(t, repository, "init", "--quiet", "--initial-branch=main")
 	git(t, repository, "add", "--all")
 	gitAt(t, repository, present.AddDate(-1, 0, 0), "commit", "--quiet", "--message", "before the window")
-	for range 26 {
-		commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"))
-	}
+	commitChanges(t, repository, 26, filepath.Join(repository, "internal", "rates", "now.go"))
 	for path, want := range map[string]struct {
 		severity   balance.Severity
 		volatility coupling.Volatility
@@ -59,9 +58,7 @@ func TestWhatAPartialCloneLacksLowersNoSeverity(t *testing.T) {
 
 func TestAPartialCloneWithoutTheListsOfFilesHasNoHistory(t *testing.T) {
 	repository := repositoryOf(t, writesAVariable)
-	for range 3 {
-		commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"))
-	}
+	commitChanges(t, repository, 3, filepath.Join(repository, "internal", "rates", "now.go"))
 
 	got := run(t, analysis.Options{Path: partialCloneOf(t, repository, "tree:0")})
 
@@ -95,12 +92,13 @@ func TestAPartialCloneWithoutTheRevisionGivesTheRemedyOfTheNoteOfItsHistory(t *t
 // are not wide. The wide ones are no evidence of the package, and they may have changed what others use of it, which only the
 // earlier versions of its files tell.
 func TestInAPartialCloneTheWideCommitsCountForWhatOthersUse(t *testing.T) {
+	t.Parallel()
 	const (
 		dependents = "21 other packages of the project depend on this one (threshold: 20). "
 		writes     = "unctional coupling to a distant package: writes the variable Now at w/w.go:5 ("
 		because    = ", because the earlier versions of the files of the %s could not be read, and neither could what its commits changed of what others use"
 	)
-	ofHub, ofTarget := fmt.Sprintf(because, "package"), fmt.Sprintf(because, "other package")
+	ofHub, ofTarget := fmt.Sprintf(because, "package"), strings.Replace(fmt.Sprintf(because, "package"), "of the package", "of that package", 1)
 	use := func(commit int) string { return fmt.Sprintf("package hub\n\nfunc Use() int { return %d }\n", commit) }
 	now := func(commit int) string { return use(commit) + "\nvar Now = 0\n" }
 	changing := func(commit int) string { return use(commit) + fmt.Sprintf("\nvar Now = %d\n", max(commit, 0)) }
@@ -123,13 +121,13 @@ func TestInAPartialCloneTheWideCommitsCountForWhatOthersUse(t *testing.T) {
 				"Every commit counts, the 7 wide ones too" + ofHub + "."},
 		"a variable that wide commits changed": {writerOfHub, changing, 12, balance.GlobalComplexity, []balance.Severity{balance.Medium, balance.Medium},
 			"F" + writes + changed("12 commits") + "Medium, so the severity is Medium at most).",
-			"F" + writes + "medium volatility; every commit of the other package counts (13), the 12 wide ones too" + ofTarget + ")."},
+			"F" + writes + "medium volatility; every commit of example.com/shop/hub counts (13), the 12 wide ones too" + ofTarget + ")."},
 		"a variable that no commit changed": {writerOfHub, now, 7, balance.GlobalComplexity, both,
 			"Acceptable: f" + writes + changed("no commit") + "Low, which neutralizes the distance).",
-			"F" + writes + "medium volatility; every commit of the other package counts (8), the 7 wide ones too" + ofTarget + ")."},
+			"F" + writes + "medium volatility; every commit of example.com/shop/hub counts (8), the 7 wide ones too" + ofTarget + ")."},
 		"a variable, with a single wide commit": {writerOfHub, now, 1, balance.GlobalComplexity, []balance.Severity{balance.Low, balance.Low},
 			"Acceptable: f" + writes + changed("no commit") + "Low, which neutralizes the distance).",
-			"Acceptable: f" + writes + "low volatility neutralizes the distance; every commit of the other package counts (2), the wide one too" + ofTarget + ")."},
+			"Acceptable: f" + writes + "low volatility neutralizes the distance; every commit of example.com/shop/hub counts (2), the wide one too" + ofTarget + ")."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repository := repositoryThatChanged(t, together(map[string]string{"hub/hub.go": test.hub(-1)}, test.users), func(commit int) map[string]string {

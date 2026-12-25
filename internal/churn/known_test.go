@@ -2,6 +2,7 @@ package churn_test
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -24,14 +25,51 @@ func TestAHistoryIsTheSameWhenAnotherOfTheRepositoryIsKnown(t *testing.T) {
 	whole := read(t, r.dir, 6)
 	for _, name := range []string{"HEAD", "HEAD~1", "HEAD~3", "other", "apart"} {
 		revision := revisionOf(t, r.dir, name)
-		want, err := revision.Read(6, present, churn.History{})
+		want, err := revision.Read(6, present, churn.History{}, everything)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for range 2 { // what is known stays as it was
-			if got, err := revision.Read(6, present, whole); !reflect.DeepEqual(got, want) || err != nil {
+			if got, err := revision.Read(6, present, whole, everything); !reflect.DeepEqual(got, want) || err != nil {
 				t.Errorf("the history of %s is %+v with the error %v, want %+v and none", name, got, err, want)
 			}
+		}
+	}
+}
+
+// What a commit did is shared whole. What is part of the project may not be the same at the two moments: a directory that is no
+// part of it now, as one that was given a go.mod, was one of its packages at the revision, and the other way around.
+func TestWhatIsPartOfTheProjectIsAskedForEachHistoryAndNotTakenWithWhatIsKnown(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(30), "a/a.go", "b/b.go", "b/b_test.go")
+	r.commitChange(daysAgo(29), "b/b.go")
+	r.commitChange(daysAgo(28), append(inDirectories(churn.MaxDirectories, "one.go"), "b/b.go")...) // wide only with b
+	r.commitChange(daysAgo(27), "a/a.go", "c.go")
+	withoutB := func(directory string) bool { return filepath.Base(directory) != "b" }
+	revision := revisionOf(t, r.dir, "HEAD~1")
+	for _, test := range []struct {
+		name      string
+		now, then func(string) bool
+		wide      int
+	}{
+		{"no part of it any more", withoutB, everything, 1}, {"part of it only now", everything, withoutB, 0},
+	} {
+		now, err := located(t, r.dir).Read(6, present, test.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := revision.Read(6, present, churn.History{}, test.then)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		got, err := revision.Read(6, present, now, test.then)
+
+		if !reflect.DeepEqual(got, want) || err != nil {
+			t.Errorf("with a directory that is %s, the history is %+v with the error %v, want %+v and none", test.name, got, err, want)
+		}
+		if _, isThere := got.DirectoryCommits["b"]; got.Wide != test.wide || isThere != (test.wide == 1) {
+			t.Errorf("with a directory that is %s, the history is %+v, want %d wide commits, and b in it only where it is a part", test.name, got, test.wide)
 		}
 	}
 }
@@ -40,13 +78,13 @@ func TestAHistoryIsTheSameWhenAnotherOfTheRepositoryIsKnown(t *testing.T) {
 func TestOnlyTheCommitsThatAreNotKnownAreAskedOfGit(t *testing.T) {
 	clone, _ := partialClone(t, "tree:0", 3)
 	revision := revisionOf(t, clone.dir, "HEAD")
-	if _, err := revision.Read(6, present, churn.History{}); err == nil {
+	if _, err := revision.Read(6, present, churn.History{}, everything); err == nil {
 		t.Fatal("the clone lacks nothing")
 	}
 	of := read(t, clone.git("config", "remote.origin.url"), 6)
 	clone.commitChange(daysAgo(1), "a/a.go", "new/new.go")
 
-	got, err := revisionOf(t, clone.dir, "HEAD").Read(6, present, of)
+	got, err := revisionOf(t, clone.dir, "HEAD").Read(6, present, of, everything)
 
 	if err != nil || got.Counted != of.Counted+1 || got.Commits["a/a.go"] != of.Commits["a/a.go"]+1 || got.Commits["new/new.go"] != 1 {
 		t.Errorf("the history is %+v with the error %v, want one commit more than in %+v", got, err, of)

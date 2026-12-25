@@ -141,7 +141,8 @@ type agentIssue struct {
 	CountsForGrade bool         `json:"counts_for_grade"`
 	Action         string       `json:"suggestion"`
 	Evidence       cutList[any] `json:"evidence"`
-	// HasChanged is there only where the change may have made the issue.
+	// HasChanged is there only where the change may have made the issue: not for one that was not compared, of which it is not
+	// known, nor for one of the package in focus.
 	HasChanged *bool `json:"has_changed_package,omitempty"`
 	// Causes are few, and there only for an issue with no changed package.
 	Causes *cutList[balance.Cause] `json:"causes,omitempty"`
@@ -231,8 +232,9 @@ type agentCandidate struct {
 
 type agentUnknown struct {
 	Limits []string `json:"limits"`
-	// OtherPlatform is how many files of the project were not read, whose uses are in no list.
+	// OtherPlatform and BehindTags are how many files of the project were not read, whose uses are in no list.
 	OtherPlatform int `json:"files_for_other_platforms"`
+	BehindTags    int `json:"files_behind_build_tags"`
 	*agentUnknownOfChange
 }
 
@@ -287,7 +289,7 @@ func (a Agent) addFocus(document *agentDocument) {
 	about := a.packageOf(a.Focus.Package)
 	document.Scope, document.Focus = "focus", &about
 	document.Issues, document.Tests = a.issuesInFocus(), a.tests()
-	document.Unknown = agentUnknown{Limits: append(slices.Clone(limitsOfUses[:1]), limitOfTests), OtherPlatform: a.Focus.OtherPlatform}
+	document.Unknown = agentUnknown{append(slices.Clone(limitsOfUses[:1]), limitOfTests), a.Focus.OtherPlatform, a.Focus.BehindTags, nil}
 	document.Unseen = unseenOf(a.Focus.Manifest)
 }
 
@@ -305,7 +307,7 @@ func (a Agent) addChange(document *agentDocument) {
 	if a.Review.Issues == nil {
 		limits = append(limits, issuesNotCompared)
 	}
-	document.Unknown = agentUnknown{limits, unknown.OtherPlatform, &agentUnknownOfChange{
+	document.Unknown = agentUnknown{limits, unknown.OtherPlatform, unknown.BehindTags, &agentUnknownOfChange{
 		NotCompared: cutAt(maxAgentEntries, unknown.NotCompared, agentNotComparedOf),
 		Broken:      cutAt(maxAgentEntries, unknown.Broken, func(each review.Broken) agentBroken { return agentBroken{each.File, each.AtRevision, each.Line} }),
 		Unversioned: cutAt(maxAgentEntries, unknown.Unversioned, agentNotComparedOf),

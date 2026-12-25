@@ -40,6 +40,7 @@ func sumsOf(t *testing.T, directory string) map[string]string {
 }
 
 func TestNoFlagAddsNorChangesAFileOfAPartialClone(t *testing.T) {
+	t.Parallel()
 	repository := changingShop(t)
 	for _, filter := range []string{"blob:none", "tree:0"} {
 		clone := partialClone(t, repository, filter)
@@ -60,6 +61,7 @@ func TestNoFlagAddsNorChangesAFileOfAPartialClone(t *testing.T) {
 }
 
 func TestWhatAPartialCloneLacksIsToldOnceWithItsRemedy(t *testing.T) {
+	t.Parallel()
 	const remedy = "; fetch what is missing with `git fetch --refetch --no-filter`, or with `git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow"
 	repository := changingShop(t)
 	for filter, lacks := range map[string]string{"blob:none": "files to read (1 of 3)", "tree:0": "lists of the files in directories (at least 1)"} {
@@ -98,6 +100,7 @@ func TestWhatAPartialCloneLacksIsToldOnceWithItsRemedy(t *testing.T) {
 }
 
 func TestASeriesOfWhichAPartialCloneLacksEveryCommitEndsWithTheRemedy(t *testing.T) {
+	t.Parallel()
 	repository := changingShop(t)
 	clone := filepath.Join(t.TempDir(), "clone")
 	git(t, repository, "config", "uploadpack.allowFilter", "true")

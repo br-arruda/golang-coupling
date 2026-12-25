@@ -13,6 +13,7 @@ import (
 )
 
 func TestWithoutTheHistoryNoFindingIsMilder(t *testing.T) {
+	t.Parallel()
 	files := maps.Clone(writesAVariable)
 	files["internal/legacy/large.go"] = "package legacy\n\n" + functions(241)
 	files["internal/legacy/user.go"] = "package legacy\n\nimport \"example.com/shop/internal/rates\"\n\nvar Rate = rates.Current\n"
@@ -30,9 +31,8 @@ func TestWithoutTheHistoryNoFindingIsMilder(t *testing.T) {
 		{6, balance.Medium, balance.Medium},
 		{26, balance.High, balance.High},
 	} {
-		for ; commits < test.commits; commits++ {
-			commitChange(t, repository, filepath.Join(repository, "internal", "rates", "now.go"), filepath.Join(repository, "internal", "legacy", "large.go"))
-		}
+		commitChanges(t, repository, test.commits-commits, filepath.Join(repository, "internal", "rates", "now.go"), filepath.Join(repository, "internal", "legacy", "large.go"))
+		commits = test.commits
 		none := uint(0)
 		options := analysis.Options{Path: repository, AllIssues: true, MaxDependencies: &none, MaxDependents: &none}
 		with := weighedByVolatility(run(t, options))
@@ -108,9 +108,7 @@ func TestAProjectWithAHiddenCouplingIsNotBetterWithoutItsHistory(t *testing.T) {
 		files := balancedProject()
 		maps.Copy(files, test.files)
 		repository := repositoryOf(t, files)
-		for range 8 {
-			commitChange(t, repository, filepath.Join(repository, "p0", "p.go"), filepath.Join(repository, "p1", "p.go"))
-		}
+		commitChanges(t, repository, 8, filepath.Join(repository, "p0", "p.go"), filepath.Join(repository, "p1", "p.go"))
 
 		with := run(t, analysis.Options{Path: repository})
 		without := run(t, analysis.Options{Path: repository, WithoutHistory: true})

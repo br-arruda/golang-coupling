@@ -162,22 +162,44 @@ func TestAFileThatIsNotReadMakesAPackageLackNamesOnlyWhenItIsOfThePackage(t *tes
 		file, text string
 		want       []string
 	}{
-		"for another platform, by its name":       {"kit/kit_windows.go", "package kit\n", []string{"Gone"}},
-		"for another platform, by its constraint": {"kit/more.go", "//go:build darwin\n\npackage kit\n", []string{"Gone"}},
-		"behind a tag":                        {"kit/more.go", "//go:build enterprise\n\npackage kit\n", []string{"Gone"}},
-		"whose package clause cannot be read": {"kit/more_windows.go", "pakage kit\n", []string{"Gone"}},
-		"excluded":                            {"kit/left.go", "package kit\n", []string{"Gone"}},
-		"of a program beside the package":     {"kit/gen.go", "//go:build ignore\n\npackage main\n", nil},
-		"that only documents the directory":   {"kit/doc.go", "package documentation\n", nil},
-		"of the tests":                        {"kit/kit_test.go", "package kit\n\nconst Gone = 1\n", nil},
-		"of the tests, for another platform":  {"kit/kit_windows_test.go", "package kit\n", nil},
-		"none, when a generated file is read": {"kit/zz_generated.go", "package kit\n", nil},
+		"behind a tag": {"kit/more.go", "//go:build enterprise\n\npackage kit\n", []string{"Gone"}},
+		"behind a tag that Go gives to no build by itself":    {"kit/more.go", "//go:build ignore\n\npackage kit\n", []string{"Gone"}},
+		"behind one of two tags":                              {"kit/more.go", "//go:build free && !enterprise\n\npackage kit\n", []string{"Gone"}},
+		"behind a tag, for the platform of the analysis":      {"kit/more.go", "//go:build linux && cgo && enterprise\n\npackage kit\n", []string{"Gone"}},
+		"behind a tag, for this platform by its name":         {"kit/kit_linux_amd64.go", "//go:build enterprise\n\npackage kit\n", []string{"Gone"}},
+		"for another platform or behind a tag":                {"kit/more.go", "//go:build windows || enterprise\n\npackage kit\n", []string{"Gone"}},
+		"behind a tag, in the old form":                       {"kit/more.go", "// +build enterprise windows\n\npackage kit\n", []string{"Gone"}},
+		"behind a tag with the name of a system in it":        {"kit/more.go", "//go:build for_windows\n\npackage kit\n", []string{"Gone"}},
+		"behind more tags than are tried":                     {"kit/more.go", "//go:build windows && (a || b || c || d || e || f || g || h || i || j || k)\n\npackage kit\n", []string{"Gone"}},
+		"with a constraint that cannot be read":               {"kit/more.go", "//go:build linux &&\n\npackage kit\n", []string{"Gone"}},
+		"whose package clause cannot be read":                 {"kit/more.go", "pakage kit\n", []string{"Gone"}},
+		"for another platform, by its name":                   {"kit/kit_windows.go", "package kit\n", nil},
+		"for another architecture, by its name":               {"kit/kit_linux_arm64.go", "package kit\n", nil},
+		"for another platform, by its constraint":             {"kit/more.go", "//go:build darwin || (linux && arm64)\n\npackage kit\n", nil},
+		"for any platform but this one":                       {"kit/more.go", "//go:build !linux\n\npackage kit\n", nil},
+		"for no system like this one":                         {"kit/more.go", "//go:build !unix\n\npackage kit\n", nil},
+		"for a build with no cgo":                             {"kit/more.go", "//go:build !cgo\n\npackage kit\n", nil},
+		"for another compiler":                                {"kit/more.go", "//go:build gccgo\n\npackage kit\n", nil},
+		"for a Go that is older":                              {"kit/more.go", "//go:build !go1.21\n\npackage kit\n", nil},
+		"for a Go that is newer":                              {"kit/more.go", "//go:build go1.9999 && enterprise\n\npackage kit\n", nil},
+		"for another platform and behind a tag":               {"kit/more.go", "//go:build windows && enterprise\n\npackage kit\n", nil},
+		"for another platform by its name, and behind a tag":  {"kit/kit_windows.go", "//go:build enterprise\n\npackage kit\n", nil},
+		"for another platform and behind a tag, in two lines": {"kit/more.go", "// +build enterprise\n// +build windows\n\npackage kit\n", nil},
+		"for no build at all":                                 {"kit/more.go", "//go:build enterprise && !enterprise\n\npackage kit\n", nil},
+		"for another platform, with no clause to read":        {"kit/more_windows.go", "pakage kit\n", nil},
+		"for another platform, and excluded":                  {"kit/left_windows.go", "package kit\n", nil},
+		"excluded":                                            {"kit/left.go", "package kit\n", []string{"Gone"}},
+		"of a program beside the package":                     {"kit/gen.go", "//go:build ignore\n\npackage main\n", nil},
+		"that only documents the directory":                   {"kit/doc.go", "package documentation\n", nil},
+		"of the tests":                                        {"kit/kit_test.go", "package kit\n\nconst Gone = 1\n", nil},
+		"of the tests, for another platform":                  {"kit/kit_windows_test.go", "package kit\n", nil},
+		"none, when a generated file is read":                 {"kit/zz_generated.go", "package kit\n", nil},
 	} {
 		root := write(t, map[string]string{
 			"go.mod": "module m\n", "kit/kit.go": "package kit\n", test.file: test.text,
 			"use/use.go": "package use\n\nimport \"m/kit\"\n\nvar _ = kit.Gone\n",
 		})
-		found, err := source.Find(root, leavingOut("left.go"))
+		found, err := source.Find(root, leavingOut("left.go", "left_windows.go"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -190,6 +212,25 @@ func TestAFileThatIsNotReadMakesAPackageLackNamesOnlyWhenItIsOfThePackage(t *tes
 		}
 		if isMistake := len(reading.TypeErrors) > 0; isMistake != (test.want == nil) {
 			t.Errorf("beside a file %s, the name is a mistake of the code: %t, want %t", name, isMistake, test.want == nil)
+		}
+	}
+}
+
+// The code compiles: what the type has and nothing here declares is of the type from outside that it embeds.
+func TestAFileForAnotherPlatformTakesNoNameFromTheCodeThatIsBuilt(t *testing.T) {
+	for file, want := range map[string][]string{"a/a_windows.go": nil, "a/tagged.go": {"File.Close"}} {
+		root := write(t, map[string]string{
+			"go.mod": "module m\n", "a/a.go": "package a\n\nimport \"os\"\n\ntype File struct{ *os.File }\n\nfunc Open() *File { return nil }\n",
+			file:     map[bool]string{true: "//go:build enterprise\n\n"}[file == "a/tagged.go"] + "package a\n\nfunc (*File) Lock() {}\n",
+			"b/b.go": "package b\n\nimport \"m/a\"\n\nfunc B() { a.Open().Close() }\n",
+		})
+
+		reading := source.Read(find(t, root))
+
+		traits, _ := reading.Project.Traits(coupling.Package{ImportPath: "m/a", ModulePath: "m"})
+		if !slices.Equal(traits.Unfound.Names, want) || (len(reading.Missing) > 0) != (want != nil) || reading.TypeErrors != nil {
+			t.Errorf("beside %s the names that were not found are %q, told as %+v, with the errors %+v, want %q and no error",
+				file, traits.Unfound.Names, reading.Missing, reading.TypeErrors, want)
 		}
 	}
 }

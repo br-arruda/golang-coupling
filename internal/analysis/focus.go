@@ -27,7 +27,8 @@ func (a *Analysis) Focus(pkg coupling.Package) *review.Focus {
 	}}
 	reviewer.findTests(a.settings)
 	return &review.Focus{
-		Name: a.Name, Package: of, Tests: about.Tests, OtherPlatform: len(a.facts.NotBuilt), Manifest: a.Manifest,
+		Name: a.Name, Package: of, Tests: about.Tests, Manifest: a.Manifest,
+		OtherPlatform: len(a.facts.NotBuilt), BehindTags: len(a.facts.BehindTags),
 	}
 }
 

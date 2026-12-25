@@ -53,7 +53,7 @@ func (a AI) heading(issues []balance.Issue) string {
 	}
 	return fmt.Sprintf("Coupling Issues in %s:\n"+
 		ruleForAgent+"\n"+
-		"Grade: %s | Balance Score: %s | Issues: %s\nWhy this grade: %s\n",
+		"Grade: %s"+gradeOf+" | "+scoreName+": %s | Issues: %s\nWhy this grade: %s\n",
 		legible.Name(a.Name), a.Report.Grade, scoreText(a.Report.Score), strings.Join(counts, ", "), a.Report.Reason.Summary)
 }
 

@@ -3,12 +3,9 @@ package analysis_test
 import (
 	"fmt"
 	"maps"
-	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
@@ -42,6 +39,7 @@ func together(files ...map[string]string) map[string]string {
 }
 
 func TestSmallProjectsAreWeighedByWhatTheirCommitsChanged(t *testing.T) {
+	t.Parallel()
 	const (
 		dependents = "21 other packages of the project depend on this one (threshold: 20). The package changed in "
 		window     = " commits of the window of the history, wide ones included, and "
@@ -49,7 +47,7 @@ func TestSmallProjectsAreWeighedByWhatTheirCommitsChanged(t *testing.T) {
 		high       = "the volatility of what they use is High, so the severity is not lowered."
 		none       = "none of them changed a declaration that another package uses today: "
 		all        = "30 of them changed a declaration that another package uses today: "
-		writes     = "Functional coupling to a distant package: writes the variable Now at w/w.go:5 (high volatility of the other package, " +
+		writes     = "Functional coupling to a distant package: writes the variable Now at w/w.go:5 (high volatility of example.com/shop/hub, " +
 			"commits in the window of the history: "
 		counted = " of the window, the wide ones included, changed the type or the initial value of the variable: its volatility is "
 	)
@@ -200,24 +198,47 @@ func constantsFrom(first int) string {
 func repositoryThatChanged(t *testing.T, first map[string]string, change func(commit int) map[string]string) string {
 	t.Helper()
 	var written strings.Builder
-	commit := func(at time.Time, files map[string]string) {
-		fmt.Fprintf(&written, "commit refs/heads/main\ncommitter Someone <someone@example.com> %d +0000\ndata 8\na change\n", at.Unix())
-		for _, name := range slices.Sorted(maps.Keys(files)) {
-			fmt.Fprintf(&written, "M 100644 inline %s\ndata %d\n%s\n", name, len(files[name]), files[name])
-		}
-	}
-	commit(present.AddDate(-1, 0, 0), together(map[string]string{"go.mod": "module example.com/shop\n"}, first))
+	writeCommit(&written, present.AddDate(-1, 0, 0), "", together(map[string]string{"go.mod": "module example.com/shop\n"}, first))
 	for i := range 30 {
-		commit(present.AddDate(0, 0, i-40), change(i))
+		writeCommit(&written, present.AddDate(0, 0, i-40), "", change(i))
 	}
 	root := realDirectory(t)
 	git(t, root, "init", "--quiet", "--initial-branch=main")
-	command := exec.Command("git", "fast-import", "--quiet")
-	command.Dir, command.Stdin = root, strings.NewReader(written.String())
-	command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("this test needs git: git fast-import: %v\n%s", err, output)
-	}
+	importCommits(t, root, written.String())
 	git(t, root, "reset", "--quiet", "--hard")
 	return root
+}
+
+// Of the packages that it depends on, the one that the most commits changed with it, and not another that changes with it too.
+func TestTheDependencyThatAPackageChangesWithTheMostIsNamed(t *testing.T) {
+	limit := uint(1)
+	first := map[string]string{
+		"app/app.go": "package app\n\nimport (\n\t\"example.com/shop/a\"\n\t\"example.com/shop/b\"\n)\n\nvar _, _ = a.A, b.B\n", "a/a.go": "package a\n\nconst A = 1\n",
+		"b/b.go": "package b\n\nconst B = 1\n", "near/near.go": "package near\n", "main.go": "package main\n\nimport _ \"example.com/shop/app\"\n\nfunc main() {}\n",
+		"use/use.go": "package use\n\nimport _ \"example.com/shop/app\"\n",
+	}
+	repository := repositoryThatChanged(t, first, func(commit int) map[string]string {
+		more := fmt.Sprintf("\n// %d\n", commit)
+		changed := map[string]string{"app/app.go": first["app/app.go"] + more, "near/near.go": first["near/near.go"] + more}
+		if commit < 20 {
+			changed["b/b.go"] = first["b/b.go"] + more
+		}
+		if commit < 16 {
+			changed["a/a.go"] = first["a/a.go"] + more
+		}
+		return changed
+	})
+
+	for _, test := range []struct {
+		options analysis.Options
+		isSaid  bool
+	}{{analysis.Options{Path: repository, MaxDependencies: &limit}, true}, {analysis.Options{Path: repository, MaxDependencies: &limit, WithoutHistory: true}, false}} {
+		got := run(t, test.options)
+
+		at := slices.IndexFunc(got.Report.Issues, func(issue balance.Issue) bool { return issue.Kind == balance.HighEfferentCoupling })
+		const says = " Of the 2, it changed with example.com/shop/b the most: 20 of its 30 commits in the window of the history changed both."
+		if at < 0 || strings.Contains(got.Report.Issues[at].Description, says) != test.isSaid {
+			t.Errorf("without the history: %t, the issues are %+v, want one that says %t\n%q", test.options.WithoutHistory, got.Report.Issues, test.isSaid, says)
+		}
+	}
 }

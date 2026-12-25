@@ -42,7 +42,8 @@ type History struct {
 	repository string
 	// changes are those of the counted commits and of the wide ones, the last commit first.
 	changes []Change
-	// byCommit is what git told of each commit of the window, tests included.
+	// byCommit is what git told of each commit of the window, whole: with the tests, and with what is no part of the project, as
+	// another history may be of a moment at which it was.
 	byCommit map[string]change
 }
 
@@ -59,19 +60,20 @@ const MaxDirectories = 8
 // DefaultMonths is the window when none is given.
 const DefaultMonths = 6
 
-// Read reads the commits of the whole repository that holds the path, from that number of calendar months before the
+// Read reads the commits of the whole repository that holds the place, from that number of calendar months before the
 // present. Zero months stand for none given, and a negative number is an error. A history that cannot be read whole is
 // an error, ErrNoRepository, ErrNoGit, OldGit, UnreadIndex or ErrGitFailed when git is why.
-func Read(path string, months int, present time.Time) (History, error) {
-	root, err := repositoryOf(path)
+// What a commit did in a directory that is no part of the project, by its absolute path, is as if it were not there.
+func (p *Place) Read(months int, present time.Time, isPart func(directory string) bool) (History, error) {
+	root, err := p.repository()
 	if err != nil {
 		return History{}, err
 	}
-	return readFrom(root, "HEAD", months, present, nil)
+	return readFrom(root, "HEAD", months, present, nil, isPart)
 }
 
 // readFrom reads the commits of the window among this one and all those before it, and does not ask git for what is known of them.
-func readFrom(root, last string, months int, present time.Time, known map[string]change) (History, error) {
+func readFrom(root, last string, months int, present time.Time, known map[string]change, isPart func(directory string) bool) (History, error) {
 	if months < 0 {
 		return History{}, fmt.Errorf("a history of %d months: the number cannot be negative", months)
 	}
@@ -88,13 +90,15 @@ func readFrom(root, last string, months int, present time.Time, known map[string
 		WideDirectoryCommits: map[string]int{}, repository: root, byCommit: map[string]change{},
 	}
 	together, seen := map[[2]string]int{}, map[directoryOnDay]bool{}
-	for _, each := range changes {
-		history.byCommit[each.commit] = each
+	isIn := partIn(root, isPart)
+	for _, whole := range changes {
+		history.byCommit[whole.commit] = whole
+		each := whole.of(isIn)
 		isSweep := len(each.written) > maxGoFilesOfPairs
-		files := slices.DeleteFunc(slices.Clone(each.written), isTest)
-		directories := directoriesOf(slices.DeleteFunc(slices.Clone(each.touched), isTest))
+		files := slices.DeleteFunc(each.written, isTest)
+		directories := directoriesOf(slices.DeleteFunc(each.touched, isTest))
 		isWide := len(directories) > MaxDirectories
-		history.changes = append(history.changes, Change{Files: each.versions, commit: each.commit})
+		history.changes = append(history.changes, Change{Files: each.versions, commit: each.commit, isWide: isWide})
 		if isWide {
 			history.Wide++
 			for _, directory := range directories {
@@ -111,6 +115,25 @@ func readFrom(root, last string, months int, present time.Time, known map[string
 	}
 	history.Pairs = pairsOf(together, history.Commits)
 	return history, nil
+}
+
+// ChangedWith gives how many of the commits that DirectoryCommits counts for a directory changed each other one too.
+func (h History) ChangedWith(directory string) map[string]int {
+	with := map[string]int{}
+	for _, each := range h.changes {
+		changed := map[string]bool{}
+		for _, file := range each.Files {
+			changed[path.Dir(file.Path)] = true
+		}
+		if each.isWide || !changed[directory] {
+			continue
+		}
+		delete(changed, directory)
+		for other := range changed {
+			with[other]++
+		}
+	}
+	return with
 }
 
 // count adds one commit to the history, to each file that it wrote and to each directory that it changed. One that changed

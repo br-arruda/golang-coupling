@@ -67,16 +67,11 @@ jobs:
       - run: go build ./...
       # The tests make repositories, so a failure may be of this git.
       - run: git version
-      # A test that skips itself is silent without `-v`, which also tells each one that passed: those are left out here.
-      # The default shell of Windows is PowerShell.
-      - name: Test, and list the tests skipped on this system
+      # It tells the tests skipped on this system and the slowest ones, and has the limit of time. The default shell of
+      # Windows is PowerShell.
+      - name: Test, and list what was skipped and what was slow on this system
         shell: bash
-        run: |
-          status=0
-          go test -v ./... 2>&1 | tee "$RUNNER_TEMP/tests.txt" | grep -vE '^(=== |PASS$)|^ *--- PASS: ' || status=$?
-          echo "Skipped on this system, for the reasons above:"
-          grep -E '^ *--- SKIP: ' "$RUNNER_TEMP/tests.txt" || echo "none"
-          exit "$status"
+        run: scripts/run-tests.sh ./...
 
   oldest-git:
     name: Test with the oldest git

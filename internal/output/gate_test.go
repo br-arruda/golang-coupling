@@ -22,7 +22,7 @@ func TestTheGateShowsTheGradeTheNumbersAndWhatBlocks(t *testing.T) {
 Grade: D  ✅ PASSED
 
 Metrics:
-  Balance Score: 0.82/1.00
+  Balance Score (mean of the couplings): 0.82/1.00
   Critical issues: 1
   High issues: 2
   Medium issues: 3
@@ -36,7 +36,7 @@ Grade: D  ❌ FAILED
 Capped by that.
 
 Metrics:
-  Balance Score: 0.82/1.00
+  Balance Score (mean of the couplings): 0.82/1.00
   Critical issues: 1
   High issues: 2
   Medium issues: 3

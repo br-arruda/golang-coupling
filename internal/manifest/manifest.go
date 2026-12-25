@@ -27,6 +27,8 @@ type Facts struct {
 	// GitWords are those with which git failed, when that is why: the text of the error, without "git failed" before it.
 	// When it is that git is too old, they say which one there is and which is needed, and when it is the index, what it is.
 	GitWords string
+	// IndexRemedy is what a person can do where the index is why.
+	IndexRemedy string
 	// Edges is the number of commits of the window at the edge of a shallow clone.
 	Edges int
 	// WideCommits is the number of commits of the window left out because they changed more than MaxPackages packages.
@@ -59,6 +61,8 @@ type Facts struct {
 
 	// NotBuilt are the files that do not build for the platform.
 	NotBuilt []string
+	// BehindTags are the files that build for it only with a tag, and Tags are those tags, each once.
+	BehindTags, Tags []string
 	// NotCheckedOut are the Go files that the repository has and a sparse checkout does not.
 	NotCheckedOut []string
 	// SparseBelow are the directories of the repositories that leave them out, when one of these is not the one of the analyzed

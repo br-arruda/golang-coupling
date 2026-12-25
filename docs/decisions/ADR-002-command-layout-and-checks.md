@@ -1,7 +1,7 @@
 # ADR-002 — The command, the layout of the module and its checks
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24: which git commands are used and what they ask of git, the release check, and the finding of SonarQube about the `PATH`; and what the command prints is one thing at a time, by one table of its flags. Revised again with bugs 90 and 99 and story 95: the oldest git that is supported and the job that tests with it, what keeps git from writing while it reads an index, and the linters of the workflows and of the scripts
+**Status:** Accepted — revised in place on 2026-12-24: which git commands are used and what they ask of git, the release check, and the finding of SonarQube about the `PATH`; and what the command prints is one thing at a time, by one table of its flags. Revised again with bugs 90 and 99 and story 95: the oldest git that is supported and the job that tests with it, what keeps git from writing while it reads an index, and the linters of the workflows and of the scripts. Revised again on 2026-12-25 with bugs 103, 104, 113 and 114: a name that cannot be read is quoted in every output, where a directory is in its repository is asked of git, one script runs the tests with their limit of time, and no value of an option is the name of a program for an older git. Revised again with story 105: the check lints every script and every composite action that git has, and a rule of a linter is turned off only with its reason beside it.
 
 ## Context
 
@@ -41,13 +41,29 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
 **The checks**
 
 - `mise run check` is the one command for a person, an agent and CI: formatting (`gofmt`), `go vet`,
-  `golangci-lint` and the tests, which write the coverage profile `coverage/go.out`.
+  `golangci-lint` and the tests, which write the coverage profile `coverage/go.out`. One script runs
+  the tests, `scripts/run-tests.sh`, for the check, for the workflow and for the job of the oldest
+  git, so that their limit of time is written once: 20 minutes for each package, where `go test`
+  gives ten and two packages had grown past them on Windows, with no test that hangs (bug 113). It
+  prints the tests that were skipped, the time of each package and the 30 slowest tests, also when a
+  package runs out of time.
 - `mise.toml` pins the versions of the tools that are not Go itself.
 - The check also lints the workflows and the scripts, with `actionlint` 1.7.12, `shellcheck` 0.12.0
   at its lowest level, `style`, and `zizmor` 1.33.1, which runs offline so that a commit has the
   same answer on every day. They are tools of the `lint` task alone, so no other task installs them.
-  The jobs of the release use no cache, because a workflow that publishes should take nothing that
-  another run left (story 95).
+  The check lints what runs with no compiler that reads it (story 105): the files are those that git
+  has, and the new ones that it does not ignore — each shell script, by its name or by a first line
+  that names a shell; the workflows; and the composite actions. `actionlint` reads no steps of an
+  action, so it is given each one as a workflow that is called with its inputs, by `yq` 4.55.1, and
+  `zizmor` reads the actions too and fails on one that it cannot read. What turns a rule of these
+  linters off, in a script, in a workflow, in an action or in a configuration, has its reason beside
+  it, or the check fails. A test puts in one mistake of each kind, 21 in all, and wants it told, as
+  a linter that reads nothing finds nothing. The jobs of a release take no cache and no artifact of
+  another run: `zizmor` refuses the caches that it knows, and the one of
+  `docker/setup-buildx-action`, on by default, is turned off by hand. Not read: a script inside
+  another one, as what a heredoc writes; the commands in `mise.toml` and in the `Dockerfile`; and a
+  rule that is turned off by a flag or by a variable of the environment. The jobs of the release use
+  no cache, because a workflow that publishes should take nothing that another run left (story 95).
 - GitHub Actions runs the check on Linux for every pull request and every push to `master`, builds
   and tests on macOS on Intel and on Windows, and runs the SonarQube Cloud scan (organization
   `br-arruda`, region `us`), which waits for the quality gate. The actions are pinned by commit.
@@ -95,12 +111,37 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   the shared part of a split index is its name, and one that differs is refused, as git refuses it.
   So is a split index with no name for its shared part, as `index.skipHash` leaves it, which git
   reads as if it had only what changed. The copy has a checksum that holds (bug 99).
+- What the tool writes outside the repository is in one directory of the run, `golang-coupling-*` in
+  the temporary directory, readable by its owner only and there only while it has something: the
+  copy of a revision, the copy of an index, and the index apart of a sparse checkout before git
+  2.41. One place removes it, at the normal end or on a signal that can be heard: on Unix SIGHUP,
+  SIGINT, SIGQUIT, SIGABRT and SIGTERM; on Windows Ctrl+C, Ctrl+Break, a closed terminal and the end
+  of the session. It is removed before the answer is written, and a command that a signal ended
+  gives no answer. The removal does not wait for a git that still runs; on Windows, where an open
+  file cannot be removed, it is tried again for about a second. SIGKILL and a loss of power leave
+  the directory behind, and no later run removes it. As first written, the copy of an index was
+  removed only at the normal end, and the review of round 14 saw it stay in 22 of 72 interrupted
+  runs (bug 99).
 - The only other program is the one that opens the browser for `--web`, the opener of the system,
   started in one place and never with `--no-open` (ADR-009). A test fails when a third place starts
   a program.
+- The monitor of the file system is turned off with `core.fsmonitor=` and no value, for every git:
+  before 2.36 any value is the name of a program to start. Until bug 114 the tool passed `false`, so
+  with a git before 2.36 it started the program named `false` of the `PATH`, and the sentence that
+  only two programs are started was untrue for it. What else the tool passes was read in the
+  documentation of git 2.34 and means there what it means now, or is not known there and has another
+  way.
 - The history is read with the plumbing commands of git (`rev-parse`, `rev-list`, `diff-tree`), whose
   output does not follow the settings of a person, and never by the words of a message of git, which
   change with its version and its language.
+- Where the analyzed directory is in its repository is asked of git, and not taken from two absolute
+  paths: git and Go may write the same directory in two ways, as behind a junction or a drive made
+  by `subst` on Windows (bug 104).
+- A name with a character that a person cannot read as it is — a control character, one that is not
+  seen, one that turns the text around — is shown as Go quotes it in every text and error of the
+  command, and the words that the tool passes on from git and from the system are escaped the same
+  way; a document has the name itself, escaped as JSON does. One package has the rule,
+  `internal/legible` (bug 103).
 - The oldest git that is supported is 2.34, the one of Ubuntu 22.04. A job of the workflow runs
   every test with it, in a container, and `mise run oldest-git-check` does the same on a machine
   with Docker. With an older one no history and no revision is read: an analysis goes on and says

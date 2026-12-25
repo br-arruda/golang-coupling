@@ -18,6 +18,8 @@ type Change struct {
 	Files []FileChange
 
 	commit string
+	// isWide says that it changed too many directories to be evidence of any.
+	isWide bool
 	// paired are the files that it changed together with others, none for a commit that says nothing of pairs.
 	paired []string
 }

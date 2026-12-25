@@ -61,6 +61,7 @@ func TestTheComparisonOfASmallRepositoryIsTheOneThatIsKept(t *testing.T) {
 }
 
 func TestTheFlagsOfTheAnalysisAndOfTheOutputGoWithTheBaseline(t *testing.T) {
+	t.Parallel()
 	root := changedShop(t)
 	stable := filepath.Join(root, "stable.toml")
 	write(t, stable, "[subdomains]\ngeneric = ['internal/rates', 'internal/nothing']\n")
@@ -173,6 +174,7 @@ func TestWithABaselineTheGateFailsOnlyOnWhatIsNewOrRose(t *testing.T) {
 }
 
 func TestTheDocumentHasTheDifferenceFromTheBaseline(t *testing.T) {
+	t.Parallel()
 	root := changedShop(t)
 	for _, want := range []string{
 		`
@@ -233,6 +235,7 @@ func TestTheRevisionIsLookedForBeforeTheAnalysisIsMade(t *testing.T) {
 }
 
 func TestACouplingWhoseVariableStartedToChangeIsWorsenedAndStopsTheGate(t *testing.T) {
+	t.Parallel()
 	root := projectOf(t, shop)
 	git(t, root, "init", "--quiet", "--initial-branch=main")
 	for change := range 26 {
@@ -286,6 +289,7 @@ func TestTheGatePassesOnGeneratedCodeThatGitIgnoresUntilAChangeWritesInIt(t *tes
 
 // Two examples declare the same module path, both moved and every file of both was edited: nothing tells which is which.
 func TestIssuesOfAModuleThatNobodyKnowsWhichItWasAreNotComparedAndFailNoGate(t *testing.T) {
+	t.Parallel()
 	example := func(directory, edit, code string) map[string]string {
 		return map[string]string{
 			directory + "/go.mod":     "module example\n",
@@ -325,6 +329,11 @@ func TestIssuesOfAModuleThatNobodyKnowsWhichItWasAreNotComparedAndFailNoGate(t *
 	wantSaidOnce(t, review, "  New: 0, worsened: 0, resolved: 0, no worse than they were: 0, not compared: 1\n", "  Not compared, as nobody knows what they were at HEAD:\n    - [High] Cascading Change Risk: ",
 		"so their uses of other packages are not told of the revision, and their couplings there are not compared: an issue about them is told apart.")
 	wantSaidOnce(t, reviewed, `"not_compared_issues": [`, `"new_issues": []`)
+	issues := at(t, agentOf(t, "--changed-since", "HEAD", root), "issues")
+	told := at(t, issues, "not_compared", "entries", 0).(map[string]any)
+	if _, isTold := told["has_changed_package"]; len(at(t, issues, "new", "entries").([]any)) != 0 || told["issue_type"] != "Cascading Change Risk" || isTold {
+		t.Errorf("the issues for an agent are %v, want one that is not compared, of which it is not said whether a package changed, and none that is new", issues)
+	}
 }
 
 // The code of the revision used a name that the generated code of now does not have, in the same place.

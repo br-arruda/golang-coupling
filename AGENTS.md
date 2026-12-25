@@ -45,6 +45,7 @@ The command prints the report, or one of these in its place:
 | `--summary` | A short text |
 | `--json` | One document, for a program |
 | `--ai` | A short text for a coding agent |
+| `--agent` | One JSON document for a coding agent, with a limit on each list: of `--changed-since REF`, or of the package of `--focus PACKAGE` |
 | `--check` | A quality gate, which fails with the exit code 1 |
 | `--baseline REF` | The issues that are new, resolved or worsened since a revision; with `--check`, a gate on them |
 | `--changed-since REF` | What changed since a revision: the issues that the change made, and what each package declares |
@@ -67,6 +68,7 @@ The command prints the report, or one of these in its place:
 | `internal/config` | Reads `.coupling.toml` and matches its patterns |
 | `internal/analysis` | Joins the reading, the history, the configuration and the model into one answer |
 | `internal/manifest` | Tells what was not analyzed |
+| `internal/legible` | Writes a name so that a person can read it, whatever characters it has |
 | `internal/output` | Writes the answer: the texts and the documents |
 | `internal/web` | Serves the web panel: its pages, which are in the binary, the document that they show, the whole report, and the lines of code around a place that the evidence of an issue names |
 | `cmd/golang-coupling` | Reads the command line and chooses what is printed |

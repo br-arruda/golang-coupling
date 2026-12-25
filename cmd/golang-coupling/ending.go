@@ -4,10 +4,18 @@ import (
 	"cmp"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 )
+
+// inProgress is the number of commands that this process runs: one, and more only in the tests, which run several side by side.
+// What they write among the temporary files is in one directory of the process, so only one that is alone, as the last to end is, removes it.
+var inProgress struct {
+	sync.Mutex
+	number int
+}
 
 // untilEnded does this, and leaves nothing among the temporary files afterward, nor when the person or the system ends the
 // command meanwhile. Then it does not return.
@@ -24,8 +32,26 @@ func untilEnded(do func() (passed bool, err error)) (passed bool, err error) {
 		case <-done:
 		}
 	}()
+	addInProgress(1)
+	defer addInProgress(-1)
 	passed, err = do()
-	return passed, cmp.Or(err, churn.RemoveTemporary())
+	return passed, cmp.Or(err, removeTemporary())
+}
+
+func addInProgress(number int) {
+	inProgress.Lock()
+	defer inProgress.Unlock()
+	inProgress.number += number
+}
+
+// removeTemporary removes what is left among the temporary files.
+func removeTemporary() error {
+	inProgress.Lock()
+	defer inProgress.Unlock()
+	if inProgress.number > 1 {
+		return nil
+	}
+	return churn.RemoveTemporary()
 }
 
 // hearEnding gives the signals with which the person or the system ends the command, which from then on do not end it by

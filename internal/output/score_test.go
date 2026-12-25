@@ -28,7 +28,7 @@ func TestEveryTextRoundsAScoreInTheSameWay(t *testing.T) {
 			"the gate":    written(t, Gate{Summary: summary}),
 			"the report":  written(t, Report{Summary: summary}),
 		} {
-			if !strings.Contains(text, "Balance Score: "+want+"/1.00") && !strings.Contains(text, "| Balance Score | "+want+"/1.00 |") {
+			if !strings.Contains(text, "Balance Score (mean of the couplings): "+want+"/1.00") && !strings.Contains(text, "| Balance Score (mean of the couplings) | "+want+"/1.00 |") {
 				t.Errorf("with the score %v, %s is\n%s\nwant in it the balance score %s", score, name, text, want)
 			}
 		}
@@ -50,7 +50,7 @@ func TestADocumentRoundsAScoreToAnEndOfTheScaleOnlyWhenItIsThere(t *testing.T) {
 
 	report := balance.Report{Score: 0.99996}
 	document := JSON{Summary: Summary{Project: shop(), Report: report}}
-	if text := written(t, document.Summary); !strings.Contains(text, "| Balance Score: 0.99/1.00 |") {
+	if text := written(t, document.Summary); !strings.Contains(text, "| Balance Score (mean of the couplings): 0.99/1.00 |") {
 		t.Errorf("the summary is\n%s\nwant its score below 1", text)
 	}
 	if text := written(t, document); !strings.Contains(text, "\"health_score\": 0.9999,\n") {
