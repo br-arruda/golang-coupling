@@ -12,6 +12,7 @@ func namesOf(facts Facts) map[string][]string {
 		"packages-not-read":            facts.PackagesNotRead,
 		"modules-unused":               facts.ModulesUnused,
 		"files-not-built":              facts.NotBuilt,
+		"files-behind-tags":            facts.BehindTags,
 		"files-excluded":               facts.Excluded,
 		"files-unreadable":             facts.Unreadable,
 		"directories-unreadable":       facts.Closed,

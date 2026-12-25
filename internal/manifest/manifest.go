@@ -59,6 +59,8 @@ type Facts struct {
 
 	// NotBuilt are the files that do not build for the platform.
 	NotBuilt []string
+	// BehindTags are the files that build for it only with a tag, and Tags are those tags, each once.
+	BehindTags, Tags []string
 	// NotCheckedOut are the Go files that the repository has and a sparse checkout does not.
 	NotCheckedOut []string
 	// Submodules are those that are not checked out and with which the project is built.

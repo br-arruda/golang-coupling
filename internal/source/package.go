@@ -39,7 +39,7 @@ func (d *Discovery) addPackage(from directory, module Module, excludes func(file
 			d.Inputs = append(d.Inputs, file)
 		}
 		if reason != "" {
-			d.LeftOut = append(d.LeftOut, LeftOut{Path: file, Reason: reason})
+			d.LeftOut = append(d.LeftOut, leftOutFor(reason, file))
 			continue
 		}
 		names = append(names, clause.Name.Name)

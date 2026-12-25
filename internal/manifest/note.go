@@ -95,6 +95,7 @@ func notes(facts Facts, unknown lost) []Note {
 		{"files-not-built", listed(facts.NotBuilt,
 			"file {names} does not build for "+facts.Platform+", so "+unknown.inOne+" unknown",
 			"files {names} do not build for "+facts.Platform+", so "+unknown.inMany+" unknown")},
+		{"files-behind-tags", behindTags(facts, unknown)},
 		{"files-excluded", listed(facts.Excluded,
 			"file {names} was left out by the configuration, so "+unknown.inOne+" unknown",
 			"files {names} were left out by the configuration, so "+unknown.inMany+" unknown")},
@@ -315,6 +316,20 @@ func outsideNotRead(happened bool) string {
 		return ""
 	}
 	return "The packages outside the project were not read, so references that pass through their types may be missing."
+}
+
+// behindTags tells the files that build for the platform with a tag apart from those for another one: the analysis sets no tag.
+func behindTags(facts Facts, unknown lost) string {
+	if len(facts.BehindTags) == 0 {
+		return ""
+	}
+	tags := "tag "
+	if len(facts.Tags) > 1 {
+		tags = "tags "
+	}
+	tags += enumerated(facts.Tags) + ", which the analysis does not set, so "
+	return listed(facts.BehindTags, "file {names} was left out for the "+tags+unknown.inOne+" unknown",
+		"files {names} were left out for the "+tags+unknown.inMany+" unknown")
 }
 
 // about is a sentence with this text between its two parts, or nothing when there is no text.

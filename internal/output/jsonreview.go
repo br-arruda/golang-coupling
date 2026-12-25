@@ -147,8 +147,9 @@ type unknownDocument struct {
 	Rearranged []memberDocument `json:"structs_with_other_order_or_more_fields"`
 	Tagged     []memberDocument `json:"fields_with_another_tag"`
 	Promoted   []memberDocument `json:"new_members_among_embedded_types"`
-	// OtherPlatform is how many files of the project were not read, whose uses are in no list.
+	// OtherPlatform and BehindTags are how many files of the project were not read, whose uses are in no list.
 	OtherPlatform int `json:"files_for_other_platforms"`
+	BehindTags    int `json:"files_behind_build_tags"`
 	// AtRevision are the notes about the revision that those of the manifest do not have.
 	AtRevision []unseenDocument `json:"notes_of_revision"`
 }
@@ -200,6 +201,7 @@ func (r ReviewJSON) Write(w io.Writer) error {
 			Rearranged:  listOf(r.Unknown.Rearranged, memberOf), Tagged: listOf(r.Unknown.Tagged, memberOf), Promoted: listOf(r.Unknown.Promoted, memberOf),
 
 			OtherPlatform: r.Unknown.OtherPlatform,
+			BehindTags:    r.Unknown.BehindTags,
 			AtRevision:    listOf(r.notesOfRevision(), noteDocument),
 		},
 		Manifest: manifestOf(r.Unknown.Manifest),

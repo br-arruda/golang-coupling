@@ -114,7 +114,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 	for _, each := range found.LeftOut {
 		directory := filepath.Dir(each.Path)
 		switch each.Reason {
-		case Excluded, Unreadable, NotCheckedOut, NotBuilt:
+		case Excluded, Unreadable, NotCheckedOut, NotBuilt, BehindTag:
 			notRead[directory] = append(notRead[directory], each.Path)
 		case TestFile:
 			tests[directory] = append(tests[directory], each.Path)

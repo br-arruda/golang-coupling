@@ -39,6 +39,8 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		InSubmodules:         inSubmodules(found),
 		ModulesUnused:        unusedIn(found),
 		NotBuilt:             leftOut(found, source.NotBuilt),
+		BehindTags:           leftOut(found, source.BehindTag),
+		Tags:                 tagsOf(found),
 		Excluded:             leftOut(found, source.Excluded),
 		Unreadable:           leftOut(found, source.Unreadable),
 		Closed:               closed(found),
@@ -125,6 +127,18 @@ func leftOut(found *source.Discovery, reason source.Reason) []string {
 		}
 	}
 	return files
+}
+
+// tagsOf are the tags with which the files that are left out for want of one are built, each once and in alphabetical order.
+func tagsOf(found *source.Discovery) []string {
+	var tags []string
+	for _, each := range found.LeftOut {
+		if each.Tags != "" {
+			tags = append(tags, strings.Split(each.Tags, ",")...)
+		}
+	}
+	slices.Sort(tags)
+	return slices.Compact(tags)
 }
 
 // submodulesIn are those that are not checked out and that the configuration does not leave out: the ones with which the project

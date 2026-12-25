@@ -19,26 +19,37 @@ const maxFreeTags = 8
 // architecture, cgo, the compiler and the version of Go are those of the platform, and any other tag is one that a build of the
 // project may set. What cannot be told is taken as built by some choice; of a file that is not there only the name tells.
 func canBeBuilt(file string) bool {
+	tags, isKnown := tagsFor(file)
+	return !isKnown || tags != nil
+}
+
+// tagsFor are the fewest tags that build a file for the platform of the analysis: none for one that is built with no tag, and
+// nil for one that no choice of tags builds. It is false for a file of which that cannot be told.
+func tagsFor(file string) (tags []string, isKnown bool) {
 	text, err := os.ReadFile(file)
 	if err != nil {
 		text = []byte("package any\n")
 	}
-	tags := freeTags(text)
-	if len(tags) > maxFreeTags {
-		return true
+	free := freeTags(text)
+	if len(free) > maxFreeTags {
+		return nil, false
 	}
-	for choice := range 1 << len(tags) {
-		var chosen []string
-		for i, tag := range tags {
+	for choice := range 1 << len(free) {
+		chosen := []string{}
+		for i, tag := range free {
 			if choice&(1<<i) != 0 {
 				chosen = append(chosen, tag)
 			}
 		}
-		if builds, err := platformWith(chosen, text).MatchFile(filepath.Dir(file), filepath.Base(file)); builds || err != nil {
-			return true
+		builds, err := platformWith(chosen, text).MatchFile(filepath.Dir(file), filepath.Base(file))
+		if err != nil {
+			return nil, false
+		}
+		if builds && (tags == nil || len(chosen) < len(tags)) {
+			tags = chosen
 		}
 	}
-	return false
+	return tags, true
 }
 
 // platformWith is the platform of the analysis with these tags, for which every file has this text.

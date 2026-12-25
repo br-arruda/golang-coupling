@@ -75,7 +75,8 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	reviewer.findTests(rules{r.settings, r.root, r.root})
 	facts := now.facts
 	facts.PackagesNotRead = slices.DeleteFunc(slices.Clone(facts.PackagesNotRead), reviewer.isRemoved)
-	made.Unknown.Manifest, made.Unknown.OtherPlatform = manifest.OfChange(facts), len(facts.NotBuilt)
+	made.Unknown.Manifest = manifest.OfChange(facts)
+	made.Unknown.OtherPlatform, made.Unknown.BehindTags = len(facts.NotBuilt), len(facts.BehindTags)
 	made.Unknown.AtRevision = slices.DeleteFunc(r.notesOfReview(there, was, then, now), func(each manifest.Note) bool {
 		return slices.Contains(made.Unknown.Manifest.Notes, each)
 	})
@@ -159,6 +160,7 @@ var reasonsOf = map[source.Reason]review.Reason{
 	source.Excluded:       review.Excluded,
 	source.NotCheckedOut:  review.NotCheckedOut,
 	source.NotBuilt:       review.NotBuilt,
+	source.BehindTag:      review.BehindTag,
 }
 
 // sideOf sorts what was found in the directory, which does not have what is absent.
@@ -284,7 +286,8 @@ func (r *reviewer) around(of whole, directory string) source.Around {
 		}
 	}
 	for _, file := range of.found.LeftOut {
-		if (file.Reason == source.NotBuilt || file.Reason == source.Excluded) && pathFrom(of.root, filepath.Dir(file.Path)) == directory {
+		isUnread := file.Reason == source.NotBuilt || file.Reason == source.BehindTag || file.Reason == source.Excluded
+		if isUnread && pathFrom(of.root, filepath.Dir(file.Path)) == directory {
 			unread = append(unread, textOf(file.Path))
 		}
 	}

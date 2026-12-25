@@ -100,6 +100,9 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 		{"files-not-built", Facts{NotBuilt: one}, Facts{NotBuilt: two},
 			"1 file (a) does not build for linux/amd64 with cgo, so the couplings in it are unknown.",
 			"2 files (a and b) do not build for linux/amd64 with cgo, so the couplings in them are unknown."},
+		{"files-behind-tags", Facts{BehindTags: one, Tags: []string{"slicelabels"}}, Facts{BehindTags: two, Tags: []string{"pro", "ignore"}},
+			"1 file (a) was left out for the tag slicelabels, which the analysis does not set, so the couplings in it are unknown.",
+			"2 files (a and b) were left out for the tags ignore and pro, which the analysis does not set, so the couplings in them are unknown."},
 		{"files-excluded", Facts{Excluded: one}, Facts{Excluded: two},
 			"1 file (a) was left out by the configuration, so the couplings in it are unknown.",
 			"2 files (a and b) were left out by the configuration, so the couplings in them are unknown."},
@@ -238,7 +241,7 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
-		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "ties-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "modules-unused", "files-not-built", "files-excluded", "files-unreadable",
+		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "ties-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "modules-unused", "files-not-built", "files-behind-tags", "files-excluded", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
 		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
@@ -281,7 +284,7 @@ func TestTheNotesOfTheHistoryAndOfTheVolatilityAreToldApartFromThoseOfWhatWasRea
 				want = append(want, note)
 			}
 		}
-		if len(want) != 15 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
+		if len(want) != 16 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
 			t.Errorf("the notes of what was read are\n%q, want\n%q and all the blind spots", got.Notes, want)
 		}
 		if again := New(each); !slices.Equal(all.Notes, again.Notes) {
@@ -295,7 +298,7 @@ func everything() Facts {
 	return Facts{
 		Platform: platform, NoHistory: TurnedOff, Edges: 1, WideCommits: 1, PartialModule: "example.com/app",
 		ConfigurationOutside: "../.coupling.toml", OutsideNotRead: true, ExportsNotRead: true, TiesNotRead: 1,
-		NotBuilt: []string{"a.go"}, Excluded: []string{"b.go", "c.go"}, Unreadable: []string{"d.go"}, Mixed: []string{"e"},
+		NotBuilt: []string{"a.go"}, BehindTags: []string{"t.go"}, Tags: []string{"pro"}, Excluded: []string{"b.go", "c.go"}, Unreadable: []string{"d.go"}, Mixed: []string{"e"},
 		Closed: []string{"m"}, Untied: []string{"n.go"}, UntiedNames: 1, UntiedAlone: []string{"o.go"}, UntiedAloneNames: 1, Missing: []string{"p.go"}, MissingNames: 1,
 		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, ImportCycles: []string{"./i -> ./j -> ./i"},
 		Unmatched: []string{"subdomains.core: k"}, UnknownVolatility: []string{"./l"},
@@ -326,9 +329,9 @@ func TestThePairsWhoseTiesCouldNotBeReadAreTold(t *testing.T) {
 func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplings(t *testing.T) {
 	one, two := []string{"a.go"}, []string{"a.go", "b.go"}
 
-	got := append(OfChange(Facts{Platform: platform, NotBuilt: one, Excluded: one, Unreadable: one, PartialModule: "example.com/all", OutsideModules: one, NotCheckedOut: []string{"a/a.go"},
+	got := append(OfChange(Facts{Platform: platform, NotBuilt: one, BehindTags: one, Tags: []string{"pro"}, Excluded: one, Unreadable: one, PartialModule: "example.com/all", OutsideModules: one, NotCheckedOut: []string{"a/a.go"},
 		Submodules: []string{"lib"}, SubmodulesUnused: []string{"ui"}}).Notes,
-		OfChange(Facts{Platform: platform, NotBuilt: two, Excluded: two, Unreadable: two}).Notes...)
+		OfChange(Facts{Platform: platform, NotBuilt: two, BehindTags: two, Tags: []string{"pro"}, Excluded: two, Unreadable: two}).Notes...)
 
 	want := []Note{
 		{"files-not-checked-out", "1 Go file in 1 directory (a) is not in this checkout, which is sparse, so what the code there uses and what changed in what it declares are unknown; " +
@@ -339,12 +342,14 @@ func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplin
 			"not be read as one of the project, and what the code there uses and what changed in what it declares are unknown if any of it is Go with no go.mod of its own; " +
 			"have it with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
 		{"files-not-built", "1 file (a.go) does not build for linux/amd64 with cgo, so what it uses and what changed in what it declares are unknown."},
+		{"files-behind-tags", "1 file (a.go) was left out for the tag pro, which the analysis does not set, so what it uses and what changed in what it declares are unknown."},
 		{"files-excluded", "1 file (a.go) was left out by the configuration, so what it uses and what changed in what it declares are unknown."},
 		{"files-unreadable", "1 file (a.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown."},
 		{"files-in-no-module", "1 Go file (a.go) is in no module that a go.mod defines, so it was not read."},
 		{"module-partly-read", "Only a part of the module example.com/all was read, as its go.mod is above the analyzed directory, and what " +
 			"its other packages use and what changed in them are unknown; analyze the directory of that go.mod to read all of it."},
 		{"files-not-built", "2 files (a.go and b.go) do not build for linux/amd64 with cgo, so what they use and what changed in what they declare are unknown."},
+		{"files-behind-tags", "2 files (a.go and b.go) were left out for the tag pro, which the analysis does not set, so what they use and what changed in what they declare are unknown."},
 		{"files-excluded", "2 files (a.go and b.go) were left out by the configuration, so what they use and what changed in what they declare are unknown."},
 		{"files-unreadable", "2 files (a.go and b.go) could not be read or parsed, so what they use and what changed in what they declare are unknown."},
 	}
