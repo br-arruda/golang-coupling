@@ -1,16 +1,19 @@
 import { el, pathParts, withCode } from './dom.mjs';
-import { issuePage, issuesPage, noIssue } from './issues.mjs';
-import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, showAll } from './parts.mjs';
+import { issuePage, issuesOf, issuesPage, noIssue } from './issues.mjs';
+import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, showAll, ways, withNumber, withSectionOf } from './parts.mjs';
 import { reportPage } from './report.mjs';
 import { addressOf } from './route.mjs';
 import { isNamed, nameIn, search } from './search.mjs';
+import { inRanking, startPage } from './start.mjs';
 
 const FIRST_OF_A_SEARCH = 50;
 
 /** The page of a route: its title, its content, and what is said to a person who does not see that it changed. The lists whose
  *  names are open are shown whole, and the code and the report have what the server gave of each place that was asked for and of
  *  the report. A button says in data-does what it does, and the panel does it. */
-export function pageOf(panel, route, open = [], code = new Map(), report = {}) {
+export const pageOf = (panel, route, ...drawnWith) => withSectionOf(route, drawnFor(panel, route, ...drawnWith));
+
+function drawnFor(panel, route, open = [], code = new Map(), report = {}) {
     switch (route.view) {
     case 'overview':
         return page(panel, 'Overview', overview(panel, open));
@@ -27,7 +30,9 @@ export function pageOf(panel, route, open = [], code = new Map(), report = {}) {
     case 'issue':
         return issuePage(panel, route.value, open, code);
     case 'report':
-        return reportPage(panel, report, open, route.section);
+        return reportPage(panel, report, open);
+    case 'start':
+        return startPage(panel, route.value, open);
     case 'search':
         return searchPage(panel, route.value, open);
     default:
@@ -80,6 +85,7 @@ function gradeSection(panel) {
             el('ul', { class: 'ways' },
                 panel.total_issues === 0 ? null : el('li', { class: 'next' },
                     el('a', { href: addressOf('issues') }, panel.total_issues === 1 ? 'See the issue' : `See the ${panel.total_issues} issues, the worst first`)),
+                el('li', null, el('a', { href: addressOf('start') }, 'See where to start')),
                 el('li', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed')),
                 el('li', null, el('a', { href: addressOf('report') }, 'Read the whole report')))),
         el('div', { class: 'counts' },
@@ -124,10 +130,10 @@ function inWords(area) {
  *  with its heading beside it, and the roles keep it a table for who does not see it. */
 function table(id, caption, places) {
     const number = (label, value) => el('td', { role: 'cell', class: 'number', 'data-label': label }, value ?? NOT_KNOWN);
-    return el('table', { id, role: 'table' },
+    return el('table', { role: 'table' },
         el('caption', { class: 'unseen' }, caption),
         el('thead', { role: 'rowgroup' }, el('tr', { role: 'row' }, ['Name', 'Depends on', 'Used by'].map((name, i) => el('th', { role: 'columnheader', scope: 'col', ...(i && { class: 'number' }) }, name)))),
-        el('tbody', { role: 'rowgroup' }, places.map(({ link, more, of }) => el('tr', { role: 'row' },
+        el('tbody', { role: 'rowgroup', id }, places.map(({ link, more, of }) => el('tr', { role: 'row' },
             el('th', { role: 'rowheader', scope: 'row' }, link, more ? el('span', { class: 'quiet' }, more) : null),
             number('Depends on', of.couplings_out), number('Used by', of.couplings_in)))));
 }
@@ -177,19 +183,36 @@ function packagePage(panel, pkg, open) {
             around ? el('p', null, 'It is in the directory ', el('a', { href: addressOf('directory', pkg.path) }, pathParts(directoryName(pkg.path))), `, with ${packages(around.packages)}.`) : null,
             pkg.not_read ? el('p', { class: 'notice' }, 'This package was not analyzed, so only what uses it is known.') : null,
             numbers('package', pkg.path, pkg.couplings_out, pkg.couplings_in)),
-        el('dl', { class: 'facts' },
-            el('div', null, el('dt', null, 'Volatility'), el('dd', null, level ?? NOT_KNOWN, el('span', { class: 'quiet' }, basis))),
-            subdomain ? el('div', null, el('dt', null, 'Subdomain'), el('dd', null, subdomain, el('span', { class: 'quiet' }, 'declared in the configuration'))) : null,
-            el('div', null, el('dt', null, 'Declares'),
-                el('dd', null, pkg.functions === undefined ? NOT_KNOWN : `${count(pkg.functions, 'function')}, ${count(pkg.types, 'type')}`))),
-        el('div', { class: 'reason' },
-            restsOn ? el('p', null, restsOn) : null,
-            forDependents ? el('p', null, forDependents) : null,
-            level || pkg.not_read ? null : el('p', null, 'If you know how much this package tends to change, name the package under ', command('[subdomains]'), ' in ', command('.coupling.toml'), '.'),
-            leftOut ? el('p', { class: 'quiet' }, leftOut) : null),
+        issuesSection(panel, pkg, open),
+        el('section', { 'aria-labelledby': 'volatility' }, el('h2', { id: 'volatility', tabindex: '-1' }, 'Volatility and declarations'),
+            el('dl', { class: 'facts' },
+                el('div', null, el('dt', null, 'Volatility'), el('dd', null, level ?? NOT_KNOWN, el('span', { class: 'quiet' }, basis))),
+                subdomain ? el('div', null, el('dt', null, 'Subdomain'), el('dd', null, subdomain, el('span', { class: 'quiet' }, 'declared in the configuration'))) : null,
+                el('div', null, el('dt', null, 'Declares'),
+                    el('dd', null, pkg.functions === undefined ? NOT_KNOWN : `${count(pkg.functions, 'function')}, ${count(pkg.types, 'type')}`))),
+            el('div', { class: 'reason' },
+                restsOn ? el('p', null, restsOn) : null,
+                forDependents ? el('p', null, forDependents) : null,
+                level || pkg.not_read ? null : el('p', null, 'If you know how much this package tends to change, name the package under ', command('[subdomains]'), ' in ', command('.coupling.toml'), '.'),
+                leftOut ? el('p', { class: 'quiet' }, leftOut) : null)),
         el('div', { class: 'halves' },
             ties(panel, 'Depends on', pkg.couplings_out, pkg.depends_on?.map(place), 'No dependency on another package of the project was found.', open),
             ties(panel, 'Used by', pkg.couplings_in, pkg.depended_on_by.map(place), 'No use by another package of the project was found.', open)));
+}
+
+/** The issues of a package, below why it is one of those to look at first when it is, and what to review in it after them. */
+function issuesSection(panel, pkg, open) {
+    const { issues, ranked, not_read: isNotRead } = pkg;
+    const { total, review } = panel.start.ranking;
+    return el('section', { class: 'of-package', 'aria-labelledby': 'issues' }, el('h2', { id: 'issues', tabindex: '-1' }, 'Issues'),
+        ranked ? [el('p', null, `${total === 1 ? 'The only package' : `Number ${ranked.place} of the ${total} packages`} to look at first. ${ranked.why}.`),
+            ways(['See the ranking', addressOf('start', '', inRanking(pkg))])] : null,
+        issues && issues.counted.length === 0 ? el('p', null, `${issues.others_left_out}.`) : null,
+        issues ? el('div', { class: 'grouped' }, issuesOf(panel, issues, '', open)) : null,
+        ranked ? el('p', null, review) : null,
+        issues || !isNotRead ? null : el('p', null, NOT_KNOWN),
+        issues || isNotRead ? null : [el('p', null, 'No issue of this package was found. That is no proof that there is none.'),
+            ways(['See what was not analyzed', addressOf('overview', '', 'not-analyzed')])]);
 }
 
 /** The name of a package or of a directory, in which each directory above it is a link. The "/" at the end of each is told
@@ -208,7 +231,7 @@ function nameWithLinks(panel, name, path) {
 
 /** How many packages the page is tied to, each number a link to the section that names them. */
 function numbers(view, path, out, used) {
-    const link = (label, number) => el('a', { href: addressOf(view, path, idOf(label)) }, `${label} ${number ?? NOT_KNOWN.toLowerCase()}`);
+    const link = (label, number) => el('a', { href: addressOf(view, path, idOf(label)) }, withNumber(label, number));
     return el('p', { class: 'numbers' }, link('Depends on', out), link('Used by', used));
 }
 

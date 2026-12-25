@@ -275,3 +275,20 @@ test('the way back to the lines that did not arrive asks for them again, and the
     for (let i = 0; i < 4; i += 1) await browser.settle();
     assert.equal(browser.focused, 'pre');
 });
+
+test('that the page of an issue has no such section is said with what is said of its lines, and not again for others', async () => {
+    const evidence = [21, 40].map(line => ({ file: 'cmd/shop/main.go', line, what: 'calls Of' }));
+    const none = 'The page of this issue has no such section.';
+    const browser = await browserAt('#/nowhere', shop({ issues: [issue('worst', { evidence })] }));
+    browser.givesLines(address => around(numberOf(address)));
+    const answer = browser.slow();
+    location.hash = '#/issue/worst?zzz';
+    await browser.settle();
+    assert.equal(browser.said, `${none} Loading the lines of cmd/shop/main.go…`);
+    answer();
+    for (let i = 0; i < 3; i += 1) await browser.settle();
+    assert.equal(browser.said, `${none} cmd/shop/main.go, lines 20 to 22`, 'the lines may arrive before what was said of the wait is heard');
+    await browser.toggle('evidence-0', true); // as a browser tells of one that is drawn open
+    await browser.toggle('evidence-1', true);
+    assert.equal(browser.said, 'cmd/shop/main.go, lines 39 to 41');
+});

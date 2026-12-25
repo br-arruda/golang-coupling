@@ -46,11 +46,15 @@ function placeIn(sections) {
     return last < 0 && tops[0] < innerHeight ? 0 : last;
 }
 
-/** Says of each table that is wider than its box on which sides more of it is out of sight. The stylesheet puts the sign there. */
+/** The space that the stylesheet has on each side of the text of a cell, which hides nothing when it is out of sight. */
+export const BESIDE_A_CELL = 8;
+
+/** Says of each table that is wider than its box on which sides more of what it has is out of sight. The stylesheet puts the sign
+ *  there. */
 export function signCuts(page) {
     for (const cut of page.querySelectorAll('.cut')) {
         const { scrollLeft, scrollWidth, clientWidth } = cut.querySelector('.wide');
-        const sides = [scrollLeft >= 1 && 'left', scrollWidth - clientWidth - scrollLeft >= 1 && 'right'].filter(Boolean);
+        const sides = [scrollLeft > BESIDE_A_CELL && 'left', scrollWidth - clientWidth - scrollLeft > BESIDE_A_CELL && 'right'].filter(Boolean);
         if (sides.join(' ') === (cut.getAttribute('data-more') ?? '')) continue;
         if (sides.length) cut.setAttribute('data-more', sides.join(' '));
         else cut.removeAttribute('data-more');

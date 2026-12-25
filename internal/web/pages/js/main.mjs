@@ -1,17 +1,18 @@
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
+import { sectionIn } from './parts.mjs';
 import { contentsAt, elementAt, markSection, placeOf, putContents, showInContents, signCuts } from './place.mjs';
-import { hasSection } from './report.mjs';
 import { addressOf, routeOf } from './route.mjs';
 import { search } from './search.mjs';
+import { openFor, stillOpen } from './start.mjs';
 import { failurePage, pageOf } from './views.mjs';
 
 const content = document.getElementById('content');
 const query = document.getElementById('query');
 const said = document.getElementById('said');
-const linksOf = node => [...node.querySelectorAll('a')];
 let panel = null;
 let failure = null;
-let last = null; // the route of the page that is shown, the lists that are open in it, and where the page was put for a section
+let last = null; // the route of the page that is shown, the lists that are open in it, where the page was put for a section, and
+// what is said of one that it does not have, until the person does more there
 let settled; // the wait for the end of a scroll
 const code = new Map(); // the lines around each place that was asked for, or why there are none
 let report = {}; // the report, once its view was opened, or why there is none
@@ -41,8 +42,10 @@ function show(page, isSaid = true) {
 }
 
 /** Draws the page that was reached, with these lists open, and says what it is unless it was said already. */
-function draw(open, isSaid) {
-    show(pageOf(panel, last.route, open, code, report), isSaid);
+function draw(open, isSaid = true) {
+    const page = pageOf(panel, last.route, open, code, report);
+    show(page, isSaid);
+    if (isSaid) last.none = page.none;
     last.open = open;
     open.forEach(read);
 }
@@ -61,7 +64,7 @@ async function read(id) {
         const hadFocus = box?.contains(document.activeElement);
         box?.replaceChildren(...[linesOf(evidence, id, state)].flat().filter(Boolean));
         if (hadFocus) (box.querySelector('button') ?? box.querySelector('pre'))?.focus({ preventScroll: true });
-        said.textContent = saidOf(evidence, state);
+        said.textContent = [last.none, saidOf(evidence, state)].filter(Boolean).join(' ');
     };
     const tries = (known?.tries ?? 0) + 1;
     put({ ...known, isTrying: true });
@@ -91,22 +94,21 @@ async function readReport() {
     } else draw(last.open);
 }
 
-const isSamePage = (a, b) => a.view === b.view && a.value === b.value;
-
 /** Shows the page of the address. It was just opened, a link was followed to it, the person went back or forward to it, or it arrived
  *  after it was tried again. A person who is writing in the search stays there. */
 function render(how) {
     if (!panel) return;
     const route = routeOf(location.hash);
-    if (!history.state?.open) keep({ open: openFirst(panel, route) });
-    const { open, scroll, focus, contents } = history.state;
+    const open = history.state?.open ?? openFirst(panel, route);
+    keep({ open: [...open, ...openFor(panel, route).filter(id => !open.includes(id))] });
+    const { scroll, focus, contents } = history.state;
     const isWriting = document.activeElement === query;
     last = { route };
     if (route.view === 'report' && !report.told) {
         reached = { how, scroll, focus, contents };
         if (!report.isTrying) readReport();
     }
-    draw(open);
+    draw(history.state.open);
     if (!isWriting || route.view !== 'search') query.value = route.view === 'search' ? route.value : '';
     const isNew = how === 'followed' || how === 'tried' || scroll === undefined;
     if (isNew && route.section && !isWriting) {
@@ -125,8 +127,8 @@ function render(how) {
 }
 
 function reach(section) {
-    const isThere = last.route.view !== 'report' || hasSection(report.told, section);
-    const heading = isThere && document.getElementById(section) || content.querySelector('h1');
+    const heading = sectionIn(content, section) ?? content.querySelector('h1');
+    if (heading.localName !== 'a') heading.setAttribute('tabindex', '-1'); // for a section to which no page has a link
     heading.scrollIntoView();
     heading.focus({ preventScroll: true });
     markSection(content, section);
@@ -138,8 +140,8 @@ addEventListener('popstate', () => {
     clearTimeout(settled);
     const how = history.state ? 'returned' : 'followed';
     if (how === 'followed') {
-        const isSame = last && isSamePage(last.route, routeOf(location.hash));
-        keep(isSame ? { open: last.open } : {});
+        const open = last && stillOpen(last.route, routeOf(location.hash), last.open);
+        keep(open ? { open } : {});
     }
     render(how);
 });
@@ -200,10 +202,11 @@ const does = {
         draw(open, false);
         scrollTo(0, scroll);
         markSection(content);
-        const whole = document.getElementById(list);
-        (linksOf(whole)[first] ?? whole.querySelectorAll('summary')[first] ?? whole.children[first]).focus({ preventScroll: true });
+        const row = document.getElementById(list).children[first]; // which may have many links
+        (row.querySelector('a') ?? row.querySelector('summary') ?? row).focus({ preventScroll: true });
     },
     async read({ evidence: id }) {
+        last.none = '';
         const again = () => document.getElementById(`lines-${id}`)?.querySelector('button');
         const reading = read(id);
         again()?.focus();
@@ -247,6 +250,7 @@ content.addEventListener('focusin', ({ target }) => keepFocus(target));
 
 // A detail that is opened is kept with the lists. The event does not bubble.
 content.addEventListener('toggle', ({ target }) => {
+    if (target.open && !last.open.includes(target.id)) last.none = ''; // it was heard; a browser tells also of those that are drawn open
     const others = last.open.filter(id => id !== target.id);
     last.open = target.open ? [...others, target.id] : others;
     keep({ open: last.open });
