@@ -55,6 +55,7 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		OutsideModules:       leftOut(found, source.OutsideModules),
 		TestSupport:          testSupportIn(found.Root, found.TestSupport),
 		MayBeTestSupport:     testSupportIn(found.Root, found.MayBeTestSupport),
+		SharingPath:          testSupportIn(found.Root, found.SharingPath),
 		Unmatched:            unmatched(settings, found, reading.Unread),
 	}
 	facts.OutsideNotRead = reading.OutsideNotRead

@@ -9,32 +9,22 @@ import (
 // Named lists by import path the packages of the project that a person may mean by this name. The whole of what DisplayName
 // shows, with its "./" or without it, or the whole of an import path means that package alone. Any other name means each
 // package of which one of the two ends with it, from a "/" on. A name that starts with "./" is always whole.
-func (p *Project) Named(name string) []Package {
-	return named(name, p.Packages(), Package.path, p.DisplayName)
-}
+func (p *Project) Named(name string) []Package { return p.named(name, p.Packages()) }
 
-// TestSupportNamed gives what a person reads for the packages that were read as test files are, of those that the name means so.
-func (p *Project) TestSupportNamed(name string) []string {
-	var names []string
-	for _, each := range named(name, p.testSupport, func(each supportPackage) string { return each.ImportPath }, p.nameOfSupport) {
-		names = append(names, p.nameOfSupport(each))
-	}
-	return names
-}
+// TestSupportNamed lists in the same way the packages that were read as test files are.
+func (p *Project) TestSupportNamed(name string) []Package { return p.named(name, p.testSupport) }
 
-func (p Package) path() string { return p.ImportPath }
-
-func named[P any](name string, packages []P, pathOf, nameOf func(P) string) []P {
+func (p *Project) named(name string, packages []Package) []Package {
 	name = filepath.ToSlash(name)
 	fromTheRoot := strings.HasPrefix(name, "./")
 	name = path.Clean(name)
-	var whole, ending []P
+	var whole, ending []Package
 	for _, pkg := range packages {
-		shown, importPath := path.Clean(nameOf(pkg)), pathOf(pkg)
+		shown := path.Clean(p.DisplayName(pkg))
 		switch {
-		case name == shown || name == importPath:
+		case name == shown || name == pkg.ImportPath:
 			whole = append(whole, pkg)
-		case strings.HasSuffix(shown, "/"+name) || strings.HasSuffix(importPath, "/"+name):
+		case strings.HasSuffix(shown, "/"+name) || strings.HasSuffix(pkg.ImportPath, "/"+name):
 			ending = append(ending, pkg)
 		}
 	}

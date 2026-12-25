@@ -1,11 +1,14 @@
 package source
 
 import (
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -15,19 +18,38 @@ type Requirements struct {
 	found *Discovery
 	// byModule are those of the go.mod of each module of the project, by the path that they ask for.
 	byModule map[string]map[string]coupling.Requirement
+	// inDirectory are, for each module of the project, those of its requirements that its build takes from a directory. What it takes
+	// from a published version is not among them, with a replace or without.
+	inDirectory map[string]map[string]bool
 }
 
 // Requirements reads the go.mod files of the modules of the project, and what the go.work files replace for them.
 func (d *Discovery) Requirements() Requirements {
-	all := Requirements{found: d, byModule: map[string]map[string]coupling.Requirement{}}
+	all := Requirements{found: d, byModule: map[string]map[string]coupling.Requirement{}, inDirectory: map[string]map[string]bool{}}
 	for _, module := range d.Modules {
 		required := requirementsOf(module.goMod)
-		for _, each := range d.workspaces {
-			each.markReplaced(module, required)
+		inDirectory := map[string]bool{}
+		for modulePath, place := range d.replacesFor(module, required) {
+			of := required[modulePath]
+			of.Replaced = true
+			required[modulePath] = of
+			inDirectory[modulePath] = isDirectoryPath(place)
 		}
-		all.byModule[module.Path] = required
+		all.byModule[module.Path], all.inDirectory[module.Path] = required, inDirectory
 	}
 	return all
+}
+
+// replacesFor are what the build of a module puts in the place of what it requires, by the path of what is replaced: what a go.work
+// that uses the module says, before what its go.mod does.
+func (d *Discovery) replacesFor(module Module, required map[string]coupling.Requirement) map[string]string {
+	places := replacesOf(module.goMod, required)
+	for _, each := range d.workspaces {
+		if each.uses(module) {
+			maps.Copy(places, replacesOf(each.goWork, required))
+		}
+	}
+	return places
 }
 
 // For is what the project asks for of the module that has an import path, which a package of the project uses: by the
@@ -87,22 +109,25 @@ func requirementsOf(goMod string) map[string]coupling.Requirement {
 			required[words[0]] = coupling.Requirement{Path: words[0], Version: words[1]}
 		}
 	}
-	markReplaced(required, goMod)
 	return required
 }
 
-// markReplaced marks the requirements that a go.mod or a go.work replaces.
-func markReplaced(required map[string]coupling.Requirement, file string) {
+// replacesOf are what a go.mod or a go.work puts in the place of these requirements, a directory or the path of a published module, by
+// the path of what is replaced. As in Go, a replace for a version is only for that one, and goes before one for every version.
+func replacesOf(file string, required map[string]coupling.Requirement) map[string]string {
+	places, isForVersion := map[string]string{}, map[string]bool{}
 	for _, words := range directives(file, "replace") {
-		if len(words) < 3 {
+		// Its form is "path => place" for every version, and "path version => place" for one.
+		to := slices.Index(words, "=>") + 1
+		if to < 2 || to == len(words) {
 			continue
 		}
-		// Its form is "path => place" for every version, and "path version => place" for one.
-		if of, asked := required[words[0]]; asked && (words[1] == "=>" || words[1] == of.Version) {
-			of.Replaced = true
-			required[words[0]] = of
+		of, isRequired := required[words[0]]
+		if isEvery := to == 2; isRequired && (isEvery && !isForVersion[of.Path] || !isEvery && words[1] == of.Version) {
+			places[of.Path], isForVersion[of.Path] = words[to], !isEvery
 		}
 	}
+	return places
 }
 
 // directives are the lines of a go.mod, or of a go.work, that this word starts, alone or in a block, each as the words after it.
@@ -116,26 +141,53 @@ func directives(file, word string) [][]string {
 		case words[0] == ")":
 			block = ""
 		case block == word:
-			found = append(found, words)
+			found = append(found, unquoted(words))
 		case len(words) > 1 && words[1] == "(":
 			block = words[0]
 		case words[0] == word:
-			found = append(found, words[1:])
+			found = append(found, unquoted(words[1:]))
 		}
 	}
 	return found
 }
 
-// apart sets the parentheses apart from the words. It is made once, because the lines of a go.mod are read for each import path.
-var apart = strings.NewReplacer("(", " ( ", ")", " ) ")
-
-// wordsOf are the words of a line of such a file, without the comment nor the quotes.
+// wordsOf are the words of a line of such a file, without the comment. As in Go, a string in quotes is one word, whatever is in it,
+// and a parenthesis outside of one stands alone. The quotes are left, as "(" in them starts no block.
 func wordsOf(line string) []string {
-	code, _, _ := strings.Cut(line, "//")
-	words := strings.Fields(apart.Replace(code))
+	var words []string
+	for {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "//") {
+			return words
+		}
+		end := endOfWord(line)
+		words, line = append(words, line[:end]), line[end:]
+	}
+}
+
+// endOfWord is where the first word of a line ends, which starts with it.
+func endOfWord(line string) int {
+	switch line[0] {
+	case '(', ')':
+		return 1
+	case '"', '`':
+		if quoted, err := strconv.QuotedPrefix(line); err == nil {
+			return len(quoted)
+		}
+	}
+	for at, char := range line {
+		if at > 0 && (unicode.IsSpace(char) || char == '(' || char == ')' || strings.HasPrefix(line[at:], "//")) {
+			return at
+		}
+	}
+	return len(line)
+}
+
+// unquoted are the words without the quotes of those that have them.
+func unquoted(words []string) []string {
 	for i, word := range words {
-		if unquoted, err := strconv.Unquote(word); err == nil {
-			words[i] = unquoted
+		if text, err := strconv.Unquote(word); err == nil {
+			words[i] = text
 		}
 	}
 	return words

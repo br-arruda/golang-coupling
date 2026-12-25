@@ -11,6 +11,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
 // tied is a module of a test: its package web calls or writes a name of its package gen, which generated code declares.
@@ -515,6 +516,32 @@ func TestAWriteSinceTheChangeIsNotToldAsNewByAPackageThatWasNotFound(t *testing.
 	}
 }
 
+// A package that the configuration leaves out is left out of both sides, so what a type has from one of it is nothing that the revision lacks.
+func TestWhatComesFromAPackageThatIsLeftOutIsNotLackedByTheRevision(t *testing.T) {
+	t.Parallel()
+	const use = "package use\n\nimport \"example.com/shop/mid\"\n\nfunc Do(o *mid.T) { o.F = %d }\n"
+	const made = "package gen\n\ntype S struct{ F int }\n"
+	files := map[string]string{
+		"go.mod":   "module example.com/shop\n",
+		"mid/m.go": "package mid\n\nimport \"example.com/shop/gen\"\n\ntype T struct{ gen.S }\n", "use/u.go": fmt.Sprintf(use, 1),
+	}
+	for settings, isLacking := range map[string]bool{"[analysis]\nexclude = ['gen/**']\n": false, "": true} {
+		commit := together(files, map[string]string{".coupling.toml": settings, "gen/g.go": made})
+		if isLacking {
+			delete(commit, "gen/g.go") // and git has it since the change
+		}
+		root := repositoryAfter(t, commit)
+		write(t, filepath.Join(root, "gen", "g.go"), made)
+		write(t, filepath.Join(root, "use", "u.go"), fmt.Sprintf(use, 2))
+
+		_, then, _, _ := comparedWith(t, root, "HEAD")
+
+		if got := slices.ContainsFunc(then.Manifest.Notes, func(each manifest.Note) bool { return each.Name == "names-not-at-the-revision" }); got != isLacking || (len(then.Unsure.Couplings) > 0) != isLacking {
+			t.Errorf("with the settings %q the names are lacking: %t, and not sure are %v; want %t", settings, got, then.Unsure.Couplings, isLacking)
+		}
+	}
+}
+
 // The code of the revision used what a generated file had. That file is ignored still, is in git since the change, is gone, or what it had
 // is in another file now: what that code did is the same in each, and so is what is new.
 func TestNothingIsNewByWhatBecameOfAGeneratedFileThatGitIgnored(t *testing.T) {
@@ -538,6 +565,12 @@ func TestNothingIsNewByWhatBecameOfAGeneratedFileThatGitIgnored(t *testing.T) {
 	}
 	through := map[string]string{"use/use.go": "package use\n\nimport (\n\t\"unsafe\"\n\n\t\"example.com/shop/core\"\n\t\"example.com/shop/gen\"\n)\n\n" +
 		"var made = gen.NewT()\n\nfunc Do() any { return (*core.Item)(unsafe.Pointer(made)) }\n"}
+	const madeS = "package gen\n\ntype S struct{ F int }\n"
+	const byOutside = "package use\n\nimport \"example.com/shop/mid\"\n\nfunc Give(o *mid.O) any { o.F = 1; return mid.O{F: 1} }\n"
+	byField := map[string]string{
+		"mid/m.go": "package mid\n\nimport (\n\t\"example.org/data\"\n\n\t\"example.com/shop/gen\"\n)\n\ntype T struct{ gen.S }\n\ntype O struct{ data.O }\n",
+		"use/m.go": "package use\n\nimport \"example.com/shop/mid\"\n\nfunc Set(o *mid.T) { o.F = 1 }\n",
+	}
 	cases := map[string]struct {
 		before, now map[string]string
 		// generated is what the ignored file had at the revision, and inGit says that git has it now.
@@ -558,6 +591,12 @@ func TestNothingIsNewByWhatBecameOfAGeneratedFileThatGitIgnored(t *testing.T) {
 			map[string]string{"gen/x.pb.go": "package gen\n\nfunc NewT() *int { return nil }\n"}, "", 0, 1},
 		"it is gone, and its user, which uses it still, was a hub with it": {
 			reading("a", "b", "c", "gen"), reading("a", "b", "c", "d", "gen"), map[string]string{"gen/x.pb.go": "package gen\n\nvar X int\n"}, "", 0, 1},
+		"it is in git now, and its user is a hub by a field that it has through a third package": {
+			together(reading("a", "b"), byField), map[string]string{"gen/x.pb.go": madeS}, map[string]string{"gen/x.pb.go": madeS}, "gen/x.pb.go", 0, 1},
+		"it is gone, and its user was a hub by a field that it had through a third package": {
+			together(reading("a", "b"), byField), reading("a", "b", "c"), map[string]string{"gen/x.pb.go": madeS}, "", 0, 1},
+		"it is there still, and its user is a hub by a field from outside": {
+			together(reading("a", "b"), byField, map[string]string{"use/m.go": byOutside}), reading("a", "b", "c"), map[string]string{"gen/x.pb.go": madeS}, "", 1, 0},
 		"it is gone, and its user only read it": {useOf("println(core.G)"), useOf("core.V = 1"), map[string]string{"core/x.pb.go": made}, "", 1, 0},
 		"it is gone, and its user was within the limit with it": {
 			reading("a", "b", "gen"), reading("a", "b", "c", "d"), map[string]string{"gen/x.pb.go": "package gen\n\nvar X int\n"}, "", 1, 0},

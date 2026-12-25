@@ -103,7 +103,7 @@ Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | 
 Why this grade: No graded coupling issues across 34 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  34 between packages of the project / 166 to packages outside it, not in the shares below
+  Couplings:  34 between packages of the project / 167 to packages outside it, not in the shares below
   Strength:   Contract 35% / Model 65% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 62% / Medium 0% / High 38%

@@ -142,15 +142,11 @@ func (d *Discovery) namedPlaces() []namedPlace {
 		if each.isOfAnother {
 			continue
 		}
-		var required []string
-		for _, words := range directives(each.goWork, "use") {
-			if len(words) > 0 {
-				places = append(places, namedPlace{directory: each.at(words[0])})
-				isJoined[each.at(words[0])] = true
-				required = append(required, d.modules[each.at(words[0])].goMod)
-			}
+		for _, directory := range each.used() {
+			places = append(places, namedPlace{directory: directory})
+			isJoined[directory] = true
 		}
-		places = append(places, moduleFile{each.goWork, each.directory}.replacements(required)...)
+		places = append(places, moduleFile{each.goWork, each.directory}.replacements(d.requiredBy(each))...)
 	}
 	isOfAnother := map[string]bool{}
 	for _, each := range d.directories {
@@ -191,12 +187,27 @@ func (d *Discovery) imports(excludes func(file string) bool) map[string]bool {
 // moduleFile is a go.mod or a go.work, and the directory that it is in.
 type moduleFile struct{ text, directory string }
 
-// replacements are the directories that the file puts in the place of a module, for these go.mod.
+// requiredBy are the go.mod of the modules that a go.work uses.
+func (d *Discovery) requiredBy(work workspace) []string {
+	var required []string
+	for _, directory := range work.used() {
+		required = append(required, d.modules[directory].goMod)
+	}
+	return required
+}
+
+// replacements are the directories that the file puts in the place of a module, for these go.mod: none that is for another version than
+// each of them requires.
 func (f moduleFile) replacements(requiring []string) []namedPlace {
 	var places []namedPlace
-	required := sync.OnceValue(func() (all []map[string]coupling.Requirement) { // most of the files replace nothing
+	type asking struct {
+		required map[string]coupling.Requirement
+		places   map[string]string
+	}
+	every := sync.OnceValue(func() (all []asking) { // most of the files replace nothing
 		for _, goMod := range requiring {
-			all = append(all, requirementsOf(goMod))
+			required := requirementsOf(goMod)
+			all = append(all, asking{required, replacesOf(f.text, required)})
 		}
 		return all
 	})
@@ -205,11 +216,18 @@ func (f moduleFile) replacements(requiring []string) []namedPlace {
 		if to == 0 || to == len(words) {
 			continue
 		}
-		if path := words[to]; isDirectoryPath(path) {
-			places = append(places, namedPlace{placeFrom(f.directory, path), words[0], slices.ContainsFunc(required(), func(all map[string]coupling.Requirement) bool {
-				one, isRequired := all[words[0]]
-				return isRequired && (to == 2 || words[1] == one.Version)
-			})})
+		path := words[to]
+		if !isDirectoryPath(path) {
+			continue
+		}
+		isAsked, isUsed := false, false
+		for _, each := range every() {
+			_, isRequired := each.required[words[0]]
+			isAsked = isAsked || isRequired
+			isUsed = isUsed || isRequired && each.places[words[0]] == path
+		}
+		if isUsed || !isAsked {
+			places = append(places, namedPlace{placeFrom(f.directory, path), words[0], isUsed})
 		}
 	}
 	return places

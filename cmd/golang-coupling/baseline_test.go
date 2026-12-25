@@ -384,6 +384,27 @@ func TestAnIssueOfAPackageThatIsTestSupportNowIsNotToldAsResolved(t *testing.T) 
 	}
 }
 
+// The change gives a package the sign of test support, and another module of the project has one with the same import path.
+func TestAPackageThatSharesItsPathStaysInTheProductWithItsIssues(t *testing.T) {
+	t.Parallel()
+	const helper = "package helper\n\nimport (\n\t\"testing\"\n\n\t\"m/deep/x/state\"\n)\n\nvar _ testing.TB\n\nfunc Set(%s) { state.V = 1 }\n"
+	for _, twin := range []string{"0", "z"} { // before and after the other one
+		root := projectOf(t, map[string]string{"a/go.mod": "module m\n", "a/deep/x/state/state.go": "package state\n\nvar V int\n", "a/zz/yy/helper/helper.go": fmt.Sprintf(helper, ""),
+			twin + "/go.mod": "module m\n", twin + "/zz/yy/helper/helper.go": "package helper\n", ".coupling.toml": "[subdomains]\ncore = ['**']\n"})
+		git(t, root, "init", "--quiet", "--initial-branch=main")
+		git(t, root, "add", "--all")
+		git(t, root, "commit", "--quiet", "--message", "a start")
+		write(t, filepath.Join(root, "a", "zz", "yy", "helper", "helper.go"), fmt.Sprintf(helper, "testing.TB"))
+
+		told := succeed(t, "--baseline", "HEAD", root)
+
+		wantSaidOnce(t, told, "Grade: D -> D", "  Resolved: 0\n", "1 package (./a/zz/yy/helper) counts as code of the product, and may be test support")
+		if strings.Contains(told, "Of test support now") {
+			t.Errorf("beside %s, an issue is told as one of test support:\n%s", twin, told)
+		}
+	}
+}
+
 // What the change made the product import, or stopped to help tests, is new.
 func TestAnIssueOfAPackageThatWasTestSupportIsNew(t *testing.T) {
 	const store = "package store\n\nimport (\n\t\"testing\"\n\n\t\"ex.com/m/hub\"\n)\n\nfunc Save(testing.TB) { hub.X = 1 }\n"
@@ -396,6 +417,35 @@ func TestAnIssueOfAPackageThatWasTestSupportIsNew(t *testing.T) {
 	var stdout, stderr strings.Builder
 	if status := run([]string{"--check", "--baseline", "HEAD", root}, present, &stdout, &stderr); status != 1 || strings.Contains(stdout.String(), "est support now") {
 		t.Errorf("the gate exited %d with\n%s%s\nwant 1 and no issue of test support", status, stdout.String(), stderr.String())
+	}
+}
+
+// A field that comes from outside the project is no name that the revision lacks, by whatever way a literal has it: no note tells it as
+// one, and the coupling beside it is compared as any other.
+func TestAFieldFromOutsideLeavesACouplingComparedAndTheGateStopped(t *testing.T) {
+	t.Parallel()
+	const note = "uses names that were not found there"
+	for name, literal := range map[string]string{
+		"with a dot import": "data.Notice{Severity: 1}", "of a type that is embedded": "Notice{Severity: 1}", "with neither": "1",
+	} {
+		root := projectOf(t, map[string]string{"go.mod": "module ex.com/m\n\ngo 1.27\n", "web/web.go": "package web\n\nimport (\n\t. \"ex.com/m/in/rates\"\n\n\t\"example.org/data\"\n)\n\n" +
+			"var N, M any = " + literal + ", data.X\n\nfunc Do() { Current = 2 }\n"})
+		git(t, root, "init", "--quiet", "--initial-branch=main")
+		for change := range 26 {
+			write(t, filepath.Join(root, "in", "rates", "now.go"), fmt.Sprintf("package rates\n\nimport \"example.org/data\"\n\ntype Notice struct{ data.Notice }\n\nvar Current = %d\n", change))
+			git(t, root, "add", "--all")
+			git(t, root, "commit", "--quiet", "--message", "a change")
+			if change == 0 {
+				git(t, root, "tag", "v1")
+			}
+		}
+
+		var stdout strings.Builder
+		code := run([]string{"--check", "--baseline", "v1", root}, present, &stdout, io.Discard)
+
+		if told := stdout.String(); code != 1 || !strings.Contains(told, "Worsened issues: 1\n") || strings.Contains(told, note) {
+			t.Errorf("%s, the gate exits %d with\n%s\nwant 1 for the issue that is worse, and no note of a name that was not found", name, code, told)
+		}
 	}
 }
 

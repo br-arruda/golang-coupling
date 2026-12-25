@@ -217,6 +217,11 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 				", and code of the project that was not read may import it or not",
 			"packages {names} count as code of the product, and may be test support: each file of them that is no test "+helpsTests+
 				", and code of the project that was not read may import them or not")},
+		{"test-support-sharing-a-path", in.listed(facts.SharingPath,
+			"package {names} counts as code of the product, and may be test support: each file of it that is no test "+helpsTests+
+				", and another package of the project has its import path, by which one passes for the other",
+			"packages {names} count as code of the product, and may be test support: each file of them that is no test "+helpsTests+
+				", and another package of the project has the import path of each, by which one passes for the other")},
 		{"module-partly-read", about(in.nameOf(facts.PartialModule),
 			"Only a part of the module ", " was read, as its go.mod is above the analyzed directory, and "+unknown.inOthers+
 				" unknown; analyze the directory of that go.mod to read all of it.")},
