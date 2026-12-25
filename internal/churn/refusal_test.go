@@ -3,8 +3,10 @@ package churn_test
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
@@ -84,10 +86,11 @@ func TestWhatHasTheMarkOfARepositoryIsRefusedOnlyWhenItMayBeOne(t *testing.T) {
 	for name, test := range map[string]struct {
 		mark string // the path of a file to write in the directory
 		text string
-		want string // the words of the refusal, empty for none
+		want bool
 	}{
-		"a directory with nothing of git":         {".git/notes.txt", "no repository\n", ""},
-		"a file that names a directory not there": {".git", "gitdir: ../nowhere\n", "not a git repository: "},
+		"a directory with nothing of git":         {".git/notes.txt", "no repository\n", false},
+		"a file that names a directory not there": {".git", "gitdir: ../nowhere\n", true},
+		"a file that names nothing":               {".git", "nothing\n", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			isolateGit(t)
@@ -98,10 +101,40 @@ func TestWhatHasTheMarkOfARepositoryIsRefusedOnlyWhenItMayBeOne(t *testing.T) {
 
 			got, isRefused := churn.RefusalOf(place, err)
 
-			if isRefused != (test.want != "") || len(got.Words) < len(test.want) || got.Words[:len(test.want)] != test.want || got.IsOfAnotherOwner || got.IsSparse {
-				t.Errorf("the refusal is %+v, %t (error %v), want the words %q and no sign", got, isRefused, err, test.want)
+			// The words are those of this git, whatever they are.
+			if isRefused != test.want || isRefused && (got.Words == "" || !strings.Contains(err.Error(), "fatal: "+got.Words)) || got.IsOfAnotherOwner || got.IsSparse {
+				t.Errorf("the refusal is %+v, %t (error %v), want one: %t, with the words of git and no sign", got, isRefused, err, test.want)
 			}
 		})
+	}
+}
+
+// Only the name of a setting is read in what git says, and it is the same in the words of git 2.34, 2.53 and 2.56 for another owner.
+// Any other words, those that no git has yet too, are told as they are, and the repository is refused by them all the same.
+func TestTheWordsOfGitDecideNothingButWhoseTheRepositoryIs(t *testing.T) {
+	clone := sparseClone(t)
+	for said, want := range map[string]churn.Refusal{
+		"fatal: detected dubious ownership in repository at '/r'\nTo add an exception for this directory, call:\n\n\tgit config --global --add safe.directory /r\n": {
+			IsOfAnotherOwner: true, Words: "detected dubious ownership in repository at '/r'", IsSparse: true},
+		"fatal: unsafe repository ('/r' is owned by someone else)\nTo add an exception for this directory, call:\n\n\tgit config --global --add safe.directory /r\n": {
+			IsOfAnotherOwner: true, Words: "unsafe repository ('/r' is owned by someone else)", IsSparse: true},
+		"fatal: not a git repository: /nowhere\n":                                {Words: "not a git repository: /nowhere", IsSparse: true},
+		"fatal: gitfile does not point to a valid repository: /r/.git\n":         {Words: "gitfile does not point to a valid repository: /r/.git", IsSparse: true},
+		"fatal: not a git repository (or any of the parent directories): .git\n": {Words: "not a git repository (or any of the parent directories): .git", IsSparse: true},
+		"warning: first\nfatal: in words that no git has yet\nhint: do this\n":   {Words: "in words that no git has yet", IsSparse: true},
+		"with no mark\n": {Words: "with no mark", IsSparse: true},
+	} {
+		err := fmt.Errorf("%w: %w", churn.ErrGitFailed, &exec.ExitError{Stderr: []byte(said)})
+
+		if got, isRefused := churn.RefusalOf(clone.dir, err); !isRefused || got != want {
+			t.Errorf("where git says %q the refusal is %+v, %t; want %+v", said, got, isRefused, want)
+		}
+	}
+	ask := exec.Command("git", "config", "--get", "no.such")
+	ask.Dir = clone.dir
+	_, silent := ask.Output()
+	if got, isRefused := churn.RefusalOf(clone.dir, silent); !isRefused || got.Words != "exit status 1" {
+		t.Errorf("where git says nothing the refusal is %+v, %t (error %v); want how it ended", got, isRefused, silent)
 	}
 }
 
