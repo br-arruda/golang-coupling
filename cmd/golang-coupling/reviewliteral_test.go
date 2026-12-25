@@ -164,7 +164,8 @@ const (
 	otherOrder = "\n  Structs with their fields in another order or with a field more. A struct with no name that another package writes out with " +
 		"the fields as they were can no longer be assigned to them, and no use shows it:\n"
 	otherTag = "\n  Fields with another tag. What reads the tags as the program runs, as encoding/json does, may read and write them under " +
-		"another name or in another way, and no use shows it:\n"
+		"another name or in another way, and a struct with no name that another package writes out without that tag can no longer be assigned to them. " +
+		"No use shows it:\n"
 	promoted = "\n  Types with a new field or method that another type embeds, or that embed one. Where a type gets the same name from two " +
 		"places, a use of it may no longer compile or may mean another one, and no use shows it:\n"
 )

@@ -43,8 +43,7 @@ var limitsOfTexts = []string{
 	"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as " +
 		"not visible, though the interface may call it.",
 	"What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, " +
-		"whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see. Nor is that a " +
-		"struct with no name, inside a type or a variable, got a field that is not exported: who writes that struct out no longer compiles.",
+		"whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see.",
 }
 
 // limits are the sentences that hold for this review.
@@ -382,7 +381,8 @@ func (r Review) notKnown() string {
 		listBelow("Structs with their fields in another order or with a field more. A struct with no name that another package writes out with "+
 			"the fields as they were can no longer be assigned to them, and no use shows it:", r.firstLines(listOf(unknown.Rearranged, namedLine))...),
 		listBelow("Fields with another tag. What reads the tags as the program runs, as encoding/json does, may read and write them under "+
-			"another name or in another way, and no use shows it:", r.firstLines(listOf(unknown.Tagged, namedLine))...),
+			"another name or in another way, and a struct with no name that another package writes out without that tag can no longer be assigned "+
+			"to them. No use shows it:", r.firstLines(listOf(unknown.Tagged, namedLine))...),
 		listBelow("Types with a new field or method that another type embeds, or that embed one. Where a type gets the same name from two "+
 			"places, a use of it may no longer compile or may mean another one, and no use shows it:", r.firstLines(listOf(unknown.Promoted, namedLine))...))
 	if unknown.Elsewhere > 0 {

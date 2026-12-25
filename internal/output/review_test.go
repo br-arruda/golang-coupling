@@ -92,7 +92,7 @@ Not Known:
   Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.
   The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.
   A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.
-  What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see. Nor is that a struct with no name, inside a type or a variable, got a field that is not exported: who writes that struct out no longer compiles.
+  What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see.
   Changed files that were not compared:
     - 1 test file: a_test.go
     - 7 files that are not Go: 1, 2, 3, 4, 5 and 2 more — see --all
@@ -249,7 +249,7 @@ func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 				"Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.",
 				"The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.",
 				"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.",
-				"What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see. Nor is that a struct with no name, inside a type or a variable, got a field that is not exported: who writes that struct out no longer compiles."],
+				"What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see."],
 			"files_not_compared":[{"reason":"test","files":["a_test.go"]}],
 			"files_not_read_whole":[{"file":"b.go","at_revision":false,"line":4,"error":"expected ')'"},
 				{"file":"c.go","at_revision":true,"line":2,"error":"expected '}'"},{"file":"d.go","at_revision":false,"error":"permission denied"}],

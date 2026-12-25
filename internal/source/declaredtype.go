@@ -25,6 +25,10 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 		}
 	}
 	var members []part
+	var all *ast.FieldList
+	if isStruct {
+		all = structure.Fields
+	}
 	if declared.Visible {
 		members = membersOf(spec)
 	}
@@ -40,7 +44,14 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 			wholes[i] += " " + each.tag.Value
 		}
 	}
-	declared.Whole, declared.Seen = printed(spec), seen(spec)
+	declared.Whole = printed(spec)
+	if isStruct {
+		structure.Fields = exportedFields(structure.Fields)
+		if spec.Assign.IsValid() { // it only names a struct with no name
+			structure.Fields = all
+		}
+	}
+	declared.Seen = seen(spec)
 	for _, each := range members {
 		declared.Types = append(declared.Types, seen(each.is))
 	}

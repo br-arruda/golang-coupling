@@ -125,6 +125,12 @@ func (a Around) DeclaredIn(text string) ([]Declared, error) {
 	if err != nil {
 		return nil, err
 	}
+	ast.Inspect(tree, func(node ast.Node) bool {
+		if structure, ok := node.(*ast.StructType); ok {
+			structure.Fields = eachFieldAlone(structure.Fields)
+		}
+		return true
+	})
 	of := &declaration{around: a, files: files}
 	for _, each := range tree.Decls {
 		switch each := each.(type) {
@@ -178,9 +184,31 @@ func (d *declaration) addFunction(function *ast.FuncDecl) {
 
 // seen is the text of what another package sees of a node, which keeps only that. The names of one line share their type, so
 // what is wanted whole of any of them is printed before.
+//
+// A struct that is written with no name stays whole, its tags and what it does not export too: all of it makes the type, and
+// another package that writes one out has to write the same.
 func seen(node ast.Node) string {
-	ast.Inspect(node, keepWhatIsSeen)
+	ast.Inspect(node, func(node ast.Node) bool {
+		if _, isStruct := node.(*ast.StructType); isStruct {
+			return true
+		}
+		return keepWhatIsSeen(node)
+	})
 	return printed(node)
+}
+
+// eachFieldAlone gives each field of a struct a line of its own.
+func eachFieldAlone(fields *ast.FieldList) *ast.FieldList {
+	alone := &ast.FieldList{}
+	for _, each := range fields.List {
+		if len(each.Names) == 0 {
+			alone.List = append(alone.List, each)
+		}
+		for _, name := range each.Names {
+			alone.List = append(alone.List, &ast.Field{Names: []*ast.Ident{name}, Type: each.Type, Tag: each.Tag})
+		}
+	}
+	return alone
 }
 
 // addGroup adds the types, the constants or the variables that are declared together.
