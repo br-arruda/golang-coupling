@@ -5,6 +5,8 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 // readForAny reads the packages once and, where an import may be of more than one of them, once more with each of the others in its place.
@@ -36,17 +38,16 @@ func readForAny(found *Discovery) *Reading {
 		slices.Sort(left)
 	}
 	places := map[string]bool{}
-	for at, modules := range undecided {
+	for _, at := range slices.SortedFunc(maps.Keys(undecided), func(a, b importedBy) int {
+		return cmp.Or(cmp.Compare(a.module, b.module), cmp.Compare(a.written, b.written))
+	}) {
+		modules := undecided[at]
+		var among []string
 		for _, each := range modules {
-			if pkg := each.holding(at.written); slices.ContainsFunc(found.Packages, func(one Package) bool { return one.ImportPath == pkg }) {
-				places[placeIn(each.Dir, each.Declared(), at.written)] = true
-			}
+			places[each.Dir] = true
+			among = append(among, each.Path)
 		}
-		for _, each := range found.Packages {
-			if each.Module.Dir == at.module {
-				all.Project.TakeForAny(each.identity(), at.written)
-			}
-		}
+		all.Project.TakeForAny(coupling.Choice{By: found.modules[at.module].Path, Among: among}, at.written)
 	}
 	all.Undecided = slices.Sorted(maps.Keys(places))
 	return all

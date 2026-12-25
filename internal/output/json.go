@@ -122,13 +122,13 @@ func (r rounded) MarshalJSON() ([]byte, error) {
 
 // Write writes the document at once, indented and with a line break at the end.
 func (j JSON) Write(w io.Writer) error {
-	inside, outside := j.couplings()
+	inside, _ := j.couplings()
 	found := evidenceOf(j.Project, j.CoChanges)
 	return writeIndented(w, document{
 		SchemaVersion:   schemaVersion,
 		AnalyzerVersion: j.Version,
 		ScoringVersion:  coupling.ScoringVersion,
-		Summary:         j.totals(len(outside)),
+		Summary:         j.totals(len(j.Project.CountedOutside())),
 		Rationale:       j.rationale(),
 		Manifest:        manifestOf(j.Manifest),
 		History:         historyOf(j.History),

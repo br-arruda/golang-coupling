@@ -27,6 +27,8 @@ type Comparison struct {
 	// ScoreDelta is the later balance score less the earlier one.
 	ScoreDelta    float64
 	Before, After Grade
+	// had is the severity that the import of an issue already had, by the key of the issue, where the import may be of more than one package.
+	had map[Key]Severity
 }
 
 // Change is an issue as it is now, with what it was: the zero Issue for one that is new.
@@ -58,7 +60,7 @@ func (i Issue) Count() string {
 // Compare says what changed between two reports, both with all the issues: a Low one that is not listed would look new when
 // it becomes a Medium one.
 func Compare(before, after Report) Comparison {
-	comparison := Comparison{Before: before.Grade, After: after.Grade}
+	comparison := Comparison{Before: before.Grade, After: after.Grade, had: severitiesOfImports(before, after)}
 	if !isSameScore(before.Score, after.Score) {
 		comparison.ScoreDelta = after.Score - before.Score
 	}
@@ -83,6 +85,33 @@ func Compare(before, after Report) Comparison {
 		}
 	}
 	return comparison
+}
+
+// severitiesOfImports gives, for each issue of the later report about a strong coupling by an import that may be of more than one package, in
+// either report, the severity of the worst one that the same import had in the earlier report: by the directory of the package that imports,
+// and the path that its files write. As one of these packages alone is the one, another that the import may be of now is no more than that.
+func severitiesOfImports(before, after Report) map[Key]Severity {
+	if len(before.undecided)+len(after.undecided) == 0 {
+		return nil
+	}
+	importOf := func(issue Issue, in Report) Ends {
+		return Ends{cmp.Or(in.places[issue.Source], issue.Source), coupling.WrittenPath(issue.Target)}
+	}
+	worst, isUndecided := map[Ends]Severity{}, map[Ends]bool{}
+	for _, each := range before.Issues {
+		if each.isOfStrongCoupling() {
+			of := importOf(each, before)
+			worst[of] = max(worst[of], each.Severity)
+			isUndecided[of] = isUndecided[of] || before.undecided[Ends{each.Source, each.Target}]
+		}
+	}
+	had := map[Key]Severity{}
+	for _, each := range after.Issues {
+		if of := importOf(each, after); each.isOfStrongCoupling() && (isUndecided[of] || after.undecided[Ends{each.Source, each.Target}]) {
+			had[each.Key()] = worst[of]
+		}
+	}
+	return had
 }
 
 // pairsOf gives, by its place in the later report, the place in the earlier one of each issue that is in both. An issue is
@@ -156,6 +185,9 @@ type Ratchet struct {
 	// Already is how many worsened issues do not block because they had this severity, or one above, before the change, and
 	// Below how many because they do not reach it now. The diagnostics are in none of the two.
 	Already, Below int
+	// OfOneImport is how many do not block, new or worse, because the same import, which may be of more than one package, had an issue of this
+	// severity, or one above, before the change.
+	OfOneImport int
 }
 
 // Passed says whether nothing blocks the project.
@@ -170,6 +202,8 @@ func (c Comparison) Ratchet(failOn Severity) Ratchet {
 		isNew := issue.Was == Issue{}
 		switch {
 		case issue.Kind.Diagnostic():
+		case issue.Severity >= verdict.FailOn && issue.Was.Severity < verdict.FailOn && c.had[issue.Key()] >= verdict.FailOn:
+			verdict.OfOneImport++
 		case issue.Severity >= verdict.FailOn && issue.Was.Severity < verdict.FailOn:
 			verdict.Blocking = append(verdict.Blocking, issue)
 		case isNew:

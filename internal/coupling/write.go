@@ -2,6 +2,7 @@ package coupling
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 )
 
@@ -160,14 +161,32 @@ func (p *Project) AddRestingWrite(source, target, of Package, name string) {
 // AddUntoldWrite tells that a write of a variable of the target goes through something that was not found.
 func (p *Project) AddUntoldWrite(source, target Package) { p.untold[pair{source, target}] = true }
 
-// AddMistakenWrite tells that a write of a variable of the target goes through a type that nothing declares though all of the code was
-// read. That is a mistake of the code, which weighs nothing, unless the code is known to lack files.
-func (p *Project) AddMistakenWrite(source, target Package) { p.mistaken[pair{source, target}] = true }
+// AddLackingWrite tells what a write of a variable of the target goes through that was not found: the names that nothing declares or, where
+// nothing tells one, the variable. It may be a mistake of the code, so it weighs nothing by itself.
+func (p *Project) AddLackingWrite(source, target Package, lacking ...WrittenType) {
+	tied := pair{source, target}
+	p.lacking[tied] = append(p.lacking[tied], lacking...)
+}
 
-// LacksOnTheWay says whether something that the writes of the coupling go through was not found, also where it is taken for a mistake.
-func (p *Project) LacksOnTheWay(c Coupling) bool {
-	tied := pair{c.Source, c.Target}
-	return p.mistaken[tied] || p.isUntold(tied, c.References)
+// LackingOnTheWay is what was not found of what the writes of the coupling go through, each once, also where it is taken for a mistake.
+func (p *Project) LackingOnTheWay(c Coupling) []WrittenType {
+	tied, found := pair{c.Source, c.Target}, map[WrittenType]bool{}
+	for _, each := range slices.Concat(p.lacking[tied], p.resting[tied]) {
+		found[WrittenType{Package: each.Package, Name: each.Name}] = true
+	}
+	for _, name := range variablesWritten(c.References) {
+		if each := (WrittenType{Package: c.Target, Name: name}); p.isUnfound(each) {
+			found[each] = true
+		}
+	}
+	for _, each := range p.typesWritten(tied) {
+		if p.isUnfound(each) {
+			found[WrittenType{Package: each.Package, Name: each.Name}] = true
+		}
+	}
+	return slices.SortedFunc(maps.Keys(found), func(a, b WrittenType) int {
+		return cmp.Or(comparePackages(a.Package, b.Package), cmp.Compare(a.Name, b.Name))
+	})
 }
 
 // WrittenTypes are the types that the writes of a coupling go through and those of what they write, each once, the ones of the

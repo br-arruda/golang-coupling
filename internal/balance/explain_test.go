@@ -91,14 +91,16 @@ func TestACheckoutThatLeavesOutFilesGivesABAtBest(t *testing.T) {
 
 func TestAPackageThatIsImportedAndWasNotReadGivesABAtBest(t *testing.T) {
 	const notRead = " package(s) or module(s) with which the project is built were not read: too little data to certify balance; grade capped at B."
-	for want, count := range map[string]struct{ submodules, packages int }{
-		"":            {0, 0},
-		"2" + notRead: {0, 2},
-		"1 submodule(s) with Go code of the project were not read, and 2" + notRead: {1, 2},
+	const ofAnother = "3 package(s) that an import may be of are not in one of the modules that share their path: too little data to certify balance; grade capped at B."
+	for want, count := range map[string]struct{ submodules, packages, ofAnother int }{
+		"":            {0, 0, 0},
+		"2" + notRead: {0, 2, 0},
+		"1 submodule(s) with Go code of the project were not read, and 2" + notRead: {1, 2, 0},
+		ofAnother: {0, 0, 3},
 	} {
 		project := projectKnownBut(0, 20)
 		project.SetSubmodulesNotRead(count.submodules)
-		project.SetPackagesNotRead(count.packages)
+		project.SetPackagesNotRead(count.packages, count.ofAnother)
 
 		report := NewReport(project, nil, History{}, true)
 

@@ -57,11 +57,11 @@ func (g Gate) Judge(report Report) Verdict {
 		block(nil, "Grade %v is below minimum %v", report.Grade, minGrade)
 	}
 	able := slices.DeleteFunc(slices.Clone(report.Issues), func(issue Issue) bool { return issue.Kind.Diagnostic() })
-	if critical := count(able, Critical); uint(critical) > maxCritical {
+	if critical := count(asCounted(able), Critical); uint(critical) > maxCritical {
 		block(nil, "%s (max: %d)", counted(critical, "critical issue"), maxCritical)
 	}
 	if severe := g.failing(able); len(severe) > 0 {
-		block(severe, "%s at %v severity or higher", counted(len(severe), "issue"), g.FailOn)
+		block(severe, "%s at %v severity or higher", counted(len(g.failing(asCounted(able))), "issue"), g.FailOn)
 	}
 	return verdict
 }

@@ -124,6 +124,7 @@ func highEfferentCoupling(pkg coupling.Package, traits coupling.Traits, on neigh
 		Action:     splitByResponsibility,
 		Score:      scoreOfCount(count, limit),
 		TimesLimit: timesLimit(count, limit),
+		limit:      limit,
 	}
 	if !entrypoint {
 		issue.Description += changesWithTheMost(traits, count)
@@ -166,6 +167,7 @@ func highAfferentCoupling(pkg coupling.Package, traits coupling.Traits, by neigh
 		Action:     "If it hides volatile knowledge, consider a small interface that offers only what its dependents use.",
 		Score:      scoreOfCount(count, limit),
 		TimesLimit: timesLimit(count, limit),
+		limit:      limit,
 	}, traits)
 }
 
