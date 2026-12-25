@@ -12,7 +12,7 @@ import (
 )
 
 // In each project the packages of the test use the hub in thirty commits, and a file of it is read, left out by the
-// configuration, left out by the checkout, or built only with a tag or for another platform.
+// configuration, left out by the checkout, or built only with a tag.
 func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 	const (
 		dependents = "21 other packages of the project depend on this one (threshold: 20). The package changed in 30 commits of the " +
@@ -149,12 +149,12 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 				files["hub/gone.go"] = "//go:build enterprise\n\n" + files["hub/gone.go"]
 				return files
 			})
-			elsewhere := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
-				return map[string]string{"hub/hub.go": test.read(commit), "hub/gone_windows.go": test.not(commit)}
+			forPlatform := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
+				return map[string]string{"hub/hub.go": test.read(commit), "hub/gone_linux.go": "//go:build enterprise\n\n" + test.not(commit)}
 			})
 			for how, options := range map[string]analysis.Options{
 				"read": {Path: repository}, "left out": {Path: repository, ConfigurationFile: settings}, "not checked out": {Path: sparse},
-				"behind a tag": {Path: tagged}, "for another platform": {Path: elsewhere},
+				"behind a tag": {Path: tagged}, "behind a tag, for a platform": {Path: forPlatform},
 			} {
 				at := 1
 				if how == "read" {
@@ -175,5 +175,26 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The hub has a type that embeds one from outside, and what thirty commits change is in the file beside it.
+func TestAFileForAnotherPlatformRaisesNoSeverityOfAHub(t *testing.T) {
+	users := usersOfHub(21, "var X = hub.New().Close()")
+	hub := "package hub\n\nimport \"os\"\n\ntype File struct{ *os.File }\n\nfunc New() *File { return nil }\n"
+	for beside, want := range map[string]balance.Severity{"": balance.Low, "//go:build windows\n\n": balance.Low, "//go:build windows || enterprise\n\n": balance.Medium} {
+		repository := repositoryThatChanged(t, together(users, map[string]string{"hub/hub.go": hub}), func(commit int) map[string]string {
+			if beside == "" {
+				return map[string]string{"hub/more.go": fmt.Sprintf("package hub\n\nvar inside = %d\n", commit)}
+			}
+			return map[string]string{"hub/more.go": beside + fmt.Sprintf("package hub\n\nfunc Lock() [%d]int { panic(0) }\n", commit+2)}
+		})
+
+		got := run(t, analysis.Options{Path: repository, AllIssues: true})
+
+		at := slices.IndexFunc(got.Report.Issues, func(issue balance.Issue) bool { return issue.Kind == balance.HighAfferentCoupling })
+		if at < 0 || got.Report.Issues[at].Severity != want {
+			t.Errorf("beside a file that starts with %q the issues are %+v, want a %s one of the hub", beside, got.Report.Issues, want)
+		}
 	}
 }
