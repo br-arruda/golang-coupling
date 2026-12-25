@@ -62,6 +62,24 @@ func TestAKeyIsNoLostNameWhenTheTypeOfTheLiteralIsFromOutside(t *testing.T) {
 	}
 }
 
+// With an import with a dot from outside in the file too, nothing tells of which of the two a name is that stands alone.
+func TestANameIsNotLostWhereItMayBeFromOutside(t *testing.T) {
+	for imports, want := range map[string]int{
+		". \"example.com/a/store\"":                        2,
+		". \"example.com/a/store\"\n\t. \"math\"":          0,
+		". \"example.com/a/store\"\n\t. \"example.com/a\"": 4,
+	} {
+		root := write(t, map[string]string{
+			"go.mod": "module example.com/a\n\ngo 1.27\n", "a.go": "package a\n", "store/store.go": "package store\n\ntype Table map[int]int\n",
+			"use/use.go": "package use\n\nimport (\n\t" + imports + "\n)\n\nvar x = Table{Gone: 1}\n\nfunc f() { Lost() }\n",
+		})
+
+		if got := source.Read(find(t, root)).Lost; len(got) != want {
+			t.Errorf("a file that imports %s loses %v, want %d names", imports, got, want)
+		}
+	}
+}
+
 // What a type has from another one that is gone is of the package of that one, which no name in the file tells.
 func TestAMemberMayBeOfATypeThatIsGone(t *testing.T) {
 	for name, test := range map[string]struct {

@@ -150,7 +150,7 @@ func TestAConversionThroughALostNameMayBeOneThroughUnsafe(t *testing.T) {
 		"of a value from outside, beside one of a lost type":                                               {"func f() { p, n := store.NewT(), outside.F(); _ = p; _ = store.Ref(n) }", false},
 		"of a value from outside, in a function that takes one of a lost type":                             {"func f(p store.Lost, n outside.T) { _ = p; _ = store.Ref(n) }", false},
 		"of a name from outside, with a dot":                                                               {"import . \"math\"\n\nfunc f() store.Ref { _ = 1; return store.Ref(Sqrt(4)) }", false},
-		"of a name from outside, with a dot of the project too":                                            {"import (\n\t. \"math\"\n\t. \"example.com/a/store\"\n)\n\nfunc f() any { return Ref(Sqrt(4)) }", true},
+		"of a name from outside, with a dot of the project too":                                            {"import (\n\t. \"math\"\n\t. \"example.com/a/store\"\n)\n\nfunc f() any { return Ref(Sqrt(4)) }", false},
 		"of what a literal from outside gives, with a dot":                                                 {"import . \"example.com/a/store\"\n\nfunc f() any { return Ref((&outside.C{Timeout: 1, Jar: nil}).Do(1)) }", false},
 		"through a variable of a function that a lost one gives":                                           {"func f() { x := store.NewT(); y := x; _ = store.Ref(y) }", true},
 		"through a variable of a loop over a lost one":                                                     {"func f() { for _, x := range store.All { _ = store.Ref(x) } }", true},
