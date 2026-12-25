@@ -164,7 +164,7 @@ func (r *reviewer) changedForTests() map[string]review.Neighbour {
 	}
 	changed := map[string]review.Neighbour{}
 	for directory, is := range differs {
-		for _, side := range []*side{r.before, r.now} {
+		for _, side := range []whole{r.before, r.now} {
 			if pkg, isThere := side.packages[directory]; is && isThere {
 				changed[pkg.ImportPath] = review.Neighbour{ImportPath: pkg.ImportPath, Directory: directory}
 			}

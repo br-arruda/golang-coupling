@@ -119,7 +119,7 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 	// The document has each issue with its severity, for the program to choose. A gate judges the Low ones too, and shows them
 	// only when they block. In a comparison, one that became a Medium one is worsened, and not new. A hotspot
 	// and a series count them, and so does the panel.
-	r.analysis.AllIssues = r.all || r.json || r.check || r.baseline != "" || r.hotspots != nil || r.history != nil || r.web
+	r.analysis.AllIssues = r.all || r.json || r.check || r.baseline != "" || r.changedSince != "" || r.hotspots != nil || r.history != nil || r.web
 	// Neither shows a finding nor a score, which are all that the history bears on, and reading it takes long.
 	r.analysis.WithoutHistory = r.analysis.WithoutHistory || r.trace != "" || r.deps
 	switch flags.NArg() {

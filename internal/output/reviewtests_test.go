@@ -43,7 +43,7 @@ No test was run. A candidate is a package whose tests may cover the change, and 
     - ./tools/x y (./store)
   To run all of them:
     go test ./store ./web ./e2e
-    GOWORK=off go test -C tools "./x y"
+    GOWORK=off go test -C tools './x y'
   Changed, with no test file in the directory, though tests elsewhere may cover them:
     - ./tax
   Changed, with test files that the checkout does not have or that the configuration leaves out:
@@ -63,7 +63,7 @@ Not Known:
 			{"package":{"import_path":"example.com/shop/web","directory":"web"},"is_changed":false,"uses_changed_names":[
 				{"package":{"import_path":"example.com/shop/store","directory":"store"},"names":["Open","Store"]},
 				{"package":{"import_path":"example.com/shop/tax","directory":"tax"},"names":["Rate"]}],"tests_import_changed_packages":[],"is_in_commands":true}`,
-		`"commands":["go test ./store ./web ./e2e","GOWORK=off go test -C tools \"./x y\""],
+		`"commands":[{"arguments":["go","test","./store","./web","./e2e"]},{"environment":["GOWORK=off"],"arguments":["go","test","-C","tools","./x y"]}],
 			"changed_with_no_test_file":[{"import_path":"example.com/shop/tax","directory":"tax"}],
 			"changed_with_test_files_not_read":[{"import_path":"example.com/shop/lib","directory":"lib"}],
 			"changed_test_files":[{"file":"store/a_test.go","change":"changed"},{"file":"store/b_test.go","change":"added"},{"file":"tax/tax_test.go","change":"removed"}]}`,
@@ -77,7 +77,7 @@ Not Known:
 func TestTheListsOfTestsAreCutAndTheCommandIsWhole(t *testing.T) {
 	of := reviewWith(review.Package{})
 	of.Path = "../my shop/"
-	command := "go test -C \"../my shop\""
+	command := "go test -C '../my shop'"
 	for i := range 7 {
 		directory := "p" + strconv.Itoa(i)
 		of.Tests.Packages = append(of.Tests.Packages, review.Candidate{Neighbour: inShop(directory), Module: ".", Changed: true})
@@ -86,7 +86,7 @@ func TestTheListsOfTestsAreCutAndTheCommandIsWhole(t *testing.T) {
 
 	of.Tests.Packages = append(of.Tests.Packages, review.Candidate{Neighbour: inShop("tools/x"), Module: "tools", Changed: true})
 
-	expect(t, of, "    - ./p4\n    and 3 more — see --all\n  To run all of them:\n    "+command+"\n    go test -C \"../my shop/tools\" ./x\n")
+	expect(t, of, "    - ./p4\n    and 3 more — see --all\n  To run all of them:\n    "+command+"\n    go test -C '../my shop/tools' ./x\n")
 	of.All = true
 	expect(t, of, "    - ./p6\n    - ./tools/x\n  To run all of them:\n")
 }

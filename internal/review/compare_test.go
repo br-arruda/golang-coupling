@@ -29,6 +29,9 @@ func told(declarations []review.Declaration) string {
 		if each.Unkeyed {
 			exported += " unkeyed"
 		}
+		if each.NoStruct {
+			exported += " no-struct"
+		}
 		_, _ = fmt.Fprintf(&lines, "%s %s %s%s %s:%d\n", each.Change, each.Kind, each.Name, exported, each.File, each.Line)
 	}
 	return lines.String()
@@ -109,6 +112,9 @@ func TestAStructChangesForOthersWhenALiteralOfItWithNoKeysDoes(t *testing.T) {
 		"beside one that was not":      {"type P struct{ From string; to int }", "type P struct{ From string; Size int; to int }", true, field},
 		"the order, beside one":        {"type P struct{ From, To, at int }", "type P struct{ To, From, at int }", true, "changed-inside type P exported a.go:2\n"},
 		"the order, in a command":      {"type P struct{ From, To int }", "type P struct{ To, From int }", false, "changed-inside type P a.go:2\n"},
+		"another field in its place":   {"type P struct{ From, To string }", "type P struct{ From string; Size int }", true, field + "removed field P.To exported a.go:2\n" + hidden},
+		"another name in its place":    {"type P struct{ From, To string }", "type P struct{ From, Size string }", true, field + "removed field P.To exported a.go:2\n"},
+		"what is no struct":            {"type P struct{ From string }", "type P func()", true, "removed field P.From exported a.go:2\nchanged-for-others type P exported unkeyed no-struct a.go:2\n"},
 		"what the type is, and not it": {"type P[T any] struct{ From T }", "type P[T comparable] struct{ From T }", true, "changed-for-others type P exported a.go:2\n"},
 	} {
 		got := told(review.Compare([]review.File{file(t, "a.go", test.before)}, []review.File{file(t, "a.go", test.after)}, test.importable))

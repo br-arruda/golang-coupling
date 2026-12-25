@@ -1,14 +1,24 @@
 Review of a Change: example.com/shop
 ═══════════════════════════════════════════════════════════
-From: main (commit c9b46cb904ef)
+From: main (commit 0cb16da475ce)
 To: the working tree, with what is staged, what is not and the new files
 
 main is no ancestor of HEAD, so what main gained since the two parted reads here as undone. To review only what was done since then:
-  golang-coupling --changed-since 834aec6ec230
+  golang-coupling --changed-since f5d5c0494a5b
+
+Issues Compared with main:
+  New: 1, worsened: 0, resolved: 1, no worse than they were: 0
+  Grade: D -> D, Balance Score delta: -0.050
+  New, with a package that changed:
+    - [High] Cascading Change Risk: ./internal/fresh → ./internal/rates
+  Resolved, with a package that changed:
+    - [High] Cascading Change Risk: ./internal/old → ./internal/rates
+  A review fails no pipeline. For a gate on what is new or rose in severity:
+    golang-coupling --check --baseline main
 
 Found in the Code:
-13 declarations are not as they were at main, in 5 of the 6 packages whose files were compared:
-  - added: 3 (2 of them visible to other packages)
+14 declarations are not as they were at main, in 5 of the 6 packages whose files were compared:
+  - added: 4 (3 of them visible to other packages)
   - removed: 3 (3 of them visible to other packages)
   - changed in what other packages see: 3
   - changed only inside: 4
@@ -18,11 +28,12 @@ Found in the Code:
 
 ./internal/fresh (a new package)
   Added:
-    - Fresh (type) - internal/fresh/f.go:3
+    - Fresh (type) - internal/fresh/f.go:5
+    - New (function) - internal/fresh/f.go:7
 
 ./internal/old (the package is gone)
   Removed:
-    - Old (function) - internal/old/o.go:3 at main
+    - Old (function) - internal/old/o.go:5 at main
       Used at main by 1 package, 1 time:
         ./internal/web
           🟢 Serve (Call, Contract) - internal/web/w.go:9
@@ -112,6 +123,7 @@ Not Known:
 
 Not Analyzed (blind spots):
 Run-specific notes:
+  - 1 of 2 commits that changed Go code, tests aside, did so in more than 8 packages, so it counts neither for how often a package changes nor for what changes together. It still counts for one thing: a change of what many packages use, or of a variable that another one writes.
   - 1 file (internal/store/store_windows.go) does not build for linux/amd64 with cgo, so what it uses and what changed in what it declares are unknown.
   - 1 file (internal/legacy/l.go) was left out by the configuration, so what it uses and what changed in what it declares are unknown.
   - 1 file (internal/broken/b.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown.

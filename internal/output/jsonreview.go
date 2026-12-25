@@ -19,10 +19,12 @@ type reviewDocument struct {
 	SchemaVersion   int              `json:"schema_version"`
 	AnalyzerVersion string           `json:"analyzer_version"`
 	Revision        revisionDocument `json:"revision"`
-	Found           foundDocument    `json:"found_in_code"`
-	Tests           testsDocument    `json:"test_candidates"`
-	Unknown         unknownDocument  `json:"not_known"`
-	Manifest        manifestDocument `json:"analysis_manifest"`
+	// Issues is null when the directory had no package to analyze at the revision.
+	Issues   *issuesDocument  `json:"issues"`
+	Found    foundDocument    `json:"found_in_code"`
+	Tests    testsDocument    `json:"test_candidates"`
+	Unknown  unknownDocument  `json:"not_known"`
+	Manifest manifestDocument `json:"analysis_manifest"`
 }
 
 type revisionDocument struct {
@@ -61,7 +63,7 @@ type testsDocument struct {
 	Note     string              `json:"note"`
 	Packages []candidateDocument `json:"packages"`
 	// Commands run all of them but for those that are not built.
-	Commands []string `json:"commands"`
+	Commands []commandDocument `json:"commands"`
 	// Without have no test file in their directory, and of Unread it is not known.
 	Without []namedDocument    `json:"changed_with_no_test_file"`
 	Unread  []namedDocument    `json:"changed_with_test_files_not_read"`
@@ -74,7 +76,7 @@ type candidateDocument struct {
 	Changed bool            `json:"is_changed"`
 	Uses    []usedDocument  `json:"uses_changed_names"`
 	Imports []namedDocument `json:"tests_import_changed_packages"`
-	// IsRun is false when its test files need a tag or another platform, so that no command has it.
+	// IsRun is false when no command has it: its test files need a tag or another platform, or no command can show its directory.
 	IsRun bool `json:"is_in_commands"`
 }
 
@@ -103,6 +105,8 @@ type declaredDocument struct {
 	Line    int                      `json:"line"`
 	// Unkeyed is absent when it is false.
 	Unkeyed bool `json:"changes_literals_with_no_keys,omitempty"`
+	// NoStruct is absent when it is false.
+	NoStruct bool `json:"is_no_struct_now,omitempty"`
 	// Uses is absent for one that was added and for one that is not visible.
 	Uses *usesDocument `json:"uses,omitempty"`
 }
@@ -138,14 +142,18 @@ type unknownDocument struct {
 	Unversioned []notComparedDocument `json:"files_with_no_earlier_version"`
 	Elsewhere   int                   `json:"files_changed_elsewhere"`
 	// Structs changed only for a literal with no keys, and none was found.
-	Structs []structDocument `json:"structs_with_no_literal_found"`
+	Structs []memberDocument `json:"structs_with_no_literal_found"`
+	// Rearranged, Tagged and Promoted may break a user that no list of uses has.
+	Rearranged []memberDocument `json:"structs_with_other_order_or_more_fields"`
+	Tagged     []memberDocument `json:"fields_with_another_tag"`
+	Promoted   []memberDocument `json:"new_members_among_embedded_types"`
 	// OtherPlatform is how many files of the project were not read, whose uses are in no list.
 	OtherPlatform int `json:"files_for_other_platforms"`
 	// AtRevision are the notes about the revision that those of the manifest do not have.
 	AtRevision []unseenDocument `json:"notes_of_revision"`
 }
 
-type structDocument struct {
+type memberDocument struct {
 	Directory string `json:"directory"`
 	Name      string `json:"name"`
 }
@@ -169,14 +177,16 @@ func (r ReviewJSON) Write(w io.Writer) error {
 	if r.Parted != nil {
 		revision.Base = r.Parted.At
 	}
+	commands, _ := r.testCommands()
 	files := func(each review.NotCompared) notComparedDocument { return notComparedDocument(each) }
 	return writeIndented(w, reviewDocument{
 		SchemaVersion:   schemaVersion,
 		AnalyzerVersion: r.Version,
 		Revision:        revision,
+		Issues:          r.issuesDocument(),
 		Found:           foundDocument{listOf(r.Packages, reviewedOf)},
 		Tests: testsDocument{
-			Note: noTestWasRun, Packages: listOf(r.Tests.Packages, candidateOf), Commands: r.testCommands(),
+			Note: noTestWasRun, Packages: listOf(r.Tests.Packages, r.candidateOf), Commands: listOf(commands, commandLine.document),
 			Without: listOf(r.Tests.Without, neighbourNamed), Unread: listOf(r.Tests.Unread, neighbourNamed),
 			Files: listOf(r.Tests.Files, func(each review.TestFile) testFileDocument { return testFileDocument{each.Path, changeOfFile(each)} }),
 		},
@@ -186,10 +196,11 @@ func (r ReviewJSON) Write(w io.Writer) error {
 			Broken:      listOf(r.Unknown.Broken, func(each review.Broken) brokenDocument { return brokenDocument(each) }),
 			Unversioned: listOf(r.Unknown.Unversioned, files),
 			Elsewhere:   r.Unknown.Elsewhere,
-			Structs:     listOf(r.Unknown.Structs, func(each review.Struct) structDocument { return structDocument(each) }),
+			Structs:     listOf(r.Unknown.Structs, memberOf),
+			Rearranged:  listOf(r.Unknown.Rearranged, memberOf), Tagged: listOf(r.Unknown.Tagged, memberOf), Promoted: listOf(r.Unknown.Promoted, memberOf),
 
 			OtherPlatform: r.Unknown.OtherPlatform,
-			AtRevision:    listOf(r.Unknown.AtRevision, noteDocument),
+			AtRevision:    listOf(r.notesOfRevision(), noteDocument),
 		},
 		Manifest: manifestOf(r.Unknown.Manifest),
 	})
@@ -207,11 +218,11 @@ func reviewedOf(pkg review.Package) reviewedDocument {
 	return document
 }
 
-func candidateOf(candidate review.Candidate) candidateDocument {
+func (r Review) candidateOf(candidate review.Candidate) candidateDocument {
 	return candidateDocument{
 		Package: namedDocument(candidate.Neighbour), Changed: candidate.Changed, Imports: listOf(candidate.Imports, neighbourNamed),
 		Uses:  listOf(candidate.Uses, func(each review.Used) usedDocument { return usedDocument{namedDocument(each.Neighbour), each.Names} }),
-		IsRun: !candidate.NotBuilt,
+		IsRun: !candidate.NotBuilt && canBeShown(r.fromHere(candidate.Directory)),
 	}
 }
 
@@ -220,7 +231,7 @@ func neighbourNamed(neighbour review.Neighbour) namedDocument { return namedDocu
 func declaredOf(declaration review.Declaration) declaredDocument {
 	document := declaredDocument{
 		Name: declaration.Name, Kind: declaration.Kind, Change: declaration.Change, Visible: declaration.Visible,
-		File: declaration.File, Line: declaration.Line, Unkeyed: declaration.Unkeyed,
+		File: declaration.File, Line: declaration.Line, Unkeyed: declaration.Unkeyed, NoStruct: declaration.NoStruct,
 	}
 	if uses := declaration.Uses; uses != nil {
 		document.Uses = &usesDocument{
@@ -236,3 +247,5 @@ func userOf(user review.User) userDocument {
 		return useDocument{referenceOf(each.Reference), each.In, each.Unkeyed}
 	})}
 }
+
+func memberOf(named review.Named) memberDocument { return memberDocument(named) }

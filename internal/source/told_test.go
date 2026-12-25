@@ -210,6 +210,8 @@ func TestTheSameProjectIsToldTheSameWhereverItIs(t *testing.T) {
 		Cycles:         [][]string{{"m/a", "m/b"}},
 		OutsideNotRead: true,
 		Unkeyed:        map[coupling.Use]bool{},
+		Embedded:       map[source.TypeName]bool{},
+		Embedding:      map[source.TypeName]bool{},
 	}
 	if !reflect.DeepEqual(one, want) {
 		t.Errorf("what is told is %+v, want %+v", one, want)
