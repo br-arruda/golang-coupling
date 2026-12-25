@@ -149,6 +149,8 @@ type side struct {
 	packages map[string]source.Package
 	reasons  map[string]review.Reason
 	mixed    map[string]bool
+	// reached are the directories where a Go file was found, to be read or not.
+	reached map[string]bool
 	// lacksTests are the directories with a test file that the checkout does not have.
 	lacksTests map[string]bool
 }
@@ -165,9 +167,10 @@ var reasonsOf = map[source.Reason]review.Reason{
 
 // sideOf sorts what was found in the directory, which does not have what is absent.
 func sideOf(found *source.Discovery, absent absent) *side {
-	of := &side{found.Root, found, map[string]source.Package{}, map[string]review.Reason{}, map[string]bool{}, map[string]bool{}}
+	of := &side{found.Root, found, map[string]source.Package{}, map[string]review.Reason{}, map[string]bool{}, map[string]bool{}, map[string]bool{}}
 	for _, pkg := range found.Packages {
 		of.packages[pathFrom(of.root, pkg.Dir)] = pkg
+		of.reached[pathFrom(of.root, pkg.Dir)] = true
 		for _, file := range pkg.Files {
 			of.reasons[pathFrom(of.root, file.Path)] = ""
 			if file.Generated {
@@ -184,9 +187,11 @@ func sideOf(found *source.Discovery, absent absent) *side {
 	}
 	for _, file := range found.LeftOut {
 		of.reasons[pathFrom(of.root, file.Path)] = reasonsOf[file.Reason]
+		of.reached[pathFrom(of.root, filepath.Dir(file.Path))] = true
 	}
 	for _, directory := range found.Mixed {
 		of.mixed[pathFrom(of.root, directory.Dir)] = true
+		of.reached[pathFrom(of.root, directory.Dir)] = true
 	}
 	return of
 }
@@ -205,6 +210,12 @@ func (s *side) reasonOf(file string) review.Reason {
 	default:
 		return review.InClosedPlace
 	}
+}
+
+// passesOver says whether a file of this side is in a directory that Go leaves out, and that no import made the reading go to.
+func (s *side) passesOver(file string) bool {
+	directory := path.Dir(file)
+	return source.IsPassedOver(directory) && !s.reached[directory]
 }
 
 // leavesOutOf says whether a sparse checkout leaves out a file that the package in this directory has on this side.
@@ -246,9 +257,7 @@ func (r *reviewer) reasonOf(file churn.Difference) review.Reason {
 		return review.Submodules
 	case !strings.HasSuffix(file.Path, ".go"):
 		return review.NotGo
-	case slices.ContainsFunc(strings.Split(path.Dir(file.Path), "/"), func(name string) bool {
-		return name != "." && source.IsNoPartOfAProject(name)
-	}):
+	case file.After && r.now.passesOver(file.Path), file.Before && r.before.passesOver(file.Path):
 		return review.NeverRead
 	case file.Special == churn.Link:
 		return review.Links

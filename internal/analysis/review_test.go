@@ -165,6 +165,58 @@ many-packages: mixed/a.go, mixed/b.go
 }
 
 // What a filter would give of a file is not known, because it is not started. A Go file is compared all the same, by its text.
+// An import names a package that the search does not go through: the go command builds it, so its change is one of the project.
+func TestAPackageOfADirectoryThatGoLeavesOutIsComparedWhenAnImportNamesIt(t *testing.T) {
+	const gone = ""
+	const use, noUse = "package web\n\nimport _ \"example.com/s/testdata/shared\"\n", "package web\n"
+	const was, is = "package shared\n", "package shared\n\nfunc New() {}\n"
+	const compared, left = "testdata/shared example.com/s/testdata/shared shared testdata/shared/s.go; added New testdata/shared/s.go:3\n", "directory-left-out: testdata/shared/s.go\n"
+	for name, each := range map[string]struct {
+		before, now   map[string]string
+		packages, not string
+	}{
+		"imported on both sides": {map[string]string{"web/web.go": use, "testdata/shared/s.go": was}, map[string]string{"testdata/shared/s.go": is}, compared, ""},
+		"imported by none":       {map[string]string{"web/web.go": noUse, "testdata/shared/s.go": was}, map[string]string{"testdata/shared/s.go": is}, "", left},
+		"imported only now": {map[string]string{"web/web.go": noUse, "testdata/shared/s.go": was}, map[string]string{"web/web.go": use, "testdata/shared/s.go": is},
+			"web example.com/s/web web web/web.go\n", left},
+		"imported only before": {map[string]string{"web/web.go": use, "testdata/shared/s.go": was}, map[string]string{"web/web.go": noUse, "testdata/shared/s.go": is},
+			"web example.com/s/web web web/web.go\n", left},
+		"of files for another platform alone": {map[string]string{"web/web.go": use, "testdata/shared/s_windows.go": was}, map[string]string{"testdata/shared/s_windows.go": is},
+			"", "other-platform: testdata/shared/s_windows.go\n"},
+		"removed with its import": {map[string]string{"web/web.go": use, "testdata/shared/s.go": is}, map[string]string{"web/web.go": noUse, "testdata/shared/s.go": gone},
+			"testdata/shared example.com/s/testdata/shared shared removed testdata/shared/s.go; removed New testdata/shared/s.go:3\nweb example.com/s/web web web/web.go\n", ""},
+		"of two packages": {map[string]string{"web/web.go": use, "testdata/shared/a.go": "package other\n", "testdata/shared/s.go": was}, map[string]string{"testdata/shared/s.go": is},
+			"", "many-packages: testdata/shared/s.go\n"},
+		"added with its import": {map[string]string{"web/web.go": noUse}, map[string]string{"web/web.go": use, "testdata/shared/s.go": is},
+			strings.Replace(compared, "shared testdata", "shared added testdata", 1) + "web example.com/s/web web web/web.go\n", ""},
+		"beside one that no import names": {map[string]string{"web/web.go": use, "testdata/shared/s.go": was, "testdata/other/o.go": "package other\n"},
+			map[string]string{"testdata/other/o.go": "package other\n\nvar X int\n"}, "", "directory-left-out: testdata/other/o.go\n"},
+		"a test and a file of another platform of it": {
+			map[string]string{"web/web.go": use, "testdata/shared/s.go": was, "testdata/shared/s_test.go": was, "testdata/shared/s_windows.go": was},
+			map[string]string{"testdata/shared/s_test.go": is, "testdata/shared/s_windows.go": is}, "",
+			"test: testdata/shared/s_test.go\nother-platform: testdata/shared/s_windows.go\n"},
+	} {
+		repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/s\n"})
+		for _, files := range []map[string]string{each.before, each.now} {
+			for file, text := range files {
+				if place := filepath.Join(repository, filepath.FromSlash(file)); text != gone {
+					write(t, place, text)
+				} else if err := os.Remove(place); err != nil {
+					t.Fatal(err)
+				}
+			}
+			git(t, repository, "add", "--all")
+			git(t, repository, "commit", "--quiet", "--message", "a change")
+		}
+
+		got := reviewOf(t, repository, "HEAD~1")
+
+		if packages, not := packagesIn(got), notComparedIn(got); packages != each.packages || not != each.not {
+			t.Errorf("%s: the packages are\n%s\nand not compared are\n%s\nwant\n%s\nand\n%s", name, packages, not, each.packages, each.not)
+		}
+	}
+}
+
 func TestAFileBehindAFilterIsComparedWhenItIsGoAndElseItsChangeIsNotKnown(t *testing.T) {
 	repository := repositoryOf(t, map[string]string{
 		".gitattributes": "* filter=words\n", "shop/go.mod": "module example.com/shop\n", "shop/a.go": "package shop\n\nfunc A() {}\n", "shop/b.go": "package shop\n",
