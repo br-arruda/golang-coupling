@@ -323,8 +323,9 @@ func TestANameThatIsNotOfOnePackageHasTheOnesThatItFitsInThePanel(t *testing.T) 
 	project := shop()
 	joining(project, "lib/store", "internal/order")
 	for name, want := range map[string]string{
-		"store": `{"why":"The name \"store\" fits 2 packages. Choose the one that changes.","candidates":[{"path":"internal/store","name":"./internal/store"},{"path":"lib/store","name":"./lib/store"}]}`,
-		"stor":  `{"why":"No package of the project has the name \"stor\".","candidates":[]}`,
+		"store":                   `{"why":"The name \"store\" fits 2 packages. Choose the one that changes.","candidates":[{"path":"internal/store","name":"./internal/store"},{"path":"lib/store","name":"./lib/store"}]}`,
+		"stor":                    `{"why":"No package of the project has the name \"stor\".","candidates":[]}`,
+		strings.Repeat("a", 1000): `{"why":"No package of the project has the name \"` + strings.Repeat("a", 200) + `\"… (the first 200 of its 1000 characters).","candidates":[]}`,
 	} {
 		wantSame(t, name, written(t, PanelNotNamed{project, name}), want+"\n")
 	}

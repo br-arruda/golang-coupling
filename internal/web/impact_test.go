@@ -81,3 +81,28 @@ func TestTheImpactIsGivenOnlyToThePagesOfThePanel(t *testing.T) {
 		t.Errorf("a POST is answered %d, allowing %q, want 405 and GET, HEAD", answer.Code, answer.Header().Get("Allow"))
 	}
 }
+
+func TestAnAddressOfAnImpactWithManyMistakesHasOneAnswerWhateverTheirOrder(t *testing.T) {
+	ask := func(query string) *httptest.ResponseRecorder { return askImpact(http.MethodGet, address, query) }
+	for _, test := range []struct {
+		parts []string
+		want  string
+	}{
+		{[]string{"x=1", "order=zz", "max-depth=0", "package="}, `The address has "x"`},
+		{[]string{"order=", "max-depth=0", "package="}, `one value of "package"`},
+		{[]string{"order=", "max-depth=0", "package=none"}, `one value of "order"`},
+		{[]string{"order=zz", "max-depth=0", "package=none"}, `The limit "0"`},
+		{[]string{"order=zz", "max-depth=1"}, `The order "zz"`},
+	} {
+		wantOneAnswer(t, ask, test.parts, test.want)
+	}
+}
+
+func TestARefusalOfAnImpactRepeatsOnlyTheStartOfWhatIsLong(t *testing.T) {
+	long := strings.Repeat("a", 100_000)
+	for _, query := range []string{"package=a&max-depth=" + long, "package=a&order=" + long, "package=a&" + long + "=1"} {
+		if answer := askImpact(http.MethodGet, address, query); answer.Body.Len() > 500 || !strings.Contains(answer.Body.String(), `aaa"… (the first 200 of its 100000 characters)`) {
+			t.Errorf("%.24s… is answered with %d bytes: %.300s", query, answer.Body.Len(), answer.Body)
+		}
+	}
+}

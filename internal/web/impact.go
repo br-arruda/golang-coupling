@@ -2,10 +2,10 @@ package web
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
-	"net/url"
 	"strconv"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // impacts gives the impact of a change of a package. It is as Analyzed has it: nothing is concluded here.
@@ -47,33 +47,23 @@ func (i impacts) answer(w http.ResponseWriter, query string) {
 	give(w, file{asJSON, document})
 }
 
-// impactIn takes each name once.
+// impactIn refuses the first mistake of an address in the order that valuesIn has.
 func impactIn(query string) (impactAsked, *refusal) {
-	var asked impactAsked
-	wrong := func(format string, a ...any) (impactAsked, *refusal) {
-		return impactAsked{}, &refusal{http.StatusBadRequest, fmt.Sprintf(format, a...)}
+	wrong := func(why string) (impactAsked, *refusal) { return impactAsked{}, &refusal{http.StatusBadRequest, why} }
+	values, refused := valuesIn(query, []string{"package", "max-depth", "order"}, "and what a change reaches is asked with package, max-depth and order.")
+	if refused != nil {
+		return impactAsked{}, refused
 	}
-	values, err := url.ParseQuery(query)
-	if err != nil {
-		return wrong("The address cannot be read.")
-	}
-	for name, given := range values {
-		if len(given) != 1 || given[0] == "" {
-			return wrong("The address has to say one value of %q.", name)
+	asked := impactAsked{name: values["package"]}
+	if limit, isAsked := values["max-depth"]; isAsked {
+		var err error
+		if asked.maxDepth, err = strconv.Atoi(limit); err != nil || asked.maxDepth < 1 {
+			return wrong("The limit " + legible.Quoted(limit) + " is no number of steps: it is a whole number, from 1.")
 		}
-		switch name {
-		case "package":
-			asked.name = given[0]
-		case "max-depth":
-			if asked.maxDepth, err = strconv.Atoi(given[0]); err != nil || asked.maxDepth < 1 {
-				return wrong("The limit %q is no number of steps: it is a whole number, from 1.", given[0])
-			}
-		case "order":
-			if asked.strongestFirst = given[0] == "strongest"; !asked.strongestFirst {
-				return wrong("The order %q is not known: the list is by name, or with the order strongest.", given[0])
-			}
-		default:
-			return wrong("The address has %q, and what a change reaches is asked with package, max-depth and order.", name)
+	}
+	if order, isAsked := values["order"]; isAsked {
+		if asked.strongestFirst = order == "strongest"; !asked.strongestFirst {
+			return wrong("The order " + legible.Quoted(order) + " is not known: the list is by name, or with the order strongest.")
 		}
 	}
 	if asked.name == "" {
