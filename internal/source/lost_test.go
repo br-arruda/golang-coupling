@@ -3,10 +3,63 @@ package source_test
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
+
+// The key of a literal is a field when its type is a struct, and a value when it is a map, an array or a slice. With an import with a dot
+// the value may be a name of the project, and what is outside of the project is never one.
+func TestAKeyIsNoLostNameWhenTheTypeOfTheLiteralIsFromOutside(t *testing.T) {
+	const outside, gone = "outside.Notice{Gone: Here()}", "TypeUse Gone"
+	for name, test := range map[string]struct {
+		code string
+		want []string
+	}{
+		"a type from outside":                       {"var x = " + outside, nil},
+		"the address of one":                        {"var x = &" + outside, nil},
+		"the elements of a slice":                   {"var x = []*outside.Notice{{Gone: 1}}", nil},
+		"the values of a map in a map":              {"var x = map[string]map[string]outside.Notice{\"\": {\"\": {Gone: 1}}}", nil},
+		"the elements of a type from outside":       {"var x = outside.Notices{{Gone: 1}}", nil},
+		"a type of the package that is one":         {"type own outside.Notice\n\nvar x = own{Gone: 1}", nil},
+		"another name of one":                       {"type own = outside.Notice\n\nvar x = []own{{Gone: 1}}", nil},
+		"a type of the project that is one":         {"var x = store.Notice{Gone: 1}", nil},
+		"in a function that is given to outside":    {"var x = outside.F(func() { outside.G(" + outside + ", store.Item{ID: 1}) })", nil},
+		"a type of the project that embeds one":     {"var x = store.Mixed{Gone: 1}", nil},
+		"a value in it":                             {"var x = outside.Notice{Text: Gone}", []string{gone}},
+		"a key of a map from its text":              {"var x = map[outside.K]outside.T{Gone: {Gone: 1}}", []string{gone}},
+		"a place of an array from its text":         {"var x = [...]outside.T{Gone: {}}", []string{gone}},
+		"a type of the project that is a map":       {"var x = store.Table{Gone: 1}", []string{gone}},
+		"a type that is gone":                       {"var x = store.Lost{Gone: 1}", []string{"TypeUse Lost", gone}},
+		"a type that is gone, by the dot":           {"var x = []Lost{{Gone: 1}}", []string{"TypeUse Lost", gone}},
+		"a type of the package that is gone there":  {"type own store.Lost\n\nvar x = own{Gone: 1}", []string{"TypeUse Lost", gone}},
+		"a type from outside with one that is gone": {"var x = outside.List[store.Lost]{Gone: 1}", []string{"TypeUse Lost", gone}},
+		"a type that is embedded":                   {"type own struct{ *Gone }", []string{gone}},
+		"a type that is embedded and is there":      {"type own struct{ Kept }", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := write(t, map[string]string{
+				"go.mod":           "module example.com/a\n\ngo 1.27\n",
+				"dotted/dotted.go": "package dotted\n\ntype Kept struct{}\n\nfunc Here() int { return 0 }\n",
+				"store/store.go": "package store\n\nimport \"example.org/outside\"\n\ntype Item struct{ ID int }\n\ntype Notice outside.Notice\n\n" +
+					"type Mixed struct{ outside.Notice }\n\ntype Table map[int]int\n",
+				"use/use.go": "package use\n\nimport (\n\t. \"example.com/a/dotted\"\n\t\"example.com/a/store\"\n\n\t\"example.org/outside\"\n)\n\n" + test.code + "\n",
+			})
+
+			var got []string
+			for _, each := range source.Read(find(t, root)).Lost {
+				got = append(got, string(each.Reference.Kind)+" "+each.Reference.Name)
+			}
+			slices.Sort(got)
+			slices.Sort(test.want)
+
+			if !slices.Equal(got, test.want) {
+				t.Errorf("%s\nloses %q, want %q", test.code, got, test.want)
+			}
+		})
+	}
+}
 
 func TestAUseOfWhatAPackageDoesNotDeclareIsToldWithTheNameThatItWouldHave(t *testing.T) {
 	for name, test := range map[string]struct {

@@ -49,16 +49,13 @@ func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
 
 // addLostName keeps a name that stands alone: a field in a struct literal, or a name of a package imported with a dot.
 func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
-	if _, isDeclaration := u.info.Defs[name]; isDeclaration || u.info.Uses[name] != nil {
+	declared, isDeclaration := u.info.Defs[name]
+	if field, ok := declared.(*types.Var); isDeclaration && !(ok && field.Embedded()) || u.info.Uses[name] != nil {
 		return
 	}
 	at := place{name, around}
 	if pair, ok := at.parent().(*ast.KeyValueExpr); ok && pair.Key == name {
-		literal, ok := around[len(around)-2].(*ast.CompositeLit)
-		if ok && structOf(u.info.TypeOf(literal)) != nil {
-			if holder := declaredBehind(u.info.TypeOf(literal)); holder != nil {
-				u.addLost(holder.Pkg(), u.nameOf(holder)+"."+name.Name, memberKind(at), name, true)
-			}
+		if literal, ok := around[len(around)-2].(*ast.CompositeLit); ok && u.addLostKey(name, literal, around) {
 			return
 		}
 	}
@@ -66,18 +63,27 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 	if isInFront && selector.Sel == name {
 		return
 	}
-	for _, each := range u.imports {
-		if pkg := u.byPath[each.path]; pkg != nil && pkg.types != nil && each.name == dot {
-			before := len(u.lost)
-			u.addLostOfPackage(pkg.types, at.withoutParentheses(), name)
-			if isInFront {
-				u.inFront = append(u.inFront, lostInFront{slices.Clone(u.lost[before:]), name, slices.Clone(around)})
-				u.lost = u.lost[:before]
-			} else {
-				u.keepWithLost(name, around)
-			}
+	for _, pkg := range u.withADot() {
+		before := len(u.lost)
+		u.addLostOfPackage(pkg.types, at.withoutParentheses(), name)
+		if isInFront {
+			u.inFront = append(u.inFront, lostInFront{slices.Clone(u.lost[before:]), name, slices.Clone(around)})
+			u.lost = u.lost[:before]
+		} else {
+			u.keepWithLost(name, around)
 		}
 	}
+}
+
+// withADot are the packages of the project that the file imports with a dot and that were read.
+func (u *user) withADot() []*unit {
+	var found []*unit
+	for _, each := range u.imports {
+		if pkg := u.byPath[each.path]; pkg != nil && pkg.types != nil && each.name == dot {
+			found = append(found, pkg)
+		}
+	}
+	return found
 }
 
 // lostInFront are the uses of a name in front of a dot that nothing declares, which may be the one of an import, and where it is.

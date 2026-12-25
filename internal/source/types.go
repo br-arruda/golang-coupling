@@ -56,6 +56,8 @@ type reader struct {
 	ofUnknown []ofUnknown
 	// withLost are where something is declared with a name that a package of the project, which was read, does not have.
 	withLost map[token.Pos]bool
+	// keys are those of literals that are a name of the project when the type of the literal is of it.
+	keys []lostKey
 	// withUnknown are, by where something is declared, the declarations of the project whose own type is not known and that it names.
 	withUnknown map[token.Pos][]types.Object
 	// unkeyed are the uses of a field that are a value in a struct literal with no keys.

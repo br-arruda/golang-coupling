@@ -399,6 +399,35 @@ func TestAnIssueOfAPackageThatWasTestSupportIsNew(t *testing.T) {
 	}
 }
 
+// A field that comes from outside the project is no name that the revision lacks, by whatever way a literal has it: no note tells it as
+// one, and the coupling beside it is compared as any other.
+func TestAFieldFromOutsideLeavesACouplingComparedAndTheGateStopped(t *testing.T) {
+	t.Parallel()
+	const note = "uses names that were not found there"
+	for name, literal := range map[string]string{
+		"with a dot import": "data.Notice{Severity: 1}", "of a type that is embedded": "Notice{Severity: 1}", "with neither": "1",
+	} {
+		root := projectOf(t, map[string]string{"go.mod": "module ex.com/m\n\ngo 1.27\n", "web/web.go": "package web\n\nimport (\n\t. \"ex.com/m/in/rates\"\n\n\t\"example.org/data\"\n)\n\n" +
+			"var N, M any = " + literal + ", data.X\n\nfunc Do() { Current = 2 }\n"})
+		git(t, root, "init", "--quiet", "--initial-branch=main")
+		for change := range 26 {
+			write(t, filepath.Join(root, "in", "rates", "now.go"), fmt.Sprintf("package rates\n\nimport \"example.org/data\"\n\ntype Notice struct{ data.Notice }\n\nvar Current = %d\n", change))
+			git(t, root, "add", "--all")
+			git(t, root, "commit", "--quiet", "--message", "a change")
+			if change == 0 {
+				git(t, root, "tag", "v1")
+			}
+		}
+
+		var stdout strings.Builder
+		code := run([]string{"--check", "--baseline", "v1", root}, present, &stdout, io.Discard)
+
+		if told := stdout.String(); code != 1 || !strings.Contains(told, "Worsened issues: 1\n") || strings.Contains(told, note) {
+			t.Errorf("%s, the gate exits %d with\n%s\nwant 1 for the issue that is worse, and no note of a name that was not found", name, code, told)
+		}
+	}
+}
+
 // The revision only read a generated name that is gone, and the change writes a variable of the same package: the gate fails with the
 // generated file ignored as with it in git.
 func TestAWriteThatCameWithTheEndOfAGeneratedNameThatWasOnlyReadFailsTheGate(t *testing.T) {

@@ -73,11 +73,11 @@ func isNoUnsafePointer(of types.Type) bool {
 	return of != nil && of.Underlying() != types.Typ[types.Invalid] && !isUnsafePointer(of)
 }
 
-// lacksAnyBeside says whether a declaration names anything of the project, but for this name, that was not found: it may be a type that is
-// an unsafe pointer.
+// lacksAnyBeside says whether a declaration, or a part of one, names anything of the project, but for this name, that was not found: it
+// may be a type that is an unsafe pointer.
 func (u *user) lacksAnyBeside(declaration ast.Node, name *ast.Ident) bool {
 	lacks := false
-	ast.PreorderStack(declaration, nil, func(node ast.Node, around []ast.Node) bool {
+	ast.PreorderStack(declaration, []ast.Node{nil}, func(node ast.Node, around []ast.Node) bool {
 		switch node := node.(type) {
 		case *ast.SelectorExpr:
 			isThere := u.info.Uses[node.Sel] != nil || u.skipped(node.Sel, append(around[:len(around):len(around)], node)) != nil
@@ -189,6 +189,7 @@ func isMember(name *ast.Ident, around []ast.Node) bool {
 // settleOfUnknown makes a conversion of each that was kept and whose value has a type that rests on a name of the project that was not
 // found: it may be an unsafe pointer, or be made one, as may be anything that is not found. One from outside the project tells nothing.
 func (r *reader) settleOfUnknown() {
+	r.settleKeys()
 	for _, each := range r.ofUnknown {
 		if !r.isOfLost(each.from, each.lacking, map[types.Object]bool{}) {
 			continue
