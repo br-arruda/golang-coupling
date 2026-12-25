@@ -145,7 +145,7 @@ func (p Package) identity() coupling.Package {
 func (r *reader) describe(pkg *unit, checked checked) {
 	traits := coupling.Traits{
 		Directory: pkg.Dir, Command: pkg.Name == "main", Signatures: r.signaturesIn(checked),
-		Statements: statementsIn(checked.files), ReadWhole: pkg.isWhole() && !pkg.lacksCode,
+		Methods: methodsIn(checked.files), Statements: statementsIn(checked.files), ReadWhole: pkg.isWhole() && !pkg.lacksCode,
 	}
 	counted := r.countedIn(checked.files)
 	for _, each := range counted {
@@ -192,6 +192,22 @@ func (r *reader) countedIn(files []syntax) []coupling.Declaration {
 		}
 	}
 	return counted
+}
+
+// methodsIn is the number of methods with a body in the files that a person wrote.
+func methodsIn(files []syntax) int {
+	count := 0
+	for _, file := range files {
+		if file.Generated {
+			continue
+		}
+		for _, declaration := range file.tree.Decls {
+			if method, ok := declaration.(*ast.FuncDecl); ok && method.Recv != nil && method.Body != nil {
+				count++
+			}
+		}
+	}
+	return count
 }
 
 // statementsIn is the number of statements in the files that a person wrote, which are those that the size of a package counts.
