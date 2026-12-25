@@ -16,6 +16,10 @@ var ErrNoRevision = errors.New("does not exist in the repository")
 // ErrNoCommitName is why a name is refused that git takes for something else: a flag, a range, a file.
 var ErrNoCommitName = errors.New("is not that of a commit: give the name of one, of a branch or of a tag")
 
+// ErrOtherForm is why a commit named by its message as ":/text" is refused. Git takes all that is after ":/" for the message, so
+// that what is added to a name to ask for its commit would be a part of it.
+var ErrOtherForm = errors.New("has a form that is not taken")
+
 // ErrAmbiguous is why the start of the name of a commit is not enough.
 var ErrAmbiguous = errors.New("is ambiguous")
 
@@ -38,8 +42,10 @@ func RevisionOf(path, name string) (Revision, error) {
 	if err != nil {
 		return Revision{}, err
 	}
-	ofTheIndex := strings.HasPrefix(name, ":") && !strings.HasPrefix(name, ":/") // which has files and no commit
-	if strings.HasPrefix(name, "-") || strings.HasPrefix(name, "^") || ofTheIndex {
+	if text, isMessage := strings.CutPrefix(name, ":/"); isMessage {
+		return Revision{}, fmt.Errorf("the revision %s %w: give %s in its place", legible.Name(name), ErrOtherForm, legible.Name("HEAD^{/"+text+"}"))
+	}
+	if strings.HasPrefix(name, "-") || strings.HasPrefix(name, "^") || strings.HasPrefix(name, ":") { // the last is a file of the index
 		return Revision{}, fmt.Errorf("the revision %s %w", legible.Name(name), ErrNoCommitName)
 	}
 	if name == "" {

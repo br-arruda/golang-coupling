@@ -12,6 +12,7 @@ import (
 
 // The generated file is ignored by git and imports the package whose variable it writes, always by the path of now.
 func TestAFileOfNoRevisionMeansAtTheBaselineWhatItMeansNow(t *testing.T) {
+	t.Parallel()
 	const (
 		taken = "1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 that git ignores ("
 		apart = "1 file that no revision has ("
@@ -114,6 +115,7 @@ func TestAFileOfNoRevisionMeansAtTheBaselineWhatItMeansNow(t *testing.T) {
 // another module had, with as many packages, it is the module of the revision that has its files, whatever they import and though
 // one of them was edited.
 func TestAModuleThatTakesTheDirectoryOrThePathOfAnotherOneKeepsItsIssues(t *testing.T) {
+	t.Parallel()
 	type module struct{ directory, path, variable string }
 	for name, test := range map[string]struct {
 		before []module

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Runs `go test` with what it is given, and tells after it which tests were skipped, how long each package took, and which
+# tests were the slowest. The workflow, `mise run check` and `scripts/oldest-git-test.sh` run the tests by this script, so the
+# limit of time is the same for all.
+set -euo pipefail
+
+# The time that the tests of one package may take: `go test` ends the package, and names the test that it was in. Its own limit,
+# of ten minutes, was passed on Windows, where a program starts many times slower and the tests start thousands. This one lets
+# such a job end and tell where its time went, and still ends a package that takes twice what the slowest did then.
+limit=20m
+slowest=30
+
+all="$(mktemp)"
+trap 'rm -f "$all"' EXIT
+
+# A test that skips itself is silent without `-v`, which also tells each one that passed: those are left out here.
+status=0
+go test -v -timeout "$limit" "$@" 2>&1 </dev/null | tee "$all" | grep -vE '^(=== |PASS$)|^ *--- PASS: ' || status=$?
+
+# The numbers have a point in the language C, whatever the one of the machine.
+echo
+echo "Skipped, for the reasons above:"
+grep -E '^ *--- SKIP: ' "$all" || echo "none"
+echo
+echo "The time of each package, of the $limit that it may take:"
+# "ok" and "FAIL" have a tab after them where they are of a package, and FAIL is alone where it is of the whole.
+awk -F '\t' '/^(ok|FAIL)[ \t]*\t/ && $3 != "" { print "  " $3 "\t" $2 }' "$all" | LC_ALL=C sort -rn
+echo
+echo "The $slowest slowest tests, with those that they run inside them:"
+# The line of a package comes after those of its tests.
+LC_ALL=C awk -F '\t' '
+  /^--- (PASS|FAIL): / { split($0, words, " "); time[++count] = substr(words[4], 2, length(words[4]) - 3); name[count] = words[3] }
+  /^(ok|FAIL)[ \t]*\t/ { for (i = 1; i <= count; i++) printf "%8.2fs  %s %s\n", time[i], $2, name[i]; count = 0 }
+' "$all" | LC_ALL=C sort -rn | awk -v most="$slowest" 'NR <= most'
+exit "$status"

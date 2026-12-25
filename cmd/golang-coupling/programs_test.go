@@ -54,6 +54,12 @@ func namesPrograms(t *testing.T, repository string) (trace string) {
 			t.Fatal(err)
 		}
 	}
+	// A git before 2.36 has no daemon to turn off, and takes any value of that setting for the name of a program.
+	write(t, filepath.Join(directory, "false"), "#!/bin/sh\n"+leaves("false", "exit 1")+"\n")
+	if err := os.Chmod(filepath.Join(directory, "false"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", directory+string(filepath.ListSeparator)+os.Getenv("PATH"))
 	return trace
 }
 

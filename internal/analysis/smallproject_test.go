@@ -42,6 +42,7 @@ func together(files ...map[string]string) map[string]string {
 }
 
 func TestSmallProjectsAreWeighedByWhatTheirCommitsChanged(t *testing.T) {
+	t.Parallel()
 	const (
 		dependents = "21 other packages of the project depend on this one (threshold: 20). The package changed in "
 		window     = " commits of the window of the history, wide ones included, and "

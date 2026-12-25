@@ -78,6 +78,24 @@ func TestANameOfSomethingElseThanACommitIsRefused(t *testing.T) {
 	}
 }
 
+// Git finds a commit by its message in two forms, and takes all that follows the first for the message.
+func TestACommitNamedByItsMessageIsToldTheFormThatIsTaken(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(1), "a.go")
+	r.git("commit", "--quiet", "--allow-empty", "--message", "the rates of now")
+	for _, text := range []string{"the rates", "none has it"} {
+		_, err := churn.RevisionOf(r.dir, ":/"+text)
+
+		want := "the revision :/" + text + " has a form that is not taken: give HEAD^{/" + text + "} in its place"
+		if !errors.Is(err, churn.ErrOtherForm) || err.Error() != want {
+			t.Errorf("the error of :/%s is %v, want %q", text, err, want)
+		}
+	}
+	if got, err := churn.RevisionOf(r.dir, "HEAD^{/the rates}"); err != nil || got.Commit != r.git("rev-parse", "HEAD") {
+		t.Errorf("the form that is given in its place gives %+v (error %v), want the last commit", got, err)
+	}
+}
+
 func TestTheStartOfTheNamesOfManyCommitsIsToldAsAmbiguousWithEach(t *testing.T) {
 	r := newRepository(t)
 	r.commitChange(daysAgo(9), "a.go")

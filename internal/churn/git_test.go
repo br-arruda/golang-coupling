@@ -168,7 +168,7 @@ func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 	seen := map[string]bool{}
 	for command := range strings.Lines(string(commands)) {
 		said, isTold := strings.CutPrefix(command, "GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=none GIT_OPTIONAL_LOCKS=0 GIT_INDEX_FILE=")
-		index, said, isToldMore := strings.Cut(said, " -c core.fsmonitor=false -c index.sparse=false ")
+		index, said, isToldMore := strings.Cut(said, " -c core.fsmonitor= -c index.sparse=false ")
 		if !isTold || !isToldMore {
 			t.Fatalf("a command of git was told only %q", command)
 		}
