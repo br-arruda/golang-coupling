@@ -3,31 +3,45 @@ package balance
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-func TestAnIssueThatWentAwayFromAPackageOfTheProductIsResolvedBesideTestSupportOfTheSamePath(t *testing.T) {
-	store, hub := coupling.Package{ImportPath: "ex/store"}, coupling.Package{ImportPath: "ex/hub"}
-	project := func(support string) *coupling.Project {
+// The package that became test support is the one of the same directory, or the one of the same import path when no package of the
+// product has it still, as another module may have a package of that path.
+func TestThePackageThatBecameTestSupportIsFoundByItsDirectoryOrByItsPath(t *testing.T) {
+	store, hub := coupling.Package{ImportPath: "ex/store", ModulePath: "ex"}, coupling.Package{ImportPath: "ex/hub", ModulePath: "ex"}
+	of := func(product ...coupling.Package) *coupling.Project {
 		made := coupling.NewProject("ex")
 		made.SetRoot("/src")
-		if support != "" {
-			made.AddTestSupport(store, support)
-		}
-		for _, each := range []coupling.Package{store, hub} {
+		for _, each := range product {
 			made.AddPackage(each)
+			made.Describe(each, coupling.Traits{Directory: "/src/" + strings.TrimPrefix(each.ImportPath, "ex/")})
 		}
-		made.Describe(store, coupling.Traits{Directory: "/src/store"})
 		return made
 	}
 	issue := Issue{Kind: CascadingChangeRisk, Severity: High, Source: store.ImportPath, Target: hub.ImportPath}
+	for name, test := range map[string]struct {
+		now       *coupling.Project
+		support   coupling.Package
+		directory string
+		isLeft    bool
+	}{
+		"where it was":                          {of(hub), store, "/src/store", true},
+		"in a module that has another path":     {of(hub), coupling.Package{ImportPath: "other/store"}, "/src/store", true},
+		"in another directory":                  {of(hub), store, "/src/moved/store", true},
+		"beside one of the product of its path": {of(hub, store), store, "/src/examples/store", false},
+		"that is another":                       {of(hub), coupling.Package{ImportPath: "ex/kit"}, "/src/kit", false},
+	} {
+		test.now.AddTestSupport(test.support, test.directory)
 
-	got := Comparison{Resolved: []Issue{issue}}.SetTestSupportAside(project(""), project("/src/examples/store"), Limits{})
+		got := Comparison{Resolved: []Issue{issue}}.SetTestSupportAside(of(store, hub), test.now, Limits{})
 
-	if len(got.OfTestSupport) != 0 || len(got.Resolved) != 1 {
-		t.Errorf("the comparison is %+v, want the issue as resolved: its package is of the product still", got)
+		if (len(got.OfTestSupport) == 1) != test.isLeft || (len(got.Resolved) == 0) != test.isLeft {
+			t.Errorf("%s: the comparison is %+v, want the issue as one of test support: %t", name, got, test.isLeft)
+		}
 	}
 }
 
