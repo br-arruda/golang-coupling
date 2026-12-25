@@ -24,7 +24,7 @@ import (
 // A struct that is the type of something else stays a name: others reach what it has by the names of its fields, and each of
 // these is a use of the struct by itself.
 func Resolved(name, module string, textsOf func(name string) []string) []string {
-	r := &resolver{textsOf: textsOf, module: module, places: map[string]int{name: 0}, known: map[use]string{}, open: map[use]int{}}
+	r := &resolver{textsOf: textsOf, module: module, places: map[use]int{{name: name}: 0}, known: map[use]string{}, open: map[use]int{}}
 	return r.each(name, func(declaration ast.Decl) string {
 		if group, ok := declaration.(*ast.GenDecl); ok {
 			return group.Tok.String() + " " + r.whole(declaration)
@@ -47,13 +47,16 @@ var word = regexp.MustCompile(`[\pL_][\pL\pN_]*`)
 type resolver struct {
 	module  string
 	textsOf func(name string) []string
-	// known are the texts of what the aliases stand for, but for one that can still be another: the first time it has the text of
-	// each name that was not written before, and the place of that name after it.
+	// known are the texts of what the names stand for, but for one that can still be another: the first time it has the text of each
+	// type that was not written before, and the place of that type after it.
 	known map[use]string
-	// open are the aliases that are being written, with how many places there were.
+	// open are the names that are being written, with how many places there were.
 	open map[use]int
-	// places are the names that were followed, by the order in which they were: each is written out once.
-	places map[string]int
+	// places are the names that are written out once, by the order in which they were, and after that by their places: the types, which
+	// may be in themselves, and what is not the same on each system. Where these are written out shows in the text, by "_", by "|" or
+	// by the name that others know, so the text tells which one has a place. All else that has a name has none, as nothing in the text
+	// would tell that it took one: two texts would then be the same with another type at that place.
+	places map[use]int
 	// imports are those of the text that is written, by their names.
 	imports map[string]string
 }
@@ -335,7 +338,7 @@ func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 	_, declaration := splitImports(texts[0])
 	isType, isFunction := strings.HasPrefix(declaration, typeKeyword), strings.HasPrefix(declaration, functionKeyword)
 	if isType && as != ofField && r.isAlias(texts) {
-		r.followAlias(name, as)
+		r.putInPlace(name, use{name.Name, as}, func(declaration ast.Decl) string { return r.target(declaration, as) })
 		return
 	}
 	if isType && as >= ofValue && r.isStruct(name.Name, map[string]bool{}) {
@@ -345,21 +348,37 @@ func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 	if name.IsExported() && (isType || isFunction) {
 		shown = name.Name
 	}
-	write, written := r.whole, name.Name
-	if isFunction && as == called {
-		write, written = r.given, name.Name+"()"
+	switch {
+	case isType:
+		r.putOnce(name)
+	case isFunction && as == called:
+		r.putInPlace(name, use{name: name.Name + "()"}, r.given)
+	default:
+		r.putInPlace(name, use{name: name.Name}, r.whole)
 	}
-	if place, isWritten := r.places[written]; isWritten {
-		name.Name = shown + "#" + strconv.Itoa(place)
-		return
-	}
-	r.places[written] = len(r.places)
-	name.Name = shown + strings.Join(r.each(name.Name, write), "|")
+	name.Name = shown + name.Name
 }
 
-// followAlias puts what an alias stands for in its place.
-func (r *resolver) followAlias(name *ast.Ident, as placeOfName) {
-	this, before := use{name.Name, as}, len(r.places)
+// putOnce puts what a type is in the place of its name the first time that the name is there, and its place after that.
+func (r *resolver) putOnce(name *ast.Ident) {
+	this := use{name: name.Name}
+	if place, isWritten := r.places[this]; isWritten {
+		name.Name = "#" + strconv.Itoa(place)
+		return
+	}
+	r.places[this] = len(r.places)
+	name.Name = strings.Join(r.each(name.Name, r.whole), "|")
+}
+
+// putInPlace puts what a name stands for in its place, each time that it is there. A chain of names that each stand for the one before,
+// twice, takes a time that grows with the square of their number, as each of them that others use is written by itself. It is meant: a
+// number for one that was written before would be quicker, and would depend on the names and on their order, and not on what they are.
+func (r *resolver) putInPlace(name *ast.Ident, this use, write func(ast.Decl) string) {
+	before := len(r.places)
+	if place, isWritten := r.places[this]; isWritten {
+		name.Name = "#" + strconv.Itoa(place)
+		return
+	}
 	if text, isKnown := r.known[this]; isKnown {
 		name.Name = text
 		return
@@ -368,8 +387,11 @@ func (r *resolver) followAlias(name *ast.Ident, as placeOfName) {
 		return
 	}
 	r.open[this] = before
-	name.Name = strings.Join(r.each(name.Name, func(declaration ast.Decl) string { return r.target(declaration, as) }), "|")
-	if len(r.places) == before {
+	texts := r.each(name.Name, write)
+	name.Name = strings.Join(texts, "|")
+	if len(texts) > 1 { // and nothing tells which of them is that of a system
+		r.places[this] = len(r.places)
+	} else if len(r.places) == before {
 		r.known[this] = name.Name
 	}
 	delete(r.open, this)

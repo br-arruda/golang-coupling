@@ -79,6 +79,10 @@ func TestADeclarationIsAnotherToOthersWhenWhatItStandsForChanges(t *testing.T) {
 		"the name of what is embedded, for the same struct":                   {"type A struct{ C }\ntype C = v\ntype D = v\ntype v struct{ V int }", "type A struct{ D }\ntype C = v\ntype D = v\ntype v struct{ V int }"},
 		"what a type parameter of a name for some types has to be":            {"func A() (_ C[int]) { return }\ntype C[T n] = []T\ntype n interface{ ~int }", "func A() (_ C[int]) { return }\ntype C[T n] = []T\ntype n interface{ ~int | ~uint }"},
 		"what a constraint embeds by a name that was written before":          {"func A[T interface{ M(C) }, U i]() {}\ntype i interface{ C }\ntype C = v\ntype v struct{ V int }", "func A[T interface{ M(C) }, U i]() {}\ntype i interface{ C }\ntype C = v\ntype v struct{ V string }"},
+		"the length of an array, by constants that are met in another order":  {"func A([n]int, [3]int, [q]int, [q]int) {}\nconst n, m, q = 2, 3, 4", "func A([n]int, [m]int, [4]int, [m]int) {}\nconst n, m, q = 2, 3, 4"},
+		"the length of an array, by a constant behind another":                {"func A([n]int, [3]int, [q]int, [q]int) {}\nconst n, m, q, b = b, 3, 4, 2", "func A([n]int, [m]int, [4]int, [m]int) {}\nconst n, m, q, b = b, 3, 4, 2"},
+		"the length of an array, by a constant of a package not read":         {"import \"m/dep\"\nfunc A([n]int, [m]int, [n]int) {}\nconst n, m = dep.N, dep.M", "import \"m/dep\"\nfunc A([n]int, [m]int, [m]int) {}\nconst n, m = dep.N, dep.M"},
+		"a value of a list, by variables that are met in another order":       {"var A = []any{n, 3, q, q}\nvar n, m, q = 2, 3, 4", "var A = []any{n, m, 4, m}\nvar n, m, q = 2, 3, 4"},
 		"another order of fields":                                             {"type A struct{ F, G int }", "type A struct{ G, F int }"}, // a literal with no names of them
 	} {
 		of := "A"
@@ -94,6 +98,8 @@ func TestADeclarationIsAnotherToOthersWhenWhatItStandsForChanges(t *testing.T) {
 func TestADeclarationIsTheSameToOthersWhenOnlyHowItIsWrittenChanges(t *testing.T) {
 	for name, versions := range map[string][2]string{
 		"a constant that gets a name of its own":                                 {"const A = 10", "const A = a\nconst a = 10"},
+		"a constant in place of a number, in one of some lengths":                {"func A([n]int, [2]int, [m]int, [m]int, t, t) {}\nconst n, m = 2, 3\ntype t int", "func A([n]int, [n]int, [3]int, [m]int, t, t) {}\nconst n, m = 2, 3\ntype t int"},
+		"a value that gets a name, before a type":                                {"var A = []any{1, []t{}, []t{}}\ntype t int", "var A = []any{b, []t{}, []t{}}\nvar b = 1\ntype t int"},
 		"another name for one that others do not see":                            {"const A = a\nconst a = 10", "const A = b\nconst b = 10"},
 		"another name for a type that others do not see":                         {"type A = t\ntype t struct{ F int }", "type A = u\ntype u struct{ F int }"},
 		"another name for an interface that others do not see":                   {"func A(t) {}\ntype t interface{ M() }", "func A(u) {}\ntype u interface{ M() }"},
@@ -194,6 +200,34 @@ func TestATypeThatNamesItselfAndATextThatIsNoDeclarationAreResolved(t *testing.T
 	textsOf := func(string) []string { return []string{"no text of Go"} }
 	if got := source.Resolved("A", "", textsOf); !slices.Equal(got, textsOf("")) {
 		t.Errorf("a text that cannot be parsed resolves to %q", got)
+	}
+}
+
+// What a name is on each system is in no order that tells the system, so another name that is the same on some may not be on each.
+func TestANameThatFilesForTwoSystemsDeclareIsTheSameByItsNameAlone(t *testing.T) {
+	resolved := func(signature string) []string {
+		texts := map[string][]string{
+			"A": {signature}, "n": {"const n = 2", "const n = 4"}, "m": {"const m = 4", "const m = 2"}, "N": {"const N = n"},
+			"P": {"type P = int", "type P = string"}, "Q": {"type Q = string", "type Q = int"}, "R": {"type R = P"}, "one": {"const one = 1", "const one = 1"},
+		}
+		return source.Resolved("A", "", func(name string) []string { return texts[name] })
+	}
+	for name, versions := range map[string][2]string{
+		"a constant": {"func A([n]int, [n]int)", "func A([n]int, [m]int)"},
+		"an alias":   {"func A(P, []P)", "func A(P, []Q)"},
+	} {
+		if before, after := resolved(versions[0]), resolved(versions[1]); slices.Equal(before, after) {
+			t.Errorf("%s: %q is that of both", name, before)
+		}
+	}
+	for name, versions := range map[string][2]string{
+		"another name for the constant":          {"func A([n]int, [n]int)", "func A([N]int, [n]int)"},
+		"another name for the alias":             {"func A(P, []P)", "func A(R, []P)"},
+		"a constant that is the same everywhere": {"func A([one]int, [one]int, [n]int, [n]int)", "func A([1]int, [1]int, [n]int, [n]int)"},
+	} {
+		if before, after := resolved(versions[0]), resolved(versions[1]); !slices.Equal(before, after) {
+			t.Errorf("%s: it is %q and then %q", name, before, after)
+		}
 	}
 }
 
