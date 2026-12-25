@@ -14,7 +14,8 @@ import (
 
 // touched is what changed in a directory.
 type touched struct {
-	// code says that a file changed that is no test, isHere that the working tree has one of those, and test that a test did.
+	// code says that a file changed that is no test, isHere that the working tree has one of those, and test that a test did, or
+	// a file of test support.
 	code, isHere, test bool
 	// isUncompared says that one of the files was not compared, so that what it declares may be otherwise.
 	isUncompared bool
@@ -28,6 +29,11 @@ func (r *reviewer) touch(file churn.Difference, reason review.Reason) {
 	case "", review.Generated, review.NotBuilt:
 		at.code, at.isHere = true, at.isHere || file.After
 		at.isUncompared = at.isUncompared || reason != ""
+	case review.TestSupport:
+		at.test, at.isUncompared = true, true
+		if r.before.isOfProduct(directory) || r.now.isOfProduct(directory) { // it is test support on the other side alone
+			at.code, at.isHere = true, at.isHere || file.After
+		}
 	case review.Tests:
 		at.test = true
 		changed := review.TestFile{Path: file.Path}
@@ -165,8 +171,10 @@ func (r *reviewer) changedForTests() map[string]review.Neighbour {
 	changed := map[string]review.Neighbour{}
 	for directory, is := range differs {
 		for _, side := range []whole{r.before, r.now} {
-			if pkg, isThere := side.packages[directory]; is && isThere {
-				changed[pkg.ImportPath] = review.Neighbour{ImportPath: pkg.ImportPath, Directory: directory}
+			for _, packages := range []map[string]source.Package{side.packages, side.support} {
+				if pkg, isThere := packages[directory]; is && isThere {
+					changed[pkg.ImportPath] = review.Neighbour{ImportPath: pkg.ImportPath, Directory: directory}
+				}
 			}
 		}
 	}
