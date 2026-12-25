@@ -20,9 +20,10 @@ type owner struct {
 // value of it.
 func (r *reader) nameOwners(pkg *unit, checked checked) {
 	pkg.parts = nil
+	own := &parts{reader: r, pkg: pkg, seen: map[types.Type]bool{}}
 	for spec := range typesDeclaredIn(checked.files) {
 		written := checked.info.TypeOf(spec.Type)
-		r.ownPartsOf(written, owner{spec.Name.Name, 1}, pkg)
+		own.ownPartsOf(written, owner{spec.Name.Name, 1})
 		if name, ok := checked.info.Defs[spec.Name].(*types.TypeName); ok && !isWrittenOut(spec.Type) {
 			r.definitions[name] = written
 		}
@@ -30,9 +31,9 @@ func (r *reader) nameOwners(pkg *unit, checked checked) {
 	scope := pkg.types.Scope()
 	for _, name := range scope.Names() {
 		object := scope.Lookup(name)
-		r.ownPartsOfValue(object, pkg)
+		own.ownPartsOfValue(object)
 		for method := range methodsOf(object) {
-			r.ownPartsOfValue(method, pkg)
+			own.ownPartsOfValue(method)
 		}
 	}
 }
@@ -84,60 +85,73 @@ func typeSpecsOf(file *ast.File) iter.Seq[*ast.TypeSpec] {
 	}
 }
 
+// parts gives an owner to the parts of a package. A type is looked at once: after that all of its parts have one, and a type that is
+// written with aliases may be in another as many times as two to the number of them.
+type parts struct {
+	*reader
+	pkg  *unit
+	seen map[types.Type]bool
+}
+
 // ownPartsOfValue is for a function, a method or a variable, and leaves the parts of a type as they are. Another package gets
 // the type of a value that is not exported only through something else, which is then the owner.
-func (r *reader) ownPartsOfValue(object types.Object, pkg *unit) {
+func (p *parts) ownPartsOfValue(object types.Object) {
 	if object.Exported() {
-		r.ownPartsOf(object.Type(), owner{r.nameOf(object), 1}, pkg)
+		p.ownPartsOf(object.Type(), owner{p.nameOf(object), 1})
 	}
 }
 
 // ownPartsOf gives this owner to the fields and to the methods of the structs and of the interfaces with no name that make
 // up the type, or that are the type. Each of these parts owns those of its own type, at every depth.
-func (r *reader) ownPartsOf(of types.Type, by owner, pkg *unit) {
-	switch of := types.Unalias(of).(type) {
+func (p *parts) ownPartsOf(of types.Type, by owner) {
+	of = types.Unalias(of)
+	if p.seen[of] {
+		return
+	}
+	p.seen[of] = true
+	switch of := of.(type) {
 	case *types.Struct:
 		for field := range of.Fields() {
-			r.ownPart(field, by, pkg)
+			p.ownPart(field, by)
 		}
 	case *types.Interface:
 		for method := range of.ExplicitMethods() {
-			r.ownPart(method, by, pkg)
+			p.ownPart(method, by)
 		}
 		for embedded := range of.EmbeddedTypes() {
-			r.ownPartsOf(embedded, by, pkg)
+			p.ownPartsOf(embedded, by)
 		}
 	case *types.Signature:
-		r.ownPartsOf(of.Params(), by, pkg)
-		r.ownPartsOf(of.Results(), by, pkg)
+		p.ownPartsOf(of.Params(), by)
+		p.ownPartsOf(of.Results(), by)
 	case *types.Tuple:
 		for each := range of.Variables() {
-			r.ownPartsOf(each.Type(), by, pkg)
+			p.ownPartsOf(each.Type(), by)
 		}
 	case *types.Named: // its own parts are of its declaration, and not those of what it is made for
 		for argument := range of.TypeArgs().Types() {
-			r.ownPartsOf(argument, by, pkg)
+			p.ownPartsOf(argument, by)
 		}
 	case *types.Map:
-		r.ownPartsOf(of.Key(), by, pkg)
-		r.ownPartsOf(of.Elem(), by, pkg)
+		p.ownPartsOf(of.Key(), by)
+		p.ownPartsOf(of.Elem(), by)
 	case interface{ Elem() types.Type }: // a pointer, a slice, an array or a channel
-		r.ownPartsOf(of.Elem(), by, pkg)
+		p.ownPartsOf(of.Elem(), by)
 	}
 }
 
 // ownPart gives an owner to a part that has none, and to the parts of its own type.
-func (r *reader) ownPart(part types.Object, by owner, pkg *unit) {
-	if part.Pkg() == pkg.types {
+func (p *parts) ownPart(part types.Object, by owner) {
+	if part.Pkg() == p.pkg.types {
 		declared := origin(part)
-		if _, isOwned := r.owners[declared]; !isOwned {
-			r.owners[declared] = by
-			pkg.parts = append(pkg.parts, declared)
+		if _, isOwned := p.owners[declared]; !isOwned {
+			p.owners[declared] = by
+			p.pkg.parts = append(p.pkg.parts, declared)
 		}
-		by = owner{r.nameOf(part), r.owners[declared].depth + 1}
+		by = owner{p.nameOf(part), p.owners[declared].depth + 1}
 	}
 	if part.Exported() {
-		r.ownPartsOf(part.Type(), by, pkg)
+		p.ownPartsOf(part.Type(), by)
 	}
 }
 

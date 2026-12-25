@@ -291,7 +291,7 @@ func (r *reaching) importNamed(name *ast.Ident) string {
 	case *types.PkgName:
 		return meaning.Imported().Path()
 	case nil:
-		if slices.ContainsFunc(r.imports, func(each *imported) bool { return each.path == name.Name }) {
+		if slices.ContainsFunc(r.imports, func(each *imported) bool { return each.name == "" && each.path == name.Name }) {
 			return name.Name
 		}
 	}
