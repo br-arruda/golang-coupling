@@ -57,7 +57,7 @@ func (u *user) mayConvert(at place, lost *ast.Ident) bool {
 			switch {
 			case isUnsafePointer(of) && lost != nil:
 				return true
-			case of != nil && of.Underlying() != types.Typ[types.Invalid] && !isUnsafePointer(of):
+			case isNoUnsafePointer(of):
 				return false
 			}
 			return u.lacksAnyBeside(at.around[1], lost)
@@ -68,20 +68,23 @@ func (u *user) mayConvert(at place, lost *ast.Ident) bool {
 	}
 }
 
-// lacksAnyBeside says whether a declaration names anything of the project, but for this name, that was not found or whose type is not known:
-// it may be a type that is an unsafe pointer.
+// isNoUnsafePointer says whether a type is known, and is another one.
+func isNoUnsafePointer(of types.Type) bool {
+	return of != nil && of.Underlying() != types.Typ[types.Invalid] && !isUnsafePointer(of)
+}
+
+// lacksAnyBeside says whether a declaration names anything of the project, but for this name, that was not found: it may be a type that is
+// an unsafe pointer.
 func (u *user) lacksAnyBeside(declaration ast.Node, name *ast.Ident) bool {
 	lacks := false
 	ast.PreorderStack(declaration, nil, func(node ast.Node, around []ast.Node) bool {
 		switch node := node.(type) {
 		case *ast.SelectorExpr:
-			if qualifier, ok := node.X.(*ast.Ident); ok && node.Sel != name && u.info.Uses[node.Sel] == nil {
+			isThere := u.info.Uses[node.Sel] != nil || u.skipped(node.Sel, append(around[:len(around):len(around)], node)) != nil
+			if qualifier, ok := node.X.(*ast.Ident); ok && node.Sel != name && !isThere {
 				lacks = lacks || u.mayBeOfProject(u.meaningOf(qualifier, around))
 			}
 		case *ast.Ident:
-			if object, isType := u.info.Uses[node].(*types.TypeName); isType {
-				lacks = lacks || object.Type().Underlying() == types.Typ[types.Invalid]
-			}
 			_, isOfSelector := around[len(around)-1].(*ast.SelectorExpr) // which is looked at whole
 			lacks = lacks || node != name && !isOfSelector && u.importsWithADot() && u.info.ObjectOf(node) == nil
 		}
@@ -118,7 +121,7 @@ func (u *user) keepOfUnknown(at place, of ofUnknown) {
 	for {
 		switch parent := at.parent().(type) {
 		case *ast.CallExpr:
-			if parent.Fun != at.node || len(parent.Args) != 1 {
+			if parent.Fun != at.node || len(parent.Args) != 1 || isNoUnsafePointer(u.info.TypeOf(parent.Args[0])) {
 				return
 			}
 			if u.addSourcesOf(parent.Args[0], &of) {
@@ -133,7 +136,7 @@ func (u *user) keepOfUnknown(at place, of ofUnknown) {
 	}
 }
 
-// addSourcesOf adds the values and the functions that a node names, and the types that do not have a member which is named there. It says
+// addSourcesOf adds the values, the functions and the types that a node names, and the types that do not have a member which is named there. It says
 // whether one of the values is declared in a function, where only the whole of the function tells what it is.
 func (u *user) addSourcesOf(node ast.Node, of *ofUnknown) (isLocal bool) {
 	ast.Inspect(node, func(node ast.Node) bool {
@@ -145,7 +148,7 @@ func (u *user) addSourcesOf(node ast.Node, of *ofUnknown) (isLocal bool) {
 		case *ast.Ident:
 			object := u.info.Uses[node]
 			switch object.(type) {
-			case *types.Var, *types.Func:
+			case *types.Var, *types.Func, *types.TypeName:
 				of.from = append(of.from, object)
 				isLocal = isLocal || object.Parent() != nil && object.Pkg() == u.pkg.types && object.Parent() != u.pkg.types.Scope()
 			}
@@ -186,15 +189,24 @@ func (r *reader) mayHaveLostMember(of types.Type, seen map[types.Object]bool) bo
 		}
 		visited[holder] = true
 		isLost = r.restsOnLost(holder, seen) || isLost
-		structure, isStruct := holder.Type().Underlying().(*types.Struct)
-		for i := 0; isStruct && i < structure.NumFields(); i++ {
-			if field := structure.Field(i); field.Embedded() {
+		switch of := holder.Type().Underlying().(type) {
+		case *types.Struct:
+			for field := range of.Fields() {
+				if !field.Embedded() {
+					continue
+				}
 				if r.restsOnLost(field, seen) {
 					isLost = true
 				} else {
 					visit(field.Type())
 				}
 			}
+		case *types.Interface:
+			for each := range of.EmbeddedTypes() {
+				visit(each)
+			}
+		case *types.Basic: // of one that is not known
+			isOutside = isOutside || of.Kind() == types.Invalid
 		}
 	}
 	visit(of)

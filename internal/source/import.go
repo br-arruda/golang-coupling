@@ -92,12 +92,15 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 		u.used[qualifier.Name] = true
 		u.add(u.target(importPath), reference)
 		u.explainByImport(of, importPath, reference.Name)
+		if u.unreadFor(u.pkg, importPath) != nil {
+			u.keepWithLost(selector.Sel, around)
+		}
 	case pkg.Imported().Scope().Lookup(selector.Sel.Name) != nil:
 		u.used[qualifier.Name] = true // addUse adds the reference
 	default:
 		u.lacking[importPath] = true
 		u.explainByImport(of, importPath, reference.Name)
-		u.keepWithLost(of)
+		u.keepWithLost(selector.Sel, around)
 		if !u.isTrusted(importPath, u.pkg) && !u.isGenerated { // of any other package it is a mistake of the code
 			u.missing[importPath+"."+selector.Sel.Name] = true
 			u.byPath[importPath].unfound[selector.Sel.Name] = true
@@ -106,10 +109,20 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 	}
 }
 
-// keepWithLost keeps where something is declared with a name that was not found in a package of the project.
-func (u *user) keepWithLost(of declaredWith) {
-	for _, at := range of.at {
+// keepWithLost keeps where something is declared with a name that was not found in a package of the project. An interface that another
+// one embeds has no declaration there, so it is of the type that has it.
+func (u *user) keepWithLost(name *ast.Ident, around []ast.Node) {
+	for _, at := range declaredWithName(name, around).at {
 		u.withLost[at] = true
+	}
+	for i, node := range around {
+		spec, isType := node.(*ast.TypeSpec)
+		if !isType || i+1 == len(around) {
+			continue
+		}
+		if _, isInterface := around[i+1].(*ast.InterfaceType); isInterface {
+			u.withLost[spec.Name.Pos()] = true
+		}
 	}
 }
 

@@ -71,20 +71,20 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 			before := len(u.lost)
 			u.addLostOfPackage(pkg.types, at.withoutParentheses(), name)
 			if isInFront {
-				u.inFront = append(u.inFront, lostInFront{u.lost[before:len(u.lost):len(u.lost)], declaredWithName(name, around)})
+				u.inFront = append(u.inFront, lostInFront{u.lost[before:len(u.lost):len(u.lost)], name, slices.Clone(around)})
 				u.lost = u.lost[:before]
 			} else {
-				u.keepWithLost(declaredWithName(name, around))
+				u.keepWithLost(name, around)
 			}
 		}
 	}
 }
 
-// lostInFront are the uses of a name in front of a dot that nothing declares, which may be the one of an import, and what is declared
-// with it.
+// lostInFront are the uses of a name in front of a dot that nothing declares, which may be the one of an import, and where it is.
 type lostInFront struct {
-	uses []Lost
-	of   declaredWith
+	uses   []Lost
+	name   *ast.Ident
+	around []ast.Node
 }
 
 // addLostInFront keeps those that are no name of an import, once the imports were explained: with as many imports left as names, or
@@ -97,7 +97,7 @@ func (u *user) addLostInFront() {
 		for _, use := range each.uses {
 			if _, isLeft := u.undeclared[use.Reference.Name]; isLeft {
 				u.lost = append(u.lost, use)
-				u.keepWithLost(each.of)
+				u.keepWithLost(each.name, each.around)
 			}
 		}
 	}
