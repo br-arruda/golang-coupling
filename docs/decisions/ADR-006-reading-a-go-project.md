@@ -90,13 +90,17 @@ request, and for the history of the grade over several revisions.
   read for that decision alone, also from a `go.work` above the analyzed directory in the same
   repository, and a module taken so may have others to take. A `replace` names a directory in every
   form that `modfile.IsDirectoryPath` takes, on every system, so one written as `.\lib` is a
-  directory on Linux too (bug 102). A `go.work` above the repository is not read, and the notes on
-  code with which the project may be built say so. Each repository below the root is asked for what
-  its own sparse checkout leaves out (bug 101). A published version that a `go.mod` requires is no
-  such sign, since the build does not take it from the disk. Any other such module is told in a
-  note, is not read, and what the project uses of its path is outside the project. Go code there
-  with no `go.mod` of its own belongs to the module above it, as for the go command. Where the
-  analyzed directory is in no repository, every module below it is of the project.
+  directory on Linux too (bug 102). A path of a `use` or of a `replace` is read with its quotes, as
+  Go reads it, in a single line and in a block, and a test compares with what the go command gives:
+  as first written a line was cut at its spaces first, so `use "./a b"` named a directory that is
+  not there, and the note about it held the grade at B (bug 129). A `go.work` above the repository
+  is not read, and the notes on code with which the project may be built say so. Each repository
+  below the root is asked for what its own sparse checkout leaves out (bug 101). A published version
+  that a `go.mod` requires is no such sign, since the build does not take it from the disk. Any
+  other such module is told in a note, is not read, and what the project uses of its path is outside
+  the project. Go code there with no `go.mod` of its own belongs to the module above it, as for the
+  go command. Where the analyzed directory is in no repository, every module below it is of the
+  project.
 - The volatility of a package of such a module that is taken is not known, since the history that is
   read is not its own: its findings are at their worst case and the grade is no A, unless the
   project declares it. When two importers put a module in different directories, a package of it

@@ -86,7 +86,10 @@ them is done.
   file are asked by the name that the document gives, and a refusal names the file as the terminal
   does. As first written the page showed the true name, two packages whose names are not UTF-8 had
   one address, and after the first correction the search looked in the address (stories 79 and 81,
-  bug 103).
+  bug 103). What a change of a package may reach is asked of the server, which gives each package
+  with the name of the terminal and the address that it has in the document of the panel; a package
+  in an address is tried first as an address, since the links carry one, and then as a name (story
+  80).
 - The views come one story at a time, each with only the controls that work: the grade, the
   structure and what was not analyzed first, then the issues with their evidence and source, the
   graph, the report, the impact, where to start, and the history.
