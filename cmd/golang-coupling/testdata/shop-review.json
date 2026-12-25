@@ -14,7 +14,7 @@
         "severity": "High",
         "source": "example.com/shop/internal/fresh",
         "target": "example.com/shop/internal/rates",
-        "description": "Functional coupling to a distant package: writes the variable Current at internal/fresh/f.go:7 (high volatility of the other package, Core subdomain).",
+        "description": "Functional coupling to a distant package: writes the variable Current at internal/fresh/f.go:7 (high volatility of example.com/shop/internal/rates, Core subdomain).",
         "suggestion": "If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.",
         "balance_score": 0,
         "counts_for_grade": true,
@@ -41,7 +41,7 @@
         "severity": "High",
         "source": "example.com/shop/internal/old",
         "target": "example.com/shop/internal/rates",
-        "description": "Functional coupling to a distant package: writes the variable Current at internal/old/o.go:5 (high volatility of the other package, Core subdomain).",
+        "description": "Functional coupling to a distant package: writes the variable Current at internal/old/o.go:5 (high volatility of example.com/shop/internal/rates, Core subdomain).",
         "suggestion": "If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.",
         "balance_score": 0,
         "counts_for_grade": true,
@@ -569,7 +569,7 @@
   },
   "not_known": {
     "limits": [
-      "Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.",
+      "Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or behind a build tag, or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.",
       "Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.",
       "The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.",
       "A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.",
@@ -623,6 +623,7 @@
     "fields_with_another_tag": [],
     "new_members_among_embedded_types": [],
     "files_for_other_platforms": 1,
+    "files_behind_build_tags": 0,
     "notes_of_revision": [
       {
         "area": "mostly-wide-history",
@@ -654,7 +655,7 @@
       },
       {
         "area": "untyped-access",
-        "description": "Reflection, `unsafe` where it names no type of the other package, the names of `C` and assembly reach other code with no reference that can be read. A coupling through them is not reported."
+        "description": "Reflection, `unsafe` where it names no type of the other package, the names of `C` and assembly reach other code with no reference that can be read. A coupling through them is not reported. Where the function does not show what an `unsafe` pointer points to, its conversion to a type of the other package counts only as a use of that type."
       },
       {
         "area": "interface-satisfaction",
@@ -699,8 +700,8 @@
         "description": "1 file (internal/broken/b.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown."
       },
       {
-        "area": "names-not-found",
-        "description": "1 name in 1 file (internal/web/w.go) could not be found in what was read of the package of the project that may declare it, so the references through it are missing, but for the writes of a variable; an import left with none is told as one Contract reference with no name, which says only that the package is used."
+        "area": "type-errors",
+        "description": "1 package (./internal/web) has errors of types, so some of its references may be missing."
       },
       {
         "area": "outside-packages-not-read",

@@ -99,7 +99,7 @@
       },
       {
         "area": "untyped-access",
-        "description": "Reflection, `unsafe` where it names no type of the other package, the names of `C` and assembly reach other code with no reference that can be read. A coupling through them is not reported."
+        "description": "Reflection, `unsafe` where it names no type of the other package, the names of `C` and assembly reach other code with no reference that can be read. A coupling through them is not reported. Where the function does not show what an `unsafe` pointer points to, its conversion to a type of the other package counts only as a use of that type."
       },
       {
         "area": "interface-satisfaction",

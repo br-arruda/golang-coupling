@@ -24,8 +24,9 @@ it names and the `.coupling.toml` of the project. Three things are easy to misre
 
 - An issue marked as a diagnostic (Hidden Coupling, Accidental Volatility) is evidence of the history
   to look into. It is no verdict, and counts for no grade and no gate.
-- The balance score is not where the grade comes from: the grade comes from the issues. The score is
-  0.99 or 1.00 on each of the five projects that the tool is validated on.
+- The balance score is not where the grade comes from: the grade comes from the issues, and the score
+  is the mean of the couplings. A 1.00 beside a C is no contradiction: every coupling is balanced, and
+  a package is too large, or has too many dependencies or dependents.
 - A volatility that is not known (no history, a shallow clone) is taken as the worst case, and the
   grade is then no A. Give the command its history instead of explaining the grade away.
 

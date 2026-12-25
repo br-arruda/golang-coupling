@@ -34,7 +34,7 @@ func status(passed bool) string {
 }
 
 func (g Gate) metrics() string {
-	lines := []string{"Balance Score: " + g.balanceScore()}
+	lines := []string{scoreName + ": " + g.balanceScore()}
 	for _, severity := range []balance.Severity{balance.Critical, balance.High, balance.Medium} {
 		lines = append(lines, fmt.Sprintf("%s issues: %d", severity, g.Report.Count(severity)))
 	}

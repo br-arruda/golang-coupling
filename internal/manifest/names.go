@@ -18,6 +18,7 @@ func namesOf(facts Facts) map[string][]string {
 		"packages-published":            facts.Published,
 		"modules-unused":                facts.ModulesUnused,
 		"files-not-built":               facts.NotBuilt,
+		"files-behind-tags":             facts.BehindTags,
 		"files-excluded":                facts.Excluded,
 		"packages-excluded-not-found":   facts.ExcludedNotFound,
 		"files-unreadable":              facts.Unreadable,

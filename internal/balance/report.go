@@ -63,7 +63,7 @@ func NewReport(project *coupling.Project, found []Issue, history History, all bo
 		report.Score = total / float64(report.InternalCouplings)
 	}
 	report.Grade = gradeOf(graded(report.Issues), report.evidence())
-	report.Reason = reasonFor(report.Issues, report.InternalCouplings, report.Cap(), history)
+	report.Reason = reasonFor(report, history)
 	return report
 }
 

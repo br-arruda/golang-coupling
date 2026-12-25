@@ -28,6 +28,8 @@ type Project struct {
 	dependencies, dependents neighbours
 	// The other packages of the project that the tests of each package import.
 	testImports neighbours
+	// The other packages of the project that the generated files of each package import, and those whose generated files import it.
+	generatedImports, generatedImporters neighbours
 	// What each package declares, by name.
 	declarations map[Package][]Declaration
 	// The functions and the types that the size of each package counts.
@@ -56,6 +58,11 @@ func (n neighbours) of(pkg Package) []Package {
 	return slices.SortedFunc(maps.Keys(n[pkg]), comparePackages)
 }
 
+// without is those of a package that are not among its others.
+func (n neighbours) without(others neighbours, pkg Package) []Package {
+	return slices.DeleteFunc(n.of(pkg), func(each Package) bool { return others[pkg][each] })
+}
+
 // pair is what a coupling ties.
 type pair struct{ source, target Package }
 
@@ -73,6 +80,10 @@ func NewProject(modulePaths ...string) *Project {
 		dependencies: neighbours{},
 		dependents:   neighbours{},
 		testImports:  neighbours{},
+
+		generatedImports:   neighbours{},
+		generatedImporters: neighbours{},
+
 		declarations: map[Package][]Declaration{},
 		counted:      map[Package][]Declaration{},
 	}
@@ -250,6 +261,15 @@ func (p *Project) AddTestImport(source, target Package) {
 	}
 }
 
+// AddGeneratedImport tells that a generated file of a package of the project imports another package. It is no reference, and
+// makes no coupling and no dependency. An import from outside the project is not kept.
+func (p *Project) AddGeneratedImport(source, target Package) {
+	if source.ImportPath != target.ImportPath && p.contains(target) {
+		p.generatedImports.add(source, target)
+		p.generatedImporters.add(target, source)
+	}
+}
+
 // Couplings lists the couplings by source and target, each with its references by file and line.
 func (p *Project) Couplings() []Coupling {
 	couplings := make([]Coupling, 0, len(p.references))
@@ -407,6 +427,18 @@ func (p *Project) Dependencies(pkg Package) []Package { return p.dependencies.of
 
 // Dependents lists by import path the other packages of the project that refer to the package.
 func (p *Project) Dependents(pkg Package) []Package { return p.dependents.of(pkg) }
+
+// OnlyGeneratedDependencies lists by import path the other packages of the project that only generated files of the package
+// import, so that they are none of its dependencies.
+func (p *Project) OnlyGeneratedDependencies(pkg Package) []Package {
+	return p.generatedImports.without(p.dependencies, pkg)
+}
+
+// OnlyGeneratedDependents lists by import path the other packages of the project of which only generated files import the
+// package, so that they are none of its dependents.
+func (p *Project) OnlyGeneratedDependents(pkg Package) []Package {
+	return p.generatedImporters.without(p.dependents, pkg)
+}
 
 // TestImports lists by import path the other packages of the project that the test files of the package import.
 func (p *Project) TestImports(pkg Package) []Package { return p.testImports.of(pkg) }

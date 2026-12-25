@@ -59,7 +59,7 @@ Diagnostics is how many of the issues above Low are places to look into, and no 
 
 From the first point to the last:
   Grade: B* -> C
-  Balance Score: 0.916 -> 0.903 (-0.013)
+  Balance Score (mean of the couplings): 0.916 -> 0.903 (-0.013)
   Packages: 2 -> 3 (+1)
   Couplings: 12 -> 20 (+8)
   Unknown: 12 -> 0 (-12)
@@ -165,7 +165,7 @@ func TestTheScoresOfAChangeAreToldApartWithTheirDifference(t *testing.T) {
 			pointOf(1, "a", balance.Report{Score: scores[0]}, nil), pointOf(2, "b", balance.Report{Score: scores[1]}, nil),
 		}
 
-		expect(t, changed, "\n  Balance Score: "+want+"\n")
+		expect(t, changed, "\n  Balance Score (mean of the couplings): "+want+"\n")
 	}
 }
 

@@ -165,16 +165,18 @@ func TestTheCouplingsAndTheirReferencesAreListedInOneOrderWhateverTheOrderTheyWe
 		Reference
 	}
 	want := []reference{
-		{a, b, Reference{Call, "a/x.go", 9, "F", "", false}},
-		{a, b, Reference{Call, "a/x.go", 10, "E", "", false}},
-		{a, b, Reference{Call, "a/x.go", 10, "F", "", false}},
-		{a, b, Reference{Call, "a/x.go", 10, "F", "G", false}},
-		{a, b, Reference{TypeUse, "a/x.go", 10, "A", "", false}},
-		{a, b, Reference{BareImport, "a/y.go", 1, "", "", false}},
-		{a, b, Reference{BareImport, "a/y.go", 1, "", "", true}},
-		{a, b, Reference{Call, "a/y.go", 1, "F", "", false}},
-		{a, c, Reference{Call, "a/x.go", 1, "F", "", false}},
-		{b, a, Reference{Call, "a/x.go", 1, "F", "", false}},
+		{a, b, Reference{Call, "a/x.go", 9, "F", "", false, false}},
+		{a, b, Reference{Call, "a/x.go", 10, "E", "", false, false}},
+		{a, b, Reference{Call, "a/x.go", 10, "F", "", false, false}},
+		{a, b, Reference{Call, "a/x.go", 10, "F", "G", false, false}},
+		{a, b, Reference{TypeUse, "a/x.go", 10, "A", "", false, false}},
+		{a, b, Reference{UnsafeConversion, "a/x.go", 10, "A", "", false, false}},
+		{a, b, Reference{UnsafeConversion, "a/x.go", 10, "A", "", false, true}},
+		{a, b, Reference{BareImport, "a/y.go", 1, "", "", false, false}},
+		{a, b, Reference{BareImport, "a/y.go", 1, "", "", true, false}},
+		{a, b, Reference{Call, "a/y.go", 1, "F", "", false, false}},
+		{a, c, Reference{Call, "a/x.go", 1, "F", "", false, false}},
+		{b, a, Reference{Call, "a/x.go", 1, "F", "", false, false}},
 	}
 	for first := range want {
 		project := NewProject(app)

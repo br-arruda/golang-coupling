@@ -63,7 +63,7 @@ func (c Comparison) heading(title string) string {
 	changed := c.Baseline.Comparison
 	return fmt.Sprintf("%s\n"+
 		"═══════════════════════════════════════════════════════════\n"+
-		"Baseline: %s (%s)\nGrade: %s -> %s\n%sBalance Score delta: %s\n",
+		"Baseline: %s (%s)\nGrade: %s -> %s\n%s"+scoreDelta+": %s\n",
 		title, legible.Name(c.Baseline.Revision), ShortCommit(c.Baseline.Commit), changed.Before, changed.After,
 		linesOf(c.Report.Reason.WorstCaseNote, c.Report.Cap()), deltaText(changed.ScoreDelta, 3))
 }
