@@ -1,6 +1,7 @@
 package source
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -155,7 +156,7 @@ func (d *Discovery) namedPlaces() []namedPlace {
 	for _, each := range d.modules {
 		// The build of the project does not heed what the go.mod of a module of another replaces, unless a go.work joins them.
 		if !isOfAnother[each.Dir] || isJoined[each.Dir] {
-			places = append(places, moduleFile{each.goMod, each.Dir}.replacements([]string{each.goMod})...)
+			places = append(places, d.replacementsOf(each)...)
 		}
 	}
 	return places
@@ -231,6 +232,24 @@ func (f moduleFile) replacements(requiring []string) []namedPlace {
 		}
 	}
 	return places
+}
+
+// replacementsOf are those of the go.mod of a module that its build takes: none of what a go.work that uses the module replaces, nor of
+// what the go.mod takes from a published version.
+func (d *Discovery) replacementsOf(module Module) []namedPlace {
+	places := moduleFile{module.goMod, module.Dir}.replacements([]string{module.goMod})
+	if len(places) == 0 {
+		return nil
+	}
+	required := requirementsOf(module.goMod)
+	taken := replacesOf(module.goMod, required)
+	maps.DeleteFunc(taken, func(_, place string) bool { return isDirectoryPath(place) })
+	for _, each := range d.workspaces {
+		if each.uses(module) {
+			maps.Copy(taken, replacesOf(each.goWork, required))
+		}
+	}
+	return slices.DeleteFunc(places, func(each namedPlace) bool { return taken[each.module] != "" })
 }
 
 // placesOfPackage are where a package would be in the nearest of these modules, more than one when some have the same path. One that

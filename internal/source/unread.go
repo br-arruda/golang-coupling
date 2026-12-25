@@ -187,21 +187,19 @@ func (d *Discovery) replaced() map[string]map[moduleFile]string {
 	if d.replacedBy == nil {
 		d.replacedBy = map[string]map[moduleFile]string{}
 		for _, each := range d.modules {
-			d.addReplaced(moduleFile{each.goMod, each.Dir}, []string{each.goMod}, d.replacesFor(each, requirementsOf(each.goMod)))
+			d.addReplaced(moduleFile{each.goMod, each.Dir}, d.replacementsOf(each))
 		}
 		for _, each := range d.workspaces {
-			d.addReplaced(moduleFile{each.goWork, each.directory}, d.requiredBy(each), nil)
+			by := moduleFile{each.goWork, each.directory}
+			d.addReplaced(by, by.replacements(d.requiredBy(each)))
 		}
 	}
 	return d.replacedBy
 }
 
-// addReplaced adds those of a file, for the go.mod that require what it replaces, but for what a go.work replaces by a published module.
-func (d *Discovery) addReplaced(by moduleFile, requiring []string, places map[string]string) {
-	for _, each := range by.replacements(requiring) {
-		if place, isPut := places[each.module]; isPut && !isDirectoryPath(place) {
-			continue
-		}
+// addReplaced adds the places of a file.
+func (d *Discovery) addReplaced(by moduleFile, places []namedPlace) {
+	for _, each := range places {
 		if d.replacedBy[each.module] == nil {
 			d.replacedBy[each.module] = map[moduleFile]string{}
 		}
