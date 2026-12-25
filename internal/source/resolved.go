@@ -291,8 +291,7 @@ func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 	_, declaration := splitImports(texts[0])
 	isType, isFunction := strings.HasPrefix(declaration, typeKeyword), strings.HasPrefix(declaration, functionKeyword)
 	if isType && as != ofField && r.isAlias(texts) {
-		r.aliases++
-		name.Name = strings.Join(r.each(name.Name, func(declaration ast.Decl) string { return r.target(declaration, as) }), "|")
+		r.followAlias(name, as)
 		return
 	}
 	if isType && as >= ofValue && r.isStruct(name.Name, map[string]bool{}) {
@@ -314,8 +313,27 @@ func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 	name.Name = shown + strings.Join(r.each(name.Name, write), "|")
 }
 
-// mostAliases is how many are written out in one declaration: a few lines of them, each twice the one before it, would have no end.
-const mostAliases = 1000
+// followAlias puts what an alias stands for in its place. One that is long is written out once, and is a number after that: a few lines of
+// them, each with the one before it twice, would have no end.
+func (r *resolver) followAlias(name *ast.Ident, as placeOfName) {
+	written := name.Name + "=" + strconv.Itoa(int(min(as, ofValue)))
+	if place, isWritten := r.places[written]; isWritten {
+		name.Name = "#" + strconv.Itoa(place)
+		return
+	}
+	r.aliases++
+	name.Name = strings.Join(r.each(name.Name, func(declaration ast.Decl) string { return r.target(declaration, as) }), "|")
+	if len(name.Name) > mostOfAlias {
+		r.places[written] = len(r.places)
+	}
+}
+
+const (
+	// mostOfAlias is how long the text of one is that is written out in each place.
+	mostOfAlias = 200
+	// mostAliases is how many are written out in one declaration, for one that is wrong and stands for itself.
+	mostAliases = 1000
+)
 
 // isAlias says whether a name only is another one for a type, on each system.
 func (r *resolver) isAlias(texts []string) bool {
