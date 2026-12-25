@@ -47,17 +47,28 @@ request, and for the history of the grade over several revisions.
   symbolic link to a directory is never followed, as for the go command. A package is read whole
   when every file that some choice of tags builds for the platform of the analysis was read (bug
   109): the system, the architecture, `cgo`, the compiler and the version of Go are fixed, and every
-  other tag is free; the name of a file and its constraint must both allow it. A file that no choice
-  builds cannot declare what the built code uses, or that code would not compile; what it uses, and
-  what changed in what it declares, stays unknown, and a note says so. More than eight free tags, or
-  a constraint that cannot be read, count as a file that may be built. A file that only a tag leaves
-  out is told apart from one for another platform, with the fewest tags that build it. A package
-  that is wholly test support (ADR-005) is found and then set apart before the reading, so its
-  references, declarations and errors are not read. It is decided for each side of a comparison, and
-  again each time a package below `testdata` is taken. The commits that change its files still count
-  among those of Go code. A review compares nothing of it, and takes the packages whose tests import
-  it as candidates. A package below `testdata`, or below a name that starts with `_`, is read when a
-  file that is read imports it, as Go builds it then (bug 94).
+  other tag is free, that of an experiment of Go too, since `GOEXPERIMENT` sets it for the same
+  platform; `boringcrypto` is told as `goexperiment.boringcrypto`, the only name that a build takes.
+  The name of a file and its constraint must both allow it, and which tags a file has is what
+  `go/build` says that it read, so a byte order mark or a comment before the constraint changes
+  nothing. A file that no choice builds cannot declare what the built code uses, or that code would
+  not compile; what it uses, and what changed in what it declares, stays unknown, and a note says
+  so. More than eight free tags, or a constraint that cannot be read, count as a file that may be
+  built. A file that only a tag leaves out is told apart from one for another platform, with the
+  fewest tags that build it. A package that is wholly test support (ADR-005) is found and then set
+  apart before the reading, so its references, declarations and errors are not read. It is decided
+  for each side of a comparison, and again each time a package below `testdata` is taken. The
+  history takes a package of test support as it takes test files: a commit that changes only such
+  files is not counted, their directories do not make a commit wide, and they are in no pair of
+  files that changed together; they do count for the 50 files above which a commit ties nothing, as
+  test files do and what is under `vendor` does not. Which packages are test support is known as of
+  the analysis, so one that is gone since, or that is outside of the analyzed directory, counts as
+  one of the product. As first written they counted as the product: on Grafana three commits were
+  wide by them, one of them a sweep of test helpers, and 24 that changed nothing else were counted.
+  A file whose name starts with `_` or `.` is in no build, so it counts for nothing in the history.
+  A review compares nothing of it, and takes the packages whose tests import it as candidates. A
+  package below `testdata`, or below a name that starts with `_`, is read when a file that is read
+  imports it, as Go builds it then (bug 94).
 - The modules above are all of the project when they are of its repository, also when one requires
   a published version of another: their code and their history are of this repository. Every other
   package is outside it, and an import path belongs to the module of the project with the longest

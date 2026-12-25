@@ -24,7 +24,7 @@ var startsAProgram = map[string][]string{
 }
 
 // The one place gives each command of git what keeps it from writing in the repository, so a command that is started
-// elsewhere would not have it. The other program is what opens the browser, for the web panel.
+// elsewhere would not have it. The second program is what opens the browser, for the web panel, and the last is of tests alone.
 func TestOnlyOnePlaceStartsGitAndOnlyOneTheBrowser(t *testing.T) {
 	var found []string
 	for _, directory := range []string{"../../cmd", "../../internal"} {
@@ -52,7 +52,7 @@ func TestOnlyOnePlaceStartsGitAndOnlyOneTheBrowser(t *testing.T) {
 		}
 	}
 
-	want := []string{"../../cmd/golang-coupling/web.go in open", "../../internal/churn/git.go in gitCommand"}
+	want := []string{"../../cmd/golang-coupling/web.go in open", "../../internal/churn/git.go in gitCommand", "../../internal/gittest/gittest.go in gitAt"}
 	if !slices.Equal(slices.Compact(found), want) {
 		t.Errorf("a program is started at %q, want only at %q", found, want)
 	}

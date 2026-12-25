@@ -252,8 +252,8 @@ func writeCommit(commits *strings.Builder, at time.Time, from string, files map[
 // importCommits puts these commits in the repository with one process of git, and leaves the files and the index as they were.
 func importCommits(t *testing.T, repository, commits string) {
 	t.Helper()
-	// A small pack stays as it is: git would start another program to have its objects one by one.
-	command := exec.Command("git", "-c", "core.fsync=none", "-c", "fastimport.unpackLimit=1", "fast-import", "--quiet")
+	// With no person of its own git asks the network for the name of the machine, and waits for the answer where there is none.
+	command := exec.Command("git", "-c", "user.name=Someone", "-c", "user.email=someone@example.com", "-c", "core.fsync=none", "-c", "fastimport.unpackLimit=1", "fast-import", "--quiet")
 	command.Dir, command.Stdin = repository, strings.NewReader(commits)
 	command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
 	if output, err := command.CombinedOutput(); err != nil {

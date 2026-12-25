@@ -118,6 +118,7 @@ Not Analyzed (blind spots):
 Run-specific notes:
   - The history was not read because it was turned off, so churn and co-change are unknown: the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity.
   - 2 files (cmd/golang-coupling/apart_windows.go and cmd/golang-coupling/ending_other.go) do not build for linux/amd64 with cgo, so the couplings in them are unknown.
+  - 1 package (./internal/gittest) is test support, so it was read as test files are, and the couplings in it are not reported: each file of it that is no test has a declaration that takes a type of a test, as `testing.T` or `testing.TB`, and no code of the product that was found imports it.
   - The packages outside the project were not read, so references that pass through their types may be missing.
 ℹ 11 structural blind spots not analyzed — see --blind-spots.
 ```
