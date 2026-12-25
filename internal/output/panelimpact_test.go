@@ -1,10 +1,15 @@
 package output
 
 import (
+	"bytes"
+	"cmp"
 	"encoding/json"
+	"flag"
 	"fmt"
+	"os"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -21,13 +26,13 @@ func panelImpactIn(t *testing.T, impact PanelImpact) panelImpactDocument {
 	return told
 }
 
-// told has a line for each package of a group: its path to the one that changes, and what is said of a coupling with it.
+// told has a line for each package of a group: its steps, its path from the one that changes, and what the list says of it.
 func (d panelImpactDocument) told(group int) string {
 	var lines []string
 	for _, place := range d.Groups[group].Reached {
 		each := d.Reached[place]
 		names := listOf(each.Path, func(node int) string { return d.Nodes[node].Name })
-		lines = append(lines, strings.TrimSpace(fmt.Sprintf("%d %s %s", each.Steps, strings.Join(names, " → "), each.Strengths)))
+		lines = append(lines, strings.TrimSpace(fmt.Sprintf("%d %s %s", each.Steps, strings.Join(names, " → "), each.Text)))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -52,16 +57,16 @@ func TestThePanelTellsApartWhoDependsOnAPackageDirectlyAndThroughOthersWithThePa
 
 	wantSame(t, "title", got.Title, "What a change of ./internal/store may reach")
 	wantSame(t, "summary", got.Summary, "6 packages, 75% of the project: 4 depend on it directly, and 2 through others, up to 2 steps away.")
-	wantSame(t, "directly", got.told(0), "1 ./internal/store → ./internal/billing Model\n1 ./internal/store → ./internal/order Functional\n"+
-		"1 ./internal/store → ./internal/store/memory Functional\n1 ./internal/store → ./internal/store/sql Model")
-	wantSame(t, "through others", got.told(1), "2 ./internal/store → ./internal/store/sql → ./cmd/shop\n2 ./internal/store → ./internal/billing → ./internal/api")
+	wantSame(t, "directly", got.told(0), "1 ./internal/store → ./internal/billing Model · 1 reference\n1 ./internal/store → ./internal/order Functional · 1 reference\n"+
+		"1 ./internal/store → ./internal/store/memory Functional · 1 reference\n1 ./internal/store → ./internal/store/sql Model · 1 reference")
+	wantSame(t, "through others", got.told(1), "2 ./internal/store → ./internal/store/sql → ./cmd/shop 2 steps away, through ./internal/store/sql\n2 ./internal/store → ./internal/billing → ./internal/api 2 steps away, through ./internal/billing")
 	wantSame(t, "order", got.Groups[1].Text, "The nearest first, and those of one distance in the order of their names. "+
 		"Each has one of the shortest paths to the package that changes, and there may be others.")
-	wantSame(t, "attention", got.Attention, panelAttention{"MEDIUM", "50 of 100", "A heuristic of the attention that a change asks for, not a probability of failure."})
-	wantSame(t, "depths", got.Depths, []panelDepth{{1, 4}, {0, 6}})
-	wantSame(t, "the package", got.Nodes[got.Package], panelImpactNode{"internal/store", "./internal/store"})
+	wantSame(t, "attention", got.Attention, panelAttention{"Review attention: MEDIUM, 50 of 100.", "A heuristic of the attention that a change asks for, not a probability of failure."})
+	wantSame(t, "depths", got.Depths, []panelDepth{{1, "1 step", 4, false}, {0, "No limit", 6, true}})
+	wantSame(t, "the package", got.Nodes[got.Package], panelImpactNode{"changed", "internal/store", "./internal/store"})
 	for i, each := range got.Couplings {
-		if path, steps := got.Reached[i].Path, got.Reached[i].Steps; each.From != path[steps] || each.To != path[steps-1] || each.Direct != (steps == 1) {
+		if path, steps := got.Reached[i].Path, got.Reached[i].Steps; each.From != path[steps] || each.To != path[steps-1] || (each.Kind == "direct") != (steps == 1) {
 			t.Errorf("the coupling %d is %+v, want the last step of %v", i, each, path)
 		}
 	}
@@ -104,23 +109,23 @@ func TestASearchOfThePanelThatWasCutSaysThatItsNumbersAreLowerBounds(t *testing.
 
 	one := at(1)
 	wantSame(t, "summary of one step", one.Summary, "At least 2 packages, at least 40% of the project: 2 depend on it directly, and more through others. "+
-		"The search went no farther than 1 step, so the numbers are a lower bound.")
-	wantSame(t, "group of one step", one.Groups[1], panelImpactGroup{"Depend on it through others", "The search went no farther than 1 step, and there are more beyond it.", 0, true, []int{}})
-	if one.Groups[0].AtLeast || !strings.HasPrefix(one.Attention.Score, "at least ") {
+		"The search stopped at 1 step, so these are lower bounds.")
+	wantSame(t, "group of one step", one.Groups[1], panelImpactGroup{"Depend on it through others", "The search went no farther than 1 step, and there are more beyond it.", 0, []int{}})
+	if one.Groups[0].Title != "Depend on it directly 2" || !strings.Contains(one.Attention.Title, ", at least ") {
 		t.Errorf("the direct ones are all found, and the score may be higher: %+v, %+v", one.Groups[0], one.Attention)
 	}
 	two := at(2)
 	wantSame(t, "summary of two steps", two.Summary, "At least 3 packages, at least 60% of the project: 2 depend on it directly, and at least 1 through others. "+
-		"The search went no farther than 2 steps, so the numbers are a lower bound.")
-	if text := two.Groups[1].Text; !two.Groups[1].AtLeast || !strings.HasSuffix(text, " There are more beyond 2 steps.") {
-		t.Errorf("through others, at least: %t, %q", two.Groups[1].AtLeast, text)
+		"The search stopped at 2 steps, so these are lower bounds.")
+	if far := two.Groups[1]; far.Title != "Depend on it through others at least 1" || !strings.HasSuffix(far.Text, " There are more beyond 2 steps.") {
+		t.Errorf("those through others are told as %q, %q", far.Title, far.Text)
 	}
 	for _, whole := range []panelImpactDocument{at(3), at(9), at(0)} {
-		if whole.Cut || strings.Contains(whole.Summary+whole.Groups[1].Text+whole.Attention.Score, "least") || whole.Total != 4 {
+		if whole.Cut || strings.Contains(whole.Summary+whole.Groups[1].Title+whole.Groups[1].Text+whole.Attention.Title, "least") || whole.Total != 4 {
 			t.Errorf("a search that found all says %q and %q", whole.Summary, whole.Groups[1].Text)
 		}
 	}
-	wantSame(t, "depths", one.Depths, []panelDepth{{1, 2}, {2, 3}, {0, 4}})
+	wantSame(t, "depths", one.Depths, []panelDepth{{1, "1 step", 2, true}, {2, "2 steps", 3, false}, {0, "No limit", 4, false}})
 }
 
 func TestThePanelTellsWhichPackagesAreTheFarthest(t *testing.T) {
@@ -138,8 +143,8 @@ func TestThePanelTellsWhichPackagesAreTheFarthest(t *testing.T) {
 	}
 
 	for limit, want := range map[int][2]string{
-		0: {"The farthest is 3 steps away.", "3 ./internal/store → ./near/0 → ./far/0 → ./farther"},
-		2: {"The farthest of those found are 2 packages, each 2 steps away.", "2 ./internal/store → ./near/0 → ./far/0\n2 ./internal/store → ./near/0 → ./far/1"},
+		0: {"The farthest is 3 steps away:", "3 ./internal/store → ./near/0 → ./far/0 → ./farther 3 steps away, through ./near/0 first"},
+		2: {"The farthest of those found are 2 packages, each 2 steps away. The first of them:", "2 ./internal/store → ./near/0 → ./far/0 2 steps away, through ./near/0\n2 ./internal/store → ./near/0 → ./far/1 2 steps away, through ./near/0"},
 		1: {"", ""},
 	} {
 		text, paths := of(limit)
@@ -153,11 +158,23 @@ func TestThePanelOffersTheFirstLimitsOfTheSearchAndTheOneOfTheAddress(t *testing
 	for i := 3; i <= 9; i++ {
 		joining(project, fmt.Sprintf("chain/%d", i), fmt.Sprintf("chain/%d", i-1))
 	}
-	first := []panelDepth{{1, 1}, {2, 2}, {3, 3}, {4, 4}, {5, 5}}
-	for limit, more := range map[int][]panelDepth{0: {{0, 9}}, 3: {{0, 9}}, 7: {{7, 7}, {0, 9}}, 9: {{0, 9}}, 20: {{0, 9}}} {
+	for limit, want := range map[int]string{
+		0: "1 2 3 4 5 [0]", 3: "1 2 [3] 4 5 0", 7: "1 2 3 4 5 [7] 0", 9: "1 2 3 4 5 [0]", 20: "1 2 3 4 5 [0]",
+	} {
 		impact := impactOn(project, "internal/store")
 		impact.MaxDepth = limit
-		wantSame(t, fmt.Sprintf("up to %d", limit), panelImpactIn(t, PanelImpact{Impact: impact}).Depths, append(slices.Clone(first), more...))
+		var offered []string
+		for _, each := range panelImpactIn(t, PanelImpact{Impact: impact}).Depths {
+			if each.Count != cmp.Or(each.Steps, 9) {
+				t.Errorf("up to %d the limit %+v has not one package for each step", limit, each)
+			}
+			steps := strconv.Itoa(each.Steps)
+			if each.Chosen {
+				steps = "[" + steps + "]"
+			}
+			offered = append(offered, steps)
+		}
+		wantSame(t, fmt.Sprintf("up to %d", limit), strings.Join(offered, " "), want)
 	}
 }
 
@@ -166,10 +183,10 @@ func TestAPackageThatNothingDependsOnHasNoPathInThePanel(t *testing.T) {
 
 	wantSame(t, "summary", got.Summary, "No package of the project depends on it, so a change of it reaches no other.")
 	wantSame(t, "groups", got.Groups, []panelImpactGroup{
-		{"Depend on it directly", "No package of the project does.", 0, false, []int{}}, {"Depend on it through others", "No package of the project does.", 0, false, []int{}},
+		{"Depend on it directly 0", "No package of the project does.", 0, []int{}}, {"Depend on it through others 0", "No package of the project does.", 0, []int{}},
 	})
 	wantSame(t, "picture", got.Picture, panelImpactPicture{[]int{}, "There is no path to draw."})
-	wantSame(t, "depths", got.Depths, []panelDepth{{0, 0}})
+	wantSame(t, "depths", got.Depths, []panelDepth{{0, "No limit", 0, true}})
 }
 
 func TestThePictureOfAnImpactHasAllThePathsWhileAPersonCanFollowThem(t *testing.T) {
@@ -258,5 +275,43 @@ func TestTheRootOfTheProjectHasWordsForItsNameInItsImpact(t *testing.T) {
 	got := panelImpactIn(t, PanelImpact{Impact: Impact{Summary: Summary{Project: project}, Of: root}})
 
 	wantSame(t, "title", got.Title, "What a change of the package at the root of the project may reach")
-	wantSame(t, "path", got.Nodes[got.Package], panelImpactNode{".", "."})
+	wantSame(t, "path", got.Nodes[got.Package], panelImpactNode{"changed", ".", "."})
+}
+
+var writeAnswers = flag.Bool("write-answers", false, "write again the answers that the tests of the pages read")
+
+// The pages are tested with what the server gives, and not with what somebody wrote that it gives. After a change that is wanted:
+//
+//	go test ./internal/output -run TestThePageOfAnImpactIsTestedWithWhatThePanelIsGiven -write-answers
+func TestThePageOfAnImpactIsTestedWithWhatThePanelIsGiven(t *testing.T) {
+	const name = "../web/testdata/impacts.json"
+	large := hub(25, 24)
+	joining(large, "third", "far/0")
+	answers := map[string]json.RawMessage{}
+	for title, test := range map[string]struct {
+		project  *coupling.Project
+		changed  string
+		maxDepth int
+	}{
+		"whole": {shop(), "internal/store", 0}, "cut": {shop(), "internal/store", 1}, "nothing": {shop(), "internal/store/memory", 0},
+		"direct": {hub(3, 0), "internal/store", 0}, "large": {large, "internal/store", 0}, "large cut": {large, "internal/store", 2},
+	} {
+		impact := impactOn(test.project, test.changed)
+		impact.MaxDepth = test.maxDepth
+		impact.Manifest = manifest.Manifest{Notes: []manifest.Note{{Name: "files-not-built"}}}
+		answers[title] = json.RawMessage(written(t, PanelImpact{Impact: impact, Ties: TiesOf(test.project)}))
+	}
+	want, err := json.MarshalIndent(answers, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, '\n')
+	if *writeAnswers {
+		if err := os.WriteFile(name, want, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := os.ReadFile(name); err != nil || !bytes.Equal(got, want) {
+		t.Errorf("%s is not what the panel is given (error %v): write it again as the comment of this test says", name, err)
+	}
 }

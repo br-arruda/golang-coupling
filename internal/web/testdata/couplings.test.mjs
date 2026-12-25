@@ -243,7 +243,7 @@ async function rowsOfPages() {
     return lists.flatMap(list => all(list, 'a'));
 }
 
-test('a link that is a row has 8 px above and below its text, however many lines it takes, and one line is as high as any row', async () => {
+test('a link that is a row has 8 px above and below its text, however many lines it takes, and one line is as high as any row of its place', async () => {
     const rows = await rowsOfPages();
     for (const want of ['See only the couplings of ./internal/order', 'See the couplings between the packages', 'See its couplings, and how strong each is', 'See the couplings inside this directory', 'Why there is no picture, and the parts that have one']) {
         assert.ok(rows.some(row => text(row) === want), want);
@@ -255,7 +255,10 @@ test('a link that is a row has 8 px above and below its text, however many lines
             const line = looks(row).getPropertyValue('line-height') ?? '24px';
             assert.ok(pixels(above) >= 8, `${text(row)} at ${width} px: ${above}`);
             if (row.querySelector('.kind')) continue; // what a coupling or an issue is has a line of its own below its names
-            assert.equal(Math.max(pixels(own(row, 'min-height')), pixels(line) + 2 * pixels(above)), high, `${text(row)} at ${width} px`);
+            // What is chosen has names of many lines, which have the 24 px of the text around them, and so one line has 40.
+            const isInPanel = Boolean(row.closest('aside'));
+            assert.equal(line, isInPanel || width < 768 ? '24px' : '20px', `${text(row)} at ${width} px`);
+            assert.equal(Math.max(pixels(own(row, 'min-height')), pixels(line) + 2 * pixels(above)), isInPanel ? Math.max(high, 40) : high, `${text(row)} at ${width} px`);
         }
     }
 });

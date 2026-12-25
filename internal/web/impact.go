@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 // impacts gives the impact of a change of a package. It is as Analyzed has it: nothing is concluded here.
@@ -25,7 +26,8 @@ func (i impacts) answer(w http.ResponseWriter, query string) {
 	}
 	document, err := i(asked.name, asked.maxDepth)
 	if err != nil {
-		refuse(w, http.StatusNotFound, err.Error())
+		why := err.Error()
+		refuse(w, http.StatusNotFound, strings.ToUpper(why[:1])+why[1:]) // a sentence of a page
 		return
 	}
 	give(w, file{"application/json", document})

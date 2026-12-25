@@ -83,17 +83,22 @@ type panelImpactDocument struct {
 }
 
 type panelImpactNode struct {
+	// Kind is "changed" for the package that changes, and "package" for any other.
+	Kind string `json:"kind"`
 	Path string `json:"path"`
 	Name string `json:"name"`
 }
 
 type panelDepth struct {
 	// Steps is absent for no limit.
-	Steps int `json:"steps,omitempty"`
-	Count int `json:"count"`
+	Steps int    `json:"steps,omitempty"`
+	Text  string `json:"text"`
+	Count int    `json:"count"`
+	// Chosen is of the one that this search had, which is no limit when it left nothing out.
+	Chosen bool `json:"chosen,omitempty"`
 }
 
-// panelFarthest has the places in the list of those at the last step, by name.
+// panelFarthest has the places in the list of those at the last step, by name. Text is before the name of the first.
 type panelFarthest struct {
 	Text    string `json:"text"`
 	Reached []int  `json:"reached"`
@@ -104,25 +109,24 @@ type panelReached struct {
 	Steps   int `json:"steps"`
 	// Path goes from the package that changes to the one that is reached, as --impact writes it: each relies on the one before.
 	Path []int `json:"path"`
-	// Strengths and References are of the coupling with the package that changes, and absent when there is none.
-	Strengths  string `json:"strengths,omitempty"`
-	References int    `json:"references,omitempty"`
+	// Text is what the list says beside the name: the references to the package that changes, or how far from it the package is.
+	Text string `json:"text"`
 }
 
-// panelImpactGroup is a part of the list. Text says its order, or why it is empty, and AtLeast that there are more.
+// panelImpactGroup is a part of the list. Title says how many there are, and that there are more when the search was cut; Text
+// says their order, or why there is none. Count is how many were found.
 type panelImpactGroup struct {
 	Title   string `json:"title"`
 	Text    string `json:"text"`
 	Count   int    `json:"count"`
-	AtLeast bool   `json:"at_least,omitempty"`
 	Reached []int  `json:"reached"`
 }
 
 type panelStep struct {
 	From int `json:"from"`
 	To   int `json:"to"`
-	// Direct is of a coupling with the package that changes.
-	Direct bool `json:"direct,omitempty"`
+	// Kind is "direct" for a coupling with the package that changes, and "through" for any other.
+	Kind string `json:"kind"`
 }
 
 // panelImpactPicture has the places of the couplings that are drawn. Text says what it lacks, or why there is none.
@@ -131,10 +135,10 @@ type panelImpactPicture struct {
 	Text      string `json:"text,omitempty"`
 }
 
+// panelAttention has the level with its score, and what it means.
 type panelAttention struct {
-	Level balance.AttentionLevel `json:"level"`
-	Score string                 `json:"score"`
-	Text  string                 `json:"text"`
+	Title string `json:"title"`
+	Text  string `json:"text"`
 }
 
 // Write writes the document at once, on one line, as only the pages read it.
@@ -145,7 +149,7 @@ func (p PanelImpact) document() panelImpactDocument {
 	told := panelImpactDocument{
 		Version: panelImpactVersion, Project: p.Name,
 		Name: p.shownName(p.Of), MaxDepth: p.MaxDepth, Cut: reach.Cut, Total: len(reach.Paths), Farthest: farthestOf(reach),
-		Depths: p.depths(), Attention: p.attention(reach), NotRead: p.notRead(),
+		Depths: p.depths(reach.Cut), Attention: p.attention(reach), NotRead: p.notRead(),
 	}
 	told.Title = "What a change of " + told.Name + " may reach"
 	p.addReached(&told, reach)
@@ -183,11 +187,12 @@ func (p PanelImpact) addReached(told *panelImpactDocument, reach coupling.Reach)
 		if !isThere {
 			place = len(told.Nodes)
 			places[pkg] = place
-			told.Nodes = append(told.Nodes, panelImpactNode{p.pathOf(pkg), p.Project.DisplayName(pkg)})
+			told.Nodes = append(told.Nodes, panelImpactNode{"package", p.pathOf(pkg), p.Project.DisplayName(pkg)})
 		}
 		return place
 	}
 	told.Package = placeOf(p.Of)
+	told.Nodes[told.Package].Kind = "changed"
 	paths := map[coupling.Package][]coupling.Package{}
 	for _, path := range reach.Paths {
 		paths[path[stepsTo(path)]] = path
@@ -196,14 +201,26 @@ func (p PanelImpact) addReached(told *panelImpactDocument, reach coupling.Reach)
 	for steps := 1; steps <= farthest(reach); steps++ {
 		for _, pkg := range reach.At(steps) {
 			path := listOf(paths[pkg], placeOf)
-			reached := panelReached{Package: path[steps], Steps: steps, Path: path}
+			kind := "through"
 			if steps == 1 {
-				tied := p.Ties[[2]coupling.Package{pkg, p.Of}]
-				reached.Strengths, reached.References = tied.strengths, tied.references
+				kind = "direct"
 			}
-			told.Reached = append(told.Reached, reached)
-			told.Couplings = append(told.Couplings, panelStep{path[steps], path[steps-1], steps == 1})
+			told.Reached = append(told.Reached, panelReached{path[steps], steps, path, p.wayTo(paths[pkg])})
+			told.Couplings = append(told.Couplings, panelStep{path[steps], path[steps-1], kind})
 		}
+	}
+}
+
+// wayTo says how the package at the end of a path depends on the one that changes.
+func (p PanelImpact) wayTo(path []coupling.Package) string {
+	switch steps := stepsTo(path); steps {
+	case 1:
+		tied := p.Ties[[2]coupling.Package{path[1], path[0]}]
+		return tied.strengths + " · " + numbered(tied.references, "%d reference", "%d references")
+	case 2:
+		return "2 steps away, through " + p.shownName(path[1])
+	default:
+		return stepsInWords(steps) + " away, through " + p.shownName(path[1]) + " first"
 	}
 }
 
@@ -225,7 +242,7 @@ func (p PanelImpact) summary(reach coupling.Reach) string {
 		if through > 0 {
 			others = fmt.Sprintf("%s%d", bound, through)
 		}
-		text += fmt.Sprintf(", and %s through others. The search went no farther than %s, so the numbers are a lower bound.", others, stepsInWords(last))
+		text += fmt.Sprintf(", and %s through others. The search stopped at %s, so these are lower bounds.", others, stepsInWords(last))
 	case through == 0:
 		text += ", and none through others."
 	default:
@@ -246,30 +263,33 @@ func dependOrDepends(count int) string {
 func stepsInWords(steps int) string { return numbered(steps, "%d step", "%d steps") }
 
 // depths are of the whole search, whatever the limit of this one is.
-func (p PanelImpact) depths() []panelDepth {
+func (p PanelImpact) depths(isCut bool) []panelDepth {
 	whole := p.Project.Reach(p.Of, 0)
 	depths, count := []panelDepth{}, 0
 	for steps := 1; steps < farthest(whole); steps++ {
 		count += len(whole.At(steps))
 		if steps <= maxDepths || steps == p.MaxDepth {
-			depths = append(depths, panelDepth{steps, count})
+			depths = append(depths, panelDepth{steps, stepsInWords(steps), count, isCut && steps == p.MaxDepth})
 		}
 	}
-	return append(depths, panelDepth{Count: len(whole.Paths)})
+	return append(depths, panelDepth{Text: "No limit", Count: len(whole.Paths), Chosen: !isCut})
 }
 
 // groups are those that depend on the package directly, and those that do so through others.
 func (p PanelImpact) groups(reach coupling.Reach) []panelImpactGroup {
 	direct := len(reach.At(1))
 	near := panelImpactGroup{
-		Title: "Depend on it directly", Text: "In the order of their names, each with the strengths of its references.",
+		Title: fmt.Sprintf("Depend on it directly %d", direct), Text: "By name, with the strengths of the references.",
 		Count: direct, Reached: upTo(0, direct),
 	}
 	if direct == 0 {
 		near.Text = "No package of the project does."
 	}
 	far := panelImpactGroup{
-		Title: "Depend on it through others", Count: len(reach.Paths) - direct, AtLeast: reach.Cut, Reached: upTo(direct, len(reach.Paths)),
+		Title: "Depend on it through others", Count: len(reach.Paths) - direct, Reached: upTo(direct, len(reach.Paths)),
+	}
+	if far.Count > 0 || !reach.Cut {
+		far.Title += fmt.Sprintf(" %s%d", atLeast(reach.Cut), far.Count)
 	}
 	const byPath = "Each has one of the shortest paths to the package that changes, and there may be others."
 	switch {
@@ -307,11 +327,10 @@ func farthestOf(reach coupling.Reach) *panelFarthest {
 		told.Text += " of those found"
 	}
 	if count > 1 {
-		told.Text += fmt.Sprintf(" are %d packages, each", count)
+		told.Text += fmt.Sprintf(" are %d packages, each %s away. The first of them:", count, stepsInWords(last))
 	} else {
-		told.Text += " is"
+		told.Text += " is " + stepsInWords(last) + " away:"
 	}
-	told.Text += " " + stepsInWords(last) + " away."
 	return &told
 }
 
@@ -370,8 +389,7 @@ func linesTo(reached []int, told panelImpactDocument) (lines []int, ends int) {
 func (p PanelImpact) attention(reach coupling.Reach) panelAttention {
 	told := balance.AttentionTo(p.Project, p.Of, reach)
 	return panelAttention{
-		Level: told.Level,
-		Score: fmt.Sprintf("%s%d of 100", atLeast(reach.Cut && told.Score < 100), told.Score),
+		Title: fmt.Sprintf("Review attention: %s, %s%d of 100.", told.Level, atLeast(reach.Cut && told.Score < 100), told.Score),
 		Text:  capitalized(attentionMeaning) + p.basis() + ".",
 	}
 }

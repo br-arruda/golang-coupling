@@ -1,10 +1,11 @@
-import { chooseIn, drawingFor, fileNameOf, hasChosen, openForChosen, requestOf } from './couplings.mjs';
+import * as couplings from './couplings.mjs';
 import { el } from './dom.mjs';
+import * as impact from './impact.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
 import { keepLooks, placesIn } from './picture.mjs';
 import { bringInSight, contentsAt, elementAt, markSection, pictureAt, placeOf, putContents, putPicture, showInContents, showInPicture, signCuts, trimRoom } from './place.mjs';
-import { addressOf, couplingsAddress, routeOf } from './route.mjs';
+import { addressOf, askingAddress, routeOf } from './route.mjs';
 import { search } from './search.mjs';
 import { openFor, stillOpen } from './start.mjs';
 import { failurePage, pageOf } from './views.mjs';
@@ -21,11 +22,17 @@ const code = new Map(); // the lines around each place that was asked for, or wh
 const answers = new Map(); // what the server gave to each request of a page, or why there is none
 let drawnFor; // what the page that is shown asked for
 let reached = null; // how the page that awaits an answer was reached, and where it was left
-let pressed; // the last link to a coupling or a package that was pressed: its address, and whether it is in the picture
-const narrow = matchMedia('(max-width: 767px)'); // where the list of the couplings is above their picture
+let pressed; // the last link that chose something: its address, and where it is when it is not in a list
+
+// The pages in which something is chosen, in a picture or in a list. Each does the same for its own.
+const choosing = { couplings, impact };
+// Where the lists of each are above its picture.
+const [narrow, low] = ['(max-width: 767px)', '(max-width: 1023px)'].map(asked => matchMedia(asked));
+const listFirst = { couplings: narrow, impact: low };
+const isListFirst = () => Boolean(listFirst[last.route.view]?.matches);
 
 /** What the page of a route asks of the server, which stays as it was when the command started. */
-const askedBy = ({ view, value }) => ({ report: '/api/report', couplings: requestOf(value) })[view];
+const askedBy = ({ view, value }) => (view === 'report' ? '/api/report' : choosing[view]?.requestOf(value));
 const answerTo = route => answers.get(askedBy(route)) ?? {};
 
 // Each entry of the history keeps how its page was left: the lists that were open, where it was scrolled to, with the contents of
@@ -53,7 +60,7 @@ function show(page, isSaid = true) {
 
 /** Draws the page that was reached, with these lists open, and says what it is unless it was said already. */
 function draw(open, isSaid = true) {
-    const page = pageOf(panel, last.route, open, code, answerTo(last.route), narrow.matches);
+    const page = pageOf(panel, last.route, open, code, answerTo(last.route), isListFirst());
     const picture = drawnFor === askedBy(last.route) ? pictureAt(content) : 0;
     show(page, isSaid);
     putPicture(content, picture);
@@ -101,7 +108,7 @@ async function ask(route) {
     const tries = (before.tries ?? 0) + 1;
     answers.set(address, { ...before, isTrying: true });
     const answer = { ...await given(address, 'told'), tries };
-    if (answer.told && route.view === 'couplings') answer.places = await placesIn(answer.told);
+    if (answer.told && choosing[route.view]) answer.places = await placesIn(answer.told);
     answers.set(address, answer);
     if (askedBy(last.route) !== address) return;
     if (answer.told) {
@@ -118,14 +125,14 @@ function render(how) {
     const route = routeOf(location.hash);
     const { told, isTrying, isRefused } = answerTo(route);
     const open = history.state?.open ?? openFirst(panel, route);
-    const wanted = [...openFor(panel, route), ...(told && route.chosen ? openForChosen(told, route.chosen) : [])];
+    const wanted = [...openFor(panel, route), ...(told && route.chosen ? choosing[route.view].openForChosen(told, route.chosen) : [])];
     keep({ open: [...open, ...wanted.filter(id => !open.includes(id))] });
     const { scroll, focus, contents, picture } = history.state;
     const isWriting = document.activeElement === query;
     const from = last?.route;
     const isWaiting = Boolean(reached);
     reached = null;
-    const isInPage = told && !isWaiting && isChoiceIn(from, route) && hasChosen(told, route.chosen);
+    const isInPage = told && !isWaiting && isChoiceIn(from, route) && choosing[route.view].hasChosen(told, route.chosen);
     if (isInPage && how === 'followed') return choose(from, route);
     const shown = last;
     last = { route };
@@ -142,7 +149,7 @@ function render(how) {
         return keepPlace();
     }
     scrollTo(0, isNew ? 0 : scroll);
-    if (isNew && whatIsChosen()) bringInSight(content, rowTo(couplingsAddress(route.value, route.chosen)), true);
+    if (isNew && whatIsChosen()) bringInSight(content, rowTo(askingAddress(route, route.chosen)), true);
     markSection(content);
     if (!isNew) putContents(content, contents ?? 0);
     if (!isNew) putPicture(content, picture ?? 0);
@@ -151,16 +158,16 @@ function render(how) {
     keepPlace();
     if (how === 'opened' && !whatIsChosen()) return;
     const focused = isNew || how === 'opened' ? whatIsChosen() : elementAt(content, focus);
-    if (focused && route.view === 'couplings') bringInSight(content, focused);
+    if (focused && choosing[route.view]) bringInSight(content, focused);
     (focused || content.querySelector('h1')).focus({ preventScroll: true });
     trimRoom(content);
     showInContents(content, focused);
 }
 
-/** Whether a link leads from the page of some couplings to the same page, with something else chosen in it. */
-const isChoiceIn = (from, to) => from?.view === 'couplings' && to.view === 'couplings' && from.value === to.value && !to.section;
+/** Whether a link leads from a page to the same page, with something else chosen in it. */
+const isChoiceIn = (from, to) => Boolean(choosing[to.view]) && from?.view === to.view && from.value === to.value && !to.section;
 
-/** Shows what was chosen in a page of couplings, or closes it. What is chosen is said beside the list and the picture, or over the end
+/** Shows what was chosen in a page, or closes it. What is chosen is said beside the list and the picture, or over the end
  *  of the screen, and has the focus; after it is closed, what opened it has it. The page moves only as much as it takes for what was
  *  pressed, and then for what gets the focus again, to be in sight. */
 function choose(from, route) {
@@ -183,21 +190,21 @@ function drawChoice(shown) {
     const { open } = history.state;
     const isSame = open.length === shown.open.length && open.every(id => shown.open.includes(id));
     if (!isSame) return draw(open, false);
-    chooseIn(content, panel, last.route, answerTo(last.route), narrow.matches);
+    choosing[last.route.view].chooseIn(content, panel, last.route, answerTo(last.route), isListFirst());
     last.open = open;
 }
 
 const whatIsChosen = () => content.querySelector('.topic')?.querySelector('h2');
 
 /** What was pressed for this to be chosen, in the page as it is now, or the link of the list to it when an address chose it. */
-function openerOf({ value, chosen }) {
-    const address = couplingsAddress(value, chosen ?? {});
-    const inPicture = pressed?.isInPicture && pressed.address === address && content.querySelector('.picture');
-    return (inPicture && [...inPicture.querySelectorAll('a')].find(link => link.getAttribute('href') === address)) || rowTo(address);
+function openerOf(route) {
+    const address = askingAddress(route, route.chosen);
+    const pressedIn = pressed?.address === address && pressed.isIn && content.querySelector(pressed.isIn);
+    return (pressedIn && [...pressedIn.querySelectorAll('a')].find(link => link.getAttribute('href') === address)) || rowTo(address);
 }
 
-/** The link of the list to this address, which the picture may have too. */
-const rowTo = address => [...content.querySelectorAll('li')].map(item => item.querySelector('a')).find(link => link?.getAttribute('href') === address);
+/** The link of the list to this address, which the picture and the text above it may have too. */
+const rowTo = address => [...content.querySelector('.parts').querySelectorAll('li')].map(item => item.querySelector('a')).find(link => link?.getAttribute('href') === address);
 
 function reach(section) {
     const heading = sectionIn(content, section) ?? content.querySelector('h1');
@@ -300,12 +307,12 @@ const does = {
     /** Saves the picture as a file, which has the looks that the page gives to it now. */
     save() {
         const { told, places } = answerTo(last.route);
-        const drawing = drawingFor(panel, told, places);
+        const drawing = couplings.drawingFor(panel, told, places);
         const box = el('div', { class: 'unseen', 'aria-hidden': 'true' }, drawing);
         content.append(box);
         const text = new XMLSerializer().serializeToString(keepLooks(drawing, getComputedStyle));
         box.remove();
-        const name = `${fileNameOf(told)}.svg`;
+        const name = `${couplings.fileNameOf(told)}.svg`;
         const address = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
         el('a', { href: address, download: name }).click();
         setTimeout(() => URL.revokeObjectURL(address), 1000);
@@ -325,7 +332,7 @@ content.addEventListener('click', event => {
     if (link) {
         const address = link.getAttribute('href');
         leave();
-        if (!link.closest('aside') && routeOf(address).chosen) pressed = { address, isInPicture: Boolean(link.closest('svg')) };
+        if (!link.closest('aside') && routeOf(address).chosen) pressed = { address, isIn: (link.closest('svg') && '.picture') || (link.closest('header') && 'header') };
         keepFocus(link); // which not every browser gives to a link that is clicked
         if (address === location.hash) { // the browser would do nothing
             event.preventDefault();
@@ -356,11 +363,13 @@ content.addEventListener('toggle', ({ target }) => {
 }, true);
 
 // The order of the list and the picture is of the page, and not only of its looks, so that the keyboard goes as the eye does.
-narrow.addEventListener('change', () => {
-    if (last?.route.view !== 'couplings') return;
-    draw(last.open, false);
-    signCuts(content);
-});
+for (const [view, screen] of Object.entries(listFirst)) {
+    screen.addEventListener('change', () => {
+        if (last?.route.view !== view) return;
+        draw(last.open, false);
+        signCuts(content);
+    });
+}
 
 document.getElementById('skip').addEventListener('click', event => {
     event.preventDefault();

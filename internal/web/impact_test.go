@@ -54,7 +54,7 @@ func TestARequestForNoImpactIsRefusedInWords(t *testing.T) {
 		"package=a&order=farthest":        {http.StatusBadRequest, `The address has "order", and what a change reaches is asked with package and max-depth.`},
 		"package=a&scope=b":               {http.StatusBadRequest, `The address has "scope", and what a change reaches is asked with package and max-depth.`},
 		"package=%zz":                     {http.StatusBadRequest, "The address cannot be read."},
-		"package=none":                    {http.StatusNotFound, "no package of the project has the name \"none\"\n\nAvailable packages:\n  1. ./shop"},
+		"package=none":                    {http.StatusNotFound, "No package of the project has the name \"none\"\n\nAvailable packages:\n  1. ./shop"},
 	} {
 		answer := askImpact(http.MethodGet, address, query)
 

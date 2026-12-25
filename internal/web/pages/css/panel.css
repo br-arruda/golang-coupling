@@ -83,6 +83,8 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 48px; }
 .page > *, .columns > *, .halves > * { min-width: 0; }
 .narrow { max-width: 640px; }
 .title { display: grid; gap: 4px; }
+/* Two rows of links are 8 px apart, here as anywhere. */
+.title > .ways { margin-bottom: 4px; }
 .notice { padding: 12px 16px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
 
 button { justify-self: start; min-width: 44px; min-height: 44px; padding: 0 16px; font: inherit; font-weight: 600; color: var(--text); background: var(--raised); border: 1px solid var(--edge); border-radius: 6px; cursor: pointer; }
@@ -144,6 +146,8 @@ p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width:
 
 /* The name of a page has a link to each directory above it. */
 .title h1 { line-height: var(--row); }
+/* A name with no link in it has the lines of any title. */
+.title.plain h1 { line-height: 1.25; }
 .title h1 a { padding: 2px 0; text-decoration: none; }
 .title h1 .name { text-decoration: underline; }
 .title nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
@@ -175,12 +179,14 @@ p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width:
 .issues .kind { display: block; font-weight: 600; text-decoration: underline; }
 .issues .ends { display: block; font-size: 14px; color: var(--text); }
 
-/* A coupling in a list: the line that it has in the picture, the names of its ends, and what it is in words. */
-.list.ties { max-width: 840px; }
-.list.ties li { display: block; padding: 0; }
+/* A coupling in a list: the line that it has in the picture, the names of its ends, and what it is in words. A package that a change
+   reaches has its name and how in words. */
+.list.ties, .list.reached { max-width: 840px; }
+.list.ties li, .list.reached li { display: block; padding: 0; }
+.list.reached a { display: block; padding: 8px 12px; line-height: 1.5; text-decoration: none; }
 .list.ties a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 8px 12px; line-height: 1.5; text-decoration: none; }
-.ties .kind { display: block; font-weight: 600; text-decoration: underline; }
-.ties .ends { display: block; font-size: 14px; color: var(--text); }
+.ties .kind, .reached .kind { display: block; font-weight: 600; text-decoration: underline; }
+.ties .ends, .reached .ends { display: block; font-size: 14px; color: var(--text); }
 .ties .sample { margin-top: 4px; }
 /* What is chosen has a bar before it, as what is read in the contents of the report. */
 .list a[aria-current] { font-weight: 600; }
@@ -255,6 +261,8 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .left-out { margin-top: -12px; font-size: 14px; }
 .left-out li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
 .left-out a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); }
+.limits { display: grid; gap: 4px; }
+.limits h2 { font-size: 14px; color: var(--quiet); }
 .parts { display: grid; gap: 24px; min-width: 0; }
 .parts > *, .deep > * { min-width: 0; }
 .closer .list, .parts > section > .list { max-width: 840px; }
@@ -277,6 +285,12 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .chosen .facts { gap: 12px 24px; }
 .chosen .facts .quiet { flex-basis: 100%; }
 .chosen.is-empty { display: none; }
+/* The path of a change, a package in each row with its number of steps. */
+.way { display: grid; gap: 4px; }
+.steps { display: grid; gap: 8px; margin-top: 4px; }
+.steps li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; }
+.steps a, .steps strong, .steps .rank { min-height: var(--row); padding: 8px 0; }
+.steps .rank { min-width: 2ch; text-align: right; color: var(--quiet); font-variant-numeric: tabular-nums; }
 
 /* A coupling has its kind in the width and in the dashes of its line, and in a colour. What is not known has none of what is good. */
 .picture .cut { max-width: none; }
@@ -299,9 +313,13 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .tie.history { --tie: var(--text); }
 .tie.history .line { stroke-width: 3px; stroke-dasharray: 0.1px 7px; stroke-linecap: round; }
 .tie.outside .line { stroke-dasharray: 3px 3px; }
+.tie.direct { --tie: var(--text); }
+.tie.direct .line { stroke-width: 2px; }
+.tie.through .line { stroke-width: 2px; stroke-dasharray: 6px 4px; }
 .box rect { fill: var(--raised); stroke: var(--edge); stroke-width: 1px; }
 .box.module rect { stroke-dasharray: 8px 3px; }
 .box.not-read rect { stroke-dasharray: 2px 3px; }
+.box.changed rect { fill: var(--line); stroke: var(--text); stroke-width: 2px; }
 .picture text { fill: var(--text); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 14px; font-weight: 400; }
 .picture .above { fill: var(--quiet); font-size: 12px; }
 .picture .name { font-size: 20px; font-weight: 600; }
@@ -361,6 +379,8 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     /* A row of one line is 36 px high with 8 px above and below it, and one of two lines is 56 px. */
     .ways a, .title nav a, .numbers a, tbody th a, .list a { line-height: 20px; }
     .title nav a, .numbers a, tbody th a, .list a { padding: calc((var(--row) - 20px) / 2) 0; }
+    /* The names there take more lines, and have the lines of the text around them. */
+    .chosen .ways a { line-height: 24px; }
 }
 
 /* What is chosen is over the end of the screen: what gets the focus stops above it, and so does the end of the page, which

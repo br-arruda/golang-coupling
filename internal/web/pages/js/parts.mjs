@@ -38,7 +38,7 @@ export const sectionIn = (content, name) => ['h2', 'h3', '.ranked'].flatMap(whic
 
 const VIEWS = {
     overview: 'The first page', directory: 'The page of this directory', package: 'The page of this package', issues: 'The list of issues',
-    issue: 'The page of this issue', report: 'This report', start: 'The page “Where to start”', search: 'The search', couplings: 'This page of couplings',
+    issue: 'The page of this issue', report: 'This report', start: 'The page “Where to start”', search: 'The search', couplings: 'This page of couplings', impact: 'This page of what a change may reach',
 };
 
 /** The page of a route, which says that the address names a section that the page does not have, when it does, and has apart what it

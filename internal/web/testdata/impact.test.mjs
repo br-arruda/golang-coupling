@@ -1,0 +1,368 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { all, browserAt, links, text } from './dom.mjs';
+import { looksIn, ownLooksAt } from './looks.mjs';
+import { pkg, shop } from './shop.mjs';
+import { el } from '../pages/js/dom.mjs';
+import { placesIn } from '../pages/js/picture.mjs';
+import { impactOf, routeOf } from '../pages/js/route.mjs';
+import { pageOf } from '../pages/js/views.mjs';
+
+// What the server gives, which a test of internal/output holds.
+const answers = JSON.parse(readFileSync(new URL('impacts.json', import.meta.url), 'utf8'));
+const answerOf = name => structuredClone(answers[name]);
+const paths = [...new Set([...Object.values(answers).flatMap(({ nodes }) => nodes.map(({ path }) => path)), 'internal/api', 'tools'])];
+const panel = shop({ packages: paths.map(path => pkg(path)), couplings: [], modules: [] });
+
+const byClass = (node, name) => node.querySelectorAll(`.${name}`);
+async function drawnAt(name, { chosen = null, open, isLow, told = answerOf(name), load, section = '' } = {}) {
+    return pageOf(panel, { view: 'impact', value: 'package=internal%2Fstore', chosen: chosen && { chosen }, section }, open, undefined, { told, places: await placesIn(told, load) }, isLow);
+}
+/** The titles of the page in their order, and the drawing of the picture among them as "drawing". */
+const orderOf = ({ content }) => content.querySelectorAll('*').filter(({ tag, attributes }) => tag === 'h2' || attributes.class === 'wide').map(each => (each.tag === 'h2' ? text(each) : 'drawing'));
+const linesIn = ({ content }) => byClass(content, 'wide')[0].querySelectorAll('.tie');
+const boxesIn = ({ content }) => byClass(content, 'wide')[0].querySelectorAll('.box');
+const isMarked = each => each.attributes.class.endsWith(' is-chosen');
+const nameIn = (told, reached) => told.nodes[reached.package].name;
+
+test('an address has the package that changes, the limit and what is chosen, and leads back to them', () => {
+    assert.equal(impactOf('internal/store'), '#/impact/?package=internal%2Fstore');
+    const address = impactOf('.', 2, { chosen: 'cmd/shop' }, 'picture');
+    assert.equal(address, '#/impact/?package=.&max-depth=2&chosen=cmd%2Fshop&section=picture');
+    assert.deepEqual(routeOf(address), { view: 'impact', value: 'package=.&max-depth=2', chosen: { chosen: 'cmd/shop' }, section: 'picture' });
+});
+
+test('the page says what the server gave: how many, the farthest, the limits, and each package with how the change reaches it', async () => {
+    for (const name of ['whole', 'cut', 'direct', 'large', 'large cut']) {
+        const told = answerOf(name);
+        const { content, said } = await drawnAt(name, { open: ['list-reached-0', 'list-reached-1'] });
+        const words = text(content);
+        assert.equal(text(all(content, 'h1')[0]).replaceAll(' ', ''), told.title.replaceAll(' ', ''));
+        assert.equal(said, told.summary);
+        for (const want of [told.summary, told.not_read, told.attention.title, told.attention.text, ...told.groups.flatMap(group => [group.title, group.text])]) assert.ok(words.includes(want), `${want} in ${words}`);
+        assert.deepEqual(byClass(content, 'reached').flatMap(list => all(list, 'li')).map(text), told.reached.map(each => `${nameIn(told, each)} ${each.text}`), 'the list has all, and so all that is in the picture');
+        assert.deepEqual(byClass(content, 'limits').flatMap(list => all(list, 'a')).map(text), told.depths.length > 1 ? told.depths.map(each => `${each.text} ${each.count}`) : []);
+    }
+});
+
+test('no number, no bound and no order is made in the page', async () => {
+    const told = answerOf('large cut');
+    told.summary = 'What the server says of 1234.';
+    told.groups[1].title = 'Those at least 4321';
+    told.groups[1].count = 5678;
+    told.groups[1].reached.reverse();
+    told.depths[0].count = 8765;
+    const { content } = await drawnAt('', { told });
+    const words = text(content);
+    for (const want of ['What the server says of 1234.', 'Those at least 4321', 'Show all 5678', '1 step 8765']) assert.ok(words.includes(want), want);
+    assert.equal(text(byClass(content, 'reached')[1].children[0].querySelector('.kind')), nameIn(told, told.reached.at(-1)));
+    const source = readFileSync(new URL('../pages/js/impact.mjs', import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /\.(?:sort|toSorted|reduce)\(|at least|depended_on_by|depends_on/i);
+});
+
+test('a search that its limit cut says so where its numbers are, and the limit is marked among the others', async () => {
+    const { content } = await drawnAt('large cut');
+    assert.match(text(all(content, 'header')[0]), /At least 49 packages, at least .* so these are lower bounds\. .*Review attention: HIGH, 100 of 100/);
+    assert.match(text(all(content, 'header')[0]), /The farthest of those found are 24 packages, each 2 steps away\. The first of them: \.\/far\/0/);
+    assert.ok(orderOf({ content }).includes('Depend on it through others at least 24'));
+    const limits = all(byClass(content, 'limits')[0], 'a');
+    assert.deepEqual(limits.map(each => [text(each), each.attributes.href, each.attributes['aria-current']]), [
+        ['1 step 25', '#/impact/?package=internal%2Fstore&max-depth=1', undefined], ['2 steps 49', '#/impact/?package=internal%2Fstore&max-depth=2', 'page'], ['No limit 50', '#/impact/?package=internal%2Fstore', undefined],
+    ]);
+});
+
+test('the farthest is one sentence that chooses it, and its path is only where the path of any other is', async () => {
+    const link = page => all(byClass(all(page.content, 'header')[0], 'ways')[0], 'a').map(each => [text(each), routeOf(each.attributes.href).chosen]);
+    assert.deepEqual(link(await drawnAt('large')), [['The farthest is 3 steps away: ./third', { chosen: 'third' }]]);
+    assert.equal(byClass((await drawnAt('large')).content, 'steps').length, 0);
+    assert.equal(byClass(all((await drawnAt('direct')).content, 'header')[0], 'ways').length, 0, 'where each is direct none is the farthest');
+});
+
+test('what is chosen has its path, a package in each row with its steps, and is marked with it in the picture', async () => {
+    const page = await drawnAt('large', { chosen: 'third' });
+    const [aside] = byClass(page.content, 'chosen');
+    assert.match(text(aside), /^\.\/third Close 3 steps away, through \.\/near\/0 first The path of the change It starts at \.\/internal\/store, and each package relies on the one before it\. 1 \.\/near\/0 2 \.\/far\/0 3 \.\/third See what/);
+    assert.deepEqual(links(aside), [
+        'Close -> #/impact/?package=internal%2Fstore', './near/0 -> #/impact/?package=internal%2Fstore&chosen=near%2F0', './far/0 -> #/impact/?package=internal%2Fstore&chosen=far%2F0',
+        'See what a change of this package may reach -> #/impact/?package=third', 'See the page of this package -> #/packages/third',
+    ]);
+    const whole = await drawnAt('whole', { chosen: 'cmd/shop' });
+    const markedIn = parts => parts.filter(isMarked).map(each => routeOf(each.attributes.href).chosen.chosen);
+    assert.deepEqual([markedIn(linesIn(whole)), markedIn(boxesIn(whole))], [['internal/store/sql', 'cmd/shop'], ['internal/store/sql', 'cmd/shop']]);
+    assert.deepEqual(byClass(whole.content, 'reached').flatMap(list => all(list, 'a')).filter(row => row.attributes['aria-current']).map(row => text(row.querySelector('.kind'))), ['./cmd/shop']);
+    assert.match(text(byClass((await drawnAt('large', { chosen: 'near/7' })).content, 'chosen')[0]), /The picture does not have it\./);
+    assert.doesNotMatch(text(byClass(whole.content, 'chosen')[0]), /The picture does not/);
+});
+
+test('the picture has the line of each path that the server says to draw, and the package that changes, which is no choice', async () => {
+    for (const name of ['whole', 'large']) {
+        const told = answerOf(name);
+        const page = await drawnAt(name);
+        assert.deepEqual(linesIn(page).map(line => [line.attributes.class, routeOf(line.attributes.href).chosen.chosen]), told.picture.couplings.map(at => [`tie ${told.couplings[at].kind}`, told.nodes[told.couplings[at].from].path]));
+        assert.deepEqual(boxesIn(page).filter(box => box.tag === 'g').map(box => [box.attributes.class, text(box)]), [['box changed', './internal/ store']]);
+        assert.ok(boxesIn(page).every(box => box.tag === 'g' || box.attributes.class === 'box package'));
+        const [drawing] = all(byClass(page.content, 'wide')[0], 'svg');
+        const [left, top, width, height] = drawing.attributes.viewBox.split(' ').map(Number);
+        for (const { attributes: { d } } of byClass(drawing, 'touch')) {
+            for (const [x, y] of [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(([, ...point]) => point.map(Number))) {
+                assert.ok(x - 7 >= left && x + 7 <= left + width && y - 7 >= top && y + 7 <= top + height, `${x}, ${y} in ${drawing.attributes.viewBox}`);
+            }
+        }
+    }
+    const [key] = byClass((await drawnAt('whole')).content, 'key');
+    assert.deepEqual(all(key, 'li').map(text), ['It depends directly on the package that changes', 'It depends on it through others', 'The path to the package that is chosen', 'The package that changes']);
+});
+
+test('each kind of line and of box differs by its width or its dashes, and not only by its colour', async () => {
+    const page = await drawnAt('whole', { chosen: 'cmd/shop' });
+    el('main', null, page.content);
+    const looks = looksIn('light');
+    const strokeOf = part => ['stroke-width', 'stroke-dasharray'].map(name => looks(part).getPropertyValue(name)).join(' ');
+    const line = kind => strokeOf(byClass(linesIn(page).find(each => each.attributes.class.startsWith(`tie ${kind}`)), 'line')[0]);
+    assert.deepEqual([line('direct'), line('through')], ['2px none', '2px 6px 4px']);
+    const bandOf = each => looks(byClass(each, 'band')[0]).getPropertyValue('stroke');
+    assert.deepEqual([...new Set(linesIn(page).filter(isMarked).map(bandOf))], ['#0969da']);
+    assert.deepEqual([...new Set(linesIn(page).filter(each => !isMarked(each)).map(bandOf))], ['none'], 'the path that is chosen is 12 px wide, and no other');
+    const boxOf = kind => strokeOf(all(boxesIn(page).find(each => each.attributes.class === `box ${kind}`), 'rect')[0]);
+    assert.notEqual(boxOf('changed'), boxOf('package'));
+    const samples = all(byClass(page.content, 'key')[0], 'svg');
+    assert.deepEqual(samples.slice(0, 3).map(sample => strokeOf(byClass(sample, 'line')[0])), ['2px none', '2px 6px 4px', '2px 6px 4px']);
+    assert.equal(bandOf(samples[2]), '#0969da');
+});
+
+test('a picture of all the paths is before the lists on a wide screen, and any other is after them', async () => {
+    const near = name => `Depend on it directly ${answers[name].groups[0].count}`;
+    const at = async (name, isLow, more) => orderOf(await drawnAt(name, { isLow, ...more }));
+    const isFirst = (order, name) => order.indexOf('drawing') >= 0 && order.indexOf('drawing') < order.indexOf(near(name));
+    assert.ok(isFirst(await at('whole', false), 'whole'));
+    for (const [name, isLow] of [['whole', true], ['large', true], ['large', false]]) {
+        const order = await at(name, isLow);
+        assert.ok(order.includes('drawing') && !isFirst(order, name), `${name}: ${order}`);
+        const header = links(all((await drawnAt(name, { isLow })).content, 'header')[0]);
+        assert.ok(header.some(link => link.startsWith('The picture -> ')), header.join('\n'));
+    }
+    assert.match(text((await drawnAt('large')).content), /Nobody could follow a picture of 50 packages, so it has only the path to the farthest\. The list has them all\./);
+    assert.deepEqual((await at('direct', false)), ['How far to search', near('direct'), 'Depend on it through others 0', 'Picture'].slice(answers.direct.depths.length > 1 ? 0 : 1));
+    assert.match(text((await drawnAt('direct')).content), /Picture There is no path to draw: each package that was found depends on it directly\./);
+    const failed = await drawnAt('whole', { load: () => Promise.reject(new Error('Failed to fetch')) });
+    assert.match(text(failed.content), /The picture could not be drawn.*did not load \(Failed to fetch\)\. The list has every package, each with its path\./);
+    assert.ok(orderOf(failed).indexOf('Picture') > orderOf(failed).indexOf('Depend on it through others 2'));
+});
+
+test('a high picture of all the paths has a link to the list above it', async () => {
+    const told = answerOf('whole');
+    const header = async () => links(all((await drawnAt('', { told })).content, 'header')[0]);
+    assert.ok(!(await header()).some(link => link.startsWith('The list')));
+    for (let i = 0; i < 12; i++) {
+        told.nodes.push({ kind: 'package', path: `more/p${i}`, name: `./more/p${i}` });
+        const at = told.nodes.length - 1;
+        told.picture.couplings.push(told.couplings.length);
+        told.couplings.push({ from: at, to: 0, kind: 'direct' });
+        told.reached.push({ package: at, steps: 1, path: [0, at], text: 'Model · 1 reference' });
+    }
+    assert.ok((await header()).includes('The list -> #/impact/?package=internal%2Fstore&section=of-list-reached-0'));
+});
+
+test('on a low screen only the summary, the farthest and the limits are before the lists, and what the answer rests on is after them', async () => {
+    const wide = await drawnAt('large');
+    assert.match(text(all(wide.content, 'header')[0]), /A note of this run .* Review attention: HIGH/);
+    assert.ok(links(all(wide.content, 'header')[0]).includes('What was not analyzed -> #/not-analyzed'));
+    assert.ok(!orderOf(wide).includes('About this answer'));
+    const low = await drawnAt('large', { isLow: true });
+    assert.doesNotMatch(text(all(low.content, 'header')[0]), /note of this run|Review attention/);
+    assert.deepEqual(orderOf(low), ['How far to search', 'Depend on it directly 25', 'Depend on it through others 25', 'About this answer', 'Picture', 'drawing']);
+    assert.match(text(low.content), /About this answer A note of this run .* Review attention: HIGH, 100 of 100\. A heuristic .* See what was not analyzed/);
+});
+
+test('between the title of a list and its first package there is only the sentence of its order', async () => {
+    for (const isLow of [false, true]) {
+        const sections = byClass((await drawnAt('large', { isLow })).content, 'reached').map(list => list.parent.children.map(each => each.tag));
+        assert.deepEqual(sections.map(each => each.slice(0, 3)), [['h2', 'p', 'ul'], ['h2', 'p', 'ul']]);
+    }
+});
+
+test('a change that reaches nothing says so, with what the answer rests on and no empty list', async () => {
+    for (const isLow of [false, true]) {
+        const page = await drawnAt('nothing', { isLow });
+        assert.match(text(page.content), /No package of the project depends on it, so a change of it reaches no other\. A note of this run .* The page of this package/);
+        assert.deepEqual([orderOf(page), byClass(page.content, 'chosen').length], [[], 0]);
+    }
+});
+
+test('an address that chooses what is not here says so in true words', async () => {
+    for (const [chosen, want] of [['nowhere', '"nowhere" is not in this analysis.'], ['internal/store', './internal/store is the package that changes.'],
+        ['tools', './tools is in the project, and is not among the packages that were found here.']]) {
+        const page = await drawnAt('whole', { chosen });
+        assert.equal(text(byClass(page.content, 'notice')[0]), want);
+        assert.ok(page.said.startsWith(want));
+        assert.equal(byClass(page.content, 'is-empty').length, 1);
+    }
+});
+
+test('the way in is on the page of a package and where one is chosen among the couplings, and not on the first page', () => {
+    const of = (view, value, more = {}) => links(pageOf(shop(more), { view, value, section: '' }).content).filter(link => link.includes('#/impact/'));
+    assert.deepEqual(of('package', 'internal/order'), ['See what a change of it may reach -> #/impact/?package=internal%2Forder']);
+    assert.deepEqual(of('overview', ''), []);
+    assert.deepEqual(of('package', 'gone', { packages: [pkg('gone', { not_read: true, volatility: {} })] }), [], 'nobody can say it of a package that was not analyzed');
+    const couplings = JSON.parse(readFileSync(new URL('couplings.json', import.meta.url), 'utf8')).small[''];
+    const inPanel = path => links(byClass(pageOf(shop({ packages: couplings.nodes.map(node => pkg(node.path, node.not_read ? { not_read: true, volatility: {} } : {})), start: { ranking: { packages: [] } } }),
+        { view: 'couplings', value: '', chosen: { chosen: path }, section: '' }, [], undefined, { told: couplings, places: null }).content, 'chosen')[0]).filter(link => link.includes('#/impact/'));
+    assert.deepEqual(inPanel('internal/store'), ['See what a change of it may reach -> #/impact/?package=internal%2Fstore']);
+    assert.deepEqual(inPanel(couplings.nodes.find(node => node.not_read).path), []);
+});
+
+// ---- The measures of the stylesheet ----
+
+const pixels = value => (value === undefined ? 0 : Function(`return ${value.replace(/calc|px/g, '')}`)());
+
+test('what is pressed in the page is a row at every width, with 8 px above and below its lines', async () => {
+    const { content } = await drawnAt('large', { chosen: 'third' });
+    el('main', null, content);
+    const [rows, steps, filters] = [byClass(content, 'reached').flatMap(list => all(list, 'a')), byClass(content, 'steps').flatMap(list => all(list, 'a')), byClass(content, 'limits').flatMap(list => all(list, 'a'))];
+    for (const [width, high] of [[390, 44], [767, 44], [768, 36], [1280, 36]]) {
+        const [own, looks] = [ownLooksAt(width), looksIn('light', width)];
+        for (const row of rows) {
+            const [name, told] = [row.querySelector('.kind'), row.querySelector('.ends')].map(part => own(part, 'display'));
+            assert.deepEqual([own(row, 'padding'), looks(row).getPropertyValue('line-height'), name, told, own(row, 'display')], ['8px 12px', '1.5', 'block', 'block', 'block'], 'two lines, of 24 and 21 px: 61 px with the space around them');
+        }
+        for (const step of steps) assert.deepEqual([own(step, 'min-height'), own(step, 'padding'), looks(step).getPropertyValue('line-height') ?? '24px'], [`${high}px`, '8px 0', '24px'], `${text(step)} at ${width} px`);
+        for (const each of filters) assert.deepEqual([own(each, 'min-height'), own(each, 'min-width')], [`${high}px`, `${high}px`]);
+        assert.equal(pixels(own(byClass(content, 'steps')[0], 'gap')), 8);
+        const [title, farthest] = [all(content, 'header')[0], all(content, 'header')[0].querySelector('.ways')];
+        assert.equal(pixels(own(title, 'gap')) + pixels(own(farthest, 'margin-bottom')), 8, 'two rows of links, one below the other');
+        assert.equal(own(all(content, 'h1')[0], 'line-height'), '1.25', 'a name with no link has the lines of a title');
+    }
+});
+
+test('every piece of a path in a link is underlined at every width, in the rows and in what is chosen', async () => {
+    const told = answerOf('whole');
+    Object.assign(told.nodes[told.reached.at(-1).package], { path: 'pkg/registry/apis/provisioning', name: './pkg/registry/apis/provisioning' });
+    const { content } = await drawnAt('', { told, chosen: 'pkg/registry/apis/provisioning' });
+    el('main', null, content);
+    for (const width of [390, 767, 768, 1280]) {
+        const own = ownLooksAt(width);
+        for (const piece of byClass(content, 'part').filter(each => each.closest('a') && each.closest('aside'))) {
+            assert.equal(own(piece, 'text-decoration'), width < 768 ? 'underline' : undefined, `${text(piece)} at ${width} px`);
+        }
+        for (const row of byClass(content, 'reached').flatMap(list => all(list, 'a'))) {
+            assert.equal(own(row.querySelector('.kind'), 'text-decoration'), 'underline');
+            for (const piece of byClass(row, 'part')) assert.notEqual(own(piece, 'display'), 'inline-block', 'a piece that is no box in the line has the underline of the name');
+        }
+    }
+});
+
+test('what is chosen is a sheet over the end of the screen below 1024 px, and else a column that stays', async () => {
+    const { content } = await drawnAt('large', { chosen: 'third' });
+    el('main', null, content);
+    const [aside] = byClass(content, 'chosen');
+    for (const [width, want] of [[390, ['fixed', '45vh', undefined]], [1023, ['fixed', '45vh', undefined]], [1024, ['sticky', 'calc(100vh - 32px)', 'grid']], [1280, ['sticky', 'calc(100vh - 32px)', 'grid']]]) {
+        const own = ownLooksAt(width);
+        assert.deepEqual([own(aside, 'position'), own(aside, 'max-height'), own(byClass(content, 'couplings')[0], 'display')], want, `at ${width} px`);
+        assert.equal(own(byClass(content, 'deep')[0], 'overflow-y'), 'auto');
+    }
+    assert.deepEqual(byClass(content, 'deep')[0].contains(byClass(content, 'close')[0]), false, 'the way to close it does not move');
+});
+
+// ---- In the browser ----
+
+const STORE = '#/impact/?package=internal%2Fstore';
+const settled = () => new Promise(done => setTimeout(done, 60));
+const given = address => answerOf(address.includes('max-depth=1') ? 'cut' : 'whole');
+async function opened(hash, answer = given) {
+    const browser = await browserAt('#/packages/internal/store', panel);
+    browser.givesLines(answer);
+    location.hash = hash;
+    for (let i = 0; i < 8; i++) await browser.settle();
+    await settled();
+    return browser;
+}
+
+test('while the answer is awaited the page says of which package, and then it says what was found', async () => {
+    const browser = await browserAt('#/packages/internal/store', panel);
+    browser.givesLines(given);
+    const answer = browser.slow();
+    await browser.follow(STORE);
+    assert.match(browser.text, /What a change may reach Finding what a change of \.\/internal\/store may reach…/);
+    answer();
+    await settled();
+    assert.equal(browser.said, answers.whole.summary);
+    assert.deepEqual(browser.asked, ['/api/impact?package=internal%2Fstore']);
+});
+
+test('the farthest is chosen by one press, and closing it gives the focus back to where it was chosen', async () => {
+    const browser = await opened(STORE);
+    const far = impactOf('internal/store', undefined, { chosen: 'cmd/shop' });
+    const inHeader = () => browser.element('header').querySelectorAll('a').find(link => link.attributes.href === far);
+    const inList = () => browser.element('.parts').querySelectorAll('li').map(item => item.querySelector('a')).find(link => link?.attributes.href === far);
+    const inPicture = () => browser.element('.picture').querySelectorAll('a').find(link => link.attributes.href === far);
+    for (const link of [inHeader, inList, inPicture]) {
+        await browser.touch(link());
+        assert.deepEqual([browser.hash, browser.focused], [far, 'chosen']);
+        assert.match(text(browser.element('.steps')), /^1 \.\/internal\/store\/sql 2 \.\/cmd\/shop$/);
+        await browser.key('Escape');
+        assert.deepEqual([browser.hash, document.activeElement === link()], [STORE, true]);
+    }
+    assert.equal(browser.asked.length, 1, 'nothing is asked again');
+});
+
+test('a package of the path is chosen where the path is, and the way back chooses the one before', async () => {
+    const browser = await opened(impactOf('internal/store', undefined, { chosen: 'cmd/shop' }));
+    assert.equal(browser.focused, 'chosen');
+    await browser.follow(impactOf('internal/store', undefined, { chosen: 'internal/store/sql' }));
+    assert.match(text(browser.element('.chosen')), /^\.\/internal\/store\/sql Close Model · 1 reference/);
+    assert.equal(browser.focused, 'chosen');
+    await browser.back();
+    assert.match(text(browser.element('.chosen')), /^\.\/cmd\/shop Close/);
+});
+
+test('a choice only marks the page, which is then as if it was drawn again', async () => {
+    const written = node => (typeof node === 'string' ? node : [node.tag, Object.entries(node.attributes).filter(([name]) => !['data-more', 'data-room'].includes(name)).sort(), node.children.map(written)]);
+    const browser = await opened(STORE);
+    const list = browser.element('.reached');
+    for (const chosen of ['cmd/shop', 'internal/order', null]) {
+        if (chosen) await browser.touch(browser.element('.parts').querySelectorAll('a').find(link => routeOf(link.attributes.href).chosen?.chosen === chosen));
+        else await browser.key('Escape');
+        assert.deepEqual(written(browser.element('.page')), written((await drawnAt('whole', { chosen })).content), String(chosen));
+    }
+    assert.equal(browser.element('.reached'), list, 'no row was drawn again');
+});
+
+test('another limit asks the server, whose answer says that its numbers are lower bounds', async () => {
+    const browser = await opened(STORE);
+    await browser.follow(impactOf('internal/store', 1));
+    await settled();
+    assert.deepEqual(browser.asked, ['/api/impact?package=internal%2Fstore', '/api/impact?package=internal%2Fstore&max-depth=1']);
+    assert.match(browser.said, /^At least 4 packages, .*lower bounds\.$/);
+});
+
+test('below 1024 px the lists are before the picture, also when the screen gets so', async () => {
+    const browser = await opened(STORE);
+    const isPictureFirst = () => browser.text.indexOf('An arrow goes') < browser.text.indexOf('Depend on it directly 4');
+    assert.ok(isPictureFirst());
+    await browser.narrow(true);
+    assert.ok(!isPictureFirst());
+    browser.isWide(1023);
+    await browser.follow('#/packages/internal/store');
+    await browser.back();
+    assert.ok(!isPictureFirst());
+});
+
+test('a link to what is far in a list opens that list alone', async () => {
+    const browser = await opened(impactOf('internal/store', undefined, { chosen: 'far/9' }), () => answerOf('large'));
+    assert.match(browser.text, /Show all 25/);
+    assert.equal(browser.element('.parts').querySelectorAll('.reached')[1].children.length, 25);
+    assert.equal(browser.element('.parts').querySelectorAll('.reached')[0].children.length, 20);
+});
+
+test('a name that is of no package, or an answer that does not arrive, is told with what to do', async () => {
+    const refused = await opened('#/impact/?package=nope', () => ({ status: 404, text: 'No package of the project has the name "nope"\n\nAvailable packages:\n  1. ./cmd/shop\n' }));
+    assert.match(refused.text, /There is no answer for this address No package of the project has the name "nope" Available packages: 1\. \.\/cmd\/shop See all the packages/);
+    const browser = await opened(STORE, () => new Error('Failed to fetch'));
+    assert.match(browser.text, /What a change may reach could not be loaded\. The command that serves this panel may have ended \(Failed to fetch\)/);
+    browser.givesLines(given);
+    await browser.press('Try again');
+    await settled();
+    assert.match(browser.text, /What a change of \.\/internal\/store may reach/);
+});

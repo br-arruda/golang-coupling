@@ -85,11 +85,11 @@ const later = () => new Promise(done => setTimeout(done, 0));
  *  a text. The answers are what the server gives to each request of the document, the last of them for good. What it gives of the
  *  code is told with givesLines. */
 export async function browserAt(hash, ...answers) {
-    let onWidth;
+    const onWidth = [];
     let screenWidth = 1280;
     const media = query => {
         const [, most] = query.match(/^\(max-width: (\d+)px\)$/);
-        return { get matches() { return screenWidth <= Number(most); }, addEventListener: (_, listener) => { onWidth = listener; } };
+        return { get matches() { return screenWidth <= Number(most); }, addEventListener: (_, listener) => { onWidth.push(listener); } };
     };
     const ids = Object.fromEntries(['content', 'query', 'said', 'search', 'skip'].map(id => [id, new Node(id)]));
     ids.said.told = [];
@@ -152,7 +152,7 @@ export async function browserAt(hash, ...answers) {
         isHigh: value => { height = value; },
         resize: () => listeners.resize({}),
         /** The screen is as narrow as that of a phone, or it is not. */
-        narrow: async isSo => { screenWidth = isSo ? 390 : 1280; await later(); onWidth?.(); },
+        narrow: async isSo => { screenWidth = isSo ? 390 : 1280; await later(); onWidth.forEach(heard => heard()); },
         /** The screen is this wide, and as wide as that from then on: what the page heard of its width does not change. */
         isWide: value => { screenWidth = value; },
         key: name => act(() => listeners.keydown({ key: name })),

@@ -150,7 +150,8 @@ test('a package has its facts, what it depends on and what uses it', () => {
     const own = all(page, 'section').find(each => each.attributes['aria-labelledby'] === 'volatility');
     assert.match(text(own), /^Volatility and declarations Volatility High .* Declares 3 functions, 1 type/);
     assert.deepEqual(links(page), ['example.com/shop -> #/', './internal/ -> #/directories/internal', './internal/order/ -> #/directories/internal/order',
-        'Depends on 2 -> #/packages/internal/order?depends-on', 'Used by 1 -> #/packages/internal/order?used-by', 'See its couplings, and how strong each is -> #/couplings/?package=internal%2Forder',
+        'Depends on 2 -> #/packages/internal/order?depends-on', 'Used by 1 -> #/packages/internal/order?used-by', 'See what a change of it may reach -> #/impact/?package=internal%2Forder',
+        'See its couplings, and how strong each is -> #/couplings/?package=internal%2Forder',
         'See the ranking -> #/start/?package/internal/order', 'Medium Global Complexity ./cmd/shop → ./internal/order -> #/issue/worst',
         'Medium Diagnostic Hidden Coupling ./cmd/shop → ./internal/store -> #/issue/hidden',
         './internal/order/tax -> #/packages/internal/order/tax', './internal/store -> #/packages/internal/store', './cmd/shop -> #/packages/cmd/shop']);

@@ -2,8 +2,9 @@ import { couplingsPage } from './couplings.mjs';
 import { el, pathParts, withCode } from './dom.mjs';
 import { issuePage, issuesOf, issuesPage, noIssue } from './issues.mjs';
 import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, seeTheIssues, showAll, ways, withNumber, withSectionOf } from './parts.mjs';
+import { impactPage } from './impact.mjs';
 import { reportPage } from './report.mjs';
-import { addressOf, couplingsAddress, couplingsOf } from './route.mjs';
+import { addressOf, couplingsAddress, couplingsOf, impactOf } from './route.mjs';
 import { isNamed, nameIn, search } from './search.mjs';
 import { inRanking, startPage } from './start.mjs';
 
@@ -34,6 +35,8 @@ function drawnFor(panel, route, open = [], code = new Map(), answer = {}, isNarr
         return reportPage(panel, answer, open);
     case 'couplings':
         return couplingsPage(panel, route, open, answer, isNarrow);
+    case 'impact':
+        return impactPage(panel, route, open, answer, isNarrow);
     case 'start':
         return startPage(panel, route.value, open);
     case 'search':
@@ -188,7 +191,7 @@ function packagePage(panel, pkg, open) {
             around ? el('p', null, 'It is in the directory ', el('a', { href: addressOf('directory', pkg.path) }, pathParts(directoryName(pkg.path))), `, with ${packages(around.packages)}.`) : null,
             pkg.not_read ? el('p', { class: 'notice' }, 'This package was not analyzed, so only what uses it is known.') : null,
             numbers('package', pkg.path, pkg.couplings_out, pkg.couplings_in),
-            ways(['See its couplings, and how strong each is', couplingsOf('package', pkg.path)])),
+            ways(!pkg.not_read && ['See what a change of it may reach', impactOf(pkg.path)], ['See its couplings, and how strong each is', couplingsOf('package', pkg.path)])),
         issuesSection(panel, pkg, open),
         el('section', { 'aria-labelledby': 'volatility' }, el('h2', { id: 'volatility', tabindex: '-1' }, 'Volatility and declarations'),
             el('dl', { class: 'facts' },

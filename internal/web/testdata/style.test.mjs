@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { all, text } from './dom.mjs';
@@ -87,6 +87,15 @@ test('what is touched where to start is a row, and none is over another', () => 
     assert.deepEqual([display, padding, margin, height], ['flex', '8px 0', undefined, 'var(--row)']);
     assert.equal(declared('.wide .link', wide)['white-space'], 'nowrap');
     assert.equal(declared('.wide td:empty', narrow).display, 'none');
+});
+
+// A class that two parts of the sheet give to things of two pages changes one with the other.
+test('a class that the page of a change brought is of nothing else', () => {
+    const scripts = new URL('../pages/js/', import.meta.url);
+    for (const name of ['way', 'steps', 'limits', 'plain', 'reached']) {
+        const users = readdirSync(scripts).filter(file => new RegExp(`class: '(?:[\\w ]* )?${name}(?: [\\w ]*)?'`).test(readFileSync(new URL(file, scripts), 'utf8')));
+        assert.deepEqual(users, ['impact.mjs'], name);
+    }
 });
 
 const KINDS = ['pain-zone', 'not-classified', 'global-complexity', 'acceptable', 'loose-coupling', 'high-cohesion', 'history', 'outside'];
