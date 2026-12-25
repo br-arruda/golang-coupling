@@ -35,6 +35,7 @@ class Node {
     get clientWidth() { return layout(this).clientWidth ?? 0; }
     get scrollHeight() { return layout(this).scrollHeight ?? 0; }
     get clientHeight() { return layout(this).clientHeight ?? 0; }
+    get clientLeft() { return layout(this).clientLeft ?? 0; }
     querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
     /** The selector is a tag, a class, a class of a tag, or "*" for all that is in it. */
     querySelectorAll(selector) {

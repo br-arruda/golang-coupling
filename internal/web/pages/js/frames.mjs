@@ -14,6 +14,9 @@ export const isHigh = ({ height }) => height > HIGH;
 const IS_CHOSEN = ' is-chosen';
 const looksWhen = (isChosen, looks) => `${looks}${isChosen ? IS_CHOSEN : ''}`;
 
+/** The looks of a box when the page is about its package: the picture opens on it. */
+export const looksOfSubject = (looks, isSubject) => `${looks}${isSubject ? ' is-subject' : ''}`;
+
 /** What marks the link of a list that is chosen. */
 export const current = isChosen => isChosen && { 'aria-current': 'true' };
 

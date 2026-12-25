@@ -1,5 +1,5 @@
 import { el, pathParts, withPaths } from './dom.mjs';
-import { PICTURE, besideTheRest, chosenFrame, current, isDrawn, isHigh, linkInPicture, markChosen, notLoaded, nothingChosen, pictureFrame } from './frames.mjs';
+import { PICTURE, besideTheRest, chosenFrame, current, isDrawn, isHigh, linkInPicture, looksOfSubject, markChosen, notLoaded, nothingChosen, pictureFrame } from './frames.mjs';
 import { FIRST_OF_A_LIST, NOT_KNOWN, count, directoryName, heading, isRoot, listOf, nameInWords, page, packages, project, ways, withNumber } from './parts.mjs';
 import { drawingOf, kindOf, pictureOf, sampleOf, sampleOfBox } from './picture.mjs';
 import { addressOf, couplingsAddress, couplingsOf, impactOf } from './route.mjs';
@@ -119,7 +119,7 @@ const leftOutOf = ({ left_out: leftOut }) => (leftOut.length === 0 ? null : el('
 function pictureSection({ panel, graph, places }, chosen) {
     const linked = {
         line: (coupling, looks, parts) => linkInPicture(looks, coupling === chosen?.coupling || touches(graph, coupling, chosen?.node), addressOfCoupling(graph, coupling), `${endsInWords(graph, coupling)}. ${factsOf(coupling)}`, parts),
-        box: (node, looks, parts) => linkInPicture(looks, node === chosen?.node, addressOfNode(graph, node), node.name, parts),
+        box: (node, looks, parts) => linkInPicture(looksOfSubject(looks, graph.scope.package && node.path === graph.scope.package), node === chosen?.node, addressOfNode(graph, node), node.name, parts),
     };
     return pictureFrame(`${graph.picture.text ? `${graph.picture.text} ` : 'The list has all that is in the picture. '}An arrow goes from a package to what it relies on.`,
         pictureOf(graph, places, linked), keyOf(panel, graph, places));

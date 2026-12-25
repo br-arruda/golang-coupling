@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { all, browserAt, links, text } from './dom.mjs';
+import { inFrame, isInFrame } from './frame.mjs';
 import { looksAlone, looksIn, ownLooksAt } from './looks.mjs';
 import { pkg, shop } from './shop.mjs';
 import { drawingFor, fileNameOf } from '../pages/js/couplings.mjs';
@@ -664,6 +665,26 @@ test('the picture stays where it was moved to, also on the way back', async () =
     await go(browser, '#/packages/tools');
     await browser.back();
     assert.equal(browser.element('.picture').querySelector('.wide').scrollLeft, 90);
+});
+
+test('a picture that is wider than its frame opens on the package that it is of, and one of a directory, which is of no package, at its start', async () => {
+    for (const [query, width] of [['modules=shown&package=internal%2Fstore', 358], ['modules=shown&package=internal%2Fstore', 200], ['', 200]]) {
+        const { scope: { package: subject } } = small(query);
+        const browser = await opened('#/');
+        browser.lays(inFrame(width));
+        await go(browser, couplingsAddress(query));
+        const frame = browser.element('.picture').querySelector('.wide');
+        const { scrollWidth } = frame;
+        assert.ok(scrollWidth > width, `${query} is ${scrollWidth} px wide`);
+        const box = browser.element('.picture').querySelector('.is-subject');
+        if (!subject) {
+            assert.deepEqual([box, frame.scrollLeft], [null, 0]);
+            continue;
+        }
+        const { left, right } = box.getBoundingClientRect();
+        assert.deepEqual([routeOf(box.attributes.href).chosen.chosen, isInFrame(browser, box)], [subject, true]);
+        assert.ok(Math.abs((left + right) / 2 - width / 2) < 1 || [0, scrollWidth - width].includes(frame.scrollLeft), 'in the middle, or as near to it as the picture goes');
+    }
 });
 
 test('another filter asks the server, and the filters stay open but on a narrow screen', async () => {

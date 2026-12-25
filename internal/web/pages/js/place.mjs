@@ -17,22 +17,44 @@ export function putContents(page, scroll) {
 // So has a picture that is wider than its place.
 const pictureIn = page => page.querySelector('.picture')?.querySelector('.wide');
 
-export const pictureAt = page => pictureIn(page)?.scrollLeft ?? 0;
+/** Where the picture was moved to, when there is one. */
+export const pictureAt = page => pictureIn(page)?.scrollLeft;
 
 export function putPicture(page, scroll) {
     const box = pictureIn(page);
     if (box) box.scrollLeft = scroll;
 }
 
-/** Moves the picture, and not the page, as little as it takes to have in sight what is chosen in it. */
-export function showInPicture(page) {
+/** Puts in the middle of its box what the picture is about, with what is on each side of it, or else what it has at its start. */
+export function openPicture(page) {
+    putPicture(page, 0);
     const box = pictureIn(page);
-    const chosen = box?.querySelector('.is-chosen');
-    if (!chosen) return;
-    const { left, right } = box.getBoundingClientRect();
-    const at = chosen.getBoundingClientRect();
-    if (at.left < left || at.right - at.left > right - left) box.scrollLeft -= left - at.left;
-    else if (at.right > right) box.scrollLeft += at.right - right;
+    const subject = box?.querySelector('.is-subject');
+    if (!subject) return;
+    const { left, right } = subject.getBoundingClientRect();
+    box.scrollLeft = (left + right) / 2 - box.getBoundingClientRect().left - box.clientLeft - box.clientWidth / 2;
+}
+
+// The shade that says that the picture goes on is over this much of its box.
+const SHADE = 24;
+
+/** Moves the picture, and not the page, as little as it takes to have in sight all that is marked in it with what it is about, or, when
+ *  that has no room, what was chosen: the box, or the line, of this address. */
+export function showInPicture(page, address) {
+    const box = pictureIn(page);
+    const marked = [...box?.querySelectorAll('.is-chosen') ?? []];
+    if (!marked.length) return;
+    const chosen = marked.findLast(link => link.getAttribute('href') === address) ?? marked.at(-1); // the boxes are after the lines
+    const from = box.getBoundingClientRect().left + box.clientLeft;
+    const endsOf = elements => {
+        const all = elements.map(each => each.getBoundingClientRect());
+        return { left: Math.min(...all.map(({ left }) => left)) - from, right: Math.max(...all.map(({ right }) => right)) - from };
+    };
+    const whole = endsOf([...marked, ...box.querySelectorAll('.is-subject')]);
+    const { left, right } = whole.right - whole.left <= box.clientWidth ? whole : endsOf([chosen]);
+    const beside = Math.max(0, Math.min(SHADE, (box.clientWidth - (right - left)) / 2));
+    if (left < beside || right - left > box.clientWidth) box.scrollLeft += left - beside;
+    else if (right > box.clientWidth - beside) box.scrollLeft += right + beside - box.clientWidth;
 }
 
 // What is chosen is over the end of a screen that has no room for it beside the list.

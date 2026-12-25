@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { all, browserAt, links, text } from './dom.mjs';
+import { inFrame, isInFrame } from './frame.mjs';
 import { looksIn, ownLooksAt } from './looks.mjs';
 import { pkg, shop } from './shop.mjs';
 import { el } from '../pages/js/dom.mjs';
@@ -101,7 +102,7 @@ test('the picture has the line of each path that the server says to draw, and th
         const told = answerOf(name);
         const page = await drawnAt(name);
         assert.deepEqual(linesIn(page).map(line => [line.attributes.class, routeOf(line.attributes.href).chosen.chosen]), told.picture.couplings.map(at => [`tie ${told.couplings[at].kind}`, told.nodes[told.couplings[at].from].path]));
-        assert.deepEqual(boxesIn(page).filter(box => box.tag === 'g').map(box => [box.attributes.class, text(box)]), [['box changed', './internal/ store']]);
+        assert.deepEqual(boxesIn(page).filter(box => box.tag === 'g').map(box => [box.attributes.class, text(box)]), [['box changed is-subject', './internal/ store']]);
         assert.ok(boxesIn(page).every(box => box.tag === 'g' || box.attributes.class === 'box package'));
         const [drawing] = all(byClass(page.content, 'wide')[0], 'svg');
         const [left, top, width, height] = drawing.attributes.viewBox.split(' ').map(Number);
@@ -125,7 +126,7 @@ test('each kind of line and of box differs by its width or its dashes, and not o
     const bandOf = each => looks(byClass(each, 'band')[0]).getPropertyValue('stroke');
     assert.deepEqual([...new Set(linesIn(page).filter(isMarked).map(bandOf))], ['#0969da']);
     assert.deepEqual([...new Set(linesIn(page).filter(each => !isMarked(each)).map(bandOf))], ['none'], 'the path that is chosen is 12 px wide, and no other');
-    const boxOf = kind => strokeOf(all(boxesIn(page).find(each => each.attributes.class === `box ${kind}`), 'rect')[0]);
+    const boxOf = kind => strokeOf(all(boxesIn(page).find(each => each.attributes.class.startsWith(`box ${kind}`)), 'rect')[0]);
     assert.notEqual(boxOf('changed'), boxOf('package'));
     const samples = all(byClass(page.content, 'key')[0], 'svg');
     assert.deepEqual(samples.slice(0, 3).map(sample => strokeOf(byClass(sample, 'line')[0])), ['2px none', '2px 6px 4px', '2px 6px 4px']);
@@ -270,9 +271,10 @@ test('what is chosen is a sheet over the end of the screen below 1024 px, and el
 const STORE = '#/impact/?package=internal%2Fstore';
 const settled = () => new Promise(done => setTimeout(done, 60));
 const given = address => answerOf(address.includes('max-depth=1') ? 'cut' : 'whole');
-async function opened(hash, answer = given) {
+async function opened(hash, answer = given, layout = () => ({})) {
     const browser = await browserAt('#/packages/internal/store', panel);
     browser.givesLines(answer);
+    browser.lays(layout);
     location.hash = hash;
     for (let i = 0; i < 8; i++) await browser.settle();
     await settled();
@@ -327,6 +329,61 @@ test('a choice only marks the page, which is then as if it was drawn again', asy
         assert.deepEqual(written(browser.element('.page')), written((await drawnAt('whole', { chosen })).content), String(chosen));
     }
     assert.equal(browser.element('.reached'), list, 'no row was drawn again');
+});
+
+/** An answer with this many packages at each step, whose picture has all their paths. */
+function reaching(counts, nameAt = (step, i) => `internal/area${String(step).padStart(2, '0')}/part${String(i).padStart(2, '0')}`) {
+    const told = answerOf('whole');
+    const nodes = [told.nodes[0]];
+    const reached = [];
+    let before = [{ package: 0, path: [0] }];
+    counts.forEach((count, at) => {
+        const step = Array.from({ length: count }, (_, i) => {
+            const path = nameAt(at + 1, i);
+            nodes.push({ kind: 'package', path, name: `./${path}` });
+            const { path: way } = before[Math.floor(i * before.length / count)];
+            return { package: nodes.length - 1, steps: at + 1, path: [...way, nodes.length - 1], text: 'Model' };
+        });
+        reached.push(...step);
+        before = step;
+    });
+    const places = reached.map((_, i) => i);
+    return {
+        ...told, nodes, reached, total: reached.length, farthest: { text: 'The farthest is', reached: [reached.length - 1] },
+        groups: [{ ...told.groups[0], reached: places.slice(0, counts[0]) }, { ...told.groups[1], reached: places.slice(counts[0]) }],
+        couplings: reached.map(({ path, steps }) => ({ from: path.at(-1), to: path.at(-2), kind: steps === 1 ? 'direct' : 'through' })), picture: { couplings: places },
+    };
+}
+
+test('a picture that is wider than its frame opens on the package that changes, and shows whole what is chosen in it', async () => {
+    const wide = reaching([5, 6, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 2, 4, 6, 8, 7, 4]);
+    const long = reaching([1, 1, 1, 1, 1, 1, 1], step => ['pkg/services/sqlstore/migrator', 'pkg/services/search/model', 'pkg/services/org', 'pkg/login/social', 'pkg/services/ssosettings/models', 'pkg/api', 'pkg/cmd'][step - 1]);
+    for (const [what, told] of Object.entries({ wide, long })) {
+        for (const width of [840, 358]) {
+            const at = `${what} in ${width} px`;
+            const name = place => told.nodes[told.reached[place].package].path;
+            const choose = place => impactOf('internal/store', undefined, { chosen: name(place) });
+            const browser = await opened(STORE, () => told, inFrame(width));
+            const boxOf = place => browser.element('.picture').querySelectorAll('.box').find(({ attributes }) => attributes.href === choose(place));
+            const changed = () => browser.element('.picture').querySelector('.wide').querySelector('.changed');
+            const isIn = box => isInFrame(browser, box);
+            assert.ok(isIn(changed()), at);
+            assert.ok(isIn(boxOf(0)), `${at}, with what depends on it directly beside it`);
+
+            await browser.touch(boxOf(0));
+            assert.ok(isIn(boxOf(0)) && isIn(changed()), `${at}, with a path that fits`);
+            const last = told.reached.length - 1;
+            await browser.touch(boxOf(last));
+            assert.ok(isIn(boxOf(last)), `${at}, with the farthest`);
+            assert.ok(!isIn(changed()));
+            const near = width === 840 ? told.reached.findIndex(({ steps }) => steps === 3) : 0;
+            await browser.touch(boxOf(near));
+            assert.ok(isIn(boxOf(near)) && isIn(changed()), `${at}, back near the start`);
+
+            const direct = await opened(choose(last), () => told, inFrame(width));
+            assert.ok(isInFrame(direct, direct.element('.picture').querySelectorAll('.box').find(({ attributes }) => attributes.href === choose(last))), `${at}, opened by the address`);
+        }
+    }
 });
 
 test('another limit asks the server, whose answer says that its numbers are lower bounds', async () => {

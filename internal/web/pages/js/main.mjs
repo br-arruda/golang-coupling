@@ -4,7 +4,7 @@ import * as impact from './impact.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
 import { keepLooks, placesIn } from './picture.mjs';
-import { bringInSight, contentsAt, elementAt, markSection, pictureAt, placeOf, putContents, putPicture, showInContents, showInPicture, signCuts, trimRoom } from './place.mjs';
+import { bringInSight, contentsAt, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, showInContents, showInPicture, signCuts, trimRoom } from './place.mjs';
 import { addressOf, askingAddress, routeOf } from './route.mjs';
 import { search } from './search.mjs';
 import { openFor, stillOpen } from './start.mjs';
@@ -61,9 +61,10 @@ function show(page, isSaid = true) {
 /** Draws the page that was reached, with these lists open, and says what it is unless it was said already. */
 function draw(open, isSaid = true) {
     const page = pageOf(panel, last.route, open, code, answerTo(last.route), isListFirst());
-    const picture = drawnFor === askedBy(last.route) ? pictureAt(content) : 0;
+    const picture = drawnFor === askedBy(last.route) ? pictureAt(content) : undefined;
     show(page, isSaid);
-    putPicture(content, picture);
+    if (picture === undefined) openPicture(content);
+    else putPicture(content, picture);
     drawnFor = askedBy(last.route);
     if (isSaid) last.none = page.none;
     last.open = open;
@@ -152,8 +153,8 @@ function render(how) {
     if (isNew && whatIsChosen()) bringInSight(content, rowTo(askingAddress(route, route.chosen)), true);
     markSection(content);
     if (!isNew) putContents(content, contents ?? 0);
-    if (!isNew) putPicture(content, picture ?? 0);
-    else showInPicture(content);
+    if (isNew) showInPicture(content, askingAddress(route, route.chosen));
+    else if (picture !== undefined) putPicture(content, picture);
     if (isWriting) return;
     keepPlace();
     if (how === 'opened' && !whatIsChosen()) return;
@@ -176,7 +177,7 @@ function choose(from, route) {
     last = { route };
     drawChoice(shown);
     scrollTo(0, scroll);
-    showInPicture(content);
+    showInPicture(content, askingAddress(route, route.chosen));
     signCuts(content);
     const opener = openerOf(route.chosen ? route : from);
     bringInSight(content, opener);

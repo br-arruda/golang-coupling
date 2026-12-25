@@ -1,5 +1,5 @@
 import { drawn, el, pathParts, withPaths } from './dom.mjs';
-import { PICTURE, besideTheRest, chosenFrame, current, isDrawn, isHigh, linkInPicture, markChosen, noPictureFrame, notLoaded, nothingChosen, pictureFrame } from './frames.mjs';
+import { PICTURE, besideTheRest, chosenFrame, current, isDrawn, isHigh, linkInPicture, looksOfSubject, markChosen, noPictureFrame, notLoaded, nothingChosen, pictureFrame } from './frames.mjs';
 import { FIRST_OF_A_LIST, heading, isRoot, listOf, nameInWords, page, project, ways } from './parts.mjs';
 import { pictureOf, sampleOf, sampleOfBox } from './picture.mjs';
 import { addressOf, impactOf } from './route.mjs';
@@ -130,7 +130,7 @@ function pictureSection({ told, places }, chosen) {
     return pictureFrame(`${told.picture.text ?? 'The list has all that is in the picture.'} An arrow goes from a package to what it relies on, so a change goes against the arrows.`,
         pictureOf(told, places, {
             line: ({ from }, looks, parts) => link(looks, told.nodes[from], parts),
-            box: (node, looks, parts) => (node === changed(told) ? drawn('g', { class: looks }, parts) : link(looks, node, parts)),
+            box: (node, looks, parts) => (node === changed(told) ? drawn('g', { class: looksOfSubject(looks, true) }, parts) : link(looks, node, parts)),
         }), key);
 }
 
