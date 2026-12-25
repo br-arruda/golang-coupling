@@ -203,7 +203,8 @@ func TestThePictureOfAnImpactThatNobodyCouldFollowHasThePathsToTheFarthest(t *te
 		{one, 1, 3, "Nobody could follow a picture of 42 packages, so it has only the path to the farthest. The list has them all."},
 		{hub(3, 21), 20, 21, "Nobody could follow a picture of 24 packages, so it has only the paths to 20 of the 21 farthest. The list has them all."},
 		{long, 14, 57, "Nobody could follow a picture of 85 packages, so it has only the paths to 14 of the 21 farthest. The list has them all."},
-		{hub(21, 0), 0, 0, "Nobody could follow a picture of 21 packages, and each depends on it directly, so there is no path to draw. The list has them all."},
+		{hub(3, 0), 0, 0, "There is no path to draw: each package that was found depends on it directly."},
+		{hub(21, 0), 0, 0, "There is no path to draw: each package that was found depends on it directly."},
 	} {
 		got := panelImpactIn(t, PanelImpact{Impact: impactOn(test.project, "internal/store")})
 

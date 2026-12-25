@@ -315,18 +315,17 @@ func farthestOf(reach coupling.Reach) *panelFarthest {
 	return &told
 }
 
-// pictureOf has every path, or those to the farthest packages when a person could not follow so many.
+// pictureOf has every path, or those to the farthest packages when a person could not follow so many. When no package is
+// reached through others it has none, as one step alone shows nothing more than the list.
 func pictureOf(reach coupling.Reach, told panelImpactDocument) panelImpactPicture {
 	all := len(told.Reached)
 	switch {
 	case all == 0:
 		return panelImpactPicture{[]int{}, "There is no path to draw."}
+	case told.Farthest == nil:
+		return panelImpactPicture{[]int{}, "There is no path to draw: each package that was found depends on it directly."}
 	case all <= maxLinesOfPicture && widestStep(reach) <= maxInAStep:
 		return panelImpactPicture{Couplings: upTo(0, all)}
-	}
-	why := fmt.Sprintf("Nobody could follow a picture of %d packages, ", all)
-	if told.Farthest == nil {
-		return panelImpactPicture{[]int{}, why + "and each depends on it directly, so there is no path to draw. The list has them all."}
 	}
 	lines, ends := linesTo(told.Farthest.Reached, told)
 	to := "the path to the farthest"
@@ -336,7 +335,7 @@ func pictureOf(reach coupling.Reach, told panelImpactDocument) panelImpactPictur
 	case count > 1:
 		to = fmt.Sprintf("the paths to the %d farthest", count)
 	}
-	return panelImpactPicture{lines, why + "so it has only " + to + ". The list has them all."}
+	return panelImpactPicture{lines, fmt.Sprintf("Nobody could follow a picture of %d packages, so it has only %s. The list has them all.", all, to)}
 }
 
 func widestStep(reach coupling.Reach) int {
