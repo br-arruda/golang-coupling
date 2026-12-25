@@ -151,6 +151,7 @@ func (r *reader) describe(pkg *unit, checked checked) {
 	r.project.Describe(pkg.identity(), traits)
 	r.project.Count(pkg.identity(), counted)
 	r.nameOwners(pkg, checked)
+	r.keepGivers(checked)
 	if !pkg.isWhole() {
 		pkg.resting = restingIn(pkg, checked)
 	}

@@ -2,6 +2,7 @@ package churn_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,7 +25,8 @@ const (
 	saysInOtherWords   = "says in other words"
 	forgetsTheVariable = "forgets the variable"
 	tellsWhatItIsTold  = "tells what it is told"
-	knowsNoCheckRules  = "check-rules" // as none before 2.41 does
+	saysThatItIs       = "says that it is " // and what it answers for its version
+	knowsNoCheckRules  = "check-rules"      // as none before 2.41 does
 	knowsNoSparse      = "sparse-checkout"
 )
 
@@ -32,6 +34,10 @@ func TestMain(m *testing.M) {
 	path := os.Getenv(realGit)
 	if path == "" {
 		os.Exit(m.Run())
+	}
+	if version, isOther := strings.CutPrefix(os.Getenv(otherGit), saysThatItIs); isOther && os.Args[len(os.Args)-1] == "version" {
+		fmt.Println(version)
+		return
 	}
 	command := exec.Command(path, os.Args[1:]...)
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -68,7 +74,7 @@ func tell(name string) error {
 		return err
 	}
 	var words []string
-	for _, variable := range []string{"GIT_NO_LAZY_FETCH", "GIT_ALLOW_PROTOCOL", "GIT_OPTIONAL_LOCKS"} {
+	for _, variable := range []string{"GIT_NO_LAZY_FETCH", "GIT_ALLOW_PROTOCOL", "GIT_OPTIONAL_LOCKS", "GIT_INDEX_FILE"} {
 		words = append(words, variable+"="+os.Getenv(variable))
 	}
 	_, err = file.WriteString(strings.Join(append(words, os.Args[1:]...), " ") + "\n")

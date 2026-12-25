@@ -83,6 +83,7 @@ func causeOfListening(err error) error {
 	return err
 }
 
+// panelOf analyzes the project. The panel has all that --all and --blind-spots ask for, so it takes neither.
 func panelOf(asked *request, progress *progress) (web.Analyzed, error) {
 	defer progress.end()
 	since := time.Now()
@@ -91,10 +92,13 @@ func panelOf(asked *request, progress *progress) (web.Analyzed, error) {
 	if err != nil {
 		return web.Analyzed{}, err
 	}
-	var document bytes.Buffer
-	summary := output.Summary{Name: found.Name, Project: found.Project, Report: found.Report, Manifest: found.Manifest}
-	err = output.Panel{Summary: summary, Version: ownVersion(), CoChanges: found.CoChanges, Months: found.History.Months, MostPackages: churn.MaxDirectories}.Write(&document)
-	return web.Analyzed{Document: document.Bytes(), Root: found.Root, Since: since}, err
+	var document, report bytes.Buffer
+	summary := output.Summary{Name: found.Name, Project: found.Project, Report: found.Report, Manifest: found.Manifest, BlindSpots: true}
+	err = errors.Join(
+		output.Panel{Summary: summary, Version: ownVersion(), CoChanges: found.CoChanges, Months: found.History.Months, MostPackages: churn.MaxDirectories}.Write(&document),
+		output.PanelReport{Report: reportOf(summary, found, true)}.Write(&report),
+	)
+	return web.Analyzed{Document: document.Bytes(), Report: report.Bytes(), Root: found.Root, Since: since}, err
 }
 
 // open opens the browser of the person, and waits for the program that does it to end.

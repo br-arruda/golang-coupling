@@ -84,7 +84,7 @@ test('every name that a note leaves out can be read', () => {
     assert.deepEqual(all(page, 'button').map(text), ['Show all 6']);
     assert.doesNotMatch(text(page), /f\.go/);
     const whole = at(panel, 'overview', '', ['wide-commits']);
-    assert.deepEqual(all(all(whole, 'ul')[0], 'li').map(text), names);
+    assert.deepEqual(all(all(whole, 'ul').find(list => list.attributes.class === 'names'), 'li').map(text), names);
     assert.deepEqual(all(whole, 'button'), []);
 });
 
@@ -145,8 +145,13 @@ test('a package has its facts, what it depends on and what uses it', () => {
         assert.ok(told.includes(want), `${want} in ${told}`);
     }
     assert.equal(text(all(page, 'h1')[0]), './internal/order');
+    assert.deepEqual(all(page, 'h2').map(title => title.attributes.id), ['issues', 'volatility', 'depends-on', 'used-by']);
+    const own = all(page, 'section').find(each => each.attributes['aria-labelledby'] === 'volatility');
+    assert.match(text(own), /^Volatility and declarations Volatility High .* Declares 3 functions, 1 type/);
     assert.deepEqual(links(page), ['example.com/shop -> #/', './internal/ -> #/directories/internal', './internal/order/ -> #/directories/internal/order',
         'Depends on 2 -> #/packages/internal/order?depends-on', 'Used by 1 -> #/packages/internal/order?used-by',
+        'See the ranking -> #/start/?package/internal/order', 'Medium Global Complexity ./cmd/shop → ./internal/order -> #/issue/worst',
+        'Medium Diagnostic Hidden Coupling ./cmd/shop → ./internal/store -> #/issue/hidden',
         './internal/order/tax -> #/packages/internal/order/tax', './internal/store -> #/packages/internal/store', './cmd/shop -> #/packages/cmd/shop']);
 });
 
@@ -178,6 +183,7 @@ test('what is not known is told as not known', () => {
     const store = text(at(panel, 'package', 'internal/store'));
     assert.match(store, /This package was not analyzed/);
     assert.match(store, /Declares Not known/);
+    assert.match(store, /Depends on: Not known Used by 1 /);
     assert.match(store, /Depends on Not known/);
     assert.doesNotMatch(store, /undefined|NaN|null|\b0\b/);
     assert.ok(rows(at(panel, 'directory', 'internal')).includes('./internal/store not analyzed | Not known | 1'));
@@ -310,6 +316,40 @@ test('the link to what was not analyzed leads to it, each time', async () => {
     assert.equal(browser.focus, 'See what was not analyzed');
 });
 
+test('going forward puts a page as it was left, as going back does: its lists, its scroll and its focus', async () => {
+    const names = ['a/a.go', 'a/b.go', 'a/c.go', 'a/d.go', 'a/e.go', 'a/f.go'];
+    const panel = shop({ names_not_analyzed: { 'wide-commits': names } });
+    const content = () => document.getElementById('content');
+    const views = {
+        '#/not-analyzed': 'What was not analyzed', '#/directories/internal': './internal/', '#/packages/internal/order': './internal/order',
+        '#/issues/': 'Issues', '#/issue/worst': 'Global Complexity', '#/search/order': 'Search', '#/nowhere': 'There is no such page',
+    };
+    for (const [address, title] of Object.entries(views)) {
+        const browser = await browserAt('', panel);
+        location.hash = address;
+        await browser.settle();
+        const first = browser.focus;
+        await browser.back();
+        await browser.forward();
+        assert.equal(browser.focus, first, `${address}, whose focus was not moved, nor the page: ${title}`);
+        const last = all(content(), 'a').at(-1);
+        last.focus();
+        await browser.scrollTo(300);
+        await browser.back();
+        await browser.forward();
+        assert.deepEqual([browser.focus, browser.scroll], [text(last), 300], address);
+    }
+    const browser = await browserAt('#/issues/', panel);
+    location.hash = '#/';
+    await browser.settle();
+    await browser.press('Show all 6');
+    const inList = browser.focus;
+    await browser.back();
+    await browser.forward();
+    assert.equal(browser.focus, inList, 'what has the focus may be no link');
+    assert.match(browser.text, /f\.go/);
+});
+
 test('writing in the search shows what it finds, says how many, and is one step of the history', async () => {
     const browser = await browserAt('#/directories/internal', shop());
     await browser.scrollTo(90);
@@ -382,4 +422,33 @@ test('an analysis that does not arrive is told, the wait for another try is seen
         await browser.settle();
         then();
     }
+});
+
+test('an address that names a part that its view does not have says so once, in every view, and one that it has says nothing', async () => {
+    const views = {
+        '#/': ['The first page', 'packages'], '#/directories/internal': ['The page of this directory', 'used-by'], '#/packages/internal/order': ['The page of this package', 'depends-on'],
+        '#/issues/': ['The list of issues'], '#/issue/worst': ['The page of this issue', 'evidence'], '#/start/': ['The page “Where to start”', 'look-first'], '#/search/order': ['The search'],
+    };
+    for (const [address, [name, part]] of Object.entries(views)) {
+        const none = `${name} has no such section.`;
+        for (const section of ['zzz', 'query']) {
+            const browser = await browserAt('#/nowhere', shop());
+            location.hash = `${address}?${section}`;
+            await browser.settle();
+            assert.ok(browser.said.startsWith(none), address);
+            assert.equal(browser.said.split(none).length, 2, address);
+            assert.equal(browser.text.split(none).length, 2, address);
+            assert.equal(browser.focused, 'h1');
+        }
+        if (!part) continue;
+        const browser = await browserAt('#/nowhere', shop());
+        location.hash = `${address}?${part}`;
+        await browser.settle();
+        assert.doesNotMatch(browser.text + browser.said, /no such section/);
+        assert.equal(browser.focused, part);
+        assert.equal(document.activeElement.attributes.tabindex, '-1');
+    }
+    const nowhere = await browserAt('#/packages/gone?used-by', shop());
+    assert.doesNotMatch(nowhere.text, /no such section/, 'there is no such package, which is said');
+    for (const short of ['#/issues?x', '#/start?x', '#/report?x']) assert.deepEqual([routeOf(short).view, routeOf(short).section], [short.slice(2, -2), 'x']);
 });

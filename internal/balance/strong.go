@@ -151,16 +151,14 @@ func changesBesidePackages(project *coupling.Project, c coupling.Coupling) strin
 // typeOrValue is what a change of the declaration of a variable is.
 const typeOrValue = "the type or the initial value of "
 
-// whatChanged names what the commits changed of what is written: the variable, the types that the write goes through, or both.
+// whatChanged names what the commits changed of what is written: the variable, the types that the write goes through and what
+// the variable is set from, or some of these.
 func whatChanged(written coupling.Writes) string {
-	switch {
-	case len(written.AlteredTypes) == 0:
-		return typeOrValue + oneOf(len(written.Variables), "one")
-	case !written.AlteredVariable:
-		return typesOf(written, written.AlteredTypes)
-	default:
-		return typeOrValue + oneOf(len(written.Variables), "one") + orOf(written, written.AlteredTypes)
+	changed := dependedOn(written, written.AlteredTypes)
+	if written.AlteredVariable || len(changed) == 0 {
+		changed = slices.Insert(changed, 0, typeOrValue+oneOf(len(written.Variables), "one"))
 	}
+	return strings.Join(changed, ", or ")
 }
 
 func whatMayHaveChanged(written coupling.Writes) string {
@@ -168,32 +166,74 @@ func whatMayHaveChanged(written coupling.Writes) string {
 }
 
 func whatDidNotChange(written coupling.Writes) string {
-	what := typeOrValue + oneOf(len(written.Variables), "any")
-	if len(written.Types) > 0 {
-		what += ", nor " + typesOf(written, written.Types)
-	}
-	return what
+	what := []string{typeOrValue + oneOf(len(written.Variables), "any")}
+	return strings.Join(append(what, dependedOn(written, written.Types)...), ", nor ")
 }
 
 // orOf adds types to what a commit changed, nothing when there is none.
 func orOf(written coupling.Writes, types []coupling.WrittenType) string {
-	if len(types) == 0 {
-		return ""
+	what := ""
+	for _, each := range dependedOn(written, types) {
+		what += ", or " + each
 	}
-	return ", or " + typesOf(written, types)
+	return what
+}
+
+// dependedOn names the types that a write goes through, and what gives its type to the variable, each with what it is to the
+// write, and nothing for those that there are none of.
+func dependedOn(written coupling.Writes, types []coupling.WrittenType) []string {
+	isGiver := func(each coupling.WrittenType) bool { return each.Gives != "" }
+	through, givers := slices.DeleteFunc(slices.Clone(types), isGiver), []string{}
+	for _, each := range types {
+		if isGiver(each) {
+			givers = append(givers, fmt.Sprintf("the %s %s", each.Gives, nameFor(written, each)))
+		}
+	}
+	var found []string
+	if len(through) > 0 {
+		found = append(found, typesOf(written, through))
+	}
+	if len(givers) > 0 {
+		set := ", which the variable is set from"
+		if len(written.Variables) > 1 {
+			set = ", which the variables are set from"
+		}
+		found = append(found, someOf(givers)+set)
+	}
+	return found
+}
+
+// nameFor is the name of what a write depends on, with the package in front when it is not the one of the variable.
+func nameFor(written coupling.Writes, each coupling.WrittenType) string {
+	if each.Package == written.Target {
+		return each.Name
+	}
+	return each.Package.ImportPath + "." + each.Name
 }
 
 // typesNamed is how many types a finding names.
 const typesNamed = 3
 
+// someOf lists the first names, and counts the others.
+func someOf(names []string) string {
+	last := names[len(names)-1]
+	switch more := len(names) - typesNamed; {
+	case more > 0:
+		names, last = names[:typesNamed], fmt.Sprintf("%d more", more)
+	default:
+		names = names[:len(names)-1]
+	}
+	if len(names) == 0 {
+		return last
+	}
+	return strings.Join(names, ", ") + " and " + last
+}
+
 // typesOf names the types that a write goes through or that make up what it writes, those of the target by their names alone.
 func typesOf(written coupling.Writes, types []coupling.WrittenType) string {
 	names := make([]string, len(types))
 	for i, each := range types {
-		names[i] = each.Name
-		if each.Package != written.Target {
-			names[i] = each.Package.ImportPath + "." + each.Name
-		}
+		names[i] = nameFor(written, each)
 	}
 	noun := "the type "
 	if len(names) > 1 {
@@ -203,17 +243,7 @@ func typesOf(written coupling.Writes, types []coupling.WrittenType) string {
 	if len(written.Variables) > 1 {
 		depends = ", which these writes depend on"
 	}
-	last := names[len(names)-1]
-	switch more := len(names) - typesNamed; {
-	case more > 0:
-		names, last = names[:typesNamed], fmt.Sprintf("%d more", more)
-	default:
-		names = names[:len(names)-1]
-	}
-	if len(names) == 0 {
-		return noun + last + depends
-	}
-	return noun + strings.Join(names, ", ") + " and " + last + depends
+	return noun + someOf(names) + depends
 }
 
 // whyMayHave says why commits may have changed what the source writes.
@@ -336,8 +366,8 @@ func origins(evidence coupling.CouplingEvidence, level coupling.Volatility) []st
 	}
 	for _, each := range evidence.Types {
 		if each.Volatility() == level {
-			found = append(found, fmt.Sprintf("%s volatility of %s, which has the type %s that the write depends on, %s",
-				strings.ToLower(string(level)), each.Package.ImportPath, each.Name, basisOf(each.VolatilityEvidence)))
+			found = append(found, fmt.Sprintf("%s volatility of %s, which has the %s %s that the write depends on, %s",
+				strings.ToLower(string(level)), each.Package.ImportPath, cmp.Or(string(each.Gives), "type"), each.Name, basisOf(each.VolatilityEvidence)))
 		}
 	}
 	return found

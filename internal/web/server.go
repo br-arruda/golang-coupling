@@ -1,5 +1,5 @@
-// Package web serves the web panel: its pages, which are in the binary, the document that they show and the lines of code that
-// its evidence names.
+// Package web serves the web panel: its pages, which are in the binary, the document that they show, the report and the lines of
+// code that the evidence names.
 package web
 
 import (
@@ -40,6 +40,7 @@ type panel struct {
 func handler(address string, analyzed Analyzed) http.Handler {
 	files := pagesByPath()
 	files["/api/panel"] = file{"application/json", analyzed.Document}
+	files["/api/report"] = file{"application/json", analyzed.Report}
 	return panel{address, files, codeOf(analyzed)}
 }
 

@@ -14,7 +14,9 @@ type Partial struct {
 }
 
 // Remedy is what gives a partial clone all that is read here. A checkout of a workflow makes one when it is given either.
+// The second command asks for all as if nothing were there. In a clone that is shallow too, it has to be given twice.
 const Remedy = "fetch what is missing with `git fetch --refetch --no-filter`, " +
+	"or with `git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, " +
 	"or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow"
 
 func (p Partial) Error() string { return p.Reason() + "; " + Remedy }

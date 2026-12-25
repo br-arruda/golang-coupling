@@ -17,13 +17,15 @@ func TestAHistoryThatWasNotReadIsToldWithItsReason(t *testing.T) {
 			"The history was not read because the directory is not in a git repository, " + follows + "."},
 		{Facts{NoHistory: NoGit},
 			"The history was not read because git is not installed, " + follows + "; install git to have it read."},
+		{Facts{NoHistory: OldGit, GitWords: "git 2.30.6 is older than 2.34, the oldest that is supported"},
+			"The history was not read because git 2.30.6 is older than 2.34, the oldest that is supported, " + follows + "; install a newer git to have it read."},
 		{Facts{NoHistory: TurnedOff}, "The history was not read because it was turned off, " + follows + "."},
 		{Facts{NoHistory: GitFailed, GitWords: "exit status 128: fatal: detected dubious ownership\nTo add an exception, call:\n\n\tgit config\n"},
 			"The history was not read because git failed (exit status 128: fatal: detected dubious ownership To add an " +
 				"exception, call: git config), " + follows + "."},
 		{Facts{NoHistory: PartialClone, LackingHistory: "lists of files (at least 5)"},
 			"The history was not read because the repository is a partial clone that lacks lists of files (at least 5), " + follows +
-				"; fetch what is missing with `git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout " +
+				"; fetch what is missing with `git fetch --refetch --no-filter`, or with `git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, or leave out `filter` and `sparse-checkout` in the checkout " +
 				"of a GitHub workflow."},
 		{Facts{NoHistory: GitFailed, GitWords: "exit status 1: "},
 			"The history was not read because git failed (exit status 1), " + follows + "."},
@@ -305,7 +307,7 @@ func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
 		Note{"exports-not-read", "The earlier versions of the files could not be read from the repository" + follows + "."})
 	expectNotes(t, Facts{ExportsNotRead: true, LackingVersions: "versions of the files (5 of 12)"}, Note{"exports-not-read",
 		"The repository is a partial clone that lacks versions of the files (5 of 12)" + follows + "; fetch what is missing with " +
-			"`git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."})
+			"`git fetch --refetch --no-filter`, or with `git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."})
 }
 
 func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplings(t *testing.T) {

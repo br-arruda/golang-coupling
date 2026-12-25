@@ -50,9 +50,9 @@ It names the packages whose tests may cover the change, as candidates, with the 
 It runs none. It writes nothing in the repository.
 
 With --web, it shows the analysis in the browser: the grade with its reason, every issue with the lines of code
-that it rests on, the packages by directory with what ties them, and what was not analyzed. The panel is served
-by the command itself, on this machine alone and with no network, until Ctrl+C ends it. It shows the project as
-it was when the command started.
+that it rests on, the packages by directory with what ties them, what was not analyzed, and the whole report. The
+panel is served by the command itself, on this machine alone and with no network, until Ctrl+C ends it. It shows
+the project as it was when the command started.
 
 Flags:
 %s`, name, descriptions(flags))

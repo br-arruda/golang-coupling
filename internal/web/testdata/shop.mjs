@@ -39,8 +39,9 @@ export const shop = (changes = {}) => ({
     diagnostics: { critical_issues: 0, high_issues: 0, medium_issues: 1, low_issues: 0 },
     analysis_manifest: { notes: [{ area: 'wide-commits', description: '8 commits were left out.' }], blind_spots: [{ area: 'local-complexity', description: 'It is not looked for.' }] },
     packages: [
-        pkg('cmd/shop', { couplings_out: 1, depends_on: [1] }),
-        pkg('internal/order', { couplings_out: 2, couplings_in: 1, depends_on: [2, 3], depended_on_by: [0] }),
+        pkg('cmd/shop', { couplings_out: 1, depends_on: [1], issues: { counted: [0], others: [] }, ranked: { place: 2, why: 'Weight of its issues: 2; a change may reach 0 packages' } }),
+        pkg('internal/order', { couplings_out: 2, couplings_in: 1, depends_on: [2, 3], depended_on_by: [0],
+            issues: { counted: [0], others: [1], others_left_out: '1 other issue does not count for the grade' }, ranked: { place: 1, why: 'Weight of its issues: 2; a change may reach 1 package' } }),
         pkg('internal/order/tax', { couplings_in: 1, depended_on_by: [1], volatility: { basis: 'no evidence' } }),
         pkg('internal/store', { couplings_in: 1, depended_on_by: [1] }),
     ],
@@ -51,5 +52,24 @@ export const shop = (changes = {}) => ({
     ],
     total_issues: 7, issues: issuesOfShop(), kinds,
     issue_standings: { all: '1 of 7 counts for the grade.', medium: '1 of 2 counts for the grade.', low: '0 of 5 count for the grade.' },
+    start: {
+        ranking: {
+            order: 'First come those whose issues weigh the most.', not_here: 'A package with no such issue is not here.', review: 'Confirm the shared reason for change.', total: 2,
+            packages: [1, 0],
+        },
+        changed_together: {
+            about: 'This is what the history shows, evidence to confirm and not issues.', 
+            issues: '1 of the pairs leads to an issue.', notes: ['8 commits were left out.'], total: 2,
+            pairs: [
+                { file_a: 'cmd/shop/main.go', file_b: 'internal/store/store.go', commits: 'at least 3', ratio: '100%', issue: 1 },
+                { file_a: 'cmd/shop/main.go', file_b: 'internal/order/order.go', commits: '4', ratio: '57%' },
+            ],
+            lists: [
+                { name: 'ratio', order: '2 pairs of files, from the highest ratio.', total: 2, pairs: [0, 1] },
+                { name: 'commits', order: '2 pairs of files, from the most commits together.', total: 2, pairs: [1, 0] },
+                { name: 'issues', order: '1 of 2 pairs of files, from the highest ratio.', total: 1, pairs: [0] },
+            ],
+        },
+    },
     ...changes,
 });

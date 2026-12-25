@@ -18,14 +18,15 @@ type judge struct {
 	checked
 }
 
-// countMistakes is the number of errors of types that the code of a package has.
+// countMistakes is the number of errors of types that the code of a package has. Each field with a type that has no end is one,
+// whatever else is not known.
 func (r *reader) countMistakes(pkg *unit, checked checked) int {
+	count := len(checked.endless)
 	if len(checked.errors) == 0 || !pkg.isWhole() {
-		return 0
+		return count
 	}
 	slices.SortFunc(checked.errors, func(a, b types.Error) int { return cmp.Compare(a.Pos, b.Pos) })
 	j := &judge{reader: r, pkg: pkg, checked: checked}
-	count := 0
 	for _, file := range checked.files {
 		if j.importsItsNames(file.tree) {
 			continue

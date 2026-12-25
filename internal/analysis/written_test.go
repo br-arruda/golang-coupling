@@ -42,6 +42,14 @@ func TestAWriteIsWeighedByTheTypesOfItsPathToo(t *testing.T) {
 			}
 		}
 	}
+	fromFar := func(text string) func(int) map[string]string { // seven commits change it
+		return func(commit int) map[string]string {
+			return map[string]string{
+				"hub/hub.go": "package hub\n\nimport \"example.com/shop/far\"\n\nvar X = far.New()\n",
+				"far/far.go": fmt.Sprintf("package far\n\n"+text+"\n\nvar inside = %d\n", max(1, min(commit, 8)), commit),
+			}
+		}
+	}
 	const farWritten = "the type or the initial value of the variable, or the type example.com/shop/far.F, which this write depends on"
 	for name, test := range map[string]struct {
 		write, settings string
@@ -84,6 +92,37 @@ func TestAWriteIsWeighedByTheTypesOfItsPathToo(t *testing.T) {
 			balance.Low, "(no commit" + window + itself + ", nor may have, though 1 name that others use of the other package was not found in what was read" + low},
 		"a type of another package in a file that was not read": {"hub.X.B = 2", "[analysis]\nexclude = ['far/far.go']\n", far(3, 28),
 			balance.High, "(29 commits" + window + farWritten + ": its volatility is High, so the severity is not lowered)."},
+
+		"a function that gives the variable": {"hub.X = nil", "", hub("func New() *NUMBER { return nil }\n\nvar X = New()"),
+			balance.High, ofHub + "; 30 commits of the window changed the function New, which the variable is set from)."},
+		"a function that is not exported": {"hub.X = nil", "", hub("func build() *NUMBER { return nil }\n\nvar X = build()"),
+			balance.High, ofHub + "; 30 commits of the window changed the function build, which the variable is set from)."},
+		"a function that changes only inside": {"hub.X = nil", "", hub("func build() *int { var _ NUMBER; return nil }\n\nvar X = build()"),
+			balance.Low, "(no commit" + window + itself + ", nor the function build, which the variable is set from" + low},
+		"a method": {"hub.X = nil", "", hub("type S struct{}\n\nfunc (S) Do() *NUMBER { return nil }\n\nvar X = S{}.Do()"),
+			balance.High, ofHub + "; 30 commits of the window changed the method S.Do, which the variable is set from)."},
+		"a function and the type that it gives": {"hub.X.B = 2", "", hub("type S struct{ B NUMBER }\n\nfunc New(NUMBER) *S { return nil }\n\nvar X = New(0)"),
+			balance.High, ofHub + "; 30 commits of the window changed the type S, which this write depends on, or the function New, which the variable is set from)."},
+		"a function and a type that do not change": {"hub.X.B, hub.Y = 2, 2", "", hub("type S struct{ B int }\n\nfunc New() *S { return nil }\n\nvar X = New()\n\nvar y = 1\n\nvar Y = y\n\ntype T NUMBER"),
+			balance.Low, "(no commit" + window + "the type or the initial value of any of the 2 variables, nor the type S, which these writes depend on, " +
+				"nor the function New and the variable y, which the variables are set from: their volatility is Low, which neutralizes the distance)."},
+		"a function of another package": {"hub.X = nil", "", fromFar("func New() *[%d]int { return nil }"),
+			balance.Medium, "(7 commits" + window + "the function example.com/shop/far.New, which the variable is set from: its volatility is Medium, so the severity is Medium at most)."},
+		"a function of another package that the project declares volatile": {"hub.X = nil", "[subdomains]\ncore = ['far']\n", fromFar("func New() *[%d]int { return nil }"),
+			balance.High, "(high volatility of example.com/shop/far, which has the function New that the write depends on, Core subdomain)."},
+		"a function of another package in a file that was not read": {"hub.X = nil", "[analysis]\nexclude = ['far/far.go']\n", fromFar("func New() *[%d]int { return nil }"),
+			balance.Medium, "(7 commits" + window + "the declaration example.com/shop/far.New, which the variable is set from: its volatility is Medium, so the severity is Medium at most)."},
+		"a function in a file that was not read": {"hub.X = nil", leftOut, apart("var X = New()", "func New() *NUMBER { return nil }"),
+			balance.High, ofHub + "; 30 commits of the window may have changed the variable, as a type that the variable rests on was not found in what was read)."},
+		"a function that is not exported, in versions that cannot be parsed": {"hub.X = nil", "", func(commit int) map[string]string {
+			broken := map[bool]string{true: "\n\nvar = 1"}[commit >= 0 && commit%2 == 0]
+			return map[string]string{
+				"hub/hub.go":   fmt.Sprintf("package hub\n\nvar X = build()\n\nvar inside = %d\n", commit),
+				"hub/build.go": "package hub\n\nfunc build() *int { return nil }" + broken + "\n",
+			}
+		}, balance.High, ofHub + "; 30 commits of the window may have changed the variable, or the function build, which the variable is set from, as a version of a file could not be parsed)."},
+		"a function from outside the project": {"hub.X = nil", "", hub("import \"example.org/outside\"\n\nvar X = outside.New()\n\nfunc New(NUMBER) {}"),
+			balance.Low, "(no commit" + window + itself + low},
 	} {
 		t.Run(name, func(t *testing.T) {
 			writer := map[string]string{"w/w.go": "package w\n\nimport \"example.com/shop/hub\"\n\nfunc f() { " + test.write + " }\n"}

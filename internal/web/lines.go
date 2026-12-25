@@ -20,6 +20,8 @@ import (
 type Analyzed struct {
 	// Document is the analysis, as the pages read it.
 	Document []byte
+	// Report is the whole report, as its page reads it.
+	Report []byte
 	// Root is the absolute path of the analyzed directory, with no link in it.
 	Root string
 	// Since is a moment before the first file was read, so that a file that was written later is told as one that changed.
