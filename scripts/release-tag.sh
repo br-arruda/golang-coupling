@@ -3,6 +3,7 @@
 #
 #   scripts/release-tag.sh v0.6.0 "$(git rev-parse HEAD)"
 set -euo pipefail
+export LC_ALL=C # what is read here may have any byte, and by another language a tool may stop at one or leave its line out
 
 tag="$1" commit="$2"
 branch=origin/master

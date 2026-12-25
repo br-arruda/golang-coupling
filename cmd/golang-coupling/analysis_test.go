@@ -171,10 +171,10 @@ func projectOf(t *testing.T, files map[string]string) string {
 func write(t *testing.T, file, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
-		t.Fatal(err)
+		t.Fatalf("%q", err)
 	}
 	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("%q", err)
 	}
 }
 

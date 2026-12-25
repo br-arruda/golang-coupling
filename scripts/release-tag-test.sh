@@ -35,7 +35,7 @@ refuses() {
   local want="$1" status=0
   shift
   "$script" "$@" >"$directory/said" 2>&1 || status=$?
-  if [ "$status" -ne 1 ] || [ "$(wc -l <"$directory/said")" -ne 1 ] || ! grep -qF -- "$want" "$directory/said"; then
+  if [ "$status" -ne 1 ] || [ "$(wc -l <"$directory/said")" -ne 1 ] || ! LC_ALL=C grep -aqF -- "$want" "$directory/said"; then
     fail "$* exits with $status and says '$(cat "$directory/said")', want 1 and one line with '$want'"
   fi
 }

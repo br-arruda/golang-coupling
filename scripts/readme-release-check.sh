@@ -3,6 +3,7 @@
 # version of the snapshot in the place of the one that the README names: the download of an archive, which is a copy here,
 # the names of all the archives, and each line of the image.
 set -euo pipefail
+export LC_ALL=C # what is read here may have any byte, and by another language a tool may stop at one or leave its line out
 cd "$(dirname "$0")/.."
 
 fail() {
@@ -86,7 +87,7 @@ as_told() {
 # reads <project> <line of the README>
 reads() {
   as_told "$1" "$2" || fail "The README says '$2', and it fails: $(cat "$directory/wrong")"
-  if [ -s "$directory/wrong" ] || ! grep -q '^Not Analyzed' "$directory/said"; then
+  if [ -s "$directory/wrong" ] || ! grep -aq '^Not Analyzed' "$directory/said"; then
     fail "The README says '$2', and it answers: $(cat "$directory/wrong" "$directory/said")"
   fi
 }
@@ -129,18 +130,18 @@ summary="$(head -n 1 <<<"$image_lines")"
 closed="$directory/closed" linked="$directory/linked"
 cp -R "$project" "$closed"
 chmod -R go-rwx "$closed"
-if as_told "$closed" "$summary" || ! grep -q "permission denied" "$directory/wrong"; then
+if as_told "$closed" "$summary" || ! grep -aq "permission denied" "$directory/wrong"; then
   fail "The README says that the image cannot read a project that is closed to other users, and it answers: $(cat "$directory/wrong" "$directory/said")"
 fi
 # shellcheck disable=SC2016 # the option is taken as it is written
 option="$(grep -oE '`--user [^`]+`' README.md | tr -d '`')"
 [ -n "$option" ] || fail "The README does not say how the image reads a project that is closed to other users"
 reads "$closed" "${summary/docker run /docker run $option }"
-! grep -q "history was not read" "$directory/said" || fail "With $option the image does not read the history: $(cat "$directory/said")"
+! grep -aq "history was not read" "$directory/said" || fail "With $option the image does not read the history: $(cat "$directory/said")"
 echo "The image reads a project that is closed to other users with $option"
 
 of_shop worktree add --quiet "$linked"
 chmod -R a+rX "$linked"
 reads "$linked" "$summary"
-grep -q "history was not read" "$directory/said" || fail "The README says that the image finds no history in a linked worktree, and it answers: $(cat "$directory/said")"
+grep -aq "history was not read" "$directory/said" || fail "The README says that the image finds no history in a linked worktree, and it answers: $(cat "$directory/said")"
 echo "The image finds no history in a linked worktree, as the README says"

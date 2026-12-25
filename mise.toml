@@ -23,6 +23,8 @@ run = [
   "scripts/lint-automation.sh",
   # That each kind of mistake is still told: a linter that reads nothing finds nothing.
   "scripts/lint-automation-test.sh",
+  # That the script of the tests reads their output on every system.
+  "scripts/run-tests-test.sh",
 ]
 
 [tasks.test]

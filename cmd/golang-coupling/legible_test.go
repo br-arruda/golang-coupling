@@ -83,7 +83,7 @@ func wantLegible(t *testing.T, args []string, printed string) {
 		isQuoted = isQuoted || strings.Contains(printed, quoted[1:len(quoted)-1])
 	}
 	if !isQuoted {
-		t.Errorf("golang-coupling %q printed\n%s\nwant a name as Go quotes it", args, printed)
+		t.Errorf("golang-coupling %q printed\n%q\nwant a name as Go quotes it", args, printed)
 	}
 }
 
@@ -296,7 +296,7 @@ func TestATestFileThatChangedIsQuotedInTheReview(t *testing.T) {
 	printed := succeed(t, "--changed-since", "HEAD", "--all", root)
 
 	if want := "- " + strconv.Quote(inside) + ", changed\n"; !strings.Contains(printed, want) {
-		t.Errorf("the review is\n%s\nwant %q in it", printed, want)
+		t.Errorf("the review is\n%q\nwant %q in it", printed, want)
 	}
 }
 
@@ -351,7 +351,7 @@ func TestTheTerminalIsToldTheNameOfTheAnalyzedDirectoryAsGoQuotesIt(t *testing.T
 	_, err := panelOf(asked, &progress{to: &said})
 
 	if err != nil || !strings.HasPrefix(said.String(), "\rgolang-coupling: analyzing "+strconv.Quote(path)+"\r") {
-		t.Errorf("the terminal gets %q with the error %v, want the path as Go quotes it", said.String(), err)
+		t.Errorf("the terminal gets %q with the error %q, want the path as Go quotes it", said.String(), err)
 	}
 }
 

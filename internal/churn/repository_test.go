@@ -171,14 +171,14 @@ func (r repository) change(files ...string) {
 	for _, file := range files {
 		full := filepath.Join(r.dir, filepath.FromSlash(file))
 		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
-			r.t.Fatal(err)
+			r.t.Fatalf("%q", err)
 		}
 		before, err := os.ReadFile(full)
 		if err != nil && !os.IsNotExist(err) {
-			r.t.Fatal(err)
+			r.t.Fatalf("%q", err)
 		}
 		if err := os.WriteFile(full, append(before, "// one more line of "+file+"\n"...), 0o600); err != nil {
-			r.t.Fatal(err)
+			r.t.Fatalf("%q", err)
 		}
 	}
 }

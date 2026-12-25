@@ -67,7 +67,7 @@ refuses_one() {
   fi
   if said="$("$script" 2>&1)"; then
     fail "This passes, want '$want': $(printf '\n  %s' "${@:3}")"
-  elif ! grep -qF -- "$want" <<<"$said"; then
+  elif ! LC_ALL=C grep -aqF -- "$want" <<<"$said"; then
     fail "This is refused with no '$want': $(printf '\n  %s' "${@:3}")$(printf '\n%s' "$said")"
   fi
   echo "$want" >>"$directory/asked"

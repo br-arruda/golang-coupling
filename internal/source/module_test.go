@@ -506,6 +506,6 @@ func TestTheNameOfADirectoryNeverBreaksTheLineOfAnError(t *testing.T) {
 		})
 	}
 	if got, want := source.FirstNames([]string{"a\nb", "c"}), `"a\nb", c`; got != want {
-		t.Errorf("the names are %s, want %s", got, want)
+		t.Errorf("the names are %q, want %q", got, want)
 	}
 }
