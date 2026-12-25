@@ -145,8 +145,13 @@ test('a package has its facts, what it depends on and what uses it', () => {
         assert.ok(told.includes(want), `${want} in ${told}`);
     }
     assert.equal(text(all(page, 'h1')[0]), './internal/order');
+    assert.deepEqual(all(page, 'h2').map(title => title.attributes.id), ['issues', 'volatility', 'depends-on', 'used-by']);
+    const own = all(page, 'section').find(each => each.attributes['aria-labelledby'] === 'volatility');
+    assert.match(text(own), /^Volatility and declarations Volatility High .* Declares 3 functions, 1 type/);
     assert.deepEqual(links(page), ['example.com/shop -> #/', './internal/ -> #/directories/internal', './internal/order/ -> #/directories/internal/order',
         'Depends on 2 -> #/packages/internal/order?depends-on', 'Used by 1 -> #/packages/internal/order?used-by',
+        'See the ranking -> #/start/?package/internal/order', 'Medium Global Complexity ./cmd/shop → ./internal/order -> #/issue/worst',
+        'Medium Diagnostic Hidden Coupling ./cmd/shop → ./internal/store -> #/issue/hidden',
         './internal/order/tax -> #/packages/internal/order/tax', './internal/store -> #/packages/internal/store', './cmd/shop -> #/packages/cmd/shop']);
 });
 
@@ -178,6 +183,7 @@ test('what is not known is told as not known', () => {
     const store = text(at(panel, 'package', 'internal/store'));
     assert.match(store, /This package was not analyzed/);
     assert.match(store, /Declares Not known/);
+    assert.match(store, /Depends on: Not known Used by 1 /);
     assert.match(store, /Depends on Not known/);
     assert.doesNotMatch(store, /undefined|NaN|null|\b0\b/);
     assert.ok(rows(at(panel, 'directory', 'internal')).includes('./internal/store not analyzed | Not known | 1'));
@@ -416,4 +422,33 @@ test('an analysis that does not arrive is told, the wait for another try is seen
         await browser.settle();
         then();
     }
+});
+
+test('an address that names a part that its view does not have says so once, in every view, and one that it has says nothing', async () => {
+    const views = {
+        '#/': ['The first page', 'packages'], '#/directories/internal': ['The page of this directory', 'used-by'], '#/packages/internal/order': ['The page of this package', 'depends-on'],
+        '#/issues/': ['The list of issues'], '#/issue/worst': ['The page of this issue', 'evidence'], '#/start/': ['The page “Where to start”', 'look-first'], '#/search/order': ['The search'],
+    };
+    for (const [address, [name, part]] of Object.entries(views)) {
+        const none = `${name} has no such section.`;
+        for (const section of ['zzz', 'query']) {
+            const browser = await browserAt('#/nowhere', shop());
+            location.hash = `${address}?${section}`;
+            await browser.settle();
+            assert.ok(browser.said.startsWith(none), address);
+            assert.equal(browser.said.split(none).length, 2, address);
+            assert.equal(browser.text.split(none).length, 2, address);
+            assert.equal(browser.focused, 'h1');
+        }
+        if (!part) continue;
+        const browser = await browserAt('#/nowhere', shop());
+        location.hash = `${address}?${part}`;
+        await browser.settle();
+        assert.doesNotMatch(browser.text + browser.said, /no such section/);
+        assert.equal(browser.focused, part);
+        assert.equal(document.activeElement.attributes.tabindex, '-1');
+    }
+    const nowhere = await browserAt('#/packages/gone?used-by', shop());
+    assert.doesNotMatch(nowhere.text, /no such section/, 'there is no such package, which is said');
+    for (const short of ['#/issues?x', '#/start?x', '#/report?x']) assert.deepEqual([routeOf(short).view, routeOf(short).section], [short.slice(2, -2), 'x']);
 });

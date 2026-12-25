@@ -12,6 +12,9 @@ type Manifest struct {
 	Notes []Note
 	// Names are all of those of a note that writes only the first, by the name of the note.
 	Names map[string][]string
+	// ToReadHistory is what to do to have the history read, empty when it was read and when the note that says why it was not
+	// says this too.
+	ToReadHistory string
 }
 
 // Facts are what happened in one analysis that a report has to tell. A field with its zero value tells that nothing did.
@@ -100,7 +103,7 @@ type Facts struct {
 
 // New writes the manifest of the analysis with these facts.
 func New(facts Facts) Manifest {
-	return Manifest{BlindSpots: blindSpots(facts.Platform), Notes: notes(facts, ofCouplings), Names: namesOf(facts)}
+	return Manifest{BlindSpots: blindSpots(facts.Platform), Notes: notes(facts, ofCouplings), Names: namesOf(facts), ToReadHistory: toReadHistory[facts.NoHistory]}
 }
 
 // OfChange is New for an output that compares what the files declare with what they declared, and tells no coupling.

@@ -62,7 +62,8 @@ h1 .long { white-space: normal; }
 main:focus, h1:focus { outline: none; }
 /* A link led to this section, which may have been in sight already. */
 h2:focus, .report h3:focus { outline: 2px solid var(--link); outline-offset: 4px; border-radius: 2px; }
-h2, h3 { scroll-margin-top: 16px; }
+.ranked:focus { outline: 2px solid var(--link); }
+h2, h3, .ranked { scroll-margin-top: 16px; }
 
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -113,6 +114,8 @@ button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); c
 /* Two sections are 24 px apart when one is above the other, as any two are, and 32 px when they are side by side. */
 .columns, .halves { display: grid; gap: 24px 32px; }
 section { display: grid; gap: 12px; align-content: start; }
+/* A table that is wider than the page moves in its box, and the page with it if the box could not be less than the table. */
+section > * { min-width: 0; }
 
 /* A name and its numbers stay near each other on a wide screen. */
 table { width: 100%; max-width: 840px; border: 1px solid var(--line); border-radius: 6px; border-spacing: 0; overflow: hidden; }
@@ -211,12 +214,29 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .not-analyzed summary { padding: 8px 0; min-height: var(--row); line-height: calc(var(--row) - 16px); cursor: pointer; }
 .not-analyzed details p { padding: 0 0 12px 16px; }
 
+/* The issues of a package are a block, which where it is one of the first to look at has a row of its own above them. */
+.start p, .of-package p { max-width: 840px; }
+.ranking { display: grid; gap: 16px; }
+.grouped { max-width: 840px; border: 1px solid var(--line); border-radius: 6px; }
+.ranked { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; min-height: var(--row); padding: 8px 12px; text-decoration: none; background: var(--raised); border-radius: 5px 5px 0 0; }
+.ranked:hover .kind { text-decoration-thickness: 2px; }
+.ranked:focus, .grouped summary:focus-visible, .wide .link a:focus-visible { outline-offset: -2px; }
+.ranked .rank { min-width: 2ch; font-weight: 600; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.ranked .kind { display: block; font-weight: 600; text-decoration: underline; }
+.ranked .why-first { display: block; font-size: 14px; color: var(--text); }
+.grouped .issues { border: 0; border-radius: 0; }
+.ranked + .issues, .grouped summary + .issues { border-top: 1px solid var(--line); }
+.grouped details { border-top: 1px solid var(--line); }
+.grouped summary { min-height: var(--row); padding: calc((var(--row) - 24px) / 2) 12px; font-size: 14px; line-height: 24px; cursor: pointer; }
+.grouped summary:hover { background: var(--raised); }
+.grouped .more { padding: 12px; border-top: 1px solid var(--line); }
+
 /* The report is read from its start to its end, with its contents above it, or beside it where there is room. */
 .report { display: grid; gap: 24px 32px; }
 .report > * { min-width: 0; }
 .text { display: grid; gap: 24px; align-content: start; }
 .text > section { min-width: 0; }
-.text > section > * { min-width: 0; max-width: 840px; }
+.text > section > * { max-width: 840px; }
 .report h3 { font-size: 16px; color: var(--text); }
 .contents { display: grid; gap: 12px; align-content: start; }
 .contents a { position: relative; display: flex; align-items: center; min-width: var(--row); min-height: var(--row); padding: 8px 8px 8px 12px; line-height: 20px; }
@@ -234,18 +254,21 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
 /* A table of the report has more columns than the others: it moves in its box, and the page stays where it is. */
 .wide { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
 /* The edge where more of it is out of sight. */
-.cut { position: relative; }
+.cut { position: relative; max-width: 840px; }
 .cut[data-more~="left"]::before { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 24px; border-left: 2px solid var(--edge); border-radius: 6px 0 0 6px; background: linear-gradient(to right, var(--shade), transparent); pointer-events: none; }
 .cut[data-more~="right"]::after { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; right: 0; width: 24px; border-right: 2px solid var(--edge); border-radius: 0 6px 6px 0; background: linear-gradient(to left, var(--shade), transparent); pointer-events: none; }
 .wide table { max-width: none; border: 0; border-radius: 0; }
 .wide tbody th:hover { background: none; }
+/* The link of a cell is as large as the cell, and has in itself the space above and below its lines. */
+.wide .link a { display: flex; align-items: center; min-width: var(--row); min-height: var(--row); padding: 8px 0; }
 .wide th, .wide td { overflow-wrap: break-word; vertical-align: top; }
 .wide th.number { white-space: normal; }
 
 @media (min-width: 768px) {
-    .wide tbody th, .wide tbody td { padding: 8px 12px; }
-    /* A path of 24 letters of code: a shorter one is in one piece, and a longer one breaks into pieces of this width. */
-    .wide .path { display: block; min-width: 216px; }
+    .wide thead th, .wide tbody th, .wide tbody td { padding: 8px; }
+    .wide tbody td.link { padding: 0 8px; }
+    /* A path of 20 letters of code: a shorter one is in one piece, and a longer one breaks into pieces of this width. */
+    .wide .path { display: block; min-width: 180px; }
     .halves { grid-template-columns: 1fr 1fr; }
 }
 
@@ -256,6 +279,8 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     /* The contents stay in sight, and move by themselves when they are longer than the screen. */
     .contents { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow-y: auto; }
     .back { display: none; }
+    /* A name in two lines is for a table that has less room than this. */
+    .wide .link { white-space: nowrap; }
 }
 
 @media (max-width: 767px) {
@@ -278,9 +303,11 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .wide tbody th { padding: 8px 0 4px; font-weight: 600; }
     .wide td { display: block; font-size: 16px; }
     .wide td.number { display: inline-block; font-size: 16px; }
+    .wide .link a { display: inline-flex; }
+    .wide td:empty { display: none; }
     .wide td::before { content: attr(data-label) " "; font-size: 14px; font-weight: 400; color: var(--quiet); }
     /* A part of a path that is wider than the screen breaks inside itself, and any other goes whole to the next line. */
-    .report .part { display: inline-block; max-width: 100%; white-space: normal; }
+    .report .part, .wide .part { display: inline-block; max-width: 100%; white-space: normal; }
     .list li { display: block; }
     .list .quiet { padding-bottom: 8px; }
     /* The level is above the name, which has the whole width. */

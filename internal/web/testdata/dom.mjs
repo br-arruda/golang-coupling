@@ -9,8 +9,12 @@ class Node {
         this.scrollLeft = 0;
     }
     setAttribute(name, value) { this.attributes[name] = String(value); }
-    append(...children) { this.children.push(...children); }
-    replaceChildren(...children) { this.children = children; }
+    append(...children) { this.replaceChildren(...this.children, ...children); }
+    replaceChildren(...children) {
+        this.children = children;
+        for (const child of children) if (typeof child !== 'string') child.parent = this;
+    }
+    after(node) { this.parent.replaceChildren(...this.parent.children.flatMap(child => (child === this ? [child, node] : [child]))); }
     addEventListener(name, listener) { this.listeners[name] = listener; }
     get localName() { return this.tag; }
     focus() {
