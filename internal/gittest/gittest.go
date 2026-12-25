@@ -57,7 +57,7 @@ func hasCheckOfOwner(version string) bool {
 
 // gitAt is git at this directory, whatever repository the environment names, as that of a hook does.
 func gitAt(directory string, arguments ...string) *exec.Cmd {
-	command := exec.Command("git", arguments...)
+	command := exec.Command("git", arguments...) // NOSONAR go:S4036: the git of the person who runs the tests, found as the tool finds it (ADR-002)
 	command.Dir = directory
 	command.Env = slices.DeleteFunc(command.Environ(), func(variable string) bool {
 		name, _, _ := strings.Cut(variable, "=")
