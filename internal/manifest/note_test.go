@@ -312,7 +312,8 @@ func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
 
 func TestThePairsWhoseTiesCouldNotBeReadAreTold(t *testing.T) {
 	const follows = " of files that changed together it is not known whether one of their packages imported the other at some of the commits, " +
-		"which count; fetch what is missing with `git fetch --refetch --no-filter`, or leave out `filter` and `sparse-checkout` in the " +
+		"which count; fetch what is missing with `git fetch --refetch --no-filter`, or with " +
+		"`git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, or leave out `filter` and `sparse-checkout` in the " +
 		"checkout of a GitHub workflow."
 
 	expectNotes(t, Facts{TiesNotRead: 1}, Note{"ties-not-read", "The repository lacks earlier versions of files, so of 1 pair" + follows})
