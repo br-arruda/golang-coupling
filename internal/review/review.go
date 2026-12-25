@@ -227,3 +227,19 @@ type Reference struct {
 	// Unkeyed says that it is a value in a struct literal with no keys, which its place ties to the field.
 	Unkeyed bool
 }
+
+// Focus is what others rely on of a package that somebody is about to change. Nothing of it changed yet.
+type Focus struct {
+	// Name is the one of the project.
+	Name string
+	// Package has as its declarations all that another package can name, those with the most users first and with no Change,
+	// and has no list of files.
+	Package Package
+	// Tests are the candidates to be run for a change of the package, of which it is told as the one that changed.
+	Tests TestCandidates
+	// OtherPlatform and BehindTags are how many files the project has for another platform and behind a build tag, whose uses are
+	// in no list.
+	OtherPlatform, BehindTags int
+	// Manifest is what was not read of the whole project.
+	Manifest manifest.Manifest
+}

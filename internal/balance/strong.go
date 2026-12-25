@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // StrongCouplings finds the strong couplings to a distant package of the project. Each one is High unless its volatility
@@ -87,7 +88,7 @@ func whyAllOfTargetCount(project *coupling.Project, c coupling.Coupling) string 
 	if because == "" || isDeclared || len(c.VariablesWritten()) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("; every commit of %s counts (%s), %s", c.Target.ImportPath, commitsOf(evidence), because)
+	return fmt.Sprintf("; every commit of %s counts (%s), %s", legible.Name(c.Target.ImportPath), commitsOf(evidence), because)
 }
 
 // changesOfVariables says which commits changed the variables that the source writes and what they give, for a coupling whose
@@ -214,7 +215,7 @@ func nameFor(written coupling.Writes, each coupling.WrittenType) string {
 	if each.Package == written.Target {
 		return each.Name
 	}
-	return each.Package.ImportPath + "." + each.Name
+	return legible.Name(each.Package.ImportPath + "." + each.Name)
 }
 
 // typesNamed is how many types a finding names.
@@ -278,9 +279,9 @@ func notFoundOfWritten(project *coupling.Project, c coupling.Coupling, written c
 	for _, each := range written.Types {
 		switch traits, _ := project.Traits(each.Package); {
 		case slices.Contains(traits.Unfound.Names, each.Name):
-			found = append(found, each.Package.ImportPath+"."+each.Name+" was not found in what was read")
+			found = append(found, legible.Name(each.Package.ImportPath+"."+each.Name)+" was not found in what was read")
 		case each.Package != c.Target && project.RestsOnTheWay(c, each.Package, each.Name):
-			found = append(found, "a type that "+each.Package.ImportPath+"."+each.Name+" rests on was not found in what was read")
+			found = append(found, "a type that "+legible.Name(each.Package.ImportPath+"."+each.Name)+" rests on was not found in what was read")
 		}
 	}
 	return found
@@ -312,7 +313,7 @@ func oneOf(variables int, word string) string {
 
 // withPlace says what a strong reference does, to what and where.
 func withPlace(reference coupling.Reference) string {
-	text := fmt.Sprintf("%s %s at %s:%d", strongKinds[reference.Kind].use, reference.Name, reference.File, reference.Line)
+	text := fmt.Sprintf("%s %s at %s:%d", strongKinds[reference.Kind].use, reference.Name, legible.Name(reference.File), reference.Line)
 	if reference.OfUnread {
 		text += ", from a value whose type was not read"
 	}
@@ -376,13 +377,13 @@ func origins(c coupling.Coupling, evidence coupling.CouplingEvidence) []string {
 		is  *coupling.VolatilityEvidence
 	}{{c.Target, evidence.Target}, {c.Source, evidence.Source}} {
 		if each.is != nil && each.is.Volatility() == level {
-			found = append(found, fmt.Sprintf("%s volatility of %s, %s", strings.ToLower(string(level)), each.pkg.ImportPath, basisOf(*each.is)))
+			found = append(found, fmt.Sprintf("%s volatility of %s, %s", strings.ToLower(string(level)), legible.Name(each.pkg.ImportPath), basisOf(*each.is)))
 		}
 	}
 	for _, each := range evidence.Types {
 		if each.Volatility() == level {
 			found = append(found, fmt.Sprintf("%s volatility of %s, which has the %s %s that the write depends on, %s",
-				strings.ToLower(string(level)), each.Package.ImportPath, cmp.Or(string(each.Gives), "type"), each.Name, basisOf(each.VolatilityEvidence)))
+				strings.ToLower(string(level)), legible.Name(each.Package.ImportPath), cmp.Or(string(each.Gives), "type"), each.Name, basisOf(each.VolatilityEvidence)))
 		}
 	}
 	return found

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // The numbers above which a package is large (ADR-005).
@@ -113,7 +114,7 @@ func changesWithTheMost(traits coupling.Traits, dependencies int) string {
 		of = fmt.Sprintf("at least %d of its commits", with.Commits)
 	}
 	return fmt.Sprintf(" Of the %d, it changed with %s the most: %s in the window of the history changed both.",
-		dependencies, with.Package.ImportPath, of)
+		dependencies, legible.Name(with.Package.ImportPath), of)
 }
 
 func highAfferentCoupling(pkg coupling.Package, traits coupling.Traits, by neighbours) Issue {

@@ -53,6 +53,13 @@ was removed, those at the revision and those that are left. Where no use was fou
 It names the packages whose tests may cover the change, as candidates, with the go test command that runs them.
 It runs none. It writes nothing in the repository.
 
+With --agent, it prints one JSON document for a coding agent, short enough to be read whole: the review of
+--changed-since, or with --focus a package that is about to change, of which nothing is told as changed: each
+name that others can use, those with the most users first, with its users and the packages whose tests may cover
+it. Each list has a limit, and says how many entries it left out; what was not analyzed is all there. The names
+of the project are in fields of their own or between quotes, as data; no comment and no text of the source is in
+it. It runs nothing, and approves nothing.
+
 With --web, it shows the analysis in the browser: the grade with its reason, every issue with the lines of code
 that it rests on, the packages by directory with what ties them, what was not analyzed, and the whole report. The
 panel is served by the command itself, on this machine alone and with no network, until Ctrl+C ends it. It shows
@@ -125,10 +132,19 @@ Flags:
                             report);
                             it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
                             --deps, --history nor --no-git
+      --agent               print one JSON document for a coding agent, in which each list has a limit: the review
+                            of --changed-since, or the package of --focus (default: the report);
+                            it does not go with --summary, --json, --baseline, --check, --impact, --trace, --ai,
+                            --hotspots, --deps, --history nor --all
+      --focus PACKAGE       with --agent, tell who uses each name of this PACKAGE, which is about to change, and
+                            the packages whose tests may cover it (default: none); it is named as for --impact;
+                            it does not go with --changed-since, --max-deps, --max-dependents, --git-months nor
+                            --no-git
       --web                 show the analysis in the browser, from this machine alone, until Ctrl+C
                             (default: the report);
                             it does not go with --summary, --json, --baseline, --check, --impact, --trace, --ai,
-                            --hotspots, --deps, --history, --changed-since, --output, --all nor --blind-spots
+                            --hotspots, --deps, --history, --changed-since, --agent, --output, --all nor
+                            --blind-spots
       --port N              with --web, serve the panel at this port N (default: 3000)
       --no-open             with --web, print the address and do not open the browser (default: it is opened)
   -h, --help                print this help and exit

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -60,7 +62,9 @@ func (r rules) Unmatched(directories, excluded []string) []config.Pattern {
 type Revision struct {
 	options Options
 	// name is as the person gave it.
-	name     string
+	name string
+	// place is the analyzed directory of now, and root its path.
+	place    *churn.Place
 	root     string
 	settings *config.Config
 	at       churn.Revision
@@ -69,16 +73,20 @@ type Revision struct {
 // RevisionOf finds the revision, which is a commit, a branch or a tag, for an analysis of the same directory and with the
 // same configuration as Run. It reads no code and no history, so that a wrong name is told at once.
 func RevisionOf(options Options, name string) (*Revision, error) {
-	root, settings, err := options.open()
+	place, settings, err := options.open()
 	if err != nil {
 		return nil, err
 	}
-	at, err := churn.RevisionOf(root, name)
+	at, err := place.RevisionOf(name)
 	if err != nil {
 		return nil, err
 	}
-	return &Revision{options: options, name: name, root: root, settings: settings, at: at}, nil
+	return &Revision{options: options, name: name, place: place, root: place.Directory, settings: settings, at: at}, nil
 }
+
+// Now is Run for the options with which the revision was looked for. Neither the configuration nor the repository is looked for
+// again.
+func (r *Revision) Now() (*Analysis, error) { return r.options.runAt(r.place, r.settings) }
 
 // Commit is the whole name of the one that the revision is.
 func (r *Revision) Commit() string { return r.at.Commit }
@@ -113,14 +121,16 @@ func (a *Analysis) tellNotRead(now, unknown []string) {
 	})
 	only := slices.DeleteFunc(slices.Clone(a.notRead), func(each string) bool { return slices.Contains(now, each) || slices.Contains(unknown, each) })
 	if len(only) > 0 {
-		a.Manifest.Notes = append(a.Manifest.Notes, manifest.Note{Name: "packages-not-read", Text: fmt.Sprintf(
-			"%s with which the project is built (%s) had nothing to read at the revision, so what couples it with others now is told as new.",
-			counted(len(only), "package or module", "packages or modules"), source.FirstNames(only))})
+		a.Manifest.Notes = append(a.Manifest.Notes, manifest.NoteOf("packages-not-read", func(in manifest.Naming) string {
+			return fmt.Sprintf(
+				"%s with which the project is built (%s) had nothing to read at the revision, so what couples it with others now is told as new.",
+				counted(len(only), "package or module", "packages or modules"), source.FirstNames(in.All(only)))
+		}))
 	}
 }
 
 // run is Run with what there is to read now, and with the words for what was taken of it.
-func (r *Revision) run(directory string, now *source.Discovery, told func(taken) string) (*Analysis, error) {
+func (r *Revision) run(directory string, now *source.Discovery, told func(taken, manifest.Naming) string) (*Analysis, error) {
 	made, err := r.copied(directory, now != nil)
 	if err != nil {
 		return nil, err
@@ -168,8 +178,8 @@ func (r *Revision) treeOf(made revisionCopy, now *source.Discovery) (tree, error
 
 // analyzeIn analyzes the tree, for a comparison with what was found now when that is given.
 func (r *Revision) analyzeIn(there tree, now *source.Discovery) (*Analysis, error) {
-	got, err := r.options.analyze(rules{r.settings, there.analyzed, r.root}, there.without.told, func(months int, present time.Time) (churn.History, error) {
-		history, err := r.at.Read(months, present)
+	got, err := r.options.analyze(rules{r.settings, there.analyzed, r.root}, there.without.told, func(months int, present time.Time, isPart func(string) bool) (churn.History, error) {
+		history, err := r.at.Read(months, present, isPart)
 		history.Root = there.root // where the packages that were read are
 		return history, err
 	})
@@ -207,11 +217,13 @@ func (r *Revision) packagesOf(files []string, now *source.Discovery) map[string]
 const ofNoRevision = "files-of-no-revision"
 
 // notesOf tell what the tree has that the revision had not, in these words, and what it does not have of the revision.
-func (r *Revision) notesOf(there tree, found *source.Discovery, told func(taken) string) []manifest.Note {
+func (r *Revision) notesOf(there tree, found *source.Discovery, told func(taken, manifest.Naming) string) []manifest.Note {
 	what := there.taken.withoutUnused(found)
 	return slices.DeleteFunc([]manifest.Note{
-		{Name: ofNoRevision, Text: told(what)},
-		{Name: "links-and-submodules", Text: r.notReadOf(there.passedOver.Links, there.without.gone, what)},
+		manifest.NoteOf(ofNoRevision, func(in manifest.Naming) string { return told(what, in) }),
+		manifest.NoteOf("links-and-submodules", func(in manifest.Naming) string {
+			return r.notReadOf(there.passedOver.Links, there.without.gone, what, in)
+		}),
 	}, func(each manifest.Note) bool { return each.Text == "" })
 }
 
@@ -233,7 +245,7 @@ func (r *Revision) notRead(now *source.Discovery, made revisionCopy, taken taken
 		}
 	}
 	gone := slices.DeleteFunc(slices.Clone(made.passedOver.Submodules), func(place string) bool { return taken.places[place] || isOfNow[place] })
-	found.gone = shown(r.settings, r.at.Root, r.root, gone, "any.go")
+	found.gone = shown(r.settings, r.at.Root, r.root, gone, "any.go", isNeverRead)
 	return found
 }
 
@@ -267,7 +279,7 @@ func (r *Revision) notInNested(now *source.Discovery, taken taken) []string {
 
 // notReadOf tells the links of which nothing was taken and that an analysis of now would read, and these submodules, empty
 // when there is none.
-func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, taken taken) string {
+func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, taken taken, in manifest.Naming) string {
 	var paths []string
 	for _, each := range ofLinks {
 		if !taken.places[each.Path] {
@@ -275,11 +287,11 @@ func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, 
 		}
 	}
 	var what []string
-	if links := shown(r.settings, r.at.Root, r.root, paths, ""); len(links) > 0 {
-		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), source.FirstNames(links)))
+	if links := shown(r.settings, r.at.Root, r.root, paths, "", isNeverRead); len(links) > 0 {
+		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), source.FirstNames(in.All(links))))
 	}
 	if len(submodules) > 0 {
-		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), source.FirstNames(submodules)))
+		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), source.FirstNames(in.All(submodules))))
 	}
 	if len(what) == 0 {
 		return ""
@@ -288,23 +300,24 @@ func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, 
 }
 
 // shown gives the paths from the analyzed directory, with "/", of those from the root of the repository that an analysis of
-// now does not leave out: for a directory, that is asked of a file in it.
-func shown(settings *config.Config, repository, analyzed string, paths []string, file string) []string {
+// now does not leave out: for a directory, that is asked of a file in it. What is never read is told from the analyzed directory.
+func shown(settings *config.Config, repository, analyzed string, paths []string, file string, isNeverRead func(inside string) bool) []string {
 	var all []string
 	for _, each := range paths {
 		full := filepath.Join(repository, filepath.FromSlash(each))
 		inside, err := filepath.Rel(analyzed, full)
-		if err != nil || isNeverRead(filepath.ToSlash(inside)) || settings.Excludes(filepath.Join(full, file)) {
+		inside = filepath.ToSlash(inside)
+		if err != nil || isNeverRead(inside) || settings.Excludes(filepath.Join(full, file)) {
 			continue
 		}
-		all = append(all, filepath.ToSlash(inside))
+		all = append(all, inside)
 	}
 	return all
 }
 
 // isNeverRead tells a test file, and what is in a directory that the discovery leaves out.
 func isNeverRead(inside string) bool {
-	return strings.HasSuffix(inside, "_test.go") || slices.ContainsFunc(strings.Split(inside, "/"), source.IsNoPartOfAProject)
+	return strings.HasSuffix(inside, "_test.go") || source.IsPassedOver(inside)
 }
 
 // revisionCopy is where the files of a revision are.
@@ -320,7 +333,7 @@ type revisionCopy struct {
 
 // copyWith copies what was committed for the analyzed directory below another, with this function of the revision.
 func copyWith(copies func(directory, to string) (churn.PassedOver, error), at churn.Revision, analyzed, directory string) (revisionCopy, error) {
-	directory, err := resolve(directory)
+	directory, err := filepath.EvalSymlinks(directory)
 	if err != nil {
 		return revisionCopy{}, err
 	}
@@ -383,16 +396,22 @@ func (c revisionCopy) prepareIn(directory string, goMod []byte) error {
 func (c revisionCopy) explain(err error, asked Options, revision string) error {
 	if errors.Is(err, churn.ErrNoDirectory) {
 		_, why, _ := strings.Cut(err.Error(), churn.ErrNoDirectory.Error())
-		return atRevision{revision, fmt.Sprintf("the directory %s did not exist%s", asked.typed(), why), err}
+		return atRevision{revision, fmt.Sprintf("the directory %s did not exist%s", legible.Name(asked.typed()), why), err}
 	}
 	if strings.Contains(err.Error(), c.barrier) {
-		err = fmt.Errorf("the directory %s is %w", asked.typed(), source.ErrNoModule)
+		err = fmt.Errorf("the directory %s is %w", legible.Name(asked.typed()), source.ErrNoModule)
 	}
-	says := strings.ReplaceAll(err.Error(), c.analyzed, filepath.Clean(asked.Path))
+	says := moved(err.Error(), c.analyzed, filepath.Clean(asked.Path))
 	if up, failed := filepath.Rel(c.analyzed, c.root); failed == nil {
-		says = strings.ReplaceAll(says, c.root, filepath.Join(asked.Path, up))
+		says = moved(says, c.root, filepath.Join(asked.Path, up))
 	}
 	return atRevision{revision, says, err}
+}
+
+// moved is a text with another path in place of this one, also where it is quoted as legible.Name does.
+func moved(text, from, to string) string {
+	text = strings.ReplaceAll(text, from, legible.Words(to))
+	return strings.ReplaceAll(text, strings.Trim(strconv.Quote(from), `"`), strings.Trim(strconv.Quote(to), `"`))
 }
 
 // atRevision is an error about a revision, in the words of the command. With no name of it, the error says only what is
@@ -406,7 +425,7 @@ func (e atRevision) Error() string {
 	if e.revision == "" {
 		return e.says
 	}
-	return fmt.Sprintf("at the revision %s, %s", e.revision, e.says)
+	return fmt.Sprintf("at the revision %s, %s", legible.Name(e.revision), e.says)
 }
 
 func (e atRevision) Unwrap() error { return e.err }

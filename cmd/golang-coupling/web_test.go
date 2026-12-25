@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -66,6 +67,7 @@ func TestThePanelStaysWhenTheTerminalClosesIfItWasStartedToPassOverThat(t *testi
 }
 
 func TestThePanelTellsWhatTheDocumentTellsForTheSameFlags(t *testing.T) {
+	t.Parallel()
 	root := projectOf(t, shop)
 	stable := filepath.Join(root, "stable.toml")
 	write(t, stable, "[subdomains]\ngeneric = ['**']\n")
@@ -358,6 +360,9 @@ func TestABrowserThatDoesNotOpenIsToldInALineAndStopsNothing(t *testing.T) {
 
 // Ctrl+C in a terminal goes to every program of its group, and the browser may be one that the command started.
 func TestTheBrowserIsNotOfTheGroupThatTheTerminalEnds(t *testing.T) {
+	if _, err := os.Stat("/bin/ps"); runtime.GOOS != "windows" && errors.Is(err, fs.ErrNotExist) {
+		t.Skip("there is no /bin/ps, which tells the group of a program")
+	}
 	groups := filepath.Join(t.TempDir(), "groups")
 	serving(t, withOpener(t, fmt.Sprintf("/bin/ps -o pgid= -p $$,$PPID > '%[1]s.new' && /bin/mv '%[1]s.new' '%[1]s'", groups)))
 

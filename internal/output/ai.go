@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // AI is the short text that a coding agent acts on: each issue with its problem and its fix. It closes as the summary does.
@@ -54,7 +55,7 @@ func (a AI) heading(issues []balance.Issue) string {
 	return fmt.Sprintf("Coupling Issues in %s:\n"+
 		ruleForAgent+"\n"+
 		"Grade: %s"+gradeOf+" | "+scoreName+": %s | Issues: %s\nWhy this grade: %s\n",
-		a.Name, a.Report.Grade, scoreText(a.Report.Score), strings.Join(counts, ", "), a.Report.Reason.Summary)
+		legible.Name(a.Name), a.Report.Grade, scoreText(a.Report.Score), strings.Join(counts, ", "), a.Report.Reason.Summary)
 }
 
 // maxToActOn is how many issues are given to an agent, from the worst.
@@ -123,7 +124,7 @@ func (a AI) pairText(pair balance.CoChange) string {
 		tied = fmt.Sprintf(", %d of them with an import between the packages", pair.Tied)
 	}
 	text := fmt.Sprintf("%s ↔ %s (%s%d co-changes%s, %d%% ratio)",
-		pair.FirstFile, pair.SecondFile, atLeast(pair.HistoryCut), pair.Commits, tied, pair.Percentage())
+		legible.Name(pair.FirstFile), legible.Name(pair.SecondFile), atLeast(pair.HistoryCut), pair.Commits, tied, pair.Percentage())
 	if a.isOfHiddenCoupling(pair) {
 		text += " — Hidden Coupling: no reference between their packages"
 	}

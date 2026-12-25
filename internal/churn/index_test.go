@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +32,7 @@ func readingsOf(t *testing.T, directory string) readings {
 	uncommitted, noStatus := churn.Uncommitted(root, ".")
 	differences, noDifference := revisionOf(t, directory, "HEAD~1").Differences()
 	ignored, notAsked := churn.Ignored(root, []string{"b/gen.go", "a/gen.go", "a/kept/gen.go", "a/new.go"})
-	branch, noBranch := churn.BranchOf(directory, 6, present)
+	branch, noBranch := located(t, directory).BranchOf(6, present)
 	changed, noChange := branch.Changed(".")
 	if err := errors.Join(notListed, noStatus, noDifference, notAsked, noBranch, noChange); err != nil {
 		t.Fatal(err)
@@ -240,6 +241,40 @@ func TestAnIndexWithASharedPartThatIsNotItsOwnIsAnErrorAsItIsForGit(t *testing.T
 	}
 }
 
+// Git lists files that are not so in the index that it writes with both settings, and what its remedy says is all that mends it.
+func TestAnIndexInTwoPartsWithNoNameForTheSharedOneIsMendedByWhatTheErrorSays(t *testing.T) {
+	r := manyFiles(t)
+	r.git("sparse-checkout", "set", "a")
+	want := r.git("ls-files", "-t")
+	r.git("config", "index.skipHash", "true")
+	r.git("update-index", "--split-index")
+	r.put(map[string]string{"a/new.go": "package a\n"})
+	r.git("add", "a/new.go")
+	if found, _ := filepath.Glob(filepath.Join(r.dir, ".git", "sharedindex."+strings.Repeat("0", 40))); len(found) == 0 {
+		t.Skip("this git does not know index.skipHash, which is of git 2.40")
+	}
+
+	_, _, err := churn.NotCheckedOut(r.dir)
+
+	const told = "the index of the repository is in two parts, where index.skipHash leaves out the name of the shared one, so git " +
+		"itself lists files that are not so; turn it off with `git config index.skipHash false`, remove the file that " +
+		"`git rev-parse --git-path index` names, and write it again with `git reset`, which changes no file of yours and leaves nothing staged"
+	if err == nil || err.Error() != told {
+		t.Fatalf("the error is %v, want %q", err, told)
+	}
+	r.git("config", "index.skipHash", "false")
+	if err := os.Remove(filepath.Join(r.dir, r.git("rev-parse", "--git-path", "index"))); err != nil {
+		t.Fatal(err)
+	}
+	r.git("reset", "--quiet")
+	if _, _, err := churn.NotCheckedOut(r.dir); err != nil {
+		t.Errorf("after what the error says, the error is %v", err)
+	}
+	if got := r.git("ls-files", "-t"); got != want {
+		t.Errorf("after what the error says, git lists\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestTheCopyOfAnIndexHasTheSumOfItsContent(t *testing.T) {
 	for format, sum := range map[string]func(content string) string{
 		"sha1":   func(content string) string { all := sha1.Sum([]byte(content)); return string(all[:]) },
@@ -266,6 +301,39 @@ func TestTheCopyOfAnIndexHasTheSumOfItsContent(t *testing.T) {
 			at := len(index) - len(sum(""))
 			if got, want := index[at:], sum(index[:at]); got != want {
 				t.Errorf("the sum of the copy is %x, want %x", got, want)
+			}
+		})
+	}
+}
+
+// Git passes over what only has the name of the directory of a repository, and reads the index of the one above.
+func TestTheIndexIsTheOneOfTheRepositoryThatGitFindsThere(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"nothing":                      {},
+		"a mark of no branch":          {"HEAD": "somewhere\n", "objects/pack/none": "", "refs/none": ""},
+		"no objects":                   {"HEAD": "ref: refs/heads/main\n", "refs/none": ""},
+		"a file where the branches go": {"HEAD": "ref: refs/heads/main\n", "objects/pack/none": "", "refs": ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRepository(t)
+			r.commitChange(daysAgo(9), "a/a.go", "a/b.go")
+			if err := os.WriteFile(filepath.Join(r.dir, "a", "b.go"), []byte("package a\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			inside := filepath.Join(r.dir, "a", ".git")
+			err := os.MkdirAll(inside, 0o700)
+			for file, content := range files {
+				file = filepath.Join(inside, filepath.FromSlash(file))
+				err = errors.Join(err, os.MkdirAll(filepath.Dir(file), 0o700), os.WriteFile(file, []byte(content), 0o600))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := churn.Uncommitted(r.dir, "a")
+
+			if want := []string{"a/b.go"}; err != nil || !slices.Equal(got, want) {
+				t.Errorf("not committed are %q (error %v), want %q", got, err, want)
 			}
 		})
 	}

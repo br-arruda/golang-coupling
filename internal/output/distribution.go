@@ -92,12 +92,12 @@ func (r Report) worstBalanced(inside []coupling.Coupling) string {
 		table([]string{"Source", "Target", "Strength", "Distance", "Volatility", "Score", "Classification", "Strongest Reference"}, rows))
 }
 
-func (r Report) quoted(pkg coupling.Package) string { return "`" + r.Project.DisplayName(pkg) + "`" }
+func (r Report) quoted(pkg coupling.Package) string { return "`" + nameOf(r.Project, pkg) + "`" }
 
 // strongestReference names the first of the strongest kind, the one that the description of an issue names too. A coupling
 // that scores below 1 is strong, and the references that make one strong all have a name.
 func strongestReference(c coupling.Coupling) string {
 	at := slices.IndexFunc(c.References, func(each coupling.Reference) bool { return each.Kind.Strength() == c.Strength })
 	reference := c.References[at]
-	return fmt.Sprintf("%s of `%s` at %s:%d", reference.Kind, reference.Name, reference.File, reference.Line)
+	return fmt.Sprintf("%s of `%s` at %s", reference.Kind, reference.Name, placeOf(reference.File, reference.Line))
 }

@@ -27,6 +27,8 @@ type Facts struct {
 	// GitWords are those with which git failed, when that is why: the text of the error, without "git failed" before it.
 	// When it is that git is too old, they say which one there is and which is needed, and when it is the index, what it is.
 	GitWords string
+	// IndexRemedy is what a person can do where the index is why.
+	IndexRemedy string
 	// Edges is the number of commits of the window at the edge of a shallow clone.
 	Edges int
 	// WideCommits is the number of commits of the window left out because they changed more than MaxPackages packages.

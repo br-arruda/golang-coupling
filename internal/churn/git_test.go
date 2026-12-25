@@ -115,7 +115,7 @@ func TestAGitThatDoesNotKnowHowToForgoTheFetchMakesNoneEither(t *testing.T) {
 			replaceGit(t, forgetsTheVariable)
 
 			_, notCopied := revisionOf(t, clone.dir, first).Copy(".", t.TempDir())
-			history, notRead := churn.Read(clone.dir, 6, present)
+			history, notRead := located(t, clone.dir).Read(6, present, everything)
 			if notRead == nil {
 				_, notRead = history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
 			}
@@ -143,15 +143,15 @@ func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 	told := filepath.Join(t.TempDir(), "told")
 	t.Setenv(toldGit, told)
 	replaceGit(t, tellsWhatItIsTold)
-	revision, err := churn.RevisionOf(r.dir, "HEAD")
+	revision, err := located(t, r.dir).RevisionOf("HEAD")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, missing := churn.RevisionOf(r.dir, "missing") // it is looked for in more ways
-	history, err := revision.Read(6, present)
+	_, missing := located(t, r.dir).RevisionOf("missing") // it is looked for in more ways
+	history, err := revision.Read(6, present, everything)
 	_, failed := history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
 	_, notCopied := revision.Copy(".", t.TempDir())
-	branch, noBranch := churn.BranchOf(r.dir, 6, present)
+	branch, noBranch := located(t, r.dir).BranchOf(6, present)
 	_, noChange := branch.Changed("a")
 	_, notAsked := churn.Ignored(revision.Root, []string{"a/a.go"})
 	_, noStatus := churn.Uncommitted(revision.Root, ".")
@@ -168,7 +168,7 @@ func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 	seen := map[string]bool{}
 	for command := range strings.Lines(string(commands)) {
 		said, isTold := strings.CutPrefix(command, "GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=none GIT_OPTIONAL_LOCKS=0 GIT_INDEX_FILE=")
-		index, said, isToldMore := strings.Cut(said, " -c core.fsmonitor=false -c index.sparse=false ")
+		index, said, isToldMore := strings.Cut(said, " -c core.fsmonitor= -c index.sparse=false ")
 		if !isTold || !isToldMore {
 			t.Fatalf("a command of git was told only %q", command)
 		}
@@ -205,9 +205,9 @@ func TestAGitThatIsTooOldIsSaidSoAndReadsNothing(t *testing.T) {
 			r.commitChange(daysAgo(9), "a.go")
 			replaceGit(t, saysThatItIs+answer)
 
-			history, unread := churn.Read(r.dir, 6, present)
-			_, noRevision := churn.RevisionOf(r.dir, "HEAD")
-			_, noBranch := churn.BranchOf(r.dir, 6, present)
+			history, unread := located(t, r.dir).Read(6, present, everything)
+			_, noRevision := located(t, r.dir).RevisionOf("HEAD")
+			_, noBranch := located(t, r.dir).BranchOf(6, present)
 
 			for _, err := range []error{unread, noRevision, noBranch} {
 				if version == "" && err != nil {
@@ -227,7 +227,7 @@ func TestAGitThatIsTooOldIsSaidSoAndReadsNothing(t *testing.T) {
 		})
 	}
 	directory := t.TempDir()
-	if _, err := churn.Read(directory, 6, present); !errors.Is(err, churn.ErrNoRepository) {
+	if _, err := located(t, directory).Read(6, present, everything); !errors.Is(err, churn.ErrNoRepository) {
 		t.Errorf("outside of a repository the error is %v, whatever git there is", err)
 	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
@@ -73,7 +74,7 @@ func (s Summary) heading() string {
 	return fmt.Sprintf("Balanced Coupling Analysis: %s\n"+
 		"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"+
 		"Grade: %s"+gradeOf+" | "+scoreName+": %s | Packages: %d\nWhy this grade: %s\n",
-		s.Name, s.Report.Grade, s.balanceScore(), len(s.Project.Packages()), s.Report.Reason.Summary)
+		legible.Name(s.Name), s.Report.Grade, s.balanceScore(), len(s.Project.Packages()), s.Report.Reason.Summary)
 }
 
 var severityMarks = map[balance.Severity]string{

@@ -10,6 +10,7 @@ import (
 )
 
 func TestACommitMayHaveChangedAVariableOnlyWhenAVersionOfTheFileThatDeclaresItCannotBeParsed(t *testing.T) {
+	t.Parallel()
 	const (
 		one, two = "package hub\n\nvar Now = 1\n", "package hub\n\nvar Now = 2\n"
 		old, was = "package hub\n\nvar Old = 1\n", "package hub\n\nvar Old = 2\n"
@@ -94,6 +95,7 @@ func TestACommitMayHaveChangedAVariableOnlyWhenAVersionOfTheFileThatDeclaresItCa
 }
 
 func TestAFileThatAMergeBrokeOrMendedIsReadFromTheCommitsAroundTheMerge(t *testing.T) {
+	t.Parallel()
 	const none, now, broken = "package hub\n", "package hub\n\nvar Now = 1\n", "package hub\n\n<<<<<<< ours\n"
 	type step struct {
 		text    string

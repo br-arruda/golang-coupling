@@ -11,6 +11,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,24 +22,51 @@ import (
 // place of its files, it writes their lists among the objects, or renews the dates of those that it has; for one in two
 // parts, it renews the date of the shared one. The copy has every file and one part, and is no part of the repository.
 func indexToRead(directory string) (file string, remove func(), err error) {
-	told, err := git(directory, "", "rev-parse", "--absolute-git-dir")
+	gitDirectory, err := gitDirectoryOf(directory)
 	if err != nil {
 		return "", nil, err
 	}
-	gitDirectory := filepath.FromSlash(strings.TrimSuffix(told, "\n"))
 	file = filepath.Join(gitDirectory, "index")
 	content, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) || err == nil && !mayNeedACopy(content) {
 		return file, func() {}, nil // git takes an index that is not there as an empty one
 	}
 	if err != nil {
-		return "", nil, UnreadIndex{"cannot be read: " + err.Error()}
+		return "", nil, UnreadIndex{Why: "cannot be read: " + err.Error()}
 	}
 	whole, err := wholeIndex(directory, gitDirectory, content)
 	if err != nil {
 		return "", nil, err
 	}
 	return copyOfIndex(file, whole)
+}
+
+// gitDirectoryOf is the directory where git keeps the repository. Git is asked for it only where it is not the one named .git
+// there: in a linked worktree, in a submodule, and below the root.
+func gitDirectoryOf(directory string) (string, error) {
+	if found := filepath.Join(directory, ".git"); isRepository(found) {
+		return found, nil
+	}
+	told, err := git(directory, "", "rev-parse", "--absolute-git-dir")
+	return filepath.FromSlash(strings.TrimSuffix(told, "\n")), err
+}
+
+// headOfARepository is what git wants in the file HEAD of a repository.
+var headOfARepository = regexp.MustCompile(`^(ref:\s*refs/|[0-9a-f]{40})`)
+
+// isRepository tells a directory that git takes for a repository, by what git looks at. One that is not is passed over, and git
+// looks above.
+func isRepository(directory string) bool {
+	head, err := os.ReadFile(filepath.Join(directory, "HEAD"))
+	if err != nil || !headOfARepository.Match(head) {
+		return false
+	}
+	for _, each := range []string{"objects", "refs"} {
+		if info, err := os.Stat(filepath.Join(directory, each)); err != nil || !info.IsDir() {
+			return false
+		}
+	}
+	return true
 }
 
 // copyOfIndex writes this content with the date of the index: git compares the text of a file that changed at that moment or
@@ -132,21 +160,34 @@ const (
 type UnreadIndex struct {
 	// Why follows "the index of the repository".
 	Why string
+	// remedy is empty where git tells a person which of the two, the index or this program, is to be mended.
+	remedy string
 }
 
-// IndexRemedy is what tells a person which of the two is to be mended.
-const IndexRemedy = "see what `git status` says of it and, where it reads it, install a newer golang-coupling"
+func (u UnreadIndex) Error() string { return u.Reason() + "; " + u.Remedy() }
 
-func (u UnreadIndex) Error() string { return u.Reason() + "; " + IndexRemedy }
+// Remedy is what a person can do.
+func (u UnreadIndex) Remedy() string {
+	return cmp.Or(u.remedy, "see what `git status` says of it and, where it reads it, install a newer golang-coupling")
+}
 
 // Reason is the error without its remedy.
 func (u UnreadIndex) Reason() string { return "the index of the repository " + u.Why }
 
 // errUnknownIndex is of an index that is damaged, or of a form that did not exist when this was written.
-var errUnknownIndex = UnreadIndex{"has a form that is not known here, so it is damaged or of a newer git"}
+var errUnknownIndex = UnreadIndex{Why: "has a form that is not known here, so it is damaged or of a newer git"}
 
-// errOtherPart is of an index in two parts that git refuses, or reads as if the shared one were not there.
-var errOtherPart = UnreadIndex{"is in two parts, and does not name the shared one that is there"}
+// errOtherPart is of an index in two parts that git refuses.
+var errOtherPart = UnreadIndex{Why: "is in two parts, and does not name the shared one that is there"}
+
+// errNoPart is of an index that git wrote in two parts with index.skipHash, where the name of the shared one is only zeros. Git
+// then reads what changed as if it were all, with no error, and keeps that when it writes the index in one part.
+var errNoPart = UnreadIndex{
+	Why: "is in two parts, where index.skipHash leaves out the name of the shared one, so git itself lists files that are not so",
+	// Without the removal, git takes what it reads there for what it knows of the files, also when it resets the index.
+	remedy: "turn it off with `git config index.skipHash false`, remove the file that `git rev-parse --git-path index` names, and " +
+		"write it again with `git reset`, which changes no file of yours and leaves nothing staged",
+}
 
 // unread is what is left to read of an index. After its end it gives zeros, and says so.
 type unread struct {
@@ -249,11 +290,11 @@ func joined(entries []indexed, shared []byte, gitDirectory string, identity int)
 	rest := &unread{left: shared}
 	name := rest.next(identity)
 	if len(bytes.Trim(name, "\x00")) == 0 {
-		return nil, errOtherPart // as index.skipHash leaves it, and git then reads only what changed
+		return nil, errNoPart
 	}
 	content, err := os.ReadFile(filepath.Join(gitDirectory, "sharedindex."+hex.EncodeToString(name)))
 	if err != nil {
-		return nil, UnreadIndex{"has a shared part that cannot be read: " + err.Error()}
+		return nil, UnreadIndex{Why: "has a shared part that cannot be read: " + err.Error()}
 	}
 	if !bytes.HasSuffix(content, name) {
 		return nil, errOtherPart // its sum is its name

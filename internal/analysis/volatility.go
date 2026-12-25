@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // Declarations are what a configuration says of the package in a directory, given as an absolute path.
@@ -21,7 +23,7 @@ type Declarations interface {
 
 // DescribeVolatility gives each package of the project whose directory is known all the evidence there is of its
 // volatility: what the configuration declares for it, and its commits with their days. What the reading of the code
-// learned of it stays. The history and the error are the two that churn.Read gave. One that is no evidence counts for no
+// learned of it stays. The history and the error are the two that churn.Place.Read gave. One that is no evidence counts for no
 // package, as if it had not been read.
 func DescribeVolatility(project *coupling.Project, settings Declarations, history churn.History, noHistory error) {
 	for _, pkg := range slices.Concat(project.Packages(), project.NotRead()) {
@@ -37,6 +39,29 @@ func DescribeVolatility(project *coupling.Project, settings Declarations, histor
 			}
 		}
 		describe(project, pkg, traits)
+	}
+}
+
+// partOfTheProject tells the directories of the checkout whose commits the history counts: those that the search goes through, and
+// that of each package, as the search passes over one that is read, or told as not read, because an import names it. What is
+// outside of the analyzed directory is judged by its path from the nearest one above both.
+func partOfTheProject(project *coupling.Project, settings rules) func(directory string) bool {
+	isOfAPackage := map[string]bool{}
+	for _, pkg := range slices.Concat(project.Packages(), project.NotRead()) {
+		if traits, _ := project.Traits(pkg); traits.Directory != "" {
+			isOfAPackage[settings.placeOf(traits.Directory)] = true
+		}
+	}
+	return func(directory string) bool {
+		inside, err := filepath.Rel(settings.analyzed, directory)
+		if err != nil || isOfAPackage[directory] {
+			return true
+		}
+		inside = filepath.ToSlash(inside)
+		for inside == ".." || strings.HasPrefix(inside, "../") {
+			inside = strings.TrimPrefix(inside[len(".."):], "/")
+		}
+		return !source.IsPassedOver(inside)
 	}
 }
 

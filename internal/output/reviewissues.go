@@ -10,15 +10,15 @@ import (
 
 // attribution tells the issues of the comparison that have a changed package from the others.
 func (r Review) attribution() balance.Attribution {
-	changed := listOf(r.Changed, coupling.DirectoryName)
+	changed := listOf(r.Changed, coupling.DirectoryName) // by which the packages are found, however they are shown
 	return r.Issues.Baseline.Comparison.Attribute(balance.Sides{Before: r.Issues.Baseline.Project, After: r.Issues.Project}, changed)
 }
 
 // issues gives those that the comparison with the revision tells, and the command that makes a gate of them.
 func (r Review) issues() string {
-	title := "Issues Compared with " + r.Revision + ":\n"
+	title := "Issues Compared with " + r.since() + ":\n"
 	if r.Issues == nil {
-		return title + "  Not compared: the analyzed directory had no Go package to analyze at " + r.Revision + ", so every issue of now would read as new.\n"
+		return title + "  Not compared: the analyzed directory had no Go package to analyze at " + r.since() + ", so every issue of now would read as new.\n"
 	}
 	changed, found := r.Issues.Baseline.Comparison, r.attribution()
 	lines := []string{
@@ -45,7 +45,7 @@ func (r Review) issues() string {
 			listBelow("Worsened"+where, r.attributed(found.Worsened, isApart, now)...),
 			listBelow("Resolved"+where, r.attributed(found.Resolved, isApart, then)...))
 	}
-	parts = append(parts, listBelow("Not compared, as nobody knows what they were at "+r.Revision+":", r.attributed(unattributed(changed.NotCompared), false, now)...))
+	parts = append(parts, listBelow("Not compared, as nobody knows what they were at "+r.since()+":", r.attributed(unattributed(changed.NotCompared), false, now)...))
 	return joined("", append(parts, listBelow("A review fails no pipeline. For a gate on what is new or rose in severity:", r.shown(r.gateCommand())))...)
 }
 
@@ -108,7 +108,7 @@ func (r Review) whyApart(causes []balance.Cause) string {
 		if each == balance.OtherTie {
 			aside = ", tests aside"
 		}
-		reasons = append(reasons, fmt.Sprintf(words, r.Revision))
+		reasons = append(reasons, fmt.Sprintf(words, r.since()))
 	}
 	return "No Go file of it changed" + aside + ": " + strings.Join(reasons, ", and ") + "."
 }

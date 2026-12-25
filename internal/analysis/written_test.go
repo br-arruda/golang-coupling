@@ -13,6 +13,7 @@ import (
 
 // In each project one package writes a variable of the hub, and thirty commits change something.
 func TestAWriteIsWeighedByTheTypesOfItsPathToo(t *testing.T) {
+	t.Parallel()
 	const (
 		window = " of the window, the wide ones included, changed "
 		itself = "the type or the initial value of the variable"

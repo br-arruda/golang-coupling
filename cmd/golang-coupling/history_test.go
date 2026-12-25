@@ -12,6 +12,7 @@ import (
 )
 
 func TestTheHistoryOfTheWindowReachesTheSummaryAndTheDocument(t *testing.T) {
+	t.Parallel()
 	root := changingShop(t)
 	const volatile, stable = "Volatility: Low 0% / Medium 0% / High 100%", "Volatility: Low 100% / Medium 0% / High 0%"
 	for _, test := range []struct {
@@ -104,14 +105,16 @@ Temporal Coupling (implicit dependencies):
 // the present.
 func changingShop(t *testing.T) string {
 	t.Helper()
-	root := projectOf(t, shop)
-	git(t, root, "init", "--quiet", "--initial-branch=main")
-	for value := range 26 {
-		write(t, filepath.Join(root, "internal", "rates", "now.go"), fmt.Sprintf("package rates\n\nvar Current = %d\n", value))
-		git(t, root, "add", "--all")
-		git(t, root, "commit", "--quiet", "--message", "a change")
-	}
-	return root
+	return copyOfOne(t, "changing shop", func() string {
+		root := projectOf(t, shop)
+		git(t, root, "init", "--quiet", "--initial-branch=main")
+		for value := range 26 {
+			write(t, filepath.Join(root, "internal", "rates", "now.go"), fmt.Sprintf("package rates\n\nvar Current = %d\n", value))
+			git(t, root, "add", "--all")
+			git(t, root, "commit", "--quiet", "--message", "a change")
+		}
+		return root
+	})
 }
 
 // git gives what a command of git writes, which these tests need on the machine, three months before the present. No
@@ -131,6 +134,8 @@ func gitAt(t *testing.T, directory string, at time.Time, arguments ...string) st
 		// the maintenance after a commit, its name before git 2.29, and the daemon that watches the files. A git before
 		// 2.36 takes "false" for the name of a program, and then puts an index in two parts together.
 		"-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "core.fsmonitor=",
+		// What is written is not awaited on the disk, as git does on Windows for each object.
+		"-c", "core.fsync=none",
 	}, arguments...)...)
 	command.Dir = directory
 	date := at.Format(time.RFC3339)

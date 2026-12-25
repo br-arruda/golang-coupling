@@ -1,11 +1,11 @@
 package main
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -25,6 +25,7 @@ import (
 //	go run . --deps --output testdata/workspace-deps.golden testdata/workspace
 //	go run -ldflags "-X main.version=1.2.3" . --deps --json --output testdata/workspace-deps.json testdata/workspace
 func TestTheBuiltCommandPrintsTheTextsThatAreKept(t *testing.T) {
+	t.Parallel()
 	binary := built(t, "-ldflags", "-X main.version=1.2.3")
 	shop, workspace := filepath.Join("testdata", "shop"), filepath.Join("testdata", "workspace")
 	for file, args := range map[string][]string{
@@ -45,6 +46,7 @@ func TestTheBuiltCommandPrintsTheTextsThatAreKept(t *testing.T) {
 //
 //	go run . --check --config <copy>/stable-prices.toml --output testdata/shop-gate-passed.golden <copy>
 func TestTheBuiltCommandPrintsTheGatesThatAreKept(t *testing.T) {
+	t.Parallel()
 	binary, project := built(t), t.TempDir()
 	if err := os.CopyFS(project, os.DirFS(filepath.Join("testdata", "shop"))); err != nil {
 		t.Fatal(err)
@@ -69,6 +71,7 @@ func TestEachFileThatIsKeptIsCheckedOutWithTheSameEndsOfLinesOnEverySystem(t *te
 		t.Fatal(err)
 	}
 
+	wantRepositoryOfTheseTests(t)
 	rules := strings.Split(strings.TrimSpace(git(t, ".", append([]string{"check-attr", "eol", "--"}, kept...)...)), "\n")
 
 	if len(kept) == 0 || len(rules) != len(kept) {
@@ -77,6 +80,39 @@ func TestEachFileThatIsKeptIsCheckedOutWithTheSameEndsOfLinesOnEverySystem(t *te
 	for _, rule := range rules {
 		if !strings.HasSuffix(rule, ": eol: lf") {
 			t.Errorf("the .gitattributes files say %q, want lf", rule)
+		}
+	}
+}
+
+// wantRepositoryOfTheseTests skips a test that asks git of the files beside it where nothing says that they are in a
+// repository, as in an archive that was extracted, or where a worktree names one that is not on this machine.
+func wantRepositoryOfTheseTests(t *testing.T) {
+	t.Helper()
+	directory, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ; ; directory = filepath.Dir(directory) {
+		mark := filepath.Join(directory, ".git")
+		if info, err := os.Lstat(mark); err == nil {
+			if info.IsDir() {
+				return
+			}
+			text, err := os.ReadFile(mark)
+			if err != nil {
+				t.Fatal(err)
+			}
+			repository := strings.TrimSpace(strings.TrimPrefix(string(text), "gitdir:"))
+			if !filepath.IsAbs(repository) {
+				repository = filepath.Join(directory, repository)
+			}
+			if _, err := os.Stat(repository); errors.Is(err, fs.ErrNotExist) {
+				t.Skipf("the repository of this worktree, %s, is not here", repository)
+			}
+			return
+		}
+		if directory == filepath.Dir(directory) {
+			t.Skip("these files are in no repository of git")
 		}
 	}
 }
@@ -95,18 +131,4 @@ func expectPrinted(t *testing.T, file string, code int, command *exec.Cmd) {
 		t.Errorf("%v exited %d (error %v) and printed\n%s\nwant %d and that of %s\n%s",
 			command.Args, command.ProcessState.ExitCode(), err, got, code, file, want)
 	}
-}
-
-// built is the path of the command, built with these options.
-func built(t *testing.T, options ...string) string {
-	t.Helper()
-	binary := filepath.Join(t.TempDir(), "golang-coupling")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
-	}
-	arguments := append(append([]string{"build"}, options...), "-o", binary, ".")
-	if output, err := exec.Command("go", arguments...).CombinedOutput(); err != nil {
-		t.Fatalf("building the command: %v\n%s", err, output)
-	}
-	return binary
 }

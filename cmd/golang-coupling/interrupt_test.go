@@ -213,3 +213,21 @@ func goFilesIn(t *testing.T, directory string) int {
 	}
 	return count
 }
+
+// The tests run commands side by side in one process, which has one directory for what they write.
+func TestACommandThatEndsRemovesNothingOfAnotherOfTheSameProcess(t *testing.T) {
+	system := temporary(t)
+	_, err := untilEnded(func() (bool, error) {
+		return true, inTemporaryDirectory(func(directory string) error {
+			if _, err := untilEnded(func() (bool, error) { return true, nil }); err != nil {
+				return err
+			}
+			_, err := os.Stat(directory)
+			return err
+		})
+	})
+	if err != nil {
+		t.Error(err)
+	}
+	wantEmpty(t, system)
+}

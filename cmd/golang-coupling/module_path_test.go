@@ -56,6 +56,7 @@ func rename(t *testing.T, root, from, to string) {
 }
 
 func TestAModuleWithAnotherPathKeepsItsIssues(t *testing.T) {
+	t.Parallel()
 	for name, renamed := range map[string][][2]string{
 		"a new major version": {{"example.com/shop", "example.com/shop/v2"}},
 		"another name, that sorts after that of the other module": {{"example.com/shop", "example.com/zoo"}},
@@ -83,6 +84,7 @@ func TestAModuleWithAnotherPathKeepsItsIssues(t *testing.T) {
 
 // The file that git ignores imports a package by the path of now, and the revision has its module with another one.
 func TestCodeThatGitIgnoresKeepsItsIssuesInAModuleWithAnotherPath(t *testing.T) {
+	t.Parallel()
 	root := projectOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", ".gitignore": "gen/\n", ".coupling.toml": "[subdomains]\ncore = ['rates']\n",
 		"rates/r.go": "package rates\n\nvar Current int\n",
@@ -110,6 +112,7 @@ func TestCodeThatGitIgnoresKeepsItsIssuesInAModuleWithAnotherPath(t *testing.T) 
 }
 
 func TestAPackageInAnotherDirectoryIsAnotherPackage(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		change func(t *testing.T, root string)
 		want   []string
@@ -151,6 +154,7 @@ func TestAPackageInAnotherDirectoryIsAnotherPackage(t *testing.T) {
 }
 
 func TestTheComparisonSaysThatTheModulePathIsAnother(t *testing.T) {
+	t.Parallel()
 	root := suiteAt(t)
 	if printed := succeed(t, "--baseline", "v1", root); strings.Contains(printed, "module path") {
 		t.Errorf("the comparison with no change of a module speaks of one:\n%s", printed)
@@ -168,6 +172,7 @@ func TestTheComparisonSaysThatTheModulePathIsAnother(t *testing.T) {
 
 // The coupling that only the history shows is none of these: git gives the commits of a directory, and not where its files were.
 func TestAModuleInAnotherDirectoryKeepsItsIssuesUnlessItsPathIsAnotherToo(t *testing.T) {
+	t.Parallel()
 	const kept, lost = "\n  New: 0\n  Resolved: 1\n  Worsened: 0\n  Unchanged: 5\n", "\n  New: 5\n  Resolved: 6\n  Worsened: 0\n  Unchanged: 0\n"
 	const history = "Resolved Issues:\n  - [Medium] Hidden Coupling (diagnostic): ./shop/internal/web → ./tax\n"
 	for name, test := range map[string]struct {

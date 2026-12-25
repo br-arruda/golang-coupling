@@ -44,6 +44,27 @@ func TestAWriteSaysWhatElseGivesItItsVolatility(t *testing.T) {
 	}
 }
 
+func TestAWriteQuotesThePackageThatItNamesWhenItCannotBeReadAsItIs(t *testing.T) {
+	const doubt = "which this write depends on, as \"example.com/app/far\\x1b7.Shape\" was not found in what was read: "
+	far := appPackage("far\x1b7")
+	for want, traits := range map[string]coupling.Traits{
+		"(high volatility of \"example.com/app/far\\x1b7\", which has the type Shape that the write depends on, Core subdomain).": {Volatility: core},
+		"or the type \"example.com/app/far\\x1b7.Shape\", " + doubt: {
+			Volatility: still, Used: coupling.UseEvidence{Read: true, Changes: manyDoubtful(26, "Shape")}, Unfound: coupling.Unfound{Names: []string{"Shape"}}},
+	} {
+		project := coupling.NewProject(appModule)
+		project.AddReference(appPackage("api"), appPackage("store"), writing)
+		project.AddWrittenTypes(appPackage("api"), appPackage("store"), coupling.WrittenType{Package: far, Name: "Shape"})
+		project.Describe(appPackage("api"), coupling.Traits{Volatility: still})
+		project.Describe(appPackage("store"), coupling.Traits{Volatility: still, Used: coupling.UseEvidence{Read: true}})
+		project.Describe(far, traits)
+
+		if got := onlyIssue(t, StrongCouplings(project)); !strings.Contains(got.Description, want) {
+			t.Errorf("the finding says\n%q\nwant in it\n%q", got.Description, want)
+		}
+	}
+}
+
 func manyDoubtful(commits int, name string) []coupling.UseChange {
 	changes := make([]coupling.UseChange, commits)
 	for i := range changes {

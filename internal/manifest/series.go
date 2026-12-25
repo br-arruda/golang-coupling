@@ -17,12 +17,13 @@ type SeriesFacts struct {
 // OfSeries are the notes of a series itself, nil when there is none. The manifest of each analysis has its own.
 func OfSeries(facts SeriesFacts) []Note {
 	var all []Note
+	in := Naming{}
 	for _, each := range []Note{
-		{"series-cut", about(facts.CutAt, "The history starts at ", ", inside the window, because this is a shallow clone that does not have "+
+		{Name: "series-cut", Text: about(facts.CutAt, "The history starts at ", ", inside the window, because this is a shallow clone that does not have "+
 			"the commits before it, nor what that one changed; "+fetchAll+".")},
-		{"commits-of-partial-clone", ofPartialClone(facts.Lacking)},
-		{"commits-between-points", betweenPoints(facts)},
-		{"files-not-committed", listed(facts.Uncommitted,
+		{Name: "commits-of-partial-clone", Text: ofPartialClone(facts.Lacking)},
+		{Name: "commits-between-points", Text: betweenPoints(facts)},
+		{Name: "files-not-committed", Text: in.listed(facts.Uncommitted,
 			"file {names} has changes that are not committed, and each point is a commit, so it is at none as it is now",
 			"files {names} have changes that are not committed, and each point is a commit, so they are at none as they are now")},
 	} {
