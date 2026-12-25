@@ -82,7 +82,7 @@ func (h Hotspots) issuesOf(hotspot balance.Hotspot, names names) string {
 }
 
 func (h Hotspots) issue(issue balance.Issue, names names) string {
-	line := fmt.Sprintf("   %s %s: %s — %s", severityMarks[issue.Severity], issue.Severity, issue.Kind, names.tie(issue, ""))
+	line := fmt.Sprintf("   %s %s: %s — %s", severityMarks[issue.Severity], issue.Severity, issue.Kind, names.tie(issue))
 	if issue.Kind.Diagnostic() {
 		line += " (a diagnostic: a place to look into, and no verdict)"
 	}

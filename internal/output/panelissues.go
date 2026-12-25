@@ -7,6 +7,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // panelIssue is an issue of the document of --json, with the names that a person reads and evidence in words.
@@ -33,6 +34,8 @@ type panelIssue struct {
 // panelEvidence is a place of the code, and what is there.
 type panelEvidence struct {
 	File string `json:"file"`
+	// Name is what the terminal prints for the file, where it is another text.
+	Name string `json:"name,omitempty"`
 	// Line is absent for what the history shows, which is about a whole file.
 	Line int    `json:"line,omitempty"`
 	What string `json:"what"`
@@ -68,7 +71,7 @@ func inWords(reference coupling.Reference) string {
 	case reference.Kind == coupling.BareImport:
 		return "imports the package; which names of it the file uses is not known"
 	default:
-		return uses[reference.Kind] + " " + reference.Name
+		return uses[reference.Kind] + " " + legible.Name(reference.Name)
 	}
 }
 
@@ -109,7 +112,7 @@ func (p Panel) issues(packages []panelPackage) []panelIssue {
 		from: map[string][]coupling.Coupling{}, to: map[string][]coupling.Coupling{},
 	}
 	for place, pkg := range packages {
-		of.places[pkg.ImportPath] = place
+		of.places[pkg.is.ImportPath] = place
 	}
 	for _, pkg := range p.Project.Packages() {
 		of.packages[pkg.ImportPath] = pkg
@@ -126,9 +129,9 @@ func (p panelIssues) issue(issue balance.Issue) panelIssue {
 	return panelIssue{
 		ID: identifierOf(issue.Key()), Kind: issue.Kind, Severity: issue.Severity.String(),
 		Diagnostic: issue.Kind.Diagnostic(), CountsForGrade: issue.Graded(), Standing: standingOf(issue),
-		Source: p.names.of(issue.Source), Target: p.names.of(issue.Target),
+		Source: legible.Name(p.names.of(issue.Source)), Target: legible.Name(p.names.of(issue.Target)),
 		SourcePackage: p.placeOf(issue.Source), TargetPackage: p.placeOf(issue.Target),
-		Description: issue.Description, Action: issue.Action,
+		Description: legible.Words(issue.Description), Action: issue.Action,
 		Evidence: p.of(issue),
 	}
 }
@@ -151,14 +154,14 @@ func (p panelIssues) of(issue balance.Issue) []panelEvidence {
 		return p.strongestOfEach(p.to[issue.Target], func(c coupling.Coupling) string { return c.Source.ImportPath })
 	}
 	if function, ok := p.functions[issue]; ok {
-		return []panelEvidence{{File: function.File, Line: function.Line, What: "declares " + function.Name}}
+		return []panelEvidence{panelEvidence{File: function.File, Line: function.Line, What: "declares " + legible.Name(function.Name)}.named()}
 	}
 	if together, ok := issue.FilesTogether(p.coChanges); ok {
 		what := numbered(together.Commits, "changed in %d commit together with the other", "changed in %d commits together with the other")
 		if together.Tied > 0 {
 			what += fmt.Sprintf(", %d of them with an import between the packages", together.Tied)
 		}
-		return []panelEvidence{{File: together.FirstFile, What: what}, {File: together.SecondFile, What: what}}
+		return []panelEvidence{panelEvidence{File: together.FirstFile, What: what}.named(), panelEvidence{File: together.SecondFile, What: what}.named()}
 	}
 	return listOf(strongestFirst(p.references[tie{issue.Source, issue.Target}]), placeInWords)
 }
@@ -174,7 +177,7 @@ func whatCounts(counted []coupling.Declaration) []panelEvidence {
 		return cmp.Or(cmp.Compare(ofFile[b.File], ofFile[a.File]), cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line))
 	})
 	return listOf(sorted, func(each coupling.Declaration) panelEvidence {
-		return panelEvidence{File: each.File, Line: each.Line, What: "declares the " + string(each.Kind) + " " + each.Name}
+		return panelEvidence{File: each.File, Line: each.Line, What: "declares the " + string(each.Kind) + " " + legible.Name(each.Name)}.named()
 	})
 }
 
@@ -199,8 +202,14 @@ func strongestFirst(references []coupling.Reference) []coupling.Reference {
 	return sorted
 }
 
+// named has the file, given by its true name, as a document has it.
+func (e panelEvidence) named() panelEvidence {
+	e.File, e.Name = textOf(e.File), nameIfOther(e.File)
+	return e
+}
+
 func placeInWords(reference coupling.Reference) panelEvidence {
-	return panelEvidence{File: reference.File, Line: reference.Line, What: inWords(reference)}
+	return panelEvidence{File: reference.File, Line: reference.Line, What: inWords(reference)}.named()
 }
 
 // kinds tells of the kinds that the report has.

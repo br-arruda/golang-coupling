@@ -84,7 +84,7 @@ type Item struct {
 
 type List[T any] struct{ Items map[string]T }
 
-func (l List[T]) Add(T) {}
+func (l List[T]) Add(...T) {}
 
 func Stopper() interface{ Stop(a string) } { return nil }
 

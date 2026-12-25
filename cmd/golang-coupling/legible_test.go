@@ -315,7 +315,8 @@ func TestAnErrorAboutARevisionNamesTheDirectoryOfThePersonAndNotItsCopy(t *testi
 	}
 }
 
-func TestThePanelHasEachNameAsItIsInItsDocumentAndQuotedInItsReport(t *testing.T) {
+// The pages lead to a thing by its true name, and show the one of the terminal.
+func TestThePanelHasEachNameAsItIsAndAsTheTerminalPrintsItInItsDocumentAndQuotedInItsReport(t *testing.T) {
 	root := notLegibleShop(t)
 	asked, flags := newRequest(present)
 	if err := asked.read(flags, []string{"--web", root}); err != nil {
@@ -328,8 +329,10 @@ func TestThePanelHasEachNameAsItIsInItsDocumentAndQuotedInItsReport(t *testing.T
 		t.Fatal(err)
 	}
 	texts := textsOf(t, string(shown.Document))
-	if name := "./" + notLegible["turned"]; !slices.Contains(texts, name) {
-		t.Errorf("the document of the panel has no text %q", name)
+	for _, name := range []string{notLegible["turned"], strconv.Quote("./" + notLegible["turned"])} {
+		if !slices.Contains(texts, name) {
+			t.Errorf("the document of the panel has no text %q", name)
+		}
 	}
 	report := strings.Join(textsOf(t, string(shown.Report)), "\n")
 	if strings.Contains(report, notLegible["turned"]) || !strings.Contains(report, `turned\u202e`) {

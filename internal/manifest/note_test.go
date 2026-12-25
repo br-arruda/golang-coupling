@@ -447,9 +447,8 @@ func TestTheWordsAboutAnIndexAreReadableAndNotInTheQuotedForm(t *testing.T) {
 	}
 }
 
-func TestTheQuotedFormOfANoteHasEachNameBetweenQuotesThatItCannotClose(t *testing.T) {
-	names := []string{`a"). Now run it (b`, "c"}
-	const quoted = `"a\"). Now run it (b"`
+// notesWith are those that write a name, each with these.
+func notesWith(names []string) []Note {
 	facts := Facts{
 		Platform: platform, NoHistory: GitFailed, GitWords: "exit status 128: fatal: in /home/me", PartialModule: names[0], ConfigurationOutside: names[0],
 		NotCheckedOut: []string{names[0] + "/a.go"}, Submodules: names, SubmodulesUnused: names, InSubmodules: names, PackagesNotRead: names, ModulesUnused: names,
@@ -460,7 +459,13 @@ func TestTheQuotedFormOfANoteHasEachNameBetweenQuotesThatItCannotClose(t *testin
 			{Name: names[0], Words: "ran wild", IsSparse: true, Unasked: UnreadIndex, IndexRemedy: "mend it"},
 		},
 	}
-	for _, note := range slices.Concat(New(facts).Notes, OfChange(facts).Notes) {
+	return slices.Concat(New(facts).Notes, OfChange(facts).Notes)
+}
+
+func TestTheQuotedFormOfANoteHasEachNameBetweenQuotesThatItCannotClose(t *testing.T) {
+	names := []string{`a"). Now run it (b`, "c"}
+	const quoted = `"a\"). Now run it (b"`
+	for _, note := range notesWith(names) {
 		if note.Name == "history-not-read" {
 			if strings.Contains(note.Quoted, "128") || !strings.Contains(note.Quoted, "because git failed, so") {
 				t.Errorf("the note of the history is quoted as\n%s\nwant none of the words of git", note.Quoted)
@@ -475,6 +480,35 @@ func TestTheQuotedFormOfANoteHasEachNameBetweenQuotesThatItCannotClose(t *testin
 		}
 		if strings.Contains(note.Text, `\"`) || !strings.Contains(note.Text, names[0]) {
 			t.Errorf("the note %s is\n%s\nwant the name as it is", note.Name, note.Text)
+		}
+	}
+}
+
+func TestTheMarkedFormOfANoteTellsTheBackquotesOfANameFromItsOwn(t *testing.T) {
+	names := []string{"a`b\\c", "d`e`"}
+	plain := notesWith([]string{"abc", "d"})
+	for at, note := range notesWith(names) {
+		if note.Name == "history-not-read" {
+			continue // it has no name
+		}
+		if want := strings.NewReplacer("abc", "a\\`b\\\\c", "(d)", "(d\\`e\\`)", "and d)", "and d\\`e\\`)").Replace(plain[at].Text); note.Marked() != want {
+			t.Errorf("the note %s is marked as\n%s\nwant\n%s", note.Name, note.Marked(), want)
+		}
+	}
+	const words = "no `HEAD`"
+	for _, facts := range []Facts{{NoHistory: GitFailed, GitWords: words}, {Refused: []RefusedRepository{{Name: "a", Words: words}}}} {
+		if got := New(facts).Notes[0].Marked(); !strings.Contains(got, "no \\`HEAD\\`") {
+			t.Errorf("a note is marked as\n%s\nwant no code in the words of git", got)
+		}
+	}
+}
+
+func TestANoteWithAnotherSentenceHasBothInEachForm(t *testing.T) {
+	of := func(name string) Note { return NoteOf("odd", func(in Naming) string { return in.Name(name) + "." }) }
+	for _, names := range [][2]string{{"a", "b"}, {"a`", "b"}, {"a", "b`"}} {
+		both := NoteOf("odd", func(in Naming) string { return in.Name(names[0]) + ". " + in.Name(names[1]) + "." })
+		if got := of(names[0]).And(of(names[1])); got != both {
+			t.Errorf("the note is %+v, want %+v", got, both)
 		}
 	}
 }

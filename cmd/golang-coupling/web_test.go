@@ -159,8 +159,9 @@ func TestThePanelSaysOfTheRankingWhatTheHelpSays(t *testing.T) {
 
 // The panel is given neither --all nor --blind-spots, as it shows what both ask for.
 func TestTheReportOfThePanelIsTheWholeOneThatTheCommandPrints(t *testing.T) {
-	root := projectOf(t, shop)
-	for _, flags := range [][]string{{"--no-git"}, {"--no-git", "--max-dependents", "1", "--max-deps", "1"}} {
+	const pairs = 11 // one more than the report shows when not all are asked for
+	root := shopWithPairs(t, pairs)
+	for _, flags := range [][]string{{"--git-months", "600"}, {"--no-git"}, {"--no-git", "--max-dependents", "1", "--max-deps", "1"}} {
 		printed, err := exec.Command(built(t), append(flags, "--all", "--blind-spots", root)...).Output()
 		if err != nil {
 			t.Fatal(err)
@@ -175,6 +176,9 @@ func TestTheReportOfThePanelIsTheWholeOneThatTheCommandPrints(t *testing.T) {
 
 		if got, want := wordsOfReport(told), wordsOfReport(string(printed)); !reflect.DeepEqual(got, want) {
 			t.Errorf("with %v the words of the report of the panel are\n%q\nand those of the command\n%q", flags, got, want)
+		}
+		if of := fmt.Sprintf("%d of %d pairs of files", pairs, pairs); flags[0] != "--no-git" && !strings.Contains(told, of) {
+			t.Errorf("with %v the report of the panel is\n%s\nwant in it %q", flags, told, of)
 		}
 		for _, cut := range []string{"--all", "--blind-spots"} {
 			if strings.Contains(told, cut) {

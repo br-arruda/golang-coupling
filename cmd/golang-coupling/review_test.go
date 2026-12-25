@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -222,7 +223,9 @@ func TestTheCommandOfTheTestsRunsFromWhereTheReviewWasAskedForWhateverTheFormOfT
 func TestTheCommandsOfAReviewHaveTheFlagsThatChangeWhatIsJudged(t *testing.T) {
 	root := changedShop(t)
 	t.Chdir(root)
-	write(t, filepath.Join(root, "my limits.toml"), "")
+	for _, name := range []string{"my limits.toml", "-c.toml", "--%"} {
+		write(t, filepath.Join(root, name), "")
+	}
 	const gate = "golang-coupling --check --baseline v1"
 	for _, test := range []struct {
 		flags []string
@@ -230,6 +233,7 @@ func TestTheCommandsOfAReviewHaveTheFlagsThatChangeWhatIsJudged(t *testing.T) {
 	}{
 		{nil, ""}, {[]string{"--all"}, ""},
 		{[]string{"--config", "my limits.toml"}, " --config 'my limits.toml'"},
+		{[]string{"--config=-c.toml"}, " --config ./-c.toml"}, {[]string{"--config=--%"}, " --config ./--%"}, // PowerShell parts the first, and drops the second
 		{[]string{"--max-dependents", "1", "--max-deps", "2", "--git-months=3"}, " --git-months 3 --max-deps 2 --max-dependents 1"},
 		{[]string{"-c", "my limits.toml", "--max-deps", "7", "--json"}, ""},
 	} {
@@ -243,6 +247,52 @@ func TestTheCommandsOfAReviewHaveTheFlagsThatChangeWhatIsJudged(t *testing.T) {
 		if !strings.Contains(printed, "\n    "+gate+test.want+"\n") {
 			t.Errorf("with %q the review is\n%s\nwant the gate %s", test.flags, printed, gate+test.want)
 		}
+	}
+}
+
+// The system follows the link before it goes up, as git, the Go tool and a shell do with the path of a file.
+func TestAPathThatGoesUpFromALinkIsTheOneThatTheSystemReads(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows goes up by the text of a path, before it looks for a link")
+	}
+	const test = "package sub\n\nimport \"testing\"\n\nfunc TestOf%s(*testing.T) {}\n"
+	root := t.TempDir()
+	for _, each := range []string{"near", "far"} {
+		directory := filepath.Join(root, each)
+		write(t, filepath.Join(directory, "sub", "go.mod"), "module example.com/"+each+"\n\ngo 1.24\n")
+		write(t, filepath.Join(directory, "sub", "s.go"), "package sub\n")
+		write(t, filepath.Join(directory, "sub", "s_test.go"), fmt.Sprintf(test, each))
+		git(t, directory, "init", "--quiet")
+		git(t, directory, "add", "--all")
+		git(t, directory, "commit", "--quiet", "--message", each)
+		write(t, filepath.Join(directory, "sub", "s.go"), "package sub\n\nfunc New() {}\n")
+	}
+	write(t, filepath.Join(root, "far", "in", "kept"), "")
+	write(t, filepath.Join(root, "far", "c.toml"), "nonsense = 1\n")
+	if err := os.Symlink(filepath.Join(root, "far", "in"), filepath.Join(root, "near", "link")); err != nil {
+		t.Skipf("this system does not let the tests make a link: %v", err)
+	}
+	for _, from := range []struct{ directory, path string }{{"near", "link/../sub"}, {"near", "link/../sub/..."}, {"near/link", "../sub"}} {
+		t.Run(from.directory+" "+from.path, func(t *testing.T) {
+			t.Chdir(filepath.Join(root, from.directory))
+
+			printed := succeed(t, "--changed-since", "HEAD", from.path)
+
+			at := strings.TrimSuffix(from.path, "/...")
+			if want := "\n    go test -C " + at + " .\n"; !strings.Contains(printed, "example.com/far") || !strings.Contains(printed, want) {
+				t.Errorf("the review is\n%s\nwant the one of far, with the command%s", printed, want)
+			}
+			run := exec.Command("go", "test", "-C", at, "-v", ".")
+			run.Env = append(os.Environ(), "GOWORK=off")
+			if got, err := run.CombinedOutput(); err != nil || !strings.Contains(string(got), "TestOffar") {
+				t.Errorf("the command gives (%v)\n%s\nwant the tests of far", err, got)
+			}
+		})
+	}
+	t.Chdir(filepath.Join(root, "near"))
+	var stdout, stderr strings.Builder
+	if status := run([]string{"--config", "link/../c.toml", "sub"}, present, &stdout, &stderr); status == 0 || !strings.Contains(stderr.String(), "nonsense") {
+		t.Errorf("the command exits %d with the error %q, want the one of the configuration beside what the link leads to", status, stderr.String())
 	}
 }
 

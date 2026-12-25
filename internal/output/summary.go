@@ -153,11 +153,13 @@ type style struct {
 	// mark is around the name of a blind spot.
 	mark string
 	list func(title string, lines ...string) string
-	// text prepares a sentence that has names in it.
+	// text prepares a sentence of the command, and note that of a note, which has names in it.
 	text func(string) string
+	note func(manifest.Note) string
 }
 
-var plain = style{title: "Not Analyzed (blind spots):\n", list: section, text: func(text string) string { return text }}
+var plain = style{title: "Not Analyzed (blind spots):\n", list: section,
+	text: func(text string) string { return text }, note: func(note manifest.Note) string { return note.Text }}
 
 // notAnalyzed tells what this run lost and what no run sees, so that no issue is not read as no problem.
 // The other notes, if any, come between the two.
@@ -167,7 +169,7 @@ func (s Summary) notAnalyzed(in style, others ...string) string {
 }
 
 func noteLines(in style, notes []manifest.Note) []string {
-	return listOf(notes, func(note manifest.Note) string { return "- " + in.text(note.Text) })
+	return listOf(notes, func(note manifest.Note) string { return "- " + in.note(note) })
 }
 
 func (s Summary) blindSpots(in style) string {
