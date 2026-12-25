@@ -53,6 +53,14 @@ func lookOnlyInCommands(t *testing.T, clone string) {
 // sparseShop is a clone of the changing shop, made with these options, whose sparse checkout has only its command.
 func sparseShop(t *testing.T, options ...string) string {
 	t.Helper()
+	if len(options) == 0 {
+		return copyOfOne(t, "sparse shop", func() string { return newSparseShop(t) })
+	}
+	return newSparseShop(t, options...)
+}
+
+func newSparseShop(t *testing.T, options ...string) string {
+	t.Helper()
 	repository := changingShop(t)
 	write(t, filepath.Join(repository, "cmd", "shop", "main.go"), "package main\n\nvar Port = 80\n\nfunc main() {}\n")
 	git(t, repository, "add", "--all")

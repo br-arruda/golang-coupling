@@ -75,6 +75,8 @@ func gitAt(t *testing.T, directory string, at time.Time, arguments ...string) {
 		// the maintenance after a commit, its name before git 2.29, and the daemon that watches the files. A git before
 		// 2.36 takes "false" for the name of a program, and then puts an index in two parts together.
 		"-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "core.fsmonitor=",
+		// What is written is not awaited on the disk, as git does on Windows for each object.
+		"-c", "core.fsync=none",
 	}, arguments...)...)
 	command.Dir = directory
 	date := at.Format(time.RFC3339)

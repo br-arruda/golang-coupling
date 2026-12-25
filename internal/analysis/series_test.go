@@ -39,6 +39,7 @@ func analyzedAt(t *testing.T, moment analysis.Moment) *analysis.Analysis {
 }
 
 func TestTheMomentsOfASeriesAreSpreadEvenlyFromTheOldestCommitToTheNewest(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, writesAVariable) // of nine days before
 	for day := range 9 {
 		commitChangeAt(t, repository, present.AddDate(0, 0, day-8), filepath.Join(repository, "internal", "web", "web.go"))
@@ -86,6 +87,7 @@ func TestTheCommitsOfASeriesAreThoseThatChangedWhatIsAnalyzed(t *testing.T) {
 }
 
 func TestAMomentIsAnalyzedAsTheDirectoryWasOnItsDayWithTheConfigurationOfNow(t *testing.T) {
+	t.Parallel()
 	files := maps.Clone(writesAVariable)
 	files["internal/tax/tax.go"] = "package tax\n"
 	repository := repositoryOf(t, files)
@@ -214,6 +216,7 @@ func noteOf(found *analysis.Analysis, name string) string {
 }
 
 func TestTheNewestMomentOfACleanTreeIsTheAnalysisOfNow(t *testing.T) {
+	t.Parallel()
 	links := repositoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "web/web.go": "package web\n", "gen/gen.go": "package gen\n\nvar X int\n", "set.txt": writesTheGenerated, "to-set": "../set.txt"})
 	git(t, links, "update-index", "--add", "--cacheinfo", "120000,"+objectOf(t, links, "HEAD:to-set")+",web/set.go")
 	git(t, links, "commit", "--quiet", "--message", "a link")

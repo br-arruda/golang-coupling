@@ -67,6 +67,7 @@ func runAt(t *testing.T, options analysis.Options, revision string) *analysis.An
 }
 
 func TestARevisionIsAnalyzedAsACheckoutOfItWouldBe(t *testing.T) {
+	t.Parallel()
 	const declared = "[analysis]\nexclude = ['services/shop/internal/skip/**', '%s']\nprelude_packages = ['services/shop/internal/bill']\n" +
 		"[subdomains]\ncore = ['services/shop/internal/rates']\n[volatility]\nlow = ['services/shop/internal/old']\n"
 	repository := shopThatChanged(t)

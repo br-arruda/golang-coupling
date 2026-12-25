@@ -139,6 +139,7 @@ func TestATypeThatIsNotExportedIsUsedByWhatItGives(t *testing.T) {
 }
 
 func TestWhatIsLeftOfAPackageThatIsGoneOrHasAnotherPathIsFoundByThePathThatItHad(t *testing.T) {
+	t.Parallel()
 	const old = "package old\n\nfunc Old() {}\n"
 	const user = "package web\n\nimport \"example.com/shop/old\"\n\nfunc Serve() { old.Old() }\n"
 	_, gone := usesAfter(t, map[string]string{"go.mod": goModOfShop, "old/old.go": old, "web/web.go": user}, map[string]string{"old/old.go": ""})
@@ -174,6 +175,7 @@ func TestNothingIsLookedForWhenNothingThatWasThereIsOtherwise(t *testing.T) {
 }
 
 func TestWhoElseMayUseAPackageFollowsFromWhereItIsAndFromWhatWasRead(t *testing.T) {
+	t.Parallel()
 	const before, after = "package p\n\nfunc F() {}\n", "package p\n\nfunc F(a int) {}\n"
 	files, changed := map[string]string{"shop/go.mod": goModOfShop, "tool/go.mod": "module example.com/all/internal/tool\n"}, map[string]string{}
 	for _, each := range []string{"shop/p.go", "shop/lib/p.go", "shop/internal/p.go", "shop/lib/internal/deep/p.go", "shop/internals/p.go", "tool/p.go", "tool/internal/p.go"} {
@@ -201,6 +203,7 @@ func TestWhoElseMayUseAPackageFollowsFromWhereItIsAndFromWhatWasRead(t *testing.
 }
 
 func TestTheNotesOfAReviewAreThoseOfAWholeReadingAndThoseOfTheRevisionAreApart(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"go.mod": goModOfShop, ".gitignore": "ignored.go\n",
 		"store/store.go": "package store\n\nfunc Open() {}\n\nfunc Close() {}\n",
@@ -274,6 +277,7 @@ func TestAStructThatChangedForALiteralWithNoKeysIsNotKnownToWhenNoneWasFound(t *
 
 // A literal with no keys gives its values by the places of the fields, which no name in it shows.
 func TestALiteralWithNoKeysIsShownFirstWhenTheStructChangedForIt(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"go.mod":         goModOfShop,
 		"store/store.go": "package store\n\ntype Pair struct {\n\tFrom string\n\tTo   string\n}\n",
@@ -317,6 +321,7 @@ func TestALiteralWithNoKeysIsShownFirstWhenTheStructChangedForIt(t *testing.T) {
 
 // What a use is of is known at the revision, by the declaration that is gone from the working tree.
 func TestAUseThatIsLeftIsOfTheKindThatItWasOf(t *testing.T) {
+	t.Parallel()
 	const kept = "package store\n\ntype Box struct{ Kept int }\n\nvar B Box\n"
 	const gone = "package store\n\ntype Box struct {\n\tKept int\n\tSize int\n\tDo   func()\n}\n\nvar B Box\n\nfunc (Box) Shut() {}\n\n" +
 		"var V int\n\nvar F func()\n\nconst C = 1\n\nfunc G() {}\n\ntype T int\n\ntype S struct{ A int }\n\ntype I interface{ M() }\n"

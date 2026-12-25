@@ -82,6 +82,7 @@ func shopWithTests() map[string]string {
 }
 
 func TestTheCandidatesOfAChangeHaveTheirReasons(t *testing.T) {
+	t.Parallel()
 	const (
 		changed  = "store example.com/shop/store from .: changed\n"
 		imported = "e2e example.com/shop/e2e from .: imports store\nslow example.com/shop/slow from .: imports store not built\n" +

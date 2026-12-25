@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -130,18 +129,4 @@ func expectPrinted(t *testing.T, file string, code int, command *exec.Cmd) {
 		t.Errorf("%v exited %d (error %v) and printed\n%s\nwant %d and that of %s\n%s",
 			command.Args, command.ProcessState.ExitCode(), err, got, code, file, want)
 	}
-}
-
-// built is the path of the command, built with these options.
-func built(t *testing.T, options ...string) string {
-	t.Helper()
-	binary := filepath.Join(t.TempDir(), "golang-coupling")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
-	}
-	arguments := append(append([]string{"build"}, options...), "-o", binary, ".")
-	if output, err := exec.Command("go", arguments...).CombinedOutput(); err != nil {
-		t.Fatalf("building the command: %v\n%s", err, output)
-	}
-	return binary
 }

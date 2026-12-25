@@ -372,6 +372,7 @@ func TestAnAliasInAFileThatGitIgnoresNamesAReceiverOnBothSides(t *testing.T) {
 }
 
 func TestWhatAnotherPackageReachesOfATypeThatIsNotExportedIsToldByTheWholePackageOfBothSides(t *testing.T) {
+	t.Parallel()
 	const file = "package kit\n\ntype hidden struct{ F, G int }\n\nfunc (hidden) M(a int) {}\n"
 	for name, test := range map[string]struct{ before, after, want string }{
 		"nobody gives it":            {"package kit\n", "package kit\n", "changed-inside hidden changed-inside hidden.M"},

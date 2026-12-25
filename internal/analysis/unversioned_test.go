@@ -148,6 +148,7 @@ func everyInput(t *testing.T, withLinks bool) string {
 }
 
 func TestWhateverAnAnalysisOfNowReadsIsUnchangedInACheckoutWithNoChange(t *testing.T) {
+	t.Parallel()
 	const follows = " files that no revision has were taken as unchanged, with what the checkout has now, so what changed in such a file is not told: "
 	const ignored = " that git ignores (apart/go.mod, tool/go.mod, go.work, gen/ignored_beside.go, gen/ignored_test.go and "
 	const ofSubmodules = " more), 3 of submodules (lib/go.mod, lib/ignored.go, lib/lib.go), "
@@ -179,6 +180,7 @@ func TestWhateverAnAnalysisOfNowReadsIsUnchangedInACheckoutWithNoChange(t *testi
 }
 
 func TestWhatTheChangeDidWithCodeOfNoRevisionIsStillNew(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"go.mod": "module example.com/shop\n", "web/web.go": "package web\n", ".gitignore": "/gen/\nforced.go\n",
 		".coupling.toml": "[subdomains]\ncore = ['gen', 'lib']\n"}
 	inner, outside := repositoryOf(t, map[string]string{"gen.go": "package gen\n\nvar X int\n"}), directoryOf(t, map[string]string{"x.go": writesTheGenerated})
