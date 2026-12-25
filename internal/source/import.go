@@ -105,14 +105,14 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 		u.add(u.target(importPath), reference)
 		u.explainByImport(of, importPath, reference.Name)
 		if u.unreadFor(u.pkg, importPath) != nil {
-			u.keepWithLost(selector.Sel, around)
+			u.keepWithLost(u.target(importPath), selector.Sel, around)
 		}
 	case pkg.Imported().Scope().Lookup(selector.Sel.Name) != nil:
 		u.used[qualifier.Name] = true // addUse adds the reference
 	default:
 		u.lacking[importPath] = true
 		u.explainByImport(of, importPath, reference.Name)
-		u.keepWithLost(selector.Sel, around)
+		u.keepWithLost(u.target(importPath), selector.Sel, around)
 		if !u.isTrusted(importPath, u.pkg) && !u.isGenerated { // of any other package it is a mistake of the code
 			u.missing[importPath+"."+selector.Sel.Name] = true
 			u.byPath[importPath].unfound[selector.Sel.Name] = true
@@ -121,11 +121,11 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 	}
 }
 
-// keepWithLost keeps where something is declared with a name that was not found in a package of the project. An interface that another
+// keepWithLost keeps where something is declared with a name that was not found in this package of the project. An interface that another
 // one embeds has no declaration there, so it is of the type that has it.
-func (u *user) keepWithLost(name *ast.Ident, around []ast.Node) {
+func (u *user) keepWithLost(of coupling.Package, name *ast.Ident, around []ast.Node) {
 	for _, at := range slices.Concat(declaredWithName(name, around).at, interfacesAround(around)) {
-		u.withLost[at] = true
+		u.withLost[at] = append(u.withLost[at], coupling.WrittenType{Package: of, Name: name.Name})
 	}
 }
 
@@ -213,7 +213,7 @@ func (u *user) attribute(name string, to *imported) {
 		u.explainByImport(each.of, to.path, each.reference.Name)
 		if u.unreadFor(u.pkg, to.path) != nil {
 			for _, at := range each.embedding {
-				u.withLost[at] = true
+				u.withLost[at] = append(u.withLost[at], coupling.WrittenType{Package: u.target(to.path), Name: each.reference.Name})
 			}
 		}
 	}

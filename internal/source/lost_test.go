@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/source"
@@ -56,6 +57,58 @@ func TestAKeyIsNoLostNameWhenTheTypeOfTheLiteralIsFromOutside(t *testing.T) {
 
 			if !slices.Equal(got, test.want) {
 				t.Errorf("%s\nloses %q, want %q", test.code, got, test.want)
+			}
+		})
+	}
+}
+
+// What a type has from another one that is gone is of the package of that one, which no name in the file tells.
+func TestAMemberMayBeOfATypeThatIsGone(t *testing.T) {
+	for name, test := range map[string]struct {
+		code string
+		want string // the packages of the types that may have it
+	}{
+		"a field that comes by a type that is embedded": {"func f(o *store.Part) { o.X = 1 }", "gen"},
+		"its method":                           {"func f(o *store.Part) { o.Do() }", "gen"},
+		"its field in a literal":               {"var x = store.Part{X: 1}", "gen"},
+		"through two types":                    {"func f(o store.Deep) { o.X = 1 }", "gen"},
+		"through one that is only one":         {"func f(o store.Same) { o.X = 1 }", "gen"},
+		"in one of a package that is absent":   {"func f(o store.Absent) { o.X = 1 }", "absent"},
+		"in one beside a type from outside":    {"func f(o store.Beside) { o.X = 1 }", "gen"},
+		"in an interface":                      {"func f(o store.Doer) { o.Do() }", "gen"},
+		"of what a function gives":             {"func f() { store.New().X = 1 }", "gen"},
+		"of what a variable has":               {"func f() { y := store.Default; y.X = 1 }", "gen"},
+		"of a declared variable of a function": {"func f() { var y = store.Default; z := y; z.X = 1 }", "gen"},
+		"of what a loop gives":                 {"func f() { for _, y := range store.All { y.X = 1 } }", "gen"},
+		"of a parameter":                       {"func f(y []store.Same) { y[0].X = 1 }", "gen"},
+		"of another value beside one":          {"func f() { y, z := outside.F(), store.Default; y.X = 1; _ = z }", ""},
+		"of another value after one":           {"func f() { z := store.Default; y := outside.F(); y.X = 1; _ = z }", ""},
+		"of a type from outside":               {"func f(o store.Mixed) { o.X = 1; _ = store.Mixed{X: 1} }", ""},
+		"what a function from outside gives":   {"func f() { store.Outside.X = 1; outside.F().X = 1 }", ""},
+		"beside a field that is of one":        {"func f(o store.Holder) { o.X = 1 }", ""},
+		"that is there":                        {"func f(o store.Part) { o.Own = 1; o.Gone.X = 1 }", "gen"},
+		"that is there alone":                  {"func f(o store.Part) { o.Own = 1 }", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := write(t, map[string]string{
+				"go.mod":     "module example.com/a\n\ngo 1.27\n",
+				"gen/gen.go": "package gen\n",
+				"store/store.go": "package store\n\nimport (\n\t\"example.com/a/absent\"\n\t\"example.com/a/gen\"\n\n\t\"example.org/outside\"\n)\n\n" +
+					"type Part struct {\n\tgen.Gone\n\tOwn int\n}\n\ntype Deep struct{ *Part }\n\ntype Same gen.Gone\n\ntype Absent struct{ absent.T }\n\n" +
+					"type Beside struct {\n\toutside.T\n\tgen.Gone\n}\n\ntype Doer interface{ gen.Doer }\n\ntype Mixed struct{ outside.T }\n\n" +
+					"type Holder struct {\n\toutside.T\n\tHeld gen.Gone\n}\n\nfunc New() *gen.Gone { return nil }\n\nvar Default gen.Gone\n\nvar All []gen.Gone\n\nvar Outside = outside.F()\n",
+				"use/use.go": "package use\n\nimport (\n\t\"example.com/a/store\"\n\n\t\"example.org/outside\"\n)\n\n" + test.code + "\n",
+			})
+
+			var got []string
+			for each := range source.Read(find(t, root)).MayUse {
+				if each.Source.ImportPath == "example.com/a/use" {
+					got = append(got, strings.TrimPrefix(each.Target.ImportPath, "example.com/a/"))
+				}
+			}
+
+			if strings.Join(got, " ") != test.want {
+				t.Errorf("%s\nmay use %q, want %q", test.code, got, test.want)
 			}
 		})
 	}

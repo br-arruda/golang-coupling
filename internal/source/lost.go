@@ -37,6 +37,7 @@ func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
 	}
 	holders, isKnown := u.holdersOf(u.info.TypeOf(selector.X))
 	if !isKnown {
+		u.keepMember(u.info.TypeOf(selector.X), u.valueOf(selector.X), around)
 		return
 	}
 	if value := u.valueOf(selector.X); value != nil && len(holders) == 0 {
@@ -67,10 +68,10 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 		before := len(u.lost)
 		u.addLostOfPackage(pkg.types, at.withoutParentheses(), name)
 		if isInFront {
-			u.inFront = append(u.inFront, lostInFront{slices.Clone(u.lost[before:]), name, slices.Clone(around)})
+			u.inFront = append(u.inFront, lostInFront{slices.Clone(u.lost[before:]), pkg.identity(), name, slices.Clone(around)})
 			u.lost = u.lost[:before]
 		} else {
-			u.keepWithLost(name, around)
+			u.keepWithLost(pkg.identity(), name, around)
 		}
 	}
 }
@@ -89,6 +90,7 @@ func (u *user) withADot() []*unit {
 // lostInFront are the uses of a name in front of a dot that nothing declares, which may be the one of an import, and where it is.
 type lostInFront struct {
 	uses   []Lost
+	of     coupling.Package
 	name   *ast.Ident
 	around []ast.Node
 }
@@ -103,7 +105,7 @@ func (u *user) addLostInFront() {
 		for _, use := range each.uses {
 			if _, isLeft := u.undeclared[use.Reference.Name]; isLeft {
 				u.lost = append(u.lost, use)
-				u.keepWithLost(each.name, each.around)
+				u.keepWithLost(each.of, each.name, each.around)
 			}
 		}
 	}

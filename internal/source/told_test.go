@@ -210,6 +210,7 @@ func TestTheSameProjectIsToldTheSameWhereverItIs(t *testing.T) {
 		Cycles:         [][]string{{"m/a", "m/b"}},
 		OutsideNotRead: true,
 		MayConvert:     map[source.Tie]bool{},
+		MayUse:         map[source.Tie]bool{},
 		Unkeyed:        map[coupling.Use]bool{},
 		Embedded:       map[source.TypeName]bool{},
 		Embedding:      map[source.TypeName]bool{},

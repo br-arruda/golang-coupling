@@ -22,7 +22,9 @@ func (u *user) addLostKey(name *ast.Ident, literal *ast.CompositeLit, around []a
 	of, written := u.info.TypeOf(literal), typeWritten(literal, around)
 	switch {
 	case structOf(of) != nil:
-		if holders, isKnown := u.holdersOf(of); isKnown && len(holders) > 0 {
+		if holders, isKnown := u.holdersOf(of); !isKnown {
+			u.keepMember(of, nil, around)
+		} else if len(holders) > 0 {
 			u.addLost(holders[0].Pkg(), u.nameOf(holders[0])+"."+name.Name, coupling.LiteralField, name, true)
 		}
 		return true

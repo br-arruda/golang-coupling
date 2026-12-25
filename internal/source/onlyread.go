@@ -166,7 +166,7 @@ func (u *user) keepUnknown(name *ast.Ident, around []ast.Node) {
 	switch {
 	case isDeclaration:
 	case object == nil && u.isOfThisPackage(name, around) && !isMember(name, around) && u.meaningOf(name, around) == nil:
-		u.keepWithLost(name, around)
+		u.keepWithLost(u.pkg.identity(), name, around)
 	case object != nil && u.byPath[pathOf(object)] != nil && typeGivenBy(object) != nil && typeGivenBy(object).Underlying() == types.Typ[types.Invalid]:
 		for _, at := range declaredWithName(name, around).at {
 			u.withUnknown[at] = append(u.withUnknown[at], origin(object))
@@ -190,6 +190,7 @@ func isMember(name *ast.Ident, around []ast.Node) bool {
 // found: it may be an unsafe pointer, or be made one, as may be anything that is not found. One from outside the project tells nothing.
 func (r *reader) settleOfUnknown() {
 	r.settleKeys()
+	r.settleMembers()
 	for _, each := range r.ofUnknown {
 		if !r.isOfLost(each.from, each.lacking, map[types.Object]bool{}) {
 			continue
@@ -244,14 +245,30 @@ func (r *reader) mayHaveLostMember(of types.Type, seen map[types.Object]bool) bo
 
 // restsOnLost says whether the type of what is declared is not known for a name of the project that was not found.
 func (r *reader) restsOnLost(object types.Object, seen map[types.Object]bool) bool {
+	return len(r.lostBehind(object, seen)) > 0
+}
+
+// lostBehind are the types for which the one of what is declared is not known: those of the project that were not found, by the name in
+// the text of the declaration or of one that it rests on. One of which nothing tells the package is there with none.
+func (r *reader) lostBehind(object types.Object, seen map[types.Object]bool) []coupling.WrittenType {
 	object = origin(object)
 	pkg := r.byPath[pathOf(object)]
 	if pkg == nil || seen[object] {
-		return false
+		return nil
 	}
 	seen[object] = true
 	why := pkg.reasons[object.Pos()]
-	return r.withLost[object.Pos()] || len(why.lost) > 0 || why.isUntold || why.isUnfound || r.isOfLost(slices.Concat(why.beside, r.withUnknown[object.Pos()]), why.lacking, seen)
+	lost := slices.Concat(r.withLost[object.Pos()], why.lost)
+	if why.isUntold {
+		lost = append(lost, coupling.WrittenType{})
+	}
+	if why.isUnfound || r.isOfLost(nil, why.lacking, seen) {
+		lost = append(lost, coupling.WrittenType{Package: pkg.identity()})
+	}
+	for _, each := range slices.Concat(why.beside, r.withUnknown[object.Pos()]) {
+		lost = append(lost, r.lostBehind(each, seen)...)
+	}
+	return lost
 }
 
 // isOfLost says whether any of these declarations rests on a name that was not found, or any of these types may have lost a member.

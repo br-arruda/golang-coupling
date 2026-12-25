@@ -55,9 +55,13 @@ type reader struct {
 	// ofUnknown are the conversions of a value whose type is not known, which are such ones when that is for a name that was not found.
 	ofUnknown []ofUnknown
 	// withLost are where something is declared with a name that a package of the project, which was read, does not have.
-	withLost map[token.Pos]bool
-	// keys are those of literals that are a name of the project when the type of the literal is of it.
-	keys []lostKey
+	withLost map[token.Pos][]coupling.WrittenType
+	// keys are those of literals that are a name of the project when the type of the literal is of it, and ofMembers the uses of what a type
+	// that is not known may have.
+	keys      []lostKey
+	ofMembers []memberOfUnknown
+	// mayUse are the packages of which one may use what the other had of a type that is gone.
+	mayUse map[Tie]bool
 	// withUnknown are, by where something is declared, the declarations of the project whose own type is not known and that it names.
 	withUnknown map[token.Pos][]types.Object
 	// unkeyed are the uses of a field that are a value in a struct literal with no keys.
@@ -122,7 +126,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
-		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, converted: map[Tie]bool{}, withLost: map[token.Pos]bool{}, withUnknown: map[token.Pos][]types.Object{},
+		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, converted: map[Tie]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, withUnknown: map[token.Pos][]types.Object{},
 		unread: map[string]*unread{}, found: found,
 	}
 	notRead, tests := map[string][]string{}, map[string][]string{}

@@ -16,21 +16,35 @@ type lack struct {
 	source, target string
 	// name is what the package does not declare, empty when there is no package.
 	name string
+	// isUnread says that there is no package, also where the code names only what has something of it.
+	isUnread bool
 }
+
+// ofMember is the name of a use of what a type may have from one that was not found, whose package no name in the code tells.
+const ofMember = "."
 
 // lacks are those of the reading. A package that the configuration leaves out is none: it is left out of both sides, there or not.
 func (a *Analysis) lacks() map[lack]bool {
 	lacks := map[lack]bool{}
 	for _, each := range a.reading.Lost {
-		lacks[lack{each.Source.ImportPath, each.Target.ImportPath, each.Reference.Name}] = true
+		lacks[lack{source: each.Source.ImportPath, target: each.Target.ImportPath, name: each.Reference.Name}] = true
 	}
 	isUnread := map[string]bool{}
 	for _, each := range a.reading.Unread {
 		isUnread[each.ImportPath] = each.ImportPath != "" && !a.settings.Excludes(filepath.Join(each.Directory, "any.go"))
 	}
+	isRead := map[string]bool{}
+	for _, each := range a.found.Packages {
+		isRead[each.ImportPath] = true
+	}
+	for each := range a.reading.MayUse {
+		if target := each.Target.ImportPath; isRead[target] || isUnread[target] {
+			lacks[lack{each.Source.ImportPath, target, ofMember, isUnread[target]}] = true
+		}
+	}
 	for _, each := range a.reading.Project.Couplings() {
 		if isUnread[each.Target.ImportPath] {
-			lacks[lack{source: each.Source.ImportPath, target: each.Target.ImportPath}] = true
+			lacks[lack{source: each.Source.ImportPath, target: each.Target.ImportPath, isUnread: true}] = true
 		}
 	}
 	return lacks
@@ -57,7 +71,7 @@ func (a *Analysis) findUnknown(now *Analysis) unknown {
 	for each := range a.lacks() {
 		ends := balance.Ends{Source: each.source, Target: each.target}
 		a.Unsure.Lacking[ends] = true
-		if each.name == "" && lacksNow[each] {
+		if each.isUnread && lacksNow[each] {
 			continue // what the code does with a package that was read on no side is told by the code alone, on both
 		}
 		isStrong[ends] = isStrong[ends] || each.name == "" || strong[ends]
