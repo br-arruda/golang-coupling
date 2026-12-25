@@ -33,14 +33,12 @@ type checkout struct {
 	// hasRules says that rules tell which files git has there. A person may also leave out files one by one.
 	hasRules bool
 	index    index
-	// aside is a directory for what git has to write to answer.
-	aside string
 }
 
-func checkoutOf(root, aside string) (checkout, error) {
+func checkoutOf(root string) (checkout, error) {
 	index, err := indexOf(root, root)
 	return checkout{
-		root: root, hasNoLinks: setting(root, "core.symlinks") == "false", hasRules: setting(root, "core.sparseCheckout") == "true", index: index, aside: aside,
+		root: root, hasNoLinks: setting(root, "core.symlinks") == "false", hasRules: setting(root, "core.sparseCheckout") == "true", index: index,
 	}, err
 }
 
@@ -100,15 +98,11 @@ func (c checkout) leavesOut(files []string) (map[string]bool, error) {
 // the rules on an index with only these files, which is aside with an empty working tree. The index of the repository, its
 // working tree and its objects are neither read nor written.
 func (c checkout) keptInAnotherIndex(files []string) (kept string, err error) {
-	aside, err := os.MkdirTemp(c.aside, "rules-")
+	aside, remove, err := Temporary("rules")
 	if err != nil {
 		return "", err
 	}
-	defer func() { err = errors.Join(err, os.RemoveAll(aside)) }()
-	aside, err = filepath.Abs(aside)
-	if err != nil {
-		return "", err
-	}
+	defer func() { err = errors.Join(err, remove()) }()
 	run := func(input string, arguments ...string) (string, error) {
 		command := gitCommand(c.root, input, append([]string{
 			"--work-tree=" + aside,
