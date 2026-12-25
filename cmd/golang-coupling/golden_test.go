@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -69,6 +70,7 @@ func TestEachFileThatIsKeptIsCheckedOutWithTheSameEndsOfLinesOnEverySystem(t *te
 		t.Fatal(err)
 	}
 
+	wantRepositoryOfTheseTests(t)
 	rules := strings.Split(strings.TrimSpace(git(t, ".", append([]string{"check-attr", "eol", "--"}, kept...)...)), "\n")
 
 	if len(kept) == 0 || len(rules) != len(kept) {
@@ -77,6 +79,39 @@ func TestEachFileThatIsKeptIsCheckedOutWithTheSameEndsOfLinesOnEverySystem(t *te
 	for _, rule := range rules {
 		if !strings.HasSuffix(rule, ": eol: lf") {
 			t.Errorf("the .gitattributes files say %q, want lf", rule)
+		}
+	}
+}
+
+// wantRepositoryOfTheseTests skips a test that asks git of the files beside it where nothing says that they are in a
+// repository, as in an archive that was extracted, or where a worktree names one that is not on this machine.
+func wantRepositoryOfTheseTests(t *testing.T) {
+	t.Helper()
+	directory, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ; ; directory = filepath.Dir(directory) {
+		mark := filepath.Join(directory, ".git")
+		if info, err := os.Lstat(mark); err == nil {
+			if info.IsDir() {
+				return
+			}
+			text, err := os.ReadFile(mark)
+			if err != nil {
+				t.Fatal(err)
+			}
+			repository := strings.TrimSpace(strings.TrimPrefix(string(text), "gitdir:"))
+			if !filepath.IsAbs(repository) {
+				repository = filepath.Join(directory, repository)
+			}
+			if _, err := os.Stat(repository); errors.Is(err, fs.ErrNotExist) {
+				t.Skipf("the repository of this worktree, %s, is not here", repository)
+			}
+			return
+		}
+		if directory == filepath.Dir(directory) {
+			t.Skip("these files are in no repository of git")
 		}
 	}
 }
