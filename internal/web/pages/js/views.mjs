@@ -31,7 +31,7 @@ function drawnFor(panel, route, open = [], code = new Map(), answer = {}, isNarr
     case 'issue':
         return issuePage(panel, route.value, open, code);
     case 'report':
-        return reportPage(panel, answer, open);
+        return route.value ? missing(panel) : reportPage(panel, answer, open);
     case 'couplings':
         return couplingsPage(panel, route, open, answer, isNarrow);
     case 'start':

@@ -25,7 +25,7 @@ let pressed; // the last link to a coupling or a package that was pressed: its a
 const narrow = matchMedia('(max-width: 767px)'); // where the list of the couplings is above their picture
 
 /** What the page of a route asks of the server, which stays as it was when the command started. */
-const askedBy = ({ view, value }) => ({ report: '/api/report', couplings: requestOf(value) })[view];
+const askedBy = ({ view, value }) => ({ report: value ? undefined : '/api/report', couplings: requestOf(value) })[view];
 const answerTo = route => answers.get(askedBy(route)) ?? {};
 
 // Each entry of the history keeps how its page was left: the lists that were open, where it was scrolled to, with the contents of

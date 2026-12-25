@@ -260,7 +260,7 @@ test('the search shows what it found, and what to do when it found nothing', () 
 });
 
 test('an address of something that the project does not have says so and leads on', () => {
-    for (const [view, value] of [['package', 'gone'], ['directory', 'gone'], ['none', '']]) {
+    for (const [view, value] of [['package', 'gone'], ['directory', 'gone'], ['none', ''], ['report', 'gone']]) {
         const page = at(shop(), view, value);
         assert.match(text(page), /not in this analysis|no such page/);
         assert.ok(links(page).includes('See all the packages -> #/'));
