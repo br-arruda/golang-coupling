@@ -64,7 +64,8 @@ type claim struct {
 	// packages is how many of the packages of the module have a directory there, and files how many of its files have the same
 	// text there: it is -1 until it is asked for, as it takes to read them.
 	packages, files int
-	// hasPath says that the module there has the same path, and stayed that the place is the one of now.
+	// hasPath says that the module there has the same path, and stayed that the place is the one of now, and had a module or
+	// something of this one.
 	hasPath, stayed bool
 }
 
@@ -153,8 +154,11 @@ func (t *ties) claimsOf(module source.Module) []*claim {
 	}
 	var claims []*claim
 	for i, each := range places {
+		packages := t.packagesAt(module, each)
+		_, noModule := os.Lstat(filepath.Join(each, "go.mod"))
 		claims = append(claims, &claim{
-			module: module, place: each, packages: t.packagesAt(module, each), files: -1, hasPath: i < hasPath, stayed: each == here,
+			module: module, place: each, packages: packages, files: -1, hasPath: i < hasPath,
+			stayed: each == here && (packages > 0 || noModule == nil),
 		})
 	}
 	return claims

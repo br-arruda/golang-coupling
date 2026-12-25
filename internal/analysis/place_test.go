@@ -95,9 +95,10 @@ func TestAPlaceOfTheRevisionIsOfOneModuleOfNow(t *testing.T) {
 		"two move and one is where another one that is gone was": {
 			[]tied{api, {"old", "ex.com/old", writesB, hasB, "", nil}, {"third", "ex.com/third", writesC, hasC, "", nil}},
 			[]tied{at(api, "old"), {"api", "ex.com/third", writesC, hasC, "", nil}}, 0, 1},
-		"one that is edited moves to a new place":        {[]tied{api}, []tied{edited(at(api, "z"))}, 0, 0},
-		"one that is edited gets another path":           {[]tied{api}, []tied{edited(named(api, "ex.com/z"))}, 0, 0},
-		"one that is edited stays and a new one is near": {[]tied{api}, []tied{edited(api), {"z", "ex.com/z", writesB, hasB, "", nil}}, 1, 0},
+		"one that is edited moves to a directory that had nothing of it": {[]tied{at(api, "a/z")}, []tied{edited(at(api, "a"))}, 0, 0},
+		"one that is edited moves to a new place":                        {[]tied{api}, []tied{edited(at(api, "z"))}, 0, 0},
+		"one that is edited gets another path":                           {[]tied{api}, []tied{edited(named(api, "ex.com/z"))}, 0, 0},
+		"one that is edited stays and a new one is near":                 {[]tied{api}, []tied{edited(api), {"z", "ex.com/z", writesB, hasB, "", nil}}, 1, 0},
 	} {
 		for _, isIgnored := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, ignored %t", name, isIgnored), func(t *testing.T) {
