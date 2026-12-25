@@ -290,6 +290,7 @@ func unreadIn(settings rules, root string, all []source.Unread) unread {
 			found.packages = append(found.packages, name)
 		}
 	}
+	found.published = slices.Compact(slices.Sorted(slices.Values(found.published))) // one for each place of its module, when there are two
 	return found
 }
 

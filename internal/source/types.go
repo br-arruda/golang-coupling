@@ -55,6 +55,12 @@ type reader struct {
 	lost []Lost
 	// converted are the ties of a package with another of which it may convert a pointer to a type through unsafe.
 	converted map[Tie]bool
+	// ofUnknown are the conversions of a value whose type is not known, which are such ones when that is for a name that was not found.
+	ofUnknown []ofUnknown
+	// withLost are where something is declared with a name that a package of the project, which was read, does not have.
+	withLost map[token.Pos]bool
+	// withUnknown are, by where something is declared, the declarations of the project whose own type is not known and that it names.
+	withUnknown map[token.Pos][]types.Object
 	// unkeyed are the uses of a field that are a value in a struct literal with no keys.
 	unkeyed map[coupling.Use]bool
 	// literals are those with no keys, by the types of other packages that they are of.
@@ -118,7 +124,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
 		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{},
-		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, converted: map[Tie]bool{},
+		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, converted: map[Tie]bool{}, withLost: map[token.Pos]bool{}, withUnknown: map[token.Pos][]types.Object{},
 		unread: map[string]*unread{}, found: found,
 	}
 	notRead, tests := map[string][]string{}, map[string][]string{}

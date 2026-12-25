@@ -91,6 +91,21 @@ func TestTheReviewOfAChangeOfTestSupport(t *testing.T) {
 	}
 }
 
+// Two modules of one path have a package each with the path that a test imports, and nothing tells which one it means.
+func TestATestIsACandidateByEachPackageWithThePathThatItImports(t *testing.T) {
+	t.Parallel()
+	const other = "package kit\n\nimport \"testing\"\n\nfunc Other(testing.TB) {}\n"
+	files := shopWithTestSupport()
+	files["more/go.mod"], files["more/kit/m.go"] = goModOfShop, other
+
+	got, _ := usesAfter(t, files, map[string]string{"kit/kit.go": kitOfShop + "\nfunc New() {}\n", "more/kit/m.go": other + "\nfunc New() {}\n"})
+
+	wantTests(t, got, "web example.com/shop/web from .: imports kit imports more/kit\n")
+	if told := notComparedIn(got); told != "test-support: kit/kit.go, more/kit/m.go\n" {
+		t.Errorf("not compared are %q, want the two files of test support", told)
+	}
+}
+
 // The packages that test support depends on count for no issue of it, nor it for one of a package that others depend on. One file
 // with no import of testing makes it code of the product, with every issue that it then has.
 func TestTestSupportMakesNoIssueOfItsOwnNorOfWhatItUses(t *testing.T) {

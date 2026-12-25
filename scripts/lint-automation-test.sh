@@ -37,6 +37,13 @@ sound() {
     '      - uses: actions/cache@v5 # zizmor: ignore[unpinned-uses] the tag is of this test' '        with: {path: a, key: a}' '      - run: echo "$HOME"'
   lines .github/zizmor.yml 'rules:' '  dangerous-triggers:' '    ignore:' '      - other.yml:3 # it runs no code of the pull request'
   lines .github/actionlint.yaml 'self-hosted-runner:' '  labels:' '    # The machine that the project has.' '    - mine'
+  lines .github/workflows/shells.yml 'name: shells' 'on: push' 'permissions: {}' 'concurrency:' '  group: s' 'defaults: {run: {shell: sh}}' 'jobs:' '  a:' \
+    '    name: a' '    runs-on: mine' '    steps:' '      - {run: echo "$HOME", shell: "bash -e {0}"}' '      - {run: print($1, shell: python}' \
+    '      - {run: print($1, shell: "/usr/bin/env python3 {0}"}'
+  lines lib/run '#!/bin/sh' 'echo "$1"'
+  ln -s lib/run linked.sh
+  ln -s lib directory.sh
+  ln -s nowhere lost.sh
 }
 
 fail() {
@@ -51,16 +58,23 @@ refuses_one() {
   local want="$1" at="$2" said
   cp -R "$directory/sound" "$at"
   cd "$at"
-  lines "${@:3}"
+  if [ "$3" = link ]; then
+    mkdir -p "$(dirname "$4")"
+    ln -sf "$5" "$4"
+    lines "$(dirname "$4")/$5" "${@:6}"
+  else
+    lines "${@:3}"
+  fi
   if said="$("$script" 2>&1)"; then
     fail "This passes, want '$want': $(printf '\n  %s' "${@:3}")"
-  elif ! grep -qF -- "$want" <<<"$said"; then
+  elif ! LC_ALL=C grep -aqF -- "$want" <<<"$said"; then
     fail "This is refused with no '$want': $(printf '\n  %s' "${@:3}")$(printf '\n%s' "$said")"
   fi
   echo "$want" >>"$directory/asked"
 }
 
-# refuses <what it has to say> <file> <line>...: the same repository with this file in the place of its own, four at a time
+# refuses <what it has to say> [link <link>] <file> <line>...: the same repository with this file in the place of its own, four at a
+# time. With a link, that is what leads to the file, whose path is from there.
 count=0
 refuses() {
   count=$((count + 1))
@@ -95,8 +109,20 @@ refuses() {
   refuses "failed to load" "$action" "${composite[@]}" '    - run: echo' # with no shell
   refuses SC2086 "$workflow" 'on: push' 'jobs:' '  a:' '    runs-on: mine' '    steps:' '      - run: echo $HOME'
 
+  not_read="no linter reads a step with this shell"
+  for shell in '/bin/bash {0}' '/bin/bash -e {0}' '/usr/bin/env bash {0}' 'sudo bash {0}' 'zsh {0}' Bash pwsh '${{ inputs.shell }}'; do
+    refuses "action.yml:7: $not_read" "$action" "${composite[@]}" '    - run: echo $HOME' "      shell: $shell"
+    refuses "with no path: $shell" "$workflow" 'on: push' 'jobs:' '  a:' '    runs-on: mine' '    steps:' '      - run: echo $HOME' "        shell: $shell"
+  done
+  refuses "w.yml:2: $not_read" "$workflow" 'on: push' 'defaults: {run: {shell: "zsh {0}"}}' 'jobs:' '  a:' '    runs-on: mine' '    steps:' '      - run: echo $HOME'
+  refuses "w.yml:5: $not_read" "$workflow" 'on: push' 'jobs:' '  a:' '    runs-on: mine' '    defaults: {run: {shell: "zsh {0}"}}' '    steps:' '      - run: echo $HOME'
+
+  refuses SC2086 link linked.sh lib/run 'echo $1'
+  refuses SC2086 link other/action.yml greet "${composite[@]}" '    - run: echo $HOME' '      shell: bash'
+
   no_reason="a rule is turned off with no reason"
   refuses "$no_reason" bin/tool '#!/bin/sh' '# shellcheck disable=SC2086' 'echo $1'
+  refuses "$no_reason" bin/tool '#!/bin/sh' '# shellcheck disable=SC2086 # SC2086 SC2035' 'echo $1'
   refuses "$no_reason" bin/tool '#!/bin/sh' '# shellcheck disable=SC2086 # the words are many' '# shellcheck disable=SC2154' 'echo $1 "$a"'
   refuses "$no_reason" bin/tool '#!/bin/sh' '# shellcheck disable=SC2086' '# shellcheck disable=SC2086' 'echo $1'
   refuses "$no_reason" bin/tool '#!/bin/sh' '# shellcheck disable=SC2086 # shellcheck disable=SC2154' 'echo $1'
@@ -113,6 +139,8 @@ refuses() {
   refuses "actionlint.yaml:4: a rule is turned off with no reason" .github/actionlint.yaml 'paths:' '  "**/w.yml":' '    ignore:' "      - 'a # in the pattern'"
   refuses "actionlint.yaml:4: a rule is turned off with no reason" .github/actionlint.yaml 'paths:' '  "**/w.yml":' '    ignore:' '      - .*:'
   refuses "actionlint.yaml:1: a rule is turned off with no reason" .github/actionlint.yaml '{paths: {"**/w.yml": {ignore: [a]}}}'
+  refuses "actionlint.yaml:4: a rule is turned off with no reason" link .github/actionlint.yaml ../lax 'paths:' '  "**/w.yml":' '    ignore:' '      - .*:'
+  refuses "zizmor.yml:3: a rule is turned off with no reason" link .github/zizmor.yml ../lax 'rules:' '  dangerous-triggers:' '    disable: true'
   refuses "git ignores it" .github/actionlint.yml 'paths: {}'
   refuses "it is not read here" .shellcheckrc '# Each script says what it expects.' 'disable=SC2154'
 }

@@ -52,8 +52,9 @@ func RefusalAt(directory string, err error) (Refusal, bool) {
 	}
 }
 
-// RefusalOf tells the one of the repository with this root, when this error of NotCheckedOut is one, or when git passed over its
-// directory for one that it cannot open. A directory with the mark of a repository and nothing of one is none.
+// RefusalOf tells the one of the repository with this root, when this error of NotCheckedOut is one, or ErrNoRepository where git answers
+// for a repository above it, or when git passed over its directory for one that it cannot open. A directory with the mark of a repository and nothing of one is none, but for one whose files
+// say that its checkout is sparse: it is one that lost a part, as its objects, and git tells nothing of what is not there.
 func RefusalOf(root string, err error) (Refusal, bool) {
 	mark := filepath.Join(root, ".git")
 	info, markErr := os.Stat(mark)
@@ -66,7 +67,7 @@ func RefusalOf(root string, err error) (Refusal, bool) {
 			return Refusal{Words: "its .git cannot be opened"}, true
 		}
 		if err != nil {
-			return Refusal{}, false
+			return brokenIfSparse(root)
 		}
 	}
 	refusal := Refusal{IsSparse: isMarkedAsSparse(root)}
@@ -87,10 +88,20 @@ func RefusalOf(root string, err error) (Refusal, bool) {
 		refusal.IsOfAnotherOwner, refusal.Words = strings.Contains(said, "safe.directory"), cmp.Or(whyIn(said), exit.Error())
 	case errors.Is(err, ErrGitFailed): // it did not even start
 		refusal.Words = strings.TrimPrefix(err.Error(), ErrGitFailed.Error()+": ")
+	case errors.Is(err, ErrNoRepository):
+		return brokenIfSparse(root)
 	default:
 		return Refusal{}, false
 	}
 	return refusal, true
+}
+
+// brokenIfSparse is the refusal of what git takes for no repository.
+func brokenIfSparse(root string) (Refusal, bool) {
+	if !isMarkedAsSparse(root) {
+		return Refusal{}, false
+	}
+	return Refusal{Words: "its .git lacks a part, as `HEAD` or `objects`, so git takes it for no repository", IsSparse: true}, true
 }
 
 // whyIn is the line that says why git ended, without its mark. What is before it warns, and what is after it advises.

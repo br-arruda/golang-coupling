@@ -4,12 +4,12 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/nametest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -480,11 +480,7 @@ func TestARuleOfTheTestsLeavesOutAFileOnEverySystem(t *testing.T) {
 }
 
 func TestTheNameOfADirectoryNeverBreaksTheLineOfAnError(t *testing.T) {
-	names := []string{"turned\u202e"}
-	if runtime.GOOS != "windows" { // which takes no line break in a name
-		names = append(names, "line\nbreak")
-	}
-	for _, name := range names {
+	for _, name := range nametest.Taken(t, "turned\u202e", "line\nbreak") {
 		t.Run(strconv.Quote(name), func(t *testing.T) {
 			directory := filepath.Join(write(t, map[string]string{name + "/file": "", name + "/shop/go.mod": "module example.com/shop\n"}), name)
 			find := func(path string) error {
@@ -506,6 +502,6 @@ func TestTheNameOfADirectoryNeverBreaksTheLineOfAnError(t *testing.T) {
 		})
 	}
 	if got, want := source.FirstNames([]string{"a\nb", "c"}), `"a\nb", c`; got != want {
-		t.Errorf("the names are %s, want %s", got, want)
+		t.Errorf("the names are %q, want %q", got, want)
 	}
 }

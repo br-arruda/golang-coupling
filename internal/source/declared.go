@@ -137,7 +137,7 @@ func (a Around) DeclaredIn(text string) ([]Declared, error) {
 	if err != nil {
 		return nil, err
 	}
-	way := oneWay{a.nameWhole(files, tree), map[*ast.ArrayType]string{}}
+	way := oneWay{lengths: a.nameWhole(files, tree), formulas: map[*ast.ArrayType]string{}}
 	ast.Inspect(tree, func(node ast.Node) bool {
 		if array, ok := node.(*ast.ArrayType); ok && a.lengths != nil {
 			way.formulas[array] = a.lengths[files.PositionFor(array.Pos(), false).Offset]

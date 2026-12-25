@@ -10,6 +10,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
+	"github.com/br-arruda/golang-coupling/internal/nametest"
 )
 
 // The names that a person does not read as they are, or that JSON cannot hold.
@@ -21,8 +22,9 @@ const (
 )
 
 // oddly is a project with these names, in which two directories have two packages each, and what is given of it.
-func oddly() (*coupling.Project, JSON) {
-	project := projectWith("zerow", unseen, turned+"/a", turned+"/b", noText+"/a", noText+"/b", noText2+"/a", noText2+"/b", noText2, `x\xfe`, "x\ufffd")
+func oddly(t *testing.T) (*coupling.Project, JSON) {
+	t.Helper()
+	project := projectWith(nametest.Whole(t, "zerow", unseen, turned+"/a", turned+"/b", noText+"/a", noText+"/b", noText2+"/a", noText2+"/b", noText2, `x\xfe`, "x\ufffd")...)
 	project.AddReference(in(unseen), in(noText+"/a"), coupling.Reference{Kind: coupling.VariableWrite, Name: "L\u3164", File: unseen + "/a.go", Line: 7})
 	return project, documentWith(project, balance.StrongCouplings(project)...)
 }
@@ -36,7 +38,7 @@ func toldOf(t *testing.T, panel Panel) (document panelDocument) {
 }
 
 func TestAPackageOfThePanelHasTheNameOfTheTerminalAndAPathThatNoOtherHas(t *testing.T) {
-	project, document := oddly()
+	project, document := oddly(t)
 
 	packages := toldOf(t, Panel{Summary: document.Summary}).Packages
 
@@ -53,28 +55,44 @@ func TestAPackageOfThePanelHasTheNameOfTheTerminalAndAPathThatNoOtherHas(t *test
 		t.Errorf("%d packages have %d paths and the names\n%q\nwant as many, and the names that the terminal has\n%q", len(packages), len(paths), names, want)
 	}
 	if !paths[unseen] {
-		t.Errorf("the paths are %v, want the true name of a package where it is text", paths)
+		t.Errorf("the paths are %#v, want the true name of a package where it is text", paths)
 	}
 }
 
 func TestAPackageOfThePanelHasItsTrueDirectoryWhereItsPathIsAnotherText(t *testing.T) {
-	_, document := oddly()
+	directories := nametest.Whole(t, "plain", unseen, noText, turned+"/"+noText, `x\xff`)
+	project := projectWith(directories...)
 
 	got := map[string]string{}
-	for _, each := range toldOf(t, Panel{Summary: document.Summary}).Packages {
+	for _, each := range toldOf(t, Panel{Summary: Summary{Project: project}}).Packages {
 		if each.Directory != "" {
 			got[each.Path] = each.Directory
 		}
 	}
 
-	want := map[string]string{`x\\xfe`: `x\xfe`, `x\xfe`: `"x\xfe"`, `x\xfe/a`: `"x\xfe/a"`, `x\xfe/b`: `"x\xfe/b"`, `x\xff/a`: `"x\xff/a"`, `x\xff/b`: `"x\xff/b"`}
+	want := map[string]string{`x\xff`: `"x\xff"`, turned + `/x\xff`: `"in/r\u202el/x\xff"`}
+	if slices.Contains(directories, `x\xff`) {
+		want[`x\\xff`] = `x\xff`
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the directories are %q, want %q", got, want)
 	}
 }
 
+// A path is a text here, so that each system tries them all.
+func TestTheAddressOfAPathIsOfThatPathAloneAndItsTrueTextIsToldWhereItIsAnother(t *testing.T) {
+	for path, want := range map[string][2]string{
+		"in/plain": {"in/plain", ""}, unseen: {unseen, ""}, "x\ufffd": {"x\ufffd", ""}, "a|b": {"a|b", ""}, ".": {".", ""},
+		`x\xff`: {`x\\xff`, `x\xff`}, `x\\xff`: {`x\\\\xff`, `x\\xff`}, "x\xff": {`x\xff`, `"x\xff"`}, "x\xff\\": {`x\xff\\`, `"x\xff\\"`}, `in\a/b`: {`in\\a/b`, `in\a/b`},
+	} {
+		if address, directory := addressOf(path), directoryIfOther(path); address != want[0] || directory != want[1] {
+			t.Errorf("%q has the address %q and the directory %q, want %q", path, address, directory, want)
+		}
+	}
+}
+
 func TestANoteOfThePanelTellsTheBackquotesOfANameFromThoseOfItsCode(t *testing.T) {
-	_, document := oddly()
+	_, document := oddly(t)
 	note := manifest.NoteOf("wide-commits", func(in manifest.Naming) string { return "Of " + in.Name("a`b") + ": run `git`." })
 
 	told := toldOf(t, Panel{Summary: Summary{Project: document.Project, Manifest: manifest.Manifest{Notes: []manifest.Note{note}}}})
@@ -86,7 +104,7 @@ func TestANoteOfThePanelTellsTheBackquotesOfANameFromThoseOfItsCode(t *testing.T
 }
 
 func TestAnImportPathThatIsNotReadAsItIsHasTheOtherFormToo(t *testing.T) {
-	_, document := oddly()
+	_, document := oddly(t)
 
 	for _, each := range toldOf(t, Panel{Summary: document.Summary}).Packages {
 		switch each.Path {
@@ -103,7 +121,7 @@ func TestAnImportPathThatIsNotReadAsItIsHasTheOtherFormToo(t *testing.T) {
 }
 
 func TestADirectoryOfThePanelIsAboveItsPackagesWhateverTheirNames(t *testing.T) {
-	_, document := oddly()
+	_, document := oddly(t)
 
 	told := toldOf(t, Panel{Summary: document.Summary})
 
@@ -126,7 +144,7 @@ func TestADirectoryOfThePanelIsAboveItsPackagesWhateverTheirNames(t *testing.T) 
 }
 
 func TestAFileOfThePanelHasTheNameOfTheTerminalWhereItIsAnother(t *testing.T) {
-	_, document := oddly()
+	_, document := oddly(t)
 	panel := Panel{Summary: document.Summary, CoChanges: []balance.CoChange{
 		{First: in(unseen), Second: in(noText), FirstFile: unseen + "/a.go", SecondFile: noText + "/a.go", Commits: 4, Ratio: 1},
 		{First: in("zerow"), Second: in(noText2), FirstFile: "zerow/a.go", SecondFile: noText2 + "/a.go", Commits: 3, Ratio: 1},
@@ -139,19 +157,19 @@ func TestAFileOfThePanelHasTheNameOfTheTerminalWhereItIsAnother(t *testing.T) {
 		{First: "zerow/a.go", Second: `"x\xfe/a.go"`, Commits: "3", Ratio: "100%"},
 	}
 	if !reflect.DeepEqual(told.Start.Together.Pairs, want) {
-		t.Errorf("the pairs are %+v, want %+v", told.Start.Together.Pairs, want)
+		t.Errorf("the pairs are %#v, want %#v", told.Start.Together.Pairs, want)
 	}
 	issue := told.Issues[0]
 	if want := []panelEvidence{{File: unseen + "/a.go", Name: `"zero\u200bw/a.go"`, Line: 7, What: `writes the variable "L\u3164"`}}; !reflect.DeepEqual(issue.Evidence, want) {
-		t.Errorf("the evidence is %+v, want %+v", issue.Evidence, want)
+		t.Errorf("the evidence is %#v, want %#v", issue.Evidence, want)
 	}
 	if issue.Source != `"./zero\u200bw"` || issue.Target != `"./x\xff/a"` {
-		t.Errorf("the issue is of %s and %s, want the names of the terminal", issue.Source, issue.Target)
+		t.Errorf("the issue is of %q and %q, want the names of the terminal", issue.Source, issue.Target)
 	}
 }
 
 func TestEachTextOfThePanelIsAsTheTerminalPrintsIt(t *testing.T) {
-	_, document := oddly()
+	_, document := oddly(t)
 	panel := Panel{Summary: document.Summary, Outside: balance.Outside{Modules: []balance.OutsideModule{{Path: "a.example/m\u200b"}, {Path: "a.example/m"}}}}
 	panel.Name = "the\u200bshop"
 	panel.Report.Issues[0].Description = "It is of f\u3164."

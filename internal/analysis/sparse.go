@@ -46,6 +46,9 @@ func notCheckedOut(analyzed *churn.Place, found *source.Discovery) absent {
 		root, lacks, err := read()
 		all.isIndexNotRead = all.isIndexNotRead || err != nil && root != ""
 		if err != nil || directory != found.Root && !isSame(root, directory) { // what has the mark of a repository may be none
+			if err == nil {
+				err = churn.ErrNoRepository // git answers for the one above
+			}
 			refusalOf := churn.RefusalOf
 			if directory == found.Root {
 				refusalOf = churn.RefusalAt

@@ -235,7 +235,7 @@ func TestTheIssuesAboutAPackageThatIsNotKnownAreNotCompared(t *testing.T) {
 	if verdict := got.Ratchet(High); len(verdict.Blocking) != 2 {
 		t.Errorf("the gate is blocked by %+v, want only the two that are compared", verdict.Blocking)
 	}
-	got = all.SetAside(Unsure{Couplings: map[Ends]bool{{a, b}: true}}, earlier, project, Limits{})
+	got = all.SetAside(Unsure{Couplings: map[Ends]bool{{a, b}: true}, Lacking: map[Ends]bool{{a, b}: true}}, earlier, project, Limits{})
 	if !slices.Equal(got.New, []Issue{ofOthers, size}) || !slices.Equal(got.NotCompared, []Issue{ofIt, ofOne}) || len(got.Worsened) != 1 || !slices.Equal(got.Resolved, []Issue{gone}) {
 		t.Errorf("with only the coupling of %s with %s not known the comparison is\n%+v\nwant apart what is about it and what counts it, and not the dependencies of %[2]s", a, b, got)
 	}

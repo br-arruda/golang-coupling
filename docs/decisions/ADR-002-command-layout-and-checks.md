@@ -55,8 +55,14 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   runners, 2.56, in a container with no network: a test that needs git to refuse a repository undoes
   what the machine trusts, and asks git whether it refuses (bug 126). As first written such tests
   rested on a variable of git alone, passed on a machine that trusts nothing, and failed on the
-  three systems of the workflow. It prints the tests that were skipped, the time of each package and
-  the 30 slowest tests, also when a package runs out of time.
+  three systems of the workflow. The scripts that read what the tests print read it in the language
+  C, and a test puts each tool of the shell behind a stand-in that refuses any other: the `awk` of
+  macOS stops at a byte that is not UTF-8, and a `grep` leaves its line out without a word. A test
+  that makes a file or a directory with a name that some system cannot have asks `internal/nametest`
+  which names its system takes, and says what it leaves out; nothing fails yet when a new test does
+  not ask (bug 128, the third push that failed on macOS or on Windows alone on such a name). It
+  prints the tests that were skipped, the time of each package and the 30 slowest tests, also when a
+  package runs out of time.
 - `mise.toml` pins the versions of the tools that are not Go itself.
 - The check also lints the workflows and the scripts, with `actionlint` 1.7.12, `shellcheck` 0.12.0
   at its lowest level, `style`, and `zizmor` 1.33.1, which runs offline so that a commit has the
@@ -65,21 +71,24 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   has, and the new ones that it does not ignore — each shell script, by its name or by a first line
   that names a shell; the workflows; and the composite actions. `actionlint` reads no steps of an
   action, so it is given each one as a workflow that is called with its inputs, by `yq` 4.55.1, and
-  `zizmor` reads the actions too and fails on one that it cannot read. What turns a rule of these
-  linters off, in a script, in a workflow, in an action or in a configuration, has its reason beside
-  it, or the check fails. Which comments turn a rule off is not guessed: each linter that finds
-  nothing runs again where it does not see those that have no reason beside them, and what it finds
-  then is refused. Each value in the settings of `zizmor` and `actionlint` has a reason; a
-  `.shellcheckrc`, and settings that git ignores, are refused. A script is known by its name or its
-  first line, and one whose first line names a program that is not known is refused, not passed
-  over. A test puts in one mistake of each kind and wants it told, as a linter that reads nothing
-  finds nothing. The jobs of a release take no cache and no artifact of another run: `zizmor`
-  refuses the caches that it knows, and the one of `docker/setup-buildx-action`, on by default, is
-  turned off by hand. Not read: a script inside another one, as what a heredoc writes; the commands
-  in `mise.toml` and in the `Dockerfile`; and a rule that is turned off by a flag or by a variable
-  of the environment. Not told: whether the words of a reason say anything, and a script that
-  nothing names as one. The jobs of the release use no cache, because a workflow that publishes
-  should take nothing that another run left (story 95).
+  `zizmor` reads the actions too and fails on one that it cannot read. A step whose shell is not
+  `bash` or `sh` by that name, nor a known other language, is refused, since no linter reads it, and
+  a link is read as what it leads to: the review of round 18 passed `shell: /bin/bash {0}` and a
+  configuration of a linter behind a link. Not read: a step with no `shell` in a job on Windows.
+  What turns a rule of these linters off, in a script, in a workflow, in an action or in a
+  configuration, has its reason beside it, or the check fails. Which comments turn a rule off is not
+  guessed: each linter that finds nothing runs again where it does not see those that have no reason
+  beside them, and what it finds then is refused. Each value in the settings of `zizmor` and
+  `actionlint` has a reason; a `.shellcheckrc`, and settings that git ignores, are refused. A script
+  is known by its name or its first line, and one whose first line names a program that is not known
+  is refused, not passed over. A test puts in one mistake of each kind and wants it told, as a
+  linter that reads nothing finds nothing. The jobs of a release take no cache and no artifact of
+  another run: `zizmor` refuses the caches that it knows, and the one of
+  `docker/setup-buildx-action`, on by default, is turned off by hand. Not read: a script inside
+  another one, as what a heredoc writes; the commands in `mise.toml` and in the `Dockerfile`; and a
+  rule that is turned off by a flag or by a variable of the environment. Not told: whether the words
+  of a reason say anything, and a script that nothing names as one. The jobs of the release use no
+  cache, because a workflow that publishes should take nothing that another run left (story 95).
 - GitHub Actions runs the check on Linux for every pull request and every push to `master`, builds
   and tests on macOS on Intel and on Windows, and runs the SonarQube Cloud scan (organization
   `br-arruda`, region `us`), which waits for the quality gate. The actions are pinned by commit.
@@ -143,9 +152,19 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   file cannot be removed, and exits with the code of the signal. A git that is still there after
   that is left, so the command does not hang on it. The program that opens the browser is not ended
   (bug 123): as first written the removal did not wait for a git that still ran, and one was still
-  there after the exit in 45 of 220 runs. SIGKILL and a loss of power leave the directory behind,
-  and no later run removes it. As first written, the copy of an index was removed only at the normal
-  end, and the review of round 14 saw it stay in 22 of 72 interrupted runs (bug 99).
+  there after the exit in 45 of 220 runs. Git may end of the signal before the command has heard it,
+  so after a git that such a signal ended the command waits up to a second for its own, and then
+  exits with the code of that signal and writes nothing: as first written it took the end of git for
+  an answer, and in 12 of 9,984 runs that the signal reached it exited 1, in five of them saying
+  that the revision was not that of a commit; none of 9,987 does after the correction. When the
+  command has no signal of its own after that second, the end of git is a failure of git as any
+  other: a revision that was asked for is refused with git's words, and a report goes on with no
+  history and a note that says so. Only the program that was started is ended: where the `git` of
+  the `PATH` is a script that starts the real one without `exec`, a signal to the command alone
+  leaves that one to end by itself. What Windows gives for a git ended by Ctrl+C was read and not
+  run. SIGKILL and a loss of power leave the directory behind, and no later run removes it. As first
+  written, the copy of an index was removed only at the normal end, and the review of round 14 saw
+  it stay in 22 of 72 interrupted runs (bug 99).
 - The only other program is the one that opens the browser for `--web`, the opener of the system,
   started in one place and never with `--no-open` (ADR-009). A test fails when a third place starts
   a program.
@@ -181,7 +200,9 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   `|` in a cell of a table, in code and outside; and escaped in a sentence and in a note where it
   would start a link, an emphasis or a tag. A test wants each row of every table of the report to
   have as many cells as its header, for 45 names of that kind. Not escaped: what only one reader
-  takes, as `$a$` for a formula (stories 79 and 81).
+  takes, as `$a$` for a formula. And a name that already has `\|`, in a cell of a table, is still
+  split by one parser of Markdown though another takes it whole; the page of the panel reads the
+  document and not the Markdown, and is right for both (stories 79 and 81).
 - The oldest git that is supported is 2.34, the one of Ubuntu 22.04. A job of the workflow runs
   every test with it, in a container, and `mise run oldest-git-check` does the same on a machine
   with Docker. With an older one no history and no revision is read: an analysis goes on and says

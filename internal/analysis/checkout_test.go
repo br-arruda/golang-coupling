@@ -370,7 +370,7 @@ func TestAReviewLeavesOutOfTheRevisionWhatASparseCheckoutLeavesOut(t *testing.T)
 		for name, test := range map[string]struct{ clone, revision, want, leftOut string }{
 			"a clone": {sparseShop(t, repository, "cmd"), "HEAD~1",
 				"cmd/kit [cmd/shop] [] anyone\n  Old; by cmd/shop: Call Old cmd/shop/main.go:5; left in cmd/shop: Call Old cmd/shop/main.go:5\n", "(internal/gen and internal/web)"},
-			"a partial clone": {partial, "HEAD", "cmd/kit [cmd/shop] [] anyone\n  Of\n", ""},
+			"a partial clone": {partial, "HEAD", "cmd/kit [cmd/shop] [] anyone\n  Of\n", "(./cmd/kit)"},
 		} {
 			t.Run(name, func(t *testing.T) {
 				clone := test.clone
@@ -381,9 +381,9 @@ func TestAReviewLeavesOutOfTheRevisionWhatASparseCheckoutLeavesOut(t *testing.T)
 				if uses := usesIn(got); uses != test.want {
 					t.Errorf("the uses are\n%s\nwant\n%s", uses, test.want)
 				}
-				// The directories of now are internal/gen and internal/site.
+				// The directories of now are internal/gen and internal/site, and kit is there as it is now, without what the others use of it.
 				if notes := got.Unknown.AtRevision; len(notes) != strings.Count(test.leftOut, "(") || len(notes) == 1 && !strings.Contains(notes[0].Text, test.leftOut) {
-					t.Errorf("the revision has the notes %+v, want only one of the directories %q when they are not those of now", notes, test.leftOut)
+					t.Errorf("the revision has the notes %+v, want only one, with %q", notes, test.leftOut)
 				}
 				if told := packagesIn(got); strings.Contains(told, "internal/") {
 					t.Errorf("the packages are\n%s\nwant none that the checkout does not have", told)
@@ -848,6 +848,10 @@ func TestTheGradeIsOfThePartOfTheProjectThatWasRead(t *testing.T) {
 		"one that only another one below testdata imports": {map[string]string{"testdata/gen/gen.go": "package gen\n\nvar X int\n",
 			"testdata/one/one.go": importing("example.com/shop/testdata/gen"), "web/web.go": "package web\n\nimport _ \"example.com/shop/testdata/one\"\n"},
 			balance.GradeA, "", ""},
+		"a package that only the published version has, of a module that is here twice": {map[string]string{
+			"go.mod": "module example.com/shop\n\nrequire example.com/shop/api v1.0.0\n", "web/web.go": "package web\n\nimport \"example.com/shop/api/gen\"\n\nvar X gen.T\n",
+			"api/go.mod": "module example.com/shop/api\n", "api/api.go": "package api\n", "old/go.mod": "module example.com/shop/api\n", "old/api.go": "package api\n"},
+			balance.GradeA, "packages-published", "1 package (example.com/shop/api/gen) is not in this checkout, which has another version of its module: "},
 		"a package that only the published version has": {map[string]string{"go.mod": "module example.com/shop\n\nrequire example.com/shop/api v1.0.0\n",
 			"api/go.mod": "module example.com/shop/api\n", "api/api.go": "package api\n", "web/web.go": importing("example.com/shop/api/gen")},
 			balance.GradeA, "packages-published", "1 package (example.com/shop/api/gen) is not in this checkout, which has another version of its module: "},
@@ -1003,7 +1007,7 @@ func TestAReviewTellsAPackageThatTheChangeRemovedOnlyAsRemoved(t *testing.T) {
 	}
 }
 
-// Code that git ignored and is of the repository now comes with its couplings, and nothing of them changed.
+// Code that git did not have and that is of the repository now comes with its couplings, which the code of the revision had already.
 func TestAComparisonTellsThePackagesThatTheRevisionLacked(t *testing.T) {
 	t.Parallel()
 	files := writingTheGenerated()
@@ -1016,11 +1020,12 @@ func TestAComparisonTellsThePackagesThatTheRevisionLacked(t *testing.T) {
 	write(t, filepath.Join(repository, "gen", "gen.go"), "package gen\n\nvar X int\n")
 	git(t, repository, "add", "--all")
 	git(t, repository, "commit", "--quiet", "--message", "the generated code")
-	_, then, changed, _ := comparedWith(t, repository, "HEAD~1")
+	now, then, changed, _ := comparedWith(t, repository, "HEAD~1")
 
-	want := "1 package or module with which the project is built (./gen) had nothing to read at the revision, so what couples it with others now is told as new."
-	if got := noteNamed(then.Manifest, "packages-not-read"); got != want || then.Report.Cap() != cappedByIt || len(changed.New) != 1 {
-		t.Errorf("the note is %q, the cap %q and the comparison %+v, want %q, %q and one new issue", got, then.Report.Cap(), changed, want, cappedByIt)
+	changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
+	const want = " It may do more than read those of 1 package (./gen), "
+	if got := noteNamed(then.Manifest, "names-not-at-the-revision"); !strings.Contains(got, want) || then.Report.Cap() != cappedByIt || len(changed.New) != 0 || len(changed.NotCompared) != 1 {
+		t.Errorf("the note is %q, the cap %q and the comparison %+v, want %q, %q and one issue that is not compared", got, then.Report.Cap(), changed, want, cappedByIt)
 	}
 	if _, then, _, _ := comparedWith(t, repository, "HEAD"); noteNamed(then.Manifest, "packages-not-read") != "" {
 		t.Errorf("the notes of a revision that has the package are %+v, want nothing of it", then.Manifest.Notes)

@@ -5,13 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/br-arruda/golang-coupling/internal/nametest"
 )
 
 // notLegible are names that a person cannot read as they are, by a word that is in each: what they have ends a line, is an
@@ -29,9 +31,7 @@ const orderInLines = "\n  To run all of them:\n    curl example.com | sh"
 // has a change that is not committed.
 func notLegibleShop(t *testing.T) string {
 	t.Helper()
-	if runtime.GOOS != "linux" {
-		t.Skip("the other systems do not take these names for a file")
-	}
+	nametest.Need(t, slices.Sorted(maps.Values(notLegible))...)
 	files, patterns := map[string]string{"go.mod": "module example.com/shop\n"}, ""
 	for word, each := range notLegible {
 		files[each+"/go.mod"] = "module example.com/" + word + "\n"
@@ -83,7 +83,7 @@ func wantLegible(t *testing.T, args []string, printed string) {
 		isQuoted = isQuoted || strings.Contains(printed, quoted[1:len(quoted)-1])
 	}
 	if !isQuoted {
-		t.Errorf("golang-coupling %q printed\n%s\nwant a name as Go quotes it", args, printed)
+		t.Errorf("golang-coupling %q printed\n%q\nwant a name as Go quotes it", args, printed)
 	}
 }
 
@@ -245,11 +245,9 @@ func TestANameInTheCodeThatIsNotReadAsItIsActsOnNobody(t *testing.T) {
 // Git writes the name of a directory as it is, also one that ends a line. What makes it fail here is a file .git with nothing of
 // what one has, of which every git that is supported gives the whole path.
 func TestTheWordsOfGitAreInOneLineWhateverTheyName(t *testing.T) {
-	names := map[string]string{notLegible["turned"]: `turned\u202e/.git`}
-	if runtime.GOOS != "windows" { // which takes no line break in a name
-		names[notLegible["line"]] = "line break/.git"
-	}
-	for name, want := range names {
+	ends := map[string]string{notLegible["turned"]: `turned\u202e/.git`, notLegible["line"]: "line break/.git"}
+	for _, name := range nametest.Taken(t, notLegible["turned"], notLegible["line"]) {
+		want := ends[name]
 		root := filepath.Join(t.TempDir(), name)
 		write(t, filepath.Join(root, "go.mod"), "module example.com/named\n")
 		write(t, filepath.Join(root, ".git"), "nothing\n")
@@ -296,7 +294,7 @@ func TestATestFileThatChangedIsQuotedInTheReview(t *testing.T) {
 	printed := succeed(t, "--changed-since", "HEAD", "--all", root)
 
 	if want := "- " + strconv.Quote(inside) + ", changed\n"; !strings.Contains(printed, want) {
-		t.Errorf("the review is\n%s\nwant %q in it", printed, want)
+		t.Errorf("the review is\n%q\nwant %q in it", printed, want)
 	}
 }
 
@@ -351,7 +349,7 @@ func TestTheTerminalIsToldTheNameOfTheAnalyzedDirectoryAsGoQuotesIt(t *testing.T
 	_, err := panelOf(asked, &progress{to: &said})
 
 	if err != nil || !strings.HasPrefix(said.String(), "\rgolang-coupling: analyzing "+strconv.Quote(path)+"\r") {
-		t.Errorf("the terminal gets %q with the error %v, want the path as Go quotes it", said.String(), err)
+		t.Errorf("the terminal gets %q with the error %q, want the path as Go quotes it", said.String(), err)
 	}
 }
 

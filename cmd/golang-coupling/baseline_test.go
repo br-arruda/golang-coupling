@@ -343,7 +343,7 @@ func TestAnIssueThroughAGeneratedNameThatChangedIsNotComparedInAReviewEither(t *
 	git(t, root, "commit", "--quiet", "--message", "a start")
 	write(t, filepath.Join(root, "web", "web.go"), writing("B"))
 	write(t, filepath.Join(root, "gen", "gen.go"), "package gen\n\nvar B int\n")
-	const note = "1 package with such a file (./gen) does not have there what the code of the revision uses of it, and that code may do more than read it, as write it, give its address away or convert it, so its couplings with that code are not compared: "
+	const note = "It may do more than read those of 1 package (./gen), as write one, give its address away or convert to it, so its couplings there are not compared: "
 
 	wantSaidOnce(t, succeed(t, "--check", "--baseline", "HEAD", root), "Not compared issues: 1, ", note)
 	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", root), ", not compared: 1\n", "  Not compared, as nobody knows what they were at HEAD:\n", note)
@@ -421,7 +421,7 @@ func TestAWriteThatCameWithTheEndOfAGeneratedNameThatWasOnlyReadFailsTheGate(t *
 			if code != 1 || !strings.Contains(told, "New issues: 1 ") || !strings.Contains(told, "→ ./gen") || strings.Contains(told, "Not compared issues") {
 				t.Errorf("of %s, with %q ignored, the gate exits %d with\n%s\nwant 1, for the new issue", name, ignored, code, told)
 			}
-			const note = "1 package with such a file (./gen) does not have there what the code of the revision only reads of it, so a strong coupling of that code with it that is new is told as new, "
+			const note = "It only reads those of 1 package (./gen), so a strong coupling there that is new is told as new, "
 			if strings.Contains(told, note) != (ignored != "\n") {
 				t.Errorf("of %s, with %q ignored, the notes are in\n%s\nwant %q only with the file ignored", name, ignored, told, note)
 			}

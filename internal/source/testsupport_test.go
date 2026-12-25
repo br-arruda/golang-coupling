@@ -108,6 +108,41 @@ func TestAFileThatTheCallerLeavesOutMayMakeAPackageOneOfTheProduct(t *testing.T)
 	}
 }
 
+// The path of an import may be that of two packages, each in a module of its own with the same path, and nothing tells which one it is.
+func TestAPackageIsTestSupportByItsOwnFilesWhateverOtherOneHasItsImportPath(t *testing.T) {
+	const helps = "package kit\n\nimport \"testing\"\n\nfunc H(testing.TB) {}\n"
+	for name, test := range map[string]struct {
+		files map[string]string
+		want  string // the directories of test support
+	}{
+		"and the other is of the product":           {map[string]string{"more/kit/m.go": "package kit\n"}, "kit"},
+		"and it is the second":                      {map[string]string{"kit/kit.go": "package kit\n", "more/kit/m.go": helps}, "more/kit"},
+		"and the other is test support too":         {map[string]string{"more/kit/m.go": helps}, "kit more/kit"},
+		"but not when the product imports the path": {map[string]string{"more/kit/m.go": helps, "core/b.go": "package core\n\nimport _ \"example.com/a/kit\"\n"}, ""},
+		"nor what one of them imports, when it does": {map[string]string{"core/b.go": "package core\n\nimport _ \"example.com/a/kit\"\n", "deep/d.go": helps,
+			"more/kit/m.go": "package kit\n\nimport (\n\t\"testing\"\n\n\t_ \"example.com/a/deep\"\n)\n\nfunc H(testing.TB) {}\n"}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := productWithTests()
+			files["more/go.mod"] = "module example.com/a\n"
+			maps.Copy(files, test.files)
+			found := find(t, write(t, files))
+			all := len(found.Packages)
+
+			source.Read(found)
+
+			var got []string
+			for _, each := range found.TestSupport {
+				inside, _ := filepath.Rel(found.Root, each.Dir)
+				got = append(got, filepath.ToSlash(inside))
+			}
+			if strings.Join(got, " ") != test.want || len(found.Packages)+len(got) != all {
+				t.Errorf("test support is in %q and %d of %d packages are left, want %q and the others", got, len(found.Packages), all, test.want)
+			}
+		})
+	}
+}
+
 // What test support says of the rest is what test files say: nothing but that they are there.
 func TestTestSupportIsNoPartOfTheProject(t *testing.T) {
 	files := productWithTests()
@@ -127,7 +162,7 @@ func TestTestSupportIsNoPartOfTheProject(t *testing.T) {
 	if got, want := with.Project.Couplings(), without.Project.Couplings(); !reflect.DeepEqual(got, want) {
 		t.Errorf("the couplings are %v, want %v", got, want)
 	}
-	if got, want := with.Project.TestSupportNamed("kit"), []coupling.Package{{ImportPath: "example.com/a/kit", ModulePath: "example.com/a"}}; !slices.Equal(got, want) {
+	if got, want := with.Project.TestSupportNamed("kit"), []string{"./kit"}; !slices.Equal(got, want) {
 		t.Errorf("test support named kit is %v, want %v", got, want)
 	}
 	if len(with.Untied)+len(with.TypeErrors)+len(with.Unread) != 0 {

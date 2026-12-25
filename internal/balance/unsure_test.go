@@ -42,7 +42,7 @@ func used(letter string, count int) []string {
 // The limits are of three. The couplings with "odd" are those that are not sure.
 func TestAHubIsNotComparedOnlyWhenACouplingThatItCountsMayHaveMadeItOne(t *testing.T) {
 	const isNew, worsened, resolved, unchanged, apart = "new", "worsened", "resolved", "unchanged", "not compared"
-	of, on := Unsure{Couplings: map[Ends]bool{{"odd", "hub"}: true}}, Unsure{Couplings: map[Ends]bool{{"hub", "odd"}: true}}
+	of, on := Unsure{Lacking: map[Ends]bool{{"odd", "hub"}: true}}, Unsure{Lacking: map[Ends]bool{{"hub", "odd"}: true}}
 	for name, test := range map[string]struct {
 		before, now []string
 		unsure      Unsure
@@ -55,6 +55,8 @@ func TestAHubIsNotComparedOnlyWhenACouplingThatItCountsMayHaveMadeItOne(t *testi
 		"dependencies, and with one more it was one":         {used("a", 3), append(used("a", 9), "hub odd"), on, apart},
 		"dependents, and the revision counts the same one":   {append(users("a", 2), "odd hub"), append(users("a", 9), "odd hub"), of, isNew},
 		"dependents, and the only one more is the one":       {users("a", 3), append(users("a", 3), "odd hub"), of, apart},
+		"dependents, and the one is gone now":                {users("a", 3), users("a", 9), of, apart},
+		"dependencies, and the one is gone now":              {used("a", 3), used("a", 9), on, apart},
 		"more dependents, and what it was is as bad with it": {users("a", 4), append(users("a", 9), "odd hub"), of, worsened},
 		"more dependents, and what it was may be worse":      {users("a", 6), append(users("a", 9), "odd hub"), of, apart},
 		"more dependents, and they may be as many":           {users("a", 4), append(users("a", 4), "odd hub"), of, apart},
@@ -90,7 +92,7 @@ func TestAHubThatIsWorseByWhatItsPackageChangesIsComparedWhateverItCounted(t *te
 	now.Describe(hub, coupling.Traits{Volatility: coupling.VolatilityEvidence{Subdomain: coupling.Core}})
 
 	got := Compare(NewReport(before, Structure(before, limits), History{}, true), NewReport(now, Structure(now, limits), History{}, true)).
-		SetAside(Unsure{Couplings: map[Ends]bool{{"hub", "odd"}: true}}, before, now, limits)
+		SetAside(Unsure{Lacking: map[Ends]bool{{"hub", "odd"}: true}}, before, now, limits)
 
 	if len(got.Worsened) != 1 || got.Worsened[0].Was.Severity != Low || got.Worsened[0].Severity != Medium {
 		t.Errorf("the comparison is %+v, want the hub as worse, from Low to Medium", got)
@@ -117,7 +119,7 @@ func TestWhatAHubWasIsLookedForByItsDirectory(t *testing.T) {
 	before, now := in("old/hub", 3), in("new/hub", 9, "odd hub")
 
 	got := Compare(NewReport(before, nil, History{}, true), NewReport(now, Structure(now, limits), History{}, true)).
-		SetAside(Unsure{Couplings: map[Ends]bool{{"odd", "new/hub"}: true}}, before, now, limits)
+		SetAside(Unsure{Lacking: map[Ends]bool{{"odd", "old/hub"}: true}}, before, now, limits)
 
 	if len(got.NotCompared) != 1 {
 		t.Errorf("the comparison is %+v, want the hub as not compared: it had three dependents, and may have had four", got)
