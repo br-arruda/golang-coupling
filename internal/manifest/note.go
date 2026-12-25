@@ -162,6 +162,11 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 		{"files-excluded", in.listed(facts.Excluded,
 			"file {names} was left out by the configuration, so "+unknown.inOne+" unknown",
 			"files {names} were left out by the configuration, so "+unknown.inMany+" unknown")},
+		{"packages-excluded-not-found", in.listed(facts.ExcludedNotFound,
+			"package, module or submodule {names} with which the project is built is left out by the configuration, and no Go file of it was found, "+
+				"so there was nothing there to leave out, and "+unknown.inPlace+" unknown",
+			"packages, modules or submodules {names} with which the project is built are left out by the configuration, and no Go file of them was found, "+
+				"so there was nothing there to leave out, and "+unknown.inPlace+" unknown")},
 		{"files-unreadable", in.listed(facts.Unreadable,
 			"file {names} could not be read or parsed, so "+unknown.inOne+" unknown",
 			"files {names} could not be read or parsed, so "+unknown.inMany+" unknown")},

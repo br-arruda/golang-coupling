@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -181,11 +182,26 @@ func (r *Revision) analyzeIn(there tree, now *source.Discovery) (*Analysis, erro
 		return nil, there.explain(err, r.options, r.name)
 	}
 	if now != nil {
+		got.foundSince(now)
 		read := there.taken.withoutUnused(got.found)
 		got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now), Couplings: map[balance.Ends]bool{}}
 		got.ofNoRevision = r.packagesOf(slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure), now)
 	}
 	return got, nil
+}
+
+// foundSince leaves out of what the configuration excludes and the revision lacks, in its note, what is there now: the files that no
+// revision has are as they were, and nothing is taken of those that are excluded.
+func (a *Analysis) foundSince(now *source.Discovery) {
+	isThere := map[string]bool{}
+	for _, file := range leftOut(now, source.Excluded) {
+		isThere[coupling.DirectoryName(path.Dir(file))] = true
+	}
+	kept := slices.DeleteFunc(slices.Clone(a.facts.ExcludedNotFound), func(name string) bool { return isThere[name] })
+	if len(kept) < len(a.facts.ExcludedNotFound) {
+		a.facts.ExcludedNotFound = kept
+		a.Manifest = manifest.New(a.facts)
+	}
 }
 
 // packagesOf are the import paths of the packages of now with one of these files, given by their paths from the analyzed directory.
