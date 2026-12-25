@@ -11,7 +11,7 @@ func TestAnObjectOrAListThatFitsInALineIsWrittenInOne(t *testing.T) {
 		Lines []int    `json:"lines"`
 		None  []string `json:"none"`
 	}
-	long := strings.Repeat("x", 100)
+	long := strings.Repeat("x", widest-20)
 	document := struct {
 		Empty struct{} `json:"empty"`
 		All   []entry  `json:"all"`
