@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Resolved is what a declaration is to another package, given the texts that Exports gave of each declaration of its package by
@@ -512,31 +513,32 @@ func (r *resolver) isStruct(name string, seen map[string]bool) bool {
 	})
 }
 
-// inOneLine is a node as it is printed, but for its lines and what aligns them: what a name stands for would have those of a node that
-// is in nothing, and the same written out those of its place.
+// inOneLine is a node by its words, its signs and its literals, whatever lines and spaces it is printed with: the printer chooses these
+// also by how long the text of a part is, and a part is written by its name in one version and written out in the other.
 func inOneLine(node ast.Node) string {
 	text := printed(node)
-	if !strings.ContainsAny(text, "\n\t") { // as most, which are not looked through
-		return text
+	if !strings.ContainsFunc(text, func(each rune) bool { return each != '_' && !unicode.IsLetter(each) && !unicode.IsDigit(each) }) {
+		return text // a name, as most
 	}
-	var line strings.Builder
+	var line []string
 	end := 0
 	for at, lexeme := range lexemes(text) {
-		switch between := text[end:at]; {
-		case strings.Contains(between, "\n"):
-			line.WriteString("; ") // which parts a field from the next one, as the line did
-		case strings.Contains(between, "\t"):
-			line.WriteString(" ")
+		last := len(line) - 1
+		switch {
+		case last >= 0 && line[last] == "chan" && lexeme == "<-" && at == end:
+			line[last] = "chan<-" // which only takes, and is no "chan (<-chan T)"
+		case last >= 0 && (line[last] == "," || line[last] == ";") && (lexeme == ")" || lexeme == "}"):
+			line[last] = lexeme // as on one line, where nothing comes between the last one and the end
 		default:
-			line.WriteString(between)
+			line = append(line, lexeme)
 		}
-		line.WriteString(lexeme)
 		end = at + len(lexeme)
 	}
-	return line.String()
+	return strings.TrimSuffix(strings.Join(line, " "), " ;")
 }
 
-// lexemes are the words, the signs and the literals of a text, by where they are in it.
+// lexemes are the words, the signs and the literals of a text, by where they are in it. The end of a line that ends a field or a
+// statement is the sign ";", as in one line.
 func lexemes(text string) iter.Seq2[int, string] {
 	return func(yield func(int, string) bool) {
 		file := token.NewFileSet().AddFile("", -1, len(text))
@@ -546,9 +548,6 @@ func lexemes(text string) iter.Seq2[int, string] {
 			at, sign, lexeme := scan.Scan()
 			if sign == token.EOF {
 				return
-			}
-			if sign == token.SEMICOLON && lexeme == "\n" {
-				continue // it is the line itself
 			}
 			if sign.IsOperator() {
 				lexeme = sign.String()
