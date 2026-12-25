@@ -45,6 +45,7 @@ class Node {
     contains(node) { return within(this, each => each === node).length > 0; }
     blur() { document.activeElement = null; }
     closest(tag) { return this.tag === tag ? this : this.parent?.closest(tag) ?? null; }
+    replaceWith(node) { this.parent.replaceChildren(...this.parent.children.map(child => (child === this ? node : child))); }
     remove() { this.parent.children = this.parent.children.filter(child => child !== this); }
     click() {
         if (document.getElementById('content').contains(this)) document.follow(this);

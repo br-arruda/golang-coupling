@@ -1,4 +1,4 @@
-import { drawingFor, fileNameOf, openForChosen, requestOf } from './couplings.mjs';
+import { chooseIn, drawingFor, fileNameOf, hasChosen, openForChosen, requestOf } from './couplings.mjs';
 import { el } from './dom.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
@@ -125,13 +125,16 @@ function render(how) {
     const from = last?.route;
     const isWaiting = Boolean(reached);
     reached = null;
-    if (told && !isWaiting && how === 'followed' && isChoiceIn(from, route)) return choose(from, route);
+    const isInPage = told && !isWaiting && isChoiceIn(from, route) && hasChosen(told, route.chosen);
+    if (isInPage && how === 'followed') return choose(from, route);
+    const shown = last;
     last = { route };
     if (askedBy(route) && !told) {
         reached = { how, scroll, focus, contents, picture };
         if (!isTrying && !isRefused) ask(route);
     }
-    draw(history.state.open);
+    if (isInPage) drawChoice(shown);
+    else draw(history.state.open);
     if (!isWriting || route.view !== 'search') query.value = route.view === 'search' ? route.value : '';
     const isNew = how === 'followed' || how === 'tried' || scroll === undefined;
     if (isNew && route.section && !isWriting) {
@@ -161,8 +164,9 @@ const isChoiceIn = (from, to) => from?.view === 'couplings' && to.view === 'coup
  *  pressed, and then for what gets the focus again, to be in sight. */
 function choose(from, route) {
     const scroll = scrollY;
+    const shown = last;
     last = { route };
-    draw(history.state.open, false);
+    drawChoice(shown);
     scrollTo(0, scroll);
     showInPicture(content);
     signCuts(content);
@@ -170,6 +174,15 @@ function choose(from, route) {
     bringInSight(content, opener);
     (whatIsChosen() ?? opener ?? content.querySelector('h1')).focus({ preventScroll: true });
     keepPlace();
+}
+
+/** Marks what the route has chosen in the page that was shown, or draws the page again when another list is open in it. */
+function drawChoice(shown) {
+    const { open } = history.state;
+    const isSame = open.length === shown.open.length && open.every(id => shown.open.includes(id));
+    if (!isSame) return draw(open, false);
+    chooseIn(content, panel, last.route, answerTo(last.route), narrow.matches);
+    last.open = open;
 }
 
 const whatIsChosen = () => content.querySelector('.topic')?.querySelector('h2');

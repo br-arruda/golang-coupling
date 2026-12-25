@@ -406,6 +406,38 @@ test('an address that names a coupling gives the focus to its title, and has its
     assert.equal(rowIn(browser).attributes['aria-current'], 'true');
 });
 
+/** All that a page has, to compare two of them. */
+const written = node => (typeof node === 'string' ? node : [node.tag, Object.entries(node.attributes).filter(([name]) => name !== 'data-more').sort(), node.children.map(written)]);
+
+test('a choice only marks the page, which is then as if it was drawn again, and the way back too', async () => {
+    const browser = await opened('#/couplings/?modules=shown', address => small(address.split('?')[1]));
+    const list = browser.element('.ties');
+    const drawnAgain = async address => {
+        const { value, chosen } = routeOf(address);
+        const { content } = await drawnAt(value, { chosen, open: [] });
+        return written(content);
+    };
+    const addresses = ['modules=shown&from=internal%2Forder&to=internal%2Fstore', 'modules=shown&chosen=internal%2Fstore', 'modules=shown&chosen=tools', 'modules=shown&chosen=x.io%2Fsql', 'modules=shown'].map(each => `#/couplings/?${each}`);
+    for (const address of addresses) {
+        await go(browser, address);
+        assert.deepEqual(written(browser.element('.page')), await drawnAgain(address), address);
+    }
+    for (const address of addresses.toReversed().slice(1)) {
+        await browser.back();
+        assert.deepEqual(written(browser.element('.page')), await drawnAgain(address), `back to ${address}`);
+    }
+    assert.equal(browser.element('.ties'), list, 'no row was drawn again');
+    assert.equal(browser.asked.length, 1);
+});
+
+test('an address written by hand that names nothing is told in the page that is shown already', async () => {
+    const browser = await opened('#/couplings/');
+    await browser.scrollTo(300);
+    await go(browser, '#/couplings/?chosen=nowhere');
+    assert.match(browser.said, /nowhere.* is not in this analysis/);
+    assert.deepEqual([browser.focused, browser.scroll], ['h1', 0]);
+});
+
 test('what is chosen says on which side it goes on, and is a stop of the keyboard only then', async () => {
     const browser = await opened(LINE);
     const box = browser.element('.deep');

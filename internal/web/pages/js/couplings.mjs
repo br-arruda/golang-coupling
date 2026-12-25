@@ -43,13 +43,10 @@ function pageOfCouplings(shown) {
     const { panel, graph, places, route, isNarrow } = shown;
     const chosen = chosenIn(graph, route.chosen);
     const none = route.chosen && !chosen ? whyNotChosen(panel, graph, route.chosen) : null;
-    const picture = places && !places.why ? pictureSection(shown, chosen) : null;
+    const picture = isDrawn(places) ? pictureSection(shown, chosen) : null;
     const list = listSections(shown, chosen);
     const drawnPage = page(panel, graph.title, el('div', { class: 'page' },
-        el('header', { class: 'title' }, project(panel), titleOf(panel, graph),
-            none ? el('div', { class: 'notice' }, el('p', null, withPaths(none.text)), none.link ? ways(none.link) : null) : null,
-            el('p', { class: 'quiet' }, graph.summary),
-            linksOf(graph, route.chosen, picture ? isNarrow && [PICTURE, 'The picture'] : wayToNoPicture(graph, places))),
+        headerOf(shown, none),
         filtersOf(shown),
         leftOutOf(graph),
         el('div', { class: 'couplings' },
@@ -60,6 +57,37 @@ function pageOfCouplings(shown) {
             chosenSection(shown, chosen))), none ? `${none.text} ${graph.summary}` : graph.summary);
     return { ...drawnPage, none: none?.text, whyNot: section => (section === PICTURE ? noPictureInWords(graph, places) : undefined) };
 }
+
+const isDrawn = places => Boolean(places) && !places.why;
+
+const headerOf = ({ panel, graph, places, route, isNarrow }, none) => el('header', { class: 'title' }, project(panel), titleOf(panel, graph),
+    none ? el('div', { class: 'notice' }, el('p', null, withPaths(none.text)), none.link ? ways(none.link) : null) : null,
+    el('p', { class: 'quiet' }, graph.summary),
+    linksOf(graph, route.chosen, isDrawn(places) ? isNarrow && [PICTURE, 'The picture'] : wayToNoPicture(graph, places)));
+
+/** Puts what the route has chosen in the page of the same couplings that is drawn already, which is then as it would be drawn again: that
+ *  takes seconds with thousands of rows. */
+export function chooseIn(content, panel, route, { told: graph, places }, isNarrow) {
+    const shown = { panel, graph, places, route, isNarrow };
+    const chosen = chosenIn(graph, route.chosen);
+    content.querySelector('header').replaceWith(headerOf(shown));
+    content.querySelector('.chosen')?.replaceWith(chosenSection(shown, chosen));
+    const row = chosen && (chosen.node ? addressOfNode(graph, chosen.node) : addressOfCoupling(graph, chosen.coupling));
+    const inPicture = new Set([row, ...(chosen?.node ? graph.couplings.filter(each => touches(graph, each, chosen.node)).map(each => addressOfCoupling(graph, each)) : [])]);
+    for (const link of content.querySelector('.parts').querySelectorAll('a')) {
+        const address = link.getAttribute('href');
+        if (!link.closest('svg')) {
+            if (address === row) link.setAttribute('aria-current', 'true');
+            else link.removeAttribute('aria-current');
+        } else link.setAttribute('class', looksWhen(inPicture.has(address), link.getAttribute('class').replace(IS_CHOSEN, '')));
+    }
+}
+
+/** Whether these couplings have what an address names, or it names nothing. */
+export const hasChosen = (graph, asked) => !asked || chosenIn(graph, asked) !== null;
+
+const IS_CHOSEN = ' is-chosen';
+const looksWhen = (isChosen, looks) => `${looks}${isChosen ? IS_CHOSEN : ''}`;
 
 /** The name of the couplings, in which each directory above them leads to its own, with the same filters. */
 function titleOf(panel, { title, name, above }) {
@@ -107,7 +135,7 @@ const leftOutOf = ({ left_out: leftOut }) => (leftOut.length === 0 ? null : el('
 // ---- The picture ----
 
 function pictureSection({ panel, graph, places }, chosen) {
-    const link = (looks, isChosen, address, words, parts) => drawn('a', { class: `${looks}${isChosen ? ' is-chosen' : ''}`, href: address, tabindex: '-1' }, drawn('title', null, words), parts);
+    const link = (looks, isChosen, address, words, parts) => drawn('a', { class: looksWhen(isChosen, looks), href: address, tabindex: '-1' }, drawn('title', null, words), parts);
     const linked = {
         line: (coupling, looks, parts) => link(looks, coupling === chosen?.coupling || touches(graph, coupling, chosen?.node), addressOfCoupling(graph, coupling), `${endsInWords(graph, coupling)}. ${factsOf(coupling)}`, parts),
         box: (node, looks, parts) => link(looks, node === chosen?.node, addressOfNode(graph, node), node.name, parts),
