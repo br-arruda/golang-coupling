@@ -27,7 +27,7 @@ import (
 // A struct that is the type of something else stays a name: others reach what it has by the names of its fields, and each of
 // these is a use of the struct by itself.
 func Resolved(name, module string, textsOf func(name string) []string) []string {
-	r := &resolver{textsOf: textsOf, module: module, places: map[use]int{{name: name}: 0}, known: map[use]string{}, open: map[use]int{}}
+	r := &resolver{textsOf: textsOf, module: module, places: map[use]int{{name: name}: 0}, known: map[use]string{}, open: map[use]int{}, numbers: numbersOf(textsOf)}
 	return r.each(name, func(declaration ast.Decl) string {
 		if group, ok := declaration.(*ast.GenDecl); ok {
 			return group.Tok.String() + " " + r.whole(declaration)
@@ -59,7 +59,8 @@ type resolver struct {
 	// may be in themselves, and what is not the same on each system. Where these are written out shows in the text, by "_", by "|" or
 	// by the name that others know, so the text tells which one has a place. All else that has a name has none, as nothing in the text
 	// would tell that it took one: two texts would then be the same with another type at that place.
-	places map[use]int
+	places  map[use]int
+	numbers *numbers
 	// imports are those of the text that is written, by their names.
 	imports map[string]string
 }
@@ -247,7 +248,11 @@ func (r *resolver) followParts(expression ast.Expr, as placeOfName) {
 		expression.X = r.follow(expression.X, as)
 		expression.Y = r.follow(expression.Y, as)
 	case *ast.ArrayType:
-		expression.Len = r.follow(expression.Len, inValue)
+		if number, isKnown := r.numbers.lengthIn(expression.Len); isKnown {
+			expression.Len = number
+		} else {
+			expression.Len = r.follow(expression.Len, inValue)
+		}
 		expression.Elt = r.follow(expression.Elt, ofValue)
 	case *ast.Ellipsis:
 		expression.Elt = r.follow(expression.Elt, ofValue)
@@ -536,7 +541,7 @@ func inOneLine(node ast.Node) string {
 		switch {
 		case last >= 0 && line[last] == "chan" && lexeme == "<-" && at == end:
 			line[last] = "chan<-" // which only takes, and is no "chan (<-chan T)"
-		case last >= 0 && (line[last] == "," || line[last] == ";") && (lexeme == ")" || lexeme == "}"):
+		case last >= 0 && line[last] == ";" && lexeme == "}":
 			line[last] = lexeme // as on one line, where nothing comes between the last one and the end
 		default:
 			line = append(line, lexeme)
