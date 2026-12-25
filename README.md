@@ -112,7 +112,7 @@ Balance State:
   ✅ Loose Coupling (weak): 33 (100%)
 
 Detected Issues: None above Low
-  ⚪ Low: 25 not listed — see --all
+  ⚪ Low: 26 not listed — see --all
 
 Not Analyzed (blind spots):
 Run-specific notes:
