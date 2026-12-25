@@ -18,6 +18,11 @@ func PackageNamed(project *coupling.Project, name string) (coupling.Package, err
 	case 1:
 		return named[0], nil
 	case 0:
+		if support := project.TestSupportNamed(name); len(support) > 0 {
+			return coupling.Package{}, fmt.Errorf("the name %q is that of test support (%s): each file there that is no test imports `testing`, "+
+				"and no code of the product that was found imports it. It was read as test files are, so what a change of it would reach is not known",
+				name, strings.Join(listOf(support, project.DisplayName), ", "))
+		}
 		all := project.Packages()
 		text := fmt.Sprintf("no package of the project has the name %q\n\nAvailable packages:", name)
 		for at, each := range all[:min(maxAvailable, len(all))] {

@@ -125,6 +125,9 @@ func TestTestSupportIsNoPartOfTheProject(t *testing.T) {
 	if got, want := with.Project.Couplings(), without.Project.Couplings(); !reflect.DeepEqual(got, want) {
 		t.Errorf("the couplings are %v, want %v", got, want)
 	}
+	if got, want := with.Project.TestSupportNamed("kit"), []coupling.Package{{ImportPath: "example.com/a/kit", ModulePath: "example.com/a"}}; !slices.Equal(got, want) {
+		t.Errorf("test support named kit is %v, want %v", got, want)
+	}
 	if len(with.Untied)+len(with.TypeErrors)+len(with.Unread) != 0 {
 		t.Errorf("the reading tells %+v of test support, want nothing", with)
 	}

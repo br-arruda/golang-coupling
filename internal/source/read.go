@@ -84,6 +84,9 @@ func Read(found *Discovery) *Reading {
 	project.SetRoot(found.Root)
 	project.SetNotCheckedOut(found.notCheckedOut())
 	project.SetSubmodulesNotRead(found.submodulesNotRead())
+	for _, each := range found.TestSupport {
+		project.AddTestSupport(coupling.Package{ImportPath: each.ImportPath, ModulePath: each.Module.Path}, each.Dir)
+	}
 	reader := newReader(found, project)
 	reader.readAll()
 	reading := reader.told()
