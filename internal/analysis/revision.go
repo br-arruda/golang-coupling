@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -320,16 +322,22 @@ func (c revisionCopy) prepareIn(directory string, goMod []byte) error {
 func (c revisionCopy) explain(err error, asked Options, revision string) error {
 	if errors.Is(err, churn.ErrNoDirectory) {
 		_, why, _ := strings.Cut(err.Error(), churn.ErrNoDirectory.Error())
-		return atRevision{revision, fmt.Sprintf("the directory %s did not exist%s", asked.typed(), why), err}
+		return atRevision{revision, fmt.Sprintf("the directory %s did not exist%s", legible.Name(asked.typed()), why), err}
 	}
 	if strings.Contains(err.Error(), c.barrier) {
-		err = fmt.Errorf("the directory %s is %w", asked.typed(), source.ErrNoModule)
+		err = fmt.Errorf("the directory %s is %w", legible.Name(asked.typed()), source.ErrNoModule)
 	}
-	says := strings.ReplaceAll(err.Error(), c.analyzed, filepath.Clean(asked.Path))
+	says := moved(err.Error(), c.analyzed, filepath.Clean(asked.Path))
 	if up, failed := filepath.Rel(c.analyzed, c.root); failed == nil {
-		says = strings.ReplaceAll(says, c.root, filepath.Join(asked.Path, up))
+		says = moved(says, c.root, filepath.Join(asked.Path, up))
 	}
 	return atRevision{revision, says, err}
+}
+
+// moved is a text with another path in place of this one, also where it is quoted as legible.Name does.
+func moved(text, from, to string) string {
+	text = strings.ReplaceAll(text, from, legible.Words(to))
+	return strings.ReplaceAll(text, strings.Trim(strconv.Quote(from), `"`), strings.Trim(strconv.Quote(to), `"`))
 }
 
 // atRevision is an error about a revision, in the words of the command. With no name of it, the error says only what is
@@ -343,7 +351,7 @@ func (e atRevision) Error() string {
 	if e.revision == "" {
 		return e.says
 	}
-	return fmt.Sprintf("at the revision %s, %s", e.revision, e.says)
+	return fmt.Sprintf("at the revision %s, %s", legible.Name(e.revision), e.says)
 }
 
 func (e atRevision) Unwrap() error { return e.err }

@@ -21,7 +21,7 @@ func PackageNamed(project *coupling.Project, name string) (coupling.Package, err
 		all := project.Packages()
 		text := fmt.Sprintf("no package of the project has the name %q\n\nAvailable packages:", name)
 		for at, each := range all[:min(maxAvailable, len(all))] {
-			text += fmt.Sprintf("\n  %d. %s", at+1, project.DisplayName(each))
+			text += fmt.Sprintf("\n  %d. %s", at+1, nameOf(project, each))
 		}
 		if more := len(all) - maxAvailable; more > 0 {
 			text += fmt.Sprintf("\n  ... and %d more", more)
@@ -29,6 +29,6 @@ func PackageNamed(project *coupling.Project, name string) (coupling.Package, err
 		return coupling.Package{}, errors.New(text)
 	default:
 		return coupling.Package{}, fmt.Errorf("the name %q fits %d packages\n\nUse one of these names:\n  - %s",
-			name, len(named), strings.Join(listOf(named, project.DisplayName), "\n  - "))
+			name, len(named), strings.Join(listOf(named, func(each coupling.Package) string { return nameOf(project, each) }), "\n  - "))
 	}
 }

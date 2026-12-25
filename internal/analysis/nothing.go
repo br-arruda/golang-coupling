@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -50,7 +51,7 @@ func nothingIn(path string, found *source.Discovery) error {
 	if len(found.Closed) > 0 {
 		why += "; " + source.CouldNotBeRead(found.Root, found.Closed)
 	}
-	return fmt.Errorf("%w in %s%s", ErrNoPackage, path, why)
+	return fmt.Errorf("%w in %s%s", ErrNoPackage, legible.Name(path), why)
 }
 
 func counted(count int, one, many string) string {

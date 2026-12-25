@@ -13,6 +13,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // request is what a person asks for on the command line.
@@ -130,7 +131,11 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 		r.analysis.Path, r.analysis.Typed = directoryOf(r.path), r.path
 		return nil
 	default:
-		return fmt.Errorf("the command takes one path at most, and it got %d: %s", flags.NArg(), strings.Join(flags.Args(), " "))
+		each := flags.Args()
+		for at := range each {
+			each[at] = legible.Name(each[at])
+		}
+		return fmt.Errorf("the command takes one path at most, and it got %d: %s", flags.NArg(), strings.Join(each, " "))
 	}
 }
 

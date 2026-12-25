@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // Note is something that one run did not look at.
@@ -108,7 +110,7 @@ func notes(facts Facts, unknown lost) []Note {
 		{"files-in-no-module", listed(facts.OutsideModules,
 			"Go file {names} is in no module that a go.mod defines, so it was not read",
 			"Go files {names} are in no module that a go.mod defines, so they were not read")},
-		{"module-partly-read", about(facts.PartialModule,
+		{"module-partly-read", about(legible.Name(facts.PartialModule),
 			"Only a part of the module ", " was read, as its go.mod is above the analyzed directory, and "+unknown.inOthers+
 				" unknown; analyze the directory of that go.mod to read all of it.")},
 		{"type-errors", listed(facts.TypeErrors,
@@ -123,7 +125,7 @@ func notes(facts Facts, unknown lost) []Note {
 		{"patterns-unmatched", listed(facts.Unmatched,
 			"pattern of the configuration {names} selected nothing, so what it declares is not in effect; correct it or remove it",
 			"patterns of the configuration {names} selected nothing, so what they declare is not in effect; correct them or remove them")},
-		{"configuration-outside", about(facts.ConfigurationOutside,
+		{"configuration-outside", about(legible.Name(facts.ConfigurationOutside),
 			"The configuration file ", " is outside the analyzed directory, so its patterns start at the directory of that "+
 				"file and those for what was not analyzed are not checked.")},
 		{"volatility-unknown", unknownVolatility(facts.UnknownVolatility)},
@@ -140,7 +142,7 @@ func historyNotRead(facts Facts) string {
 		return ""
 	}
 	reason, remedy := string(facts.NoHistory), ""
-	if words := onOneLine(facts.GitWords); words != "" {
+	if words := legible.Words(onOneLine(facts.GitWords)); words != "" {
 		reason += " (" + words + ")"
 	}
 	switch facts.NoHistory {
@@ -327,6 +329,9 @@ const maxNames = 5
 
 func enumerated(names []string) string {
 	names = slices.Sorted(slices.Values(names))
+	for at := range names {
+		names[at] = legible.Name(names[at])
+	}
 	first, last := names[:len(names)-1], names[len(names)-1]
 	if len(names) > maxNames {
 		first, last = names[:maxNames], strconv.Itoa(len(names)-maxNames)+" more"

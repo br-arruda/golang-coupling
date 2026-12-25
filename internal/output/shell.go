@@ -2,9 +2,7 @@ package output
 
 import (
 	"path"
-	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 // commandLine is a command that a person may run. What it is made of comes from the project too, as the names of its
@@ -15,7 +13,7 @@ type commandLine struct {
 	environment, arguments []string
 }
 
-// String is the line for a shell. Each word has to be one that canBeShown.
+// String is the line for a shell. Each word has to be one that legible.Is.
 func (c commandLine) String() string {
 	var words []string
 	for _, each := range [][]string{c.environment, c.arguments} {
@@ -46,15 +44,6 @@ func forShell(word string) string {
 		return word
 	}
 	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
-}
-
-// canBeShown says whether a word is read in a line as it is: with no line break, no other control character, and none that
-// is not seen or that changes the order in which the others are.
-func canBeShown(word string) bool {
-	if !utf8.ValidString(word) {
-		return false
-	}
-	return !strings.ContainsFunc(word, func(each rune) bool { return !strconv.IsGraphic(each) })
 }
 
 // notAFlag is a path that a command does not take for one of its flags.

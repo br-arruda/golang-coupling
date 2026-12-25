@@ -8,6 +8,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
@@ -56,7 +57,7 @@ func (c Comparison) heading(title string) string {
 	return fmt.Sprintf("%s\n"+
 		"═══════════════════════════════════════════════════════════\n"+
 		"Baseline: %s (%s)\nGrade: %s -> %s\n%sBalance Score delta: %s\n",
-		title, c.Baseline.Revision, ShortCommit(c.Baseline.Commit), changed.Before, changed.After,
+		title, legible.Name(c.Baseline.Revision), ShortCommit(c.Baseline.Commit), changed.Before, changed.After,
 		linesOf(c.Report.Reason.WorstCaseNote, c.Report.Cap()), deltaText(changed.ScoreDelta, 3))
 }
 
@@ -123,7 +124,7 @@ func toldChanges(changes []coupling.ModuleChange, revision string) string {
 		all += each.Packages
 	}
 	named := startOf(changes, "%d more path", "%d more paths", func(each coupling.ModuleChange) string {
-		text := fmt.Sprintf("%s where it was %s", each.Now, each.Was)
+		text := fmt.Sprintf("%s where it was %s", legible.Name(each.Now), legible.Name(each.Was))
 		if len(changes) > 1 {
 			text += numbered(each.Packages, " (%d package)", " (%d packages)")
 		}
@@ -140,7 +141,7 @@ func toldMoves(moves []coupling.PackageMove, revision string) string {
 	return numbered(len(moves), "%d package is in another directory than at "+revision+", with the same import path",
 		"%d packages are in other directories than at "+revision+", with the same import paths") +
 		" (" + startOf(moves, "%d more", "%d more", func(each coupling.PackageMove) string {
-		return fmt.Sprintf("%s where it was %s", each.Now, each.Was)
+		return fmt.Sprintf("%s where it was %s", legible.Name(each.Now), legible.Name(each.Was))
 	}) + "). An issue that the directories do not find there is looked for by the import paths of its packages."
 }
 

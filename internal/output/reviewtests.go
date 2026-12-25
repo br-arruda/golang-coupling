@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
@@ -53,11 +53,11 @@ func (r Review) tests() string {
 	}
 	parts = append(parts, listBelow("To run all of them:", listOf(commands, commandLine.String)...),
 		listBelow("In no command, as the name of the directory has a character that cannot be written in one:",
-			listOf(notShown, func(each string) string { return "- " + strconv.Quote(each) })...),
+			listOf(notShown, func(each string) string { return "- " + legible.Name(each) })...),
 		listBelow("Changed, with no test file in the directory, though tests elsewhere may cover them:", r.firstLines(listOf(tests.Without, inList))...),
 		listBelow("Changed, with test files that the checkout does not have or that the configuration leaves out:", r.firstLines(listOf(tests.Unread, inList))...),
 		listBelow("Test files that changed:", r.firstLines(listOf(tests.Files, func(each review.TestFile) string {
-			return "- " + each.Path + ", " + changeOfFile(each)
+			return "- " + legible.Name(each.Path) + ", " + changeOfFile(each)
 		}))...))
 	list := joined("", parts...)
 	if len(tests.Packages) == 0 {
@@ -67,7 +67,7 @@ func (r Review) tests() string {
 }
 
 func inList(neighbour review.Neighbour) string {
-	return "- " + coupling.DirectoryName(neighbour.Directory)
+	return "- " + directoryName(neighbour.Directory)
 }
 
 func changeOfFile(file review.TestFile) string {
@@ -78,14 +78,14 @@ func changeOfFile(file review.TestFile) string {
 }
 
 func candidateLine(candidate review.Candidate) string {
-	line := coupling.DirectoryName(candidate.Directory)
+	line := directoryName(candidate.Directory)
 	switch candidate.FirstReason() {
 	case review.ItUses:
 		line += " (" + strings.Join(listOf(candidate.Uses, func(each review.Used) string {
-			return numbered(len(each.Names), "%d name", "%d names") + " of " + coupling.DirectoryName(each.Directory)
+			return numbered(len(each.Names), "%d name", "%d names") + " of " + directoryName(each.Directory)
 		}), ", ") + ")"
 	case review.ItsTestsImport:
-		line += " (" + strings.Join(listOf(candidate.Imports, func(each review.Neighbour) string { return coupling.DirectoryName(each.Directory) }), ", ") + ")"
+		line += " (" + strings.Join(listOf(candidate.Imports, func(each review.Neighbour) string { return directoryName(each.Directory) }), ", ") + ")"
 	}
 	if candidate.NotBuilt {
 		line += ", whose test files need a tag or another platform, so no command below runs them"
@@ -110,7 +110,7 @@ func (r Review) testCommands() (commands []commandLine, notShown []string) {
 		if each.NotBuilt {
 			continue
 		}
-		if at := r.fromHere(each.Directory); !canBeShown(at) {
+		if at := r.fromHere(each.Directory); !legible.Is(at) {
 			notShown = append(notShown, at)
 			continue
 		}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/output"
 	"github.com/br-arruda/golang-coupling/internal/web"
 )
@@ -87,7 +88,7 @@ func causeOfListening(err error) error {
 func panelOf(asked *request, progress *progress) (web.Analyzed, error) {
 	defer progress.end()
 	since := time.Now()
-	progress.say("analyzing " + cmp.Or(asked.path, "."))
+	progress.say("analyzing " + legible.Name(cmp.Or(asked.path, ".")))
 	found, err := analysis.Run(asked.analysis)
 	if err != nil {
 		return web.Analyzed{}, err

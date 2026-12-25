@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // save puts in the file what is written, in place, so that a link stays a link and a file that the person protected stays
@@ -20,7 +22,7 @@ func save(file string, write func(io.Writer) error) error {
 		err = overwrite(file, text.Bytes())
 	}
 	if err != nil {
-		return fmt.Errorf("cannot write %s: %w", file, cause(err))
+		return fmt.Errorf("cannot write %s: %w", legible.Name(file), cause(err))
 	}
 	return nil
 }

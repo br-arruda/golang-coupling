@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // Reading is what the source code of a project says, and what could not be read of it. Every list is in the same order on
@@ -121,7 +122,7 @@ func (r *reader) unparsed(file File, tree *ast.File, err error) Unparsed {
 
 // unreadable is the error of a file or a directory that cannot be read, in plain words.
 func unreadable(path string, err error) error {
-	return fmt.Errorf("%s cannot be read: %w", path, causeOf(err))
+	return fmt.Errorf("%s cannot be read: %w", legible.Name(path), causeOf(err))
 }
 
 // causeOf is an error without the name of the system call and the path on the machine, when it has them.

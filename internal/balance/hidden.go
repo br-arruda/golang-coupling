@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // The numbers of ADR-005. A few commits may all be of one change, so High takes a pattern that goes on.
@@ -139,7 +140,7 @@ func hiddenCoupling(change CoChange) Issue {
 		Target:   change.Second.ImportPath,
 		Description: fmt.Sprintf(
 			"Strong temporal co-change without code dependency: %s and %s changed together in %s commits (%d%% ratio).",
-			change.FirstFile, change.SecondFile, countOf(change.Commits, change.HistoryCut), change.Percentage()),
+			legible.Name(change.FirstFile), legible.Name(change.SecondFile), countOf(change.Commits, change.HistoryCut), change.Percentage()),
 		Action: "Confirm a shared change requirement before choosing a shared abstraction " +
 			"or retaining separate implementations.",
 		Score: 1 - change.Ratio,

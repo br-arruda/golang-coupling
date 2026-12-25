@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
@@ -13,7 +14,7 @@ import (
 func namesOfEachCharacter() []string {
 	names := []string{"", "$(touch pwned)", "`touch pwned`", "a'$(touch pwned)'b", "a\"$(touch pwned)\"b", "''", "\\'", "~root", "{a,b}", "a b", "é", "日本", "\u00a0", "😀"}
 	for each := rune(0); each < 128; each++ {
-		if name := string(each); canBeShown(name) {
+		if name := string(each); legible.Is(name) {
 			names = append(names, name, name+"a", "a"+name+"b", "a"+name)
 		}
 	}
@@ -52,17 +53,6 @@ func TestAWordOfACommandIsQuotedUnlessEachOfItsCharactersIsKnownToBePlain(t *tes
 	for each := rune(0); each < 256; each++ {
 		if name := string(each); (forShell(name) == name) != strings.Contains(plain, name) {
 			t.Errorf("%q is written %s, want it quoted unless it is one of %s", name, forShell(name), plain)
-		}
-	}
-}
-
-func TestOnlyANameThatIsReadAsItIsWrittenIsPutInACommand(t *testing.T) {
-	for name, want := range map[string]bool{
-		"a b": true, "日本": true, "$(a)": true, "a\nb": false, "a\rb": false, "a\tb": false, "a\x00": false, "\x1b[2K": false, "a\x7f": false, "a\u0085b": false,
-		"a\u2028b": false, "a\u202eb": false, "a\u200bb": false, "a\xffb": false,
-	} {
-		if got := canBeShown(name); got != want {
-			t.Errorf("%q can be shown in a command: %v, want %v", name, got, want)
 		}
 	}
 }

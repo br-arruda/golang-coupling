@@ -15,6 +15,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -172,7 +173,7 @@ func closedTo(directory string) error {
 		_, err = os.Stat(directory + string(filepath.Separator) + ".")
 	}
 	if failed, ok := errors.AsType[*fs.PathError](err); ok {
-		return fmt.Errorf("%s cannot be read: %w", directory, failed.Err)
+		return fmt.Errorf("%s cannot be read: %w", legible.Name(directory), failed.Err)
 	}
 	return nil
 }
