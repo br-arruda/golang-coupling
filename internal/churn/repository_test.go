@@ -25,8 +25,9 @@ const (
 	saysInOtherWords   = "says in other words"
 	forgetsTheVariable = "forgets the variable"
 	tellsWhatItIsTold  = "tells what it is told"
-	saysThatItIs       = "says that it is " // and what it answers for its version
-	knowsNoCheckRules  = "check-rules"      // as none before 2.41 does
+	keepsTheIndex      = "keeps the index that it is given" // in the file of the third variable
+	saysThatItIs       = "says that it is "                 // and what it answers for its version
+	knowsNoCheckRules  = "check-rules"                      // as none before 2.41 does
 	knowsNoSparse      = "sparse-checkout"
 )
 
@@ -51,6 +52,13 @@ func TestMain(m *testing.M) {
 		command.Stderr = nil
 	case forgetsTheVariable:
 		command.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=0")
+	case keepsTheIndex:
+		if index := os.Getenv("GIT_INDEX_FILE"); index != os.DevNull {
+			content, err := os.ReadFile(index)
+			if err := errors.Join(err, os.WriteFile(os.Getenv(toldGit), content, 0o600)); err != nil {
+				panic(err)
+			}
+		}
 	case tellsWhatItIsTold:
 		if err := tell(os.Getenv(toldGit)); err != nil {
 			panic(err)
