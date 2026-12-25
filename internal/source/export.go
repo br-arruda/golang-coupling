@@ -2,13 +2,13 @@ package source
 
 import (
 	"crypto/sha256"
-	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/printer"
 	"go/token"
 	"go/types"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -114,7 +114,7 @@ func (e exports) addGroup(group *ast.GenDecl) {
 	for place, spec := range group.Specs {
 		switch spec := spec.(type) {
 		case *ast.TypeSpec:
-			e.seen[spec.Name.Name] = e.written(spec, e.asInFile(spec.Pos(), spec.End())).text
+			e.seen[spec.Name.Name] = typeKeyword + e.written(spec, e.asInFile(spec.Pos(), spec.End())).text
 		case *ast.ValueSpec:
 			// A constant with neither a type nor a value has those of the one before it.
 			if spec.Type != nil || spec.Values != nil {
@@ -156,7 +156,7 @@ func (e exports) addValues(names []*ast.Ident, given givenValues, place int) {
 		texts := e.of(name.Name)
 		texts[name.Name] = wrote.text
 		if wrote.usesIota {
-			texts[name.Name] += fmt.Sprintf(" with iota = %d", place)
+			texts[name.Name] += iotaText + strconv.Itoa(place)
 		}
 	}
 }
@@ -164,7 +164,7 @@ func (e exports) addValues(names []*ast.Ident, given givenValues, place int) {
 // NamesAnother says whether the type of a variable may be in another declaration than this text of it, which Exports gave: the
 // type that it is written with names one that is not of Go, or it has none and its value has such a name.
 func NamesAnother(text string) bool {
-	tree, err := parser.ParseFile(token.NewFileSet(), "", "package p\nvar "+text, parser.SkipObjectResolution)
+	tree, err := parser.ParseFile(token.NewFileSet(), "", "package p\nvar "+strings.TrimPrefix(text, typeKeyword), parser.SkipObjectResolution)
 	if err != nil {
 		return true
 	}

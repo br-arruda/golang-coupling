@@ -111,7 +111,7 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 			kit("type Tool int\nfunc New() Tool { return 0 }\nfunc (Tool) Run() int { return 0 }"),
 			kit("type Tool int64\nfunc New() Tool { return 0 }\nfunc (Tool) Run() int { return 0 }"),
 			kit("type Tool int64\nfunc New() Tool { return 0 }\nfunc (Tool) Run() error { return nil }"),
-		}, altered("Tool.Run", "Tool")},
+		}, of(coupling.UseChange{Altered: []string{"Tool.Run"}}, coupling.UseChange{Altered: []string{"New", "Tool"}})},
 		"a method of a used type that nobody calls": {"var _ kit.Tool", []map[string]string{
 			kit("type Tool int\nfunc (Tool) Run() {}"), kit("type Tool int\nfunc (Tool) Run() error { return nil }"),
 		}, of()},
@@ -123,7 +123,7 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 		}, altered("base.Stop", "tool", "tool.Run")},
 		"a method of an interface that is not exported, which a variable has": {"func _() { kit.Default.Run() }", []map[string]string{
 			kit("type runner interface{ Run() }\nvar Default runner"), kit("type runner interface{ Run() error }\nvar Default runner"),
-		}, altered("runner")},
+		}, of(coupling.UseChange{Altered: []string{"Default", "runner"}})},
 		"a body, a field and a method that no other package can name, of a type that is not exported": {"var _ = kit.New().Run()", []map[string]string{
 			kit("type tool struct{}\nfunc New() *tool { return nil }\nfunc (*tool) Run() int { return 0 }"),
 			kit("type tool struct{ size int }\nfunc New() *tool { return nil }\nfunc (t *tool) Run() int { return t.size }\nfunc (*tool) step() {}"),
@@ -236,6 +236,27 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 		"a file that cannot be parsed beside one that comes after it": {"var _ = kit.Make()", []map[string]string{
 			{"kit/a.go": "package kit\n\nfunc step( {}\n", "kit/b.go": "package kit\n"}, {"kit/a.go": "", "kit/b.go": "package kit\n\nconst b = 1\n"},
 		}, of(unparsed, unparsed)},
+		"an addition that stands for what the commit changes": {"var _ = kit.Limit", []map[string]string{
+			kit("const limit = 1"), kit("const limit = 2\nconst Limit = limit"),
+		}, of()},
+		"what a function gives, before another file declares that as something else": {"var _ = kit.New(1)", []map[string]string{
+			{"kit/kit.go": "package kit\n\nfunc New(int) (_ thing) { return }\n", "kit/one.go": "package kit\n\ntype thing [1]int\n"},
+			{"kit/one.go": "package kit\n\ntype thing [2]int\n"},
+			{"kit/one.go": "", "kit/two.go": "package kit\n\ntype thing struct{ Size int }\n"},
+		}, altered("New", "New")},
+		"any by its older name, and a number in another base": {"var _, _ = kit.Take, kit.Limit", []map[string]string{
+			kit("func Take(interface{}) int { return 1 }\nconst Limit = 10"), kit("func Take(any) int { return 1 }\nconst Limit = 0xa"),
+		}, of()},
+		"another name for a type that is not exported and that a function gives": {"var _ = kit.New(1)", []map[string]string{
+			kit("type thing [2]int\nfunc New(int) (_ thing) { return }"), kit("type tool [2]int\nfunc New(int) (_ tool) { return }"),
+		}, of()},
+		"what a declaration stands for, on another system than the one of the analysis": {"var _ = kit.Limit", []map[string]string{
+			{"kit/kit.go": "package kit\n\nconst Limit = limit\n", "kit/a_linux.go": "package kit\n\nconst limit = 1\n", "kit/a_windows.go": "package kit\n\nconst limit = 1\n"},
+			{"kit/a_windows.go": "package kit\n\nconst limit = 2\n"},
+		}, altered("Limit")},
+		"two orders of the same fields": {"var _ = kit.Tool{1, 2}", []map[string]string{
+			kit("type Tool struct{ Size, Weight int }"), kit("type Tool struct{ Weight, Size int }"),
+		}, altered("Tool")},
 		"a file that cannot be parsed beside a change": {"var _ = kit.Limit", []map[string]string{
 			kit("const Limit = 1"), {"kit/a.go": "package kit\n\nfunc step( {}\n", "kit/kit.go": "package kit\n\nconst Limit = 2\n"},
 		}, of(coupling.UseChange{Altered: []string{"Limit"}, Unparsed: true})},
@@ -511,4 +532,68 @@ func TestWhatAPackageSharesIsWeighedAtARevisionAsInTheCheckout(t *testing.T) {
 	wantUsed(t, runAt(t, options, "v1"), "internal/rates", want("Limit")) // when nobody used Spare
 	wantUsed(t, runAt(t, options, "HEAD"), "internal/rates", want("Current", "Limit", "Spare"))
 	wantUsed(t, run(t, options), "internal/rates", want("Current", "Limit", "Spare"))
+}
+
+// Each case is a hub in which 30 commits change one file. The others of it are older than the window, so that no commit has them.
+func TestACommitCountsForAHubWhenItChangedWhatAUsedDeclarationStandsFor(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		uses string // is what another package has
+		// declares is in a file that no commit changes, and changes in one that each does, with NUMBER for its own number.
+		declares, changes string
+		name              string            // is the one that is told as changed, empty for none
+		more              map[string]string // files that no commit changes
+		settings          string
+	}{
+		"a constant that is another":                  {"var _ = hub.A", "const A = a", "const a = NUMBER", "A", nil, ""},
+		"a constant that is one of a third file":      {"var _ = hub.A", "const A = a + 1\n\nconst a = b * 2", "const b = NUMBER", "A", nil, ""},
+		"a constant":                                  {"var _ = hub.A", "", "const A = NUMBER", "A", nil, ""},
+		"an interface that embeds one that is hidden": {"func _(hub.T) {}", "type t interface{ M([n]int) }\n\ntype T interface{ t }", "const n = NUMBER", "T", nil, ""},
+		"an alias of a struct that is hidden":         {"var _ hub.T", "type t struct{ A [n]int }\n\ntype T = t", "const n = NUMBER", "T", nil, ""},
+		"the type that a function gives":              {"var _ = hub.Do()", "func Do() T { panic(0) }", "type T = [NUMBER]int", "Do", nil, ""},
+		"what a struct embeds":                        {"var _ hub.T", "type T struct{ t }", "type t struct{ A [NUMBER]int }", "T", nil, ""},
+		"the type of a field":                         {"var _ hub.T", "type T struct{ F t }", "type t [NUMBER]int", "T", nil, ""},
+		"what an interface has to have":               {"func _(x hub.I) { hub.Do(x) }", "func Do(I) {}\n\ntype I interface{ M(t) }", "type t [NUMBER]int", "Do I", nil, ""},
+
+		"a constant by one for another system": {"var _ = hub.A", "const A = a", "const b = NUMBER", "A", map[string]string{
+			"hub/a_linux.go": "package hub\n\nconst a = 1\n", "hub/a_windows.go": "package hub\n\nconst a = b\n",
+		}, ""},
+		"a constant by one that was left out": {"var _ = hub.A", "const A = a", "const b = NUMBER", "A", map[string]string{
+			"hub/left.go": "package hub\n\nconst a = b\n",
+		}, "[analysis]\nexclude = ['hub/left.go']\n"},
+
+		"a field that is hidden":                  {"var _ hub.T", "type T struct{ f t }", "type t [NUMBER]int", "", nil, ""},
+		"a constant that nothing used stands for": {"var _ = hub.A", "const A = a\n\nconst a = 1", "const b = NUMBER", "", nil, ""},
+		"a body": {"var _ = hub.Do()", "func Do() T { return T(n) }\n\ntype T int", "const n = NUMBER", "", nil, ""},
+		"a variable that a function gives, inside of it":          {"var _ = hub.X", "var X = do()", "func do() int { return NUMBER }", "", nil, ""},
+		"a struct that a function gives, whose field nobody uses": {"var _ = hub.Do()", "func Do() T { panic(0) }", "type T struct{ F [NUMBER]int }", "", nil, ""},
+		"a struct that a function gives, whose field is used":     {"var _ = hub.Do().F", "func Do() T { panic(0) }", "type T struct{ F [NUMBER]int }", "T", nil, ""},
+		"a method that nobody calls":                              {"var _ hub.T", "type T struct{ t }\n\ntype t struct{}", "func (t) M() [NUMBER]int { panic(0) }", "", nil, ""},
+	}
+	directories, projects := inDirectories(cases), map[string]thirtyCommits{}
+	for name, test := range cases {
+		change := func(commit int) map[string]string {
+			return map[string]string{"hub/changes.go": "package hub\n\n" + strings.ReplaceAll(test.changes, "NUMBER", fmt.Sprint(commit+2)) + "\n"}
+		}
+		projects[directories[name]] = thirtyCommits{change: change, settings: test.settings, first: together(change(-1), test.more, map[string]string{
+			"go.mod":     "module example.com/shop\n",
+			"hub/hub.go": "package hub\n\n" + test.declares + "\n",
+			"use/use.go": "package use\n\nimport \"example.com/shop/hub\"\n\n" + test.uses + "\n",
+		})}
+	}
+	none := uint(0)
+	got := run(t, analysis.Options{Path: repositoryOfProjects(t, projects), MaxDependents: &none})
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			var want []coupling.UseChange
+			for range 30 {
+				if test.name != "" {
+					want = append(want, coupling.UseChange{Altered: strings.Fields(test.name)})
+				}
+			}
+			module := "example.com/" + directories[name] + "/shop"
+			wantUsedOf(t, got, coupling.Package{ImportPath: module + "/hub", ModulePath: module}, coupling.UseEvidence{Read: true, Changes: want})
+		})
+	}
 }

@@ -119,13 +119,13 @@ func TestAWriteIsWeighedByTheTypesOfItsPathToo(t *testing.T) {
 		}, balance.High, ofHub + "; 30 commits of the window changed the type T, which this write depends on)."},
 
 		"a function that gives the variable": {"hub.X = nil", "", hub("func New() *NUMBER { return nil }\n\nvar X = New()"),
-			balance.High, ofHub + "; 30 commits of the window changed the function New, which the variable is set from)."},
+			balance.High, ofHub + "; 30 commits of the window changed " + itself + ", or the function New, which the variable is set from)."},
 		"a function that is not exported": {"hub.X = nil", "", hub("func build() *NUMBER { return nil }\n\nvar X = build()"),
-			balance.High, ofHub + "; 30 commits of the window changed the function build, which the variable is set from)."},
+			balance.High, ofHub + "; 30 commits of the window changed " + itself + ", or the function build, which the variable is set from)."},
 		"a function that changes only inside": {"hub.X = nil", "", hub("func build() *int { var _ NUMBER; return nil }\n\nvar X = build()"),
 			balance.Low, "(no commit" + window + itself + ", nor the function build, which the variable is set from" + low},
 		"a method": {"hub.X = nil", "", hub("type S struct{}\n\nfunc (S) Do() *NUMBER { return nil }\n\nvar X = S{}.Do()"),
-			balance.High, ofHub + "; 30 commits of the window changed the method S.Do, which the variable is set from)."},
+			balance.High, ofHub + "; 30 commits of the window changed " + itself + ", or the method S.Do, which the variable is set from)."},
 		"a function and the type that it gives": {"hub.X.B = 2", "", hub("type S struct{ B NUMBER }\n\nfunc New(NUMBER) *S { return nil }\n\nvar X = New(0)"),
 			balance.High, ofHub + "; 30 commits of the window changed the type S, which this write depends on, or the function New, which the variable is set from)."},
 		"a function and a type that do not change": {"hub.X.B, hub.Y = 2, 2", "", hub("type S struct{ B int }\n\nfunc New() *S { return nil }\n\nvar X = New()\n\nvar y = 1\n\nvar Y = y\n\ntype T NUMBER"),
@@ -138,7 +138,7 @@ func TestAWriteIsWeighedByTheTypesOfItsPathToo(t *testing.T) {
 		"a function of another package in a file that was not read": {"hub.X = nil", "[analysis]\nexclude = ['far/far.go']\n", fromFar("func New() *[%d]int { return nil }"),
 			balance.Medium, "(7 commits" + window + "the declaration example.com/shop/far.New, which the variable is set from: its volatility is Medium, so the severity is Medium at most" + untold},
 		"a function in a file that was not read": {"hub.X = nil", leftOut, apart("var X = New()", "func New() *NUMBER { return nil }"),
-			balance.High, ofHub + "; 30 commits of the window may have changed the variable, as a type that the variable rests on was not found in what was read" + untold},
+			balance.High, ofHub + "; 30 commits of the window changed " + itself + untold},
 		"a function that is not exported, in versions that cannot be parsed": {"hub.X = nil", "", func(commit int) map[string]string {
 			broken := map[bool]string{true: "\n\nvar = 1"}[commit >= 0 && commit%2 == 0]
 			return map[string]string{

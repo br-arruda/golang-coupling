@@ -16,16 +16,17 @@ import (
 // use of them. The others are not looked at, because the old texts of the files have to be read for it. A package that does not
 // get it, because the repository does not have the old texts, as a partial clone, has all its commits as the evidence, the
 // wide ones too, and that is the error.
-func describeUsed(project *coupling.Project, history churn.History, past *past, maxDependents uint) error {
-	packages, used, unfound := map[string]coupling.Package{}, map[string]namesOfToday{}, map[string]coupling.Unfound{}
+func describeUsed(project *coupling.Project, history churn.History, past *past, files map[string][]string, maxDependents uint) error {
+	packages, shared := map[string]coupling.Package{}, map[string]*sharedPackage{}
 	for pkg, names := range sharedPackages(project, maxDependents) {
 		traits, _ := project.Traits(pkg)
 		if place, covered := placeOf(project, pkg, history.Root); covered && traits.Volatility.HistoryRead {
-			packages[place], used[place], unfound[place] = pkg, names, traits.Unfound
+			packages[place] = pkg
+			shared[place] = &sharedPackage{used: names, unfound: traits.Unfound, files: files[traits.Directory]}
 		}
 	}
 	changes, err := history.ChangesIn(slices.Collect(maps.Keys(packages)), past.isRead, past.read)
-	evidence := past.seen.changesTo(past.inside, used, unfound, changes)
+	evidence := past.changesTo(shared, changes)
 	for place, pkg := range packages {
 		traits, _ := project.Traits(pkg)
 		traits.Used.Changes = evidence[place]
@@ -49,6 +50,14 @@ func describe(project *coupling.Project, pkg coupling.Package, traits coupling.T
 // namesOfToday has the declarations of a package that others use by the names that they have at a point of the history, each
 // with the one of today.
 type namesOfToday map[string]string
+
+// sharedPackage is what is known today of one of these.
+type sharedPackage struct {
+	used    namesOfToday
+	unfound coupling.Unfound
+	// files are those that it has, by their absolute paths.
+	files []string
+}
 
 // sharedPackages are the hubs, which more than so many other packages depend on, those whose variables others write and those
 // of the types that these writes go through, each with what others use of it. Who uses a field or a method uses its type too.
@@ -98,8 +107,8 @@ type exportsOfTexts map[churn.Version]map[string]string
 // changesTo gives, by the place of a package in the repository, the commits that changed what others use of it. The changes go
 // from the last commit back, and the names go back with them. Of a package of whose use something was not found, a commit that
 // changed any declaration may have changed what they use. What the packages declare and do not export is in the texts of
-// inside: it counts only by its name, for a variable that is set from it.
-func (e exportsOfTexts) changesTo(inside exportsOfTexts, used map[string]namesOfToday, unfound map[string]coupling.Unfound, changes []churn.Change) map[string][]coupling.UseChange {
+// inside: it counts for a variable that is set from it, by its name, and for what stands for it.
+func (p *past) changesTo(shared map[string]*sharedPackage, changes []churn.Change) map[string][]coupling.UseChange {
 	commits, numbers := map[string][][]churn.FileChange{}, map[string][]int{}
 	for i, change := range changes {
 		for place, files := range byDirectory(change) {
@@ -108,16 +117,19 @@ func (e exportsOfTexts) changesTo(inside exportsOfTexts, used map[string]namesOf
 	}
 	found := map[string][]coupling.UseChange{}
 	for place, commits := range commits {
-		hidden := &unparsedNames{after: offer{}, doubts: e.doubtsOf(commits)}
-		hiddenInside := &unparsedNames{after: offer{}, doubts: inside.doubtsOf(commits)}
+		of := shared[place]
+		declared := p.standingToday(place, of.files)
+		hidden := &unparsedNames{after: offer{}, doubts: p.seen.doubtsOf(commits)}
+		hiddenInside := &unparsedNames{after: offer{}, doubts: p.inside.doubtsOf(commits)}
 		for at, files := range commits {
-			did := e.changeIn(files, used[place], hidden, at)
-			didInside := inside.changeIn(files, used[place], hiddenInside, at)
-			did.Altered = inOrder(append(did.Altered, didInside.Altered...))
+			altered := declared.before(files, p.declaredIn, of.used)
+			did := p.seen.changeIn(files, of.used, hidden, at, declared)
+			didInside := p.inside.changeIn(files, of.used, hiddenInside, at, declared)
+			did.Altered = inOrder(altered)
 			did.Doubtful = inOrder(append(did.Doubtful, didInside.Doubtful...))
 			did.Unparsed = did.Unparsed || len(didInside.Doubtful) > 0
-			if unfound[place].Any() {
-				e.addUnfound(&did, files, used[place], unfound[place])
+			if of.unfound.Any() {
+				p.seen.addUnfound(&did, files, of.used, of.unfound)
 			}
 			did.Commit = numbers[place][at]
 			if did.Unparsed || did.Offered || len(did.Altered)+len(did.Renamed) > 0 {
@@ -128,12 +140,11 @@ func (e exportsOfTexts) changesTo(inside exportsOfTexts, used map[string]namesOf
 	return found
 }
 
-// changeIn says what one commit did to what others use of a package, from what these files of it export together: a
-// declaration that only goes from a file to another did not change, nor did one that the commit adds or takes away, which
-// nobody uses before or after it. A name that a declaration of today had before is added to those that are used. Once a
-// version that could not be parsed may hide such a name, each earlier commit that changed any declaration may have changed
-// that one.
-func (e exportsOfTexts) changeIn(files []churn.FileChange, used namesOfToday, hidden *unparsedNames, at int) coupling.UseChange {
+// changeIn says what one commit did to the names of what others use of a package, from what these files of it export together, and
+// what it may have done to the rest where a version of one could not be parsed. A name that a declaration of today had before is
+// added to those that are used. Once a version that could not be parsed may hide such a name, each earlier commit that changed any
+// declaration may have changed that one.
+func (e exportsOfTexts) changeIn(files []churn.FileChange, used namesOfToday, hidden *unparsedNames, at int, declared *standing) coupling.UseChange {
 	before, after := offer{}, offer{}
 	isBeforeRead, isAfterRead := true, true
 	for _, file := range files {
@@ -147,13 +158,8 @@ func (e exportsOfTexts) changeIn(files []churn.FileChange, used namesOfToday, hi
 	if !isAfterRead {
 		hidden.lookFor(before, after, used)
 	}
-	for name, today := range used {
-		if before[name] != nil && after[name] != nil && !before.hasAsIn(after, name) {
-			did.Altered = append(did.Altered, today)
-		}
-	}
 	if did.Unparsed {
-		did.Doubtful = hidden.doubtful(at, used)
+		did.Doubtful = hidden.doubtful(at, used, declared)
 	}
 	for old, name := range renamed(before, after, used) {
 		if isSeenByOthers(old, name) {
@@ -161,7 +167,7 @@ func (e exportsOfTexts) changeIn(files []churn.FileChange, used namesOfToday, hi
 		}
 		used[old] = used[name] // also when a declaration of today has the older name: it came after this commit
 	}
-	did.Altered, did.Renamed = inOrder(did.Altered), inOrder(did.Renamed)
+	did.Renamed = inOrder(did.Renamed)
 	return did
 }
 
@@ -176,10 +182,14 @@ type offer map[string][]string
 
 // add adds what a file exports, and says whether the file could be read. No file exports nothing.
 func (o offer) add(texts exportsOfTexts, version churn.Version) bool {
-	for name, text := range texts[version] {
+	o.addAll(texts[version])
+	return version == "" || texts[version] != nil
+}
+
+func (o offer) addAll(declared map[string]string) {
+	for name, text := range declared {
 		o[name] = append(o[name], text)
 	}
-	return version == "" || texts[version] != nil
 }
 
 // hasAsIn says whether a declaration is the same in the other one.

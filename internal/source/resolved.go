@@ -1,0 +1,355 @@
+package source
+
+import (
+	"go/ast"
+	"go/constant"
+	"go/parser"
+	"go/token"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Resolved is what a declaration is to another package, given the texts that Exports gave of each declaration of its package by
+// its name, more than one when files for different systems declare it. The names in what others see of the declaration are in the
+// place of what they stand for: the target of an alias, what a type is defined as, what is embedded, the type of an exported field,
+// of a parameter or of a result, and the value of a constant. So two versions are the same when others see the same, however it is
+// written, and are not when what one of these names stands for changed.
+//
+// A struct that is the type of something else stays a name: others reach what it has by the names of its fields, and each of
+// these is a use of the struct by itself.
+func Resolved(name string, textsOf func(name string) []string) []string {
+	r := &resolver{textsOf: textsOf, places: map[string]int{name: 0}}
+	return r.each(name, r.whole)
+}
+
+// NamesIn are the words of a text that Exports gave, each once: the names that Resolved may follow are among them, that of a method
+// without its type.
+func NamesIn(text string) []string {
+	names := word.FindAllString(text, -1)
+	slices.Sort(names)
+	return slices.Clip(slices.Compact(names))
+}
+
+var word = regexp.MustCompile(`[\pL_][\pL\pN_]*`)
+
+// resolver writes a declaration with what its names stand for.
+type resolver struct {
+	textsOf func(name string) []string
+	// places are the names that were followed, by the order in which they were: each is written out once.
+	places map[string]int
+}
+
+const (
+	typeKeyword, functionKeyword = "type ", "func "
+	iotaText                     = " with iota = "
+	// placeSign is before the place of a type parameter, which a text has as "$1": this one can be in a name of Go.
+	placeSign = "ǃ"
+)
+
+func (r *resolver) each(name string, write func(ast.Decl) string) []string {
+	var written []string
+	for _, text := range r.textsOf(name) {
+		if declaration := parsedText(text); declaration != nil {
+			text = write(declaration)
+		}
+		written = append(written, text)
+	}
+	slices.Sort(written)
+	return slices.Compact(written)
+}
+
+// parsedText is the declaration that a text of Exports has, nil when it cannot be parsed again.
+func parsedText(text string) ast.Decl {
+	place := ""
+	if !strings.HasPrefix(text, typeKeyword) && !strings.HasPrefix(text, functionKeyword) {
+		if at := strings.LastIndex(text, iotaText); at >= 0 {
+			if _, err := strconv.Atoi(text[at+len(iotaText):]); err == nil {
+				text, place = text[:at], text[at+len(iotaText):]
+			}
+		}
+		text = "var " + text
+	}
+	tree, err := parser.ParseFile(token.NewFileSet(), "", "package p\n"+strings.ReplaceAll(text, "$", placeSign), parser.SkipObjectResolution)
+	if err != nil || len(tree.Decls) != 1 {
+		return nil
+	}
+	if place != "" {
+		ast.Inspect(tree, func(node ast.Node) bool {
+			if name, ok := node.(*ast.Ident); ok && name.Name == "iota" {
+				name.Name = place
+			}
+			return true
+		})
+	}
+	return tree.Decls[0]
+}
+
+// whole writes all that others see of a declaration, but for its name.
+func (r *resolver) whole(declaration ast.Decl) string {
+	switch declaration := declaration.(type) {
+	case *ast.FuncDecl:
+		r.follow(declaration.Type, ofValue)
+		if declaration.Recv != nil {
+			if _, isPointer := declaration.Recv.List[0].Type.(*ast.StarExpr); isPointer {
+				return "*" + printed(declaration.Type) // it is of the pointer alone
+			}
+		}
+		return printed(declaration.Type)
+	case *ast.GenDecl:
+		switch spec := declaration.Specs[0].(type) {
+		case *ast.TypeSpec:
+			if spec.TypeParams != nil {
+				r.followFields(spec.TypeParams, ofValue)
+			}
+			r.follow(spec.Type, itself)
+			spec.Name = ast.NewIdent("_")
+			return printed(spec)
+		case *ast.ValueSpec:
+			return r.value(spec)
+		}
+	}
+	return ""
+}
+
+// value writes a constant or a variable as the value alone where it says no type.
+func (r *resolver) value(spec *ast.ValueSpec) string {
+	r.follow(spec.Type, ofValue)
+	var values []string
+	for _, each := range spec.Values {
+		r.follow(each, inValue)
+		if _, isWord := each.(*ast.Ident); isWord {
+			values = append(values, printed(each))
+			continue
+		}
+		if _, isLiteral := each.(*ast.BasicLit); isLiteral {
+			values = append(values, printed(each))
+			continue
+		}
+		values = append(values, "("+printed(&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent("_")}, Values: []ast.Expr{each}})+")")
+	}
+	value := strings.Join(values, ", ")
+	if spec.Type == nil {
+		return value
+	}
+	return "(" + printed(spec.Type) + " = " + value + ")"
+}
+
+// place says what a name is to the declaration that has it.
+type placeOfName int
+
+const (
+	// itself is the type that the declaration is, or that it embeds.
+	itself placeOfName = iota
+	// ofValue is the type of a value that others get or give.
+	ofValue
+	// inValue is a part of a value.
+	inValue
+)
+
+// follow puts what the names in an expression stand for in their place.
+func (r *resolver) follow(expression ast.Expr, as placeOfName) {
+	switch expression := expression.(type) {
+	case *ast.Ident:
+		r.followName(expression, as)
+	case *ast.BasicLit:
+		expression.Value = sameLiteral(expression)
+	case *ast.ParenExpr:
+		r.follow(expression.X, as)
+	case *ast.StarExpr:
+		r.follow(expression.X, as)
+	case *ast.UnaryExpr:
+		r.follow(expression.X, as)
+	case *ast.BinaryExpr:
+		r.follow(expression.X, as)
+		r.follow(expression.Y, as)
+	case *ast.ArrayType:
+		r.follow(expression.Len, inValue)
+		r.follow(expression.Elt, ofValue)
+	case *ast.Ellipsis:
+		r.follow(expression.Elt, ofValue)
+	case *ast.MapType:
+		r.follow(expression.Key, ofValue)
+		r.follow(expression.Value, ofValue)
+	case *ast.ChanType:
+		r.follow(expression.Value, ofValue)
+	case *ast.FuncType:
+		r.followFields(expression.TypeParams, ofValue)
+		r.followFields(expression.Params, ofValue)
+		r.followFields(expression.Results, ofValue)
+	case *ast.StructType:
+		r.followFields(expression.Fields, itself)
+	case *ast.InterfaceType:
+		r.followFields(expression.Methods, itself)
+	case *ast.IndexExpr:
+		r.followArguments(expression.X, []ast.Expr{expression.Index}, as)
+	case *ast.IndexListExpr:
+		r.followArguments(expression.X, expression.Indices, as)
+	case *ast.SelectorExpr:
+		if as == inValue { // in a type it is of another package
+			r.followMethod(expression)
+			r.follow(expression.X, as)
+		}
+	case *ast.SliceExpr:
+		r.follow(expression.X, as)
+	case *ast.TypeAssertExpr:
+		r.follow(expression.Type, ofValue)
+	case *ast.CallExpr:
+		r.follow(expression.Fun, as)
+		for _, each := range expression.Args {
+			r.follow(each, as)
+		}
+	case *ast.FuncLit:
+		r.follow(expression.Type, ofValue)
+	case *ast.KeyValueExpr:
+		r.follow(expression.Value, as)
+	case *ast.CompositeLit:
+		r.follow(expression.Type, ofValue)
+		for _, each := range expression.Elts {
+			if pair, ok := each.(*ast.KeyValueExpr); ok && !mayBeStruct(expression.Type) {
+				r.follow(pair.Key, inValue)
+			}
+			r.follow(each, inValue)
+		}
+	}
+}
+
+// mayBeStruct says whether the keys of a literal of a type may be the names of fields.
+func mayBeStruct(written ast.Expr) bool {
+	switch written.(type) {
+	case *ast.ArrayType, *ast.MapType:
+		return false
+	default:
+		return true
+	}
+}
+
+func (r *resolver) followArguments(of ast.Expr, arguments []ast.Expr, as placeOfName) {
+	r.follow(of, as)
+	for _, each := range arguments {
+		r.follow(each, max(as, ofValue))
+	}
+}
+
+// followFields follows the types of parameters, of results or of members. One that is embedded has no name.
+func (r *resolver) followFields(fields *ast.FieldList, embedded placeOfName) {
+	if fields == nil {
+		return
+	}
+	for _, each := range fields.List {
+		if len(each.Names) == 0 {
+			r.follow(each.Type, embedded)
+		} else {
+			r.follow(each.Type, ofValue)
+		}
+	}
+}
+
+func (r *resolver) followName(name *ast.Ident, as placeOfName) {
+	texts := r.textsOf(name.Name)
+	if len(texts) == 0 {
+		if stands, isAlias := aliasesOfGo[name.Name]; isAlias {
+			name.Name = stands
+		}
+		return
+	}
+	isType, isFunction := strings.HasPrefix(texts[0], typeKeyword), strings.HasPrefix(texts[0], functionKeyword)
+	if isType && as != itself && r.isStruct(name.Name, map[string]bool{}) {
+		return
+	}
+	shown := ""
+	if name.IsExported() && (isType || isFunction) {
+		shown = name.Name
+	}
+	if place, isWritten := r.places[name.Name]; isWritten {
+		name.Name = shown + "#" + strconv.Itoa(place)
+		return
+	}
+	r.places[name.Name] = len(r.places)
+	write := r.whole
+	if isFunction {
+		write = r.given
+	}
+	name.Name = shown + strings.Join(r.each(name.Name, write), "|")
+}
+
+// followMethod puts what a method gives beside its name, where the value that has it is written with its type.
+func (r *resolver) followMethod(selector *ast.SelectorExpr) {
+	of := typeWrittenIn(selector.X)
+	if of == "" {
+		return
+	}
+	method := &ast.Ident{Name: of + "." + selector.Sel.Name}
+	if len(r.textsOf(method.Name)) > 0 {
+		r.followName(method, inValue)
+		selector.Sel.Name += method.Name
+	}
+}
+
+// typeWrittenIn is the name of the type of a value that is written out, or of the one that is there itself, empty for any other.
+func typeWrittenIn(value ast.Expr) string {
+	switch value := value.(type) {
+	case *ast.ParenExpr:
+		return typeWrittenIn(value.X)
+	case *ast.StarExpr:
+		return typeWrittenIn(value.X)
+	case *ast.UnaryExpr:
+		return typeWrittenIn(value.X)
+	case *ast.CompositeLit:
+		return ownerOf(value.Type)
+	case *ast.Ident:
+		return value.Name
+	default:
+		return ""
+	}
+}
+
+// aliasesOfGo are the names that Go gives to its types beside their own.
+var aliasesOfGo = map[string]string{"any": "interface{}", "byte": "uint8", "rune": "int32"}
+
+// given writes what a function gives, which is what a value that names it has of it.
+func (r *resolver) given(function ast.Decl) string {
+	declared, ok := function.(*ast.FuncDecl)
+	if !ok {
+		return ""
+	}
+	r.followFields(declared.Type.Results, ofValue)
+	return "(" + printed(&ast.FuncType{Params: &ast.FieldList{}, Results: declared.Type.Results}) + ")"
+}
+
+// isStruct says whether a type of the package is one, written there or in what it is defined as.
+func (r *resolver) isStruct(name string, seen map[string]bool) bool {
+	if seen[name] {
+		return false
+	}
+	seen[name] = true
+	return slices.ContainsFunc(r.textsOf(name), func(text string) bool {
+		if !strings.HasPrefix(text, typeKeyword) {
+			return false
+		}
+		group, ok := parsedText(text).(*ast.GenDecl)
+		if !ok {
+			return false
+		}
+		of := group.Specs[0].(*ast.TypeSpec).Type
+		if _, isWritten := of.(*ast.StructType); isWritten {
+			return true
+		}
+		behind := ownerOf(of)
+		return behind != "" && r.isStruct(behind, seen)
+	})
+}
+
+// sameLiteral writes a number, a character or a text in the one way that all that are the same have.
+func sameLiteral(literal *ast.BasicLit) string {
+	value := constant.MakeFromLiteral(literal.Value, literal.Kind, 0)
+	if value.Kind() == constant.Unknown {
+		return literal.Value
+	}
+	text := value.ExactString()
+	if literal.Kind != token.INT && literal.Kind != token.STRING { // each of these has a type of its own
+		text += " " + strings.ToLower(literal.Kind.String())
+	}
+	return text
+}

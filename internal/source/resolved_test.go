@@ -1,0 +1,113 @@
+package source_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/source"
+)
+
+// resolvedIn is what the declaration of this name is to others in a file of the package shop with these declarations.
+func resolvedIn(t *testing.T, name, declarations string) []string {
+	t.Helper()
+	seen, inside, err := new(source.Exporter).Exports("package shop\n\n" + declarations + "\n")
+	if err != nil {
+		t.Fatalf("%v, in\n%s", err, declarations)
+	}
+	resolved := source.Resolved(name, func(name string) []string {
+		for _, texts := range []map[string]string{seen, inside} {
+			if text, isThere := texts[name]; isThere {
+				return []string{text}
+			}
+		}
+		return nil
+	})
+	if len(resolved) != 1 {
+		t.Fatalf("%s resolves to %q, in\n%s", name, resolved, declarations)
+	}
+	return resolved
+}
+
+func TestADeclarationIsAnotherToOthersWhenWhatItStandsForChanges(t *testing.T) {
+	for name, versions := range map[string][2]string{
+		"a constant that is another":                          {"const A = a\nconst a = 1", "const A = a\nconst a = 2"},
+		"a constant made of others":                           {"const A = 2*b + 1\nconst b = c\nconst c = 1", "const A = 2*b + 1\nconst b = c\nconst c = 2"},
+		"a constant of a type":                                {"const A t = 1\ntype t int", "const A t = 1\ntype t int64"},
+		"the kind of a constant":                              {"const A = a\nconst a = 1", "const A = a\nconst a = 1.0"},
+		"a constant by its place":                             {"const A = b\nconst (\n\t_ = iota\n\tb\n)", "const A = b\nconst (\n\t_ = iota\n\t_\n\tb\n)"},
+		"an alias":                                            {"type A = t\ntype t struct{ F int }", "type A = t\ntype t struct{ F string }"},
+		"the length of an array in a field of an alias":       {"type A = t\ntype t struct{ F [n]int }\nconst n = 1", "type A = t\ntype t struct{ F [n]int }\nconst n = 2"},
+		"what a type is defined as":                           {"type A t\ntype t int", "type A t\ntype t string"},
+		"what a struct embeds":                                {"type A struct{ t }\ntype t struct{ F int }", "type A struct{ t }\ntype t struct{ F, G int }"},
+		"what a struct embeds by a pointer":                   {"type A struct{ *t }\ntype t struct{ F int }", "type A struct{ *t }\ntype t struct{ F, G int }"},
+		"what an interface embeds":                            {"type A interface{ t }\ntype t interface{ M() }", "type A interface{ t }\ntype t interface{ M(); N() }"},
+		"the length of an array in a method of it":            {"type A interface{ t }\ntype t interface{ M([n]int) }\nconst n = 1", "type A interface{ t }\ntype t interface{ M([n]int) }\nconst n = 2"},
+		"the type of a field":                                 {"type A struct{ F t }\ntype t int", "type A struct{ F t }\ntype t string"},
+		"the type of an element of a field":                   {"type A struct{ F map[string][]t }\ntype t int", "type A struct{ F map[string][]t }\ntype t string"},
+		"the type of a result":                                {"func A() T { return T{} }\ntype T = [2]int", "func A() T { return T{} }\ntype T = [3]int"},
+		"an interface that a function takes":                  {"func A(t T) {}\ntype T interface{ M() }", "func A(t T) {}\ntype T interface{ M(); N() }"},
+		"a function that a function takes":                    {"func A(f T) {}\ntype T func(int)", "func A(f T) {}\ntype T func(string)"},
+		"an argument of a type":                               {"var A L[t]\ntype L[T any] []T\ntype t int", "var A L[t]\ntype L[T any] []T\ntype t string"},
+		"what a type parameter has to be":                     {"func A[T t](T) {}\ntype t interface{ M() }", "func A[T t](T) {}\ntype t interface{ M(); N() }"},
+		"the value of a variable":                             {"var A = a\nconst a = 1", "var A = a\nconst a = 2"},
+		"what a variable is set from gives":                   {"var A = a()\nfunc a() int { return 0 }", "var A = a()\nfunc a() string { return \"\" }"},
+		"a key and a value of a map":                          {"var A = map[int]int{a: 1}\nconst a = 1", "var A = map[int]int{a: 1}\nconst a = 2"},
+		"what a method that a variable is set from gives":     {"var A = (&t{}).M()\ntype t struct{}\nfunc (t) M() int { return 0 }", "var A = (&t{}).M()\ntype t struct{}\nfunc (t) M() string { return \"\" }"},
+		"the receiver of a method":                            {"type t int\nfunc (t) A() {}", "type t int\nfunc (*t) A() {}"},
+		"another type of the same kind that a function gives": {"func A() T { return 0 }\ntype T int\ntype U int", "func A() U { return 0 }\ntype T int\ntype U int"},
+		"another order of fields":                             {"type A struct{ F, G int }", "type A struct{ G, F int }"}, // a literal with no names of them
+	} {
+		of := "A"
+		if name == "the receiver of a method" {
+			of = "t.A"
+		}
+		if before, after := resolvedIn(t, of, versions[0]), resolvedIn(t, of, versions[1]); slices.Equal(before, after) {
+			t.Errorf("%s: it is %q in both of\n%s\n\n%s", name, before, versions[0], versions[1])
+		}
+	}
+}
+
+func TestADeclarationIsTheSameToOthersWhenOnlyHowItIsWrittenChanges(t *testing.T) {
+	for name, versions := range map[string][2]string{
+		"a constant that gets a name of its own":                                 {"const A = 10", "const A = a\nconst a = 10"},
+		"another name for one that others do not see":                            {"const A = a\nconst a = 10", "const A = b\nconst b = 10"},
+		"another name for a type that others do not see":                         {"type A = t\ntype t struct{ F int }", "type A = u\ntype u struct{ F int }"},
+		"another name for an interface that others do not see":                   {"func A(t) {}\ntype t interface{ M() }", "func A(u) {}\ntype u interface{ M() }"},
+		"a number in another base":                                               {"const A = 10", "const A = 0xa"},
+		"a number with its digits apart":                                         {"var A = []int{1000}", "var A = []int{1_000}"},
+		"a text with other quotes":                                               {"const A = \"a\\n\"", "const A = `a\n`"},
+		"any":                                                                    {"func A(any) {}", "func A(interface{}) {}"},
+		"a byte and a rune":                                                      {"var A map[byte]rune", "var A map[uint8]int32"},
+		"parentheses around a type":                                              {"var A []t\ntype t int", "var A []t\ntype t int\n"},
+		"a field that others do not see":                                         {"type A = t\ntype t struct{ F int; f int }", "type A = t\ntype t struct{ F int; f string }"},
+		"the type of a field that others do not see":                             {"type A struct{ f t }\ntype t int", "type A struct{ f t }\ntype t string"},
+		"a struct that a function gives, whose fields others use by name":        {"func A() T { return T{} }\ntype T struct{ F int }", "func A() T { return T{} }\ntype T struct{ F, G int }"},
+		"a struct behind what a function gives, whose fields others use by name": {"func A() T { return T{} }\ntype T t\ntype t struct{ F int }", "func A() T { return T{} }\ntype T t\ntype t struct{ F, G int }"},
+		"a struct of a field, whose fields others use by name":                   {"type A struct{ F T }\ntype T struct{ F int }", "type A struct{ F T }\ntype T struct{ F, G int }"},
+		"the body of a function that sets a variable":                            {"var A = a()\nfunc a() int { return 0 }", "var A = a()\nfunc a() int { return 1 }"},
+		"what a function that sets a variable takes":                             {"var A = a(1)\nfunc a(int) int { return 0 }", "var A = a(1)\nfunc a(any) int { return 0 }"},
+		"a constant with the name of a field":                                    {"var A = T{f: 1}\ntype T struct{ f int }\nconst f = 1", "var A = T{f: 1}\ntype T struct{ f int }\nconst f = 2"},
+		"a name of another package that is one here":                             {"import \"dep\"\nvar A dep.T\ntype T int", "import \"dep\"\nvar A dep.T\ntype T string"},
+	} {
+		if before, after := resolvedIn(t, "A", versions[0]), resolvedIn(t, "A", versions[1]); !slices.Equal(before, after) {
+			t.Errorf("%s: it is %q in\n%s\n\nand %q in\n%s", name, before, versions[0], after, versions[1])
+		}
+	}
+}
+
+func TestATypeThatNamesItselfAndATextThatIsNoDeclarationAreResolved(t *testing.T) {
+	for name, versions := range map[string][2]string{
+		"a list of itself":         {"type A []A", "type A map[string]A"},
+		"two that name each other": {"type A interface{ B() b }\ntype b interface{ A() A; C() }", "type A interface{ B() b }\ntype b interface{ A() A }"},
+		"a text that ends as iota": {"const A = \"a with iota = 5\"", "const A = \"b with iota = 5\""},
+		"a text with a dollar":     {"const A = \"$1\"", "const A = \"$2\""},
+	} {
+		if before, after := resolvedIn(t, "A", versions[0]), resolvedIn(t, "A", versions[1]); slices.Equal(before, after) {
+			t.Errorf("%s: it is %q in both of\n%s\n\n%s", name, before, versions[0], versions[1])
+		}
+	}
+	textsOf := func(string) []string { return []string{"no text of Go"} }
+	if got := source.Resolved("A", textsOf); !slices.Equal(got, textsOf("")) {
+		t.Errorf("a text that cannot be parsed resolves to %q", got)
+	}
+}
