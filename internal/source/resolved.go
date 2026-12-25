@@ -1,6 +1,7 @@
 package source
 
 import (
+	"cmp"
 	"go/ast"
 	"go/constant"
 	"go/parser"
@@ -21,7 +22,12 @@ import (
 // these is a use of the struct by itself.
 func Resolved(name string, textsOf func(name string) []string) []string {
 	r := &resolver{textsOf: textsOf, places: map[string]int{name: 0}}
-	return r.each(name, r.whole)
+	return r.each(name, func(declaration ast.Decl) string {
+		if group, ok := declaration.(*ast.GenDecl); ok {
+			return group.Tok.String() + " " + r.whole(declaration)
+		}
+		return r.whole(declaration)
+	})
 }
 
 // NamesIn are the words of a text that Exports gave, each once: the names that Resolved may follow are among them, that of a method
@@ -39,6 +45,8 @@ type resolver struct {
 	textsOf func(name string) []string
 	// places are the names that were followed, by the order in which they were: each is written out once.
 	places map[string]int
+	// imports are those of the text that is written, by their names.
+	imports map[string]string
 }
 
 const (
@@ -50,8 +58,10 @@ const (
 
 func (r *resolver) each(name string, write func(ast.Decl) string) []string {
 	var written []string
+	defer func(before map[string]string) { r.imports = before }(r.imports)
 	for _, text := range r.textsOf(name) {
-		if declaration := parsedText(text); declaration != nil {
+		var declaration ast.Decl
+		if declaration, r.imports = parsedText(text); declaration != nil {
 			text = write(declaration)
 		}
 		written = append(written, text)
@@ -60,20 +70,19 @@ func (r *resolver) each(name string, write func(ast.Decl) string) []string {
 	return slices.Compact(written)
 }
 
-// parsedText is the declaration that a text of Exports has, nil when it cannot be parsed again.
-func parsedText(text string) ast.Decl {
+// parsedText is the declaration that a text of Exports has, nil when it cannot be parsed again, with what its file imports by the
+// names in it.
+func parsedText(text string) (ast.Decl, map[string]string) {
+	imports, text := splitImports(text)
 	place := ""
-	if !strings.HasPrefix(text, typeKeyword) && !strings.HasPrefix(text, functionKeyword) {
-		if at := strings.LastIndex(text, iotaText); at >= 0 {
-			if _, err := strconv.Atoi(text[at+len(iotaText):]); err == nil {
-				text, place = text[:at], text[at+len(iotaText):]
-			}
+	if at := strings.LastIndex(text, iotaText); at >= 0 {
+		if _, err := strconv.Atoi(text[at+len(iotaText):]); err == nil {
+			text, place = text[:at], text[at+len(iotaText):]
 		}
-		text = "var " + text
 	}
 	tree, err := parser.ParseFile(token.NewFileSet(), "", "package p\n"+strings.ReplaceAll(text, "$", placeSign), parser.SkipObjectResolution)
 	if err != nil || len(tree.Decls) != 1 {
-		return nil
+		return nil, imports
 	}
 	if place != "" {
 		ast.Inspect(tree, func(node ast.Node) bool {
@@ -83,7 +92,7 @@ func parsedText(text string) ast.Decl {
 			return true
 		})
 	}
-	return tree.Decls[0]
+	return tree.Decls[0], imports
 }
 
 // whole writes all that others see of a declaration, but for its name.
@@ -181,16 +190,14 @@ func (r *resolver) follow(expression ast.Expr, as placeOfName) {
 	case *ast.StructType:
 		r.followFields(expression.Fields, itself)
 	case *ast.InterfaceType:
+		slices.SortStableFunc(expression.Methods.List, func(a, b *ast.Field) int { return cmp.Compare(orderInInterface(a), orderInInterface(b)) })
 		r.followFields(expression.Methods, itself)
 	case *ast.IndexExpr:
 		r.followArguments(expression.X, []ast.Expr{expression.Index}, as)
 	case *ast.IndexListExpr:
 		r.followArguments(expression.X, expression.Indices, as)
 	case *ast.SelectorExpr:
-		if as == inValue { // in a type it is of another package
-			r.followMethod(expression)
-			r.follow(expression.X, as)
-		}
+		r.followSelector(expression, as)
 	case *ast.SliceExpr:
 		r.follow(expression.X, as)
 	case *ast.TypeAssertExpr:
@@ -251,10 +258,13 @@ func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 	if len(texts) == 0 {
 		if stands, isAlias := aliasesOfGo[name.Name]; isAlias {
 			name.Name = stands
+		} else if dotted := r.imports[dot]; dotted != "" && name.IsExported() {
+			name.Name = strconv.Quote(dotted) + "." + name.Name
 		}
 		return
 	}
-	isType, isFunction := strings.HasPrefix(texts[0], typeKeyword), strings.HasPrefix(texts[0], functionKeyword)
+	_, declaration := splitImports(texts[0])
+	isType, isFunction := strings.HasPrefix(declaration, typeKeyword), strings.HasPrefix(declaration, functionKeyword)
 	if isType && as != itself && r.isStruct(name.Name, map[string]bool{}) {
 		return
 	}
@@ -272,6 +282,27 @@ func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 		write = r.given
 	}
 	name.Name = shown + strings.Join(r.each(name.Name, write), "|")
+}
+
+// followSelector writes a name of another package with the import path of that one, whatever the file calls it. In a value, what is
+// before the dot may be of this package.
+func (r *resolver) followSelector(selector *ast.SelectorExpr, as placeOfName) {
+	if name, ok := selector.X.(*ast.Ident); ok && (as != inValue || len(r.textsOf(name.Name)) == 0) {
+		if importPath := r.imports[name.Name]; importPath != "" {
+			name.Name = strconv.Quote(importPath)
+		}
+		return
+	}
+	r.followMethod(selector)
+	r.follow(selector.X, as)
+}
+
+// orderInInterface is what an interface has in one place, a method with its name or a type, as its text has it. Their order means nothing.
+func orderInInterface(element *ast.Field) string {
+	if len(element.Names) > 0 {
+		return element.Names[0].Name
+	}
+	return " " + printed(element.Type)
 }
 
 // followMethod puts what a method gives beside its name, where the value that has it is written with its type.
@@ -325,11 +356,9 @@ func (r *resolver) isStruct(name string, seen map[string]bool) bool {
 	}
 	seen[name] = true
 	return slices.ContainsFunc(r.textsOf(name), func(text string) bool {
-		if !strings.HasPrefix(text, typeKeyword) {
-			return false
-		}
-		group, ok := parsedText(text).(*ast.GenDecl)
-		if !ok {
+		declaration, _ := parsedText(text)
+		group, ok := declaration.(*ast.GenDecl)
+		if !ok || group.Tok != token.TYPE {
 			return false
 		}
 		of := group.Specs[0].(*ast.TypeSpec).Type

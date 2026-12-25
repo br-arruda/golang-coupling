@@ -254,6 +254,11 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 			{"kit/kit.go": "package kit\n\nconst Limit = limit\n", "kit/a_linux.go": "package kit\n\nconst limit = 1\n", "kit/a_windows.go": "package kit\n\nconst limit = 1\n"},
 			{"kit/a_windows.go": "package kit\n\nconst limit = 2\n"},
 		}, altered("Limit")},
+		"a constant that is now a variable": {"var _ = kit.Limit", []map[string]string{kit("const Limit = 5"), kit("var Limit = 5")}, altered("Limit")},
+		"another package by the same name": {"var _ = kit.Page()", []map[string]string{
+			kit("import \"text/template\"\n\nfunc Page() *template.Template { return nil }"), kit("import \"html/template\"\n\nfunc Page() *template.Template { return nil }"),
+			kit("import web \"html/template\"\n\nfunc Page() *web.Template { return nil }"),
+		}, altered("Page")},
 		"two orders of the same fields": {"var _ = kit.Tool{1, 2}", []map[string]string{
 			kit("type Tool struct{ Size, Weight int }"), kit("type Tool struct{ Weight, Size int }"),
 		}, altered("Tool")},
