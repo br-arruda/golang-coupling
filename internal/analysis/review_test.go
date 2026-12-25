@@ -167,6 +167,58 @@ many-packages: mixed/a.go, mixed/b.go
 }
 
 // What a filter would give of a file is not known, because it is not started. A Go file is compared all the same, by its text.
+// An import names a package that the search does not go through: the go command builds it, so its change is one of the project.
+func TestAPackageOfADirectoryThatGoLeavesOutIsComparedWhenAnImportNamesIt(t *testing.T) {
+	const gone = ""
+	const use, noUse = "package web\n\nimport _ \"example.com/s/testdata/shared\"\n", "package web\n"
+	const was, is = "package shared\n", "package shared\n\nfunc New() {}\n"
+	const compared, left = "testdata/shared example.com/s/testdata/shared shared testdata/shared/s.go; added New testdata/shared/s.go:3\n", "directory-left-out: testdata/shared/s.go\n"
+	for name, each := range map[string]struct {
+		before, now   map[string]string
+		packages, not string
+	}{
+		"imported on both sides": {map[string]string{"web/web.go": use, "testdata/shared/s.go": was}, map[string]string{"testdata/shared/s.go": is}, compared, ""},
+		"imported by none":       {map[string]string{"web/web.go": noUse, "testdata/shared/s.go": was}, map[string]string{"testdata/shared/s.go": is}, "", left},
+		"imported only now": {map[string]string{"web/web.go": noUse, "testdata/shared/s.go": was}, map[string]string{"web/web.go": use, "testdata/shared/s.go": is},
+			"web example.com/s/web web web/web.go\n", left},
+		"imported only before": {map[string]string{"web/web.go": use, "testdata/shared/s.go": was}, map[string]string{"web/web.go": noUse, "testdata/shared/s.go": is},
+			"web example.com/s/web web web/web.go\n", left},
+		"of files for another platform alone": {map[string]string{"web/web.go": use, "testdata/shared/s_windows.go": was}, map[string]string{"testdata/shared/s_windows.go": is},
+			"", "other-platform: testdata/shared/s_windows.go\n"},
+		"removed with its import": {map[string]string{"web/web.go": use, "testdata/shared/s.go": is}, map[string]string{"web/web.go": noUse, "testdata/shared/s.go": gone},
+			"testdata/shared example.com/s/testdata/shared shared removed testdata/shared/s.go; removed New testdata/shared/s.go:3\nweb example.com/s/web web web/web.go\n", ""},
+		"of two packages": {map[string]string{"web/web.go": use, "testdata/shared/a.go": "package other\n", "testdata/shared/s.go": was}, map[string]string{"testdata/shared/s.go": is},
+			"", "many-packages: testdata/shared/s.go\n"},
+		"added with its import": {map[string]string{"web/web.go": noUse}, map[string]string{"web/web.go": use, "testdata/shared/s.go": is},
+			strings.Replace(compared, "shared testdata", "shared added testdata", 1) + "web example.com/s/web web web/web.go\n", ""},
+		"beside one that no import names": {map[string]string{"web/web.go": use, "testdata/shared/s.go": was, "testdata/other/o.go": "package other\n"},
+			map[string]string{"testdata/other/o.go": "package other\n\nvar X int\n"}, "", "directory-left-out: testdata/other/o.go\n"},
+		"a test and a file of another platform of it": {
+			map[string]string{"web/web.go": use, "testdata/shared/s.go": was, "testdata/shared/s_test.go": was, "testdata/shared/s_windows.go": was},
+			map[string]string{"testdata/shared/s_test.go": is, "testdata/shared/s_windows.go": is}, "",
+			"test: testdata/shared/s_test.go\nother-platform: testdata/shared/s_windows.go\n"},
+	} {
+		repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/s\n"})
+		for _, files := range []map[string]string{each.before, each.now} {
+			for file, text := range files {
+				if place := filepath.Join(repository, filepath.FromSlash(file)); text != gone {
+					write(t, place, text)
+				} else if err := os.Remove(place); err != nil {
+					t.Fatal(err)
+				}
+			}
+			git(t, repository, "add", "--all")
+			git(t, repository, "commit", "--quiet", "--message", "a change")
+		}
+
+		got := reviewOf(t, repository, "HEAD~1")
+
+		if packages, not := packagesIn(got), notComparedIn(got); packages != each.packages || not != each.not {
+			t.Errorf("%s: the packages are\n%s\nand not compared are\n%s\nwant\n%s\nand\n%s", name, packages, not, each.packages, each.not)
+		}
+	}
+}
+
 func TestAFileBehindAFilterIsComparedWhenItIsGoAndElseItsChangeIsNotKnown(t *testing.T) {
 	repository := repositoryOf(t, map[string]string{
 		".gitattributes": "* filter=words\n", "shop/go.mod": "module example.com/shop\n", "shop/a.go": "package shop\n\nfunc A() {}\n", "shop/b.go": "package shop\n",
@@ -442,5 +494,88 @@ func TestAPackageOfWhichGitHasNoFileYetIsNewOnlyWhenItIgnoresNone(t *testing.T) 
 		if told := packagesIn(reviewOf(t, repository, "HEAD")); told != want {
 			t.Errorf("with %s the packages are\n%s\nwant\n%s", file, told, want)
 		}
+	}
+}
+
+// What a variable is, when its text does not say it, is what the check of the two sides gave, and where one of them has none it
+// is not known. Each value but for the last ones needs more than the text.
+func TestAVariableWithNoTypeChangedForOthersWhenTheTypeOfItsValueDid(t *testing.T) {
+	const rest = `
+func Of[T any](v T) *T { return &v }
+
+func Two() (int, string) { return 1, "" }
+
+type Box[T any] struct{ V T }
+
+func In[T any](v T) Box[T] { return Box[T]{v} }
+
+type S struct{ A int; B string }
+
+type Other = S
+
+type hidden struct{ A int }
+
+type Slice[T any] = []T
+
+const Unknown string = outside.Word
+
+var (
+	S1, S2   = S{}, S{}
+	List     = []int{1, 2}
+	ByName   = map[string]string{}
+	Any  any = 1
+	Channel  = make(chan int)
+	Words    = make(chan string)
+	Pointer  = &S1
+	Tagged   = struct{ A int ` + "`a:\"\"`" + ` }{}
+	Untagged = struct{ A int }{}
+	Array    [2]int
+	Longer   [3]int
+	Same     = errors.New("a")
+	Many     = []outside.T{}
+	Resized  = [len(Unknown)]int{}
+	Grown    = [len(Unknown) + 1]int{}
+	One1     = Box[[]outside.T]{}
+	One2     = Box[[]outside.U]{}
+	Name1    = Slice[[]outside.T]{}
+	Name2    = Slice[[]outside.U]{}
+)
+
+const One, Word = 1, "a"
+`
+	const others, inside, unsure = string(review.Visible), string(review.Inside), string(review.Unsure)
+	values := []struct{ was, is, want string }{
+		{"Of(5)", `Of("five")`, others}, {"Of(5)", "Of(6)", inside}, {"Of(1).V", "Of(2).V", unsure}, {"In(1).V", `In("a").V`, others}, {"In(1).V", "In(2).V", inside},
+		{"append([]int{}, 1)", `append([]string{}, "a")`, others}, {"append([]int{}, 1)", "append([]int{}, 2)", inside},
+		{"min(1, 2)", "min(1, 2.5)", others}, {"min(1, 2)", "min(1, 3)", inside}, {"len(List)", "len(ByName)", inside}, {"new(int)", "new(string)", others},
+		{"sync.OnceValue(func() int { return 1 })", `sync.OnceValue(func() string { return "" })`, unsure}, {`errors.New("a")`, `errors.New("b")`, unsure},
+		{"1", "len(outside.X)", unsure}, {"1", "outside.X", unsure}, {"outside.X", "1", unsure}, {"Of(outside.X)", "Of(outside.Y)", unsure}, {"In(outside.X)", "In(1)", unsure},
+		{"[]any{outside.X}", "[]any{outside.Y}", inside}, {"map[string]outside.T{}", `map[string]outside.T{"a": {}}`, inside}, {"map[string]outside.T{}", "map[string]outside.U{}", others},
+		{"One", "One + 1", inside}, {"One", "Word", others}, {"One + 1", "One + 1.5", others}, {"One << 2", "One << 3", inside}, {"true", "false", inside}, {"true", "1", others},
+		{"S1", "S2", inside}, {"S1", "&S1", others}, {"S1", "Pointer", others}, {"S1", "*Pointer", inside}, {"S1", "Other(S1)", others}, {"S(S1)", "S(S2)", inside},
+		{"S1.A", "S1.B", others}, {"S1.A", "S2.A", inside}, {"List[0]", "List[1]", inside}, {"List[0]", `ByName["a"]`, others}, {"List[1:]", "List[:1]", inside}, {"List[1:]", "Array[:]", inside},
+		{"Any.(int)", "Any.(string)", others}, {"<-Channel", "<-Words", others}, {"Of[int](1)", "Of[string](Word)", others}, {"Of[int]", "Of[string]", others}, {"&List[0]", "&List[1]", inside},
+		{"Tagged", "Untagged", others}, {"Array", "Longer", others}, {"[...]int{1}", "[...]int{2}", inside}, {"[...]int{1}", "[...]int{1, 2}", others}, {"Many", "Same", unsure}, {"Resized", "Grown", unsure}, {"One1", "One2", unsure}, {"Name1", "Name2", unsure}, {"[...]int{1: 1}", "[...]int{2: 1}", others},
+		{"Of(hidden{})", "Of(hidden{1})", inside}, {"func() int { return 1 }", "func() int { return 2 }", inside}, {"func() int { return 1 }", "func() uint { return 2 }", others},
+	}
+	was, is := "", ""
+	for i, each := range values {
+		was += fmt.Sprintf("var X%d = %s\n", i, each.was)
+		is += fmt.Sprintf("var X%d = %s\n", i, each.is)
+	}
+	const start = "package s\n\nimport (\n\t\"errors\"\n\t\"sync\"\n\n\t\"example.org/outside\"\n)\n\n"
+	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/s\n", "s.go": start + was + rest})
+	write(t, filepath.Join(repository, "s.go"), start+is+rest)
+
+	declarations := reviewOf(t, repository, "HEAD").Packages[0].Declarations
+
+	for i, each := range values {
+		at := slices.IndexFunc(declarations, func(of review.Declaration) bool { return of.Name == fmt.Sprintf("X%d", i) })
+		if at < 0 || string(declarations[at].Change) != each.want {
+			t.Errorf("from %s to %s, the declaration of %d of %d is %+v, want %s", each.was, each.is, at, len(declarations), declarations[max(at, 0)], each.want)
+		}
+	}
+	if len(declarations) != len(values) {
+		t.Errorf("%d declarations changed, want %d", len(declarations), len(values))
 	}
 }

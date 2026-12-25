@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 import { all, browserAt, links, text } from './dom.mjs';
 import { looksAlone, looksIn, ownLooksAt } from './looks.mjs';
@@ -338,7 +339,7 @@ test('when the file of the library is not there, only the picture is missing', a
     try {
         cpSync(new URL('../pages', import.meta.url), pages, { recursive: true });
         rmSync(join(pages, 'lib'), { recursive: true });
-        const [views, picture] = await Promise.all(['views', 'picture'].map(name => import(join(pages, 'js', `${name}.mjs`))));
+        const [views, picture] = await Promise.all(['views', 'picture'].map(name => import(pathToFileURL(join(pages, 'js', `${name}.mjs`)))));
         const graph = small('');
         const places = await picture.placesIn(graph);
         assert.match(places.why, /dagre/);

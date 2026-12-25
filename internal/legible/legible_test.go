@@ -2,6 +2,7 @@ package legible_test
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/legible"
@@ -16,8 +17,33 @@ func TestANameIsWrittenAsItIsWhenAPersonReadsItSoAndAsGoQuotesItWhenNot(t *testi
 	for _, each := range []string{
 		"a\nb", "a\rb", "a\tb", "a\x00", "\x1b[2K", "a\x7f", "a\u0085b", "a\u009b2K", "a\u2028b", "a\u202eb", "a\u2066b", "a\u200bb", "a\ufeffb", "a\u00adb", "a\xffb",
 	} {
-		if got := legible.Name(each); got != strconv.Quote(each) || legible.Is(each) {
+		if got := legible.Name(each); got != strconv.Quote(each) || legible.Quoted(each) != got || legible.Is(each) {
 			t.Errorf("%q is written %s, want it as Go quotes it", each, got)
+		}
+	}
+}
+
+// These are letters to Go, which takes them in the name of a function, and a person sees nothing or a space.
+func TestALetterThatIsNotSeenIsWrittenByItsNumber(t *testing.T) {
+	for each, want := range map[string]string{"a\u115fb": `"a\u115fb"`, "\u1160": `"\u1160"`, "\u3164": `"\u3164"`, "\uffa0é\"": `"\uffa0é\""`, "\u034f": `"\u034f"`} {
+		if got := legible.Name(each); got != want || legible.Is(each) || legible.Quoted(each) != want {
+			t.Errorf("%q is written %s and %s between quotes, want %s", each, got, legible.Quoted(each), want)
+		}
+	}
+	if got := legible.Words("a\u3164b"); got != `a\u3164b` {
+		t.Errorf("the words are written %s, want the letter by its number", got)
+	}
+	if got := legible.Quoted("é"); got != `"é"` {
+		t.Errorf("a name that is read as it is gives %s between quotes", got)
+	}
+}
+
+func TestTheLinesOfATextStayAndNothingElseActsOnWhoReadsThem(t *testing.T) {
+	for text, want := range map[string]string{
+		"": "", "\n": "\n", "a\n\n  é ⚠️\n": "a\n\n  é ⚠️\n", "a\x1b[2K\nb\r\nc\u202e": `a\x1b[2K` + "\n" + `b\r` + "\n" + `c\u202e`,
+	} {
+		if got := legible.Text(text); got != want {
+			t.Errorf("%q is written %q, want %q", text, got, want)
 		}
 	}
 }
@@ -30,6 +56,22 @@ func TestTheWordsOfAnotherProgramStayAndWhatCannotBeReadInThemIsWrittenAsGoDoes(
 		"a\xff\ufffdb'\"":                   `a\xff` + "\ufffd" + `b'"`,
 	} {
 		if got := legible.Words(text); got != want {
+			t.Errorf("%q is written %s, want %s", text, got, want)
+		}
+	}
+}
+
+func TestAWordThatWasGivenIsRepeatedBetweenQuotesUpToALengthThatAPersonReads(t *testing.T) {
+	most := strings.Repeat("é", 200)
+	for text, want := range map[string]string{
+		"":                `""`,
+		"a\nb\xff":        `"a\nb\xff"`,
+		"a\u3164b":        `"a\u3164b"`,
+		most:              `"` + most + `"`,
+		most + "b":        `"` + most + `"… (the first 200 of its 201 characters)`,
+		most + "\xff\xff": `"` + most + `"… (the first 200 of its 202 characters)`,
+	} {
+		if got := legible.Repeated(text); got != want {
 			t.Errorf("%q is written %s, want %s", text, got, want)
 		}
 	}

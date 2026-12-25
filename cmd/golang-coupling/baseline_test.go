@@ -347,6 +347,15 @@ func TestAnIssueThroughAGeneratedNameThatChangedIsNotComparedInAReviewEither(t *
 
 	wantSaidOnce(t, succeed(t, "--check", "--baseline", "HEAD", root), "Not compared issues: 1, ", note)
 	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", root), ", not compared: 1\n", "  Not compared, as nobody knows what they were at HEAD:\n", note)
+	document := agentOf(t, "--changed-since", "HEAD", root)
+	issue := at(t, document, "issues", "not_compared", "entries", 0).(map[string]any)
+	if cut := at(t, document, "issues", "not_compared", "cut"); issue["severity"] != "High" || issue["target"] != "./gen" || cut != 0.0 {
+		t.Errorf("not compared for an agent is %v with %v cut, want the issue of ./gen and none", issue, cut)
+	}
+	if _, isTold := issue["has_changed_package"]; isTold || len(at(t, document, "issues", "new", "entries").([]any)) != 0 {
+		t.Errorf("%v says whether a package changed, or is told as new", issue)
+	}
+	wantSaidOnce(t, string(marshalled(t, at(t, document, "not_analyzed", "notes_of_revision"))), strings.ReplaceAll(note, "./gen", `\"./gen\"`))
 }
 
 // The revision only read a generated name that is gone, and the change writes a variable of the same package: the gate fails with the

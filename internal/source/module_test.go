@@ -476,3 +476,26 @@ func TestARuleOfTheTestsLeavesOutAFileOnEverySystem(t *testing.T) {
 		}
 	}
 }
+
+func TestTheNameOfADirectoryNeverBreaksTheLineOfAnError(t *testing.T) {
+	root := write(t, map[string]string{"line\nbreak/file": "", "line\nbreak/shop/go.mod": "module example.com/shop\n"})
+	directory := filepath.Join(root, "line\nbreak")
+	closeTo(t, filepath.Join(directory, "shop", "go.mod"))
+	find := func(path string) error {
+		_, err := source.Find(path, func(string) bool { return false })
+		return err
+	}
+	_, inNone := source.NearestModule(directory)
+	for says, err := range map[string]error{
+		`line\nbreak" is `:                        inNone,
+		`line\nbreak/file" is not a directory`:    find(filepath.Join(directory, "file")),
+		`line\nbreak/shop/go.mod" cannot be read`: find(filepath.Join(directory, "shop")),
+	} {
+		if err == nil || !strings.Contains(err.Error(), says) || strings.Contains(err.Error(), "\n") {
+			t.Errorf("the error is %v, want %s in one line", err, says)
+		}
+	}
+	if got, want := source.FirstNames([]string{"a\nb", "c"}), `"a\nb", c`; got != want {
+		t.Errorf("the names are %s, want %s", got, want)
+	}
+}

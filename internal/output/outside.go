@@ -25,8 +25,7 @@ const notFlagged = "Nothing here is flagged: a module that many packages use is 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (d Dependencies) Write(w io.Writer) error {
 	d.Manifest = d.Manifest.OfReading()
-	_, err := io.WriteString(w, joined("\n", d.heading(), d.modules(), notFlagged, d.notAnalyzed(plain)))
-	return err
+	return writeText(w, joined("\n", d.heading(), d.modules(), notFlagged, d.notAnalyzed(plain)))
 }
 
 func (d Dependencies) heading() string {

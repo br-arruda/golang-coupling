@@ -1,8 +1,10 @@
 package web
 
 import (
+	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -82,6 +84,58 @@ func TestEveryFileThatThePanelLoadsIsServedWithItsKind(t *testing.T) {
 	for name := range files {
 		if isLicence := path.Ext(name) == ".txt"; !loaded[name] && !isLicence {
 			t.Errorf("%s is served and no page loads it", name)
+		}
+	}
+}
+
+var (
+	importing = regexp.MustCompile(`\bimport\(\s*([^\n]*)`)
+	fromAURL  = regexp.MustCompile("^(?:['\"`](?:\\.\\.?/|node:)|pathToFileURL\\(|new URL\\()")
+)
+
+func importsByAPath(script string) []string {
+	var found []string
+	for _, each := range importing.FindAllStringSubmatch(script, -1) {
+		if !fromAURL.MatchString(each[1]) {
+			found = append(found, each[0])
+		}
+	}
+	return found
+}
+
+// Linux and macOS import by the path of a file too, and Windows takes the C: of one for the scheme of a URL: only
+// the text of a test can tell it on every system.
+func TestNoTestOfThePanelImportsByThePathOfAFile(t *testing.T) {
+	scripts, err := filepath.Glob("testdata/*.mjs")
+	if err != nil || len(scripts) == 0 {
+		t.Fatalf("no script was found: %v", err)
+	}
+	for _, script := range scripts {
+		text, err := os.ReadFile(script)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, found := range importsByAPath(string(text)) {
+			t.Errorf("%s imports by what may be a path, and Windows needs a URL, as pathToFileURL gives: %s", script, found)
+		}
+	}
+}
+
+func TestAnImportByThePathOfAFileIsFound(t *testing.T) {
+	for _, script := range []string{
+		"import(join(pages, 'views.mjs'))", "import(\n    join(pages, 'views.mjs'))", "import(file)", "import(`${pages}/views.mjs`)",
+		"import('/tmp/views.mjs')", "import(fileURLToPath(address))",
+	} {
+		if len(importsByAPath(script)) != 1 {
+			t.Errorf("%s would pass", script)
+		}
+	}
+	for _, script := range []string{
+		"import(pathToFileURL(join(pages, 'views.mjs')))", "import(new URL('views.mjs', import.meta.url))", "import(`../pages/js/main.mjs?${browsers++}`)",
+		"import('./shop.mjs')", "import('node:buffer')", "import { el } from './dom.mjs'",
+	} {
+		if found := importsByAPath(script); found != nil {
+			t.Errorf("%s is told as a path", script)
 		}
 	}
 }

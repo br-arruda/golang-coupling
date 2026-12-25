@@ -6,7 +6,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// TypeName is a type at the top of a package of the project.
+// TypeName is a type at the top of a package of the project, or a variable.
 type TypeName struct {
 	Package coupling.Package
 	Name    string

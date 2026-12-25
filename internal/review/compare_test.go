@@ -67,6 +67,28 @@ changed-inside function body a.go:5
 	}
 }
 
+// There is a line for each kind of expression that go/ast has for a type.
+func TestEachPartOfATypeIsSeenByOthers(t *testing.T) {
+	for kind, types := range map[string][2]string{
+		"a name": {"T", "U"}, "a name of another package": {"p.T", "p.U"}, "parentheses": {"(T)", "(U)"}, "a pointer": {"*T", "*U"},
+		"a list": {"[]T", "[]U"}, "an array": {"[2]T", "[N]T"}, "a map": {"map[K]T", "map[L]T"},
+		"a channel": {"chan T", "<-chan T"}, "a function": {"func(T) U", "func(T) (U, error)"}, "any number of values": {"func(...T)", "func([]T)"},
+		"an interface": {"interface{ M(T) }", "interface{ M(U) }"}, "a struct": {"struct{ a T `x` }", "struct{ a T `y` }"},
+		"a generic type": {"G[T]", "G[U]"}, "one of two types": {"G[T, T]", "G[T, U]"},
+	} {
+		before, after := file(t, "a.go", "var V "+types[0]), file(t, "a.go", "var V "+types[1])
+		if got := review.Compare([]review.File{before}, []review.File{after}, true); len(got) != 1 || got[0].Change != review.Visible {
+			t.Errorf("of a variable with %s, %v are told, want one that changed for others", kind, got)
+		}
+	}
+	for kind, constraints := range map[string][2]string{"a union": {"~int | ~string", "~int | ~uint"}, "an underlying type": {"~int", "int"}} {
+		before, after := file(t, "a.go", "func F[T "+constraints[0]+"](T) {}"), file(t, "a.go", "func F[T "+constraints[1]+"](T) {}")
+		if got := review.Compare([]review.File{before}, []review.File{after}, true); len(got) != 1 || got[0].Change != review.Visible {
+			t.Errorf("of a function with %s, %v are told, want one that changed for others", kind, got)
+		}
+	}
+}
+
 func TestADeclarationThatOnlyMovesToAnotherFileOrPlaceIsNoChange(t *testing.T) {
 	const one, other = "func F() { a() }\n", "type T struct{ A int }\nfunc init() { a() }\n"
 

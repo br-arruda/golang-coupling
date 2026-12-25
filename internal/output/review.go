@@ -20,8 +20,11 @@ type Review struct {
 	// compared. CoChanges are the pairs of files of now that changed together.
 	Issues    *Comparison
 	CoChanges []balance.CoChange
-	// Path is the analyzed one as the person typed it, for the command that the text may give.
-	Path string
+	// Path is the analyzed one as the person typed it, for the commands of this tool that the text may give, and Directory the one that
+	// it stands for, for those of another. Both are "." or empty for where the command was started.
+	Path, Directory string
+	// Flags are those that the person gave and that change what is judged, with their values, for the same commands.
+	Flags []string
 	// All names what no other package sees and every file, in place of their number.
 	All bool
 	// BlindSpots asks for the description of each blind spot, in place of their number.
@@ -38,13 +41,13 @@ var limitsOfUses = []string{
 
 // limitsOfTexts are what no comparison of the declarations tells, each a sentence.
 var limitsOfTexts = []string{
-	"The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another " +
-		"that changed, is not told.",
+	"The declarations were compared by their texts and, where a variable is written with no type, by the one that its value has. One whose " +
+		"text is as it was is not told, though it may rest on another that changed, name another package by an import that changed, or be in " +
+		"a file that a build line now keeps from some systems.",
 	"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as " +
 		"not visible, though the interface may call it.",
 	"What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, " +
-		"whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see. Nor is that a " +
-		"struct with no name, inside a type or a variable, got a field that is not exported: who writes that struct out no longer compiles.",
+		"whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see.",
 }
 
 // limits are the sentences that hold for this review.
@@ -62,11 +65,10 @@ func (r Review) limits() []string {
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (r Review) Write(w io.Writer) error {
 	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
-	_, err := io.WriteString(w, joined("\n",
+	return writeText(w, joined("\n",
 		r.heading(), aboutShells(r.commands()), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(),
 		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.since()+":", noteLines(plain, r.notesOfRevision())...)),
 	))
-	return err
 }
 
 // notesOfRevision are those of how the issues of now were found at the revision, and those of what was read of it.
@@ -124,11 +126,11 @@ func (r Review) commands() []commandLine {
 
 // command is one of this program about the same path, with these flags for this revision, or nil when a word cannot be shown.
 func (r Review) command(revision string, flags ...string) *commandLine {
-	command := commandLine{arguments: append(append([]string{"golang-coupling"}, flags...), revision)}
+	command := commandLine{arguments: slices.Concat([]string{"golang-coupling"}, flags, []string{revision}, r.Flags)}
 	if r.Path != "" && r.Path != "." {
 		command.arguments = append(command.arguments, notAFlag(r.Path))
 	}
-	if !canBeShown(revision) || !canBeShown(r.Path) {
+	if slices.ContainsFunc(command.arguments, func(word string) bool { return !canBeShown(word) }) {
 		return nil
 	}
 	return &command
@@ -141,8 +143,10 @@ func (r Review) shown(command *commandLine) string {
 		return command.String()
 	case !canBeShown(r.Path):
 		return "No command is shown, as the path " + legible.Name(r.Path) + " has a character that cannot be written in one."
-	default:
+	case !canBeShown(r.Revision):
 		return "No command is shown, as the revision " + r.since() + " has a character that cannot be written in one."
+	default:
+		return "No command is shown, as the name of the configuration has a character that cannot be written in one."
 	}
 }
 
@@ -151,7 +155,9 @@ var changeWords = map[review.Change]struct{ title, count, one string }{
 	review.Added:   {"Added:", "added", "added"},
 	review.Removed: {"Removed:", "removed", "removed"},
 	review.Visible: {"Changed in what other packages see:", "changed in what other packages see", "changed"},
-	review.Inside:  {"Changed only inside:", "changed only inside", "changed"},
+	review.Unsure: {"Changed, and whether other packages can see it is not known, as each is written with no type and the one of its value was not found on both sides:",
+		"changed, and whether other packages can see it is not known", "changed"},
+	review.Inside: {"Changed only inside:", "changed only inside", "changed"},
 }
 
 // found counts the declarations, or says in a sentence that there is none.
@@ -384,7 +390,8 @@ func (r Review) notKnown() string {
 		listBelow("Structs with their fields in another order or with a field more. A struct with no name that another package writes out with "+
 			"the fields as they were can no longer be assigned to them, and no use shows it:", r.firstLines(listOf(unknown.Rearranged, namedLine))...),
 		listBelow("Fields with another tag. What reads the tags as the program runs, as encoding/json does, may read and write them under "+
-			"another name or in another way, and no use shows it:", r.firstLines(listOf(unknown.Tagged, namedLine))...),
+			"another name or in another way, and a struct with no name that another package writes out without that tag can no longer be assigned "+
+			"to them. No use shows it:", r.firstLines(listOf(unknown.Tagged, namedLine))...),
 		listBelow("Types with a new field or method that another type embeds, or that embed one. Where a type gets the same name from two "+
 			"places, a use of it may no longer compile or may mean another one, and no use shows it:", r.firstLines(listOf(unknown.Promoted, namedLine))...))
 	if unknown.Elsewhere > 0 {

@@ -29,8 +29,7 @@ func (t Trace) Write(w io.Writer) error {
 		text = t.found
 	}
 	t.Manifest = t.Manifest.OfReading()
-	_, err := io.WriteString(w, joined("\n", text(), t.notAnalyzed(plain)))
-	return err
+	return writeText(w, joined("\n", text(), t.notAnalyzed(plain)))
 }
 
 func (t Trace) found() string {
@@ -98,7 +97,7 @@ func (t Trace) uses(uses []coupling.Use) string {
 // useLine tells a reference by the name of what is at its other end.
 func useLine(name string, reference coupling.Reference) string {
 	strength := reference.Kind.Strength()
-	return fmt.Sprintf("%s %s (%s, %s) - %s", strengthMarks[strength], name, reference.Kind, strength, placeOf(reference.File, reference.Line))
+	return fmt.Sprintf("%s %s (%s, %s) - %s", strengthMarks[strength], legible.Name(name), reference.Kind, strength, placeOf(reference.File, reference.Line))
 }
 
 // members says where the uses of the parts of a type are, when a type was traced.
@@ -121,7 +120,7 @@ func (t Trace) similar() string {
 	similar := t.Project.Similar(t.Of)
 	var lines []string
 	for _, each := range similar[:min(maxSimilar, len(similar))] {
-		lines = append(lines, fmt.Sprintf("- %s (%s in %s)", each.Declaration.Name, each.Declaration.Kind, nameOf(t.Project, each.Package)))
+		lines = append(lines, fmt.Sprintf("- %s (%s in %s)", legible.Name(each.Declaration.Name), each.Declaration.Kind, nameOf(t.Project, each.Package)))
 	}
 	if more := len(similar) - len(lines); more > 0 {
 		lines = append(lines, fmt.Sprintf("... and %d more", more))

@@ -72,16 +72,18 @@ type Analysis struct {
 	found   *source.Discovery
 	absent  absent
 	reading *source.Reading
+	// past is what was learned of the history, for another analysis of the same repository.
+	past *past
 	// facts are those of the manifest.
 	facts manifest.Facts
+	// settings are the rules by which it was read.
+	settings rules
 	// notRead are the packages and the modules of the project that were not read, by their names.
 	notRead []string
 	// ofNoRevision are the packages of now, by import path, with a file that no revision has, when this is the analysis of one.
 	ofNoRevision map[string]bool
 	// countedOfNone are those of them of which such a file counts for what its package uses, as no tool is told to have written it.
 	countedOfNone map[string]bool
-	// settings are the rules by which it was read.
-	settings rules
 }
 
 // Run analyzes a directory. A path that is no directory of a Go module, one with no package to read and a configuration that
@@ -96,7 +98,12 @@ func Run(options Options) (*Analysis, error) {
 
 // runAt analyzes what the checkout has at the place that was opened.
 func (o Options) runAt(place *churn.Place, settings *config.Config) (*Analysis, error) {
-	found, err := o.analyze(rules{settings, place.Directory, place.Directory}, notCheckedOutOf(place), place.Read)
+	past := newPast()
+	found, err := o.analyze(rules{settings, place.Directory, place.Directory}, notCheckedOutOf(place), past,
+		func(months int, present time.Time, isPart func(string) bool) (history churn.History, err error) {
+			past.history, err = place.Read(months, present, isPart)
+			return past.history, err
+		})
 	if of, ok := errors.AsType[*source.DirectoryError](err); ok {
 		err = &source.DirectoryError{Directory: place.Given, Why: of.Why}
 	}
@@ -120,8 +127,9 @@ func (o Options) open() (*churn.Place, *config.Config, error) {
 	return place, settings, nil
 }
 
-// analyze analyzes the tree of the rules, which lacks what the first function tells. The second one reads its history.
-func (o Options) analyze(settings rules, lacks lacks, reader historyReader) (*Analysis, error) {
+// analyze analyzes the tree of the rules, which lacks what the first function tells. The second one reads its history, and what
+// is known of the past is not read again.
+func (o Options) analyze(settings rules, lacks lacks, past *past, reader historyReader) (*Analysis, error) {
 	found, err := source.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return nil, err
@@ -136,10 +144,10 @@ func (o Options) analyze(settings rules, lacks lacks, reader historyReader) (*An
 	history, noHistory := o.readHistory(reader, partOfTheProject(project, settings))
 	limits := o.limits(settings.Config)
 	DescribeVolatility(project, settings, history, noHistory)
-	notDescribed := describeUsed(project, history, limits.Dependents)
+	notDescribed := describeUsed(project, history, past, limits.Dependents)
 	describeCompanions(project, history, limits.Dependencies)
 	pairs := coChanges(found, history)
-	tiesNotRead := countTied(project, history, pairs)
+	tiesNotRead := countTied(project, history, past, pairs)
 	together := coChangesOf(pairs)
 	ofHistory := balance.History{
 		Read: noHistory == nil, Months: o.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
@@ -165,9 +173,10 @@ func (o Options) analyze(settings rules, lacks lacks, reader historyReader) (*An
 		found:             found,
 		absent:            absent,
 		reading:           reading,
+		past:              past,
 		facts:             facts,
-		notRead:           notRead,
 		settings:          settings,
+		notRead:           notRead,
 	}, nil
 }
 

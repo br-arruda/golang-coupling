@@ -14,7 +14,7 @@ import (
 // reviewWithIssues has the issues of changed, in a change of these directories.
 func reviewWithIssues(directories ...string) Review {
 	of, compared := reviewWith(review.Package{}), changed()
-	of.Changed, of.Issues, of.Path = directories, &compared, "../my shop"
+	of.Changed, of.Issues, of.Path, of.Directory = directories, &compared, "../my shop", "../my shop"
 	return of
 }
 

@@ -54,11 +54,12 @@ It names the packages whose tests may cover the change, as candidates, with the 
 It runs none. It writes nothing in the repository.
 
 With --agent, it prints one JSON document for a coding agent, short enough to be read whole: the review of
---changed-since, or with --focus a package that is about to change, of which nothing is told as changed: each
-name that others can use, those with the most users first, with its users and the packages whose tests may cover
-it. Each list has a limit, and says how many entries it left out; what was not analyzed is all there. The names
-of the project are in fields of their own or between quotes, as data; no comment and no text of the source is in
-it. It runs nothing, and approves nothing.
+--changed-since, or with --focus a package that is about to change, of which nothing is told as changed: the
+issues that it has now, those of the package alone and those that it has with others, and each name that others
+can use, those with the most users first, with its users and the packages whose tests may cover it. Each list has
+a limit, and says how many entries it left out; what was not analyzed is all there. The names of the project are
+in fields of their own or between quotes, as data; no comment and no text of the source is in it. It runs nothing,
+and approves nothing.
 
 With --web, it shows the analysis in the browser: the grade with its reason, every issue with the lines of code
 that it rests on, the packages by directory with what ties them, what was not analyzed, and the whole report. The
@@ -136,10 +137,10 @@ Flags:
                             of --changed-since, or the package of --focus (default: the report);
                             it does not go with --summary, --json, --baseline, --check, --impact, --trace, --ai,
                             --hotspots, --deps, --history nor --all
-      --focus PACKAGE       with --agent, tell who uses each name of this PACKAGE, which is about to change, and
-                            the packages whose tests may cover it (default: none); it is named as for --impact;
-                            it does not go with --changed-since, --max-deps, --max-dependents, --git-months nor
-                            --no-git
+      --focus PACKAGE       with --agent, tell the issues of this PACKAGE, which is about to change, who uses each
+                            of its names and the packages whose tests may cover it (default: none); it is named as
+                            for --impact;
+                            it does not go with --changed-since
       --web                 show the analysis in the browser, from this machine alone, until Ctrl+C
                             (default: the report);
                             it does not go with --summary, --json, --baseline, --check, --impact, --trace, --ai,

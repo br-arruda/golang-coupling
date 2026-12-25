@@ -8,7 +8,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -98,9 +97,9 @@ func (r *Revision) Commit() string { return r.at.Commit }
 // and what the analysis read that no revision can have counts as unchanged. Without it, they are as they were committed.
 func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	if now == nil {
-		return r.run(directory, nil, taken.compared)
+		return r.run(directory, nil, newPast(), taken.compared)
 	}
-	then, err := r.run(directory, now.found, taken.compared)
+	then, err := r.run(directory, now.found, now.past, taken.compared)
 	if err != nil {
 		return nil, err
 	}
@@ -130,8 +129,8 @@ func (a *Analysis) tellNotRead(now, unknown []string) {
 	}
 }
 
-// run is Run with what there is to read now, and with the words for what was taken of it.
-func (r *Revision) run(directory string, now *source.Discovery, told func(taken, manifest.Naming) string) (*Analysis, error) {
+// run is Run with what there is to read now, with what is known of the past, and with the words for what was taken of now.
+func (r *Revision) run(directory string, now *source.Discovery, past *past, told func(taken, manifest.Naming) string) (*Analysis, error) {
 	made, err := r.copied(directory, now != nil)
 	if err != nil {
 		return nil, err
@@ -140,7 +139,7 @@ func (r *Revision) run(directory string, now *source.Discovery, told func(taken,
 	if err != nil {
 		return nil, err
 	}
-	got, err := r.analyzeIn(there, now)
+	got, err := r.analyzeIn(there, now, past)
 	if err != nil {
 		return nil, err
 	}
@@ -178,9 +177,9 @@ func (r *Revision) treeOf(made revisionCopy, now *source.Discovery) (tree, error
 }
 
 // analyzeIn analyzes the tree, for a comparison with what was found now when that is given.
-func (r *Revision) analyzeIn(there tree, now *source.Discovery) (*Analysis, error) {
-	got, err := r.options.analyze(rules{r.settings, there.analyzed, r.root}, there.without.told, func(months int, present time.Time, isPart func(string) bool) (churn.History, error) {
-		history, err := r.at.Read(months, present, isPart)
+func (r *Revision) analyzeIn(there tree, now *source.Discovery, past *past) (*Analysis, error) {
+	got, err := r.options.analyze(rules{r.settings, there.analyzed, r.root}, there.without.told, past, func(months int, present time.Time, isPart func(string) bool) (churn.History, error) {
+		history, err := r.at.Read(months, present, past.history, isPart)
 		history.Root = there.root // where the packages that were read are
 		return history, err
 	})
@@ -454,7 +453,7 @@ func (c revisionCopy) explain(err error, asked Options, revision string) error {
 // moved is a text with another path in place of this one, also where it is quoted as legible.Name does.
 func moved(text, from, to string) string {
 	text = strings.ReplaceAll(text, from, legible.Words(to))
-	return strings.ReplaceAll(text, strings.Trim(strconv.Quote(from), `"`), strings.Trim(strconv.Quote(to), `"`))
+	return strings.ReplaceAll(text, strings.Trim(legible.Quoted(from), `"`), strings.Trim(legible.Quoted(to), `"`))
 }
 
 // atRevision is an error about a revision, in the words of the command. With no name of it, the error says only what is

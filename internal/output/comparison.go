@@ -47,7 +47,7 @@ func (c Comparison) Write(w io.Writer) error {
 		numbers = append(numbers, fmt.Sprintf("Not compared: %d", len(changed.NotCompared)))
 		notCompared = c.list("Issues Not Compared:", namesOf(c.Project), balance.NewOnes(changed.NotCompared))
 	}
-	_, err := io.WriteString(w, joined("\n",
+	return writeText(w, joined("\n",
 		c.heading("Coupling Baseline Diff"),
 		section("Issues:", numbers...),
 		c.list("New Issues:", namesOf(c.Project), balance.NewOnes(changed.New)),
@@ -56,7 +56,6 @@ func (c Comparison) Write(w io.Writer) error {
 		notCompared,
 		c.closing(),
 	))
-	return err
 }
 
 func (c Comparison) heading(title string) string {

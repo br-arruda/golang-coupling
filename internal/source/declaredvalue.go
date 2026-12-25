@@ -3,6 +3,9 @@ package source
 import (
 	"fmt"
 	"go/ast"
+	"go/token"
+	"slices"
+	"strconv"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -72,9 +75,13 @@ func (d *declaration) addVariables(all []valueSpec) {
 		wholes[i] = each.text(each.own()) + each.among()
 	}
 	for i, each := range all {
-		d.add(each.name.Pos(), Declared{
-			Name: each.name.Name, Kind: coupling.VariableDeclaration, Visible: each.name.IsExported(), Seen: seen(each.shape()) + each.among(), Whole: wholes[i], Tags: tags[i],
-		})
+		declared := Declared{Name: each.name.Name, Kind: coupling.VariableDeclaration, Visible: each.name.IsExported(), Whole: wholes[i], Tags: tags[i]}
+		if named := each.namedType(d.around); named != nil {
+			declared.Seen = seen(&ast.ValueSpec{Names: []*ast.Ident{each.name}, Type: named})
+		} else {
+			declared.Seen, declared.IsUntold = wholes[i], true
+		}
+		d.add(each.name.Pos(), declared)
 	}
 }
 
@@ -86,45 +93,103 @@ func (v valueSpec) among() string {
 	return fmt.Sprintf(" at %d", v.at)
 }
 
-// shape is the variable with its type or, when it has none, with what of its value tells it.
-func (v valueSpec) shape() ast.Node {
-	shape := &ast.ValueSpec{Names: []*ast.Ident{v.name}, Type: v.typed}
-	if v.typed == nil {
-		for _, value := range v.own() {
-			shape.Values = append(shape.Values, shapeOf(value))
-		}
+// namedType is the type that the text of a variable names, nil when it takes more than the text to know it.
+func (v valueSpec) namedType(around Around) ast.Expr {
+	if v.typed != nil {
+		return v.typed
 	}
-	return shape
+	if len(v.values) != v.count {
+		return nil // a call that gives several, or a value with whether there is one
+	}
+	return around.typeNamedIn(v.values[v.at])
 }
 
-// shapeOf leaves of a value what tells its type, as far as the text alone does: the function of a call and not what it gets,
-// the type of a composite literal and not what it has, and the kind of a number or of a text. Of any other it is the whole.
-func shapeOf(value ast.Expr) ast.Expr {
+// typeNamedIn is the type of a value when the value alone names it, and nil for any other. Each kind of expression is here:
+//
+//   - a literal has the type that it is written with or, for a number or a text, the one that Go gives it;
+//   - a function that is written out has the type of its signature, and what it gives when it is called there is its result;
+//   - x.(T), []T(x) and make(T) name their type, but T(x) does not, as T may be a function;
+//   - what is in parentheses, and the address or the sign of a value, follow the value;
+//   - a comparison is a bool;
+//   - for a name, a field, a part of a list, what a pointer is to or a channel gives, any other call and any other operation, the
+//     type is in another declaration, or is worked out from the operands.
+func (a Around) typeNamedIn(value ast.Expr) ast.Expr {
 	switch value := value.(type) {
-	case *ast.CallExpr:
-		call := &ast.CallExpr{Fun: shapeOf(value.Fun)}
-		if name, ok := value.Fun.(*ast.Ident); ok && (name.Name == "make" || name.Name == "new") {
-			call.Args = value.Args[:min(1, len(value.Args))]
-		}
-		return call
-	case *ast.SelectorExpr:
-		return &ast.SelectorExpr{X: shapeOf(value.X), Sel: value.Sel}
-	case *ast.UnaryExpr:
-		return &ast.UnaryExpr{Op: value.Op, X: shapeOf(value.X)}
 	case *ast.BasicLit:
-		return ast.NewIdent(value.Kind.String())
+		return a.ofGo(typesOfLiterals[value.Kind])
 	case *ast.CompositeLit:
 		if array, ok := value.Type.(*ast.ArrayType); ok && isCounted(array) {
-			return value
+			return countedArray(array, value.Elts)
 		}
-		return &ast.CompositeLit{Type: value.Type}
+		return value.Type
+	case *ast.FuncLit:
+		return value.Type
+	case *ast.TypeAssertExpr:
+		return value.Type
+	case *ast.CallExpr:
+		return a.typeOfCall(value)
+	case *ast.ParenExpr:
+		return a.typeNamedIn(value.X)
+	case *ast.UnaryExpr:
+		of := a.typeNamedIn(value.X)
+		switch {
+		case of == nil || value.Op == token.ARROW:
+			return nil
+		case value.Op == token.AND:
+			return &ast.StarExpr{X: of}
+		default:
+			return of
+		}
+	case *ast.BinaryExpr:
+		switch value.Op {
+		case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+			return a.ofGo("bool")
+		default:
+			return nil
+		}
 	default:
-		return value
+		return nil
 	}
+}
+
+// typesOfLiterals are the types that Go gives to the numbers and to the texts.
+var typesOfLiterals = map[token.Token]string{token.INT: "int", token.FLOAT: "float64", token.IMAG: "complex128", token.CHAR: "rune", token.STRING: "string"}
+
+// ofGo is a type that Go declares, nil when the package gives its name to something else.
+func (a Around) ofGo(name string) ast.Expr {
+	if a.hides(name) {
+		return nil
+	}
+	return ast.NewIdent(name)
+}
+
+// typeOfCall is what a call gives when the call names it.
+func (a Around) typeOfCall(call *ast.CallExpr) ast.Expr {
+	switch function := ast.Unparen(call.Fun).(type) {
+	case *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType, *ast.InterfaceType, *ast.StructType:
+		return function
+	case *ast.FuncLit:
+		if results := function.Type.Results; results.NumFields() == 1 {
+			return results.List[0].Type
+		}
+	case *ast.Ident:
+		if function.Name == "make" && len(call.Args) > 0 && !a.hides(function.Name) {
+			return call.Args[0]
+		}
+	}
+	return nil
 }
 
 // isCounted tells an array whose length is the number of what it has.
 func isCounted(array *ast.ArrayType) bool {
 	_, ok := array.Len.(*ast.Ellipsis)
 	return ok
+}
+
+// countedArray is the type of such an array with these elements, nil when one of them says at which place it is.
+func countedArray(array *ast.ArrayType, elements []ast.Expr) ast.Expr {
+	if slices.ContainsFunc(elements, func(each ast.Expr) bool { _, hasPlace := each.(*ast.KeyValueExpr); return hasPlace }) {
+		return nil
+	}
+	return &ast.ArrayType{Len: &ast.BasicLit{Kind: token.INT, Value: strconv.Itoa(len(elements))}, Elt: array.Elt}
 }

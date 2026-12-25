@@ -177,7 +177,8 @@ func failure(err error) error {
 	}
 	var message string
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
-		message = strings.TrimSpace(string(exit.Stderr))
+		// In one line, as git writes a name as it is, and the end of one could pass for a line of this command.
+		message = strings.Join(strings.Fields(string(exit.Stderr)), " ")
 	}
 	return fmt.Errorf("%w: %w: %s", ErrGitFailed, err, message)
 }

@@ -59,7 +59,7 @@ func TestWhatAPartialCloneLacksIsToldWithHowMuchAndWithTheRemedy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			changes, err := history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
+			changes, err := history.ChangesIn([]string{"a"}, noneIsKnown, func(churn.Version, string) {})
 			wantPartial(t, err, test.versions)
 			if changes != nil {
 				t.Errorf("the changes are %v, want none: they are not all known", changes)
@@ -85,7 +85,7 @@ func TestTheRemedyGivesAPartialCloneAllThatIsRead(t *testing.T) {
 				clone.git(strings.Fields(command[1])...)
 
 				_, notCopied := revisionOf(t, clone.dir, first).Copy(".", t.TempDir())
-				_, notChanged := read(t, clone.dir, 6).ChangesIn([]string{"a"}, func(churn.Version, string) {})
+				_, notChanged := read(t, clone.dir, 6).ChangesIn([]string{"a"}, noneIsKnown, func(churn.Version, string) {})
 
 				if err := errors.Join(notCopied, notChanged); err != nil {
 					t.Errorf("after the remedy, the clone gives the error %v", err)

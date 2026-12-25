@@ -362,3 +362,68 @@ func TestAUseThatIsLeftIsOfTheKindThatItWasOf(t *testing.T) {
 		}
 	}
 }
+
+// What a type has only because it embeds another is written nowhere in it.
+func TestTheUsesOfWhatATypeNoLongerHasFromOneThatItEmbeddedAreLeft(t *testing.T) {
+	const base = "type Base struct{ N int }\n\nfunc (Base) Hello() {}\n\ntype B[P any] struct{ N P }\n\nfunc (B[P]) Hello() {}\n\ntype base struct{ N int }\n\nfunc (base) Hello() {}\n\n"
+	const use = webOfShop + "func F() {\n\tstore.New().Hello()\n\t_ = store.New().N\n\t_ = store.New().Own\n\t_ = store.New().Never\n}\n"
+	const left = "; left in web: Call %[1]s.Hello web/web.go:6 FieldRead %[1]s.N web/web.go:7"
+	for name, test := range map[string]struct{ was, is, of, want string }{
+		"one that gets a name":         {"type T struct{ Base; Own int }", "type T struct{ Base Base; Own int }", "T", "  T.Base" + left + "\n"},
+		"a pointer to it":              {"type T struct{ *Base; Own int }", "type T struct{ Base *Base; Own int }", "T", "  T.Base" + left + "\n"},
+		"one with a type argument":     {"type T struct{ B[int]; Own int }", "type T struct{ B B[int]; Own int }", "T", "  T.B" + left + "\n"},
+		"one that is gone":             {"type T struct{ Base; Own int }", "type T struct{ Own int }", "T", "  T.Base" + left + "\n"},
+		"in a type that no one writes": {"type t struct{ Base; Own int }", "type t struct{ Base Base; Own int }", "t", "  t.Base" + left + "\n"},
+		"one that no one writes": {"type T struct{ base; Own int }", "type T struct{ base base; Own int }", "T",
+			"  T; by web: FieldRead T.Own web/web.go:8" + left + "\n"},
+		"with a method that is gone too": {"type T struct{ Base; Own int }\n\nfunc (T) Hello() {}", "type T struct{ Base Base; Own int }", "T",
+			"  T.Hello; by web: Call T.Hello web/web.go:6; left in web: Call T.Hello web/web.go:6\n  T.Base; left in web: FieldRead T.N web/web.go:7\n"},
+	} {
+		of := func(declared string) string { // the use of Never was wrong before too
+			return "package store\n\n" + base + declared + "\n\nfunc New() (made " + test.of + ") { return }\n"
+		}
+		_, got := usesAfter(t, map[string]string{"go.mod": goModOfShop, "store/store.go": of(test.was), "web/web.go": use}, map[string]string{"store/store.go": of(test.is)})
+
+		want := "store [web] [] anyone\n" + strings.ReplaceAll(test.want, "%[1]s", test.of)
+		if got != want {
+			t.Errorf("of %s, the uses are\n%s\nwant\n%s", name, got, want)
+		}
+	}
+}
+
+func TestANewUseOfWhatATypeHasIsNotLeftFromATypeThatItEmbedded(t *testing.T) {
+	of := func(declared string) string {
+		return "package store\n\ntype Base struct{ N int }\n\ntype T struct{ " + declared + " }\n\nfunc New() (made T) { return }\n"
+	}
+	_, got := usesAfter(t, map[string]string{"go.mod": goModOfShop, "store/store.go": of("Base"), "web/web.go": webOfShop + "var A = store.New().N\n"},
+		map[string]string{"store/store.go": of("Base Base; Own int"), "web/web.go": webOfShop + "var A = store.New().N\n\nvar B = store.New().Own\n"})
+
+	if want := "store [web] [] anyone\n  T.Base; left in web: FieldRead T.N web/web.go:5\nweb [] [] anyone\n"; got != want {
+		t.Errorf("the uses are\n%s\nwant\n%s", got, want)
+	}
+}
+
+// A name that is not exported is of others all the same where a //go:linkname of theirs reaches it.
+func TestAChangeOfANameThatALinknameReachesIsForThePackageThatTiesIt(t *testing.T) {
+	const ties = "package web\n\nimport _ \"unsafe\"\n\n//go:linkname hold example.com/shop/store.hold\nfunc hold()\n\n//go:linkname drop example.com/shop/store.(*pool).drop\nfunc drop()\n\n" +
+		"//go:linkname gone example.com/shop/store.gone\nfunc gone()\n"
+	root := repositoryOf(t, map[string]string{
+		"go.mod": goModOfShop, "web/web.go": ties,
+		"store/store.go": "package store\n\ntype pool struct{}\n\nfunc (*pool) drop() {}\n\nfunc (*pool) own() {}\n\nfunc hold() {}\n\nfunc gone() {}\n\nfunc other() {}\n",
+	})
+	write(t, filepath.Join(root, "store", "store.go"), "package store\n\ntype pool struct{}\n\nfunc (*pool) drop(int) {}\n\nfunc (*pool) own(int) {}\n\nfunc hold() { other(1) }\n\nfunc other(int) {}\n")
+
+	got := reviewOf(t, root, "HEAD")
+
+	want := "store [web] [] anyone\n" +
+		"  gone; by web: Linkname gone web/web.go:11; left in web: Linkname gone web/web.go:11\n" +
+		"  pool.drop; by web: Linkname pool.drop web/web.go:8\n" +
+		"  hold; by web: Linkname hold web/web.go:5\n"
+	if told := usesIn(got); told != want {
+		t.Errorf("the uses are\n%s\nwant\n%s", told, want)
+	}
+	if told, want := packagesIn(got), "store example.com/shop/store store store/store.go; removed gone store/store.go:11; changed-for-others pool.drop store/store.go:5; "+
+		"changed-inside hold store/store.go:9; changed-inside other store/store.go:11; changed-inside pool.own store/store.go:7\n"; told != want {
+		t.Errorf("the packages are\n%s\nwant\n%s", told, want)
+	}
+}
