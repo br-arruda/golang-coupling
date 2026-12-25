@@ -17,6 +17,8 @@ type Place struct {
 	// Directory is absolute, and has no link that Go follows. It is in the same form as the root of the repository, so that the
 	// path of one is found in that of the other.
 	Directory string
+	// Given is the name of the directory for an error: the one that the person gave, or where it is when they gave none.
+	Given string
 	// root is the one of the repository, and why there is none is an error for whatever needs it.
 	root string
 	why  error
@@ -27,7 +29,7 @@ type Place struct {
 // Locate finds the place of a directory. That it is in no repository is no error here, and the one of what needs it names the
 // directory as it is given.
 func Locate(directory string) (*Place, error) {
-	resolved, err := withoutLinks(directory)
+	resolved, err := WithoutLinks(directory)
 	if err == nil && filepath.Clean(directory) == "." {
 		return placeOf(resolved, resolved), nil // a dot, or nothing, tells no one which directory it is
 	}
@@ -45,7 +47,7 @@ func Locate(directory string) (*Place, error) {
 func placeOf(path, given string) *Place {
 	info, err := os.Stat(path)
 	if err != nil {
-		return &Place{Directory: path, why: err}
+		return &Place{Directory: path, Given: given, why: err}
 	}
 	directory := path
 	if !info.IsDir() {
@@ -59,9 +61,9 @@ func placeOf(path, given string) *Place {
 		here = path // whoever wanted a directory says that it is none
 	}
 	if err != nil {
-		return &Place{Directory: here, why: err}
+		return &Place{Directory: here, Given: given, why: err}
 	}
-	return &Place{Directory: here, root: root, whyNotSupported: sync.OnceValue(func() error { return isSupported(root) })}
+	return &Place{Directory: here, Given: given, root: root, whyNotSupported: sync.OnceValue(func() error { return isSupported(root) })}
 }
 
 // repository gives the root for what needs a git that is supported.
@@ -72,7 +74,8 @@ func (p *Place) repository() (string, error) {
 	return p.root, p.whyNotSupported()
 }
 
-func withoutLinks(path string) (string, error) {
+// WithoutLinks gives the absolute path of a directory or a file, with no link in it that Go follows.
+func WithoutLinks(path string) (string, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return "", err
@@ -89,7 +92,7 @@ func inOneForm(directory string) (here, root string, err error) {
 		return "", "", err
 	}
 	told := filepath.Join(root, inside)
-	here, unresolved := withoutLinks(directory)
+	here, unresolved := WithoutLinks(directory)
 	// Go resolves nothing that is below a junction, so the name of git goes first, where Go keeps it as it is.
 	if told == here || isResolved(told) && isSameDirectory(told, directory) {
 		return told, root, nil
@@ -112,7 +115,7 @@ func inOneForm(directory string) (here, root string, err error) {
 // isResolved says whether Go finds no link on the way to a directory. Two names that differ as this system does not tell them
 // apart, as by the case of a letter on Windows, are one.
 func isResolved(path string) bool {
-	resolved, err := withoutLinks(path)
+	resolved, err := WithoutLinks(path)
 	if err != nil {
 		return false
 	}

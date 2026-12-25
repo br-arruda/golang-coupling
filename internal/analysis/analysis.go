@@ -15,7 +15,6 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
-	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -95,7 +94,11 @@ func Run(options Options) (*Analysis, error) {
 
 // runAt analyzes what the checkout has at the place that was opened.
 func (o Options) runAt(place *churn.Place, settings *config.Config) (*Analysis, error) {
-	return o.analyze(rules{settings, place.Directory, place.Directory}, notCheckedOutOf(place), place.Read)
+	found, err := o.analyze(rules{settings, place.Directory, place.Directory}, notCheckedOutOf(place), place.Read)
+	if of, ok := errors.AsType[*source.DirectoryError](err); ok {
+		err = &source.DirectoryError{Directory: place.Given, Why: of.Why}
+	}
+	return found, err
 }
 
 // open gives the directory to analyze and the configuration that applies to it. The configuration, the reading and the history get
@@ -110,7 +113,7 @@ func (o Options) open() (*churn.Place, *config.Config, error) {
 	}
 	settings, err := loadConfiguration(place.Directory, o.ConfigurationFile)
 	if err != nil {
-		return nil, nil, cmp.Or(closedTo(place.Directory), err)
+		return nil, nil, cmp.Or(closedTo(place), err)
 	}
 	return place, settings, nil
 }
@@ -193,13 +196,13 @@ func loadConfiguration(root, named string) (*config.Config, error) {
 
 // closedTo is the error of a directory that cannot be read or entered, and nil for any other. The search for the
 // configuration is the first to meet one, and takes it for a file that cannot be read.
-func closedTo(directory string) error {
-	_, err := os.ReadDir(directory)
+func closedTo(place *churn.Place) error {
+	_, err := os.ReadDir(place.Directory)
 	if err == nil {
-		_, err = os.Stat(directory + string(filepath.Separator) + ".")
+		_, err = os.Stat(place.Directory + string(filepath.Separator) + ".")
 	}
 	if failed, ok := errors.AsType[*fs.PathError](err); ok {
-		return fmt.Errorf("%s cannot be read: %w", legible.Name(directory), failed.Err)
+		return &source.DirectoryError{Directory: place.Given, Why: fmt.Errorf("cannot be read: %w", failed.Err)}
 	}
 	return nil
 }
@@ -216,7 +219,16 @@ func (o Options) readHistory(read historyReader, partOf func(directory string) c
 	return read(o.months(), o.Present, partOf)
 }
 
-func (o Options) typed() string { return cmp.Or(o.Typed, o.Path) }
+// typed is the path for an error to name. A dot, or nothing, tells no one which directory it is, so that is told instead, as
+// churn.Place does.
+func (o Options) typed() string {
+	if filepath.Clean(o.Path) == "." {
+		if full, err := churn.WithoutLinks(o.Path); err == nil {
+			return full
+		}
+	}
+	return cmp.Or(o.Typed, o.Path)
+}
 
 func (o Options) months() int { return cmp.Or(o.Months, churn.DefaultMonths) }
 

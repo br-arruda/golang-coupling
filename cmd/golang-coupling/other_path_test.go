@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -176,6 +178,32 @@ func TestAProjectInNoRepositoryIsAnalyzedTheSameByEachPathOfItsDirectory(t *test
 			path := other.make(t, directory)
 			if got, err := printedOn(t, binary, flags, path); err != nil || got != want {
 				t.Errorf("golang-coupling %v %s (error %v) differs from what it prints for %s: %s", flags, path, err, directory, differences(got, want))
+			}
+		})
+	}
+}
+
+// The panel looks for a file again when its lines are asked for, by the path that the analysis gave for the directory.
+func TestThePanelGivesTheLinesOfItsEvidenceByEachPathOfTheDirectory(t *testing.T) {
+	directory := projectOf(t, shop)
+	for _, other := range otherPaths {
+		if !other.isMadeIn(runtime.GOOS) || other.isOfGit {
+			continue
+		}
+		t.Run(other.name, func(t *testing.T) {
+			path := other.make(t, directory)
+			tellNames(t, path)
+			served := serving(t, exec.Command(built(t), "--no-git", "--max-dependents", "1", "--max-deps", "1", "--web", "--no-open", "--port", freePort(t), path))
+			place := placesIn(t, served)[0]
+			answer, err := http.Get(strings.TrimSuffix(served.address, "/") + place.asked())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = answer.Body.Close() }()
+			said, err := io.ReadAll(answer.Body)
+			t.Logf("%s answers %d: %s", place.asked(), answer.StatusCode, said)
+			if err != nil || answer.StatusCode != http.StatusOK || !strings.Contains(string(said), fmt.Sprintf(`{"number":%d,`, place.Line)) {
+				t.Errorf("by %s, the panel does not give the line %d of %s (error %v)", path, place.Line, place.File, err)
 			}
 		})
 	}

@@ -57,7 +57,7 @@ func holdsRepository(directory string) bool {
 	if _, err := git(directory, "", "rev-parse", "--git-dir"); err == nil {
 		return true // a bare repository, which has no ".git"
 	}
-	directory, err := withoutLinks(directory)
+	directory, err := WithoutLinks(directory)
 	if err != nil {
 		return true // its parents are not known, so the words of git stand
 	}

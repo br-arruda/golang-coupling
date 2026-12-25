@@ -91,7 +91,7 @@ func TestAnAnalysisThatCannotBeMadeSaysWhyInPlainWords(t *testing.T) {
 	if here, err = filepath.EvalSymlinks(here); err != nil {
 		t.Fatal(err)
 	}
-	file, noModule, broken := filepath.Join("notes", "a.go"), filepath.Join(here, "notes"), filepath.Join(here, "broken", ".coupling.toml")
+	file, broken := filepath.Join("notes", "a.go"), filepath.Join(here, "broken", ".coupling.toml")
 	throughAFile, reason := "the path cannot be read: ", ": not a directory"
 	if runtime.GOOS == "windows" { // where a path through a file is one that does not exist
 		throughAFile, reason = "the path does not exist: ", ""
@@ -104,7 +104,9 @@ func TestAnAnalysisThatCannotBeMadeSaysWhyInPlainWords(t *testing.T) {
 		{[]string{"missing/..."}, "the path does not exist: missing/..."},
 		{[]string{filepath.Join(root, "missing")}, "the path does not exist: " + filepath.Join(root, "missing")},
 		{[]string{file}, "the path is a file, not a directory: " + file},
-		{[]string{"notes"}, noModule + " is not in a Go module"},
+		{[]string{"notes"}, "notes is not in a Go module"},
+		{[]string{"./notes/..."}, "./notes/ is not in a Go module"},
+		{[]string{"--deps", filepath.Join(root, "notes")}, filepath.Join(root, "notes") + " is not in a Go module"},
 		{[]string{"broken"}, "the configuration file " + broken + " has the unknown key subdomain"},
 		{[]string{filepath.Join(file, "inside")}, throughAFile + filepath.Join(file, "inside") + reason},
 		{[]string{"missing", "-c", "none.toml"}, "the path does not exist: missing"},
@@ -120,16 +122,24 @@ func TestAnAnalysisThatCannotBeMadeSaysWhyInPlainWords(t *testing.T) {
 	}
 }
 
+// A dot tells no one which directory it is, so the error says where it is.
 func TestADirectoryWithNoPackageIsAnErrorThatNamesItAsTypedWhateverIsAskedOfIt(t *testing.T) {
 	tests := filepath.Join(projectOf(t, map[string]string{"go.mod": "module example.com/shop\n", "tests/a_test.go": "package tests\n"}), "tests")
 	t.Chdir(tests)
-	for _, typed := range []string{".", "./...", "...", "../tests", "../tests/", "../tests/...", tests, tests + "/..."} {
+	here, err := filepath.EvalSymlinks(tests)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for typed, named := range map[string]string{
+		".": here, "./...": here, "...": here, "../tests": "../tests", "../tests/": "../tests/", "../tests/...": "../tests/...",
+		tests: tests, tests + "/...": tests + "/...",
+	} {
 		for _, args := range [][]string{nil, {"--summary"}, {"--check"}, {"--check", "--min-grade", "F"}} {
 			var stdout, stderr strings.Builder
 
 			status := run(append(args, typed), present, &stdout, &stderr)
 
-			want := "golang-coupling: no Go package was found in " + typed + ": 1 Go file was passed over (tests: 1)\n"
+			want := "golang-coupling: no Go package was found in " + named + ": 1 Go file was passed over (tests: 1)\n"
 			if status != 1 || stdout.Len() != 0 || stderr.String() != want {
 				t.Errorf("golang-coupling %v %s exited %d, printed %q and says %q; want 1, nothing and %q",
 					args, typed, status, stdout.String(), stderr.String(), want)
