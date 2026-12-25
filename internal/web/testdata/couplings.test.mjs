@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { all, browserAt, links, text } from './dom.mjs';
 import { inFrame, isInFrame } from './frame.mjs';
 import { looksAlone, looksIn, ownLooksAt } from './looks.mjs';
+import { tooWide } from './room.mjs';
 import { pkg, shop } from './shop.mjs';
 import { drawingFor, fileNameOf } from '../pages/js/couplings.mjs';
 import { el } from '../pages/js/dom.mjs';
@@ -162,6 +163,14 @@ test('on a narrow screen the list is before the picture, which a link leads to, 
     assert.ok(wide.indexOf('Picture') < wide.indexOf('Couplings of the code 4'));
     assert.ok(narrow.indexOf('Picture') > narrow.indexOf('Packages 6'));
     assert.ok(links((await drawnAt('', { isNarrow: true })).content).includes('The picture -> #/couplings/?section=picture'));
+});
+
+test('nothing of the page is wider than a narrow screen', async () => {
+    for (const [query, chosen] of [['', { from: 'internal/order', to: 'internal/store' }], ['modules=shown', { chosen: 'internal/store' }]]) {
+        const { content } = await drawnAt(query, { chosen, isNarrow: true, open: ['filters'] });
+        el('main', null, content);
+        for (const screen of [320, 390, 600]) assert.deepEqual(tooWide(content, screen), [], `${query} at ${screen} px`);
+    }
 });
 
 test('a large project has no picture and says why, then the directories, with those that have one told from the others', async () => {

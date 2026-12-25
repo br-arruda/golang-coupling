@@ -16,9 +16,10 @@ export function seeTheIssues({ summary, total_issues: total }) {
     return `See the ${total} issues, ${others.length ? 'the worst first' : `all of them ${first}`}`;
 }
 export const packages = number => count(number, 'package');
-/** What is typed in a terminal. It breaks only between two words, and only when no line of a narrow screen has room for it. */
+/** What is typed in a terminal. It breaks only between two words and after each part of a path, and only when no line of a narrow screen
+ *  has room for it. A part that has no room by itself breaks where it must. */
 export const command = text => (text.length > FITS_A_LINE
-    ? el('code', null, text.split(/( )/).map(word => (word === ' ' ? word : el('span', { class: 'part' }, word))))
+    ? el('code', { class: 'long' }, text.split(/( )/).map(word => (word === ' ' ? word : word.split(/(?<=\/)/).flatMap((part, i) => [i > 0 && el('wbr'), el('span', { class: 'part' }, part)]))))
     : el('code', { class: 'command' }, text));
 export const heading = (...children) => el('h1', { tabindex: '-1' }, children);
 

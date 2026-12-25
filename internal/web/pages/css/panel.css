@@ -55,6 +55,8 @@ code { font: 14px ui-monospace, "SF Mono", Menlo, Consolas, monospace; backgroun
 a { color: var(--link); text-underline-offset: 3px; }
 code.command, .part { white-space: nowrap; }
 h1 .long { white-space: normal; }
+/* The code has 5 px at each end that are of no part. */
+code.long .part { display: inline-block; max-width: calc(100% - 10px); white-space: normal; }
 .quiet { color: var(--quiet); font-size: 14px; font-weight: 400; }
 .quiet code, .not-analyzed .note code, .not-analyzed details code { font-size: 12px; }
 

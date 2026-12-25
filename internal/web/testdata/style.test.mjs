@@ -4,7 +4,9 @@ import { test } from 'node:test';
 
 import { contrast } from './contrast.mjs';
 import { all, text } from './dom.mjs';
+import { tooWide } from './room.mjs';
 import { shop } from './shop.mjs';
+import { el } from '../pages/js/dom.mjs';
 import { BESIDE_A_CELL } from '../pages/js/place.mjs';
 import { pageOf } from '../pages/js/views.mjs';
 
@@ -144,4 +146,10 @@ test('what is wider than its place moves or breaks there, and the page never mov
     assert.equal(declared('.wide')['overflow-x'], 'auto');
     const { 'max-width': widest, 'white-space': breaks } = declared('.wide .part', narrow);
     assert.deepEqual([widest, breaks], ['100%', 'normal']);
+
+    for (const [view, value] of [['overview', ''], ['directory', 'internal'], ['package', 'internal/store'], ['issues', ''], ['issue', 'worst'], ['start', ''], ['search', 'store'], ['none', '']]) {
+        const { content } = pageOf(shop(), { view, value });
+        el('main', null, content);
+        for (const screen of [320, 390, 600, 768]) assert.deepEqual(tooWide(content, screen), [], `${view} at ${screen} px`);
+    }
 });

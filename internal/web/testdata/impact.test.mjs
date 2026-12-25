@@ -6,6 +6,7 @@ import { all, browserAt, links, text } from './dom.mjs';
 import { contrast } from './contrast.mjs';
 import { inFrame, isInFrame } from './frame.mjs';
 import { looksIn, ownLooksAt } from './looks.mjs';
+import { tooWide } from './room.mjs';
 import { pkg, shop } from './shop.mjs';
 import { el } from '../pages/js/dom.mjs';
 import { placesIn } from '../pages/js/picture.mjs';
@@ -218,6 +219,37 @@ test('the page has the command that gives the same answer, or says why it has no
     assert.equal(await about(told), `About this answer ${told.kept.text} golang-coupling --impact ./internal/store --json`);
     told.kept = { text: 'No command is shown.' };
     assert.equal(await about(told), 'About this answer No command is shown.');
+});
+
+test('nothing of the page is wider than a narrow screen, whatever the names and the path of the project are', async () => {
+    const LONG = 'apps/provisioning/pkg/generated/clientset/versioned/typed/provisioning/v0alpha1';
+    const longest = answerOf('large');
+    for (const at of [0, 1, longest.nodes.length - 1]) Object.assign(longest.nodes[at], { path: `${LONG}/${at}`, name: `./${LONG}/${at}` });
+    Object.assign(longest, { name: `./${LONG}`, title: longest.title.replace('./internal/store', `./${LONG}`) });
+    const states = { ...answers, longest };
+    for (const project of ['', ' /home/somebody/projects/github/a-long-name-of-an-organization-that-has-no-end/provisioning', " 'C:\\Users\\somebody\\projects\\a-long-name-of-an-organization-that-has-no-end\\provisioning'"]) {
+        for (const [name, answer] of Object.entries(states)) {
+            const told = structuredClone(answer);
+            if (told.kept) told.kept.command = `golang-coupling --impact ${told.name} --json --max-depth 12${project}`;
+            const chosen = told.reached?.at(-1);
+            for (const screens of [[320, 390, 600, 767], [768]]) {
+                const isNarrow = screens[0] < 768;
+                const page = told.nodes ? await drawnAt('', { told, isNarrow, isLow: true, chosen: chosen && told.nodes[chosen.package].path })
+                    : pageOf(panel, { view: 'impact', value: 'package=store', chosen: null, section: '' }, [], undefined, { isRefused: true, ...told }, { isNarrow, isLow: true });
+                el('main', null, page.content);
+                for (const screen of screens) assert.deepEqual(tooWide(page.content, screen), [], `${name} at ${screen} px${project}`);
+            }
+        }
+    }
+});
+
+test('a command breaks after each part of a path, and in one that has no room, but in no other place', async () => {
+    const told = answerOf('whole');
+    told.kept.command = "golang-coupling --impact ./internal/store --json '/home/a b/shop'";
+    const { content } = await drawnAt('', { told });
+    const [code] = all(byClass(content, 'above-parts')[0], 'code');
+    assert.deepEqual(byClass(code, 'part').map(text), ['golang-coupling', '--impact', './', 'internal/', 'store', '--json', "'/", 'home/', 'a', 'b/', "shop'"]);
+    assert.equal(text(code), told.kept.command, 'and it is copied as it is');
 });
 
 test('on a narrow screen how far to search is folded, with the limit of the answer', async () => {
