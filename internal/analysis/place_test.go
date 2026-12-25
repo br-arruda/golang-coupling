@@ -607,7 +607,7 @@ func TestAWriteThroughATypeThatIsGoneIsNotWorseWhateverIsKnownBesideIt(t *testin
 		"a struct with no name":                  {"var X struct{ In L }", record, "gen.X.In.F = 1"},
 	}
 	directories := inDirectories(cases)
-	for _, state := range []string{"in git again", "still ignored"} {
+	for _, state := range []string{"in git again", "still ignored", "in git again, and prepared"} {
 		all := map[string]became{}
 		for name, test := range cases {
 			gen := func(body string) string {
@@ -627,11 +627,12 @@ func TestAWriteThroughATypeThatIsGoneIsNotWorseWhateverIsKnownBesideIt(t *testin
 			all[directories[name]] = became{files, files}
 		}
 		root := repositoryOfCases(t, "*.pb.go", map[string]string{".coupling.toml": "[subdomains]\ncore = ['**/lib']\nsupporting = ['**']\n"}, all)
-		if state == "in git again" {
+		base := way{isPrepared: strings.HasSuffix(state, "prepared")}.prepared(t, root, all)
+		if state != "still ignored" {
 			write(t, filepath.Join(root, ".gitignore"), "")
 		}
 
-		now, then, changed, _ := comparedWith(t, root, "HEAD")
+		now, then, changed, _ := comparedFrom(t, root, "HEAD", base)
 		changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 
 		for name := range cases {
@@ -681,18 +682,21 @@ func TestWhatTheRevisionLackedIsKnownByItsNameAndNotByAnotherThatIsLackedNow(t *
 		all[directories[name]] = became{files(test.was), files(test.now)}
 	}
 	root := repositoryOfCases(t, "*.pb.go", map[string]string{".coupling.toml": "[subdomains]\ncore = ['**/lib']\nsupporting = ['**']\n"}, all)
+	prepared := way{isPrepared: true}.prepared(t, root, all)
 	write(t, filepath.Join(root, ".gitignore"), "")
 
-	now, then, changed, _ := comparedWith(t, root, "HEAD")
-	changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
+	for _, base := range []string{"", prepared} {
+		now, then, changed, _ := comparedFrom(t, root, "HEAD", base)
+		changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 
-	for name, test := range cases {
-		t.Run(name, func(t *testing.T) {
-			got := ofDirectory(directories[name], changed, now)
-			if len(got.worsened) == 1 != test.isWorse || len(got.unknown) == 1 == test.isWorse || len(got.added) != 0 {
-				t.Errorf("the comparison is %+v, want the issue as worse: %t", got, test.isWorse)
-			}
-		})
+		for name, test := range cases {
+			t.Run(fmt.Sprintf("%s, prepared %t", name, base != ""), func(t *testing.T) {
+				got, isUnknown := ofDirectory(directories[name], changed, now), base == "" && !test.isWorse
+				if len(got.worsened) == 1 != test.isWorse || len(got.unknown) == 1 != isUnknown || len(got.added) != 0 {
+					t.Errorf("the comparison is %+v, want the issue as worse: %t, and as not compared: %t", got, test.isWorse, isUnknown)
+				}
+			})
+		}
 	}
 }
 
