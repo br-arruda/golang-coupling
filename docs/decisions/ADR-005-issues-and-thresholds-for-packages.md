@@ -220,23 +220,28 @@ defined as, what is embedded, and the package that an imported name comes from. 
 as what it stands for, so another name for the same type is no change, and another type behind the
 same name is one. A function that a variable is set to is compared by its signature, and one that is
 called there by what it gives. A struct that is only the type of something stays a name, since who
-reaches its fields uses the struct itself. What Go takes for the same, as `any` and `interface{}`,
-parentheses around a type or another order of the terms of a union, is no change, nor is another
-path for the whole module. Not followed: a field or a method that a variable of a type that is not
-exported is asked for, as in `var X = def.T` or `var X = d.Mk()`. Values are compared as they are
-written, so `const X = 3` changed to `const X = a + 2` with `a` as 1 counts, and so does a variable
-set to a function that is written in place where before it was set to one by its name. A type that
-no longer satisfies an interface of a dependent is not counted unless a dependent names the method,
-and an alias of `any` embedded in an interface counts where a plain `any` does not. A new type of
-the package that is called `string` or `int` changes every signature that uses that name, as it does
-for Go. The review of round 20 had found a variable set to a function by its name, and an alias
-whose target changed, not counted: of the eleven projects no hub moves by their correction. As first
-written the texts were compared, and the review of round 17 found that a change through a
-declaration that is not exported was not counted (stories 50 and 86); on the eleven projects no
-grade moves by it, and two hubs go from Low to Medium, `ghtelemetry` of the GitHub CLI and
-`apimachinery/identity` of Grafana. An exported member of a type that is not exported counts when
-another package uses it, as it does through a value that a function gives; a new name for such a
-type does not, since no other package writes it. What is only added puts nobody at risk, because
+reaches its own fields uses the struct itself. Not so for a member that is promoted: a field or a
+method of an embedded type, reached through a value whose type the user never writes, as in `x :=
+h.New(); x.V`, is a use of the embedded type and of no other. So a change of what a type embeds, or
+of what it is defined as, is not counted for such a user, though it is for one that writes the type:
+the review of round 21 found it, in code that stops building, and comparing the texts would not see
+it either, since the text of the function is the same. What Go takes for the same, as `any` and
+`interface{}`, parentheses around a type or another order of the terms of a union, is no change, nor
+is another path for the whole module. Not followed: a field or a method that a variable of a type
+that is not exported is asked for, as in `var X = def.T` or `var X = d.Mk()`. Values are compared as
+they are written, so `const X = 3` changed to `const X = a + 2` with `a` as 1 counts, and so does a
+variable set to a function that is written in place where before it was set to one by its name. A
+type that no longer satisfies an interface of a dependent is not counted unless a dependent names
+the method, and an alias of `any` embedded in an interface counts where a plain `any` does not. A
+new type of the package that is called `string` or `int` changes every signature that uses that
+name, as it does for Go. The review of round 20 had found a variable set to a function by its name,
+and an alias whose target changed, not counted: of the eleven projects no hub moves by their
+correction. As first written the texts were compared, and the review of round 17 found that a change
+through a declaration that is not exported was not counted (stories 50 and 86); on the eleven
+projects no grade moves by it, and two hubs go from Low to Medium, `ghtelemetry` of the GitHub CLI
+and `apimachinery/identity` of Grafana. An exported member of a type that is not exported counts
+when another package uses it, as it does through a value that a function gives; a new name for such
+a type does not, since no other package writes it. What is only added puts nobody at risk, because
 nobody could use it, and neither does what no package uses. A declaration that only takes another
 name is the same one, and is followed with its methods. Generated files are compared like any other:
 whoever wrote a declaration, its users depend on it. The two versions of each file are compared with
