@@ -7,8 +7,7 @@ import (
 )
 
 // analyzed makes the current analysis, and the comparison with the revision when one was asked for. The revision is looked
-// for first, and the directory where the
-// project prepared it is compared with it, as the analysis may take long.
+// for first, and the directory where the project prepared it is compared with it, as the analysis may take long.
 func analyzed(asked *request) (*analysis.Analysis, *output.Baseline, error) {
 	if asked.baseline == "" {
 		current, err := analysis.Run(asked.analysis)
