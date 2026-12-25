@@ -147,6 +147,14 @@ func TestAGradeIsHeldDownAlsoByAPackageThatWasNotRead(t *testing.T) {
 	expect(t, held, "with a volatility that is not known, or with a package or a module with which the project is built and that was not read, it is a B at best, ")
 }
 
+func TestAGradeIsHeldDownAlsoByCodeWhoseTypesCouldNotBeChecked(t *testing.T) {
+	report := balance.Report{Grade: balance.GradeB, InternalCouplings: 12, PackagesNotChecked: 1}
+	held := Series{Points: []Point{pointOf(1, "aaaaaaaaaaaaaaaaaaaa", report, []string{"a"})}, Commits: 1, Months: 6}
+
+	expect(t, held, "  aaaaaaaaaaaa  B*  ")
+	expect(t, held, "with a volatility that is not known, or with code whose types could not be checked, it is a B at best, ")
+}
+
 func TestAGradeIsHeldDownAlsoByASparseCheckoutThatGitCouldNotBeAskedAbout(t *testing.T) {
 	report := balance.Report{Grade: balance.GradeB, InternalCouplings: 12, SparseNotAskedBelow: 1}
 	held := Series{Points: []Point{pointOf(1, "aaaaaaaaaaaaaaaaaaaa", report, []string{"a"})}, Commits: 1, Months: 6}

@@ -95,6 +95,8 @@ type unit struct {
 	isCut bool
 	// unparsed are its files that were not read whole.
 	unparsed []Unparsed
+	// shortened are the declarations of which the check of Go had only a part, as it does not come to its end with the whole of them.
+	shortened map[ast.Node]bool
 	// untied are its files with names of packages that no import explains.
 	untied []Untied
 	// alone are its files with names that stand alone and are of no certain package.
@@ -231,37 +233,56 @@ type checked struct {
 // project.
 func (r *reader) check(pkg *unit) checked {
 	files := r.parse(pkg)
-	info := &types.Info{
-		Defs:   map[*ast.Ident]types.Object{},
-		Uses:   map[*ast.Ident]types.Object{},
-		Types:  map[ast.Expr]types.TypeAndValue{},
-		Scopes: map[ast.Node]*types.Scope{},
-		// Implicits has the variable of each case of a switch by type.
-		Implicits: map[ast.Node]types.Object{},
-	}
-	endless := r.endlessIn(pkg, files)
-	var mistakes []types.Error
-	pkg.types = r.checkWithNamed(endless, pkg, files, info, func(err error) {
-		mistake, ok := errors.AsType[types.Error](err)
-		// A line that starts with a tab only goes on with the error before it.
-		if ok && !strings.HasPrefix(mistake.Msg, "\t") && !isOfEndless(mistake, endless) {
-			mistakes = append(mistakes, mistake)
+	var found checked
+	var declared *types.Package
+	pkg.shortened = checkShortened(treesOf(files), func(trees []*ast.File) (isEnded bool) {
+		found = checked{files: files, info: &types.Info{
+			Defs:   map[*ast.Ident]types.Object{},
+			Uses:   map[*ast.Ident]types.Object{},
+			Types:  map[ast.Expr]types.TypeAndValue{},
+			Scopes: map[ast.Node]*types.Scope{},
+			// Implicits has the variable of each case of a switch by type.
+			Implicits: map[ast.Node]types.Object{},
+		}}
+		if found.endless, isEnded = r.endlessIn(pkg, trees); !isEnded {
+			return false
 		}
+		declared, isEnded = r.checkWithNamed(found.endless, pkg, trees, found.info, func(err error) {
+			mistake, ok := errors.AsType[types.Error](err)
+			// A line that starts with a tab only goes on with the error before it.
+			if ok && !strings.HasPrefix(mistake.Msg, "\t") && !isOfEndless(mistake, found.endless) {
+				found.errors = append(found.errors, mistake)
+			}
+		})
+		return isEnded
 	})
-	return checked{files, info, mistakes, endless}
+	pkg.types = declared
+	r.lacksSome = r.lacksSome || len(pkg.shortened) > 0
+	return found
 }
 
-// checkWithNamed checks the files of a package with these embedded fields as fields with a name.
-func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []syntax, info *types.Info, onError func(error)) *types.Package {
+// isShortened says whether the check had only a part of the declaration that an object is in.
+func (p *unit) isShortened(object types.Object) bool {
+	for declaration := range p.shortened {
+		if declaration.Pos() <= object.Pos() && object.Pos() < declaration.End() {
+			return true
+		}
+	}
+	return false
+}
+
+// checkWithNamed checks the files of a package with these embedded fields as fields with a name, and says whether the check ended.
+func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []*ast.File, info *types.Info, onError func(error)) (declared *types.Package, isEnded bool) {
 	defer nameEmbedded(embedded)()
-	config := types.Config{
+	isEnded = checkerWith(types.Config{
 		Importer:    importer{r, pkg},
 		FakeImportC: true,
 		Error:       onError,
 		Sizes:       types.SizesFor(platform.Compiler, platform.GOARCH),
-	}
-	declared, _ := config.Check(pkg.ImportPath, r.positions, treesOf(files), info)
-	return declared
+	}).ends(func(config *types.Config) {
+		declared, _ = config.Check(pkg.ImportPath, r.positions, files, info)
+	})
+	return declared, isEnded
 }
 
 // importer gives to a package those that it imports.

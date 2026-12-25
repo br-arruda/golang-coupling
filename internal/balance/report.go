@@ -26,6 +26,8 @@ type Report struct {
 	SubmodulesNotRead int
 	// PackagesNotRead is the number of the other packages of the project that what was read imports, and of which no file was found.
 	PackagesNotRead int
+	// PackagesNotChecked is the number of packages with code whose types could not be checked, of which some references may be missing.
+	PackagesNotChecked int
 	// IsSparseNotAsked says that the checkout of the analyzed directory is sparse and that git could not be asked which files it
 	// leaves out, and SparseNotAskedBelow is the number of the repositories below it of which that is so.
 	IsSparseNotAsked    bool
@@ -49,7 +51,7 @@ func NewReport(project *coupling.Project, found []Issue, history History, all bo
 	report := Report{
 		Issues: list(found, all), Score: 1, places: project.DisplayNames(),
 		NotCheckedOut: project.NotCheckedOut(), SubmodulesNotRead: project.SubmodulesNotRead(),
-		PackagesNotRead: project.PackagesNotRead(),
+		PackagesNotRead: project.PackagesNotRead(), PackagesNotChecked: project.PackagesNotChecked(),
 	}
 	report.IsSparseNotAsked, report.SparseNotAskedBelow = project.SparseNotAsked()
 	report.LowLeftOut = len(list(found, true)) - len(report.Issues)
@@ -75,7 +77,7 @@ func (r *Report) countCouplings(project *coupling.Project) {
 }
 
 func (r Report) evidence() evidence {
-	return evidence{r.InternalCouplings, r.UnknownVolatility, r.NotCheckedOut, r.SubmodulesNotRead, r.PackagesNotRead, r.IsSparseNotAsked, r.SparseNotAskedBelow}
+	return evidence{r.InternalCouplings, r.UnknownVolatility, r.NotCheckedOut, r.SubmodulesNotRead, r.PackagesNotRead, r.PackagesNotChecked, r.IsSparseNotAsked, r.SparseNotAskedBelow}
 }
 
 // Count is the number of listed issues of this severity, with the diagnostics.

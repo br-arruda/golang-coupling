@@ -404,6 +404,9 @@ func (t *through) isExplainedBy(by declared) bool {
 	t.explained[object] = isExplained // while it is looked at, for one that leads to itself
 	t.found = append(t.found, why.lost...)
 	t.isUntold, t.isMistaken = t.isUntold || why.isUntold || len(why.lost) > 0, t.isMistaken || why.isMistaken
+	if by.pkg.isShortened(object) {
+		t.isUntold, isExplained = true, true
+	}
 	for _, each := range why.beside {
 		t.keepBeside(each)
 	}

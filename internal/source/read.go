@@ -23,6 +23,9 @@ type Reading struct {
 	// TypeErrors are the packages with errors of types that the code itself has. Those that a package that was not read may
 	// cause are not told, so none here is no proof that there are none.
 	TypeErrors []TypeErrors
+	// Unchecked are the import paths of the packages with declarations on which the check of the types of Go panics. Of each such
+	// declaration only the names are known, or all but the body of a function.
+	Unchecked []string
 	// Cycles are the cycles of imports, which Go forbids: the import paths of the packages of each one in the order in which
 	// they import each other, from the one that sorts first. When cycles share packages, no cycle is without an import of
 	// one that is here. What passes through the types of a package of a cycle may be missing from the references, those
@@ -134,6 +137,9 @@ func (r *reader) told() *Reading {
 		reading.Missing = append(reading.Missing, each.missing...)
 		if each.mistakes > 0 {
 			reading.TypeErrors = append(reading.TypeErrors, TypeErrors{Package: each.ImportPath, Count: each.mistakes})
+		}
+		if len(each.shortened) > 0 {
+			reading.Unchecked = append(reading.Unchecked, each.ImportPath)
 		}
 	}
 	return reading

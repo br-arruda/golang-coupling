@@ -31,6 +31,7 @@ func namesOf(facts Facts) map[string][]string {
 		"imports-of-a-shared-path":      facts.Undecided,
 		"modules-outside":               facts.ModulesOutside,
 		"type-errors":                   facts.TypeErrors,
+		"types-not-checked":             facts.Unchecked,
 		"import-cycles":                 facts.ImportCycles,
 		"package-names-untied":          facts.Untied,
 		"names-alone-untied":            facts.UntiedAlone,

@@ -67,6 +67,9 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 	facts.Unreadable = append(facts.Unreadable, unparsed(reading)...)
 	shown := reading.Project.DisplayNames()
 	facts.TypeErrors = typeErrors(reading, shown)
+	for _, each := range reading.Unchecked {
+		facts.Unchecked = append(facts.Unchecked, shown[each])
+	}
 	facts.ImportCycles = importCycles(reading, shown)
 	facts.Untied, facts.UntiedNames = untiedIn(reading.Untied)
 	facts.Missing, facts.MissingNames = untiedIn(reading.Missing)

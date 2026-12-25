@@ -5,6 +5,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -86,17 +87,30 @@ type meaning struct {
 // nameWhole writes in the names of a file which package each is of, so that two texts are the same only when they name the same
 // things: "t" is then the import path of what the file imports by it. It gives the length of each array that is known.
 func (a Around) nameWhole(files *token.FileSet, tree *ast.File) map[*ast.ArrayType]string {
-	pkg := types.NewPackage(a.known.Own, tree.Name.Name)
-	a.known.declareIn(pkg, a.known.Own)
-	m := meaning{a, &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Types: map[ast.Expr]types.TypeAndValue{}}, tree, pkg}
-	check := types.Config{Importer: a.known, FakeImportC: true, Error: func(error) {}} // what is in the other files is an error
-	_ = types.NewChecker(&check, files, pkg, m.Info).Files([]*ast.File{tree})
+	noInfo := func() *types.Info {
+		return &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Types: map[ast.Expr]types.TypeAndValue{}}
+	}
+	var m meaning
+	checkShortened([]*ast.File{tree}, func(trees []*ast.File) (isEnded bool) {
+		m = meaning{a, noInfo(), tree, types.NewPackage(a.known.Own, tree.Name.Name)}
+		a.known.declareIn(m.pkg, a.known.Own)
+		return checkerWith(types.Config{Importer: a.known, FakeImportC: true, Error: func(error) {}}).ends(func(config *types.Config) {
+			_ = types.NewChecker(config, files, m.pkg, m.Info).Files(trees) // what is in the other files is an error
+		})
+	})
 
 	lengths := map[*ast.ArrayType]string{}
 	ast.Inspect(tree, func(node ast.Node) bool {
 		if array, ok := node.(*ast.ArrayType); ok && array.Len != nil && !isCounted(array) {
 			if _, isChecked := m.Types[array.Len]; !isChecked {
-				_ = types.CheckExpr(files, pkg, array.Len.Pos(), array.Len, m.Info) // a length that is not known is an error
+				found := noInfo()
+				isEnded := new(checker).ends(func(*types.Config) {
+					_ = types.CheckExpr(files, m.pkg, array.Len.Pos(), array.Len, found) // a length that is not known is an error
+				})
+				if isEnded {
+					maps.Copy(m.Uses, found.Uses)
+					maps.Copy(m.Types, found.Types)
+				}
 			}
 			if length := m.Types[array.Len].Value; length != nil {
 				lengths[array] = length.ExactString()

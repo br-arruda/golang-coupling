@@ -50,17 +50,17 @@ func ParseGrade(letter string) (Grade, bool) {
 const enoughCouplings = 10
 
 // evidence is what a grade rests on besides the issues: the internal couplings, those whose volatility is not known, the
-// files that a sparse checkout leaves out, the submodules with code of the project that were not read, and the other packages of
-// it that are imported and were not.
+// files that a sparse checkout leaves out, the submodules with code of the project that were not read, the other packages of
+// it that are imported and were not, and those with code whose types could not be checked.
 type evidence struct {
-	couplings, unknown, notCheckedOut, submodules, packages int
-	isSparseNotAsked                                        bool
-	sparseNotAskedBelow                                     int
+	couplings, unknown, notCheckedOut, submodules, packages, unchecked int
+	isSparseNotAsked                                                   bool
+	sparseNotAskedBelow                                                int
 }
 
 // certifies says whether the absence of issues is a sign of balance. What is not known is not taken as stable (ADR-005).
 func (e evidence) certifies() bool {
-	return e.isEnough() && e.notCheckedOut+e.submodules+e.packages+e.sparseNotAskedBelow == 0 && !e.isSparseNotAsked
+	return e.isEnough() && e.notCheckedOut+e.submodules+e.packages+e.unchecked+e.sparseNotAskedBelow == 0 && !e.isSparseNotAsked
 }
 
 // isEnough is certifies for what was read.
