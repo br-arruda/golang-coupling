@@ -47,7 +47,7 @@ func (r Revision) Copy(directory, to string) (PassedOver, error) {
 // symbolic links, each one is a file with the path that it leads to, and what a sparse checkout leaves out is passed over, also
 // where the revision has files that are not there now.
 func (r Revision) CopyAsCheckedOut(directory, to string) (PassedOver, error) {
-	as, err := checkoutOf(r.Root, to)
+	as, err := checkoutOf(r.Root)
 	if err != nil {
 		return PassedOver{}, err
 	}

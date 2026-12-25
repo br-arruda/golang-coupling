@@ -53,7 +53,6 @@ func serve(asked *request, stdout, stderr io.Writer) error {
 		return explain(asked, err)
 	}
 
-	ended := hearEnding() // before the address is told, so that whoever reads it may end the command
 	failed := make(chan error, 2)
 	go func() { failed <- web.Serve(listener, analyzed) }()
 	address := fmt.Sprintf("http://%s/", listener.Addr()) // NOSONAR go:S5332: served to this machine alone, for whose address no browser trusts a certificate (ADR-009)
@@ -67,13 +66,7 @@ func serve(asked *request, stdout, stderr io.Writer) error {
 			}
 		}()
 	}
-	select {
-	case received := <-ended:
-		os.Exit(exitCodeOf(received))
-		return nil
-	case err := <-failed:
-		return err
-	}
+	return <-failed
 }
 
 // causeOfListening leaves out of an error the address and the name of the system call.

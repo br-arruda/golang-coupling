@@ -48,17 +48,18 @@ func copyOfIndex(index string, content []byte) (file string, remove func(), err 
 	if err != nil {
 		return "", nil, err
 	}
-	written, err := os.CreateTemp("", "golang-coupling-index-")
+	directory, removeAll, err := Temporary("index")
 	if err != nil {
 		return "", nil, err
 	}
-	remove = func() { _ = os.Remove(written.Name()) }
-	_, err = written.Write(content)
-	if err := errors.Join(err, written.Close(), os.Chtimes(written.Name(), info.ModTime(), info.ModTime())); err != nil {
+	// What cannot be removed now, as a file that a program of the system looks into, is removed when the command ends.
+	remove = func() { _ = removeAll() }
+	file = filepath.Join(directory, "index")
+	if err := errors.Join(os.WriteFile(file, content, 0o600), os.Chtimes(file, info.ModTime(), info.ModTime())); err != nil {
 		remove()
 		return "", nil, err
 	}
-	return written.Name(), remove, nil
+	return file, remove, nil
 }
 
 // The parts of an index after its files that say that it is sparse, and that it is only what changed since a shared one.

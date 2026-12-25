@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/output"
@@ -45,7 +46,7 @@ func run(args []string, present time.Time, stdout, stderr io.Writer) int {
 		info, _ := debug.ReadBuildInfo()
 		_, err = fmt.Fprintln(stdout, name, identityOf(version, info))
 	default:
-		passed, err = analyze(asked, stdout, stderr)
+		passed, err = untilEnded(func() (bool, error) { return analyze(asked, stdout, stderr) })
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s: %s\n", name, inLines(err))
@@ -112,8 +113,12 @@ func analyze(asked *request, stdout, stderr io.Writer) (passed bool, err error) 
 	return passed, writeTo(asked.output, stdout, write)
 }
 
-// writeTo writes in this file, or to the standard output when there is none.
+// writeTo writes in this file, or to the standard output when there is none. The temporary files are removed first: a command
+// that is being ended waits there, and does not write an answer that was made without them.
 func writeTo(file string, stdout io.Writer, write func(io.Writer) error) error {
+	if err := churn.RemoveTemporary(); err != nil {
+		return err
+	}
 	if file != "" {
 		return save(file, write)
 	}

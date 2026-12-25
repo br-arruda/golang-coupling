@@ -106,6 +106,9 @@ func TestNoFlagTouchesTheDirectoryOfGitWhateverTheFormOfTheIndex(t *testing.T) {
 			git(t, clone, "update-index", "--split-index")
 			write(t, filepath.Join(clone, "internal", "rates", "now.go"), "package rates\n\nvar Current = 1\n")
 			git(t, clone, "-c", "splitIndex.maxPercentChange=100", "add", "--all")
+			if index, err := os.ReadFile(filepath.Join(clone, ".git", "index")); err != nil || !strings.Contains(string(index), "link\x00") {
+				t.Fatalf("the index is in one part (error %v)", err)
+			}
 			return clone
 		},
 	} {
