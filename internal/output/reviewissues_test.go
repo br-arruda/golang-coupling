@@ -20,7 +20,7 @@ func reviewWithIssues(directories ...string) Review {
 
 func TestTheIssuesOfAReviewComeFirstThoseWithAChangedPackageBeforeTheOthers(t *testing.T) {
 	expect(t, reviewWithIssues("internal/old"), `
-To: the working tree, with what is staged, what is not and the new files
+A command here with single quotes is for a POSIX shell, as bash, and for PowerShell. cmd.exe takes them for a part of the words, and may run what is between them: use one of the others.
 
 Issues Compared with v1:
   New: 4, worsened: 1, resolved: 1, no worse than they were: 12

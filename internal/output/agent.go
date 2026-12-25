@@ -8,7 +8,6 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
-	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
@@ -502,7 +501,7 @@ func (a Agent) tests() agentTests {
 				Directory: each.Directory, Changed: each.Changed && a.Focus == nil, InFocus: each.Changed && a.Focus != nil,
 				Uses:    cutAt(maxAgentUsers, each.Uses, func(used review.Used) string { return used.Directory }),
 				Imports: cutAt(maxAgentUsers, each.Imports, whereOf),
-				IsRun:   !each.NotBuilt && legible.Is(whole.fromHere(each.Directory)),
+				IsRun:   !each.NotBuilt && canBeShown(whole.fromHere(each.Directory)),
 			}
 		}),
 		Commands: cutList[commandDocument]{len(all) - len(commands), listOf(commands, commandLine.document)},

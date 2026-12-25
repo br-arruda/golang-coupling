@@ -234,8 +234,9 @@ added, removed or changed since the revision, and whether other packages can see
 that was removed or changed, and that other packages can see, are the places where they use it: those of
 now or, for one that was removed, those at the revision and those that are left. Where none was found,
 it says what could hide one. It also names the packages whose tests may cover the change, with the
-`go test` command that runs them, written so that it can be pasted: they are candidates, none was run,
-and a changed package with no test file is told as such.
+`go test` command that runs them: they are candidates, none was run, and a changed package with no test
+file is told as such. The commands are written to be pasted in a POSIX shell, as bash, or in PowerShell,
+and not in `cmd.exe`, which knows no single quotes: on Windows each path with a `\` is between them.
 
 <!-- output in the reviewed shop; from "./internal/store"; to "./internal/tax" -->
 ```console

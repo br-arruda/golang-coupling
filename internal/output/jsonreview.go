@@ -4,7 +4,6 @@ import (
 	"io"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
-	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
@@ -231,7 +230,7 @@ func (r Review) candidateOf(candidate review.Candidate) candidateDocument {
 	return candidateDocument{
 		Package: namedDocument(candidate.Neighbour), Changed: candidate.Changed, Imports: listOf(candidate.Imports, neighbourNamed),
 		Uses:  listOf(candidate.Uses, func(each review.Used) usedDocument { return usedDocument{namedDocument(each.Neighbour), each.Names} }),
-		IsRun: !candidate.NotBuilt && legible.Is(r.fromHere(candidate.Directory)),
+		IsRun: !candidate.NotBuilt && canBeShown(r.fromHere(candidate.Directory)),
 	}
 }
 

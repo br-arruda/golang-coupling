@@ -63,7 +63,7 @@ func (r Review) limits() []string {
 func (r Review) Write(w io.Writer) error {
 	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
 	_, err := io.WriteString(w, joined("\n",
-		r.heading(), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(),
+		r.heading(), aboutShells(r.commands()), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(),
 		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.since()+":", noteLines(plain, r.notesOfRevision())...)),
 	))
 	return err
@@ -83,10 +83,10 @@ func (r Review) heading() string {
 		"To: the working tree, with what is staged, what is not and the new files")
 }
 
-// parted warns that the revision has commits of its own, and gives the command that leaves them out.
 // since is the revision as a text for a person has it.
 func (r Review) since() string { return legible.Name(r.Revision) }
 
+// parted warns that the revision has commits of its own, and gives the command that leaves them out.
 func (r Review) parted() string {
 	if r.Parted == nil {
 		return ""
@@ -99,8 +99,27 @@ func (r Review) parted() string {
 	case r.Parted.At == "":
 		return warning + "They have no commit in common to compare with.\n"
 	default:
-		return warning + "To review only what was done since then:\n  " + r.shown(r.command(ShortCommit(r.Parted.At), "--changed-since")) + "\n"
+		return warning + "To review only what was done since then:\n  " + r.shown(r.sinceTheyParted()) + "\n"
 	}
+}
+
+// sinceTheyParted reviews only what was done since the revision and HEAD parted.
+func (r Review) sinceTheyParted() *commandLine {
+	return r.command(ShortCommit(r.Parted.At), "--changed-since")
+}
+
+// commands are all those that the text shows.
+func (r Review) commands() []commandLine {
+	all, _ := r.testCommands()
+	if r.Parted != nil && r.Parted.At != "" && !r.Parted.IsCut {
+		if command := r.sinceTheyParted(); command != nil {
+			all = append(all, *command)
+		}
+	}
+	if command := r.gateCommand(); r.Issues != nil && command != nil {
+		all = append(all, *command)
+	}
+	return all
 }
 
 // command is one of this program about the same path, with these flags for this revision, or nil when a word cannot be shown.
@@ -109,7 +128,7 @@ func (r Review) command(revision string, flags ...string) *commandLine {
 	if r.Path != "" && r.Path != "." {
 		command.arguments = append(command.arguments, notAFlag(r.Path))
 	}
-	if !legible.Is(revision) || !legible.Is(r.Path) {
+	if !canBeShown(revision) || !canBeShown(r.Path) {
 		return nil
 	}
 	return &command
@@ -120,7 +139,7 @@ func (r Review) shown(command *commandLine) string {
 	switch {
 	case command != nil:
 		return command.String()
-	case !legible.Is(r.Path):
+	case !canBeShown(r.Path):
 		return "No command is shown, as the path " + legible.Name(r.Path) + " has a character that cannot be written in one."
 	default:
 		return "No command is shown, as the revision " + r.since() + " has a character that cannot be written in one."

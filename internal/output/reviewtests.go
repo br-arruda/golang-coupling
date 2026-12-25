@@ -110,7 +110,7 @@ func (r Review) testCommands() (commands []commandLine, notShown []string) {
 		if each.NotBuilt {
 			continue
 		}
-		if at := r.fromHere(each.Directory); !legible.Is(at) {
+		if at := r.fromHere(each.Directory); !canBeShown(at) {
 			notShown = append(notShown, at)
 			continue
 		}
