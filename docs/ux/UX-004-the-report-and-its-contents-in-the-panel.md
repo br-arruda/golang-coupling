@@ -1,7 +1,7 @@
 # UX-004 — The report of the panel and its table of contents; going forward as going back
 
 **Date:** 2026-12-24
-**State:** Firmed — by the navigator in the place of the owner, who asked it to decide by itself; the owner may ask for any of these to be looked at again
+**State:** Firmed — by the navigator in the place of the owner, who asked it to decide by itself; the owner may ask for any of these to be looked at again; its rule 7 is replaced by [UX-005](UX-005-where-to-start-in-the-panel.md), rule 3
 **Origin:** story 79, the whole report in the web panel, and the two looks of the critic of frontends at it; it replaces the rule 2 of [UX-002](UX-002-lists-search-and-states-of-the-panel.md)
 
 ## Context
