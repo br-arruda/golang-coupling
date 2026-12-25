@@ -179,3 +179,50 @@ func TestTheCommitsOfAHiddenCouplingAreALowerBoundWhenTheHistoryIsCut(t *testing
 		t.Errorf("the description is\n%q, want\n%q", got.Description, want)
 	}
 }
+
+func TestTheCommitsAtWhichThePackagesWereTiedDoNotCountForAHiddenCoupling(t *testing.T) {
+	for _, test := range []struct {
+		commits, of, tied int
+		severity          Severity // 0 for no finding
+		says              string
+	}{
+		{5, 5, 2, Medium, "3 commits (60% ratio), leaving out 2 more, before or after which one of the two packages imported the other."},
+		{5, 5, 3, 0, ""},
+		{5, 6, 2, Medium, "3 commits (50% ratio), leaving out 2 more, before or after which one of the two packages imported the other."},
+		{5, 7, 2, 0, ""},
+		{9, 10, 1, High, "8 commits (80% ratio), leaving out 1 more, before or after which one of the two packages imported the other."},
+		{9, 11, 1, Medium, "8 commits (72% ratio), leaving out 1 more, before or after which one of the two packages imported the other."},
+		{8, 8, 1, Medium, "7 commits (87% ratio), leaving out 1 more, before or after which one of the two packages imported the other."},
+	} {
+		change := filesTogether("price.go", "tax.go", test.commits, float64(test.commits)/float64(test.of))
+		change.Tied = test.tied
+
+		found := HiddenCouplings(coupling.NewProject(appModule), []CoChange{change})
+
+		if test.severity == 0 {
+			if len(found) != 0 {
+				t.Errorf("%d commits of %d with %d tied give %v, want no finding", test.commits, test.of, test.tied, found)
+			}
+			continue
+		}
+		got := onlyIssue(t, found)
+		score := 1 - float64(test.commits-test.tied)/float64(test.of)
+		if got.Severity != test.severity || !strings.HasSuffix(got.Description, " changed together in "+test.says) || math.Abs(got.Score-score) > 1e-9 {
+			t.Errorf("%d commits of %d with %d tied give a %s of score %v that says %q, want a %s of score %v that ends with %q",
+				test.commits, test.of, test.tied, got.Severity, got.Score, got.Description, test.severity, score, test.says)
+		}
+	}
+}
+
+// Another pair of files of the same packages shows the coupling once the first has too many tied commits, or fewer than it.
+func TestAHiddenCouplingIsShownByTheFilesWithTheMostCommitsThatWereNotTied(t *testing.T) {
+	tied, free := filesTogether("a.go", "a.go", 6, 1), filesTogether("b.go", "b.go", 4, 0.8)
+	tied.Tied = 2
+	for _, together := range [][]CoChange{{tied, free}, {free, tied}} {
+		got := onlyIssue(t, HiddenCouplings(coupling.NewProject(appModule), together))
+
+		if shown, ok := got.FilesTogether(together); !ok || shown.FirstFile != "billing/b.go" || !strings.Contains(got.Description, "billing/b.go") {
+			t.Errorf("the coupling is shown by %+v and says %q, want the files b.go", shown, got.Description)
+		}
+	}
+}

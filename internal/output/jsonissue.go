@@ -50,6 +50,7 @@ type coChangeDocument struct {
 	FirstFile  string  `json:"file_a"`
 	SecondFile string  `json:"file_b"`
 	Commits    int     `json:"co_change_count"`
+	Tied       int     `json:"with_import_count,omitempty"`
 	Ratio      rounded `json:"coupling_ratio"`
 	Strong     bool    `json:"is_strong"`
 }
@@ -114,6 +115,6 @@ func referenceOf(reference coupling.Reference) referenceDocument {
 func coChangeOf(together balance.CoChange) coChangeDocument {
 	return coChangeDocument{
 		FirstFile: together.FirstFile, SecondFile: together.SecondFile,
-		Commits: together.Commits, Ratio: rounded(together.Ratio), Strong: together.IsStrong(),
+		Commits: together.Commits, Tied: together.Tied, Ratio: rounded(together.Ratio), Strong: together.IsStrong(),
 	}
 }

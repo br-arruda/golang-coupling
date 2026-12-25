@@ -62,6 +62,7 @@ func edgesAmong(root string, parentless []string) ([]string, error) {
 
 // change is what one commit did to Go files, tests included.
 type change struct {
+	commit string
 	// day is the one of the commit.
 	day int64
 	// touched are all the files that it changed in any way, and written those that it added or modified.
@@ -99,7 +100,7 @@ func changesOf(root string, commits []commit) ([]change, error) {
 			}
 			done = ""
 		case isCommit: // and the name of a commit before its files
-			changes = append(changes, change{day: day})
+			changes = append(changes, change{commit: record, day: day})
 		default:
 			done = record
 		}

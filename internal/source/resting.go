@@ -1,6 +1,7 @@
 package source
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -12,20 +13,38 @@ import (
 // a value of that type, and what it reaches through the value is of no reference. Nothing types what was not read, so this
 // is what the text of the declarations says.
 //
-// What a declaration gives counts: the results of a function or of a method, and the type of a variable, of a constant or of
-// a field. What it only takes does not: who gives a value to a parameter has it from another declaration, or writes the name
-// of its type. A field and a method of an interface are declarations of their own, but for what is embedded, whose members
-// are reached with no name between.
+// What a declaration gives counts, and what it only takes does not: who gives a value to a parameter has it from another
+// declaration, or writes the name of its type. The results of a function are given and its parameters are taken, and the two
+// turn at each function that is taken: whoever provides one is given its parameters. So an iterator gives what it passes to
+// the function that it takes, as does what calls a function or a method of the caller. A field and a variable may be read and
+// set, so a function in one of them is both given and taken.
+//
+// A field and a method of an interface are declarations of their own, but for what is embedded, whose members are reached with
+// no name between, and for the methods of an interface that is taken, which the caller writes.
 type resting struct {
 	names
 	info  *types.Info
 	scope *types.Scope
 	// following are the names that are being followed, as a type may lead to itself.
-	following map[string]bool
+	following map[followed]bool
 }
 
+// followed is a declaration on the way to what it gives, or to what those who provide a value of it are given.
+type followed struct {
+	name string
+	is   passing
+}
+
+// passing says which way a value goes between a package and those that use it.
+type passing bool
+
+const (
+	toUser   passing = false // what the package gives to them
+	fromUser passing = true  // what it takes from them
+)
+
 func restingIn(pkg *unit, checked checked) *resting {
-	return &resting{namesOf(treesOf(checked.files), Around{}), checked.info, pkg.types.Scope(), map[string]bool{}}
+	return &resting{namesOf(treesOf(checked.files), Around{}), checked.info, pkg.types.Scope(), map[followed]bool{}}
 }
 
 // among adds to those that were found the ones of these names, as a reference has them, that rest on such a type. Who uses a
@@ -42,39 +61,52 @@ func (r *resting) among(used, found map[string]bool) {
 }
 
 // rests says whether the declaration with this name does.
-func (r *resting) rests(name string) bool {
-	if r.following[name] {
+func (r *resting) rests(name string) bool { return r.restsAs(name, toUser) }
+
+// restsAs says it of a declaration that is given, or of a type of which a value is taken.
+func (r *resting) restsAs(name string, is passing) bool {
+	at := followed{name, is}
+	if r.following[at] {
 		return false
 	}
-	r.following[name] = true
-	defer delete(r.following, name)
-	first, rest, isPart := strings.Cut(name, ".")
-	if isPart {
-		return slices.ContainsFunc(r.partsAt(first, rest), r.gives)
+	r.following[at] = true
+	defer delete(r.following, at)
+	if first, rest, isPart := strings.Cut(name, "."); isPart {
+		return slices.ContainsFunc(r.partsAt(first, rest), r.partGives)
 	}
 	declared := r.declared[name]
 	return slices.ContainsFunc(declared.functions, func(each *ast.FuncType) bool { return r.gives(each) }) ||
-		slices.ContainsFunc(declared.types, func(each *ast.TypeSpec) bool { return r.gives(each.Type) }) ||
+		slices.ContainsFunc(declared.types, func(each *ast.TypeSpec) bool { return r.passes(each.Type, is, r.isUnfoundAndGiven) }) ||
 		slices.ContainsFunc(declared.values, r.isOfUnfound)
 }
 
+// holding is a member of a declaration: the type of a field, which may be set, or that of a method.
+type holding struct {
+	of      ast.Expr
+	isField bool
+}
+
+func (r *resting) partGives(each holding) bool {
+	return r.gives(each.of) || each.isField && r.takes(each.of)
+}
+
 // partsAt are the types of a member of a declaration: a method, or a field at the end of a path through structs with no name.
-func (r *resting) partsAt(name, path string) []ast.Expr {
+func (r *resting) partsAt(name, path string) []holding {
 	for _, method := range r.methods[name] {
 		if method.Name.Name == path {
-			return []ast.Expr{method.Type}
+			return []holding{{of: method.Type}}
 		}
 	}
 	declared := r.declared[name]
-	var at []ast.Expr
+	var at []holding
 	for _, each := range declared.types {
-		at = append(at, each.Type)
+		at = append(at, holding{of: each.Type})
 	}
 	for _, each := range declared.functions {
-		at = append(at, each)
+		at = append(at, holding{of: each})
 	}
 	for _, each := range declared.values {
-		at = append(at, each.typed)
+		at = append(at, holding{of: each.typed})
 	}
 	for member := range strings.SplitSeq(path, ".") {
 		at = membersNamed(member, at)
@@ -82,16 +114,24 @@ func (r *resting) partsAt(name, path string) []ast.Expr {
 	return at
 }
 
-// membersNamed are the types of the fields and of the methods with this name that are written in these.
-func membersNamed(name string, in []ast.Expr) []ast.Expr {
-	var found []ast.Expr
+// membersNamed are the fields and the methods with this name that are written in these.
+func membersNamed(name string, in []holding) []holding {
+	var found []holding
 	for _, each := range in {
-		if each == nil {
+		if each.of == nil {
 			continue
 		}
-		ast.Inspect(each, func(node ast.Node) bool {
-			if field, ok := node.(*ast.Field); ok && slices.ContainsFunc(namesOfField(field), func(given *ast.Ident) bool { return given.Name == name }) {
-				found = append(found, field.Type)
+		fields := map[*ast.Field]bool{}
+		ast.Inspect(each.of, func(node ast.Node) bool {
+			switch node := node.(type) {
+			case *ast.StructType:
+				for _, field := range node.Fields.List {
+					fields[field] = true
+				}
+			case *ast.Field:
+				if slices.ContainsFunc(namesOfField(node), func(given *ast.Ident) bool { return given.Name == name }) {
+					found = append(found, holding{node.Type, fields[node]})
+				}
 			}
 			return true
 		})
@@ -101,43 +141,98 @@ func membersNamed(name string, in []ast.Expr) []ast.Expr {
 
 // gives says whether a value of what is written as a type gives one of a type that was not found, with no name of a member
 // between.
-func (r *resting) gives(written ast.Expr) bool {
+func (r *resting) gives(written ast.Expr) bool { return r.passes(written, toUser, r.isUnfoundAndGiven) }
+
+// takes says whether those who provide a value of what is written as a type are given one of a type that was not found.
+func (r *resting) takes(written ast.Expr) bool {
+	return r.passes(written, fromUser, r.isUnfoundAndGiven)
+}
+
+func (r *resting) isUnfoundAndGiven(name *ast.Ident, is passing) bool {
+	return is == toUser && r.isUnfound(name)
+}
+
+// passes says whether a name that is sought is reached in what is written as a type, of which a value is given or taken.
+func (r *resting) passes(written ast.Expr, is passing, isSought func(*ast.Ident, passing) bool) bool {
+	inside := func(each ast.Expr) bool { return r.passes(each, is, isSought) }
 	switch written := written.(type) {
 	case *ast.Ident:
-		return r.isUnfound(written) || len(r.declared[written.Name].types) > 0 && r.rests(written.Name)
+		return isSought(written, is) || len(r.declared[written.Name].types) > 0 && r.restsAs(written.Name, is)
 	case *ast.ParenExpr:
-		return r.gives(written.X)
+		return inside(written.X)
 	case *ast.StarExpr:
-		return r.gives(written.X)
+		return inside(written.X)
 	case *ast.ArrayType:
-		return r.gives(written.Elt)
+		return inside(written.Elt)
+	case *ast.Ellipsis:
+		return inside(written.Elt)
 	case *ast.ChanType:
-		return r.gives(written.Value)
+		return inside(written.Value)
 	case *ast.MapType:
-		return r.gives(written.Key) || r.gives(written.Value)
+		return inside(written.Key) || inside(written.Value)
 	case *ast.IndexExpr:
-		return r.gives(written.X) || r.gives(written.Index)
+		return inside(written.X) || r.passesArgument(written.X, []ast.Expr{written.Index}, is, isSought)
 	case *ast.IndexListExpr:
-		return r.gives(written.X) || slices.ContainsFunc(written.Indices, r.gives)
+		return inside(written.X) || r.passesArgument(written.X, written.Indices, is, isSought)
 	case *ast.FuncType:
-		return slices.ContainsFunc(writtenIn(written.Results), r.gives)
+		return slices.ContainsFunc(writtenIn(written.Results), inside) ||
+			slices.ContainsFunc(writtenIn(written.Params), func(each ast.Expr) bool { return r.passes(each, !is, isSought) })
 	case *ast.StructType:
-		return r.embeds(written.Fields)
+		return r.embeds(written.Fields, inside)
 	case *ast.InterfaceType:
-		return r.embeds(written.Methods)
+		if is == fromUser { // the caller writes the methods
+			return slices.ContainsFunc(writtenIn(written.Methods), inside)
+		}
+		return r.embeds(written.Methods, inside)
 	default:
 		return false
 	}
 }
 
-func (r *resting) embeds(members *ast.FieldList) bool {
-	return slices.ContainsFunc(members.List, func(each *ast.Field) bool { return len(each.Names) == 0 && r.gives(each.Type) })
+// passesArgument says it of the type arguments of a generic type. What such a type does with them is known only of one of the
+// package: of another one, a value that is given may give them, and one that is taken only takes them.
+func (r *resting) passesArgument(of ast.Expr, arguments []ast.Expr, is passing, isSought func(*ast.Ident, passing) bool) bool {
+	for i, argument := range arguments {
+		if is == toUser && r.passes(argument, toUser, isSought) {
+			return true
+		}
+		for _, way := range []passing{toUser, fromUser} {
+			if is == fromUser && r.passes(argument, way, isSought) && r.usesParameter(of, i, way) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// usesParameter says whether those who provide a value of a generic type are given, or give, one of its type parameter.
+func (r *resting) usesParameter(of ast.Expr, at int, way passing) bool {
+	name, ok := of.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	here := followed{fmt.Sprintf("%s[%d]", name.Name, at), way}
+	if r.following[here] {
+		return false
+	}
+	r.following[here] = true
+	defer delete(r.following, here)
+	return slices.ContainsFunc(r.declared[name.Name].types, func(each *ast.TypeSpec) bool {
+		_, parameters := eachAlone(each.TypeParams)
+		return at < len(parameters) && r.passes(each.Type, fromUser, func(used *ast.Ident, is passing) bool {
+			return used.Name == parameters[at].Name && is == way
+		})
+	})
+}
+
+func (r *resting) embeds(members *ast.FieldList, passes func(ast.Expr) bool) bool {
+	return slices.ContainsFunc(members.List, func(each *ast.Field) bool { return len(each.Names) == 0 && passes(each.Type) })
 }
 
 // isOfUnfound says it of a constant or of a variable, by its type or, when it has none, by its value.
 func (r *resting) isOfUnfound(value valueSpec) bool {
 	if value.typed != nil {
-		return r.gives(value.typed)
+		return r.gives(value.typed) || r.takes(value.typed)
 	}
 	return slices.ContainsFunc(value.own(), r.isMadeOf)
 }
@@ -166,7 +261,7 @@ func (r *resting) isMadeOf(value ast.Expr) bool {
 	case *ast.TypeAssertExpr:
 		return value.Type != nil && r.gives(value.Type)
 	case *ast.FuncLit:
-		return r.gives(value.Type)
+		return r.gives(value.Type) || r.takes(value.Type)
 	case *ast.CallExpr:
 		return r.isMadeOf(value.Fun) || r.passesOn(value.Fun) && slices.ContainsFunc(value.Args, r.isMadeOf)
 	default:

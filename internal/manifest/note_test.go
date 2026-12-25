@@ -238,7 +238,7 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
-		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "modules-unused", "files-not-built", "files-excluded", "files-unreadable",
+		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "ties-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "modules-unused", "files-not-built", "files-excluded", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
 		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
@@ -276,7 +276,7 @@ func TestTheNotesOfTheHistoryAndOfTheVolatilityAreToldApartFromThoseOfWhatWasRea
 
 		var want []Note
 		for _, note := range all.Notes {
-			isOfHistory := strings.Contains(note.Name, "history") || note.Name == "wide-commits" || note.Name == "exports-not-read"
+			isOfHistory := strings.Contains(note.Name, "history") || note.Name == "wide-commits" || note.Name == "exports-not-read" || note.Name == "ties-not-read"
 			if !isOfHistory && note.Name != "volatility-unknown" {
 				want = append(want, note)
 			}
@@ -294,7 +294,7 @@ func TestTheNotesOfTheHistoryAndOfTheVolatilityAreToldApartFromThoseOfWhatWasRea
 func everything() Facts {
 	return Facts{
 		Platform: platform, NoHistory: TurnedOff, Edges: 1, WideCommits: 1, PartialModule: "example.com/app",
-		ConfigurationOutside: "../.coupling.toml", OutsideNotRead: true, ExportsNotRead: true,
+		ConfigurationOutside: "../.coupling.toml", OutsideNotRead: true, ExportsNotRead: true, TiesNotRead: 1,
 		NotBuilt: []string{"a.go"}, Excluded: []string{"b.go", "c.go"}, Unreadable: []string{"d.go"}, Mixed: []string{"e"},
 		Closed: []string{"m"}, Untied: []string{"n.go"}, UntiedNames: 1, UntiedAlone: []string{"o.go"}, UntiedAloneNames: 1, Missing: []string{"p.go"}, MissingNames: 1,
 		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, ImportCycles: []string{"./i -> ./j -> ./i"},
@@ -311,6 +311,16 @@ func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
 	expectNotes(t, Facts{ExportsNotRead: true, LackingVersions: "versions of the files (5 of 12)"}, Note{"exports-not-read",
 		"The repository is a partial clone that lacks versions of the files (5 of 12)" + follows + "; fetch what is missing with " +
 			"`git fetch --refetch --no-filter`, or with `git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."})
+}
+
+func TestThePairsWhoseTiesCouldNotBeReadAreTold(t *testing.T) {
+	const follows = " of files that changed together it is not known whether one of their packages imported the other at some of the commits, " +
+		"which count; fetch what is missing with `git fetch --refetch --no-filter`, or with " +
+		"`git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, or leave out `filter` and `sparse-checkout` in the " +
+		"checkout of a GitHub workflow."
+
+	expectNotes(t, Facts{TiesNotRead: 1}, Note{"ties-not-read", "The repository lacks earlier versions of files, so of 1 pair" + follows})
+	expectNotes(t, Facts{TiesNotRead: 3}, Note{"ties-not-read", "The repository lacks earlier versions of files, so of 3 pairs" + follows})
 }
 
 func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplings(t *testing.T) {

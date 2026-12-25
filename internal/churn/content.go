@@ -15,6 +15,10 @@ import (
 type Change struct {
 	// Files are in the order of their paths.
 	Files []FileChange
+
+	commit string
+	// paired are the files that it changed together with others, none for a commit that says nothing of pairs.
+	paired []string
 }
 
 // FileChange is a file before and after a commit.
