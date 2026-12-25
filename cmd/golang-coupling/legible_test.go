@@ -60,6 +60,8 @@ func notLegibleShop(t *testing.T) string {
 	git(t, root, "branch", "turned\u202e")
 	for word, each := range notLegible {
 		write(t, filepath.Join(root, each, each+".go"), "package "+word+"\n\nvar Current int64\n\nfunc Basic(a, b, c, d, e, f, g int) {}\n")
+		write(t, filepath.Join(root, "broken", each+".go"), "package broken\n\nfunc `"+each+"`\n")
+		write(t, filepath.Join(root, each, each+"_windows.go"), "package "+word+"\n\nvar More int\n")
 	}
 	return root
 }
@@ -90,9 +92,9 @@ func TestANameThatIsNotReadAsItIsIsQuotedInEachText(t *testing.T) {
 	t.Chdir(root)
 	for _, args := range [][]string{
 		{"--all"}, {"--summary", "--all"}, {"--ai"}, {"--check"}, {"--check", "--fail-on", "low"}, {"--check", "--fail-on", "low", "--baseline", "HEAD~5"},
-		{"--hotspots=20"}, {"--impact", "example.com/line", "--all"}, {"--impact", "web", "--all"}, {"--trace", "Current"}, {"--trace", "Curren"},
+		{"--hotspots=20"}, {"--impact", "example.com/line", "--all"}, {"--impact", "web", "--all"}, {"--trace", "Current"}, {"--trace", "Curren"}, {"--trace", notLegible["line"] + ".Gone"},
 		{"--deps"}, {"--history=2"}, {"--baseline", "HEAD"}, {"--check", "--baseline", "HEAD"}, {"--changed-since", "HEAD", "--all"},
-		{"--changed-since", "turned\u202e"}, {"--baseline", "turned\u202e"},
+		{"--changed-since", "turned\u202e"}, {"--changed-since", "HEAD", notLegible["escape"]}, {"--baseline", "turned\u202e"},
 	} {
 		var stdout, stderr strings.Builder
 		if status := run(args, present, &stdout, &stderr); status > 1 || stderr.Len() > 0 {
@@ -105,8 +107,9 @@ func TestANameThatIsNotReadAsItIsIsQuotedInEachText(t *testing.T) {
 // The path of a module and the version of another are words of a go.mod, which nothing but git had to accept.
 func TestAModuleThatIsNotReadAsItIsIsQuotedInEachText(t *testing.T) {
 	root := projectOf(t, map[string]string{
-		"go.mod": "module example.com/turned\u202e\n\nrequire example.com/lib escape\x1b7\n",
-		"a/a.go": "package a\n\nimport \"example.com/lib\"\n\nvar A = lib.B\n",
+		"go.mod": "module example.com/turned\u202e\n\nrequire (\n\texample.com/lib escape\x1b7\n\texample.com/un\u200bseen v1.0.0\n)\n\n" +
+			"replace example.com/lib => example.com/lib escape\x1b7\n",
+		"a/a.go": "package a\n\nimport (\n\t\"example.com/lib\"\n\t\"example.com/un\u200bseen\"\n)\n\nvar A, C = lib.B, seen.D\n",
 	})
 	git(t, root, "init", "--quiet", "--initial-branch=main")
 	git(t, root, "add", "--all")
