@@ -27,8 +27,8 @@ type Point struct {
 	unknown, diagnostics int
 	// notCheckedOut is the number of files that a sparse checkout leaves out.
 	notCheckedOut int
-	// refusedSparse is the number of sparse repositories that git refuses.
-	refusedSparse int
+	// isSparseNotAsked says that git could not be asked what a sparse checkout leaves out.
+	isSparseNotAsked bool
 	// submodulesNotRead is the number of those with code of the project.
 	submodulesNotRead int
 	// packagesNotRead is the number of the other packages of the project that are imported and were not read.
@@ -51,7 +51,7 @@ func NewPoint(commit string, date time.Time, found Summary, history balance.Hist
 		diagnostics: found.diagnostics(),
 
 		notCheckedOut: found.Report.NotCheckedOut, submodulesNotRead: found.Report.SubmodulesNotRead,
-		packagesNotRead: found.Report.PackagesNotRead, refusedSparse: found.Report.RefusedSparse,
+		packagesNotRead: found.Report.PackagesNotRead, isSparseNotAsked: found.Report.IsSparseNotAsked || found.Report.SparseNotAskedBelow > 0,
 		isHeldDown: found.Report.Cap() != "" || found.Report.Reason.WorstCaseNote != "",
 		unseen:     found.Manifest,
 	}
@@ -183,8 +183,8 @@ func (s Series) legend() string {
 		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.notCheckedOut > 0 }) {
 			lacking = append(lacking, "with files that a sparse checkout leaves out")
 		}
-		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.refusedSparse > 0 }) {
-			lacking = append(lacking, "with a sparse checkout that git refuses to read")
+		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.isSparseNotAsked }) {
+			lacking = append(lacking, "with a sparse checkout that git could not be asked about")
 		}
 		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.submodulesNotRead > 0 }) {
 			lacking = append(lacking, "with code in a submodule that was not read")

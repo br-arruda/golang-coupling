@@ -83,7 +83,7 @@ func Read(found *Discovery) *Reading {
 	project.SetRoot(found.Root)
 	project.SetNotCheckedOut(found.notCheckedOut())
 	project.SetSubmodulesNotRead(found.submodulesNotRead())
-	project.SetRefusedSparse(found.refusedSparse())
+	project.SetSparseNotAsked(found.sparseNotAsked())
 	reader := newReader(found, project)
 	reader.readAll()
 	reading := reader.told()

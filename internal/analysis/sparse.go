@@ -20,7 +20,7 @@ type absent struct {
 	gone []string
 	// isIndexNotRead says that git could not read the index of a repository, so that there may be more.
 	isIndexNotRead bool
-	// refused are the repositories below the analyzed directory that git refuses to read.
+	// refused are the repositories of which git tells nothing.
 	refused []refused
 }
 
@@ -42,7 +42,11 @@ func notCheckedOut(found *source.Discovery) absent {
 		root, lacks, err := churn.NotCheckedOut(directory)
 		all.isIndexNotRead = all.isIndexNotRead || err != nil && root != ""
 		if err != nil || directory != found.Root && !isSame(root, directory) { // what has the mark of a repository may be none
-			if refusal, isRefused := churn.RefusalOf(directory, err); isRefused && directory != found.Root {
+			refusalOf := churn.RefusalOf
+			if directory == found.Root {
+				refusalOf = churn.RefusalAt
+			}
+			if refusal, isRefused := refusalOf(directory, err); isRefused {
 				all.refused = append(all.refused, refused{pathFrom(found.Root, directory), refusal})
 			}
 			continue
@@ -103,9 +107,9 @@ func leaveOut(found *source.Discovery, absent absent, settings rules) {
 	found.IndexNotRead = absent.isIndexNotRead
 	for _, each := range absent.refused {
 		directory := filepath.Join(found.Root, filepath.FromSlash(each.place))
-		if !settings.Excludes(filepath.Join(directory, "any.go")) && !found.IsAllUnused(directory) {
+		if directory == found.Root || !settings.Excludes(filepath.Join(directory, "any.go")) && !found.IsAllUnused(directory) {
 			found.Refused = append(found.Refused, source.RefusedRepository{
-				Dir: directory, IsOfAnotherOwner: each.IsOfAnotherOwner, Words: each.Words, IsSparse: each.IsSparse,
+				Dir: directory, IsOfAnotherOwner: each.IsOfAnotherOwner, Words: each.Words, IsSparse: each.IsSparse, Unasked: string(each.Unasked),
 			})
 		}
 	}

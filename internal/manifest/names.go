@@ -7,6 +7,7 @@ func namesOf(facts Facts) map[string][]string {
 	all := map[string][]string{
 		"files-not-checked-out":         directoriesOf(facts.NotCheckedOut),
 		"repositories-of-another-owner": namesOfRefused(refusedFor(facts, true)),
+		"sparse-checkout-not-asked":     namesOfRefused(sparseNotAsked(facts)),
 		"repositories-refused":          namesOfRefused(refusedFor(facts, false)),
 		"submodules-not-checked-out":    facts.Submodules,
 		"submodules-unused":             facts.SubmodulesUnused,

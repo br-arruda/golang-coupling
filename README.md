@@ -124,7 +124,7 @@ Run-specific notes:
 
 | Part | What it means |
 |---|---|
-| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in four cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out, or git refuses its repository and does not tell which; the project is built with the code of a git submodule that is not checked out; or the code imports a package of the project of which nothing was found to read |
+| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in four cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out, or git could not be asked whether it does; the project is built with the code of a git submodule that is not checked out; or the code imports a package of the project of which nothing was found to read |
 | Balance Score | The mean of the couplings, each from 0 to 1. It is 0.99 or 1.00 on the projects that the tool is validated on, and the grade does not come from it |
 | Why this grade | The issues that weigh the most, and what kept the grade from being better |
 | 3-Dimensional Analysis | The couplings by what one package knows of the other, by how far apart they are, and by how often the other changes |

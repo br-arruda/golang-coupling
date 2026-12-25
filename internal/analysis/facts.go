@@ -159,12 +159,18 @@ func sparseBelow(settings rules, found *source.Discovery) []string {
 	return names
 }
 
-// refusedIn are the repositories that git refuses, by the names of their directories.
+// whyUnasked are the reasons why git was not asked, as the note of the history has them.
+var whyUnasked = map[churn.Unasked]manifest.NoHistory{
+	churn.NotInstalled: manifest.NoGit, churn.IndexUnread: manifest.UnreadIndex, churn.ListsMissing: manifest.PartialClone,
+}
+
+// refusedIn are the repositories of which git tells nothing, by the names of their directories.
 func refusedIn(found *source.Discovery) []manifest.RefusedRepository {
 	var all []manifest.RefusedRepository
 	for _, each := range found.Refused {
 		all = append(all, manifest.RefusedRepository{
 			Name: pathFrom(found.Root, each.Dir), IsOfAnotherOwner: each.IsOfAnotherOwner, Words: each.Words, IsSparse: each.IsSparse,
+			Unasked: whyUnasked[churn.Unasked(each.Unasked)],
 		})
 	}
 	return all

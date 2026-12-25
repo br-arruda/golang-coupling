@@ -70,6 +70,7 @@ func notes(facts Facts, unknown lost) []Note {
 		{"wide-commits", wideCommits(facts)},
 		{"exports-not-read", exportsNotRead(facts)},
 		{"files-not-checked-out", notCheckedOut(facts, unknown)},
+		{"sparse-checkout-not-asked", notAsked(facts, unknown)},
 		{"repositories-of-another-owner", ofAnotherOwner(facts, unknown)},
 		{"repositories-refused", refusedForMore(facts, unknown)},
 		{"submodules-not-checked-out", listed(facts.Submodules,
@@ -250,7 +251,7 @@ const notBuiltWith = "nothing that was read (a go.work above the repository is n
 
 // indexNotRead is what is said before the remedy of packages that were not found: they may be there for git.
 func indexNotRead(facts Facts, theyHave string) string {
-	why := "git refuses its repository"
+	why := "git could not be asked"
 	switch {
 	case facts.IndexNotRead:
 		why = "an index of git could not be read"

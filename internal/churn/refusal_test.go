@@ -1,6 +1,7 @@
 package churn_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -33,6 +34,19 @@ func TestTheSignOfASparseCheckoutThatGitRefusesIsWhatGitTellsWhereItReadsIt(t *t
 			clone.put(map[string]string{".git/info/sparse-checkout": "/a/\n", ".git/config": "[CORE] SparseCheckout\n# [other]\n[core]\n\trepositoryformatversion = 0\n"})
 			clone.git("read-tree", "-m", "-u", "HEAD")
 		}, true, false},
+		"a list that takes everything": {func(clone, linked repository) {
+			clone.list("# all\n\n/*\n")
+			linked.list("/a/\n*\n")
+		}, false, false},
+		"a list that takes everything but one": {func(clone, linked repository) {
+			clone.list("!/b/b.go\n/*\n")
+			linked.list("/*\n!/b/\n")
+		}, true, true},
+		"a list that takes everything in the other form": {func(clone, _ repository) {
+			clone.git("config", "core.sparseCheckoutCone", "true")
+			clone.list("/*\n")
+		}, false, false},
+		"a list of what is at the root": {func(clone, _ repository) { clone.list("/*\n!/*/\n") }, true, false},
 		"a setting that is turned off later": {func(clone, _ repository) {
 			clone.put(map[string]string{".git/info/sparse-checkout": "/a/\n", ".git/config": "[core]\n\tsparseCheckout = true\n[other]\n\tx = 1\n[core]\n\tsparseCheckout = \"off\"\n"})
 			clone.git("read-tree", "-m", "-u", "HEAD")
@@ -118,6 +132,61 @@ func TestARepositoryWithFilesOfGitThatCannotBeOpenedIsRefused(t *testing.T) {
 		}
 		if !isRefused || got != want {
 			t.Errorf("with %s closed the refusal is %+v, %t (error %v), want %+v", closed, got, isRefused, err, want)
+		}
+	}
+}
+
+// list makes the checkout sparse with this list, as it is.
+func (r repository) list(patterns string) {
+	r.t.Helper()
+	r.git("config", "extensions.worktreeConfig", "true")
+	r.git("config", "--worktree", "core.sparseCheckout", "true")
+	r.put(map[string]string{"list": patterns})
+	directory := r.git("rev-parse", "--absolute-git-dir")
+	if err := os.MkdirAll(filepath.Join(directory, "info"), 0o750); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(r.dir, "list"), filepath.Join(directory, "info", "sparse-checkout")); err != nil {
+		r.t.Fatal(err)
+	}
+	r.git("read-tree", "-m", "-u", "HEAD")
+}
+
+// Which files such a list leaves out is what the index says, so without it a person is told that nobody knows.
+func TestAListThatMayTakeEverythingIsTakenAsOneThatDoesNot(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "a/a.go", "b/b.go")
+	r.list("/a/\n/b/\n")
+	if _, lacks, err := churn.NotCheckedOut(r.dir); err != nil || len(lacks.Files) > 0 {
+		t.Fatalf("git leaves out %q (error %v), want nothing", lacks.Files, err)
+	}
+	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+	_, _, err := churn.NotCheckedOut(r.dir)
+
+	if got, isRefused := churn.RefusalAt(filepath.Join(r.dir, "a"), err); !isRefused || !got.IsSparse {
+		t.Errorf("the refusal is %+v, %t, want one that is sparse", got, isRefused)
+	}
+}
+
+// Git was there and was asked for nothing, or did not start: each has its own remedy.
+func TestWhyGitWasNotAskedIsToldApart(t *testing.T) {
+	clone := sparseClone(t)
+	for name, test := range map[string]struct {
+		err  error
+		want churn.Refusal
+	}{
+		"no git":                 {churn.ErrNoGit, churn.Refusal{Unasked: churn.NotInstalled, Words: "git is not installed", IsSparse: true}},
+		"an index":               {churn.UnreadIndex{Why: "is odd"}, churn.Refusal{Unasked: churn.IndexUnread, Words: "the index of the repository is odd", IsSparse: true}},
+		"a partial clone":        {churn.Partial{Lacks: "lists"}, churn.Refusal{Unasked: churn.ListsMissing, Words: "the repository is a partial clone that lacks lists", IsSparse: true}},
+		"one that is no program": {fmt.Errorf("%w: permission denied", churn.ErrGitFailed), churn.Refusal{Words: "permission denied", IsSparse: true}},
+	} {
+		if got, isRefused := churn.RefusalAt(filepath.Join(clone.dir, "a"), test.err); !isRefused || got != test.want {
+			t.Errorf("%s: the refusal is %+v, %t; want %+v", name, got, isRefused, test.want)
+		}
+	}
+	for _, err := range []error{nil, churn.ErrNoRepository, os.ErrNotExist} {
+		if got, isRefused := churn.RefusalAt(clone.dir, err); isRefused {
+			t.Errorf("with the error %v the refusal is %+v, want none", err, got)
 		}
 	}
 }

@@ -260,7 +260,7 @@ func (r *Revision) refusedNow(now *source.Discovery, taken taken) []refused {
 	isAsNow := r.isAsNow(taken)
 	for _, each := range now.Refused {
 		if isAsNow(each.Dir) {
-			all = append(all, refused{pathFrom(r.root, each.Dir), churn.Refusal{IsOfAnotherOwner: each.IsOfAnotherOwner, Words: each.Words, IsSparse: each.IsSparse}})
+			all = append(all, refused{pathFrom(r.root, each.Dir), churn.Refusal{IsOfAnotherOwner: each.IsOfAnotherOwner, Words: each.Words, IsSparse: each.IsSparse, Unasked: churn.Unasked(each.Unasked)}})
 		}
 	}
 	return all

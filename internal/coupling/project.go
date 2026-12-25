@@ -32,8 +32,9 @@ type Project struct {
 	submodulesNotRead int
 	// packagesNotRead is how many packages of the project are used and were not read.
 	packagesNotRead int
-	// refusedSparse is how many repositories of the project have a sparse checkout that git refuses.
-	refusedSparse int
+	// isSparseNotAsked and sparseNotAskedBelow are what SetSparseNotAsked told.
+	isSparseNotAsked    bool
+	sparseNotAskedBelow int
 }
 
 type neighbours map[Package]map[Package]bool
@@ -93,12 +94,16 @@ func (p *Project) SetPackagesNotRead(packages int) { p.packagesNotRead = package
 // PackagesNotRead is that number, 0 when it was not told.
 func (p *Project) PackagesNotRead() int { return p.packagesNotRead }
 
-// SetRefusedSparse tells the project how many of its repositories have a sparse checkout that git refuses to read, so that nobody
-// knows which files it leaves out.
-func (p *Project) SetRefusedSparse(repositories int) { p.refusedSparse = repositories }
+// SetSparseNotAsked tells the project of the sparse checkouts that git could not be asked about, so that nobody knows which files
+// they leave out: whether the one of the analyzed directory is, and how many of the repositories below it are.
+func (p *Project) SetSparseNotAsked(isRoot bool, below int) {
+	p.isSparseNotAsked, p.sparseNotAskedBelow = isRoot, below
+}
 
-// RefusedSparse is that number, 0 when it was not told.
-func (p *Project) RefusedSparse() int { return p.refusedSparse }
+// SparseNotAsked is that, false and 0 when it was not told.
+func (p *Project) SparseNotAsked() (isRoot bool, below int) {
+	return p.isSparseNotAsked, p.sparseNotAskedBelow
+}
 
 // Distance is how far the target is from the source, a package of the project.
 func (p *Project) Distance(source, target Package) Distance {

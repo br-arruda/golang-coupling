@@ -72,9 +72,9 @@ func TestARepositoryBelowThatGitRefusesIsToldAndHoldsTheGradeWhenItIsSparse(t *t
 				t.Helper()
 				for side, got := range everySide(t, project) {
 					told := noteNamed(got.Manifest, "repositories-of-another-owner")
-					if told != note || got.Report.RefusedSparse != repositories || got.Report.Grade != grade {
+					if told != note || got.Report.SparseNotAskedBelow != repositories || got.Report.Grade != grade {
 						t.Errorf("%s, of %s the note is\n%q, the grade %s and %d repositories hold it; want\n%q, %s and %d",
-							when, side, told, got.Report.Grade, got.Report.RefusedSparse, note, grade, repositories)
+							when, side, told, got.Report.Grade, got.Report.SparseNotAskedBelow, note, grade, repositories)
 					}
 				}
 			}
@@ -143,8 +143,8 @@ func TestARepositoryThatGitRefusesIsNotToldWhereNothingOfItIsOfTheProject(t *tes
 			refuseThoseBelow(t, project)
 
 			for side, got := range everySide(t, project) {
-				if note := noteNamed(got.Manifest, "repositories-of-another-owner"); note != "" || got.Report.RefusedSparse != 0 {
-					t.Errorf("of %s the note is %q and %d repositories hold the grade, want neither", side, note, got.Report.RefusedSparse)
+				if note := noteNamed(got.Manifest, "repositories-of-another-owner"); note != "" || got.Report.SparseNotAskedBelow != 0 {
+					t.Errorf("of %s the note is %q and %d repositories hold the grade, want neither", side, note, got.Report.SparseNotAskedBelow)
 				}
 			}
 		})
@@ -160,8 +160,8 @@ func TestARepositoryThatGitRefusesIsNotToldOfARevisionThatDidNotHaveIt(t *testin
 
 	now, then, _, _ := comparedWith(t, project, "HEAD")
 
-	if now.Report.RefusedSparse != 1 || then.Report.RefusedSparse != 0 || noteNamed(then.Manifest, "repositories-of-another-owner") != "" {
-		t.Errorf("%d and %d sparse repositories are refused now and in the revision, with the notes %+v; want 1 and 0", now.Report.RefusedSparse, then.Report.RefusedSparse, then.Manifest.Notes)
+	if now.Report.SparseNotAskedBelow != 1 || then.Report.SparseNotAskedBelow != 0 || noteNamed(then.Manifest, "repositories-of-another-owner") != "" {
+		t.Errorf("%d and %d sparse repositories are refused now and in the revision, with the notes %+v; want 1 and 0", now.Report.SparseNotAskedBelow, then.Report.SparseNotAskedBelow, then.Manifest.Notes)
 	}
 }
 
@@ -183,8 +183,8 @@ func TestARepositoryThatGitRefusesIsToldWhereTheProjectIsBuiltWithAModuleInIt(t 
 		of   *analysis.Analysis
 		want int
 	}{"now, with the module": {now, 1}, "the revision, with none": {then, 0}} {
-		if note := noteNamed(test.of.Manifest, "repositories-of-another-owner"); test.of.Report.RefusedSparse != test.want || (note != "") != (test.want > 0) {
-			t.Errorf("of %s the note is %q and %d repositories hold the grade, want %d", side, note, test.of.Report.RefusedSparse, test.want)
+		if note := noteNamed(test.of.Manifest, "repositories-of-another-owner"); test.of.Report.SparseNotAskedBelow != test.want || (note != "") != (test.want > 0) {
+			t.Errorf("of %s the note is %q and %d repositories hold the grade, want %d", side, note, test.of.Report.SparseNotAskedBelow, test.want)
 		}
 	}
 }
@@ -197,8 +197,90 @@ func TestAPackageThatIsMissingInASparseRepositoryThatGitRefusesMayBeInItsCommit(
 	refuseThoseBelow(t, project)
 
 	for side, got := range everySide(t, project) {
-		if note := noteNamed(got.Manifest, "packages-not-read"); !strings.Contains(note, "(./gen/b)") || !strings.Contains(note, "; which files a sparse checkout leaves out could not be told, as git refuses its repository: if it has none of them, generate it") {
+		if note := noteNamed(got.Manifest, "packages-not-read"); !strings.Contains(note, "(./gen/b)") || !strings.Contains(note, "; which files a sparse checkout leaves out could not be told, as git could not be asked: if it has none of them, generate it") {
 			t.Errorf("of %s the note is %q, want that the package may be one that the checkout leaves out", side, note)
 		}
+	}
+}
+
+// The checkout of the analyzed directory is held to what git would say of it, whoever keeps git from saying it.
+func TestASparseCheckoutThatGitCannotBeAskedAboutHoldsTheGrade(t *testing.T) {
+	const reason = "The checkout of this repository is sparse, and git could not be asked which files its list leaves out: too little data to certify balance; grade capped at B."
+	noGit := func(t *testing.T, _ string) { t.Setenv("PATH", t.TempDir()) }
+	refuse := func(t *testing.T, _ string) { t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1") }
+	damage := func(t *testing.T, project string) { write(t, filepath.Join(project, ".git", "index"), "no index") }
+	for name, test := range map[string]struct {
+		keep  func(t *testing.T, project string)
+		noGit string // the start of the note where the history was turned off, whose own note does not say why
+	}{
+		"another owner": {refuse, "1 sparse checkout (.) could not be asked which files it leaves out, because git takes its repository as one of another owner, so if it leaves out Go files, " +
+			"the couplings in them are unknown; if you trust its owner, run `git config --global --add safe.directory <path>` with its whole path as the <path>."},
+		"no git": {noGit, "1 sparse checkout (.) could not be asked which files it leaves out, because git is not installed, so if it leaves out Go files, " +
+			"the couplings in them are unknown; install git."},
+		"a damaged index": {damage, "1 sparse checkout (.) could not be asked which files it leaves out, because git failed ("},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for list, isHeld := range map[string]bool{"/*\n!/*/\n/base/\n/p?/\n/web/\n": true, "/*\n": false} {
+				for _, at := range []string{".", "inside"} {
+					files := map[string]string{}
+					for file, content := range shopOfParts(map[string]string{"web/web.go": "package web\n", "hidden/h.go": "package hidden\n\nimport \"example.com/shop/core\"\n\nfunc F() { core.X = 1 }\n"}) {
+						files[filepath.ToSlash(filepath.Join(at, file))] = content
+					}
+					repository := repositoryOf(t, files)
+					project := filepath.Join(repository, at)
+					if whole := run(t, analysis.Options{Path: project, Present: present}); whole.Report.Grade == balance.GradeA {
+						t.Fatal("the whole has no issue to hide")
+					}
+					git(t, repository, "config", "core.sparseCheckout", "true")
+					write(t, filepath.Join(repository, ".git", "info", "sparse-checkout"), list)
+					if isHeld { // what git would do with the list
+						if err := os.RemoveAll(filepath.Join(project, "hidden")); err != nil {
+							t.Fatal(err)
+						}
+					}
+					t.Run(at, func(t *testing.T) {
+						test.keep(t, repository)
+						for _, isTurnedOff := range []bool{false, true} {
+							got := run(t, analysis.Options{Path: project, WithoutHistory: isTurnedOff, Present: present})
+							note := noteNamed(got.Manifest, "sparse-checkout-not-asked")
+							if isNoted := isHeld && isTurnedOff; (note != "") != isNoted || isNoted && !strings.HasPrefix(note, test.noGit) {
+								t.Errorf("with the list %q and the history turned off: %t, the note is %q, want one that starts with %q: %t", list, isTurnedOff, note, test.noGit, isNoted)
+							}
+							if (got.Report.Cap() == reason) != isHeld || isHeld != (got.Report.Grade == balance.GradeB) {
+								t.Errorf("with the list %q and the history turned off: %t, the grade is %s for %q, want it held: %t", list, isTurnedOff, got.Report.Grade, got.Report.Cap(), isHeld)
+							}
+							if note := noteNamed(got.Manifest, "repositories-of-another-owner") + noteNamed(got.Manifest, "repositories-refused"); note != "" {
+								t.Errorf("the repository is told as one below the analyzed directory: %q", note)
+							}
+						}
+					})
+				}
+			}
+		})
+	}
+}
+
+// Without git nobody asks the repositories below either.
+func TestASparseRepositoryBelowHoldsTheGradeWithNoGit(t *testing.T) {
+	project := repositoryOf(t, shopOfParts(map[string]string{".gitignore": "gen/\n"}))
+	git(t, project, "clone", "--quiet", repositoryOf(t, partOfTheShop), "gen")
+	lookOnlyIn(t, filepath.Join(project, "gen"), "a")
+	t.Setenv("PATH", t.TempDir())
+
+	got, off := run(t, analysis.Options{Path: project}), run(t, analysis.Options{Path: project, WithoutHistory: true})
+
+	for _, each := range []*analysis.Analysis{got, off} {
+		if each.Report.Grade != balance.GradeB || !strings.HasPrefix(each.Report.Cap(), "1 repository(ies) below the analyzed directory have a sparse checkout, and git could not be asked which files it leaves out:") {
+			t.Errorf("the grade is %s for %q, want a B for the repository below", each.Report.Grade, each.Report.Cap())
+		}
+		if note := noteNamed(each.Manifest, "repositories-refused"); note != "" {
+			t.Errorf("with no git the repository is told as refused by it: %q", note)
+		}
+	}
+	if note := noteNamed(got.Manifest, "sparse-checkout-not-asked"); note != "" {
+		t.Errorf("beside the note of the history there is %q, want none", note)
+	}
+	if note := noteNamed(off.Manifest, "sparse-checkout-not-asked"); !strings.HasPrefix(note, "1 sparse checkout (gen) could not be asked which files it leaves out, because git is not installed,") {
+		t.Errorf("with the history turned off the note is %q, want why git was not asked", note)
 	}
 }
