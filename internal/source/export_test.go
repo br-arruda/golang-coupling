@@ -3,6 +3,7 @@ package source_test
 import (
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/source"
@@ -239,5 +240,35 @@ func TestManyVersionsOfAFileGiveEachWhatItGivesAlone(t *testing.T) {
 				t.Errorf("%s,\n%s\nexports %q and has %q inside, with the error %v, want %q, %q and none", again, declarations, gotSeen, gotInside, err, seen, inside)
 			}
 		}
+	}
+}
+
+// A table of a program is one variable with all of its rows, and changes at many commits.
+func TestTheTextOfAValueHasAllThatIsInItHoweverItIsLaidOut(t *testing.T) {
+	texts := map[string]string{}
+	for _, same := range [][]string{
+		{`[]T{{A: 1, "b": x.Y}, {}}`, "[]T{\n\t{\n\t\tA: 1, // first\n\t\t\"b\": x.Y,\n\t},\n\t{},\n}"},
+		{`[]T{{A: 1, "b": x.Y}, T{}}`}, {`[]T{{A: 1, "b": x.Z}, {}}`}, {`[]T{{A: 1}, {"b": x.Y}}`}, {`[]T{{A: 1, "b": x.Y}}`}, {`[]T{{A: 2, "b": x.Y}, {}}`},
+		{`[]T{{B: 1, "b": x.Y}, {}}`}, {`[]T{{A: 1, x.Y: "b"}, {}}`}, {`[]T{{A, 1, "b", x.Y}, {}}`}, {`[]*T{{A: 1, "b": x.Y}, {}}`},
+		{`[]T{&T{A: 1}}`, "[]T{\n\t&T{A: 1}}"}, {`[]T{T{A: 1}}`}, {`&[]T{T{A: 1}}`},
+		{`T{A: func(n int) int { return 1 }}`, "T{\n\tA: func(m int) int { return 2 }}"}, {`T{A: func(n int64) int { return 1 }}`},
+		{`T{struct{ A, b int }{1, 2}}`, "T{struct {\n\tA int\n}{1, 2}}"}, {`T{struct{ B int }{1, 2}}`},
+		{`T{A: a + b*c, B: (a)}`, "T{A: a+b*c,\n\tB: (a)}"}, {`T{A: (a + b) * c, B: (a)}`}, {`T{A: f(a, 1), B: a[1:2]}`}, {`T{A: f(a), B: a[1:2]}`},
+	} {
+		for _, value := range same {
+			for _, declared := range []string{"X = " + value, "X other.T = " + value} {
+				text := exportsOf(t, "var "+declared)["X"]
+				if known, isKnown := texts[text]; isKnown && known != declared[:3]+same[0] || text == "" {
+					t.Errorf("%q and %q have the text %q", declared, known, text)
+				}
+				texts[text] = declared[:3] + same[0]
+				if !source.NamesAnother(text) {
+					t.Errorf("the text %q is not read again as one with other names", text)
+				}
+			}
+		}
+	}
+	if len(texts) != 2*21 {
+		t.Errorf("there are %d texts, want one for each value with a type and one with none:\n%s", len(texts), strings.Join(slices.Sorted(maps.Keys(texts)), "\n"))
 	}
 }

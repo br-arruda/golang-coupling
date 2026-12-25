@@ -80,10 +80,15 @@ func TestAPackageInFocusTellsWhatWasNotReadAndNothingAsChanged(t *testing.T) {
 
 	focus := focusOn(t, files, "store")
 
-	if len(focus.Manifest.Notes) != 1 || focus.OtherPlatform != 1 {
-		t.Fatalf("the notes are %+v and %d files are for another platform, want one of each", focus.Manifest.Notes, focus.OtherPlatform)
+	var names []string
+	for _, each := range focus.Manifest.Notes {
+		names = append(names, each.Name)
 	}
-	if note := focus.Manifest.Notes[0]; note.Name != "files-not-built" || !strings.Contains(note.Quoted, `("web/web_windows.go")`) || strings.Contains(note.Text, "changed") {
+	// The first and the last are of the issues that the package has.
+	if want := []string{"history-not-read", "files-not-built", "volatility-unknown"}; !slices.Equal(names, want) || focus.OtherPlatform != 1 {
+		t.Fatalf("the notes are %q and %d files are for another platform, want %q and one", names, focus.OtherPlatform, want)
+	}
+	if note := focus.Manifest.Notes[1]; note.Name != "files-not-built" || !strings.Contains(note.Quoted, `("web/web_windows.go")`) || strings.Contains(note.Text, "changed") {
 		t.Errorf("the note is %+v, want the file and nothing told as changed", note)
 	}
 }
