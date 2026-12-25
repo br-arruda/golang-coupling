@@ -9,8 +9,8 @@ import (
 
 // reinterpretation says whether a type is named in a conversion through unsafe.Pointer of the address of a value that is not
 // known to have that type, so that the memory of the two has to be laid out in the same way, and whether the type of the value
-// was not read. One such value among those that the pointer may have is enough. A pointer of which the function does not say all
-// that it points to shows no such thing: most are given back the type that they had, as a callback that gets its value so does.
+// was not read. One such value among those that the pointer is set to is enough, whatever else it is set to. A pointer that is only
+// given to the function shows no such thing: most get back the type that they had, as a callback that gets its value so does.
 func (u *user) reinterpretation(at place) (isRead, isOfUnread bool) {
 	for {
 		switch parent := at.parent().(type) {
@@ -24,7 +24,7 @@ func (u *user) reinterpretation(at place) (isRead, isOfUnread bool) {
 			}
 			from := pointed{user: u, declaration: at.around[1]}
 			from.follow(parent.Args[0])
-			if !from.isThroughUnsafe || from.isUnknown {
+			if !from.isThroughUnsafe || from.isElsewhere {
 				return false, false
 			}
 			for _, each := range from.types {
@@ -94,15 +94,17 @@ type pointed struct {
 	*user
 	declaration ast.Node
 	types       []types.Type
-	// isUnknown says that it may point to something that the declaration does not show.
-	isUnknown bool
+	// isElsewhere says that it is not known to have, where it is used, any of the addresses that it is set to: it is moved from
+	// them, a loop sets it, or another function may.
+	isElsewhere bool
 	// isThroughUnsafe says that it was an unsafe.Pointer on the way.
 	isThroughUnsafe bool
 	followed        []*types.Var
 }
 
 // follow goes from an expression back to the pointers that say what they point to. An address that was moved is not followed:
-// nothing says what is there. Where a type was not read, only the way the expression is written tells.
+// nothing says what is there. A pointer that the function is given, by a parameter, a field or a call, adds no type. Where a type
+// was not read, only the way the expression is written tells.
 func (p *pointed) follow(expression ast.Expr) {
 	expression = ast.Unparen(expression)
 	value := p.info.Types[expression]
@@ -140,12 +142,23 @@ func (p *pointed) follow(expression ast.Expr) {
 		case p.isWrittenAsPointer(variable):
 			p.types = append(p.types, types.Typ[types.Invalid])
 			return
-		case variable.Kind() == types.LocalVar:
+		case variable.Kind() != types.PackageVar:
 			p.followVariable(variable)
-			return
 		}
 	}
-	p.isUnknown = true
+	p.isElsewhere = p.isElsewhere || p.isMoved(expression)
+}
+
+// isMoved says whether an address is worked out from another.
+func (p *pointed) isMoved(address ast.Expr) bool {
+	switch address := address.(type) {
+	case *ast.BinaryExpr:
+		return true
+	case *ast.CallExpr:
+		function, ok := ast.Unparen(address.Fun).(*ast.SelectorExpr)
+		return ok && p.info.Uses[function.Sel] == types.Unsafe.Scope().Lookup("Add")
+	}
+	return false
 }
 
 // followVariable follows all that a variable of a function is set to, wherever that is done in the function: which of them it
@@ -162,26 +175,22 @@ func (p *pointed) followVariable(variable *types.Var) {
 			at := slices.IndexFunc(node.Lhs, isIt)
 			switch {
 			case at < 0:
-			case len(node.Rhs) == len(node.Lhs) && (node.Tok == token.ASSIGN || node.Tok == token.DEFINE):
+			case node.Tok != token.ASSIGN && node.Tok != token.DEFINE: // the address moves
+				p.isElsewhere = true
+			case len(node.Rhs) == len(node.Lhs): // and not one of what a function gives
 				p.follow(node.Rhs[at])
-			default: // one of what a function gives, or an address that moves
-				p.isUnknown = true
 			}
 		case *ast.ValueSpec:
 			at := p.indexOf(node.Names, variable)
-			switch {
-			case at < 0 || len(node.Values) == 0: // nil, until it is set
-			case len(node.Values) == len(node.Names):
+			if at >= 0 && len(node.Values) == len(node.Names) { // or it is nil, or one of what a function gives
 				p.follow(node.Values[at])
-			default:
-				p.isUnknown = true
 			}
 		case *ast.IncDecStmt:
-			p.isUnknown = p.isUnknown || isIt(node.X)
+			p.isElsewhere = p.isElsewhere || isIt(node.X)
 		case *ast.RangeStmt:
-			p.isUnknown = p.isUnknown || isIt(node.Key) || isIt(node.Value)
+			p.isElsewhere = p.isElsewhere || isIt(node.Key) || isIt(node.Value)
 		case *ast.UnaryExpr: // who has the address may set it
-			p.isUnknown = p.isUnknown || node.Op == token.AND && isIt(node.X)
+			p.isElsewhere = p.isElsewhere || node.Op == token.AND && isIt(node.X)
 		}
 		return true
 	})
