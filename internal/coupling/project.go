@@ -158,13 +158,25 @@ func withoutLayout(directory string) []string {
 // every system, and the import path of any other package, so that the two never read alike. A package whose directory is
 // not known, or not in the analyzed one, reads as its import path too.
 func (p *Project) DisplayName(pkg Package) string {
-	inside, err := filepath.Rel(p.root, p.traits[pkg].Directory)
-	switch {
-	case p.root == "" || err != nil || !filepath.IsLocal(inside):
-		return pkg.ImportPath
-	default:
-		return DirectoryName(filepath.ToSlash(inside))
+	return cmp.Or(p.nameOf(p.traits[pkg].Directory), pkg.ImportPath)
+}
+
+// nameOf is the DirectoryName of an absolute path, empty for one that is not in the analyzed directory.
+func (p *Project) nameOf(directory string) string {
+	inside, err := filepath.Rel(p.root, directory)
+	if p.root == "" || err != nil || !filepath.IsLocal(inside) {
+		return ""
 	}
+	return DirectoryName(filepath.ToSlash(inside))
+}
+
+// CandidateNames are what a person reads for the directories of which one is that of the package, none when it is known.
+func (p *Project) CandidateNames(pkg Package) []string {
+	var names []string
+	for _, each := range p.traits[pkg].Candidates {
+		names = append(names, cmp.Or(p.nameOf(each), filepath.ToSlash(each)))
+	}
+	return names
 }
 
 // DirectoryName is the name that a person reads for a directory, given by its path from the analyzed one, with "/".
@@ -364,6 +376,10 @@ func (p *Project) evidenceOfTypes(tied pair) []TypeEvidence {
 			continue
 		}
 		evidence := p.traits[each.Package].Volatility
+		if len(p.traits[each.Package].Candidates) > 0 {
+			found = append(found, TypeEvidence{each, evidence}) // the two packages count for a type, and not for where it is
+			continue
+		}
 		if !evidence.IsDeclared() && p.isUnfound(each) {
 			continue // the two packages count for it
 		}

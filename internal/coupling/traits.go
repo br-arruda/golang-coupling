@@ -2,8 +2,10 @@ package coupling
 
 // Traits is what the analysis learned of a package of the project.
 type Traits struct {
-	// Directory is the absolute path of the package.
+	// Directory is the absolute path of the package, empty when it is one of the Candidates.
 	Directory string
+	// Candidates are the absolute paths of the directories of which one is that of the package, when nothing says which.
+	Candidates []string
 	// Command says whether the package is a program: its name is main.
 	Command bool
 	// Functions is the number of its package-level functions, without the methods.
@@ -114,6 +116,17 @@ func (e VolatilityEvidence) Volatility() Volatility {
 	default:
 		return UnknownVolatility
 	}
+}
+
+// MostVolatile is the evidence, of these, that gives the highest volatility, where one that is not known gives way only to High.
+func MostVolatile(all []VolatilityEvidence) VolatilityEvidence {
+	var found VolatilityEvidence
+	for i, each := range all {
+		if i == 0 || each.Volatility() != found.Volatility() && higher(found.Volatility(), each.Volatility()) == each.Volatility() {
+			found = each
+		}
+	}
+	return found
 }
 
 // IsDeclared says whether the project itself declares how volatile the package is, by its subdomain or by its level.

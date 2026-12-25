@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -229,7 +228,7 @@ func placesOfPackage(modules []Module, importPath string) []string {
 	var places []string
 	for _, each := range modules {
 		if nearest.Path != "" && each.Path == nearest.Path && len(longest(requirementsOf(each.goMod), importPath).Path) <= len(each.Path) {
-			places = append(places, filepath.Join(each.Dir, filepath.FromSlash(strings.TrimPrefix(importPath, each.Path))))
+			places = append(places, placeIn(each.Dir, each.Path, importPath))
 		}
 	}
 	return places

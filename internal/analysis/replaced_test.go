@@ -1,7 +1,10 @@
 package analysis_test
 
 import (
+	"fmt"
 	"maps"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
@@ -10,6 +13,7 @@ import (
 
 const (
 	byItsType     = "(high volatility of example.com/x/dep, which has the type S that the write depends on, Core subdomain; nothing tells every type that the write goes through, so the two packages weigh it)."
+	inTwoPlaces   = "; the project puts example.com/x/dep in more than one place (./xa/dep and ./xb/dep), and nothing says which of them this is, so the most volatile of them counts)."
 	byThePackages = "(low volatility neutralizes the distance; nothing tells every type that the write goes through, so the two packages weigh it)."
 )
 
@@ -21,6 +25,8 @@ func TestAPackageThatWasNotReadIsWhereTheModuleThatImportsItPutsItsModule(t *tes
 	writer := func(hub string) string {
 		return "package w\n\nimport \"" + hub + "\"\n\nfunc F() { hub.X.B = 2 }\n"
 	}
+	// The types of the two have one name, so there is one package for both.
+	twoHubs := map[string]string{"two/hub/hub.go": variable, "two/w/w.go": writer("example.com/two/hub")}
 	modules := map[string]string{"xa/go.mod": "module example.com/x\n", "xb/go.mod": "module example.com/x\n"}
 	for name, test := range map[string]struct {
 		files map[string]string
@@ -44,9 +50,9 @@ func TestAPackageThatWasNotReadIsWhereTheModuleThatImportsItPutsItsModule(t *tes
 			"one/hub/hub.go":   "package hub\n\nimport \"example.com/x/dep\"\n\ntype T struct{ In dep.S }\n",
 			"one/w/w.go":       "package w\n\nimport \"example.com/three/hub\"\n\nfunc F() { hub.X.In.B = 2 }\n",
 		}, "xa", balance.High, byItsType},
-		// The two types have one name, so there is one place for both, and neither is it.
-		"nowhere when two that are written through it do not agree": {map[string]string{"two/hub/hub.go": variable, "two/w/w.go": writer("example.com/two/hub")},
-			"xa", balance.Low, byThePackages},
+		"in the two places when two that are written through it do not agree, by the most volatile": {twoHubs, "xa", balance.High, strings.TrimSuffix(byItsType, ").") + inTwoPlaces},
+		"in the two places, by the other one":                                                       {twoHubs, "xb", balance.High, strings.TrimSuffix(byItsType, ").") + inTwoPlaces},
+		"in the two places, when none is volatile":                                                  {twoHubs, "xc", balance.Low, strings.TrimSuffix(byThePackages, ").") + inTwoPlaces},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := map[string]string{
@@ -56,13 +62,53 @@ func TestAPackageThatWasNotReadIsWhereTheModuleThatImportsItPutsItsModule(t *tes
 			maps.Copy(files, test.files)
 			files[".coupling.toml"] = "[subdomains]\ncore = ['" + test.core + "/**']\ngeneric = ['**']\n"
 			root := directoryOf(t, files)
-			for range 30 {
+			runs := 10
+			if test.core == "xa" && strings.HasSuffix(test.says, inTwoPlaces) {
+				runs = 100
+			}
+			for range runs {
 				got := run(t, analysis.Options{Path: root, AllIssues: true, WithoutHistory: true})
 
 				if wantOfWrite(t, got, test.is, test.says); t.Failed() {
 					return
 				}
 			}
+		})
+	}
+}
+
+// What is known of only one of the two places lowers nothing. The history of the other tells how much it changes, also in the wide
+// commits, as each may have changed the type.
+func TestAPackageThatIsInOneOfTwoPlacesIsAsVolatileAsTheMostVolatileOfThem(t *testing.T) {
+	files := func(commit int) map[string]string {
+		return map[string]string{"xb/dep/dep.go": fmt.Sprintf("package dep\n\ntype S struct{ B int; A [%d]int }\n", commit+2)}
+	}
+	for name, test := range map[string]struct {
+		settings       string
+		withoutHistory bool
+		is             balance.Severity
+		says           string
+	}{
+		"declared generic, beside one of which nothing is known": {"[subdomains]\ngeneric = ['xa/**', 'one/**']\n", true, balance.High,
+			"its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered; nothing tells every type that the write goes through, so the two packages weigh it" + inTwoPlaces},
+		"declared generic, beside one that commits change": {"[subdomains]\ngeneric = ['xa/**', 'one/**']\n", false, balance.High,
+			"(high volatility of example.com/x/dep, which has the type S that the write depends on, commits in the window of the history: 30; nothing tells every type that the write goes through, so the two packages weigh it" + inTwoPlaces},
+		"declared generic, both of them": {"[subdomains]\ngeneric = ['x*/**', 'one/**']\n", false, balance.Low, strings.TrimSuffix(byThePackages, ").") + inTwoPlaces},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hub := func(module string) map[string]string {
+				at := filepath.Base(module)
+				return map[string]string{
+					at + "/go.mod":     "module " + module + "\n\nrequire example.com/x v1.0.0\n\nreplace example.com/x => ../" + map[string]string{"one": "xa", "two": "xb"}[at] + "\n",
+					at + "/hub/hub.go": "package hub\n\nimport \"example.com/x/dep\"\n\nvar X dep.S\n",
+					at + "/w/w.go":     "package w\n\nimport \"" + module + "/hub\"\n\nfunc F() { hub.X.B = 2 }\n",
+				}
+			}
+			project := together(hub("example.com/one"), hub("example.com/two"))
+			project[".coupling.toml"] = test.settings + "[analysis]\nexclude = ['x*/**']\n"
+			repository := repositoryThatChanged(t, project, files)
+
+			wantOfWrite(t, run(t, analysis.Options{Path: repository, AllIssues: true, WithoutHistory: test.withoutHistory}), test.is, test.says)
 		})
 	}
 }

@@ -72,7 +72,9 @@ func (r *reader) unreadIn(found *Discovery) []Unread {
 		}
 		all = append(all, lacks)
 	}
-	slices.SortFunc(all, func(a, b Unread) int { return cmp.Or(cmp.Compare(a.Directory, b.Directory), cmp.Compare(a.Why, b.Why)) })
+	slices.SortFunc(all, func(a, b Unread) int {
+		return cmp.Or(cmp.Compare(a.Directory, b.Directory), cmp.Compare(a.Why, b.Why))
+	})
 	return slices.Compact(all)
 }
 
@@ -132,6 +134,11 @@ func (d *Discovery) everyModule() []Module {
 	return slices.SortedFunc(maps.Values(d.modules), func(a, b Module) int { return cmp.Compare(a.Dir, b.Dir) })
 }
 
+// placeIn is the directory of a package in that of its module.
+func placeIn(directory, modulePath, importPath string) string {
+	return filepath.Join(directory, filepath.FromSlash(strings.TrimPrefix(importPath, modulePath)))
+}
+
 // replaced are the directories that the project has in the place of a module, by the path of the module and by the go.mod or the
 // go.work that puts each there.
 func (d *Discovery) replaced() map[string]map[moduleFile]string {
@@ -156,10 +163,10 @@ func (d *Discovery) addReplaced(by moduleFile) {
 	}
 }
 
-// directoryOf is where a module of the project is for the packages that import it from these modules, empty when that is not one
-// directory. As in Go, the go.work that uses the module of a package decides before the go.mod of it does. Where neither says it,
+// directoriesOf are where a module of the project is for the packages that import it from these modules: more than one when nothing
+// says which. As in Go, the go.work that uses the module of a package decides before the go.mod of it does. Where neither says it,
 // the module is where it was found or, when it was not, where another puts it.
-func (d *Discovery) directoryOf(modulePath string, importing map[string]bool) string {
+func (d *Discovery) directoriesOf(modulePath string, importing map[string]bool) []string {
 	replaced := d.replaced()[modulePath]
 	var own, found []string
 	for _, module := range d.everyModule() {
@@ -181,24 +188,24 @@ func (d *Discovery) directoryOf(modulePath string, importing map[string]bool) st
 	}
 	for _, all := range [][]string{own, found, slices.Collect(maps.Values(replaced))} {
 		if len(all) > 0 {
-			if slices.ContainsFunc(all, func(each string) bool { return each != all[0] }) {
-				return ""
-			}
-			return all[0]
+			return slices.Compact(slices.Sorted(slices.Values(all)))
 		}
 	}
-	return ""
+	return nil
 }
 
 // describeUnread tells the project the packages of which nothing was read and that a write of a variable goes through.
 func (r *reader) describeUnread() {
 	for _, each := range r.unread {
 		if each != nil && len(each.types) > 0 {
-			directory := r.found.directoryOf(each.pkg.ModulePath, r.importing(each))
-			if directory != "" {
-				directory = filepath.Join(directory, filepath.FromSlash(strings.TrimPrefix(each.pkg.ImportPath, each.pkg.ModulePath)))
+			traits := coupling.Traits{Unfound: coupling.Unfound{Names: slices.Sorted(maps.Keys(each.types))}}
+			for _, directory := range r.found.directoriesOf(each.pkg.ModulePath, r.importing(each)) {
+				traits.Candidates = append(traits.Candidates, placeIn(directory, each.pkg.ModulePath, each.pkg.ImportPath))
 			}
-			r.project.DescribeNotRead(each.pkg, coupling.Traits{Directory: directory, Unfound: coupling.Unfound{Names: slices.Sorted(maps.Keys(each.types))}})
+			if len(traits.Candidates) == 1 {
+				traits.Directory, traits.Candidates = traits.Candidates[0], nil
+			}
+			r.project.DescribeNotRead(each.pkg, traits)
 		}
 	}
 }
