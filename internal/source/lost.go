@@ -51,7 +51,9 @@ func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
 // addLostName keeps a name that stands alone: a field in a struct literal, or a name of a package imported with a dot.
 func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 	declared, isDeclaration := u.info.Defs[name]
-	if field, ok := declared.(*types.Var); isDeclaration && !(ok && field.Embedded()) || u.info.Uses[name] != nil {
+	field, isVariable := declared.(*types.Var)
+	isEmbedded := isVariable && field.Embedded() // whose name is that of the type that it uses
+	if isDeclaration && !isEmbedded || u.info.Uses[name] != nil {
 		return
 	}
 	at := place{name, around}
