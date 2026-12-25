@@ -48,13 +48,17 @@ request, and for the history of the grade over several revisions.
   changes. An import is of the importer's own module first, when that module has the package, then
   of the one that a `go.work`, a `replace` or a `require` names; where none decides, the project is
   read once for each candidate, the import has the couplings of each and counts as one, the worst,
-  and a note names the packages. As first written the model kept one package for each import path,
-  the last one read, so a second module with the path of the first took a High issue out and raised
-  a grade from D to B (bug 130). In a search of 1,000 projects with such a module added, an issue of
-  the first was lost in 687 before and in none after; in 9 the letter is still better, by the
-  couplings that the second module brings of its own, as it would be under any other path. What
-  still changes when such a module comes or goes: the identifier of an issue in `--json`, and the
-  import paths of the root module, which gain `(.)`; a comparison pairs the issues by directory.
+  and a note names the packages. An import is undecided only among the modules that have the
+  package: one that lacks it is meant only where a `go.work` or a `replace` names it, or where no
+  module has it. Every output counts such an import as one coupling, the worst; the lists name each
+  package that it may be of, so they may be longer than the count (bug 138). As first written the
+  model kept one package for each import path, the last one read, so a second module with the path
+  of the first took a High issue out and raised a grade from D to B (bug 130). In a search of 1,000
+  projects with such a module added, an issue of the first was lost in 687 before and in none after;
+  in 9 the letter is still better, by the couplings that the second module brings of its own, as it
+  would be under any other path. What still changes when such a module comes or goes: the identifier
+  of an issue in `--json`, and the import paths of the root module, which gain `(.)`; a comparison
+  pairs the issues by directory.
 - `vendor`, `testdata` and the directories whose name starts with `.` or `_` are not walked, and a
   symbolic link to a directory is never followed, as for the go command. A package is read whole
   when every file that some choice of tags builds for the platform of the analysis was read (bug
@@ -108,14 +112,19 @@ request, and for the history of the grade over several revisions.
   not there, and the note about it held the grade at B (bug 129). An empty block on one line, as
   `use ()`, ends on that line: as first written it hid the next single line of the same word, and
   the note about a directory that is not there held a grade at B too (bug 135). A `go.work` above
-  the repository is not read, and the notes on code with which the project may be built say so.
-  Where the `go.work` of the analyzed directory uses a module outside it, a note names the module,
-  which is not read (bug 134). Each repository below the root is asked for what its own sparse
-  checkout leaves out (bug 101). A published version that a `go.mod` requires is no such sign, since
-  the build does not take it from the disk. Any other such module is told in a note, is not read,
-  and what the project uses of its path is outside the project. Go code there with no `go.mod` of
-  its own belongs to the module above it, as for the go command. Where the analyzed directory is in
-  no repository, every module below it is of the project.
+  the repository is not read, and the notes on code with which the project may be built say so. A
+  module outside the analyzed directory is told, and keeps test support in the product, when a
+  `go.work` of the directory uses it, also when it is a module above of which no package is in the
+  directory, or when a `replace` takes it from there and its `go.mod` requires a module of the
+  project back: for that the `go.mod` of the directory that the `replace` names is read, and nothing
+  of it is run. A `use` is where its links lead (bug 134). Of the 116 replaces to a place outside
+  their own module in the eleven projects, 4 are such, all in `apps/` of Grafana. Each repository
+  below the root is asked for what its own sparse checkout leaves out (bug 101). A published version
+  that a `go.mod` requires is no such sign, since the build does not take it from the disk. Any
+  other such module is told in a note, is not read, and what the project uses of its path is outside
+  the project. Go code there with no `go.mod` of its own belongs to the module above it, as for the
+  go command. Where the analyzed directory is in no repository, every module below it is of the
+  project.
 - The volatility of a package of such a module that is taken is not known, since the history that is
   read is not its own: its findings are at their worst case and the grade is no A, unless the
   project declares it. When two importers put a module in different directories, a package of it

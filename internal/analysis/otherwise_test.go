@@ -127,6 +127,46 @@ func TestAModuleWithAnotherPathChangesNoNameOfItsPackages(t *testing.T) {
 	})
 }
 
+// The parts of an interface and what a long text is cut to have an order and a name of their own, which no path of a module may decide.
+func TestNoPathOfAModuleChangesWhatADeclarationIs(t *testing.T) {
+	t.Parallel()
+	sharing := "" // methods that two interfaces have before those by which they differ, longer than any text that is written whole
+	for i := range 100 {
+		sharing += fmt.Sprintf("\tDescribe%02dResource(in *t.T, options ...func(*t.T) error) (out *t.T, failure error)\n", i)
+	}
+	twice := "\n\nconst c0 = t.Size(math.MaxInt8)\n"
+	for i := range 12 {
+		twice += fmt.Sprintf("\nconst c%d = c%d - c%d\n", i+1, i, i)
+	}
+	const imports = "import \"example.com/m/t\"\n\n"
+	for name, was := range map[string]string{
+		"two parts that are the same up to their end": imports + "type reader = interface {\n" + sharing + "\tReadAll() error\n}\n\ntype writer = interface {\n" + sharing + "\tWriteAll() error\n}\n\nvar V interface{ reader; writer }",
+		"a part with others in it":                    imports + "type reader = interface {\n" + sharing + "\tReadAll() error\n}\n\nvar V interface{ interface{ reader; A() }; interface{ reader; B() } }",
+		"a long formula":                              "import (\n\t\"math\"\n\n\t\"example.com/m/t\"\n)\n\nconst N = c12" + twice,
+		"a name that was not found":                   imports + "const N = t.Behind * 2",
+		"a name by one of two imports":                "import (\n\t. \"example.com/m/t\"\n\t. \"example.com/n/t2\"\n)\n\nvar _ T\n\nvar _ J\n\nconst N = Behind * 2",
+		"a short part of another module":              "import (\n\t\"example.com/m/t\"\n\t\"example.com/n/t2\"\n)\n\nvar V interface{ t.I; t2.I }",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{"go.mod": "module example.com/m\n\ngo 1.24\n", "a/a.go": "package a\n\n" + was + "\n", "t/t.go": oneT + "\ntype Size int8\n\ntype I interface{ M() }\n", "t/b.go": "//go:build some\n\npackage t\n\nconst Behind = 3\n",
+				"n/go.mod": "module example.com/n\n\ngo 1.24\n", "n/t2/t.go": "package t2\n\ntype I interface{ N() }\n\ntype J int\n"}
+			root := repositoryOf(t, files)
+			for i := range 12 {
+				path := fmt.Sprintf("%c%d.org/x", 'a'+2*i, i)
+				write(t, filepath.Join(root, "go.mod"), "module "+path+"\n\ngo 1.24\n")
+				write(t, filepath.Join(root, "a", "a.go"), strings.Replace(files["a/a.go"], "example.com/m/", path+"/", 1))
+
+				for _, pkg := range reviewOf(t, root, "HEAD").Packages {
+					for _, each := range pkg.Declarations {
+						t.Errorf("with the path %s of the module, the review tells %s.%s %s, want nothing", path, pkg.Directory, each.Name, each.Change)
+					}
+				}
+			}
+		})
+	}
+}
+
 // What stands behind a name of the package itself is told with the declaration that rests on it, where the reading knows it.
 func TestWhatADeclarationRestsOnIsPartOfItWhereItIsNotToldByItself(t *testing.T) {
 	t.Parallel()
@@ -149,6 +189,62 @@ func TestWhatADeclarationRestsOnIsPartOfItWhereItIsNotToldByItself(t *testing.T)
 		"a hidden function type":            {was: "type handler func(int)\n\nfunc F(handler) {}", is: "type handler func(string)\n\nfunc F(handler) {}", want: "handler" + others},
 		"a hidden alias":                    {was: "type b = int\n\nfunc F() (a b) { return }", is: "type b = string\n\nfunc F() (a b) { return }", want: "b" + others},
 		"a type that becomes an alias":      {was: "type T int", is: "type T = int", want: "T" + others},
+	})
+}
+
+// A file may use a package that was not read by a name with a capital that its path does not tell, as "Kit" of "go-kit". Beside an
+// import with a dot, nothing written there says whether such a name is of the package or of a value that the dot gives.
+func TestAQualifierBesideADotIsOfAnyImportThatMayGiveIt(t *testing.T) {
+	t.Parallel()
+	file := func(imports, rest string) string {
+		return "import (\n\t" + strings.ReplaceAll(imports, "; ", "\n\t") + "\n)\n\n" + rest + "\n\nconst N = n\n\nvar A [n]int"
+	}
+	const goKit, goKit2 = `"example.org/ext/go-kit"`, `"example.org/ext/v2/go-kit"`
+	const ofKit, ofV = "var _ = Pi\n\nconst n = len(Kit.V.Names)", "var _ = Pi\n\nvar _ = kit.F()\n\nconst n = len(V.Names)"
+	const ofBoth = "var _ = Kit.W\n\nconst n = len(V.Names)"
+	const maybe = "A" + unsure + ", N" + unsure
+	unread := map[string]string{"a/z.go": "//go:build extra\n\npackage a\n"}
+	// The text of n gives a name to the only import whose name is not known, whatever else may give it, so n itself is told in more cases.
+	wantToldAs(t, map[string]changeOf{
+		"the path of the package":  {was: file(`. "math"; `+goKit, ofKit), is: file(`. "math"; `+goKit2, ofKit), want: maybe + ", n" + inside},
+		"its name written":         {was: file(`. "math"; `+goKit, ofKit), is: file(`. "math"; Kit `+goKit, ofKit)},
+		"its name no more written": {was: file(`. "math"; Kit `+goKit, ofKit), is: file(`. "math"; `+goKit, ofKit)},
+		"its name written, beside one of Go": {
+			was: file(`. "math"; "strings"; `+goKit, "var _ = strings.ToUpper\n\n"+ofKit), is: file(`. "math"; "strings"; Kit `+goKit, "var _ = strings.ToUpper\n\n"+ofKit),
+		},
+		"the dot of the other import": {
+			was: file(`"math"; `+goKit, "var _ = math.Pi\n\nconst n = len(Kit.V.Names)"), is: file(`. "math"; `+goKit, ofKit),
+		},
+		"the path of another package that may be it": {
+			was: file(`. "math"; `+goKit+`; "example.org/tools"`, "var _ = tools.F\n\n"+ofKit), is: file(`. "math"; `+goKit+`; "example.org/v2/tools"`, "var _ = tools.F\n\n"+ofKit), want: maybe + ", _" + inside,
+		},
+		"a value of the dot": {
+			was: file(`m "math"; "example.org/v"; `+goKit, "var _ = m.Pi\n\nvar _ = kit.F()\n\nconst n = len(v.V.Names)"),
+			is:  file(`m "math"; . "example.org/v"; `+goKit, "var _ = m.Pi\n\nvar _ = kit.F()\n\nconst n = len(V.Names)"), want: "n" + inside,
+		},
+		"a package that the value of the dot is not of": {was: file(`. "math"; `+goKit, ofV), is: file(`. "math"; `+goKit2, ofV), want: "_" + inside + ", n" + inside},
+		"the path of the dot":                           {was: file(`. "example.org/v"; `+goKit, ofV), is: file(`. "example.org/v2/v"; `+goKit, ofV), want: maybe + ", _" + inside},
+		"a package that it may be of":                   {was: file(`. "example.org/v"; `+goKit, ofBoth), is: file(`. "example.org/v"; `+goKit2, ofBoth), want: maybe + ", _" + inside + ", n" + inside},
+		"the dot that it may be of":                     {was: file(`. "example.org/v"; `+goKit, ofBoth), is: file(`. "example.org/v2/v"; `+goKit, ofBoth), want: maybe},
+		"a package with a file that was not read": {
+			was: file(`. "math"; `+goKit, ofV), is: file(`. "math"; `+goKit2, ofV), beside: unread, want: maybe + ", _" + inside + ", n" + inside,
+		},
+		"a path with no dot whose end is no name of the file": {was: file(`. "math"; "lib/go-kit"`, ofKit), is: file(`. "math"; "lib/v2/go-kit"`, ofKit), want: maybe + ", n" + inside},
+		"another package beside a name with no capital": {
+			was: file(`. "math"; `+goKit+`; "example.org/tools"`, "var _ = Pi\n\nvar _ = tools.F\n\nconst n = len(kit.V.Names)"),
+			is:  file(`. "math"; `+goKit+`; "example.org/v2/tools"`, "var _ = Pi\n\nvar _ = tools.F\n\nconst n = len(kit.V.Names)"), want: "_" + inside,
+		},
+		"another package where the path tells the name and there is no dot": {
+			was: file(`"example.org/Kit"; "example.org/tools"`, "var _ = tools.F\n\nconst n = len(Kit.V.Names)"), is: file(`"example.org/Kit"; "example.org/v2/tools"`, "var _ = tools.F\n\nconst n = len(Kit.V.Names)"), want: "_" + inside,
+		},
+		"a name in what the check of Go leaves out": {
+			was: "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nvar V, W struct{ F [3]int }\n\nconst n = len([1]k.L[[len(V.F)]int]{}[0].X)\n\nconst N = n",
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nvar V, W struct{ F [3]int }\n\nconst n = len([1]k.L[[len(W.F)]int]{}[0].X)\n\nconst N = n", want: "N" + unsure + ", n" + inside,
+		},
+		"a path with no dot that is of no package of Go": {
+			was: file(`. "math"; "lib/strings"; "example.org/go-strings"`, "var _ = strings.F\n\n"+ofKit), is: file(`. "math"; "lib/v2/strings"; "example.org/go-strings"`, "var _ = strings.F\n\n"+ofKit),
+			beside: map[string]string{"go.mod": "module example.com/m\n\ngo 1.24\n\nrequire lib v0.0.0\n\nreplace lib => ../lib\n"}, want: maybe + ", _" + inside,
+		},
 	})
 }
 
@@ -239,6 +335,35 @@ func TestAValueThatIsNotKnownMayBeAnotherWhenWhatItRestsOnChanged(t *testing.T) 
 		"an import with a name beside one whose path gives none": {
 			was: "import (\n\t\"gopkg.in/yaml.v3\"\n\tk \"example.org/yaml\"\n)\n\nvar _ = k.A\n\nconst n = yaml.Max\n\nconst N = n",
 			is:  "import (\n\t\"gopkg.in/yaml.v3\"\n\tk \"example.org/v2/yaml\"\n)\n\nvar _ = k.A\n\nconst n = yaml.Max\n\nconst N = n", want: "_" + inside,
+		},
+		"a key of a literal beside a dot": {
+			was: "import (\n\t\"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = math.Pi\n\nconst N = len([...]k.T{{Name: 1}, {Name: 2}})\n\nvar V [len([1]k.T{{Name: 1}})]int\n\nvar W = [...]k.T{{Name: 1}}",
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nconst N = len([...]k.T{{Name: 1}, {Name: 2}})\n\nvar V [len([1]k.T{{Name: 1}})]int\n\nvar W = [...]k.T{{Name: 1}}",
+		},
+		"a key that may be of an embedded type beside a dot": {
+			was: "import (\n\t\"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = math.Pi\n\ntype t struct{ k.E }\n\nconst N = len([...]t{{Name: 1}})\n\nconst O = len([...]*t{{Name: 1}})",
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\ntype t struct{ k.E }\n\nconst N = len([...]t{{Name: 1}})\n\nconst O = len([...]*t{{Name: 1}})",
+		},
+		"a field of what was not read beside a dot": {
+			was: "import (\n\t\"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = math.Pi\n\nconst N = len(k.V.Names)\n\nvar V [len(k.V.Of.Names)]int",
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nconst N = len(k.V.Names)\n\nvar V [len(k.V.Of.Names)]int",
+		},
+		"a member and a label in a function beside a dot": {
+			was: "import (\n\t\"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = math.Pi\n\nconst N = len([...]func(){func() {\nEach:\n\tfor {\n\t\tk.F().Do(k.T.Do, func(X int) { type T struct{ F k.T; g interface{ Do() } } })\n\t\tbreak Each\n\t}\n}})",
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nconst N = len([...]func(){func() {\nEach:\n\tfor {\n\t\tk.F().Do(k.T.Do, func(X int) { type T struct{ F k.T; g interface{ Do() } } })\n\t\tbreak Each\n\t}\n}})",
+		},
+		"a dot for the package of a value that has the field": {
+			was: "import \"example.org/kit\"\n\nconst N = len(kit.V.Names)\n\nvar A [len(kit.V.Of.Names)]int",
+			is:  "import . \"example.org/kit\"\n\nconst N = len(V.Names)\n\nvar A [len(V.Of.Names)]int",
+		},
+		"the field of another value of a package with a dot": {
+			was: "import . \"example.org/kit\"\n\nconst n = len(V.Names)\n\nconst N = n\n\nvar A [n]int",
+			is:  "import . \"example.org/kit\"\n\nconst n = len(W.Names)\n\nconst N = n\n\nvar A [n]int", want: "A" + unsure + ", N" + unsure + ", n" + inside,
+		},
+		// The text of a declaration has the key of a literal as it is written, which may be a field, so n, o and p are told (ADR-008).
+		"an index with a dot": {
+			was: "import (\n\t\"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = math.Pi\n\nconst n = len([...]k.T{math.MaxInt8: {Name: 1}})\n\nconst o = len(k.V[map[float64]k.T{math.Pi: {}}[1].Of].Names)\n\nconst p = len(k.V[[]*[4]int{{math.MaxInt8: 1}}[0][1]].Names)\n\nconst N, O, P = n, o, p",
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nconst n = len([...]k.T{MaxInt8: {Name: 1}})\n\nconst o = len(k.V[map[float64]k.T{Pi: {}}[1].Of].Names)\n\nconst p = len(k.V[[]*[4]int{{MaxInt8: 1}}[0][1]].Names)\n\nconst N, O, P = n, o, p", want: "n" + inside + ", o" + inside + ", p" + inside,
 		},
 		"another that changed":           {was: eight + "const N = n\n\nconst o = math.MaxInt8", is: eight + "const N = n\n\nconst o = math.MaxInt16", want: "o" + inside},
 		"a type in it that is as it was": {was: m + "type K int\n\nconst n K = math.MaxInt8\n\nconst N = n\n\nvar V [n]K", is: m + "type K int\n\nfunc (K) M() {}\n\nconst n K = math.MaxInt8\n\nconst N = n\n\nvar V [n]K", want: "K.M" + added},

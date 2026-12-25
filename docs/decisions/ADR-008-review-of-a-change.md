@@ -114,14 +114,36 @@ package that uses the declaration depends on is not as it was, and as a change i
   declarations of the package as it takes, but not through the result of a function. The same value
   written in another way, as `os.O_RDWR | os.O_RDWR`, is told there though nothing changed. A dot
   import in place of a named one is not, since a name that a dot import gives is written with the
-  package that it is of (bug 133), but for an exported name that a file of the package that was not
-  read may declare. As first written only its own text was compared, and the review of round 19
-  found a constant told as no change though its value was another. As first written the text of the
-  value decided alone, and the review of round 15 showed a call that infers its type told as inside
-  when the type changed. The group is rare: over 800 commits of Helm it has 9 of the 2,319
-  declarations that are not as they were. Eight are errors made by `errors.New`, whose import went
-  from `github.com/pkg/errors` to `errors`, and one is `Timestamper`, whose `time.Now` is now of
-  another package.
+  package that it is of, also where a field of it is read, while a key that may be a field and a
+  member of a value are left as they are written (bug 133). A name with a capital that nothing
+  declares, before a dot and beside an import with a dot, may be a package whose path does not tell
+  its name, as `Kit` of `go-kit`, or a value of that import. It is told apart by a count, since Go
+  refuses an import that nothing uses: with as many such names as imports whose names are not known,
+  all of them are packages. Where the count does not tell, the name is written with every import
+  that it may be of, so a change of the path of any of them is told, and so is a name that is only
+  written in one of these imports, though nothing changed. As corrected in the eighth batch such a
+  name was always taken for a value of the import with a dot, and the review of round 23 found the
+  path of its import changed, and a constant with another value, with nothing told. Of 774 changes
+  of these shapes between files that build, none with another value is left untold, where 28 of 432
+  were, and 104 of 342 with the same value are told, where 168 were. One false change is known and
+  open: where the count does not tell, these imports are still written with the paths of the
+  revision, so a module that only gets another path tells such a constant as changed. An exported
+  name that a file of the package that was not read may declare is still told there. A constant of
+  another package that is the index of a literal, as in `[...]int{math.MaxInt8: 1}`, is told as
+  changed for others when a dot takes the place of the name of its import, since the text of a
+  declaration has every key as it is written. A key of a literal whose type was not read, as in
+  `k.M{MaxInt8: 1}`, may be a field or a constant, and it is left as it is written: when it is a
+  constant and a dot takes the place of the name of its import, what rests on it is told as one that
+  may be another. A length or a size that rests on a type from outside is taken as known when the
+  type comes from a dot import, and not when it comes from a named one: so it is told when a dot
+  takes the place of the name, and what rests on `unsafe.Sizeof(T{})` is not told when another type
+  of that import takes the place of `T` (bug 140). As first written only its own text was compared,
+  and the review of round 19 found a constant told as no change though its value was another. As
+  first written the text of the value decided alone, and the review of round 15 showed a call that
+  infers its type told as inside when the type changed. The group is rare: over 800 commits of Helm
+  it has 9 of the 2,319 declarations that are not as they were. Eight are errors made by
+  `errors.New`, whose import went from `github.com/pkg/errors` to `errors`, and one is
+  `Timestamper`, whose `time.Now` is now of another package.
 
 A type that is not exported is seen, with its exported fields and methods, when another package may
 get a value of it. So is a name that is not exported and that a `//go:linkname` of another package

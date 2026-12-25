@@ -122,11 +122,7 @@ func (r *reader) unreadFor(by *unit, importPath string) *unread {
 	if found == nil {
 		return nil
 	}
-	if r.requirements == nil {
-		all := r.found.Requirements()
-		r.requirements = &all
-	}
-	required, own := r.requirements.For(by.identity(), importPath)
+	required, own := r.requiredFor(by, importPath)
 	if !own && len(required.Path) > len(r.found.written(found.pkg.ModulePath)) {
 		if r.requirements.areInDirectory(by.identity(), required) {
 			return found
@@ -139,6 +135,14 @@ func (r *reader) unreadFor(by *unit, importPath string) *unread {
 		return nil
 	}
 	return found
+}
+
+func (r *reader) requiredFor(by *unit, importPath string) (required coupling.Requirement, own bool) {
+	if r.requirements == nil {
+		all := r.found.Requirements()
+		r.requirements = &all
+	}
+	return r.requirements.For(by.identity(), importPath)
 }
 
 // moduleWith is the path of the module of the project that an import path falls in, whether or not a package of that module was

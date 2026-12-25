@@ -34,6 +34,7 @@ func TestATypeOfManyLevelsIsReadInATimeThatGrowsWithTheirNumber(t *testing.T) {
 		"a map":                        "map[[1]NEXT]NEXT",
 		"a function":                   "func(NEXT) NEXT",
 		"an interface":                 "interface{ L() NEXT; R(NEXT) }",
+		"interfaces in an interface":   "interface{ interface{ NEXT }; interface{ NEXT; M() } }",
 		"a channel of two in a struct": "chan struct{ L, r NEXT; R NEXT }",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -55,5 +56,35 @@ func TestATypeOfManyLevelsIsReadInATimeThatGrowsWithTheirNumber(t *testing.T) {
 				t.Errorf("the type is %.200q, %.200q when read again, and %.200q with another at its end", before, same, after)
 			}
 		})
+	}
+}
+
+// Two interfaces are the same in whatever order they have the others, and by whatever path the module had.
+func TestALongTypeOfAVariableIsWrittenInOneWay(t *testing.T) {
+	now := find(t, write(t, map[string]string{"go.mod": "module m\n", "kit/kit.go": "package kit\n"}))
+	typeOf := func(module, embedded string, methods int) string {
+		text := "package kit\n\ntype T int\n\ntype X interface{ " + embedded + " }\n\nvar V interface{ " + embedded + " }\n"
+		for _, name := range []string{"A", "B", "C"} {
+			text += "\ntype " + name + " = interface {\n"
+			for i := range methods {
+				text += fmt.Sprintf("\t%s%d(T, func(T) string) error\n", name, i)
+			}
+			text += "}\n"
+		}
+		found := find(t, write(t, map[string]string{"go.mod": "module " + module + "\n", "kit/kit.go": text}))
+		found.Now = now
+		return source.Read(found).Variables[source.TypeName{Package: coupling.Package{ImportPath: module + "/kit", ModulePath: module}, Name: "V"}]
+	}
+	for methods := 1; methods < 200; methods += 7 {
+		first := typeOf("m", "A; B; C", methods)
+		if other := typeOf("m", "C; B; A", methods); first == "" || other != first {
+			t.Errorf("with %d methods in each, it is %.300q and, in another order, %.300q", methods, first, other)
+		}
+		if other := typeOf("example.com/another/path", "B; A; C", methods); other != first {
+			t.Errorf("with %d methods in each, it is %.300q and, by another path of the module, %.300q", methods, first, other)
+		}
+		if other := typeOf("m", "A; B", methods); other == first {
+			t.Errorf("with %d methods in each, it is %.300q with one less too", methods, first)
+		}
 	}
 }

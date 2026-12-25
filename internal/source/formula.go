@@ -18,6 +18,7 @@ type formulas struct {
 	*judge
 	written map[types.Object]writtenValue
 	told    map[types.Object]formula
+	members map[*ast.Ident]bool // the names that only the value or the type before them gives a meaning to
 	// unknown is how many names were written of which nothing tells the value.
 	unknown int
 }
@@ -35,7 +36,7 @@ type writtenValue struct {
 
 // keepFormulas keeps those of the constants at the top of a package and of the lengths of its arrays, where they are not known.
 func (j *judge) keepFormulas() {
-	f := &formulas{judge: j, written: givenAtTop(j.checked), told: map[types.Object]formula{}}
+	f := &formulas{judge: j, written: givenAtTop(j.checked), told: map[types.Object]formula{}, members: map[*ast.Ident]bool{}}
 	scope := j.pkg.types.Scope()
 	for _, name := range scope.Names() {
 		if object, ok := scope.Lookup(name).(*types.Const); ok && j.unsureConstants[object] {
@@ -117,11 +118,13 @@ func (f *formulas) text(node ast.Node, place int) string {
 		if qualifier, ok := node.X.(*ast.Ident); ok {
 			switch meant := f.info.Uses[qualifier].(type) {
 			case nil:
-				return f.packageOf(qualifier) + "." + node.Sel.Name
+				if before := f.before(qualifier); before != "" {
+					return before + "." + node.Sel.Name
+				}
 			case *types.PkgName:
 				if f.info.Uses[node.Sel] == nil {
 					f.unknown++
-					return strconv.Quote(f.found.written(meant.Imported().Path())) + "." + node.Sel.Name
+					return strconv.Quote(f.inTexts(meant.Imported().Path())) + "." + node.Sel.Name
 				}
 				return f.named(node.Sel, place)
 			}
@@ -152,9 +155,33 @@ func (f *formulas) packageOf(name *ast.Ident) string {
 	paths := f.importsAround(name, func(given *ast.Ident) bool { return given == nil })
 	giving := slices.DeleteFunc(slices.Clone(paths), func(importPath string) bool { return nameByPath(importPath) != name.Name })
 	if len(giving) != 1 {
-		giving = givers(name.Name, paths)
+		giving = givers(name.Name, slices.DeleteFunc(paths, f.isOfGo))
 	}
 	return Known{}.anyOf(giving)
+}
+
+// before writes the package that a qualifier that nothing declares stands for, or what it may be, empty when it is the name of a value.
+func (f *formulas) before(qualifier *ast.Ident) string {
+	switch from := f.sourcesOf(qualifier); {
+	case len(from.values) == 0 && len(from.packages) == 0:
+		return f.packageOf(qualifier)
+	case len(from.packages) == 0:
+		return ""
+	case len(from.values) == 0:
+		f.unknown++
+		return Known{}.anyOf(from.packages)
+	default:
+		f.unknown++
+		return Known{}.anyOf(slices.Concat(from.packages, from.values)) + "." + qualifier.Name
+	}
+}
+
+// dotted writes the package that a name that nothing declares is of, when the file has an import with a dot, empty for none.
+func (f *formulas) dotted(name *ast.Ident) string {
+	if !name.IsExported() {
+		return ""
+	}
+	return Known{}.anyOf(f.importsAround(name, func(given *ast.Ident) bool { return given != nil && given.Name == dot }))
 }
 
 // importsAround are the paths that the file of a name imports, of those whose own name, nil where the file gives none, is as wanted.
@@ -164,7 +191,7 @@ func (f *formulas) importsAround(name *ast.Ident, isWanted func(given *ast.Ident
 		if file.tree.FileStart <= name.Pos() && name.Pos() < file.tree.FileEnd {
 			for _, spec := range file.tree.Imports {
 				if importPath, err := strconv.Unquote(spec.Path.Value); err == nil && isWanted(spec.Name) {
-					paths = append(paths, importPath)
+					paths = append(paths, f.inTexts(f.resolve(f.pkg.Module, importPath)))
 				}
 			}
 		}
@@ -181,6 +208,10 @@ func (f *formulas) parts(node ast.Node, place int) string {
 		text.WriteString(node.Op.String())
 	case *ast.UnaryExpr:
 		text.WriteString(node.Op.String())
+	case *ast.SelectorExpr:
+		f.members[node.Sel] = true
+	case *ast.CompositeLit:
+		f.keepMembers(node)
 	}
 	text.WriteString("(")
 	ast.Inspect(node, func(part ast.Node) bool {
@@ -193,15 +224,27 @@ func (f *formulas) parts(node ast.Node, place int) string {
 	return text.String()
 }
 
+// keepMembers keeps the keys of a literal that may be fields: those of one that is known to be no array, slice or map, or is not known.
+func (f *formulas) keepMembers(literal *ast.CompositeLit) {
+	switch underlying(pointedBy(f.info.TypeOf(literal))).(type) {
+	case *types.Array, *types.Slice, *types.Map:
+		return
+	}
+	for _, key := range keysOf(literal) {
+		if name, ok := key.(*ast.Ident); ok {
+			f.members[name] = true
+		}
+	}
+}
+
 func (f *formulas) named(name *ast.Ident, place int) string {
 	object := f.info.Uses[name]
 	switch {
 	case object == nil:
 		if f.info.Defs[name] == nil {
 			f.unknown++
-			dotted := f.importsAround(name, func(given *ast.Ident) bool { return given != nil && given.Name == dot })
-			if name.IsExported() && len(dotted) > 0 {
-				return Known{}.anyOf(dotted) + "." + name.Name
+			if from := f.dotted(name); from != "" && !f.members[name] {
+				return from + "." + name.Name
 			}
 		}
 		return name.Name
@@ -231,7 +274,7 @@ func (f *formulas) object(object types.Object) string {
 // whole is a name with the package that it is of, for what a package has at its top.
 func (f *formulas) whole(object types.Object) string {
 	if object.Pkg() != nil && object.Parent() == object.Pkg().Scope() {
-		return strconv.Quote(f.found.written(object.Pkg().Path())) + "." + object.Name()
+		return strconv.Quote(f.inTexts(object.Pkg().Path())) + "." + object.Name()
 	}
 	return object.Name()
 }

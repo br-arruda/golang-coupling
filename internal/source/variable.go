@@ -36,20 +36,16 @@ func (r *reader) addConstants(all map[TypeName]Constant, pkg *unit) {
 	}
 }
 
-// textOf writes a type in one way for all that is the same to Go. A part that is long is written after the rest, once, and is a
-// number where it is.
+// textOf writes a type in one way for all that is the same to Go. A part that is long is what short makes of its text, which has the
+// import paths of now: it is then the same for both sides of a review.
 func (r *reader) textOf(of types.Type) string {
-	u := &unnamer{reader: r, made: map[types.Type]types.Type{}, places: map[string]int{}}
-	text := u.textOfType(u.unnamedIn(of))
-	for _, long := range u.long {
-		text += "; " + long
-	}
-	return text
+	u := &unnamer{reader: r, made: map[types.Type]types.Type{}}
+	return u.textOfType(u.unnamedIn(of))
 }
 
-// textOfType names each package by the import path that files write, in quotes, as the texts of the declarations do.
+// textOfType names each package by the import path that files write now, in quotes, as the texts of the declarations do.
 func (r *reader) textOfType(of types.Type) string {
-	return types.TypeString(of, func(pkg *types.Package) string { return strconv.Quote(r.found.written(pkg.Path())) })
+	return types.TypeString(of, func(pkg *types.Package) string { return strconv.Quote(r.inTexts(pkg.Path())) })
 }
 
 // tellsWhole says whether the text of a type tells all of it, but for what the types that it names are.
@@ -79,13 +75,7 @@ type unnamer struct {
 	*reader
 	// made is what each type became.
 	made map[types.Type]types.Type
-	// long are the texts of the long parts, and places where each of them is.
-	long   []string
-	places map[string]int
 }
-
-// mostOfPart is the most that a part has in the text of what it is a part of.
-const mostOfPart = 4096
 
 // unnamedIn is a type with no name of a parameter or of a result anywhere in what is written with no name, as two types are the
 // same whatever these are.
@@ -94,13 +84,8 @@ func (u *unnamer) unnamedIn(of types.Type) types.Type {
 		return made
 	}
 	made := u.unnamed(of)
-	if text := u.textOfType(made); len(text) > mostOfPart {
-		if _, isThere := u.places[text]; !isThere {
-			u.places[text] = len(u.long)
-			u.long = append(u.long, text)
-		}
-		name := types.NewTypeName(token.NoPos, nil, "#"+strconv.Itoa(u.places[text]), nil)
-		made = types.NewNamed(name, types.Typ[types.Invalid], nil)
+	if text := u.textOfType(made); isLong(text) {
+		made = types.NewNamed(types.NewTypeName(token.NoPos, nil, short(text), nil), types.Typ[types.Invalid], nil)
 	}
 	u.made[of] = made
 	return made

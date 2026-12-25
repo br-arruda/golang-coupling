@@ -27,6 +27,8 @@ type reader struct {
 	resolved  map[importedBy]string
 	preferred string
 	undecided map[importedBy][]Module
+	// asNow is what AsNow gives.
+	asNow map[string]string
 	// owners are those of each field and of each method of an interface.
 	owners map[types.Object]owner
 	// members are the names of the fields and of the methods, each kept once because a project refers to them many times.
@@ -128,7 +130,7 @@ type unit struct {
 
 func newReader(found *Discovery, project *coupling.Project) *reader {
 	r := &reader{
-		root: found.Root, project: project, positions: token.NewFileSet(),
+		root: found.Root, project: project, positions: token.NewFileSet(), asNow: found.AsNow(),
 		linked: map[string][]string{}, byPath: map[string]*unit{}, resolved: map[importedBy]string{}, undecided: map[importedBy][]Module{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},

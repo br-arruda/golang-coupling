@@ -1,6 +1,8 @@
 package source
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"go/ast"
 	"go/constant"
 	"go/parser"
@@ -22,7 +24,7 @@ import (
 // A struct that is the type of something else stays a name: others reach what it has by the names of its fields, and each of
 // these is a use of the struct by itself.
 func Resolved(name, module string, textsOf func(name string) []string) []string {
-	r := &resolver{textsOf: textsOf, module: module, places: map[string]int{name: 0}}
+	r := &resolver{textsOf: textsOf, module: module, places: map[use]int{{name: name}: 0}, known: map[use]string{}, open: map[use]int{}}
 	return r.each(name, func(declaration ast.Decl) string {
 		if group, ok := declaration.(*ast.GenDecl); ok {
 			return group.Tok.String() + " " + r.whole(declaration)
@@ -45,12 +47,24 @@ var word = regexp.MustCompile(`[\pL_][\pL\pN_]*`)
 type resolver struct {
 	module  string
 	textsOf func(name string) []string
-	// aliases are how many were written as what they stand for.
-	aliases int
-	// places are the names that were followed, by the order in which they were: each is written out once.
-	places map[string]int
+	// known are the texts of what the names stand for, but for one that can still be another: the first time it has the text of each
+	// type that was not written before, and the place of that type after it.
+	known map[use]string
+	// open are the names that are being written, with how many places there were.
+	open map[use]int
+	// places are the names that are written out once, by the order in which they were, and after that by their places: the types, which
+	// may be in themselves, and what is not the same on each system. Where these are written out shows in the text, by "_", by "|" or
+	// by the name that others know, so the text tells which one has a place. All else that has a name has none, as nothing in the text
+	// would tell that it took one: two texts would then be the same with another type at that place.
+	places map[use]int
 	// imports are those of the text that is written, by their names.
 	imports map[string]string
+}
+
+// use is a name as what it is to the declaration that has it.
+type use struct {
+	name string
+	as   placeOfName
 }
 
 const (
@@ -121,22 +135,22 @@ func parsedText(text string) (ast.Decl, map[string]string) {
 func (r *resolver) whole(declaration ast.Decl) string {
 	switch declaration := declaration.(type) {
 	case *ast.FuncDecl:
-		r.follow(declaration.Type, ofValue)
+		r.followParts(declaration.Type, ofValue)
 		if declaration.Recv != nil {
 			if _, isPointer := declaration.Recv.List[0].Type.(*ast.StarExpr); isPointer {
-				return "*" + printed(declaration.Type) // it is of the pointer alone
+				return "*" + inOneLine(declaration.Type) // it is of the pointer alone
 			}
 		}
-		return printed(declaration.Type)
+		return inOneLine(declaration.Type)
 	case *ast.GenDecl:
 		switch spec := declaration.Specs[0].(type) {
 		case *ast.TypeSpec:
 			if spec.TypeParams != nil {
 				r.followFields(spec.TypeParams, ofValue)
 			}
-			r.follow(spec.Type, itself)
+			spec.Type = r.follow(spec.Type, itself)
 			spec.Name = ast.NewIdent("_")
-			return printed(spec)
+			return inOneLine(spec)
 		case *ast.ValueSpec:
 			return r.value(spec)
 		}
@@ -146,25 +160,25 @@ func (r *resolver) whole(declaration ast.Decl) string {
 
 // value writes a constant or a variable as the value alone where it says no type.
 func (r *resolver) value(spec *ast.ValueSpec) string {
-	r.follow(spec.Type, ofValue)
+	spec.Type = r.follow(spec.Type, ofValue)
 	var values []string
 	for _, each := range spec.Values {
-		r.follow(each, inValue)
+		r.followParts(each, inValue)
 		if _, isWord := each.(*ast.Ident); isWord {
-			values = append(values, printed(each))
+			values = append(values, inOneLine(each))
 			continue
 		}
 		if _, isLiteral := each.(*ast.BasicLit); isLiteral {
-			values = append(values, printed(each))
+			values = append(values, inOneLine(each))
 			continue
 		}
-		values = append(values, "("+printed(&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent("_")}, Values: []ast.Expr{each}})+")")
+		values = append(values, "("+inOneLine(&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent("_")}, Values: []ast.Expr{each}})+")")
 	}
 	value := strings.Join(values, ", ")
 	if spec.Type == nil {
 		return value
 	}
-	return "(" + printed(spec.Type) + " = " + value + ")"
+	return "(" + inOneLine(spec.Type) + " = " + value + ")"
 }
 
 // place says what a name is to the declaration that has it.
@@ -183,32 +197,62 @@ const (
 	called
 )
 
-// follow puts what the names in an expression stand for in their place.
-func (r *resolver) follow(expression ast.Expr, as placeOfName) {
+// follow puts what the names in an expression stand for in their place, and gives what to write for it.
+func (r *resolver) follow(expression ast.Expr, as placeOfName) ast.Expr {
+	if expression == nil {
+		return nil
+	}
+	r.followParts(expression, as)
+	if name, isName := expression.(*ast.Ident); isName { // which is the text of what it stands for
+		name.Name = short(name.Name)
+		return name
+	}
+	if text := inOneLine(expression); isLong(text) {
+		return ast.NewIdent(short(text))
+	}
+	return expression
+}
+
+// mostOfText is how long the text of a part may be in the text of what it is a part of. A few lines of aliases, each of them twice the
+// one before it, would be one with no end.
+const mostOfText = 4096
+
+func isLong(text string) bool { return len(text) > mostOfText }
+
+// short is a text or, for a long one, what no other text has. It comes from the text alone, so that a part is the same wherever it is
+// and by whatever name.
+func short(text string) string {
+	if !isLong(text) {
+		return text
+	}
+	return fmt.Sprintf("#%x", sha256.Sum256([]byte(text)))
+}
+
+func (r *resolver) followParts(expression ast.Expr, as placeOfName) {
 	switch expression := expression.(type) {
 	case *ast.Ident:
 		r.followName(expression, as)
 	case *ast.BasicLit:
 		expression.Value = sameLiteral(expression)
 	case *ast.ParenExpr:
-		r.follow(expression.X, as)
+		expression.X = r.follow(expression.X, as)
 	case *ast.StarExpr:
-		r.follow(expression.X, as)
+		expression.X = r.follow(expression.X, as)
 	case *ast.UnaryExpr:
-		r.follow(expression.X, as)
+		expression.X = r.follow(expression.X, as)
 	case *ast.BinaryExpr:
-		r.follow(expression.X, as)
-		r.follow(expression.Y, as)
+		expression.X = r.follow(expression.X, as)
+		expression.Y = r.follow(expression.Y, as)
 	case *ast.ArrayType:
-		r.follow(expression.Len, inValue)
-		r.follow(expression.Elt, ofValue)
+		expression.Len = r.follow(expression.Len, inValue)
+		expression.Elt = r.follow(expression.Elt, ofValue)
 	case *ast.Ellipsis:
-		r.follow(expression.Elt, ofValue)
+		expression.Elt = r.follow(expression.Elt, ofValue)
 	case *ast.MapType:
-		r.follow(expression.Key, ofValue)
-		r.follow(expression.Value, ofValue)
+		expression.Key = r.follow(expression.Key, ofValue)
+		expression.Value = r.follow(expression.Value, ofValue)
 	case *ast.ChanType:
-		r.follow(expression.Value, ofValue)
+		expression.Value = r.follow(expression.Value, ofValue)
 	case *ast.FuncType:
 		r.followFields(expression.TypeParams, ofValue)
 		r.followFields(expression.Params, ofValue)
@@ -218,31 +262,36 @@ func (r *resolver) follow(expression ast.Expr, as placeOfName) {
 	case *ast.InterfaceType:
 		r.followFields(expression.Methods, itself)
 	case *ast.IndexExpr:
-		r.followArguments(expression.X, []ast.Expr{expression.Index}, as)
+		expression.X = r.follow(expression.X, as)
+		expression.Index = r.follow(expression.Index, asArgument(as))
 	case *ast.IndexListExpr:
-		r.followArguments(expression.X, expression.Indices, as)
+		expression.X = r.follow(expression.X, as)
+		for i, each := range expression.Indices {
+			expression.Indices[i] = r.follow(each, asArgument(as))
+		}
 	case *ast.SelectorExpr:
 		r.followSelector(expression, as)
 	case *ast.SliceExpr:
-		r.follow(expression.X, as)
+		expression.X = r.follow(expression.X, as)
 	case *ast.TypeAssertExpr:
-		r.follow(expression.Type, ofValue)
+		expression.Type = r.follow(expression.Type, ofValue)
 	case *ast.CallExpr:
-		r.follow(expression.Fun, called)
-		for _, each := range expression.Args {
-			r.follow(each, inValue)
+		expression.Fun = r.follow(expression.Fun, called)
+		for i, each := range expression.Args {
+			expression.Args[i] = r.follow(each, inValue)
 		}
 	case *ast.FuncLit:
-		r.follow(expression.Type, ofValue)
+		r.followParts(expression.Type, ofValue)
 	case *ast.KeyValueExpr:
-		r.follow(expression.Value, as)
+		expression.Value = r.follow(expression.Value, as)
 	case *ast.CompositeLit:
-		r.follow(expression.Type, ofValue)
-		for _, each := range expression.Elts {
-			if pair, ok := each.(*ast.KeyValueExpr); ok && !mayBeStruct(expression.Type) {
-				r.follow(pair.Key, inValue)
+		hasFields := mayBeStruct(expression.Type)
+		expression.Type = r.follow(expression.Type, ofValue)
+		for i, each := range expression.Elts {
+			if pair, ok := each.(*ast.KeyValueExpr); ok && !hasFields {
+				pair.Key = r.follow(pair.Key, inValue)
 			}
-			r.follow(each, inValue)
+			expression.Elts[i] = r.follow(each, inValue)
 		}
 	}
 }
@@ -257,12 +306,8 @@ func mayBeStruct(written ast.Expr) bool {
 	}
 }
 
-func (r *resolver) followArguments(of ast.Expr, arguments []ast.Expr, as placeOfName) {
-	r.follow(of, as)
-	for _, each := range arguments {
-		r.follow(each, min(max(as, ofValue), inValue))
-	}
-}
+// asArgument is what a type argument is to what has the type that it is given to.
+func asArgument(as placeOfName) placeOfName { return min(max(as, ofValue), inValue) }
 
 // followFields follows the types of parameters, of results or of members. One that is embedded has no name.
 func (r *resolver) followFields(fields *ast.FieldList, embedded placeOfName) {
@@ -271,9 +316,11 @@ func (r *resolver) followFields(fields *ast.FieldList, embedded placeOfName) {
 	}
 	for _, each := range fields.List {
 		if len(each.Names) == 0 {
-			r.follow(each.Type, embedded)
+			each.Type = r.follow(each.Type, embedded)
+		} else if signature, isMethod := each.Type.(*ast.FuncType); isMethod && embedded == itself {
+			r.followParts(signature, ofValue) // a method is written by its signature
 		} else {
-			r.follow(each.Type, ofValue)
+			each.Type = r.follow(each.Type, ofValue)
 		}
 	}
 }
@@ -291,7 +338,7 @@ func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 	_, declaration := splitImports(texts[0])
 	isType, isFunction := strings.HasPrefix(declaration, typeKeyword), strings.HasPrefix(declaration, functionKeyword)
 	if isType && as != ofField && r.isAlias(texts) {
-		r.followAlias(name, as)
+		r.putInPlace(name, use{name.Name, as}, func(declaration ast.Decl) string { return r.target(declaration, as) })
 		return
 	}
 	if isType && as >= ofValue && r.isStruct(name.Name, map[string]bool{}) {
@@ -301,43 +348,58 @@ func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 	if name.IsExported() && (isType || isFunction) {
 		shown = name.Name
 	}
-	write, written := r.whole, name.Name
-	if isFunction && as == called {
-		write, written = r.given, name.Name+"()"
+	switch {
+	case isType:
+		r.putOnce(name)
+	case isFunction && as == called:
+		r.putInPlace(name, use{name: name.Name + "()"}, r.given)
+	default:
+		r.putInPlace(name, use{name: name.Name}, r.whole)
 	}
-	if place, isWritten := r.places[written]; isWritten {
-		name.Name = shown + "#" + strconv.Itoa(place)
-		return
-	}
-	r.places[written] = len(r.places)
-	name.Name = shown + strings.Join(r.each(name.Name, write), "|")
+	name.Name = shown + name.Name
 }
 
-// followAlias puts what an alias stands for in its place. One that is long is written out once, and is a number after that: a few lines of
-// them, each with the one before it twice, would have no end.
-func (r *resolver) followAlias(name *ast.Ident, as placeOfName) {
-	written := name.Name + "=" + strconv.Itoa(int(min(as, ofValue)))
-	if place, isWritten := r.places[written]; isWritten {
+// putOnce puts what a type is in the place of its name the first time that the name is there, and its place after that.
+func (r *resolver) putOnce(name *ast.Ident) {
+	this := use{name: name.Name}
+	if place, isWritten := r.places[this]; isWritten {
 		name.Name = "#" + strconv.Itoa(place)
 		return
 	}
-	r.aliases++
-	name.Name = strings.Join(r.each(name.Name, func(declaration ast.Decl) string { return r.target(declaration, as) }), "|")
-	if len(name.Name) > mostOfAlias {
-		r.places[written] = len(r.places)
-	}
+	r.places[this] = len(r.places)
+	name.Name = strings.Join(r.each(name.Name, r.whole), "|")
 }
 
-const (
-	// mostOfAlias is how long the text of one is that is written out in each place.
-	mostOfAlias = 200
-	// mostAliases is how many are written out in one declaration, for one that is wrong and stands for itself.
-	mostAliases = 1000
-)
+// putInPlace puts what a name stands for in its place, each time that it is there. A chain of names that each stand for the one before,
+// twice, takes a time that grows with the square of their number, as each of them that others use is written by itself. It is meant: a
+// number for one that was written before would be quicker, and would depend on the names and on their order, and not on what they are.
+func (r *resolver) putInPlace(name *ast.Ident, this use, write func(ast.Decl) string) {
+	before := len(r.places)
+	if place, isWritten := r.places[this]; isWritten {
+		name.Name = "#" + strconv.Itoa(place)
+		return
+	}
+	if text, isKnown := r.known[this]; isKnown {
+		name.Name = text
+		return
+	}
+	if at, isOpen := r.open[this]; isOpen && at == before { // it is wrong, and stands for itself
+		return
+	}
+	r.open[this] = before
+	texts := r.each(name.Name, write)
+	name.Name = strings.Join(texts, "|")
+	if len(texts) > 1 { // and nothing tells which of them is that of a system
+		r.places[this] = len(r.places)
+	} else if len(r.places) == before {
+		r.known[this] = name.Name
+	}
+	delete(r.open, this)
+}
 
 // isAlias says whether a name only is another one for a type, on each system.
 func (r *resolver) isAlias(texts []string) bool {
-	return r.aliases < mostAliases && !slices.ContainsFunc(texts, func(text string) bool {
+	return !slices.ContainsFunc(texts, func(text string) bool {
 		declaration, _ := parsedText(text)
 		group, ok := declaration.(*ast.GenDecl)
 		if !ok || group.Tok != token.TYPE {
@@ -351,12 +413,12 @@ func (r *resolver) isAlias(texts []string) bool {
 func (r *resolver) target(alias ast.Decl, as placeOfName) string {
 	spec := alias.(*ast.GenDecl).Specs[0].(*ast.TypeSpec)
 	r.followFields(spec.TypeParams, ofValue)
-	r.follow(spec.Type, as)
+	spec.Type = r.follow(spec.Type, as)
 	if spec.TypeParams == nil {
-		return printed(spec.Type)
+		return inOneLine(spec.Type)
 	}
 	spec.Name = ast.NewIdent("_")
-	return "(" + printed(spec) + ")"
+	return "(" + inOneLine(spec) + ")"
 }
 
 // followSelector writes a name of another package with the import path of that one, whatever the file calls it. In a value, what is
@@ -369,7 +431,7 @@ func (r *resolver) followSelector(selector *ast.SelectorExpr, as placeOfName) {
 		return
 	}
 	r.followMethod(selector, as)
-	r.follow(selector.X, min(as, inValue))
+	selector.X = r.follow(selector.X, min(as, inValue))
 }
 
 // written is an import path as no name of Go is, and as no other path is when it is of the module.
@@ -424,7 +486,7 @@ func (r *resolver) given(function ast.Decl) string {
 		return ""
 	}
 	r.followFields(declared.Type.Results, ofValue)
-	return "(" + printed(&ast.FuncType{Params: &ast.FieldList{}, Results: declared.Type.Results}) + ")"
+	return "(" + inOneLine(&ast.FuncType{Params: &ast.FieldList{}, Results: declared.Type.Results}) + ")"
 }
 
 // isStruct says whether a type of the package is one, written there or in what it is defined as.
@@ -447,6 +509,27 @@ func (r *resolver) isStruct(name string, seen map[string]bool) bool {
 		return behind != "" && r.isStruct(behind, seen)
 	})
 }
+
+// inOneLine is a node as it is printed, but for its lines and what aligns them: what a name stands for would have those of a node that
+// is in nothing, and the same written out those of its place.
+func inOneLine(node ast.Node) string {
+	text := printed(node)
+	if !strings.ContainsAny(text, "\n\t") { // as most, which are not looked through
+		return text
+	}
+	return linesOrLiteral.ReplaceAllStringFunc(text, func(found string) string {
+		switch {
+		case strings.Trim(found, "\n\t") != "":
+			return found
+		case strings.Contains(found, "\n"):
+			return "; " // which parts a field from the next one, as the line did
+		default:
+			return " "
+		}
+	})
+}
+
+var linesOrLiteral = regexp.MustCompile("[\n\t]+|`[^`]*`|\"(?:[^\"\\\\]|\\\\.)*\"")
 
 // sameLiteral writes a number, a character or a text in the one way that all that are the same have.
 func sameLiteral(literal *ast.BasicLit) string {

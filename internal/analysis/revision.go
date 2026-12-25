@@ -185,7 +185,9 @@ func (r *Revision) treeOf(made revisionCopy, now *source.Discovery) (tree, error
 
 // analyzeIn analyzes the tree, for a comparison with what was found now when that is given.
 func (r *Revision) analyzeIn(there tree, now *source.Discovery, past *past) (*Analysis, error) {
-	got, err := r.options.analyze(rules{r.settings, there.analyzed, r.root}, there.without.told, past, func(months int, present time.Time, partOf func(string) churn.Part) (churn.History, error) {
+	options := r.options
+	options.now = now
+	got, err := options.analyze(rules{r.settings, there.analyzed, r.root}, there.without.told, past, func(months int, present time.Time, partOf func(string) churn.Part) (churn.History, error) {
 		history, err := r.at.Read(months, present, past.history, partOf)
 		history.Root = there.root // where the packages that were read are
 		return history, err

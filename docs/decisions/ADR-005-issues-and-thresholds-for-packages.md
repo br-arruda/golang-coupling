@@ -220,40 +220,66 @@ package exported before the commit and that another package of the project refer
 limits that the commits of a package have (0 to 5 Low, 6 to 25 Medium, 26 or more High) and with the
 same rule for a history that is cut. A function or a method counts by its signature, a type by what
 it exports, a constant or a variable by its type and its value, and a field or a method that the
-source names counts as a use of its type; a body, a comment, a name that is not exported, the name
-of a type parameter and a test file change nothing, and the files of a package are compared
-together, so that a declaration that moves to another file is no change. Each is compared with its
+source names counts as a use of its type; a body, a comment, a tag of a field, a name that is not
+exported, the name of a type parameter and a test file change nothing, and the files of a package
+are compared together, so that a declaration that moves to another file is no change. A tag is left
+out by choice, in a type with a name, in one that is written out and behind an alias: it changes
+what reflection reads, as the name of a field in JSON, and what is the same type only among struct
+types without a name, so the packages that use the type go on building. Each is compared with its
 kind, and with what the names in it stand for in the package: the target of an alias, what a type is
 defined as, what is embedded, and the package that an imported name comes from. An alias is written
 as what it stands for, so another name for the same type is no change, and another type behind the
 same name is one. Each type is looked at once, however many aliases lead to it: as first written a
 chain of aliases, each a struct with two fields of the next, doubled the time of every output at
-each level, 1.3 s at 18 levels, where 60 now take 0.03 s (bug 131). A chain of defined types, or of
-aliases as type arguments, still doubles, in the checker of Go itself: `go build` takes 13.6 s at 24
-levels of the first. A function that a variable is set to is compared by its signature, and one that
-is called there by what it gives. A struct that is only the type of something stays a name, since
-who reaches its own fields uses the struct itself. Not so for a member that is promoted: a field or
-a method of an embedded type, reached through a value whose type the user never writes, as in `x :=
-h.New(); x.V`, is a use of the embedded type and of no other. So a change of what a type embeds, or
-of what it is defined as, is not counted for such a user, though it is for one that writes the type:
-the review of round 21 found it, in code that stops building, and comparing the texts would not see
-it either, since the text of the function is the same. What Go takes for the same, as `any` and
-`interface{}`, parentheses around a type or another order of the terms of a union, is no change, nor
-is another path for the whole module. Not followed: a field or a method that a variable of a type
-that is not exported is asked for, as in `var X = def.T` or `var X = d.Mk()`. Values are compared as
-they are written, so `const X = 3` changed to `const X = a + 2` with `a` as 1 counts, and so does a
-variable set to a function that is written in place where before it was set to one by its name. A
-type that no longer satisfies an interface of a dependent is not counted unless a dependent names
-the method, and an alias of `any` embedded in an interface counts where a plain `any` does not. A
-new type of the package that is called `string` or `int` changes every signature that uses that
-name, as it does for Go. The review of round 20 had found a variable set to a function by its name,
-and an alias whose target changed, not counted: of the eleven projects no hub moves by their
-correction. As first written the texts were compared, and the review of round 17 found that a change
-through a declaration that is not exported was not counted (stories 50 and 86); on the eleven
-projects no grade moves by it, and two hubs go from Low to Medium, `ghtelemetry` of the GitHub CLI
-and `apimachinery/identity` of Grafana. An exported member of a type that is not exported counts
-when another package uses it, as it does through a value that a function gives; a new name for such
-a type does not, since no other package writes it. What is only added puts nobody at risk, because
+each level, 1.3 s at 18 levels, where 60 now take 0.03 s (bug 131). A part of a text of more than
+4096 bytes is written once, and is stood for by a digest of its own text. In the review of a change
+the revision is read with the paths that its packages have now — a package of the revision is the
+one that is in the same directory now, when its old path is of no package now — so the path of a
+module is in no text of a type, and decides neither an order nor a digest. A constant in a
+declaration is written as its value each time, as an alias is written as what it stands for; where
+the files for different systems declare a name in different ways, the name keeps a number of its
+own, since the text cannot say which value is of which system; and a text is written in one line, so
+that a type written on several lines inside another is the same as its alias. So one type has one
+text and another type another, whatever the order in which they are met and the names that lead
+there. As first corrected a long alias was stood for by a number of order, and the review of round
+22 found a hub whose callers stop building told Low, and three shapes with nothing changed told
+Medium; a search against the build of before, of 60,000 pairs of texts, 202,671 variables and 397
+whole histories, then found no answer that differs. The review of round 23 found the next one in the
+review of a change, where the texts of the revision were made with its own paths, which had decided
+an order and the digests before the paths of now took their place: a variable whose type embeds two
+long interfaces that start alike was told as changed for others when its module only got another
+path, in 2 of 8 paths, and two short interfaces of two modules in 9 of 12 (bug 131). And older than
+both: a length that a constant gives was written as a number of order, so that `func A([n]int,
+[3]int, [q]int, [q]int)` and `func A([n]int, [m]int, [4]int, [m]int)` had one text and a hub whose
+callers stop building was told Low, and a type written on several lines inside another differed from
+its alias by its indentation, a change that is none (bug 142). A search of 100,000 pairs of texts
+against the build of before, with the checker of Go asked which types are the same, found no pair
+told as the same where Go says another. A chain of defined types, or of aliases as type arguments,
+still doubles, in the checker of Go itself: `go build` takes 13.6 s at 24 levels of the first. A
+function that a variable is set to is compared by its signature, and one that is called there by
+what it gives. A struct that is only the type of something stays a name, since who reaches its own
+fields uses the struct itself. Not so for a member that is promoted: a field or a method of an
+embedded type, reached through a value whose type the user never writes, as in `x := h.New(); x.V`,
+is a use of the embedded type and of no other. So a change of what a type embeds, or of what it is
+defined as, is not counted for such a user, though it is for one that writes the type: the review of
+round 21 found it, in code that stops building, and comparing the texts would not see it either,
+since the text of the function is the same. What Go takes for the same, as `any` and `interface{}`,
+parentheses around a type or another order of the terms of a union, is no change, nor is another
+path for the whole module. Not followed: a field or a method that a variable of a type that is not
+exported is asked for, as in `var X = def.T` or `var X = d.Mk()`. Values are compared as they are
+written, so `const X = 3` changed to `const X = a + 2` with `a` as 1 counts, and so does a variable
+set to a function that is written in place where before it was set to one by its name. A type that
+no longer satisfies an interface of a dependent is not counted unless a dependent names the method,
+and an alias of `any` embedded in an interface counts where a plain `any` does not. A new type of
+the package that is called `string` or `int` changes every signature that uses that name, as it does
+for Go. The review of round 20 had found a variable set to a function by its name, and an alias
+whose target changed, not counted: of the eleven projects no hub moves by their correction. As first
+written the texts were compared, and the review of round 17 found that a change through a
+declaration that is not exported was not counted (stories 50 and 86); on the eleven projects no
+grade moves by it, and two hubs go from Low to Medium, `ghtelemetry` of the GitHub CLI and
+`apimachinery/identity` of Grafana. An exported member of a type that is not exported counts when
+another package uses it, as it does through a value that a function gives; a new name for such a
+type does not, since no other package writes it. What is only added puts nobody at risk, because
 nobody could use it, and neither does what no package uses. A declaration that only takes another
 name is the same one, and is followed with its methods. Generated files are compared like any other:
 whoever wrote a declaration, its users depend on it. The two versions of each file are compared with
@@ -558,7 +584,8 @@ would use only the highest. What a `go.work` that uses the module replaces goes 
 of the module, also when the directory that the `go.mod` names is not there: the review of round 21
 found a module told as not read where Go builds with the published one. A `replace` to a version, of
 a module that nothing requires, is still read as the project's own: Go builds no package of such a
-module, so no project that builds has the case.
+module, so no project that builds has the case. `GOWORK=off` in the environment is not followed: the
+`go.work` of the directory decides, so that one directory gives one answer on every machine.
 
 After the review of round 13 that limit is of all the code that the project is built with and that
 was not read: besides a package that was not found, a module that a local `replace` or a `use` names
@@ -637,60 +664,73 @@ even with every coupling that is not sure (story 40, as corrected after the revi
 which found a new High hub set aside by a coupling that it did not count). Such a coupling is
 compared after all by what the code of the revision did with the name (story 121). Where each use
 only reads it, whatever the name was of, the coupling was no strong one, and a Global Complexity or
-a Cascading Change Risk on it is new and fails the gate. A write, an address given away, a slice or
-a selection of it, a conversion to it of what the file shows to be an unsafe pointer, a package that
-was not found, and a file of the using package that git ignores and no tool is told to have written
-keep the issue among those not compared: the rule tells an issue as new only on what the revision
-shows, never on what it does not find. A value that a lost name gives is not followed: only what the
-code does with the name itself counts. Twice the rule followed the value that is converted, first
-through every name of its declaration and then through what tells its type, and each time a review
-found both faults at once: a gate that passed with a new High, since a conversion that cannot go
-through `unsafe`, as one of a generated constant to a type that is an `int`, was taken for one that
-may, and a gate that failed with nothing new, since the following was never whole (rounds 20 and
-21). The reviewer of round 21 then ran three rules on the same cases. With the following, 25 of 119
-ordinary conversions near a lost name hid a new High. With nothing set aside for a lost name, as the
-original does, 86 of 650 random changes were told wrongly as new, 54 of them failing the gate. With
-this rule, neither. Its price is that a conversion through `unsafe` of a value that a lost name
-gives is told as new where the revision lacks the name, in 163 of 384 such shapes; real code has
-few, as ADR-007 counted twelve conversions through `unsafe` that name a type of another package in
-all that it measured. What it leaves is the rule itself: where the code of the revision selects from
-the lost name or takes its address, a new strong coupling stays among those not compared, 5 of 166
-ordinary conversions near a lost name in its writer's search, and 26 of 306 issues that were truly
-new in 1,950 random changes, none of which was told wrongly as new. The navigator chose this rule in
-the owner's place, who was asked, with the rule of the original as the next step if a review fails
-it again. A key or a member that comes from a type outside the project is no name of the project. As
-first corrected any name that the checker did not resolve in a file with a dot import counted as a
-lost name of the project, and the review of round 20 found a gate that passed with a new High by one
-line of an import, and a note of names not found on Grafana where none was lost. In a file with a
-dot import of the project and one from outside, a lone name that nothing declares is of neither, so
-it makes no coupling unsure: without that, 27 of 106 issues that were truly new were hidden with all
-the code in git, and with it 23 and 19 of 650 changes of that shape are told wrongly as new. A file
-that did not parse at the revision has no coupling there, so what the change makes readable is told
-as new, and the note of the baseline names the file. A note of names that were not found says the
-cause that it has: a file that was left out for a tag that the analysis does not set, or for another
-platform, is named as such, and generated code only for names in no such file. An address counts
-here as more than a read, unlike in ADR-007, as who gets it may write. A selection of the lost name
-itself stays not compared, since a field cannot be told from a method value there; a field or a
-method that is gone, of a type that is still there, counts as a read. A hub and a Hidden Coupling
-are not about one name, so the rule does not reach them. In 1,400 random changes the issues not
-compared that were truly new went from 6 to 2, and none was told as new that was not. The cost is
-that an issue that is truly new may be among those not compared, and the gate lets it pass: in a
-random search of about 1,600 cases of modules moved, renamed, exchanged and deleted, with generated
-code that git ignores, no issue was wrongly told as new, and of the issues not compared between a
-third and a half were truly new. With the rule of what the copy lacks, a random search of ignored
-files against the same files in git, with modules moved and renamed too, told 158 of 1,040 cases
-wrongly as new before and none of 536 after, and set aside 12 of about 288 issues that were truly
-new. As first written a rule chose a module on every tie — the same directory, then the path alone,
-then the files that are equal — and three reviews in a row found a gate that failed with nothing
-new, each on another corner of the same question; the owner accepted beforehand that the next
-failure would bring this rule in its place. What is left, and known: issues are paired by directory
-first, so a chain of modules that exchange their directories is told as new, also with all the code
-in git; a module that changed both its directory and its path is told as new; a submodule that moved
-is told as not read at the revision; the files of a nested clone go by their path of now, as does a
-`go.mod` that git ignores; and a file that is ignored now and that the revision tracked in its place
-is that of the revision. A `go.mod` under `testdata` or `vendor` names no module here. In a sparse
-checkout a comparison also says how many issues told as resolved may be in the files that are not
-checked out; the gate does not change by it.
+a Cascading Change Risk on it is new and fails the gate. The same holds for an issue that is worse:
+a strong coupling by what is there is known, and only what the code did with the lost names can hide
+more. It stays not compared where a write of the revision went through a type that was not found, as
+its severity may have been higher, unless the code of now lacks that type too and nothing else of
+the package is lost (bug 139). In 6,000 random changes that raise a severity, with the generated
+files ignored against the same files in git, none is told wrongly as new, one is told wrongly as
+worse, where 11 were, and 93 of 445 that are truly worse are set aside, where 196 were. A write, an
+address given away, a slice or a selection of it, a conversion to it of what the file shows to be an
+unsafe pointer, a package that was not found, and a file of the using package that git ignores and
+no tool is told to have written keep the issue among those not compared: the rule tells an issue as
+new only on what the revision shows, never on what it does not find. A value that a lost name gives
+is not followed: only what the code does with the name itself counts. Twice the rule followed the
+value that is converted, first through every name of its declaration and then through what tells its
+type, and each time a review found both faults at once: a gate that passed with a new High, since a
+conversion that cannot go through `unsafe`, as one of a generated constant to a type that is an
+`int`, was taken for one that may, and a gate that failed with nothing new, since the following was
+never whole (rounds 20 and 21). The reviewer of round 21 then ran three rules on the same cases.
+With the following, 25 of 119 ordinary conversions near a lost name hid a new High. With nothing set
+aside for a lost name, as the original does, 86 of 650 random changes were told wrongly as new, 54
+of them failing the gate. With this rule, neither. Its price is that a conversion through `unsafe`
+of a value that a lost name gives is told as new where the revision lacks the name, in 163 of 384
+such shapes of its writer and in 234 of 263 of the reviewer of round 22, as the share depends on the
+shapes that are chosen; real code has few, as ADR-007 counted twelve conversions through `unsafe`
+that name a type of another package in all that it measured. What it leaves is the rule itself:
+where the code of the revision selects from the lost name or takes its address, a new strong
+coupling stays among those not compared, 5 of 166 ordinary conversions near a lost name in its
+writer's search, and 26 of 306 issues that were truly new in 1,950 random changes, none of which was
+told wrongly as new. The review of round 22 approved it, and the owner accepted it on 2026-12-25, in
+place of the plainer rule of the original. Real code has shapes that it leaves — the registration of
+a gRPC service gives the address of a generated value away, and the style of Kubernetes selects from
+one — but few: with the generated files of Grafana left out by the configuration, 8 of 343 pairs of
+packages that would rest on lost names are kept unsure by such a use, and none of the 343 has a
+strong coupling today. A key or a member that comes from a type outside the project is no name of
+the project. As first corrected any name that the checker did not resolve in a file with a dot
+import counted as a lost name of the project, and the review of round 20 found a gate that passed
+with a new High by one line of an import, and a note of names not found on Grafana where none was
+lost. In a file with a dot import of the project and one from outside, a lone name that nothing
+declares is of neither, so it makes no coupling unsure: without that, 27 of 106 issues that were
+truly new were hidden with all the code in git, and with it 23 and 19 of 650 changes of that shape
+are told wrongly as new. The reviewer of round 22 read 60,586 Go files of the local module cache and
+of the corpus, and found no file of a product with that shape. A file that did not parse at the
+revision has no coupling there, so what the change makes readable is told as new, and the note of
+the baseline names the file. A note of names that were not found says the cause that it has: a file
+that was left out for a tag that the analysis does not set, or for another platform, is named as
+such, and generated code only for names in no such file. An address counts here as more than a read,
+unlike in ADR-007, as who gets it may write. A selection of the lost name itself stays not compared,
+since a field cannot be told from a method value there; a field or a method that is gone, of a type
+that is still there, counts as a read. A hub and a Hidden Coupling are not about one name, so the
+rule does not reach them. In 1,400 random changes the issues not compared that were truly new went
+from 6 to 2, and none was told as new that was not. The cost is that an issue that is truly new may
+be among those not compared, and the gate lets it pass: in a random search of about 1,600 cases of
+modules moved, renamed, exchanged and deleted, with generated code that git ignores, no issue was
+wrongly told as new, and of the issues not compared between a third and a half were truly new. With
+the rule of what the copy lacks, a random search of ignored files against the same files in git,
+with modules moved and renamed too, told 158 of 1,040 cases wrongly as new before and none of 536
+after, and set aside 12 of about 288 issues that were truly new. As first written a rule chose a
+module on every tie — the same directory, then the path alone, then the files that are equal — and
+three reviews in a row found a gate that failed with nothing new, each on another corner of the same
+question; the owner accepted beforehand that the next failure would bring this rule in its place.
+What is left, and known: issues are paired by directory first, so a chain of modules that exchange
+their directories is told as new, also with all the code in git; a module that changed both its
+directory and its path is told as new; a submodule that moved is told as not read at the revision;
+the files of a nested clone go by their path of now, as does a `go.mod` that git ignores; and a file
+that is ignored now and that the revision tracked in its place is that of the revision. A `go.mod`
+under `testdata` or `vendor` names no module here. In a sparse checkout a comparison also says how
+many issues told as resolved may be in the files that are not checked out; the gate does not change
+by it.
 
 **The ratchet.** With `--check`, the comparison is a gate that fails only on an issue of the severity
 of `--fail-on` or above, High when it is not given, that is new or that rose to that severity since
