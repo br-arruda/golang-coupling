@@ -256,6 +256,31 @@ func TestAReplaceByADirectoryOutsideSaysSoAndKeepsTestSupportInTheProduct(t *tes
 	}
 }
 
+// A copy of a revision is somewhere else, and nothing of where is told: a place that is written whole is named as it is written.
+func TestAWholePathOutsideIsNamedAsItIsWrittenAlsoOfARevision(t *testing.T) {
+	t.Parallel()
+	place := filepath.ToSlash(filepath.Join(t.TempDir(), "real"))
+	for name, text := range map[string]string{
+		"p/lib/go.mod": "module ex.com/lib\n\nrequire ex.com/real v0.0.0\n\nreplace ex.com/real => \"" + place + "\"\n",
+		"p/go.work":    "go 1.27\n\nuse (\n\t./lib\n\t\"" + place + "\"\n)\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{"p/lib/go.mod": "module ex.com/lib\n", "p/lib/core/c.go": "package core\n"}
+			files[name] = text
+			root := repositoryOf(t, files)
+
+			now, then, _, _ := comparedWith(t, filepath.Join(root, "p"), "HEAD")
+
+			for side, got := range map[string]*analysis.Analysis{"now": now, "the revision": then} {
+				if note := noteNamed(got.Manifest, "modules-outside"); !strings.HasPrefix(note, "1 directory ("+place+") that") {
+					t.Errorf("%s: the note is %q, want one of %s", side, note, place)
+				}
+			}
+		})
+	}
+}
+
 // What a go.work names through a link is where the link leads.
 func TestAGoWorkThatNamesAModuleOfTheProjectThroughALinkOutsideTellsNothing(t *testing.T) {
 	t.Parallel()

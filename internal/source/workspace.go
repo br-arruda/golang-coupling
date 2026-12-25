@@ -90,49 +90,58 @@ func (w workspace) used() []string {
 // NamedOutside are the directories outside the analyzed one, in order, that a "use" or a "replace" names, in a go.work or a go.mod of the
 // analyzed directory: the code there may use the project, whatever else is known of it, and is not read. What is there, if anything, is not
 // asked, as a checkout of the analyzed directory alone does not have it, and would have another answer. One above the analyzed directory
-// says nothing here: many are of one person alone.
+// says nothing here: many are of one person alone. Each has its path from the analyzed directory, or the whole one where a file writes that,
+// so that a copy of the project has the names of the project.
 func (d *Discovery) NamedOutside() []string {
 	var outside []string
-	add := func(directory string) {
-		isInPart := d.Partial && directory == d.Enclosing.Dir // it is told as what it is
-		if !isIn(d.Root, directory) && !isInPart && !slices.ContainsFunc(d.originalsOf(directory), d.leadsInside) {
-			outside = append(outside, directory)
+	add := func(directory, path string) {
+		if name, isOutside := d.nameOutside(directory, path); isOutside {
+			outside = append(outside, name)
 		}
 	}
-	replaced := func(file moduleFile) {
-		for _, words := range directives(file.text, "replace") {
+	replaced := func(file, directory string) {
+		for _, words := range directives(file, "replace") {
 			if to := slices.Index(words, "=>") + 1; to > 0 && to < len(words) && isDirectoryPath(words[to]) {
-				add(placeFrom(file.directory, words[to]))
+				add(directory, words[to])
 			}
 		}
 	}
 	for _, each := range d.workspaces {
-		for _, directory := range each.used() {
-			add(directory)
+		for _, words := range directives(each.goWork, "use") {
+			if len(words) > 0 {
+				add(each.directory, words[0])
+			}
 		}
-		replaced(moduleFile{each.goWork, each.directory})
+		replaced(each.goWork, each.directory)
 	}
 	for _, each := range d.modules {
 		if isIn(d.Root, each.Dir) {
-			replaced(moduleFile{each.goMod, each.Dir})
+			replaced(each.goMod, each.Dir)
 		}
 	}
 	slices.Sort(outside)
 	return slices.Compact(outside)
 }
 
-// originalsOf are where a directory outside the analyzed one may be on the disk: a copy of the project is somewhere else, and what is
-// written from there is where it is from the directory that the copy stands for, unless its whole path is written.
-func (d *Discovery) originalsOf(directory string) []string {
-	if inside, err := filepath.Rel(d.Root, directory); err == nil && d.StandsFor != "" {
-		return []string{filepath.Join(d.StandsFor, inside), directory}
+// nameOutside is the name of a directory that a file in this one writes so, false when it is not outside the analyzed one: also when the
+// links on the way to it lead inside. The part of the module above that was not read is told as what it is.
+func (d *Discovery) nameOutside(from, path string) (name string, isOutside bool) {
+	root, directory := cmp.Or(d.StandsFor, d.Root), placeFrom(from, path)
+	if isWholePath(withSlashes(path)) {
+		return path, !isIn(root, directory) && !leadsTo(root, directory)
 	}
-	return []string{directory}
+	inside, err := filepath.Rel(d.Root, from)
+	if err != nil {
+		return path, true
+	}
+	name = filepath.Join(inside, filepath.FromSlash(withSlashes(path)))
+	isInPart := d.Partial && directory == d.Enclosing.Dir
+	return filepath.ToSlash(name), !filepath.IsLocal(name) && !isInPart && !leadsTo(root, filepath.Join(root, name)) && !leadsTo(root, directory)
 }
 
-// leadsInside says whether the links on the way to a directory lead to one of the project.
-func (d *Discovery) leadsInside(directory string) bool {
-	root, err := filepath.EvalSymlinks(cmp.Or(d.StandsFor, d.Root))
+// leadsTo says whether the links on the way to a directory lead to this root or below it.
+func leadsTo(root, directory string) bool {
+	root, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return false
 	}
