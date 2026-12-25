@@ -57,6 +57,7 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		MayBeTestSupport:     testSupportIn(found.Root, found.MayBeTestSupport),
 		SharingPath:          testSupportIn(found.Root, found.SharingPath),
 		Undecided:            directoryNames(found.Root, reading.Undecided),
+		ModulesOutside:       modulesOutside(found),
 		Unmatched:            unmatched(settings, found, reading.Unread),
 	}
 	facts.OutsideNotRead = reading.OutsideNotRead
@@ -319,6 +320,15 @@ func excludedNotFound(found *source.Discovery, unread unread) []string {
 // ofProject are the names of what is of the project, each once, whatever tells it: a grade without it is that of a part.
 func (u unread) ofProject() []string {
 	return slices.Compact(slices.Sorted(slices.Values(slices.Concat(u.packages, u.notSearched, u.modules, u.closed))))
+}
+
+// modulesOutside are the paths of these modules from the analyzed directory.
+func modulesOutside(found *source.Discovery) []string {
+	var names []string
+	for _, each := range found.ModulesOutside() {
+		names = append(names, pathFrom(found.Root, each))
+	}
+	return names
 }
 
 // unusedIn are the directories of the modules of other repositories that would be read if the project were built with them.

@@ -29,6 +29,7 @@ func namesOf(facts Facts) map[string][]string {
 		"test-support-not-known":        facts.MayBeTestSupport,
 		"test-support-sharing-a-path":   facts.SharingPath,
 		"imports-of-a-shared-path":      facts.Undecided,
+		"modules-outside":               facts.ModulesOutside,
 		"type-errors":                   facts.TypeErrors,
 		"import-cycles":                 facts.ImportCycles,
 		"package-names-untied":          facts.Untied,

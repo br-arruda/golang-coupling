@@ -3,7 +3,9 @@ package analysis_test
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
@@ -201,5 +203,47 @@ func TestAPackageThatIsNoTestSupportCountsForTheWidthOfACommit(t *testing.T) {
 
 	if got := run(t, analysis.Options{Path: repository}); got.History.Wide != 4 || got.History.Counted != 0 {
 		t.Errorf("the history is %+v, want 4 wide commits", got.History)
+	}
+}
+
+// The code of the product that uses a package may be in a module that a go.work joins with it from outside the analyzed directory.
+func TestAGoWorkThatNamesAModuleOutsideSaysSoAndKeepsTestSupportInTheProduct(t *testing.T) {
+	t.Parallel()
+	const (
+		helper  = "package helper\n\nimport \"testing\"\n\nvar Shared int\n\nfunc Setup(t testing.TB) { t.Helper() }\n"
+		outside = "1 module (../real) that a `use` of a go.work names is outside the analyzed directory, so it was not read, "
+	)
+	for name, test := range map[string]struct {
+		goWork, text string
+		note         string
+		isSupport    bool
+	}{
+		"a use of one outside":                {"p/go.work", "use ./lib\nuse ../real\n", outside, false},
+		"a use of those that are there alone": {"p/go.work", "use ./lib\n", "", true},
+		"a replace by a directory outside":    {"p/go.work", "use ./lib\nreplace ex.com/real => ../real\n", "", true},
+		"a go.work above the directory":       {"go.work", "use (\n\t./p/lib\n\t./real\n)\n", "", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{
+				"p/lib/go.mod": "module ex.com/lib\n", "p/lib/core/c.go": "package core\n", "p/lib/helper/h.go": helper,
+				"real/go.mod": "module ex.com/real\n\nrequire ex.com/lib v0.0.0\n", "real/app/a.go": "package app\n\nimport \"ex.com/lib/helper\"\n\nfunc Run() { helper.Shared = 1 }\n",
+				test.goWork: "go 1.27\n\n" + test.text,
+			}
+			root := repositoryOf(t, files)
+
+			got := run(t, analysis.Options{Path: filepath.Join(root, "p"), Present: present})
+
+			if note := noteNamed(got.Manifest, "modules-outside"); !strings.HasPrefix(note, test.note) || (note == "") != (test.note == "") {
+				t.Errorf("the note is %q, want one that starts with %q", note, test.note)
+			}
+			support, mayBe := noteNamed(got.Manifest, "test-support"), noteNamed(got.Manifest, "test-support-not-known")
+			if (support != "") != test.isSupport || (mayBe != "") == test.isSupport {
+				t.Errorf("the notes of test support are %q and %q, want it set apart: %t", support, mayBe, test.isSupport)
+			}
+			if got.Project.PackagesNotRead() != 0 {
+				t.Errorf("%d packages count as not read, want none: what is there was read whole", got.Project.PackagesNotRead())
+			}
+		})
 	}
 }

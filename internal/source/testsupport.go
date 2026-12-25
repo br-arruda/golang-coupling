@@ -76,9 +76,9 @@ func (d *Discovery) sharingPath(support map[string]bool) []Package {
 	return slices.DeleteFunc(slices.Clone(d.Packages), func(each Package) bool { return !support[each.Dir] || with[each.Written()] == 1 })
 }
 
-// lacksCode says whether the project has code that was not found, whose imports nobody knows.
+// lacksCode says whether the project has code that was not found or that is outside the analyzed directory, whose imports nobody knows.
 func (d *Discovery) lacksCode() bool {
-	return d.Partial || d.IndexNotRead || d.lacksPackages || len(d.Closed) > 0 ||
+	return d.Partial || d.IndexNotRead || d.lacksPackages || len(d.Closed) > 0 || len(d.ModulesOutside()) > 0 ||
 		slices.ContainsFunc(d.Submodules, func(each Submodule) bool { return each.IsUsed })
 }
 

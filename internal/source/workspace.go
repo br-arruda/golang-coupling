@@ -86,6 +86,25 @@ func (w workspace) used() []string {
 	return directories
 }
 
+// ModulesOutside are the directories outside the analyzed one of the modules that a go.work of the project uses, in order. The code there
+// is built with the project and may use it, and none of it is read (ADR-006). A go.work above the analyzed directory is not asked: many
+// are of one person alone, and the answer would be another one for whoever has the directory without it.
+func (d *Discovery) ModulesOutside() []string {
+	var outside []string
+	for _, each := range d.workspaces {
+		if each.isOfAnother {
+			continue
+		}
+		for _, directory := range each.used() {
+			if !isIn(d.Root, directory) && !isIn(directory, d.Root) { // the module that holds the analyzed directory is told as Partial
+				outside = append(outside, directory)
+			}
+		}
+	}
+	slices.Sort(outside)
+	return slices.Compact(outside)
+}
+
 // at is the absolute path of a directory as the go.work writes it, from its own or whole.
 func (w workspace) at(path string) string {
 	return placeFrom(w.directory, path)

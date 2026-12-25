@@ -250,6 +250,12 @@ func TestWhatWasReadInPartIsToldWithWhatFollows(t *testing.T) {
 	expectNotes(t, Facts{PartialModule: "example.com/app"}, told{"module-partly-read",
 		"Only a part of the module example.com/app was read, as its go.mod is above the analyzed directory, and the " +
 			"couplings of its other packages are unknown; analyze the directory of that go.mod to read all of it."})
+	expectNotes(t, Facts{ModulesOutside: []string{"../real"}}, told{"modules-outside",
+		"1 module (../real) that a `use` of a go.work names is outside the analyzed directory, so it was not read, and what in it uses the packages here is unknown; " +
+			"analyze a directory that has all of them."})
+	expectNotes(t, Facts{ModulesOutside: []string{"../real", "../other"}}, told{"modules-outside",
+		"2 modules (../other and ../real) that a `use` of a go.work names are outside the analyzed directory, so they were not read, and what in them uses the packages here is unknown; " +
+			"analyze a directory that has all of them."})
 	expectNotes(t, Facts{ConfigurationOutside: "../.coupling.toml"}, told{"configuration-outside",
 		"The configuration file ../.coupling.toml is outside the analyzed directory, so its patterns start at the directory " +
 			"of that file and those for what was not analyzed are not checked."})
