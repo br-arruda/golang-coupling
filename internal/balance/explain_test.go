@@ -111,6 +111,24 @@ func TestAPackageThatIsImportedAndWasNotReadGivesABAtBest(t *testing.T) {
 	}
 }
 
+func TestAPackageWhoseTypesCouldNotBeCheckedGivesABAtBest(t *testing.T) {
+	const notChecked = " package(s) have code whose types could not be checked: too little data to certify balance; grade capped at B."
+	for want, count := range map[string]struct{ packages, unchecked int }{
+		"1" + notChecked: {0, 1},
+		"3 package(s) or module(s) with which the project is built were not read, and 2" + notChecked: {3, 2},
+	} {
+		project := projectKnownBut(0, 20)
+		project.SetPackagesNotRead(count.packages, 0)
+		project.SetPackagesNotChecked(count.unchecked)
+
+		report := NewReport(project, nil, History{}, true)
+
+		if got := report.Cap(); got != want || report.Grade != GradeB {
+			t.Errorf("the cap of the grade %s is %q, want %q for %s", report.Grade, got, want, GradeB)
+		}
+	}
+}
+
 func TestASparseCheckoutThatGitCouldNotBeAskedAboutGivesABAtBest(t *testing.T) {
 	const (
 		capped = ": too little data to certify balance; grade capped at B."

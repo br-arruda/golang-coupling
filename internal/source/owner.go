@@ -22,9 +22,13 @@ func (r *reader) nameOwners(pkg *unit, checked checked) {
 	pkg.parts = nil
 	own := &parts{reader: r, pkg: pkg, seen: map[types.Type]bool{}}
 	for spec := range typesDeclaredIn(checked.files) {
+		name, isName := checked.info.Defs[spec.Name].(*types.TypeName)
 		written := checked.info.TypeOf(spec.Type)
+		if isName && pkg.shortened[spec] {
+			written = name.Type().Underlying() // the check had another expression in the place of this one
+		}
 		own.ownPartsOf(written, owner{spec.Name.Name, 1})
-		if name, ok := checked.info.Defs[spec.Name].(*types.TypeName); ok && !isWrittenOut(spec.Type) {
+		if isName && !isWrittenOut(spec.Type) {
 			r.definitions[name] = written
 		}
 	}

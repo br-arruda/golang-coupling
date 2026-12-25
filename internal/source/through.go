@@ -408,6 +408,9 @@ func (t *through) isExplainedBy(by declared) bool {
 	t.found = append(t.found, why.lost...)
 	t.isUntold = t.isUntold || why.isUntold || len(why.lost) > 0
 	t.lacking = append(append(t.lacking, why.lost...), why.nowhere...)
+	if by.pkg.isShortened(object) {
+		t.isUntold, isExplained = true, true
+	}
 	for _, each := range why.beside {
 		t.keepBeside(each)
 	}

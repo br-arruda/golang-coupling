@@ -24,8 +24,17 @@ const (
 	exitWrongUse  = 2
 )
 
+// standardError is the one of the process. What this program says goes to it, and not to the variable of the package os, which main changes.
+var standardError = os.Stderr
+
+// main gives the packages of Go no standard error, before any goroutine starts: the checker of types writes the whole paths of the
+// files there before it panics, also where that panic is held and told in a note. A panic that nothing holds is still written, as that is
+// not done through the variable.
 func main() {
-	os.Exit(run(os.Args[1:], time.Now(), os.Stdout, os.Stderr))
+	if nowhere, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0); err == nil {
+		os.Stderr = nowhere
+	}
+	os.Exit(run(os.Args[1:], time.Now(), os.Stdout, standardError))
 }
 
 // run answers the command line as at that moment, at which the window of the history ends.

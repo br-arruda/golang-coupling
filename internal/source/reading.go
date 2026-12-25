@@ -64,6 +64,7 @@ func (r *Reading) join(other *Reading) {
 	slices.SortFunc(r.Unread, compareUnread)
 	r.Unread = slices.Compact(r.Unread)
 	r.OutsideNotRead = r.OutsideNotRead || other.OutsideNotRead
+	r.Unchecked = slices.Compact(slices.Sorted(slices.Values(slices.Concat(r.Unchecked, other.Unchecked))))
 	r.Literals = literalsInOrder(slices.Concat(r.Literals, other.Literals))
 	maps.Copy(r.Unkeyed, other.Unkeyed)
 	maps.Copy(r.Embedded, other.Embedded)
