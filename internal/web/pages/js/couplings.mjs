@@ -6,6 +6,7 @@ import { addressOf, couplingsAddress, couplingsOf } from './route.mjs';
 
 const FILTERS = 'filters';
 const PICTURE = 'picture';
+const CLOSER = 'closer';
 const FIRST_TO_LOOK_AT = 5;
 
 const NAMES = { issue: 'Issue', strength: 'Strength', distance: 'Distance', volatility: 'Volatility', modules: 'Modules outside the project' };
@@ -47,12 +48,12 @@ function pageOfCouplings(shown) {
         el('header', { class: 'title' }, project(panel), titleOf(panel, graph),
             none ? el('div', { class: 'notice' }, el('p', null, withPaths(none.text)), none.link ? ways(none.link) : null) : null,
             el('p', { class: 'quiet' }, graph.summary),
-            linksOf(graph, route.chosen, picture && isNarrow)),
+            linksOf(graph, route.chosen, picture ? isNarrow && [PICTURE, 'The picture'] : wayToNoPicture(graph, places))),
         filtersOf(shown),
         leftOutOf(graph),
         el('div', { class: 'couplings' },
             el('div', { class: 'parts' },
-                picture ? (isNarrow ? [list, picture] : [picture, list]) : [noPicture(shown), list],
+                picture ? (isNarrow ? [list, picture] : [picture, list]) : [list.slice(0, 1), noPicture(shown), list.slice(1)],
                 picture || graph.picture.couplings.length ? directoriesIn(graph, 'Directories inside') : null,
                 saveSection(graph, picture)),
             chosenSection(shown, chosen))), none ? `${none.text} ${graph.summary}` : graph.summary);
@@ -72,13 +73,14 @@ function titleOf(panel, { title, name, above }) {
     return heading(title.slice(0, -name.length), parts, name.startsWith('./') ? pathParts(name.slice(from)) : name);
 }
 
-function linksOf({ query, scope, above }, chosen, hasPictureBelow) {
+/** The links below the title. The last is to a section of the page that is after the list. */
+function linksOf({ query, scope, above }, chosen, below) {
     const { package: pkg, directory } = scope;
     const links = [
         above.length > 0 && [couplingsAddress(above[0].query), 'The whole project'],
         pkg && [addressOf('package', pkg), 'The page of this package'],
         directory && [addressOf('directory', directory), 'The page of this directory'],
-        hasPictureBelow && [couplingsAddress(query, chosen, PICTURE), 'The picture'],
+        below && [couplingsAddress(query, chosen, below[0]), below[1]],
     ].filter(Boolean);
     return links.length ? el('p', { class: 'numbers' }, links.map(([address, words]) => el('a', { href: address }, words))) : null;
 }
@@ -149,7 +151,15 @@ function noPictureInWords({ picture }, places) {
     return places?.why ? 'The picture could not be drawn.' : `There is no picture. ${picture.text ?? ''}`.trim();
 }
 
-/** In the place of the picture: the file of it that did not load, or the ways to a part of the project that makes one. */
+function wayToNoPicture({ couplings, inside }, places) {
+    const why = 'Why there is no picture';
+    if (couplings.length === 0) return null;
+    if (places?.why) return [PICTURE, why];
+    return [CLOSER, inside.some(({ picture }) => picture) ? `${why}, and the parts that have one` : why];
+}
+
+/** In the place of the picture, and after the first rows of the list, which is what the page is for: the file of the picture that did
+ *  not load, or the ways to a part of the project that makes one. */
 function noPicture({ panel, graph, places }) {
     const { picture, couplings, inside, scope } = graph;
     if (places?.why) {
@@ -159,7 +169,7 @@ function noPicture({ panel, graph, places }) {
     if (couplings.length === 0) return null;
     const first = scope.directory ? [] : panel.start.ranking.packages.slice(0, FIRST_TO_LOOK_AT).map(at => panel.packages[at]);
     return [
-        el('section', { class: 'closer', 'aria-labelledby': 'closer' }, el('h2', { id: 'closer', tabindex: '-1' }, 'Choose a part to see its picture'),
+        el('section', { class: 'closer', 'aria-labelledby': CLOSER }, el('h2', { id: CLOSER, tabindex: '-1' }, 'Choose a part to see its picture'),
             el('p', null, picture.text, inside.length ? ' Choose a directory that has one, or find a package with the search.' : ' There is no directory below this one to choose. Choose a package, or a filter.'),
             inside.length ? listOfDirectories(inside) : null),
         first.length ? el('section', { class: 'closer', 'aria-labelledby': 'first' }, el('h2', { id: 'first' }, 'Or a package to look at first'),
@@ -171,8 +181,8 @@ function noPicture({ panel, graph, places }) {
 const listOfDirectories = inside => el('ul', { class: 'list' }, inside.map(({ name, query, text }) =>
     el('li', null, el('a', { href: couplingsAddress(query) }, pathParts(name)), el('span', { class: 'quiet' }, text))));
 
-const directoriesIn = ({ inside }, title) => (inside.length === 0 ? null : el('section', { class: 'closer', 'aria-labelledby': 'closer' },
-    el('h2', { id: 'closer', tabindex: '-1' }, title), listOfDirectories(inside)));
+const directoriesIn = ({ inside }, title) => (inside.length === 0 ? null : el('section', { class: 'closer', 'aria-labelledby': CLOSER },
+    el('h2', { id: CLOSER, tabindex: '-1' }, title), listOfDirectories(inside)));
 
 // ---- The list, which has all that there is ----
 

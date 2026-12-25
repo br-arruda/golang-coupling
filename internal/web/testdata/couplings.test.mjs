@@ -152,8 +152,29 @@ test('a large project has no picture and says why, then the directories, with th
     const [closer] = byClass(content, 'closer');
     assert.equal(text(closer), 'Choose a part to see its picture 85 couplings would make a picture that nobody can follow: it has at most 60. Choose a directory that has one, or find a package with the search. '
         + './a/ 25 packages, 24 couplings: has a picture ./b/ 25 packages, 61 couplings: too many for a picture ./c/ 25 packages, no coupling here');
-    assert.ok(titles({ content }).indexOf('Choose a part to see its picture') < titles({ content }).indexOf('Couplings of the code 85'));
     assert.match(text((await drawnAt('directory=b', { graph: answers.large['directory=b'] })).content), /There is no directory below this one to choose\./);
+});
+
+// The list is what the page is for, and what stands in for the picture is after its first rows.
+test('where no picture is drawn the list comes first at every width, and a link at the top leads to why and to the parts that have one', async () => {
+    const failed = { load: () => Promise.reject(new Error('Failed to fetch')) };
+    for (const isNarrow of [false, true]) {
+        for (const [query, more, words, section] of [
+            ['', { graph: answers.large[''] }, 'Why there is no picture, and the parts that have one', 'closer'],
+            ['directory=b', { graph: answers.large['directory=b'] }, 'Why there is no picture', 'closer'],
+            ['', failed, 'Why there is no picture', 'picture'],
+        ]) {
+            const { content } = await drawnAt(query, { ...more, isNarrow });
+            const told = titles({ content });
+            assert.match(told[0], /^Couplings of the code/, told.join(', '));
+            const after = all(content, 'h2').filter(title => !title.parent.attributes['aria-label'])[1];
+            assert.equal(after.attributes.id, section, 'it follows the first rows');
+            assert.ok(links(all(content, 'header')[0]).includes(`${words} -> ${couplingsAddress(query, {}, section)}`), links(all(content, 'header')[0]).join('\n'));
+            const before = all(content, 'section')[0].children.map(child => child.tag);
+            assert.deepEqual(before.slice(0, 3), ['h2', 'p', 'ul'], 'the title of the list, one text, and its rows');
+        }
+    }
+    assert.ok(!links((await drawnAt('strength=Intrusive')).content).some(link => link.startsWith('Why there is no picture')), 'with no coupling there is nothing to draw');
 });
 
 test('what is chosen is told beside the picture and the list, and marked in both', async () => {
@@ -227,7 +248,7 @@ test('when the file of the library is not there, only the picture is missing', a
         const places = await picture.placesIn(graph);
         assert.match(places.why, /dagre/);
         const couplings = views.pageOf(panel, { view: 'couplings', value: '', chosen: null, section: '' }, [], undefined, { told: graph, places });
-        assert.match(text(couplings.content), /The picture could not be drawn.*Couplings of the code 4/);
+        assert.match(text(couplings.content), /Couplings of the code 4 .*The picture could not be drawn/);
         for (const [view, value] of [['overview', ''], ['directory', 'internal'], ['package', 'tools'], ['issues', ''], ['issue', 'worst'], ['start', ''], ['search', 'order']]) {
             assert.ok(text(views.pageOf(panel, { view, value, section: '' }).content).length > 20, view);
         }
