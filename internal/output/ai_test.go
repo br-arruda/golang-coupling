@@ -147,6 +147,7 @@ func TestTheFilesThatChangedTogetherAreEvidenceForAnAgentAndNoIssue(t *testing.T
 		{First: api, Second: order, FirstFile: "a/a.go", SecondFile: "b/b.go", Commits: 14, Ratio: 0.49},
 		{First: api, Second: order, FirstFile: "a/a.go", SecondFile: "c/c.go", Commits: 4, HistoryCut: true, Ratio: 0.57},
 		{First: api, Second: order, FirstFile: "a/a.go", SecondFile: "d/d.go", Commits: 3, Ratio: 1},
+		{First: api, Second: order, FirstFile: "a/a.go", SecondFile: "e/e.go", Commits: 5, Tied: 3, Ratio: 0.5},
 		togetherInShop[1],
 		{First: order, Second: in("internal/billing"), FirstFile: "internal/order/a.go", SecondFile: "internal/billing/a.go", Commits: 3, Ratio: 0.6},
 	}
@@ -165,6 +166,7 @@ Temporal Coupling (implicit dependencies):
   a/a.go ↔ d/d.go (3 co-changes, 100% ratio)
   internal/order/a.go ↔ internal/billing/a.go (3 co-changes, 60% ratio) — Hidden Coupling: no reference between their packages
   a/a.go ↔ c/c.go (at least 4 co-changes, 57% ratio)
+  a/a.go ↔ e/e.go (5 co-changes, 3 of them with an import between the packages, 50% ratio)
 
 Not Analyzed`
 	if !strings.Contains(got, want) {

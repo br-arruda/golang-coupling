@@ -3,6 +3,7 @@ package source
 import (
 	"go/parser"
 	"go/token"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -92,7 +93,7 @@ func (d *Discovery) usedPlaces(excludes func(file string) bool) []string {
 		if each.isOfAnother {
 			continue
 		}
-		places = append(places, replacements(each.goWork, each.directory)...)
+		places = slices.AppendSeq(places, maps.Values(replacements(each.goWork, each.directory)))
 		for _, words := range directives(each.goWork, "use") {
 			if len(words) > 0 {
 				places = append(places, each.at(words[0]))
@@ -109,7 +110,7 @@ func (d *Discovery) usedPlaces(excludes func(file string) bool) []string {
 		modules = append(modules, each)
 		// The build of the project does not heed what the go.mod of a module of another replaces, unless a go.work joins them.
 		if !isOfAnother[each.Dir] || isJoined[each.Dir] {
-			places = append(places, replacements(each.goMod, each.Dir)...)
+			places = slices.AppendSeq(places, maps.Values(replacements(each.goMod, each.Dir)))
 		}
 	}
 	for importPath := range d.imports(excludes) {
@@ -146,17 +147,17 @@ func (d *Discovery) imports(excludes func(file string) bool) map[string]bool {
 	return all
 }
 
-// replacements are the directories that a go.mod or a go.work of this directory puts in the place of a module. One starts with
-// "./" or "../", or is absolute: any other is the path of a module.
-func replacements(file, directory string) []string {
-	var places []string
+// replacements are the directories that a go.mod or a go.work of this directory puts in the place of a module, by the path of
+// the module. One starts with "./" or "../", or is absolute: any other is the path of a module.
+func replacements(file, directory string) map[string]string {
+	places := map[string]string{}
 	for _, words := range directives(file, "replace") {
 		to := slices.Index(words, "=>") + 1
 		if to == 0 || to == len(words) {
 			continue
 		}
 		if path := words[to]; strings.HasPrefix(path, "./") || strings.HasPrefix(path, "../") || filepath.IsAbs(filepath.FromSlash(path)) {
-			places = append(places, placeFrom(directory, path))
+			places[words[0]] = placeFrom(directory, path)
 		}
 	}
 	return places

@@ -36,14 +36,31 @@ type CoChange struct {
 	FirstFile, SecondFile string
 	// Commits is the number of commits that changed both files.
 	Commits int
+	// Tied is how many of them have, before or after them, an import of one of the two packages in the other. It is only of the
+	// pairs that IsHidden tells without it: at those commits the code showed the tie.
+	Tied int
 	// HistoryCut says whether the history lacks commits, as in a shallow clone, so that Commits is a lower bound.
 	HistoryCut bool
 	// Ratio is Commits over the commits of the file that changed less, from 0 to 1.
 	Ratio float64
 }
 
-// severity is how much the files change together, whatever ties their packages; 0 when it is not enough to tell.
+// untied is what is left of the change without the commits at which the packages were tied. The commits of the file that changed
+// less stay as they are, so that to leave some out never makes the ratio higher.
+func (c CoChange) untied() CoChange {
+	if c.Tied == 0 {
+		return c
+	}
+	ofLess := math.Round(float64(c.Commits) / c.Ratio)
+	c.Commits, c.Tied = c.Commits-c.Tied, 0
+	c.Ratio = float64(c.Commits) / ofLess
+	return c
+}
+
+// severity is how much the files change together with no tie between their packages at the commit; 0 when it is not enough to
+// tell.
 func (c CoChange) severity() Severity {
+	c = c.untied()
 	switch {
 	case c.Commits < minCommitsTogether || c.Ratio < minRatioTogether:
 		return 0
@@ -59,7 +76,7 @@ func (c CoChange) severity() Severity {
 func HiddenCouplings(project *coupling.Project, together []CoChange) []Issue {
 	var hidden []CoChange
 	for _, change := range together {
-		if change.severity() > 0 && !isExpectedTogether(project, change.First, change.Second) {
+		if IsHidden(project, change) {
 			hidden = append(hidden, change.inOrder())
 		}
 	}
@@ -70,6 +87,11 @@ func HiddenCouplings(project *coupling.Project, together []CoChange) []Issue {
 		found = append(found, hiddenCoupling(change))
 	}
 	return found
+}
+
+// IsHidden says whether two files show a hidden coupling between their packages.
+func IsHidden(project *coupling.Project, change CoChange) bool {
+	return change.severity() > 0 && !isExpectedTogether(project, change.First, change.Second)
 }
 
 // Percentage is the ratio without its decimals: rounded up, it could read as one that the code takes for more severe. It
@@ -115,7 +137,7 @@ func compareRatios(a, b CoChange) int {
 // compareFiles puts first the files that show a hidden coupling best: a pair with a higher ratio may have too few commits to
 // be as severe.
 func compareFiles(a, b CoChange) int {
-	return cmp.Or(cmp.Compare(b.severity(), a.severity()), compareRatios(a, b))
+	return cmp.Or(cmp.Compare(b.severity(), a.severity()), compareRatios(a.untied(), b.untied()))
 }
 
 // isExpectedTogether says whether something explains that two packages change together: they are near, the code of one
@@ -132,16 +154,20 @@ func showsTie(project *coupling.Project, from, to coupling.Package) bool {
 }
 
 func hiddenCoupling(change CoChange) Issue {
+	left, leavingOut := change.untied(), ""
+	if change.Tied > 0 {
+		leavingOut = fmt.Sprintf(", leaving out %d more, before or after which one of the two packages imported the other", change.Tied)
+	}
 	return Issue{
 		Kind:     HiddenCoupling,
 		Severity: change.severity(),
 		Source:   change.First.ImportPath,
 		Target:   change.Second.ImportPath,
 		Description: fmt.Sprintf(
-			"Strong temporal co-change without code dependency: %s and %s changed together in %s commits (%d%% ratio).",
-			change.FirstFile, change.SecondFile, countOf(change.Commits, change.HistoryCut), change.Percentage()),
+			"Strong temporal co-change without code dependency: %s and %s changed together in %s commits (%d%% ratio)%s.",
+			change.FirstFile, change.SecondFile, countOf(left.Commits, change.HistoryCut), left.Percentage(), leavingOut),
 		Action: "Confirm a shared change requirement before choosing a shared abstraction " +
 			"or retaining separate implementations.",
-		Score: 1 - change.Ratio,
+		Score: 1 - left.Ratio,
 	}
 }

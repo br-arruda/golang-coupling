@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/types"
 	"slices"
+	"strings"
 )
 
 // endlessIn are the embedded fields by which a generic type has an ever larger instance of itself, as in
@@ -23,6 +24,17 @@ func (r *reader) endlessIn(pkg *unit, files []syntax) []*ast.Field {
 	r.checkWithNamed(embedded, pkg, files, info, func(error) {})
 	growing := growingInstances(info)
 	return slices.DeleteFunc(embedded, func(field *ast.Field) bool { return !namesAnyOf(field.Type, growing) })
+}
+
+// isOfEndless says whether an error is of one of these fields. Each is counted by itself, as Go tells an instantiation cycle only
+// of a package with no other error, and as a type made of itself only one that no pointer leads to.
+func isOfEndless(mistake types.Error, endless []*ast.Field) bool {
+	if strings.HasPrefix(mistake.Msg, "instantiation cycle") {
+		return len(endless) > 0
+	}
+	return isRecursion(mistake) && slices.ContainsFunc(endless, func(field *ast.Field) bool {
+		return field.Pos() <= mistake.Pos && mistake.Pos < field.End()
+	})
 }
 
 // embeddedInstances are the embedded fields of the generic types that are an instance of one. The others embed the same type

@@ -570,7 +570,7 @@ rate for your project:
 | What | What was read | What the tool does with it |
 |---|---|---|
 | High issues | 8 of the 9 of Grafana were judged true | They count for the grade and the ratchet |
-| Hidden Coupling: files of two packages that change together, with no reference between them | Of 46, 36 could be decided, and with the best rule that was tried 16 of them were true | A diagnostic: it is listed, and counts for no grade and no gate |
+| Hidden Coupling: files of two packages that change together, with no reference between them, nor an import at the commits that count | Of 46, 36 could be decided, and with the best rule that was tried 16 of them were true | A diagnostic: it is listed, and counts for no grade and no gate |
 | A module outside the project that many packages use | 4 of 58 were judged a problem | `--deps` lists them and flags none |
 | A weak coupling between neighbouring packages | None of 20 was a problem to report | It is no issue |
 

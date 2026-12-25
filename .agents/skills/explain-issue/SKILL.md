@@ -38,6 +38,10 @@ What changes a severity, and belongs in the explanation when it applies:
 - A write of a variable of another package is weighed by the commits that changed the variable, a
   type of the project that the write goes through, or what gives its value to a variable with no
   written type, as `New` in `var X = New()`; the issue says which of them changed.
+  When something on that way was not found in what was read, all the commits of the two packages count
+  too, and the issue says that nothing tells every type that the write goes through.
+- A commit before or after which one of the two packages imported the other, a test file included,
+  does not count for a Hidden Coupling; the issue says how many were left out.
 - The many dependencies of an entrypoint are Low: a `main` package, or a package that only `main`
   packages import.
 - The project may have its own limits and its own subdomains in `.coupling.toml`.

@@ -1,12 +1,6 @@
 package main
 
 import (
-	"cmp"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
-
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/output"
@@ -54,57 +48,4 @@ func comparedWith(name string, revision *analysis.Revision, then, current *analy
 		CoChanges:  then.CoChanges,
 		Comparison: balance.Compare(then.Report, current.Report),
 	}
-}
-
-// inTemporaryDirectory calls the function with a new empty directory, which it removes afterward, and also when the person or
-// the system ends the command meanwhile.
-func inTemporaryDirectory(use func(directory string) error) error {
-	interrupted := hearEnding() // before there is a directory to leave behind
-	defer signal.Stop(interrupted)
-	directory, err := os.MkdirTemp("", name+"-")
-	if err != nil {
-		return err
-	}
-	done := make(chan struct{})
-	defer close(done)
-	go func() {
-		select {
-		case received := <-interrupted:
-			removeInUse(directory)
-			os.Exit(exitCodeOf(received))
-		case <-done:
-		}
-	}()
-	err = use(directory)
-	return cmp.Or(err, os.RemoveAll(directory))
-}
-
-// hearEnding gives the signals with which the person or the system ends the command, which from then on do not end it by
-// themselves.
-func hearEnding() chan os.Signal {
-	ended := make(chan os.Signal, 1)
-	for _, each := range endingSignals {
-		// One that the command was started to pass over, as nohup does with that of a closed terminal, does not end it.
-		if !signal.Ignored(each) {
-			signal.Notify(ended, each)
-		}
-	}
-	return ended
-}
-
-// removeInUse removes a directory to which files are still being written: each new one makes a removal fail, until the
-// directory that they go to is gone.
-func removeInUse(directory string) {
-	for range 100 {
-		if os.RemoveAll(directory) == nil {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-}
-
-// exitCodeOf is the one that a shell gives to a program that the signal ended.
-func exitCodeOf(received os.Signal) int {
-	number, _ := received.(syscall.Signal)
-	return 128 + int(number)
 }
