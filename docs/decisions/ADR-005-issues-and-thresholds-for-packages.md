@@ -220,32 +220,50 @@ package exported before the commit and that another package of the project refer
 limits that the commits of a package have (0 to 5 Low, 6 to 25 Medium, 26 or more High) and with the
 same rule for a history that is cut. A function or a method counts by its signature, a type by what
 it exports, a constant or a variable by its type and its value, and a field or a method that the
-source names counts as a use of its type; a body, a comment, a name that is not exported, the name
-of a type parameter and a test file change nothing, and the files of a package are compared
-together, so that a declaration that moves to another file is no change. Each is compared with its
+source names counts as a use of its type; a body, a comment, a tag of a field, a name that is not
+exported, the name of a type parameter and a test file change nothing, and the files of a package
+are compared together, so that a declaration that moves to another file is no change. A tag is left
+out by choice, in a type with a name, in one that is written out and behind an alias: it changes
+what reflection reads, as the name of a field in JSON, and what is the same type only among struct
+types without a name, so the packages that use the type go on building. Each is compared with its
 kind, and with what the names in it stand for in the package: the target of an alias, what a type is
 defined as, what is embedded, and the package that an imported name comes from. An alias is written
 as what it stands for, so another name for the same type is no change, and another type behind the
 same name is one. Each type is looked at once, however many aliases lead to it: as first written a
 chain of aliases, each a struct with two fields of the next, doubled the time of every output at
 each level, 1.3 s at 18 levels, where 60 now take 0.03 s (bug 131). A part of a text of more than
-4096 bytes is written once: in the history it is stood for by a digest of its own text, and in the
-review of a change by its place in the finished text, since the review writes again the import paths
-of a module that got another path, which a digest would hide. So one type has one text and another
-type another, whatever the order in which they are met and the names that lead there. As first
-corrected a long alias was stood for by a number of order, and the review of round 22 found a hub
-whose callers stop building told Low, and three shapes with nothing changed told Medium; a search
-against the build of before, of 60,000 pairs of texts, 202,671 variables and 397 whole histories,
-then found no answer that differs. A chain of defined types, or of aliases as type arguments, still
-doubles, in the checker of Go itself: `go build` takes 13.6 s at 24 levels of the first. A function
-that a variable is set to is compared by its signature, and one that is called there by what it
-gives. A struct that is only the type of something stays a name, since who reaches its own fields
-uses the struct itself. Not so for a member that is promoted: a field or a method of an embedded
-type, reached through a value whose type the user never writes, as in `x := h.New(); x.V`, is a use
-of the embedded type and of no other. So a change of what a type embeds, or of what it is defined
-as, is not counted for such a user, though it is for one that writes the type: the review of round
-21 found it, in code that stops building, and comparing the texts would not see it either, since the
-text of the function is the same. What Go takes for the same, as `any` and `interface{}`,
+4096 bytes is written once, and is stood for by a digest of its own text. In the review of a change
+the revision is read with the paths that its packages have now — a package of the revision is the
+one that is in the same directory now, when its old path is of no package now — so the path of a
+module is in no text of a type, and decides neither an order nor a digest. A constant in a
+declaration is written as its value each time, as an alias is written as what it stands for; where
+the files for different systems declare a name in different ways, the name keeps a number of its
+own, since the text cannot say which value is of which system; and a text is written in one line, so
+that a type written on several lines inside another is the same as its alias. So one type has one
+text and another type another, whatever the order in which they are met and the names that lead
+there. As first corrected a long alias was stood for by a number of order, and the review of round
+22 found a hub whose callers stop building told Low, and three shapes with nothing changed told
+Medium; a search against the build of before, of 60,000 pairs of texts, 202,671 variables and 397
+whole histories, then found no answer that differs. The review of round 23 found the next one in the
+review of a change, where the texts of the revision were made with its own paths, which had decided
+an order and the digests before the paths of now took their place: a variable whose type embeds two
+long interfaces that start alike was told as changed for others when its module only got another
+path, in 2 of 8 paths, and two short interfaces of two modules in 9 of 12 (bug 131). And older than
+both: a length that a constant gives was written as a number of order, so that `func A([n]int,
+[3]int, [q]int, [q]int)` and `func A([n]int, [m]int, [4]int, [m]int)` had one text and a hub whose
+callers stop building was told Low, and a type written on several lines inside another differed from
+its alias by its indentation, a change that is none (bug 142). A search of 100,000 pairs of texts
+against the build of before, with the checker of Go asked which types are the same, found no pair
+told as the same where Go says another. A chain of defined types, or of aliases as type arguments,
+still doubles, in the checker of Go itself: `go build` takes 13.6 s at 24 levels of the first. A
+function that a variable is set to is compared by its signature, and one that is called there by
+what it gives. A struct that is only the type of something stays a name, since who reaches its own
+fields uses the struct itself. Not so for a member that is promoted: a field or a method of an
+embedded type, reached through a value whose type the user never writes, as in `x := h.New(); x.V`,
+is a use of the embedded type and of no other. So a change of what a type embeds, or of what it is
+defined as, is not counted for such a user, though it is for one that writes the type: the review of
+round 21 found it, in code that stops building, and comparing the texts would not see it either,
+since the text of the function is the same. What Go takes for the same, as `any` and `interface{}`,
 parentheses around a type or another order of the terms of a union, is no change, nor is another
 path for the whole module. Not followed: a field or a method that a variable of a type that is not
 exported is asked for, as in `var X = def.T` or `var X = d.Mk()`. Values are compared as they are
