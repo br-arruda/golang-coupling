@@ -242,17 +242,24 @@ func TestANameInTheCodeThatIsNotReadAsItIsActsOnNobody(t *testing.T) {
 	}
 }
 
-// Git writes the name of a directory as it is, and its own advice in lines below it.
+// Git writes the name of a directory as it is, also one that ends a line. What makes it fail here is a file .git with nothing of
+// what one has, of which every git that is supported gives the whole path.
 func TestTheWordsOfGitAreInOneLineWhateverTheyName(t *testing.T) {
-	root := filepath.Join(t.TempDir(), notLegible["line"])
-	write(t, filepath.Join(root, "go.mod"), "module example.com/line\n")
-	git(t, root, "init", "--quiet", "--initial-branch=main")
-	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
-	for _, flag := range []string{"--baseline", "--changed-since", "--history"} {
-		var stdout, stderr strings.Builder
-		status := run([]string{flag + "=1", root}, present, &stdout, &stderr)
-		if said := stderr.String(); status != 1 || !strings.Contains(said, "detected dubious ownership") || strings.Count(said, "\n") != 1 {
-			t.Errorf("golang-coupling %s exited %d and says %q, want 1 and one line with the words of git", flag, status, said)
+	names := map[string]string{notLegible["turned"]: `turned\u202e/.git`}
+	if runtime.GOOS != "windows" { // which takes no line break in a name
+		names[notLegible["line"]] = "line break/.git"
+	}
+	for name, want := range names {
+		root := filepath.Join(t.TempDir(), name)
+		write(t, filepath.Join(root, "go.mod"), "module example.com/named\n")
+		write(t, filepath.Join(root, ".git"), "nothing\n")
+		for _, flag := range []string{"--baseline", "--changed-since", "--history"} {
+			var stdout, stderr strings.Builder
+			status := run([]string{flag + "=1", root}, present, &stdout, &stderr)
+			said := stderr.String()
+			if status != 1 || !strings.HasPrefix(said, "golang-coupling: git failed: ") || !strings.HasSuffix(said, want+"\n") || strings.Count(said, "\n") != 1 {
+				t.Errorf("golang-coupling %s exited %d and says %q, want 1 and one line with the words of git, which end with %s", flag, status, said, want)
+			}
 		}
 	}
 }
