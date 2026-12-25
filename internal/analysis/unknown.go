@@ -119,17 +119,12 @@ func (a *Analysis) findUnknown(now *Analysis) unknown {
 	return unknown{slices.Sorted(maps.Keys(mayBe)), slices.Sorted(maps.Keys(onlyRead)), a.whereAre(counted)}
 }
 
-// mayBeStrongIn are the packages of which one is coupled with the other by more than a read, or may be so by what the code does with
-// a name that was not found.
+// mayBeStrongIn are the packages of which one may do more than read what the other one lacks. A strong coupling by what is there is
+// known, and shows by itself what it was.
 func mayBeStrongIn(reading *source.Reading) map[balance.Ends]bool {
 	strong := map[balance.Ends]bool{}
 	for _, each := range reading.Lost {
 		if !each.OnlyReads {
-			strong[balance.Ends{Source: each.Source.ImportPath, Target: each.Target.ImportPath}] = true
-		}
-	}
-	for _, each := range reading.Project.Couplings() {
-		if each.Strength.IsStrong() {
 			strong[balance.Ends{Source: each.Source.ImportPath, Target: each.Target.ImportPath}] = true
 		}
 	}
@@ -153,7 +148,7 @@ func (a *Analysis) withUnknown(notes []manifest.Note, of unknown) []manifest.Not
 		}
 		add(of.mayBeStrong, " It may do more than read those of %s (%s), as write one, give its address away or convert to it, so its couplings there are not compared: "+
 			"an issue about them is told apart, and fails no gate.")
-		add(of.onlyRead, " It only reads those of %s (%s), so a strong coupling there that is new is told as new, "+
+		add(of.onlyRead, " It only reads those of %s (%s), so a strong coupling there that is new or worse is told as such, unless what it wrote went through a type that was not found, "+
 			"while an issue about how many couplings a package has, or about what changes together, is told apart where one more would make it no new one, and fails no gate.")
 		return text
 	}))

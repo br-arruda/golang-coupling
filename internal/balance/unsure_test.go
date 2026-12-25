@@ -158,9 +158,9 @@ func TestAnIssueThatCountsNoCouplingIsAsideOnlyForItsOwnPackages(t *testing.T) {
 	}
 }
 
-// The code of the revision shows that what it used of the package was only read, so the coupling was no strong one, and the issue
-// came with the change. What is known of the coupling tells nothing of any other issue.
-func TestAStrongCouplingIsNewWhereTheRevisionOnlyReadWhatIsGone(t *testing.T) {
+// The code of the revision shows that what it used of the package was only read, so nothing that is gone made the coupling a strong one,
+// and the issue came, or rose, with the change. What is known of the coupling tells nothing of any other issue.
+func TestAStrongCouplingIsNewOrWorseWhereTheRevisionOnlyReadWhatIsGone(t *testing.T) {
 	project := tiedBy("a b")
 	coupling := map[Ends]bool{{"a", "b"}: true}
 	for name, test := range map[string]struct {
@@ -178,8 +178,8 @@ func TestAStrongCouplingIsNewWhereTheRevisionOnlyReadWhatIsGone(t *testing.T) {
 
 		got := Comparison{New: []Issue{issue}, Worsened: []Change{{Issue: issue}}, Resolved: []Issue{issue}}.SetAside(test.unsure, project, project, Limits{})
 
-		if (len(got.New) == 1) != test.isNew || len(got.Worsened)+len(got.Resolved) != 0 || len(got.New)+len(got.NotCompared) != 3 {
-			t.Errorf("%s: the comparison is %+v, want the new one as new: %t, and the others not compared", name, got, test.isNew)
+		if (len(got.New) == 1) != test.isNew || len(got.Worsened) != len(got.New) || len(got.Resolved) != 0 || len(got.New)+len(got.Worsened)+len(got.NotCompared) != 3 {
+			t.Errorf("%s: the comparison is %+v, want the new one as new and the worse one as worse: %t, and the others not compared", name, got, test.isNew)
 		}
 	}
 }

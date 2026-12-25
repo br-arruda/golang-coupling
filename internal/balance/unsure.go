@@ -2,6 +2,7 @@ package balance
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -15,8 +16,8 @@ type Ends struct{ Source, Target string }
 type Unsure struct {
 	Packages  map[string]bool
 	Couplings map[Ends]bool
-	// OnlyRead are those of Couplings of which the code of the revision shows that they were no strong ones, by what it did with
-	// each name that is gone. How many couplings there were, and whether two packages were tied, is as unsure by them.
+	// OnlyRead are those of Couplings that no name that is gone made strong ones, as the code of the revision shows by what it did
+	// with each: they were strong only by what is there. How many couplings there were, and whether two packages were tied, is as unsure by them.
 	OnlyRead map[Ends]bool
 	// Lacking are the couplings that the code of the revision has through what its files do not have, by the import paths there.
 	// Each may be one more than those that the revision shows, whatever became of its packages.
@@ -27,16 +28,35 @@ func (u Unsure) has(ends Ends) bool {
 	return u.Packages[ends.Source] || u.Packages[ends.Target] || u.Couplings[ends]
 }
 
-// isKnownAsNew says whether an issue that the revision does not show is new for sure: one about a strong coupling, which was not so.
-func (u Unsure) isKnownAsNew(issue Issue) bool {
-	return (issue.Kind == GlobalComplexity || issue.Kind == CascadingChangeRisk) && u.OnlyRead[Ends{issue.Source, issue.Target}] &&
+// isKnown says whether what the revision shows of an issue is all that there was: one about a strong coupling that nothing that is gone made
+// so. One that it does not show is then new.
+func (u Unsure) isKnown(issue Issue) bool {
+	return issue.isOfStrongCoupling() && u.OnlyRead[Ends{issue.Source, issue.Target}] &&
 		!u.Packages[issue.Source] && !u.Packages[issue.Target]
+}
+
+// lacksWayOf says whether the severity that the issue about a strong coupling had at the revision may be less than what it was: a
+// write there goes through something that was not found, and the code of its package used names that the files of the revision do not
+// have.
+func (u Unsure) lacksWayOf(change Change, before *coupling.Project) bool {
+	isLacking := func(each Ends) bool { return each.Source == change.Source }
+	if !change.Was.isOfStrongCoupling() || !slices.ContainsFunc(slices.Collect(maps.Keys(u.Couplings)), isLacking) {
+		return false
+	}
+	return slices.ContainsFunc(before.Couplings(), func(each coupling.Coupling) bool {
+		return each.Source.ImportPath == change.Was.Source && each.Target.ImportPath == change.Was.Target && before.LacksOnTheWay(each)
+	})
+}
+
+// isOfStrongCoupling says whether the issue is about one strong coupling.
+func (i Issue) isOfStrongCoupling() bool {
+	return i.Kind == GlobalComplexity || i.Kind == CascadingChangeRisk
 }
 
 // SetAside is the comparison with the issues that rest on what is not sure as not compared. They are of these two projects, with
 // these limits. An issue rests only on what it is about, and never on another coupling of its packages:
-//   - a Global Complexity or a Cascading Change Risk, on the coupling of its source with its target; a new one does not when the
-//     revision only read what is gone, as the coupling was no strong one then;
+//   - a Global Complexity or a Cascading Change Risk, on the coupling of its source with its target, unless the revision only read what
+//     is gone; one that is worse rests also on all that the writes of the revision went through;
 //   - a Hidden Coupling, on what ties its two packages, either of which may refer to the other;
 //   - a High Afferent Coupling, on the couplings whose target is its package, and a High Efferent Coupling on those whose source is:
 //     the ones that it counts;
@@ -56,10 +76,11 @@ func (c Comparison) SetAside(unsure Unsure, before, after *coupling.Project, lim
 	}
 	var aside, resolved []Issue
 	c.New = slices.DeleteFunc(slices.Clone(c.New), func(each Issue) bool {
-		return addWhen(!unsure.isKnownAsNew(each) && isUnsure(each, hub.mayHaveBeenOne), &aside, each)
+		return addWhen(!unsure.isKnown(each) && isUnsure(each, hub.mayHaveBeenOne), &aside, each)
 	})
 	c.Worsened = slices.DeleteFunc(slices.Clone(c.Worsened), func(each Change) bool {
-		return addWhen(isUnsure(each.Issue, func(of hub) bool { return of.mayHaveBeenAsBad(each) }), &aside, each.Issue)
+		isOne := !unsure.isKnown(each.Issue) && isUnsure(each.Issue, func(of hub) bool { return of.mayHaveBeenAsBad(each) })
+		return addWhen(isOne || unsure.lacksWayOf(each, before), &aside, each.Issue)
 	})
 	c.Resolved = slices.DeleteFunc(slices.Clone(c.Resolved), func(each Issue) bool {
 		return addWhen(isUnsure(each, hub.mayHaveBeenNone), &resolved, each)

@@ -471,10 +471,33 @@ func TestAWriteThatCameWithTheEndOfAGeneratedNameThatWasOnlyReadFailsTheGate(t *
 			if code != 1 || !strings.Contains(told, "New issues: 1 ") || !strings.Contains(told, "→ ./gen") || strings.Contains(told, "Not compared issues") {
 				t.Errorf("of %s, with %q ignored, the gate exits %d with\n%s\nwant 1, for the new issue", name, ignored, code, told)
 			}
-			const note = "It only reads those of 1 package (./gen), so a strong coupling there that is new is told as new, "
+			const note = "It only reads those of 1 package (./gen), so a strong coupling there that is new or worse is told as such, unless what it wrote went through a type that was not found, "
 			if strings.Contains(told, note) != (ignored != "\n") {
 				t.Errorf("of %s, with %q ignored, the notes are in\n%s\nwant %q only with the file ignored", name, ignored, told, note)
 			}
+		}
+	}
+}
+
+// The revision writes a variable, by a generated name that it only reads and that is gone. The change writes another one, of a type of the core,
+// so the issue goes from Low to High: the gate fails with the generated file ignored as with it in git.
+func TestAnIssueThatRisesBesideAGeneratedNameThatWasOnlyReadFailsTheGate(t *testing.T) {
+	const web = "package web\n\nimport \"ex.com/m/gen\"\n\nfunc Do() { %s }\n"
+	for _, ignored := range []string{"*.pb.go\n", "\n"} {
+		root := projectOf(t, map[string]string{"go.mod": "module ex.com/m\n", "web/web.go": fmt.Sprintf(web, "gen.W = gen.K"),
+			"gen/kept.go": "package gen\n\nimport \"ex.com/m/lib\"\n\nvar W int\n\nvar V lib.T\n", "gen/x.pb.go": "package gen\n\nconst K = 1\n",
+			"lib/lib.go": "package lib\n\ntype T struct{ F int }\n", ".gitignore": ignored, ".coupling.toml": "[subdomains]\ncore = ['lib']\nsupporting = ['gen', 'web']\n"})
+		git(t, root, "init", "--quiet", "--initial-branch=main")
+		git(t, root, "add", "--all")
+		git(t, root, "commit", "--quiet", "--message", "a start")
+		write(t, filepath.Join(root, "web", "web.go"), fmt.Sprintf(web, "gen.W = gen.J; gen.V.F = 1"))
+		write(t, filepath.Join(root, "gen", "x.pb.go"), "package gen\n\nconst J = 1\n")
+
+		var stdout, stderr strings.Builder
+		code := run([]string{"--check", "--baseline", "HEAD", root}, present, &stdout, &stderr)
+
+		if told := stdout.String(); code != 1 || !strings.Contains(told, "Worsened issues: 1\n") || strings.Contains(told, "Not compared issues") {
+			t.Errorf("with %q ignored, the gate exits %d with\n%s\nwant 1, for the issue that is worse", ignored, code, told)
 		}
 	}
 }

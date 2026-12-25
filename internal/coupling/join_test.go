@@ -27,6 +27,7 @@ func TestTwoReadingsOfAProjectAreJoined(t *testing.T) {
 		project.AddReference(use, of, call("F"))
 		project.AddReference(use, more, call("G"))
 		project.AddReference(use, more, call("G"))
+		project.AddMistakenWrite(use, of)
 		return project
 	}
 
@@ -39,6 +40,9 @@ func TestTwoReadingsOfAProjectAreJoined(t *testing.T) {
 		got = append(got, each.Target.ImportPath)
 		if want := map[bool]int{true: 2, false: 1}[each.Target == more]; len(each.References) != want {
 			t.Errorf("the coupling with %s has %d references, want %d", each.Target.ImportPath, len(each.References), want)
+		}
+		if want := each.Target != more; project.LacksOnTheWay(each) != want {
+			t.Errorf("a write of %s goes through something that was not found: %t, want %t", each.Target.ImportPath, !want, want)
 		}
 	}
 	if want := []string{more.ImportPath, one.ImportPath, other.ImportPath}; !slices.Equal(got, want) {
