@@ -160,6 +160,7 @@
         "basis": "None"
       },
       "functions": 1,
+      "methods": 0,
       "types": 0,
       "statements": 1,
       "couplings_out": 3,
@@ -174,6 +175,7 @@
         "basis": "None"
       },
       "functions": 1,
+      "methods": 0,
       "types": 0,
       "statements": 1,
       "couplings_out": 0,
@@ -188,6 +190,7 @@
         "basis": "Subdomain"
       },
       "functions": 0,
+      "methods": 1,
       "types": 1,
       "statements": 3,
       "couplings_out": 2,
@@ -203,6 +206,7 @@
         "basis": "Subdomain"
       },
       "functions": 1,
+      "methods": 0,
       "types": 1,
       "statements": 1,
       "couplings_out": 0,
@@ -217,6 +221,7 @@
         "basis": "Subdomain"
       },
       "functions": 0,
+      "methods": 0,
       "types": 2,
       "statements": 0,
       "couplings_out": 0,
@@ -231,6 +236,7 @@
         "basis": "Subdomain"
       },
       "functions": 1,
+      "methods": 1,
       "types": 1,
       "statements": 2,
       "couplings_out": 1,
@@ -245,6 +251,7 @@
         "basis": "Override"
       },
       "functions": 1,
+      "methods": 0,
       "types": 0,
       "statements": 6,
       "couplings_out": 3,
