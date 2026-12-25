@@ -1,7 +1,7 @@
 # ADR-008 — The review of a change is told by declarations, and the design review of the original is not ported whole
 
 **Date:** 2026-12-24
-**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed. Revised after the review of round 12: a struct changes for others, by the order or the number of its fields, where a literal of it with no keys was found. Revised with story 70: the packages whose tests may cover a change, as candidates. Revised again after the review of round 13: a literal with no keys depends on the sequence of the fields with their types, of any struct that an exported name leads to. Revised with story 71: the review starts with the issues that the change made. Revised again on 2026-12-25 with story 72 and bugs 103 and 113: the document for an agent, and a command that can be pasted into a POSIX shell and into PowerShell. Revised after the review of round 15: a field that stops being embedded, a struct with no name, the type of a variable and a name that a `//go:linkname` reaches; what the two analyses of a review share (story 115), and the issues of a package in focus (story 116).
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed. Revised after the review of round 12: a struct changes for others, by the order or the number of its fields, where a literal of it with no keys was found. Revised with story 70: the packages whose tests may cover a change, as candidates. Revised again after the review of round 13: a literal with no keys depends on the sequence of the fields with their types, of any struct that an exported name leads to. Revised with story 71: the review starts with the issues that the change made. Revised again on 2026-12-25 with story 72 and bugs 103 and 113: the document for an agent, and a command that can be pasted into a POSIX shell and into PowerShell. Revised after the review of round 15: a field that stops being embedded, a struct with no name, the type of a variable and a name that a `//go:linkname` reaches; what the two analyses of a review share (story 115), and the issues of a package in focus (story 116). Revised after the review of round 17: the kind of a declaration and the package that a name comes from are compared, and a path that goes up from a link is read as the system reads it.
 
 ## Context
 
@@ -68,7 +68,9 @@ package that uses the declaration depends on is not as it was, and as a change i
 
 - of a function or a method, its signature, with no name of a parameter, and never its body; the
   name of a type parameter is no change, and the type parameters of a method follow those of its
-  receiver in one sequence, so that a signature that takes one in place of the other has changed;
+  receiver in one sequence, so that a signature that takes one in place of the other has changed. A
+  method whose receiver was a value and became a pointer changed for others, as a value no longer
+  has it; the other way is a change inside;
 - of a type, what it is, without the members that are declarations of their own: the exported fields
   of a struct and the exported methods of an interface, each compared by itself;
 - of a struct, also the sequence of its fields with their types, where a literal of it with no keys
@@ -97,8 +99,8 @@ package that uses the declaration depends on is not as it was, and as a change i
   no longer has the fields and the methods that came with it. Those that are still used are listed
   under it. As first written the two had the same text and nothing was told, as the review of round
   15 found;
-- of a constant, its type and its value as it is written, since the value goes into the packages
-  that use it;
+- of a constant, its type and its value as Go computes it, so that `1000` and `1_000` are the same,
+  and as it is written where that is not known, since the value goes into the packages that use it;
 - of a variable, its type, with no name of a parameter or of a result; the value is inside. The type
   is the one that the type checker found, when it has a whole one at the revision and now. When it
   has not, the two texts decide, if each names the type: the one that is written, or the one of a
@@ -115,10 +117,17 @@ get a value of it. So is a name that is not exported and that a `//go:linkname` 
 of the project reaches, with that package among its users. The review took it for one that no other
 package sees, though a trace showed the use. Nothing that a `main` package declares is seen, since
 no package can import it: its changes are counted and listed only with `--all`. How the code is laid
-out, and its comments, are in no comparison. The declarations are compared by their texts, but for
-the type of a variable. One whose text is as it was is not told, though it may rest on another that
-changed, name another package by an import that changed, or be in a file that a build line now keeps
-from some systems. The output says so. Whether the values of a type can still be compared or be a
+out, and its comments, are in no comparison. The declarations are compared by their kind and by
+their texts, in which each name of another package is the import path that its file gives it, and
+what Go takes for the same is written in one way. The type of a variable and the value of a constant
+are compared where the reading tells them. The files of a changed package that did not change are
+compared too, as what they declare may rest on one that did. Not told are: a variable with the text
+that it had, when the type of its value was not found; a declaration of a package with no changed
+file, though it may rest on what changed in another, as the length of an array does on a constant;
+and a file that a build line now keeps from some systems. The output says so. As first written the
+kind was not compared and a name of another package was its letters, and the review of round 17
+found a constant that became a variable told as no change, and a function whose import now named
+another package told as changed inside. Whether the values of a type can still be compared or be a
 key of a map, whether it can still be converted to another struct type, and its layout in memory are
 not judged. The output says so. A struct with no name, inside a type, a variable or a signature, is
 compared whole, with its tags and the fields that it does not export: all of it makes the type, and
@@ -130,10 +139,12 @@ longer be assigned to; a field with another tag, which what reads the tags as th
 and which a struct with no name can no longer be assigned to; and a new field or method of a type
 that another embeds, or that embeds one, where a name may then come from two places. An exported
 method added to an interface is told as added, and not that the types that satisfied it no longer
-do. And four changes are told for others though nothing breaks: a type written by another of its
-names, as `[]byte` and `[]uint8`, `any` and `interface{}`, or an alias; a parameter of type `string`
-that became `any`; a struct that became a list of the same values; and a type defined from another
-with the same fields.
+do. And some changes are told for others though most users go on building. These are examples, and
+not a list of all: an alias written in a signature or a field in place of its type; a parameter that
+takes more than it did, as `string` that became `any` or `io.ReadWriter` that became `io.Reader`; a
+named interface in place of the same one written out; a struct that became a list of the same
+values; a type defined from another with the same fields; and a receiver written by an alias of a
+pointer.
 
 **What is compared on neither side.** A changed file that could not be read or that does not parse,
 on one side at least, is compared on none, and is told with its first error: what it declares would
@@ -193,7 +204,10 @@ typographic, or with a character that is not seen as it is gets no command and i
 gives each command as a list of arguments, which is what a program uses. The commands of this tool,
 the gate and the review from the merge base, have the path as the person typed it and the flags that
 change what is judged: `--config`, `--git-months`, `--max-deps` and `--max-dependents`. Without them
-the gate could judge by another configuration than the review. `go test` runs from the directory
+the gate could judge by another configuration than the review. A path is read as the system reads
+it: a `..` after a link is what is above the place that the link leads to, as the shell, git and `go
+test -C` take it, and so it is for every flag; a configuration whose name starts with `-` is printed
+with `./` before it, since PowerShell takes such a word apart. `go test` runs from the directory
 that the path stands for: none has to be named for `.` and `./...`, and `./shop/...` gives `go test
 -C ./shop`. As first written the `/...` stayed in the name of the directory, and the review of round
 15 got a command that Go refused. `cmd.exe` is not supported, as it takes no single quotes, and

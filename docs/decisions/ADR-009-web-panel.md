@@ -75,9 +75,18 @@ them is done.
   command, also where the panel has another word for the same thing (story 79).
 - The server is one of a person's machine, and is written as one that a page of another site may
   call: it answers only a request made to its own address, it sends a policy of content that allows
-  no other origin and no script written in the page, it gives lines only of a place that an
-  evidence of its document names, in a Go file below the analyzed directory, and every name of the
-  project enters the page as text.
+  no other origin and no script written in the page, it gives lines only of a place that an evidence
+  of its document names, in a Go file below the analyzed directory, and every name of the project
+  enters the page as text. A page names a thing as the terminal does (UX-002): the document of the
+  panel has the true path of a package, of a directory and of a file, and beside it the name as the
+  command prints it where that is another text, as for a character that is not seen or a byte that
+  is not UTF-8. An address is made from the path, with each such byte written by its number and each
+  `\` twice, so that no two have the same; it is for a link and for nothing else, and the search of
+  the pages compares what is typed with the true name and with the name of the page. The lines of a
+  file are asked by the name that the document gives, and a refusal names the file as the terminal
+  does. As first written the page showed the true name, two packages whose names are not UTF-8 had
+  one address, and after the first correction the search looked in the address (stories 79 and 81,
+  bug 103).
 - The views come one story at a time, each with only the controls that work: the grade, the
   structure and what was not analyzed first, then the issues with their evidence and source, the
   graph, the report, the impact, where to start, and the history.

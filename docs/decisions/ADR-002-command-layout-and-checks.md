@@ -176,7 +176,12 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   of a name from one of the text, so it is a net and does not replace the quoting. A document has
   the name itself, escaped as JSON does. JSON has only characters, so a byte of a name that is not
   UTF-8 is given as U+FFFD, and two names that differ only in such bytes read the same there. A text
-  shows the bytes.
+  shows the bytes. The report is Markdown, so a name is also written there so that a reader of
+  Markdown takes it whole: as code, between more backquotes than it has together; with `\|` for a
+  `|` in a cell of a table, in code and outside; and escaped in a sentence and in a note where it
+  would start a link, an emphasis or a tag. A test wants each row of every table of the report to
+  have as many cells as its header, for 45 names of that kind. Not escaped: what only one reader
+  takes, as `$a$` for a formula (stories 79 and 81).
 - The oldest git that is supported is 2.34, the one of Ubuntu 22.04. A job of the workflow runs
   every test with it, in a container, and `mise run oldest-git-check` does the same on a machine
   with Docker. With an older one no history and no revision is read: an analysis goes on and says

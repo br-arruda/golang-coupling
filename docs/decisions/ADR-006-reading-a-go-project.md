@@ -47,10 +47,20 @@ request, and for the history of the grade over several revisions.
   symbolic link to a directory is never followed, as for the go command. A package is read whole
   when every file that some choice of tags builds for the platform of the analysis was read (bug
   109): the system, the architecture, `cgo`, the compiler and the version of Go are fixed, and every
-  other tag is free, that of an experiment of Go too, since `GOEXPERIMENT` sets it for the same
-  platform; `boringcrypto` is told as `goexperiment.boringcrypto`, the only name that a build takes.
-  The name of a file and its constraint must both allow it, and which tags a file has is what
-  `go/build` says that it read, so a byte order mark or a comment before the constraint changes
+  other tag is free, that of an experiment that Go does not turn on by itself too, since
+  `GOEXPERIMENT` sets it for the same platform; `boringcrypto` is told as
+  `goexperiment.boringcrypto`, the only name that a build takes. With the platform come the tags
+  that Go sets by itself for it: the level `amd64.v1` and the experiments that are on by default in
+  the Go of `go.mod`. They are a list in the code that a test compares with the go command, because
+  what `go/build` gives follows the environment of the machine; that test needs a `go` command, and
+  fails when the Go that runs it sets other tags, so the list is changed with the Go of `go.mod`. An
+  experiment that is on is one that a build may turn off, so a file that needs it off is told with
+  `!goexperiment.x` and its package is not read whole, but for `regabiargs` and `regabiwrappers`,
+  which amd64 always has. Where the Go of a project turns on other experiments, the files read are
+  still those that the Go of the tool builds, as with the release tags. As first written none of
+  these tags was set, and a file that Go builds was left out, with the names in it told as not found
+  (bug 127). The name of a file and its constraint must both allow it, and which tags a file has is
+  what `go/build` says that it read, so a byte order mark or a comment before the constraint changes
   nothing. A file that no choice builds cannot declare what the built code uses, or that code would
   not compile; what it uses, and what changed in what it declares, stays unknown, and a note says
   so. More than eight free tags, or a constraint that cannot be read, count as a file that may be
