@@ -103,21 +103,27 @@ func stands(of named, other names) bool {
 	return owner == "" || other[owner] != nil
 }
 
-// changeOf judges what the text of a declaration has otherwise: one whose text is as it was is no change.
+// changeOf judges what a declaration has otherwise. One whose text is as it was may have changed for others all the same, by what
+// that rests on.
 func changeOf(was, is named, importable bool) Change {
-	switch {
-	case sameTexts(was, is, func(d declared) string { return d.Whole }) && source.SameOrder(was[0].Declared, is[0].Declared):
-		return ""
-	case importable && is[0].Visible:
-		return seenOf(was, is)
-	default:
-		return Inside
+	seen := Inside
+	if importable && is[0].Visible {
+		seen = seenOf(was, is)
 	}
+	isSame := was[0].Kind == is[0].Kind && sameTexts(was, is, func(d declared) string { return d.Whole }) && source.SameOrder(was[0].Declared, is[0].Declared)
+	if isSame && seen != Visible {
+		return ""
+	}
+	return seen
 }
 
-// seenOf says whether what another package depends on is not as it was. Of a variable that is its type: the one that the check
-// gave on the two sides or, when one of them has none, the one that the two texts name.
+// seenOf says whether what another package depends on is not as it was. What a declaration is, a constant, a variable, a type or a
+// function, is always a part of it: only a constant is the length of an array, and only a variable has an address. Of a variable it
+// is its type: the one that the check gave on the two sides or, when one of them has none, the one that the two texts name.
 func seenOf(was, is named) Change {
+	if was[0].Kind != is[0].Kind {
+		return Visible
+	}
 	isSame := was[0].Type == is[0].Type
 	if was[0].Type == "" || is[0].Type == "" {
 		if slices.ContainsFunc(slices.Concat(was, is), func(d declared) bool { return d.IsUntold }) {
