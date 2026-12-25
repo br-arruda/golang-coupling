@@ -74,6 +74,147 @@ func TestTheIssuesOfAPackageInFocusAreThoseOfItAloneAndThoseWithOtherPackages(t 
 	}
 }
 
+// many are parts that are more than any list has, each with its place.
+func many[T any](of func(at int) T) []T {
+	all := make([]T, 50)
+	for at := range all {
+		all[at] = of(at)
+	}
+	return all
+}
+
+// reviewWithMany has more than its limit in every list that has one, and in each part of these.
+func reviewWithMany() Review {
+	order, store := in("internal/order"), in("internal/store")
+	compared := changed()
+	compared.Project = withPackages(order, store)
+	for range 50 {
+		refer(compared.Project, order, store, coupling.VariableWrite)
+	}
+	compared.Project.Describe(store, coupling.Traits{Directory: directoryOf(store), Volatility: coupling.VolatilityEvidence{Subdomain: coupling.Core}})
+	compared.Baseline.Project = compared.Project
+	issues := many(func(int) balance.Issue {
+		return balance.Issue{Kind: balance.GlobalComplexity, Severity: balance.High, Source: order.ImportPath, Target: store.ImportPath}
+	})
+	compared.Baseline.Comparison = balance.Comparison{
+		New: issues, Resolved: issues, NotCompared: issues, Worsened: many(func(at int) balance.Change { return balance.Change{Issue: issues[at], Was: issues[at]} }),
+	}
+
+	directory := func(at int) string { return fmt.Sprintf("p%d", at) }
+	near := many(func(at int) review.Neighbour { return inShop(directory(at)) })
+	users := many(func(at int) review.User {
+		return review.User{Neighbour: near[at], References: make([]review.Reference, 50)}
+	})
+	packages := many(func(at int) review.Package {
+		return review.Package{Directory: directory(at), Dependents: near, Declarations: many(func(at int) review.Declaration {
+			return changedWith(review.Removed, fmt.Sprint("N", at), coupling.FunctionDeclaration, review.Uses{Found: users, Left: users})
+		})}
+	})
+	files := many(directory)
+	named := many(func(at int) review.Named { return review.Named{Directory: directory(at)} })
+	notCompared := many(func(int) review.NotCompared { return review.NotCompared{Files: files} })
+	return Review{Issues: &compared, Review: &review.Review{
+		Name: "shop", Revision: "v1", Commit: commitOfReview, Packages: packages,
+		Unknown: review.Unknown{
+			NotCompared: notCompared, Unversioned: notCompared, Broken: make([]review.Broken, 50),
+			Structs: named, Rearranged: named, Tagged: named, Promoted: named,
+		},
+		Tests: review.TestCandidates{
+			Without: near, Unread: near, Files: make([]review.TestFile, 50),
+			Packages: many(func(at int) review.Candidate { // each of a module of its own, so that each has a command
+				uses := many(func(at int) review.Used { return review.Used{Neighbour: near[at]} })
+				return review.Candidate{Neighbour: near[at], Module: directory(at), Changed: true, Uses: uses, Imports: near}
+			}),
+		},
+	}}
+}
+
+// The numbers are written here and not taken from the code, so that a limit that is another, or that a list no longer has, is seen.
+func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
+	const declarations = ".declarations"
+	tests := map[string]int{".packages": 20, ".packages.uses": 3, ".packages.tests_import": 3, ".commands": 20, ".with_no_test_file": 20, ".with_test_files_not_read": 20}
+	ofPackage := map[string]int{
+		".dependents.direct": 20, ".declarations.users": 3, ".declarations.users.references": 2,
+		".declarations.left_without_declaration": 3, ".declarations.left_without_declaration.references": 2,
+	}
+	change := map[string]int{
+		".changed_packages": 8, ".changed_packages" + declarations: 10, ".test_candidates.changed_test_files": 20,
+		".issues.new": 10, ".issues.worsened": 10, ".issues.resolved": 10, ".issues.not_compared": 10,
+		".issues.new.evidence": 2, ".issues.worsened.evidence": 2, ".issues.resolved.evidence": 2, ".issues.not_compared.evidence": 2,
+		".not_known.files_not_compared": 20, ".not_known.files_not_compared.files": 5, ".not_known.files_with_no_earlier_version": 20, ".not_known.files_with_no_earlier_version.files": 5,
+		".not_known.files_not_read_whole": 20, ".not_known.structs_with_no_literal_found": 20, ".not_known.structs_with_other_order_or_more_fields": 20,
+		".not_known.fields_with_another_tag": 20, ".not_known.new_members_among_embedded_types": 20,
+	}
+	focus := map[string]int{
+		".focus" + declarations: 20, ".issues.about_itself": 10, ".issues.with_others": 10, ".issues.with_others.evidence": 2,
+	}
+	for list, limit := range tests {
+		change[".test_candidates"+list], focus[".test_candidates"+list] = limit, limit
+	}
+	for list, limit := range ofPackage {
+		change[".changed_packages"+list], focus[".focus"+list] = limit, limit
+	}
+
+	of := reviewWithMany()
+	store, project := in("internal/store").ImportPath, of.Issues.Project
+	itself := many(func(int) balance.Issue {
+		return balance.Issue{Kind: balance.GodPackage, Source: store, Target: "a count"}
+	})
+	about := of.Packages[0]
+	about.ImportPath = store
+	for name, test := range map[string]struct {
+		document Agent
+		want     map[string]int
+	}{
+		"a change":           {Agent{Review: of}, change},
+		"a package in focus": {Agent{Review: of, Focus: &review.Focus{Package: about}, Project: project, Report: balance.Report{Issues: slices.Concat(itself, of.Issues.Baseline.Comparison.New)}}, focus},
+	} {
+		var document any
+		if err := json.Unmarshal([]byte(written(t, test.document)), &document); err != nil {
+			t.Fatal(err)
+		}
+		found := map[string]int{}
+		eachList("", document, func(list string, entries, cut int) {
+			if cut == 0 {
+				return // it has all of a list that is short here, which the map below then lacks
+			}
+			if entries+cut != 50 && !strings.HasSuffix(list, ".evidence") {
+				t.Errorf("in %s, %s has %d entries and %d cut, want 50 in all", name, list, entries, cut)
+			}
+			found[list] = entries
+		})
+		for list, limit := range test.want {
+			if found[list] != limit {
+				t.Errorf("in %s, %s has %d entries and the rest cut, want %d", name, list, found[list], limit)
+			}
+		}
+		for list := range found {
+			if _, isKnown := test.want[list]; !isKnown {
+				t.Errorf("in %s, %s is cut, and no limit is written here for it", name, list)
+			}
+		}
+	}
+}
+
+// eachList finds the lists that may be cut in a part of a document, each by the names of the fields that lead to it.
+func eachList(at string, part any, tell func(list string, entries, cut int)) {
+	switch part := part.(type) {
+	case []any:
+		for _, each := range part {
+			eachList(at, each, tell)
+		}
+	case map[string]any:
+		if entries, isList := part["entries"].([]any); isList {
+			tell(at, len(entries), int(part["cut"].(float64)))
+			eachList(at, entries, tell)
+			return
+		}
+		for name, each := range part {
+			eachList(at+"."+name, each, tell)
+		}
+	}
+}
+
 // Each list has more than its limit, but for the causes, of which there are never as many.
 func TestEachListOfAReviewForAnAgentHasItsFirstEntriesAndTheNumberOfTheOthers(t *testing.T) {
 	const more = maxAgentEntries + 3

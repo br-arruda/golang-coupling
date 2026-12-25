@@ -144,7 +144,7 @@ type agentIssue struct {
 	// HasChanged is there only where the change may have made the issue: not for one that was not compared, of which it is not
 	// known, nor for one of the package in focus.
 	HasChanged *bool `json:"has_changed_package,omitempty"`
-	// Causes are few, and there only for an issue with no changed package.
+	// Causes are there only for an issue with no changed package. They are few, one of each at most, and none is cut.
 	Causes *cutList[balance.Cause] `json:"causes,omitempty"`
 }
 
@@ -348,7 +348,7 @@ func (a Agent) issues() *agentIssues {
 				document.Was = issue.Was.Severity.String()
 			}
 			if issue.IsApart() {
-				causes := cutAt(maxAgentEntries, issue.Causes, same)
+				causes := cutAt(len(issue.Causes), issue.Causes, same)
 				document.Causes = &causes
 			}
 			return document
