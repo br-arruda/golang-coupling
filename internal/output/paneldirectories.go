@@ -5,13 +5,17 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 // panelDirectory is a directory with more than one package below it, as a page shows it: what is in it, and what ties it to
 // the rest of the project. The first of the list is the analyzed one, which has nothing outside it.
 type panelDirectory struct {
-	// Path is from the analyzed directory, and empty for that one.
+	// Path is from the analyzed directory, as addressOf writes it, and empty for that one.
 	Path string `json:"path"`
+	// Name is what the terminal prints for the directory, with "/" at its end, where it is another text than "./", the path and "/".
+	Name string `json:"name,omitempty"`
 	// Packages is how many were read below it, its own with them.
 	Packages int `json:"packages"`
 	// NotRead is how many more there are of which nothing but what uses them is known, so that Out may be more than told.
@@ -89,7 +93,7 @@ type directoryTree struct {
 func directoriesWith(packages []panelPackage) []panelDirectory {
 	root := newDirectoryNode("")
 	for place, each := range packages {
-		root.put(each.Path, place)
+		root.put(each.directory, place)
 	}
 	tree := directoryTree{packages: packages, steps: make([][]step, len(packages))}
 	tree.add("", root.first())
@@ -100,7 +104,7 @@ func directoriesWith(packages []panelPackage) []panelDirectory {
 // add puts in the list a directory with what the node has, and gives its place and the packages below it.
 func (t *directoryTree) add(path string, node *directoryNode) (place int, below []int) {
 	place = len(t.directories)
-	t.directories = append(t.directories, panelDirectory{Path: path, Entries: []panelPlace{}})
+	t.directories = append(t.directories, panelDirectory{Path: addressOf(path), Name: nameOfDirectory(path), Entries: []panelPlace{}})
 	put := func(at panelPlace, packages []int) {
 		of := &t.directories[place]
 		for _, pkg := range packages {
@@ -127,6 +131,14 @@ func (t *directoryTree) add(path string, node *directoryNode) (place int, below 
 		put(panelPlace{Directory: &directory}, packages)
 	}
 	return place, below
+}
+
+// nameOfDirectory is nothing for a name that is as its address, which is all of them but for the odd ones.
+func nameOfDirectory(path string) string {
+	if shown := directoryName(path + "/"); shown != coupling.DirectoryName(addressOf(path)+"/") {
+		return shown
+	}
+	return ""
 }
 
 // ties are, for a directory, the packages that it is tied to, by the entry that they are under.

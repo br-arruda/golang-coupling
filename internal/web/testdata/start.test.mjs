@@ -114,6 +114,12 @@ test('a file and a package whose names have HTML in them are texts', () => {
     assert.equal(page.textContent.split(odd).length - 1, 5);
 });
 
+test('a file is shown as the terminal prints it', () => {
+    const [name, other] = [String.raw`"zero\u200bw/a.go"`, String.raw`"x\xff/a.go"`];
+    const panel = shop(startWith({}, { pairs: [{ file_a: 'zero\u200bw/a.go', name_a: name, file_b: other, commits: '3', ratio: '100%' }], lists: [{ name: 'ratio', order: '', total: 1, pairs: [0] }] }));
+    assert.deepEqual(rows(together(panel)).at(-1).split(' | ').slice(0, 2), [name, other]);
+});
+
 test('the pairs have another order, which is a link with an address of its own and stays at the pairs', async () => {
     const browser = await browserAt('#/start/', shop());
     const pairs = () => rows(all(document.getElementById('content'), 'table')[0]).slice(1).map(row => row.split(' | ')[1]);

@@ -123,6 +123,12 @@ test('the report is asked for when its view opens, and only once', async () => {
     assert.deepEqual(browser.asked, ['/api/report']);
 });
 
+test('an address with a name after the one of the report is of no page, and asks for no report', async () => {
+    const browser = await browserAt('#/report/x', shop());
+    assert.match(browser.text, /There is no such page/);
+    assert.deepEqual(browser.asked, []);
+});
+
 test('the wait for the report is seen and heard', async () => {
     const browser = await loaded('#/');
     const answer = browser.slow();

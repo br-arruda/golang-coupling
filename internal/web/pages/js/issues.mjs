@@ -88,7 +88,7 @@ export function issuePage(panel, id, open, code) {
             el('p', { class: 'standing' }, badge(issue), el('span', null, issue.standing))),
         el('div', { class: 'halves' },
             el('section', { 'aria-labelledby': 'found' }, el('h2', { id: 'found' }, 'What was found'),
-                el('p', null, prose(issue.description)), el('p', { class: 'quiet' }, prose(kind.why))),
+                el('p', null, withPaths(issue.description)), el('p', { class: 'quiet' }, prose(kind.why))),
             el('section', { 'aria-labelledby': 'to-do' }, el('h2', { id: 'to-do' }, 'What to do'), el('p', null, prose(issue.suggestion)))),
         el('section', { 'aria-labelledby': 'evidence' }, el('h2', { id: 'evidence' }, 'Evidence'),
             el('p', { class: 'quiet' }, kind.evidence), evidenceIn(panel, issue, open, code))));
@@ -100,8 +100,8 @@ function evidenceIn(panel, issue, open, code) {
         return at === undefined ? null : el('p', null, 'See what the volatility of the package rests on: ', linkTo(panel, { package: at }));
     }
     const items = issue.evidence.map((evidence, i) => {
-        const { file, line, what } = evidence;
-        const told = [el('span', { class: 'place' }, pathParts(line ? `${file}:${line}` : file)), el('span', { class: 'what' }, what), manyMore(panel, evidence)];
+        const { line, what } = evidence;
+        const told = [el('span', { class: 'place' }, pathParts(line ? `${fileName(evidence)}:${line}` : fileName(evidence))), el('span', { class: 'what' }, what), manyMore(panel, evidence)];
         if (!line) return el('li', { class: 'told' }, told);
         const id = `evidence-${i}`;
         return el('li', null, el('details', { id, ...(open.includes(id) && { open: '' }) },
@@ -116,6 +116,9 @@ function manyMore(panel, { package: at, references }) {
     const pkg = panel.packages[at];
     return el('span', { class: 'quiet' }, pathParts(pkg.name), `, ${count(references, 'reference')}`);
 }
+
+/** The name of the file of an evidence, as the terminal prints it. */
+const fileName = ({ file, name = file }) => name;
 
 /** The place of an evidence, which is what the server gives lines around. */
 export const keyOf = ({ file, line }) => `${file}:${line}`;
@@ -136,20 +139,20 @@ const rangeOf = ({ lines }) => `lines ${lines[0].number} to ${lines.at(-1).numbe
 const failureOf = tries => (tries > 1 ? `The lines still could not be shown, after ${tries} tries.` : 'The lines could not be shown.');
 
 /** What is said of the lines to a person who does not see them arrive. */
-export function saidOf({ file }, { around, why, isTrying, tries }) {
-    if (isTrying) return `Loading the lines of ${file}…`;
-    return why ? failureOf(tries) : `${file}, ${rangeOf(around)}`;
+export function saidOf(evidence, { around, why, isTrying, tries }) {
+    if (isTrying) return `Loading the lines of ${fileName(evidence)}…`;
+    return why ? failureOf(tries) : `${fileName(evidence)}, ${rangeOf(around)}`;
 }
 
 /** The code around a place: what the server gave, why it gave nothing, or that it is awaited. */
-export function linesOf({ file, line }, id, state = {}) {
+export function linesOf(evidence, id, state = {}) {
     const { around, why, isRefused, isTrying, tries } = state;
     if (around) {
         const { lines, changed } = around;
         return [
             changed ? el('p', { class: 'notice' }, 'This file changed after the analysis began, so the line may be another. Run the command again to see it as it is now.') : null,
-            el('pre', { tabindex: '0', role: 'group', 'aria-label': `${file}, ${rangeOf(around)}` }, el('span', { class: 'whole' }, lines.map(each => {
-                const isIt = each.number === line;
+            el('pre', { tabindex: '0', role: 'group', 'aria-label': `${fileName(evidence)}, ${rangeOf(around)}` }, el('span', { class: 'whole' }, lines.map(each => {
+                const isIt = each.number === evidence.line;
                 return el(isIt ? 'mark' : 'span', { class: 'line' }, el('span', { class: 'at' }, each.number),
                     el('span', { class: 'text' }, each.text, each.cut ? el('span', { class: 'quiet' }, ' … the line goes on') : null, '\n'));
             }))),
@@ -157,7 +160,7 @@ export function linesOf({ file, line }, id, state = {}) {
     }
     if (!why) return el('p', { class: 'quiet wait' }, 'Loading the lines…');
     return el('div', { class: 'failure' },
-        el('p', null, `${failureOf(tries)} `, isRefused ? prose(why) : `The command that serves this panel may have ended (${why}).`),
+        el('p', null, `${failureOf(tries)} `, isRefused ? withPaths(why) : `The command that serves this panel may have ended (${why}).`),
         el('p', null, isRefused ? 'Run the command again to analyze the project as it is now: ' : 'Start it again, then try again: ', command('golang-coupling --web')),
         el('button', { type: 'button', 'data-does': 'read', 'data-evidence': id, 'aria-disabled': Boolean(isTrying) }, isTrying ? 'Trying…' : 'Try again'));
 }

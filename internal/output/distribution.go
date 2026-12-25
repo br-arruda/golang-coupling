@@ -54,11 +54,11 @@ func (d dimension) table(couplings []coupling.Coupling, name, meaning string, me
 	return table([]string{name, "Count", "%", meaning}, rows)
 }
 
-// table is one of Markdown.
+// table is one of Markdown, which reads a "|" of a cell as the end of it, in code too, but after a "\".
 func table(header []string, rows [][]string) string {
 	text := "| " + strings.Join(header, " | ") + " |\n" + strings.Repeat("|---", len(header)) + "|\n"
 	for _, row := range rows {
-		text += "| " + strings.Join(row, " | ") + " |\n"
+		text += "| " + strings.Join(listOf(row, func(cell string) string { return strings.ReplaceAll(cell, "|", `\|`) }), " | ") + " |\n"
 	}
 	return text
 }
@@ -93,12 +93,12 @@ func (r Report) worstBalanced(inside []coupling.Coupling) string {
 		table([]string{"Source", "Target", "Strength", "Distance", "Volatility", "Score", "Classification", "Strongest Reference"}, rows))
 }
 
-func (r Report) quoted(pkg coupling.Package) string { return "`" + nameOf(r.Project, pkg) + "`" }
+func (r Report) quoted(pkg coupling.Package) string { return asCode(nameOf(r.Project, pkg)) }
 
 // strongestReference names the first of the strongest kind, the one that the description of an issue names too. A coupling
 // that scores below 1 is strong, and the references that make one strong all have a name.
 func strongestReference(c coupling.Coupling) string {
 	at := slices.IndexFunc(c.References, func(each coupling.Reference) bool { return each.Kind.Strength() == c.Strength })
 	reference := c.References[at]
-	return fmt.Sprintf("%s of `%s` at %s", reference.Kind, legible.Name(reference.Name), placeOf(reference.File, reference.Line))
+	return fmt.Sprintf("%s of %s at %s", reference.Kind, asCode(legible.Name(reference.Name)), inProse(placeOf(reference.File, reference.Line)))
 }

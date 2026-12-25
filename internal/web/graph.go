@@ -406,7 +406,8 @@ func (g graphs) titleOf(of scope) (title, name string) {
 			name = "the package at the root of the project"
 		}
 	case of.Directory != "":
-		before, name = "The couplings inside ", directoryName(of.Directory)
+		at := slices.IndexFunc(g.document.Directories, func(each directoryRead) bool { return each.Path == of.Directory })
+		before, name = "The couplings inside ", directoryName(g.document.Directories[at])
 	default:
 		name = "the whole project"
 	}
@@ -414,7 +415,9 @@ func (g graphs) titleOf(of scope) (title, name string) {
 }
 
 // directoryName is as the pages and the terminal have it.
-func directoryName(path string) string { return "./" + path + "/" }
+func directoryName(directory directoryRead) string {
+	return cmp.Or(directory.Name, "./"+directory.Path+"/")
+}
 
 func (g graphs) above(asked question) []upwards {
 	if asked.scope == (scope{}) {
@@ -511,8 +514,8 @@ func (d *drawing) lineOf(each tie) line {
 		Classification: each.Classification, Score: each.Score, References: each.References, History: each.History,
 	}
 	if each.Module != nil {
-		path := d.document.Modules[*each.Module].Path
-		told.To = d.nodeOf(node{Path: path, Name: path, Kind: "module"})
+		module := d.document.Modules[*each.Module]
+		told.To = d.nodeOf(node{Path: module.Path, Name: cmp.Or(module.Name, module.Path), Kind: "module"})
 	} else {
 		told.To = d.packageAt(each.Target)
 	}
@@ -747,14 +750,15 @@ func (d *drawing) addInside() {
 		}
 		for _, entry := range directory.Entries {
 			if entry.Directory != nil {
-				d.Inside = append(d.Inside, d.wayTo(scope{Directory: d.document.Directories[*entry.Directory].Path}))
+				d.Inside = append(d.Inside, d.wayTo(d.document.Directories[*entry.Directory]))
 			}
 		}
 	}
 }
 
-func (d *drawing) wayTo(other scope) way {
-	told := way{Path: other.Directory, Name: directoryName(other.Directory), Query: d.of(other)}
+func (d *drawing) wayTo(directory directoryRead) way {
+	other := scope{Directory: directory.Path}
+	told := way{Path: directory.Path, Name: directoryName(directory), Query: d.of(other)}
 	for place := range d.document.Packages {
 		if d.has(other, place) {
 			told.Packages++

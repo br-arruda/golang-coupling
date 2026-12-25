@@ -29,14 +29,19 @@ func placeOf(file string, line int) string { return fmt.Sprintf("%s:%d", legible
 // of names the source or the target of an issue. What is no package of the project, as a count, stays as it is.
 func (n names) of(sourceOrTarget string) string { return cmp.Or(n[sourceOrTarget], sourceOrTarget) }
 
-// tie names the source and the target of an issue between these quotes, once when they are the same, for a person.
-func (n names) tie(issue balance.Issue, quote string) string {
-	source := quote + legible.Name(n.of(issue.Source)) + quote
+// tie names the source and the target of an issue, once when they are the same, for a person.
+func (n names) tie(issue balance.Issue) string { return n.tieIn(issue, asItIs) }
+
+// tieIn does the same with each name written so.
+func (n names) tieIn(issue balance.Issue, write func(name string) string) string {
+	source := write(legible.Name(n.of(issue.Source)))
 	if issue.Target == issue.Source {
 		return source
 	}
-	return source + " → " + quote + legible.Name(n.of(issue.Target)) + quote
+	return source + " → " + write(legible.Name(n.of(issue.Target)))
 }
+
+func asItIs(name string) string { return name }
 
 // line tells an issue in a line of a list of a plain text.
 func (n names) line(issue balance.Issue) string { return n.told(balance.Change{Issue: issue}, "") }
@@ -52,7 +57,7 @@ func (n names) change(issue balance.Change) string {
 
 // told tells an issue with this mark after its kind. A score that follows from a count is not told, as the count is.
 func (n names) told(issue balance.Change, mark string) string {
-	severity, kind, tie := fmt.Sprintf("[%s]", issue.Severity), string(issue.Kind)+mark, n.tie(issue.Issue, "")
+	severity, kind, tie := fmt.Sprintf("[%s]", issue.Severity), string(issue.Kind)+mark, n.tie(issue.Issue)
 	was, isNew := issue.Was, issue.Was == balance.Issue{}
 	if !isNew && was.Severity != issue.Severity {
 		severity += fmt.Sprintf(" (was %s)", was.Severity)
