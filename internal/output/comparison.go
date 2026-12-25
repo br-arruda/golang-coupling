@@ -47,6 +47,9 @@ func (c Comparison) Write(w io.Writer) error {
 		numbers = append(numbers, fmt.Sprintf("Not compared: %d", len(changed.NotCompared)))
 		notCompared = c.list("Issues Not Compared:", namesOf(c.Project), balance.NewOnes(changed.NotCompared))
 	}
+	if len(changed.OfTestSupport) > 0 {
+		numbers = append(numbers, fmt.Sprintf("Of test support now: %d", len(changed.OfTestSupport)))
+	}
 	return writeText(w, joined("\n",
 		c.heading("Coupling Baseline Diff"),
 		section("Issues:", numbers...),
@@ -54,8 +57,18 @@ func (c Comparison) Write(w io.Writer) error {
 		c.list("Resolved Issues:", namesOf(c.Baseline.Project), balance.NewOnes(changed.Resolved)),
 		c.list("Worsened Issues:", namesOf(c.Project), changed.Worsened),
 		notCompared,
+		c.ofTestSupport(),
 		c.closing(),
 	))
+}
+
+// ofTestSupport tells the issues that are not resolved, as what they rest on is test support now, and is empty when there is none.
+func (c Comparison) ofTestSupport() string {
+	issues := c.Baseline.Comparison.OfTestSupport
+	if len(issues) == 0 {
+		return ""
+	}
+	return c.list("Issues Not Resolved, as What They Rest On Is Test Support Now:", namesOf(c.Baseline.Project), balance.NewOnes(issues))
 }
 
 func (c Comparison) heading(title string) string {

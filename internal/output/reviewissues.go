@@ -28,6 +28,9 @@ func (r Review) issues() string {
 	if notCompared := len(changed.NotCompared); notCompared > 0 {
 		lines[0] += fmt.Sprintf(", not compared: %d", notCompared)
 	}
+	if ofSupport := len(changed.OfTestSupport); ofSupport > 0 {
+		lines[0] += fmt.Sprintf(", of test support now: %d", ofSupport)
+	}
 	for _, limit := range []string{r.Issues.Report.Reason.WorstCaseNote, r.Issues.Report.Cap()} {
 		if limit != "" {
 			lines = append(lines, limit)
@@ -45,7 +48,8 @@ func (r Review) issues() string {
 			listBelow("Worsened"+where, r.attributed(found.Worsened, isApart, now)...),
 			listBelow("Resolved"+where, r.attributed(found.Resolved, isApart, then)...))
 	}
-	parts = append(parts, listBelow("Not compared, as nobody knows what they were at "+r.since()+":", r.attributed(unattributed(changed.NotCompared), false, now)...))
+	parts = append(parts, listBelow("Not compared, as nobody knows what they were at "+r.since()+":", r.attributed(unattributed(changed.NotCompared), false, now)...),
+		listBelow("Not resolved, as what they rest on is test support now and was not at "+r.since()+":", r.attributed(unattributed(changed.OfTestSupport), false, then)...))
 	return joined("", append(parts, listBelow("A review fails no pipeline. For a gate on what is new or rose in severity:", r.shown(r.gateCommand())))...)
 }
 
@@ -120,10 +124,12 @@ type issuesDocument struct {
 	Worsened []worsenedAttributedDocument `json:"worsened_issues"`
 	Resolved []attributedDocument         `json:"resolved_issues"`
 	// NotCompared is there only when nobody knows what some packages were at the revision, as in differenceDocument.
-	NotCompared []comparedDocument  `json:"not_compared_issues,omitempty"`
-	Unchanged   int                 `json:"unchanged"`
-	ScoreDelta  deltaNumber         `json:"score_delta"`
-	Grades      gradeChangeDocument `json:"grade_change"`
+	NotCompared []comparedDocument `json:"not_compared_issues,omitempty"`
+	// OfTestSupport is as in differenceDocument.
+	OfTestSupport []comparedDocument  `json:"test_support_issues,omitempty"`
+	Unchanged     int                 `json:"unchanged"`
+	ScoreDelta    deltaNumber         `json:"score_delta"`
+	Grades        gradeChangeDocument `json:"grade_change"`
 	// Gate is null when the path or the revision has a character that no command shows.
 	Gate *commandDocument `json:"gate_command"`
 }
@@ -161,6 +167,7 @@ func (r Review) issuesDocument() *issuesDocument {
 	}
 	now, names := evidenceOf(r.Issues.Project, r.CoChanges), namesOf(r.Issues.Project)
 	worsened := now.worsened(names)
+	then, namesOfThen := evidenceOf(baseline.Project, baseline.CoChanges), namesOf(baseline.Project)
 	var gate *commandDocument
 	if command := r.gateCommand(); command != nil {
 		document := command.document()
@@ -171,9 +178,10 @@ func (r Review) issuesDocument() *issuesDocument {
 		Worsened: listOf(found.Worsened, func(issue balance.Attributed) worsenedAttributedDocument {
 			return worsenedAttributedDocument{worsened(issue.Change), placed(issue)}
 		}),
-		Resolved:    listOf(found.Resolved, on(evidenceOf(baseline.Project, baseline.CoChanges), namesOf(baseline.Project))),
-		NotCompared: listOf(changed.NotCompared, now.compared(names)),
-		Unchanged:   changed.Unchanged, ScoreDelta: deltaNumber(changed.ScoreDelta),
+		Resolved:      listOf(found.Resolved, on(then, namesOfThen)),
+		OfTestSupport: listOf(changed.OfTestSupport, then.compared(namesOfThen)),
+		NotCompared:   listOf(changed.NotCompared, now.compared(names)),
+		Unchanged:     changed.Unchanged, ScoreDelta: deltaNumber(changed.ScoreDelta),
 		Grades: gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()}, Gate: gate,
 	}
 }

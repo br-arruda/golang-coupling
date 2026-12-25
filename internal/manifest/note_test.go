@@ -357,9 +357,17 @@ func TestThePairsWhoseTiesCouldNotBeReadAreTold(t *testing.T) {
 	expectNotes(t, Facts{TiesNotRead: 3}, told{"ties-not-read", "The repository lacks earlier versions of files, so of 3 pairs" + follows})
 }
 
+func TestThePackagesThatMayBeTestSupportAreToldAsCodeOfTheProduct(t *testing.T) {
+	const area, takes = "test-support-not-known", " that is no test has a declaration that takes a type of a test, as `testing.T` or `testing.TB`, and code of the project that was not read may import "
+	expectNotes(t, Facts{MayBeTestSupport: []string{"./tests"}},
+		told{area, "1 package (./tests) counts as code of the product, and may be test support: each file of it" + takes + "it or not."})
+	expectNotes(t, Facts{MayBeTestSupport: []string{"./tests", "./kit"}},
+		told{area, "2 packages (./kit and ./tests) count as code of the product, and may be test support: each file of them" + takes + "them or not."})
+}
+
 func TestThePackagesReadAsTestsAreToldWithTheirNamesAndTheRule(t *testing.T) {
 	one, two := Facts{TestSupport: []string{"./tests"}}, Facts{TestSupport: []string{"./tests", "./kit/testing"}}
-	const rule = " that is no test imports `testing`, and no code of the product that was found imports "
+	const rule = " that is no test has a declaration that takes a type of a test, as `testing.T` or `testing.TB`, and no code of the product that was found imports "
 	expectNotes(t, one, told{"test-support", "1 package (./tests) is test support, so it was read as test files are, and the couplings in it are not reported: " +
 		"each file of it" + rule + "it."})
 	expectNotes(t, two, told{"test-support", "2 packages (./kit/testing and ./tests) are test support, so they were read as test files are, and the couplings in them are not reported: " +

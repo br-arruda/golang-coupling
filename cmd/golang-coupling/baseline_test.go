@@ -358,6 +358,47 @@ func TestAnIssueThroughAGeneratedNameThatChangedIsNotComparedInAReviewEither(t *
 	wantSaidOnce(t, string(marshalled(t, at(t, document, "not_analyzed", "notes_of_revision"))), strings.ReplaceAll(note, "./gen", `\"./gen\"`))
 }
 
+// The change makes the package that has the issue test support, by a parameter that nobody uses. The issue is told, and not as resolved.
+func TestAnIssueOfAPackageThatIsTestSupportNowIsNotToldAsResolved(t *testing.T) {
+	const store = "package store\n\nimport \"ex.com/m/hub\"\n\nfunc Save() { hub.X = 1 }\n"
+	root := projectOf(t, map[string]string{"go.mod": "module ex.com/m\n", "hub/hub.go": "package hub\n\nvar X int\n", "store/store.go": store, ".coupling.toml": "[subdomains]\ncore = ['**']\n"})
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "a start")
+	write(t, filepath.Join(root, "store", "store.go"), "package store\n\nimport (\n\t\"testing\"\n\n\t\"ex.com/m/hub\"\n)\n\nfunc Save() { hub.X = 1 }\n\nfunc open(testing.TB) {}\n")
+	const issue = "[High] Cascading Change Risk: ./store → ./hub\n"
+
+	wantSaidOnce(t, succeed(t, "--check", "--baseline", "HEAD", root),
+		"\nIssues of test support now: 1, which are not resolved and do not fail the gate: the grade no longer counts them.\nStatus: ✅ PASSED\n",
+		"\nIssues Not Resolved, as What They Rest On Is Test Support Now:\n  - "+issue)
+	wantSaidOnce(t, succeed(t, "--baseline", "HEAD", root), "  Resolved: 0\n", "  Of test support now: 1\n", "Resolved Issues:\n  (none)\n",
+		"\nIssues Not Resolved, as What They Rest On Is Test Support Now:\n  - "+issue)
+	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", root), "resolved: 0, no worse than they were: 0, of test support now: 1\n",
+		"  Not resolved, as what they rest on is test support now and was not at HEAD:\n    - "+issue)
+	for _, flag := range []string{"--baseline", "--changed-since"} {
+		wantSaidOnce(t, succeed(t, flag, "HEAD", "--json", root), `"resolved_issues": []`, `"test_support_issues": [`)
+	}
+	told := at(t, agentOf(t, "--changed-since", "HEAD", root), "issues")
+	if len(at(t, told, "resolved", "entries").([]any)) != 0 || at(t, told, "of_test_support", "entries", 0, "issue_type") != "Cascading Change Risk" {
+		t.Errorf("the issues for an agent are %v, want one of test support and none that is resolved", told)
+	}
+}
+
+// What the change made the product import, or stopped to help tests, is new.
+func TestAnIssueOfAPackageThatWasTestSupportIsNew(t *testing.T) {
+	const store = "package store\n\nimport (\n\t\"testing\"\n\n\t\"ex.com/m/hub\"\n)\n\nfunc Save(testing.TB) { hub.X = 1 }\n"
+	root := projectOf(t, map[string]string{"go.mod": "module ex.com/m\n", "hub/hub.go": "package hub\n\nvar X int\n", "store/store.go": store, ".coupling.toml": "[subdomains]\ncore = ['**']\n"})
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "a start")
+	write(t, filepath.Join(root, "use", "use.go"), "package use\n\nimport _ \"ex.com/m/store\"\n")
+
+	var stdout, stderr strings.Builder
+	if status := run([]string{"--check", "--baseline", "HEAD", root}, present, &stdout, &stderr); status != 1 || strings.Contains(stdout.String(), "est support now") {
+		t.Errorf("the gate exited %d with\n%s%s\nwant 1 and no issue of test support", status, stdout.String(), stderr.String())
+	}
+}
+
 // The revision only read a generated name that is gone, and the change writes a variable of the same package: the gate fails with the
 // generated file ignored as with it in git.
 func TestAWriteThatCameWithTheEndOfAGeneratedNameThatWasOnlyReadFailsTheGate(t *testing.T) {

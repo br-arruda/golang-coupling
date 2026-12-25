@@ -92,6 +92,8 @@ type manifestDocument struct {
 type unseenDocument struct {
 	Area        string `json:"area"`
 	Description string `json:"description"`
+	// Names are all of those of a note that writes only the first.
+	Names []string `json:"names,omitempty"`
 }
 
 // historyDocument has nothing but its first field when no history was read.
@@ -220,12 +222,15 @@ func manifestOf(unseen manifest.Manifest) manifestDocument {
 		BlindSpots: listOf(unseen.BlindSpots, func(spot manifest.BlindSpot) unseenDocument {
 			return unseenDocument{Area: spot.Name, Description: spot.Description}
 		}),
-		Notes: listOf(unseen.Notes, noteDocument),
+		Notes: noteDocuments(unseen.Notes, unseen.Names),
 	}
 }
 
-func noteDocument(note manifest.Note) unseenDocument {
-	return unseenDocument{Area: note.Name, Description: note.Text}
+// noteDocuments has the notes with all the names of those that do not write each, which are given by the name of the note.
+func noteDocuments(notes []manifest.Note, names map[string][]string) []unseenDocument {
+	return listOf(notes, func(note manifest.Note) unseenDocument {
+		return unseenDocument{Area: note.Name, Description: note.Text, Names: names[note.Name]}
+	})
 }
 
 func historyOf(history balance.History) historyDocument {

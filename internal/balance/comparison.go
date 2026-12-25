@@ -19,6 +19,9 @@ type Comparison struct {
 	// NotCompared are the issues that would be in the first three lists and are about packages of which nobody knows what they
 	// were: those of the later report, and then those of the earlier one.
 	NotCompared []Issue
+	// OfTestSupport are issues that only the earlier report has, and that are not resolved: what they rest on is test support in the
+	// later project, which reads it as test files, and was of the product in the earlier one.
+	OfTestSupport []Issue
 	// ScoreDelta is the later balance score less the earlier one.
 	ScoreDelta    float64
 	Before, After Grade
