@@ -6,6 +6,7 @@ script="$(cd "$(dirname "$0")" && pwd)/lint-automation.sh"
 directory="$(mktemp -d)"
 trap 'rm -rf "$directory"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null
+export SHELLCHECK_OPTS='--exclude=SC2086' ZIZMOR_NO_EXIT_CODES=true # what a machine has is not of the repository
 
 # lines <file> <line>...: a file with these lines, in a directory that is made
 lines() {
@@ -23,9 +24,12 @@ sound() {
   lines "a tool.sh" '#!/usr/bin/env bash' 'echo "$1"'
   lines bin/tool '#!/bin/sh -e' '# shellcheck disable=SC2086 # the words are many arguments' 'echo $1'
   lines bin/other '#!/usr/bin/env -S bash -e' '# The words are many arguments.' '# shellcheck disable=SC2086' 'echo $1'
+  lines bin/after '#!/bin/bash' 'if true; then # shellcheck disable=SC2086 # the words are many' '  echo $1' 'fi'
+  lines bin/text '#!/bin/bash' "echo 'Write # shellcheck disable=SC2086 above the line.'"
+  lines bin/five '#!/usr/local/bin/bash5' 'echo "$1"'
   lines bin/python '#!/usr/bin/env python3' 'print($1'
   lines notes.txt 'Write # shellcheck disable=SC2086 above the line.'
-  lines .gitignore 'ignored/'
+  lines .gitignore 'ignored/' '.github/actionlint.yml'
   lines ignored/tool.sh 'echo $1'
   lines "$action" 'name: greet' 'description: greets' 'inputs:' '  who:' '    description: a name' 'runs:' '  using: composite' '  steps:' \
     '    - run: echo "$WHO"' '      shell: bash' '      env:' '        WHO: ${{ inputs.who }}'
@@ -33,31 +37,35 @@ sound() {
     '      - uses: actions/cache@v5 # zizmor: ignore[unpinned-uses] the tag is of this test' '        with: {path: a, key: a}' '      - run: echo "$HOME"'
   lines .github/zizmor.yml 'rules:' '  dangerous-triggers:' '    ignore:' '      - other.yml:3 # it runs no code of the pull request'
   lines .github/actionlint.yaml 'self-hosted-runner:' '  labels:' '    # The machine that the project has.' '    - mine'
-  lines .shellcheckrc '# Each script says what it expects.' 'disable=SC2154' 'enable=check-unassigned-uppercase'
 }
 
-failures=0
 fail() {
-  echo "$1" >&2
-  failures=$((failures + 1))
+  echo "$1" >>"$directory/failures"
 }
 
 sound "$directory/sound"
 "$script" >"$directory/said" 2>&1 || fail "A repository with no mistake is refused: $(cat "$directory/said")"
 
-# refuses <what it has to say> <file> <line>...: the same repository with this file in the place of its own
-refuses() {
-  local want="$1"
-  cd "$directory"
-  rm -rf "$directory/wrong"
-  cp -R "$directory/sound" "$directory/wrong"
-  cd "$directory/wrong"
-  lines "${@:2}"
-  if "$script" >"$directory/said" 2>&1; then
-    fail "This passes, want '$want': $(printf '\n  %s' "${@:2}")"
-  elif ! grep -qF -- "$want" "$directory/said"; then
-    fail "This is refused with no '$want': $(printf '\n  %s' "${@:2}")$(printf '\n%s' "$(cat "$directory/said")")"
+# refuses_one <what it has to say> <directory> <file> <line>...
+refuses_one() {
+  local want="$1" at="$2" said
+  cp -R "$directory/sound" "$at"
+  cd "$at"
+  lines "${@:3}"
+  if said="$("$script" 2>&1)"; then
+    fail "This passes, want '$want': $(printf '\n  %s' "${@:3}")"
+  elif ! grep -qF -- "$want" <<<"$said"; then
+    fail "This is refused with no '$want': $(printf '\n  %s' "${@:3}")$(printf '\n%s' "$said")"
   fi
+  echo "$want" >>"$directory/asked"
+}
+
+# refuses <what it has to say> <file> <line>...: the same repository with this file in the place of its own, four at a time
+count=0
+refuses() {
+  count=$((count + 1))
+  refuses_one "$1" "$directory/$count" "${@:2}" &
+  [ $((count % 4)) -ne 0 ] || wait
 }
 
 # shellcheck disable=SC2016 # each line is written as it is
@@ -67,7 +75,17 @@ refuses() {
   for shell in '#!/bin/sh' '#! /bin/dash -e' '#!/usr/bin/env bash' '#!/usr/bin/env -S bash -e' '#!/bin/ksh'; do
     refuses SC2086 bin/tool "$shell" 'echo $1'
   done
-  refuses SC1071 bin/tool '#!/bin/zsh' 'echo $1' # no linter reads it
+  refuses SC2086 bin/tool '#!/usr/local/bin/bash5' 'echo $1'
+  # No linter reads the first ones, and the last ones are not known. None is passed over in silence.
+  for shell in '#!/bin/zsh' '#!/usr/bin/fish' '#!/bin/csh'; do
+    refuses SC1071 bin/tool "$shell" 'echo $1'
+  done
+  for shell in '#!/bin/rbash' '#!/usr/bin/env -S other -e' '#!/opt/other'; do
+    refuses SC1008 bin/tool "$shell" 'echo "$1"'
+  done
+  for file in tool.SH tool.zsh tool.bats .envrc; do
+    refuses SC2086 "$file" 'echo $1'
+  done
 
   composite=('name: greet' 'description: greets' 'runs:' '  using: composite' '  steps:')
   refuses SC2086 "$action" "${composite[@]}" '    - run: echo $HOME' '      shell: bash'
@@ -77,15 +95,32 @@ refuses() {
   refuses "failed to load" "$action" "${composite[@]}" '    - run: echo' # with no shell
   refuses SC2086 "$workflow" 'on: push' 'jobs:' '  a:' '    runs-on: mine' '    steps:' '      - run: echo $HOME'
 
-  refuses "bin/tool:2: a rule is turned off with no reason" bin/tool '#!/bin/sh' '# shellcheck disable=SC2086' 'echo $1'
-  refuses "bin/tool:3: a rule is turned off with no reason" bin/tool '#!/bin/sh' '# shellcheck disable=SC2086 # the words are many' '# shellcheck disable=SC2154' 'echo $1 "$a"'
-  refuses "$action:6: a rule is turned off with no reason" "$action" "${composite[@]}" '    - uses: actions/checkout@v4 # zizmor: ignore[unpinned-uses]'
-  refuses "$action:7: a rule is turned off with no reason" "$action" "${composite[@]}" '    - run: |' '        # shellcheck disable=SC2086' '        echo $HOME' '      shell: bash'
+  no_reason="a rule is turned off with no reason"
+  refuses "$no_reason" bin/tool '#!/bin/sh' '# shellcheck disable=SC2086' 'echo $1'
+  refuses "$no_reason" bin/tool '#!/bin/sh' '# shellcheck disable=SC2086 # the words are many' '# shellcheck disable=SC2154' 'echo $1 "$a"'
+  refuses "$no_reason" bin/tool '#!/bin/sh' '# shellcheck disable=SC2086' '# shellcheck disable=SC2086' 'echo $1'
+  refuses "$no_reason" bin/tool '#!/bin/sh' '# shellcheck disable=SC2086 # shellcheck disable=SC2154' 'echo $1'
+  refuses "$no_reason" bin/tool '#!/bin/sh' 'if true; then # shellcheck disable=SC2086' '  echo $1' 'fi'
+  refuses "$no_reason" bin/tool '#!/bin/sh' 'for a in "$@"; do # shellcheck disable=SC2086' '  echo $1 "$a"' 'done'
+  refuses "$no_reason" bin/tool '#!/bin/sh' 'f() { # shellcheck disable=SC2086' '  echo $1' '}' 'f a'
+  refuses "$no_reason" bin/tool '#!/bin/sh' '# shellcheck shell=bash' 'echo "${1^^}"' # it hides what sh does not have
+  refuses "$no_reason" "$action" "${composite[@]}" '    - uses: actions/checkout@v4 # zizmor: ignore[unpinned-uses]' '      with: {persist-credentials: false}'
+  refuses "$no_reason" "$action" "${composite[@]}" '    - run: |' '        # shellcheck disable=SC2086' '        echo $HOME' '      shell: bash'
+  refuses "$no_reason" "$action" "${composite[@]}" '    - run: "# shellcheck disable=SC2086\necho $HOME one two"' '      shell: bash'
+  refuses "$no_reason" "$action" "${composite[@]}" '    - run: "# \x73hellcheck disable=SC2086\necho $HOME"' '      shell: bash'
   refuses "zizmor.yml:3: a rule is turned off with no reason" zizmor.yml 'rules:' '  dangerous-triggers:' '    disable: true'
   refuses "zizmor.yml:5: a rule is turned off with no reason" .github/zizmor.yml 'rules:' '  dangerous-triggers:' '    ignore:' '      - one.yml # it runs no code' '      - other.yml'
   refuses "actionlint.yaml:4: a rule is turned off with no reason" .github/actionlint.yaml 'paths:' '  "**/w.yml":' '    ignore:' "      - 'a # in the pattern'"
-  refuses ".shellcheckrc:1: a rule is turned off with no reason" .shellcheckrc 'disable=SC2154'
+  refuses "actionlint.yaml:4: a rule is turned off with no reason" .github/actionlint.yaml 'paths:' '  "**/w.yml":' '    ignore:' '      - .*:'
+  refuses "actionlint.yaml:1: a rule is turned off with no reason" .github/actionlint.yaml '{paths: {"**/w.yml": {ignore: [a]}}}'
+  refuses "git ignores it" .github/actionlint.yml 'paths: {}'
+  refuses "it is not read here" .shellcheckrc '# Each script says what it expects.' 'disable=SC2154'
 }
 
-[ "$failures" -eq 0 ] || exit 1
-echo "The mistakes in the scripts, the actions and what turns a rule off are told"
+wait
+[ "$(wc -l <"$directory/asked")" -eq "$count" ] || fail "Of the $count mistakes, only $(wc -l <"$directory/asked") were asked about"
+if [ -s "$directory/failures" ]; then
+  cat "$directory/failures" >&2
+  exit 1
+fi
+echo "The $count mistakes in the scripts, the actions and what turns a rule off are told"
