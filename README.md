@@ -535,6 +535,11 @@ on [the dimensions](docs/decisions/ADR-003-unit-and-dimensions-in-go.md),
 [the strength](docs/decisions/ADR-007-strength-of-a-reference-in-go.md) and
 [the issues](docs/decisions/ADR-005-issues-and-thresholds-for-packages.md).
 
+Test files are in none of this, and neither is a package that is wholly test support: one of which each
+file that is no test imports `testing`, and that no code of the product imports. A note of every output
+names those packages. One file without that import, or that was not read, makes the package one of the
+product, and so does one import of it from there. Another library for tests, as testify, is no sign.
+
 ## What it does not see, and what a finding is not
 
 **A finding is a place to look, and no proof of a defect.** Keeping the code as it is can be the right
@@ -550,7 +555,8 @@ No run sees these, and every output says so; `--blind-spots` describes each:
   package;
 - whether a struct is the model of your domain or only the options of a function: both read as Model;
 - a variable written through its address, and a change of behaviour behind the same declaration;
-- files for a platform other than linux/amd64, and what only tests or generated files depend on.
+- files for a platform other than linux/amd64, and what only tests, the packages that support them or
+  generated files depend on.
 
 The packages outside the project are not read either, so 0.3% to 2.4% of the references between its own
 packages were missed on the projects below, and none was attributed wrongly
