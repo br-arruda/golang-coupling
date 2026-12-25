@@ -17,7 +17,7 @@ type Ratchet struct {
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (r Ratchet) Write(w io.Writer) error {
-	_, err := io.WriteString(w, joined("\n", r.numbers(), r.blocking(), r.closing()))
+	_, err := io.WriteString(w, joined("\n", r.numbers(), r.blocking(), r.ofTestSupport(), r.closing()))
 	return err
 }
 
@@ -25,7 +25,7 @@ func (r Ratchet) numbers() string {
 	changed := r.Baseline.Comparison
 	return r.heading("Coupling Ratchet Gate") +
 		fmt.Sprintf("New issues: %d (fail-on: %s or higher)\nWorsened issues: %d\n", len(changed.New), r.Verdict.FailOn, len(changed.Worsened)) +
-		linesOf(notCompared(len(changed.NotCompared)), diagnosticsNote(slices.Concat(balance.NewOnes(changed.New), changed.Worsened)), r.letThrough()) +
+		linesOf(notCompared(len(changed.NotCompared)), ofTestSupport(len(changed.OfTestSupport)), diagnosticsNote(slices.Concat(balance.NewOnes(changed.New), changed.Worsened)), r.letThrough()) +
 		"Status: " + status(r.Verdict.Passed()) + "\n"
 }
 
@@ -35,6 +35,14 @@ func notCompared(issues int) string {
 		return ""
 	}
 	return fmt.Sprintf("Not compared issues: %d, which do not fail the gate: see the notes of the baseline.", issues)
+}
+
+// ofTestSupport says how many issues left with the packages that are test support now, empty when there is none.
+func ofTestSupport(issues int) string {
+	if issues == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Issues of test support now: %d, which are not resolved and do not fail the gate: the grade no longer counts them.", issues)
 }
 
 // letThrough says how many of the worsened issues do not fail the gate, and why, empty when there is none.

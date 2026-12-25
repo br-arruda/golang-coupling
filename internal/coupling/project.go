@@ -204,6 +204,9 @@ func (p *Project) AddTestSupport(pkg Package, directory string) {
 	p.testSupport, p.traits[pkg] = append(p.testSupport, pkg), Traits{Directory: directory}
 }
 
+// TestSupport lists the packages that were so added.
+func (p *Project) TestSupport() []Package { return slices.Clone(p.testSupport) }
+
 // NotRead lists by import path the packages that were so described.
 func (p *Project) NotRead() []Package {
 	return slices.SortedFunc(maps.Keys(p.notRead), comparePackages)

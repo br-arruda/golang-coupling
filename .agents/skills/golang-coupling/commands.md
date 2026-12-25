@@ -98,10 +98,12 @@ max_dependents = 20
 
 `--no-git` analyzes without the history, for a project that has none. The volatility is then not known
 where the project declares none: every finding that it weighs keeps its worst case, and the grade is
-no A, so the flag improves no result. Never use an exclusion, a limit, a subdomain or an import of
-`testing` to make a grade look better.
+no A, so the flag improves no result. Never use an exclusion, a limit, a subdomain or a
+parameter of a type of `testing` to make a grade look better.
 
-A package of which each file that is no test imports `testing`, and that no code of the product imports,
-is read as test files are: it has no coupling and no issue, `--impact` refuses it, and `--changed-since`
-gives its files as not compared and names the packages whose tests import it. A note names every such
-package. When one that is no help for tests is there, say so.
+A package that no code of the product imports, and of which each file that is no test has a declaration
+that takes a type of a test, as `testing.T` or `testing.TB`, is read as test files are: it has no
+coupling and no issue, `--impact` refuses it, and `--changed-since` gives its files as not compared and
+names the packages whose tests import it. A note names the first five, and `--json` each one. When one
+that is no help for tests is there, say so. Where code of the project was not read, none is taken so,
+and a note names those that would be.

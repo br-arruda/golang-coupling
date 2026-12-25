@@ -51,7 +51,8 @@ What changes a severity, and belongs in the explanation when it applies:
   read, and the issue says so. It stays listed because its types may be of many subjects: look at
   whether its users take it apart.
 - A package that is wholly test support makes no issue and counts for none, as a test file: each file of
-  it that is no test imports `testing`, and no code of the product that was found imports it. The note
+  it that is no test has a declaration that takes a type of a test, as `testing.T` or `testing.TB`, and no
+  code of the product that was found imports it. The note
   `test-support` names them. A package where only some file does so is code of the product.
 - The project may have its own limits and its own subdomains in `.coupling.toml`.
 

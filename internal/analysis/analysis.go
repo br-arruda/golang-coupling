@@ -169,11 +169,12 @@ func (o Options) analyze(settings rules, lacks lacks, reader historyReader) (*An
 	}, nil
 }
 
-// read reads what was found, and once more with each package that an import names in a directory that the search passes over.
+// read reads what was found, and once more with each package that an import names in a directory that the search passes over. When
+// there is code of the project that was not read, it reads what would be test support too.
 func read(found *source.Discovery, settings rules) *source.Reading {
 	for {
 		reading := source.Read(found)
-		if !found.TakeImported(reading.Unread, settings.Excludes) {
+		if !found.TakeImported(reading.Unread, settings.Excludes) && !found.KeepAsProduct(reading.Unread) {
 			return reading
 		}
 	}

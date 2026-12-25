@@ -55,8 +55,25 @@ low = ["old"]
 }
 
 // Test support has no volatility to be told as unknown, and a pattern that selects it selects something.
+// What would be test support is told when a file whose imports nobody knows may be of the product.
+func TestAPackageThatMayBeTestSupportIsToldAndCounts(t *testing.T) {
+	root := directoryOf(t, map[string]string{
+		"go.mod":         "module example.com/shop\n",
+		"core/core.go":   "package core\n",
+		"tests/tests.go": "package tests\n\nimport \"testing\"\n\nfunc Open(testing.TB) {}\n",
+		"use/broken.go":  "packag use\n\nimport \"example.com/shop/tests\"\n",
+	})
+
+	got := run(t, analysis.Options{Path: root, WithoutHistory: true})
+
+	wantFacts(t, got, manifest.Facts{NoHistory: manifest.TurnedOff, MayBeTestSupport: []string{"./tests"}, Unreadable: []string{"use/broken.go"}})
+	if packages := got.Project.Packages(); len(packages) != 2 {
+		t.Errorf("the packages are %v, want core and tests", packages)
+	}
+}
+
 func TestThePackagesReadAsTestsAreTold(t *testing.T) {
-	const support = "\n\nimport \"testing\"\n\nvar T testing.TB\n"
+	const support = "\n\nimport \"testing\"\n\nfunc Open(testing.TB) {}\n"
 	root := directoryOf(t, map[string]string{
 		".coupling.toml": "[subdomains]\ncore = ['core']\ngeneric = ['tests/**']\n",
 		"go.mod":         "module example.com/shop\n",

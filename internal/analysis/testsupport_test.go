@@ -20,7 +20,7 @@ func shopWithTestSupport() map[string]string {
 		"web/web.go":        webOfShop + "func Serve(s *store.Store) { s.Close() }\n",
 		"web/web_test.go":   "package web\n\nimport _ \"example.com/shop/kit\"\n\n" + aTest,
 		"kit/kit.go":        kitOfShop,
-		"kit/own/own.go":    "package own\n\nimport \"testing\"\n\nvar T testing.TB\n",
+		"kit/own/own.go":    "package own\n\nimport \"testing\"\n\nfunc Open(testing.TB) {}\n",
 		"kit/own/o_test.go": "package own\n\n" + aTest,
 	}
 }
@@ -39,7 +39,7 @@ func TestTheReviewOfAChangeOfTestSupport(t *testing.T) {
 			notCompared: "test-support: kit/kit.go\n", tests: "web example.com/shop/web from .: imports kit\n",
 		},
 		"with tests of its own": {
-			after:       map[string]string{"kit/own/own.go": "package own\n\nimport \"testing\"\n\nvar New testing.TB\n"},
+			after:       map[string]string{"kit/own/own.go": "package own\n\nimport \"testing\"\n\nfunc New(testing.TB) {}\n"},
 			notCompared: "test-support: kit/own/own.go\n", tests: "kit/own example.com/shop/kit/own from .: changed\n",
 		},
 		"that is gone": {

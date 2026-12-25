@@ -10,7 +10,7 @@ import (
 func TestTheManifestHasEveryNameOfANoteThatHasOnlyTheFirst(t *testing.T) {
 	names := []string{"g", "b", "a", "c", "d", "e", "f"}
 	facts := Facts{
-		NotBuilt: names, Submodules: names, SubmodulesUnused: names, InSubmodules: names, PackagesNotRead: names, NotSearched: names, ModulesNotFound: names, Published: names, ModulesUnused: names, Excluded: names, Unreadable: names, Closed: names, Mixed: names, OutsideModules: names, TestSupport: names, TypeErrors: names,
+		NotBuilt: names, Submodules: names, SubmodulesUnused: names, InSubmodules: names, PackagesNotRead: names, NotSearched: names, ModulesNotFound: names, Published: names, ModulesUnused: names, Excluded: names, Unreadable: names, Closed: names, Mixed: names, OutsideModules: names, TestSupport: names, MayBeTestSupport: names, TypeErrors: names,
 		ImportCycles: names, Untied: names, UntiedNames: 9, UntiedAlone: names, UntiedAloneNames: 9, Missing: names, MissingNames: 9, Unmatched: names, UnknownVolatility: names,
 	}
 	for _, directory := range names { // the note names the directories of these files
@@ -28,8 +28,8 @@ func TestTheManifestHasEveryNameOfANoteThatHasOnlyTheFirst(t *testing.T) {
 			}
 		}
 	}
-	if len(cut) != 23 || len(got.Names) != len(cut) {
-		t.Errorf("the notes that are cut are %q and those with names are %q, want the same twenty-three", cut, slices.Sorted(maps.Keys(got.Names)))
+	if len(cut) != 24 || len(got.Names) != len(cut) {
+		t.Errorf("the notes that are cut are %q and those with names are %q, want the same twenty-four", cut, slices.Sorted(maps.Keys(got.Names)))
 	}
 }
 

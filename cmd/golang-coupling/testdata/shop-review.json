@@ -631,7 +631,16 @@
       },
       {
         "area": "volatility-unknown",
-        "description": "The volatility of 7 packages (., ./internal/api, ./internal/old, ./internal/same, ./internal/store and 2 more) is not known, so the findings that it weighs are at their worst case, and, of the couplings that it weighs, only a strong one to a distant package scores as if it were High; declare their subdomains in the configuration to have it known."
+        "description": "The volatility of 7 packages (., ./internal/api, ./internal/old, ./internal/same, ./internal/store and 2 more) is not known, so the findings that it weighs are at their worst case, and, of the couplings that it weighs, only a strong one to a distant package scores as if it were High; declare their subdomains in the configuration to have it known.",
+        "names": [
+          ".",
+          "./internal/api",
+          "./internal/old",
+          "./internal/same",
+          "./internal/store",
+          "./internal/tax",
+          "./internal/web"
+        ]
       }
     ]
   },

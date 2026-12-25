@@ -108,6 +108,9 @@ func notes(facts Facts, unknown lost) []Note {
 	return notesOf(func(in Naming) [][2]string { return sentencesOf(facts, unknown, in) })
 }
 
+// helpsTests is what each file of a package of test support does.
+const helpsTests = "has a declaration that takes a type of a test, as `testing.T` or `testing.TB`"
+
 func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 	return [][2]string{
 		{"history-not-read", historyNotRead(facts, in)},
@@ -174,9 +177,14 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 			"Go files {names} are in no module that a go.mod defines, so they were not read")},
 		{"test-support", in.listed(facts.TestSupport,
 			"package {names} is test support, so it was read as test files are, and "+unknown.inOne+" not reported: "+
-				"each file of it that is no test imports `testing`, and no code of the product that was found imports it",
+				"each file of it that is no test "+helpsTests+", and no code of the product that was found imports it",
 			"packages {names} are test support, so they were read as test files are, and "+unknown.inMany+" not reported: "+
-				"each file of them that is no test imports `testing`, and no code of the product that was found imports them")},
+				"each file of them that is no test "+helpsTests+", and no code of the product that was found imports them")},
+		{"test-support-not-known", in.listed(facts.MayBeTestSupport,
+			"package {names} counts as code of the product, and may be test support: each file of it that is no test "+helpsTests+
+				", and code of the project that was not read may import it or not",
+			"packages {names} count as code of the product, and may be test support: each file of them that is no test "+helpsTests+
+				", and code of the project that was not read may import them or not")},
 		{"module-partly-read", about(in.nameOf(facts.PartialModule),
 			"Only a part of the module ", " was read, as its go.mod is above the analyzed directory, and "+unknown.inOthers+
 				" unknown; analyze the directory of that go.mod to read all of it.")},

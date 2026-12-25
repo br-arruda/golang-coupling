@@ -94,7 +94,7 @@ func (r *Revision) wholeOf(there tree, then *Analysis) (whole, error) {
 		return whole{}, there.explain(err, r.options, r.name)
 	}
 	leaveOut(found, there.without, settings)
-	reading := source.Read(found) // it sets apart what is test support, which the side has to know
+	reading := read(found, settings) // it sets apart what is test support, which the side has to know
 	return whole{sideOf(found, there.without), reading}, nil
 }
 

@@ -117,6 +117,8 @@ type agentIssues struct {
 	Unchanged  int                 `json:"unchanged"`
 	// NotCompared is there only when nobody knows what some packages were at the revision, as in differenceDocument.
 	NotCompared *cutList[agentIssue] `json:"not_compared,omitempty"`
+	// OfTestSupport is as in differenceDocument.
+	OfTestSupport *cutList[agentIssue] `json:"of_test_support,omitempty"`
 }
 
 // agentIssue has no description, which is a sentence with names of the project in it: the evidence has them.
@@ -354,17 +356,21 @@ func (a Agent) issues() *agentIssues {
 	}
 	ofNow, namesOfNow := evidenceOf(compared.Project, a.Review.CoChanges), namesOf(compared.Project)
 	now := on(ofNow, namesOfNow, true)
-	then := on(evidenceOf(baseline.Project, baseline.CoChanges), namesOf(baseline.Project), true)
-	var notCompared *cutList[agentIssue]
-	if len(changed.NotCompared) > 0 {
-		all := cutAt(maxAgentIssues, unattributed(changed.NotCompared), on(ofNow, namesOfNow, false))
-		notCompared = &all
+	ofThen, namesOfThen := evidenceOf(baseline.Project, baseline.CoChanges), namesOf(baseline.Project)
+	then := on(ofThen, namesOfThen, true)
+	apart := func(issues []balance.Issue, side evidence, names names) *cutList[agentIssue] {
+		if len(issues) == 0 {
+			return nil
+		}
+		all := cutAt(maxAgentIssues, unattributed(issues), on(side, names, false))
+		return &all
 	}
 	return &agentIssues{
 		Grades:     gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()},
 		ScoreDelta: deltaNumber(changed.ScoreDelta),
 		New:        cutAt(maxAgentIssues, found.New, now), Worsened: cutAt(maxAgentIssues, found.Worsened, now),
-		Resolved: cutAt(maxAgentIssues, found.Resolved, then), Unchanged: changed.Unchanged, NotCompared: notCompared,
+		Resolved: cutAt(maxAgentIssues, found.Resolved, then), Unchanged: changed.Unchanged, NotCompared: apart(changed.NotCompared, ofNow, namesOfNow),
+		OfTestSupport: apart(changed.OfTestSupport, ofThen, namesOfThen),
 	}
 }
 

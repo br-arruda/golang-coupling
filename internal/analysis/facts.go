@@ -52,7 +52,8 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		Closed:               closed(found),
 		Mixed:                mixed(found),
 		OutsideModules:       leftOut(found, source.OutsideModules),
-		TestSupport:          testSupportIn(found),
+		TestSupport:          testSupportIn(found.Root, found.TestSupport),
+		MayBeTestSupport:     testSupportIn(found.Root, found.MayBeTestSupport),
 		Unmatched:            unmatched(settings, found),
 	}
 	facts.OutsideNotRead = reading.OutsideNotRead
@@ -149,11 +150,11 @@ func tagsOf(found *source.Discovery) []string {
 	return slices.Compact(tags)
 }
 
-// testSupportIn are the packages that were read as test files are, as DisplayName gives those of the project.
-func testSupportIn(found *source.Discovery) []string {
+// testSupportIn are the names of these packages, as DisplayName gives those of the project.
+func testSupportIn(root string, support []source.Package) []string {
 	var names []string
-	for _, each := range found.TestSupport {
-		names = append(names, coupling.DirectoryName(pathFrom(found.Root, each.Dir)))
+	for _, each := range support {
+		names = append(names, coupling.DirectoryName(pathFrom(root, each.Dir)))
 	}
 	return names
 }
