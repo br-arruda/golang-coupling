@@ -4,7 +4,9 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -478,22 +480,30 @@ func TestARuleOfTheTestsLeavesOutAFileOnEverySystem(t *testing.T) {
 }
 
 func TestTheNameOfADirectoryNeverBreaksTheLineOfAnError(t *testing.T) {
-	root := write(t, map[string]string{"line\nbreak/file": "", "line\nbreak/shop/go.mod": "module example.com/shop\n"})
-	directory := filepath.Join(root, "line\nbreak")
-	closeTo(t, filepath.Join(directory, "shop", "go.mod"))
-	find := func(path string) error {
-		_, err := source.Find(path, func(string) bool { return false })
-		return err
+	names := []string{"turned\u202e"}
+	if runtime.GOOS != "windows" { // which takes no line break in a name
+		names = append(names, "line\nbreak")
 	}
-	_, inNone := source.NearestModule(directory)
-	for says, err := range map[string]error{
-		`line\nbreak" is `:                        inNone,
-		`line\nbreak/file" is not a directory`:    find(filepath.Join(directory, "file")),
-		`line\nbreak/shop/go.mod" cannot be read`: find(filepath.Join(directory, "shop")),
-	} {
-		if err == nil || !strings.Contains(err.Error(), says) || strings.Contains(err.Error(), "\n") {
-			t.Errorf("the error is %v, want %s in one line", err, says)
-		}
+	for _, name := range names {
+		t.Run(strconv.Quote(name), func(t *testing.T) {
+			directory := filepath.Join(write(t, map[string]string{name + "/file": "", name + "/shop/go.mod": "module example.com/shop\n"}), name)
+			find := func(path string) error {
+				_, err := source.Find(path, func(string) bool { return false })
+				return err
+			}
+			wantInOneLine := func(err error, path, says string) {
+				t.Helper()
+				want := strconv.Quote(filepath.FromSlash(name + path))[1:] + says // after a directory that a system may write in two ways
+				if err == nil || !strings.Contains(err.Error(), want) || strings.ContainsAny(err.Error(), "\n\u202e") {
+					t.Errorf("the error is %q, want %s in one line", err, want)
+				}
+			}
+			_, inNone := source.NearestModule(directory)
+			wantInOneLine(inNone, "", " is ")
+			wantInOneLine(find(filepath.Join(directory, "file")), "/file", " is not a directory")
+			closeTo(t, filepath.Join(directory, "shop", "go.mod")) // the last, as it ends the test on a system that does not close a file
+			wantInOneLine(find(filepath.Join(directory, "shop")), "/shop/go.mod", " cannot be read")
+		})
 	}
 	if got, want := source.FirstNames([]string{"a\nb", "c"}), `"a\nb", c`; got != want {
 		t.Errorf("the names are %s, want %s", got, want)
