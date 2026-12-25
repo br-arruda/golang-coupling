@@ -8,7 +8,7 @@ const LETTER = { above: 7.3, own: 8.5 };
 const LINE = 16;
 const SPACE = 8;
 const LEAST = 44; // the width of a box
-const EDGE = 8; // around the whole, for what is wider than its line
+const EDGE = 8; // around the whole, for what is along a line: a pointer finds it 7 px from it
 
 /** The class of a coupling, which the stylesheet gives a line of its own. */
 export function kindOf({ classification, history }) {
@@ -37,11 +37,23 @@ export async function placesIn({ nodes, couplings, picture }, load) {
     const sizes = at.map(node => sizeOf(nodes[node]));
     const place = await inLayers(sizes, lines.map(({ from, to, history }) => ({ from: at.indexOf(from), to: at.indexOf(to), hasNoArrow: history })), load);
     if (place.why) return place;
+    const boxes = at.map((node, i) => ({ node, ...sizes[i], ...place.boxes[i] }));
+    const { left, top, width, height } = boundsOf(boxes, place.lines);
+    const moved = ({ x, y }) => ({ x: x - left, y: y - top });
     return {
-        width: Math.ceil(place.width) + 2 * EDGE, height: Math.ceil(place.height) + 2 * EDGE,
-        boxes: at.map((node, i) => ({ node, ...sizes[i], ...place.boxes[i] })),
-        lines: picture.couplings.map((coupling, i) => ({ coupling, points: place.lines[i] })),
+        width: Math.ceil(width) + 2 * EDGE, height: Math.ceil(height) + 2 * EDGE,
+        boxes: boxes.map(box => ({ ...box, ...moved(box) })),
+        lines: picture.couplings.map((coupling, i) => ({ coupling, points: place.lines[i].map(moved) })),
     };
+}
+
+/** What has all the boxes and all the lines in it. A line may go around the outermost box, and never beyond its own points. */
+function boundsOf(boxes, lines) {
+    const corners = boxes.flatMap(({ x, y, width, height }) => [{ x: x - width / 2, y: y - height / 2 }, { x: x + width / 2, y: y + height / 2 }]);
+    const all = [...corners, ...lines.flat()];
+    const [left, top] = ['x', 'y'].map(axis => Math.min(...all.map(point => point[axis])));
+    const [right, bottom] = ['x', 'y'].map(axis => Math.max(...all.map(point => point[axis])));
+    return { left, top, width: right - left, height: bottom - top };
 }
 
 const text = ({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`;

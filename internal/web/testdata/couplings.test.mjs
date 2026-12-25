@@ -9,7 +9,7 @@ import { looksAlone, looksIn } from './looks.mjs';
 import { pkg, shop } from './shop.mjs';
 import { drawingFor, fileNameOf } from '../pages/js/couplings.mjs';
 import { el } from '../pages/js/dom.mjs';
-import { keepLooks, kindOf, linesOfName, placesIn } from '../pages/js/picture.mjs';
+import { keepLooks, kindOf, linesOfName, pictureOf, placesIn } from '../pages/js/picture.mjs';
 import { couplingsAddress, couplingsOf, routeOf } from '../pages/js/route.mjs';
 import { pageOf } from '../pages/js/views.mjs';
 
@@ -311,6 +311,40 @@ test('the drawing for a file is whole and says what it shows', async () => {
     assert.equal(all(drawing, 'a').length, 0);
     assert.equal(fileNameOf(small('directory=internal%2Forder')), 'couplings-internal-order');
     assert.equal(fileNameOf(graph), 'couplings');
+});
+
+/** Points along a line of a picture, near enough to each other for none of it to be missed. */
+function pointsAlong(d) {
+    const numbers = d.match(/-?[\d.]+/g).map(Number);
+    const given = numbers.flatMap((x, i) => (i % 2 ? [] : [[x, numbers[i + 1]]]));
+    const along = [given.shift()];
+    for (const [step] of d.matchAll(/[QL]/g)) {
+        const start = along.at(-1);
+        if (step === 'L') { along.push(given.shift()); continue; }
+        const [turn, end] = given.splice(0, 2);
+        for (let t = 0.05; t < 1.01; t += 0.05) along.push([0, 1].map(axis => (1 - t) ** 2 * start[axis] + 2 * t * (1 - t) * turn[axis] + t ** 2 * end[axis]));
+    }
+    return along;
+}
+
+// Real pictures, whose lines go around boxes. The widest that is drawn along a line is what a pointer finds, 14 px.
+test('no line of a picture leaves it, with its whole width', async () => {
+    const pictures = JSON.parse(readFileSync(new URL('pictures.json', import.meta.url), 'utf8'));
+    for (const [name, { nodes, couplings }] of Object.entries(pictures)) {
+        const graph = { nodes, couplings, picture: { couplings: couplings.map((_, i) => i) } };
+        const told = (_, looks, parts) => el('g', { class: looks }, parts);
+        const drawing = pictureOf(graph, await placesIn(graph), { line: told, box: told });
+        const [left, top, width, height] = drawing.attributes.viewBox.split(' ').map(Number);
+        assert.deepEqual([drawing.attributes.width, drawing.attributes.height].map(Number), [width, height]);
+        for (const line of byClass(drawing, 'touch')) {
+            for (const [x, y] of pointsAlong(line.attributes.d)) {
+                assert.ok(x - 7 >= left && x + 7 <= left + width && y - 7 >= top && y + 7 <= top + height, `${name}: ${x.toFixed(0)}, ${y.toFixed(0)} in ${drawing.attributes.viewBox}`);
+            }
+        }
+        for (const { attributes: { x, y, width: wide, height: high } } of all(drawing, 'rect')) {
+            assert.ok(Number(x) >= 0 && Number(y) >= 0 && Number(x) + Number(wide) <= left + width && Number(y) + Number(high) <= top + height, name);
+        }
+    }
 });
 
 test('a name is in two lines, the directories and what it is called, with its version', () => {
