@@ -779,3 +779,24 @@ func TestTheCommitsOfADirectoryAreCountedByWhatElseTheyChanged(t *testing.T) {
 		}
 	}
 }
+
+// Go never builds a file whose name starts with "_" or ".", wherever it is.
+func TestAFileThatGoIgnoresIsNoPartOfTheHistory(t *testing.T) {
+	r := newRepository(t)
+	var ignored []string
+	for i := range churn.MaxDirectories + 1 { // 54 files, which is more than a commit that ties any has
+		for _, name := range []string{"_draft.go", "_more.go", ".#lock.go", ".x.go", "_old_test.go", ".y_test.go"} {
+			ignored = append(ignored, fmt.Sprintf("d%d/%s", i, name))
+		}
+	}
+	for i := range 3 {
+		r.commitChange(daysAgo(12-i), append(ignored, "a/a.go", "b/b.go")...)
+	}
+	r.commitChange(daysAgo(8), ignored...)
+
+	history := read(t, r.dir, 6)
+
+	if history.Counted != 3 || history.Wide != 0 || len(history.Pairs) != 1 || !maps.Equal(history.DirectoryCommits, map[string]int{"a": 3, "b": 3}) || len(history.Commits) != 2 {
+		t.Errorf("the history is %+v, want three commits of a and b, which change together", history)
+	}
+}

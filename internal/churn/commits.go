@@ -81,6 +81,9 @@ type change struct {
 func changesOf(root string, commits []commit, partOf func(directory string) Part) ([]change, error) {
 	known := map[string]Part{}
 	partWith := func(file string) Part {
+		if isIgnoredByGo(path.Base(file)) {
+			return NoPart
+		}
 		directory := path.Dir(file)
 		part, isKnown := known[directory]
 		if !isKnown {
@@ -151,5 +154,8 @@ func versionOf(mode, id string) Version {
 	}
 	return Version(id)
 }
+
+// isIgnoredByGo tells the name of a file that no build has, wherever it is.
+func isIgnoredByGo(name string) bool { return strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") }
 
 func isTest(file string) bool { return strings.HasSuffix(file, "_test.go") }
