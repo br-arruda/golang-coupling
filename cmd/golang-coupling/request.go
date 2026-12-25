@@ -53,7 +53,7 @@ type request struct {
 
 // newRequest gives a request with every default, and the flags that change it.
 func newRequest(present time.Time) (*request, *pflag.FlagSet) {
-	asked := &request{path: ".", analysis: analysis.Options{Path: ".", Present: present}}
+	asked := &request{path: ".", analysis: analysis.Options{Path: ".", Present: present, NotCompared: true}}
 	flags := pflag.NewFlagSet(name, pflag.ContinueOnError)
 	flags.SortFlags = false // the help lists them in this order
 	flags.BoolVarP(&asked.summary, "summary", "s", false, "print a short summary (default: the whole report)")

@@ -28,7 +28,9 @@ go run ./cmd/golang-coupling --trace Coupling.Score .
 go run ./cmd/golang-coupling --deps .
 ```
 
-`--impact` takes a package as the reports name it, by its import path or by the end of either.
+`--impact` takes a package as the reports name it, by its import path or by the end of either. When two
+modules of the project declare one path, the import path has the directory of its module in it, as
+`ex.com/m(copy)/store`.
 `--trace` takes a function, a type, a constant, a variable, or a method or a field with its type in
 front, with the package before it when the name is in several.
 

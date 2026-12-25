@@ -48,7 +48,7 @@ func (r *reader) unreadIn(found *Discovery) []Unread {
 	var all []Unread
 	for each := range r.asked {
 		modulePath, isOfProject := found.moduleWith(each.importPath)
-		if required, own := requirements.For(each.from, each.importPath); !isOfProject || !own && len(required.Path) > len(modulePath) {
+		if required, own := requirements.For(each.from, each.importPath); !isOfProject || !own && len(required.Path) > len(found.written(modulePath)) {
 			continue
 		}
 		for _, module := range found.everyModuleAt(found.directoriesOf(modulePath, map[string]bool{each.from.ModulePath: true})) {
@@ -74,10 +74,12 @@ func (r *reader) unreadIn(found *Discovery) []Unread {
 		}
 		all = append(all, lacks)
 	}
-	slices.SortFunc(all, func(a, b Unread) int {
-		return cmp.Or(cmp.Compare(a.Directory, b.Directory), cmp.Compare(a.Why, b.Why), cmp.Compare(a.ImportPath, b.ImportPath))
-	})
+	slices.SortFunc(all, compareUnread)
 	return slices.Compact(all)
+}
+
+func compareUnread(a, b Unread) int {
+	return cmp.Or(cmp.Compare(a.Directory, b.Directory), cmp.Compare(a.Why, b.Why), cmp.Compare(a.ImportPath, b.ImportPath))
 }
 
 // explains says whether the discovery has something of this directory by which there is no package with its path. The test files
@@ -125,7 +127,7 @@ func (r *reader) unreadFor(by *unit, importPath string) *unread {
 		r.requirements = &all
 	}
 	required, own := r.requirements.For(by.identity(), importPath)
-	if !own && len(required.Path) > len(found.pkg.ModulePath) {
+	if !own && len(required.Path) > len(r.found.written(found.pkg.ModulePath)) {
 		if r.requirements.areInDirectory(by.identity(), required) {
 			return found
 		}
@@ -142,12 +144,15 @@ func (r *reader) unreadFor(by *unit, importPath string) *unread {
 // moduleWith is the path of the module of the project that an import path falls in, whether or not a package of that module was
 // read. A module that is not there is of the project when a go.mod or a go.work puts a directory in its place.
 func (d *Discovery) moduleWith(importPath string) (modulePath string, isOfProject bool) {
-	modules := d.everyModule()
-	if module, holds := moduleOf(modules, importPath); holds && !isOfAnotherVersion(module, importPath) && len(placesOfPackage(modules, importPath)) > 0 {
+	modules, written := d.everyModule(), d.written(importPath)
+	if module, holds := moduleOf(modules, importPath); holds && !isOfAnotherVersion(module, written) && len(placesOfPackage(modules, importPath)) > 0 {
+		if written == importPath {
+			return module.Declared(), true
+		}
 		return module.Path, true
 	}
 	for path := range d.replaced() {
-		if isOfModule(path, importPath) && len(path) > len(modulePath) {
+		if isOfModule(path, written) && len(path) > len(modulePath) {
 			modulePath, isOfProject = path, true
 		}
 	}
@@ -160,12 +165,15 @@ func isOfModule(modulePath, importPath string) bool {
 
 // everyModule has them by directory, also those with no package.
 func (d *Discovery) everyModule() []Module {
-	return slices.SortedFunc(maps.Values(d.modules), func(a, b Module) int { return cmp.Compare(a.Dir, b.Dir) })
+	if d.modulesInOrder == nil {
+		d.modulesInOrder = slices.SortedFunc(maps.Values(d.modules), func(a, b Module) int { return cmp.Compare(a.Dir, b.Dir) })
+	}
+	return d.modulesInOrder
 }
 
 // everyModuleAt are those of these directories. One that is not there has a place all the same, and is told as what is missing.
 func (d *Discovery) everyModuleAt(directories []string) []Module {
-	return slices.DeleteFunc(d.everyModule(), func(each Module) bool { return !slices.Contains(directories, each.Dir) })
+	return slices.DeleteFunc(slices.Clone(d.everyModule()), func(each Module) bool { return !slices.Contains(directories, each.Dir) })
 }
 
 // placeIn is the directory of a package in that of its module.
@@ -179,21 +187,19 @@ func (d *Discovery) replaced() map[string]map[moduleFile]string {
 	if d.replacedBy == nil {
 		d.replacedBy = map[string]map[moduleFile]string{}
 		for _, each := range d.modules {
-			d.addReplaced(moduleFile{each.goMod, each.Dir}, []string{each.goMod}, d.replacesFor(each, requirementsOf(each.goMod)))
+			d.addReplaced(moduleFile{each.goMod, each.Dir}, d.replacementsOf(each))
 		}
 		for _, each := range d.workspaces {
-			d.addReplaced(moduleFile{each.goWork, each.directory}, d.requiredBy(each), nil)
+			by := moduleFile{each.goWork, each.directory}
+			d.addReplaced(by, by.replacements(d.requiredBy(each)))
 		}
 	}
 	return d.replacedBy
 }
 
-// addReplaced adds those of a file, for the go.mod that require what it replaces, but for what a go.work replaces by a published module.
-func (d *Discovery) addReplaced(by moduleFile, requiring []string, places map[string]string) {
-	for _, each := range by.replacements(requiring) {
-		if place, isPut := places[each.module]; isPut && !isDirectoryPath(place) {
-			continue
-		}
+// addReplaced adds the places of a file.
+func (d *Discovery) addReplaced(by moduleFile, places []namedPlace) {
+	for _, each := range places {
 		if d.replacedBy[each.module] == nil {
 			d.replacedBy[each.module] = map[moduleFile]string{}
 		}
@@ -205,10 +211,10 @@ func (d *Discovery) addReplaced(by moduleFile, requiring []string, places map[st
 // says which. As in Go, the go.work that uses the module of a package decides before the go.mod of it does. Where neither says it,
 // the module is where it was found or, when it was not, where another puts it.
 func (d *Discovery) directoriesOf(modulePath string, importing map[string]bool) []string {
-	replaced := d.replaced()[modulePath]
+	replaced := d.replaced()[d.written(modulePath)]
 	var own, found []string
 	for _, module := range d.everyModule() {
-		if module.Path == modulePath {
+		if module.isKnownAs(modulePath) {
 			found = append(found, module.Dir)
 		}
 		if !importing[module.Path] {
@@ -316,9 +322,9 @@ func (r Requirements) areInDirectory(from coupling.Package, required coupling.Re
 // published module, or for a version that is not required, puts it in none. One that another module of the project puts there is of the
 // project.
 func (r Requirements) arePublished(from coupling.Package, module Module) bool {
-	required := r.byModule[from.ModulePath][module.Path]
-	return required.Path != "" && !r.inDirectory[from.ModulePath][module.Path] && from.ModulePath != module.Path &&
-		!slices.Contains(slices.Collect(maps.Values(r.found.replaced()[module.Path])), module.Dir) &&
+	required := r.byModule[from.ModulePath][module.Declared()]
+	return required.Path != "" && !r.inDirectory[from.ModulePath][module.Declared()] && from.ModulePath != module.Path &&
+		!slices.Contains(slices.Collect(maps.Values(r.found.replaced()[module.Declared()])), module.Dir) &&
 		!slices.ContainsFunc(r.found.namedPlaces(), func(each namedPlace) bool { return each.module == "" && each.directory == module.Dir })
 }
 
@@ -333,7 +339,7 @@ func (d *Discovery) TakeImported(unread []Unread, excludes func(file string) boo
 		}
 		module, err := NearestModule(each.Directory)
 		entries, failed := os.ReadDir(each.Directory)
-		if err != nil || failed != nil || module.importPathOf(each.Directory) != each.ImportPath {
+		if err != nil || failed != nil || module.importPathOf(each.Directory) != d.written(each.ImportPath) {
 			continue
 		}
 		taken := d.nearestDirectory(each.Directory)
@@ -341,6 +347,9 @@ func (d *Discovery) TakeImported(unread []Unread, excludes func(file string) boo
 		d.directories = append(d.directories, taken)
 		d.addPackage(taken, module, excludes)
 		isMore = true
+	}
+	if isMore {
+		d.tellApart()
 	}
 	return isMore
 }

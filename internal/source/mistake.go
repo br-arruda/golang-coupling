@@ -42,7 +42,7 @@ func (r *reader) countMistakes(pkg *unit, checked checked) int {
 
 // importsItsNames says whether a name that stands alone in the file may come from a package that is not known.
 func (j *judge) importsItsNames(tree *ast.File) bool {
-	return len(j.unsureDots(j.importsOf(tree), j.pkg)) > 0
+	return len(j.unsureDots(j.importsOf(tree, j.pkg), j.pkg)) > 0
 }
 
 func (j *judge) mistakesIn(declaration ast.Decl) int {

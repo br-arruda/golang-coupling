@@ -13,8 +13,9 @@ import (
 type Tie struct{ Source, Target coupling.Package }
 
 // onlyReads says whether the file shows that a use of a name which nothing declares is no more than a read, whatever the name was
-// of: it writes no variable of that name, lets nothing else write it by its address, and converts nothing to a type of that name
-// through unsafe. What the file cannot show is no read. A value that is copied is one: who gets it cannot set the variable.
+// of: it writes no variable of that name, lets nothing else write it by its address, and converts no unsafe pointer to a type of that
+// name. A value that is copied is only read: who gets it cannot set the variable. What the code does with such a value, as converting it
+// to a type that is known, says nothing of the name.
 func (u *user) onlyReads(at place) bool {
 	return !u.mayBeWritten(at) && !u.mayConvert(at)
 }
@@ -43,12 +44,14 @@ func (u *user) mayBeWritten(at place) bool {
 	return false
 }
 
-// mayConvert says whether a name that nothing declares may be a type to which this place converts an unsafe pointer.
+// mayConvert says whether a name that nothing declares may be a type to which this place converts what the file shows to be an unsafe
+// pointer. What it converts is not followed any further: a name that was not found is there for most of what has a type that is not
+// known, and few of these are pointers.
 func (u *user) mayConvert(at place) bool {
 	for {
 		switch parent := at.parent().(type) {
 		case *ast.CallExpr:
-			return parent.Fun == at.node && len(parent.Args) == 1 && isUnsafePointer(u.info.TypeOf(parent.Args[0]))
+			return parent.Fun == at.node && len(parent.Args) == 1 && u.isShownAsUnsafe(parent.Args[0])
 		case ast.Stmt, ast.Decl:
 			return false
 		}
@@ -56,9 +59,12 @@ func (u *user) mayConvert(at place) bool {
 	}
 }
 
-// isNoUnsafePointer says whether a type is known, and is another one.
-func isNoUnsafePointer(of types.Type) bool {
-	return of != nil && of.Underlying() != types.Typ[types.Invalid] && !isUnsafePointer(of)
+// isShownAsUnsafe says whether a value is an unsafe pointer, also one that is made of what is not known.
+func (u *user) isShownAsUnsafe(value ast.Expr) bool {
+	if call, ok := ast.Unparen(value).(*ast.CallExpr); ok && isUnsafePointer(u.info.TypeOf(call.Fun)) {
+		return true
+	}
+	return isUnsafePointer(u.info.TypeOf(value))
 }
 
 // mayBeOfProject says whether what is in front of a name that was not found is a package of the project, read or not. Of one that nothing
@@ -66,43 +72,18 @@ func isNoUnsafePointer(of types.Type) bool {
 func (u *user) mayBeOfProject(qualifier types.Object) bool {
 	isOne := func(importPath string) bool { return u.byPath[importPath] != nil || u.unreadAt(importPath) != nil }
 	if qualifier == nil || qualifier.Parent() == types.Universe {
-		return len(u.unexplained(isOne)) > 0
+		return len(u.unexplained(func(each *imported) bool { return isOne(each.path) })) > 0
 	}
 	imported, isPackage := qualifier.(*types.PkgName)
 	return isPackage && isOne(imported.Imported().Path())
 }
 
-// ofUnknown is a place that names a type, or what may be one, to which the declaration converts a value whose type is not known.
-type ofUnknown struct {
-	tie Tie
-	// lost is the place of the name among those that were not found, and noneLost where the name was.
-	lost int
-	typeOrigin
-}
-
-const noneLost = -1
-
-// keepOfUnknown keeps the place when it converts such a value. Why the type is not known is told once every package was read.
-func (u *user) keepOfUnknown(at place, of ofUnknown) {
-	for {
-		switch parent := at.parent().(type) {
-		case *ast.CallExpr:
-			if parent.Fun != at.node || len(parent.Args) != 1 || isNoUnsafePointer(u.info.TypeOf(parent.Args[0])) {
-				return
-			}
-			u.addTypeOrigin(&of.typeOrigin, parent.Args[0], at.around[1], map[types.Object]bool{})
-			u.ofUnknown = append(u.ofUnknown, of)
-			return
-		case ast.Stmt, ast.Decl:
-			return
-		}
-		at = at.outward()
-	}
-}
-
 // keepUnknown keeps what is declared with a name of the project whose type is not known, or with one that may be of what was not read of
 // this package.
 func (u *user) keepUnknown(name *ast.Ident, around []ast.Node) {
+	if u.found.NotCompared {
+		return
+	}
 	object := u.info.Uses[name]
 	_, isDeclaration := u.info.Defs[name]
 	switch tells := u.keepWhatTells(name, around); {
@@ -116,6 +97,16 @@ func (u *user) keepUnknown(name *ast.Ident, around []ast.Node) {
 	}
 }
 
+// keepUnknownOf keeps it for a whole file.
+func (u *user) keepUnknownOf(tree *ast.File) {
+	ast.PreorderStack(tree, nil, func(node ast.Node, around []ast.Node) bool {
+		if name, ok := node.(*ast.Ident); ok {
+			u.keepUnknown(name, around)
+		}
+		return true
+	})
+}
+
 // isMember says whether a name is after a dot or the key of a literal, where it is not one that the package declares.
 func isMember(name *ast.Ident, around []ast.Node) bool {
 	switch parent := around[len(around)-1].(type) {
@@ -125,23 +116,6 @@ func isMember(name *ast.Ident, around []ast.Node) bool {
 		return parent.Key == name
 	default:
 		return false
-	}
-}
-
-// settleOfUnknown makes a conversion of each that was kept and whose value has a type that rests on a name of the project that was not
-// found: it may be an unsafe pointer, or be made one, as may be anything that is not found. One from outside the project tells nothing.
-func (r *reader) settleOfUnknown() {
-	r.settleKeys()
-	r.settleMembers()
-	for _, each := range r.ofUnknown {
-		if !each.isLost && !r.isOfLost(each.from, each.lacking, map[types.Object]bool{}) {
-			continue
-		}
-		if each.lost == noneLost {
-			r.converted[each.tie] = true
-		} else {
-			r.lost[each.lost].OnlyReads = false
-		}
 	}
 }
 

@@ -16,7 +16,7 @@ import (
 // Requirements are what the go.mod files of a project ask for.
 type Requirements struct {
 	found *Discovery
-	// byModule are those of the go.mod of each module of the project, by the path that they ask for.
+	// byModule are those of the go.mod of each module of the project, by its Path and then by the path that they ask for.
 	byModule map[string]map[string]coupling.Requirement
 	// inDirectory are, for each module of the project, those of its requirements that its build takes from a directory. What it takes
 	// from a published version is not among them, with a replace or without.
@@ -56,15 +56,16 @@ func (d *Discovery) replacesFor(module Module, required map[string]coupling.Requ
 // go.mod of the module of that package or, when that one says nothing of it, by those of the others, as in a workspace. It
 // is empty when none does, and for an import path of the project itself.
 func (r Requirements) For(from coupling.Package, importPath string) (required coupling.Requirement, own bool) {
-	required = longest(r.byModule[from.ModulePath], importPath)
+	written := r.found.written(importPath)
+	required = longest(r.byModule[from.ModulePath], written)
 	if required.Path == "" {
 		for _, module := range r.found.Modules {
-			if other := longest(r.byModule[module.Path], importPath); len(other.Path) > len(required.Path) {
+			if other := longest(r.byModule[module.Path], written); len(other.Path) > len(required.Path) {
 				required = other
 			}
 		}
 	}
-	if module, holds := r.found.ModuleOf(importPath); holds && len(module.Path) >= len(required.Path) && !isOfAnotherVersion(module, importPath) {
+	if module, holds := r.found.ModuleOf(importPath); holds && len(module.Declared()) >= len(required.Path) && !isOfAnotherVersion(module, written) {
 		return coupling.Requirement{}, true
 	}
 	return required, false
@@ -73,11 +74,11 @@ func (r Requirements) For(from coupling.Package, importPath string) (required co
 // isOfAnotherVersion says whether an import path that starts as a module does is of another major version of it, which is
 // another module: "example.com/a/v2/web", for the module "example.com/a". It is of this one when the module has a directory
 // of that name.
-func isOfAnotherVersion(module Module, importPath string) bool {
-	if isMajorVersion(path.Base(module.Path)) {
+func isOfAnotherVersion(module Module, written string) bool {
+	if isMajorVersion(path.Base(module.Declared())) {
 		return false
 	}
-	next, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(importPath, module.Path), "/"), "/")
+	next, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(written, module.Declared()), "/"), "/")
 	if !isMajorVersion(next) {
 		return false
 	}
@@ -143,7 +144,9 @@ func directives(file, word string) [][]string {
 		case block == word:
 			found = append(found, unquoted(words))
 		case len(words) > 1 && words[1] == "(":
-			block = words[0]
+			if !slices.Equal(words[2:], []string{")"}) { // or it ends where it starts
+				block = words[0]
+			}
 		case words[0] == word:
 			found = append(found, unquoted(words[1:]))
 		}

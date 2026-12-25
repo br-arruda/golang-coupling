@@ -23,7 +23,7 @@ type Lost struct {
 // addLostSelection keeps a name after a dot that what is in front of it does not have. One that it may have from a package
 // that was not read is left out.
 func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
-	if u.info.Uses[selector.Sel] != nil {
+	if u.found.NotCompared || u.info.Uses[selector.Sel] != nil {
 		return
 	}
 	at := place{selector, around}.withoutParentheses()
@@ -50,6 +50,9 @@ func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
 
 // addLostName keeps a name that stands alone: a field in a struct literal, or a name of a package imported with a dot.
 func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
+	if u.found.NotCompared {
+		return
+	}
 	declared, isDeclaration := u.info.Defs[name]
 	field, isVariable := declared.(*types.Var)
 	isEmbedded := isVariable && field.Embedded() // whose name is that of the type that it uses
@@ -78,16 +81,19 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 	}
 }
 
-// isOfProjectByDot says whether a name that stands alone, and that nothing declares, may be of a package of the project that the file
-// imports with a dot. When it imports one from outside so too, nothing tells of which one the name is.
+// isOfProjectByDot says whether a name that stands alone, and that nothing declares, is of a package of the project that the file
+// imports with a dot. When it imports one from outside so too, nothing tells of which of them the name is, and it is of none.
 func (u *user) isOfProjectByDot() bool {
-	return slices.ContainsFunc(u.imports, func(each *imported) bool {
-		return each.name == dot && (u.byPath[each.path] != nil || u.unreadFor(u.pkg, each.path) != nil)
+	return u.importsWithADot() && !slices.ContainsFunc(u.imports, func(each *imported) bool {
+		return each.name == dot && u.byPath[each.path] == nil && u.unreadFor(u.pkg, each.path) == nil
 	})
 }
 
-// withADot are the packages of the project that the file imports with a dot and that were read.
+// withADot are the packages of the project that such a name may be of and that were read.
 func (u *user) withADot() []*unit {
+	if !u.isOfProjectByDot() {
+		return nil
+	}
 	var found []*unit
 	for _, each := range u.imports {
 		if pkg := u.byPath[each.path]; pkg != nil && pkg.types != nil && each.name == dot {
@@ -108,7 +114,7 @@ type lostInFront struct {
 // addLostInFront keeps those that are no name of an import, once the imports were explained: with as many imports left as names, or
 // more, each name is taken as the one of an import.
 func (u *user) addLostInFront() {
-	if len(u.undeclared) <= len(u.unexplained(func(string) bool { return true })) {
+	if len(u.undeclared) <= len(u.unexplained(anyImport)) {
 		return
 	}
 	for _, each := range u.inFront {
@@ -123,11 +129,7 @@ func (u *user) addLostInFront() {
 
 // addLostOfPackage keeps the use of a name that the package itself does not declare.
 func (u *user) addLostOfPackage(target *types.Package, at place, name *ast.Ident) {
-	before := len(u.lost)
 	u.addLost(target, name.Name, u.outsideKind(at), name, u.onlyReads(at))
-	if len(u.lost) > before && u.lost[before].OnlyReads {
-		u.keepOfUnknown(at, ofUnknown{lost: before})
-	}
 }
 
 // addLost keeps the use. A field or a method, which is no variable of the package and no type, is only read by its name: a variable

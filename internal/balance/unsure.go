@@ -117,10 +117,10 @@ func (h hubs) of(issue Issue) (hub, bool) {
 	for _, each := range slices.Concat(was, now) {
 		found.hasUnknown = found.hasUnknown || h.unsure.Packages[each.ImportPath]
 	}
-	others := map[string]bool{}
+	others := map[string]bool{} // by the paths that files write, as those of the two forms may not be the same
 	for _, each := range now {
 		if h.unsure.Packages[each.ImportPath] {
-			others[each.ImportPath] = true
+			others[coupling.WrittenPath(each.ImportPath)] = true
 		}
 	}
 	at := cmp.Or(earlier.ImportPath, importPath) // of a package that the revision does not show, the path is that of now
@@ -128,7 +128,7 @@ func (h hubs) of(issue Issue) (hub, bool) {
 		own, other := ends(each)
 		isShown := slices.ContainsFunc(was, func(one coupling.Package) bool { return one.ImportPath == other })
 		if own == at && !isShown {
-			others[other] = true
+			others[coupling.WrittenPath(other)] = true
 		}
 	}
 	found.others = len(others)
@@ -142,7 +142,9 @@ func (h hubs) earlier(pkg coupling.Package, importPath string) coupling.Package 
 	if found := packageBy(h.before, func(each coupling.Package) bool { return h.before.DisplayName(each) == name }); found != (coupling.Package{}) {
 		return found
 	}
-	return packageBy(h.before, func(each coupling.Package) bool { return each.ImportPath == importPath })
+	places, others := h.after.DisplayNames(), h.before.DisplayNames()
+	path, before := cmp.Or(coupling.PathsBeside(places, others)[importPath], importPath), coupling.PathsBeside(others, places)
+	return packageBy(h.before, func(each coupling.Package) bool { return before[each.ImportPath] == path })
 }
 
 // packageBy is the first package for which the function answers yes, the zero one when there is none.

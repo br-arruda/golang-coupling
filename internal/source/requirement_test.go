@@ -29,6 +29,8 @@ func TestARequirementIsReadInEveryFormThatAGoModAllows(t *testing.T) {
 		"after a block":          "require (\n\tx.io/other v1.0.0\n)\nrequire x.io/log v1.2.3\n",
 		"after a comment":        "// require x.io/log v0.0.1\nrequire (\n\t// x.io/log v0.0.2\n\tx.io/log v1.2.3\n)\n",
 		"after a comment on it":  "require ( // direct\n\tx.io/log v1.2.3\n) // the end\n",
+		"after an empty block":   "require ()\n\nrequire x.io/log v1.2.3\n",
+		"in one after an empty":  "require( ) // none\nrequire (\n\tx.io/log v1.2.3\n)\n",
 		"quoted":                 "require \"x.io/log\" `v1.2.3`\n",
 		"beside other blocks":    "exclude (\n\tx.io/log v1.2.4\n)\nretract (\n\tv0.1.0\n\t[v0.2.0, v0.3.0]\n)\ntool x.io/log\nrequire x.io/log v1.2.3\nexclude x.io/log v1.2.5\n",
 		"beside a word like it":  "requires x.io/log v9.0.0\nrequire x.io/log v1.2.3\n",

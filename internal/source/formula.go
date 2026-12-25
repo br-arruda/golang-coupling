@@ -121,7 +121,7 @@ func (f *formulas) text(node ast.Node, place int) string {
 			case *types.PkgName:
 				if f.info.Uses[node.Sel] == nil {
 					f.unknown++
-					return strconv.Quote(meant.Imported().Path()) + "." + node.Sel.Name
+					return strconv.Quote(f.found.written(meant.Imported().Path())) + "." + node.Sel.Name
 				}
 				return f.named(node.Sel, place)
 			}
@@ -221,7 +221,7 @@ func (f *formulas) object(object types.Object) string {
 // whole is a name with the package that it is of, for what a package has at its top.
 func (f *formulas) whole(object types.Object) string {
 	if object.Pkg() != nil && object.Parent() == object.Pkg().Scope() {
-		return strconv.Quote(object.Pkg().Path()) + "." + object.Name()
+		return strconv.Quote(f.found.written(object.Pkg().Path())) + "." + object.Name()
 	}
 	return object.Name()
 }

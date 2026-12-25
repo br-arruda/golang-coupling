@@ -14,19 +14,16 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 	for _, file := range checked.files {
 		in := &user{
 			reader: r, pkg: pkg, file: r.fromRoot(file.Path), info: checked.info,
-			imports: r.importsOf(file.tree), used: map[string]bool{}, undeclared: map[string][]nameUse{},
+			imports: r.importsOf(file.tree, pkg), used: map[string]bool{}, undeclared: map[string][]nameUse{},
 			dotted: map[string]bool{}, missing: map[string]bool{}, lacking: map[string]bool{}, alone: map[string][]nameUse{},
 			isGenerated: file.Generated,
 		}
 		in.unsure = r.unsureDots(in.imports, pkg)
 		if file.Generated {
 			in.explainGenerated(file.tree)
-			ast.PreorderStack(file.tree, nil, func(node ast.Node, around []ast.Node) bool {
-				if name, ok := node.(*ast.Ident); ok {
-					in.keepUnknown(name, around)
-				}
-				return true
-			})
+			if !r.found.NotCompared {
+				in.keepUnknownOf(file.tree)
+			}
 			for _, each := range in.imports {
 				r.project.AddGeneratedImport(pkg.identity(), r.target(each.path))
 			}
@@ -119,8 +116,6 @@ func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 		}
 		if reference.Kind == coupling.UnsafeConversion {
 			_, reference.OfUnread = u.reinterpretation(at)
-		} else if _, isType := object.(*types.TypeName); isType {
-			u.keepOfUnknown(at, ofUnknown{tie: Tie{u.pkg.identity(), target.identity()}, lost: noneLost})
 		}
 		u.add(target.identity(), reference)
 	}

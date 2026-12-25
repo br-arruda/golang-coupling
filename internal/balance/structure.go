@@ -43,7 +43,7 @@ func Structure(project *coupling.Project, limits Limits) []Issue {
 		for _, issue := range []Issue{
 			godPackage(pkg, traits),
 			highEfferentCoupling(pkg, traits, neighbours{
-				len(project.Dependencies(pkg)), len(project.OnlyGeneratedDependencies(pkg)), limits.Dependencies,
+				project.DependencyCount(pkg), len(project.OnlyGeneratedDependencies(pkg)), limits.Dependencies,
 			}, project.IsEntrypoint(pkg)),
 			highAfferentCoupling(pkg, traits, neighbours{
 				len(project.Dependents(pkg)), len(project.OnlyGeneratedDependents(pkg)), limits.Dependents,

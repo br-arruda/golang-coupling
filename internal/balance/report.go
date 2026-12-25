@@ -49,22 +49,41 @@ func NewReport(project *coupling.Project, found []Issue, history History, all bo
 	}
 	report.IsSparseNotAsked, report.SparseNotAskedBelow = project.SparseNotAsked()
 	report.LowLeftOut = len(list(found, true)) - len(report.Issues)
-	total := 0.0
-	for _, c := range project.Couplings() {
-		if c.Internal() {
-			report.InternalCouplings++
-			total += c.Score()
-			if !c.Volatility.Known() {
-				report.UnknownVolatility++
-			}
-		}
-	}
-	if report.InternalCouplings > 0 {
-		report.Score = total / float64(report.InternalCouplings)
-	}
+	report.countCouplings(project)
 	report.Grade = gradeOf(graded(report.Issues), report.evidence())
 	report.Reason = reasonFor(report, history)
 	return report
+}
+
+// countCouplings counts the internal ones and gives their score. Those of one import, of which nothing tells the package, are one: the
+// worst that it may be.
+func (r *Report) countCouplings(project *coupling.Project) {
+	type ends struct {
+		source coupling.Package
+		target string
+	}
+	scores, unknown, order := map[ends]float64{}, map[ends]bool{}, []ends{}
+	for _, c := range project.Couplings() {
+		if !c.Internal() {
+			continue
+		}
+		at := ends{c.Source, project.CountedAs(c.Source, c.Target)}
+		score, isCounted := scores[at]
+		if !isCounted {
+			score, order = c.Score(), append(order, at)
+		}
+		scores[at], unknown[at] = min(score, c.Score()), unknown[at] || !c.Volatility.Known()
+	}
+	total := 0.0
+	for _, each := range order {
+		total += scores[each]
+		if unknown[each] {
+			r.UnknownVolatility++
+		}
+	}
+	if r.InternalCouplings = len(order); len(order) > 0 {
+		r.Score = total / float64(len(order))
+	}
 }
 
 func (r Report) evidence() evidence {

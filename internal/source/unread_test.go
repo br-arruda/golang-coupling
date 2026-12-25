@@ -110,6 +110,15 @@ func TestAPackageOfTheProjectThatIsImportedAndHasNoFileToReadIsUnread(t *testing
 			"api/go.mod": "module example.com/shop/api\n", "api/api.go": "package api\n"}, want: "api/old"},
 		"a module that a replace puts nowhere": {files: map[string]string{
 			"go.mod": "module example.com/shop\n\nrequire example.com/x v1.0.0\n\nreplace example.com/x => ./third/x\n"}, want: "module third/x"},
+		"one that a replace puts nowhere and that a go.work takes from a published version": {files: map[string]string{
+			"go.mod": "module example.com/shop\n\nrequire example.com/x v1.0.0\n\nreplace example.com/x => ./third/x\n", "go.work": "use .\n\nreplace example.com/x => example.com/x v1.1.0\n",
+			"web/web.go": importing("example.com/x/in")}},
+		"one that a replace puts nowhere and that a go.work takes from another directory": {files: map[string]string{
+			"go.mod": "module example.com/shop\n\nrequire example.com/x v1.0.0\n\nreplace example.com/x => ./third/x\n", "go.work": "use .\n\nreplace example.com/x => ./x\n",
+			"web/web.go": importing("example.com/x/in"), "x/go.mod": "module example.com/x\n", "x/in/in.go": "package in\n"}},
+		"one that a replace puts nowhere and that a go.work which does not use the module takes from elsewhere": {files: map[string]string{
+			"go.mod": "module example.com/shop\n\nrequire example.com/x v1.0.0\n\nreplace example.com/x => ./third/x\n", "go.work": "use ./web/own\n\nreplace example.com/x => example.com/x v1.1.0\n",
+			"web/own/go.mod": "module example.com/own\n"}, want: "module third/x"},
 		"one that is imported and not required": {files: map[string]string{
 			"go.mod": "module example.com/shop\n\nreplace example.com/x => .\\third\\x\n", "web/web.go": importing("example.com/x/in")}, want: "module third/x"},
 		"one that is imported, of a version that is not required": {files: map[string]string{

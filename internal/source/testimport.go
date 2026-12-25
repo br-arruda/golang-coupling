@@ -14,7 +14,7 @@ func (r *reader) readTestImports(pkg *unit) {
 		if err != nil {
 			continue
 		}
-		for _, each := range r.importsOf(tree) {
+		for _, each := range r.importsOf(tree, pkg) {
 			r.project.AddTestImport(pkg.identity(), r.target(each.path))
 		}
 	}

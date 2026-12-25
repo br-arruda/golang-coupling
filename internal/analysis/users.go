@@ -44,7 +44,7 @@ func (r *reviewer) isRemoved(name string) bool {
 type whole struct {
 	*side
 	*source.Reading
-	// known are the packages of this side for a file that names them, by their import paths.
+	// known are the packages of this side for a file that names them, by their directories.
 	known map[string]source.KnownPackage
 	// asNow writes the import paths of this side in a text of a type as those of now.
 	asNow *strings.Replacer
@@ -56,23 +56,37 @@ func (w *whole) seeFrom(now whole) {
 	w.known = map[string]source.KnownPackage{}
 	isNow := map[string]bool{}
 	for _, each := range now.packages {
-		isNow[each.ImportPath] = true
+		isNow[each.Written()] = true
 	}
+	at := map[string]string{} // the directories, by import path
 	var other []string
 	for directory, each := range w.packages {
-		as := each.ImportPath
-		if there, isThere := now.packages[directory]; isThere && !isNow[as] && there.ImportPath != as {
-			as = there.ImportPath
-			other = append(other, strconv.Quote(each.ImportPath)+".", strconv.Quote(as)+".")
+		as := each.Written()
+		if there, isThere := now.packages[directory]; isThere && !isNow[as] && there.Written() != as {
+			as = there.Written()
+			other = append(other, strconv.Quote(each.Written())+".", strconv.Quote(as)+".")
 		}
-		w.known[each.ImportPath] = source.KnownPackage{Name: each.Name, As: as, Constants: map[string]constant.Value{}}
+		at[each.ImportPath] = directory
+		w.known[directory] = source.KnownPackage{Name: each.Name, As: as, Constants: map[string]constant.Value{}}
 	}
 	for name, each := range w.Constants {
-		if known, isKnown := w.known[name.Package.ImportPath]; isKnown {
+		if known, isKnown := w.known[at[name.Package.ImportPath]]; isKnown {
 			known.Constants[name.Name] = each.Value
 		}
 	}
 	w.asNow = strings.NewReplacer(other...)
+}
+
+// knownIn are the packages for a file of this one, by the import paths that it writes.
+func (w whole) knownIn(pkg source.Package) map[string]source.KnownPackage {
+	known := map[string]source.KnownPackage{}
+	for directory, each := range w.known {
+		of := w.packages[directory]
+		if places := w.found.PlacesOf(pkg.Module, of.Written()); len(places) == 0 || places[0] == of.Dir {
+			known[of.Written()] = each
+		}
+	}
+	return known
 }
 
 func wholeOf(found *source.Discovery, absent absent, reading *source.Reading) whole {
@@ -319,14 +333,14 @@ func audienceOf(pkg source.Package, isCommand bool, found *source.Discovery) rev
 	if isCommand {
 		return review.Nobody
 	}
-	elements := strings.Split(pkg.ImportPath, "/")
+	elements := strings.Split(pkg.Written(), "/")
 	for i, each := range slices.Backward(elements) {
 		if each != "internal" {
 			continue
 		}
 		allowed := path.Join(elements[:i]...) // Go lets only what is below it import the package
 		switch {
-		case !isBelow(allowed, pkg.Module.Path):
+		case !isBelow(allowed, pkg.Module.Declared()):
 			return review.Anyone
 		case found.Partial && !isBelow(allowed, nameOf(found)):
 			return review.RestOfModule

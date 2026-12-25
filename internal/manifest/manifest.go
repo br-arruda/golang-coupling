@@ -108,6 +108,11 @@ type Facts struct {
 	MayBeTestSupport []string
 	// SharingPath are those that would be, if no other package of the project had their import path, and that count as any other.
 	SharingPath []string
+	// Undecided are the packages that share their import path with another one and that an import of a third module may be of, with
+	// nothing that tells which.
+	Undecided []string
+	// ModulesOutside are the modules that a go.work of the project uses and that are outside the analyzed directory.
+	ModulesOutside []string
 	// TypeErrors are the packages with errors of types.
 	TypeErrors []string
 	// ImportCycles are the cycles of imports, each as "a -> b -> a".

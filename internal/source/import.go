@@ -29,18 +29,20 @@ const blank = "_"
 
 // imported is an import of a file.
 type imported struct {
-	path string
-	at   *ast.ImportSpec
+	// path is what stands for the package, and written what the file has for it.
+	path, written string
+	at            *ast.ImportSpec
 	// name is the one by which the file uses the package, empty when only the package tells it and it was not read.
 	name string
 }
 
-// importsOf are the packages that a file imports.
-func (r *reader) importsOf(tree *ast.File) []*imported {
+// importsOf are the packages that a file of this one imports.
+func (r *reader) importsOf(tree *ast.File, by *unit) []*imported {
 	var imports []*imported
 	for _, spec := range tree.Imports {
-		if importPath, err := strconv.Unquote(spec.Path.Value); err == nil && importPath != cgo {
-			imports = append(imports, &imported{path: importPath, at: spec, name: r.nameOfImport(spec, importPath)})
+		if written, err := strconv.Unquote(spec.Path.Value); err == nil && written != cgo {
+			importPath := r.resolve(by.Module, written)
+			imports = append(imports, &imported{path: importPath, written: written, at: spec, name: r.nameOfImport(spec, importPath)})
 		}
 	}
 	return imports
@@ -156,14 +158,14 @@ func (u *user) addWriteOf(qualifier, importPath string, reference coupling.Refer
 // that is of no certain import stays untied.
 func (u *user) explain() {
 	for name := range u.undeclared {
-		if giving := u.unexplained(func(path string) bool { return name == nameByPath(path) }); len(giving) == 1 {
+		if giving := u.unexplained(func(each *imported) bool { return name == nameByPath(each.written) }); len(giving) == 1 {
 			u.attribute(name, giving[0])
 		}
 	}
 	for tied := true; tied; {
 		tied = u.explainByParts()
 	}
-	left := u.unexplained(func(string) bool { return true })
+	left := u.unexplained(anyImport)
 	if len(u.undeclared) == 1 && len(left) == 1 {
 		for name := range u.undeclared {
 			u.attribute(name, left[0])
@@ -182,7 +184,7 @@ func (u *user) explain() {
 func (u *user) explainByParts() bool {
 	names := map[*imported][]string{}
 	for name := range u.undeclared {
-		if having := u.unexplained(func(path string) bool { return slices.Contains(partsOfPath(path), name) }); len(having) == 1 {
+		if having := u.unexplained(func(each *imported) bool { return slices.Contains(partsOfPath(each.written), name) }); len(having) == 1 {
 			names[having[0]] = append(names[having[0]], name)
 		}
 	}
@@ -196,11 +198,13 @@ func (u *user) explainByParts() bool {
 	return tied
 }
 
-// unexplained are the imports whose name is not known, among those whose path fits.
-func (u *user) unexplained(fits func(path string) bool) []*imported {
+func anyImport(*imported) bool { return true }
+
+// unexplained are the imports whose name is not known, among those that fit.
+func (u *user) unexplained(fits func(*imported) bool) []*imported {
 	var found []*imported
 	for _, each := range u.imports {
-		if each.name == "" && fits(each.path) {
+		if each.name == "" && fits(each) {
 			found = append(found, each)
 		}
 	}

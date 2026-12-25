@@ -8,11 +8,35 @@ import (
 	"strings"
 )
 
-// Package is a Go package. Its import path is its identity.
+// Package is a Go package. Its import path is its identity: where two modules of the project share a path, each has its directory in
+// brackets after it, as "example.com/a(web)/store", for which WrittenPath gives what files write.
 type Package struct {
 	ImportPath string
-	// ModulePath is the path that the go.mod of its module declares. A package of the standard library has none.
+	// ModulePath is the path that the go.mod of its module declares, with that directory. A package of the standard library has none.
 	ModulePath string
+}
+
+// WrittenPath is the import path that files write for what is known by this one. No path that Go takes has a bracket in it.
+func WrittenPath(importPath string) string {
+	declared, rest, _ := strings.Cut(importPath, "(")
+	_, inside, _ := strings.Cut(rest, ")")
+	return declared + inside
+}
+
+// PathsBeside gives, for the packages of one form of a project, by what to look for each in another form of it. Both forms are given by
+// the directories of their packages, by import path. A package that is in the same directory in both, with the same path, is itself:
+// it is looked for by its directory, and any other by the path that files write, as when its module went to another directory.
+func PathsBeside(places, others map[string]string) map[string]string {
+	writtenAt, paths := map[string]string{}, map[string]string{}
+	for importPath, place := range others {
+		writtenAt[place] = WrittenPath(importPath)
+	}
+	for importPath, place := range places {
+		if paths[importPath] = WrittenPath(importPath); writtenAt[place] == paths[importPath] {
+			paths[importPath] = place
+		}
+	}
+	return paths
 }
 
 // directory is where the package is from the root of its module, empty at the root.
