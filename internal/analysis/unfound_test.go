@@ -23,10 +23,12 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 		medium  = ": the volatility of what they use is Medium, so the severity is Medium at most."
 
 		writes    = "unctional coupling to a distant package: writes the variable Now at w/w.go:5 ("
-		busy      = "F" + writes + "high volatility of the other package, commits in the window of the history: 30; 25 commits of the window "
-		altered   = busy + "changed the type or the initial value of the variable)."
+		ofHub     = "F" + writes + "high volatility of the other package, commits in the window of the history: 30"
+		busy      = ofHub + "; 25 commits of the window "
+		altered   = busy + "changed the type or the initial value of the variable"
 		unchanged = "Acceptable: f" + writes + "no commit of the window, the wide ones included, changed the type or the initial value of the variable"
 		neutral   = ": its volatility is Low, which neutralizes the distance)."
+		untold    = "; nothing tells every type that the write goes through, so the two packages weigh it)."
 		lacks     = "1 name that others use of the other package was not found in what was read"
 
 		client = "\ntype Client struct{}\n\nfunc New() *Client { return nil }\n"
@@ -80,6 +82,15 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 			},
 			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25 of them changed a declaration that it offers; " +
 				"any such change counts, as 1 declaration that others use of it (New) rests on a type that was not found in what was read" + medium}},
+		"a field of what an iterator that is written as a function gives": {usersOfHub(21, "func F() {\n\tfor t := range hub.All() {\n\t\t_ = t.F\n\t}\n}"),
+			func(commit int) string {
+				return kept(commit) + "\nfunc All() func(yield func(*Client) bool) { return nil }\n"
+			},
+			func(commit int) string {
+				return fmt.Sprintf("package hub\n\ntype Client struct{ F [%d]int }\n", changing(commit))
+			},
+			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25 of them changed a declaration that it offers; " +
+				"any such change counts, as 1 declaration that others use of it (All) rests on a type that was not found in what was read" + medium}},
 		"a method, in a file of its own, of a type that was read": {usersOfHub(21, "var X = hub.New().Do()"),
 			func(commit int) string { return kept(commit) + client },
 			func(commit int) string {
@@ -103,26 +114,26 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25" + offered + medium}},
 		"a variable that changes": {writerOfHub,
 			kept, func(commit int) string { return fmt.Sprintf("package hub\n\nvar Now = %d\n", changing(commit)) },
-			[2]balance.Severity{balance.High, balance.High}, [2]string{altered, altered}},
+			[2]balance.Severity{balance.High, balance.High}, [2]string{altered + ").", altered + untold}},
 		"a variable that does not change, in the file of a function that does": {writerOfHub,
 			kept, func(commit int) string { return "package hub\n\nvar Now = 1\n" + gone(changing(commit)) },
-			[2]balance.Severity{balance.Low, balance.Low}, [2]string{unchanged + neutral, unchanged + ", nor may have, though " + lacks + neutral}},
+			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, ofHub + untold}},
 		"a variable that gets its name, in the file of a function that changes": {writerOfHub,
 			kept, func(commit int) string {
 				return "package hub\n\nvar " + map[bool]string{true: "Old", false: "Now"}[commit < 20] + " = 1\n" + gone(changing(commit))
 			},
-			[2]balance.Severity{balance.Low, balance.Low}, [2]string{unchanged + neutral, unchanged + ", nor may have, though " + lacks + neutral}},
+			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, ofHub + untold}},
 		"a variable that a commit adds, in the file of a function that changes": {writerOfHub,
 			kept, func(commit int) string {
 				return "package hub\n" + map[bool]string{false: "\nvar Now = 1\n"}[commit < 0] + gone(changing(commit))
 			},
-			[2]balance.Severity{balance.Low, balance.Low}, [2]string{unchanged + neutral, unchanged + ", nor may have, though " + lacks + neutral}},
+			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, ofHub + untold}},
 		"a variable that does not change, beside the file of a function that does": {writerOfHub,
 			func(commit int) string {
 				return "package hub\n" + gone(changing(commit)) + fmt.Sprintf("\nvar inside = %d\n", commit)
 			},
 			func(int) string { return "package hub\n\nvar Now = 1\n" },
-			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, busy + "may have changed the variable, as " + lacks + ")."}},
+			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, busy + "may have changed the variable, as " + lacks + untold}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			hub := func(commit int) map[string]string {

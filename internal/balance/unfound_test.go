@@ -66,20 +66,21 @@ func TestAWriteOfAVariableThatWasNotFoundSaysWhyACommitMayHaveChangedIt(t *testi
 	const (
 		lacks  = "1 name that others use of the other package was not found in what was read"
 		parsed = "a version of a file could not be parsed"
-		medium = ": its volatility is Medium, so the severity is Medium at most)."
+		untold = "; nothing tells every type that the write goes through, so the two packages weigh it)."
+		medium = ": its volatility is Medium, so the severity is Medium at most" + untold
 	)
 	for name, test := range map[string]struct {
 		changes []coupling.UseChange
 		says    string
 	}{
-		"nothing changed":        {nil, "no commit of the window, the wide ones included, changed the type or the initial value of the variable, nor may have, though " + lacks},
+		"nothing changed":        {nil, "writes the variable Limit at api/api.go:12 (low volatility neutralizes the distance" + untold},
 		"others changed":         {slices.Repeat([]coupling.UseChange{offered}, 6), "6 commits of the window, the wide ones included, may have changed the type or the initial value of the variable, as " + lacks + medium},
 		"others and versions":    {append(slices.Repeat([]coupling.UseChange{offered}, 5), unparsed), "may have changed the type or the initial value of the variable, as " + parsed + " and " + lacks + medium},
 		"it changed, and others": {append(slices.Repeat([]coupling.UseChange{{Altered: limit, Offered: true}}, 5), offered), "changed the type or the initial value of the variable, counting 1 that may have, as " + lacks + medium},
 		"it changed":             {slices.Repeat([]coupling.UseChange{{Altered: limit}}, 6), "changed the type or the initial value of the variable" + medium},
 		"it changed beside a version, and others": {append(slices.Repeat([]coupling.UseChange{{Altered: limit, Unparsed: true, Doubtful: limit}}, 5), offered),
 			"changed the type or the initial value of the variable, counting 1 that may have, as " + lacks + medium},
-		"one other changed": {[]coupling.UseChange{offered}, "; 1 commit of the window may have changed the variable, as " + lacks + ")."},
+		"one other changed": {[]coupling.UseChange{offered}, "; 1 commit of the window may have changed the variable, as " + lacks + untold},
 	} {
 		project := coupling.NewProject("example.com/app")
 		source, target := appPackage("api"), appPackage("store")

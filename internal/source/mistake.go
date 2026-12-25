@@ -7,11 +7,13 @@ import (
 	"go/types"
 	"iter"
 	"slices"
+	"strings"
 )
 
 // judge tells the errors of types that the code itself has from those that come from what was not read. An error is of the
 // code when everything that is named around it is known, down to the last type that it is made of, or when it says that a
-// name is missing in a package that was read whole. Any other is left out, though it may be of the code too.
+// name is missing in a package that was read whole, or that a type is made of itself. Any other is left out, though it may be of
+// the code too.
 type judge struct {
 	*reader
 	pkg *unit
@@ -64,6 +66,9 @@ func (j *judge) errorsIn(declaration ast.Decl) []types.Error {
 }
 
 func (j *judge) isMistake(mistake types.Error, declaration ast.Decl) bool {
+	if isRecursion(mistake) {
+		return true
+	}
 	where := surroundingsOf(mistake.Pos, declaration)
 	if where.name != nil && j.isMissing(where, mistake.Msg) {
 		return true
@@ -72,6 +77,12 @@ func (j *judge) isMistake(mistake types.Error, declaration ast.Decl) bool {
 		return j.knowsAll(declaration) // as a variable that is not used, which may be used anywhere in the function
 	}
 	return j.knowsAll(where.statement) && (where.returns == nil || j.knowsAll(where.returns))
+}
+
+// isRecursion says whether an error is that a type is made of itself. Every name on the way was found, in the package itself, so
+// nothing that was not read can make the error. The type is then of none that is known, as if it had not been read.
+func isRecursion(mistake types.Error) bool {
+	return strings.HasPrefix(mistake.Msg, "invalid recursive type")
 }
 
 // surroundings are what is around an error.

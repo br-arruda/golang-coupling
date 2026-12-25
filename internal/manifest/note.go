@@ -20,7 +20,7 @@ type Note struct {
 // other note is about what was read of the code, and bears on whatever is told of it.
 func (n Note) OnlyForFindings() bool {
 	switch n.Name {
-	case "history-not-read", "shallow-history", "mostly-wide-history", "wide-commits", "exports-not-read", "volatility-unknown":
+	case "history-not-read", "shallow-history", "mostly-wide-history", "wide-commits", "exports-not-read", "ties-not-read", "volatility-unknown":
 		return true
 	default:
 		return false
@@ -69,6 +69,7 @@ func notes(facts Facts, unknown lost) []Note {
 		{"mostly-wide-history", mostlyWideHistory(facts)},
 		{"wide-commits", wideCommits(facts)},
 		{"exports-not-read", exportsNotRead(facts)},
+		{"ties-not-read", tiesNotRead(facts)},
 		{"files-not-checked-out", notCheckedOut(facts, unknown)},
 		{"sparse-checkout-not-asked", notAsked(facts, unknown)},
 		{"repositories-of-another-owner", ofAnotherOwner(facts, unknown)},
@@ -244,6 +245,14 @@ func exportsNotRead(facts Facts) string {
 	}
 	return reason + ", so what the commits changed of the declarations that other packages use is not known, and every commit " +
 		"of a package that many others depend on, or whose variables others write, counts, the wide ones too" + remedy + "."
+}
+
+func tiesNotRead(facts Facts) string {
+	if facts.TiesNotRead == 0 {
+		return ""
+	}
+	return "The repository lacks earlier versions of files, so of " + counted(facts.TiesNotRead, "pair", "pairs") + " of files that changed " +
+		"together it is not known whether one of their packages imported the other at some of the commits, which count; " + fetchMissing + "."
 }
 
 // notBuiltWith is what is said of the code of another repository for which there is no sign that the project needs it here.

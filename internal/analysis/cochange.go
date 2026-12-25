@@ -17,24 +17,38 @@ type sourceFile struct {
 	path string
 }
 
+// pairOfFiles is two source files of the project that changed together, with the pair as the history names it.
+type pairOfFiles struct {
+	balance.CoChange
+	files churn.Pair
+}
+
+func coChangesOf(pairs []pairOfFiles) []balance.CoChange {
+	var together []balance.CoChange
+	for _, each := range pairs {
+		together = append(together, each.CoChange)
+	}
+	return together
+}
+
 // coChanges are the pairs of files that changed together and that are sources of two packages of the project. A generated
 // file changes when a tool runs, which says nothing of the code that people write.
 // A history that is no evidence gives none.
-func coChanges(found *source.Discovery, history churn.History) []balance.CoChange {
+func coChanges(found *source.Discovery, history churn.History) []pairOfFiles {
 	if !isEvidence(history) {
 		return nil
 	}
 	sources := sourcesIn(history.Root, found)
-	var together []balance.CoChange
+	var together []pairOfFiles
 	for _, pair := range history.Pairs {
 		first, isFirst := sources[pair.First]
 		second, isSecond := sources[pair.Second]
 		if isFirst && isSecond && first.pkg != second.pkg {
-			together = append(together, balance.CoChange{
+			together = append(together, pairOfFiles{balance.CoChange{
 				First: first.pkg, Second: second.pkg,
 				FirstFile: first.path, SecondFile: second.path,
 				Commits: pair.Commits, HistoryCut: history.IsCut(), Ratio: pair.Ratio,
-			})
+			}, pair})
 		}
 	}
 	return together

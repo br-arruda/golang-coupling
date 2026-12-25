@@ -122,7 +122,9 @@ func (o Options) analyze(settings rules, lacks lacks, reader historyReader) (*An
 	limits := o.limits(settings.Config)
 	DescribeVolatility(project, settings, history, noHistory)
 	notDescribed := describeUsed(project, history, limits.Dependents)
-	together := coChanges(found, history)
+	pairs := coChanges(found, history)
+	tiesNotRead := countTied(project, history, pairs)
+	together := coChangesOf(pairs)
 	ofHistory := balance.History{
 		Read: noHistory == nil, Months: o.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
 	}
@@ -130,6 +132,7 @@ func (o Options) analyze(settings rules, lacks lacks, reader historyReader) (*An
 	notRead := unreadIn(settings, found.Root, reading.Unread).ofProject()
 	project.SetPackagesNotRead(len(notRead))
 	facts.LackingVersions = lackingIn(notDescribed)
+	facts.TiesNotRead = tiesNotRead
 	return &Analysis{
 		Name:              nameOf(found),
 		Root:              settings.read,

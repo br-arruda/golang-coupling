@@ -50,6 +50,8 @@ type Discovery struct {
 	// directories are those of the project, and modules all of its modules by their home, also those with no package.
 	directories []directory
 	modules     map[string]Module
+	// replacedBy is what replaced gives, nil until it is asked for.
+	replacedBy map[string]string
 }
 
 // Find walks the analyzed directory. The symbolic links in its path are kept as they are given, so every path of the
