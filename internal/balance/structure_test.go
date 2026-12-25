@@ -106,20 +106,29 @@ func largeBy(t *testing.T, traits coupling.Traits) Issue {
 
 func TestAPackageLargeOnlyByItsTypesThatRunsLittleCodeIsAVocabularyAndOnlyLow(t *testing.T) {
 	for of, test := range map[string]struct {
-		functions, types, statements int
-		want                         Severity
+		functions, methods, types, statements int
+		want                                  Severity
 	}{
-		"the types of an API, as api/tooling/definitions of Grafana":              {6, 221, 383, Low},
-		"as many types whose methods run thousands of statements, as its pkg/api": {56, 228, 5789, High},
-		"types with no code":                         {0, 61, 0, Low},
-		"as much code as a vocabulary has":           {120, 61, 700, Low},
-		"one statement more":                         {120, 61, 701, Medium},
-		"one statement more, with twice the types":   {0, 121, 701, High},
-		"over the limit of functions too":            {121, 326, 0, High},
-		"over the limit of functions alone":          {121, 60, 0, Medium},
-		"far over the limit of functions, few types": {241, 0, 0, High},
+		"the types of an API, as api/tooling/definitions of Grafana":              {6, 60, 221, 383, Low},
+		"as many types whose methods run thousands of statements, as its pkg/api": {56, 333, 228, 5790, High},
+		"types with no code":                          {0, 0, 61, 0, Low},
+		"as much code as a vocabulary has":            {60, 60, 61, 700, Low},
+		"one statement more":                          {60, 60, 61, 701, Medium},
+		"one statement more, with twice the types":    {0, 0, 121, 701, High},
+		"as many functions as a vocabulary has":       {120, 0, 61, 0, Low},
+		"as many methods as a vocabulary has":         {0, 120, 61, 0, Low},
+		"one method more":                             {0, 121, 61, 0, Medium},
+		"one method more, with the functions":         {60, 61, 61, 0, Medium},
+		"one method more, with twice the types":       {1, 120, 121, 0, High},
+		"125 services, each method passes a call on":  {4, 626, 126, 630, High},
+		"the same services, with two local variables": {4, 626, 126, 1880, High},
+		"over the limit of functions too":             {121, 0, 326, 0, High},
+		"over the limit of functions alone":           {121, 0, 60, 0, Medium},
+		"far over the limit of functions, few types":  {241, 0, 0, 0, High},
 	} {
-		got := largeBy(t, coupling.Traits{Functions: test.functions, Types: test.types, Statements: test.statements, ReadWhole: true})
+		got := largeBy(t, coupling.Traits{
+			Functions: test.functions, Methods: test.methods, Types: test.types, Statements: test.statements, ReadWhole: true,
+		})
 		if got.Severity != test.want {
 			t.Errorf("%s: the severity is %v, want %v", of, got.Severity, test.want)
 		}
@@ -132,17 +141,15 @@ func TestAVocabularySaysWhatItIsAndWhatWouldMakeItCount(t *testing.T) {
 		Severity: Low,
 		Source:   "example.com/app/store",
 		Target:   "3 functions, 92 types",
-		Description: "The package is a vocabulary: it is large only by its types (functions: 3/120, types: 92/60) and runs " +
-			"207 statements of its own (threshold: 700). It would count with more than 120 functions, or with more than 700 statements.",
+		Description: "The package is a vocabulary: it is large only by its types (functions: 3/120, types: 92/60) and has " +
+			"little code of its own (functions and methods together: 109/120, statements: 258/700). It would count with more than " +
+			"120 functions and methods together, or with more than 700 statements.",
 		Action:     "No action needed for its size. If its types are of subjects that change apart, consider a package for each.",
 		Score:      0.5,
 		TimesLimit: 92.0 / 60,
 	}
-	if got := largeBy(t, coupling.Traits{Functions: 3, Types: 92, Statements: 207, ReadWhole: true}); got != want {
+	if got := largeBy(t, coupling.Traits{Functions: 3, Methods: 106, Types: 92, Statements: 258, ReadWhole: true}); got != want {
 		t.Errorf("the issue is\n%+v, want\n%+v", got, want)
-	}
-	if got := largeBy(t, coupling.Traits{Types: 92, Statements: 1, ReadWhole: true}); !strings.Contains(got.Description, " runs 1 statement of its own ") {
-		t.Errorf("the issue is %q, want one statement in the singular", got.Description)
 	}
 }
 
@@ -162,13 +169,15 @@ func TestAVocabularyIsLowWhateverItsVolatility(t *testing.T) {
 }
 
 func TestAPackageThatWasNotReadWholeIsNoVocabulary(t *testing.T) {
-	part := largeBy(t, coupling.Traits{Types: 92, Statements: 207})
-	if want := " What was read of it runs 207 statements, and not all of it was read, so it is not taken for a vocabulary."; part.Severity != Medium ||
+	part := largeBy(t, coupling.Traits{Functions: 3, Methods: 106, Types: 92, Statements: 258})
+	if want := " What was read of it has little code (functions and methods together: 109/120, statements: 258/700), and not all of " +
+		"it was read, so it is not taken for a vocabulary."; part.Severity != Medium ||
 		!strings.Contains(part.Description, want) {
 		t.Errorf("the issue is %+v, want Medium with %q", part, want)
 	}
 	for of, traits := range map[string]coupling.Traits{
 		"with much code":     {Types: 92, Statements: 701},
+		"with many methods":  {Functions: 20, Methods: 101, Types: 92},
 		"with its functions": {Functions: 121, Types: 92},
 		"when it is stable":  {Types: 92, Volatility: coupling.VolatilityEvidence{HistoryRead: true}},
 	} {
