@@ -1,6 +1,7 @@
 package source
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -97,13 +98,32 @@ func (d *Discovery) ModulesOutside() []string {
 		}
 		for _, directory := range each.used() {
 			isInPart := d.Partial && directory == d.Enclosing.Dir // it is told as what it is
-			if !isIn(d.Root, directory) && !isInPart {
+			if !isIn(d.Root, directory) && !isInPart && !slices.ContainsFunc(d.originalsOf(directory), d.leadsInside) {
 				outside = append(outside, directory)
 			}
 		}
 	}
 	slices.Sort(outside)
 	return slices.Compact(outside)
+}
+
+// originalsOf are where a directory outside the analyzed one may be on the disk: a copy of the project is somewhere else, and what is
+// written from there is where it is from the directory that the copy stands for, unless its whole path is written.
+func (d *Discovery) originalsOf(directory string) []string {
+	if inside, err := filepath.Rel(d.Root, directory); err == nil && d.StandsFor != "" {
+		return []string{filepath.Join(d.StandsFor, inside), directory}
+	}
+	return []string{directory}
+}
+
+// leadsInside says whether the links on the way to a directory lead to one of the project.
+func (d *Discovery) leadsInside(directory string) bool {
+	root, err := filepath.EvalSymlinks(cmp.Or(d.StandsFor, d.Root))
+	if err != nil {
+		return false
+	}
+	place, err := filepath.EvalSymlinks(directory)
+	return err == nil && isIn(root, place)
 }
 
 // at is the absolute path of a directory as the go.work writes it, from its own or whole.

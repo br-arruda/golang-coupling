@@ -3,6 +3,7 @@ package analysis_test
 import (
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -203,6 +204,35 @@ func TestAPackageThatIsNoTestSupportCountsForTheWidthOfACommit(t *testing.T) {
 
 	if got := run(t, analysis.Options{Path: repository}); got.History.Wide != 4 || got.History.Counted != 0 {
 		t.Errorf("the history is %+v, want 4 wide commits", got.History)
+	}
+}
+
+// What a go.work names through a link is where the link leads.
+func TestAGoWorkThatNamesAModuleOfTheProjectThroughALinkOutsideTellsNothing(t *testing.T) {
+	t.Parallel()
+	for name, use := range map[string]string{"by a relative path": "../link", "by a whole path": "whole"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := repositoryOf(t, map[string]string{"p/lib/go.mod": "module ex.com/lib\n", "p/lib/core/c.go": "package core\n"})
+			link := filepath.Join(root, "link")
+			if err := os.Symlink(filepath.Join(root, "p", "lib"), link); err != nil {
+				t.Skip("no link can be made here: ", err)
+			}
+			if use == "whole" {
+				use = filepath.ToSlash(link)
+			}
+			write(t, filepath.Join(root, "p", "go.work"), "go 1.27\n\nuse \""+use+"\"\n")
+			git(t, root, "add", "p/go.work")
+			git(t, root, "commit", "--quiet", "-m", "the workspace")
+
+			now, then, _, _ := comparedWith(t, filepath.Join(root, "p"), "HEAD")
+
+			for side, got := range map[string]*analysis.Analysis{"now": now, "the revision": then} {
+				if note := noteNamed(got.Manifest, "modules-outside"); note != "" {
+					t.Errorf("%s: a module that was read is told as not read: %s", side, note)
+				}
+			}
+		})
 	}
 }
 
