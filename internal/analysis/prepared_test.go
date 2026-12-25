@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/churn"
 )
 
@@ -115,10 +116,16 @@ func TestNothingOfTheCheckoutIsAddedToAPreparedRevision(t *testing.T) {
 	write(t, filepath.Join(repository, "gen", "gen.go"), "package gen\n\nvar X int\n")
 	base := worktreeOf(t, repository, "HEAD")
 
-	_, then, _, note := comparedFrom(t, repository, "HEAD", base)
+	now, then, _, note := comparedFrom(t, repository, "HEAD", base)
 
 	if got := len(then.Project.Packages()); got != 1 || note != "" {
 		t.Errorf("the revision has %d packages with the note %q, want only what was prepared", got, note)
+	}
+	// The project forgot its generator there: that is told, and nothing is new for it.
+	changed := balance.Compare(then.Report, now.Report).SetAside(then.Unsure, then.Project, now.Project, now.Limits)
+	lacks := noteNamed(then.Manifest, "names-not-at-the-revision")
+	if len(changed.New) != 0 || len(changed.NotCompared) != 1 || !strings.Contains(lacks, "(./gen)") || strings.Contains(lacks, "--baseline-tree") {
+		t.Errorf("the comparison is %+v with the note %q, want one issue that is not compared", changed, lacks)
 	}
 	write(t, filepath.Join(base, "gen", "gen.go"), "package gen\n\nvar X int\n")
 	wantNoChangeFrom(t, repository, base, 1)
