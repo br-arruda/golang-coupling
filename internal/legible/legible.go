@@ -4,6 +4,7 @@
 package legible
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"unicode"
@@ -27,6 +28,22 @@ func Name(name string) string {
 // Quoted writes a name between the quotes of Go, whatever it has.
 func Quoted(name string) string {
 	return written(strconv.Quote(name), isHidden) // Quote leaves a letter as it is, also one that is not seen
+}
+
+// A package path is shorter than this, and a text that is longer hides the words around it.
+const mostRepeated = 200
+
+// Repeated writes between quotes, as Quoted does, what somebody asked for and an error repeats: it may be of any length, so that a
+// long one is cut and its length is told.
+func Repeated(text string) string {
+	characters := 0
+	for end := range text {
+		if characters == mostRepeated {
+			return fmt.Sprintf("%s… (the first %d of its %d characters)", Quoted(text[:end]), mostRepeated, utf8.RuneCountInString(text))
+		}
+		characters++
+	}
+	return Quoted(text)
 }
 
 // Words writes the words of another program, which may have names in them, in one line: what is not read as it is becomes what

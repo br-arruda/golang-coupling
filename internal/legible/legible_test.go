@@ -2,6 +2,7 @@ package legible_test
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/legible"
@@ -55,6 +56,22 @@ func TestTheWordsOfAnotherProgramStayAndWhatCannotBeReadInThemIsWrittenAsGoDoes(
 		"a\xff\ufffdb'\"":                   `a\xff` + "\ufffd" + `b'"`,
 	} {
 		if got := legible.Words(text); got != want {
+			t.Errorf("%q is written %s, want %s", text, got, want)
+		}
+	}
+}
+
+func TestAWordThatWasGivenIsRepeatedBetweenQuotesUpToALengthThatAPersonReads(t *testing.T) {
+	most := strings.Repeat("é", 200)
+	for text, want := range map[string]string{
+		"":                `""`,
+		"a\nb\xff":        `"a\nb\xff"`,
+		"a\u3164b":        `"a\u3164b"`,
+		most:              `"` + most + `"`,
+		most + "b":        `"` + most + `"… (the first 200 of its 201 characters)`,
+		most + "\xff\xff": `"` + most + `"… (the first 200 of its 202 characters)`,
+	} {
+		if got := legible.Repeated(text); got != want {
 			t.Errorf("%q is written %s, want %s", text, got, want)
 		}
 	}
