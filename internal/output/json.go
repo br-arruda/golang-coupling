@@ -149,15 +149,23 @@ func writeOnOneLine(w io.Writer, document any) error {
 // writeIndented writes a document as every other is written: its texts as they are, but for the characters that a person cannot
 // read, which are escaped so that they act on no terminal, and a line break at the end.
 func writeIndented(w io.Writer, document any) error {
+	text, err := indented(document)
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(w, text)
+	return err
+}
+
+func indented(document any) (string, error) {
 	var text strings.Builder
 	encoder := json.NewEncoder(&text)
 	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
 	if err := encoder.Encode(document); err != nil {
-		return err
+		return "", err
 	}
-	_, err := io.WriteString(w, escaped(text.String()))
-	return err
+	return escaped(text.String()), nil
 }
 
 // escaped is a document of JSON with the same values, in which what the encoder leaves as it is and a person cannot read is

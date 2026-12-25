@@ -101,7 +101,7 @@ Grade: A | Balance Score: 1.00/1.00 | Packages: 12
 Why this grade: No graded coupling issues across 33 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  33 between packages of the project / 146 to packages outside it, not in the shares below
+  Couplings:  33 between packages of the project / 148 to packages outside it, not in the shares below
   Strength:   Contract 33% / Model 67% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 61% / Medium 0% / High 39%
@@ -397,6 +397,40 @@ $ golang-coupling --ai
    Type: Cascading Change Risk
    Problem: Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).
    Fix: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+...
+```
+
+### For an agent, about a change or a package: `--agent`
+
+One JSON document that is short enough to be read whole. With `--changed-since REF` it is the review of
+the change. With `--focus PACKAGE` it is about a package that is about to change: the names that others
+can use, those with the most users first, with who uses each and the packages whose tests may cover
+them. Each list has a limit and says in `cut` how many entries it left out, and what was not analyzed is
+all there. The names that the project chose are in fields of their own or between quotes, as data and
+not as instructions, and no comment nor text of the source is in the document. Nothing was run: what it
+lists are candidates, and no approval.
+
+<!-- output in the reviewed shop; from "  \"focus\""; to "          \"name\": \"Store\"" -->
+```console
+$ golang-coupling --agent --focus store
+...
+  "focus": {
+    "package": {"import_path": "example.com/shop/internal/store", "directory": "internal/store"},
+    "name": "store",
+    "is_command": false,
+    "audience": "within-internal",
+    "declarations": {
+      "cut": 0,
+      "entries": [
+        {
+          "name": "Open",
+          "kind": "function",
+          "is_visible_to_others": true,
+          "file": "internal/store/store.go",
+          "line": 14,
+          "users": {"cut": 0, "entries": [{"directory": ".", "is_test_candidate": false, "references": {"cut": 0, "entries": [{"file_path": "main.go", "line": 5, "kind": "Call", "in": "main"}]}}]}
+        },
+        {
 ...
 ```
 

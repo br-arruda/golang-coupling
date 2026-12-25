@@ -121,7 +121,7 @@ func TestAModuleThatIsNotReadAsItIsIsQuotedInEachText(t *testing.T) {
 
 func TestADocumentHasEachNameAsItIs(t *testing.T) {
 	root := notLegibleShop(t)
-	for _, args := range [][]string{{"--json", root}, {"--json", "--changed-since", "HEAD", root}, {"--json", "--impact", "web", root}} {
+	for _, args := range [][]string{{"--json", root}, {"--json", "--changed-since", "HEAD", root}, {"--json", "--impact", "web", root}, {"--agent", "--changed-since", "HEAD", root}} {
 		printed := succeed(t, args...)
 		if strings.ContainsAny(printed, "\x1b\u202e\u200b") {
 			t.Errorf("golang-coupling %q printed a character that acts on a terminal, want each as JSON escapes it", args)
