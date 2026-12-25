@@ -61,6 +61,7 @@ func TestTheComparisonOfASmallRepositoryIsTheOneThatIsKept(t *testing.T) {
 }
 
 func TestTheFlagsOfTheAnalysisAndOfTheOutputGoWithTheBaseline(t *testing.T) {
+	t.Parallel()
 	root := changedShop(t)
 	stable := filepath.Join(root, "stable.toml")
 	write(t, stable, "[subdomains]\ngeneric = ['internal/rates', 'internal/nothing']\n")
@@ -173,6 +174,7 @@ func TestWithABaselineTheGateFailsOnlyOnWhatIsNewOrRose(t *testing.T) {
 }
 
 func TestTheDocumentHasTheDifferenceFromTheBaseline(t *testing.T) {
+	t.Parallel()
 	root := changedShop(t)
 	for _, want := range []string{
 		`
@@ -233,6 +235,7 @@ func TestTheRevisionIsLookedForBeforeTheAnalysisIsMade(t *testing.T) {
 }
 
 func TestACouplingWhoseVariableStartedToChangeIsWorsenedAndStopsTheGate(t *testing.T) {
+	t.Parallel()
 	root := projectOf(t, shop)
 	git(t, root, "init", "--quiet", "--initial-branch=main")
 	for change := range 26 {
@@ -286,6 +289,7 @@ func TestTheGatePassesOnGeneratedCodeThatGitIgnoresUntilAChangeWritesInIt(t *tes
 
 // Two examples declare the same module path, both moved and every file of both was edited: nothing tells which is which.
 func TestIssuesOfAModuleThatNobodyKnowsWhichItWasAreNotComparedAndFailNoGate(t *testing.T) {
+	t.Parallel()
 	example := func(directory, edit, code string) map[string]string {
 		return map[string]string{
 			directory + "/go.mod":     "module example\n",

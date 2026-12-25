@@ -59,6 +59,7 @@ func wantUntouched(t *testing.T, gitDirectory, what string, do func()) {
 // Where the index of a sparse checkout has directories in place of their files, git writes or renews their lists among the
 // objects as it reads the index. Where it is in two parts, git renews the date of the shared one.
 func TestNoFlagTouchesTheDirectoryOfGitWhateverTheFormOfTheIndex(t *testing.T) {
+	t.Parallel()
 	stage := func(t *testing.T, clone, port string) {
 		write(t, filepath.Join(clone, "cmd", "shop", "main.go"), "package main\n\nvar Port = "+port+"\n\nfunc main() {}\n")
 		git(t, clone, "add", "cmd")
@@ -133,6 +134,7 @@ func TestNoFlagTouchesTheDirectoryOfGitWhateverTheFormOfTheIndex(t *testing.T) {
 }
 
 func TestAnIndexThatCannotBeReadIsTheReasonThatIsToldWithWhatToDo(t *testing.T) {
+	t.Parallel()
 	clone := sparseShop(t)
 	git(t, clone, "sparse-checkout", "init", "--cone", "--sparse-index")
 	git(t, clone, "sparse-checkout", "set", "cmd")
