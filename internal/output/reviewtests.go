@@ -40,6 +40,7 @@ func (r Review) tests() string {
 		return ""
 	}
 	tests := r.Tests
+	commands, notShown := r.testCommands()
 	var parts []string
 	for _, words := range candidateWords {
 		var lines []string
@@ -50,7 +51,9 @@ func (r Review) tests() string {
 		}
 		parts = append(parts, listBelow(words.title, r.firstLines(lines)...))
 	}
-	parts = append(parts, listBelow("To run all of them:", r.testCommands()...),
+	parts = append(parts, listBelow("To run all of them:", listOf(commands, commandLine.String)...),
+		listBelow("In no command, as the name of the directory has a character that cannot be written in one:",
+			listOf(notShown, func(each string) string { return "- " + strconv.Quote(each) })...),
 		listBelow("Changed, with no test file in the directory, though tests elsewhere may cover them:", r.firstLines(listOf(tests.Without, inList))...),
 		listBelow("Changed, with test files that the checkout does not have or that the configuration leaves out:", r.firstLines(listOf(tests.Unread, inList))...),
 		listBelow("Test files that changed:", r.firstLines(listOf(tests.Files, func(each review.TestFile) string {
@@ -99,12 +102,16 @@ func (r Review) firstLines(lines []string) []string {
 }
 
 // testCommands run every candidate that builds, whatever the lists show: one command for each module, as go test names no
-// package of another one.
-func (r Review) testCommands() []string {
+// package of another one. A directory that no command can show is given apart, as a person would write it.
+func (r Review) testCommands() (commands []commandLine, notShown []string) {
 	packages, isOut := map[string][]string{}, map[string]bool{}
 	var modules []string
 	for _, each := range r.Tests.Packages {
 		if each.NotBuilt {
+			continue
+		}
+		if at := r.fromHere(each.Directory); !canBeShown(at) {
+			notShown = append(notShown, at)
 			continue
 		}
 		if !slices.Contains(modules, each.Module) {
@@ -115,32 +122,38 @@ func (r Review) testCommands() []string {
 		if each.Module != "." {
 			inside = strings.TrimPrefix(strings.TrimPrefix(each.Directory, each.Module), "/")
 		}
-		packages[each.Module] = append(packages[each.Module], forShell(coupling.DirectoryName(path.Join(".", inside))))
+		packages[each.Module] = append(packages[each.Module], coupling.DirectoryName(path.Join(".", inside)))
 	}
 	slices.Sort(modules)
-	return listOf(modules, func(module string) string {
-		at := path.Join(".", module)
-		if r.Path != "" && r.Path != "." {
-			at = strings.TrimSuffix(r.Path, "/")
-			if module != "." {
-				at += "/" + module
-			}
-		}
-		command := "go test "
+	return listOf(modules, func(module string) commandLine {
+		command := commandLine{arguments: []string{"go", "test"}}
 		if isOut[module] {
-			command = "GOWORK=off " + command
+			command.environment = []string{"GOWORK=off"}
 		}
-		if at != "." {
-			command += "-C " + forShell(at) + " "
+		if at := r.moduleFromHere(module); at != "." {
+			command.arguments = append(command.arguments, "-C", notAFlag(at))
 		}
-		return command + strings.Join(packages[module], " ")
-	})
+		command.arguments = append(command.arguments, packages[module]...)
+		return command
+	}), notShown
 }
 
-// forShell is a path as a person can paste it.
-func forShell(name string) string {
-	if strings.ContainsAny(name, " \t'()&;$") {
-		return strconv.Quote(name)
+// moduleFromHere is the directory of a module from where the command was started.
+func (r Review) moduleFromHere(module string) string {
+	at := path.Join(".", module)
+	if r.Path != "" && r.Path != "." {
+		at = strings.TrimSuffix(r.Path, "/")
+		if module != "." {
+			at += "/" + module
+		}
 	}
-	return name
+	return at
+}
+
+// fromHere is a directory of the project from where the command was started.
+func (r Review) fromHere(directory string) string {
+	if at := r.moduleFromHere(directory); r.Path != "" && r.Path != "." {
+		return at
+	}
+	return coupling.DirectoryName(directory)
 }

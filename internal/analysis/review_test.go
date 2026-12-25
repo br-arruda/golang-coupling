@@ -23,7 +23,13 @@ func reviewIn(options analysis.Options, revision, directory string) (*review.Rev
 	if err != nil {
 		return nil, err
 	}
-	return found.Review(directory)
+	options.AllIssues = true
+	now, err := analysis.Run(options)
+	if err != nil {
+		return nil, err
+	}
+	got, _, err := found.Review(directory, now)
+	return got, err
 }
 
 func reviewOf(t *testing.T, path, revision string) *review.Review {

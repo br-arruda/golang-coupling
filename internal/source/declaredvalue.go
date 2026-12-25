@@ -66,13 +66,14 @@ func (d *declaration) addConstants(all []valueSpec) {
 
 // addVariables adds variables. Another package sees the type of one, and not what it starts with.
 func (d *declaration) addVariables(all []valueSpec) {
-	wholes := make([]string, len(all))
+	wholes, tags := make([]string, len(all)), make([]map[string]string, len(all))
 	for i, each := range all {
+		tags[i] = tagsOf(each.typed)
 		wholes[i] = each.text(each.own()) + each.among()
 	}
 	for i, each := range all {
 		d.add(each.name.Pos(), Declared{
-			Name: each.name.Name, Kind: coupling.VariableDeclaration, Visible: each.name.IsExported(), Seen: seen(each.shape()) + each.among(), Whole: wholes[i],
+			Name: each.name.Name, Kind: coupling.VariableDeclaration, Visible: each.name.IsExported(), Seen: seen(each.shape()) + each.among(), Whole: wholes[i], Tags: tags[i],
 		})
 	}
 }

@@ -62,9 +62,12 @@ type Analysis struct {
 	Manifest manifest.Manifest
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
 	ConfigurationFile string
-	// found is what there was to read, and notRead the packages of the project that it lacks, as the note tells them.
+	// found is what there was to read, absent what is known to lack in it, and reading what was read of it.
 	found   *source.Discovery
-	notRead []string
+	absent  absent
+	reading *source.Reading
+	// facts are those of the manifest.
+	facts manifest.Facts
 }
 
 // Run analyzes a directory. A path that is no directory of a Go module, one with no package to read and a configuration that
@@ -133,7 +136,9 @@ func (o Options) analyze(settings rules, absent absent, reader historyReader) (*
 		Manifest:          manifest.New(facts),
 		ConfigurationFile: settings.File(),
 		found:             found,
-		notRead:           facts.PackagesNotRead,
+		absent:            absent,
+		reading:           reading,
+		facts:             facts,
 	}, nil
 }
 

@@ -13,13 +13,14 @@ import (
 func reviewedShop(t *testing.T) string {
 	t.Helper()
 	root := projectOf(t, map[string]string{
-		"go.mod":             "module example.com/shop\n\ngo 1.27\n",
-		".coupling.toml":     "[analysis]\nexclude = ['internal/legacy/**']\n",
-		"main.go":            "package main\n\nimport \"example.com/shop/internal/store\"\n\nfunc main() { store.Open(1) }\n",
-		"internal/tax/a.go":  "package tax\n\nconst Rate = 3\n\nfunc Of(cents int) int { return cents * Rate / 100 }\n\nfunc Round(cents int) int { return cents }\n",
-		"internal/tax/b.go":  "package tax\n",
-		"internal/old/o.go":  "package old\n\nfunc Old() {}\n",
-		"internal/same/s.go": "package same\n\nfunc Same() {}\n",
+		"go.mod":              "module example.com/shop\n\ngo 1.27\n",
+		".coupling.toml":      "[analysis]\nexclude = ['internal/legacy/**']\n[subdomains]\ncore = ['internal/rates']\n",
+		"main.go":             "package main\n\nimport \"example.com/shop/internal/store\"\n\nfunc main() { store.Open(1) }\n",
+		"internal/tax/a.go":   "package tax\n\nconst Rate = 3\n\nfunc Of(cents int) int { return cents * Rate / 100 }\n\nfunc Round(cents int) int { return cents }\n",
+		"internal/tax/b.go":   "package tax\n",
+		"internal/old/o.go":   "package old\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Old() { rates.Current = 0 }\n",
+		"internal/rates/r.go": "package rates\n\nvar Current = 1\n",
+		"internal/same/s.go":  "package same\n\nfunc Same() {}\n",
 		"internal/web/w.go": "package web\n\nimport (\n\t\"example.com/shop/internal/old\"\n\t\"example.com/shop/internal/store\"\n)\n\n" +
 			"func Serve(s *store.Store) string {\n\told.Old()\n\ts.Close()\n\treturn s.Name\n}\n",
 		"internal/api/a.go": "package api\n\nimport \"example.com/shop/internal/web\"\n\nfunc Run() { web.Serve(nil) }\n",
@@ -89,7 +90,7 @@ func fresh() {}
 	git(t, root, "add", "--all")
 	write(t, in("internal/tax/b.go"), "package tax\n\n// Round is here now.\nfunc Round(cents int) int {\n\treturn cents\n}\n")
 	write(t, in("internal/same/s.go"), "package same\n\n// Same does nothing.\nfunc Same() {}\n")
-	write(t, in("internal/fresh/f.go"), "package fresh\n\ntype Fresh struct{ A, B int }\n")
+	write(t, in("internal/fresh/f.go"), "package fresh\n\nimport \"example.com/shop/internal/rates\"\n\ntype Fresh struct{ A, B int }\n\nfunc New() { rates.Current = 2 }\n")
 	write(t, in("internal/broken/b.go"), "package broken\n\nfunc F( {}\n")
 	for _, file := range []string{"internal/store/store_test.go", "internal/store/store_windows.go", "internal/legacy/l.go", "README.md"} {
 		write(t, in(file), "package store\n\nfunc More() {}\n")
@@ -142,7 +143,7 @@ func TestTheOtherFlagsGoWithTheReview(t *testing.T) {
 			t.Errorf("golang-coupling --changed-since v1 %v prints\n%s\nwant in it\n%s", test.args, got, test.want)
 		}
 	}
-	if got, want := succeed(t, "--changed-since", "main", root), " "+root+"\n\nFound in the Code:\n"; !strings.Contains(got, want) {
+	if got, want := succeed(t, "--changed-since", "main", root), " "+root+"\n\nIssues Compared with main:\n"; !strings.Contains(got, want) {
 		t.Errorf("from a revision that is no ancestor the command prints\n%s\nwant the path in the command that it gives:%s", got, want)
 	}
 	file := filepath.Join(t.TempDir(), "review.txt")
@@ -201,7 +202,7 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
 ./a
   Changed in what other packages see:
     - P (type) - a/a.go:3
-      A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.
+      A literal with no keys depends on the number, the order and the types of its fields, and one of these is not as it was.
       Used by 1 package, 4 times:
         ./b
           🟡 From (LiteralField, Model) - b/b.go:5, of P.From, in a literal with no keys
@@ -232,7 +233,7 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
       No use that writes this name was found to be left in the working tree. The literals of P with no keys, which write none, are told under P.
   Changed in what other packages see:
     - P (type) - a/a.go:3
-      A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.
+      A literal with no keys depends on the number, the order and the types of its fields, and one of these is not as it was.
       Used by 1 package, 3 times:
         ./b
           🟡 From (LiteralField, Model) - b/b.go:5, of P.From, in a literal with no keys
@@ -245,8 +246,8 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
           🟡 From (LiteralField, Model) - b/b.go:5
       Still used in the working tree, where nothing declares it any more, by 1 package, 1 time:
 `
-		notKnown = "\n  Structs with a field more, a field less or their fields in another order, which a literal with no keys depends on. " +
-			"None was found in what was read, and whether there is one elsewhere, or one of a type that another package defines from the struct, is not known:\n    - P - ./a\n"
+		notKnown = "\n  Structs of which the number, the order or the types of the fields changed, which a literal with no keys depends on. " +
+			"None was found in what was read, and whether there is one elsewhere is not known:\n    - P - ./a\n"
 	)
 	for name, test := range map[string]struct {
 		after, literal, want string
@@ -284,7 +285,7 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
 
 // No field is left to tie the values of these literals to, and none of them compiles.
 func TestALiteralWithNoKeysOfAStructThatLostItsLastFieldIsFound(t *testing.T) {
-	const of = "      A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.\n"
+	const of = "      A literal with no keys depends on the number, the order and the types of its fields, and one of these is not as it was.\n"
 	const other = "        ./c\n          🟢 W (TypeUse, Contract) - c/c.go:5\n"
 	for name, test := range map[string]struct {
 		code, uses string

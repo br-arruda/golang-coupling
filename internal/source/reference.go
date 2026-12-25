@@ -33,7 +33,12 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 				in.explainBeside(node, around)
 				in.addMember(node, around)
 			case *ast.CompositeLit:
+				in.addUnkeyed(node, around)
 				in.addPositions(node)
+			case *ast.StructType:
+				in.addEmbedded(node.Fields, true, around)
+			case *ast.InterfaceType:
+				in.addEmbedded(node.Methods, false, around)
 			case *ast.SelectorExpr:
 				in.addOutside(node, around)
 				in.addLostSelection(node, around)
@@ -108,9 +113,6 @@ func (u *user) addPositions(literal *ast.CompositeLit) {
 	structure := structOf(u.info.TypeOf(literal))
 	if structure == nil {
 		return
-	}
-	if structure.NumFields() == 0 {
-		u.addExcess(literal)
 	}
 	for i, value := range literal.Elts {
 		if _, keyed := value.(*ast.KeyValueExpr); keyed || i >= structure.NumFields() {

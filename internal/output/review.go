@@ -4,9 +4,12 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
@@ -14,6 +17,10 @@ import (
 // first, and what is not known is apart from it.
 type Review struct {
 	*review.Review
+	// Issues compares those of now with those of the revision, as a comparison prints them, and is nil when they were not
+	// compared. CoChanges are the pairs of files of now that changed together.
+	Issues    *Comparison
+	CoChanges []balance.CoChange
 	// Path is the analyzed one as the person typed it, for the command that the text may give.
 	Path string
 	// All names what no other package sees and every file, in place of their number.
@@ -57,10 +64,18 @@ func (r Review) limits() []string {
 func (r Review) Write(w io.Writer) error {
 	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
 	_, err := io.WriteString(w, joined("\n",
-		r.heading(), r.parted(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(),
-		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.Revision+":", noteLines(plain, r.Unknown.AtRevision)...)),
+		r.heading(), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(),
+		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.Revision+":", noteLines(plain, r.notesOfRevision())...)),
 	))
 	return err
+}
+
+// notesOfRevision are those of how the issues of now were found at the revision, and those of what was read of it.
+func (r Review) notesOfRevision() []manifest.Note {
+	if r.Issues == nil {
+		return r.Unknown.AtRevision
+	}
+	return append(r.Issues.Baseline.notesOfPairs(r.Issues.Summary, r.Revision), r.Unknown.AtRevision...)
 }
 
 func (r Review) heading() string {
@@ -82,17 +97,32 @@ func (r Review) parted() string {
 	case r.Parted.At == "":
 		return warning + "They have no commit in common to compare with.\n"
 	default:
-		return warning + "To review only what was done since then:\n  " + r.command(ShortCommit(r.Parted.At)) + "\n"
+		return warning + "To review only what was done since then:\n  " + r.shown(r.command(ShortCommit(r.Parted.At), "--changed-since")) + "\n"
 	}
 }
 
-// command is the one that reviews the same path from this revision.
-func (r Review) command(revision string) string {
-	command := "golang-coupling --changed-since " + revision
-	if r.Path == "" || r.Path == "." {
-		return command
+// command is one of this program about the same path, with these flags for this revision, or nil when a word cannot be shown.
+func (r Review) command(revision string, flags ...string) *commandLine {
+	command := commandLine{arguments: append(append([]string{"golang-coupling"}, flags...), revision)}
+	if r.Path != "" && r.Path != "." {
+		command.arguments = append(command.arguments, notAFlag(r.Path))
 	}
-	return command + " " + forShell(r.Path)
+	if !canBeShown(revision) || !canBeShown(r.Path) {
+		return nil
+	}
+	return &command
+}
+
+// shown is the line of a command, or why there is none.
+func (r Review) shown(command *commandLine) string {
+	switch {
+	case command != nil:
+		return command.String()
+	case !canBeShown(r.Path):
+		return "No command is shown, as the path " + strconv.Quote(r.Path) + " has a character that cannot be written in one."
+	default:
+		return "No command is shown, as the revision " + strconv.Quote(r.Revision) + " has a character that cannot be written in one."
+	}
 }
 
 // changeWords are how a list, a count and a declaration tell each change.
@@ -324,11 +354,15 @@ func (r Review) notKnown() string {
 		listBelow("Go files that an analysis reads and that have no earlier version here, so whether they changed is not known:",
 			r.counted(unknown.Unversioned, unversionedWords)...),
 	)
-	parts = append(parts, listBelow("Structs with a field more, a field less or their fields in another order, which a literal with no keys depends on. "+
-		"None was found in what was read, and whether there is one elsewhere, or one of a type that another package defines from the struct, is not known:",
-		listOf(unknown.Structs, func(each review.Struct) string {
-			return "- " + each.Name + " - " + coupling.DirectoryName(each.Directory)
-		})...))
+	parts = append(parts, listBelow("Structs of which the number, the order or the types of the fields changed, which a literal with no keys depends on. "+
+		"None was found in what was read, and whether there is one elsewhere is not known:",
+		listOf(unknown.Structs, namedLine)...),
+		listBelow("Structs with their fields in another order or with a field more. A struct with no name that another package writes out with "+
+			"the fields as they were can no longer be assigned to them, and no use shows it:", r.firstLines(listOf(unknown.Rearranged, namedLine))...),
+		listBelow("Fields with another tag. What reads the tags as the program runs, as encoding/json does, may read and write them under "+
+			"another name or in another way, and no use shows it:", r.firstLines(listOf(unknown.Tagged, namedLine))...),
+		listBelow("Types with a new field or method that another type embeds, or that embed one. Where a type gets the same name from two "+
+			"places, a use of it may no longer compile or may mean another one, and no use shows it:", r.firstLines(listOf(unknown.Promoted, namedLine))...))
 	if unknown.Elsewhere > 0 {
 		parts = append(parts, "  "+numbered(unknown.Elsewhere, "%d file that changed outside the analyzed directory was not looked at.",
 			"%d files that changed outside the analyzed directory were not looked at.")+"\n")
@@ -337,6 +371,10 @@ func (r Review) notKnown() string {
 		return "Not Known:\n" + list
 	}
 	return ""
+}
+
+func namedLine(each review.Named) string {
+	return "- " + each.Name + " - " + coupling.DirectoryName(each.Directory)
 }
 
 func (r Review) broken(file review.Broken) string {

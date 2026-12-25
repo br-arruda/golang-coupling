@@ -73,7 +73,7 @@ func TestAStructWhoseLiteralsWithNoKeysChangedSaysItAndWhichUsesTheyAre(t *testi
 	of := reviewWith(review.Package{}, declared)
 
 	expect(t, of, `    - Shop (type) - store/a.go:5
-      A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.
+      A literal with no keys depends on the number, the order and the types of its fields, and one of these is not as it was.
       Used by 1 package, 2 times:
         ./web
           🟠 Serve (VariableWrite, Functional) - web/a.go:7
@@ -86,6 +86,18 @@ func TestAStructWhoseLiteralsWithNoKeysChangedSaysItAndWhichUsesTheyAre(t *testi
 		if !strings.Contains(got, want) {
 			t.Errorf("the document is\n%s\nwant in it\n%s", got, want)
 		}
+	}
+}
+
+func TestATypeThatIsNoLongerAStructSaysThatItsLiteralsWithNoKeysAreNotJudged(t *testing.T) {
+	declared := changedWith(review.Visible, "Shop", coupling.TypeDeclaration, review.Uses{Found: usersOfShop("Shop")[:1]})
+	declared.Unkeyed, declared.NoStruct = true, true
+	of := reviewWith(review.Package{}, declared)
+
+	expect(t, of, "a.go:5\n      A literal with no keys was found, and the type is no longer written as a struct with fields for it to give: "+
+		"whether it still compiles, and still means the same, is not told.\n      Used by ")
+	if got := onOneLine(t, written(t, ReviewJSON{Review: of})); !strings.Contains(got, `"changes_literals_with_no_keys":true,"is_no_struct_now":true,"uses":`) {
+		t.Errorf("the document is\n%s\nwant that the type is no struct now", got)
 	}
 }
 
@@ -103,9 +115,9 @@ func TestARemovedFieldSaysWhereTheLiteralsWithNoKeysOfItsStructAreTold(t *testin
 
 func TestAStructOfWhichNoLiteralWithNoKeysWasFoundIsNamedInWhatIsNotKnown(t *testing.T) {
 	of := reviewWith(review.Package{})
-	of.Unknown.Structs = []review.Struct{{Directory: "store", Name: "Shop"}, {Directory: ".", Name: "Size"}}
+	of.Unknown.Structs = []review.Named{{Directory: "store", Name: "Shop"}, {Directory: ".", Name: "Size"}}
 
-	expect(t, of, "whether there is one elsewhere, or one of a type that another package defines from the struct, is not known:\n    - Shop - ./store\n    - Size - .\n")
+	expect(t, of, "whether there is one elsewhere is not known:\n    - Shop - ./store\n    - Size - .\n")
 	const want = `"structs_with_no_literal_found":[{"directory":"store","name":"Shop"},{"directory":".","name":"Size"}]`
 	if got := onOneLine(t, written(t, ReviewJSON{Review: of})); !strings.Contains(got, want) {
 		t.Errorf("the document is\n%s\nwant in it\n%s", got, want)
