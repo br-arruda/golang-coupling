@@ -61,6 +61,10 @@ type Reading struct {
 	Variables map[TypeName]string
 	// Constants are those of the packages whose values are known, also the ones that are not exported.
 	Constants map[TypeName]Constant
+	// Formulas are what the others rest on, those with a value that is not known: two versions of one with the same formula have the
+	// same value. Lengths are those of the arrays of such a length, by file and by the place in bytes of the type of the array.
+	Formulas map[TypeName]string
+	Lengths  map[string]map[int]string
 	// Embedded are the types of the project that a struct or an interface embeds, and Embedding the structs that embed a type.
 	Embedded, Embedding map[TypeName]bool
 }
@@ -119,7 +123,8 @@ func readWith(found *Discovery, preferred string) (*Reading, map[importedBy][]Mo
 func (r *reader) told() *Reading {
 	r.settleOfUnknown()
 	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), MayConvert: r.converted, MayUse: r.mayUse, Unkeyed: r.unkeyed, Literals: literalsInOrder(r.literals),
-		Embedded: r.embedded, Embedding: r.embedding, Variables: map[TypeName]string{}, Constants: map[TypeName]Constant{}}
+		Embedded: r.embedded, Embedding: r.embedding, Variables: map[TypeName]string{}, Constants: map[TypeName]Constant{},
+		Formulas: r.formulas, Lengths: r.lengths}
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
 		r.addVariables(reading.Variables, each)

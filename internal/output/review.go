@@ -122,15 +122,22 @@ func (r Review) sinceTheyParted() *commandLine {
 // commands are all those that the text shows.
 func (r Review) commands() []commandLine {
 	all, _ := r.testCommands()
-	if r.Parted != nil && r.Parted.At != "" && !r.Parted.IsCut {
-		if command := r.sinceTheyParted(); command != nil {
-			all = append(all, *command)
-		}
+	if command := r.fromMergeBase(); command != nil {
+		all = append(all, *command)
 	}
 	if command := r.gateCommand(); r.Issues != nil && command != nil {
 		all = append(all, *command)
 	}
 	return all
+}
+
+// fromMergeBase is the command that reviews only what was done since the revision parted from what is checked out, nil when it did
+// not, when nobody knows where, or when it cannot be shown.
+func (r Review) fromMergeBase() *commandLine {
+	if r.Parted == nil || r.Parted.At == "" || r.Parted.IsCut {
+		return nil
+	}
+	return r.sinceTheyParted()
 }
 
 // command is one of this program about the same path, with these flags for this revision, or nil when a word cannot be shown.
@@ -164,7 +171,7 @@ var changeWords = map[review.Change]struct{ title, count, one string }{
 	review.Added:   {"Added:", "added", "added"},
 	review.Removed: {"Removed:", "removed", "removed"},
 	review.Visible: {"Changed in what other packages see:", "changed in what other packages see", "changed"},
-	review.Unsure: {"Changed, and whether other packages can see it is not known, as each is written with no type and the one of its value was not found on both sides:",
+	review.Unsure: {"Changed, or what it rests on did, and whether other packages can see it is not known, as its type, its value or a length in it was not found on both sides:",
 		"changed, and whether other packages can see it is not known", "changed"},
 	review.Inside: {"Changed only inside:", "changed only inside", "changed"},
 }

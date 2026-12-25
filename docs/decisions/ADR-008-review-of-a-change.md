@@ -1,7 +1,7 @@
 # ADR-008 — The review of a change is told by declarations, and the design review of the original is not ported whole
 
 **Date:** 2026-12-24
-**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed. Revised after the review of round 12: a struct changes for others, by the order or the number of its fields, where a literal of it with no keys was found. Revised with story 70: the packages whose tests may cover a change, as candidates. Revised again after the review of round 13: a literal with no keys depends on the sequence of the fields with their types, of any struct that an exported name leads to. Revised with story 71: the review starts with the issues that the change made. Revised again on 2026-12-25 with story 72 and bugs 103 and 113: the document for an agent, and a command that can be pasted into a POSIX shell and into PowerShell. Revised after the review of round 15: a field that stops being embedded, a struct with no name, the type of a variable and a name that a `//go:linkname` reaches; what the two analyses of a review share (story 115), and the issues of a package in focus (story 116). Revised after the review of round 17: the kind of a declaration and the package that a name comes from are compared, and a path that goes up from a link is read as the system reads it.
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed. Revised after the review of round 12: a struct changes for others, by the order or the number of its fields, where a literal of it with no keys was found. Revised with story 70: the packages whose tests may cover a change, as candidates. Revised again after the review of round 13: a literal with no keys depends on the sequence of the fields with their types, of any struct that an exported name leads to. Revised with story 71: the review starts with the issues that the change made. Revised again on 2026-12-25 with story 72 and bugs 103 and 113: the document for an agent, and a command that can be pasted into a POSIX shell and into PowerShell. Revised after the review of round 15: a field that stops being embedded, a struct with no name, the type of a variable and a name that a `//go:linkname` reaches; what the two analyses of a review share (story 115), and the issues of a package in focus (story 116). Revised after the review of round 17: the kind of a declaration and the package that a name comes from are compared, and a path that goes up from a link is read as the system reads it. revised after the review of round 19: what a constant comes from where its value is not known, and a path that the system refuses
 
 ## Context
 
@@ -100,17 +100,24 @@ package that uses the declaration depends on is not as it was, and as a change i
   under it. As first written the two had the same text and nothing was told, as the review of round
   15 found;
 - of a constant, its type and its value as Go computes it, so that `1000` and `1_000` are the same,
-  and as it is written where that is not known, since the value goes into the packages that use it;
+  and, where that is not known, what it comes from: the values that are known, and what is written
+  in place of the names of the package, since the value goes into the packages that use it;
 - of a variable, its type, with no name of a parameter or of a result; the value is inside. The type
   is the one that the type checker found, when it has a whole one at the revision and now. When it
   has not, the two texts decide, if each names the type: the one that is written, or the one of a
   literal, of a conversion to a type that is written out, of a comparison. When a text does not name
   it either, as in `errors.New("a")`, whose package is not read, the change is told in a group of
-  its own: "Changed, and whether other packages can see it is not known", `changed-maybe-for-others`
-  in the documents. As first written the text of the value decided alone, and the review of round 15
-  showed a call that infers its type told as inside when the type changed. The group is rare: on the
-  real changes that were looked at, none in Helm and xp-mcp-server, one variable in Jaeger, and one
-  or two in a change of Grafana.
+  its own: "Changed, or what it rests on did, and whether other packages can see it is not known, as
+  its type, its value or a length in it was not found on both sides", `changed-maybe-for-others` in
+  the documents. A constant, or the length of an array, that rests on a value of a package outside
+  the project is told in the same group when what it comes from is not as it was, through as many
+  declarations of the package as it takes. As first written only its own text was compared, and the
+  review of round 19 found a constant told as no change though its value was another. As first
+  written the text of the value decided alone, and the review of round 15 showed a call that infers
+  its type told as inside when the type changed. The group is rare: over 800 commits of Helm it has
+  9 of the 2,319 declarations that are not as they were. Eight are errors made by `errors.New`,
+  whose import went from `github.com/pkg/errors` to `errors`, and one is `Timestamper`, whose
+  `time.Now` is now of another package.
 
 A type that is not exported is seen, with its exported fields and methods, when another package may
 get a value of it. So is a name that is not exported and that a `//go:linkname` of another package
@@ -143,8 +150,10 @@ do. And some changes are told for others though most users go on building. These
 not a list of all: an alias written in a signature or a field in place of its type; a parameter that
 takes more than it did, as `string` that became `any` or `io.ReadWriter` that became `io.Reader`; a
 named interface in place of the same one written out; a struct that became a list of the same
-values; a type defined from another with the same fields; and a receiver written by an alias of a
-pointer.
+values; a type defined from another with the same fields; an exported constant whose text names a
+hidden one that only got another name; and a name of a package that two imports may give, when one
+of the two changed. Not told, and known only by reading: the value of a package outside may change
+with its version in `go.mod`, with no change in the text of the project.
 
 **What is compared on neither side.** A changed file that could not be read or that does not parse,
 on one side at least, is compared on none, and is told with its first error: what it declares would
@@ -201,22 +210,27 @@ arguments that it shows, whatever the names are, by one rule on every system: a 
 of characters known to be plain is between single quotes, `@` and `,` among them, and so is one that
 starts with `=`, which zsh takes for the path of a program; a name with a single quote, straight or
 typographic, or with a character that is not seen as it is gets no command and is told; and `--json`
-gives each command as a list of arguments, which is what a program uses. The commands of this tool,
+gives each command as a list of arguments, which is what a program uses, the one that finds the
+merge base among them where there is one to show (`merge_base_command`). The commands of this tool,
 the gate and the review from the merge base, have the path as the person typed it and the flags that
 change what is judged: `--config`, `--git-months`, `--max-deps` and `--max-dependents`. Without them
 the gate could judge by another configuration than the review. A path is read as the system reads
 it: a `..` after a link is what is above the place that the link leads to, as the shell, git and `go
-test -C` take it, and so it is for every flag; a configuration whose name starts with `-` is printed
-with `./` before it, since PowerShell takes such a word apart. `go test` runs from the directory
-that the path stands for: none has to be named for `.` and `./...`, and `./shop/...` gives `go test
--C ./shop`. As first written the `/...` stayed in the name of the directory, and the review of round
-15 got a command that Go refused. `cmd.exe` is not supported, as it takes no single quotes, and
-`GOWORK=off` in front is for a POSIX shell alone: the review says both, and what to do in
-PowerShell. As first written such a name was put between double quotes, inside which a shell still
-runs what `$(…)` holds, and the join of the story ran the command of a directory name by pasting the
-line. As corrected then, the rule was for a POSIX shell alone; in PowerShell a single quote inside a
-name ends the text, a typographic one too, and what follows it ran (bug 113). The cost of the one
-rule is that a path such as `/home/o'brien/x` gets no command, in any shell nor in `--json`.
+test -C` take it, and so it is for every flag. A path that the system refuses is refused as it was
+typed, also when its text, made shorter, leads to what is there: the review of round 19 found a
+review of another directory, and a printed command that did not run, for a `..` after a link that
+leads nowhere. On Windows the system itself shortens such a path by its text, and the tool does as
+it does; a configuration whose name starts with `-` is printed with `./` before it, since PowerShell
+takes such a word apart. `go test` runs from the directory that the path stands for: none has to be
+named for `.` and `./...`, and `./shop/...` gives `go test -C ./shop`. As first written the `/...`
+stayed in the name of the directory, and the review of round 15 got a command that Go refused.
+`cmd.exe` is not supported, as it takes no single quotes, and `GOWORK=off` in front is for a POSIX
+shell alone: the review says both, and what to do in PowerShell. As first written such a name was
+put between double quotes, inside which a shell still runs what `$(…)` holds, and the join of the
+story ran the command of a directory name by pasting the line. As corrected then, the rule was for a
+POSIX shell alone; in PowerShell a single quote inside a name ends the text, a typographic one too,
+and what follows it ran (bug 113). The cost of the one rule is that a path such as `/home/o'brien/x`
+gets no command, in any shell nor in `--json`.
 
 `--agent` gives one JSON document with a format and a version of its own,
 `golang-coupling/agent-review`, for a change (`--changed-since REF`) or for a package that is about

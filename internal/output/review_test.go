@@ -233,7 +233,7 @@ func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 	got := onOneLine(t, written(t, ReviewJSON{Review: of, Version: "1.2.3"}))
 
 	want := onOneLine(t, `{"schema_version":1,"analyzer_version":"1.2.3",
-		"revision":{"name":"v1","commit":"`+commitOfReview+`","is_ancestor":false,"merge_base":"`+commitOfReview+`"},
+		"revision":{"name":"v1","commit":"`+commitOfReview+`","is_ancestor":false,"merge_base":"`+commitOfReview+`","merge_base_command":{"arguments":["golang-coupling","--changed-since","0123456789ab"]}},
 		"issues":null,
 		"found_in_code":{"packages":[
 			{"package":{"import_path":"example.com/shop","directory":"."},"name":"shop","previous_name":"store","is_command":false,

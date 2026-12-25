@@ -1,6 +1,7 @@
 package churn
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -37,8 +38,9 @@ func Locate(directory string) (*Place, error) {
 	if err == nil {
 		return placeOf(resolved, directory), nil
 	}
+	// The absolute path is made shorter by its text, which may give another directory, or one where the system has none.
 	absolute, failed := filepath.Abs(directory)
-	if _, unread := os.Stat(absolute); failed != nil || unread != nil {
+	if failed != nil || !isSameDirectory(absolute, cmp.Or(directory, ".")) {
 		return nil, err
 	}
 	return placeOf(absolute, directory), nil // it is there, and Go does not go through what leads to it: git may have another name for it

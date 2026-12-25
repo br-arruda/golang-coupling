@@ -185,7 +185,7 @@ func (p *pointed) followVariable(variable *types.Var, at token.Pos) {
 		p.isElsewhere = p.isElsewhere || ok && address.Op == token.AND && isIt(address.X)
 		return true
 	})
-	settings := settingsAt(p.info, p.declaration, variable, at)
+	settings := settingsAt(p.user, p.declaration, variable, at)
 	for _, each := range settings.inOrder() {
 		p.isUnsure = p.isUnsure || settings[each]
 		if slices.Contains(p.followed, variableSet{variable, each}) {

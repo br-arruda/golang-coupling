@@ -1,5 +1,5 @@
 // Package web serves the web panel: its pages, which are in the binary, the document that they show, the report, the
-// couplings of a part of the project and the lines of code that the evidence names.
+// couplings of a part of the project, what a change of a package may reach and the lines of code that the evidence names.
 package web
 
 import (
@@ -36,13 +36,14 @@ type panel struct {
 	files   map[string]file
 	code    code
 	graphs  graphs
+	impacts impacts
 }
 
 func handler(address string, analyzed Analyzed) http.Handler {
 	files := pagesByPath()
-	files["/api/panel"] = file{"application/json", analyzed.Document}
-	files["/api/report"] = file{"application/json", analyzed.Report}
-	return panel{address, files, codeOf(analyzed), graphsOf(analyzed.Document)}
+	files["/api/panel"] = file{asJSON, analyzed.Document}
+	files["/api/report"] = file{asJSON, analyzed.Report}
+	return panel{address, files, codeOf(analyzed), graphsOf(analyzed.Document), analyzed.Impact}
 }
 
 // kinds are those of the pages, told here because what the system says of an extension changes from one machine to another.
@@ -99,12 +100,16 @@ func (p panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.code.answer(w, r.URL.RawQuery)
 	case r.URL.Path == "/api/graph":
 		p.graphs.answer(w, r.URL.RawQuery)
+	case r.URL.Path == "/api/impact":
+		p.impacts.answer(w, r.URL.RawQuery)
 	case !isThere:
 		refuse(w, http.StatusNotFound, fmt.Sprintf("The panel has no such page. It starts at http://%s/", p.address))
 	default:
 		give(w, found)
 	}
 }
+
+const asJSON = "application/json"
 
 func give(w http.ResponseWriter, found file) {
 	w.Header().Set("Content-Type", found.kind)

@@ -250,6 +250,52 @@ func TestTheCommandsOfAReviewHaveTheFlagsThatChangeWhatIsJudged(t *testing.T) {
 	}
 }
 
+// The text of each path leads to what is there when it is made shorter, and the system refuses it all the same.
+func TestAPathThatTheSystemRefusesIsRefusedAsItWasTyped(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows makes the text of a path shorter before it looks for anything")
+	}
+	root := t.TempDir()
+	write(t, filepath.Join(root, "shop", "go.mod"), "module example.com/shop\n\ngo 1.24\n")
+	write(t, filepath.Join(root, "shop", "s.go"), "package shop\n")
+	write(t, filepath.Join(root, "c.toml"), "nonsense = 1\n")
+	git(t, filepath.Join(root, "shop"), "init", "--quiet")
+	git(t, filepath.Join(root, "shop"), "add", "--all")
+	git(t, filepath.Join(root, "shop"), "commit", "--quiet", "--message", "one")
+	if err := os.Symlink("nowhere", filepath.Join(root, "dangling")); err != nil {
+		t.Skipf("this system does not let the tests make a link: %v", err)
+	}
+	t.Chdir(root)
+	for _, test := range []struct{ through, says string }{
+		{"dangling", "does not exist"},
+		{"missing", "does not exist"},
+		{"shop/missing/..", "does not exist"},
+		{"shop/s.go/..", "cannot be read"},
+	} {
+		for _, arguments := range [][]string{
+			nil, {"--changed-since", "HEAD"}, {"--baseline", "HEAD"}, {"--history"}, {"--json"}, {"--deps"}, {"--web", "--no-open"},
+		} {
+			typed := test.through + "/../shop"
+			var stdout, stderr strings.Builder
+			status := run(append(arguments, typed), present, &stdout, &stderr)
+			if said := stderr.String(); status != 1 || stdout.Len() != 0 || !strings.HasPrefix(said, "golang-coupling: the path "+test.says+": "+typed) {
+				t.Errorf("%q of %s exits %d, prints %q and says %q, want 1 and that the path %s", arguments, typed, status, stdout.String(), said, test.says)
+			}
+		}
+		configuration := test.through + "/../c.toml"
+		var stdout, stderr strings.Builder
+		status := run([]string{"--config", configuration, "shop"}, present, &stdout, &stderr)
+		if said := stderr.String(); status != 1 || !strings.HasPrefix(said, "golang-coupling: the configuration file "+configuration+" "+test.says) {
+			t.Errorf("the configuration %s exits %d and says %q, want 1 and that it %s", configuration, status, said, test.says)
+		}
+		output := test.through + "/../report.md"
+		status = run([]string{"--output", output, "shop"}, present, &stdout, &stderr)
+		if _, err := os.Stat("report.md"); status != 1 || err == nil || !strings.Contains(stderr.String(), "cannot write "+output+": ") {
+			t.Errorf("the output %s exits %d and says %q, want 1 and no file", output, status, stderr.String())
+		}
+	}
+}
+
 // The system follows the link before it goes up, as git, the Go tool and a shell do with the path of a file.
 func TestAPathThatGoesUpFromALinkIsTheOneThatTheSystemReads(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -291,6 +337,18 @@ func TestAPathThatGoesUpFromALinkIsTheOneThatTheSystemReads(t *testing.T) {
 	}
 	t.Chdir(filepath.Join(root, "near"))
 	var stdout, stderr strings.Builder
+	real, err := filepath.EvalSymlinks(filepath.Join(root, "far"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(real, "sub", "go.mod"), "modul far\n")
+	git(t, real, "commit", "--quiet", "--all", "--message", "a module with no path")
+	write(t, filepath.Join(real, "sub", "go.mod"), "module example.com/far\n\ngo 1.24\n")
+	want := "at the revision HEAD, " + filepath.Join(real, "sub", "go.mod") + " declares no module path"
+	if status := run([]string{"--baseline", "HEAD", "link/../sub"}, present, &stdout, &stderr); status != 1 || !strings.Contains(stderr.String(), want) {
+		t.Errorf("the command exits %d with the error %q, want %q, as the short path is of another directory", status, stderr.String(), want)
+	}
+	stderr.Reset()
 	if status := run([]string{"--config", "link/../c.toml", "sub"}, present, &stdout, &stderr); status == 0 || !strings.Contains(stderr.String(), "nonsense") {
 		t.Errorf("the command exits %d with the error %q, want the one of the configuration beside what the link leads to", status, stderr.String())
 	}

@@ -35,6 +35,7 @@ class Node {
     get clientWidth() { return layout(this).clientWidth ?? 0; }
     get scrollHeight() { return layout(this).scrollHeight ?? 0; }
     get clientHeight() { return layout(this).clientHeight ?? 0; }
+    get clientLeft() { return layout(this).clientLeft ?? 0; }
     querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
     /** The selector is a tag, a class, a class of a tag, or "*" for all that is in it. */
     querySelectorAll(selector) {
@@ -85,11 +86,11 @@ const later = () => new Promise(done => setTimeout(done, 0));
  *  a text. The answers are what the server gives to each request of the document, the last of them for good. What it gives of the
  *  code is told with givesLines. */
 export async function browserAt(hash, ...answers) {
-    let onWidth;
+    const onWidth = [];
     let screenWidth = 1280;
     const media = query => {
         const [, most] = query.match(/^\(max-width: (\d+)px\)$/);
-        return { get matches() { return screenWidth <= Number(most); }, addEventListener: (_, listener) => { onWidth = listener; } };
+        return { get matches() { return screenWidth <= Number(most); }, addEventListener: (_, listener) => { onWidth.push(listener); } };
     };
     const ids = Object.fromEntries(['content', 'query', 'said', 'search', 'skip'].map(id => [id, new Node(id)]));
     ids.said.told = [];
@@ -128,7 +129,8 @@ export async function browserAt(hash, ...answers) {
             await wait;
             const answer = address !== '/api/panel' ? lines(address) : (answers.length > 1 ? answers.shift() : answers[0]);
             if (answer instanceof Error) throw answer;
-            return { ok: answer.status === undefined, status: answer.status ?? 200, json: async () => answer, text: async () => answer.text };
+            const headers = { get: () => (answer.document ? 'application/json' : 'text/plain; charset=utf-8') }; // of what is refused
+            return { ok: answer.status === undefined, status: answer.status ?? 200, headers, json: async () => answer.document ?? answer, text: async () => answer.text };
         },
     });
     await import(`../pages/js/main.mjs?${browsers++}`);
@@ -152,7 +154,7 @@ export async function browserAt(hash, ...answers) {
         isHigh: value => { height = value; },
         resize: () => listeners.resize({}),
         /** The screen is as narrow as that of a phone, or it is not. */
-        narrow: async isSo => { screenWidth = isSo ? 390 : 1280; await later(); onWidth?.(); },
+        narrow: async isSo => { screenWidth = isSo ? 390 : 1280; await later(); onWidth.forEach(heard => heard()); },
         /** The screen is this wide, and as wide as that from then on: what the page heard of its width does not change. */
         isWide: value => { screenWidth = value; },
         key: name => act(() => listeners.keydown({ key: name })),

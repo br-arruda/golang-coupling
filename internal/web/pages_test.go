@@ -146,7 +146,7 @@ func TestTheScriptsOfThePanel(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	if said, err := exec.Command(node, "--test", "testdata/panel.test.mjs", "testdata/couplings.test.mjs", "testdata/issues.test.mjs", "testdata/layers.test.mjs", "testdata/report.test.mjs", "testdata/start.test.mjs", "testdata/style.test.mjs").CombinedOutput(); err != nil {
+	if said, err := exec.Command(node, "--test", "testdata/panel.test.mjs", "testdata/couplings.test.mjs", "testdata/impact.test.mjs", "testdata/issues.test.mjs", "testdata/layers.test.mjs", "testdata/report.test.mjs", "testdata/start.test.mjs", "testdata/style.test.mjs").CombinedOutput(); err != nil {
 		t.Errorf("%v\n%s", err, said)
 	}
 }

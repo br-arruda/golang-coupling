@@ -39,6 +39,9 @@ type reader struct {
 	// unsureConstants and unsureArrays are those whose value or length depends on something that is not known.
 	unsureConstants map[*types.Const]bool
 	unsureArrays    map[*types.Array]bool
+	// formulas and lengths are as in Reading.
+	formulas map[TypeName]string
+	lengths  map[string]map[int]string
 	// linked are, by import path, the names of a package that a linkname of another reaches.
 	linked map[string][]string
 	// importsOutside says that a package outside the project was asked for.
@@ -133,6 +136,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		linked: map[string][]string{}, byPath: map[string]*unit{}, resolved: map[importedBy]string{}, undecided: map[importedBy][]Module{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
+		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{},
 		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, converted: map[Tie]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
 		unread: map[string]*unread{}, found: found,
 	}

@@ -33,6 +33,12 @@ func (a Around) Knowing(known Known) Around {
 	return a
 }
 
+// WithLengths is the same for one file, with the formulas of the lengths of its arrays that are not known.
+func (a Around) WithLengths(lengths map[int]string) Around {
+	a.lengths = lengths
+	return a
+}
+
 // Import gives the package that a file imports, for its check: only the name, by the reading or by the path, and the constants.
 func (k Known) Import(importPath string) (*types.Package, error) {
 	name := nameByPath(importPath)
@@ -145,7 +151,7 @@ func (m meaning) namePackages() {
 		}
 	}
 	for name, all := range untied {
-		if giving := m.oneOf(givers(name, left)); giving != "" {
+		if giving := m.known.anyOf(givers(name, left)); giving != "" {
 			for _, each := range all {
 				each.Name = giving
 			}
@@ -165,11 +171,11 @@ func givers(name string, left []string) []string {
 	return left
 }
 
-// oneOf writes that a name is of one of these packages, empty for none.
-func (m meaning) oneOf(importPaths []string) string {
+// anyOf writes that a name is of one of these packages, empty for none.
+func (k Known) anyOf(importPaths []string) string {
 	var all []string
 	for _, each := range importPaths {
-		all = append(all, m.known.inTexts(each))
+		all = append(all, k.inTexts(each))
 	}
 	slices.Sort(all)
 	return strings.Join(all, " or ")
@@ -203,7 +209,7 @@ func (m meaning) nameAlone() {
 			dotted = append(dotted, importPath)
 		}
 	}
-	giving := m.oneOf(dotted)
+	giving := m.known.anyOf(dotted)
 	receivers := receiversIn(m.tree)
 	ast.PreorderStack(m.tree, nil, func(node ast.Node, around []ast.Node) bool {
 		name, ok := node.(*ast.Ident)

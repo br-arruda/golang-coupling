@@ -78,8 +78,12 @@ func (d *declaration) addVariables(all []valueSpec) {
 		declared := Declared{Name: each.name.Name, Kind: coupling.VariableDeclaration, Visible: each.name.IsExported(), Whole: wholes[i], Tags: tags[i]}
 		if named := each.namedType(d.around); named != nil {
 			declared.Seen = d.seen(&ast.ValueSpec{Names: []*ast.Ident{each.name}, Type: named})
+			declared.RestsOn = d.way.formulasIn(named)
 		} else {
 			declared.Seen, declared.IsUntold = wholes[i], true
+			if array := countedIn(each.own()); array != nil {
+				declared.RestsOn = d.way.formulasIn(array)
+			}
 		}
 		d.add(each.name.Pos(), declared)
 	}
@@ -184,6 +188,23 @@ func (a Around) typeOfCall(call *ast.CallExpr) ast.Expr {
 func isCounted(array *ast.ArrayType) bool {
 	_, ok := array.Len.(*ast.Ellipsis)
 	return ok
+}
+
+// countedIn is the type of the only value when it is written as such an array, or as the address of one, and nil for any other.
+func countedIn(values []ast.Expr) *ast.ArrayType {
+	if len(values) != 1 {
+		return nil
+	}
+	value := ast.Unparen(values[0])
+	if address, ok := value.(*ast.UnaryExpr); ok { // no other operator takes one
+		value = ast.Unparen(address.X)
+	}
+	if literal, ok := value.(*ast.CompositeLit); ok {
+		if array, ok := literal.Type.(*ast.ArrayType); ok && isCounted(array) {
+			return array
+		}
+	}
+	return nil
 }
 
 // countedArray is the type of such an array with these elements, nil when one of them says at which place it is.

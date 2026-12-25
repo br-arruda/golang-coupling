@@ -152,6 +152,80 @@ func TestWhatADeclarationRestsOnIsPartOfItWhereItIsNotToldByItself(t *testing.T)
 	})
 }
 
+// A value of a package outside the project is not read, so what rests on it through the declarations of the package has no value that
+// can be compared: when one of these changed, it may be another.
+func TestAValueThatIsNotKnownMayBeAnotherWhenWhatItRestsOnChanged(t *testing.T) {
+	t.Parallel()
+	const m = "import \"math\"\n\n"
+	const eight, sixteen = m + "const n = math.MaxInt8\n\n", m + "const n = math.MaxInt16\n\n"
+	const separated = "import \"path/filepath\"\n\nconst sep = string(filepath.Separator)\n\nconst Tests = dir + sep + \"tests\"\n\n"
+	beside := map[string]string{"a/u.go": "package a\n\nconst N = n * 2\n\ntype T struct{ A [n]int }\n"}
+	kit := func(n string) map[string]string {
+		return map[string]string{"kit/kit.go": "package kit\n\n" + m + "const N = math.MaxInt" + n + "\n\ntype T [N]int\n\nvar V T\n"}
+	}
+	twice := "const N = c60\n\nconst c0 = n\n"
+	for i := range 60 {
+		twice += fmt.Sprintf("\nconst c%d = c%d - c%d\n", i+1, i, i)
+	}
+	const ofKit = "import \"example.com/m/kit\"\n\nconst N = kit.N\n\ntype T struct{ A [kit.N]int }\n\n"
+	wantToldAs(t, map[string]changeOf{
+		"a known part":                    {was: separated + "const dir = \"templates\"", is: separated + "const dir = \"tmpl\"", want: "Tests" + unsure + ", dir" + inside},
+		"the part that is not known":      {was: eight + "const N = n", is: sixteen + "const N = n", want: "N" + unsure + ", n" + inside},
+		"through more than one":           {was: eight + "const o = -n\n\nconst N = o", is: sixteen + "const o = -n\n\nconst N = o", want: "N" + unsure + ", n" + inside},
+		"in files with no change":         {was: eight, is: sixteen, beside: beside, want: "N" + unsure + ", T.A" + unsure + ", n" + inside},
+		"a group":                         {was: eight + "const (\n\tA = iota + n\n\tB\n)", is: sixteen + "const (\n\tA = iota + n\n\tB\n)", want: "A" + unsure + ", B" + unsure + ", n" + inside},
+		"the place in a group":            {was: m + "const (\n\tn = iota + math.MaxInt8\n)\n\nconst N = n", is: m + "const (\n\t_ = iota\n\tn = iota + math.MaxInt8\n)\n\nconst N = n", want: "_" + added + ", N" + unsure + ", n" + inside},
+		"a type of the package":           {was: m + "type size int8\n\nconst n = size(math.MaxInt8)\n\nconst N = n", is: m + "type size int16\n\nconst n = size(math.MaxInt8)\n\nconst N = n", want: "size" + others + ", N" + unsure},
+		"one that was known":              {was: m + "const n = 5\n\nconst N = n", is: sixteen + "const N = n", want: "N" + unsure + ", n" + inside},
+		"a field":                         {was: eight + "type T struct{ A [n]int }", is: sixteen + "type T struct{ A [n]int }", want: "T.A" + unsure + ", n" + inside},
+		"a type":                          {was: eight + "type T [][n]int", is: sixteen + "type T [][n]int", want: "T" + unsure + ", n" + inside},
+		"a signature":                     {was: eight + "type T struct{}\n\nfunc (T) M(*[n]int) {}\n\nfunc F[P ~[n]int](P) {}", is: sixteen + "type T struct{}\n\nfunc (T) M(*[n]int) {}\n\nfunc F[P ~[n]int](P) {}", want: "F" + unsure + ", T.M" + unsure + ", n" + inside},
+		"variables":                       {was: eight + "var A [n]int\n\nvar B = &[n]int{}\n\nvar C = [...]int{n: 1}\n\nvar D = [...]int{n}\n\nvar E = (&[...]int{n: 1})", is: sixteen + "var A [n]int\n\nvar B = &[n]int{}\n\nvar C = [...]int{n: 1}\n\nvar D = [...]int{n}\n\nvar E = (&[...]int{n: 1})", want: "A" + unsure + ", B" + unsure + ", C" + unsure + ", E" + unsure + ", n" + inside},
+		"a known part of a length":        {was: m + "const n = 1\n\nfunc F([n + math.MaxInt8]int) {}", is: m + "const n = 2\n\nfunc F([n + math.MaxInt8]int) {}", want: "F" + unsure + ", n" + inside},
+		"the length of a variable":        {was: eight + "var v [n]int\n\nconst N = len(v)", is: sixteen + "var v [n]int\n\nconst N = len(v)", want: "N" + unsure + ", n" + inside},
+		"the size of a type":              {was: "import \"unsafe\"\n\n" + eight + "type t struct{ a u }\n\ntype u [n]int\n\nconst N = unsafe.Sizeof(t{})", is: "import \"unsafe\"\n\n" + sixteen + "type t struct{ a u }\n\ntype u [n]int\n\nconst N = unsafe.Sizeof(t{})", want: "N" + unsure + ", n" + inside},
+		"another package that changed":    {was: ofKit, is: ofKit + "func F() {}", beside: kit("8"), moved: kit("16"), want: "F" + added + ", N" + unsure + ", T.A" + unsure},
+		"what no other sees rests on it":  {was: eight + "const o = n\n\ntype T struct{ a [n]int }\n\nfunc F() { _ = [n]int{} }", is: sixteen + "const o = n\n\ntype T struct{ a [n]int }\n\nfunc F() { _ = [n]int{} }", want: "n" + inside},
+		"another name for the import":     {was: eight + "const N = n\n\nvar V [n]int", is: "import kit \"math\"\n\nconst n = kit.MaxInt8\n\nconst N = n\n\nvar V [n]int"},
+		"another way to write it":         {was: m + "const n = math.MaxInt8 + 1000\n\nconst N = n", is: m + "const k = 500 * 2\n\nconst n = (math.MaxInt8) + k // as before\n\nconst N = n", want: "k" + added + ", n" + inside},
+		"a known one with the same value": {was: m + "const n = 4\n\nconst N = n + math.MaxInt8\n\nvar V [n]int", is: m + "const n = 2 * 2\n\nconst N = n + math.MaxInt8\n\nvar V [n]int", want: "n" + inside},
+		"a value of a package with a file that was not read": {
+			was: "const n, m = 1, 3\n\nconst N = n + m\n\ntype T struct{ A [n + m]int }", is: "const n, m = 2, 2\n\nconst N = n + m\n\ntype T struct{ A [n + m]int }",
+			beside: map[string]string{"a/z.go": "//go:build extra\n\npackage a\n"}, want: "m" + inside + ", n" + inside,
+		},
+		"another value of such a package": {
+			was: "const n, m = 1, 3\n\nconst N = n + m\n\ntype T struct{ A [n + m]int }", is: "const n, m = 2, 3\n\nconst N = n + m\n\ntype T struct{ A [n + m]int }",
+			beside: map[string]string{"a/z.go": "//go:build extra\n\npackage a\n"}, want: "T.A" + others + ", N" + unsure + ", n" + inside,
+		},
+		"another operation":           {was: m + "const n = math.MaxInt8 - 1\n\nconst N = n", is: m + "const n = math.MaxInt8 + 1\n\nconst N = n", want: "N" + unsure + ", n" + inside},
+		"another kind of type":        {was: "import \"unsafe\"\n\n" + eight + "type t struct {\n\ta [n]int\n\tb []byte\n}\n\nconst N = unsafe.Sizeof(t{})", is: "import \"unsafe\"\n\n" + eight + "type t struct {\n\ta [n]int\n\tb *byte\n}\n\nconst N = unsafe.Sizeof(t{})", want: "N" + unsure + ", t" + inside},
+		"a comment in a type":         {was: "import \"unsafe\"\n\n" + eight + "type t struct {\n\ta [n]int\n}\n\nconst N = unsafe.Sizeof(t{})", is: "import \"unsafe\"\n\n" + eight + "type t struct {\n\t// a is new.\n\ta [n]int // of n\n}\n\nconst N = unsafe.Sizeof(t{})"},
+		"another value of a variable": {was: eight + "var v [n]int = [n]int{1}\n\nconst N = len(v)", is: eight + "var v [n]int = [n]int{2}\n\nconst N = len(v)", want: "v" + inside},
+		"another place, in a part":    {was: m + "const (\n\ta = (iota + 1) * math.MaxInt8\n\tn\n\tb\n)\n\nconst N = n", is: m + "const (\n\ta = (iota + 1) * math.MaxInt8\n\tb\n\tn\n)\n\nconst N = n", want: "N" + unsure + ", b" + inside + ", n" + inside},
+		"an import beside the one that has its name": {
+			was: "import (\n\t\"example.org/kit\"\n\t\"example.org/kit-tools\"\n)\n\nvar _ = tools.A\n\nconst n = kit.N\n\nconst N = n",
+			is:  "import (\n\t\"example.org/kit\"\n\t\"example.org/v2/kit-tools\"\n)\n\nvar _ = tools.A\n\nconst n = kit.N\n\nconst N = n", want: "_" + inside,
+		},
+		"an import beside the one that has it as a part": {
+			was: "import \"example.org/go-kit\"\n\nconst n = kit.N\n\nconst N = n", is: "import (\n\t\"example.org/go-kit\"\n\t\"io\"\n)\n\nvar _ io.Reader\n\nconst n = kit.N\n\nconst N = n", want: "_" + added,
+		},
+		"many lines, each twice the one before it": {was: eight + twice, is: sixteen + twice, want: "N" + unsure + ", n" + inside},
+		"a module with another path": {
+			was: m + "type size int8\n\nconst n = size(math.MaxInt8)\n\nconst N = n\n\nvar V [n]int", is: m + "type size int8\n\nconst n = size(math.MaxInt8)\n\nconst N = n\n\nvar V [n]int\n\nfunc f() {}",
+			moved: map[string]string{"go.mod": "module example.com/m/v2\n\ngo 1.24\n"}, want: "f" + added,
+		},
+		"another package whose path has the name as a part": {
+			was: "import \"example.org/go-kit\"\n\nconst n = kit.N\n\nconst N = n", is: "import \"example.org/v3/go-kit\"\n\nconst n = kit.N\n\nconst N = n", want: "N" + unsure + ", n" + inside,
+		},
+		"a place in a group of such a package": {
+			was: "const m = 1\n\nconst (\n\ta = iota\n\tn = iota + m\n)\n\nconst N = n", is: "const m = 2\n\nconst (\n\tn = iota + m\n\ta = iota\n)\n\nconst N = n",
+			beside: map[string]string{"a/z.go": "//go:build extra\n\npackage a\n"}, want: "a" + inside + ", m" + inside + ", n" + inside,
+		},
+		"another that changed":           {was: eight + "const N = n\n\nconst o = math.MaxInt8", is: eight + "const N = n\n\nconst o = math.MaxInt16", want: "o" + inside},
+		"a type in it that is as it was": {was: m + "type K int\n\nconst n K = math.MaxInt8\n\nconst N = n\n\nvar V [n]K", is: m + "type K int\n\nfunc (K) M() {}\n\nconst n K = math.MaxInt8\n\nconst N = n\n\nvar V [n]K", want: "K.M" + added},
+	})
+}
+
 // Each of these pairs is the same to Go, whoever uses the declaration.
 func TestTheSameThingWrittenInAnotherWayIsNoChangeForOthers(t *testing.T) {
 	t.Parallel()
@@ -163,6 +237,10 @@ func TestTheSameThingWrittenInAnotherWayIsNoChangeForOthers(t *testing.T) {
 		"the order of what is embedded":    {was: "import \"io\"\n\ntype A interface{ io.Reader; io.Writer; m() }\n\nvar V interface{ A(); B() }", is: "import \"io\"\n\ntype A interface{ m(); io.Writer; io.Reader }\n\nvar V interface{ B(); A() }", want: "A" + inside + ", V" + inside},
 		"the form of a number":             {was: "const A = 1000\n\nconst B = 0x10\n\nconst C int = 2 * 3", is: "const A = 1_000\n\nconst B = 16\n\nconst C int = 6", want: "A" + inside + ", B" + inside + ", C" + inside},
 		"a pointer that is needed no more": {was: "type T struct{}\n\nfunc (*T) M() {}", is: "type T struct{}\n\nfunc (T) M() {}", want: "T.M" + inside},
+		"the quotes of a tag":              {was: "func F(struct {\n\tA int `json:\"a\"`\n}) {}\n\ntype T struct {\n\tA int `json:\"a\"`\n}", is: "func F(struct {\n\tA int \"json:\\\"a\\\"\"\n}) {}\n\ntype T struct {\n\tA int \"json:\\\"a\\\"\"\n}"},
+		"an embedded any":                  {was: "type A interface{ M() }\n\nfunc F(interface{ M() }) {}\n\nvar V interface{ M() }", is: "type A interface{ any; M() }\n\nfunc F(interface{ interface{}; M() }) {}\n\nvar V interface{ M(); any }", want: "A" + inside + ", F" + inside + ", V" + inside},
+		"a receiver by an alias":           {was: "type T struct{}\n\ntype p = *T\n\nfunc (p) M() {}", is: "type T struct{}\n\ntype p = *T\n\nfunc (T) M() {}", want: "T.M" + inside},
+		"an alias that gets a pointer":     {was: "type T struct{}\n\ntype u = v\n\ntype v = T\n\nfunc (u) M() {}", is: "type T struct{}\n\ntype u = v\n\ntype v = *T\n\nfunc (u) M() {}", want: "T.M" + others + ", v" + inside},
 		"a pointer that is needed now":     {was: "type T struct{}\n\nfunc (T) M() {}", is: "type T struct{}\n\nfunc (*T) M() {}", want: "T.M" + others},
 		"the constraint of a type":         {was: "type G[P interface{ ~int | ~string }] struct{}", is: "type G[P ~string | ~int] struct{}", want: "G" + inside},
 		"the arguments of a type":          {was: "type G[P, Q any] struct{}\n\nfunc F(G[byte, []rune]) {}\n\nvar V G[byte, []rune]", is: "type G[P, Q any] struct{}\n\nfunc F(G[uint8, []int32]) {}\n\nvar V G[uint8, []int32]", want: "F" + inside + ", V" + inside},

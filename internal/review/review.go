@@ -173,7 +173,8 @@ const (
 	// Visible is a change of what another package sees.
 	Visible Change = "changed-for-others"
 	// Unsure is a change of which it is not known whether another package sees it: of a variable that is written with no type, when
-	// what its value gives is not known on both sides.
+	// what its value gives is not known on both sides, and of a constant or an array when what its value or its length comes from is not
+	// as it was and that value is not known.
 	Unsure Change = "changed-maybe-for-others"
 	// Inside is a change that no other package sees.
 	Inside Change = "changed-inside"

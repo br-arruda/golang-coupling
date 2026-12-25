@@ -2,8 +2,9 @@ import { couplingsPage } from './couplings.mjs';
 import { el, pathParts, withCode } from './dom.mjs';
 import { issuePage, issuesOf, issuesPage, noIssue } from './issues.mjs';
 import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, nameWithLinks, packages, page, project, seeTheIssues, showAll, ways, withNumber, withSectionOf } from './parts.mjs';
+import { impactPage } from './impact.mjs';
 import { reportPage } from './report.mjs';
-import { addressOf, couplingsAddress, couplingsOf } from './route.mjs';
+import { addressOf, couplingsAddress, couplingsOf, impactOf } from './route.mjs';
 import { nameIn, search } from './search.mjs';
 import { inRanking, startPage } from './start.mjs';
 
@@ -11,10 +12,10 @@ const FIRST_OF_A_SEARCH = 50;
 
 /** The page of a route: its title, its content, and what is said to a person who does not see that it changed. The lists whose
  *  names are open are shown whole, the code has what the server gave of each place that was asked for, and the answer what it gave
- *  for the page, when it is one that asks. A button says in data-does what it does, and the panel does it. */
+ *  for the page, when it is one that asks. The screen has less than 768 px when it is narrow, and less than 1024 when it is low. A button says in data-does what it does, and the panel does it. */
 export const pageOf = (panel, route, ...drawnWith) => withSectionOf(route, drawnFor(panel, route, ...drawnWith));
 
-function drawnFor(panel, route, open = [], code = new Map(), answer = {}, isNarrow = false) {
+function drawnFor(panel, route, open = [], code = new Map(), answer = {}, screen = {}) {
     switch (route.view) {
     case 'overview':
         return page(panel, 'Overview', overview(panel, open));
@@ -33,7 +34,9 @@ function drawnFor(panel, route, open = [], code = new Map(), answer = {}, isNarr
     case 'report':
         return route.value ? missing(panel) : reportPage(panel, answer, open);
     case 'couplings':
-        return couplingsPage(panel, route, open, answer, isNarrow);
+        return couplingsPage(panel, route, open, answer, screen);
+    case 'impact':
+        return impactPage(panel, route, open, answer, screen);
     case 'start':
         return startPage(panel, route.value, open);
     case 'search':
@@ -188,7 +191,7 @@ function packagePage(panel, pkg, open) {
             around ? el('p', null, 'It is in the directory ', el('a', { href: addressOf('directory', pkg.path) }, pathParts(directoryName(around))), `, with ${packages(around.packages)}.`) : null,
             pkg.not_read ? el('p', { class: 'notice' }, 'This package was not analyzed, so only what uses it is known.') : null,
             numbers('package', pkg.path, pkg.couplings_out, pkg.couplings_in),
-            ways(['See its couplings, and how strong each is', couplingsOf('package', pkg.path)])),
+            ways(!pkg.not_read && ['See what a change of it may reach', impactOf(pkg.path)], ['See its couplings, and how strong each is', couplingsOf('package', pkg.path)])),
         issuesSection(panel, pkg, open),
         el('section', { 'aria-labelledby': 'volatility' }, el('h2', { id: 'volatility', tabindex: '-1' }, 'Volatility and declarations'),
             el('dl', { class: 'facts' },

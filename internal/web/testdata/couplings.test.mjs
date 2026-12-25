@@ -6,7 +6,9 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
 import { all, browserAt, links, text } from './dom.mjs';
+import { inFrame, isInFrame } from './frame.mjs';
 import { looksAlone, looksIn, ownLooksAt } from './looks.mjs';
+import { tooWide } from './room.mjs';
 import { pkg, shop } from './shop.mjs';
 import { drawingFor, fileNameOf } from '../pages/js/couplings.mjs';
 import { el } from '../pages/js/dom.mjs';
@@ -40,7 +42,7 @@ const panel = panelOf(small('modules=shown'));
 const byClass = (node, name) => node.querySelectorAll(`.${name}`);
 async function drawnAt(query, { chosen = null, open, isNarrow, section = '', graph = small(query), load } = {}) {
     const places = await placesIn(graph, load);
-    return pageOf(panel, { view: 'couplings', value: query, chosen, section }, open, undefined, { told: graph, places }, isNarrow);
+    return pageOf(panel, { view: 'couplings', value: query, chosen, section }, open, undefined, { told: graph, places }, { isNarrow });
 }
 const pictureIn = page => byClass(page.content, 'picture')[0];
 const linesIn = page => pictureIn(page).querySelectorAll('.wide')[0].querySelectorAll('.tie');
@@ -164,6 +166,14 @@ test('on a narrow screen the list is before the picture, which a link leads to, 
     assert.ok(links((await drawnAt('', { isNarrow: true })).content).includes('The picture -> #/couplings/?section=picture'));
 });
 
+test('nothing of the page is wider than a narrow screen', async () => {
+    for (const [query, chosen] of [['', { from: 'internal/order', to: 'internal/store' }], ['modules=shown', { chosen: 'internal/store' }]]) {
+        const { content } = await drawnAt(query, { chosen, isNarrow: true, open: ['filters'] });
+        el('main', null, content);
+        for (const screen of [320, 390, 600]) assert.deepEqual(tooWide(content, screen), [], `${query} at ${screen} px`);
+    }
+});
+
 test('a large project has no picture and says why, then the directories, with those that have one told from the others', async () => {
     const graph = answers.large[''];
     const { content } = await drawnAt('', { graph });
@@ -244,7 +254,7 @@ async function rowsOfPages() {
     return lists.flatMap(list => all(list, 'a'));
 }
 
-test('a link that is a row has 8 px above and below its text, however many lines it takes, and one line is as high as any row', async () => {
+test('a link that is a row has 8 px above and below its text, however many lines it takes, and one line is as high as any row of its place', async () => {
     const rows = await rowsOfPages();
     for (const want of ['See only the couplings of ./internal/order', 'See the couplings between the packages', 'See its couplings, and how strong each is', 'See the couplings inside this directory', 'Why there is no picture, and the parts that have one']) {
         assert.ok(rows.some(row => text(row) === want), want);
@@ -256,7 +266,10 @@ test('a link that is a row has 8 px above and below its text, however many lines
             const line = looks(row).getPropertyValue('line-height') ?? '24px';
             assert.ok(pixels(above) >= 8, `${text(row)} at ${width} px: ${above}`);
             if (row.querySelector('.kind')) continue; // what a coupling or an issue is has a line of its own below its names
-            assert.equal(Math.max(pixels(own(row, 'min-height')), pixels(line) + 2 * pixels(above)), high, `${text(row)} at ${width} px`);
+            // What is chosen has names of many lines, which have the 24 px of the text around them, and so one line has 40.
+            const isInPanel = Boolean(row.closest('aside'));
+            assert.equal(line, isInPanel || width < 768 ? '24px' : '20px', `${text(row)} at ${width} px`);
+            assert.equal(Math.max(pixels(own(row, 'min-height')), pixels(line) + 2 * pixels(above)), isInPanel ? Math.max(high, 40) : high, `${text(row)} at ${width} px`);
         }
     }
 });
@@ -521,6 +534,16 @@ test('a coupling chosen in the picture is told with no move of the page, and clo
     assert.deepEqual([browser.focus, browser.scroll], ['Close', 420], 'what had the focus there has it again');
 });
 
+test('a box or a line that is pressed in the picture has the focus again when it is closed', async () => {
+    const browser = await opened('#/couplings/');
+    const links = [...browser.element('.picture').querySelectorAll('.box'), ...browser.element('.picture').querySelectorAll('.tie')].filter(({ tag }) => tag === 'a');
+    for (const link of links) {
+        await browser.touch(link);
+        await browser.key('Escape');
+        assert.ok(document.activeElement === link, link.attributes.href);
+    }
+});
+
 test('a row chosen where the sheet comes is brought above it, and the page moves no more', async () => {
     const browser = await opened('#/couplings/');
     browser.isWide(1023);
@@ -658,9 +681,9 @@ test('a list that is far below a high picture has a link above the picture', asy
         graph.couplings.push({ ...first, from: graph.nodes.length - 1 });
         graph.picture.couplings.push(graph.couplings.length - 1);
     }
-    assert.ok((await page()).includes('The list -> #/couplings/?package=internal%2Fstore&section=of-list-couplings-0'));
+    assert.ok((await page()).includes('The list -> #/couplings/?package=internal%2Fstore&section=list'));
     const { content } = await drawnAt('package=internal%2Fstore', { graph });
-    assert.ok(all(content, 'h2').some(({ attributes }) => attributes.id === 'of-list-couplings-0'));
+    assert.ok(all(content, 'h2').some(({ attributes }) => attributes.id === 'list'));
 });
 
 test('what is chosen again gets the focus, and the page does not go to its start', async () => {
@@ -679,6 +702,26 @@ test('the picture stays where it was moved to, also on the way back', async () =
     await go(browser, '#/packages/tools');
     await browser.back();
     assert.equal(browser.element('.picture').querySelector('.wide').scrollLeft, 90);
+});
+
+test('a picture that is wider than its frame opens on the package that it is of, and one of a directory, which is of no package, at its start', async () => {
+    for (const [query, width] of [['modules=shown&package=internal%2Fstore', 358], ['modules=shown&package=internal%2Fstore', 200], ['', 200]]) {
+        const { scope: { package: subject } } = small(query);
+        const browser = await opened('#/');
+        browser.lays(inFrame(width));
+        await go(browser, couplingsAddress(query));
+        const frame = browser.element('.picture').querySelector('.wide');
+        const { scrollWidth } = frame;
+        assert.ok(scrollWidth > width, `${query} is ${scrollWidth} px wide`);
+        const box = browser.element('.picture').querySelector('.is-subject');
+        if (!subject) {
+            assert.deepEqual([box, frame.scrollLeft], [null, 0]);
+            continue;
+        }
+        const { left, right } = box.getBoundingClientRect();
+        assert.deepEqual([routeOf(box.attributes.href).chosen.chosen, isInFrame(browser, box)], [subject, true]);
+        assert.ok(Math.abs((left + right) / 2 - width / 2) < 1 || [0, scrollWidth - width].includes(frame.scrollLeft), 'in the middle, or as near to it as the picture goes');
+    }
 });
 
 test('another filter asks the server, and the filters stay open but on a narrow screen', async () => {

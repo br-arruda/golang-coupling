@@ -210,7 +210,7 @@ func (g graphs) answer(w http.ResponseWriter, query string) {
 		return
 	}
 	text, _ := json.Marshal(g.graphFor(asked)) // it has only texts and numbers
-	give(w, file{"application/json", text})
+	give(w, file{asJSON, text})
 }
 
 // questionIn refuses the first mistake of an address in the order that valuesIn has.

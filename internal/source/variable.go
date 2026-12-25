@@ -128,7 +128,9 @@ func (r *reader) unnamedInMethods(of *types.Interface) *types.Interface {
 	}
 	var embedded []types.Type
 	for each := range of.EmbeddedTypes() {
-		embedded = append(embedded, r.unnamedIn(each))
+		if of := r.unnamedIn(each); r.textOfType(of) != "interface{}" { // which asks for nothing
+			embedded = append(embedded, of)
+		}
 	}
 	slices.SortFunc(embedded, func(a, b types.Type) int { return cmp.Compare(r.textOfType(a), r.textOfType(b)) })
 	return types.NewInterfaceType(methods, embedded)

@@ -52,6 +52,7 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 		}
 	}
 	declared.Seen = d.seen(spec)
+	declared.RestsOn = d.way.formulasIn(spec)
 	if isStruct && spec.Assign.IsValid() {
 		declared.Whole += declared.Seen
 	}
@@ -62,6 +63,7 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 	for i, each := range members {
 		d.add(each.name.Pos(), Declared{
 			Name: declared.Name + "." + each.name.Name, Kind: each.kind, Visible: true, In: declared.Name, Whole: wholes[i], Seen: each.how() + declared.Types[i], IsEmbedded: each.isEmbedded,
+			RestsOn: d.way.formulasIn(each.is),
 		})
 	}
 }
