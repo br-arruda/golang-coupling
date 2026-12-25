@@ -113,10 +113,10 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"2 submodules (a and b) with which the project is built are not checked out, so the couplings of the code there are unknown; " +
 				"have them with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
 		{"submodules-unused", Facts{SubmodulesUnused: one}, Facts{SubmodulesUnused: two},
-			"1 submodule (a) is not checked out, and nothing that was read says that the project is built with what is there: a module in it would " +
+			"1 submodule (a) is not checked out, and nothing that was read (a go.work above the repository is not) says that the project is built with what is there: a module in it would " +
 				"not be read as one of the project, and the couplings of the code there are unknown if any of it is Go with no go.mod of its own; " +
 				"have it with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow.",
-			"2 submodules (a and b) are not checked out, and nothing that was read says that the project is built with what is there: a module in them would " +
+			"2 submodules (a and b) are not checked out, and nothing that was read (a go.work above the repository is not) says that the project is built with what is there: a module in them would " +
 				"not be read as one of the project, and the couplings of the code there are unknown if any of it is Go with no go.mod of its own; " +
 				"have them with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
 		{"files-in-submodules", Facts{InSubmodules: one}, Facts{InSubmodules: two},
@@ -141,9 +141,9 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"2 packages (a and b) are not in this checkout, which has other versions of their modules: the build takes them from the published versions that a go.mod requires, " +
 				"so they were not read, as any code from outside the project."},
 		{"modules-unused", Facts{ModulesUnused: one}, Facts{ModulesUnused: two},
-			"1 module (a) of another repository, as a submodule is, was not read as one of the project, because nothing that was read says that the project is built " +
+			"1 module (a) of another repository, as a submodule is, was not read as one of the project, because nothing that was read (a go.work above the repository is not) says that the project is built " +
 				"with what is there: no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in it.",
-			"2 modules (a and b) of other repositories, as a submodule is, were not read as those of the project, because nothing that was read says that the project is " +
+			"2 modules (a and b) of other repositories, as a submodule is, were not read as those of the project, because nothing that was read (a go.work above the repository is not) says that the project is " +
 				"built with what is there: no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in them."},
 		{"files-in-no-module", Facts{OutsideModules: one}, Facts{OutsideModules: two},
 			"1 Go file (a) is in no module that a go.mod defines, so it was not read.",
@@ -341,7 +341,7 @@ func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplin
 			"have the whole of it with `git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow."},
 		{"submodules-not-checked-out", "1 submodule (lib) with which the project is built is not checked out, so what the code there uses and what changed in what it declares are unknown; " +
 			"have it with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
-		{"submodules-unused", "1 submodule (ui) is not checked out, and nothing that was read says that the project is built with what is there: a module in it would " +
+		{"submodules-unused", "1 submodule (ui) is not checked out, and nothing that was read (a go.work above the repository is not) says that the project is built with what is there: a module in it would " +
 			"not be read as one of the project, and what the code there uses and what changed in what it declares are unknown if any of it is Go with no go.mod of its own; " +
 			"have it with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
 		{"files-not-built", "1 file (a.go) does not build for linux/amd64 with cgo, so what it uses and what changed in what it declares are unknown."},

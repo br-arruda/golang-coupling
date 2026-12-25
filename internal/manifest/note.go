@@ -228,7 +228,7 @@ func exportsNotRead(facts Facts) string {
 }
 
 // notBuiltWith is what is said of the code of another repository for which there is no sign that the project needs it here.
-const notBuiltWith = "nothing that was read says that the project is built with what is there:"
+const notBuiltWith = "nothing that was read (a go.work above the repository is not) says that the project is built with what is there:"
 
 // notSearched is why a directory was not read that is there.
 const notSearched = "the search does not go through a symbolic link nor into `vendor`, `testdata` or a name that starts with \".\" or \"_\""
