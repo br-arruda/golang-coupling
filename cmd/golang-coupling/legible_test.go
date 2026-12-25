@@ -92,7 +92,7 @@ func TestANameThatIsNotReadAsItIsIsQuotedInEachText(t *testing.T) {
 	t.Chdir(root)
 	for _, args := range [][]string{
 		{"--all"}, {"--summary", "--all"}, {"--ai"}, {"--check"}, {"--check", "--fail-on", "low"}, {"--check", "--fail-on", "low", "--baseline", "HEAD~5"},
-		{"--hotspots=20"}, {"--impact", "example.com/line", "--all"}, {"--impact", "web", "--all"}, {"--trace", "Current"}, {"--trace", "Curren"}, {"--trace", notLegible["line"] + ".Gone"},
+		{"--hotspots=20"}, {"--impact", "example.com/line", "--all"}, {"--impact", "web", "--all"}, {"--trace", "Current"}, {"--trace", "Curren"}, {"--trace", notLegible["line"] + "/in.In"},
 		{"--deps"}, {"--history=2"}, {"--baseline", "HEAD"}, {"--check", "--baseline", "HEAD"}, {"--changed-since", "HEAD", "--all"},
 		{"--changed-since", "turned\u202e"}, {"--changed-since", "HEAD", notLegible["escape"]}, {"--baseline", "turned\u202e"},
 	} {
@@ -106,15 +106,15 @@ func TestANameThatIsNotReadAsItIsIsQuotedInEachText(t *testing.T) {
 
 // The path of a module and the version of another are words of a go.mod, which nothing but git had to accept.
 func TestAModuleThatIsNotReadAsItIsIsQuotedInEachText(t *testing.T) {
+	const needs = "\nrequire (\n\texample.com/lib escape\x1b7\n\texample.com/un\u200bseen v1.0.0\n)\n\nreplace example.com/lib => example.com/lib v2.0.0\n"
 	root := projectOf(t, map[string]string{
-		"go.mod": "module example.com/turned\u202e\n\nrequire (\n\texample.com/lib escape\x1b7\n\texample.com/un\u200bseen v1.0.0\n)\n\n" +
-			"replace example.com/lib => example.com/lib escape\x1b7\n",
+		"go.mod": "module example.com/turned\u202e\n" + needs,
 		"a/a.go": "package a\n\nimport (\n\t\"example.com/lib\"\n\t\"example.com/un\u200bseen\"\n)\n\nvar A, C = lib.B, seen.D\n",
 	})
 	git(t, root, "init", "--quiet", "--initial-branch=main")
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "the first")
-	write(t, filepath.Join(root, "go.mod"), "module example.com/unseen\u200b\n\nrequire example.com/lib escape\x1b7\n")
+	write(t, filepath.Join(root, "go.mod"), "module example.com/unseen\u200b\n"+needs)
 	t.Chdir(root)
 	for _, args := range [][]string{
 		nil, {"--summary"}, {"--ai"}, {"--deps"}, {"--history"}, {"--baseline", "HEAD"}, {"--changed-since", "HEAD"}, {"--trace", "none\x1b7"}, {"a"},
