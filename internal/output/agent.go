@@ -221,8 +221,9 @@ type agentCandidate struct {
 
 type agentUnknown struct {
 	Limits []string `json:"limits"`
-	// OtherPlatform is how many files of the project were not read, whose uses are in no list.
+	// OtherPlatform and BehindTags are how many files of the project were not read, whose uses are in no list.
 	OtherPlatform int `json:"files_for_other_platforms"`
+	BehindTags    int `json:"files_behind_build_tags"`
 	*agentUnknownOfChange
 }
 
@@ -276,7 +277,7 @@ func (a Agent) addFocus(document *agentDocument) {
 	document.Scope, document.Focus = "focus", &about
 	document.Settings = settingsDocument{Platform: a.Settings.Platform, Configuration: a.Settings.Configuration}
 	document.Tests = a.tests()
-	document.Unknown = agentUnknown{Limits: append(slices.Clone(limitsOfUses[:1]), limitOfTests), OtherPlatform: a.Focus.OtherPlatform}
+	document.Unknown = agentUnknown{append(slices.Clone(limitsOfUses[:1]), limitOfTests), a.Focus.OtherPlatform, a.Focus.BehindTags, nil}
 	document.Unseen = unseenOf(a.Focus.Manifest)
 }
 
@@ -297,7 +298,7 @@ func (a Agent) addChange(document *agentDocument) {
 	if a.Review.Issues == nil {
 		limits = append(limits, issuesNotCompared)
 	}
-	document.Unknown = agentUnknown{limits, unknown.OtherPlatform, &agentUnknownOfChange{
+	document.Unknown = agentUnknown{limits, unknown.OtherPlatform, unknown.BehindTags, &agentUnknownOfChange{
 		NotCompared: cutAt(maxAgentEntries, unknown.NotCompared, agentNotComparedOf),
 		Broken:      cutAt(maxAgentEntries, unknown.Broken, func(each review.Broken) agentBroken { return agentBroken{each.File, each.AtRevision, each.Line} }),
 		Unversioned: cutAt(maxAgentEntries, unknown.Unversioned, agentNotComparedOf),

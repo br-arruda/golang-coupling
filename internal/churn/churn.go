@@ -92,7 +92,7 @@ func readFrom(root, last string, months int, present time.Time, isPart func(dire
 		files := slices.DeleteFunc(each.written, isTest)
 		directories := directoriesOf(slices.DeleteFunc(each.touched, isTest))
 		isWide := len(directories) > MaxDirectories
-		history.changes = append(history.changes, Change{Files: each.versions, commit: each.commit})
+		history.changes = append(history.changes, Change{Files: each.versions, commit: each.commit, isWide: isWide})
 		if isWide {
 			history.Wide++
 			for _, directory := range directories {
@@ -109,6 +109,25 @@ func readFrom(root, last string, months int, present time.Time, isPart func(dire
 	}
 	history.Pairs = pairsOf(together, history.Commits)
 	return history, nil
+}
+
+// ChangedWith gives how many of the commits that DirectoryCommits counts for a directory changed each other one too.
+func (h History) ChangedWith(directory string) map[string]int {
+	with := map[string]int{}
+	for _, each := range h.changes {
+		changed := map[string]bool{}
+		for _, file := range each.Files {
+			changed[path.Dir(file.Path)] = true
+		}
+		if each.isWide || !changed[directory] {
+			continue
+		}
+		delete(changed, directory)
+		for other := range changed {
+			with[other]++
+		}
+	}
+	return with
 }
 
 // count adds one commit to the history, to each file that it wrote and to each directory that it changed. One that changed

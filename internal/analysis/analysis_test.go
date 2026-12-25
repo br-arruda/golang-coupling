@@ -102,7 +102,7 @@ func TestADirectoryWithNoPackageToReadCannotBeAnalyzed(t *testing.T) {
 	root := directoryOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", ".coupling.toml": "[analysis]\nexclude = ['old/**']\n", "docs/guide.md": "",
 		"tests/a_test.go": "package tests\n", "tests/b_test.go": "package tests\n", "windows/a_windows.go": "package windows\n",
-		"old/a.go": "package old\n", "broken/a.go": "pakage broken\n", "mixed/a.go": "package a\n", "mixed/b.go": "package b\n",
+		"tagged/a.go": "//go:build pro\n\npackage tagged\n", "old/a.go": "package old\n", "broken/a.go": "pakage broken\n", "mixed/a.go": "package a\n", "mixed/b.go": "package b\n",
 		"some/a_test.go": "package some\n", "some/b_windows.go": "package some\n", "some/mixed/a.go": "package a\n", "some/mixed/b.go": "package b\n",
 	})
 	t.Chdir(root)
@@ -113,6 +113,7 @@ func TestADirectoryWithNoPackageToReadCannotBeAnalyzed(t *testing.T) {
 		"docs":    "",
 		"./tests": ": 2 Go files were passed over (tests: 2)",
 		"windows": ": 1 Go file was passed over (not built for linux/amd64 with cgo: 1)",
+		"tagged":  ": 1 Go file was passed over (behind a build tag: 1)",
 		"old":     ": 1 Go file was passed over (left out by the configuration: 1)",
 		"broken":  ": 1 Go file was passed over (with a package clause that cannot be read: 1)",
 		"apart":   ": 1 Go file was passed over (in no module: 1)",

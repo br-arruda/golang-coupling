@@ -121,6 +121,9 @@ func TestTheCandidatesOfAChangeHaveTheirReasons(t *testing.T) {
 		"a file for another platform": {
 			map[string]string{"store/store_windows.go": "package store\n"}, changed + imported,
 		},
+		"a file behind a tag": {
+			map[string]string{"store/pro.go": "//go:build pro\n\npackage store\n"}, changed + imported,
+		},
 		"only tests": {
 			map[string]string{"web/web_test.go": "package web\n", "web/new_test.go": "package web\n", "api/api_test.go": "", "e2e/tagged_test.go": "package e2e\n"},
 			"e2e example.com/shop/e2e from .: changed\nweb example.com/shop/web from .: changed\n" +

@@ -25,7 +25,7 @@ func (r *reviewer) touch(file churn.Difference, reason review.Reason) {
 	directory := path.Dir(file.Path)
 	at := r.touched[directory]
 	switch reason {
-	case "", review.Generated, review.NotBuilt:
+	case "", review.Generated, review.NotBuilt, review.BehindTag:
 		at.code, at.isHere = true, at.isHere || file.After
 		at.isUncompared = at.isUncompared || reason != ""
 	case review.Tests:

@@ -4,7 +4,7 @@
 
 ## Executive Summary
 
-**Health Grade**: 🟠 D
+**Health Grade**: 🟠 D (from the issues)
 
 **Why this grade**: Driven by 1 high/critical issue(s), led by Cascading Change Risk (1); volatility is the largest contributor. Volatility/churn contributes through 1 issue(s).
 
@@ -14,7 +14,7 @@
 | Total Packages | 7 |
 | Couplings Between Packages of the Project | 9 |
 | Couplings to Packages Outside It | 2 |
-| Balance Score | 0.89/1.00 |
+| Balance Score (mean of the couplings) | 0.89/1.00 |
 | Balanced | 8 (89%) |
 | Issues Surfaced | 1 (1 Low not listed — see --all) |
 
@@ -28,7 +28,7 @@
 
 **1. 🟠 `./internal/web` → `./internal/pricing`**
 
-- **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).
+- **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of example.com/shop/internal/pricing, Core subdomain).
 - **Why**: Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other. Each of them requires updates in both.
 - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
 - **Balance Score**: 0.00

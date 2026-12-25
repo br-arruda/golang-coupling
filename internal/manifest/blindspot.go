@@ -25,7 +25,9 @@ func blindSpots(platform string) []BlindSpot {
 			"looked for. Only the references between packages are read, and one between two neighbours does not show how much " +
 			"they share, so things that are not related and sit together (local complexity) are not reported."},
 		{"untyped-access", "Reflection, `unsafe` where it names no type of the other package, the names of `C` and " +
-			"assembly reach other code with no reference that can be read. A coupling through them is not reported."},
+			"assembly reach other code with no reference that can be read. A coupling through them is not reported. Where the " +
+			"function does not show what an `unsafe` pointer points to, its conversion to a type of the other package counts " +
+			"only as a use of that type."},
 		{"interface-satisfaction", "A type satisfies an interface of another package with no declaration that says so, and often no " +
 			"reference ties the two packages. A method added to the interface, or a type that stops satisfying it, breaks the " +
 			"code that uses one as the other: that coupling of the two is not reported."},

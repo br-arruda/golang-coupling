@@ -156,6 +156,7 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 		{"files-not-built", in.listed(facts.NotBuilt,
 			"file {names} does not build for "+facts.Platform+", so "+unknown.inOne+" unknown",
 			"files {names} do not build for "+facts.Platform+", so "+unknown.inMany+" unknown")},
+		{"files-behind-tags", behindTags(facts, in, unknown)},
 		{"files-excluded", in.listed(facts.Excluded,
 			"file {names} was left out by the configuration, so "+unknown.inOne+" unknown",
 			"files {names} were left out by the configuration, so "+unknown.inMany+" unknown")},
@@ -415,6 +416,20 @@ func (n Naming) placeOf(file string) string {
 		return path.Base(file)
 	}
 	return file
+}
+
+// behindTags tells the files that build for the platform with a tag apart from those for another one: the analysis sets no tag.
+func behindTags(facts Facts, in Naming, unknown lost) string {
+	if len(facts.BehindTags) == 0 {
+		return ""
+	}
+	tags := "tag "
+	if len(facts.Tags) > 1 {
+		tags = "tags "
+	}
+	tags += in.enumerated(facts.Tags) + ", which the analysis does not set, so "
+	return in.listed(facts.BehindTags, "file {names} was left out for the "+tags+unknown.inOne+" unknown",
+		"files {names} were left out for the "+tags+unknown.inMany+" unknown")
 }
 
 // about is a sentence with this text between its two parts, or nothing when there is no text.

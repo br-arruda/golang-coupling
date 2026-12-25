@@ -99,11 +99,11 @@ $ golang-coupling --summary --no-git
 Balanced Coupling Analysis: github.com/br-arruda/golang-coupling
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: A | Balance Score: 1.00/1.00 | Packages: 12
+Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 12
 Why this grade: No graded coupling issues across 33 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  33 between packages of the project / 154 to packages outside it, not in the shares below
+  Couplings:  33 between packages of the project / 157 to packages outside it, not in the shares below
   Strength:   Contract 33% / Model 67% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 61% / Medium 0% / High 39%
@@ -112,7 +112,7 @@ Balance State:
   ✅ Loose Coupling (weak): 33 (100%)
 
 Detected Issues: None above Low
-  ⚪ Low: 24 not listed — see --all
+  ⚪ Low: 23 not listed — see --all
 
 Not Analyzed (blind spots):
 Run-specific notes:
@@ -125,7 +125,7 @@ Run-specific notes:
 | Part | What it means |
 |---|---|
 | Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in four cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out; the project is built with the code of a git submodule that is not checked out; or the code imports a package of the project of which nothing was found to read |
-| Balance Score | The mean of the couplings, each from 0 to 1. It is 0.99 or 1.00 on the projects that the tool is validated on, and the grade does not come from it |
+| Balance Score | How balanced the couplings are: the mean of theirs, each from 0 to 1. The grade does not come from it but from the issues, so a 1.00 can stand beside a C: every coupling is balanced, and a package is too large, or has too many dependencies or dependents. It is 0.99 or 1.00 on the projects that the tool is validated on |
 | Why this grade | The issues that weigh the most, and what kept the grade from being better |
 | 3-Dimensional Analysis | The couplings by what one package knows of the other, by how far apart they are, and by how often the other changes |
 | Balance State | What the three make of each coupling |
@@ -153,7 +153,7 @@ $ golang-coupling
 ...
 **1. 🟠 `./internal/web` → `./internal/pricing`**
 
-- **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).
+- **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of example.com/shop/internal/pricing, Core subdomain).
 - **Why**: Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other. Each of them requires updates in both.
 - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
 - **Balance Score**: 0.00
@@ -174,7 +174,7 @@ Coupling Quality Gate
 Grade: D  ❌ FAILED
 
 Metrics:
-  Balance Score: 0.89/1.00
+  Balance Score (mean of the couplings): 0.89/1.00
   Critical issues: 0
   High issues: 1
   Medium issues: 0
@@ -214,7 +214,7 @@ Coupling Ratchet Gate
 ═══════════════════════════════════════════════════════════
 Baseline: v1 (79baf0424b0f)
 Grade: D -> D
-Balance Score delta: +0.333
+Balance Score delta (mean of the couplings): +0.333
 New issues: 1 (fail-on: High or higher)
 Worsened issues: 1
 Status: ❌ FAILED
@@ -401,7 +401,7 @@ $ golang-coupling --ai
 ...
 1. 🟠 ./internal/web → ./internal/pricing
    Type: Cascading Change Risk
-   Problem: Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).
+   Problem: Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of example.com/shop/internal/pricing, Core subdomain).
    Fix: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
 ...
 ```

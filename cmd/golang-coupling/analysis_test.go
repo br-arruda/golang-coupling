@@ -28,7 +28,7 @@ func TestTheSummaryOfAPathOrOfTheCurrentDirectoryIsPrinted(t *testing.T) {
 		printed := succeed(t, args...)
 
 		for _, want := range []string{
-			"Balanced Coupling Analysis: example.com/shop\n", "\nGrade: D | ", "- [High] Global Complexity: ./internal/web → ./internal/rates\n",
+			"Balanced Coupling Analysis: example.com/shop\n", "\nGrade: D (from the issues) | ", "- [High] Global Complexity: ./internal/web → ./internal/rates\n",
 		} {
 			if !strings.Contains(printed, want) {
 				t.Errorf("golang-coupling %v printed\n%s\nwant it to contain %q", args, printed, want)
@@ -44,7 +44,7 @@ func TestTheReportIsPrintedWhenTheSummaryIsNotAskedFor(t *testing.T) {
 		printed := succeed(t, args...)
 
 		for _, want := range []string{
-			"# Coupling Analysis Report\n", "\n**Health Grade**: 🟠 D\n", "\n| Files Analyzed | 2 |\n",
+			"# Coupling Analysis Report\n", "\n**Health Grade**: 🟠 D (from the issues)\n", "\n| Files Analyzed | 2 |\n",
 			"\n**1. 🟠 `./internal/web` → `./internal/rates`**\n",
 			"- **Issue**: Global Complexity - Functional coupling to a distant package: writes the variable Current at ",
 		} {
@@ -227,7 +227,7 @@ func TestAVolatilityThatIsNotKnownIsSaidToChangeTheScoreOnlyOfWhatItChanges(t *t
 	for score, files := range map[string]map[string]string{"1.00": weak, "0.00": shop} {
 		printed := succeed(t, "--summary", "--no-git", projectOf(t, files))
 
-		if !strings.Contains(printed, "| Balance Score: "+score+"/1.00 |") || !strings.Contains(printed, note) {
+		if !strings.Contains(printed, "| Balance Score (mean of the couplings): "+score+"/1.00 |") || !strings.Contains(printed, note) {
 			t.Errorf("golang-coupling --summary printed\n%s\nwant the score %s and the note\n%s", printed, score, note)
 		}
 	}

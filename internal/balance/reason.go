@@ -15,7 +15,8 @@ type Reason struct {
 	// Leading are the kinds of the issues that drive the grade, those that weigh most, three at most. With a High or a
 	// Critical issue, or with no coupling, the Medium ones drive nothing and are not counted here.
 	Leading []Contribution
-	// Dimension is the one that weighs most among the issues that drive the grade, empty when none does.
+	// Dimension is the one that weighs most among the issues that drive the grade. It is empty when none does, when the size of
+	// packages and the number of their couplings, which are about no dimension, weigh as much, and when every coupling is balanced.
 	Dimension Dimension
 	// VolatilityNote says how many of the issues that count are of volatility, and how many diagnostics do not count, empty
 	// when there is neither.
@@ -44,22 +45,21 @@ const (
 	VolatilityDimension Dimension = "volatility"
 )
 
-// The kinds that are graded, by dimension.
+// The kinds that are graded and that are about how two packages are coupled, by dimension. The others count what a package has:
+// its functions and types, the packages that it depends on, or those that depend on it.
 var dimensions = map[Kind]Dimension{
-	GlobalComplexity:     DistanceDimension,
-	CascadingChangeRisk:  VolatilityDimension,
-	HighEfferentCoupling: DistanceDimension,
-	HighAfferentCoupling: DistanceDimension,
-	GodPackage:           DistanceDimension,
-	PrimitiveObsession:   StrengthDimension,
+	GlobalComplexity:    DistanceDimension,
+	CascadingChangeRisk: VolatilityDimension,
+	PrimitiveObsession:  StrengthDimension,
 }
 
 // weight is how much a graded issue of this severity counts in the reason for the grade.
 func (s Severity) weight() int { return int(s) }
 
-// reasonFor explains a grade from the issues that are listed. The limit is what keeps it from being better than a B, empty
-// when nothing does.
-func reasonFor(listed []Issue, internalCouplings int, limit string, history History) Reason {
+// reasonFor explains the grade of a report from the issues that it lists.
+func reasonFor(report Report, history History) Reason {
+	listed, internalCouplings := report.Issues, report.InternalCouplings
+	limit := report.Cap() // what keeps the grade from being better than a B, empty when nothing does
 	issues := graded(listed)
 	diagnostics := countIf(listed, func(issue Issue) bool { return issue.Kind.Diagnostic() })
 	uncounted := notGraded(diagnostics, "diagnostic(s)")
@@ -74,14 +74,21 @@ func reasonFor(listed []Issue, internalCouplings int, limit string, history Hist
 	drivers := driving(issues)
 	reason := Reason{
 		Leading:        leadingKinds(drivers),
-		Dimension:      dominantDimension(drivers),
 		VolatilityNote: volatilityNote(issues, uncounted),
 		AtWorstCase:    countIf(drivers, Issue.AtWorstCase),
 	}
 	reason.WorstCaseNote = worstCaseNote(reason.AtWorstCase, drivers, history)
+	contributor := ""
+	if report.Score < 1 {
+		reason.Dimension = dominantDimension(drivers)
+	} else if internalCouplings > 0 {
+		contributor = "; every coupling is balanced, and none lowers the score"
+	}
+	if reason.Dimension != "" {
+		contributor = fmt.Sprintf("; %s is the largest contributor", reason.Dimension)
+	}
 	reason.Summary = inOneLine(
-		fmt.Sprintf("Driven by %s, led by %s; %s is the largest contributor.",
-			severityPhrase(drivers), kindsPhrase(reason.Leading), reason.Dimension),
+		fmt.Sprintf("Driven by %s, led by %s%s.", severityPhrase(drivers), kindsPhrase(reason.Leading), contributor),
 		reason.VolatilityNote, reason.WorstCaseNote, limit,
 	)
 	return reason
@@ -143,13 +150,14 @@ func leadingKinds(issues []Issue) []Contribution {
 	return ranked[:min(3, len(ranked))]
 }
 
-// dominantDimension gives a tie to the volatility, then to the distance.
+// dominantDimension gives a tie to the volatility, then to the distance. It is empty when no dimension weighs more than the
+// issues that are about none.
 func dominantDimension(issues []Issue) Dimension {
 	weights := map[Dimension]int{}
 	for _, issue := range issues {
 		weights[dimensions[issue.Kind]] += issue.Severity.weight()
 	}
-	byPrecedence := []Dimension{VolatilityDimension, DistanceDimension, StrengthDimension}
+	byPrecedence := []Dimension{"", VolatilityDimension, DistanceDimension, StrengthDimension}
 	return slices.MaxFunc(byPrecedence, func(a, b Dimension) int { return cmp.Compare(weights[a], weights[b]) })
 }
 
