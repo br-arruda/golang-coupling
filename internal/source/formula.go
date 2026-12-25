@@ -149,21 +149,27 @@ func (f *formulas) value(of types.Type, value constant.Value) string {
 // that is not certain, any of them.
 func (f *formulas) packageOf(name *ast.Ident) string {
 	f.unknown++
-	var paths []string
-	for _, file := range f.files {
-		if file.tree.FileStart <= name.Pos() && name.Pos() < file.tree.FileEnd {
-			for _, spec := range file.tree.Imports {
-				if importPath, err := strconv.Unquote(spec.Path.Value); err == nil && spec.Name == nil {
-					paths = append(paths, importPath)
-				}
-			}
-		}
-	}
+	paths := f.importsAround(name, func(given *ast.Ident) bool { return given == nil })
 	giving := slices.DeleteFunc(slices.Clone(paths), func(importPath string) bool { return nameByPath(importPath) != name.Name })
 	if len(giving) != 1 {
 		giving = givers(name.Name, paths)
 	}
 	return Known{}.anyOf(giving)
+}
+
+// importsAround are the paths that the file of a name imports, of those whose own name, nil where the file gives none, is as wanted.
+func (f *formulas) importsAround(name *ast.Ident, isWanted func(given *ast.Ident) bool) []string {
+	var paths []string
+	for _, file := range f.files {
+		if file.tree.FileStart <= name.Pos() && name.Pos() < file.tree.FileEnd {
+			for _, spec := range file.tree.Imports {
+				if importPath, err := strconv.Unquote(spec.Path.Value); err == nil && isWanted(spec.Name) {
+					paths = append(paths, importPath)
+				}
+			}
+		}
+	}
+	return paths
 }
 
 // parts writes a node by what it is and by each node that is in it.
@@ -193,6 +199,10 @@ func (f *formulas) named(name *ast.Ident, place int) string {
 	case object == nil:
 		if f.info.Defs[name] == nil {
 			f.unknown++
+			dotted := f.importsAround(name, func(given *ast.Ident) bool { return given != nil && given.Name == dot })
+			if name.IsExported() && len(dotted) > 0 {
+				return Known{}.anyOf(dotted) + "." + name.Name
+			}
 		}
 		return name.Name
 	case object == types.Universe.Lookup("iota"):
