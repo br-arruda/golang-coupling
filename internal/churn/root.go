@@ -28,6 +28,9 @@ type Place struct {
 // directory as it is given.
 func Locate(directory string) (*Place, error) {
 	resolved, err := withoutLinks(directory)
+	if err == nil && filepath.Clean(directory) == "." {
+		return placeOf(resolved, resolved), nil // a dot, or nothing, tells no one which directory it is
+	}
 	if err == nil {
 		return placeOf(resolved, directory), nil
 	}

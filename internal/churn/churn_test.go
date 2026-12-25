@@ -604,6 +604,9 @@ func TestAPathOutsideOfARepositoryIsSaidSo(t *testing.T) {
 
 	wantFailure(t, directory, churn.ErrNoRepository, directory+" is not inside a git repository")
 
+	t.Chdir(directory)
+	wantFailure(t, ".", churn.ErrNoRepository, located(t, directory).Directory+" is not inside a git repository") // a dot tells nothing
+
 	link := filepath.Join(t.TempDir(), "link")
 	if err := os.Symlink(directory, link); err != nil {
 		t.Skipf("this system does not let the tests make a link: %v", err)
