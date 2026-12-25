@@ -6,7 +6,6 @@ import (
 	"go/constant"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -46,35 +45,22 @@ type whole struct {
 	*source.Reading
 	// known are the packages of this side for a file that names them, by their directories.
 	known map[string]source.KnownPackage
-	// asNow writes the import paths of this side in a text of a type as those of now.
-	asNow *strings.Replacer
 }
 
-// seeFrom keeps what the packages of a side are for the files that name them. A package that is in the same directory now with
-// another import path, as after its module got another one, is the same: it stands in the texts by the path of now.
-func (w *whole) seeFrom(now whole) {
+// knowPackages keeps what the packages of a side are for the files that name them. One that AsNow tells is the same: it stands in the
+// texts by the path of now.
+func (w *whole) knowPackages() {
 	w.known = map[string]source.KnownPackage{}
-	isNow := map[string]bool{}
-	for _, each := range now.packages {
-		isNow[each.Written()] = true
-	}
-	at := map[string]string{} // the directories, by import path
-	var other []string
+	at, asNow := map[string]string{}, w.found.AsNow() // the directories, by import path
 	for directory, each := range w.packages {
-		as := each.Written()
-		if there, isThere := now.packages[directory]; isThere && !isNow[as] && there.Written() != as {
-			as = there.Written()
-			other = append(other, strconv.Quote(each.Written())+".", strconv.Quote(as)+".")
-		}
 		at[each.ImportPath] = directory
-		w.known[directory] = source.KnownPackage{Name: each.Name, As: as, Constants: map[string]constant.Value{}}
+		w.known[directory] = source.KnownPackage{Name: each.Name, As: cmp.Or(asNow[each.ImportPath], each.Written()), Constants: map[string]constant.Value{}}
 	}
 	for name, each := range w.Constants {
 		if known, isKnown := w.known[at[name.Package.ImportPath]]; isKnown {
 			known.Constants[name.Name] = each.Value
 		}
 	}
-	w.asNow = strings.NewReplacer(other...)
 }
 
 // knownIn are the packages for a file of this one, by the import paths that it writes.

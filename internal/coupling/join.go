@@ -5,36 +5,65 @@ import (
 	"slices"
 )
 
-// TakeForAny tells that nothing says which of some packages with this written path a package imports by it. The model has it coupled with
-// each that it may be. They are all one coupling where couplings are counted.
-func (p *Project) TakeForAny(source Package, written string) {
-	if p.undecided[source] == nil {
-		p.undecided[source] = map[string]bool{}
-	}
-	p.undecided[source][written] = true
+// Choice is a module that imports from another one, where nothing tells which of some with one path that is: what tells it tells it for all
+// that the module imports from there. Both are known by their paths, as the packages have them.
+type Choice struct {
+	By    string
+	Among []string
 }
 
-// CountedAs is what the target of a coupling is counted as: the same for each that one import may be of.
-func (p *Project) CountedAs(source, target Package) string {
-	if written := WrittenPath(target.ImportPath); p.undecided[source][written] {
-		return written
+// TakeForAny tells that nothing decides this choice, by which the module imports a package by this written path. The model has the
+// module coupled with each that it may be. They are all one coupling where couplings are counted.
+func (p *Project) TakeForAny(choice Choice, written string) {
+	choice.Among = sortedOnce(choice.Among, nil)
+	at := slices.IndexFunc(p.choices, func(each Choice) bool { return each.By == choice.By && slices.Equal(each.Among, choice.Among) })
+	if at < 0 {
+		at, p.choices = len(p.choices), append(p.choices, choice)
+	}
+	if p.undecided[choice.By] == nil {
+		p.undecided[choice.By] = map[string]int{}
+	}
+	p.undecided[choice.By][written] = at
+}
+
+// Choices are those that nothing decides.
+func (p *Project) Choices() []Choice { return p.choices }
+
+// ChoiceOf is the place among the Choices of the one that this coupling rests on, false when it rests on none: that of the import of the
+// target or, for what the source reaches through another package, that of any package of the same module.
+func (p *Project) ChoiceOf(source, target Package) (int, bool) {
+	if at, isImported := p.undecided[source.ModulePath][WrittenPath(target.ImportPath)]; isImported {
+		return at, true
+	}
+	at := slices.IndexFunc(p.choices, func(each Choice) bool {
+		return each.By == source.ModulePath && slices.Contains(each.Among, target.ModulePath)
+	})
+	return at, at >= 0
+}
+
+// countedAs is what the target of a coupling is counted as: the same for each that one import may be of.
+func (p *Project) countedAs(source, target Package) string {
+	if _, isUndecided := p.ChoiceOf(source, target); isUndecided {
+		return WrittenPath(target.ImportPath)
 	}
 	return target.ImportPath
+}
+
+// ends are the source of a coupling and what its target is counted as.
+type ends struct {
+	source Package
+	target string
 }
 
 // CountedCouplings are the couplings between packages of the project as they are counted, those that one import may be of together: only one of
 // them is there. The first of each is the worst that it may be.
 func (p *Project) CountedCouplings() [][]Coupling {
-	type ends struct {
-		source Package
-		target string
-	}
 	places, counted := map[ends]int{}, [][]Coupling{}
 	for _, each := range p.Couplings() {
 		if !each.Internal() {
 			continue
 		}
-		at := ends{each.Source, p.CountedAs(each.Source, each.Target)}
+		at := ends{each.Source, p.countedAs(each.Source, each.Target)}
 		place, isThere := places[at]
 		if !isThere {
 			place = len(counted)
@@ -48,13 +77,44 @@ func (p *Project) CountedCouplings() [][]Coupling {
 	return counted
 }
 
-// DependencyCount is the number of the Dependencies, with those that one import may be of as one.
-func (p *Project) DependencyCount(pkg Package) int {
-	counted := map[string]bool{}
-	for each := range p.dependencies[pkg] {
-		counted[p.CountedAs(pkg, each)] = true
+// CountedOutside are the couplings to packages outside the project as they are counted: one that may be of a package of the project, which
+// another module with the path has, is counted with that one.
+func (p *Project) CountedOutside() []Coupling {
+	isCounted, outside := map[ends]bool{}, []Coupling{}
+	all := p.Couplings()
+	for _, each := range all {
+		if each.Internal() {
+			isCounted[ends{each.Source, p.countedAs(each.Source, each.Target)}] = true
+		}
 	}
-	return len(counted)
+	for _, each := range all {
+		if at := (ends{each.Source, p.countedAs(each.Source, each.Target)}); !each.Internal() && !isCounted[at] {
+			isCounted[at] = true
+			outside = append(outside, each)
+		}
+	}
+	return outside
+}
+
+// DependencyCount is the number of the Dependencies. Of those that an undecided import may give, it has as many as the module that gives
+// the most.
+func (p *Project) DependencyCount(pkg Package) int {
+	decided, given := 0, map[int]map[string]int{}
+	for each := range p.dependencies[pkg] {
+		at, isUndecided := p.ChoiceOf(pkg, each)
+		if !isUndecided {
+			decided++
+			continue
+		}
+		if given[at] == nil {
+			given[at] = map[string]int{}
+		}
+		given[at][each.ModulePath]++
+	}
+	for _, each := range given {
+		decided += slices.Max(slices.Collect(maps.Values(each)))
+	}
+	return decided
 }
 
 // Join adds what another reading of the same packages found: one in which an import that may be of more than one package was taken for
@@ -70,7 +130,9 @@ func (p *Project) Join(other *Project) {
 		p.resting[tied] = withMore(p.resting[tied], types)
 	}
 	maps.Copy(p.untold, other.untold)
-	maps.Copy(p.mistaken, other.mistaken)
+	for tied, lacking := range other.lacking {
+		p.lacking[tied] = withMore(p.lacking[tied], lacking)
+	}
 	for _, each := range []struct{ of, more neighbours }{
 		{p.dependencies, other.dependencies}, {p.dependents, other.dependents}, {p.testImports, other.testImports},
 		{p.generatedImports, other.generatedImports}, {p.generatedImporters, other.generatedImporters},

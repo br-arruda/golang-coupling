@@ -118,13 +118,13 @@ func (f *formulas) text(node ast.Node, place int) string {
 		if qualifier, ok := node.X.(*ast.Ident); ok {
 			switch meant := f.info.Uses[qualifier].(type) {
 			case nil:
-				if f.dotted(qualifier) == "" {
-					return f.packageOf(qualifier) + "." + node.Sel.Name
+				if before := f.before(qualifier); before != "" {
+					return before + "." + node.Sel.Name
 				}
 			case *types.PkgName:
 				if f.info.Uses[node.Sel] == nil {
 					f.unknown++
-					return strconv.Quote(f.found.written(meant.Imported().Path())) + "." + node.Sel.Name
+					return strconv.Quote(f.inTexts(meant.Imported().Path())) + "." + node.Sel.Name
 				}
 				return f.named(node.Sel, place)
 			}
@@ -155,9 +155,25 @@ func (f *formulas) packageOf(name *ast.Ident) string {
 	paths := f.importsAround(name, func(given *ast.Ident) bool { return given == nil })
 	giving := slices.DeleteFunc(slices.Clone(paths), func(importPath string) bool { return nameByPath(importPath) != name.Name })
 	if len(giving) != 1 {
-		giving = givers(name.Name, paths)
+		giving = givers(name.Name, slices.DeleteFunc(paths, f.isOfGo))
 	}
 	return Known{}.anyOf(giving)
+}
+
+// before writes the package that a qualifier that nothing declares stands for, or what it may be, empty when it is the name of a value.
+func (f *formulas) before(qualifier *ast.Ident) string {
+	switch from := f.sourcesOf(qualifier); {
+	case len(from.values) == 0 && len(from.packages) == 0:
+		return f.packageOf(qualifier)
+	case len(from.packages) == 0:
+		return ""
+	case len(from.values) == 0:
+		f.unknown++
+		return Known{}.anyOf(from.packages)
+	default:
+		f.unknown++
+		return Known{}.anyOf(slices.Concat(from.packages, from.values)) + "." + qualifier.Name
+	}
 }
 
 // dotted writes the package that a name that nothing declares is of, when the file has an import with a dot, empty for none.
@@ -175,7 +191,7 @@ func (f *formulas) importsAround(name *ast.Ident, isWanted func(given *ast.Ident
 		if file.tree.FileStart <= name.Pos() && name.Pos() < file.tree.FileEnd {
 			for _, spec := range file.tree.Imports {
 				if importPath, err := strconv.Unquote(spec.Path.Value); err == nil && isWanted(spec.Name) {
-					paths = append(paths, importPath)
+					paths = append(paths, f.inTexts(f.resolve(f.pkg.Module, importPath)))
 				}
 			}
 		}
@@ -258,7 +274,7 @@ func (f *formulas) object(object types.Object) string {
 // whole is a name with the package that it is of, for what a package has at its top.
 func (f *formulas) whole(object types.Object) string {
 	if object.Pkg() != nil && object.Parent() == object.Pkg().Scope() {
-		return strconv.Quote(f.found.written(object.Pkg().Path())) + "." + object.Name()
+		return strconv.Quote(f.inTexts(object.Pkg().Path())) + "." + object.Name()
 	}
 	return object.Name()
 }

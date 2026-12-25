@@ -27,13 +27,13 @@ func TestTwoReadingsOfAProjectAreJoined(t *testing.T) {
 		project.AddReference(use, of, call("F"))
 		project.AddReference(use, more, call("G"))
 		project.AddReference(use, more, call("G"))
-		project.AddMistakenWrite(use, of)
+		project.AddLackingWrite(use, of, coupling.WrittenType{Package: of, Name: "T"})
 		return project
 	}
 
 	project := readWith(one, 1, "A")
 	project.Join(readWith(other, 3, "A", "B"))
-	project.TakeForAny(use, "ex.com/m/x")
+	project.TakeForAny(coupling.Choice{By: "ex.com/c", Among: []string{"ex.com/m(b)", "ex.com/m(a)"}}, "ex.com/m/x")
 
 	var got []string
 	for _, each := range project.Couplings() {
@@ -41,8 +41,12 @@ func TestTwoReadingsOfAProjectAreJoined(t *testing.T) {
 		if want := map[bool]int{true: 2, false: 1}[each.Target == more]; len(each.References) != want {
 			t.Errorf("the coupling with %s has %d references, want %d", each.Target.ImportPath, len(each.References), want)
 		}
-		if want := each.Target != more; project.LacksOnTheWay(each) != want {
-			t.Errorf("a write of %s goes through something that was not found: %t, want %t", each.Target.ImportPath, !want, want)
+		var want []coupling.WrittenType
+		if each.Target != more {
+			want = []coupling.WrittenType{{Package: each.Target, Name: "T"}}
+		}
+		if got := project.LackingOnTheWay(each); !reflect.DeepEqual(got, want) {
+			t.Errorf("a write of %s goes through %+v that was not found, want %+v", each.Target.ImportPath, got, want)
 		}
 	}
 	if want := []string{more.ImportPath, one.ImportPath, other.ImportPath}; !slices.Equal(got, want) {

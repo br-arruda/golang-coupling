@@ -89,7 +89,7 @@ func TestAnImportThatMayBeOfTwoPackagesHasTheWorstOfTheTwo(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{"c/go.mod": "module ex.com/c\n", "c/zz/yy/use/use.go": strings.ReplaceAll(helperOfTwin, "package helper", "package use")}
 	root := projectOf(t, twins(files))
-	const note, use = "2 packages (./a/deep/x/state and ./z/deep/x/state) may each be the one that another module of the project imports", "./c/zz/yy/use"
+	const note, use = "2 modules (./a and ./z) share their module path with another one", "./c/zz/yy/use"
 
 	got := succeed(t, "--summary", root)
 
@@ -103,28 +103,35 @@ func TestAnImportThatMayBeOfTwoPackagesHasTheWorstOfTheTwo(t *testing.T) {
 	}
 }
 
-// A module with the path of another one that lacks what a third one imports is not what the build takes, so it changes nothing.
-func TestAModuleThatLacksWhatIsImportedLowersNoGrade(t *testing.T) {
+// Of two modules with one path, only a go.work above the analyzed directory says which one the build takes, and the one that it says may be
+// the one that lacks the package, as where a tool writes it: the two projects have the same files here, so both get what is known of them.
+func TestAnImportOfWhichOnlyOneOfTwoModulesHasThePackageIsNoBetterThanUnknown(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{
 		"go.work":      "go 1.27\n\nuse (\n\t./p/lib\n\t./p/app\n)\n",
-		"p/lib/go.mod": "module ex.com/lib\n", "p/lib/deep/x/x.go": "package x\n\nfunc Do() {}\n",
-		"p/app/go.mod": "module ex.com/app\n", "p/app/a.go": "package app\n\nimport \"ex.com/lib/deep/x\"\n\nfunc Run() { x.Do() }\n",
-		"p/twin/go.mod": "module ex.com/lib\n", "p/twin/other/o.go": "package other\n",
-		"p/.coupling.toml": "[subdomains]\ncore = ['**']\n",
+		"p/lib/go.mod": "module ex.com/lib\n", "p/lib/other/o.go": "package other\n",
+		"p/app/go.mod":  "module ex.com/app\n",
+		"p/twin/go.mod": "module ex.com/lib\n", "p/twin/deep/x/x.go": "package x\n\nfunc Do() {}\n",
+		"p/.coupling.toml": "[subdomains]\nsupporting = ['**']\n",
 	}
-	for each := range 10 { // with fewer couplings no project has an A
+	for each := range 11 { // with fewer couplings no project has an A
 		name := fmt.Sprintf("a%d", each)
-		files["p/app/"+name+"/a.go"] = strings.ReplaceAll(files["p/app/a.go"], "package app", "package "+name)
+		files["p/app/"+name+"/a.go"] = "package " + name + "\n\nimport \"ex.com/lib/deep/x\"\n\nfunc Run() { x.Do() }\n"
 	}
 	root := repositoryOf(t, files) + "/p"
 
 	got := succeed(t, "--summary", root)
 
-	wantSaidOnce(t, got, "Grade: A", "Couplings:  11 between packages of the project")
-	for _, note := range []string{"of the project (", "may be the one"} {
-		if strings.Contains(got, note) {
-			t.Errorf("a note says %q of a project that was read whole:\n%s", note, got)
+	wantSaidOnce(t, got, "Grade: B", "1 package(s) that an import may be of are not in one of the modules that share their path: too little data",
+		"2 modules (./lib and ./twin) share their module path with another one", "Couplings:  11 between packages of the project")
+	if strings.Contains(got, "that the code imports was not read") {
+		t.Errorf("a package that is there is asked for:\n%s", got)
+	}
+	for _, module := range []string{"lib", "twin"} {
+		of := files["p/app/go.mod"]
+		write(t, root+"/app/go.mod", of+"\nrequire ex.com/lib v0.0.0\n\nreplace ex.com/lib => ../"+module+"\n")
+		if got := succeed(t, "--summary", root); strings.Contains(got, "share their module path") {
+			t.Errorf("a replace does not say that the import is of %s:\n%s", module, got)
 		}
 	}
 }
@@ -152,6 +159,38 @@ func TestAnImportThatMayBeOfTwoPackagesIsOneCouplingInEveryOutput(t *testing.T) 
 		if got := succeed(t, args...); !strings.Contains(got, `"internal_couplings": 2`) {
 			t.Errorf("%s does not count 2 couplings:\n%s", flag, got)
 		}
+	}
+}
+
+// The gate says of such an import what it says when a replace names the worse of the two modules, and no more: one issue and one coupling.
+func TestAnImportThatMayBeOfTwoPackagesIsNoWorseThanTheWorstOfThem(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{
+		".coupling.toml": "[subdomains]\ncore = ['a/**', 'z/**']\nsupporting = ['c/**']\n", "c/go.mod": "module ex.com/c\n",
+		"c/w/w.go": "package w\n\nimport \"ex.com/m/p00\"\n\nfunc Set() { p00.V = 1 }\n",
+	}
+	for i := range 25 {
+		name := fmt.Sprintf("p%02d", i)
+		for _, module := range []string{"a", "z"} {
+			files[module+"/go.mod"], files[module+"/"+name+"/x.go"] = "module ex.com/m\n", "package "+name+"\n\nvar V int\n\nconst C = 1\n"
+		}
+		files["c/"+name+"/x.go"] = "package " + name + "\n\nimport m \"ex.com/m/" + name + "\"\n\nvar X = m.C\n"
+	}
+	decided := files["c/go.mod"] + "\nrequire ex.com/m v0.0.0\n\nreplace ex.com/m => ../"
+	for name, goMod := range map[string]string{"undecided": files["c/go.mod"], "a": decided + "a\n", "z": decided + "z\n"} {
+		files["c/go.mod"] = goMod
+		root := projectOf(t, files)
+
+		wantSaidOnce(t, succeed(t, "--check", root), "Grade: C  ✅ PASSED", "High issues: 1\n")
+		if got := succeed(t, "--hotspots", root); !strings.Contains(got, "./c/w (weight of its issues: 4; ") {
+			t.Errorf("%s: the package that writes does not weigh as one High issue:\n%s", name, got)
+		}
+		var stdout, stderr strings.Builder
+		status, listed := run([]string{"--check", "--fail-on", "high", root}, present, &stdout, &stderr), strings.Count(stdout.String(), "Cascading Change Risk: ./c/w → ./")
+		if want := map[bool]int{true: 2, false: 1}[name == "undecided"]; status != 1 || listed != want || !strings.Contains(stdout.String(), "- 1 issue at High severity or higher\n") {
+			t.Errorf("%s: the gate exits with %d for one issue and lists %d, want %d:\n%s%s", name, status, listed, want, stdout.String(), stderr.String())
+		}
+
 	}
 }
 
@@ -188,6 +227,26 @@ func TestAModuleThatTakesThePathOfAnotherChangesNothingOfIt(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An import that had a High issue has another one when a copy of the module that it is of comes, and is still one import at its worst.
+func TestACopyOfAModuleMakesNoGateFailByTheImportsThatWereAsBad(t *testing.T) {
+	t.Parallel()
+	files := twins(map[string]string{
+		".coupling.toml": "[subdomains]\ncore = ['a/deep/**', 'z/deep/**']\nsupporting = ['a/zz/**', 'c/**']\n",
+		"c/go.mod":       "module ex.com/c\n", "c/zz/yy/use/use.go": strings.ReplaceAll(helperOfTwin, "package helper", "package use"),
+	})
+	first := maps.Clone(files)
+	maps.DeleteFunc(first, func(name, _ string) bool { return strings.HasPrefix(name, "z/") })
+	root := repositoryOf(t, first)
+	for name, text := range files {
+		write(t, root+"/"+name, text)
+	}
+
+	got := succeed(t, "--check", "--fail-on", "high", "--baseline", "HEAD", root)
+
+	wantSaidOnce(t, got, "New issues: 1 (", "Status: ✅ PASSED",
+		"New or worsened with no failure: 1 of an import that may be of more than one package, and that had an issue High or higher at the baseline.")
 }
 
 // repositoryOf is a repository with a commit of these files.

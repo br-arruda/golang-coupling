@@ -107,7 +107,7 @@ Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | 
 Why this grade: No graded coupling issues across 34 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  34 between packages of the project / 168 to packages outside it, not in the shares below
+  Couplings:  34 between packages of the project / 167 to packages outside it, not in the shares below
   Strength:   Contract 35% / Model 65% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 62% / Medium 0% / High 38%
@@ -604,8 +604,9 @@ test, as `testing.T` or `testing.TB`, by a parameter, a result or a field. One f
 was not read, makes the package one of the product, and so does one import of it from there. Code that
 only asks `testing.Testing()` is of the product, and another library for tests, as testify, is no sign.
 Where code of the project was not read, it may import any package: none is taken as test support then,
-and a note says which would be. A note names the first five of these packages, and `--json` has each one,
-as it has for every note that is cut.
+and a note says which would be. The same holds where a `go.work` or a `go.mod` there names, by a `use`
+or a `replace`, a directory outside the analyzed one, whether it is there or not. A note names the first
+five of these packages, and `--json` has each one, as it has for every note that is cut.
 
 ## What it does not see, and what a finding is not
 

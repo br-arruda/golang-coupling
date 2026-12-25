@@ -18,7 +18,7 @@ func (r Report) packages() string {
 		return ""
 	}
 	couplings := func(pkg coupling.Package) int {
-		return len(r.Project.Dependencies(pkg)) + len(r.Project.Dependents(pkg))
+		return r.Project.DependencyCount(pkg) + len(r.Project.Dependents(pkg))
 	}
 	// They come by name, which is how those with as many couplings stay.
 	slices.SortStableFunc(all, func(a, b coupling.Package) int { return cmp.Compare(couplings(b), couplings(a)) })
@@ -37,8 +37,7 @@ func (r Report) evidence(pkg coupling.Package) coupling.VolatilityEvidence {
 }
 
 func (r Report) statistics(packages []coupling.Package, withSubdomain bool) string {
-	_, outside := r.couplings()
-	used := countBy(outside, func(c coupling.Coupling) coupling.Package { return c.Source })
+	used := countBy(r.Project.CountedOutside(), func(c coupling.Coupling) coupling.Package { return c.Source })
 	header := []string{"Package", "Functions", "Types", "Depends On", "Depended On By", "Uses Outside the Project", "Volatility"}
 	if withSubdomain {
 		header = slices.Insert(header, 1, "Subdomain")

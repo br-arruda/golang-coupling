@@ -250,12 +250,12 @@ func TestWhatWasReadInPartIsToldWithWhatFollows(t *testing.T) {
 	expectNotes(t, Facts{PartialModule: "example.com/app"}, told{"module-partly-read",
 		"Only a part of the module example.com/app was read, as its go.mod is above the analyzed directory, and the " +
 			"couplings of its other packages are unknown; analyze the directory of that go.mod to read all of it."})
-	expectNotes(t, Facts{ModulesOutside: []string{"../real"}}, told{"modules-outside",
-		"1 module (../real) that a `use` of a go.work or a `replace` names is outside the analyzed directory, so it was not read, and what in it uses the packages here is unknown; " +
-			"analyze a directory that has all of them."})
-	expectNotes(t, Facts{ModulesOutside: []string{"../real", "../other"}}, told{"modules-outside",
-		"2 modules (../other and ../real) that a `use` of a go.work or a `replace` names are outside the analyzed directory, so they were not read, and what in them uses the packages here is unknown; " +
-			"analyze a directory that has all of them."})
+	expectNotes(t, Facts{Outside: []string{"../real"}}, told{"modules-outside",
+		"1 directory (../real) that a `use` or a `replace` names is outside the analyzed one, so no code there was read, and what it uses of the packages here is unknown: " +
+			"none of these is taken for test support; analyze a directory that has all of them."})
+	expectNotes(t, Facts{Outside: []string{"../real", "../other"}}, told{"modules-outside",
+		"2 directories (../other and ../real) that a `use` or a `replace` names are outside the analyzed one, so no code there was read, and what it uses of the packages here is unknown: " +
+			"none of these is taken for test support; analyze a directory that has all of them."})
 	expectNotes(t, Facts{ConfigurationOutside: "../.coupling.toml"}, told{"configuration-outside",
 		"The configuration file ../.coupling.toml is outside the analyzed directory, so its patterns start at the directory " +
 			"of that file and those for what was not analyzed are not checked."})
@@ -379,10 +379,11 @@ func TestThePackagesThatShareTheirImportPathAreToldAsCodeOfTheProduct(t *testing
 		told{area, "2 packages (./kit and ./tests) count as code of the product, and may be test support: each file of them" + takes + "the import path of each, which none that is set apart may share."})
 }
 
-func TestThePackagesThatAnImportMayBeOfAreTold(t *testing.T) {
-	const area, end = "imports-of-a-shared-path", "; a replace in the go.mod of the module that imports says it."
-	expectNotes(t, Facts{Undecided: []string{"./z/x", "./a/x"}},
-		told{area, "2 packages (./a/x and ./z/x) may each be the one that another module of the project imports: their modules share a path, and no go.mod nor go.work in the analyzed directory says which of them the build takes, so the import has the couplings of each and counts as one, the worst of them" + end})
+func TestTheModulesThatAnImportMayBeOfAreTold(t *testing.T) {
+	expectNotes(t, Facts{Undecided: []string{"./z", "./a"}},
+		told{"imports-of-a-shared-path", "2 modules (./a and ./z) share their module path with another one, and nothing in the analyzed directory says of which of them an import of another module is, " +
+			"so it has the couplings of each and counts as one, the worst of them, also where one of them lacks the package; " +
+			"a `replace` in the go.mod of the module that imports, or a go.work in the analyzed directory, says it."})
 }
 
 func TestThePackagesReadAsTestsAreToldWithTheirNamesAndTheRule(t *testing.T) {

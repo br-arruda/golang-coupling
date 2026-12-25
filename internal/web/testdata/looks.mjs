@@ -61,15 +61,26 @@ function valueOf(element, name, rules) {
     return found.value.replace(/var\((--[\w-]+)\)/g, (_, variable) => valueOf(element, variable, rules));
 }
 
+// The rules that say something of a name are found once for all the elements of a page.
+const known = new WeakMap();
+function declaring(rules, name) {
+    if (!known.has(rules)) known.set(rules, new Map());
+    const byName = known.get(rules);
+    if (!byName.has(name)) {
+        byName.set(name, rules.flatMap(({ selector, declared }) => {
+            const value = declared.findLast(([each]) => each === name)?.[1];
+            return value === undefined ? [] : [{ value, strength: strengthOf(selector), parts: selector.split(/\s+/) }];
+        }));
+    }
+    return byName.get(name);
+}
+
 /** What the sheet says of the element itself, and not of what it is in. */
 function strongest(element, name, rules) {
     let found; // an attribute is weaker than any rule
     if (!name.startsWith('--') && element.attributes[name] !== undefined) found = { value: element.attributes[name], strength: -1 };
-    for (const { selector, declared } of rules) {
-        const value = declared.findLast(([each]) => each === name)?.[1];
-        if (value === undefined || !isMatched(element, selector.split(/\s+/))) continue;
-        const strength = strengthOf(selector);
-        if (!found || strength >= found.strength) found = { value, strength };
+    for (const { value, strength, parts } of declaring(rules, name)) {
+        if ((!found || strength >= found.strength) && isMatched(element, parts)) found = { value, strength };
     }
     return found;
 }

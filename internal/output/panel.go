@@ -100,7 +100,7 @@ type countsDocument struct {
 
 // Write writes the document at once, on one line, as only the pages read it: indented, it is half as large again.
 func (p Panel) Write(w io.Writer) error {
-	_, outside := p.couplings()
+	outside := p.Project.CountedOutside()
 	packages := p.packages()
 	ranking := p.rank(packages)
 	couplings, modules := p.tiesOf(packages)

@@ -39,6 +39,8 @@ type Options struct {
 	Present time.Time
 	// NotCompared says that no analysis of a revision is compared with this one, which then does not work out what only that asks.
 	NotCompared bool
+	// now is what was found in the directory now, for the analysis of a revision that is compared with it.
+	now *source.Discovery
 }
 
 // Analysis is all that an output needs to know of a directory.
@@ -135,7 +137,7 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	if err != nil {
 		return nil, err
 	}
-	found.NotCompared, found.StandsFor = o.NotCompared, settings.analyzed
+	found.NotCompared, found.StandsFor, found.Now = o.NotCompared, settings.analyzed, o.now
 	absent := lacks(found)
 	leaveOut(found, absent, settings)
 	if len(found.Packages) == 0 {
@@ -155,8 +157,8 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 		Read: noHistory == nil, Months: o.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
 	}
 	facts := factsOf(settings, found, reading, history, noHistory)
-	notRead := unreadIn(settings, found.Root, reading.Unread).ofProject()
-	project.SetPackagesNotRead(len(notRead))
+	notRead := unreadIn(settings, found.Root, reading.Unread)
+	project.SetPackagesNotRead(len(notRead.ofProject()), len(notRead.ofAnother))
 	facts.LackingVersions = lackingIn(notDescribed)
 	facts.TiesNotRead = tiesNotRead
 	return &Analysis{
@@ -178,7 +180,7 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 		past:              past,
 		facts:             facts,
 		settings:          settings,
-		notRead:           notRead,
+		notRead:           notRead.ofProject(),
 	}, nil
 }
 
