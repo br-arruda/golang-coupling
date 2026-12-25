@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -140,26 +141,53 @@ func directives(file, word string) [][]string {
 		case words[0] == ")":
 			block = ""
 		case block == word:
-			found = append(found, words)
+			found = append(found, unquoted(words))
 		case len(words) > 1 && words[1] == "(":
 			block = words[0]
 		case words[0] == word:
-			found = append(found, words[1:])
+			found = append(found, unquoted(words[1:]))
 		}
 	}
 	return found
 }
 
-// apart sets the parentheses apart from the words. It is made once, because the lines of a go.mod are read for each import path.
-var apart = strings.NewReplacer("(", " ( ", ")", " ) ")
-
-// wordsOf are the words of a line of such a file, without the comment nor the quotes.
+// wordsOf are the words of a line of such a file, without the comment. As in Go, a string in quotes is one word, whatever is in it,
+// and a parenthesis outside of one stands alone. The quotes are left, as "(" in them starts no block.
 func wordsOf(line string) []string {
-	code, _, _ := strings.Cut(line, "//")
-	words := strings.Fields(apart.Replace(code))
+	var words []string
+	for {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "//") {
+			return words
+		}
+		end := endOfWord(line)
+		words, line = append(words, line[:end]), line[end:]
+	}
+}
+
+// endOfWord is where the first word of a line ends, which starts with it.
+func endOfWord(line string) int {
+	switch line[0] {
+	case '(', ')':
+		return 1
+	case '"', '`':
+		if quoted, err := strconv.QuotedPrefix(line); err == nil {
+			return len(quoted)
+		}
+	}
+	for at, char := range line {
+		if at > 0 && (unicode.IsSpace(char) || char == '(' || char == ')' || strings.HasPrefix(line[at:], "//")) {
+			return at
+		}
+	}
+	return len(line)
+}
+
+// unquoted are the words without the quotes of those that have them.
+func unquoted(words []string) []string {
 	for i, word := range words {
-		if unquoted, err := strconv.Unquote(word); err == nil {
-			words[i] = unquoted
+		if text, err := strconv.Unquote(word); err == nil {
+			words[i] = text
 		}
 	}
 	return words
