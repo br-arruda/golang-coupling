@@ -313,6 +313,8 @@ func TestTheIndexIsTheOneOfTheRepositoryThatGitFindsThere(t *testing.T) {
 		"a mark of no branch":          {"HEAD": "somewhere\n", "objects/pack/none": "", "refs/none": ""},
 		"no objects":                   {"HEAD": "ref: refs/heads/main\n", "refs/none": ""},
 		"a file where the branches go": {"HEAD": "ref: refs/heads/main\n", "objects/pack/none": "", "refs": ""},
+		// Git asks only whether it may enter there, as into a directory.
+		"a file that may be run where the branches go": {"HEAD": "ref: refs/heads/main\n", "objects/pack/none": "", "refs": "#!/bin/sh\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRepository(t)
@@ -325,6 +327,9 @@ func TestTheIndexIsTheOneOfTheRepositoryThatGitFindsThere(t *testing.T) {
 			for file, content := range files {
 				file = filepath.Join(inside, filepath.FromSlash(file))
 				err = errors.Join(err, os.MkdirAll(filepath.Dir(file), 0o700), os.WriteFile(file, []byte(content), 0o600))
+				if strings.HasPrefix(content, "#!") {
+					err = errors.Join(err, os.Chmod(file, 0o700))
+				}
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -332,7 +337,11 @@ func TestTheIndexIsTheOneOfTheRepositoryThatGitFindsThere(t *testing.T) {
 
 			got, err := churn.Uncommitted(r.dir, "a")
 
-			if want := []string{"a/b.go"}; err != nil || !slices.Equal(got, want) {
+			want := []string{"a/b.go"}
+			if repository := (repository{t: t, dir: filepath.Join(r.dir, "a")}); repository.git("rev-parse", "--show-prefix") == "" {
+				want = []string{"a.go", "b.go"} // of the one that git takes a for, with no commit; on Windows each file may be run
+			}
+			if err != nil || !slices.Equal(got, want) {
 				t.Errorf("not committed are %q (error %v), want %q", got, err, want)
 			}
 		})

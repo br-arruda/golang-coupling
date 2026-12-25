@@ -24,21 +24,22 @@ type Place struct {
 	whyNotSupported func() error
 }
 
-// Locate finds the place of a directory. That it is in no repository is no error here.
+// Locate finds the place of a directory. That it is in no repository is no error here, and the one of what needs it names the
+// directory as it is given.
 func Locate(directory string) (*Place, error) {
 	resolved, err := withoutLinks(directory)
 	if err == nil {
-		return placeOf(resolved), nil
+		return placeOf(resolved, directory), nil
 	}
 	absolute, failed := filepath.Abs(directory)
 	if _, unread := os.Stat(absolute); failed != nil || unread != nil {
 		return nil, err
 	}
-	return placeOf(absolute), nil // it is there, and Go does not go through what leads to it: git may have another name for it
+	return placeOf(absolute, directory), nil // it is there, and Go does not go through what leads to it: git may have another name for it
 }
 
-// placeOf is the place of a directory, or of the one that has a file.
-func placeOf(path string) *Place {
+// placeOf is the place of a directory, or of the one that has a file, which a person knows by the second name.
+func placeOf(path, given string) *Place {
 	info, err := os.Stat(path)
 	if err != nil {
 		return &Place{Directory: path, why: err}
@@ -49,7 +50,7 @@ func placeOf(path string) *Place {
 	}
 	here, root, err := inOneForm(directory)
 	if errors.Is(err, ErrGitFailed) && !holdsRepository(directory) {
-		err = fmt.Errorf("%s is %w", legible.Name(directory), ErrNoRepository)
+		err = fmt.Errorf("%s is %w", legible.Name(given), ErrNoRepository)
 	}
 	if err != nil || !info.IsDir() {
 		here = path // whoever wanted a directory says that it is none

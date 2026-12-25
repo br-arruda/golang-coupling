@@ -152,7 +152,7 @@ type Absent struct {
 // reads no content, and asks for none. It asks also a git that is not supported, whose answer to this is the same: without it,
 // the code that is left out would look like code that nobody has.
 func NotCheckedOut(directory string) (root string, absent Absent, err error) {
-	return placeOf(directory).NotCheckedOut()
+	return placeOf(directory, directory).NotCheckedOut()
 }
 
 // NotCheckedOut is the function of this name for a place that was found.
