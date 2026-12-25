@@ -1,7 +1,7 @@
 # UX-002 — How the panel behaves: long lists, going back, the search, names, states and what is not known
 
 **Date:** 2026-12-24
-**State:** Firmed — by the navigator in the place of the owner, who asked it to decide by itself; the owner may ask for any of these to be looked at again
+**State:** Firmed — by the navigator in the place of the owner, who asked it to decide by itself; the owner may ask for any of these to be looked at again; its rule 2 is replaced by [UX-004](UX-004-the-report-and-its-contents-in-the-panel.md)
 **Origin:** story 76, the first view of the web panel, and the four looks of the critic of frontends at it
 
 ## Context

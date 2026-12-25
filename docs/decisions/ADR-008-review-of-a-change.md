@@ -1,7 +1,7 @@
 # ADR-008 — The review of a change is told by declarations, and the design review of the original is not ported whole
 
 **Date:** 2026-12-24
-**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed. Revised after the review of round 12: a struct changes for others, by the order or the number of its fields, where a literal of it with no keys was found
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed. Revised after the review of round 12: a struct changes for others, by the order or the number of its fields, where a literal of it with no keys was found. Revised with story 70: the packages whose tests may cover a change, as candidates
 
 ## Context
 
@@ -137,6 +137,16 @@ of the reference, its strength, the file and the line.
   revision. The notes that hold only for the revision are told apart from those of now, and all of
   them speak of uses and of declarations, never of couplings, which a review does not tell.
 
+**The packages whose tests may cover the change** (story 70). The review names them: those that
+changed, those that use a name that was removed or changed, and those whose test files import a
+package that changed. The unit is the package, which is what `go test` runs; matching a test by the
+last part of a called name would match every `New` and `Close`. They are candidates: the command
+runs no test, prints the `go test` commands for a person, one for each module, and never cuts them.
+A changed package with no test file is told as that, and not as untested; one whose test files were
+not read is told apart. Of a test file only the imports are read, so a package whose tests reach the
+change through other packages, or through a name that is as it was, is missed. On 60 commits each
+of Helm and of Jaeger a change had a median of 4 and of 3 candidates, and at most 21.
+
 ## Alternatives considered
 
 - **The assessment of the original, whole.** It would keep the parity and the single command. Against
@@ -163,6 +173,9 @@ of the reference, its strength, the file and the line.
   Grafana and xp-mcp-server as it was then. Each would have sent a reviewer to read code for nothing.
 - **The declared facts in `.coupling.toml`** — rejected: that file changes what a grade rests on
   (ADR-004), and a reviewer of a pull request has to see at a glance which of the two was touched.
+- **Asking that a test writes the changed name**, to name fewer candidates — rejected for now: on
+  Helm and on Jaeger it would leave 19 of 140 and 34 of 157 of the candidates by import, and would
+  lose the tests that reach the change through another function.
 
 ## Consequences
 

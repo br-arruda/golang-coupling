@@ -1,7 +1,7 @@
 # ADR-009 — The web panel: pages of its own in the binary, after the views of the original, fed by a document of its own
 
 **Date:** 2026-12-24
-**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the panel of the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first view (story 76): the pages are written anew, and are not those of the original changed
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the panel of the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first view (story 76): the pages are written anew, and are not those of the original changed. Revised with story 79: the report of the panel is the whole one, given by the server as a document that the page draws
 
 ## Context
 
@@ -54,6 +54,12 @@ them is done.
   the couplings, the grade with its reason, the issues with their evidence, and what was not
   analyzed; what is not known is told as not known. No count, level, classification, impact or
   reason is derived in the browser.
+- The report of the panel is the whole one, which the command prints with `--all` and
+  `--blind-spots`, so that the page leaves nothing of it out. The server gives it as a document of
+  its own — the sections with their addresses, and in each the paragraphs, the lists and the tables
+  — read from the text that the command prints, so that the two never differ. The page draws that
+  document and reads no Markdown, and every word enters it as text. The words are those of the
+  command, also where the panel has another word for the same thing (story 79).
 - The server is one of a person's machine, and is written as one that a page of another site may
   call: it answers only a request made to its own address, it sends a policy of content that allows
   no other origin and no script written in the page, it gives lines only of a place that an

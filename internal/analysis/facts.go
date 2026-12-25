@@ -74,11 +74,18 @@ func whyNoHistory(err error) (reason manifest.NoHistory, words string) {
 		return manifest.NoRepository, ""
 	case errors.Is(err, churn.ErrNoGit):
 		return manifest.NoGit, ""
+	case isOldGit(err):
+		return manifest.OldGit, err.Error()
 	case lackingIn(err) != "":
 		return manifest.PartialClone, ""
 	default:
 		return manifest.GitFailed, strings.TrimPrefix(err.Error(), churn.ErrGitFailed.Error()+": ")
 	}
+}
+
+func isOldGit(err error) bool {
+	_, isOld := errors.AsType[churn.OldGit](err)
+	return isOld
 }
 
 // lackingIn is what a partial clone does not have, when that is the error, and empty when it is another or there is none.

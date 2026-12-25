@@ -61,9 +61,9 @@ const DefaultMonths = 6
 
 // Read reads the commits of the whole repository that holds the path, from that number of calendar months before the
 // present. Zero months stand for none given, and a negative number is an error. A history that cannot be read whole is
-// an error, ErrNoRepository, ErrNoGit or ErrGitFailed when git is why.
+// an error, ErrNoRepository, ErrNoGit, OldGit or ErrGitFailed when git is why.
 func Read(path string, months int, present time.Time) (History, error) {
-	root, err := rootOf(path)
+	root, err := repositoryOf(path)
 	if err != nil {
 		return History{}, err
 	}

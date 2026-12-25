@@ -22,6 +22,7 @@ type Facts struct {
 	// NoHistory is why the history was not read, empty when it was.
 	NoHistory NoHistory
 	// GitWords are those with which git failed, when that is why: the text of the error, without "git failed" before it.
+	// When it is that git is too old, they say which one there is and which is needed.
 	GitWords string
 	// Edges is the number of commits of the window at the edge of a shallow clone.
 	Edges int
