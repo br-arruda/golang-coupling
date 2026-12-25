@@ -15,6 +15,14 @@ import (
 // cgo is what a file imports to use C, and is no package.
 const cgo = "C"
 
+// typesOfC are those that cgo gives to every file. What declares any other name of C is a comment, or a file that is not read, and
+// may be of the project.
+var typesOfC = []string{
+	"char", "schar", "uchar", "short", "ushort", "int", "uint", "long", "ulong", "longlong", "ulonglong", "float", "double", "complexfloat",
+	"complexdouble", "size_t", "int8_t", "uint8_t", "int16_t", "uint16_t", "int32_t", "uint32_t", "int64_t", "uint64_t", "intptr_t", "uintptr_t",
+	"CString", "CBytes", "GoString", "GoStringN", "GoBytes", "malloc",
+}
+
 // blank is the name of an import that is only for its effect.
 const blank = "_"
 
@@ -84,7 +92,8 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 		return
 	}
 	if pkg.Imported().Path() == cgo {
-		u.explainBy(of, reason{isOutside: true})
+		isOfC := slices.Contains(typesOfC, selector.Sel.Name)
+		u.explainBy(of, reason{isOutside: isOfC, isUntold: !isOfC})
 		return
 	}
 	switch importPath := pkg.Imported().Path(); {
