@@ -84,6 +84,9 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 		return coupling.UseEvidence{Read: true, Changes: changes}
 	}
 	unparsed := coupling.UseChange{Unparsed: true}
+	moved := func(module, below string) string {
+		return "package kit\n\nimport \"" + module + "/" + below + "\"\n\nfunc Page() (_ t.T) { return }\n"
+	}
 	cases := map[string]struct {
 		uses    string // is what the other package has
 		commits []map[string]string
@@ -254,6 +257,18 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 			{"kit/kit.go": "package kit\n\nconst Limit = limit\n", "kit/a_linux.go": "package kit\n\nconst limit = 1\n", "kit/a_windows.go": "package kit\n\nconst limit = 1\n"},
 			{"kit/a_windows.go": "package kit\n\nconst limit = 2\n"},
 		}, altered("Limit")},
+		"another path for the whole module, after a change of a package by the same name": {"var _ = kit.Page()", []map[string]string{
+			{"kit/kit.go": moved("old.org/one", "one/t"), "one/t/t.go": "package t\n\ntype T int\n", "two/t/t.go": "package t\n\ntype T int\n"},
+			{"kit/kit.go": moved("old.org/one", "two/t")}, {"kit/kit.go": moved("old.org/shop", "two/t")}, {"kit/kit.go": moved("example.com/shop", "two/t")},
+		}, altered("Page")},
+		"a package of the module in the place of one from outside": {"var _ = kit.Page()", []map[string]string{
+			{"kit/kit.go": "package kit\n\nimport \"example.com/shop/one\"\nimport \"example.org/t\"\n\nfunc Page() (_ t.T) { return }\n\nfunc More() (_ one.T) { return }\n", "one/one.go": "package one\n\ntype T int\n", "t/t.go": "package t\n\ntype T int\n"},
+			{"kit/kit.go": "package kit\n\nimport \"example.com/shop/one\"\nimport \"example.com/shop/t\"\n\nfunc Page() (_ t.T) { return }\n\nfunc More() (_ one.T) { return }\n"},
+		}, altered("Page")},
+		"the package at the root of the module in the place of one from outside": {"var _ = kit.Page()", []map[string]string{
+			{"kit/kit.go": "package kit\n\nimport t \"example.org/t\"\n\nfunc Page() (_ t.T) { return }\n", "shop.go": "package shop\n\ntype T int\n"},
+			{"kit/kit.go": "package kit\n\nimport t \"example.com/shop\"\n\nfunc Page() (_ t.T) { return }\n"},
+		}, altered("Page")},
 		"a constant that is now a variable": {"var _ = kit.Limit", []map[string]string{kit("const Limit = 5"), kit("var Limit = 5")}, altered("Limit")},
 		"another package by the same name": {"var _ = kit.Page()", []map[string]string{
 			kit("import \"text/template\"\n\nfunc Page() *template.Template { return nil }"), kit("import \"html/template\"\n\nfunc Page() *template.Template { return nil }"),

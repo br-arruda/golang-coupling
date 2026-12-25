@@ -15,6 +15,8 @@ import (
 // standing is what a package declares at a point of the history, which goes from today back. A commit tells only the files that it
 // changed, and what one of them declares may be what a declaration of another stands for.
 type standing struct {
+	// module is the path that the module of the package has then.
+	module string
 	// files are the texts of the declarations of each file, by its path in the repository.
 	files map[string]map[string]string
 	// texts are the same, by the name of the declaration and then by the file.
@@ -27,9 +29,10 @@ type standing struct {
 
 // standingToday reads the files that a package has, whether or not the analysis reads them. A file that cannot be read, or that has
 // an error, declares nothing that is known.
-func (p *past) standingToday(place string, files []string) *standing {
+func (p *past) standingToday(place, module string, files []string) *standing {
 	now := &standing{
-		files: map[string]map[string]string{}, texts: map[string]map[string]string{}, methods: map[string]map[string]bool{}, words: map[string][]string{},
+		module: module,
+		files:  map[string]map[string]string{}, texts: map[string]map[string]string{}, methods: map[string]map[string]bool{}, words: map[string][]string{},
 	}
 	for _, file := range files {
 		if about, err := os.Stat(file); err != nil || !about.Mode().IsRegular() {
@@ -139,7 +142,7 @@ func (s *standing) before(files []churn.FileChange, declaredIn func(churn.Versio
 	if len(changed) > 0 {
 		for name := range used {
 			if isThere := (was[name] == nil) == (is[name] == nil); isThere && s.reaches(name, changed) {
-				after[name] = source.Resolved(name, s.textsOf)
+				after[name] = source.Resolved(name, s.module, s.textsOf)
 			}
 		}
 	}
@@ -148,11 +151,45 @@ func (s *standing) before(files []churn.FileChange, declaredIn func(churn.Versio
 			s.set(file.Path, before)
 		}
 	}
+	s.module = moduleBefore(s.module, was, is)
 	var altered []string
 	for name, now := range after {
-		if !slices.Equal(now, source.Resolved(name, s.textsOf)) {
+		if !slices.Equal(now, source.Resolved(name, s.module, s.textsOf)) {
 			altered = append(altered, used[name])
 		}
 	}
 	return altered
+}
+
+// moduleBefore is the path that a module had before a commit, which is another one when what the files imported of a package of it
+// by a name was at the same place of another path, and none of them imported anything by the path of now.
+func moduleBefore(module string, was, is offer) string {
+	older := ""
+	for name, texts := range was {
+		before := importsOf(texts)
+		for _, importPath := range before {
+			if _, isOfModule := source.BelowModule(importPath, module); isOfModule {
+				return module
+			}
+		}
+		for by, importPath := range importsOf(is[name]) {
+			below, isOfModule := source.BelowModule(importPath, module)
+			path, isThere := strings.CutSuffix(before[by], below)
+			if isOfModule && below != "" && isThere && path != "" && (older == "" || path < older) {
+				older = path
+			}
+		}
+	}
+	if older == "" {
+		return module
+	}
+	return older
+}
+
+func importsOf(texts []string) map[string]string {
+	all := map[string]string{}
+	for _, text := range texts {
+		maps.Copy(all, source.ImportsOf(text))
+	}
+	return all
 }

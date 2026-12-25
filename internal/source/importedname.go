@@ -101,6 +101,12 @@ func (i *importedNames) having(name string) []string {
 	return left
 }
 
+// ImportsOf are the import paths in a text that Exports gave, by the names that its file has for them.
+func ImportsOf(text string) map[string]string {
+	byName, _ := splitImports(text)
+	return byName
+}
+
 // splitImports takes the lines of the imports from a text of Exports.
 func splitImports(text string) (byName map[string]string, declaration string) {
 	byName = map[string]string{}

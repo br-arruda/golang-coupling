@@ -14,7 +14,7 @@ func resolvedIn(t *testing.T, name, declarations string) []string {
 	if err != nil {
 		t.Fatalf("%v, in\n%s", err, declarations)
 	}
-	resolved := source.Resolved(name, func(name string) []string {
+	resolved := source.Resolved(name, "", func(name string) []string {
 		for _, texts := range []map[string]string{seen, inside} {
 			if text, isThere := texts[name]; isThere {
 				return []string{text}
@@ -96,6 +96,7 @@ func TestADeclarationIsTheSameToOthersWhenOnlyHowItIsWrittenChanges(t *testing.T
 		"another package that it does not name":                                  {"import (\n\t\"m/one\"\n\t\"m/two\"\n)\nvar A one.T\nvar _ two.T", "import (\n\t\"m/one\"\n\t\"m/six\"\n)\nvar A one.T\nvar _ six.T"},
 		"another package beside a name of this one":                              {"import \"m/two\"\nvar A = a.F\nvar a struct{ F int }", "import \"m/six\"\nvar A = a.F\nvar a struct{ F int }"},
 		"another order of what an interface has":                                 {"type A interface{ M(); N(); t; u }\ntype t interface{ O() }\ntype u interface{ P() }", "type A interface{ u; t; N(); M() }\ntype t interface{ O() }\ntype u interface{ P() }"},
+		"another package beside one whose name its path does not tell":           {"import \"m/one\"\nimport \"m/kit\"\nvar A t.T\nvar _ kit.T", "import \"m/one\"\nimport \"m/six\"\nvar A t.T\nvar _ six.T"},
 		"a struct of a field, whose fields others use by name":                   {"type A struct{ F T }\ntype T struct{ F int }", "type A struct{ F T }\ntype T struct{ F, G int }"},
 		"the body of a function that sets a variable":                            {"var A = a()\nfunc a() int { return 0 }", "var A = a()\nfunc a() int { return 1 }"},
 		"what a function that sets a variable takes":                             {"var A = a(1)\nfunc a(int) int { return 0 }", "var A = a(1)\nfunc a(any) int { return 0 }"},
@@ -120,7 +121,30 @@ func TestATypeThatNamesItselfAndATextThatIsNoDeclarationAreResolved(t *testing.T
 		}
 	}
 	textsOf := func(string) []string { return []string{"no text of Go"} }
-	if got := source.Resolved("A", textsOf); !slices.Equal(got, textsOf("")) {
+	if got := source.Resolved("A", "", textsOf); !slices.Equal(got, textsOf("")) {
 		t.Errorf("a text that cannot be parsed resolves to %q", got)
+	}
+}
+
+func TestTheNamesOfEachFileAreOfWhatThatFileImports(t *testing.T) {
+	const own = "import t \"m/one\"\nfunc A(b, t.T) {}"
+	resolved := func(other string) []string {
+		texts := map[string][]string{}
+		for _, declarations := range []string{own, other} {
+			seen, inside, err := new(source.Exporter).Exports("package shop\n\n" + declarations + "\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, declared := range []map[string]string{seen, inside} {
+				for name, text := range declared {
+					texts[name] = append(texts[name], text)
+				}
+			}
+		}
+		return source.Resolved("A", "m", func(name string) []string { return texts[name] })
+	}
+	want := []string{`func(_ = func("./two".T), "./one".T)`}
+	if got := resolved("import t \"m/two\"\ntype b = func(t.T)"); !slices.Equal(got, want) {
+		t.Errorf("it is %q, want %q", got, want)
 	}
 }

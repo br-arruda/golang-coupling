@@ -18,10 +18,12 @@ import (
 // of a parameter or of a result, and the value of a constant. So two versions are the same when others see the same, however it is
 // written, and are not when what one of these names stands for changed.
 //
+// The import paths of the module, which this one starts, are written without it, so that another path for the whole of it changes none.
+//
 // A struct that is the type of something else stays a name: others reach what it has by the names of its fields, and each of
 // these is a use of the struct by itself.
-func Resolved(name string, textsOf func(name string) []string) []string {
-	r := &resolver{textsOf: textsOf, places: map[string]int{name: 0}}
+func Resolved(name, module string, textsOf func(name string) []string) []string {
+	r := &resolver{textsOf: textsOf, module: module, places: map[string]int{name: 0}}
 	return r.each(name, func(declaration ast.Decl) string {
 		if group, ok := declaration.(*ast.GenDecl); ok {
 			return group.Tok.String() + " " + r.whole(declaration)
@@ -42,6 +44,7 @@ var word = regexp.MustCompile(`[\pL_][\pL\pN_]*`)
 
 // resolver writes a declaration with what its names stand for.
 type resolver struct {
+	module  string
 	textsOf func(name string) []string
 	// places are the names that were followed, by the order in which they were: each is written out once.
 	places map[string]int
@@ -259,7 +262,7 @@ func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 		if stands, isAlias := aliasesOfGo[name.Name]; isAlias {
 			name.Name = stands
 		} else if dotted := r.imports[dot]; dotted != "" && name.IsExported() {
-			name.Name = strconv.Quote(dotted) + "." + name.Name
+			name.Name = r.written(dotted) + "." + name.Name
 		}
 		return
 	}
@@ -289,12 +292,26 @@ func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 func (r *resolver) followSelector(selector *ast.SelectorExpr, as placeOfName) {
 	if name, ok := selector.X.(*ast.Ident); ok && (as != inValue || len(r.textsOf(name.Name)) == 0) {
 		if importPath := r.imports[name.Name]; importPath != "" {
-			name.Name = strconv.Quote(importPath)
+			name.Name = r.written(importPath)
 		}
 		return
 	}
 	r.followMethod(selector)
 	r.follow(selector.X, as)
+}
+
+// written is an import path as no name of Go is, and as no other path is when it is of the module.
+func (r *resolver) written(importPath string) string {
+	if below, isOfModule := BelowModule(importPath, r.module); isOfModule {
+		return strconv.Quote("." + below)
+	}
+	return strconv.Quote(importPath)
+}
+
+// BelowModule is what an import path has after the one of a module, false when it is not of that module.
+func BelowModule(importPath, module string) (below string, isOfModule bool) {
+	below, isOfModule = strings.CutPrefix(importPath, module)
+	return below, isOfModule && module != "" && (below == "" || below[0] == '/')
 }
 
 // orderInInterface is what an interface has in one place, a method with its name or a type, as its text has it. Their order means nothing.

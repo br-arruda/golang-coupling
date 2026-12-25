@@ -22,7 +22,7 @@ func describeUsed(project *coupling.Project, history churn.History, past *past, 
 		traits, _ := project.Traits(pkg)
 		if place, covered := placeOf(project, pkg, history.Root); covered && traits.Volatility.HistoryRead {
 			packages[place] = pkg
-			shared[place] = &sharedPackage{used: names, unfound: traits.Unfound, files: files[traits.Directory]}
+			shared[place] = &sharedPackage{used: names, unfound: traits.Unfound, module: pkg.ModulePath, files: files[traits.Directory]}
 		}
 	}
 	changes, err := history.ChangesIn(slices.Collect(maps.Keys(packages)), past.isRead, past.read)
@@ -55,6 +55,7 @@ type namesOfToday map[string]string
 type sharedPackage struct {
 	used    namesOfToday
 	unfound coupling.Unfound
+	module  string
 	// files are those that it has, by their absolute paths.
 	files []string
 }
@@ -118,7 +119,7 @@ func (p *past) changesTo(shared map[string]*sharedPackage, changes []churn.Chang
 	found := map[string][]coupling.UseChange{}
 	for place, commits := range commits {
 		of := shared[place]
-		declared := p.standingToday(place, of.files)
+		declared := p.standingToday(place, of.module, of.files)
 		hidden := &unparsedNames{after: offer{}, doubts: p.seen.doubtsOf(commits)}
 		hiddenInside := &unparsedNames{after: offer{}, doubts: p.inside.doubtsOf(commits)}
 		for at, files := range commits {
