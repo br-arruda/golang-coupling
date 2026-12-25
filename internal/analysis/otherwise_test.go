@@ -183,9 +183,9 @@ func TestAQualifierBesideADotIsOfAnyImportThatMayGiveIt(t *testing.T) {
 			is:  file(`m "math"; . "example.org/v"; `+goKit, "var _ = m.Pi\n\nvar _ = kit.F()\n\nconst n = len(V.Names)"), want: "n" + inside,
 		},
 		"a package that the value of the dot is not of": {was: file(`. "math"; `+goKit, ofV), is: file(`. "math"; `+goKit2, ofV), want: "_" + inside + ", n" + inside},
-		"the path of the dot":                           {was: file(`. "example.org/v"; `+goKit, ofV), is: file(`. "example.org/v2/v"; `+goKit, ofV), want: maybe + ", _" + inside},
+		"the path of the dot":                           {was: file(`. "example.org/v"; `+goKit, ofV), is: file(`. "example.org/v2/v"; `+goKit, ofV), want: maybe + ", _" + inside + ", n" + inside},
 		"a package that it may be of":                   {was: file(`. "example.org/v"; `+goKit, ofBoth), is: file(`. "example.org/v"; `+goKit2, ofBoth), want: maybe + ", _" + inside + ", n" + inside},
-		"the dot that it may be of":                     {was: file(`. "example.org/v"; `+goKit, ofBoth), is: file(`. "example.org/v2/v"; `+goKit, ofBoth), want: maybe},
+		"the dot that it may be of":                     {was: file(`. "example.org/v"; `+goKit, ofBoth), is: file(`. "example.org/v2/v"; `+goKit, ofBoth), want: maybe + ", _" + inside + ", n" + inside},
 		"a package with a file that was not read": {
 			was: file(`. "math"; `+goKit, ofV), is: file(`. "math"; `+goKit2, ofV), beside: unread, want: maybe + ", _" + inside + ", n" + inside,
 		},
@@ -204,6 +204,47 @@ func TestAQualifierBesideADotIsOfAnyImportThatMayGiveIt(t *testing.T) {
 		"a path with no dot that is of no package of Go": {
 			was: file(`. "math"; "lib/strings"; "example.org/go-strings"`, "var _ = strings.F\n\n"+ofKit), is: file(`. "math"; "lib/v2/strings"; "example.org/go-strings"`, "var _ = strings.F\n\n"+ofKit),
 			beside: map[string]string{"go.mod": "module example.com/m\n\ngo 1.24\n\nrequire lib v0.0.0\n\nreplace lib => ../lib\n"}, want: maybe + ", _" + inside,
+		},
+	})
+}
+
+// The path of an import may have the name of another package in it, so a part of a path tells no name.
+func TestANameIsOfAnyImportWhoseOwnNameIsNotKnown(t *testing.T) {
+	t.Parallel()
+	file := func(imports, rest string) string {
+		return "import (\n\t" + strings.ReplaceAll(imports, "; ", "\n\t") + "\n)\n\n" + rest
+	}
+	const goX, goX2, kitTools = `"example.org/ext/go-x"`, `"example.org/ext/v2/go-x"`, `"example.org/ext/kit-tools"`
+	const size = "\n\nconst n = len(kit.V.Names)\n\nconst N = n\n\nvar A [n]int"
+	const both = "var _ = tools.F" + size
+	const values = "var _ = tools.F\n\nfunc F(kit.T) {}\n\nvar V = kit.V\n\nfunc g() { kit.F() }"
+	const maybe = "A" + unsure + ", N" + unsure
+	wantToldAs(t, map[string]changeOf{
+		"the path of the one that it is of": {was: file(goX+"; "+kitTools, both), is: file(goX2+"; "+kitTools, both), want: maybe + ", _" + inside + ", n" + inside},
+		"in a signature, a value and a body": {
+			was: file(goX+"; "+kitTools, values), is: file(goX2+"; "+kitTools, values), want: "F" + others + ", V" + unsure + ", _" + inside + ", g" + inside,
+		},
+		"the name of the one that it is of, written": {
+			was: file(goX+"; "+kitTools, both), is: file("kit "+goX+"; "+kitTools, both), want: maybe + ", _" + inside + ", n" + inside,
+		},
+		"the name of the only one, written":     {was: file(goX, "var _ = kit.F"+size), is: file("kit "+goX, "var _ = kit.F"+size)},
+		"the path of the only one":              {was: file(goX, "var _ = kit.F"+size), is: file(goX2, "var _ = kit.F"+size), want: maybe + ", _" + inside + ", n" + inside},
+		"the name of the only one that is left": {was: file(goX+`; "example.org/tools"`, both), is: file("kit "+goX+`; "example.org/tools"`, both)},
+		"the path of one that has the other name at its end": {
+			was: file(goX+`; "example.org/tools"`, both), is: file(goX+`; "example.org/v2/tools"`, both), want: "_" + inside,
+		},
+		"the path of one of two that have the name at their end": {
+			was: file(`"example.org/a/kit"; "example.org/b/kit"`, both), is: file(`"example.org/a/kit"; "example.org/b/v2/kit"`, both), want: maybe + ", _" + inside + ", n" + inside,
+		},
+		"a package of Go beside": {
+			was: file(goX+`; "strings"`, "var _ = strings.ToUpper"+size), is: file(goX, "var _ = kit.F"+size), want: "_" + inside,
+		},
+		"a value of a dot beside two that have the name at their end": {
+			was: file(`. "example.org/v"; "example.org/a/kit"; "example.org/b/kit"`, "var _ = kit.F\n\nvar _ = tools.F\n\nfunc F(V.T) {}"),
+			is:  file(`. "example.org/v2/v"; "example.org/a/kit"; "example.org/b/kit"`, "var _ = kit.F\n\nvar _ = tools.F\n\nfunc F(V.T) {}"), want: "F" + others,
+		},
+		"a value of a dot, by the path of the dot": {
+			was: file(`. "example.org/v"; `+goX, "var _ = kit.F\n\nfunc F(V.T) {}"), is: file(`. "example.org/v2/v"; `+goX, "var _ = kit.F\n\nfunc F(V.T) {}"), want: "F" + others,
 		},
 	})
 }

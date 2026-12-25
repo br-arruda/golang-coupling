@@ -152,12 +152,14 @@ func (f *formulas) value(of types.Type, value constant.Value) string {
 // that is not certain, any of them.
 func (f *formulas) packageOf(name *ast.Ident) string {
 	f.unknown++
-	paths := f.importsAround(name, func(given *ast.Ident) bool { return given == nil })
-	giving := slices.DeleteFunc(slices.Clone(paths), func(importPath string) bool { return nameByPath(importPath) != name.Name })
-	if len(giving) != 1 {
-		giving = givers(name.Name, slices.DeleteFunc(paths, f.isOfGo))
+	file := f.fileOf(name)
+	var untold []string
+	for _, each := range f.importsOf(file.tree, f.pkg) {
+		if each.name == "" {
+			untold = append(untold, each.written)
+		}
 	}
-	return Known{}.anyOf(giving)
+	return Known{}.anyOf(giversOfNames(f.undeclaredBefore(file), untold).of(name.Name))
 }
 
 // before writes the package that a qualifier that nothing declares stands for, or what it may be, empty when it is the name of a value.
