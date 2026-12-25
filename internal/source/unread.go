@@ -112,10 +112,8 @@ func (r *reader) unreadAt(importPath string) *unread {
 // read. A module that is not there is of the project when a go.mod or a go.work puts a directory in its place.
 func (d *Discovery) moduleWith(importPath string) (modulePath string, isOfProject bool) {
 	modules := d.everyModule()
-	if module, holds := moduleOf(modules, importPath); holds && !isOfAnotherVersion(module, importPath) {
-		if _, isOfProject := placeOfPackage(modules, importPath); isOfProject {
-			return module.Path, true
-		}
+	if module, holds := moduleOf(modules, importPath); holds && !isOfAnotherVersion(module, importPath) && len(placesOfPackage(modules, importPath)) > 0 {
+		return module.Path, true
 	}
 	for path := range d.replaced() {
 		if isOfModule(path, importPath) && len(path) > len(modulePath) {

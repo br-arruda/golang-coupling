@@ -122,14 +122,9 @@ func (d *Discovery) usedPlaces(excludes func(file string) bool) []string {
 	for _, each := range d.namedPlaces() {
 		places = append(places, each.directory)
 	}
-	var modules []Module
-	for _, each := range d.modules {
-		modules = append(modules, each)
-	}
+	modules := d.everyModule()
 	for importPath := range d.imports(excludes) {
-		if place, isKnown := placeOfPackage(modules, importPath); isKnown {
-			places = append(places, place)
-		}
+		places = append(places, placesOfPackage(modules, importPath)...)
 	}
 	return places
 }
@@ -227,14 +222,17 @@ func (f moduleFile) replacements(requiring []string) []namedPlace {
 	return places
 }
 
-// placeOfPackage is where a package would be in the nearest of these modules, false when it is of none of them: also when that
-// one asks for another module that has it.
-func placeOfPackage(modules []Module, importPath string) (string, bool) {
-	module, isOfOne := moduleOf(modules, importPath)
-	if !isOfOne || len(longest(requirementsOf(module.goMod), importPath).Path) > len(module.Path) {
-		return "", false
+// placesOfPackage are where a package would be in the nearest of these modules, more than one when some have the same path. One that
+// asks for another module that has the package is no such place.
+func placesOfPackage(modules []Module, importPath string) []string {
+	nearest, _ := moduleOf(modules, importPath)
+	var places []string
+	for _, each := range modules {
+		if nearest.Path != "" && each.Path == nearest.Path && len(longest(requirementsOf(each.goMod), importPath).Path) <= len(each.Path) {
+			places = append(places, filepath.Join(each.Dir, filepath.FromSlash(strings.TrimPrefix(importPath, each.Path))))
+		}
 	}
-	return filepath.Join(module.Dir, filepath.FromSlash(strings.TrimPrefix(importPath, module.Path))), true
+	return places
 }
 
 // isIn says whether a path is this directory or below it.

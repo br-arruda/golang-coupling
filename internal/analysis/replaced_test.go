@@ -38,6 +38,12 @@ func TestAPackageThatWasNotReadIsWhereTheModuleThatImportsItPutsItsModule(t *tes
 			"xa", balance.High, byItsType},
 		"that of another when it has none": {map[string]string{"one/go.mod": "module example.com/one\n\nrequire example.com/x v1.0.0\n"},
 			"xb", balance.High, byItsType},
+		"that of the package with the type on the way, when the one of the variable does not import it": {map[string]string{
+			"two/two.go": "package two\n", "three/go.mod": "module example.com/three\n" + replaces + "../xb\n",
+			"three/hub/hub.go": "package hub\n\nimport on \"example.com/one/hub\"\n\nvar X on.T\n",
+			"one/hub/hub.go":   "package hub\n\nimport \"example.com/x/dep\"\n\ntype T struct{ In dep.S }\n",
+			"one/w/w.go":       "package w\n\nimport \"example.com/three/hub\"\n\nfunc F() { hub.X.In.B = 2 }\n",
+		}, "xa", balance.High, byItsType},
 		// The two types have one name, so there is one place for both, and neither is it.
 		"nowhere when two that are written through it do not agree": {map[string]string{"two/hub/hub.go": variable, "two/w/w.go": writer("example.com/two/hub")},
 			"xa", balance.Low, byThePackages},
