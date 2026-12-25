@@ -38,9 +38,7 @@ func TestALinkIsUnchangedInACheckoutThatHasNoLinksAndNoChange(t *testing.T) {
 	git(t, repository, "commit", "--quiet", "--message", "links")
 	clone := checkoutOf(t, repository, "-c", "core.symlinks=false")
 
-	wantNoChange(t, clone, 0)
-
-	now, then, _, _ := comparedWith(t, clone, "HEAD")
+	now, then, _ := wantNoChange(t, clone, 0)
 	unread := manifest.Note{Name: "files-unreadable", Text: "2 files (web/outside.go and web/set.go) could not be read or parsed, so the couplings in them are unknown.",
 		Quoted: `2 files ("web/outside.go" and "web/set.go") could not be read or parsed, so the couplings in them are unknown.`}
 	if !slices.Contains(now.Manifest.Notes, unread) || !slices.Equal(then.Manifest.Notes, now.Manifest.Notes) {
@@ -134,9 +132,7 @@ func TestWhatASparseCheckoutLeavesOutIsLeftOutOfTheRevisionToo(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				before := stateOf(t, clone)
 
-				wantNoChange(t, clone, 0)
-
-				now, then, _, _ := comparedWith(t, clone, "HEAD")
+				now, then, _ := wantNoChange(t, clone, 0)
 				// Whether the patterns select something is about the files of now.
 				if want := now.Manifest.Notes[:2]; !slices.Equal(then.Manifest.Notes, want) || want[0].Name != "files-not-checked-out" {
 					t.Errorf("the notes of the revision are\n%+v\nwant\n%+v", then.Manifest.Notes, want)
@@ -304,6 +300,7 @@ func sparsePartialShop(t *testing.T, repository string, directories ...string) s
 }
 
 func TestAReviewOfACheckoutThatHasNoLinksTellsALinkAsItWas(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", "web/web.go": "package web\n", "to": "../web/web.go",
 		"rates/rates.go": "package rates\n\nfunc Of() {}\n\nfunc Old() {}\n",
@@ -462,9 +459,7 @@ func TestASubmoduleThatIsNotCheckedOutChangesNothingInACheckoutWithNoChange(t *t
 				git(t, clone, test.update...)
 			}
 
-			wantNoChange(t, clone, map[bool]int{true: 1}[test.notRead == 0])
-
-			now, then, _, _ := comparedWith(t, clone, "HEAD")
+			now, then, _ := wantNoChange(t, clone, map[bool]int{true: 1}[test.notRead == 0])
 			got, before := submodulesNote(now.Manifest), submodulesNote(then.Manifest)
 			if got != before || !strings.HasPrefix(got, test.wantNote) || (got == "") != (test.wantNote == "") {
 				t.Errorf("the notes are %q and, of the revision, %q; want the same, starting with %q", got, before, test.wantNote)
@@ -528,10 +523,9 @@ func TestAFileInTheDirectoryOfASubmoduleThatIsNotCheckedOutDoesNotStandForIt(t *
 			clone := checkoutOf(t, repository)
 			test.put(clone)
 
-			taken := wantNoChange(t, clone, 0)
+			now, then, taken := wantNoChange(t, clone, 0)
 
 			wantNote(t, taken, test.ofNoSide)
-			now, then, _, _ := comparedWith(t, clone, "HEAD")
 			moment, err := seriesOf(t, analysis.Options{Path: clone, Present: present}, 1).Moments[0].Run(realDirectory(t))
 			if err != nil {
 				t.Fatal(err)
@@ -569,6 +563,7 @@ func TestASubmoduleThatOnlyTheRevisionHasIsToldAsNotReadAndHoldsItsGradeDown(t *
 
 // Whoever wrote these patterns has the submodule: to remove them would be wrong.
 func TestAPatternForWhatIsInASubmoduleThatIsNotCheckedOutIsNoMistake(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", "a.go": "package shop\n",
 		".coupling.toml": "[analysis]\nexclude = ['lib/gen/**', 'ui/**']\n[subdomains]\ncore = ['lib', './lib/in/**', 'library']\n",
@@ -754,6 +749,7 @@ func TestAPackageThatIsNotThereIsNotSaidToBeGeneratedBeforeTheIndexIsRead(t *tes
 
 // Whatever the project is built with is of the grade when it is of the project, and is told with what is true of it.
 func TestTheGradeIsOfThePartOfTheProjectThatWasRead(t *testing.T) {
+	t.Parallel()
 	const generator = "//go:build ignore\n\npackage main\n"
 	module := func(more string) string { return "module example.com/shop\n\nrequire example.com/x v1.0.0\n" + more }
 	importing := func(path string) string {
@@ -868,7 +864,7 @@ func TestAPackageBehindALinkToItsDirectoryIsThereAndIsNotSearched(t *testing.T) 
 	files["_real/gen.go"] = "package gen\n\nvar X int\n"
 	root := directoryOf(t, files)
 	linkIn(t, root, "gen", "_real")
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	startRepository(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a start")
 
@@ -883,6 +879,7 @@ func TestAPackageBehindALinkToItsDirectoryIsThereAndIsNotSearched(t *testing.T) 
 
 // The code is of the project, and nobody can say what it has: the report and the newest point of the series agree.
 func TestCodeInADirectoryThatCannotBeReadKeepsTheGradeAtABAtBest(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, writingTheGenerated())
 	withSubmodule(t, repository, "gen", map[string]string{"gen.go": "package gen\n\nvar X int\n"})
 	write(t, filepath.Join(repository, "web", "more.go"), "package web\n")
@@ -935,8 +932,7 @@ func TestAComparisonTellsThePackagesThatTheRevisionLacked(t *testing.T) {
 	t.Parallel()
 	files := writingTheGenerated()
 	repository := repositoryOf(t, files)
-	wantNoChange(t, repository, 0)
-	now, then, _, _ := comparedWith(t, repository, "HEAD")
+	now, then, _ := wantNoChange(t, repository, 0)
 	if got := noteNamed(then.Manifest, "packages-not-read"); got != notGenerated || got != noteNamed(now.Manifest, "packages-not-read") {
 		t.Errorf("with no change the note of the revision is %q, want that of now, %q", got, notGenerated)
 	}
@@ -1018,7 +1014,7 @@ func TestTheRevisionIsReadWithTheSubmoduleWithWhichItWasBuilt(t *testing.T) {
 	}
 	wantNote(t, note, "3 files that no revision has were taken as unchanged, with what the checkout has now, so what changed in such a file is not told: "+
 		"3 of submodules (lib/go.mod, lib/in/in.go, lib/in/in_test.go).")
-	if note := wantNoChange(t, repository, 0); note != "" {
+	if _, _, note := wantNoChange(t, repository, 0); note != "" {
 		t.Errorf("the note of a revision that is not built with the submodule is %q, want none", note)
 	}
 	moments := seriesOf(t, analysis.Options{Path: repository, Present: present}, 2).Moments
@@ -1030,6 +1026,7 @@ func TestTheRevisionIsReadWithTheSubmoduleWithWhichItWasBuilt(t *testing.T) {
 }
 
 func TestADirectoryWithOnlyModulesOfOtherRepositoriesSaysWhatToAnalyze(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, map[string]string{"README.md": ""})
 	withSubmodule(t, repository, "lib", map[string]string{"go.mod": "module example.com/lib\n", "lib.go": "package lib\n"})
 
@@ -1070,6 +1067,7 @@ func TestAGoWorkThatGitIgnoresJoinsTheSubmoduleOnBothSides(t *testing.T) {
 
 // The history that is read is not the one of the library, so only the configuration tells its volatility.
 func TestTheVolatilityOfAModuleOfAnotherRepositoryIsTheDeclaredOne(t *testing.T) {
+	t.Parallel()
 	repository := builtWithALibrary(t)
 	git(t, repository, "checkout", "--quiet", "built")
 	for declared, unknown := range map[string]int{"": 1, "[subdomains]\ngeneric = ['lib/**']\n": 0} {

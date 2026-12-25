@@ -14,8 +14,8 @@ import (
 // Place is a directory with the repository that holds it, for which git is asked once: what is read of the history through the
 // same place starts no program to find it again.
 type Place struct {
-	// Directory is absolute and has no symbolic link. It is in the same form as the root of the repository, so that the path of
-	// one is found in that of the other.
+	// Directory is absolute, and has no link that Go follows. It is in the same form as the root of the repository, so that the
+	// path of one is found in that of the other.
 	Directory string
 	// root is the one of the repository, and why there is none is an error for whatever needs it.
 	root string
@@ -24,17 +24,25 @@ type Place struct {
 	whyNotSupported func() error
 }
 
-// Locate finds the place of a directory. That it is in no repository is no error here.
+// Locate finds the place of a directory. That it is in no repository is no error here, and the one of what needs it names the
+// directory as it is given.
 func Locate(directory string) (*Place, error) {
 	resolved, err := withoutLinks(directory)
-	if err != nil {
+	if err == nil && filepath.Clean(directory) == "." {
+		return placeOf(resolved, resolved), nil // a dot, or nothing, tells no one which directory it is
+	}
+	if err == nil {
+		return placeOf(resolved, directory), nil
+	}
+	absolute, failed := filepath.Abs(directory)
+	if _, unread := os.Stat(absolute); failed != nil || unread != nil {
 		return nil, err
 	}
-	return placeOf(resolved), nil
+	return placeOf(absolute, directory), nil // it is there, and Go does not go through what leads to it: git may have another name for it
 }
 
-// placeOf is the place of a directory, or of the one that has a file.
-func placeOf(path string) *Place {
+// placeOf is the place of a directory, or of the one that has a file, which a person knows by the second name.
+func placeOf(path, given string) *Place {
 	info, err := os.Stat(path)
 	if err != nil {
 		return &Place{Directory: path, why: err}
@@ -45,7 +53,7 @@ func placeOf(path string) *Place {
 	}
 	here, root, err := inOneForm(directory)
 	if errors.Is(err, ErrGitFailed) && !holdsRepository(directory) {
-		err = fmt.Errorf("%s is %w", legible.Name(directory), ErrNoRepository)
+		err = fmt.Errorf("%s is %w", legible.Name(given), ErrNoRepository)
 	}
 	if err != nil || !info.IsDir() {
 		here = path // whoever wanted a directory says that it is none
@@ -80,13 +88,14 @@ func inOneForm(directory string) (here, root string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	here, err = withoutLinks(directory)
-	if err != nil {
-		return directory, root, nil // git reads it, and what follows says why this cannot be read
-	}
 	told := filepath.Join(root, inside)
-	if told == here {
-		return here, root, nil
+	here, unresolved := withoutLinks(directory)
+	// Go resolves nothing that is below a junction, so the name of git goes first, where Go keeps it as it is.
+	if told == here || isResolved(told) && isSameDirectory(told, directory) {
+		return told, root, nil
+	}
+	if unresolved != nil {
+		return directory, root, nil // git reads it, and what follows says why this cannot be read
 	}
 	above := here
 	if inside != "" {
@@ -97,11 +106,18 @@ func inOneForm(directory string) (here, root string, err error) {
 	if of, below, err := placeByGit(above); err == nil && of == root && below == "" {
 		return here, above, nil
 	}
-	// Something led into the middle of the repository, whose root is not above it.
-	if isSameDirectory(told, here) {
-		return told, root, nil
-	}
 	return here, root, nil
+}
+
+// isResolved says whether Go finds no link on the way to a directory. Two names that differ as this system does not tell them
+// apart, as by the case of a letter on Windows, are one.
+func isResolved(path string) bool {
+	resolved, err := withoutLinks(path)
+	if err != nil {
+		return false
+	}
+	between, err := filepath.Rel(path, resolved)
+	return err == nil && between == "."
 }
 
 // placeByGit gives the root of the repository of a directory as git writes it, and the path from there to the directory, empty

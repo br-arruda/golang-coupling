@@ -49,6 +49,7 @@ func (m tied) generated() (file, content string) {
 // What a comparison tells of modules that move, change their paths and take the places of others is the same with the generated
 // code in git and with git told to ignore it, where the revision has it only where its module was.
 func TestAPlaceOfTheRevisionIsOfOneModuleOfNow(t *testing.T) {
+	t.Parallel()
 	api, old := tied{"api", "ex.com/api", writesA, hasA, "", nil}, tied{"old", "ex.com/old", callsO, hasO, "", nil}
 	at := func(module tied, directory string) tied { module.directory = directory; return module }
 	named := func(module tied, path string) tied { module.path = path; return module }
@@ -295,6 +296,7 @@ func TestAHubThatIsNewIsToldAlsoWhenAGeneratedNameThatItOrItsUserHadIsGone(t *te
 
 // A package that goes to another module, and a directory of a module that becomes another one, are told as with the code in git.
 func TestThePackagesOfOneModuleThatGoToAnotherAreToldAsWithTheirCodeInGit(t *testing.T) {
+	t.Parallel()
 	pkg := func(directory, path, use, declares, more string) map[string]string {
 		return map[string]string{
 			directory + "/web/web.go": "package web\n\nimport \"" + path + "/gen\"\n\nfunc Set() { " + use + " }\n" + more,

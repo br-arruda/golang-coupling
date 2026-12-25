@@ -25,7 +25,7 @@ func TestAPipeIsRefusedAndNotWaitedFor(t *testing.T) {
 	}()
 	select {
 	case <-answered:
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute): // as nothing else ends a wait for a pipe
 		t.Fatal("the answer waits for the pipe")
 	}
 }

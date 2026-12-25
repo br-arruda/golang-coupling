@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 var present = time.Date(2026, time.August, 31, 12, 0, 0, 0, time.UTC)
 
 func TestAPackageIsFoundInTheHistoryWhereverItsModuleIsAlsoThroughALink(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		module           string
 		throughLink      bool
@@ -33,7 +35,7 @@ func TestAPackageIsFoundInTheHistoryWhereverItsModuleIsAlsoThroughALink(t *testi
 	} {
 		t.Run(name, func(t *testing.T) {
 			repository := t.TempDir()
-			git(t, repository, "init", "--quiet", "--initial-branch=main")
+			startRepository(t, repository)
 			below := filepath.Join(repository, filepath.FromSlash(test.module))
 			commitChange(t, repository, filepath.Join(below, "main.go"), filepath.Join(below, "pricing", "rules.go"))
 			commitChange(t, repository, filepath.Join(below, "pricing", "rules.go"))
@@ -91,6 +93,50 @@ func gitAt(t *testing.T, directory string, at time.Time, arguments ...string) {
 	command.Env = append(command.Env, "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("this test needs git: git %v: %v\n%s", arguments, err, output)
+	}
+}
+
+// newRepository has the files that git gives to a new repository on this machine, by their paths, and nil for a directory.
+var newRepository = sync.OnceValues(func() (map[string][]byte, error) {
+	directory, err := os.MkdirTemp("", "new-repository-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(directory) }()
+	command := exec.Command("git", "init", "--quiet", "--initial-branch=main", "--template=", directory)
+	command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
+	if output, err := command.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("this test needs git: git init: %w\n%s", err, output)
+	}
+	files := map[string][]byte{}
+	return files, filepath.WalkDir(directory, func(path string, entry os.DirEntry, err error) error {
+		inside, notInside := filepath.Rel(directory, path)
+		if err := errors.Join(err, notInside); err != nil || entry.IsDir() {
+			files[inside] = nil
+			return err
+		}
+		files[inside], err = os.ReadFile(path)
+		return err
+	})
+})
+
+// startRepository does what git init does. Each test wants a repository or more, and to write its few files costs less than to
+// start a program, which on Windows takes long.
+func startRepository(t *testing.T, directory string) {
+	t.Helper()
+	files, err := newRepository()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range files {
+		if content == nil {
+			err = os.MkdirAll(filepath.Join(directory, name), 0o750)
+			if err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		write(t, filepath.Join(directory, name), string(content))
 	}
 }
 
@@ -163,11 +209,42 @@ func daysBack(number int) []time.Time {
 	return all
 }
 
-// writeCommit adds a commit of the branch main with these files to what importCommits reads.
-func writeCommit(commits *strings.Builder, at time.Time, from string, files map[string]string) {
+// repositoryAfter is a repository with a commit of the first files, and one for each of the others, with the changes that
+// commitFiles would make. One process of git writes them all.
+func repositoryAfter(t *testing.T, first map[string]string, commits ...map[string]string) string {
+	t.Helper()
+	root := realDirectory(t)
+	startRepository(t, root)
+	var written strings.Builder
+	has := map[string]string{}
+	for _, files := range append([]map[string]string{first}, commits...) {
+		before, given := maps.Clone(has), maps.Clone(files)
+		var removed []string
+		for name, content := range files {
+			if has[name] = content; content == "" {
+				delete(has, name)
+				delete(given, name)
+				removed = append(removed, name)
+			}
+		}
+		if maps.Equal(before, has) {
+			t.Fatalf("a commit changes nothing: %v", files)
+		}
+		writeCommit(&written, present.AddDate(0, 0, -9), "", given, removed...)
+	}
+	importCommits(t, root, written.String())
+	git(t, root, "reset", "--quiet", "--hard")
+	return root
+}
+
+// writeCommit adds a commit of the branch main with these files to what importCommits reads, which removes others.
+func writeCommit(commits *strings.Builder, at time.Time, from string, files map[string]string, removed ...string) {
 	fmt.Fprintf(commits, "commit refs/heads/main\ncommitter Someone <someone@example.com> %d +0000\ndata 8\na change\n%s", at.Unix(), from)
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		fmt.Fprintf(commits, "M 100644 inline %s\ndata %d\n%s\n", name, len(files[name]), files[name])
+	}
+	for _, name := range removed {
+		fmt.Fprintf(commits, "D %s\n", name)
 	}
 }
 

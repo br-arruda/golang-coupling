@@ -29,7 +29,7 @@ func partialCloneOf(t *testing.T, repository, filter string) string {
 func TestWhatAPartialCloneLacksLowersNoSeverity(t *testing.T) {
 	t.Parallel()
 	repository := directoryOf(t, writesAVariable)
-	git(t, repository, "init", "--quiet", "--initial-branch=main")
+	startRepository(t, repository)
 	git(t, repository, "add", "--all")
 	gitAt(t, repository, present.AddDate(-1, 0, 0), "commit", "--quiet", "--message", "before the window")
 	commitChanges(t, repository, 26, filepath.Join(repository, "internal", "rates", "now.go"))
@@ -70,6 +70,7 @@ func TestAPartialCloneWithoutTheListsOfFilesHasNoHistory(t *testing.T) {
 
 // The error of a revision and the note of a history say the same of what the person has to do.
 func TestAPartialCloneWithoutTheRevisionGivesTheRemedyOfTheNoteOfItsHistory(t *testing.T) {
+	t.Parallel()
 	repository := shopThatChanged(t)
 	for filter, lacks := range map[string]string{"blob:none": "files to read (3 of 5)", "tree:0": "lists of the files in directories (at least 1)"} {
 		clone := filepath.Join(partialCloneOf(t, repository, filter), "services", "shop")

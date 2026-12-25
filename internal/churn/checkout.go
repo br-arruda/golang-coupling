@@ -37,18 +37,14 @@ type checkout struct {
 
 func checkoutOf(root string) (checkout, error) {
 	index, err := indexOf(root, root)
-	return checkout{
-		root: root, hasNoLinks: setting(root, "core.symlinks") == "false", hasRules: setting(root, "core.sparseCheckout") == "true", index: index,
-	}, err
-}
-
-// setting is what a setting of git that is true or false says for a directory, empty where it is not there.
-func setting(directory, name string) string {
-	value, err := git(directory, "", "config", "--type=bool", "--get", name)
-	if err != nil { // which is also how git says that it is not there
-		return ""
+	// Both settings are asked at once. That none is there is also an error of git, and the last value of one counts.
+	settings, _ := git(root, "", "config", "--type=bool", "--get-regexp", `^core\.(symlinks|sparsecheckout)$`)
+	is := map[string]string{}
+	for setting := range strings.Lines(settings) {
+		name, value, _ := strings.Cut(strings.TrimSpace(setting), " ")
+		is[name] = value
 	}
-	return strings.TrimSpace(value)
+	return checkout{root: root, hasNoLinks: is["core.symlinks"] == "false", hasRules: is["core.sparsecheckout"] == "true", index: index}, err
 }
 
 // isLink is true also for a link that is there against the setting, which may be newer.
@@ -152,7 +148,7 @@ type Absent struct {
 // reads no content, and asks for none. It asks also a git that is not supported, whose answer to this is the same: without it,
 // the code that is left out would look like code that nobody has.
 func NotCheckedOut(directory string) (root string, absent Absent, err error) {
-	return placeOf(directory).NotCheckedOut()
+	return placeOf(directory, directory).NotCheckedOut()
 }
 
 // NotCheckedOut is the function of this name for a place that was found.

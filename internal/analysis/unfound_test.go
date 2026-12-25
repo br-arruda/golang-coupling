@@ -12,7 +12,9 @@ import (
 )
 
 // In each project the packages of the test use the hub in thirty commits, and a file of it is read, left out by the
-// configuration, left out by the checkout, or built only with a tag.
+// configuration, left out by the checkout, or built only with a tag. The configuration leaves it out for
+// every case, and the others for one of each kind: a name of a function, a type that another rests on, and a variable whose
+// file changes or not.
 func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 	t.Parallel()
 	const (
@@ -45,26 +47,27 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 		read, not func(commit int) string // the two files of the hub, the second one left out
 		is        [2]balance.Severity     // with the file and without it
 		says      [2]string
+		inEachWay bool
 	}{
 		"a function that changes": {calls,
 			kept, func(commit int) string { return "package hub\n" + gone(changing(commit)) },
-			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25" + offered + medium}},
+			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25" + offered + medium}, true},
 		"a function that changes, beside one that was found": {together(usersOfHub(20, "var X = hub.Gone()"), both),
 			kept, func(commit int) string { return "package hub\n" + gone(changing(commit)) },
-			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25" + offered + medium}},
+			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25" + offered + medium}, false},
 		"a function that a commit takes away and another brings back": {calls,
 			kept, func(commit int) string { return "package hub\n" + map[bool]string{false: gone(1)}[commit == 3] },
-			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "none" + used + low, dependents + "1" + offered + low}},
+			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "none" + used + low, dependents + "1" + offered + low}, false},
 		"a function beside others that come and go": {calls,
 			kept, func(commit int) string {
 				return "package hub\n" + gone(1) + constantsFrom(commit+1) + fmt.Sprintf("\ntype inside%d struct{ N int }\n", commit+1)
 			},
-			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "none" + used + low, dependents + "none" + offered + low}},
+			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "none" + used + low, dependents + "none" + offered + low}, false},
 		"a function that gets another name": {calls,
 			kept, func(commit int) string {
 				return "package hub\n" + strings.Replace(gone(1), "Gone", map[bool]string{true: "Old", false: "Gone"}[commit < 3], 1)
 			},
-			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "1" + used + low, dependents + "1" + offered + low}},
+			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "1" + used + low, dependents + "1" + offered + low}, false},
 		"a function, with versions that cannot be parsed": {calls,
 			kept, func(commit int) string {
 				return "package hub\n" + gone(changing(commit)/5) + map[bool]string{true: "<<<<<<<\n"}[commit == 28]
@@ -72,17 +75,17 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{
 				dependents + "7" + used + ", counting 2 that may have, as a version of a file could not be parsed" + medium,
 				dependents + "7 of them changed a declaration that it offers, counting 2 that may have, as a version of a file could not be parsed; " +
-					"any such change counts, as 1 name that others use of it was not found in what was read" + medium}},
+					"any such change counts, as 1 name that others use of it was not found in what was read" + medium}, false},
 		"a function of which only the inside changes": {calls,
 			kept, func(commit int) string { return fmt.Sprintf("package hub\n\nfunc Gone() int { return %d }\n", commit) },
-			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "none" + used + low, dependents + "none" + offered + low}},
+			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "none" + used + low, dependents + "none" + offered + low}, false},
 		"a method of a type that a function gives": {usersOfHub(21, "var X = hub.New().Do()"),
 			func(commit int) string { return kept(commit) + "\nfunc New() *Client { return nil }\n" },
 			func(commit int) string {
 				return fmt.Sprintf("package hub\n\ntype Client struct{}\n\nfunc (*Client) Do() [%d]int { panic(0) }\n", changing(commit))
 			},
 			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25 of them changed a declaration that it offers; " +
-				"any such change counts, as 1 declaration that others use of it (New) rests on a type that was not found in what was read" + medium}},
+				"any such change counts, as 1 declaration that others use of it (New) rests on a type that was not found in what was read" + medium}, true},
 		"a field of what an iterator that is written as a function gives": {usersOfHub(21, "func F() {\n\tfor t := range hub.All() {\n\t\t_ = t.F\n\t}\n}"),
 			func(commit int) string {
 				return kept(commit) + "\nfunc All() func(yield func(*Client) bool) { return nil }\n"
@@ -91,19 +94,19 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 				return fmt.Sprintf("package hub\n\ntype Client struct{ F [%d]int }\n", changing(commit))
 			},
 			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25 of them changed a declaration that it offers; " +
-				"any such change counts, as 1 declaration that others use of it (All) rests on a type that was not found in what was read" + medium}},
+				"any such change counts, as 1 declaration that others use of it (All) rests on a type that was not found in what was read" + medium}, false},
 		"a method, in a file of its own, of a type that was read": {usersOfHub(21, "var X = hub.New().Do()"),
 			func(commit int) string { return kept(commit) + client },
 			func(commit int) string {
 				return fmt.Sprintf("package hub\n\nfunc (*Client) Do() [%d]int { panic(0) }\n", changing(commit))
 			},
-			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25" + offered + medium}},
+			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25" + offered + medium}, false},
 		"a method that a commit takes away and another brings back": {usersOfHub(21, "var X = hub.New().Do()"),
 			func(commit int) string { return kept(commit) + client },
 			func(commit int) string {
 				return "package hub\n" + map[bool]string{false: "\nfunc (*Client) Do() int { panic(0) }\n"}[commit == 3]
 			},
-			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "none" + used + low, dependents + "1" + offered + low}},
+			[2]balance.Severity{balance.Low, balance.Low}, [2]string{dependents + "none" + used + low, dependents + "1" + offered + low}, false},
 		"a method of a type that embeds one from outside the project": {usersOfHub(21, "var X = hub.New().Do()"),
 			func(commit int) string {
 				return "package hub\n\nimport \"example.org/outside\"\n\ntype Client struct{ outside.Meta }\n\nfunc New() *Client { return nil }\n" +
@@ -112,29 +115,29 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 			func(commit int) string {
 				return fmt.Sprintf("package hub\n\nfunc (*Client) Do() [%d]int { panic(0) }\n", changing(commit))
 			},
-			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25" + offered + medium}},
+			[2]balance.Severity{balance.Medium, balance.Medium}, [2]string{dependents + "25" + used + medium, dependents + "25" + offered + medium}, false},
 		"a variable that changes": {writerOfHub,
 			kept, func(commit int) string { return fmt.Sprintf("package hub\n\nvar Now = %d\n", changing(commit)) },
-			[2]balance.Severity{balance.High, balance.High}, [2]string{altered + ").", altered + untold}},
+			[2]balance.Severity{balance.High, balance.High}, [2]string{altered + ").", altered + untold}, true},
 		"a variable that does not change, in the file of a function that does": {writerOfHub,
 			kept, func(commit int) string { return "package hub\n\nvar Now = 1\n" + gone(changing(commit)) },
-			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, ofHub + untold}},
+			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, ofHub + untold}, false},
 		"a variable that gets its name, in the file of a function that changes": {writerOfHub,
 			kept, func(commit int) string {
 				return "package hub\n\nvar " + map[bool]string{true: "Old", false: "Now"}[commit < 20] + " = 1\n" + gone(changing(commit))
 			},
-			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, ofHub + untold}},
+			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, ofHub + untold}, false},
 		"a variable that a commit adds, in the file of a function that changes": {writerOfHub,
 			kept, func(commit int) string {
 				return "package hub\n" + map[bool]string{false: "\nvar Now = 1\n"}[commit < 0] + gone(changing(commit))
 			},
-			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, ofHub + untold}},
+			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, ofHub + untold}, false},
 		"a variable that does not change, beside the file of a function that does": {writerOfHub,
 			func(commit int) string {
 				return "package hub\n" + gone(changing(commit)) + fmt.Sprintf("\nvar inside = %d\n", commit)
 			},
 			func(int) string { return "package hub\n\nvar Now = 1\n" },
-			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, busy + "may have changed the variable, as " + lacks + untold}},
+			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, busy + "may have changed the variable, as " + lacks + untold}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			hub := func(commit int) map[string]string {
@@ -143,20 +146,21 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 			repository := repositoryThatChanged(t, together(hub(-1), test.users), hub)
 			settings := filepath.Join(repository, "settings.toml")
 			write(t, settings, "[analysis]\nexclude = ['hub/gone.go']\n")
-			sparse := checkoutOf(t, repository, "--sparse")
-			git(t, sparse, "sparse-checkout", "set", "--no-cone", "/*", "!/hub/gone.go")
-			tagged := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
-				files := hub(commit)
-				files["hub/gone.go"] = "//go:build enterprise\n\n" + files["hub/gone.go"]
-				return files
-			})
-			forPlatform := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
-				return map[string]string{"hub/hub.go": test.read(commit), "hub/gone_linux.go": "//go:build enterprise\n\n" + test.not(commit)}
-			})
-			for how, options := range map[string]analysis.Options{
-				"read": {Path: repository}, "left out": {Path: repository, ConfigurationFile: settings}, "not checked out": {Path: sparse},
-				"behind a tag": {Path: tagged}, "behind a tag, for a platform": {Path: forPlatform},
-			} {
+			ways := map[string]analysis.Options{"read": {Path: repository}, "left out": {Path: repository, ConfigurationFile: settings}}
+			if test.inEachWay {
+				sparse := checkoutOf(t, repository, "--sparse")
+				git(t, sparse, "sparse-checkout", "set", "--no-cone", "/*", "!/hub/gone.go")
+				tagged := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
+					files := hub(commit)
+					files["hub/gone.go"] = "//go:build enterprise\n\n" + files["hub/gone.go"]
+					return files
+				})
+				forPlatform := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
+					return map[string]string{"hub/hub.go": test.read(commit), "hub/gone_linux.go": "//go:build enterprise\n\n" + test.not(commit)}
+				})
+				ways["not checked out"], ways["behind a tag"], ways["behind a tag, for a platform"] = analysis.Options{Path: sparse}, analysis.Options{Path: tagged}, analysis.Options{Path: forPlatform}
+			}
+			for how, options := range ways {
 				at := 1
 				if how == "read" {
 					at = 0

@@ -79,6 +79,7 @@ func TestNoFlagTouchesTheDirectoryOfGitWhateverTheFormOfTheIndex(t *testing.T) {
 		return clone
 	}
 	binary := built(t)
+	const whole = "a sparse index, a staged file and one that the rules leave out"
 	for name, prepared := range map[string]func(t *testing.T) string{
 		"a sparse index": sparse,
 		"a sparse index and a staged file": func(t *testing.T) string {
@@ -86,7 +87,7 @@ func TestNoFlagTouchesTheDirectoryOfGitWhateverTheFormOfTheIndex(t *testing.T) {
 			stage(t, clone, "82")
 			return clone
 		},
-		"a sparse index, a staged file and one that the rules leave out": func(t *testing.T) string {
+		whole: func(t *testing.T) string {
 			clone := sparse(t)
 			stage(t, clone, "82")
 			write(t, filepath.Join(clone, "internal", "rates", "now.go"), "package rates\n\nvar Current = 1\n")
@@ -115,10 +116,12 @@ func TestNoFlagTouchesTheDirectoryOfGitWhateverTheFormOfTheIndex(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			clone := prepared(t)
-			for _, flags := range []string{
-				"", "--summary", "--json", "--check", "--ai", "--hotspots", "--deps", "--impact cmd/shop", "--trace Port",
-				"--baseline HEAD", "--baseline HEAD~1", "--check --baseline HEAD~1", "--history=3", "--changed-since HEAD", "--changed-since HEAD~1",
-			} {
+			asks := []string{"", "--baseline HEAD~1", "--history=3", "--changed-since HEAD~1"} // each asks git for what no other does
+			if name == whole {
+				asks = append(asks, "--summary", "--json", "--check", "--ai", "--hotspots", "--deps", "--impact cmd/shop", "--trace Port",
+					"--baseline HEAD", "--check --baseline HEAD~1", "--changed-since HEAD")
+			}
+			for _, flags := range asks {
 				wantUntouched(t, filepath.Join(clone, ".git"), "golang-coupling "+flags, func() {
 					var stderr strings.Builder
 					if run(append(strings.Fields(flags), clone), present, &strings.Builder{}, &stderr); stderr.Len() != 0 {
