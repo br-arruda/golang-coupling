@@ -90,6 +90,10 @@ where the project is built with it: by a local `replace`, a `go.work` or an impo
 it. Its volatility is then not known unless `.coupling.toml` declares it, as the history that is read
 is not its own. Any other is left out, and a note says so.
 
+Two modules there may declare one path, as a copy and its original. Each is then named with its
+directory, as `example.com/shop(copy)/store`, and an import is of the one that the build takes. Where
+nothing says which, it counts as the worst of them, and a note names them.
+
 This is what it says of this repository. The history of git changes with every commit, so `--no-git`
 leaves it out of this example; leave the flag out on your project.
 
