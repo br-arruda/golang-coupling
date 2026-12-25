@@ -523,7 +523,7 @@ test('a picture that is wider than its frame opens on the package that changes, 
 test('what was pressed in the picture has the focus again when it is closed, a box or a line, and the page stays where it is', async () => {
     // What the server gave for ./pkg/chart/common of Helm, whose lines are as high as the screen.
     const told = JSON.parse(readFileSync(new URL('helm.json', import.meta.url), 'utf8'));
-    const close = { Escape: browser => browser.key('Escape'), Close: browser => browser.touch(browser.element('.close')) };
+    const close = { Escape: browser => browser.key('Escape'), Close: browser => browser.touch(browser.element('.close')), Back: browser => browser.back() };
     for (const [screen, width, start] of [[1280, 840, 480], [390, 358, 3500]]) {
         for (const [how, closeIn] of Object.entries(close)) {
             const inPicture = inFrame(width, start);
@@ -536,13 +536,14 @@ test('what was pressed in the picture has the focus again when it is closed, a b
             for (const link of pressed) {
                 const { top, bottom } = link.getBoundingClientRect();
                 scrollTo(0, Math.max(0, scrollY + (top + bottom) / 2 - 300)); // where a person has its middle in sight
+                const pressedAt = browser.scroll;
                 await browser.touch(link);
                 assert.equal(browser.focused, 'chosen');
-                const before = browser.scroll;
+                const want = how === 'Back' ? pressedAt : browser.scroll; // the way back has the page as it was left
                 await closeIn(browser);
                 const what = `${link.attributes.class} ${link.attributes.href}, ${how} at ${screen} px`;
                 assert.ok(document.activeElement === link, `${what}: the focus is on ${document.activeElement.attributes.class}`);
-                assert.equal(browser.scroll, before, what);
+                assert.equal(browser.scroll, want, what);
             }
         }
     }
