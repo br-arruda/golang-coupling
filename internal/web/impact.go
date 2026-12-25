@@ -1,0 +1,63 @@
+package web
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+)
+
+// impacts gives the impact of a change of a package. It is as Analyzed has it: nothing is concluded here.
+type impacts func(name string, maxDepth int) ([]byte, error)
+
+// impactAsked is what a request asks for: the package by any name that --impact takes, and the limit of the search as
+// --max-depth has it, 0 for none.
+type impactAsked struct {
+	name     string
+	maxDepth int
+}
+
+func (i impacts) answer(w http.ResponseWriter, query string) {
+	asked, refused := impactIn(query)
+	if refused != nil {
+		refuse(w, refused.status, refused.why)
+		return
+	}
+	document, err := i(asked.name, asked.maxDepth)
+	if err != nil {
+		refuse(w, http.StatusNotFound, err.Error())
+		return
+	}
+	give(w, file{"application/json", document})
+}
+
+// impactIn takes each name once.
+func impactIn(query string) (impactAsked, *refusal) {
+	var asked impactAsked
+	wrong := func(format string, a ...any) (impactAsked, *refusal) {
+		return impactAsked{}, &refusal{http.StatusBadRequest, fmt.Sprintf(format, a...)}
+	}
+	values, err := url.ParseQuery(query)
+	if err != nil {
+		return wrong("The address cannot be read.")
+	}
+	for name, given := range values {
+		if len(given) != 1 || given[0] == "" {
+			return wrong("The address has to say one value of %q.", name)
+		}
+		switch name {
+		case "package":
+			asked.name = given[0]
+		case "max-depth":
+			if asked.maxDepth, err = strconv.Atoi(given[0]); err != nil || asked.maxDepth < 1 {
+				return wrong("The limit %q is no number of steps: it is a whole number, from 1.", given[0])
+			}
+		default:
+			return wrong("The address has %q, and what a change reaches is asked with package and max-depth.", name)
+		}
+	}
+	if asked.name == "" {
+		return wrong("The address has to say the package that changes.")
+	}
+	return asked, nil
+}

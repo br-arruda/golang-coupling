@@ -1,0 +1,261 @@
+package output
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
+)
+
+func panelImpactIn(t *testing.T, impact PanelImpact) panelImpactDocument {
+	t.Helper()
+	var told panelImpactDocument
+	if err := json.Unmarshal([]byte(written(t, impact)), &told); err != nil {
+		t.Fatal(err)
+	}
+	return told
+}
+
+// told has a line for each package of a group: its path to the one that changes, and what is said of a coupling with it.
+func (d panelImpactDocument) told(group int) string {
+	var lines []string
+	for _, place := range d.Groups[group].Reached {
+		each := d.Reached[place]
+		names := listOf(each.Path, func(node int) string { return d.Nodes[node].Name })
+		lines = append(lines, strings.TrimSpace(fmt.Sprintf("%d %s %s", each.Steps, strings.Join(names, " → "), each.Strengths)))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// joining adds to a project a package that calls another of it.
+func joining(project *coupling.Project, directory, target string) {
+	pkg := in(directory)
+	project.AddPackage(pkg)
+	project.Describe(pkg, coupling.Traits{Directory: directoryOf(pkg)})
+	refer(project, pkg, in(target), coupling.Call)
+}
+
+func wantSame(t *testing.T, of string, got, want any) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s: got\n%v\nwant\n%v", of, got, want)
+	}
+}
+
+func TestThePanelTellsApartWhoDependsOnAPackageDirectlyAndThroughOthersWithThePaths(t *testing.T) {
+	got := panelImpactIn(t, PanelImpact{Impact: impactOn(shop(), "internal/store"), Ties: TiesOf(shop())})
+
+	wantSame(t, "title", got.Title, "What a change of ./internal/store may reach")
+	wantSame(t, "summary", got.Summary, "6 packages, 75% of the project: 4 depend on it directly, and 2 through others, up to 2 steps away.")
+	wantSame(t, "directly", got.told(0), "1 ./internal/store → ./internal/billing Model\n1 ./internal/store → ./internal/order Functional\n"+
+		"1 ./internal/store → ./internal/store/memory Functional\n1 ./internal/store → ./internal/store/sql Model")
+	wantSame(t, "through others", got.told(1), "2 ./internal/store → ./internal/store/sql → ./cmd/shop\n2 ./internal/store → ./internal/billing → ./internal/api")
+	wantSame(t, "order", got.Groups[1].Text, "The nearest first, and those of one distance in the order of their names. "+
+		"Each has one of the shortest paths to the package that changes, and there may be others.")
+	wantSame(t, "attention", got.Attention, panelAttention{"MEDIUM", "50 of 100", "A heuristic of the attention that a change asks for, not a probability of failure."})
+	wantSame(t, "depths", got.Depths, []panelDepth{{1, 4}, {0, 6}})
+	wantSame(t, "the package", got.Nodes[got.Package], panelImpactNode{"internal/store", "./internal/store"})
+	for i, each := range got.Couplings {
+		if path, steps := got.Reached[i].Path, got.Reached[i].Steps; each.From != path[steps] || each.To != path[steps-1] || each.Direct != (steps == 1) {
+			t.Errorf("the coupling %d is %+v, want the last step of %v", i, each, path)
+		}
+	}
+	wantSame(t, "picture", got.Picture, panelImpactPicture{Couplings: []int{0, 1, 2, 3, 4, 5}})
+}
+
+// The panel is one more output of the search of --impact, and never a second search.
+func TestThePanelReachesWhatTheImpactDocumentReachesByTheSamePaths(t *testing.T) {
+	project := shop()
+	for _, pkg := range project.Packages() {
+		for _, depth := range []int{0, 1, 2} {
+			impact := Impact{Summary: Summary{Project: project}, Of: pkg, MaxDepth: depth}
+			got, want := panelImpactIn(t, PanelImpact{Impact: impact}), ImpactJSON{Impact: impact}.document().Cascading
+
+			var paths, wanted []string
+			for _, each := range got.Reached {
+				names := listOf(each.Path, func(node int) string { return got.Nodes[node].Path })
+				paths = append(paths, strings.Join(names, " "))
+			}
+			for _, each := range want.Paths {
+				wanted = append(wanted, strings.ReplaceAll(strings.Join(each.Path, " "), module+"/", ""))
+			}
+			slices.Sort(paths)
+			slices.Sort(wanted)
+			if !slices.Equal(paths, wanted) || got.Cut != want.Cut || got.Total != want.Affected {
+				t.Errorf("%s up to %d: the panel has\n%v\n(%d, cut: %t)\nand --impact\n%v\n(%d, cut: %t)", pkg.ImportPath, depth, paths, got.Total, got.Cut, wanted, want.Affected, want.Cut)
+			}
+		}
+	}
+}
+
+func TestASearchOfThePanelThatWasCutSaysThatItsNumbersAreLowerBounds(t *testing.T) {
+	project := hub(2, 1)
+	joining(project, "farther", "far/0")
+	at := func(depth int) panelImpactDocument {
+		impact := impactOn(project, "internal/store")
+		impact.MaxDepth = depth
+		return panelImpactIn(t, PanelImpact{Impact: impact})
+	}
+
+	one := at(1)
+	wantSame(t, "summary of one step", one.Summary, "At least 2 packages, at least 40% of the project: 2 depend on it directly, and more through others. "+
+		"The search went no farther than 1 step, so the numbers are a lower bound.")
+	wantSame(t, "group of one step", one.Groups[1], panelImpactGroup{"Depend on it through others", "The search went no farther than 1 step, and there are more beyond it.", 0, true, []int{}})
+	if one.Groups[0].AtLeast || !strings.HasPrefix(one.Attention.Score, "at least ") {
+		t.Errorf("the direct ones are all found, and the score may be higher: %+v, %+v", one.Groups[0], one.Attention)
+	}
+	two := at(2)
+	wantSame(t, "summary of two steps", two.Summary, "At least 3 packages, at least 60% of the project: 2 depend on it directly, and at least 1 through others. "+
+		"The search went no farther than 2 steps, so the numbers are a lower bound.")
+	if text := two.Groups[1].Text; !two.Groups[1].AtLeast || !strings.HasSuffix(text, " There are more beyond 2 steps.") {
+		t.Errorf("through others, at least: %t, %q", two.Groups[1].AtLeast, text)
+	}
+	for _, whole := range []panelImpactDocument{at(3), at(9), at(0)} {
+		if whole.Cut || strings.Contains(whole.Summary+whole.Groups[1].Text+whole.Attention.Score, "least") || whole.Total != 4 {
+			t.Errorf("a search that found all says %q and %q", whole.Summary, whole.Groups[1].Text)
+		}
+	}
+	wantSame(t, "depths", one.Depths, []panelDepth{{1, 2}, {2, 3}, {0, 4}})
+}
+
+func TestThePanelTellsWhichPackagesAreTheFarthest(t *testing.T) {
+	project := hub(1, 2)
+	joining(project, "farther", "far/0")
+	of := func(maxDepth int) (text, paths string) {
+		impact := impactOn(project, "internal/store")
+		impact.MaxDepth = maxDepth
+		got := panelImpactIn(t, PanelImpact{Impact: impact})
+		if got.Farthest == nil {
+			return "", ""
+		}
+		got.Groups[0].Reached = got.Farthest.Reached
+		return got.Farthest.Text, got.told(0)
+	}
+
+	for limit, want := range map[int][2]string{
+		0: {"The farthest is 3 steps away.", "3 ./internal/store → ./near/0 → ./far/0 → ./farther"},
+		2: {"The farthest of those found are 2 packages, each 2 steps away.", "2 ./internal/store → ./near/0 → ./far/0\n2 ./internal/store → ./near/0 → ./far/1"},
+		1: {"", ""},
+	} {
+		text, paths := of(limit)
+		wantSame(t, fmt.Sprintf("up to %d", limit), [2]string{text, paths}, want)
+	}
+}
+
+func TestThePanelOffersTheFirstLimitsOfTheSearchAndTheOneOfTheAddress(t *testing.T) {
+	project := hub(1, 0)
+	joining(project, "chain/2", "near/0")
+	for i := 3; i <= 9; i++ {
+		joining(project, fmt.Sprintf("chain/%d", i), fmt.Sprintf("chain/%d", i-1))
+	}
+	first := []panelDepth{{1, 1}, {2, 2}, {3, 3}, {4, 4}, {5, 5}}
+	for limit, more := range map[int][]panelDepth{0: {{0, 9}}, 3: {{0, 9}}, 7: {{7, 7}, {0, 9}}, 9: {{0, 9}}, 20: {{0, 9}}} {
+		impact := impactOn(project, "internal/store")
+		impact.MaxDepth = limit
+		wantSame(t, fmt.Sprintf("up to %d", limit), panelImpactIn(t, PanelImpact{Impact: impact}).Depths, append(slices.Clone(first), more...))
+	}
+}
+
+func TestAPackageThatNothingDependsOnHasNoPathInThePanel(t *testing.T) {
+	got := panelImpactIn(t, PanelImpact{Impact: impactOn(shop(), "internal/store/memory")})
+
+	wantSame(t, "summary", got.Summary, "No package of the project depends on it, so a change of it reaches no other.")
+	wantSame(t, "groups", got.Groups, []panelImpactGroup{
+		{"Depend on it directly", "No package of the project does.", 0, false, []int{}}, {"Depend on it through others", "No package of the project does.", 0, false, []int{}},
+	})
+	wantSame(t, "picture", got.Picture, panelImpactPicture{[]int{}, "There is no path to draw."})
+	wantSame(t, "depths", got.Depths, []panelDepth{{0, 0}})
+}
+
+func TestThePictureOfAnImpactHasAllThePathsWhileAPersonCanFollowThem(t *testing.T) {
+	project := hub(20, 20)
+	for i := range 20 {
+		joining(project, fmt.Sprintf("third/%02d", i), "far/0")
+	}
+
+	whole := panelImpactIn(t, PanelImpact{Impact: impactOn(project, "internal/store")}).Picture
+
+	wantSame(t, "60 lines in steps of 20", []any{len(whole.Couplings), whole.Text}, []any{60, ""})
+}
+
+// Those are what a person cannot take from the list at a glance, and the direct ones are.
+func TestThePictureOfAnImpactThatNobodyCouldFollowHasThePathsToTheFarthest(t *testing.T) {
+	one := hub(20, 21)
+	joining(one, "third", "far/0")
+	long := hub(1, 0) // 21 chains of 4 packages after the direct one
+	for i := range 21 {
+		joining(long, fmt.Sprintf("a/%02d", i), "near/0")
+		joining(long, fmt.Sprintf("b/%02d", i), fmt.Sprintf("a/%02d", i))
+		joining(long, fmt.Sprintf("c/%02d", i), fmt.Sprintf("b/%02d", i))
+		joining(long, fmt.Sprintf("d/%02d", i), fmt.Sprintf("c/%02d", i))
+	}
+	for _, test := range []struct {
+		project *coupling.Project
+		ends    int
+		lines   int
+		text    string
+	}{
+		{one, 1, 3, "Nobody could follow a picture of 42 packages, so it has only the path to the farthest. The list has them all."},
+		{hub(3, 21), 20, 21, "Nobody could follow a picture of 24 packages, so it has only the paths to 20 of the 21 farthest. The list has them all."},
+		{long, 14, 57, "Nobody could follow a picture of 85 packages, so it has only the paths to 14 of the 21 farthest. The list has them all."},
+		{hub(21, 0), 0, 0, "Nobody could follow a picture of 21 packages, and each depends on it directly, so there is no path to draw. The list has them all."},
+	} {
+		got := panelImpactIn(t, PanelImpact{Impact: impactOn(test.project, "internal/store")})
+
+		wantSame(t, "text", got.Picture.Text, test.text)
+		if len(got.Picture.Couplings) != test.lines || !slices.IsSorted(got.Picture.Couplings) {
+			t.Errorf("the lines are %v, want %d in their order", got.Picture.Couplings, test.lines)
+		}
+		ends := 0
+		for _, line := range got.Picture.Couplings {
+			steps := got.Reached[line].Steps
+			if steps > 1 && !slices.ContainsFunc(got.Picture.Couplings, func(other int) bool { return got.Couplings[other].From == got.Couplings[line].To }) {
+				t.Errorf("the line %d starts a path in the middle", line)
+			}
+			if got.Farthest != nil && slices.Contains(got.Farthest.Reached, line) {
+				ends++
+			}
+		}
+		wantSame(t, "the farthest that are drawn", ends, test.ends)
+	}
+}
+
+func TestThePictureOfTwoOrMoreFarthestThatFitHasAllOfThem(t *testing.T) {
+	project := hub(20, 21)
+	joining(project, "third/a", "far/0")
+	joining(project, "third/b", "far/1")
+
+	got := panelImpactIn(t, PanelImpact{Impact: impactOn(project, "internal/store")}).Picture
+
+	wantSame(t, "text", got.Text, "Nobody could follow a picture of 43 packages, so it has only the paths to the 2 farthest. The list has them all.")
+}
+
+// The notes about the history bear on a finding, and not on who depends on a package.
+func TestThePanelSaysThatWhatWasNotReadOfTheCodeMayDependOnThePackage(t *testing.T) {
+	impact := impactOn(shop(), "internal/store")
+	notes := []manifest.Note{{Name: "shallow-history"}, {Name: "files-not-built"}, {Name: "type-errors"}}
+	for count, want := range []string{
+		"", "", "A note of this run tells what was not read of the code: more packages may depend on it there.",
+		"2 notes of this run tell what was not read of the code: more packages may depend on it there.",
+	} {
+		impact.Manifest = manifest.Manifest{Notes: notes[:count]}
+		wantSame(t, fmt.Sprintf("%d notes", count), panelImpactIn(t, PanelImpact{Impact: impact}).NotRead, want)
+	}
+}
+
+func TestTheRootOfTheProjectHasWordsForItsNameInItsImpact(t *testing.T) {
+	project := shop()
+	root := coupling.Package{ModulePath: module, ImportPath: module}
+	project.AddPackage(root)
+	project.Describe(root, coupling.Traits{Directory: directoryOf(root)})
+
+	got := panelImpactIn(t, PanelImpact{Impact: Impact{Summary: Summary{Project: project}, Of: root}})
+
+	wantSame(t, "title", got.Title, "What a change of the package at the root of the project may reach")
+	wantSame(t, "path", got.Nodes[got.Package], panelImpactNode{".", "."})
+}

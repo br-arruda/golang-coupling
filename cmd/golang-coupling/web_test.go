@@ -124,6 +124,50 @@ func TestTheGraphHasEachCouplingOfTheDocumentWithItsIssue(t *testing.T) {
 	}
 }
 
+// Each package is asked for by the path that the panel names it by, which has to mean that package alone.
+func TestThePanelReachesFromEachPackageWhatTheImpactPrints(t *testing.T) {
+	root := projectOf(t, chain)
+	served := serving(t, exec.Command(built(t), "--web", "--no-open", "--port", freePort(t), "--no-git", root))
+	for _, path := range ofEach(fieldsOf(t, served.get(t, "/api/panel"))["packages"], "path") {
+		for _, limit := range []string{"", "1", "2"} {
+			args, address := []string{"--no-git", "--json", "--impact", path.(string)}, "/api/impact?package="+url.QueryEscape(path.(string))
+			if limit != "" {
+				args, address = append(args, "--max-depth", limit), address+"&max-depth="+limit
+			}
+			printed := fieldsOf(t, succeed(t, append(args, root)...))
+			var told struct {
+				Nodes     []struct{ Path string }
+				Reached   []struct{ Path []int }
+				Total     float64
+				Truncated bool
+			}
+			if err := json.Unmarshal([]byte(served.get(t, address)), &told); err != nil {
+				t.Fatal(err)
+			}
+			var got, want []string
+			for _, each := range told.Reached {
+				names := ""
+				for _, node := range each.Path {
+					names += " example.com/shop/" + told.Nodes[node].Path
+				}
+				got = append(got, names)
+			}
+			cascading := printed["cascading_impact"].(map[string]any)
+			for _, each := range ofEach(cascading["paths"], "path") {
+				names := ""
+				for _, name := range each.([]any) {
+					names += " " + name.(string)
+				}
+				want = append(want, names)
+			}
+			if !reflect.DeepEqual(got, want) || told.Total != cascading["total_affected"] || told.Truncated != cascading["truncated"] {
+				t.Errorf("%s: the panel reaches\n%q\n(%v, cut: %t)\nand --impact\n%q\n(%v, cut: %v)",
+					address, got, told.Total, told.Truncated, want, cascading["total_affected"], cascading["truncated"])
+			}
+		}
+	}
+}
+
 // The rule of the ranking is written in the help and in the panel.
 func TestThePanelSaysOfTheRankingWhatTheHelpSays(t *testing.T) {
 	served := serving(t, exec.Command(built(t), "--web", "--no-open", "--port", freePort(t), "--no-git", projectOf(t, shop)))
