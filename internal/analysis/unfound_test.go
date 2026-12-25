@@ -14,6 +14,7 @@ import (
 // In each project the packages of the test use the hub in thirty commits, and a file of it is read, left out by the
 // configuration, left out by the checkout, or built only with a tag or for another platform.
 func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
+	t.Parallel()
 	const (
 		dependents = "21 other packages of the project depend on this one (threshold: 20). The package changed in 30 commits of the " +
 			"window of the history, wide ones included, and "

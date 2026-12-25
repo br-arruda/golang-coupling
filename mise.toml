@@ -33,7 +33,7 @@ description = "Run the tests and write the coverage profile that Sonar reads"
 # by the tests of other packages counts as 0%.
 run = [
   "mkdir -p coverage",
-  "go test -coverpkg=./... -coverprofile=coverage/go.out ./...",
+  "scripts/run-tests.sh -coverpkg=./... -coverprofile=coverage/go.out ./...",
 ]
 
 [tasks.oldest-git-check]

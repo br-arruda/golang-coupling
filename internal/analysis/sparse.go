@@ -109,7 +109,7 @@ func leaveOut(found *source.Discovery, absent absent, settings rules) {
 		directory := filepath.Join(found.Root, filepath.FromSlash(each.place))
 		if directory == found.Root || !settings.Excludes(filepath.Join(directory, "any.go")) && !found.IsAllUnused(directory) {
 			found.Refused = append(found.Refused, source.RefusedRepository{
-				Dir: directory, IsOfAnotherOwner: each.IsOfAnotherOwner, Words: each.Words, IsSparse: each.IsSparse, Unasked: string(each.Unasked),
+				Dir: directory, IsOfAnotherOwner: each.IsOfAnotherOwner, Words: each.Words, Remedy: each.Remedy, IsSparse: each.IsSparse, Unasked: string(each.Unasked),
 			})
 		}
 	}

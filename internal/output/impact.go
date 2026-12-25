@@ -30,10 +30,10 @@ func (i Impact) Write(w io.Writer) error {
 	_, err := io.WriteString(w, joined("\n",
 		i.heading(reach),
 		listing("Direct Dependencies", dependencies, func(c coupling.Coupling) string {
-			return fmt.Sprintf("→ %s (%s, %s)", i.Project.DisplayName(c.Target), strengthsOf(c), c.Distance)
+			return fmt.Sprintf("→ %s (%s, %s)", nameOf(i.Project, c.Target), strengthsOf(c), c.Distance)
 		}),
 		listing("Direct Dependents", dependents, func(c coupling.Coupling) string {
-			return fmt.Sprintf("← %s (%s)", i.Project.DisplayName(c.Source), strengthsOf(c))
+			return fmt.Sprintf("← %s (%s)", nameOf(i.Project, c.Source), strengthsOf(c))
 		}),
 		i.cascading(reach), i.notAnalyzed(plain),
 	))
@@ -64,7 +64,7 @@ func (i Impact) heading(reach coupling.Reach) string {
 	return fmt.Sprintf("Impact Analysis: %s\n"+
 		"═══════════════════════════════════════════════════════════\n"+
 		"Review attention (heuristic, not failure probability): %s %s (%s%d/100%s)\n",
-		i.Project.DisplayName(i.Of), attentionMarks[attention.Level], attention.Level,
+		nameOf(i.Project, i.Of), attentionMarks[attention.Level], attention.Level,
 		atLeast(reach.Cut && attention.Score < 100), attention.Score, i.basis())
 }
 
@@ -158,7 +158,7 @@ func (i Impact) cascading(reach coupling.Reach) string {
 	if len(second) > 0 {
 		lines = append(lines, "2nd-order affected:")
 		lines = append(lines, i.first(maxSecondOrder, listOf(second, func(pkg coupling.Package) string {
-			return "  - " + i.Project.DisplayName(pkg)
+			return "  - " + nameOf(i.Project, pkg)
 		}))...)
 	}
 	if beyond := affected - direct - len(second); beyond > 0 {
@@ -166,7 +166,7 @@ func (i Impact) cascading(reach coupling.Reach) string {
 	}
 	lines = append(lines, "Traversal: "+i.traversal(reach.Cut))
 	lines = append(lines, i.first(maxPaths, listOf(reach.Paths[direct:], func(path []coupling.Package) string {
-		return "  " + strings.Join(listOf(path, i.Project.DisplayName), " -> ")
+		return "  " + strings.Join(listOf(path, func(each coupling.Package) string { return nameOf(i.Project, each) }), " -> ")
 	}))...)
 	return section("Cascading Impact:", lines...)
 }

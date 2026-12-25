@@ -7,6 +7,8 @@ type RefusedRepository struct {
 	// IsOfAnotherOwner says that git takes it as one of another person, and Words are those of git.
 	IsOfAnotherOwner bool
 	Words            string
+	// Remedy is what a person can do where the index of the repository is why, in words.
+	Remedy string
 	// Unasked is why git was not asked, in the terms of the caller, empty when it was.
 	Unasked string
 	// IsSparse says that its checkout is sparse, by its files.

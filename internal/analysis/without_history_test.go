@@ -13,6 +13,7 @@ import (
 )
 
 func TestWithoutTheHistoryNoFindingIsMilder(t *testing.T) {
+	t.Parallel()
 	files := maps.Clone(writesAVariable)
 	files["internal/legacy/large.go"] = "package legacy\n\n" + functions(241)
 	files["internal/legacy/user.go"] = "package legacy\n\nimport \"example.com/shop/internal/rates\"\n\nvar Rate = rates.Current\n"

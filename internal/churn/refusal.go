@@ -28,6 +28,8 @@ type Refusal struct {
 	Unasked Unasked
 	// Words are those of git in one line, or of the cause.
 	Words string
+	// Remedy is what a person can do where an index is the cause, empty elsewhere.
+	Remedy string
 	// IsSparse says that its files tell that the checkout is sparse.
 	IsSparse bool
 }
@@ -74,7 +76,7 @@ func RefusalOf(root string, err error) (Refusal, bool) {
 	case errors.Is(err, ErrNoGit):
 		refusal.Unasked, refusal.Words = NotInstalled, ErrNoGit.Error()
 	case isUnread:
-		refusal.Unasked, refusal.Words = IndexUnread, index.Reason()
+		refusal.Unasked, refusal.Words, refusal.Remedy = IndexUnread, index.Reason(), index.Remedy()
 	case isPartial:
 		refusal.Unasked, refusal.Words = ListsMissing, partial.Reason()
 	case isOfGit:

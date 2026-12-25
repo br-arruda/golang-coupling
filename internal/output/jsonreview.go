@@ -173,22 +173,18 @@ type brokenDocument struct {
 
 // Write writes the document at once, indented and with a line break at the end.
 func (r ReviewJSON) Write(w io.Writer) error {
-	revision := revisionDocument{Name: r.Revision, Commit: r.Commit, IsAncestor: r.Parted == nil}
-	if r.Parted != nil {
-		revision.Base = r.Parted.At
-	}
 	commands, _ := r.testCommands()
 	files := func(each review.NotCompared) notComparedDocument { return notComparedDocument(each) }
 	return writeIndented(w, reviewDocument{
 		SchemaVersion:   schemaVersion,
 		AnalyzerVersion: r.Version,
-		Revision:        revision,
+		Revision:        r.revisionDocument(),
 		Issues:          r.issuesDocument(),
 		Found:           foundDocument{listOf(r.Packages, reviewedOf)},
 		Tests: testsDocument{
 			Note: noTestWasRun, Packages: listOf(r.Tests.Packages, r.candidateOf), Commands: listOf(commands, commandLine.document),
 			Without: listOf(r.Tests.Without, neighbourNamed), Unread: listOf(r.Tests.Unread, neighbourNamed),
-			Files: listOf(r.Tests.Files, func(each review.TestFile) testFileDocument { return testFileDocument{each.Path, changeOfFile(each)} }),
+			Files: listOf(r.Tests.Files, testFileOf),
 		},
 		Unknown: unknownDocument{
 			Limits:      r.limits(),
@@ -204,6 +200,18 @@ func (r ReviewJSON) Write(w io.Writer) error {
 		},
 		Manifest: manifestOf(r.Unknown.Manifest),
 	})
+}
+
+func (r Review) revisionDocument() revisionDocument {
+	revision := revisionDocument{Name: r.Revision, Commit: r.Commit, IsAncestor: r.Parted == nil}
+	if r.Parted != nil {
+		revision.Base = r.Parted.At
+	}
+	return revision
+}
+
+func testFileOf(file review.TestFile) testFileDocument {
+	return testFileDocument{file.Path, changeOfFile(file)}
 }
 
 func reviewedOf(pkg review.Package) reviewedDocument {
@@ -243,9 +251,11 @@ func declaredOf(declaration review.Declaration) declaredDocument {
 }
 
 func userOf(user review.User) userDocument {
-	return userDocument{Package: namedDocument(user.Neighbour), References: listOf(user.References, func(each review.Reference) useDocument {
-		return useDocument{referenceOf(each.Reference), each.In, each.Unkeyed}
-	})}
+	return userDocument{Package: namedDocument(user.Neighbour), References: listOf(user.References, useOf)}
+}
+
+func useOf(each review.Reference) useDocument {
+	return useDocument{referenceOf(each.Reference), each.In, each.Unkeyed}
 }
 
 func memberOf(named review.Named) memberDocument { return memberDocument(named) }

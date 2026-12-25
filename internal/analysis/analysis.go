@@ -15,6 +15,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -65,6 +66,9 @@ type Analysis struct {
 	Unsure balance.Unsure
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
 	ConfigurationFile string
+	// Platform is the one whose files were read, and Limits are those of the issues, whoever gave them.
+	Platform string
+	Limits   balance.Limits
 	// found is what there was to read, absent what is known to lack in it, and reading what was read of it.
 	found   *source.Discovery
 	absent  absent
@@ -75,6 +79,8 @@ type Analysis struct {
 	notRead []string
 	// ofNoRevision are the packages of now, by import path, with a file that no revision has, when this is the analysis of one.
 	ofNoRevision map[string]bool
+	// settings are the rules by which it was read.
+	settings rules
 }
 
 // Run analyzes a directory. A path that is no directory of a Go module, one with no package to read and a configuration that
@@ -94,7 +100,7 @@ func (o Options) open() (string, *config.Config, error) {
 	if o.Months < 0 {
 		return "", nil, fmt.Errorf("a history of %d months: the number cannot be negative", o.Months)
 	}
-	root, err := resolve(o.Path)
+	root, err := churn.Resolve(o.Path) // the configuration, the reading and the history get it, so that a path of one is found in another
 	if err != nil {
 		return "", nil, err
 	}
@@ -144,11 +150,14 @@ func (o Options) analyze(settings rules, lacks lacks, reader historyReader) (*An
 		Outside:           balance.OutsideOf(project, found.Requirements().For),
 		Manifest:          manifest.New(facts),
 		ConfigurationFile: settings.File(),
+		Platform:          facts.Platform,
+		Limits:            limits,
 		found:             found,
 		absent:            absent,
 		reading:           reading,
 		facts:             facts,
 		notRead:           notRead,
+		settings:          settings,
 	}, nil
 }
 
@@ -165,22 +174,12 @@ func read(found *source.Discovery, settings rules) *source.Reading {
 // errTurnedOff is why there is no history when the caller wants none.
 var errTurnedOff = errors.New("the history was turned off")
 
-// resolve is the one form of the analyzed path that the configuration, the reading and the history get: absolute and with
-// no symbolic link, so that a path of one is found in another.
-func resolve(path string) (string, error) {
-	absolute, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	return filepath.EvalSymlinks(absolute)
-}
-
 // loadConfiguration reads the named file, or the one that applies to the analyzed directory when none is named. The patterns
 // start at the directory of the file, so its links are resolved as those of the analyzed path are.
 func loadConfiguration(root, named string) (*config.Config, error) {
 	if named != "" {
 		// A directory that cannot be resolved stays as it is, and reading the file says why.
-		if directory, err := resolve(filepath.Dir(named)); err == nil {
+		if directory, err := churn.Resolve(filepath.Dir(named)); err == nil {
 			named = filepath.Join(directory, filepath.Base(named))
 		}
 	}
@@ -195,7 +194,7 @@ func closedTo(directory string) error {
 		_, err = os.Stat(directory + string(filepath.Separator) + ".")
 	}
 	if failed, ok := errors.AsType[*fs.PathError](err); ok {
-		return fmt.Errorf("%s cannot be read: %w", directory, failed.Err)
+		return fmt.Errorf("%s cannot be read: %w", legible.Name(directory), failed.Err)
 	}
 	return nil
 }

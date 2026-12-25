@@ -4,11 +4,10 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
-	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
@@ -64,8 +63,8 @@ func (r Review) limits() []string {
 func (r Review) Write(w io.Writer) error {
 	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
 	_, err := io.WriteString(w, joined("\n",
-		r.heading(), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(),
-		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.Revision+":", noteLines(plain, r.notesOfRevision())...)),
+		r.heading(), aboutShells(r.commands()), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(),
+		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.since()+":", noteLines(plain, r.notesOfRevision())...)),
 	))
 	return err
 }
@@ -75,21 +74,24 @@ func (r Review) notesOfRevision() []manifest.Note {
 	if r.Issues == nil {
 		return r.Unknown.AtRevision
 	}
-	return append(r.Issues.Baseline.notesOfPairs(r.Issues.Summary, r.Revision), r.Unknown.AtRevision...)
+	return append(r.Issues.Baseline.notesOfPairs(r.Issues.Summary, func(in manifest.Naming) string { return in.Name(r.Revision) }), r.Unknown.AtRevision...)
 }
 
 func (r Review) heading() string {
-	return linesOf("Review of a Change: "+r.Name, strings.Repeat("═", 59),
-		fmt.Sprintf("From: %s (commit %s)", r.Revision, ShortCommit(r.Commit)),
+	return linesOf("Review of a Change: "+legible.Name(r.Name), strings.Repeat("═", 59),
+		fmt.Sprintf("From: %s (commit %s)", r.since(), ShortCommit(r.Commit)),
 		"To: the working tree, with what is staged, what is not and the new files")
 }
+
+// since is the revision as a text for a person has it.
+func (r Review) since() string { return legible.Name(r.Revision) }
 
 // parted warns that the revision has commits of its own, and gives the command that leaves them out.
 func (r Review) parted() string {
 	if r.Parted == nil {
 		return ""
 	}
-	warning := fmt.Sprintf("%[1]s is no ancestor of HEAD, so what %[1]s gained since the two parted reads here as undone. ", r.Revision)
+	warning := fmt.Sprintf("%[1]s is no ancestor of HEAD, so what %[1]s gained since the two parted reads here as undone. ", r.since())
 	switch {
 	case r.Parted.IsCut:
 		return warning + "The commit where they did is not known, because this is a shallow clone; fetch the whole history with " +
@@ -97,8 +99,27 @@ func (r Review) parted() string {
 	case r.Parted.At == "":
 		return warning + "They have no commit in common to compare with.\n"
 	default:
-		return warning + "To review only what was done since then:\n  " + r.shown(r.command(ShortCommit(r.Parted.At), "--changed-since")) + "\n"
+		return warning + "To review only what was done since then:\n  " + r.shown(r.sinceTheyParted()) + "\n"
 	}
+}
+
+// sinceTheyParted reviews only what was done since the revision and HEAD parted.
+func (r Review) sinceTheyParted() *commandLine {
+	return r.command(ShortCommit(r.Parted.At), "--changed-since")
+}
+
+// commands are all those that the text shows.
+func (r Review) commands() []commandLine {
+	all, _ := r.testCommands()
+	if r.Parted != nil && r.Parted.At != "" && !r.Parted.IsCut {
+		if command := r.sinceTheyParted(); command != nil {
+			all = append(all, *command)
+		}
+	}
+	if command := r.gateCommand(); r.Issues != nil && command != nil {
+		all = append(all, *command)
+	}
+	return all
 }
 
 // command is one of this program about the same path, with these flags for this revision, or nil when a word cannot be shown.
@@ -119,9 +140,9 @@ func (r Review) shown(command *commandLine) string {
 	case command != nil:
 		return command.String()
 	case !canBeShown(r.Path):
-		return "No command is shown, as the path " + strconv.Quote(r.Path) + " has a character that cannot be written in one."
+		return "No command is shown, as the path " + legible.Name(r.Path) + " has a character that cannot be written in one."
 	default:
-		return "No command is shown, as the revision " + strconv.Quote(r.Revision) + " has a character that cannot be written in one."
+		return "No command is shown, as the revision " + r.since() + " has a character that cannot be written in one."
 	}
 }
 
@@ -150,7 +171,7 @@ func (r Review) found() string {
 	if packages < len(r.Packages) {
 		where = fmt.Sprintf("%d of the %d packages whose files were compared", packages, len(r.Packages))
 	}
-	title := numbered(len(all), "%d declaration is not as it was", "%d declarations are not as they were") + " at " + r.Revision + ", in " + where + ":"
+	title := numbered(len(all), "%d declaration is not as it was", "%d declarations are not as they were") + " at " + r.since() + ", in " + where + ":"
 	var lines []string
 	for _, change := range review.Changes {
 		count, seen := 0, 0
@@ -182,13 +203,13 @@ func (r Review) nothingFound() string {
 	}
 	switch {
 	case len(r.Packages) > 0:
-		return "None in what was read: every declaration is as it was at " + r.Revision + ".\n"
+		return "None in what was read: every declaration is as it was at " + r.since() + ".\n"
 	case len(r.Unknown.NotCompared)+len(r.Unknown.Broken) > 0:
 		return "None in what was read: no file that was compared changed.\n"
 	case r.Unknown.Elsewhere > 0:
-		return nothing + ": no file of the analyzed directory is otherwise than at " + r.Revision + ".\n"
+		return nothing + ": no file of the analyzed directory is otherwise than at " + r.since() + ".\n"
 	default:
-		return nothing + ": no file is otherwise than at " + r.Revision + ".\n"
+		return nothing + ": no file is otherwise than at " + r.since() + ".\n"
 	}
 }
 
@@ -207,7 +228,7 @@ func titleOf(pkg review.Package) string {
 	if pkg.Command {
 		about = append(about, "a command, which no package imports")
 	}
-	name := coupling.DirectoryName(pkg.Directory)
+	name := directoryName(pkg.Directory)
 	if len(about) == 0 {
 		return name
 	}
@@ -235,7 +256,7 @@ func (r Review) changesOf(pkg review.Package) string {
 }
 
 func (r Review) placeOf(declaration review.Declaration) string {
-	return fmt.Sprintf("%s:%d", declaration.File, declaration.Line) + r.atRevision(declaration.Change == review.Removed)
+	return placeOf(declaration.File, declaration.Line) + r.atRevision(declaration.Change == review.Removed)
 }
 
 // atRevision marks a place that is of the files of the revision, and not of those of now.
@@ -243,7 +264,7 @@ func (r Review) atRevision(isThere bool) string {
 	if !isThere {
 		return ""
 	}
-	return " at " + r.Revision
+	return " at " + r.since()
 }
 
 // listBelow is a title in the part of a package, with its lines below it, or nothing when there is none.
@@ -294,6 +315,7 @@ const maxFiles = 5
 
 // first names the first files of a list and how many more there are, or all when they are asked for.
 func (r Review) first(files []string) string {
+	files = listOf(files, legible.Name)
 	if more := len(files) - maxFiles; more > 0 && !r.All {
 		return strings.Join(files[:maxFiles], ", ") + fmt.Sprintf(" and %d more — see --all", more)
 	}
@@ -374,13 +396,13 @@ func (r Review) notKnown() string {
 }
 
 func namedLine(each review.Named) string {
-	return "- " + each.Name + " - " + coupling.DirectoryName(each.Directory)
+	return "- " + each.Name + " - " + directoryName(each.Directory)
 }
 
 func (r Review) broken(file review.Broken) string {
-	place := file.File
+	place := legible.Name(file.File)
 	if file.Line > 0 {
-		place += fmt.Sprintf(":%d", file.Line)
+		place = placeOf(file.File, file.Line)
 	}
-	return "- " + place + r.atRevision(file.AtRevision) + ": " + file.Error
+	return "- " + place + r.atRevision(file.AtRevision) + ": " + legible.Words(file.Error)
 }

@@ -11,6 +11,8 @@ import (
 
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/pelletier/go-toml/v2"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // settings is the content of the file, which the keys of ADR-004 name.
@@ -62,7 +64,7 @@ func read(file string) (settings, error) {
 		return declared, nil
 	}
 	if err := declared.fill(file); err != nil {
-		return declared, fmt.Errorf("the configuration file %s %w", file, err)
+		return declared, fmt.Errorf("the configuration file %s %w", legible.Name(file), err)
 	}
 	return declared, nil
 }
@@ -91,7 +93,7 @@ func (s *settings) fill(file string) error {
 	}
 	for _, each := range s.patterns() {
 		if !doublestar.ValidatePattern(each.Pattern) {
-			return fmt.Errorf("has a pattern that is not valid: %s: %s", each.Key, each.Pattern)
+			return fmt.Errorf("has a pattern that is not valid: %s: %s", each.Key, legible.Name(each.Pattern))
 		}
 	}
 	return nil
@@ -126,7 +128,7 @@ func unknownKeys(path []string, below map[string]any) []string {
 	for key, value := range below {
 		at := slices.Concat(path, []string{key})
 		if !isKnown(at) {
-			unknown = append(unknown, strings.Join(at, "."))
+			unknown = append(unknown, legible.Name(strings.Join(at, ".")))
 		} else if inner, ok := value.(map[string]any); ok {
 			unknown = append(unknown, unknownKeys(at, inner)...)
 		}

@@ -42,7 +42,7 @@ func (h Hotspots) Write(w io.Writer) error {
 		"═══════════════════════════════════════════════════════════\n", count)}
 	names, ranked := namesOf(h.Project), h.ranked(count)
 	for at, each := range ranked {
-		parts = append(parts, fmt.Sprintf("#%d %s (%s)\n%s", at+1, h.Project.DisplayName(each.Package), whyRanked(each), h.issuesOf(each, names)))
+		parts = append(parts, fmt.Sprintf("#%d %s (%s)\n%s", at+1, nameOf(h.Project, each.Package), whyRanked(each), h.issuesOf(each, names)))
 	}
 	switch {
 	case len(ranked) == 0:

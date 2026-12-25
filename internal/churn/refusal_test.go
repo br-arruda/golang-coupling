@@ -176,7 +176,7 @@ func TestWhyGitWasNotAskedIsToldApart(t *testing.T) {
 		want churn.Refusal
 	}{
 		"no git":                 {churn.ErrNoGit, churn.Refusal{Unasked: churn.NotInstalled, Words: "git is not installed", IsSparse: true}},
-		"an index":               {churn.UnreadIndex{Why: "is odd"}, churn.Refusal{Unasked: churn.IndexUnread, Words: "the index of the repository is odd", IsSparse: true}},
+		"an index":               {churn.UnreadIndex{Why: "is odd"}, churn.Refusal{Unasked: churn.IndexUnread, Words: "the index of the repository is odd", Remedy: churn.UnreadIndex{}.Remedy(), IsSparse: true}},
 		"a partial clone":        {churn.Partial{Lacks: "lists"}, churn.Refusal{Unasked: churn.ListsMissing, Words: "the repository is a partial clone that lacks lists", IsSparse: true}},
 		"one that is no program": {fmt.Errorf("%w: permission denied", churn.ErrGitFailed), churn.Refusal{Words: "permission denied", IsSparse: true}},
 	} {

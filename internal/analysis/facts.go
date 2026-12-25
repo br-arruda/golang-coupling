@@ -17,6 +17,9 @@ import (
 func factsOf(settings rules, found *source.Discovery, reading *source.Reading, history churn.History, noHistory error) manifest.Facts {
 	facts := factsOfReading(settings, found, reading)
 	facts.NoHistory, facts.GitWords = whyNoHistory(noHistory)
+	if index, isUnread := errors.AsType[churn.UnreadIndex](noHistory); isUnread {
+		facts.IndexRemedy = index.Remedy()
+	}
 	facts.LackingHistory = lackingIn(noHistory)
 	facts.Edges = history.Edges
 	facts.WideCommits = history.Wide
@@ -170,7 +173,7 @@ func refusedIn(found *source.Discovery) []manifest.RefusedRepository {
 	for _, each := range found.Refused {
 		all = append(all, manifest.RefusedRepository{
 			Name: pathFrom(found.Root, each.Dir), IsOfAnotherOwner: each.IsOfAnotherOwner, Words: each.Words, IsSparse: each.IsSparse,
-			Unasked: whyUnasked[churn.Unasked(each.Unasked)],
+			Unasked: whyUnasked[churn.Unasked(each.Unasked)], IndexRemedy: each.Remedy,
 		})
 	}
 	return all

@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // explain says in plain words what is wrong with the path that was asked for, or gives back the error of the analysis when
@@ -15,11 +17,11 @@ func explain(asked *request, err error) error {
 	info, wrong := os.Stat(directoryOf(path))
 	switch {
 	case errors.Is(wrong, fs.ErrNotExist):
-		return fmt.Errorf("the path does not exist: %s%s", path, asked.howToJoinNumber())
+		return fmt.Errorf("the path does not exist: %s%s", legible.Name(path), asked.howToJoinNumber())
 	case wrong != nil:
-		return fmt.Errorf("the path cannot be read: %s: %w", path, cause(wrong))
+		return fmt.Errorf("the path cannot be read: %s: %w", legible.Name(path), cause(wrong))
 	case !info.IsDir():
-		return fmt.Errorf("the path is a file, not a directory: %s", path)
+		return fmt.Errorf("the path is a file, not a directory: %s", legible.Name(path))
 	default:
 		return err
 	}

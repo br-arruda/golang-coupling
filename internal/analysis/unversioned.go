@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -67,36 +68,36 @@ const (
 )
 
 // compared tells what was taken for a comparison with now, and what could not be, empty when there was nothing.
-func (t taken) compared() string {
-	return t.told(takenWords{asUnchanged, "its " + couplings, "their " + couplings, "told as new", "not compared: an issue about them is told apart, and fails no gate"})
+func (t taken) compared(in manifest.Naming) string {
+	return t.told(in, takenWords{asUnchanged, "its " + couplings, "their " + couplings, "told as new", "not compared: an issue about them is told apart, and fails no gate"})
 }
 
 // reviewed is compared for a review of what changed, which tells the uses of a name too.
-func (t taken) reviewed() string {
-	return t.told(takenWords{asUnchanged, "its " + usesAnd + "its " + couplings, "their " + usesAnd + "their " + couplings, "told as new", "not compared: an issue about them is told apart"})
+func (t taken) reviewed(in manifest.Naming) string {
+	return t.told(in, takenWords{asUnchanged, "its " + usesAnd + "its " + couplings, "their " + usesAnd + "their " + couplings, "told as new", "not compared: an issue about them is told apart"})
 }
 
 // atMoment is compared for a moment of a series.
-func (t taken) atMoment() string {
+func (t taken) atMoment(in manifest.Naming) string {
 	const how = "with what the checkout has now, so what changed in such a file, and whether it was there at the time, is not told"
-	return t.told(takenWords{how, "its " + couplings, "their " + couplings, "not at this point", "not at this point"})
+	return t.told(in, takenWords{how, "its " + couplings, "their " + couplings, "not at this point", "not at this point"})
 }
 
-func (t taken) told(in takenWords) string {
+func (t taken) told(in manifest.Naming, words takenWords) string {
 	return strings.Join(slices.DeleteFunc([]string{
-		t.toldFiles(in.how),
-		in.toldApart(t.apart, false),
-		in.toldApart(t.unsure, true),
+		t.toldFiles(in, words.how),
+		words.toldApart(in, t.apart, false),
+		words.toldApart(in, t.unsure, true),
 	}, func(each string) bool { return each == "" }), " ")
 }
 
-func (t taken) toldFiles(how string) string {
+func (t taken) toldFiles(in manifest.Naming, how string) string {
 	all := 0
 	var what []string
 	for why, words := range originWords {
 		if files := t.files[origin(why)]; len(files) > 0 {
 			all += len(files)
-			what = append(what, fmt.Sprintf("%d %s (%s)", len(files), words, source.FirstNames(files)))
+			what = append(what, fmt.Sprintf("%d %s (%s)", len(files), words, source.FirstNames(in.All(files))))
 		}
 	}
 	if all == 0 {
@@ -106,19 +107,19 @@ func (t taken) toldFiles(how string) string {
 }
 
 // toldApart tells the files that are apart, or those that are unsure, and what is so of them, empty when there is none.
-func (in takenWords) toldApart(files []string, isUnsure bool) string {
+func (w takenWords) toldApart(in manifest.Naming, files []string, isUnsure bool) string {
 	if len(files) == 0 {
 		return ""
 	}
-	module, so := "that the revision did not have", in.so
+	module, so := "that the revision did not have", w.so
 	if isUnsure {
-		module, so = "that may have been more than one of the revision, or in the place of another one", in.soUnsure
+		module, so = "that may have been more than one of the revision, or in the place of another one", w.soUnsure
 	}
-	words, what := "files that no revision has (%s) are of a module, or import one,", in.ofMany
+	words, what := "files that no revision has (%s) are of a module, or import one,", w.ofMany
 	if len(files) == 1 {
-		words, what = "file that no revision has (%s) is of a module, or imports one,", in.ofOne
+		words, what = "file that no revision has (%s) is of a module, or imports one,", w.ofOne
 	}
-	return fmt.Sprintf("%d "+words+" %s, so %s %s.", len(files), source.FirstNames(files), module, what, so)
+	return fmt.Sprintf("%d "+words+" %s, so %s %s.", len(files), source.FirstNames(in.All(files)), module, what, so)
 }
 
 // missing is a file of now that the revision does not have.

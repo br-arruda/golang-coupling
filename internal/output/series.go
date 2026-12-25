@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
@@ -90,7 +91,7 @@ func (s Series) Write(w io.Writer) error {
 	_, err := io.WriteString(w, joined("\n",
 		s.heading(), s.table(), s.legend(), s.change(),
 		section("Skipped Revisions:", listOf(s.Skipped, func(each Skipped) string {
-			return fmt.Sprintf("- %s %s: %s", dayOf(each.Date), ShortCommit(each.Commit), each.Reason)
+			return fmt.Sprintf("- %s %s: %s", dayOf(each.Date), ShortCommit(each.Commit), legible.Words(each.Reason))
 		})...),
 		closing.notAnalyzed(plain, s.ofSomePoints(shared)),
 	))
@@ -127,7 +128,7 @@ func (s Series) heading() string {
 		"═══════════════════════════════════════════════════════════\n"+
 		"%d of %s of the branch in the last %s that changed a Go file or a go.mod, tests aside, "+
 		"each analyzed with the configuration of now and the %s of history before it%s.\n%s%s",
-		s.last().name, len(s.Points)+len(s.Skipped), numbered(s.Commits, "%d commit", "%d commits"), months, months, lost, assumed, behind)
+		legible.Name(s.last().name), len(s.Points)+len(s.Skipped), numbered(s.Commits, "%d commit", "%d commits"), months, months, lost, assumed, behind)
 }
 
 // counts are the numbers of a point that are compared, by the titles that they have in the text.

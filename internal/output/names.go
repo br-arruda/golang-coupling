@@ -7,6 +7,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // names has, by import path, what a person reads for each package of a project.
@@ -14,16 +15,27 @@ type names map[string]string
 
 func namesOf(project *coupling.Project) names { return project.DisplayNames() }
 
+// nameOf is what a text for a person has for a package of a project.
+func nameOf(project *coupling.Project, pkg coupling.Package) string {
+	return legible.Name(project.DisplayName(pkg))
+}
+
+// directoryName is what a text for a person has for a directory, given by its path from the analyzed one.
+func directoryName(inside string) string { return legible.Name(coupling.DirectoryName(inside)) }
+
+// placeOf is a line of a file, as a text for a person has it.
+func placeOf(file string, line int) string { return fmt.Sprintf("%s:%d", legible.Name(file), line) }
+
 // of names the source or the target of an issue. What is no package of the project, as a count, stays as it is.
 func (n names) of(sourceOrTarget string) string { return cmp.Or(n[sourceOrTarget], sourceOrTarget) }
 
-// tie names the source and the target of an issue between these quotes, once when they are the same.
+// tie names the source and the target of an issue between these quotes, once when they are the same, for a person.
 func (n names) tie(issue balance.Issue, quote string) string {
-	source := quote + n.of(issue.Source) + quote
+	source := quote + legible.Name(n.of(issue.Source)) + quote
 	if issue.Target == issue.Source {
 		return source
 	}
-	return source + " → " + quote + n.of(issue.Target) + quote
+	return source + " → " + quote + legible.Name(n.of(issue.Target)) + quote
 }
 
 // line tells an issue in a line of a list of a plain text.

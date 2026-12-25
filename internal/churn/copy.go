@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // ErrNoDirectory is why there is nothing to copy of a revision.
@@ -183,7 +185,7 @@ func (r Revision) contentsOf(entries []entry, what string) ([]string, error) {
 		size, err := strconv.Atoi(head[strings.LastIndex(head, " ")+1:])
 		if err != nil || size >= len(rest) {
 			missing++
-			lost, output = fmt.Errorf("%w: the content of %s is not in the repository: %s", ErrGitFailed, each.path, head), rest
+			lost, output = fmt.Errorf("%w: the content of %s is not in the repository: %s", ErrGitFailed, legible.Name(each.path), head), rest
 			continue
 		}
 		contents[i], output = rest[:size], rest[size+1:]
