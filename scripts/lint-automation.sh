@@ -92,6 +92,7 @@ lint_automation() {
 aside="$(mktemp -d)"
 trap 'rm -rf "$aside"' EXIT
 mkdir "$aside/copy" "$aside/copy/.git" # without which a linter looks for its settings above
+# The awk of macOS stops at a byte of no character, which a script may have, unless it reads in the language C.
 cat >"$aside/without-reasons.awk" <<'AWK'
 function is_reason(text) { return text !~ name && text ~ /[[:alpha:]]+[^[:alpha:]]+[[:alpha:]]+/ }
 {
@@ -116,7 +117,7 @@ AWK
 cat >"$aside/shellcheck" <<SH
 #!/bin/sh
 # For actionlint, which gives it each step by the standard input.
-awk -v name=shellcheck -v unknown=shellchecq -f '$aside/without-reasons.awk' | shellcheck "\$@"
+LC_ALL=C awk -v name=shellcheck -v unknown=shellchecq -f '$aside/without-reasons.awk' | shellcheck "\$@"
 SH
 chmod +x "$aside/shellcheck"
 
@@ -125,7 +126,7 @@ copy_without_reasons() {
   local file
   for file in "${@:3}"; do
     mkdir -p "$aside/copy/${file%/*}"
-    awk -v name="$1" -v unknown="$2" -f "$aside/without-reasons.awk" "$file" >"$aside/copy/$file"
+    LC_ALL=C awk -v name="$1" -v unknown="$2" -f "$aside/without-reasons.awk" "$file" >"$aside/copy/$file"
   done
 }
 
@@ -156,7 +157,7 @@ fi
 # Each value of the settings of a linter changes what is refused, and a key alone is only the way to one. So each has a reason.
 for file in "${settings[@]}"; do
   yq '.. | select(kind != "map" and kind != "seq") | line' "$file" >"$aside/values" || refuse "$file: it cannot be read"
-  awk '
+  LC_ALL=C awk '
     function is_reason(text) { return text ~ /[[:alpha:]]+[^[:alpha:]]+[[:alpha:]]+/ }
     FILENAME != file { has_value[$1] = 1; next }
     {
