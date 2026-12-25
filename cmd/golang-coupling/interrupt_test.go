@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,6 +10,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"syscall"
 	"testing"
 	"time"
@@ -92,6 +94,84 @@ exec '%[2]s' "$@"
 				test.asks, test.signal, state, said, test.code, test.ignore)
 		}
 		wantEmpty(t, left)
+	}
+}
+
+// The git of this test counts the commands that are given an index that is not of the repository, and holds the one with the
+// number that the test chose, so that the signal comes while the file is there, however fast the machine is.
+func TestNoCopyOfAnIndexIsLeftWhateverSignalEndsTheCommand(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no signal that a program sends to another")
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	split, sparse := changedShop(t), sparseShop(t)
+	git(t, split, "update-index", "--split-index")
+	write(t, filepath.Join(split, "new.go"), "package main\n")
+	git(t, split, "-c", "splitIndex.maxPercentChange=100", "add", "new.go")
+	git(t, sparse, "rm", "--quiet", "--cached", "--sparse", "internal/web/web.go") // whether the rules leave it out is asked
+	git(t, sparse, "commit", "--quiet", "--message", "a file less")
+	binary, tools := built(t), t.TempDir()
+	held, count := filepath.Join(tools, "held"), filepath.Join(tools, "count")
+	// It has no answer about the rules of a sparse checkout, as none before 2.41, for which there is an index of its own.
+	script := fmt.Sprintf(`#!/bin/sh
+case "$*" in *check-rules*) exit 129 ;; esac
+case "$GIT_INDEX_FILE" in
+"$TMPDIR"/*)
+	echo "$*" >>'%[1]s'
+	if [ "$(wc -l <'%[1]s')" -eq "$HOLD" ]; then : >'%[2]s'; while [ -e '%[2]s' ]; do sleep 0.05; done; fi ;;
+esac
+exec '%[3]s' "$@"
+`, count, held, real)
+	if err := os.WriteFile(filepath.Join(tools, "git"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", tools+string(filepath.ListSeparator)+os.Getenv("PATH"))
+	for _, asks := range [][]string{
+		{"--json", split}, {"--baseline", "v1", "--json", split}, {"--changed-since", "v1", split}, {"--history=2", "--git-months", "600", split}, {"--changed-since", "HEAD~1", sparse},
+	} {
+		left := temporary(t)
+		t.Setenv("HOLD", "0")
+		_ = os.Remove(count)
+		if said, err := exec.Command(binary, asks...).CombinedOutput(); err != nil {
+			t.Fatalf("golang-coupling %v: %v\n%s", asks, err, said)
+		}
+		wantEmpty(t, left)
+		given, err := os.ReadFile(count)
+		if err != nil {
+			t.Fatalf("golang-coupling %v made no index, so this test shows nothing: %v", asks, err)
+		}
+		all := bytes.Count(given, []byte("\n"))
+		signals := []syscall.Signal{syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM}
+		for number := 1; number <= all; number++ {
+			ending := signals[number%len(signals)]
+			t.Setenv("HOLD", strconv.Itoa(number))
+			_ = os.Remove(count)
+			var output bytes.Buffer
+			command := exec.Command(binary, asks...)
+			command.Stdout, command.Stderr = &output, &output
+			startHeeding(t, command, ending)
+			release := time.AfterFunc(time.Minute, func() { _ = os.Remove(held) })
+			waitFor(t, held)
+
+			err := command.Process.Signal(ending)
+			state, waited := command.Process.Wait()
+			release.Stop()
+			_, isHeld := os.Stat(held)
+			_ = os.Remove(held)
+			_ = command.Wait() // the git that was held has the output too
+
+			if err := errors.Join(err, waited, isHeld); err != nil {
+				t.Fatal(err)
+			}
+			if state.ExitCode() != 128+int(ending) || output.Len() != 0 {
+				t.Errorf("golang-coupling %v that got %v at the command %d of %d exited %v and wrote %q, want %d and nothing",
+					asks, ending, number, all, state, output.String(), 128+int(ending))
+			}
+			wantEmpty(t, left)
+		}
 	}
 }
 

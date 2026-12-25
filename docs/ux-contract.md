@@ -14,7 +14,7 @@
 | UX-003.2 | Change the layout only at 768 and 1024 px; the page is 1280 px wide at most, a table or a list of names 840 px, a block of code as wide as the page gives. |
 | UX-003.3 | Make a filter that changes what a list shows a link, as high as a row, and no button. |
 | UX-001.8 | Below 768 px, show a row of a table as a block: the name first, then each number with its heading. |
-| UX-001.9 | Break a path only after a "/". |
+| UX-005.6 | Break a path only after a "/", but for a part that is wider than the screen below 768 px, which breaks inside itself. |
 | UX-003.4 | Give the label of a severity one width that fits its longest word and never break it; fill it only for an issue that counts for the grade. |
 | UX-003.5 | Show code as text, the number of each line in a column of its own that stays at the left, every line as wide as the longest, the scroll inside the block. |
 | UX-002.1 | Show the first 20 rows of a list and the first 50 results of a search, then one button "Show all N", 12 px below. |
@@ -31,7 +31,13 @@
 | UX-004.3 | Set a title of the third level at 16 px bold, code inside text one step of the scale below the text around it, and two names of equal weight in one row at one size. |
 | UX-004.4 | Let a table that needs more than its box move inside it, and show at each cut edge, in a sign and in words, that more is out of sight. |
 | UX-004.5 | Draw no target with an area of touch beyond its own box, so that no two overlap. |
-| UX-004.7 | Say that an address names nothing when it names a section that is not there, once for each address. |
+| UX-005.1 | Say the order of a list in the text before it, and offer the other order that a person expects as a link; the server gives each order, and the page sorts nothing. |
+| UX-005.2 | Where a column is filled only in some rows, say in how many, with a link that shows only those. |
+| UX-005.3 | Say that an address names nothing when it names a part that is not there, in every view, in words that are true of what was named, once for each address, heard as well as seen. |
+| UX-005.4 | Show the sign of a cut edge only when something of the content is out of sight, and let no section be wider than the page for what it holds. |
+| UX-005.5 | Between the title of a list that carries the main action and its first item, put at most the sentence that says what the list is and its order, and what explains why something is missing or not known. |
+| UX-005.7 | Make a link to an item of a list open the list as far as the item, bring its row into view and give it the focus; a filter of one list leaves the other lists of the page as they were. |
+| UX-005.8 | On the page that a ranking leads to, say why its subject is ranked: its issues, its place and its weight, with a link back. |
 
 ## Revoked
 
@@ -40,3 +46,5 @@
 | UX-001.4 | Make a row of a list or of a table 36 px high, and 44 px below 768 px or under a coarse pointer; a button and the search are 44 px high. | 2026-12-24 | UX-003.1 |
 | UX-001.7 | Change the layout only at 768 px and at 1024 px, keep the page 1280 px wide at most and a table 840 px at most. | 2026-12-24 | UX-003.2 |
 | UX-002.2 | On going back, restore the lists that were open, the scroll and the focus on the link that was used. | 2026-12-24 | UX-004.6 |
+| UX-001.9 | Break a path only after a "/". | 2026-12-24 | UX-005.6 |
+| UX-004.7 | Say that an address names nothing when it names a section that is not there, once for each address. | 2026-12-24 | UX-005.3 |

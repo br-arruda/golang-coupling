@@ -70,7 +70,7 @@ func notes(facts Facts, unknown lost) []Note {
 		{"wide-commits", wideCommits(facts)},
 		{"exports-not-read", exportsNotRead(facts)},
 		{"ties-not-read", tiesNotRead(facts)},
-		{"files-not-checked-out", notCheckedOut(facts.NotCheckedOut, unknown)},
+		{"files-not-checked-out", notCheckedOut(facts, unknown)},
 		{"submodules-not-checked-out", listed(facts.Submodules,
 			"submodule {names} with which the project is built is not checked out, so "+unknown.inPlace+" unknown; have it "+checkOutSubmodules,
 			"submodules {names} with which the project is built are not checked out, so "+unknown.inPlace+" unknown; have them "+checkOutSubmodules)},
@@ -83,10 +83,25 @@ func notes(facts Facts, unknown lost) []Note {
 			"Go file {names} is in the directory of a submodule that is not checked out: it is not of the submodule, and was read as one of the project",
 			"Go files {names} are in the directories of submodules that are not checked out: they are not of the submodules, and were read as those of the project")},
 		{"packages-not-read", listed(facts.PackagesNotRead,
-			"package of the project {names} that the code imports was not read, because no Go file of it was found to read, so "+unknown.inPlace+" unknown; "+
+			"package of the project {names} that the code imports was not read, because no Go file of it was found to read, so "+unknown.inPlace+" unknown; "+indexNotRead(facts, "it has")+
 				"generate it, or analyze where it is generated or checked out",
-			"packages of the project {names} that the code imports were not read, because no Go file of them was found to read, so "+unknown.inPlace+" unknown; "+
+			"packages of the project {names} that the code imports were not read, because no Go file of them was found to read, so "+unknown.inPlace+" unknown; "+indexNotRead(facts, "they have")+
 				"generate them, or analyze where they are generated or checked out")},
+		{"directories-not-searched", listed(facts.NotSearched,
+			"directory {names} with code that the project is built with was not read, because "+notSearched+", so "+unknown.inPlace+" unknown; "+
+				"to have it read, put the code in a directory that is searched",
+			"directories {names} with code that the project is built with were not read, because "+notSearched+", so "+unknown.inPlace+" unknown; "+
+				"to have them read, put the code in directories that are searched")},
+		{"modules-not-found", listed(facts.ModulesNotFound,
+			"directory {names} that a local `replace` or a `use` names for a module of the project has no go.mod, so "+unknown.inPlace+" unknown; "+
+				"analyze where the code is there",
+			"directories {names} that a local `replace` or a `use` names for modules of the project have no go.mod, so "+unknown.inPlace+" unknown; "+
+				"analyze where the code is there")},
+		{"packages-published", listed(facts.Published,
+			"package {names} is not in this checkout, which has another version of its module: the build takes it from the published version that a go.mod requires, "+
+				"so it was not read, as any code from outside the project",
+			"packages {names} are not in this checkout, which has other versions of their modules: the build takes them from the published versions that a go.mod requires, "+
+				"so they were not read, as any code from outside the project")},
 		{"modules-unused", listed(facts.ModulesUnused,
 			"module {names} of another repository, as a submodule is, was not read as one of the project, because "+notBuiltWith+
 				" no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in it",
@@ -239,18 +254,37 @@ func tiesNotRead(facts Facts) string {
 }
 
 // notBuiltWith is what is said of the code of another repository for which there is no sign that the project needs it here.
-const notBuiltWith = "nothing that was read says that the project is built with what is there:"
+const notBuiltWith = "nothing that was read (a go.work above the repository is not) says that the project is built with what is there:"
+
+// indexNotRead is what is said before the remedy of packages that were not found: they may be there for git.
+func indexNotRead(facts Facts, theyHave string) string {
+	if !facts.IndexNotRead {
+		return ""
+	}
+	return "which files a sparse checkout leaves out could not be told, as an index of git could not be read: if " + theyHave + " none of them, "
+}
+
+// notSearched is why a directory was not read that is there.
+const notSearched = "the search does not go through a symbolic link nor into `vendor`, `testdata` or a name that starts with \".\" or \"_\""
 
 // checkOutSubmodules is what gives a checkout its submodules.
 const checkOutSubmodules = "with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow"
 
-func notCheckedOut(files []string, unknown lost) string {
-	are := " are"
+func notCheckedOut(facts Facts, unknown lost) string {
+	files, are := facts.NotCheckedOut, " are"
 	if len(files) == 1 {
 		are = " is"
 	}
+	where := ", or leave out `sparse-checkout` in the checkout of a GitHub workflow"
+	switch below := facts.SparseBelow; len(below) {
+	case 0:
+	case 1:
+		where = " in " + below[0] + ", which is a repository of its own"
+	default:
+		where = " in each repository that is sparse (" + enumerated(below) + ")"
+	}
 	follows := are + " not in this checkout, which is sparse, so " + unknown.inPlace + " unknown; have the whole of it with " +
-		"`git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow"
+		"`git sparse-checkout disable`" + where
 	return about(listed(directoriesOf(files), "directory {names}"+follows, "directories {names}"+follows),
 		counted(len(files), "Go file", "Go files")+" in ", "")
 }

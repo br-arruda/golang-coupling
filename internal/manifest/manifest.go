@@ -63,6 +63,9 @@ type Facts struct {
 	BehindTags, Tags []string
 	// NotCheckedOut are the Go files that the repository has and a sparse checkout does not.
 	NotCheckedOut []string
+	// SparseBelow are the directories of the repositories that leave them out, when one of these is not the one of the analyzed
+	// directory, which is then "." among them.
+	SparseBelow []string
 	// Submodules are those that are not checked out and with which the project is built.
 	Submodules []string
 	// SubmodulesUnused are the others that are not checked out, of which nobody knows here what is in them.
@@ -72,6 +75,14 @@ type Facts struct {
 	// PackagesNotRead are the packages of the project that what was read imports, of which no file was found and which nothing
 	// else here tells.
 	PackagesNotRead []string
+	// IndexNotRead says that nothing tells what a sparse checkout leaves out, as git could not read the index of a repository.
+	IndexNotRead bool
+	// NotSearched are the directories of such packages and of modules with which the project is built that the search for the files
+	// does not go into, and ModulesNotFound those that a go.mod or a go.work names for a module and that have no go.mod.
+	NotSearched, ModulesNotFound []string
+	// Published are the import paths of the packages that a module of the project does not have in this checkout, and that are taken
+	// from the version of it that a go.mod requires.
+	Published []string
 	// ModulesUnused are the directories of the modules of other repositories with which the project is not built.
 	ModulesUnused []string
 	// Excluded are the files that the configuration leaves out.

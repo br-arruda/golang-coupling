@@ -185,7 +185,7 @@ func (s Series) legend() string {
 			lacking = append(lacking, "with code in a submodule that was not read")
 		}
 		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.packagesNotRead > 0 }) {
-			lacking = append(lacking, "with a package of the project that is imported and was not read")
+			lacking = append(lacking, "with a package or a module with which the project is built and that was not read")
 		}
 		lacking[len(lacking)-1] = "or " + lacking[len(lacking)-1]
 		held = "* Too little is known for a better grade: " + strings.Join(lacking, ", ") + ", it is a B at best, " +

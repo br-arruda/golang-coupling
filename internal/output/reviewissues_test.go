@@ -125,3 +125,30 @@ func TestTheDocumentOfAReviewHasItsIssuesAsThatOfAComparison(t *testing.T) {
 		}
 	}
 }
+
+// Nobody knows whether the change made these, so they are neither new nor silent.
+func TestAReviewTellsTheIssuesThatAreNotCompared(t *testing.T) {
+	of := reviewWithIssues("internal/order")
+	compared := &of.Issues.Baseline.Comparison
+	compared.NotCompared, compared.New = compared.New, nil
+
+	expect(t, of, "\n  New: 0, worsened: 1, resolved: 1, no worse than they were: 12, not compared: 4\n")
+	expect(t, of, "\n  Not compared, as nobody knows what they were at v1:\n    - [High] Cascading Change Risk: ./internal/order → ./internal/store\n"+
+		"    - [Medium] Global Complexity: ./internal/order → ./internal/store\n    ⚪ Low: 2 not listed — see --all\n  A review fails")
+	var document strings.Builder
+	if err := (ReviewJSON{Review: of}).Write(&document); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(document.String(), `"not_compared_issues": [`) || strings.Contains(writtenOf(t, reviewWithIssues("internal/order")), "ot compared:") {
+		t.Errorf("the document is\n%s\nwant the issues that are not compared, and nothing of them where there is none", document.String())
+	}
+}
+
+func writtenOf(t *testing.T, of Review) string {
+	t.Helper()
+	var text strings.Builder
+	if err := of.Write(&text); err != nil {
+		t.Fatal(err)
+	}
+	return text.String()
+}

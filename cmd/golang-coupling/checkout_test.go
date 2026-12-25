@@ -251,7 +251,7 @@ func shopWithASubmodule(t *testing.T, files map[string]string) (whole, clone str
 }
 
 func TestEveryOutputSaysOnceWhichSubmodulesAreNotCheckedOut(t *testing.T) {
-	const start = "1 submodule (lib) is not checked out, and nothing that was read says that the project is built with what is there: a module in it would not be read " +
+	const start = "1 submodule (lib) is not checked out, and nothing that was read (a go.work above the repository is not) says that the project is built with what is there: a module in it would not be read " +
 		"as one of the project, and "
 	const end = " unknown if any of it is Go with no go.mod of its own; have it with "
 	const unused = "1 module (lib) of another repository, as a submodule is, was not read as one of the project, because "

@@ -121,10 +121,10 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"2 submodules (a and b) with which the project is built are not checked out, so the couplings of the code there are unknown; " +
 				"have them with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
 		{"submodules-unused", Facts{SubmodulesUnused: one}, Facts{SubmodulesUnused: two},
-			"1 submodule (a) is not checked out, and nothing that was read says that the project is built with what is there: a module in it would " +
+			"1 submodule (a) is not checked out, and nothing that was read (a go.work above the repository is not) says that the project is built with what is there: a module in it would " +
 				"not be read as one of the project, and the couplings of the code there are unknown if any of it is Go with no go.mod of its own; " +
 				"have it with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow.",
-			"2 submodules (a and b) are not checked out, and nothing that was read says that the project is built with what is there: a module in them would " +
+			"2 submodules (a and b) are not checked out, and nothing that was read (a go.work above the repository is not) says that the project is built with what is there: a module in them would " +
 				"not be read as one of the project, and the couplings of the code there are unknown if any of it is Go with no go.mod of its own; " +
 				"have them with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
 		{"files-in-submodules", Facts{InSubmodules: one}, Facts{InSubmodules: two},
@@ -135,10 +135,30 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 				"generate it, or analyze where it is generated or checked out.",
 			"2 packages of the project (a and b) that the code imports were not read, because no Go file of them was found to read, so the couplings of the code there are unknown; " +
 				"generate them, or analyze where they are generated or checked out."},
+		{"packages-not-read", Facts{PackagesNotRead: one, IndexNotRead: true}, Facts{PackagesNotRead: two, IndexNotRead: true},
+			"1 package of the project (a) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; " +
+				"which files a sparse checkout leaves out could not be told, as an index of git could not be read: if it has none of them, " +
+				"generate it, or analyze where it is generated or checked out.",
+			"2 packages of the project (a and b) that the code imports were not read, because no Go file of them was found to read, so the couplings of the code there are unknown; " +
+				"which files a sparse checkout leaves out could not be told, as an index of git could not be read: if they have none of them, " +
+				"generate them, or analyze where they are generated or checked out."},
+		{"directories-not-searched", Facts{NotSearched: one}, Facts{NotSearched: two},
+			"1 directory (a) with code that the project is built with was not read, because the search does not go through a symbolic link nor into `vendor`, `testdata` or a name " +
+				"that starts with \".\" or \"_\", so the couplings of the code there are unknown; to have it read, put the code in a directory that is searched.",
+			"2 directories (a and b) with code that the project is built with were not read, because the search does not go through a symbolic link nor into `vendor`, `testdata` or a name " +
+				"that starts with \".\" or \"_\", so the couplings of the code there are unknown; to have them read, put the code in directories that are searched."},
+		{"modules-not-found", Facts{ModulesNotFound: one}, Facts{ModulesNotFound: two},
+			"1 directory (a) that a local `replace` or a `use` names for a module of the project has no go.mod, so the couplings of the code there are unknown; analyze where the code is there.",
+			"2 directories (a and b) that a local `replace` or a `use` names for modules of the project have no go.mod, so the couplings of the code there are unknown; analyze where the code is there."},
+		{"packages-published", Facts{Published: one}, Facts{Published: two},
+			"1 package (a) is not in this checkout, which has another version of its module: the build takes it from the published version that a go.mod requires, " +
+				"so it was not read, as any code from outside the project.",
+			"2 packages (a and b) are not in this checkout, which has other versions of their modules: the build takes them from the published versions that a go.mod requires, " +
+				"so they were not read, as any code from outside the project."},
 		{"modules-unused", Facts{ModulesUnused: one}, Facts{ModulesUnused: two},
-			"1 module (a) of another repository, as a submodule is, was not read as one of the project, because nothing that was read says that the project is built " +
+			"1 module (a) of another repository, as a submodule is, was not read as one of the project, because nothing that was read (a go.work above the repository is not) says that the project is built " +
 				"with what is there: no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in it.",
-			"2 modules (a and b) of other repositories, as a submodule is, were not read as those of the project, because nothing that was read says that the project is " +
+			"2 modules (a and b) of other repositories, as a submodule is, were not read as those of the project, because nothing that was read (a go.work above the repository is not) says that the project is " +
 				"built with what is there: no local `replace` of a go.mod, no `use` of a go.work and no import of a directory in them."},
 		{"files-in-no-module", Facts{OutsideModules: one}, Facts{OutsideModules: two},
 			"1 Go file (a) is in no module that a go.mod defines, so it was not read.",
@@ -182,6 +202,13 @@ func TestTheFilesOfASparseCheckoutAreToldWithTheirNumberAndTheirDirectories(t *t
 		"2 Go files in 1 directory (a) are not in this checkout, which is sparse, so the couplings of the code there are unknown" + remedy})
 	expectNotes(t, Facts{NotCheckedOut: []string{"b/deep/a.go", "b/b.go", "b/a.go", "root.go"}}, Note{"files-not-checked-out",
 		"4 Go files in 3 directories (., b and b/deep) are not in this checkout, which is sparse, so the couplings of the code there are unknown" + remedy})
+}
+
+// The command that has the rest of the files is run where the sparse checkout is.
+func TestTheRemedyOfASparseCheckoutBelowSaysWhereItIs(t *testing.T) {
+	const start = "1 Go file in 1 directory (gen/b) is not in this checkout, which is sparse, so the couplings of the code there are unknown; have the whole of it with `git sparse-checkout disable` in "
+	expectNotes(t, Facts{NotCheckedOut: []string{"gen/b/b.go"}, SparseBelow: []string{"gen"}}, Note{"files-not-checked-out", start + "gen, which is a repository of its own."})
+	expectNotes(t, Facts{NotCheckedOut: []string{"gen/b/b.go"}, SparseBelow: []string{".", "gen"}}, Note{"files-not-checked-out", start + "each repository that is sparse (. and gen)."})
 }
 
 // stillTold ends each note about names that are tied to nothing.
@@ -241,13 +268,14 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
-		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "ties-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "modules-unused", "files-not-built", "files-behind-tags", "files-excluded", "files-unreadable",
+		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "ties-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "directories-not-searched", "modules-not-found", "packages-published", "modules-unused", "files-not-built", "files-behind-tags", "files-excluded", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
 		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
 	facts.NotCheckedOut, facts.Submodules, facts.SubmodulesUnused, facts.ModulesUnused = []string{"m/m.go"}, []string{"n"}, []string{"o"}, []string{"p"}
 	facts.InSubmodules, facts.PackagesNotRead = []string{"n/a.go"}, []string{"./q"}
+	facts.NotSearched, facts.ModulesNotFound, facts.Published = []string{"./r"}, []string{"./s"}, []string{"t"}
 	first := New(facts).Notes
 	slices.Reverse(facts.Excluded)
 	slices.Reverse(facts.TypeErrors)
@@ -338,7 +366,7 @@ func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplin
 			"have the whole of it with `git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow."},
 		{"submodules-not-checked-out", "1 submodule (lib) with which the project is built is not checked out, so what the code there uses and what changed in what it declares are unknown; " +
 			"have it with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
-		{"submodules-unused", "1 submodule (ui) is not checked out, and nothing that was read says that the project is built with what is there: a module in it would " +
+		{"submodules-unused", "1 submodule (ui) is not checked out, and nothing that was read (a go.work above the repository is not) says that the project is built with what is there: a module in it would " +
 			"not be read as one of the project, and what the code there uses and what changed in what it declares are unknown if any of it is Go with no go.mod of its own; " +
 			"have it with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow."},
 		{"files-not-built", "1 file (a.go) does not build for linux/amd64 with cgo, so what it uses and what changed in what it declares are unknown."},

@@ -35,17 +35,24 @@ type Comparison struct {
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (c Comparison) Write(w io.Writer) error {
 	changed := c.Baseline.Comparison
+	numbers := []string{
+		fmt.Sprintf("New: %d", len(changed.New)),
+		fmt.Sprintf("Resolved: %d", len(changed.Resolved)),
+		fmt.Sprintf("Worsened: %d", len(changed.Worsened)),
+		fmt.Sprintf("Unchanged: %d", changed.Unchanged),
+	}
+	notCompared := ""
+	if len(changed.NotCompared) > 0 {
+		numbers = append(numbers, fmt.Sprintf("Not compared: %d", len(changed.NotCompared)))
+		notCompared = c.list("Issues Not Compared:", namesOf(c.Project), balance.NewOnes(changed.NotCompared))
+	}
 	_, err := io.WriteString(w, joined("\n",
 		c.heading("Coupling Baseline Diff"),
-		section("Issues:",
-			fmt.Sprintf("New: %d", len(changed.New)),
-			fmt.Sprintf("Resolved: %d", len(changed.Resolved)),
-			fmt.Sprintf("Worsened: %d", len(changed.Worsened)),
-			fmt.Sprintf("Unchanged: %d", changed.Unchanged),
-		),
+		section("Issues:", numbers...),
 		c.list("New Issues:", namesOf(c.Project), balance.NewOnes(changed.New)),
 		c.list("Resolved Issues:", namesOf(c.Baseline.Project), balance.NewOnes(changed.Resolved)),
 		c.list("Worsened Issues:", namesOf(c.Project), changed.Worsened),
+		notCompared,
 		c.closing(),
 	))
 	return err

@@ -124,7 +124,9 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		pkg := &unit{
 			Package: each, tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{},
 			untyped: map[string]bool{}, reasons: map[token.Pos]reason{},
-			lacksFiles: slices.ContainsFunc(notRead[each.Dir], func(file string) bool { return canBeBuilt(file) && mayBeOf(file, each.Name) }),
+			lacksFiles: slices.ContainsFunc(notRead[each.Dir], func(file string) bool {
+				return canBeBuilt(file) && mayDeclare(file, func(name string) bool { return name == each.Name })
+			}),
 		}
 		r.lacksSome = r.lacksSome || pkg.lacksFiles
 		r.all = append(r.all, pkg)
@@ -133,11 +135,11 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 	return r
 }
 
-// mayBeOf says whether a file may be of the package with this name in its directory. One that says another name is not, as a
-// program that is only run by hand beside the package.
-func mayBeOf(file, name string) bool {
+// mayDeclare says whether a file that was left out may be of the package of its directory, for which the function tells the names.
+// One that says another name is not, as a program that is only run by hand beside the package.
+func mayDeclare(file string, isOfPackage func(name string) bool) bool {
 	clause, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.PackageClauseOnly)
-	return err != nil || clause.Name.Name == name
+	return err != nil || isOfPackage(clause.Name.Name)
 }
 
 // readAll puts every package in the model. The packages of a cycle of imports, which Go forbids, are checked once more,
