@@ -87,7 +87,7 @@ func (o Options) open() (string, *config.Config, error) {
 	if o.Months < 0 {
 		return "", nil, fmt.Errorf("a history of %d months: the number cannot be negative", o.Months)
 	}
-	root, err := resolve(o.Path)
+	root, err := churn.Resolve(o.Path) // the configuration, the reading and the history get it, so that a path of one is found in another
 	if err != nil {
 		return "", nil, err
 	}
@@ -142,22 +142,12 @@ func (o Options) analyze(settings rules, absent absent, reader historyReader) (*
 // errTurnedOff is why there is no history when the caller wants none.
 var errTurnedOff = errors.New("the history was turned off")
 
-// resolve is the one form of the analyzed path that the configuration, the reading and the history get: absolute and with
-// no symbolic link, so that a path of one is found in another.
-func resolve(path string) (string, error) {
-	absolute, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	return filepath.EvalSymlinks(absolute)
-}
-
 // loadConfiguration reads the named file, or the one that applies to the analyzed directory when none is named. The patterns
 // start at the directory of the file, so its links are resolved as those of the analyzed path are.
 func loadConfiguration(root, named string) (*config.Config, error) {
 	if named != "" {
 		// A directory that cannot be resolved stays as it is, and reading the file says why.
-		if directory, err := resolve(filepath.Dir(named)); err == nil {
+		if directory, err := churn.Resolve(filepath.Dir(named)); err == nil {
 			named = filepath.Join(directory, filepath.Base(named))
 		}
 	}

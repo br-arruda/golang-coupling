@@ -257,7 +257,7 @@ type revisionCopy struct {
 
 // copyWith copies what was committed for the analyzed directory below another, with this function of the revision.
 func copyWith(copies func(directory, to string) (churn.PassedOver, error), at churn.Revision, analyzed, directory string) (revisionCopy, error) {
-	directory, err := resolve(directory)
+	directory, err := filepath.EvalSymlinks(directory)
 	if err != nil {
 		return revisionCopy{}, err
 	}
