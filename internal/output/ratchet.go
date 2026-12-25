@@ -25,8 +25,16 @@ func (r Ratchet) numbers() string {
 	changed := r.Baseline.Comparison
 	return r.heading("Coupling Ratchet Gate") +
 		fmt.Sprintf("New issues: %d (fail-on: %s or higher)\nWorsened issues: %d\n", len(changed.New), r.Verdict.FailOn, len(changed.Worsened)) +
-		linesOf(diagnosticsNote(slices.Concat(balance.NewOnes(changed.New), changed.Worsened)), r.letThrough()) +
+		linesOf(notCompared(len(changed.NotCompared)), diagnosticsNote(slices.Concat(balance.NewOnes(changed.New), changed.Worsened)), r.letThrough()) +
 		"Status: " + status(r.Verdict.Passed()) + "\n"
+}
+
+// notCompared says how many issues the gate does not judge, empty when there is none.
+func notCompared(issues int) string {
+	if issues == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Not compared issues: %d, which do not fail the gate: see the notes of the baseline.", issues)
 }
 
 // letThrough says how many of the worsened issues do not fail the gate, and why, empty when there is none.

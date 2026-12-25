@@ -286,8 +286,7 @@ func TestAMomentWithoutTheModuleOfTheIgnoredCodeSaysThatItsCouplingsAreNotThere(
 	moments := seriesOf(t, analysis.Options{Path: repository}, 12).Moments
 
 	before, after := analyzedAt(t, moments[0]), analyzedAt(t, moments[1])
-	wantNote(t, noteOf(before, "files-of-no-revision"), "1 file that no revision has (shop/gen/g.go) is of a module, or imports one, that the revision has neither "+
-		"in the same directory nor with the same path, so its couplings there are not at this point.")
+	wantNote(t, noteOf(before, "files-of-no-revision"), "1 file that no revision has (shop/gen/g.go) is of a module, or imports one, that the revision did not have, so its couplings there are not at this point.")
 	if before.Report.InternalCouplings != 0 || after.Report.InternalCouplings != 1 {
 		t.Errorf("the moments have %d and %d couplings, want none before the module was there and 1 after", before.Report.InternalCouplings, after.Report.InternalCouplings)
 	}

@@ -1,7 +1,9 @@
 package analysis
 
 import (
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
@@ -16,16 +18,36 @@ type absent struct {
 	submodules []string
 	// gone are, of a revision, those that were not read and that the checkout has no more.
 	gone []string
+	// isIndexNotRead says that git could not read the index of a repository, so that there may be more.
+	isIndexNotRead bool
 }
 
-// notCheckedOut is what the checkout does not have at or below the analyzed directory. It is empty where git does not tell
-// it, as the note of the history does.
-func notCheckedOut(analyzed string) absent {
-	root, found, err := churn.NotCheckedOut(analyzed)
-	if err != nil {
-		return absent{}
+// told is what is known to be absent, whatever is found.
+func (a absent) told(*source.Discovery) absent { return a }
+
+// notCheckedOut is what the checkout does not have at or below the analyzed directory: that of its repository, and that of each
+// repository below it with code of the project, which may be sparse when the one above is not. It is empty where git does not
+// tell it, as the note of the history does.
+func notCheckedOut(found *source.Discovery) absent {
+	var all absent
+	for _, directory := range append([]string{found.Root}, found.Repositories()...) {
+		root, lacks, err := churn.NotCheckedOut(directory)
+		all.isIndexNotRead = all.isIndexNotRead || err != nil && root != ""
+		if err != nil || directory != found.Root && !isSame(root, directory) { // what has the mark of a repository may be none
+			continue
+		}
+		all.files = append(all.files, fromAnalyzed(root, found.Root, lacks.Files)...)
+		all.submodules = append(all.submodules, fromAnalyzed(root, found.Root, lacks.Submodules)...)
 	}
-	return absent{files: fromAnalyzed(root, analyzed, found.Files), submodules: fromAnalyzed(root, analyzed, found.Submodules)}
+	slices.Sort(all.submodules) // those of a submodule are told also by the one above it
+	all.submodules = slices.Compact(all.submodules)
+	return all
+}
+
+func isSame(one, other string) bool {
+	a, errOfOne := os.Stat(one)
+	b, errOfOther := os.Stat(other)
+	return errOfOne == nil && errOfOther == nil && os.SameFile(a, b)
 }
 
 // fromAnalyzed gives the paths from the analyzed directory of those from the root of its repository, with "/".
@@ -37,14 +59,17 @@ func fromAnalyzed(repository, analyzed string, paths []string) []string {
 	return all
 }
 
+// lacks tells what the tree that was found does not have.
+type lacks func(found *source.Discovery) absent
+
 // leaveOut puts among the files that are left out those of the absent ones that would be read, and in the discovery the
 // submodules. What the configuration leaves out is told as such, as in a checkout that has it.
 func leaveOut(found *source.Discovery, absent absent, settings rules) {
 	for _, each := range absent.files {
-		if !strings.HasSuffix(each, ".go") || isNeverRead(each) {
+		file := source.LeftOut{Path: filepath.Join(found.Root, filepath.FromSlash(each)), Reason: source.NotCheckedOut}
+		if !strings.HasSuffix(each, ".go") || isNeverRead(each) || found.IsUnused(file.Path) {
 			continue
 		}
-		file := source.LeftOut{Path: filepath.Join(found.Root, filepath.FromSlash(each)), Reason: source.NotCheckedOut}
 		if settings.Excludes(file.Path) {
 			file.Reason = source.Excluded
 		}
@@ -64,5 +89,6 @@ func leaveOut(found *source.Discovery, absent absent, settings rules) {
 	}
 	take(absent.submodules, false)
 	take(absent.gone, true)
+	found.IndexNotRead = absent.isIndexNotRead
 	found.TellSubmodules(submodules, settings.Excludes)
 }

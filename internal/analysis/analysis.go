@@ -60,6 +60,9 @@ type Analysis struct {
 	Outside balance.Outside
 	// Manifest is what was not looked at.
 	Manifest manifest.Manifest
+	// Unsure is what of now nobody can compare with the revision that this is the analysis of, as nobody knows where it was, or what
+	// it was, for code that no revision has.
+	Unsure balance.Unsure
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
 	ConfigurationFile string
 	// found is what there was to read, absent what is known to lack in it, and reading what was read of it.
@@ -68,6 +71,10 @@ type Analysis struct {
 	reading *source.Reading
 	// facts are those of the manifest.
 	facts manifest.Facts
+	// notRead are the packages and the modules of the project that were not read, by their names.
+	notRead []string
+	// ofNoRevision are the packages of now, by import path, with a file that no revision has, when this is the analysis of one.
+	ofNoRevision map[string]bool
 }
 
 // Run analyzes a directory. A path that is no directory of a Go module, one with no package to read and a configuration that
@@ -77,7 +84,7 @@ func Run(options Options) (*Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
-	return options.analyze(rules{settings, root, root}, notCheckedOut(root), func(months int, present time.Time) (churn.History, error) {
+	return options.analyze(rules{settings, root, root}, notCheckedOut, func(months int, present time.Time) (churn.History, error) {
 		return churn.Read(root, months, present)
 	})
 }
@@ -98,17 +105,18 @@ func (o Options) open() (string, *config.Config, error) {
 	return root, settings, nil
 }
 
-// analyze analyzes the tree of the rules, which does not have what is absent. The function reads its history.
-func (o Options) analyze(settings rules, absent absent, reader historyReader) (*Analysis, error) {
+// analyze analyzes the tree of the rules, which lacks what the first function tells. The second one reads its history.
+func (o Options) analyze(settings rules, lacks lacks, reader historyReader) (*Analysis, error) {
 	found, err := source.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return nil, err
 	}
+	absent := lacks(found)
 	leaveOut(found, absent, settings)
 	if len(found.Packages) == 0 {
 		return nil, nothingIn(o.typed(), found)
 	}
-	reading := source.Read(found)
+	reading := read(found, settings)
 	project := reading.Project
 	history, noHistory := o.readHistory(reader)
 	limits := o.limits(settings.Config)
@@ -117,11 +125,12 @@ func (o Options) analyze(settings rules, absent absent, reader historyReader) (*
 	pairs := coChanges(found, history)
 	tiesNotRead := countTied(project, history, pairs)
 	together := coChangesOf(pairs)
-	read := balance.History{
+	ofHistory := balance.History{
 		Read: noHistory == nil, Months: o.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
 	}
 	facts := factsOf(settings, found, reading, history, noHistory)
-	project.SetPackagesNotRead(len(facts.PackagesNotRead))
+	notRead := unreadIn(settings, found.Root, reading.Unread).ofProject()
+	project.SetPackagesNotRead(len(notRead))
 	facts.LackingVersions = lackingIn(notDescribed)
 	facts.TiesNotRead = tiesNotRead
 	return &Analysis{
@@ -129,8 +138,8 @@ func (o Options) analyze(settings rules, absent absent, reader historyReader) (*
 		Root:              settings.read,
 		Files:             filesOf(found),
 		Project:           project,
-		Report:            balance.NewReport(project, issuesOf(project, limits, together), read, o.AllIssues),
-		History:           read,
+		Report:            balance.NewReport(project, issuesOf(project, limits, together), ofHistory, o.AllIssues),
+		History:           ofHistory,
 		CoChanges:         together,
 		Outside:           balance.OutsideOf(project, found.Requirements().For),
 		Manifest:          manifest.New(facts),
@@ -139,7 +148,18 @@ func (o Options) analyze(settings rules, absent absent, reader historyReader) (*
 		absent:            absent,
 		reading:           reading,
 		facts:             facts,
+		notRead:           notRead,
 	}, nil
+}
+
+// read reads what was found, and once more with each package that an import names in a directory that the search passes over.
+func read(found *source.Discovery, settings rules) *source.Reading {
+	for {
+		reading := source.Read(found)
+		if !found.TakeImported(reading.Unread, settings.Excludes) {
+			return reading
+		}
+	}
 }
 
 // errTurnedOff is why there is no history when the caller wants none.

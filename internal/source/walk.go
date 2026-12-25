@@ -16,6 +16,8 @@ type directory struct {
 	files []string
 	// isOfAnother says that it is in a repository of its own, below the one of the analyzed directory.
 	isOfAnother bool
+	// repository is the nearest one below the analyzed directory that holds this one, by its directory, empty for none.
+	repository string
 }
 
 // walk lists the analyzed directory and those below it that are part of a project, in the order of their names, and the paths
@@ -59,7 +61,11 @@ func (w *walker) enter(at directory, entries []os.DirEntry) {
 		case hasClosedGoMod(below):
 			w.closed = append(w.closed, filepath.Join(below, goModFile))
 		default:
-			w.enter(directory{path: below, home: at.home, isOfAnother: at.isOfAnother || w.isInRepository && isRepository(inside)}, inside)
+			next := directory{path: below, home: at.home, isOfAnother: at.isOfAnother, repository: at.repository}
+			if isRepository(inside) {
+				next.isOfAnother, next.repository = at.isOfAnother || w.isInRepository, below
+			}
+			w.enter(next, inside)
 		}
 	}
 }

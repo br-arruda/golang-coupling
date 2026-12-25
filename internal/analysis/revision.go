@@ -3,12 +3,14 @@ package analysis
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -93,22 +95,27 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
-	then.tellNotRead(now.facts.PackagesNotRead)
+	unknown := then.findUnknown(now)
+	then.tellNotRead(now.notRead, unknown)
+	then.Manifest.Notes = withUnknown(then.Manifest.Notes, unknown)
 	return then, nil
 }
 
-// tellNotRead puts, in place of the note of the packages that the revision lacks, one of those that now does not lack: with
-// code that was ignored and is of the repository now, the couplings of that code would look as if they came with the change.
-func (a *Analysis) tellNotRead(now []string) {
-	if slices.Equal(a.facts.PackagesNotRead, now) {
+// tellNotRead puts, in place of the notes of the packages and the modules that the revision lacks, one of those that now does not lack: with
+// code that was ignored and is of the repository now, the couplings of that code would look as if they came with the change. The unknown
+// ones are told in another note.
+func (a *Analysis) tellNotRead(now, unknown []string) {
+	if slices.Equal(a.notRead, now) {
 		return // the note is that of now
 	}
-	a.Manifest.Notes = slices.DeleteFunc(a.Manifest.Notes, func(each manifest.Note) bool { return each.Name == "packages-not-read" })
-	only := slices.DeleteFunc(slices.Clone(a.facts.PackagesNotRead), func(each string) bool { return slices.Contains(now, each) })
+	a.Manifest.Notes = slices.DeleteFunc(a.Manifest.Notes, func(each manifest.Note) bool {
+		return slices.Contains([]string{"packages-not-read", "directories-not-searched", "modules-not-found"}, each.Name)
+	})
+	only := slices.DeleteFunc(slices.Clone(a.notRead), func(each string) bool { return slices.Contains(now, each) || slices.Contains(unknown, each) })
 	if len(only) > 0 {
 		a.Manifest.Notes = append(a.Manifest.Notes, manifest.Note{Name: "packages-not-read", Text: fmt.Sprintf(
-			"%s that the code imports (%s) had no Go file to read at the revision, so what couples it with others now is told as new.",
-			counted(len(only), "package of the project", "packages of the project"), source.FirstNames(only))})
+			"%s with which the project is built (%s) had nothing to read at the revision, so what couples it with others now is told as new.",
+			counted(len(only), "package or module", "packages or modules"), source.FirstNames(only))})
 	}
 }
 
@@ -122,7 +129,7 @@ func (r *Revision) run(directory string, now *source.Discovery, told func(taken)
 	if err != nil {
 		return nil, err
 	}
-	got, err := r.analyzeIn(there)
+	got, err := r.analyzeIn(there, now)
 	if err != nil {
 		return nil, err
 	}
@@ -159,8 +166,9 @@ func (r *Revision) treeOf(made revisionCopy, now *source.Discovery) (tree, error
 	return tree{made, what, r.notRead(now, made, what)}, nil
 }
 
-func (r *Revision) analyzeIn(there tree) (*Analysis, error) {
-	got, err := r.options.analyze(rules{r.settings, there.analyzed, r.root}, there.without, func(months int, present time.Time) (churn.History, error) {
+// analyzeIn analyzes the tree, for a comparison with what was found now when that is given.
+func (r *Revision) analyzeIn(there tree, now *source.Discovery) (*Analysis, error) {
+	got, err := r.options.analyze(rules{r.settings, there.analyzed, r.root}, there.without.told, func(months int, present time.Time) (churn.History, error) {
 		history, err := r.at.Read(months, present)
 		history.Root = there.root // where the packages that were read are
 		return history, err
@@ -168,14 +176,41 @@ func (r *Revision) analyzeIn(there tree) (*Analysis, error) {
 	if err != nil {
 		return nil, there.explain(err, r.options, r.name)
 	}
+	if now != nil {
+		read := there.taken.withoutUnused(got.found)
+		got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now), Couplings: map[balance.Ends]bool{}}
+		got.ofNoRevision = r.packagesOf(slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure), now)
+	}
 	return got, nil
 }
+
+// packagesOf are the import paths of the packages of now with one of these files, given by their paths from the analyzed directory.
+func (r *Revision) packagesOf(files []string, now *source.Discovery) map[string]bool {
+	if len(files) == 0 {
+		return nil
+	}
+	isOne, packages := map[string]bool{}, map[string]bool{}
+	for _, each := range files {
+		isOne[each] = true
+	}
+	for _, pkg := range now.Packages {
+		for _, file := range pkg.Files {
+			if isOne[pathFrom(r.root, file.Path)] {
+				packages[pkg.ImportPath] = true
+			}
+		}
+	}
+	return packages
+}
+
+// ofNoRevision is the name of the note of the files that no revision has.
+const ofNoRevision = "files-of-no-revision"
 
 // notesOf tell what the tree has that the revision had not, in these words, and what it does not have of the revision.
 func (r *Revision) notesOf(there tree, found *source.Discovery, told func(taken) string) []manifest.Note {
 	what := there.taken.withoutUnused(found)
 	return slices.DeleteFunc([]manifest.Note{
-		{Name: "files-of-no-revision", Text: told(what)},
+		{Name: ofNoRevision, Text: told(what)},
 		{Name: "links-and-submodules", Text: r.notReadOf(there.passedOver.Links, there.without.gone, what)},
 	}, func(each manifest.Note) bool { return each.Text == "" })
 }
@@ -183,7 +218,7 @@ func (r *Revision) notesOf(there tree, found *source.Discovery, told func(taken)
 // notRead is what the copy does not have. A submodule that is not checked out now, or that is below one that is, is told as
 // now, and any other of which nothing was taken is one that the checkout has no more.
 func (r *Revision) notRead(now *source.Discovery, made revisionCopy, taken taken) absent {
-	found := absent{files: fromAnalyzed(r.at.Root, r.root, made.passedOver.NotCheckedOut)}
+	found := absent{files: append(fromAnalyzed(r.at.Root, r.root, made.passedOver.NotCheckedOut), r.notInNested(now, taken)...)}
 	isOfNow := map[string]bool{}
 	if now != nil {
 		for _, each := range now.Submodules {
@@ -200,6 +235,34 @@ func (r *Revision) notRead(now *source.Discovery, made revisionCopy, taken taken
 	gone := slices.DeleteFunc(slices.Clone(made.passedOver.Submodules), func(place string) bool { return taken.places[place] || isOfNow[place] })
 	found.gone = shown(r.settings, r.at.Root, r.root, gone, "any.go")
 	return found
+}
+
+// notInNested are the files that a sparse checkout of a repository inside this one leaves out now, where the revision has that
+// repository as it is now: a submodule of it, or a clone that git ignores.
+func (r *Revision) notInNested(now *source.Discovery, taken taken) []string {
+	if now == nil {
+		return nil
+	}
+	isThere := map[string]bool{} // by the repository
+	var files []string
+	for _, each := range now.LeftOut {
+		inside, err := filepath.Rel(r.at.Root, each.Path)
+		if each.Reason != source.NotCheckedOut || err != nil || !filepath.IsLocal(inside) {
+			continue
+		}
+		nested := filepath.ToSlash(nestedRepository(r.at.Root, filepath.Dir(inside)))
+		if nested == "" {
+			continue
+		}
+		if _, isKnown := isThere[nested]; !isKnown {
+			ignored, err := churn.Ignored(r.at.Root, []string{nested})
+			isThere[nested] = taken.places[nested] || err == nil && len(ignored) > 0
+		}
+		if isThere[nested] {
+			files = append(files, pathFrom(r.root, each.Path))
+		}
+	}
+	return files
 }
 
 // notReadOf tells the links of which nothing was taken and that an analysis of now would read, and these submodules, empty
