@@ -219,7 +219,7 @@ func TestTheDocumentForAnAgentHasNoPathOfTheMachine(t *testing.T) {
 		{"--changed-since", "v1", root}, {"--focus", "internal/store", root}, {"--changed-since", "v1", "--config", outside, root}, {"--focus", "internal/store", "--config", outside, root},
 	} {
 		printed := succeed(t, append([]string{"--agent"}, args...)...)
-		for _, machine := range []string{filepath.Dir(root), filepath.Base(filepath.Dir(root))} {
+		for _, machine := range []string{filepath.Dir(root), filepath.Base(filepath.Dir(root)), "../"} {
 			if strings.Contains(printed, machine) {
 				t.Errorf("golang-coupling --agent %v prints\n%s\nwant nothing of %s", args, printed, machine)
 			}
@@ -286,6 +286,37 @@ func TestNothingThatAProjectWritesPassesForASentenceOfTheTool(t *testing.T) {
 		if found == 0 {
 			t.Errorf("golang-coupling --agent %v has none of the names", args)
 		}
+	}
+}
+
+func TestAnAgentIsToldFirstOfWhatMayBreakOthersAndWhichTestsNoCommandRuns(t *testing.T) {
+	core := func(tail string) string { return "package core\n\n" + tail }
+	root := projectOf(t, map[string]string{
+		"go.mod":          "module example.com/shop\n",
+		"core/core.go":    core("func Gone() {}\n\nfunc Used() {}\n\nfunc Same() {}\n"),
+		"one/o.go":        "package one\n\nimport \"example.com/shop/core\"\n\nfunc One() { core.Used(); core.Same() }\n",
+		"two/t.go":        "package two\n\nimport \"example.com/shop/core\"\n\nfunc Two() { core.Used(); core.Same(); core.Gone() }\n",
+		"two/two_test.go": "//go:build slow\n\npackage two\n",
+	})
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "the first")
+	write(t, filepath.Join(root, "core", "core.go"), core("func Used(int) {}\n\nfunc Same() { _ = 1 }\n"))
+
+	document := agentOf(t, "--changed-since", "main", root)
+
+	var names []any
+	for _, each := range at(t, document, "changed_packages", "entries", 0, "declarations", "entries").([]any) {
+		names = append(names, at(t, each, "name"))
+	}
+	if want := []any{"Gone", "Used", "Same"}; !slices.Equal(names, want) {
+		t.Errorf("the names are %v, want %v: the one that is still used and declared nowhere, the one that others see changed, and the other", names, want)
+	}
+	if two := at(t, document, "test_candidates", "packages", "entries", 0); at(t, two, "directory") != "two" || at(t, two, "is_in_commands") != false {
+		t.Errorf("the candidate is %v, want two, whose tests need a tag that no command gives", two)
+	}
+	if commands := at(t, document, "test_candidates", "commands", "entries").([]any); len(commands) != 0 {
+		t.Errorf("the commands are %v, want none", commands)
 	}
 }
 
