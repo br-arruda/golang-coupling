@@ -202,7 +202,8 @@ func lackOfIssues(internalCouplings int) string {
 	return fmt.Sprintf("No graded coupling issues across %d internal coupling(s); grade reflects low issue density.", internalCouplings)
 }
 
-// shortage says what is missing for a grade better than a B, of evidence that does not certify one.
+// shortage says what is missing for a grade better than a B, of evidence that does not certify one. The row "Grade" of the table in the
+// README names each of these cases, in this order: one that is added here, and to certifies, goes there too.
 func (e evidence) shortage() string {
 	var reasons []string
 	var missing string
