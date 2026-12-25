@@ -231,3 +231,11 @@ func TestTheDocumentHasTheUsesOfEachDeclarationAndWhoDependsOnThePackage(t *test
 		}
 	}
 }
+
+func TestTheNameOfAUseIsQuotedWhenItIsNotReadAsItIs(t *testing.T) {
+	uses := review.Uses{Found: []review.User{{Neighbour: review.Neighbour{Directory: "web"}, References: []review.Reference{
+		{Reference: coupling.Reference{Kind: coupling.Linkname, File: "web/a.go", Line: 7, Name: "Shop.\x1b7", In: "serve\x1b7"}},
+	}}}}
+	expect(t, reviewWith(review.Package{}, changedWith(review.Visible, "Shop", coupling.TypeDeclaration, uses)),
+		"          🔴 \"serve\\x1b7\" (Linkname, Intrusive) - web/a.go:7, of \"Shop.\\x1b7\"\n")
+}

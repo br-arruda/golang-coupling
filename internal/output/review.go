@@ -65,11 +65,10 @@ func (r Review) limits() []string {
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (r Review) Write(w io.Writer) error {
 	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
-	_, err := io.WriteString(w, joined("\n",
+	return writeText(w, joined("\n",
 		r.heading(), aboutShells(r.commands()), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(),
 		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.since()+":", noteLines(plain, r.notesOfRevision())...)),
 	))
-	return err
 }
 
 // notesOfRevision are those of how the issues of now were found at the revision, and those of what was read of it.

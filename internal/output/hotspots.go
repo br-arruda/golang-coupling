@@ -50,8 +50,7 @@ func (h Hotspots) Write(w io.Writer) error {
 	case !h.Verbose: // which has what to check below each issue
 		parts = append(parts, "→ Review: "+whatToReview+"\n")
 	}
-	_, err := io.WriteString(w, joined("\n", append(parts, h.notAnalyzed(plain))...))
-	return err
+	return writeText(w, joined("\n", append(parts, h.notAnalyzed(plain))...))
 }
 
 // whyRanked says what puts a hotspot in its place.

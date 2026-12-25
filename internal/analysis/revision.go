@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -404,7 +403,7 @@ func (c revisionCopy) explain(err error, asked Options, revision string) error {
 // moved is a text with another path in place of this one, also where it is quoted as legible.Name does.
 func moved(text, from, to string) string {
 	text = strings.ReplaceAll(text, from, legible.Words(to))
-	return strings.ReplaceAll(text, strings.Trim(strconv.Quote(from), `"`), strings.Trim(strconv.Quote(to), `"`))
+	return strings.ReplaceAll(text, strings.Trim(legible.Quoted(from), `"`), strings.Trim(legible.Quoted(to), `"`))
 }
 
 // atRevision is an error about a revision, in the words of the command. With no name of it, the error says only what is

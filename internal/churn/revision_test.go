@@ -145,6 +145,23 @@ func TestARevisionThatAShallowCloneDoesNotHaveIsToldWithHowToFetchIt(t *testing.
 	revisionOf(t, shallow.dir, "HEAD~2")
 }
 
+func TestARevisionThatIsNotReadAsItIsIsQuotedInWhatGivesIt(t *testing.T) {
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "a.go")
+	r.commitChange(daysAgo(8), "a.go")
+	r.git("branch", "turned\u202e")
+	shallow, whole := r.clone("--depth=1"), r.clone()
+	for _, test := range []struct{ directory, name, want string }{
+		{shallow.dir, "gone\x1b7", "does not have the revision \"gone\\x1b7\"; fetch"},
+		{whole.dir, "gone\x1b7", "the revision \"gone\\x1b7\" does not exist"},
+		{whole.dir, "turned\u202e", "the branch \"origin/turned\\u202e\" of a remote does: give \"origin/turned\\u202e\" in its place"},
+	} {
+		if _, err := churn.RevisionOf(test.directory, test.name); err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("the error of the revision %q is %v, want in it %q", test.name, err, test.want)
+		}
+	}
+}
+
 func TestARevisionThatOnlyARemoteHasIsToldWithTheNameToGive(t *testing.T) {
 	r := newRepository(t)
 	for day := range 2 {

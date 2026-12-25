@@ -16,8 +16,7 @@ type Gate struct {
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (g Gate) Write(w io.Writer) error {
-	_, err := io.WriteString(w, joined("\n", g.heading(), g.metrics(), g.blocking(), g.notAnalyzed(plain)))
-	return err
+	return writeText(w, joined("\n", g.heading(), g.metrics(), g.blocking(), g.notAnalyzed(plain)))
 }
 
 func (g Gate) heading() string {

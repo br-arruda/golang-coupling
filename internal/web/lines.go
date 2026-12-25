@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // Analyzed is what the panel shows.
@@ -230,11 +232,11 @@ func shown(line string) (string, bool) {
 			return text.String(), true
 		}
 		letters++
-		if letter == '\t' || letter == utf8.RuneError || strconv.IsPrint(letter) {
+		if letter == '\t' || letter == utf8.RuneError || strconv.IsPrint(letter) && legible.Is(string(letter)) {
 			text.WriteRune(letter)
 			continue
 		}
-		written := strconv.QuoteRune(letter)
+		written := strconv.QuoteRuneToASCII(letter)
 		text.WriteString(written[1 : len(written)-1])
 	}
 	return text.String(), false

@@ -177,20 +177,82 @@ func TestANameThatIsNotReadAsItIsIsQuotedInAnError(t *testing.T) {
 	write(t, filepath.Join(root, "key.toml"), "\"unseen\u200b\" = 1\n")
 	write(t, filepath.Join(root, "value.toml"), "[subdomains]\ncore = [\"[unseen\u200b\"]\n")
 	write(t, filepath.Join(root, "text.toml"), "unseen\u200b\n")
+	write(t, filepath.Join(root, "twice.toml"), "[subdomains]\n"+strings.Repeat("\"\\nline\\nbreak\" = []\n", 2))
 	t.Chdir(root)
 	const odd = "line\nbreak \x1b7 turned\u202e unseen\u200b bytes\xff"
 	for _, args := range [][]string{
 		{odd}, {"--summary", "none/" + odd + "/..."}, {"--config", odd}, {"--impact", odd}, {"--baseline", odd}, {"--changed-since", odd}, {"--changed-since", "-" + odd},
 		{"--changed-since", ":" + odd}, {"--changed-since", odd + "..HEAD"}, {"--output", odd + "/none"}, {odd, odd}, {"--" + odd}, {"-z" + odd}, {"--web=" + odd}, {"--port", odd}, {"--git-months", odd},
-		{"--fail-on", odd}, {"--config", "key.toml"}, {"--config", "value.toml"}, {"--config", "text.toml"}, {"--history", odd},
+		{"--fail-on", odd}, {"--config", "key.toml"}, {"--config", "value.toml"}, {"--config", "text.toml"}, {"--config", "twice.toml"}, {"--history", odd},
 	} {
 		var stdout, stderr strings.Builder
 		if status := run(args, present, &stdout, &stderr); status == 0 || stdout.Len() > 0 {
 			t.Errorf("golang-coupling %q exited %d and printed %q, want an error", args, status, stdout.String())
 		}
 		said := stderr.String()
-		if !strings.HasPrefix(said, "golang-coupling: ") || strings.ContainsAny(said, "\x1b\u202e\u200b") || !utf8.ValidString(said) || strings.Contains(said, "line\nbreak") {
+		if !strings.HasPrefix(said, "golang-coupling: ") || strings.ContainsAny(said, "\x1b\u202e\u200b") || !utf8.ValidString(said) || strings.Contains(said, "line\nbreak") || strings.Count(said, "\n") > linesOfError(args) {
 			t.Errorf("golang-coupling %q says %q, want each name as Go quotes it", args, said)
+		}
+	}
+}
+
+// linesOfError are how many an error has of its own: wrong words of a flag have one more for the help, and a name of no package
+// has the names that there are below it.
+func linesOfError(args []string) int {
+	switch args[0] {
+	case "--impact":
+		return 20
+	default:
+		return 2
+	}
+}
+
+// What a directive ties is any word of a comment, and a letter that nobody sees may be in a name of Go.
+func TestANameInTheCodeThatIsNotReadAsItIsActsOnNobody(t *testing.T) {
+	root := projectOf(t, map[string]string{
+		"go.mod": "module example.com/m\n",
+		"core/core.go": "package core\n\ntype T\u3164 struct{ F\u3164 int }\n\nvar V\u3164 T\u3164\n\nfunc hidden() {}\n\n" +
+			"func Many\u3164(a, b, c, d, e, f, g string) {}\n",
+		"use/use.go": "package use\n\nimport (\n\t_ \"unsafe\"\n\n\t\"example.com/m/core\"\n)\n\n//go:linkname x\x1b[1A example.com/m/core.hidden\x1b[2K\nfunc x()\n\n" +
+			"//go:linkname y\x1b[1A example.com/m/core.hidden\nfunc y()\n\nfunc U\u3164() { core.V\u3164 = core.T\u3164{F\u3164: 1}; core.Many\u3164(\"\", \"\", \"\", \"\", \"\", \"\", \"\") }\n",
+	})
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "the first")
+	write(t, filepath.Join(root, "core", "core.go"), "package core\n\ntype T\u3164 struct{ F\u3164 string }\n\nvar V\u3164 *T\u3164\n\nfunc hidden(int) {}\n\nfunc New\u3164() {}\n")
+	t.Chdir(root)
+	for _, test := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--no-git", "--all"}, `"hidden\x1b[2K"`}, {[]string{"--no-git", "--summary", "--all"}, "./core"}, {[]string{"--no-git", "--ai"}, `"hidden\x1b[2K"`},
+		{[]string{"--check", "--fail-on", "low"}, "./core"}, {[]string{"--no-git", "--hotspots", "--verbose"}, "./core"},
+		{[]string{"--impact", "core", "--all"}, "use"}, {[]string{"--trace", "V\u3164"}, `V\u3164`}, {[]string{"--trace", "V"}, `- "V\u3164" (variable`},
+		{[]string{"--trace", "hidden"}, `"y\x1b[1A" (Linkname`}, {[]string{"--baseline", "HEAD"}, "core"}, {[]string{"--changed-since", "HEAD", "--all"}, `"U\u3164" (VariableWrite`},
+		{[]string{"--changed-since", "HEAD"}, `New\u3164 (function)`}, {[]string{"--json"}, `hidden\u001b[2K`}, {[]string{"--agent", "--changed-since", "HEAD"}, `New\u3164`},
+		{[]string{"--agent", "--focus", "core"}, `V\u3164`},
+	} {
+		var stdout, stderr strings.Builder
+		if status := run(test.args, present, &stdout, &stderr); status > 1 || stderr.Len() > 0 {
+			t.Errorf("golang-coupling %q exited %d and says %q, want what was asked for", test.args, status, stderr.String())
+		}
+		if printed := stdout.String(); strings.ContainsAny(printed, "\x1b\u3164") || !strings.Contains(printed, test.want) {
+			t.Errorf("golang-coupling %q printed\n%q\nwant no character that acts on a terminal or is not seen, and in it %s", test.args, printed, test.want)
+		}
+	}
+}
+
+// Git writes the name of a directory as it is, and its own advice in lines below it.
+func TestTheWordsOfGitAreInOneLineWhateverTheyName(t *testing.T) {
+	root := filepath.Join(t.TempDir(), notLegible["line"])
+	write(t, filepath.Join(root, "go.mod"), "module example.com/line\n")
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+	for _, flag := range []string{"--baseline", "--changed-since", "--history"} {
+		var stdout, stderr strings.Builder
+		status := run([]string{flag + "=1", root}, present, &stdout, &stderr)
+		if said := stderr.String(); status != 1 || !strings.Contains(said, "detected dubious ownership") || strings.Count(said, "\n") != 1 {
+			t.Errorf("golang-coupling %s exited %d and says %q, want 1 and one line with the words of git", flag, status, said)
 		}
 	}
 }

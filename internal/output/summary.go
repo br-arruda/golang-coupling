@@ -27,11 +27,10 @@ type Summary struct {
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (s Summary) Write(w io.Writer) error {
 	inside, outside := s.couplings()
-	_, err := io.WriteString(w, joined("\n",
+	return writeText(w, joined("\n",
 		s.heading(), dimensions(inside, len(outside)), balanceState(inside),
 		s.issues(""), s.priorities(), s.notAnalyzed(plain),
 	))
-	return err
 }
 
 // couplings gives those between packages of the project apart from those to packages outside it.
@@ -49,6 +48,13 @@ func (s Summary) couplings() (inside, outside []coupling.Coupling) {
 // joined puts this text between the parts that are not empty.
 func joined(between string, parts ...string) string {
 	return strings.Join(slices.DeleteFunc(parts, func(each string) bool { return each == "" }), between)
+}
+
+// writeText is how every text for a person is written, all at once. Each name is quoted where it is put in a sentence, which is
+// what keeps it in its line. This is for one that was forgotten there: nothing in it acts on the terminal.
+func writeText(w io.Writer, text string) error {
+	_, err := io.WriteString(w, legible.Text(text))
+	return err
 }
 
 // linesOf puts each sentence that is not empty in a line of its own.

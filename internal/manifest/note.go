@@ -27,7 +27,7 @@ type Naming struct{ isQuoted bool }
 // Name writes one name.
 func (n Naming) Name(name string) string {
 	if n.isQuoted {
-		return strconv.Quote(name)
+		return legible.Quoted(name)
 	}
 	return legible.Name(name)
 }

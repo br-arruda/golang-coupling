@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
@@ -100,7 +101,7 @@ func (n changedName) users(users []review.User) []string {
 		for _, reference := range each.References {
 			line := "      " + useLine(reference.In, reference.Reference)
 			if reference.Name != n.name {
-				line += ", of " + reference.Name
+				line += ", of " + legible.Name(reference.Name)
 			}
 			if reference.Unkeyed {
 				line += ", in a literal with no keys"

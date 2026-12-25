@@ -622,7 +622,7 @@ func TestAGitCommandThatFailsIsSaidSoWithTheReasonOfGit(t *testing.T) {
 		t.Fatalf("git rev-list of a repository with no commit did not fail, and wrote %q", reason)
 	}
 
-	wantFailure(t, r.dir, churn.ErrGitFailed, strings.TrimSpace(string(reason)))
+	wantFailure(t, r.dir, churn.ErrGitFailed, strings.Join(strings.Fields(string(reason)), " "))
 }
 
 func TestARepositoryThatGitCannotReadIsNotTakenForADirectoryWithoutOne(t *testing.T) {
