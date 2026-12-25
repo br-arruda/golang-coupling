@@ -419,3 +419,28 @@ func TestAWriteSinceTheChangeIsNewOnlyWhereTheRevisionShowsThatWhatIsGoneWasOnly
 		}
 	}
 }
+
+// Where the revision has a module that is gone, whose generated package nobody has now, nothing says what its code did with it. The
+// package that is in its place writes a variable since the change, and is not told as new by what was not found,
+// whether or not its own code of the revision only read a name that is gone as well.
+func TestAWriteSinceTheChangeIsNotToldAsNewByAPackageThatWasNotFound(t *testing.T) {
+	const web = "package web\n\nimport \"%s/gen\"\n\nfunc Do() { %s }\n"
+	for _, read := range []string{"X", "Gone"} {
+		repository := repositoryOf(t, map[string]string{
+			".gitignore": "gen/\n", ".coupling.toml": "[subdomains]\ncore = ['**']\n",
+			"api/go.mod": "module example.com/api\n", "api/web/web.go": fmt.Sprintf(web, "example.com/api", "println(gen."+read+")"), "api/web/kept.go": "package web\n\nvar kept int\n",
+			"old/go.mod": "module example.com/old\n", "old/web/web.go": fmt.Sprintf(web, "example.com/old", "println(gen.Y)"),
+		})
+		git(t, repository, "rm", "--quiet", "-r", "old")
+		git(t, repository, "mv", "api", "old")
+		write(t, filepath.Join(repository, "old", "web", "web.go"), fmt.Sprintf(web, "example.com/api", "gen.X = 1"))
+		write(t, filepath.Join(repository, "old", "gen", "gen.go"), "package gen\n\nvar X int\n")
+
+		now, then, changed, note := comparedWith(t, repository, "HEAD")
+		changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
+
+		if len(then.Unsure.Packages) != 0 || len(changed.New) != 0 || len(changed.NotCompared) != 1 {
+			t.Errorf("the comparison is %+v with %+v, want the write as not compared, for its coupling alone, where the revision read %s\n%s", changed, then.Unsure, read, note)
+		}
+	}
+}
