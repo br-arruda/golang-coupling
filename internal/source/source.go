@@ -3,12 +3,10 @@
 package source
 
 import (
-	"fmt"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
-
-	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // Discovery is what there is to read at and below the analyzed directory. Every list is in the order of the directories,
@@ -151,7 +149,7 @@ func directoryAt(path string) (string, error) {
 	}
 	info, err := os.Stat(path)
 	if err == nil && !info.IsDir() {
-		err = fmt.Errorf("%s is not a directory", legible.Name(path))
+		err = &DirectoryError{path, errors.New("is not a directory")}
 	}
 	return path, err
 }
