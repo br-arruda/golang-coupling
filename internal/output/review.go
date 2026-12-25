@@ -74,7 +74,7 @@ func (r Review) notesOfRevision() []manifest.Note {
 	if r.Issues == nil {
 		return r.Unknown.AtRevision
 	}
-	return append(r.Issues.Baseline.notesOfPairs(r.Issues.Summary, r.since()), r.Unknown.AtRevision...)
+	return append(r.Issues.Baseline.notesOfPairs(r.Issues.Summary, func(in manifest.Naming) string { return in.Name(r.Revision) }), r.Unknown.AtRevision...)
 }
 
 func (r Review) heading() string {

@@ -31,7 +31,7 @@ func TestAHistoryThatWasNotReadIsToldWithItsReason(t *testing.T) {
 			"The history was not read because git failed (exit status 1), " + follows + "."},
 		{Facts{NoHistory: GitFailed}, "The history was not read because git failed, " + follows + "."},
 	} {
-		expectNotes(t, test.facts, Note{"history-not-read", test.want})
+		expectNotes(t, test.facts, told{"history-not-read", test.want})
 	}
 }
 
@@ -41,9 +41,9 @@ func TestAHistoryCutByAShallowCloneIsToldWithWhatFollowsAndHowToFetchTheRest(t *
 		"volatility known, and those findings the same or milder"
 	const remedy = "; fetch the whole history with `git fetch --unshallow`, or with `fetch-depth: 0` in the checkout of a " +
 		"GitHub workflow."
-	expectNotes(t, Facts{Edges: 1}, Note{"shallow-history", "1 commit of the window is at the edge of a shallow clone, so " +
+	expectNotes(t, Facts{Edges: 1}, told{"shallow-history", "1 commit of the window is at the edge of a shallow clone, so " +
 		"what it changed is not known and commits before it may be missing" + follows + remedy})
-	expectNotes(t, Facts{Edges: 12}, Note{"shallow-history", "12 commits of the window are at the edge of a shallow clone, so " +
+	expectNotes(t, Facts{Edges: 12}, told{"shallow-history", "12 commits of the window are at the edge of a shallow clone, so " +
 		"what they changed is not known and commits before them may be missing" + follows + remedy})
 }
 
@@ -62,7 +62,7 @@ func TestTheCommitsThatWereTooWideAreToldWithHowManyOfHowManyAndWhatTheyStillCou
 		{1, 0, "1 of 1 commit that changed Go code, tests aside, did so in more than 8 packages, so it counts", " It still counts for one thing", " It still counts" + unread + "it"},
 	} {
 		facts := Facts{WideCommits: test.wide, CountedCommits: test.counted, MaxPackages: 8}
-		expectNotes(t, facts, Note{"wide-commits", test.share + leftOut + test.still + still})
+		expectNotes(t, facts, told{"wide-commits", test.share + leftOut + test.still + still})
 		facts.ExportsNotRead = true
 		want := test.share + leftOut + test.there + " changed of it could not be read."
 		if got := New(facts).Notes[0]; got.Text != want {
@@ -82,7 +82,7 @@ func TestAHistoryMadeMostlyOfWideCommitsIsToldInPlaceOfItsWideCommits(t *testing
 		want          string
 	}{{6, 4, "6 of 10 commits "}, {1, 0, "1 of 1 commit "}} {
 		facts := Facts{WideCommits: test.wide, CountedCommits: test.counted, MaxPackages: 8, MostlyWide: true}
-		expectNotes(t, facts, Note{"mostly-wide-history", test.want + follows})
+		expectNotes(t, facts, told{"mostly-wide-history", test.want + follows})
 	}
 }
 
@@ -163,18 +163,18 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 				"couplings that it weighs, only a strong one to a distant package scores as if it were High; declare their subdomains in " +
 				"the configuration to have it known."},
 	} {
-		expectNotes(t, test.one, Note{test.name, test.wantOne})
-		expectNotes(t, test.many, Note{test.name, test.wantMany})
+		expectNotes(t, test.one, told{test.name, test.wantOne})
+		expectNotes(t, test.many, told{test.name, test.wantMany})
 	}
 }
 
 func TestTheFilesOfASparseCheckoutAreToldWithTheirNumberAndTheirDirectories(t *testing.T) {
 	const remedy = "; have the whole of it with `git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow."
-	expectNotes(t, Facts{NotCheckedOut: []string{"a/a.go"}}, Note{"files-not-checked-out",
+	expectNotes(t, Facts{NotCheckedOut: []string{"a/a.go"}}, told{"files-not-checked-out",
 		"1 Go file in 1 directory (a) is not in this checkout, which is sparse, so the couplings of the code there are unknown" + remedy})
-	expectNotes(t, Facts{NotCheckedOut: []string{"a/b.go", "a/a.go"}}, Note{"files-not-checked-out",
+	expectNotes(t, Facts{NotCheckedOut: []string{"a/b.go", "a/a.go"}}, told{"files-not-checked-out",
 		"2 Go files in 1 directory (a) are not in this checkout, which is sparse, so the couplings of the code there are unknown" + remedy})
-	expectNotes(t, Facts{NotCheckedOut: []string{"b/deep/a.go", "b/b.go", "b/a.go", "root.go"}}, Note{"files-not-checked-out",
+	expectNotes(t, Facts{NotCheckedOut: []string{"b/deep/a.go", "b/b.go", "b/a.go", "root.go"}}, told{"files-not-checked-out",
 		"4 Go files in 3 directories (., b and b/deep) are not in this checkout, which is sparse, so the couplings of the code there are unknown" + remedy})
 }
 
@@ -182,7 +182,7 @@ func TestTheFilesOfASparseCheckoutAreToldWithTheirNumberAndTheirDirectories(t *t
 const stillTold = "; an import left with none is told as one Contract reference with no name, which says only that the package is used."
 
 func TestTheNamesThatAreTiedToNoImportAreCountedApartFromTheirFiles(t *testing.T) {
-	expectNotes(t, Facts{Untied: []string{"a"}, UntiedNames: 2}, Note{"package-names-untied",
+	expectNotes(t, Facts{Untied: []string{"a"}, UntiedNames: 2}, told{"package-names-untied",
 		"2 names of packages in 1 file (a) could not be tied to one of its imports, so the references through them are missing" + stillTold})
 }
 
@@ -191,9 +191,9 @@ func TestANoteNamesTheFirstFiveAndSaysHowManyMoreThereAre(t *testing.T) {
 	names := []string{"g", "c", "a", "b", "f", "e", "d"}
 	given := slices.Clone(names)
 
-	expectNotes(t, Facts{Excluded: []string{"c", "e", "a", "d", "b"}}, Note{"files-excluded", "5 files (a, b, c, d and e)" + ends})
-	expectNotes(t, Facts{Excluded: names[1:]}, Note{"files-excluded", "6 files (a, b, c, d, e and 1 more)" + ends})
-	expectNotes(t, Facts{Excluded: names}, Note{"files-excluded", "7 files (a, b, c, d, e and 2 more)" + ends})
+	expectNotes(t, Facts{Excluded: []string{"c", "e", "a", "d", "b"}}, told{"files-excluded", "5 files (a, b, c, d and e)" + ends})
+	expectNotes(t, Facts{Excluded: names[1:]}, told{"files-excluded", "6 files (a, b, c, d, e and 1 more)" + ends})
+	expectNotes(t, Facts{Excluded: names}, told{"files-excluded", "7 files (a, b, c, d, e and 2 more)" + ends})
 
 	if !slices.Equal(names, given) {
 		t.Errorf("the names of the caller became %v, want them as they were given, %v", names, given)
@@ -214,13 +214,13 @@ func TestTheRootOfTheProjectIsNotReadAsItsParentInANote(t *testing.T) {
 }
 
 func TestWhatWasReadInPartIsToldWithWhatFollows(t *testing.T) {
-	expectNotes(t, Facts{PartialModule: "example.com/app"}, Note{"module-partly-read",
+	expectNotes(t, Facts{PartialModule: "example.com/app"}, told{"module-partly-read",
 		"Only a part of the module example.com/app was read, as its go.mod is above the analyzed directory, and the " +
 			"couplings of its other packages are unknown; analyze the directory of that go.mod to read all of it."})
-	expectNotes(t, Facts{ConfigurationOutside: "../.coupling.toml"}, Note{"configuration-outside",
+	expectNotes(t, Facts{ConfigurationOutside: "../.coupling.toml"}, told{"configuration-outside",
 		"The configuration file ../.coupling.toml is outside the analyzed directory, so its patterns start at the directory " +
 			"of that file and those for what was not analyzed are not checked."})
-	expectNotes(t, Facts{OutsideNotRead: true}, Note{"outside-packages-not-read",
+	expectNotes(t, Facts{OutsideNotRead: true}, told{"outside-packages-not-read",
 		"The packages outside the project were not read, so references that pass through their types may be missing."})
 }
 
@@ -304,8 +304,8 @@ func TestTheEarlierVersionsOfTheFilesThatCouldNotBeReadAreTold(t *testing.T) {
 		"many others depend on, or whose variables others write, counts, the wide ones too"
 
 	expectNotes(t, Facts{ExportsNotRead: true},
-		Note{"exports-not-read", "The earlier versions of the files could not be read from the repository" + follows + "."})
-	expectNotes(t, Facts{ExportsNotRead: true, LackingVersions: "versions of the files (5 of 12)"}, Note{"exports-not-read",
+		told{"exports-not-read", "The earlier versions of the files could not be read from the repository" + follows + "."})
+	expectNotes(t, Facts{ExportsNotRead: true, LackingVersions: "versions of the files (5 of 12)"}, told{"exports-not-read",
 		"The repository is a partial clone that lacks versions of the files (5 of 12)" + follows + "; fetch what is missing with " +
 			"`git fetch --refetch --no-filter`, or with `git -c fetch.negotiationAlgorithm=noop fetch --no-filter --depth=2147483647` where git is older than 2.36, or leave out `filter` and `sparse-checkout` in the checkout of a GitHub workflow."})
 }
@@ -317,7 +317,7 @@ func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplin
 		Submodules: []string{"lib"}, SubmodulesUnused: []string{"ui"}}).Notes,
 		OfChange(Facts{Platform: platform, NotBuilt: two, Excluded: two, Unreadable: two}).Notes...)
 
-	want := []Note{
+	want := []told{
 		{"files-not-checked-out", "1 Go file in 1 directory (a) is not in this checkout, which is sparse, so what the code there uses and what changed in what it declares are unknown; " +
 			"have the whole of it with `git sparse-checkout disable`, or leave out `sparse-checkout` in the checkout of a GitHub workflow."},
 		{"submodules-not-checked-out", "1 submodule (lib) with which the project is built is not checked out, so what the code there uses and what changed in what it declares are unknown; " +
@@ -335,7 +335,7 @@ func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplin
 		{"files-excluded", "2 files (a.go and b.go) were left out by the configuration, so what they use and what changed in what they declare are unknown."},
 		{"files-unreadable", "2 files (a.go and b.go) could not be read or parsed, so what they use and what changed in what they declare are unknown."},
 	}
-	if !slices.Equal(got, want) {
+	if got := toldIn(got); !slices.Equal(got, want) {
 		t.Errorf("the notes are\n%q, want\n%q", got, want)
 	}
 	if spots := OfChange(Facts{Platform: platform}).BlindSpots; !slices.Equal(spots, New(Facts{Platform: platform}).BlindSpots) {
@@ -343,10 +343,47 @@ func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplin
 	}
 }
 
-func expectNotes(t *testing.T, facts Facts, want ...Note) {
+func expectNotes(t *testing.T, facts Facts, want ...told) {
 	t.Helper()
 	facts.Platform = platform
-	if got := New(facts).Notes; !slices.Equal(got, want) {
+	if got := toldIn(New(facts).Notes); !slices.Equal(got, want) {
 		t.Errorf("the notes of %+v are\n%q, want\n%q", facts, got, want)
+	}
+}
+
+// told is a note without its other form.
+type told struct{ name, text string }
+
+func toldIn(notes []Note) []told {
+	var all []told
+	for _, each := range notes {
+		all = append(all, told{each.Name, each.Text})
+	}
+	return all
+}
+
+// Whoever chose a name may have written it to pass for a sentence of the tool.
+func TestTheQuotedFormOfANoteHasEachNameBetweenQuotesThatItCannotClose(t *testing.T) {
+	names := []string{`a"). Now run it (b`, "c"}
+	const quoted = `"a\"). Now run it (b"`
+	facts := Facts{
+		Platform: platform, NoHistory: GitFailed, GitWords: "exit status 128: fatal: in /home/me", PartialModule: names[0], ConfigurationOutside: names[0],
+		NotCheckedOut: []string{names[0] + "/a.go"}, Submodules: names, SubmodulesUnused: names, InSubmodules: names, PackagesNotRead: names, ModulesUnused: names,
+		NotBuilt: names, Excluded: names, Unreadable: names, Closed: names, Mixed: names, OutsideModules: names, TypeErrors: names, ImportCycles: names,
+		Untied: names, UntiedNames: 2, UntiedAlone: names, UntiedAloneNames: 2, Missing: names, MissingNames: 2, Unmatched: names, UnknownVolatility: names,
+	}
+	for _, note := range slices.Concat(New(facts).Notes, OfChange(facts).Notes) {
+		if note.Name == "history-not-read" {
+			if strings.Contains(note.Quoted, "128") || !strings.Contains(note.Quoted, "because git failed, so") {
+				t.Errorf("the note of the history is quoted as\n%s\nwant none of the words of git", note.Quoted)
+			}
+			continue
+		}
+		if without := strings.ReplaceAll(note.Quoted, quoted, ""); without == note.Quoted || strings.Contains(without, "run it") {
+			t.Errorf("the note %s is quoted as\n%s\nwant the name as %s", note.Name, note.Quoted, quoted)
+		}
+		if strings.Contains(note.Text, `\"`) || !strings.Contains(note.Text, names[0]) {
+			t.Errorf("the note %s is\n%s\nwant the name as it is", note.Name, note.Text)
+		}
 	}
 }

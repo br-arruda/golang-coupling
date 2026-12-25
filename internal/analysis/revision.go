@@ -108,14 +108,16 @@ func (a *Analysis) tellNotRead(now []string) {
 	a.Manifest.Notes = slices.DeleteFunc(a.Manifest.Notes, func(each manifest.Note) bool { return each.Name == "packages-not-read" })
 	only := slices.DeleteFunc(slices.Clone(a.facts.PackagesNotRead), func(each string) bool { return slices.Contains(now, each) })
 	if len(only) > 0 {
-		a.Manifest.Notes = append(a.Manifest.Notes, manifest.Note{Name: "packages-not-read", Text: fmt.Sprintf(
-			"%s that the code imports (%s) had no Go file to read at the revision, so what couples it with others now is told as new.",
-			counted(len(only), "package of the project", "packages of the project"), source.FirstNames(only))})
+		a.Manifest.Notes = append(a.Manifest.Notes, manifest.NoteOf("packages-not-read", func(in manifest.Naming) string {
+			return fmt.Sprintf(
+				"%s that the code imports (%s) had no Go file to read at the revision, so what couples it with others now is told as new.",
+				counted(len(only), "package of the project", "packages of the project"), source.FirstNames(in.All(only)))
+		}))
 	}
 }
 
 // run is Run with what there is to read now, and with the words for what was taken of it.
-func (r *Revision) run(directory string, now *source.Discovery, told func(taken) string) (*Analysis, error) {
+func (r *Revision) run(directory string, now *source.Discovery, told func(taken, manifest.Naming) string) (*Analysis, error) {
 	made, err := r.copied(directory, now != nil)
 	if err != nil {
 		return nil, err
@@ -174,11 +176,13 @@ func (r *Revision) analyzeIn(there tree) (*Analysis, error) {
 }
 
 // notesOf tell what the tree has that the revision had not, in these words, and what it does not have of the revision.
-func (r *Revision) notesOf(there tree, found *source.Discovery, told func(taken) string) []manifest.Note {
+func (r *Revision) notesOf(there tree, found *source.Discovery, told func(taken, manifest.Naming) string) []manifest.Note {
 	what := there.taken.withoutUnused(found)
 	return slices.DeleteFunc([]manifest.Note{
-		{Name: "files-of-no-revision", Text: told(what)},
-		{Name: "links-and-submodules", Text: r.notReadOf(there.passedOver.Links, there.without.gone, what)},
+		manifest.NoteOf("files-of-no-revision", func(in manifest.Naming) string { return told(what, in) }),
+		manifest.NoteOf("links-and-submodules", func(in manifest.Naming) string {
+			return r.notReadOf(there.passedOver.Links, there.without.gone, what, in)
+		}),
 	}, func(each manifest.Note) bool { return each.Text == "" })
 }
 
@@ -206,7 +210,7 @@ func (r *Revision) notRead(now *source.Discovery, made revisionCopy, taken taken
 
 // notReadOf tells the links of which nothing was taken and that an analysis of now would read, and these submodules, empty
 // when there is none.
-func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, taken taken) string {
+func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, taken taken, in manifest.Naming) string {
 	var paths []string
 	for _, each := range ofLinks {
 		if !taken.places[each.Path] {
@@ -215,10 +219,10 @@ func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, 
 	}
 	var what []string
 	if links := shown(r.settings, r.at.Root, r.root, paths, ""); len(links) > 0 {
-		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), source.FirstNames(links)))
+		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), source.FirstNames(in.All(links))))
 	}
 	if len(submodules) > 0 {
-		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), source.FirstNames(submodules)))
+		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), source.FirstNames(in.All(submodules))))
 	}
 	if len(what) == 0 {
 		return ""

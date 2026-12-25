@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -63,32 +64,32 @@ const (
 )
 
 // compared tells what was taken for a comparison with now, and what could not be, empty when there was nothing.
-func (t taken) compared() string {
-	return t.told(takenWords{asUnchanged, "its " + couplings, "their " + couplings, "told as new"})
+func (t taken) compared(in manifest.Naming) string {
+	return t.told(in, takenWords{asUnchanged, "its " + couplings, "their " + couplings, "told as new"})
 }
 
 // reviewed is compared for a review of what changed, which tells the uses of a name too.
-func (t taken) reviewed() string {
-	return t.told(takenWords{asUnchanged, "its " + usesAnd + "its " + couplings, "their " + usesAnd + "their " + couplings, "told as new"})
+func (t taken) reviewed(in manifest.Naming) string {
+	return t.told(in, takenWords{asUnchanged, "its " + usesAnd + "its " + couplings, "their " + usesAnd + "their " + couplings, "told as new"})
 }
 
 // atMoment is compared for a moment of a series.
-func (t taken) atMoment() string {
+func (t taken) atMoment(in manifest.Naming) string {
 	const how = "with what the checkout has now, so what changed in such a file, and whether it was there at the time, is not told"
-	return t.told(takenWords{how, "its " + couplings, "their " + couplings, "not at this point"})
+	return t.told(in, takenWords{how, "its " + couplings, "their " + couplings, "not at this point"})
 }
 
-func (t taken) told(in takenWords) string {
-	return strings.TrimSpace(t.toldFiles(in.how) + " " + t.toldApart(in))
+func (t taken) told(in manifest.Naming, words takenWords) string {
+	return strings.TrimSpace(t.toldFiles(in, words.how) + " " + t.toldApart(in, words))
 }
 
-func (t taken) toldFiles(how string) string {
+func (t taken) toldFiles(in manifest.Naming, how string) string {
 	all := 0
 	var what []string
 	for why, words := range originWords {
 		if files := t.files[origin(why)]; len(files) > 0 {
 			all += len(files)
-			what = append(what, fmt.Sprintf("%d %s (%s)", len(files), words, source.FirstNames(files)))
+			what = append(what, fmt.Sprintf("%d %s (%s)", len(files), words, source.FirstNames(in.All(files))))
 		}
 	}
 	if all == 0 {
@@ -97,16 +98,16 @@ func (t taken) toldFiles(how string) string {
 	return counted(all, "file that no revision has was", "files that no revision has were") + " taken " + how + ": " + strings.Join(what, ", ") + "."
 }
 
-func (t taken) toldApart(in takenWords) string {
+func (t taken) toldApart(in manifest.Naming, told takenWords) string {
 	if len(t.apart) == 0 {
 		return ""
 	}
-	words, what := "files that no revision has (%s) are of a module, or import one,", in.ofMany
+	words, what := "files that no revision has (%s) are of a module, or import one,", told.ofMany
 	if len(t.apart) == 1 {
-		words, what = "file that no revision has (%s) is of a module, or imports one,", in.ofOne
+		words, what = "file that no revision has (%s) is of a module, or imports one,", told.ofOne
 	}
 	return fmt.Sprintf("%d "+words+" that the revision has neither in the same directory nor with the same path, so %s %s.",
-		len(t.apart), source.FirstNames(t.apart), what, in.so)
+		len(t.apart), source.FirstNames(in.All(t.apart)), what, told.so)
 }
 
 // missing is a file of now that the revision does not have.
