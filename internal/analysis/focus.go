@@ -9,8 +9,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
-// Focus tells who relies on a package of the project, and the packages whose tests may cover a change of it. It says nothing
-// that rests on the history.
+// Focus tells who relies on a package of the project, and the packages whose tests may cover a change of it.
 func (a *Analysis) Focus(pkg coupling.Package) *review.Focus {
 	now := whole{sideOf(a.found, a.absent), a.reading}
 	directory := now.neighbour(pkg).Directory
@@ -28,7 +27,7 @@ func (a *Analysis) Focus(pkg coupling.Package) *review.Focus {
 	}}
 	reviewer.findTests(a.settings)
 	return &review.Focus{
-		Name: a.Name, Package: of, Tests: about.Tests, OtherPlatform: len(a.facts.NotBuilt), Manifest: a.Manifest.OfReading(),
+		Name: a.Name, Package: of, Tests: about.Tests, OtherPlatform: len(a.facts.NotBuilt), Manifest: a.Manifest,
 	}
 }
 

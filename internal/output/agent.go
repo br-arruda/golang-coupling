@@ -20,8 +20,10 @@ import (
 type Agent struct {
 	// Review is the one of a change or, for a package in focus, has only its tests.
 	Review Review
-	// Focus is nil for a change.
+	// Focus is nil for a change, and Project and Report are those that have the issues of the package in focus.
 	Focus    *review.Focus
+	Project  *coupling.Project
+	Report   balance.Report
 	Settings Settings
 	// Version is the one of the tool.
 	Version string
@@ -33,7 +35,7 @@ type Settings struct {
 	// Configuration is the name of the file from the analyzed directory, or its name alone when it is not in it, and is empty
 	// when there is none.
 	Configuration string
-	// Months are those of the history, and Limits those of the issues. For a package in focus neither counts.
+	// Months are those of the history, 0 when it was turned off, and Limits those of the issues.
 	Months int
 	Limits balance.Limits
 }
@@ -89,8 +91,8 @@ type agentDocument struct {
 	// Revision is there only for a change.
 	Revision *revisionDocument `json:"revision,omitempty"`
 	Settings settingsDocument  `json:"settings"`
-	// Issues is there only for a change, as *agentIssues, and is null when they were not compared.
-	Issues any `json:"issues,omitempty"`
+	// Issues are, for a change, *agentIssues, which is null when they were not compared and, for a package in focus, agentIssuesOfPackage.
+	Issues any `json:"issues"`
 	// Packages are those of a change, and Focus is the package that is about to change.
 	Packages *cutList[agentPackage] `json:"changed_packages,omitempty"`
 	Focus    *agentPackage          `json:"focus,omitempty"`
@@ -101,11 +103,11 @@ type agentDocument struct {
 
 type settingsDocument struct {
 	Platform string `json:"platform"`
-	// Configuration is absent when there is no file. What follows it is there only for a change.
+	// Configuration is absent when there is no file, and Months when the history was turned off.
 	Configuration string `json:"configuration_file,omitempty"`
 	Months        int    `json:"git_months,omitempty"`
-	Dependencies  uint   `json:"max_dependencies,omitempty"`
-	Dependents    uint   `json:"max_dependents,omitempty"`
+	Dependencies  uint   `json:"max_dependencies"`
+	Dependents    uint   `json:"max_dependents"`
 }
 
 type agentIssues struct {
@@ -117,6 +119,14 @@ type agentIssues struct {
 	// NotCompared is there only when nobody knows what some packages were at the revision, as in differenceDocument.
 	NotCompared *cutList[agentIssue] `json:"not_compared,omitempty"`
 	Unchanged   int                  `json:"unchanged"`
+}
+
+// agentIssuesOfPackage are the issues of now of the package in focus, none of which a change made. What is said of the package
+// alone, as that it is a hub, has a list of its own: the couplings of a hub could leave no place for it. An issue has the
+// package as its source or as its target.
+type agentIssuesOfPackage struct {
+	Itself cutList[agentIssue] `json:"about_itself"`
+	Others cutList[agentIssue] `json:"with_others"`
 }
 
 // agentIssue has no description, which is a sentence with names of the project in it: the evidence has them.
@@ -261,7 +271,9 @@ type agentUnseen struct {
 func (a Agent) Write(w io.Writer) error {
 	document := agentDocument{
 		Format: agentFormat, SchemaVersion: agentVersion, AnalyzerVersion: a.Version, ScoringVersion: coupling.ScoringVersion,
-		HowToRead: howToRead, Verification: "not-run",
+		HowToRead: howToRead, Verification: "not-run", Settings: settingsDocument{
+			a.Settings.Platform, a.Settings.Configuration, a.Settings.Months, a.Settings.Limits.Dependencies, a.Settings.Limits.Dependents,
+		},
 	}
 	if a.Focus != nil {
 		a.addFocus(&document)
@@ -274,8 +286,7 @@ func (a Agent) Write(w io.Writer) error {
 func (a Agent) addFocus(document *agentDocument) {
 	about := a.packageOf(a.Focus.Package)
 	document.Scope, document.Focus = "focus", &about
-	document.Settings = settingsDocument{Platform: a.Settings.Platform, Configuration: a.Settings.Configuration}
-	document.Tests = a.tests()
+	document.Issues, document.Tests = a.issuesInFocus(), a.tests()
 	document.Unknown = agentUnknown{Limits: append(slices.Clone(limitsOfUses[:1]), limitOfTests), OtherPlatform: a.Focus.OtherPlatform}
 	document.Unseen = unseenOf(a.Focus.Manifest)
 }
@@ -284,9 +295,6 @@ func (a Agent) addChange(document *agentDocument) {
 	unknown := a.Review.Unknown
 	revision := a.Review.revisionDocument()
 	document.Scope, document.Revision = "change", &revision
-	document.Settings = settingsDocument{
-		a.Settings.Platform, a.Settings.Configuration, a.Settings.Months, a.Settings.Limits.Dependencies, a.Settings.Limits.Dependents,
-	}
 	document.Issues = a.issues()
 	packages := cutAt(maxAgentPackages, heaviestFirst(a.Review.Packages, weightOfPackage), a.packageOf)
 	document.Packages, document.Tests = &packages, a.tests()
@@ -357,6 +365,27 @@ func (a Agent) issues() *agentIssues {
 		document.NotCompared = &notCompared
 	}
 	return document
+}
+
+// issuesInFocus are those of the package in focus, in the order of the report, which has the worst first.
+func (a Agent) issuesInFocus() agentIssuesOfPackage {
+	names, own := namesOf(a.Project), a.Focus.Package.ImportPath
+	var itself, others []balance.Issue
+	for _, each := range a.Report.Issues {
+		other := each.Target
+		if each.Target == own {
+			other = each.Source
+		} else if each.Source != own {
+			continue
+		}
+		if _, isPackage := names[other]; isPackage && other != own {
+			others = append(others, each)
+		} else {
+			itself = append(itself, each)
+		}
+	}
+	tell := agentIssuesOf(a.Project, a.Review.CoChanges)
+	return agentIssuesOfPackage{Itself: cutAt(maxAgentIssues, itself, tell), Others: cutAt(maxAgentIssues, others, tell)}
 }
 
 // agentIssuesOf is what tells each issue of a project.
