@@ -138,10 +138,10 @@ func (r *resolver) whole(declaration ast.Decl) string {
 		r.followParts(declaration.Type, ofValue)
 		if declaration.Recv != nil {
 			if _, isPointer := declaration.Recv.List[0].Type.(*ast.StarExpr); isPointer {
-				return "*" + printed(declaration.Type) // it is of the pointer alone
+				return "*" + inOneLine(declaration.Type) // it is of the pointer alone
 			}
 		}
-		return printed(declaration.Type)
+		return inOneLine(declaration.Type)
 	case *ast.GenDecl:
 		switch spec := declaration.Specs[0].(type) {
 		case *ast.TypeSpec:
@@ -150,7 +150,7 @@ func (r *resolver) whole(declaration ast.Decl) string {
 			}
 			spec.Type = r.follow(spec.Type, itself)
 			spec.Name = ast.NewIdent("_")
-			return printed(spec)
+			return inOneLine(spec)
 		case *ast.ValueSpec:
 			return r.value(spec)
 		}
@@ -165,20 +165,20 @@ func (r *resolver) value(spec *ast.ValueSpec) string {
 	for _, each := range spec.Values {
 		r.followParts(each, inValue)
 		if _, isWord := each.(*ast.Ident); isWord {
-			values = append(values, printed(each))
+			values = append(values, inOneLine(each))
 			continue
 		}
 		if _, isLiteral := each.(*ast.BasicLit); isLiteral {
-			values = append(values, printed(each))
+			values = append(values, inOneLine(each))
 			continue
 		}
-		values = append(values, "("+printed(&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent("_")}, Values: []ast.Expr{each}})+")")
+		values = append(values, "("+inOneLine(&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent("_")}, Values: []ast.Expr{each}})+")")
 	}
 	value := strings.Join(values, ", ")
 	if spec.Type == nil {
 		return value
 	}
-	return "(" + printed(spec.Type) + " = " + value + ")"
+	return "(" + inOneLine(spec.Type) + " = " + value + ")"
 }
 
 // place says what a name is to the declaration that has it.
@@ -207,7 +207,7 @@ func (r *resolver) follow(expression ast.Expr, as placeOfName) ast.Expr {
 		name.Name = short(name.Name)
 		return name
 	}
-	if text := printed(expression); isLong(text) {
+	if text := inOneLine(expression); isLong(text) {
 		return ast.NewIdent(short(text))
 	}
 	return expression
@@ -415,10 +415,10 @@ func (r *resolver) target(alias ast.Decl, as placeOfName) string {
 	r.followFields(spec.TypeParams, ofValue)
 	spec.Type = r.follow(spec.Type, as)
 	if spec.TypeParams == nil {
-		return printed(spec.Type)
+		return inOneLine(spec.Type)
 	}
 	spec.Name = ast.NewIdent("_")
-	return "(" + printed(spec) + ")"
+	return "(" + inOneLine(spec) + ")"
 }
 
 // followSelector writes a name of another package with the import path of that one, whatever the file calls it. In a value, what is
@@ -486,7 +486,7 @@ func (r *resolver) given(function ast.Decl) string {
 		return ""
 	}
 	r.followFields(declared.Type.Results, ofValue)
-	return "(" + printed(&ast.FuncType{Params: &ast.FieldList{}, Results: declared.Type.Results}) + ")"
+	return "(" + inOneLine(&ast.FuncType{Params: &ast.FieldList{}, Results: declared.Type.Results}) + ")"
 }
 
 // isStruct says whether a type of the package is one, written there or in what it is defined as.
@@ -509,6 +509,27 @@ func (r *resolver) isStruct(name string, seen map[string]bool) bool {
 		return behind != "" && r.isStruct(behind, seen)
 	})
 }
+
+// inOneLine is a node as it is printed, but for its lines and what aligns them: what a name stands for would have those of a node that
+// is in nothing, and the same written out those of its place.
+func inOneLine(node ast.Node) string {
+	text := printed(node)
+	if !strings.ContainsAny(text, "\n\t") { // as most, which are not looked through
+		return text
+	}
+	return linesOrLiteral.ReplaceAllStringFunc(text, func(found string) string {
+		switch {
+		case strings.Trim(found, "\n\t") != "":
+			return found
+		case strings.Contains(found, "\n"):
+			return "; " // which parts a field from the next one, as the line did
+		default:
+			return " "
+		}
+	})
+}
+
+var linesOrLiteral = regexp.MustCompile("[\n\t]+|`[^`]*`|\"(?:[^\"\\\\]|\\\\.)*\"")
 
 // sameLiteral writes a number, a character or a text in the one way that all that are the same have.
 func sameLiteral(literal *ast.BasicLit) string {

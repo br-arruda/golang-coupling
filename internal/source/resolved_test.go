@@ -83,6 +83,10 @@ func TestADeclarationIsAnotherToOthersWhenWhatItStandsForChanges(t *testing.T) {
 		"the length of an array, by a constant behind another":                {"func A([n]int, [3]int, [q]int, [q]int) {}\nconst n, m, q, b = b, 3, 4, 2", "func A([n]int, [m]int, [4]int, [m]int) {}\nconst n, m, q, b = b, 3, 4, 2"},
 		"the length of an array, by a constant of a package not read":         {"import \"m/dep\"\nfunc A([n]int, [m]int, [n]int) {}\nconst n, m = dep.N, dep.M", "import \"m/dep\"\nfunc A([n]int, [m]int, [m]int) {}\nconst n, m = dep.N, dep.M"},
 		"a value of a list, by variables that are met in another order":       {"var A = []any{n, 3, q, q}\nvar n, m, q = 2, 3, 4", "var A = []any{n, m, 4, m}\nvar n, m, q = 2, 3, 4"},
+		"the fields of a struct, with the same words":                         {"import \"m/p\"\ntype A struct{ F func(); G H; I p.X }\ntype G struct{}\ntype H struct{}\ntype I struct{}", "import \"m/p\"\ntype A struct{ F func() G; H I; p.X }\ntype G struct{}\ntype H struct{}\ntype I struct{}"},
+		"a new line in a text":                                                {"const A = `a\nb`", "const A = `a b`"},
+		"a tab in a key that may be a field":                                  {"var A = l{`a\tb`: 1}\ntype l map[string]int", "var A = l{`a b`: 1}\ntype l map[string]int"},
+		"a tab after a quote in a key":                                        {"var A = l{\"`\\\"\" + `a\tb`: 1}\ntype l map[string]int", "var A = l{\"`\\\"\" + `a b`: 1}\ntype l map[string]int"},
 		"another order of fields":                                             {"type A struct{ F, G int }", "type A struct{ G, F int }"}, // a literal with no names of them
 	} {
 		of := "A"
@@ -98,6 +102,8 @@ func TestADeclarationIsAnotherToOthersWhenWhatItStandsForChanges(t *testing.T) {
 func TestADeclarationIsTheSameToOthersWhenOnlyHowItIsWrittenChanges(t *testing.T) {
 	for name, versions := range map[string][2]string{
 		"a constant that gets a name of its own":                                 {"const A = 10", "const A = a\nconst a = 10"},
+		"a name for a struct in a struct":                                        {"func A(struct{ F struct{ G int; H int }; I int }) {}", "func A(struct{ F R; I int }) {}\ntype R = struct{ G int; H int }"},
+		"a name for an interface in a struct":                                    {"type A struct{ F interface{ M(); N() }; LongerName int }", "type A struct{ F i; LongerName int }\ntype i = interface{ M(); N() }"},
 		"a constant in place of a number, in one of some lengths":                {"func A([n]int, [2]int, [m]int, [m]int, t, t) {}\nconst n, m = 2, 3\ntype t int", "func A([n]int, [n]int, [3]int, [m]int, t, t) {}\nconst n, m = 2, 3\ntype t int"},
 		"a value that gets a name, before a type":                                {"var A = []any{1, []t{}, []t{}}\ntype t int", "var A = []any{b, []t{}, []t{}}\nvar b = 1\ntype t int"},
 		"another name for one that others do not see":                            {"const A = a\nconst a = 10", "const A = b\nconst b = 10"},

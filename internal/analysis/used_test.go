@@ -589,6 +589,9 @@ func TestACommitCountsForAHubWhenItChangedWhatAUsedDeclarationStandsFor(t *testi
 		"the length of an array, by constants that are met in another order": {"var _ = hub.Do", "const n, m, q = 2, 3, 4",
 			"func Do([n]int, [3]int, [q]int, [q]int) {} OR func Do([n]int, [m]int, [4]int, [m]int) {}", "Do", nil, ""},
 
+		"a struct in a struct, by a name or written out": {"var _ = hub.Do", "type R = struct{ G int; H int }",
+			"func Do(struct{ F struct{ G int; H int }; I int }) {} OR func Do(struct{ F R; I int }) {}", "", nil, ""},
+
 		"a constant by one for another system": {"var _ = hub.A", "const A = a", "const b = NUMBER", "A", map[string]string{
 			"hub/a_linux.go": "package hub\n\nconst a = 1\n", "hub/a_windows.go": "package hub\n\nconst a = b\n",
 		}, ""},
