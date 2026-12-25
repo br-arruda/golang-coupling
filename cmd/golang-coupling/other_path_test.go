@@ -17,22 +17,16 @@ var otherPaths = []struct {
 	name     string
 	isMadeIn func(system string) bool
 	make     func(t *testing.T, directory string) string
+	isOfGit  bool // it is made from what git says
 }{
-	{"a link", func(string) bool { return true }, func(t *testing.T, directory string) string {
-		link := filepath.Join(t.TempDir(), "link")
-		if err := os.Symlink(directory, link); err != nil {
-			t.Skipf("this system does not let the tests make a link: %v", err)
-		}
-		return link
-	}},
-	{"a junction", isWindows, func(t *testing.T, directory string) string {
-		junction := filepath.Join(t.TempDir(), "junction")
-		if said, err := exec.Command("cmd", "/c", "mklink", "/J", junction, directory).CombinedOutput(); err != nil {
-			t.Skipf("this Windows does not let the tests make a junction: %v: %s", err, said)
-		}
-		t.Cleanup(func() { _ = os.Remove(junction) }) // and not what it leads to
-		return junction
-	}},
+	{"a link", isAny, linkTo, false},
+	{"a way through a link", isAny, func(t *testing.T, directory string) string {
+		return filepath.Join(linkTo(t, filepath.Dir(directory)), filepath.Base(directory))
+	}, false},
+	{"a junction", isWindows, junctionTo, false},
+	{"a way through a junction", isWindows, func(t *testing.T, directory string) string {
+		return filepath.Join(junctionTo(t, filepath.Dir(directory)), filepath.Base(directory))
+	}, false},
 	{"a drive", isWindows, func(t *testing.T, directory string) string {
 		for letter := 'Z'; letter > 'F'; letter-- {
 			drive := string(letter) + ":"
@@ -47,7 +41,7 @@ var otherPaths = []struct {
 		}
 		t.Skip("each letter from G to Z has a drive")
 		return ""
-	}},
+	}, false},
 	// What Windows may do behind the two above, for a system without them.
 	{"the path itself, with a git that tells another", func(system string) bool { return !isWindows(system) }, func(t *testing.T, directory string) string {
 		real, err := exec.LookPath("git")
@@ -71,26 +65,59 @@ esac
 		}
 		t.Setenv("PATH", tools+string(filepath.ListSeparator)+os.Getenv("PATH"))
 		return directory
-	}},
+	}, true},
 }
+
+func isAny(string) bool { return true }
 
 func isWindows(system string) bool { return system == "windows" }
 
-// tellRoots writes in the output of the test, also of one that passes, how this system and git name the directory: they may
-// differ, and only a machine with that system tells. It says whether git finds a repository there.
-func tellRoots(t *testing.T, path string) (found bool) {
+func linkTo(t *testing.T, directory string) string {
 	t.Helper()
-	resolved, failed := filepath.EvalSymlinks(path)
-	told := func(asked string) string {
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(directory, link); err != nil {
+		t.Skipf("this system does not let the tests make a link: %v", err)
+	}
+	return link
+}
+
+func junctionTo(t *testing.T, directory string) string {
+	t.Helper()
+	junction := filepath.Join(t.TempDir(), "junction")
+	if said, err := exec.Command("cmd", "/c", "mklink", "/J", junction, directory).CombinedOutput(); err != nil {
+		t.Skipf("this Windows does not let the tests make a junction: %v: %s", err, said)
+	}
+	t.Cleanup(func() { _ = os.Remove(junction) }) // and not what it leads to
+	return junction
+}
+
+// tellNames writes in the output of the test, also of one that passes, how this system and git name the directory: they may
+// differ, and only a machine with that system tells. It says whether git finds a repository there.
+func tellNames(t *testing.T, path string) (found bool) {
+	t.Helper()
+	resolved := func(path string) string {
+		name, err := filepath.EvalSymlinks(path)
+		return fmt.Sprintf("Go resolves %s to %q (error %v)", path, name, err)
+	}
+	told := []string{resolved(path)}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, each := range entries { // what is below it may be out of reach when the directory itself is not
+		if each.IsDir() && each.Name() != ".git" {
+			told = append(told, resolved(filepath.Join(path, each.Name())))
+			break
+		}
+	}
+	for _, asked := range []string{"--show-toplevel", "--show-prefix"} {
 		command := exec.Command("git", "rev-parse", asked)
 		command.Dir = path
 		said, err := command.CombinedOutput()
 		found = err == nil
-		return strings.TrimSuffix(string(said), "\n")
+		told = append(told, fmt.Sprintf("git rev-parse %s, there, says %q (error %v)", asked, said, err))
 	}
-	root, inside := told("--show-toplevel"), told("--show-prefix")
-	t.Logf("the path is       %s\nGo resolves it to %s (error %v)\ngit says root     %s\ngit says inside   %q\nthe two are written the same: %v",
-		path, resolved, failed, root, inside, found && filepath.Join(filepath.FromSlash(root), filepath.FromSlash(inside)) == resolved)
+	t.Log(strings.Join(told, "\n"))
 	return found
 }
 
@@ -115,7 +142,7 @@ func TestAProjectIsAnalyzedTheSameByEachPathOfItsDirectory(t *testing.T) {
 			}
 			t.Run(other.name+" to "+inside, func(t *testing.T) {
 				path := other.make(t, directory)
-				if !tellRoots(t, path) && inside != "." { // git goes up from the path, and not from where it leads to
+				if !tellNames(t, path) && inside != "." { // git goes up from the path, and not from where it leads to
 					printed, err := printedOn(t, binary, asks[2], path)
 					if err == nil || !strings.Contains(printed, "is not inside a git repository") {
 						t.Errorf("golang-coupling %v %s printed %q (error %v), want it to say that there is no repository", asks[2], path, printed, err)
@@ -125,7 +152,7 @@ func TestAProjectIsAnalyzedTheSameByEachPathOfItsDirectory(t *testing.T) {
 				}
 				for i, flags := range asks {
 					if got, err := printedOn(t, binary, flags, path); err != nil || got != want[i] {
-						t.Errorf("golang-coupling %v %s (error %v) differs from what it prints for %s: %s", flags, path, err, directory, firstDifference(got, want[i]))
+						t.Errorf("golang-coupling %v %s (error %v) differs from what it prints for %s: %s", flags, path, err, directory, differences(got, want[i]))
 					}
 				}
 				if !t.Failed() {
@@ -133,6 +160,26 @@ func TestAProjectIsAnalyzedTheSameByEachPathOfItsDirectory(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A directory that is in no repository has no other name that git could give.
+func TestAProjectInNoRepositoryIsAnalyzedTheSameByEachPathOfItsDirectory(t *testing.T) {
+	directory, binary, flags := projectOf(t, shop), built(t), []string{"--no-git", "--json"}
+	want, err := printedOn(t, binary, flags, directory)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, want)
+	}
+	for _, other := range otherPaths {
+		if !other.isMadeIn(runtime.GOOS) || other.isOfGit {
+			continue
+		}
+		t.Run(other.name, func(t *testing.T) {
+			path := other.make(t, directory)
+			if got, err := printedOn(t, binary, flags, path); err != nil || got != want {
+				t.Errorf("golang-coupling %v %s (error %v) differs from what it prints for %s: %s", flags, path, err, directory, differences(got, want))
+			}
+		})
 	}
 }
 
@@ -147,15 +194,12 @@ func printedOn(t *testing.T, binary string, flags []string, directory string) (s
 	return strings.NewReplacer(strings.Trim(string(inDocument), `"`), "PATH", directory, "PATH", filepath.ToSlash(directory), "PATH").Replace(string(printed)), failed
 }
 
-func firstDifference(got, want string) string {
-	wanted := strings.Split(want, "\n")
-	for i, line := range strings.Split(got, "\n") {
-		if i >= len(wanted) {
-			return fmt.Sprintf("line %d is %q, want no more", i+1, line)
-		}
-		if line != wanted[i] {
-			return fmt.Sprintf("line %d is %q, want %q", i+1, line, wanted[i])
-		}
+// differences are the first lines that only one of the two has.
+func differences(got, want string) string {
+	only := func(in, other string) string {
+		others := strings.Split(other, "\n")
+		lines := slices.DeleteFunc(strings.Split(in, "\n"), func(line string) bool { return slices.Contains(others, line) })
+		return strings.Join(lines[:min(len(lines), 8)], "\n\t")
 	}
-	return "it ends before the other"
+	return fmt.Sprintf("only the first has\n\t%s\nand only the second\n\t%s", only(got, want), only(want, got))
 }
