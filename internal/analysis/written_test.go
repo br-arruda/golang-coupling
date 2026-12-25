@@ -104,6 +104,14 @@ func TestAWriteIsWeighedByTheTypesOfItsPathToo(t *testing.T) {
 		"a type of another package in a file that was not read": {"hub.X.B = 2", "[analysis]\nexclude = ['far/far.go']\n", far(3, 28),
 			balance.High, "(29 commits" + window + farWritten + ": its volatility is High, so the severity is not lowered)."},
 
+		"a field that is no type argument": {"hub.X.C = 2", "", hub("type T struct{ N NUMBER }\n\ntype Box[V any] struct{ In V; C int }\n\nvar X Box[T]"),
+			balance.Low, "(no commit" + window + itself + ", nor the type Box, which this write depends on" + low},
+		"a field that is a type argument": {"hub.X.In.N = 2", "", hub("type T struct{ N NUMBER }\n\ntype Box[V any] struct{ In V; C int }\n\nvar X Box[T]"),
+			balance.High, ofHub + "; 30 commits of the window changed the type T, which this write depends on)."},
+		"a whole variable of a generic type": {"hub.X = hub.Box[hub.T]{}", "", hub("type T struct{ N NUMBER }\n\ntype Box[V any] struct{ In V; C int }\n\nvar X Box[T]"),
+			balance.High, ofHub + "; 30 commits of the window changed the type T, which this write depends on)."},
+		"an element of a map, by its key": {"hub.X[hub.K{}].C = 2", "", hub("type K struct{ N NUMBER }\n\ntype S struct{ C int }\n\nvar X map[K]*S"),
+			balance.High, ofHub + "; 30 commits of the window changed the type K, which this write depends on)."},
 		"an array with a length from outside the project": {"hub.X[0].N = 2", "", func(commit int) map[string]string {
 			return map[string]string{"hub/hub.go": "package hub\n\nimport \"example.org/outside\"\n\ntype T struct{ N " + number(commit) + " }\n\nvar X [outside.N]T\n"}
 		}, balance.High, ofHub + "; 30 commits of the window changed the type T, which this write depends on; nothing tells every type that the write goes through, so the two packages weigh it)."},

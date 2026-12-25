@@ -160,30 +160,35 @@ func TestAWriteTellsTheTypesOfTheProjectThatItGoesThrough(t *testing.T) {
 		"a field through a pointer":    {"hub.X.P.C = 2", "hub.S hub.T"},
 		"what a pointer points to":     {"*hub.P = hub.S{}", "hub.S"},
 		"a field through two pointers": {"(*hub.Twice).In.C = 2", "hub.S hub.T"},
-		"a field of an element of an array that is pointed to": {"hub.Array[0].In.C = 2", "hub.S hub.T"},
-		"a type that is a list of itself":                      {"hub.Lists[0] = nil", "hub.R"},
-		"a field of an element":                                {"hub.List[0].B = 2", "hub.S"},
-		"an element of a map":                                  {"hub.X.M[\"a\"] = nil", "hub.K hub.S hub.V"},
-		"an element that is taken out":                         {"delete(hub.X.M, \"a\")", "hub.K hub.S hub.V"},
-		"a field of an element of a slice":                     {"hub.List[1:][0].B = 2", "hub.S"},
-		"a field through the address":                          {"(&hub.X).B = 2", "hub.S"},
-		"a field in a loop":                                    {"for hub.X.B = range 3 {\n}", "hub.S"},
-		"a field of what is embedded":                          {"hub.Outer.B = 2", "hub.O hub.S"},
-		"a field of an alias":                                  {"hub.Other.B = 2", "hub.A hub.S"},
-		"a field of a type made of another":                    {"hub.Made.B = 2", "hub.N hub.S"},
-		"an element of a type made of a list":                  {"hub.Named[0].B = 2", "hub.L hub.S"},
-		"a field of a generic type":                            {"hub.Boxed.Has.B = 2", "hub.Box hub.S"},
-		"a whole value of a generic type":                      {"hub.Boxed = hub.Box[hub.S]{}", "hub.Box hub.S"},
-		"a field of a type with no name":                       {"hub.Plain.In.C = 2", "hub.T"},
-		"a field that a function gives":                        {"hub.Given.B = 2", "hub.New hub.S"},
-		"a type that is not exported":                          {"hub.Hidden.B = 2", "hub.hidden"},
-		"a type of another package":                            {"hub.Far.In.C = 2", "far.F far.G"},
-		"the whole variable":                                   {"hub.X = hub.S{}", "hub.S"},
-		"a whole list of pointers":                             {"hub.Pointers = nil", "hub.S"},
-		"a whole interface":                                    {"hub.Doer = nil", "hub.I"},
-		"a type that leads to itself":                          {"hub.Node.Next.Next = nil", "hub.Tree"},
-		"two variables":                                        {"hub.X.B, hub.Plain.In.C = 2, 2", "hub.S hub.T"},
-		"where the check did not look":                         {"outside.Do(func(x outside.T) { hub.X.In.C = 2 })", "hub.S hub.T"},
+		"a field of an element of an array that is pointed to":  {"hub.Array[0].In.C = 2", "hub.S hub.T"},
+		"a type that is a list of itself":                       {"hub.Lists[0] = nil", "hub.R"},
+		"a field of an element":                                 {"hub.List[0].B = 2", "hub.S"},
+		"an element of a map":                                   {"hub.X.M[\"a\"] = nil", "hub.K hub.S hub.V"},
+		"an element that is taken out":                          {"delete(hub.X.M, \"a\")", "hub.K hub.S hub.V"},
+		"a field of an element of a slice":                      {"hub.List[1:][0].B = 2", "hub.S"},
+		"a field through the address":                           {"(&hub.X).B = 2", "hub.S"},
+		"a field in a loop":                                     {"for hub.X.B = range 3 {\n}", "hub.S"},
+		"a field of what is embedded":                           {"hub.Outer.B = 2", "hub.O hub.S"},
+		"a field of an alias":                                   {"hub.Other.B = 2", "hub.A hub.S"},
+		"a field of a type made of another":                     {"hub.Made.B = 2", "hub.N hub.S"},
+		"an element of a type made of a list":                   {"hub.Named[0].B = 2", "hub.L hub.S"},
+		"a field of a generic type":                             {"hub.Boxed.Has.B = 2", "hub.Box hub.S"},
+		"a field of a generic type that is not of its argument": {"hub.Boxed.N = 2", "hub.Box"},
+		"a field of what an argument is":                        {"hub.Boxed.Has.In.C = 2", "hub.Box hub.S hub.T"},
+		"an element of a generic list":                          {"hub.Many[0].B = 2", "hub.S hub.Some"},
+		"an element of a generic map, by its key":               {"hub.Index[\"a\"].D = 2", "hub.Dict hub.K hub.V"},
+		"a field of a generic type in a pointer":                {"hub.Within.In.N = 2", "hub.Box hub.Outside"},
+		"a whole value of a generic type":                       {"hub.Boxed = hub.Box[hub.S]{}", "hub.Box hub.S"},
+		"a field of a type with no name":                        {"hub.Plain.In.C = 2", "hub.T"},
+		"a field that a function gives":                         {"hub.Given.B = 2", "hub.New hub.S"},
+		"a type that is not exported":                           {"hub.Hidden.B = 2", "hub.hidden"},
+		"a type of another package":                             {"hub.Far.In.C = 2", "far.F far.G"},
+		"the whole variable":                                    {"hub.X = hub.S{}", "hub.S"},
+		"a whole list of pointers":                              {"hub.Pointers = nil", "hub.S"},
+		"a whole interface":                                     {"hub.Doer = nil", "hub.I"},
+		"a type that leads to itself":                           {"hub.Node.Next.Next = nil", "hub.Tree"},
+		"two variables":                                         {"hub.X.B, hub.Plain.In.C = 2, 2", "hub.S hub.T"},
+		"where the check did not look":                          {"outside.Do(func(x outside.T) { hub.X.In.C = 2 })", "hub.S hub.T"},
 
 		"nothing, for a type of Go":                                        {"hub.Count = 2", ""},
 		"nothing, for a function, whose parameters are no part of the way": {"hub.Hook = nil", ""},
@@ -231,7 +236,10 @@ type O struct{ *S }
 type A = S
 type N S
 type L []S
-type Box[E any] struct{ Has E }
+type Box[E any] struct{ Has E; N int }
+type Some[E any] []*E
+type Dict[I comparable, E any] map[I]*E
+type Outside[E any] struct{ In *Box[E] }
 type hidden struct{ B int }
 type I interface{ Do() }
 type Tree struct{ Next *Tree }
@@ -250,6 +258,9 @@ var Other A
 var Made N
 var Named L
 var Boxed Box[S]
+var Many Some[S]
+var Index Dict[K, V]
+var Within Outside[S]
 var Plain struct{ In T }
 var Given = New()
 var Hidden hidden

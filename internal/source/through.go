@@ -12,16 +12,24 @@ import (
 // field, element and key on the way to what is written, and those that make up what is written there. A type that has a name is
 // a declaration of its own, whose text the one of the variable does not have. One from outside the project is not kept, as no
 // commit of the project changes it.
+//
+// The type arguments of a type count only where the write goes through what the type has of them, whose type is then the
+// argument, and where the whole value is written, as who writes it makes it of them.
 type through struct {
 	*user
 	target *unit
 	found  []coupling.WrittenType
 	// way are the declarations whose types were followed, from the variable on.
 	way       []declared
-	following map[types.Type]bool
+	following map[typeOnTheWay]bool
 	// isUnfound says that a type was not found in what was read of the package of the variable, and isUntold that nothing tells
 	// what a type is nor where it is declared.
 	isUnfound, isUntold bool
+}
+
+type typeOnTheWay struct {
+	types.Type
+	isWhole bool
 }
 
 // declared is a variable, a field, a function or a type, with its package.
@@ -34,14 +42,14 @@ type declared struct {
 // named.
 func (u *user) addWrite(variable *types.Var, at place) {
 	target := u.otherPackageOf(variable)
-	walk := &through{user: u, target: target, following: map[types.Type]bool{}}
+	walk := &through{user: u, target: target, following: map[typeOnTheWay]bool{}}
 	of := walk.enter(variable)
 	walk.setFrom(variable, map[types.Object]bool{variable: true})
 	for !isAssigned(at) && !u.isWrittenByGo(at) {
 		at, _ = at.holder()
 		of = walk.into(ast.Unparen(at.node.(ast.Expr)), of)
 	}
-	walk.keep(of, walk.way[len(walk.way)-1])
+	walk.keep(of, walk.way[len(walk.way)-1], true)
 
 	u.project.AddWrittenTypes(u.pkg.identity(), target.identity(), walk.found...)
 	if walk.isUnfound {
@@ -82,7 +90,7 @@ func (t *through) into(expression ast.Expr, of types.Type) types.Type {
 // reach keeps the types of a part that has no declaration of its own, and gives its type.
 func (t *through) reach(of types.Type) types.Type {
 	if of != nil {
-		t.keep(of, t.way[len(t.way)-1])
+		t.keep(of, t.way[len(t.way)-1], false)
 	}
 	return of
 }
@@ -154,18 +162,18 @@ func unknownEmbeddedIn(of types.Type) []*types.Var {
 func (t *through) enter(object *types.Var) types.Type {
 	if pkg := t.otherPackageOf(object); pkg != nil {
 		t.way = append(t.way, declared{pkg, object})
-		t.keep(object.Type(), t.way[len(t.way)-1])
+		t.keep(object.Type(), t.way[len(t.way)-1], false)
 	}
 	return object.Type()
 }
 
 // keep keeps the types with a name that make up a type, and what each of them is defined as. The declaration that has it tells
 // why one is not known.
-func (t *through) keep(of types.Type, by declared) {
-	if of == nil || t.following[of] {
+func (t *through) keep(of types.Type, by declared, isWhole bool) {
+	if at := (typeOnTheWay{of, isWhole}); of == nil || t.following[at] {
 		return
 	} else if of != types.Typ[types.Invalid] { // which is the same for all that are not known
-		t.following[of] = true
+		t.following[at] = true
 	}
 	switch of := of.(type) {
 	case *types.Basic:
@@ -173,20 +181,22 @@ func (t *through) keep(of types.Type, by declared) {
 			t.explain(by)
 		}
 	case *types.Alias:
-		t.keepNamed(of.Obj(), of.TypeArgs(), by)
+		t.keepNamed(of.Obj(), of.TypeArgs(), by, isWhole)
 	case *types.Named:
-		t.keepNamed(of.Obj(), of.TypeArgs(), by)
+		t.keepNamed(of.Obj(), of.TypeArgs(), by, isWhole)
 	case *types.Map:
-		t.keep(of.Key(), by)
-		t.keep(of.Elem(), by)
+		t.keep(of.Key(), by, isWhole)
+		t.keep(of.Elem(), by, isWhole)
 	case interface{ Elem() types.Type }: // a pointer, a slice, an array or a channel
-		t.keep(of.Elem(), by)
+		t.keep(of.Elem(), by, isWhole)
 	}
 }
 
-func (t *through) keepNamed(name *types.TypeName, arguments *types.TypeList, by declared) {
-	for argument := range arguments.Types() {
-		t.keep(argument, by)
+func (t *through) keepNamed(name *types.TypeName, arguments *types.TypeList, by declared, isWhole bool) {
+	if isWhole {
+		for argument := range arguments.Types() {
+			t.keep(argument, by, isWhole)
+		}
 	}
 	owner := t.otherPackageOf(name)
 	if owner == nil {
@@ -194,7 +204,7 @@ func (t *through) keepNamed(name *types.TypeName, arguments *types.TypeList, by 
 	}
 	t.found = append(t.found, coupling.WrittenType{Package: owner.identity(), Name: name.Name()})
 	if definition := t.definitions[name]; definition != nil {
-		t.keep(definition, declared{owner, name})
+		t.keep(definition, declared{owner, name}, isWhole)
 	}
 }
 
@@ -251,10 +261,10 @@ func (t *through) keepBeside(object types.Object) {
 	switch given := typeGivenBy(object).(type) {
 	case *types.Tuple:
 		for each := range given.Variables() {
-			t.keep(each.Type(), declared{pkg, object})
+			t.keep(each.Type(), declared{pkg, object}, false)
 		}
 	default:
-		t.keep(given, declared{pkg, object})
+		t.keep(given, declared{pkg, object}, false)
 	}
 }
 
