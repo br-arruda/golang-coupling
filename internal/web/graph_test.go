@@ -424,6 +424,40 @@ func TestThePagesAreTestedWithWhatTheServerGives(t *testing.T) {
 	}
 }
 
+func TestTheGraphHasTheNamesThatTheTerminalPrints(t *testing.T) {
+	const document = `{"packages":[{"path":"in/a\u200b/b","name":"\"./in/a\\u200b/b\""},{"path":"in/a\u200b/c","name":"\"./in/a\\u200b/c\""}],
+		"directories":[{"path":"","entries":[{"directory":1}]},{"path":"in/a\u200b","name":"\"./in/a\\u200b/\"","entries":[{"package":0},{"package":1}]}],
+		"modules":[{"path":"x.io/a\u200b","name":"\"x.io/a\\u200b\""},{"path":"x.io/b"}],
+		"couplings":[{"source":0,"target":1,"score":"1.00"},{"source":0,"module":0},{"source":0,"module":1}]}`
+	ask := func(query string) graph {
+		answer := httptest.NewRecorder()
+		graphsOf([]byte(document)).answer(answer, query)
+		var got graph
+		if err := json.Unmarshal(answer.Body.Bytes(), &got); err != nil {
+			t.Fatalf("%q is answered\n%s\n(error %v)", query, answer.Body, err)
+		}
+		return got
+	}
+
+	whole := ask("modules=shown")
+
+	var names []string
+	for _, each := range whole.Nodes {
+		names = append(names, each.Name)
+	}
+	if want := []string{`"./in/a\u200b/b"`, `"./in/a\u200b/c"`, `"x.io/a\u200b"`, "x.io/b"}; !slices.Equal(names, want) {
+		t.Errorf("the nodes are %q, want %q", names, want)
+	}
+	if len(whole.Inside) != 1 || whole.Inside[0].Name != `"./in/a\u200b/"` {
+		t.Fatalf("the directories inside are %+v, want one with the name of the terminal", whole.Inside)
+	}
+	below := ask(whole.Inside[0].Query)
+	wantText(t, "the title", below.Title, `The couplings inside "./in/a\u200b/"`)
+	if len(below.Couplings) != 3 {
+		t.Errorf("the directory has the couplings %+v, want the three of its packages", below.Couplings)
+	}
+}
+
 func TestAPictureIsDrawnOnlyWhileAPersonCanFollowIt(t *testing.T) {
 	for _, test := range []struct {
 		packages, couplings int

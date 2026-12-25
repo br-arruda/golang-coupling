@@ -29,7 +29,9 @@ type panelCoupling struct {
 }
 
 type panelModule struct {
-	Path     string `json:"path"`
+	Path string `json:"path"`
+	// Name is what the terminal prints for the module, where it is another text.
+	Name     string `json:"name,omitempty"`
 	Versions string `json:"versions"`
 }
 
@@ -110,7 +112,7 @@ func nameWithoutSign(each classification) string {
 func (p Panel) tiesOf(packages []panelPackage) ([]panelCoupling, []panelModule) {
 	places := map[string]int{}
 	for place, pkg := range packages {
-		places[pkg.ImportPath] = place
+		places[pkg.is.ImportPath] = place
 	}
 	issues, hidden := map[tie]int{}, []panelCoupling(nil)
 	for place, issue := range p.Report.Issues {
@@ -150,7 +152,7 @@ func (p Panel) tiesOf(packages []panelPackage) ([]panelCoupling, []panelModule) 
 	})
 	all = append(all, hidden...)
 	return append(all, p.usesOfModules(places)...), listOf(p.Outside.Modules, func(module balance.OutsideModule) panelModule {
-		return panelModule{module.Path, versionsOf(module)}
+		return panelModule{textOf(module.Path), nameIfOther(module.Path), versionsOf(module)}
 	})
 }
 

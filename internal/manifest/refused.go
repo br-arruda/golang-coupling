@@ -31,7 +31,7 @@ func (n Naming) said(before, words, after string) string {
 	if n.isQuoted {
 		return ""
 	}
-	return before + legible.Words(onOneLine(words)) + after
+	return before + n.words(legible.Words(onOneLine(words))) + after
 }
 
 // notAsked tells the sparse checkouts that git could not be asked about and that no other note tells.

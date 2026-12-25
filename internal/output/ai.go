@@ -72,7 +72,7 @@ func (a AI) toActOn(issues []balance.Issue) string {
 	names, parts := namesOf(a.Project), []string{"Issues:\n"}
 	for at, issue := range issues[:min(maxToActOn, len(issues))] {
 		parts = append(parts, fmt.Sprintf("%d. %s %s\n   Type: %s\n   Problem: %s\n   Fix: %s\n",
-			at+1, severityMarks[issue.Severity], names.tie(issue, ""), issue.Kind, issue.Description, issue.Action))
+			at+1, severityMarks[issue.Severity], names.tie(issue), issue.Kind, issue.Description, issue.Action))
 	}
 	if more := len(issues) - maxToActOn; more > 0 {
 		parts = append(parts, numbered(more, "... and %d more issue\n", "... and %d more issues\n"))
@@ -150,7 +150,7 @@ func (a AI) changing() string {
 	var lines []string
 	for _, issue := range a.Report.Issues {
 		if issue.Kind == balance.AccidentalVolatility {
-			lines = append(lines, names.tie(issue, "")+": "+issue.Description)
+			lines = append(lines, names.tie(issue)+": "+issue.Description)
 		}
 	}
 	return evidenceToLookInto("Accidental Volatility (packages that should be stable):", lines, "... and %d more package", "... and %d more packages")

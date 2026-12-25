@@ -451,6 +451,23 @@ test('a name is in two lines, the directories and what it is called, with its ve
     assert.deepEqual(lines('.'), ['root of the', 'project']);
 });
 
+test('the couplings have the names that the terminal prints, in the title, in the list and in the picture', async () => {
+    const [directory, module] = [String.raw`"./in/r\u202el/"`, String.raw`"x.io/s\u200bql"`];
+    const graph = small('directory=internal%2Forder');
+    Object.assign(graph, { name: directory, title: `The couplings inside ${directory}`, above: [{ query: '' }, { path: 'in', query: 'directory=in' }] });
+    Object.assign(graph.nodes[0], { name: String.raw`"./in/r\u202el/a"` });
+    const page = await drawnAt('directory=internal%2Forder', { graph });
+    const title = all(page.content, 'h1')[0];
+    assert.equal(text(title), `The couplings inside ${directory}`);
+    assert.ok(links(title).includes('"./in/ -> #/couplings/?directory=in'), links(title).join('\n'));
+    assert.ok(text(pictureIn(page)).includes(String.raw`r\u202el/a"`));
+    assert.deepEqual(linesOfName({ path: 'x', name: String.raw`"./x\xff"` }), [String.raw`"./x\xff"`]);
+
+    const known = { ...panel, modules: [...panel.modules, { path: 'x.io/s\u200bql', name: module, versions: '' }] };
+    const none = pageOf(known, { view: 'couplings', value: '', chosen: { chosen: 'x.io/s\u200bql' }, section: '' }, [], undefined, { told: small(''), places: await placesIn(small('')) });
+    assert.ok(text(none.content).includes(`${module} is a module outside the project`));
+});
+
 test('a name with a tag is a text of the picture', async () => {
     const graph = small('');
     graph.nodes[0].name = './<img src=x>';
