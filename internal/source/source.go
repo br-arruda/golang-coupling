@@ -53,7 +53,7 @@ type Discovery struct {
 	directories []directory
 	modules     map[string]Module
 	// replacedBy is what replaced gives, nil until it is asked for.
-	replacedBy map[string]string
+	replacedBy map[string]map[moduleFile]string
 }
 
 // Find walks the analyzed directory. The symbolic links in its path are kept as they are given, so every path of the

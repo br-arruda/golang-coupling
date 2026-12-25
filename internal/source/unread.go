@@ -89,10 +89,10 @@ func (d *Discovery) explains(directory string) bool {
 
 // unread is a package of the project of which nothing was read.
 type unread struct {
-	pkg       coupling.Package
-	directory string
-	// types are the names of those that the writes of variables go through.
-	types map[string]bool
+	pkg coupling.Package
+	// types are the names of those that the writes of variables go through, and written the packages of these variables.
+	types   map[string]bool
+	written map[coupling.Package]bool
 }
 
 // unreadAt is the package of the project with this import path when nothing of it was read, nil when it was and when it is of
@@ -100,36 +100,45 @@ type unread struct {
 func (r *reader) unreadAt(importPath string) *unread {
 	found, isKnown := r.unread[importPath]
 	if !isKnown {
-		if modulePath, directory, isOfProject := r.found.placeOf(importPath); isOfProject && r.byPath[importPath] == nil {
-			found = &unread{coupling.Package{ImportPath: importPath, ModulePath: modulePath}, directory, map[string]bool{}}
+		if modulePath, isOfProject := r.found.moduleWith(importPath); isOfProject && r.byPath[importPath] == nil {
+			found = &unread{coupling.Package{ImportPath: importPath, ModulePath: modulePath}, map[string]bool{}, map[coupling.Package]bool{}}
 		}
 		r.unread[importPath] = found
 	}
 	return found
 }
 
-// placeOf is the module of the project that an import path falls in, whether or not a package of that module was read, with
-// the directory of the package. A module that is not there is of the project when a go.mod or a go.work puts a directory in its
-// place.
-func (d *Discovery) placeOf(importPath string) (modulePath, directory string, isOfProject bool) {
-	modules := slices.Collect(maps.Values(d.modules))
+// moduleWith is the path of the module of the project that an import path falls in, whether or not a package of that module was
+// read. A module that is not there is of the project when a go.mod or a go.work puts a directory in its place.
+func (d *Discovery) moduleWith(importPath string) (modulePath string, isOfProject bool) {
+	modules := d.everyModule()
 	if module, holds := moduleOf(modules, importPath); holds && !isOfAnotherVersion(module, importPath) {
-		if directory, isOfProject := placeOfPackage(modules, importPath); isOfProject {
-			return module.Path, directory, true
+		if _, isOfProject := placeOfPackage(modules, importPath); isOfProject {
+			return module.Path, true
 		}
 	}
-	for path, place := range d.replaced() {
-		if inside, isBelow := strings.CutPrefix(importPath+"/", path+"/"); isBelow && len(path) > len(modulePath) {
-			modulePath, directory, isOfProject = path, filepath.Join(place, filepath.FromSlash(inside)), true
+	for path := range d.replaced() {
+		if isOfModule(path, importPath) && len(path) > len(modulePath) {
+			modulePath, isOfProject = path, true
 		}
 	}
-	return modulePath, directory, isOfProject
+	return modulePath, isOfProject
 }
 
-// replaced are the directories that the project has in the place of a module, by the path of the module.
-func (d *Discovery) replaced() map[string]string {
+func isOfModule(modulePath, importPath string) bool {
+	return strings.HasPrefix(importPath+"/", modulePath+"/")
+}
+
+// everyModule has them by directory, also those with no package.
+func (d *Discovery) everyModule() []Module {
+	return slices.SortedFunc(maps.Values(d.modules), func(a, b Module) int { return cmp.Compare(a.Dir, b.Dir) })
+}
+
+// replaced are the directories that the project has in the place of a module, by the path of the module and by the go.mod or the
+// go.work that puts each there.
+func (d *Discovery) replaced() map[string]map[moduleFile]string {
 	if d.replacedBy == nil {
-		d.replacedBy = map[string]string{}
+		d.replacedBy = map[string]map[moduleFile]string{}
 		for _, each := range d.modules {
 			d.addReplaced(moduleFile{each.goMod, each.Dir})
 		}
@@ -142,17 +151,77 @@ func (d *Discovery) replaced() map[string]string {
 
 func (d *Discovery) addReplaced(by moduleFile) {
 	for _, each := range by.replacements(nil) {
-		d.replacedBy[each.module] = each.directory
+		if d.replacedBy[each.module] == nil {
+			d.replacedBy[each.module] = map[moduleFile]string{}
+		}
+		d.replacedBy[each.module][by] = each.directory
 	}
+}
+
+// directoryOf is where a module of the project is for the packages that import it from these modules, empty when that is not one
+// directory. As in Go, the go.work that uses the module of a package decides before the go.mod of it does. Where neither says it,
+// the module is where it was found or, when it was not, where another puts it.
+func (d *Discovery) directoryOf(modulePath string, importing map[string]bool) string {
+	replaced := d.replaced()[modulePath]
+	var own, found []string
+	for _, module := range d.everyModule() {
+		if module.Path == modulePath {
+			found = append(found, module.Dir)
+		}
+		if !importing[module.Path] {
+			continue
+		}
+		byWork := false
+		for _, each := range d.workspaces {
+			if directory, isPut := replaced[moduleFile{each.goWork, each.directory}]; isPut && each.uses(module) {
+				own, byWork = append(own, directory), true
+			}
+		}
+		if directory, isPut := replaced[moduleFile{module.goMod, module.Dir}]; isPut && !byWork {
+			own = append(own, directory)
+		}
+	}
+	for _, all := range [][]string{own, found, slices.Collect(maps.Values(replaced))} {
+		if len(all) > 0 {
+			if slices.ContainsFunc(all, func(each string) bool { return each != all[0] }) {
+				return ""
+			}
+			return all[0]
+		}
+	}
+	return ""
 }
 
 // describeUnread tells the project the packages of which nothing was read and that a write of a variable goes through.
 func (r *reader) describeUnread() {
 	for _, each := range r.unread {
 		if each != nil && len(each.types) > 0 {
-			r.project.DescribeNotRead(each.pkg, coupling.Traits{Directory: each.directory, Unfound: coupling.Unfound{Names: slices.Sorted(maps.Keys(each.types))}})
+			directory := r.found.directoryOf(each.pkg.ModulePath, r.importing(each))
+			if directory != "" {
+				directory = filepath.Join(directory, filepath.FromSlash(strings.TrimPrefix(each.pkg.ImportPath, each.pkg.ModulePath)))
+			}
+			r.project.DescribeNotRead(each.pkg, coupling.Traits{Directory: directory, Unfound: coupling.Unfound{Names: slices.Sorted(maps.Keys(each.types))}})
 		}
 	}
+}
+
+// importing are the modules of the packages through which the writes come to a package that was not read: those of the variables,
+// or all that import it when one of them does not.
+func (r *reader) importing(of *unread) map[string]bool {
+	modules, isAll := map[string]bool{}, false
+	for each := range of.written {
+		modules[each.ModulePath] = true
+		isAll = isAll || !r.asked[asked{each, of.pkg.ImportPath}]
+	}
+	if isAll {
+		clear(modules)
+		for each := range r.asked {
+			if each.importPath == of.pkg.ImportPath {
+				modules[each.from.ModulePath] = true
+			}
+		}
+	}
+	return modules
 }
 
 // isImportable says whether another package can import one with this name.
@@ -173,7 +242,7 @@ func (d *Discovery) isClosed(directory string) bool {
 func (d *Discovery) placesOfModules(imports map[asked]bool) []string {
 	var places []string
 	for _, each := range d.namedPlaces() {
-		isImported := func(one asked) bool { return strings.HasPrefix(one.importPath+"/", each.module+"/") }
+		isImported := func(one asked) bool { return isOfModule(each.module, one.importPath) }
 		if each.module == "" || each.isRequired || anyOf(imports, isImported) {
 			places = append(places, each.directory)
 		}
