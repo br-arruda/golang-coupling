@@ -206,6 +206,51 @@ func TestAPackageThatIsNoTestSupportCountsForTheWidthOfACommit(t *testing.T) {
 	}
 }
 
+// The module above the analyzed directory is outside it as any other that the go.work joins, unless a package of that module is there: it is
+// then told as the one of which only a part was read.
+func TestAGoWorkThatNamesTheModuleAboveSaysSoAndKeepsTestSupportInTheProduct(t *testing.T) {
+	t.Parallel()
+	const above, partly = "1 module (..) that a `use` of a go.work names is outside the analyzed directory", "Only a part of the module ex.com/up was read"
+	for name, test := range map[string]struct {
+		goWork, more  string
+		above, partly string
+		isSupport     bool
+	}{
+		"with no package of it there": {"use (\n\t./one\n\t..\n)\n", "", above, "", false},
+		"with a package of it there":  {"use (\n\t./one\n\t..\n)\n", "p/examples/main.go", "", partly, false},
+		"which it does not name":      {"use ./one\n", "", "", "", true},
+		"and the one above that": {"use (\n\t./one\n\t..\n\t../..\n)\n", "p/examples/main.go",
+			"1 module (../..) that a `use` of a go.work names is outside the analyzed directory", partly, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{
+				"go.mod": "module ex.com/top\n", "p/go.mod": "module ex.com/up\n",
+				"p/app/a.go":              "package app\n\nimport \"ex.com/up/examples/one/kit\"\n\nfunc Run() { kit.Shared = 1 }\n",
+				"p/examples/one/go.mod":   "module ex.com/up/examples/one\n",
+				"p/examples/one/kit/k.go": "package kit\n\nimport \"testing\"\n\nvar Shared int\n\nfunc Setup(t testing.TB) { t.Helper() }\n",
+				"p/examples/one/m.go":     "package one\n",
+				"p/examples/go.work":      "go 1.27\n\n" + test.goWork,
+			}
+			if test.more != "" {
+				files[test.more] = "package main\n"
+			}
+			root := repositoryOf(t, files)
+
+			got := run(t, analysis.Options{Path: filepath.Join(root, "p", "examples"), Present: present})
+
+			for name, want := range map[string]string{"modules-outside": test.above, "module-partly-read": test.partly} {
+				if note := noteNamed(got.Manifest, name); !strings.HasPrefix(note, want) || (note == "") != (want == "") {
+					t.Errorf("the note %s is %q, want one that starts with %q", name, note, want)
+				}
+			}
+			if support := noteNamed(got.Manifest, "test-support"); (support != "") != test.isSupport {
+				t.Errorf("the note of test support is %q, want it set apart: %t", support, test.isSupport)
+			}
+		})
+	}
+}
+
 // The code of the product that uses a package may be in a module that a go.work joins with it from outside the analyzed directory.
 func TestAGoWorkThatNamesAModuleOutsideSaysSoAndKeepsTestSupportInTheProduct(t *testing.T) {
 	t.Parallel()

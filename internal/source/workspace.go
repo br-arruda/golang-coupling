@@ -96,7 +96,8 @@ func (d *Discovery) ModulesOutside() []string {
 			continue
 		}
 		for _, directory := range each.used() {
-			if !isIn(d.Root, directory) && !isIn(directory, d.Root) { // the module that holds the analyzed directory is told as Partial
+			isInPart := d.Partial && directory == d.Enclosing.Dir // it is told as what it is
+			if !isIn(d.Root, directory) && !isInPart {
 				outside = append(outside, directory)
 			}
 		}
