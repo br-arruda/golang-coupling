@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -251,12 +252,64 @@ func writeCommit(commits *strings.Builder, at time.Time, from string, files map[
 // importCommits puts these commits in the repository with one process of git, and leaves the files and the index as they were.
 func importCommits(t *testing.T, repository, commits string) {
 	t.Helper()
-	command := exec.Command("git", "-c", "core.fsync=none", "fast-import", "--quiet")
+	// A small pack stays as it is: git would start another program to have its objects one by one.
+	command := exec.Command("git", "-c", "core.fsync=none", "-c", "fastimport.unpackLimit=1", "fast-import", "--quiet")
 	command.Dir, command.Stdin = repository, strings.NewReader(commits)
 	command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("this test needs git: git fast-import: %v\n%s", err, output)
 	}
+}
+
+// inDirectories gives each case, by its name, a directory of one repository that has them all: an analysis of that repository
+// tells of each case what one of the case alone tells, and starts the programs of one.
+func inDirectories[T any](cases map[string]T) map[string]string {
+	directories := map[string]string{}
+	for i, name := range slices.Sorted(maps.Keys(cases)) {
+		directories[name] = fmt.Sprintf("case%02d", i+1)
+	}
+	return directories
+}
+
+// below gives these files in a directory, whose modules have paths of their own there: example.com/shop is example.com/<directory>/shop.
+func below(directory string, files map[string]string) map[string]string {
+	paths := strings.NewReplacer("example.com/", "example.com/"+directory+"/", "ex.com/", "ex.com/"+directory+"/")
+	moved := map[string]string{}
+	for name, content := range files {
+		moved[directory+"/"+name] = paths.Replace(content)
+	}
+	return moved
+}
+
+// became is what a case has at the revision, and what it has now in the place of it.
+type became struct{ before, now map[string]string }
+
+// repositoryOfCases is a repository with a commit of these files and one of what each case has at the revision, in its directory,
+// but for what git ignores by this pattern: the name of a directory with "/" after it, or one of files. The working tree has then
+// what each has now. With a commit for each, none is so wide that the history is not read.
+func repositoryOfCases(t *testing.T, ignored string, files map[string]string, cases map[string]became) string {
+	t.Helper()
+	isIgnored := func(name string) bool {
+		isOne, err := path.Match(ignored, path.Base(name))
+		return err == nil && isOne || strings.HasSuffix(ignored, "/") && strings.Contains(name, "/"+ignored)
+	}
+	directories := slices.Sorted(maps.Keys(cases))
+	var commits []map[string]string
+	for _, directory := range directories {
+		commit := below(directory, cases[directory].before)
+		maps.DeleteFunc(commit, func(name, _ string) bool { return isIgnored(name) })
+		commits = append(commits, commit)
+	}
+	repository := repositoryAfter(t, together(files, map[string]string{".gitignore": ignored + "\n"}), commits...)
+	for _, directory := range directories {
+		if err := os.RemoveAll(filepath.Join(repository, directory)); err != nil {
+			t.Fatal(err)
+		}
+		for file, content := range below(directory, cases[directory].now) {
+			write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
+		}
+	}
+	return repository
 }
 
 func write(t *testing.T, file, content string) {

@@ -112,6 +112,7 @@ func TestWhatTheReadingCouldNotReadIsTold(t *testing.T) {
 }
 
 func TestThePackagesOutsideTheProjectAreToldAsNotReadOnlyWhenItUsesOne(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		".coupling.toml": "[subdomains]\ngeneric = ['**']\n", "go.mod": "module example.com/shop\n", "a/a.go": "package a\n",
 	}
@@ -164,6 +165,7 @@ func TestTheNamesThatThePackagesOfTheProjectLackAreTold(t *testing.T) {
 }
 
 func TestADirectoryOrAGoModThatCannotBeReadIsToldAndItsPatternIsNoMistake(t *testing.T) {
+	t.Parallel()
 	for _, closed := range []string{"data/db", "data/db/go.mod"} {
 		t.Run(closed, func(t *testing.T) {
 			root := directoryOf(t, map[string]string{
@@ -252,6 +254,7 @@ func TestTheNotesNameThePackagesOfEveryModuleByTheirDirectories(t *testing.T) {
 }
 
 func TestADirectoryInsideAModuleTellsWhatIsAboveIt(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"go.mod": "module example.com/shop\n", "internal/a/a.go": "package a\n", "internal/.coupling.toml": ""}
 	root := directoryOf(t, files)
 	inside := filepath.Join(root, "internal")
@@ -287,6 +290,7 @@ func TestTheReasonWhyThereIsNoHistoryIsTold(t *testing.T) {
 }
 
 func TestTheEdgeOfAShallowCloneIsTold(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, writesAVariable)
 	commitChange(t, repository, filepath.Join(repository, "internal", "web", "web.go"))
 	clone := filepath.Join(realDirectory(t), "clone")
@@ -302,6 +306,7 @@ func TestTheEdgeOfAShallowCloneIsTold(t *testing.T) {
 }
 
 func TestTheCommitsThatWereTooWideAreTold(t *testing.T) {
+	t.Parallel()
 	files := maps.Clone(writesAVariable)
 	for i := range 9 {
 		files[fmt.Sprintf("internal/p%d/a.go", i)] = "package a\n"
@@ -318,6 +323,7 @@ func TestTheCommitsThatWereTooWideAreTold(t *testing.T) {
 }
 
 func TestAProjectWhoseCommitsAreMostlyWideIsNotReadAsStable(t *testing.T) {
+	t.Parallel()
 	files := maps.Clone(writesAVariable)
 	wide := []string{}
 	for i := range 9 {

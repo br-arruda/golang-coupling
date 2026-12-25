@@ -28,6 +28,7 @@ func shopWithTestSupport() map[string]string {
 // Test support that changed is told as such, and makes candidates of the packages whose tests import it. A package that is test
 // support on one side alone is compared on none, and is one whose code changed.
 func TestTheReviewOfAChangeOfTestSupport(t *testing.T) {
+	t.Parallel()
 	const product = "package kit\n\nfunc New() {}\n"
 	for name, test := range map[string]struct {
 		before, after                map[string]string
@@ -93,6 +94,7 @@ func TestTheReviewOfAChangeOfTestSupport(t *testing.T) {
 // The packages that test support depends on count for no issue of it, nor it for one of a package that others depend on. One file
 // with no import of testing makes it code of the product, with every issue that it then has.
 func TestTestSupportMakesNoIssueOfItsOwnNorOfWhatItUses(t *testing.T) {
+	t.Parallel()
 	one := uint(1)
 	files := shopWithTestSupport()
 	files["kit/more.go"] = "package kit\n\nimport (\n\t\"testing\"\n\n\t\"example.com/shop/web\"\n)\n\nfunc Serve(testing.TB) { web.Serve(nil) }\n"

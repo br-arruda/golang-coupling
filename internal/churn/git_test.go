@@ -59,11 +59,12 @@ func TestOnlyOnePlaceStartsGitAndOnlyOneTheBrowser(t *testing.T) {
 }
 
 // startsIn are the uses, in a declaration of the file, of what starts a program. The type of a command is no start when it
-// is only what a function gives.
+// is only what a function gives or a struct has.
 func startsIn(file *ast.File, declaration ast.Decl) []string {
 	var starts []string
 	ast.Inspect(declaration, func(node ast.Node) bool {
-		if _, isType := node.(*ast.FuncType); isType {
+		switch node.(type) {
+		case *ast.FuncType, *ast.StructType:
 			return false
 		}
 		selected, ok := node.(*ast.SelectorExpr)

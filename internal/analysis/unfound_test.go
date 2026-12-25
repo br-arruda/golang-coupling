@@ -42,7 +42,7 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 	kept := func(commit int) string { return fmt.Sprintf("package hub\n\nfunc Kept() int { return %d }\n", commit) }
 	both := map[string]string{"both/both.go": "package both\n\nimport \"example.com/shop/hub\"\n\nvar X, Y = hub.Kept(), hub.Gone()\n"}
 	calls := usersOfHub(21, "var X = hub.Gone()")
-	for name, test := range map[string]struct {
+	cases := map[string]struct {
 		users     map[string]string
 		read, not func(commit int) string // the two files of the hub, the second one left out
 		is        [2]balance.Severity     // with the file and without it
@@ -138,53 +138,75 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 			},
 			func(int) string { return "package hub\n\nvar Now = 1\n" },
 			[2]balance.Severity{balance.Low, balance.High}, [2]string{unchanged + neutral, busy + "may have changed the variable, as " + lacks + untold}, true},
+	}
+	directories, projects := inDirectories(cases), map[string]thirtyCommits{}
+	tagged, forPlatform := map[string]thirtyCommits{}, map[string]thirtyCommits{} // those of the cases that are in each way
+	leftOut, patterns := []string{}, []string{"/*"}
+	for name, test := range cases {
+		directory := directories[name]
+		hub := func(commit int) map[string]string {
+			return map[string]string{"hub/hub.go": test.read(commit), "hub/gone.go": test.not(commit)}
+		}
+		projects[directory] = thirtyCommits{first: together(hub(-1), test.users), change: hub}
+		leftOut = append(leftOut, "'"+directory+"/hub/gone.go'")
+		if !test.inEachWay {
+			continue
+		}
+		patterns = append(patterns, "!/"+directory+"/hub/gone.go")
+		tagged[directory] = thirtyCommits{first: test.users, change: func(commit int) map[string]string {
+			files := hub(commit)
+			files["hub/gone.go"] = "//go:build enterprise\n\n" + files["hub/gone.go"]
+			return files
+		}}
+		forPlatform[directory] = thirtyCommits{first: test.users, change: func(commit int) map[string]string {
+			return map[string]string{"hub/hub.go": test.read(commit), "hub/gone_linux.go": "//go:build enterprise\n\n" + test.not(commit)}
+		}}
+	}
+	repository := repositoryOfProjects(t, projects)
+	settings := filepath.Join(repository, "settings.toml")
+	write(t, settings, "[analysis]\nexclude = ["+strings.Join(leftOut, ", ")+"]\n")
+	sparse := checkoutOf(t, repository, "--sparse")
+	git(t, sparse, "sparse-checkout", "init", "--no-cone") // git 2.34 takes this option of "set" for a pattern
+	git(t, sparse, append([]string{"sparse-checkout", "set"}, patterns...)...)
+	for how, way := range map[string]struct {
+		options  analysis.Options
+		at       int  // of what is expected
+		isForAll bool // or for those in each way
+	}{
+		"read":                         {analysis.Options{Path: repository}, 0, true},
+		"left out":                     {analysis.Options{Path: repository, ConfigurationFile: settings}, 1, true},
+		"not checked out":              {analysis.Options{Path: sparse}, 1, false},
+		"behind a tag":                 {analysis.Options{Path: repositoryOfProjects(t, tagged)}, 1, false},
+		"behind a tag, for a platform": {analysis.Options{Path: repositoryOfProjects(t, forPlatform)}, 1, false},
 	} {
-		t.Run(name, func(t *testing.T) {
-			hub := func(commit int) map[string]string {
-				return map[string]string{"hub/hub.go": test.read(commit), "hub/gone.go": test.not(commit)}
-			}
-			repository := repositoryThatChanged(t, together(hub(-1), test.users), hub)
-			settings := filepath.Join(repository, "settings.toml")
-			write(t, settings, "[analysis]\nexclude = ['hub/gone.go']\n")
-			ways := map[string]analysis.Options{"read": {Path: repository}, "left out": {Path: repository, ConfigurationFile: settings}}
-			if test.inEachWay {
-				sparse := checkoutOf(t, repository, "--sparse")
-				git(t, sparse, "sparse-checkout", "set", "--no-cone", "/*", "!/hub/gone.go")
-				tagged := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
-					files := hub(commit)
-					files["hub/gone.go"] = "//go:build enterprise\n\n" + files["hub/gone.go"]
-					return files
-				})
-				forPlatform := repositoryThatChanged(t, test.users, func(commit int) map[string]string {
-					return map[string]string{"hub/hub.go": test.read(commit), "hub/gone_linux.go": "//go:build enterprise\n\n" + test.not(commit)}
-				})
-				ways["not checked out"], ways["behind a tag"], ways["behind a tag, for a platform"] = analysis.Options{Path: sparse}, analysis.Options{Path: tagged}, analysis.Options{Path: forPlatform}
-			}
-			for how, options := range ways {
-				at := 1
-				if how == "read" {
-					at = 0
-				}
-				options.AllIssues = true
+		way.options.AllIssues = true
 
-				got := run(t, options)
+		got := run(t, way.options)
 
+		for name, test := range cases {
+			if !way.isForAll && !test.inEachWay {
+				continue
+			}
+			t.Run(name+", with the file "+how, func(t *testing.T) {
 				of := slices.IndexFunc(got.Report.Issues, func(issue balance.Issue) bool {
-					return slices.Contains([]balance.Kind{balance.HighAfferentCoupling, balance.GlobalComplexity, balance.CascadingChangeRisk}, issue.Kind)
+					return slices.Contains([]balance.Kind{balance.HighAfferentCoupling, balance.GlobalComplexity, balance.CascadingChangeRisk}, issue.Kind) &&
+						strings.Contains(issue.Source+" "+issue.Target, directories[name])
 				})
 				if of < 0 {
-					t.Fatalf("with the file %s there is no issue of the hub among %+v", how, got.Report.Issues)
+					t.Fatalf("there is no issue of the hub in %s among %+v", directories[name], got.Report.Issues)
 				}
-				if issue := got.Report.Issues[of]; issue.Severity != test.is[at] || issue.Description != test.says[at] {
-					t.Errorf("with the file %s the issue is %s and says\n%q, want a %s one that says\n%q", how, issue.Severity, issue.Description, test.is[at], test.says[at])
+				issue := got.Report.Issues[of]
+				if says := strings.ReplaceAll(issue.Description, directories[name]+"/", ""); issue.Severity != test.is[way.at] || says != test.says[way.at] {
+					t.Errorf("the issue is %s and says\n%q, want a %s one that says\n%q", issue.Severity, says, test.is[way.at], test.says[way.at])
 				}
-			}
-		})
+			})
+		}
 	}
 }
 
 // The hub has a type that embeds one from outside, and what thirty commits change is in the file beside it.
 func TestAFileForAnotherPlatformRaisesNoSeverityOfAHub(t *testing.T) {
+	t.Parallel()
 	users := usersOfHub(21, "var X = hub.New().Close()")
 	hub := "package hub\n\nimport \"os\"\n\ntype File struct{ *os.File }\n\nfunc New() *File { return nil }\n"
 	for beside, want := range map[string]balance.Severity{

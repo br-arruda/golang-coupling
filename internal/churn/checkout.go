@@ -100,15 +100,15 @@ func (c checkout) keptInAnotherIndex(files []string) (kept string, err error) {
 	}
 	defer func() { err = errors.Join(err, remove()) }()
 	run := func(input string, arguments ...string) (string, error) {
-		command := gitCommand(c.root, input, append([]string{
+		program := gitCommand(c.root, input, append([]string{
 			"--work-tree=" + aside,
 			"-c", "core.hooksPath=" + aside, // where there is none
 			// Git puts no part of the index in the repository, nor lists of the directories: rules for whole directories say the same
 			// when they are read as patterns.
 			"-c", "core.splitIndex=false", "-c", "core.sparseCheckoutCone=false",
 		}, arguments...)...)
-		command.Env = append(command.Env, "GIT_INDEX_FILE="+filepath.Join(aside, "index"))
-		output, err := command.Output()
+		program.command.Env = append(program.command.Env, "GIT_INDEX_FILE="+filepath.Join(aside, "index"))
+		output, err := program.output()
 		if err != nil {
 			return "", failure(err)
 		}

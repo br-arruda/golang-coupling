@@ -101,6 +101,7 @@ func TestARevisionIsAnalyzedAsACheckoutOfItWouldBe(t *testing.T) {
 }
 
 func TestTheOptionsOfTheAnalysisAreThoseOfTheRevisionToo(t *testing.T) {
+	t.Parallel()
 	repository, outside, one := shopThatChanged(t), realDirectory(t), uint(1)
 	shop := filepath.Join(repository, "services", "shop")
 	inside, err := filepath.Rel(outside, shop)
@@ -155,6 +156,7 @@ func TestTheAccidentalVolatilityOfARevisionCountsTheDaysOfItsOwnCommits(t *testi
 }
 
 func TestTheAnalysisOfARevisionWritesNothingInTheRepository(t *testing.T) {
+	t.Parallel()
 	repository := shopThatChanged(t)
 	settle(t, repository)
 	before := stateOf(t, repository)
@@ -261,6 +263,7 @@ func TestARevisionThatCannotBeAnalyzedIsToldInPlainWords(t *testing.T) {
 
 // The error of a revision and the note of a history say the same of what the person has to do.
 func TestAShallowCloneWithoutTheRevisionGivesTheRemedyOfTheNoteOfItsHistory(t *testing.T) {
+	t.Parallel()
 	repository, clone := shopThatChanged(t), filepath.Join(realDirectory(t), "clone")
 	git(t, repository, "clone", "--quiet", "--no-local", "--depth=1", repository, clone)
 
