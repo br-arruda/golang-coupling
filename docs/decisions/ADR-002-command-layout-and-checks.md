@@ -1,7 +1,7 @@
 # ADR-002 — The command, the layout of the module and its checks
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24: which git commands are used and what they ask of git, the release check, and the finding of SonarQube about the `PATH`; and what the command prints is one thing at a time, by one table of its flags. Revised again with bugs 90 and 99 and story 95: the oldest git that is supported and the job that tests with it, what keeps git from writing while it reads an index, and the linters of the workflows and of the scripts. Revised again on 2026-12-25 with bugs 103, 104, 113 and 114: a name that cannot be read is quoted in every output, where a directory is in its repository is asked of git, one script runs the tests with their limit of time, and no value of an option is the name of a program for an older git. Revised again with story 105: the check lints every script and every composite action that git has, and a rule of a linter is turned off only with its reason beside it. Revised again with the second turn of bug 113 and with bug 104 seen on Windows: the limit of the tests, the tests below a link, and the name that git gives for a directory below a junction.
+**Status:** Accepted — revised in place on 2026-12-24: which git commands are used and what they ask of git, the release check, and the finding of SonarQube about the `PATH`; and what the command prints is one thing at a time, by one table of its flags. Revised again with bugs 90 and 99 and story 95: the oldest git that is supported and the job that tests with it, what keeps git from writing while it reads an index, and the linters of the workflows and of the scripts. Revised again on 2026-12-25 with bugs 103, 104, 113 and 114: a name that cannot be read is quoted in every output, where a directory is in its repository is asked of git, one script runs the tests with their limit of time, and no value of an option is the name of a program for an older git. Revised again with story 105: the check lints every script and every composite action that git has, and a rule of a linter is turned off only with its reason beside it. Revised again with the second turn of bug 113 and with bug 104 seen on Windows: the limit of the tests, the tests below a link, and the name that git gives for a directory below a junction. Revised again on 2026-12-25: an error names the analyzed directory by its full path when the person wrote a dot, and a test classes every flag by what it asks of git.
 
 ## Context
 
@@ -114,7 +114,11 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   an index is not looked at, as git does not look at it when it reads; only `git fsck` does. That of
   the shared part of a split index is its name, and one that differs is refused, as git refuses it.
   So is a split index with no name for its shared part, as `index.skipHash` leaves it, which git
-  reads as if it had only what changed. The copy has a checksum that holds (bug 99).
+  reads as if it had only what changed. The copy has a checksum that holds (bug 99). The tests that
+  try each form of the index run one flag of each kind and not every flag, to fit the time of the
+  tests on Windows; a test classes every flag by what it asks of git, read in the trace that git
+  itself writes, and fails when a flag is in no class, so that a new flag cannot be left out of them
+  (bug 113).
 - What the tool writes outside the repository is in one directory of the run, `golang-coupling-*` in
   the temporary directory, readable by its owner only and there only while it has something: the
   copy of a revision, the copy of an index, and the index apart of a sparse checkout before git
@@ -143,12 +147,20 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   by `subst` on Windows (bug 104). The name that git gives is used where Go keeps it as it is,
   because Go resolves nothing that is below a junction: with the junction as the root of the
   repository no package was found in the history, and a directory below a junction was refused
-  outright. An error about the analyzed directory names it as the person wrote it.
+  outright. An error about the analyzed directory names it as the person wrote it, and gives its
+  full path when they wrote a dot or nothing; an error about a file in it gives the full path of the
+  file.
 - A name with a character that a person cannot read as it is — a control character, one that is not
   seen, one that turns the text around — is shown as Go quotes it in every text and error of the
-  command, and the words that the tool passes on from git and from the system are escaped the same
-  way; a document has the name itself, escaped as JSON does. One package has the rule,
-  `internal/legible` (bug 103).
+  command, and the words that the tool passes on from git, from the system and from its libraries
+  are escaped the same way. A letter that Go takes in a name and that shows nothing, as U+3164, is
+  written by its number, which Go does not do. One package has the rule, `internal/legible` (bug
+  103). Each place quotes the names that it writes. After it, every text for a person goes through
+  one function, `writeText`, that writes by number what a place forgot. It cannot know a line break
+  of a name from one of the text, so it is a net and does not replace the quoting. A document has
+  the name itself, escaped as JSON does. JSON has only characters, so a byte of a name that is not
+  UTF-8 is given as U+FFFD, and two names that differ only in such bytes read the same there. A text
+  shows the bytes.
 - The oldest git that is supported is 2.34, the one of Ubuntu 22.04. A job of the workflow runs
   every test with it, in a container, and `mise run oldest-git-check` does the same on a machine
   with Docker. With an older one no history and no revision is read: an analysis goes on and says
