@@ -76,6 +76,23 @@ test('a search that its limit cut says so where its numbers are, and the limit i
     ]);
 });
 
+test('every link of a search that its limit cut keeps the limit, but for those that are about another one', async () => {
+    for (const screen of [{}, { isLow: true }, { isNarrow: true }]) {
+        const { content } = await drawnAt('large cut', { chosen: 'far/9', open: ['list-reached-0', 'list-reached-1'], ...screen });
+        const limitOf = link => new URLSearchParams(routeOf(link.attributes.href).value).get('max-depth');
+        const ofThis = all(content, 'a').filter(({ attributes }) => attributes.href.startsWith('#/impact/?package=internal%2Fstore'));
+        const others = [...all(byClass(content, 'filter')[0], 'a'), ...ofThis.filter(link => limitOf(link) !== '2')];
+        assert.deepEqual([...new Set(others)].map(text), answerOf('large cut').depths.map(each => each.text), 'only the limits are of another search');
+        for (const where of ['header', '.reached', '.steps', '.topic']) assert.ok(content.querySelector(where).querySelectorAll('a').some(link => limitOf(link) === '2'), where);
+    }
+    const browser = await opened(impactOf('internal/store', { steps: 2 }), () => answerOf('large cut'));
+    await browser.touch(browser.element('.reached').querySelector('a'));
+    assert.equal(new URLSearchParams(routeOf(browser.hash).value).get('max-depth'), '2');
+    await browser.key('Escape');
+    assert.equal(browser.hash, impactOf('internal/store', { steps: 2 }));
+    assert.deepEqual(browser.asked, ['/api/impact?package=internal%2Fstore&max-depth=2'], 'and no other search was made');
+});
+
 test('the farthest is one sentence that chooses it, and its path is only where the path of any other is', async () => {
     const link = page => all(byClass(all(page.content, 'header')[0], 'ways')[0], 'a').map(each => [text(each), routeOf(each.attributes.href).chosen]);
     assert.deepEqual(link(await drawnAt('large')), [['The farthest is 3 steps away: ./third', { chosen: 'third' }]]);
@@ -210,6 +227,14 @@ test('a change that reaches nothing says so, with what the answer rests on and n
         const page = await drawnAt('nothing', { isLow });
         assert.match(text(page.content), /No package of the project depends on it, so a change of it reaches no other\. A note of this run .* The page of this package/);
         assert.deepEqual([orderOf(page), byClass(page.content, 'chosen').length], [['About this answer'], 0]);
+    }
+    const { attention, not_read: notRead, kept } = answerOf('nothing');
+    for (const screen of [{}, { isLow: true }, { isNarrow: true }]) {
+        const { content } = await drawnAt('nothing', screen);
+        const [header, about] = ['header', 'section'].map(tag => text(content.querySelector(tag)));
+        for (const want of [attention.title, attention.text, notRead]) assert.ok(header.includes(want), `${want} is above, as nothing is between the two: ${header}`);
+        assert.equal(about, `About this answer ${kept.text} ${kept.command}`);
+        assert.deepEqual(links(content).filter(link => /not (?:read|analyzed)/.test(link)), ['What was not analyzed -> #/not-analyzed']);
     }
 });
 
@@ -608,6 +633,32 @@ test('another limit asks the server, whose answer says that its numbers are lowe
     assert.match(browser.said, /^At least 4 packages, .*lower bounds\.$/);
 });
 
+test('a reload has the page where it was and what is chosen at its top, where its title has the focus', async () => {
+    const chosen = impactOf('internal/store', undefined, { chosen: 'cmd/shop' });
+    const browser = await opened(chosen);
+    await browser.scrollTo(300);
+    await browser.scrollBox(browser.element('.deep'), 240);
+    await browser.reload();
+    await settled();
+    assert.deepEqual([browser.hash, browser.scroll, browser.element('.deep').scrollTop, browser.focused], [chosen, 300, 0, 'chosen']);
+});
+
+test('what is chosen is where it was left in its box also when the way back has to ask for the answer again', async () => {
+    const chosen = impactOf('internal/store', undefined, { chosen: 'cmd/shop' });
+    const browser = await opened(chosen);
+    await browser.scrollTo(300);
+    await browser.scrollBox(browser.element('.deep'), 240);
+    await browser.touch(browser.element('.deep').querySelectorAll('a').find(link => link.attributes.href === '#/packages/cmd/shop'));
+    await browser.reload();
+    const answer = browser.slow();
+    await browser.back();
+    assert.match(browser.text, /Finding what a change of/);
+    await browser.scrollTo(0); // which the page that waits, being short, does by itself
+    answer();
+    await settled();
+    assert.deepEqual([browser.hash, browser.scroll, browser.element('.deep').scrollTop, document.activeElement.attributes.href], [chosen, 300, 240, '#/packages/cmd/shop']);
+});
+
 test('below 1024 px the lists are before the picture, also when the screen gets so', async () => {
     const browser = await opened(STORE);
     const isPictureFirst = () => browser.text.indexOf('An arrow goes') < browser.text.indexOf('Depend on it directly 4');
@@ -618,6 +669,13 @@ test('below 1024 px the lists are before the picture, also when the screen gets 
     await browser.follow('#/packages/internal/store');
     await browser.back();
     assert.ok(!isPictureFirst());
+
+    const wide = await opened(STORE);
+    const order = () => [wide.text.indexOf('An arrow goes') < wide.text.indexOf('Depend on it directly 4'), wide.text.indexOf('Review attention') < wide.text.indexOf('Depend on it directly 4')];
+    for (const [width, isWide] of [[1024, true], [1023, false], [1024, true]]) {
+        await wide.turnTo(width);
+        assert.deepEqual(order(), [isWide, isWide], `the picture and what the answer asks for are above the lists at ${width} px`);
+    }
 });
 
 test('on a narrow screen the link to what was not read leads to its sentence, with what is chosen as it was', async () => {
@@ -662,6 +720,13 @@ test('a link to what is far in a list opens that list alone', async () => {
     assert.match(browser.text, /Show all 25/);
     assert.equal(browser.element('.parts').querySelectorAll('.reached')[1].children.length, 25);
     assert.equal(browser.element('.parts').querySelectorAll('.reached')[0].children.length, 20);
+    const large = answerOf('large');
+    for (const [at, rows] of [[19, 20], [20, 25]]) {
+        const { path } = large.nodes[large.reached[large.groups[0].reached[at]].package];
+        const edge = await opened(impactOf('internal/store', undefined, { chosen: path }), () => answerOf('large'));
+        assert.equal(edge.element('.reached').children.length, rows, `for the row ${at + 1} of the list`);
+        assert.equal(edge.element('.reached').querySelectorAll('a').filter(link => link.attributes['aria-current'] === 'true').length, 1);
+    }
 });
 
 test('a name that is of no package, or an answer that does not arrive, is told with what to do', async () => {
@@ -674,13 +739,27 @@ test('a name that is of no package, or an answer that does not arrive, is told w
     assert.deepEqual(links(several.element('.failure').querySelector('.list')).map(link => link.replaceAll('/ ', '/')), [
         './internal/store -> #/impact/?package=internal%2Fstore&max-depth=2', './lib/store -> #/impact/?package=lib%2Fstore&max-depth=2'], 'and the limit stays');
     assert.ok(!several.text.includes('Search the packages'));
+    const withRoot = await opened('#/impact/?package=shop', () => ({ status: 404, document: answerOf('several with the root') }));
+    assert.deepEqual(links(withRoot.element('.failure').querySelector('.list')).map(link => link.replaceAll('/ ', '/')), [
+        '. (package at the root of the project) -> #/impact/?package=.', './cmd/shop -> #/impact/?package=cmd%2Fshop']);
+    const support = await opened('#/impact/?package=kit', () => ({ status: 404, document: answerOf('test support') }));
+    assert.match(support.text, /There is no answer for this address The name "kit" is that of test support \(\.\/tests\/kit\): each file there .* is not known\. See all the packages/);
+    assert.equal(support.said, answers['test support'].why);
+    assert.ok(!support.text.includes('Search the packages'), 'which would find none');
     const wrong = await opened('#/impact/?max-depth=2', () => ({ status: 400, text: 'The address has to say the package that changes.\n' }));
     assert.match(wrong.text, /The address has to say the package that changes\. See all the packages/);
 
     const browser = await opened(STORE, () => new Error('Failed to fetch'));
     assert.match(browser.text, /What a change may reach could not be loaded\. The command that serves this panel may have ended \(Failed to fetch\)/);
+    const button = () => { const each = browser.element('.failure').querySelector('button'); return [text(each), each.attributes['aria-disabled']]; };
+    assert.deepEqual(button(), ['Try again', 'false']);
     browser.givesLines(given);
+    const answer = browser.slow();
     await browser.press('Try again');
+    assert.deepEqual(button(), ['Trying…', 'true']);
+    await browser.press('Trying…');
+    assert.equal(browser.asked.length, 2, 'a press while it is tried asks nothing more');
+    answer();
     await settled();
     assert.match(browser.text, /What a change of \.\/internal\/store may reach/);
 });

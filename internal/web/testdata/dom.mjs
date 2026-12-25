@@ -90,10 +90,18 @@ export async function browserAt(hash, ...answers) {
     let screenWidth = 1280;
     const media = query => {
         const [, most] = query.match(/^\(max-width: (\d+)px\)$/);
-        return { get matches() { return screenWidth <= Number(most); }, addEventListener: (_, listener) => { onWidth.push(listener); } };
+        return { get matches() { return screenWidth <= Number(most); }, addEventListener: (_, listener) => { onWidth.push({ most: Number(most), listener }); } };
     };
-    const ids = Object.fromEntries(['content', 'query', 'said', 'search', 'skip'].map(id => [id, new Node(id)]));
-    ids.said.told = [];
+    const ids = {};
+    /** The page as the browser has it before the panel runs in it. */
+    const empty = () => {
+        for (const id of ['content', 'query', 'said', 'search', 'skip']) ids[id] = new Node(id);
+        ids.said.told = [];
+        ids.query.value = '';
+        ids.query.disabled = true;
+        onWidth.length = 0;
+        document.activeElement = null;
+    };
     const listeners = {};
     const entries = [{ hash, state: null }];
     let now = 0;
@@ -101,11 +109,10 @@ export async function browserAt(hash, ...answers) {
     const asked = [];
     let lines = () => new Error('no lines');
     const moveTo = place => { now = place; setTimeout(() => listeners.popstate({}), 0); };
-    ids.query.value = '';
-    ids.query.disabled = true;
+    empty();
     wait = null;
     layout = () => ({});
-    Object.assign(document, { activeElement: null, title: '', getElementById: id => ids[id] ?? find(ids.content, id) });
+    Object.assign(document, { title: '', getElementById: id => ids[id] ?? find(ids.content, id) });
     let height = 0;
     document.documentElement = { get scrollHeight() { return height; } };
     Object.defineProperty(globalThis, 'scrollY', { configurable: true, get: () => scroll });
@@ -133,12 +140,21 @@ export async function browserAt(hash, ...answers) {
             return { ok: answer.status === undefined, status: answer.status ?? 200, headers, json: async () => answer.document ?? answer, text: async () => answer.text };
         },
     });
-    await import(`../pages/js/main.mjs?${browsers++}`);
-    await later();
+    const start = async () => {
+        await import(`../pages/js/main.mjs?${browsers++}`);
+        await later();
+    };
+    await start();
     const press = button => { button.focus(); ids.content.listeners.click({ target: button, preventDefault() { button.isStopped = true; } }); };
     document.follow = link => {
         press(link);
         if (!link.isStopped) location.hash = link.attributes.href;
+    };
+    const turnTo = async width => {
+        const heard = onWidth.filter(({ most }) => (screenWidth <= most) !== (width <= most));
+        screenWidth = width;
+        await later();
+        heard.forEach(({ listener }) => listener());
     };
     const act = async action => { action(); await later(); await later(); };
     return {
@@ -154,7 +170,15 @@ export async function browserAt(hash, ...answers) {
         isHigh: value => { height = value; },
         resize: () => listeners.resize({}),
         /** The screen is as narrow as that of a phone, or it is not. */
-        narrow: async isSo => { screenWidth = isSo ? 390 : 1280; await later(); onWidth.forEach(heard => heard()); },
+        narrow: isSo => turnTo(isSo ? 390 : 1280),
+        /** The screen gets this wide, which the page hears where it asked for a width that is between that and the one it had. */
+        turnTo,
+        /** The page is loaded again. The browser keeps the history with the state of each entry, and nothing else. */
+        reload: async () => {
+            empty();
+            scroll = 0;
+            await start();
+        },
         /** The screen is this wide, and as wide as that from then on: what the page heard of its width does not change. */
         isWide: value => { screenWidth = value; },
         key: name => act(() => listeners.keydown({ key: name })),
