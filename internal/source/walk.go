@@ -1,6 +1,7 @@
 package source
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,7 +27,7 @@ type directory struct {
 func walk(root string) (directories []directory, closed []string, err error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
-		return nil, nil, unreadable(root, err)
+		return nil, nil, &DirectoryError{root, fmt.Errorf("cannot be read: %w", causeOf(err))}
 	}
 	w := walker{isInRepository: IsInRepository(root)}
 	w.enter(directory{path: root}, entries)

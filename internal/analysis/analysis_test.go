@@ -2,6 +2,7 @@ package analysis_test
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -270,5 +271,36 @@ func wantIssues(t *testing.T, got *analysis.Analysis, want ...string) {
 	}
 	if text, wanted := strings.Join(issues, "\n"), strings.Join(want, "\n"); text != wanted {
 		t.Errorf("the issues are\n%s\nwant\n%s", text, wanted)
+	}
+}
+
+// Where a link leads is not what the person wrote. A dot, or nothing, tells no one which directory it is.
+func TestWhatIsWrongWithTheAnalyzedDirectoryNamesItAsThePersonDid(t *testing.T) {
+	root := directoryOf(t, map[string]string{"notes/a.go": "package notes\n", "notes/b/go.mod": "module example.com/b\n", "closed/go.mod": "module example.com/closed\n"})
+	settings := filepath.Join(root, "settings.toml")
+	write(t, settings, "")
+	link := filepath.Join(realDirectory(t), "link")
+	if err := os.Symlink(root, link); err != nil {
+		t.Skipf("this system does not let the tests make a link: %v", err)
+	}
+	t.Chdir(filepath.Join(root, "notes"))
+	closeTo(t, filepath.Join(root, "notes", "b"), 0)
+	closeTo(t, filepath.Join(root, "closed"), 0)
+	const inNone = " is not in a Go module; 1 directory or go.mod could not be read (b), and a module may be there"
+	const closed = " cannot be read: permission denied"
+	for _, test := range []struct {
+		options analysis.Options
+		says    string
+	}{
+		{analysis.Options{Path: filepath.Join(link, "notes")}, filepath.Join(link, "notes") + inNone},
+		{analysis.Options{Path: "../notes/"}, "../notes/" + inNone},
+		{analysis.Options{Path: "."}, filepath.Join(root, "notes") + inNone},
+		{analysis.Options{}, filepath.Join(root, "notes") + inNone},
+		{analysis.Options{Path: filepath.Join(link, "closed")}, filepath.Join(link, "closed") + closed},
+		{analysis.Options{Path: filepath.Join(link, "closed"), ConfigurationFile: settings}, filepath.Join(link, "closed") + closed},
+	} {
+		if _, err := analysis.Run(test.options); fmt.Sprint(err) != test.says {
+			t.Errorf("the error of %+v is\n%v\nwant\n%s", test.options, err, test.says)
+		}
 	}
 }

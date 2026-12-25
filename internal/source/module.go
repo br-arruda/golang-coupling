@@ -104,12 +104,31 @@ func FirstNames(names []string) string {
 	return strings.Join(names, ", ")
 }
 
+// DirectoryError is what is wrong with a directory itself, and not with a file in it. Who knows the directory by another name
+// may put that one in its place.
+type DirectoryError struct {
+	Directory string
+	// Why goes on from the name of the directory, as "is not in a Go module".
+	Why error
+}
+
+func (e *DirectoryError) Error() string { return legible.Name(e.Directory) + " " + e.Why.Error() }
+func (e *DirectoryError) Unwrap() error { return e.Why }
+
 // withClosed adds to the error of a directory that is in no module what could not be read below it.
 func withClosed(err error, root string, closed []string) error {
 	if len(closed) == 0 || !isInNone(err) {
 		return err
 	}
-	return fmt.Errorf("%w; %s, and a module may be there", err, CouldNotBeRead(root, closed))
+	of, isOfDirectory := errors.AsType[*DirectoryError](err)
+	if isOfDirectory {
+		err = of.Why
+	}
+	err = fmt.Errorf("%w; %s, and a module may be there", err, CouldNotBeRead(root, closed))
+	if isOfDirectory {
+		return &DirectoryError{of.Directory, err}
+	}
+	return err
 }
 
 // CouldNotBeRead says for an error how many directories and go.mod files, at least one, could not be read below a root, and
@@ -133,7 +152,7 @@ func NearestModule(directory string) (Module, error) {
 			return readModule(at)
 		}
 		if at == filepath.Dir(at) {
-			return Module{}, fmt.Errorf("%s is %w", legible.Name(directory), ErrNoModule)
+			return Module{}, &DirectoryError{directory, fmt.Errorf("is %w", ErrNoModule)}
 		}
 	}
 }
