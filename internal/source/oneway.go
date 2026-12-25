@@ -5,16 +5,29 @@ import (
 	"go/ast"
 	"go/token"
 	"slices"
+	"strings"
 )
 
 // oneWay writes a type in one of the ways that Go takes for the same, whichever of them the file has. The review of a change and the
 // history of a package both compare what it writes.
 type oneWay struct {
-	// lengths are those of the arrays that are known.
-	lengths map[*ast.ArrayType]string
+	// lengths are those of the arrays that are known, and formulas those of the others, which only a review has.
+	lengths, formulas map[*ast.ArrayType]string
 	// isOwn says whether the package declares a name, which then is none of Go. It is nil where the names of the package are written
 	// as none of Go is.
 	isOwn func(name string) bool
+}
+
+// formulasIn are those of the arrays in what another package sees of a node, which has no more than that.
+func (w oneWay) formulasIn(seen ast.Node) string {
+	var text strings.Builder
+	ast.Inspect(seen, func(node ast.Node) bool {
+		if array, ok := node.(*ast.ArrayType); ok {
+			text.WriteString(w.formulas[array])
+		}
+		return true
+	})
+	return text.String()
 }
 
 // goNames are the names that Go has for a type that has another too.
@@ -86,6 +99,7 @@ func (w oneWay) of(written ast.Expr) ast.Expr {
 		}
 	case *ast.InterfaceType:
 		w.fields(written.Methods)
+		written.Methods.List = slices.DeleteFunc(written.Methods.List, func(each *ast.Field) bool { return textOfElement(each) == " interface{}" })
 		slices.SortStableFunc(written.Methods.List, func(a, b *ast.Field) int { return cmp.Compare(textOfElement(a), textOfElement(b)) })
 	case *ast.BinaryExpr:
 		return w.union(written)

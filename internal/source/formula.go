@@ -1,0 +1,285 @@
+package source
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"go/types"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// formulas write what a value that is not known comes from, so that it is the same in two versions of a package when its text is:
+// a name that has a known value is written as that value, and any other of the package as what the package gives to it.
+type formulas struct {
+	*judge
+	written map[types.Object]writtenValue
+	told    map[types.Object]formula
+	// unknown is how many names were written of which nothing tells the value.
+	unknown int
+}
+
+type formula struct {
+	text      string
+	isUnknown bool // in some part
+}
+
+// writtenValue is what a package gives to a name: the parts of its declaration, and the place of a constant in its group.
+type writtenValue struct {
+	parts []ast.Node
+	place int
+}
+
+// keepFormulas keeps those of the constants at the top of a package and of the lengths of its arrays, where they are not known.
+func (j *judge) keepFormulas() {
+	f := &formulas{judge: j, written: givenAtTop(j.checked), told: map[types.Object]formula{}}
+	scope := j.pkg.types.Scope()
+	for _, name := range scope.Names() {
+		if object, ok := scope.Lookup(name).(*types.Const); ok && j.unsureConstants[object] {
+			j.formulas[TypeName{j.pkg.identity(), name}] = f.object(object)
+		}
+	}
+	for _, each := range j.files {
+		file := j.fromRoot(each.Path)
+		ast.Inspect(each.tree, func(node ast.Node) bool {
+			if array, from := lengthOf(node); slices.ContainsFunc(from, func(length ast.Expr) bool { return !j.knowsAll(length) }) {
+				if j.lengths[file] == nil {
+					j.lengths[file] = map[int]string{}
+				}
+				at := j.positions.PositionFor(array.Pos(), false).Offset
+				for _, length := range from {
+					j.lengths[file][at] += f.text(length, 0) + ";"
+				}
+			}
+			_, isInFunction := node.(*ast.BlockStmt)
+			return !isInFunction // no other package sees what is in one
+		})
+	}
+}
+
+// lengthOf is the array that a node writes with the expressions that its length comes from, none for any other node.
+func lengthOf(node ast.Node) (*ast.ArrayType, []ast.Expr) {
+	switch node := node.(type) {
+	case *ast.ArrayType:
+		if node.Len != nil && !isCounted(node) {
+			return node, []ast.Expr{node.Len}
+		}
+	case *ast.CompositeLit:
+		if array, ok := node.Type.(*ast.ArrayType); ok && isCounted(array) {
+			return array, keysOf(node)
+		}
+	}
+	return nil, nil
+}
+
+// givenAtTop are the constants, the variables and the types at the top of the files.
+func givenAtTop(checked checked) map[types.Object]writtenValue {
+	all := map[types.Object]writtenValue{}
+	for _, file := range checked.files {
+		for spec := range typeSpecsOf(file.tree) {
+			all[checked.info.Defs[spec.Name]] = writtenValue{parts: []ast.Node{spec.Type}}
+		}
+		for _, each := range file.tree.Decls {
+			group, ok := each.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, each := range valuesOf(group) {
+				of := writtenValue{place: each.place}
+				if each.typed != nil {
+					of.parts = append(of.parts, each.typed)
+				}
+				if each.typed == nil || group.Tok == token.CONST { // the type of a variable is all that a constant may rest on
+					for _, value := range each.own() {
+						of.parts = append(of.parts, value)
+					}
+				}
+				all[checked.info.Defs[each.name]] = of
+			}
+		}
+	}
+	return all
+}
+
+// text writes a node of the declaration that has this place in its group.
+func (f *formulas) text(node ast.Node, place int) string {
+	switch node := node.(type) {
+	case *ast.ParenExpr:
+		return f.text(node.X, place)
+	case *ast.BasicLit:
+		return f.value(types.Typ[untypedOf[node.Kind]], constant.MakeFromLiteral(node.Value, node.Kind, 0))
+	case *ast.Ident:
+		return f.named(node, place)
+	case *ast.SelectorExpr:
+		if qualifier, ok := node.X.(*ast.Ident); ok {
+			switch meant := f.info.Uses[qualifier].(type) {
+			case nil:
+				return f.packageOf(qualifier) + "." + node.Sel.Name
+			case *types.PkgName:
+				if f.info.Uses[node.Sel] == nil {
+					f.unknown++
+					return strconv.Quote(meant.Imported().Path()) + "." + node.Sel.Name
+				}
+				return f.named(node.Sel, place)
+			}
+		}
+	}
+	before := f.unknown
+	text := f.parts(node, place)
+	if of, ok := node.(ast.Expr); ok && f.unknown == before && !usesIota([]ast.Expr{of}) {
+		if known := f.info.Types[of]; known.Value != nil {
+			return f.value(known.Type, known.Value)
+		}
+	}
+	return text
+}
+
+var untypedOf = map[token.Token]types.BasicKind{
+	token.INT: types.UntypedInt, token.FLOAT: types.UntypedFloat, token.IMAG: types.UntypedComplex, token.CHAR: types.UntypedRune, token.STRING: types.UntypedString,
+}
+
+func (f *formulas) value(of types.Type, value constant.Value) string {
+	return f.textOf(of) + " " + value.ExactString()
+}
+
+// packageOf writes what a name that nothing declares may stand for: the import with no name of its own whose path gives it or, when
+// that is not certain, any of them.
+func (f *formulas) packageOf(name *ast.Ident) string {
+	f.unknown++
+	var paths []string
+	for _, file := range f.files {
+		if file.tree.FileStart <= name.Pos() && name.Pos() < file.tree.FileEnd {
+			for _, spec := range file.tree.Imports {
+				if importPath, err := strconv.Unquote(spec.Path.Value); err == nil && spec.Name == nil {
+					paths = append(paths, importPath)
+				}
+			}
+		}
+	}
+	giving := slices.DeleteFunc(slices.Clone(paths), func(importPath string) bool { return nameByPath(importPath) != name.Name })
+	if len(giving) != 1 {
+		giving = givers(name.Name, paths)
+	}
+	return Known{}.anyOf(giving)
+}
+
+// parts writes a node by what it is and by each node that is in it.
+func (f *formulas) parts(node ast.Node, place int) string {
+	var text strings.Builder
+	_, _ = fmt.Fprintf(&text, "%T", node)
+	switch node := node.(type) {
+	case *ast.BinaryExpr:
+		text.WriteString(node.Op.String())
+	case *ast.UnaryExpr:
+		text.WriteString(node.Op.String())
+	}
+	text.WriteString("(")
+	ast.Inspect(node, func(part ast.Node) bool {
+		if _, isComment := part.(*ast.CommentGroup); part != nil && part != node && !isComment {
+			text.WriteString(f.text(part, place) + ",")
+		}
+		return part == node
+	})
+	text.WriteString(")")
+	return text.String()
+}
+
+func (f *formulas) named(name *ast.Ident, place int) string {
+	object := f.info.Uses[name]
+	switch {
+	case object == nil:
+		if f.info.Defs[name] == nil {
+			f.unknown++
+		}
+		return name.Name
+	case object == types.Universe.Lookup("iota"):
+		return strconv.Itoa(place)
+	default:
+		return f.object(object)
+	}
+}
+
+// object writes what a name stands for.
+func (f *formulas) object(object types.Object) string {
+	told, isTold := f.told[object]
+	if !isTold {
+		f.told[object] = formula{f.whole(object), true} // for one that is wrong and rests on itself
+		before := f.unknown
+		told.text = f.meaning(object)
+		told.isUnknown, f.unknown = f.unknown > before, before
+		f.told[object] = told
+	}
+	if told.isUnknown {
+		f.unknown++
+	}
+	return told.text
+}
+
+// whole is a name with the package that it is of, for what a package has at its top.
+func (f *formulas) whole(object types.Object) string {
+	if object.Pkg() != nil && object.Parent() == object.Pkg().Scope() {
+		return strconv.Quote(object.Pkg().Path()) + "." + object.Name()
+	}
+	return object.Name()
+}
+
+func (f *formulas) meaning(object types.Object) string {
+	written, isWritten := f.written[object]
+	switch object := object.(type) {
+	case *types.Const:
+		return f.constant(object)
+	case *types.TypeName:
+		switch {
+		case isWritten:
+			return f.whole(object) + "=" + f.allOf(written)
+		case object.Pkg() != nil:
+			f.unknown++
+			return f.whole(object) + "=" + f.textOf(object.Type().Underlying())
+		}
+	case *types.Var:
+		if isWritten {
+			return f.allOf(written)
+		}
+		f.unknown++
+		return f.textOf(object.Type())
+	}
+	return f.whole(object)
+}
+
+// constant writes the value of one or, when that is not known, what it comes from.
+func (f *formulas) constant(object *types.Const) string {
+	isComputed := object.Val().Kind() != constant.Unknown
+	if !f.unsureConstants[object] && isComputed {
+		return f.value(object.Type(), object.Val())
+	}
+	if written, isWritten := f.written[object]; isWritten {
+		before := f.unknown
+		text := f.allOf(written)
+		if f.unknown == before && isComputed {
+			return f.value(object.Type(), object.Val())
+		}
+		return text
+	}
+	f.unknown++
+	if pkg := f.byPath[object.Pkg().Path()]; pkg != nil && f.formulas[TypeName{pkg.identity(), object.Name()}] != "" {
+		return f.formulas[TypeName{pkg.identity(), object.Name()}]
+	}
+	return f.whole(object)
+}
+
+// most is how long a formula may be. The constants of a few lines, each of them twice the one before it, would be one with no end.
+const most = 4096
+
+func (f *formulas) allOf(written writtenValue) string {
+	var text strings.Builder
+	for _, each := range written.parts {
+		text.WriteString(f.text(each, written.place) + ";")
+	}
+	if text.Len() > most {
+		return fmt.Sprintf("%x", sha256.Sum256([]byte(text.String())))
+	}
+	return text.String()
+}

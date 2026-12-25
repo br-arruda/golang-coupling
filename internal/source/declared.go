@@ -7,6 +7,7 @@ import (
 	"go/scanner"
 	"go/token"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -32,6 +33,9 @@ type Declared struct {
 	// Type is the one that the check of the package gave to a variable or, to a constant, its type and its value, empty when it is not
 	// known. The text does not have it: who compares two versions adds it.
 	Type string
+	// RestsOn is what a value that is not known comes from: that of a constant, which is added too, or the lengths of the arrays in
+	// Seen. It is empty when all is known.
+	RestsOn string
 	// OnPointer says of a method that its receiver is a pointer: only a pointer, or what has an address, has the method.
 	OnPointer bool
 	// Whole is all of it, but for those members.
@@ -133,10 +137,19 @@ func (a Around) DeclaredIn(text string) ([]Declared, error) {
 	if err != nil {
 		return nil, err
 	}
-	way := oneWay{lengths: a.nameWhole(files, tree)}
+	way := oneWay{lengths: a.nameWhole(files, tree), formulas: map[*ast.ArrayType]string{}}
+	ast.Inspect(tree, func(node ast.Node) bool {
+		if array, ok := node.(*ast.ArrayType); ok && a.lengths != nil {
+			way.formulas[array] = a.lengths[files.PositionFor(array.Pos(), false).Offset]
+		}
+		return true
+	})
 	ast.Inspect(tree, func(node ast.Node) bool {
 		if structure, ok := node.(*ast.StructType); ok {
 			structure.Fields = eachFieldAlone(structure.Fields)
+			for _, field := range structure.Fields.List {
+				inOneQuotes(field.Tag)
+			}
 		}
 		return true
 	})
@@ -191,19 +204,29 @@ func (d *declaration) addFunction(function *ast.FuncDecl) {
 	nameAllByPlace(function)
 	declared.Whole = printed(function)
 	if function.Recv != nil && len(function.Recv.List) > 0 {
-		declared.OnPointer = withoutPointer(function.Recv.List[0])
+		declared.OnPointer = d.around.withoutPointer(function.Recv.List[0])
 	}
 	declared.Seen = d.seen(function)
+	declared.RestsOn = d.way.formulasIn(function)
 	d.add(function.Name.Pos(), declared)
 }
 
-// withoutPointer makes a receiver one of the type alone, and says whether it was a pointer to it.
-func withoutPointer(receiver *ast.Field) bool {
+// withoutPointer makes a receiver one of the type alone, by its own name, and says whether it was a pointer to it.
+func (a Around) withoutPointer(receiver *ast.Field) bool {
 	pointer, isPointer := ast.Unparen(receiver.Type).(*ast.StarExpr)
 	if isPointer {
 		receiver.Type = pointer.X
 	}
 	receiver.Type = ast.Unparen(receiver.Type)
+	name := ownerOf(receiver.Type)
+	behind := a.typeBehind(name)
+	if behind == name {
+		return isPointer
+	}
+	receiver.Type = ast.NewIdent(behind)
+	for ; name != behind; name = a.aliases[name] {
+		isPointer = isPointer || a.pointers[name]
+	}
 	return isPointer
 }
 
@@ -228,6 +251,16 @@ func (d *declaration) seenType(written ast.Expr) string {
 	of := &ast.ValueSpec{Type: written}
 	d.seen(of)
 	return printed(of.Type)
+}
+
+// inOneQuotes writes a tag between the same quotes whichever the file has.
+func inOneQuotes(tag *ast.BasicLit) {
+	if tag == nil {
+		return
+	}
+	if text, err := strconv.Unquote(tag.Value); err == nil {
+		tag.Value = strconv.Quote(text)
+	}
 }
 
 // eachFieldAlone gives each field of a struct a line of its own.

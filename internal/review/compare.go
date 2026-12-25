@@ -111,7 +111,7 @@ func changeOf(was, is named, importable bool) Change {
 		seen = seenOf(was, is)
 	}
 	isSame := was[0].Kind == is[0].Kind && sameTexts(was, is, func(d declared) string { return d.Whole }) && source.SameOrder(was[0].Declared, is[0].Declared)
-	if isSame && seen != Visible {
+	if isSame && seen != Visible && (seen != Unsure || restsOnSame(was, is)) {
 		return ""
 	}
 	return seen
@@ -132,10 +132,19 @@ func seenOf(was, is named) Change {
 		}
 		isSame = sameTexts(was, is, func(d declared) string { return d.Seen })
 	}
-	if isSame {
+	switch {
+	case !isSame:
+		return Visible
+	case !restsOnSame(was, is):
+		return Unsure
+	default:
 		return Inside
 	}
-	return Visible
+}
+
+// restsOnSame says whether what is not known of a declaration, the value of a constant or the length of an array, comes from the same.
+func restsOnSame(was, is named) bool {
+	return sameTexts(was, is, func(d declared) string { return d.RestsOn })
 }
 
 func sameTexts(a, b named, text func(declared) string) bool {

@@ -3,6 +3,7 @@ package output
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -97,7 +98,7 @@ func reviewWithMany() Review {
 		return balance.Issue{Kind: balance.GlobalComplexity, Severity: balance.High, Source: order.ImportPath, Target: store.ImportPath}
 	})
 	compared.Baseline.Comparison = balance.Comparison{
-		New: issues, Resolved: issues, NotCompared: issues, Worsened: many(func(at int) balance.Change { return balance.Change{Issue: issues[at], Was: issues[at]} }),
+		New: issues, Resolved: issues, NotCompared: issues, OfTestSupport: issues, Worsened: many(func(at int) balance.Change { return balance.Change{Issue: issues[at], Was: issues[at]} }),
 	}
 
 	directory := func(at int) string { return fmt.Sprintf("p%d", at) }
@@ -139,9 +140,10 @@ func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
 	}
 	change := map[string]int{
 		".changed_packages": 8, ".changed_packages" + declarations: 10, ".test_candidates.changed_test_files": 20,
-		".issues.new": 10, ".issues.worsened": 10, ".issues.resolved": 10, ".issues.not_compared": 10,
+		".issues.new": 10, ".issues.worsened": 10, ".issues.resolved": 10, ".issues.not_compared": 10, ".issues.of_test_support": 10,
 		".issues.new.evidence": 2, ".issues.worsened.evidence": 2, ".issues.resolved.evidence": 2, ".issues.not_compared.evidence": 2,
-		".not_known.files_not_compared": 20, ".not_known.files_not_compared.files": 5, ".not_known.files_with_no_earlier_version": 20, ".not_known.files_with_no_earlier_version.files": 5,
+		".issues.of_test_support.evidence": 2,
+		".not_known.files_not_compared":    20, ".not_known.files_not_compared.files": 5, ".not_known.files_with_no_earlier_version": 20, ".not_known.files_with_no_earlier_version.files": 5,
 		".not_known.files_not_read_whole": 20, ".not_known.structs_with_no_literal_found": 20, ".not_known.structs_with_other_order_or_more_fields": 20,
 		".not_known.fields_with_another_tag": 20, ".not_known.new_members_among_embedded_types": 20,
 	}
@@ -192,6 +194,65 @@ func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
 			if _, isKnown := test.want[list]; !isKnown {
 				t.Errorf("in %s, %s is cut, and no limit is written here for it", name, list)
 			}
+		}
+	}
+
+	// What is above sees only the lists that the two documents have. The types have all that any document may.
+	listsOfType(t, "", reflect.TypeFor[agentDocument](), func(list string, mayBeCut bool) {
+		_, isOfChange := change[list]
+		_, isOfFocus := focus[list]
+		isNeverCut := slices.ContainsFunc(neverCut, func(end string) bool { return strings.HasSuffix(list, end) })
+		if isLimited := mayBeCut && (isOfChange || isOfFocus); isLimited == isNeverCut {
+			t.Errorf("%s is a list of the document (one that may be cut: %t), want its limit above and more than that in the review of this test, or its name among those that are never cut", list, mayBeCut)
+		}
+	})
+}
+
+// neverCut are the lists with no limit, by the end of their names: the sentences of the tool, what was not analyzed, the words of a
+// command, which names no more packages than its limit, the causes of an issue, of which there are six kinds, and the evidence of an issue of
+// one package, which is one function at most.
+var neverCut = []string{
+	".how_to_read", ".not_known.limits", ".not_analyzed.notes", ".not_analyzed.notes_of_revision", ".not_analyzed.blind_spots",
+	".notes.names", ".notes_of_revision.names", ".blind_spots.names", ".commands.environment", ".commands.arguments", ".causes", ".about_itself.evidence",
+}
+
+// heldBy are the types of what is in the fields that have any, by the last of their names.
+var heldBy = map[string][]reflect.Type{
+	"issues":   {reflect.TypeFor[*agentIssues](), reflect.TypeFor[agentIssuesOfPackage]()},
+	"evidence": {reflect.TypeFor[referenceDocument](), reflect.TypeFor[functionDocument](), reflect.TypeFor[coChangeDocument]()},
+}
+
+func lastOf(list string) string { return list[strings.LastIndex(list, ".")+1:] }
+
+// listsOfType finds the lists that a document of a type may have, as eachList does for one that is written, whether or not anything
+// fills them.
+func listsOfType(t *testing.T, at string, of reflect.Type, tell func(list string, mayBeCut bool)) {
+	t.Helper()
+	switch of.Kind() {
+	case reflect.Pointer:
+		listsOfType(t, at, of.Elem(), tell)
+	case reflect.Slice, reflect.Array, reflect.Map:
+		tell(at, false)
+		listsOfType(t, at, of.Elem(), tell)
+	case reflect.Interface:
+		if heldBy[lastOf(at)] == nil {
+			t.Errorf("%s may have anything, want its types in heldBy", at)
+		}
+		for _, each := range heldBy[lastOf(at)] {
+			listsOfType(t, at, each, tell)
+		}
+	case reflect.Struct:
+		if entries, isThere := of.FieldByName("Entries"); isThere && strings.HasPrefix(of.Name(), "cutList[") {
+			tell(at, true)
+			listsOfType(t, at, entries.Type.Elem(), tell)
+			return
+		}
+		for field := range of.Fields() {
+			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if name == "" && !field.Anonymous {
+				t.Errorf("the field %s of %s has no name for the document", field.Name, of)
+			}
+			listsOfType(t, strings.TrimSuffix(at+"."+name, "."), field.Type, tell)
 		}
 	}
 }

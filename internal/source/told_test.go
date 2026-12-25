@@ -214,6 +214,8 @@ func TestTheSameProjectIsToldTheSameWhereverItIs(t *testing.T) {
 		Embedded:       map[source.TypeName]bool{},
 		Embedding:      map[source.TypeName]bool{},
 		Constants:      map[source.TypeName]source.Constant{},
+		Formulas:       map[source.TypeName]string{},
+		Lengths:        map[string]map[int]string{},
 		Variables:      map[source.TypeName]string{{Package: coupling.Package{ImportPath: "m/a", ModulePath: "m"}, Name: "X"}: "int"},
 	}
 	if !reflect.DeepEqual(one, want) {

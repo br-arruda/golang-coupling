@@ -192,7 +192,7 @@ func TestThePathAndTheRevisionOfACommandAreWrittenAsTheOtherWords(t *testing.T) 
 	expect(t, of, "To review only what was done since then:\n  "+none+"\n")
 	expect(t, of, "For a gate on what is new or rose in severity:\n    "+none+"\n")
 	expect(t, of, "  In no command, as the name of the directory has a character that cannot be written in one:\n    - \"a\\nb/store\"\n")
-	if got := onOneLine(t, written(t, ReviewJSON{Review: of})); !strings.Contains(got, `"gate_command":null}`) || !strings.Contains(got, `"commands":[]`) {
+	if got := onOneLine(t, written(t, ReviewJSON{Review: of})); !strings.Contains(got, `"gate_command":null}`) || !strings.Contains(got, `"commands":[]`) || strings.Contains(got, "merge_base_command") {
 		t.Errorf("the document is\n%s\nwant no command", got)
 	}
 }

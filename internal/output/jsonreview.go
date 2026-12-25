@@ -16,9 +16,9 @@ type ReviewJSON struct {
 
 // reviewDocument keeps what was found in the code apart from what is not known, as the text does.
 type reviewDocument struct {
-	SchemaVersion   int              `json:"schema_version"`
-	AnalyzerVersion string           `json:"analyzer_version"`
-	Revision        revisionDocument `json:"revision"`
+	SchemaVersion   int           `json:"schema_version"`
+	AnalyzerVersion string        `json:"analyzer_version"`
+	Revision        sinceDocument `json:"revision"`
 	// Issues is null when the directory had no package to analyze at the revision.
 	Issues   *issuesDocument  `json:"issues"`
 	Found    foundDocument    `json:"found_in_code"`
@@ -33,6 +33,13 @@ type revisionDocument struct {
 	IsAncestor bool   `json:"is_ancestor"`
 	// Base is there only for a revision that is no ancestor, when it is known.
 	Base string `json:"merge_base,omitempty"`
+}
+
+// sinceDocument has for a program the command that the text shows of a revision that is no ancestor. It is absent for any other, and
+// when the command cannot be shown.
+type sinceDocument struct {
+	revisionDocument
+	Command *commandDocument `json:"merge_base_command,omitempty"`
 }
 
 type foundDocument struct {
@@ -179,7 +186,7 @@ func (r ReviewJSON) Write(w io.Writer) error {
 	return writeIndented(w, reviewDocument{
 		SchemaVersion:   schemaVersion,
 		AnalyzerVersion: r.Version,
-		Revision:        r.revisionDocument(),
+		Revision:        r.sinceDocument(),
 		Issues:          r.issuesDocument(),
 		Found:           foundDocument{listOf(r.Packages, reviewedOf)},
 		Tests: testsDocument{
@@ -210,6 +217,15 @@ func (r Review) revisionDocument() revisionDocument {
 		revision.Base = r.Parted.At
 	}
 	return revision
+}
+
+func (r Review) sinceDocument() sinceDocument {
+	document := sinceDocument{revisionDocument: r.revisionDocument()}
+	if command := r.fromMergeBase(); command != nil {
+		is := command.document()
+		document.Command = &is
+	}
+	return document
 }
 
 func testFileOf(file review.TestFile) testFileDocument {

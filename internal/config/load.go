@@ -49,10 +49,13 @@ func Load(analyzed, file string) (*Config, error) {
 	return &Config{Thresholds: declared.Thresholds, analyzed: directory, file: file, declared: declared}, nil
 }
 
-// locate is the absolute path of the named file, or of the nearest one when none is named.
+// locate is the absolute path of the named file, when the system finds it, or of the nearest one when none is named.
 func locate(directory, file string) (string, error) {
 	if file == "" {
 		return nearest(directory), nil
+	}
+	if _, err := os.Stat(file); err != nil {
+		return file, nil // as it was written: the absolute path is also made shorter, and may be the one of another file
 	}
 	return filepath.Abs(file)
 }
