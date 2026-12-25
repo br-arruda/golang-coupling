@@ -43,7 +43,7 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	if err != nil {
 		return nil, nil, err
 	}
-	then, err := r.analyzeIn(there)
+	then, err := r.analyzeIn(there, now.found)
 	if err != nil && !errors.Is(err, ErrNoPackage) {
 		return nil, nil, err
 	}
@@ -96,15 +96,17 @@ func (r *Revision) wholeOf(there tree, then *Analysis) (whole, error) {
 	return whole{sideOf(found, there.without), source.Read(found)}, nil
 }
 
-// notesOfReview are those of the analysis of the revision, in the words of a review, and those of the tree.
+// notesOfReview are those of the analysis of the revision, in the words of a review, and those of the tree. It finds what of the
+// two cannot be compared.
 func (r *Revision) notesOfReview(there tree, was whole, then, now *Analysis) []manifest.Note {
 	ofTree := r.notesOf(there, was.found, taken.reviewed)
 	if then == nil {
 		return ofTree
 	}
-	told := &Analysis{Manifest: manifest.OfChange(then.facts), facts: then.facts}
-	told.tellNotRead(now.facts.PackagesNotRead)
-	return append(told.Manifest.Notes, ofTree...)
+	told := &Analysis{Manifest: manifest.OfChange(then.facts), notRead: then.notRead}
+	unknown := then.findUnknown(now)
+	told.tellNotRead(now.notRead, unknown)
+	return append(told.Manifest.Notes, withUnknown(ofTree, unknown)...)
 }
 
 // unversioned are the files of the packages of now that neither the revision has nor git tells as new, and those behind a link

@@ -219,7 +219,7 @@ func (e evidence) shortage() string {
 		reasons = append(reasons, fmt.Sprintf("%d submodule(s) with Go code of the project were not read:", e.submodules))
 	}
 	if e.packages > 0 {
-		reasons = append(reasons, fmt.Sprintf("%d package(s) of the project that the code imports were not read:", e.packages))
+		reasons = append(reasons, fmt.Sprintf("%d package(s) or module(s) with which the project is built were not read:", e.packages))
 	}
 	for i := range reasons[:len(reasons)-1] {
 		reasons[i] = strings.TrimRight(reasons[i], ":,")

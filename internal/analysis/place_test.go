@@ -1,0 +1,276 @@
+package analysis_test
+
+import (
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// tied is a module of a test: its package web calls or writes a name of its package gen, which generated code declares.
+type tied struct {
+	directory, path string
+	// use is what web does with gen, and declares what gen has.
+	use, declares string
+	// more is at the end of the file of web, and others are more packages, by their names, with what their files have.
+	more   string
+	others map[string]string
+}
+
+const (
+	writesA = "gen.A = 1"
+	hasA    = "var A int"
+	callsO  = "gen.O()"
+	hasO    = "func O() {}"
+	writesB = "gen.B = 1"
+	hasB    = "var B int"
+	writesC = "gen.C = 1"
+	hasC    = "var C int"
+)
+
+func (m tied) files() map[string]string {
+	files := map[string]string{
+		m.directory + "/go.mod":     "module " + m.path + "\n",
+		m.directory + "/web/web.go": "package web\n\nimport \"" + m.path + "/gen\"\n\nfunc Set() { " + m.use + " }\n" + m.more,
+	}
+	for name, content := range m.others {
+		files[m.directory+"/"+name+"/"+name+".go"] = "package " + name + "\n" + content
+	}
+	return files
+}
+
+func (m tied) generated() (file, content string) {
+	return m.directory + "/gen/gen.go", "package gen\n\n" + m.declares + "\n"
+}
+
+// What a comparison tells of modules that move, change their paths and take the places of others is the same with the generated
+// code in git and with git told to ignore it, where the revision has it only where its module was.
+func TestAPlaceOfTheRevisionIsOfOneModuleOfNow(t *testing.T) {
+	api, old := tied{"api", "ex.com/api", writesA, hasA, "", nil}, tied{"old", "ex.com/old", callsO, hasO, "", nil}
+	at := func(module tied, directory string) tied { module.directory = directory; return module }
+	named := func(module tied, path string) tied { module.path = path; return module }
+	edited := func(module tied) tied { module.more = "\nvar edited int\n"; return module }
+	with := func(module tied, content string, others ...string) tied {
+		module.others = map[string]string{}
+		for _, each := range others {
+			module.others[each] = content
+		}
+		return module
+	}
+	const other = "\nvar N int\n"
+	for name, test := range map[string]struct {
+		before, now []tied
+		new         int
+		// unsure is how many of the issues are not compared when git ignores the code, in place of new or not.
+		unsure int
+	}{
+		"one moves and a new one takes its place":           {[]tied{at(api, "old")}, []tied{api, old}, 0, 0},
+		"one moves and a new one with an issue takes it":    {[]tied{old}, []tied{at(old, "api"), at(api, "old")}, 1, 0},
+		"the new one is before it":                          {[]tied{at(api, "new")}, []tied{at(api, "z"), at(old, "new")}, 0, 0},
+		"one gets another path and a new one takes its own": {[]tied{{"a", "ex.com/b", writesA, hasA, "", nil}}, []tied{{"a", "ex.com/a", writesA, hasA, "", nil}, {"b", "ex.com/b", callsO, hasO, "", nil}}, 0, 0},
+		"the same with the directories exchanged":           {[]tied{{"b", "ex.com/b", writesA, hasA, "", nil}}, []tied{{"b", "ex.com/a", writesA, hasA, "", nil}, {"a", "ex.com/b", callsO, hasO, "", nil}}, 0, 0},
+		"one goes round and another takes its path": {
+			[]tied{api, old}, []tied{at(api, "third"), named(old, "ex.com/api"), {"api", "ex.com/new", writesB, hasB, "", nil}}, 1, 0},
+		"one moves and a new one has more packages with the names of those that it had": {
+			[]tied{with(at(api, "old"), "", "x", "y")}, []tied{with(api, "", "x2", "y2"), with(old, other, "x", "y")}, 0, 0},
+		"one that is edited moves and a new one that has its place has more packages": {
+			[]tied{with(at(api, "old"), "", "x")}, []tied{with(edited(api), other, "x2"), with(old, other, "x")}, 0, 1},
+		"one that is edited moves and a new one that has its place has no more": {
+			[]tied{at(api, "old")}, []tied{edited(api), old}, 0, 1},
+		"one that is edited gets another path and a new one elsewhere takes its own": {
+			[]tied{api}, []tied{edited(named(api, "ex.com/z")), {"z", "ex.com/api", writesB, hasB, "", nil}}, 1, 2},
+		"two that are edited exchange their paths": {
+			[]tied{{"a", "ex.com/a", writesA, hasA, "", nil}, {"b", "ex.com/b", writesB, hasB, "", nil}},
+			[]tied{edited(tied{"a", "ex.com/b", writesA, hasA, "", nil}), edited(tied{"b", "ex.com/a", writesB, hasB, "", nil})}, 0, 2},
+		"two that are not exchange them": {
+			[]tied{{"a", "ex.com/a", writesA, hasA, "", nil}, {"b", "ex.com/b", writesB, hasB, "", nil}},
+			[]tied{{"a", "ex.com/b", writesA, hasA, "", nil}, {"b", "ex.com/a", writesB, hasB, "", nil}}, 0, 0},
+		"one that is edited moves where another one was": {
+			[]tied{api, old}, []tied{edited(at(api, "old"))}, 0, 1},
+		"one stays and what is generated has another name": {
+			[]tied{api}, []tied{{"api", "ex.com/api", writesB, hasB, "", nil}}, 0, 1},
+		"another one has the path of one that is gone": {
+			[]tied{api}, []tied{{"z", "ex.com/api", writesB, hasB, "", nil}}, 0, 1},
+		"two move and one is where another one that is gone was": {
+			[]tied{api, {"old", "ex.com/old", writesB, hasB, "", nil}, {"third", "ex.com/third", writesC, hasC, "", nil}},
+			[]tied{at(api, "old"), {"api", "ex.com/third", writesC, hasC, "", nil}}, 0, 1},
+		"one that is edited moves to a directory that had nothing of it": {[]tied{at(api, "a/z")}, []tied{edited(at(api, "a"))}, 0, 0},
+		"one that is edited moves to a new place":                        {[]tied{api}, []tied{edited(at(api, "z"))}, 0, 0},
+		"one that is edited gets another path":                           {[]tied{api}, []tied{edited(named(api, "ex.com/z"))}, 0, 0},
+		"one that is edited stays and a new one is near":                 {[]tied{api}, []tied{edited(api), {"z", "ex.com/z", writesB, hasB, "", nil}}, 1, 0},
+	} {
+		for _, isIgnored := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, ignored %t", name, isIgnored), func(t *testing.T) {
+				files := map[string]string{".coupling.toml": "[subdomains]\ncore = ['**']\n", ".gitignore": "\n"}
+				if isIgnored {
+					files[".gitignore"] = "gen/\n"
+				}
+				for _, each := range test.before {
+					for file, content := range each.files() {
+						files[file] = content
+					}
+					file, content := each.generated()
+					files[file] = content
+				}
+				repository := repositoryOf(t, files)
+				for _, each := range test.before {
+					if err := os.RemoveAll(filepath.Join(repository, each.directory)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, each := range test.now {
+					for file, content := range each.files() {
+						write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
+					}
+					file, content := each.generated()
+					write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
+				}
+
+				now, then, changed, _ := comparedWith(t, repository, "HEAD")
+				changed = changed.SetAside(then.Unsure, now.Project)
+
+				wantNew, wantUnsure := test.new, 0
+				if isIgnored && test.unsure > 0 {
+					wantNew, wantUnsure = 0, test.unsure
+				}
+				if len(changed.New) != wantNew || len(changed.NotCompared) != wantUnsure || len(changed.Worsened) != 0 {
+					t.Errorf("the comparison is %+v, want %d new and %d not compared\nthe issues of now are\n%+v\nand those of the revision\n%+v\nwith the notes %+v",
+						changed, wantNew, wantUnsure, now.Report.Issues, then.Report.Issues, then.Manifest.Notes)
+				}
+				if got := noteNamed(then.Manifest, "type-errors"); got != "" && wantUnsure == 0 {
+					t.Errorf("the revision has the note %q, want none: its code is right", got)
+				}
+			})
+		}
+	}
+}
+
+// The code that git ignores now is where another module of the revision had code of the same name in git.
+func TestTheCodeOfAModuleGoesToItsPlaceAlsoWhereTheRevisionHasAFileWithItsPathOfNow(t *testing.T) {
+	api, old := tied{"api", "ex.com/api", writesA, hasA, "", nil}, tied{"old", "ex.com/old", callsO, hasO, "", nil}
+	files := map[string]string{".coupling.toml": "[subdomains]\ncore = ['**']\n", ".gitignore": "api/gen/\n"}
+	for _, each := range []tied{api, old} {
+		for file, content := range each.files() {
+			files[file] = content
+		}
+	}
+	file, content := old.generated()
+	files[file] = content
+	repository := repositoryOf(t, files)
+	for _, directory := range []string{"api", "old"} {
+		if err := os.RemoveAll(filepath.Join(repository, directory)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	api.directory = "old"
+	for file, content := range api.files() {
+		write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
+	}
+	file, content = api.generated()
+	write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
+	write(t, filepath.Join(repository, ".gitignore"), "old/gen/\n")
+	git(t, repository, "rm", "--quiet", "--cached", "old/gen/gen.go") // or git has it still, and it changed
+	git(t, repository, "add", "--all")
+
+	_, then, changed, _ := comparedWith(t, repository, "HEAD")
+
+	if len(changed.New)+len(changed.Worsened) != 0 {
+		t.Errorf("the comparison is %+v with the notes %+v, want nothing new", changed, then.Manifest.Notes)
+	}
+}
+
+// Only the couplings through a name that the code of the revision did not find are not known: another package may use the same
+// generated code since the change, and that is new.
+func TestAPackageThatUsesGeneratedCodeSinceTheChangeIsNewBesideOneWhoseNameChanged(t *testing.T) {
+	uses := func(name string) string {
+		return "package web\n\nimport \"example.com/shop/gen\"\n\nfunc Set() { gen." + name + " = 1 }\n"
+	}
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", ".coupling.toml": "[subdomains]\ncore = ['**']\n", ".gitignore": "gen/\n",
+		"web/web.go": uses("A"), "more/more.go": "package web\n",
+	})
+	write(t, filepath.Join(repository, "gen", "gen.go"), "package gen\n\nvar B int\n")
+	write(t, filepath.Join(repository, "web", "web.go"), uses("B"))
+	write(t, filepath.Join(repository, "more", "more.go"), uses("B"))
+
+	now, then, changed, note := comparedWith(t, repository, "HEAD")
+	changed = changed.SetAside(then.Unsure, now.Project)
+
+	if len(changed.New) != 1 || changed.New[0].Source != "example.com/shop/more" || len(changed.NotCompared) != 1 || changed.NotCompared[0].Source != "example.com/shop/web" {
+		t.Errorf("the comparison is %+v, want the issue of more as new and that of web as not compared", changed)
+	}
+	want := "1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: 1 that git ignores (gen/gen.go). " +
+		"1 package with such a file (./gen) does not have there what the code of the revision uses of it, so its couplings with that code are not compared: " +
+		"an issue about them is told apart, and fails no gate."
+	if note != want {
+		t.Errorf("the note is\n%q, want\n%q", note, want)
+	}
+}
+
+// A package that goes to another module, and a directory of a module that becomes another one, are told as with the code in git.
+func TestThePackagesOfOneModuleThatGoToAnotherAreToldAsWithTheirCodeInGit(t *testing.T) {
+	pkg := func(directory, path, use, declares, more string) map[string]string {
+		return map[string]string{
+			directory + "/web/web.go": "package web\n\nimport \"" + path + "/gen\"\n\nfunc Set() { " + use + " }\n" + more,
+			directory + "/gen/gen.go": "package gen\n\n" + declares + "\n",
+		}
+	}
+	joined := func(all ...map[string]string) map[string]string {
+		files := map[string]string{}
+		for _, each := range all {
+			maps.Copy(files, each)
+		}
+		return files
+	}
+	outer := map[string]string{"go.mod": "module ex.com/m\n", "root.go": "package m\n"}
+	two := joined(outer, map[string]string{"a/go.mod": "module ex.com/a\n", "a/a.go": "package a\n", "b/go.mod": "module ex.com/b\n", "b/b.go": "package b\n"})
+	inner := map[string]string{"sub/go.mod": "module ex.com/sub\n"}
+	const edited = "\nvar edited int\n"
+	for name, test := range map[string]struct {
+		before, now map[string]string
+		// new are the issues that are new, and unsure those that are not compared when git ignores the code, in place of new or not.
+		new, unsure int
+	}{
+		"a package goes to another module": {joined(two, pkg("a", "ex.com/a", writesA, hasA, "")), joined(two, pkg("b", "ex.com/b", writesA, hasA, "")), 1, 0},
+		"it is edited":                     {joined(two, pkg("a", "ex.com/a", writesA, hasA, "")), joined(two, pkg("b", "ex.com/b", writesA, hasA, edited)), 1, 0},
+		"it goes where another one was": {
+			joined(two, pkg("a", "ex.com/a", writesA, hasA, ""), pkg("b", "ex.com/b", writesB, hasB, "")), joined(two, pkg("b", "ex.com/b", writesA, hasA, "")), 0, 1},
+		// Two packages of a directory are near, and as two at the top of a module they are not.
+		"a directory becomes a module": {joined(outer, pkg("sub", "ex.com/m/sub", writesA, hasA, "")), joined(outer, inner, pkg("sub", "ex.com/sub", writesA, hasA, "")), 1, 0},
+		"it becomes one and is edited": {joined(outer, pkg("sub", "ex.com/m/sub", writesA, hasA, "")), joined(outer, inner, pkg("sub", "ex.com/sub", writesA, hasA, edited)), 1, 0},
+		"a new module is where a package was that moves": {joined(outer, pkg("sub", "ex.com/m/sub", writesA, hasA, "")),
+			joined(outer, inner, pkg("sub", "ex.com/sub", callsO, hasO, ""), pkg("moved", "ex.com/m/moved", writesA, hasA, "")), 0, 0},
+		"a new module with an issue is where it was": {joined(outer, pkg("sub", "ex.com/m/sub", writesA, hasA, "")),
+			joined(outer, inner, pkg("sub", "ex.com/sub", writesB, hasB, ""), pkg("moved", "ex.com/m/moved", writesA, hasA, "")), 1, 1},
+	} {
+		for _, isIgnored := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, ignored %t", name, isIgnored), func(t *testing.T) {
+				files := joined(test.before, map[string]string{".coupling.toml": "[subdomains]\ncore = ['**']\n", ".gitignore": "\n"})
+				wantNew, wantUnsure := test.new, 0
+				if isIgnored {
+					files[".gitignore"] = "gen/\n"
+				}
+				if isIgnored && test.unsure > 0 {
+					wantNew, wantUnsure = 0, test.unsure
+				}
+				repository := repositoryOf(t, files)
+				for file := range test.before {
+					if err := os.Remove(filepath.Join(repository, filepath.FromSlash(file))); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for file, content := range test.now {
+					write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
+				}
+
+				now, then, changed, _ := comparedWith(t, repository, "HEAD")
+				changed = changed.SetAside(then.Unsure, now.Project)
+
+				if len(changed.New) != wantNew || len(changed.NotCompared) != wantUnsure {
+					t.Errorf("the comparison is %+v, want %d new and %d not compared; the notes are %+v", changed, wantNew, wantUnsure, then.Manifest.Notes)
+				}
+			})
+		}
+	}
+}

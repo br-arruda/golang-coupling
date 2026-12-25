@@ -2,6 +2,7 @@ package source_test
 
 import (
 	"maps"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -48,6 +49,40 @@ func TestASubmoduleHasCodeOfTheProjectWhenTheProjectIsBuiltWithWhatIsThere(t *te
 				t.Errorf("%d submodules have code of the project, want %d", got, test.want)
 			}
 		})
+	}
+}
+
+// Go takes each of these for a directory and any other for the path of a module, whatever the system is (modfile.IsDirectoryPath).
+func TestAReplaceNamesADirectoryInEveryFormThatGoTakesAsOneOnEverySystem(t *testing.T) {
+	root := write(t, map[string]string{"web/web.go": "package web\n"})
+	whole := filepath.ToSlash(root)
+	for form, want := range map[string]int{
+		"./lib": 1, `.\lib`: 1, `.\lib\in`: 1, "../" + filepath.Base(root) + "/lib": 1, `..\` + filepath.Base(root) + `\lib`: 1, `./web\..\lib`: 1, whole + "/lib": 1,
+		".": 0, "..": 0, `..\lib`: 0, "/lib": 0, `\lib`: 0, `C:\lib`: 0, "c:/lib": 0, "C:lib": 0, "lib": 0, "lib/in": 0, ".lib": 0, "example.com/lib": 0,
+	} {
+		for file, content := range map[string]string{
+			"go.mod":  "module example.com/shop\n\nreplace example.com/lib => " + form + "\n",
+			"go.work": "use .\n\nreplace example.com/lib => " + form + "\n",
+		} {
+			if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/shop\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, file), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			found, err := source.Find(root, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			found.TellSubmodules([]source.Submodule{{Dir: filepath.Join(root, "lib")}}, readsAll)
+
+			if got := source.Read(found).Project.SubmodulesNotRead(); got != want {
+				t.Errorf("with %q in the %s, %d submodules have code of the project, want %d", form, file, got, want)
+			}
+			if err := os.Remove(filepath.Join(root, file)); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
 

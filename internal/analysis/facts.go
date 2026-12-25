@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -36,7 +37,9 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		NotCheckedOut:        leftOut(found, source.NotCheckedOut),
 		Submodules:           submodulesIn(found, true),
 		SubmodulesUnused:     submodulesIn(found, false),
-		InSubmodules:         inSubmodules(found),
+		SparseBelow:          sparseBelow(settings, found),
+		InSubmodules:         inSubmodules(settings, found),
+		IndexNotRead:         found.IndexNotRead,
 		ModulesUnused:        unusedIn(found),
 		NotBuilt:             leftOut(found, source.NotBuilt),
 		Excluded:             leftOut(found, source.Excluded),
@@ -47,7 +50,8 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		Unmatched:            unmatched(settings, found),
 	}
 	facts.OutsideNotRead = reading.OutsideNotRead
-	facts.PackagesNotRead = notFound(settings, found.Root, reading.Unread)
+	unread := unreadIn(settings, found.Root, reading.Unread)
+	facts.PackagesNotRead, facts.NotSearched, facts.ModulesNotFound, facts.Published = unread.packages, unread.notSearched, unread.modules, unread.published
 	facts.Unreadable = append(facts.Unreadable, unparsed(reading)...)
 	shown := reading.Project.DisplayNames()
 	facts.TypeErrors = typeErrors(reading, shown)
@@ -139,12 +143,44 @@ func submodulesIn(found *source.Discovery, isUsed bool) []string {
 	return names
 }
 
-// inSubmodules are the files that were read in the directories of the submodules that are not checked out.
-func inSubmodules(found *source.Discovery) []string {
+// sparseBelow are the repositories whose sparse checkout leaves out a file, empty when it is only the one of the analyzed directory.
+func sparseBelow(settings rules, found *source.Discovery) []string {
+	var names []string
+	for _, each := range found.LeftOut {
+		if each.Reason == source.NotCheckedOut {
+			names = append(names, pathFrom(settings.analyzed, settings.repositoryOf(each.Path)))
+		}
+	}
+	slices.Sort(names)
+	if names = slices.Compact(names); len(names) == 1 && names[0] == "." {
+		return nil
+	}
+	return names
+}
+
+// repositoryOf is the directory of the nearest repository below the analyzed directory that holds a file of the tree in the
+// checkout, and the analyzed directory when there is none.
+func (r rules) repositoryOf(file string) string {
+	directory := filepath.Dir(r.placeOf(file))
+	for ; directory != r.analyzed && directory != filepath.Dir(directory); directory = filepath.Dir(directory) {
+		if _, err := os.Lstat(filepath.Join(directory, ".git")); err == nil {
+			return directory
+		}
+	}
+	return r.analyzed
+}
+
+// inSubmodules are the files that were read in the directories of the submodules that are not checked out and are of none: what
+// is in another repository there, as a submodule of the one that is not there, is of that one.
+func inSubmodules(settings rules, found *source.Discovery) []string {
 	var files []string
 	for _, pkg := range found.Packages {
 		for _, file := range pkg.Files {
-			if inNotCheckedOut(found, file.Path) {
+			place, repository := settings.placeOf(file.Path), settings.repositoryOf(file.Path)
+			if slices.ContainsFunc(found.Submodules, func(each source.Submodule) bool {
+				submodule := settings.placeOf(each.Dir)
+				return !each.IsGone && isWithin(submodule, place) && isWithin(repository, submodule)
+			}) {
 				files = append(files, pathFrom(found.Root, file.Path))
 			}
 		}
@@ -152,15 +188,65 @@ func inSubmodules(found *source.Discovery) []string {
 	return files
 }
 
-// notFound are the names of the packages in these directories, but for those that the configuration would leave out.
-func notFound(settings rules, root string, directories []string) []string {
-	var names []string
-	for _, each := range directories {
-		if !settings.Excludes(filepath.Join(each, "any.go")) {
-			names = append(names, coupling.DirectoryName(pathFrom(root, each)))
+// isWithin says whether a path is this directory or below it.
+func isWithin(directory, path string) bool {
+	inside, err := filepath.Rel(directory, path)
+	return err == nil && filepath.IsLocal(inside)
+}
+
+func directoryName(root, directory string) string {
+	return coupling.DirectoryName(pathFrom(root, directory))
+}
+
+// unreadPackages are the names of the directories of these packages, by import path.
+func unreadPackages(root string, all []source.Unread) map[string]string {
+	names := map[string]string{}
+	for _, each := range all {
+		if each.ImportPath != "" {
+			names[each.ImportPath] = directoryName(root, each.Directory)
 		}
 	}
 	return names
+}
+
+// unread is the code that the project is built with and that was not read, by the names of the directories where it would be,
+// but for what the configuration would leave out.
+type unread struct {
+	packages, notSearched, modules, closed []string
+	// published are the import paths of what the build takes from outside the checkout.
+	published []string
+}
+
+// unreadIn sorts it by why it was not read. What the search does not go into is told by where it is in the checkout: the copy of a
+// revision has no link to a directory.
+func unreadIn(settings rules, root string, all []source.Unread) unread {
+	var found unread
+	for _, each := range all {
+		if settings.Excludes(filepath.Join(each.Directory, "any.go")) {
+			continue
+		}
+		name, place := directoryName(root, each.Directory), settings.placeOf(each.Directory)
+		isThere := func(file string) bool { _, err := os.Stat(filepath.Join(place, file)); return err == nil }
+		switch {
+		case each.Why == source.Published:
+			found.published = append(found.published, each.ImportPath)
+		case each.Why == source.InClosed:
+			found.closed = append(found.closed, name)
+		case each.Why == source.NotFound && isThere(".") && source.IsNeverImported(settings.analyzed, place),
+			each.Why == source.ModuleNotFound && isThere("go.mod") && source.IsNeverSearched(settings.analyzed, place):
+			found.notSearched = append(found.notSearched, name)
+		case each.Why == source.ModuleNotFound:
+			found.modules = append(found.modules, name)
+		default:
+			found.packages = append(found.packages, name)
+		}
+	}
+	return found
+}
+
+// ofProject are the names of what is of the project, each once, whatever tells it: a grade without it is that of a part.
+func (u unread) ofProject() []string {
+	return slices.Compact(slices.Sorted(slices.Values(slices.Concat(u.packages, u.notSearched, u.modules, u.closed))))
 }
 
 // unusedIn are the directories of the modules of other repositories that would be read if the project were built with them.
