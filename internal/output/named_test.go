@@ -68,6 +68,12 @@ func TestANameOfTestSupportSaysWhyItHasNoAnswer(t *testing.T) {
 			t.Errorf("the error of %s is\n%v\nwant\n%s", name, err, want)
 		}
 	}
+	other := in("internal/store") // one of a module that has the path of this one, in another directory
+	project.Describe(other, coupling.Traits{Directory: "/src/internal/store"})
+	project.AddTestSupport(other, "/src/examples/store")
+	if _, err := PackageNamed(project, "examples/store"); err == nil || err.Error() != `the name "examples/store" is that of test support (./examples/store)`+rule {
+		t.Errorf("the error of test support with the path of a package of the product is %v, want its own directory", err)
+	}
 	if got, err := PackageNamed(project, "store"); err != nil || got != in("internal/store") {
 		t.Errorf("the package named store is %v (error %v), want the one of the product", got, err)
 	}

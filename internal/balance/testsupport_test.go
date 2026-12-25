@@ -8,6 +8,29 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
+func TestAnIssueThatWentAwayFromAPackageOfTheProductIsResolvedBesideTestSupportOfTheSamePath(t *testing.T) {
+	store, hub := coupling.Package{ImportPath: "ex/store"}, coupling.Package{ImportPath: "ex/hub"}
+	project := func(support string) *coupling.Project {
+		made := coupling.NewProject("ex")
+		made.SetRoot("/src")
+		if support != "" {
+			made.AddTestSupport(store, support)
+		}
+		for _, each := range []coupling.Package{store, hub} {
+			made.AddPackage(each)
+		}
+		made.Describe(store, coupling.Traits{Directory: "/src/store"})
+		return made
+	}
+	issue := Issue{Kind: CascadingChangeRisk, Severity: High, Source: store.ImportPath, Target: hub.ImportPath}
+
+	got := Comparison{Resolved: []Issue{issue}}.SetTestSupportAside(project(""), project("/src/examples/store"), Limits{})
+
+	if len(got.OfTestSupport) != 0 || len(got.Resolved) != 1 {
+		t.Errorf("the comparison is %+v, want the issue as resolved: its package is of the product still", got)
+	}
+}
+
 // A package that is test support since the change took its issues with it, and those of a hub that counted it. None is resolved, and
 // no other issue is told so.
 func TestAnIssueThatWentAwayWithTestSupportIsNotResolved(t *testing.T) {
