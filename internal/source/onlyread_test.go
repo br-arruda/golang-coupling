@@ -74,6 +74,7 @@ func TestAUseOfALostNameOnlyReadsItWhereTheFileShowsThatNothingElseIsDone(t *tes
 		"a conversion through a variable of a lost type":                            {"func f(a *int) { var p store.Lost = a; _ = (*store.Gone)(p) }", false},
 		"a conversion through a type of this package, which is of a lost one":       {"type own = store.Lost\n\nfunc f(a *int) { _ = (*store.Gone)(own(a)) }", false},
 		"a conversion through a type of a package of the project that is not there": {"import \"example.com/a/absent\"\n\nfunc f(a *int) { _ = (*store.Gone)(absent.P(a)) }", false},
+		"a conversion of a variable that a lost function gives":                     {"var x = store.Lost()\n\nfunc f() { _ = (*store.Gone)(x) }", false},
 		"a call with one value, in a function that has another lost name":           {"func f() { store.Gone(store.Lost()) }", false},
 		"with a dot, a conversion through another name that nothing declares":       {"import . \"example.com/a/store\"\n\nfunc f(a *int) { _ = (*Gone)(Lost(a)) }", false},
 		"with a dot, a call with a value from outside":                              {"import . \"example.com/a/store\"\n\nfunc f(c outside.T) { Gone(c) }", true},
@@ -123,6 +124,10 @@ func TestAConversionThroughALostNameMayBeOneThroughUnsafe(t *testing.T) {
 		"of what an interface that embeds one from outside gives":                         {"type own interface{ outside.T }\n\nfunc f(o own) { _ = (*store.Item)(o.At()) }", false},
 		"of a value from outside, to a type of the same package that is one from outside": {"type own outside.T\n\nfunc f(o outside.T) { _ = own(o); _ = (*store.Item)(o) }", false},
 		"of a value from outside, beside a type that the check of Go passed over":         {"func f() { o := outside.Of(); _ = o.(*store.Box[int]); _ = map[string]store.Ref{outside.Key: store.Ref(o.At)} }", false},
+		"through a variable that has the type of another":                                 {"var base = store.NewT()\n\nvar x = base\n\nfunc f() { _ = (*store.Item)(unsafe.Pointer(x)) }", true},
+		"through a type of the package that is a lost one":                                {"type own2 = store.Lost\n\nvar x own2\n\nfunc f() { _ = (*store.Item)(unsafe.Pointer(x)) }", true},
+		"through a type of a name that may be of a package that is not there":             {"import (\n\t\"example.com/a/absent\"\n\t\"example.org/other\"\n)\n\nfunc f(p foo.P, q bar.Q) { outside.F(); _ = (*store.Item)(p) }", true},
+		"through a type of this package that was not found":                               {"func f(p own) { _ = (*store.Item)(p) }", true},
 		"of a pointer that is known, beside a value of a lost type":                       {"func f(a *int, p store.Lost) { _ = (*store.Item)(a) }", false},
 		"of a pointer that is known":                                                      {"func f(a *int) { store.Lost(); _ = (*store.Item)(a) }", false},
 		"of a value from outside, with no lost name":                                      {"func f() { _ = (*store.Item)(outside.F()) }", false},
@@ -146,8 +151,9 @@ func TestANameInFrontOfADotIsLostOnlyWhenNoImportExplainsIt(t *testing.T) {
 		code string
 		want []string
 	}{
-		"the name of a package from outside": {"func f() any { outside.F(); return Item{} }", nil},
-		"a variable that is gone":            {"func f() { outside.F(); Gone.X = 1 }", []string{"Gone"}},
+		"the name of a package from outside":                        {"func f() any { outside.F(); return Item{} }", nil},
+		"the names of two packages from outside that no path tells": {"import (\n\t\"example.org/one\"\n\t\"example.org/two\"\n)\n\nfunc f() any { outside.F(); foo.F(); bar.F(); return Item{} }", nil},
+		"a variable that is gone":                                   {"func f() { outside.F(); Gone.X = 1 }", []string{"Gone"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var got []string
@@ -167,6 +173,7 @@ func readUse(t *testing.T, code string) *source.Reading {
 	root := write(t, map[string]string{
 		"go.mod":         "module example.com/a\n",
 		"store/store.go": "package store\n\ntype Item struct{ ID int }\n\ntype Ref *Item\n\ntype Box[T any] struct{ In T }\n",
+		"use/tagged.go":  "//go:build odd\n\npackage use\n\nimport \"unsafe\"\n\ntype own = unsafe.Pointer\n",
 		"use/use.go":     "package use\n\nimport (\n\t\"unsafe\"\n\n\t\"example.com/a/store\"\n\n\t\"example.org/outside\"\n)\n\n" + code + "\n",
 	})
 	return source.Read(find(t, root))

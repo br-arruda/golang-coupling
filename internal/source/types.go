@@ -56,6 +56,8 @@ type reader struct {
 	ofUnknown []ofUnknown
 	// withLost are where something is declared with a name that a package of the project, which was read, does not have.
 	withLost map[token.Pos]bool
+	// withUnknown are, by where something is declared, the declarations of the project whose own type is not known and that it names.
+	withUnknown map[token.Pos][]types.Object
 	// unkeyed are the uses of a field that are a value in a struct literal with no keys.
 	unkeyed map[coupling.Use]bool
 	// literals are those with no keys, by the types of other packages that they are of.
@@ -118,7 +120,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
-		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, converted: map[Tie]bool{}, withLost: map[token.Pos]bool{},
+		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, converted: map[Tie]bool{}, withLost: map[token.Pos]bool{}, withUnknown: map[token.Pos][]types.Object{},
 		unread: map[string]*unread{}, found: found,
 	}
 	notRead, tests := map[string][]string{}, map[string][]string{}

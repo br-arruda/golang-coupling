@@ -158,6 +158,34 @@ func (u *user) addSourcesOf(node ast.Node, of *ofUnknown) (isLocal bool) {
 	return isLocal
 }
 
+// keepUnknown keeps what is declared with a name of the project whose type is not known, or with one that may be of what was not read of
+// this package.
+func (u *user) keepUnknown(name *ast.Ident, around []ast.Node) {
+	object := u.info.Uses[name]
+	_, isDeclaration := u.info.Defs[name]
+	switch {
+	case isDeclaration:
+	case object == nil && u.isOfThisPackage(name, around) && !isMember(name, around) && u.meaningOf(name, around) == nil:
+		u.keepWithLost(name, around)
+	case object != nil && u.byPath[pathOf(object)] != nil && typeGivenBy(object) != nil && typeGivenBy(object).Underlying() == types.Typ[types.Invalid]:
+		for _, at := range declaredWithName(name, around).at {
+			u.withUnknown[at] = append(u.withUnknown[at], origin(object))
+		}
+	}
+}
+
+// isMember says whether a name is after a dot or the key of a literal, where it is not one that the package declares.
+func isMember(name *ast.Ident, around []ast.Node) bool {
+	switch parent := around[len(around)-1].(type) {
+	case *ast.SelectorExpr:
+		return parent.Sel == name
+	case *ast.KeyValueExpr:
+		return parent.Key == name
+	default:
+		return false
+	}
+}
+
 // settleOfUnknown makes a conversion of each that was kept and whose value has a type that rests on a name of the project that was not
 // found: it may be an unsafe pointer, or be made one, as may be anything that is not found. One from outside the project tells nothing.
 func (r *reader) settleOfUnknown() {
@@ -222,7 +250,7 @@ func (r *reader) restsOnLost(object types.Object, seen map[types.Object]bool) bo
 	}
 	seen[object] = true
 	why := pkg.reasons[object.Pos()]
-	return r.withLost[object.Pos()] || len(why.lost) > 0 || why.isUntold || why.isUnfound || r.isOfLost(why.beside, why.lacking, seen)
+	return r.withLost[object.Pos()] || len(why.lost) > 0 || why.isUntold || why.isUnfound || r.isOfLost(slices.Concat(why.beside, r.withUnknown[object.Pos()]), why.lacking, seen)
 }
 
 // isOfLost says whether any of these declarations rests on a name that was not found, or any of these types may have lost a member.

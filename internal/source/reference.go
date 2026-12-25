@@ -21,6 +21,12 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 		in.unsure = r.unsureDots(in.imports, pkg)
 		if file.Generated {
 			in.explainGenerated(file.tree)
+			ast.PreorderStack(file.tree, nil, func(node ast.Node, around []ast.Node) bool {
+				if name, ok := node.(*ast.Ident); ok {
+					in.keepUnknown(name, around)
+				}
+				return true
+			})
 			for _, each := range in.imports {
 				r.project.AddGeneratedImport(pkg.identity(), r.target(each.path))
 			}
@@ -34,6 +40,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 				in.addLostName(node, around)
 				in.addAlone(node, around)
 				in.explainBeside(node, around)
+				in.keepUnknown(node, around)
 				in.addMember(node, around)
 			case *ast.CompositeLit:
 				in.addUnkeyed(node, around)
