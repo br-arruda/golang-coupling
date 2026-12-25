@@ -122,7 +122,7 @@ func (o Options) analyze(settings rules, lacks lacks, reader historyReader) (*An
 	}
 	reading := read(found, settings)
 	project := reading.Project
-	history, noHistory := o.readHistory(reader)
+	history, noHistory := o.readHistory(reader, partOfTheProject(project, settings))
 	limits := o.limits(settings.Config)
 	DescribeVolatility(project, settings, history, noHistory)
 	notDescribed := describeUsed(project, history, limits.Dependents)
@@ -194,15 +194,16 @@ func closedTo(directory string) error {
 	return nil
 }
 
-// historyReader reads that number of months of a history before the present.
-type historyReader func(months int, present time.Time) (churn.History, error)
+// historyReader reads that number of months of a history before the present, of the directories of the checkout that are part of
+// the project.
+type historyReader func(months int, present time.Time, isPart func(directory string) bool) (churn.History, error)
 
 // readHistory gives the history, or the error that says why there is none, which does not stop the analysis.
-func (o Options) readHistory(read historyReader) (churn.History, error) {
+func (o Options) readHistory(read historyReader, isPart func(directory string) bool) (churn.History, error) {
 	if o.WithoutHistory {
 		return churn.History{}, errTurnedOff
 	}
-	return read(o.months(), o.Present)
+	return read(o.months(), o.Present, isPart)
 }
 
 func (o Options) typed() string { return cmp.Or(o.Typed, o.Path) }

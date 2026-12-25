@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
+	"sync"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/source"
@@ -57,7 +59,8 @@ func SeriesOf(options Options, points int) (*Series, error) {
 		return nil, err
 	}
 	directory := filepath.ToSlash(inside)
-	shownOf := func(files []string) []string { return shown(settings, branch.Root, root, files, "") }
+	isNeverRead := neverReadNow(rules{settings, root, root})
+	shownOf := func(files []string) []string { return shown(settings, branch.Root, root, files, "", isNeverRead) }
 	uncommitted, err := churn.Uncommitted(branch.Root, directory)
 	if err != nil {
 		return nil, err
@@ -99,6 +102,28 @@ func SeriesOf(options Options, points int) (*Series, error) {
 		}, now})
 	}
 	return series, nil
+}
+
+// neverReadNow is isNeverRead but for the files of a package that is read now because an import names it, where the search passes
+// over. The code is read for that the first time that there may be one, which in most projects is never.
+func neverReadNow(settings rules) func(inside string) bool {
+	packages := sync.OnceValue(func() map[string]bool {
+		found, err := source.Find(settings.read, settings.Excludes)
+		if err != nil {
+			return nil
+		}
+		read(found, settings)
+		all := map[string]bool{}
+		for _, each := range found.Packages {
+			all[each.Dir] = true
+		}
+		return all
+	})
+	return func(inside string) bool {
+		directory := filepath.Dir(filepath.Join(settings.read, filepath.FromSlash(inside)))
+		return isNeverRead(inside) &&
+			(strings.HasSuffix(inside, "_test.go") || source.IsNeverImported(settings.read, directory) || !packages()[directory])
+	}
 }
 
 // spread gives so many places, from the first to the last of a list of this length, with the others evenly between them.

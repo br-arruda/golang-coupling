@@ -135,6 +135,6 @@ func isShallow(root string) bool {
 }
 
 // Read reads the history of the repository as Read does, from this commit backward.
-func (r Revision) Read(months int, present time.Time) (History, error) {
-	return readFrom(r.Root, r.Commit, months, present)
+func (r Revision) Read(months int, present time.Time, isPart func(directory string) bool) (History, error) {
+	return readFrom(r.Root, r.Commit, months, present, isPart)
 }

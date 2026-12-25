@@ -115,7 +115,7 @@ func TestAGitThatDoesNotKnowHowToForgoTheFetchMakesNoneEither(t *testing.T) {
 			replaceGit(t, forgetsTheVariable)
 
 			_, notCopied := revisionOf(t, clone.dir, first).Copy(".", t.TempDir())
-			history, notRead := located(t, clone.dir).Read(6, present)
+			history, notRead := located(t, clone.dir).Read(6, present, everything)
 			if notRead == nil {
 				_, notRead = history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
 			}
@@ -148,7 +148,7 @@ func TestEveryCommandOfGitIsToldToWriteNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, missing := located(t, r.dir).RevisionOf("missing") // it is looked for in more ways
-	history, err := revision.Read(6, present)
+	history, err := revision.Read(6, present, everything)
 	_, failed := history.ChangesIn([]string{"a"}, func(churn.Version, string) {})
 	_, notCopied := revision.Copy(".", t.TempDir())
 	branch, noBranch := located(t, r.dir).BranchOf(6, present)
@@ -205,7 +205,7 @@ func TestAGitThatIsTooOldIsSaidSoAndReadsNothing(t *testing.T) {
 			r.commitChange(daysAgo(9), "a.go")
 			replaceGit(t, saysThatItIs+answer)
 
-			history, unread := located(t, r.dir).Read(6, present)
+			history, unread := located(t, r.dir).Read(6, present, everything)
 			_, noRevision := located(t, r.dir).RevisionOf("HEAD")
 			_, noBranch := located(t, r.dir).BranchOf(6, present)
 
@@ -227,7 +227,7 @@ func TestAGitThatIsTooOldIsSaidSoAndReadsNothing(t *testing.T) {
 		})
 	}
 	directory := t.TempDir()
-	if _, err := located(t, directory).Read(6, present); !errors.Is(err, churn.ErrNoRepository) {
+	if _, err := located(t, directory).Read(6, present, everything); !errors.Is(err, churn.ErrNoRepository) {
 		t.Errorf("outside of a repository the error is %v, whatever git there is", err)
 	}
 }

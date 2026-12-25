@@ -15,3 +15,6 @@ func located(t *testing.T, directory string) *churn.Place {
 	}
 	return place
 }
+
+// everything takes each directory for a part of the project.
+func everything(string) bool { return true }

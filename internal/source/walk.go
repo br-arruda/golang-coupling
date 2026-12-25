@@ -113,3 +113,9 @@ func isDirectory(path string) bool {
 func IsNoPartOfAProject(name string) bool {
 	return slices.Contains([]string{"vendor", "testdata"}, name) || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
 }
+
+// IsPassedOver says that the walk of a directory does not go through one below it, for the name of a part of its path from there,
+// given with "/".
+func IsPassedOver(inside string) bool {
+	return slices.ContainsFunc(strings.Split(inside, "/"), func(name string) bool { return name != "." && IsNoPartOfAProject(name) })
+}

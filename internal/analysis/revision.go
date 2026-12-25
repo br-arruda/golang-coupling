@@ -174,8 +174,8 @@ func (r *Revision) treeOf(made revisionCopy, now *source.Discovery) (tree, error
 
 // analyzeIn analyzes the tree, for a comparison with what was found now when that is given.
 func (r *Revision) analyzeIn(there tree, now *source.Discovery) (*Analysis, error) {
-	got, err := r.options.analyze(rules{r.settings, there.analyzed, r.root}, there.without.told, func(months int, present time.Time) (churn.History, error) {
-		history, err := r.at.Read(months, present)
+	got, err := r.options.analyze(rules{r.settings, there.analyzed, r.root}, there.without.told, func(months int, present time.Time, isPart func(string) bool) (churn.History, error) {
+		history, err := r.at.Read(months, present, isPart)
 		history.Root = there.root // where the packages that were read are
 		return history, err
 	})
@@ -239,7 +239,7 @@ func (r *Revision) notRead(now *source.Discovery, made revisionCopy, taken taken
 		}
 	}
 	gone := slices.DeleteFunc(slices.Clone(made.passedOver.Submodules), func(place string) bool { return taken.places[place] || isOfNow[place] })
-	found.gone = shown(r.settings, r.at.Root, r.root, gone, "any.go")
+	found.gone = shown(r.settings, r.at.Root, r.root, gone, "any.go", isNeverRead)
 	return found
 }
 
@@ -281,7 +281,7 @@ func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, 
 		}
 	}
 	var what []string
-	if links := shown(r.settings, r.at.Root, r.root, paths, ""); len(links) > 0 {
+	if links := shown(r.settings, r.at.Root, r.root, paths, "", isNeverRead); len(links) > 0 {
 		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), source.FirstNames(links)))
 	}
 	if len(submodules) > 0 {
@@ -294,23 +294,24 @@ func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, 
 }
 
 // shown gives the paths from the analyzed directory, with "/", of those from the root of the repository that an analysis of
-// now does not leave out: for a directory, that is asked of a file in it.
-func shown(settings *config.Config, repository, analyzed string, paths []string, file string) []string {
+// now does not leave out: for a directory, that is asked of a file in it. What is never read is told from the analyzed directory.
+func shown(settings *config.Config, repository, analyzed string, paths []string, file string, isNeverRead func(inside string) bool) []string {
 	var all []string
 	for _, each := range paths {
 		full := filepath.Join(repository, filepath.FromSlash(each))
 		inside, err := filepath.Rel(analyzed, full)
-		if err != nil || isNeverRead(filepath.ToSlash(inside)) || settings.Excludes(filepath.Join(full, file)) {
+		inside = filepath.ToSlash(inside)
+		if err != nil || isNeverRead(inside) || settings.Excludes(filepath.Join(full, file)) {
 			continue
 		}
-		all = append(all, filepath.ToSlash(inside))
+		all = append(all, inside)
 	}
 	return all
 }
 
 // isNeverRead tells a test file, and what is in a directory that the discovery leaves out.
 func isNeverRead(inside string) bool {
-	return strings.HasSuffix(inside, "_test.go") || slices.ContainsFunc(strings.Split(inside, "/"), source.IsNoPartOfAProject)
+	return strings.HasSuffix(inside, "_test.go") || source.IsPassedOver(inside)
 }
 
 // revisionCopy is where the files of a revision are.
