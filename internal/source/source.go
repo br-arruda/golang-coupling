@@ -22,6 +22,8 @@ type Discovery struct {
 	// Modules are those that hold a package of the list below.
 	Modules  []Module
 	Packages []Package
+	// TestSupport are the packages that Read takes from the list above, as they are read as test files are.
+	TestSupport []Package
 	// LeftOut are the Go files that are not read, each with the reason.
 	LeftOut []LeftOut
 	// Unused are the modules of other repositories with which the project is not built, so that nothing of them is above.

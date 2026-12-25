@@ -52,7 +52,6 @@ func usesIn(of *review.Review) string {
 func usesAfter(t *testing.T, before, after map[string]string) (*review.Review, string) {
 	t.Helper()
 	repository := repositoryOf(t, before)
-	git(t, repository, "tag", "v1")
 	for name, content := range after {
 		if content == "" {
 			git(t, repository, "rm", "--quiet", name)
@@ -60,7 +59,7 @@ func usesAfter(t *testing.T, before, after map[string]string) (*review.Review, s
 		}
 		write(t, filepath.Join(repository, filepath.FromSlash(name)), content)
 	}
-	of := reviewOf(t, repository, "v1")
+	of := reviewOf(t, repository, "HEAD")
 	return of, usesIn(of)
 }
 
@@ -325,22 +324,32 @@ func TestAUseThatIsLeftIsOfTheKindThatItWasOf(t *testing.T) {
 	const kept = "package store\n\ntype Box struct{ Kept int }\n\nvar B Box\n"
 	const gone = "package store\n\ntype Box struct {\n\tKept int\n\tSize int\n\tDo   func()\n}\n\nvar B Box\n\nfunc (Box) Shut() {}\n\n" +
 		"var V int\n\nvar F func()\n\nconst C = 1\n\nfunc G() {}\n\ntype T int\n\ntype S struct{ A int }\n\ntype I interface{ M() }\n"
-	for _, code := range []string{
+	files := map[string]string{"go.mod": goModOfShop, "store/store.go": gone}
+	codes := map[string]string{} // by the directory of the package that has each
+	for i, code := range []string{
 		"func f(b *store.Box) { b.Size = 1 }", "func f(b store.Box) int { return b.Size }", "func f(b *store.Box) *int { return &b.Size }", "func f() { store.B.Size++ }",
 		"var x = store.Box{Size: 1}", "func f(b store.Box) { b.Do() }", "func f(b store.Box) { b.Shut() }", "func f(b store.Box) func() { return b.Shut }",
 		"func f() { store.V = 1 }", "func f() int { return store.V }", "func f() { store.F() }", "var x = store.C", "func f() { store.G() }", "var x = store.G",
 		"var x store.T", "var x = store.T(1)", "type own store.S", "type own struct{ store.S }", "type own interface{ store.I }", "var x store.S",
 	} {
-		of, _ := usesAfter(t, map[string]string{"go.mod": goModOfShop, "store/store.go": gone, "web/web.go": webOfShop + code + "\n"}, map[string]string{"store/store.go": kept})
+		directory := fmt.Sprintf("web%d", i)
+		codes[directory], files[directory+"/web.go"] = code, webOfShop+code+"\n"
+	}
+	of, _ := usesAfter(t, files, map[string]string{"store/store.go": kept})
 
+	for directory, code := range codes {
+		usedBy := func(users []review.User) []review.User {
+			return slices.DeleteFunc(slices.Clone(users), func(user review.User) bool { return user.Directory != directory })
+		}
 		found := 0
 		for _, each := range of.Packages[0].Declarations {
-			if len(each.Uses.Found) == 0 {
+			used, left := usedBy(each.Uses.Found), usedBy(each.Uses.Left)
+			if len(used) == 0 {
 				continue
 			}
 			found++
-			if !reflect.DeepEqual(each.Uses.Left, each.Uses.Found) {
-				t.Errorf("with %s the uses of %s that are left are\n%+v\nwant those of the revision\n%+v", code, each.Name, each.Uses.Left, each.Uses.Found)
+			if !reflect.DeepEqual(left, used) {
+				t.Errorf("with %s the uses of %s that are left are\n%+v\nwant those of the revision\n%+v", code, each.Name, left, used)
 			}
 		}
 		if found != 1 {

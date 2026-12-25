@@ -414,7 +414,7 @@ func TestTheBrowserIsOpenedAtTheAddressOfThePanel(t *testing.T) {
 	opened := filepath.Join(t.TempDir(), "opened")
 	served := serving(t, withOpener(t, fmt.Sprintf("echo \"$@\" > '%[1]s.new' && /bin/mv '%[1]s.new' '%[1]s'", opened)))
 
-	waitFor(t, opened)
+	waitFor(t, opened, served.saidWrong)
 	if text, err := os.ReadFile(opened); err != nil || string(text) != served.address+"\n" {
 		t.Errorf("the browser was opened at %q (error %v), want %s", text, err, served.address)
 	}
@@ -428,7 +428,7 @@ func TestABrowserThatDoesNotOpenIsToldInALineAndStopsNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			served := serving(t, withOpener(t, script))
 
-			said := served.waitForError(t)
+			said := served.waitForError()
 
 			if !strings.HasPrefix(said, "golang-coupling: the browser was not opened: ") || !strings.HasSuffix(said, "; open the address yourself\n") ||
 				strings.Count(said, "\n") != 1 {
@@ -447,9 +447,9 @@ func TestTheBrowserIsNotOfTheGroupThatTheTerminalEnds(t *testing.T) {
 		t.Skip("there is no /bin/ps, which tells the group of a program")
 	}
 	groups := filepath.Join(t.TempDir(), "groups")
-	serving(t, withOpener(t, fmt.Sprintf("/bin/ps -o pgid= -p $$,$PPID > '%[1]s.new' && /bin/mv '%[1]s.new' '%[1]s'", groups)))
+	served := serving(t, withOpener(t, fmt.Sprintf("/bin/ps -o pgid= -p $$,$PPID > '%[1]s.new' && /bin/mv '%[1]s.new' '%[1]s'", groups)))
 
-	waitFor(t, groups)
+	waitFor(t, groups, served.saidWrong)
 
 	text, err := os.ReadFile(groups)
 	if found := strings.Fields(string(text)); err != nil || len(found) != 2 || found[0] == found[1] {
@@ -565,7 +565,7 @@ func (s served) get(t *testing.T, path string) string {
 func (s served) end(t *testing.T, sent os.Signal) (int, string) {
 	t.Helper()
 	err := s.command.Process.Signal(sent)
-	late := time.AfterFunc(20*time.Second, func() { _ = s.command.Process.Kill() })
+	late := time.AfterFunc(time.Minute, func() { _ = s.command.Process.Kill() })
 	state, waited := s.command.Process.Wait()
 	late.Stop()
 	said, unread := os.ReadFile(s.errors)
@@ -575,16 +575,21 @@ func (s served) end(t *testing.T, sent os.Signal) (int, string) {
 	return state.ExitCode(), string(said)
 }
 
-// waitForError waits until the command says something in the error output.
-func (s served) waitForError(t *testing.T) string {
-	t.Helper()
-	for range 1000 {
-		if said, err := os.ReadFile(s.errors); err == nil && strings.HasSuffix(string(said), "\n") {
-			return string(said)
+// waitForError waits until the command says something in the error output, for as long as the tests may take.
+func (s served) waitForError() string {
+	for {
+		if said := s.saidWrong(); said != "" {
+			return said
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("the command said nothing in ten seconds")
+}
+
+// saidWrong is the error output, and empty until its line has an end. The command says there that the browser was not opened.
+func (s served) saidWrong() string {
+	if said, err := os.ReadFile(s.errors); err == nil && strings.HasSuffix(string(said), "\n") {
+		return string(said)
+	}
 	return ""
 }
 

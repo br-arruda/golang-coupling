@@ -1,11 +1,8 @@
 package source
 
 import (
-	"go/parser"
-	"go/token"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -60,14 +57,8 @@ func (d *Discovery) Tests() []Tested {
 func testedFile(directory, name string) TestedFile {
 	builds, err := platform.MatchFile(directory, name)
 	file := TestedFile{Path: filepath.Join(directory, name), Builds: builds && err == nil}
-	tree, err := parser.ParseFile(token.NewFileSet(), file.Path, nil, parser.ImportsOnly|parser.SkipObjectResolution)
-	if err != nil {
-		return file
-	}
-	for _, each := range tree.Imports {
-		if importPath, err := strconv.Unquote(each.Path.Value); err == nil {
-			file.Imports = append(file.Imports, importPath)
-		}
+	if paths, err := pathsIn(file.Path); err == nil {
+		file.Imports = paths
 	}
 	return file
 }

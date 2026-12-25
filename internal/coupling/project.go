@@ -23,7 +23,9 @@ type Project struct {
 	untold  map[pair]bool
 	// notRead are the packages of the project that were described and of which nothing was read.
 	notRead map[Package]bool
-	traits  map[Package]Traits
+	// testSupport are the packages that were read as test files are, in the order in which they were added.
+	testSupport []Package
+	traits      map[Package]Traits
 	// The other packages of the project that each package refers to, and those that refer to it.
 	dependencies, dependents neighbours
 	// The other packages of the project that the tests of each package import.
@@ -195,6 +197,11 @@ func (p *Project) Describe(pkg Package, traits Traits) {
 // DescribeNotRead keeps what is known of a package of the project of which nothing was read, and which is none of its Packages.
 func (p *Project) DescribeNotRead(pkg Package, traits Traits) {
 	p.notRead[pkg], p.traits[pkg] = true, traits
+}
+
+// AddTestSupport keeps the name and the directory of a package that is read as test files are, and which is none of its Packages.
+func (p *Project) AddTestSupport(pkg Package, directory string) {
+	p.testSupport, p.traits[pkg] = append(p.testSupport, pkg), Traits{Directory: directory}
 }
 
 // NotRead lists by import path the packages that were so described.

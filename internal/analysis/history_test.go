@@ -118,6 +118,7 @@ func TestAnAnalysisHasThePairsOfFilesOfTwoPackagesAlsoWhenTheirTieIsInTheCode(t 
 }
 
 func TestAFileThatIsNoSourceOfThePackageGivesNoHiddenCoupling(t *testing.T) {
+	t.Parallel()
 	const billing, other = "internal/billing/sum.go", "internal/other/file.go"
 	for name, test := range map[string]struct {
 		content, configuration string
@@ -203,7 +204,7 @@ func TestADirectoryWithNoHistoryIsStillAnalyzed(t *testing.T) {
 func repositoryOf(t *testing.T, files map[string]string) string {
 	t.Helper()
 	root := directoryOf(t, files)
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	startRepository(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "the first")
 	return root

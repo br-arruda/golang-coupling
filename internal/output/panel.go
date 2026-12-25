@@ -72,6 +72,7 @@ type panelPackage struct {
 	Volatility panelVolatility `json:"volatility"`
 	Functions  *int            `json:"functions,omitempty"`
 	Types      *int            `json:"types,omitempty"`
+	Statements *int            `json:"statements,omitempty"`
 	Out        *int            `json:"couplings_out,omitempty"`
 	In         int             `json:"couplings_in"`
 	DependsOn  []int           `json:"depends_on,omitzero"`
@@ -153,7 +154,7 @@ func (p Panel) packages() []panelPackage {
 			told.Out, told.DependsOn = &out, placesOf(dependencies)
 		}
 		if described {
-			told.Functions, told.Types = &traits.Functions, &traits.Types
+			told.Functions, told.Types, told.Statements = &traits.Functions, &traits.Types, &traits.Statements
 		}
 		return told
 	})

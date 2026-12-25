@@ -1,0 +1,103 @@
+# UX-006 — The picture of the couplings: a picture, a sheet over the page, a column that stays, and an order by a measure
+
+**Date:** 2026-12-25
+**State:** Firmed — by the navigator in the place of the owner, who asked it to decide by itself; the owner may ask for any of these to be looked at again
+**Origin:** story 78, the packages and their couplings as a graph in the web panel, and the three looks of the critic of frontends at it; the critic wrote most of these rules in its first look, and measured each in the third
+
+## Context
+
+The fifth view of the panel draws the couplings between the packages: a box for a package, a line
+for a pair, laid out by one library and drawn by the pages themselves as SVG
+([ADR-009](../decisions/ADR-009-web-panel.md)). A person comes to find a package and see its
+couplings in each direction, to find the couplings with the worst balance, and to see only the
+hidden ones; the main action is choosing a coupling or a package to see what it is.
+
+The writer of the pages cannot see a screen, so the first look of the critic was the first that any
+eye had at the picture. It failed the view on six points: the saved picture had no lines and black
+boxes; a link of the panel of what was chosen fell into one letter a line; in a large project,
+where no picture is drawn, the first coupling was one to nearly three screens down, behind what
+stood in for the picture; "the worst balance first" stood over lists where every score is 1.00;
+below 1024 px the sheet of what was chosen hid its own "Close" and tabbing through it moved the
+page behind; and a line left the drawing. The second look found one of them left, the room around
+a link of two lines. These rules are how the screen was when the third look approved it, at
+1280×800 and at 390×844, on a project that is drawn whole, one of 350 packages, Helm, Jaeger and
+Grafana.
+
+## Rules
+
+1. **A picture is never the only way to a thing nor its only sign: a list on the same page has all
+   that it shows, in words.** A reader of screens is told so, and the drawing itself is hidden from
+   it.
+   Verification: the group of the picture is described by "The list has all that is in the
+   picture"; every coupling and every package of the picture is a row of a list of the page.
+2. **A kind of line differs from the others by its width or its dashes as well as by its colour,
+   and "not known" never has the colour of good.**
+   Verification: in both themes each kind has a width and a pattern of its own in the picture, in
+   its key and in the saved file; a coupling that is not classified is a grey line of dashes and
+   dots.
+3. **Nothing is drawn outside the edges of a picture; what does not fit scrolls inside its box, and
+   the edge says on which side there is more.** The drawing is sized by its lines as well as by its
+   boxes.
+   Verification: with the modules shown, no point of a line is outside the drawing, on the small
+   project and on two directories of Helm; a wide picture has its shade on the side that has more.
+4. **A line answers to a press within 7 px of it, shows that it is under the pointer, and names
+   itself; for the keyboard a picture is one stop, and its parts are reached by the list.**
+   Verification: a press within 5 px found a line at 26 or 27 of 27 points; Tab stops once at the
+   picture.
+5. **A saved picture shows, opened alone, the same lines, boxes and key as the screen**, with its
+   title and its filters.
+   Verification: a test reads each path, box and text of the saved file with no stylesheet and
+   compares it with the page, in both themes; six files were opened alone by the critic.
+6. **Where a picture is not drawn, the page says why, and what stands in for it comes after the
+   first rows of the list that carries the main action, at every width.** A link at the top leads
+   to the reasons and to the parts that have a picture.
+   Verification: the first coupling is at y 461 at 1280 px on Helm, Jaeger and Grafana, and at 634
+   to 658 at 390 px.
+7. **A sheet over the page covers at most 45% of the height, is fixed to the end of the screen, and
+   shows its title and "Close" with no scroll; a name with more lines than fit scrolls with the
+   rest, and "Close" stays.**
+   Verification: 380 px at 390×844 and 360 px at 768×800, "Close" seen on opening and one Tab away;
+   at 320×568 the eight lines of a name are read and "Close" is in place.
+8. **Esc closes a sheet; opening it, tabbing through it and closing it never move the page behind;
+   after it closes the focus is on what opened it, in sight; and the page scrolls until its last
+   item is above the sheet.** A row that is chosen low on the screen is brought above the sheet.
+   Verification: seven runs at 390, 768 and 1280 px, by "Close" and by Esc; a row chosen at y 717
+   is brought to 300.
+9. **A column that stays beside a list shows the first line of what was chosen at any scroll, and
+   scrolls by itself when it is taller than the screen; before a choice it says what to choose,
+   and only from what the page has.**
+   Verification: the first line is at y 33 with the longest name of Grafana, also at row 3000.
+10. **An order by a measure shows the measure in the row, or says when all have the same.** The
+    sentence of an order is true of the list that it stands over.
+    Verification: "All 246 have the balance score 1.00, the best there is" on Helm; a row shows its
+    score where the scores of its list differ.
+11. **The underline of a link goes into every piece of a path inside it**, at every width.
+    Verification: a test reads the stylesheet at 390, 767, 768 and 1280 px.
+12. **An address that names an item that opens beside its list puts the focus on the title of what
+    is chosen, with its row marked and in sight.** It is how
+    [UX-005](UX-005-where-to-start-in-the-panel.md), rule 7, reads for such a list.
+    Verification: an address of a coupling of Grafana opens with its row at y 16 and the focus on
+    the title, also for the row at about 3000.
+
+## What was decided against
+
+- A picture of the whole of a large project: no layout makes a dense graph read, so a picture is
+  always of a scope with at most 60 couplings, and the list has the rest.
+- The list first only on a narrow screen: right for a picture, and wrong for what stands in for
+  one, which pushed the first coupling of a large project up to 2,305 px down.
+- Dragging a box and zooming: they came with a library that draws on a canvas, which the keyboard
+  and a reader of screens do not reach.
+
+## What waits for the next screens
+
+Inside a link of the panel of what is chosen the lines are 20 px apart at 768 px and more, a little
+tight for a name of three or four lines. And each new link of the first page pushes the table of
+the packages down: its first row is at 635 of 800 px at 1280 px, so the links are grouped before a
+sixth is added.
+
+No rule here says where a picture that is wider than its frame opens. The first look at the next
+screen, what a change of a package may reach, found what that costs: a picture that opened on its
+far end, with the package that the page is about and its direct dependents out of sight. The rule
+that the navigator settled for it is firmed with that screen, when the critic has measured it: a
+picture that is wider than its frame opens on the subject of the page, and after a choice shows
+what was chosen whole.

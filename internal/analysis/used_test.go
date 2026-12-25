@@ -61,10 +61,7 @@ var aHub = map[string]string{
 
 func analyzedAfter(t *testing.T, commits ...map[string]string) *analysis.Analysis {
 	t.Helper()
-	repository := repositoryOf(t, aHub)
-	for _, files := range commits {
-		commitFiles(t, repository, files)
-	}
+	repository := repositoryAfter(t, aHub, commits...)
 	none := uint(0)
 	return run(t, analysis.Options{Path: repository, MaxDependents: &none})
 }

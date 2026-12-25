@@ -176,6 +176,7 @@ func wantOfWrite(t *testing.T, got *analysis.Analysis, is balance.Severity, says
 // The hub has only a variable, which nothing changes. What thirty commits change is in the package dep, in a file or in all of
 // it that is not read, and the write goes through a type of it or not.
 func TestAWriteThroughAPackageThatWasNotReadIsNotTakenAsStable(t *testing.T) {
+	t.Parallel()
 	const (
 		untold = "nothing tells every type that the write goes through, so the two packages weigh it)."
 		ofS    = "(30 commits of the window, the wide ones included, changed the type example.com/shop/dep.S, which this write depends on: its volatility is High, so the severity is not lowered; " + untold
@@ -288,6 +289,7 @@ func stableOf(name string) string {
 // Each write goes through what thirty commits change, behind something that was not read. A count of commits on what was found
 // can only be a part of it, so it does not make the write stable: the two packages weigh it.
 func TestAWriteWithSomethingNotFoundOnItsWayIsWeighedByThePackages(t *testing.T) {
+	t.Parallel()
 	const (
 		untold = "nothing tells every type that the write goes through, so the two packages weigh it)."
 		quiet  = "(low volatility neutralizes the distance; " + untold

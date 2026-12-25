@@ -579,10 +579,16 @@ dimensions:
 A strong coupling is fine between neighbours, and far apart when the other hardly changes. A strong,
 far and volatile one is an issue, because a change of one side keeps reaching the other. So are a very
 large package, and one with very many dependencies or dependents, when they keep changing: the
-same count in a package that is stable is Low. The rules and the reason for each are in the decisions
-on [the dimensions](docs/decisions/ADR-003-unit-and-dimensions-in-go.md),
+same count in a package that is stable is Low. So is a package that is large only by its types and runs
+little code of its own, as the types of an API: it is told as a vocabulary. The rules and the reason
+for each are in the decisions on [the dimensions](docs/decisions/ADR-003-unit-and-dimensions-in-go.md),
 [the strength](docs/decisions/ADR-007-strength-of-a-reference-in-go.md) and
 [the issues](docs/decisions/ADR-005-issues-and-thresholds-for-packages.md).
+
+Test files are in none of this, and neither is a package that is wholly test support: one of which each
+file that is no test imports `testing`, and that no code of the product imports. A note of every output
+names those packages. One file without that import, or that was not read, makes the package one of the
+product, and so does one import of it from there. Another library for tests, as testify, is no sign.
 
 ## What it does not see, and what a finding is not
 
@@ -599,30 +605,35 @@ No run sees these, and every output says so; `--blind-spots` describes each:
   package;
 - whether a struct is the model of your domain or only the options of a function: both read as Model;
 - a variable written through its address, and a change of behaviour behind the same declaration;
-- files for a platform other than linux/amd64, and what only tests or generated files depend on.
+- files for a platform other than linux/amd64, and what only tests, the packages that support them or
+  generated files depend on.
 
 The packages outside the project are not read either, so 0.3% to 2.4% of the references between its own
 packages were missed on the projects below, and none was attributed wrongly
 ([ADR-006](docs/decisions/ADR-006-reading-a-go-project.md)).
 
-**How often a finding was true.** The rules were measured on Helm, Jaeger, Grafana and a smaller
-project, and the verdicts are of one reader, so take them as a sign of what to expect and not as a
-rate for your project:
+**How often a finding was true.** The rules were measured on eleven Go projects — Helm, Jaeger,
+Grafana, etcd, Prometheus, the GitHub CLI, containerd, traefik, hugo, gitea and a smaller one — and
+the verdicts are of coding agents that read the code, not of the maintainers of those projects, so
+take them as a sign of what to expect and not as a rate for your project:
 
 | What | What was read | What the tool does with it |
 |---|---|---|
-| High issues | 8 of the 9 of Grafana were judged true | They count for the grade and the ratchet |
+| High issues | Three readers read 117 High and Medium issues, and 11 got no agreed verdict; of the 24 High that did, 17 were judged true | They count for the grade and the ratchet: read them first |
+| Medium issues | Of the 82 with an agreed verdict, 33 were judged true | They count for the grade by their share of the couplings: a place to look, not a verdict |
 | Hidden Coupling: files of two packages that change together, with no reference between them, nor an import at the commits that count | Of 46, 36 could be decided, and with the best rule that was tried 16 of them were true | A diagnostic: it is listed, and counts for no grade and no gate |
 | A module outside the project that many packages use | 4 of 58 were judged a problem | `--deps` lists them and flags none |
 | A weak coupling between neighbouring packages | None of 20 was a problem to report | It is no issue |
 
-The decisions give no such count for the Medium and the Low issues. Strong references are rare in Go,
-28 of 157,426 in those projects, so most of what you will see is about large packages, packages with
-many dependencies or dependents, and files that change together. The numbers come from
+The decisions give no such count for the Low issues, and the counts above are from before two rules
+that the readings led to: a package of types with little code, and one that only supports tests, no
+longer count. Strong references are rare in Go, 28 of 157,426 in the first four of those projects, so most of
+what you will see is about large packages, packages with many dependencies or dependents, and files that
+change together. The numbers come from
 [ADR-005](docs/decisions/ADR-005-issues-and-thresholds-for-packages.md),
 [ADR-003](docs/decisions/ADR-003-unit-and-dimensions-in-go.md) and
-[ADR-007](docs/decisions/ADR-007-strength-of-a-reference-in-go.md), which also say what was tried and
-rejected.
+[ADR-007](docs/decisions/ADR-007-strength-of-a-reference-in-go.md), which also say what was tried
+and rejected.
 
 ## Credit and licence
 

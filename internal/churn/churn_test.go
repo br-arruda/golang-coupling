@@ -603,6 +603,15 @@ func TestAPathOutsideOfARepositoryIsSaidSo(t *testing.T) {
 	directory := t.TempDir()
 
 	wantFailure(t, directory, churn.ErrNoRepository, directory+" is not inside a git repository")
+
+	t.Chdir(directory)
+	wantFailure(t, ".", churn.ErrNoRepository, located(t, directory).Directory+" is not inside a git repository") // a dot tells nothing
+
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(directory, link); err != nil {
+		t.Skipf("this system does not let the tests make a link: %v", err)
+	}
+	wantFailure(t, link, churn.ErrNoRepository, link+" is not inside a git repository") // and not where it leads
 }
 
 func TestAGitThatIsNotInstalledIsSaidSo(t *testing.T) {
@@ -724,12 +733,13 @@ func TestWhatIsNoPartOfTheProjectIsAsIfNoCommitHadChangedIt(t *testing.T) {
 	r.commitChange(daysAgo(9), append(others, "a/a.go", "b/b.go")...)
 	r.commitChange(daysAgo(8), others...)
 	asked := map[string]int{}
+	place := located(t, r.dir)
 	isPart := func(directory string) bool {
 		asked[directory]++
-		return !strings.HasPrefix(directory, filepath.Join(r.dir, "other")+string(filepath.Separator))
+		return !strings.HasPrefix(directory, filepath.Join(place.Directory, "other")+string(filepath.Separator))
 	}
 
-	history, err := located(t, r.dir).Read(6, present, isPart)
+	history, err := place.Read(6, present, isPart)
 
 	if err != nil {
 		t.Fatal(err)

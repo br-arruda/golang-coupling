@@ -13,6 +13,7 @@ import (
 // The detector of hidden couplings leaves out two files of one package too, so only here does it show that it never gets
 // them.
 func TestTwoFilesOfOnePackageAreNoPairOfPackages(t *testing.T) {
+	t.Parallel()
 	root := rootWithNoLink(t)
 	files := []source.File{{Path: filepath.Join(root, "a.go")}, {Path: filepath.Join(root, "b.go")}}
 	pkg := coupling.Package{ImportPath: "example.com/shop", ModulePath: "example.com/shop"}

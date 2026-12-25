@@ -27,9 +27,9 @@ func TestEachPackageIsInTheModelWithWhatItsSourceFilesDeclare(t *testing.T) {
 	project := source.Read(find(t, root)).Project
 
 	want := map[coupling.Package]coupling.Traits{
-		{ImportPath: "example.com/a/store", ModulePath: "example.com/a"}:   {Directory: filepath.Join(root, "store"), Functions: 3, Types: 3},
-		{ImportPath: "example.com/a/cmd/run", ModulePath: "example.com/a"}: {Directory: filepath.Join(root, "cmd", "run"), Command: true, Functions: 1},
-		{ImportPath: "example.com/a/pb", ModulePath: "example.com/a"}:      {Directory: filepath.Join(root, "pb")},
+		{ImportPath: "example.com/a/store", ModulePath: "example.com/a"}:   {Directory: filepath.Join(root, "store"), Functions: 3, Types: 3, Statements: 2, ReadWhole: true},
+		{ImportPath: "example.com/a/cmd/run", ModulePath: "example.com/a"}: {Directory: filepath.Join(root, "cmd", "run"), Command: true, Functions: 1, ReadWhole: true},
+		{ImportPath: "example.com/a/pb", ModulePath: "example.com/a"}:      {Directory: filepath.Join(root, "pb"), ReadWhole: true},
 		{ImportPath: "example.com/tool/x", ModulePath: "example.com/tool"}: {Directory: filepath.Join(root, "tool", "x"), Functions: 2},
 	}
 	if got := project.Packages(); len(got) != len(want) {

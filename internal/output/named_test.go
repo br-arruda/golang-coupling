@@ -1,6 +1,7 @@
 package output
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,5 +46,32 @@ Use one of these names:
   - example.com/shop/lib/store`
 	if err == nil || err.Error() != want {
 		t.Errorf("the error is\n%v\nwant\n%s", err, want)
+	}
+}
+
+func TestANameOfTestSupportSaysWhyItHasNoAnswer(t *testing.T) {
+	project := shop()
+	project.SetRoot("/src")
+	for _, each := range []string{"tests/kit", "kit", "internal/store/storetest"} {
+		project.AddTestSupport(in(each), "/src/"+each)
+	}
+
+	const rule = ": each file there that is no test imports `testing`, and no code of the product that was found imports it. " +
+		"It was read as test files are, so what a change of it would reach is not known"
+	for name, want := range map[string]string{
+		"storetest":          `the name "storetest" is that of test support (./internal/store/storetest)` + rule,
+		"kit":                `the name "kit" is that of test support (./kit)` + rule,
+		"tests/kit":          `the name "tests/kit" is that of test support (./tests/kit)` + rule,
+		in("kit").ImportPath: `the name "` + in("kit").ImportPath + `" is that of test support (./kit)` + rule,
+	} {
+		if _, err := PackageNamed(project, name); err == nil || err.Error() != want {
+			t.Errorf("the error of %s is\n%v\nwant\n%s", name, err, want)
+		}
+	}
+	if got, err := PackageNamed(project, "store"); err != nil || got != in("internal/store") {
+		t.Errorf("the package named store is %v (error %v), want the one of the product", got, err)
+	}
+	if got := project.Packages(); slices.Contains(got, in("kit")) {
+		t.Errorf("the packages are %v, want none of test support", got)
 	}
 }
