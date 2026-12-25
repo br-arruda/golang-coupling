@@ -82,6 +82,21 @@ func TestAHubIsNotComparedOnlyWhenACouplingThatItCountsMayHaveMadeItOne(t *testi
 	}
 }
 
+// What changes more often now is as bad as it is told, however many there were.
+func TestAHubThatIsWorseByWhatItsPackageChangesIsComparedWhateverItCounted(t *testing.T) {
+	limits, hub := Limits{Dependencies: 3, Dependents: 3}, coupling.Package{ImportPath: "hub"}
+	before, now := tiedBy(used("a", 4)...), tiedBy(append(used("a", 3), "hub odd")...)
+	before.Describe(hub, coupling.Traits{Volatility: coupling.VolatilityEvidence{Subdomain: coupling.Generic}})
+	now.Describe(hub, coupling.Traits{Volatility: coupling.VolatilityEvidence{Subdomain: coupling.Core}})
+
+	got := Compare(NewReport(before, Structure(before, limits), History{}, true), NewReport(now, Structure(now, limits), History{}, true)).
+		SetAside(Unsure{Couplings: map[Ends]bool{{"hub", "odd"}: true}}, before, now, limits)
+
+	if len(got.Worsened) != 1 || got.Worsened[0].Was.Severity != Low || got.Worsened[0].Severity != Medium {
+		t.Errorf("the comparison is %+v, want the hub as worse, from Low to Medium", got)
+	}
+}
+
 // A package at the revision is the one of the same directory, whatever its import path was.
 func TestWhatAHubWasIsLookedForByItsDirectory(t *testing.T) {
 	limits := Limits{Dependencies: 3, Dependents: 3}

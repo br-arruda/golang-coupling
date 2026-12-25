@@ -631,7 +631,7 @@ const nothingToLeaveOut = "1 package, module or submodule (./gen) with which the
 // is told, and the pattern is not said to be wrong.
 func TestAPackageThatTheConfigurationLeavesOutAndThatIsNotThereIsTold(t *testing.T) {
 	files := writingTheGenerated()
-	declared := strings.Replace(files[".coupling.toml"], "'gen'", "'gen/pb'", 1) // it selects the package too, and is no mistake
+	declared := strings.Replace(files[".coupling.toml"], "'gen'", "'gen/pb', '**/pb'", 1) // they select the package too, and are no mistake
 	files["web/web.go"] = "package web\n\nimport \"example.com/shop/gen/pb\"\n\nfunc Set() { pb.X = 1 }\n"
 	told := func(name string) string { return strings.Replace(nothingToLeaveOut, "./gen", name, 1) }
 	for name, test := range map[string]struct {
@@ -647,7 +647,7 @@ func TestAPackageThatTheConfigurationLeavesOutAndThatIsNotThereIsTold(t *testing
 		"by some of its files, which leave others to be read": {"gen/pb/*.pb.go", "", nil, balance.GradeB, ""},
 		"when it is there":                                    {"gen/**", "", map[string]string{"gen/pb/a.go": "package pb\n\nvar X int\n"}, balance.GradeA, ""},
 		"as a module that a replace names": {"gen/**", nothingToLeaveOut, map[string]string{
-			"go.mod": "module example.com/shop\n\nrequire example.com/shop/gen v1.0.0\n\nreplace example.com/shop/gen => ./gen\n"}, balance.GradeA, ""},
+			"go.mod": "module example.com/shop\n\nrequire example.com/shop/gen v1.0.0\n\nreplace example.com/shop/gen => ./gen\n"}, balance.GradeA, "subdomains.core: **/pb"}, // what is in the module is not known
 	} {
 		t.Run(name, func(t *testing.T) {
 			all := maps.Clone(files)
@@ -668,6 +668,21 @@ func TestAPackageThatTheConfigurationLeavesOutAndThatIsNotThereIsTold(t *testing
 				t.Errorf("the note of the patterns is %q, want one of %q", note, test.unmatched)
 			}
 		})
+	}
+}
+
+// Nobody knows what is in a directory that is closed, which has a note of its own.
+func TestADirectoryThatTheConfigurationLeavesOutAndThatIsClosedIsToldOnlyAsClosed(t *testing.T) {
+	files := writingTheGenerated()
+	files[".coupling.toml"] += "[analysis]\nexclude = ['gen/**']\n"
+	files["gen/gen.go"] = "package gen\n\nvar X int\n"
+	root := directoryOf(t, files)
+	closeTo(t, filepath.Join(root, "gen"), 0)
+
+	got := run(t, analysis.Options{Path: root, Present: present}).Manifest
+
+	if noteNamed(got, "packages-excluded-not-found") != "" || noteNamed(got, "directories-unreadable") == "" {
+		t.Errorf("the notes are %+v, want the directory as one that could not be read, and no more of it", got.Notes)
 	}
 }
 
