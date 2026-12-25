@@ -155,7 +155,8 @@ type Absent struct {
 }
 
 // NotCheckedOut lists what the checkout does not have at or below a directory, and gives the root of its repository. It
-// reads no content, and asks for none.
+// reads no content, and asks for none. It asks also a git that is not supported, whose answer to this is the same: without it,
+// the code that is left out would look like code that nobody has.
 func NotCheckedOut(directory string) (root string, absent Absent, err error) {
 	root, err = rootOf(directory)
 	if err != nil {

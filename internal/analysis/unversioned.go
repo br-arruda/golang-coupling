@@ -63,7 +63,7 @@ type takenWords struct{ how, ofOne, ofMany, so, soUnsure string }
 const (
 	asUnchanged = "as unchanged, with what the checkout has now, so what changed in such a file is not told"
 	couplings   = "couplings there are"
-	uses        = "uses of other packages are"
+	usesAnd     = "uses of other packages are not told of the revision, and "
 )
 
 // compared tells what was taken for a comparison with now, and what could not be, empty when there was nothing.
@@ -71,9 +71,9 @@ func (t taken) compared() string {
 	return t.told(takenWords{asUnchanged, "its " + couplings, "their " + couplings, "told as new", "not compared: an issue about them is told apart, and fails no gate"})
 }
 
-// reviewed is compared for a review of what changed, which tells the uses of a name and no coupling.
+// reviewed is compared for a review of what changed, which tells the uses of a name too.
 func (t taken) reviewed() string {
-	return t.told(takenWords{asUnchanged, "its " + uses, "their " + uses, "not told of the revision", "not told of the revision"})
+	return t.told(takenWords{asUnchanged, "its " + usesAnd + "its " + couplings, "their " + usesAnd + "their " + couplings, "told as new", "not compared: an issue about them is told apart"})
 }
 
 // atMoment is compared for a moment of a series.

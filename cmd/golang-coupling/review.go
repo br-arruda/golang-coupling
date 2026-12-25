@@ -13,8 +13,8 @@ import (
 
 // addReview declares the flag of the review of a change.
 func (r *request) addReview(flags *pflag.FlagSet) {
-	flags.Func("changed-since", "print what changed from `REF` in what each package declares, and which other\n"+
-		"packages use it: REF is as for --baseline (default: the report)", func(revision string) error {
+	flags.Func("changed-since", "print what changed from `REF`: the issues, as --baseline does, what each package\n"+
+		"declares, and which other packages use it: REF is as for --baseline (default: the\nreport)", func(revision string) error {
 		if revision == "" {
 			return errors.New("it takes a revision of git: a commit, a branch or a tag")
 		}
@@ -29,15 +29,26 @@ func reviewOf(asked *request) (func(io.Writer) error, error) {
 	if err != nil {
 		return nil, err
 	}
+	current, err := analysis.Run(asked.analysis)
+	if err != nil {
+		return nil, err
+	}
 	var found *review.Review
+	var then *analysis.Analysis
 	err = inTemporaryDirectory(func(directory string) (err error) {
-		found, err = revision.Review(directory)
+		found, then, err = revision.Review(directory, current)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	review := output.Review{Review: found, Path: asked.path, All: asked.all, BlindSpots: asked.blindSpots}
+	review := output.Review{Review: found, CoChanges: current.CoChanges, Path: asked.path, All: asked.all, BlindSpots: asked.blindSpots}
+	if then != nil {
+		review.Issues = &output.Comparison{
+			Summary:  output.Summary{Name: current.Name, Project: current.Project, Report: current.Report, Manifest: found.Unknown.Manifest},
+			Baseline: *comparedWith(asked.changedSince, revision, then, current),
+		}
+	}
 	if asked.json {
 		return output.ReviewJSON{Review: review, Version: ownVersion()}.Write, nil
 	}

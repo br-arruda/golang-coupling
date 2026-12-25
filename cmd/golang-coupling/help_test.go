@@ -43,10 +43,12 @@ is in none, but for what no commit has, as the code that git ignores, which is i
 nothing in the repository.
 
 With --changed-since, it tells what the working tree changed from a revision of git, with what is staged, what
-is not and the new files: for each package, the functions, types, methods, fields, constants and variables that
-were added, removed, changed in what other packages see, or changed only inside. Under each that is not new and
-that other packages can see are its uses in them: those of now or, for one that was removed, those at the
-revision and those that are left. Where no use was found, it says what could hide one.
+is not and the new files. First come the issues that are new, worsened or resolved, the same as with --baseline:
+those of a package that changed, and then the others, each with why it is there. The command exits with 0 all
+the same; the gate is --check --baseline. Then come, for each package, the functions, types, methods, fields,
+constants and variables that were added, removed, changed in what other packages see, or changed only inside.
+Under each that is not new and that other packages can see are its uses in them: those of now or, for one that
+was removed, those at the revision and those that are left. Where no use was found, it says what could hide one.
 It names the packages whose tests may cover the change, as candidates, with the go test command that runs them.
 It runs none. It writes nothing in the repository.
 
@@ -117,10 +119,11 @@ Flags:
                             each analyzed as on its day (default: the report; without N, 12 commits);
                             it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
                             --deps, --no-git nor --all
-      --changed-since REF   print what changed from REF in what each package declares, and which other
-                            packages use it: REF is as for --baseline (default: the report);
+      --changed-since REF   print what changed from REF: the issues, as --baseline does, what each package
+                            declares, and which other packages use it: REF is as for --baseline (default: the
+                            report);
                             it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
-                            --deps, --history, --no-git, --max-deps, --max-dependents nor --git-months
+                            --deps, --history nor --no-git
       --web                 show the analysis in the browser, from this machine alone, until Ctrl+C
                             (default: the report);
                             it does not go with --summary, --json, --baseline, --check, --impact, --trace, --ai,

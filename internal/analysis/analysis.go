@@ -65,12 +65,14 @@ type Analysis struct {
 	Unsure balance.Unsure
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
 	ConfigurationFile string
-	// found is what there was to read, and notRead the packages and the modules of the project that it lacks, by their names.
+	// found is what there was to read, absent what is known to lack in it, and reading what was read of it.
 	found   *source.Discovery
+	absent  absent
+	reading *source.Reading
+	// facts are those of the manifest.
+	facts manifest.Facts
+	// notRead are the packages and the modules of the project that were not read, by their names.
 	notRead []string
-	// unread are the names of the directories of the packages that were not read, by import path, and lacks what was not found.
-	unread map[string]string
-	lacks  map[lack]bool
 	// ofNoRevision are the packages of now, by import path, with a file that no revision has, when this is the analysis of one.
 	ofNoRevision map[string]bool
 }
@@ -109,7 +111,8 @@ func (o Options) analyze(settings rules, lacks lacks, reader historyReader) (*An
 	if err != nil {
 		return nil, err
 	}
-	leaveOut(found, lacks(found), settings)
+	absent := lacks(found)
+	leaveOut(found, absent, settings)
 	if len(found.Packages) == 0 {
 		return nil, nothingIn(o.typed(), found)
 	}
@@ -139,9 +142,10 @@ func (o Options) analyze(settings rules, lacks lacks, reader historyReader) (*An
 		Manifest:          manifest.New(facts),
 		ConfigurationFile: settings.File(),
 		found:             found,
+		absent:            absent,
+		reading:           reading,
+		facts:             facts,
 		notRead:           notRead,
-		unread:            unreadPackages(found.Root, reading.Unread),
-		lacks:             lacksIn(reading),
 	}, nil
 }
 

@@ -6,56 +6,28 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
-	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/review"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
-// lookForUses finds who uses each declaration that was removed or changed, and who depends on its package. It reads the
-// project whole, as it is now and, only when that has something to tell, as it was at the revision, which it answers.
-func (r *reviewer) lookForUses(settings *config.Config, root string) (atRevision bool) {
-	atRevision = slices.ContainsFunc(r.review.Packages, func(pkg review.Package) bool {
-		return pkg.Is == review.Removed && !pkg.Command || slices.ContainsFunc(pkg.Declarations, func(each review.Declaration) bool {
-			return each.Visible && each.Change == review.Removed
-		})
-	})
-	if !slices.ContainsFunc(r.review.Packages, review.Package.IsTouched) {
-		return false
-	}
-	was := make(chan *source.Reading, 1)
-	ofNow, ofRevision := rules{settings, root, root}, rules{settings, r.before.root, root}
-	if atRevision {
-		go func() { was <- read(r.before.found, ofRevision) }()
-	}
-	now := whole{side: r.now, Reading: read(r.now.found, ofNow)}
+// lookForUses finds who uses each declaration that was removed or changed, and who depends on its package.
+func (r *reviewer) lookForUses() {
 	unknown := &r.review.Unknown
-	facts := factsOfReading(ofNow, r.now.found, now.Reading)
-	facts.PackagesNotRead = slices.DeleteFunc(facts.PackagesNotRead, r.isRemoved)
-	unknown.Manifest = manifest.OfChange(facts)
-	var before whole
-	if atRevision {
-		before = whole{side: r.before, Reading: <-was}
-		unknown.AtRevision = manifest.OfChange(factsOfReading(ofRevision, r.before.found, before.Reading)).Notes
-	}
 	for i := range r.review.Packages {
 		pkg := &r.review.Packages[i]
 		unknown.Structs = append(unknown.Structs, pkg.Settle(func(name string) bool {
-			return slices.ContainsFunc(now.usesOf(now.packageIn(pkg.Directory), name), func(use coupling.Use) bool {
-				return now.Unkeyed[use] && strings.Count(use.Reference.Name, ".") <= 1
-			})
+			return len(r.now.literalsOf(r.now.packageIn(pkg.Directory), name)) > 0
 		})...)
 		switch {
 		case !pkg.IsTouched() || pkg.Command: // nothing that another package relies on is otherwise
 		case pkg.Is == review.Removed:
-			before.addDependents(pkg)
+			r.before.addDependents(pkg)
 		default:
-			now.addDependents(pkg)
+			r.now.addDependents(pkg)
 		}
-		addUses(pkg, before, now)
+		addUses(pkg, r.before, r.now)
 	}
-	return atRevision
 }
 
 // isRemoved says whether the review tells the package of this name as gone, which is then not one that has to be generated.
@@ -73,9 +45,6 @@ type whole struct {
 
 // packageIn is the one in a directory, as the model names it, empty when this side has none there.
 func (w whole) packageIn(directory string) coupling.Package {
-	if w.side == nil {
-		return coupling.Package{}
-	}
 	found := w.packages[directory]
 	return coupling.Package{ImportPath: found.ImportPath, ModulePath: found.Module.Path}
 }
@@ -117,14 +86,25 @@ func addUses(pkg *review.Package, before, now whole) {
 		switch {
 		case removed[each.Name] && each.Change == review.Removed:
 			each.Uses = &review.Uses{}
-			each.Uses.Found, each.Uses.OfParts = before.usersOf(before.Project.UsesOf(was, each.Name), each.Name, removed)
-			each.Uses.Left, _ = now.usersOf(now.lostUsesOf(each.Name, was, is), each.Name, removed)
+			were := before.Project.UsesOf(was, each.Name)
+			each.Uses.Found, each.Uses.OfParts = before.usersOf(were, each.Name, removed)
+			left := now.lostUsesOf(each.Name, was, is)
+			for i := range left {
+				if left[i].Reference.Name == each.Name {
+					left[i].Reference.Kind = kindOfUse(left[i], each.Kind, were)
+				}
+			}
+			each.Uses.Left, _ = now.usersOf(left, each.Name, removed)
 			if owner := ownerIn(each.Name); each.Kind == coupling.FieldDeclaration && unkeyed[owner] {
 				each.Uses.LiteralsUnder = owner
 			}
 		case changed[each.Name] && each.Change != review.Added:
 			each.Uses = &review.Uses{}
-			each.Uses.Found, each.Uses.OfParts = now.usersOf(now.usesOf(is, each.Name), each.Name, changed)
+			uses := now.Project.UsesOf(is, each.Name)
+			if each.Unkeyed {
+				uses = now.withLiterals(uses, is, each.Name)
+			}
+			each.Uses.Found, each.Uses.OfParts = now.usersOf(uses, each.Name, changed)
 			if each.Unkeyed {
 				putUnkeyedFirst(each.Uses.Found)
 			}
@@ -132,12 +112,33 @@ func addUses(pkg *review.Package, before, now whole) {
 	}
 }
 
-// usesOf are the uses of a name and of its parts, by package. The values for a struct that has no field are uses of it.
-func (w whole) usesOf(pkg coupling.Package, name string) []coupling.Use {
-	uses := w.Project.UsesOf(pkg, name)
-	for _, each := range w.Lost {
+// literalsOf are the literals with no keys of a type, by package.
+func (w whole) literalsOf(pkg coupling.Package, name string) []coupling.Use {
+	var found []coupling.Use
+	for _, each := range w.Literals {
 		if each.Target == pkg && each.Reference.Name == name {
-			uses = append(uses, coupling.Use{Package: each.Source, Reference: each.Reference})
+			found = append(found, coupling.Use{Package: each.Source, Reference: each.Reference})
+		}
+	}
+	return found
+}
+
+// withLiterals adds to the uses of a type the literals with no keys that give nothing to a field of it, so that none of the uses
+// shows them: those of a type that has no field any more, or that another one tells.
+func (w whole) withLiterals(uses []coupling.Use, pkg coupling.Package, name string) []coupling.Use {
+	type line struct {
+		of   coupling.Package
+		file string
+		line int
+	}
+	at := func(use coupling.Use) line { return line{use.Package, use.Reference.File, use.Reference.Line} }
+	shown := map[line]bool{}
+	for _, each := range uses {
+		shown[at(each)] = shown[at(each)] || w.Unkeyed[each]
+	}
+	for _, each := range w.literalsOf(pkg, name) {
+		if !shown[at(each)] {
+			uses = append(uses, each)
 		}
 	}
 	slices.SortStableFunc(uses, func(a, b coupling.Use) int { return cmp.Compare(a.Package.ImportPath, b.Package.ImportPath) })
@@ -154,6 +155,33 @@ func (w whole) lostUsesOf(name string, was, is coupling.Package) []coupling.Use 
 		}
 	}
 	return uses
+}
+
+// kindOfUse is that of a use of a declaration that is gone, by what its place tells and by what the declaration was: a field
+// and a variable may hold a function that is called, a type is called to convert a value, and a method may be given as a value. Only the declaration tells a struct from another type, so
+// how a type is used is that of the same place at the revision, when it was there.
+func kindOfUse(left coupling.Use, of coupling.DeclarationKind, were []coupling.Use) coupling.Kind {
+	told := left.Reference.Kind
+	switch {
+	case of == coupling.FieldDeclaration && told == coupling.Call:
+		return coupling.FieldRead
+	case of == coupling.VariableDeclaration && told != coupling.VariableWrite:
+		return coupling.VariableRead
+	case of == coupling.ConstantDeclaration:
+		return coupling.ConstantUse
+	case of == coupling.TypeDeclaration:
+		for _, was := range were {
+			left.Reference.Kind = was.Reference.Kind
+			if was == left {
+				return was.Reference.Kind
+			}
+		}
+		return coupling.TypeUse
+	case (of == coupling.FunctionDeclaration || of == coupling.MethodDeclaration) && told != coupling.Call:
+		return coupling.FunctionValue
+	default:
+		return told
+	}
 }
 
 // isOf says whether a name is this one or that of a part of it.

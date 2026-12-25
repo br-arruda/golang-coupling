@@ -321,4 +321,25 @@ func TestIssuesOfAModuleThatNobodyKnowsWhichItWasAreNotComparedAndFailNoGate(t *
 	wantSaidOnce(t, gate, "New issues: 0 ", "Not compared issues: 1, which do not fail the gate: see the notes of the baseline.\n", "PASSED", note)
 	wantSaidOnce(t, text, "  New: 0\n", "  Not compared: 1\n", "Issues Not Compared:\n  - [High] Cascading Change Risk: ", note)
 	wantSaidOnce(t, document, `"not_compared_issues": [`, `"new_issues": []`, note)
+	review, reviewed := succeed(t, "--changed-since", "HEAD", root), succeed(t, "--changed-since", "HEAD", "--json", root)
+	wantSaidOnce(t, review, "  New: 0, worsened: 0, resolved: 0, no worse than they were: 0, not compared: 1\n", "  Not compared, as nobody knows what they were at HEAD:\n    - [High] Cascading Change Risk: ",
+		"so their uses of other packages are not told of the revision, and their couplings there are not compared: an issue about them is told apart.")
+	wantSaidOnce(t, reviewed, `"not_compared_issues": [`, `"new_issues": []`)
+}
+
+// The code of the revision used a name that the generated code of now does not have, in the same place.
+func TestAnIssueThroughAGeneratedNameThatChangedIsNotComparedInAReviewEither(t *testing.T) {
+	writing := func(name string) string {
+		return "package web\n\nimport \"ex.com/m/gen\"\n\nfunc Set() { gen." + name + " = 1 }\n"
+	}
+	root := projectOf(t, map[string]string{"go.mod": "module ex.com/m\n", "web/web.go": writing("A"), ".gitignore": "gen/\n", ".coupling.toml": "[subdomains]\ncore = ['**']\n"})
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "a start")
+	write(t, filepath.Join(root, "web", "web.go"), writing("B"))
+	write(t, filepath.Join(root, "gen", "gen.go"), "package gen\n\nvar B int\n")
+	const note = "1 package with such a file (./gen) does not have there what the code of the revision uses of it, so its couplings with that code are not compared: "
+
+	wantSaidOnce(t, succeed(t, "--check", "--baseline", "HEAD", root), "Not compared issues: 1, ", note)
+	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", root), ", not compared: 1\n", "  Not compared, as nobody knows what they were at HEAD:\n", note)
 }

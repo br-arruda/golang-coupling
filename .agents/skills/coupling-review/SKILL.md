@@ -21,11 +21,14 @@ go run ./cmd/golang-coupling --baseline HEAD~1 .
 go run ./cmd/golang-coupling --changed-since HEAD~1 .
 ```
 
-The first tells the issues that are new, resolved or worsened; the second, the declarations that
-changed, whether other packages can see them, and where those use them. A review that finds no visible
-change, or no use of one, is no proof that the change is safe: it says what could hide a user. It also
-names the packages whose tests may cover the change, with the `go test` command to run. The command ran
-none of them, and a candidate is no proof that a behaviour is tested: say which ones you ran.
+The first tells the issues that are new, resolved or worsened. The second starts with the same issues:
+those of a package that changed, and then the others, each with why it is there, as commits that count
+now or other packages that depend on it. One that only the commits made is no fault of the code of the
+change, and a resolved one may be in files that were not read. Then come the declarations that changed,
+whether other packages can see them, and where those use them. A review that finds no visible change,
+or no use of one, is no proof that the change is safe: it says what could hide a user. It also names
+the packages whose tests may cover the change, with the `go test` command to run. The command ran none
+of them, and a candidate is no proof that a behaviour is tested: say which ones you ran.
 
 Read the `.coupling.toml` of the project, and the source behind each finding that matters. A project
 with no subdomains is a limit to explain, and neither a reason to stop nor to invent a classification.

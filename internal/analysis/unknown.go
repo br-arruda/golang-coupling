@@ -35,18 +35,18 @@ func lacksIn(reading *source.Reading) map[lack]bool {
 	return lacks
 }
 
-// tellUnknown keeps, in the analysis of a revision, the couplings of now of which nobody knows whether the revision had them, as
+// findUnknown keeps, in the analysis of a revision, the couplings of now of which nobody knows whether the revision had them, as
 // its code uses there what was not found and the package of now has a file that no revision has: what is there is not what the
-// revision was built with. It tells these packages, and gives their names.
-func (a *Analysis) tellUnknown(now *Analysis) []string {
+// revision was built with. It gives the names of these packages.
+func (a *Analysis) findUnknown(now *Analysis) []string {
 	places := a.directories()
 	nowAt, nowBy := map[string]string{}, map[string]string{} // the import paths of now by directory, and the names by import path
 	for importPath, name := range now.directories() {
 		nowAt[name], nowBy[importPath] = importPath, name
 	}
-	names := map[string]bool{}
-	for each := range a.lacks {
-		if now.lacks[each] {
+	names, lacksNow := map[string]bool{}, lacksIn(now.reading)
+	for each := range lacksIn(a.reading) {
+		if lacksNow[each] {
 			continue
 		}
 		for _, both := range []balance.Ends{{Source: each.source, Target: each.target}, {Source: nowAt[places[each.source]], Target: nowAt[places[each.target]]}} {
@@ -56,23 +56,28 @@ func (a *Analysis) tellUnknown(now *Analysis) []string {
 			}
 		}
 	}
-	told := slices.Sorted(maps.Keys(names))
-	if len(told) == 0 {
-		return nil
+	return slices.Sorted(maps.Keys(names))
+}
+
+// withUnknown adds these packages, which findUnknown gave, to the note of the files that no revision has.
+func withUnknown(notes []manifest.Note, names []string) []manifest.Note {
+	if len(names) == 0 {
+		return notes
 	}
 	words := "%s with such a file (%s) does not have there what the code of the revision uses of it, so its couplings with that code are not compared: "
-	if len(told) > 1 {
+	if len(names) > 1 {
 		words = "%s with such files (%s) do not have there what the code of the revision uses of them, so their couplings with that code are not compared: "
 	}
-	text := fmt.Sprintf(words+"an issue about them is told apart, and fails no gate.", counted(len(told), "package", "packages"), source.FirstNames(told))
-	at := slices.IndexFunc(a.Manifest.Notes, func(each manifest.Note) bool { return each.Name == ofNoRevision })
-	a.Manifest.Notes[at].Text += " " + text
-	return told
+	text := fmt.Sprintf(words+"an issue about them is told apart, and fails no gate.", counted(len(names), "package", "packages"), source.FirstNames(names))
+	notes = slices.Clone(notes)
+	at := slices.IndexFunc(notes, func(each manifest.Note) bool { return each.Name == ofNoRevision })
+	notes[at].Text += " " + text
+	return notes
 }
 
 // directories are the names of the directories of the packages, by import path, with those of the packages that were not read.
 func (a *Analysis) directories() map[string]string {
-	names := maps.Clone(a.unread)
+	names := unreadPackages(a.found.Root, a.reading.Unread)
 	for _, each := range a.found.Packages {
 		names[each.ImportPath] = directoryName(a.found.Root, each.Dir)
 	}

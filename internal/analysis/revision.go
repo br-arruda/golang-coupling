@@ -95,20 +95,23 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
-	then.tellNotRead(slices.Concat(now.notRead, then.tellUnknown(now)))
+	unknown := then.findUnknown(now)
+	then.tellNotRead(now.notRead, unknown)
+	then.Manifest.Notes = withUnknown(then.Manifest.Notes, unknown)
 	return then, nil
 }
 
 // tellNotRead puts, in place of the notes of the packages and the modules that the revision lacks, one of those that now does not lack: with
-// code that was ignored and is of the repository now, the couplings of that code would look as if they came with the change.
-func (a *Analysis) tellNotRead(now []string) {
+// code that was ignored and is of the repository now, the couplings of that code would look as if they came with the change. The unknown
+// ones are told in another note.
+func (a *Analysis) tellNotRead(now, unknown []string) {
 	if slices.Equal(a.notRead, now) {
 		return // the note is that of now
 	}
 	a.Manifest.Notes = slices.DeleteFunc(a.Manifest.Notes, func(each manifest.Note) bool {
 		return slices.Contains([]string{"packages-not-read", "directories-not-searched", "modules-not-found"}, each.Name)
 	})
-	only := slices.DeleteFunc(slices.Clone(a.notRead), func(each string) bool { return slices.Contains(now, each) })
+	only := slices.DeleteFunc(slices.Clone(a.notRead), func(each string) bool { return slices.Contains(now, each) || slices.Contains(unknown, each) })
 	if len(only) > 0 {
 		a.Manifest.Notes = append(a.Manifest.Notes, manifest.Note{Name: "packages-not-read", Text: fmt.Sprintf(
 			"%s with which the project is built (%s) had nothing to read at the revision, so what couples it with others now is told as new.",
@@ -118,31 +121,66 @@ func (a *Analysis) tellNotRead(now []string) {
 
 // run is Run with what there is to read now, and with the words for what was taken of it.
 func (r *Revision) run(directory string, now *source.Discovery, told func(taken) string) (*Analysis, error) {
+	made, err := r.copied(directory, now != nil)
+	if err != nil {
+		return nil, err
+	}
+	there, err := r.treeOf(made, now)
+	if err != nil {
+		return nil, err
+	}
+	got, err := r.analyzeIn(there, now)
+	if err != nil {
+		return nil, err
+	}
+	got.Manifest.Notes = append(got.Manifest.Notes, r.notesOf(there, got.found, told)...)
+	return got, nil
+}
+
+// tree is the copy of the revision with what was taken of now, and what it is known to lack.
+type tree struct {
+	revisionCopy
+	taken   taken
+	without absent
+}
+
+// copied makes the copy of the revision below a directory, as it was committed or as this checkout writes it.
+func (r *Revision) copied(directory string, asCheckedOut bool) (revisionCopy, error) {
 	copies := r.at.Copy
-	if now != nil {
+	if asCheckedOut {
 		copies = r.at.CopyAsCheckedOut
 	}
 	made, err := copyWith(copies, r.at, r.root, directory)
 	if err != nil {
-		return nil, made.explain(err, r.options, r.name)
+		return revisionCopy{}, made.explain(err, r.options, r.name)
 	}
+	return made, nil
+}
+
+// treeOf adds to a copy what there is to take of now.
+func (r *Revision) treeOf(made revisionCopy, now *source.Discovery) (tree, error) {
 	what, err := r.take(now, made)
 	if err != nil {
-		return nil, made.explain(err, r.options, r.name)
+		return tree{}, made.explain(err, r.options, r.name)
 	}
-	without := r.notRead(now, made, what)
-	got, err := r.options.analyze(rules{r.settings, made.analyzed, r.root}, without.told, func(months int, present time.Time) (churn.History, error) {
+	return tree{made, what, r.notRead(now, made, what)}, nil
+}
+
+// analyzeIn analyzes the tree, for a comparison with what was found now when that is given.
+func (r *Revision) analyzeIn(there tree, now *source.Discovery) (*Analysis, error) {
+	got, err := r.options.analyze(rules{r.settings, there.analyzed, r.root}, there.without.told, func(months int, present time.Time) (churn.History, error) {
 		history, err := r.at.Read(months, present)
-		history.Root = made.root // where the packages that were read are
+		history.Root = there.root // where the packages that were read are
 		return history, err
 	})
 	if err != nil {
-		return nil, made.explain(err, r.options, r.name)
+		return nil, there.explain(err, r.options, r.name)
 	}
-	read := what.withoutUnused(got.found)
-	got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now), Couplings: map[balance.Ends]bool{}}
-	got.ofNoRevision = r.packagesOf(slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure), now)
-	got.Manifest.Notes = append(got.Manifest.Notes, r.notesOf(made, without, read, told(read))...)
+	if now != nil {
+		read := there.taken.withoutUnused(got.found)
+		got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now), Couplings: map[balance.Ends]bool{}}
+		got.ofNoRevision = r.packagesOf(slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure), now)
+	}
 	return got, nil
 }
 
@@ -168,11 +206,12 @@ func (r *Revision) packagesOf(files []string, now *source.Discovery) map[string]
 // ofNoRevision is the name of the note of the files that no revision has.
 const ofNoRevision = "files-of-no-revision"
 
-// notesOf tell what the copy has that the revision had not, in these words, and what it does not have of the revision.
-func (r *Revision) notesOf(made revisionCopy, without absent, what taken, told string) []manifest.Note {
+// notesOf tell what the tree has that the revision had not, in these words, and what it does not have of the revision.
+func (r *Revision) notesOf(there tree, found *source.Discovery, told func(taken) string) []manifest.Note {
+	what := there.taken.withoutUnused(found)
 	return slices.DeleteFunc([]manifest.Note{
-		{Name: ofNoRevision, Text: told},
-		{Name: "links-and-submodules", Text: r.notReadOf(made.passedOver.Links, without.gone, what)},
+		{Name: ofNoRevision, Text: told(what)},
+		{Name: "links-and-submodules", Text: r.notReadOf(there.passedOver.Links, there.without.gone, what)},
 	}, func(each manifest.Note) bool { return each.Text == "" })
 }
 
@@ -279,12 +318,7 @@ type revisionCopy struct {
 	passedOver churn.PassedOver
 }
 
-// copyOf copies what was committed for the analyzed directory below another, as this checkout writes it.
-func copyOf(at churn.Revision, analyzed, directory string) (revisionCopy, error) {
-	return copyWith(at.CopyAsCheckedOut, at, analyzed, directory)
-}
-
-// copyWith is copyOf with the function of the revision that copies.
+// copyWith copies what was committed for the analyzed directory below another, with this function of the revision.
 func copyWith(copies func(directory, to string) (churn.PassedOver, error), at churn.Revision, analyzed, directory string) (revisionCopy, error) {
 	directory, err := resolve(directory)
 	if err != nil {

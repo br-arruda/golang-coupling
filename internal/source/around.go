@@ -15,6 +15,8 @@ type Around struct {
 	// reached are the types of which another package may get a value, whether or not they are exported. When isLost, any may be.
 	reached map[string]bool
 	isLost  bool
+	// literal are the types that are not exported and of which another package can write a literal all the same.
+	literal map[string]bool
 }
 
 // AroundOf takes the texts of the files of a package that are read, and those of the ones beside them that are not, as for
@@ -37,17 +39,25 @@ func AroundOf(read, unread []string) Around {
 	}
 	if !of.isLost {
 		found := reachIn(files, of)
-		of.reached, of.isLost = found.types, found.isLost
+		of.reached, of.isLost, of.literal = found.types, found.isLost, found.literalsLedTo()
 	}
 	return of
 }
 
 // With is for the files of one side of a change, with the types that are reached on the other side too.
 func (a Around) With(other Around) Around {
-	reached := map[string]bool{}
-	maps.Copy(reached, a.reached)
-	maps.Copy(reached, other.reached)
-	return Around{a.aliases, reached, a.isLost || other.isLost}
+	both := func(one, other map[string]bool) map[string]bool {
+		all := map[string]bool{}
+		maps.Copy(all, one)
+		maps.Copy(all, other)
+		return all
+	}
+	return Around{a.aliases, both(a.reached, other.reached), a.isLost || other.isLost, both(a.literal, other.literal)}
+}
+
+// hasLiteral says whether another package can write a literal of a type: by its name, or by one that leads to it.
+func (a Around) hasLiteral(name string) bool {
+	return a.isLost || a.literal[name] || ast.IsExported(name)
 }
 
 // isReached says whether another package may get a value of a type.
