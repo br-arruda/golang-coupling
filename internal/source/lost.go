@@ -37,7 +37,7 @@ func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
 	}
 	holders, isKnown := u.holdersOf(u.info.TypeOf(selector.X))
 	if !isKnown {
-		u.keepMember(u.info.TypeOf(selector.X), u.valueOf(selector.X), around)
+		u.keepMember(u.info.TypeOf(selector.X), selector.X, around)
 		return
 	}
 	if value := u.valueOf(selector.X); value != nil && len(holders) == 0 {
@@ -76,8 +76,14 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 	}
 }
 
-// withADot are the packages of the project that the file imports with a dot and that were read.
+// isOfProjectByDot says whether a name that stands alone, and that nothing declares, may be of a package that the file imports with a dot.
+func (u *user) isOfProjectByDot() bool { return u.importsWithADot() }
+
+// withADot are the packages of the project that may have a name that stands alone and that nothing declares.
 func (u *user) withADot() []*unit {
+	if !u.isOfProjectByDot() {
+		return nil
+	}
 	var found []*unit
 	for _, each := range u.imports {
 		if pkg := u.byPath[each.path]; pkg != nil && pkg.types != nil && each.name == dot {
@@ -114,7 +120,7 @@ func (u *user) addLostInFront() {
 // addLostOfPackage keeps the use of a name that the package itself does not declare.
 func (u *user) addLostOfPackage(target *types.Package, at place, name *ast.Ident) {
 	before := len(u.lost)
-	u.addLost(target, name.Name, u.outsideKind(at), name, u.onlyReads(at, name))
+	u.addLost(target, name.Name, u.outsideKind(at), name, u.onlyReads(at))
 	if len(u.lost) > before && u.lost[before].OnlyReads {
 		u.keepOfUnknown(at, ofUnknown{lost: before})
 	}

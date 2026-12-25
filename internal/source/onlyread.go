@@ -15,8 +15,8 @@ type Tie struct{ Source, Target coupling.Package }
 // onlyReads says whether the file shows that a use of a name which nothing declares is no more than a read, whatever the name was
 // of: it writes no variable of that name, lets nothing else write it by its address, and converts nothing to a type of that name
 // through unsafe. What the file cannot show is no read. A value that is copied is one: who gets it cannot set the variable.
-func (u *user) onlyReads(at place, name *ast.Ident) bool {
-	return !u.mayBeWritten(at) && !u.mayConvert(at, name)
+func (u *user) onlyReads(at place) bool {
+	return !u.mayBeWritten(at) && !u.mayConvert(at)
 }
 
 // mayBeWritten says whether a variable in this place is written, or its address given away: by "&", by a slice of it, which may be
@@ -43,24 +43,12 @@ func (u *user) mayBeWritten(at place) bool {
 	return false
 }
 
-// mayConvert says whether a type that is named in this place may be the one to which a pointer is converted through unsafe, for what
-// the declaration shows. The name is given when nothing declares it, so that nobody knows whether it is a type. A type that
-// is known is not converted so when all of the declaration is known.
-func (u *user) mayConvert(at place, lost *ast.Ident) bool {
+// mayConvert says whether a name that nothing declares may be a type to which this place converts an unsafe pointer.
+func (u *user) mayConvert(at place) bool {
 	for {
 		switch parent := at.parent().(type) {
 		case *ast.CallExpr:
-			if parent.Fun != at.node || len(parent.Args) != 1 {
-				return false
-			}
-			of := u.info.TypeOf(parent.Args[0])
-			switch {
-			case isUnsafePointer(of) && lost != nil:
-				return true
-			case isNoUnsafePointer(of):
-				return false
-			}
-			return u.lacksAnyBeside(at.around[1], lost)
+			return parent.Fun == at.node && len(parent.Args) == 1 && isUnsafePointer(u.info.TypeOf(parent.Args[0]))
 		case ast.Stmt, ast.Decl:
 			return false
 		}
@@ -71,26 +59,6 @@ func (u *user) mayConvert(at place, lost *ast.Ident) bool {
 // isNoUnsafePointer says whether a type is known, and is another one.
 func isNoUnsafePointer(of types.Type) bool {
 	return of != nil && of.Underlying() != types.Typ[types.Invalid] && !isUnsafePointer(of)
-}
-
-// lacksAnyBeside says whether a declaration, or a part of one, names anything of the project, but for this name, that was not found: it
-// may be a type that is an unsafe pointer.
-func (u *user) lacksAnyBeside(declaration ast.Node, name *ast.Ident) bool {
-	lacks := false
-	ast.PreorderStack(declaration, []ast.Node{nil}, func(node ast.Node, around []ast.Node) bool {
-		switch node := node.(type) {
-		case *ast.SelectorExpr:
-			isThere := u.info.Uses[node.Sel] != nil || u.skipped(node.Sel, append(around[:len(around):len(around)], node)) != nil
-			if qualifier, ok := node.X.(*ast.Ident); ok && node.Sel != name && !isThere {
-				lacks = lacks || u.mayBeOfProject(u.meaningOf(qualifier, around))
-			}
-		case *ast.Ident:
-			_, isOfSelector := around[len(around)-1].(*ast.SelectorExpr) // which is looked at whole
-			lacks = lacks || node != name && !isOfSelector && u.importsWithADot() && u.info.ObjectOf(node) == nil
-		}
-		return !lacks
-	})
-	return lacks
 }
 
 // mayBeOfProject says whether what is in front of a name that was not found is a package of the project, read or not. Of one that nothing
@@ -109,9 +77,7 @@ type ofUnknown struct {
 	tie Tie
 	// lost is the place of the name among those that were not found, and noneLost where the name was.
 	lost int
-	// from are what has the value, as far as it is declared, and lacking the types that do not have a member which the value is of.
-	from    []types.Object
-	lacking []types.Type
+	typeOrigin
 }
 
 const noneLost = -1
@@ -124,9 +90,7 @@ func (u *user) keepOfUnknown(at place, of ofUnknown) {
 			if parent.Fun != at.node || len(parent.Args) != 1 || isNoUnsafePointer(u.info.TypeOf(parent.Args[0])) {
 				return
 			}
-			if u.addSourcesOf(parent.Args[0], &of) {
-				u.addSourcesOf(at.around[1], &of)
-			}
+			u.addTypeOrigin(&of.typeOrigin, parent.Args[0], at.around[1], map[types.Object]bool{})
 			u.ofUnknown = append(u.ofUnknown, of)
 			return
 		case ast.Stmt, ast.Decl:
@@ -136,35 +100,13 @@ func (u *user) keepOfUnknown(at place, of ofUnknown) {
 	}
 }
 
-// addSourcesOf adds the values, the functions and the types that a node names, and the types that do not have a member which is named there. It says
-// whether one of the values is declared in a function, where only the whole of the function tells what it is.
-func (u *user) addSourcesOf(node ast.Node, of *ofUnknown) (isLocal bool) {
-	ast.Inspect(node, func(node ast.Node) bool {
-		switch node := node.(type) {
-		case *ast.SelectorExpr:
-			if holder := u.info.TypeOf(node.X); holder != nil && u.info.Uses[node.Sel] == nil {
-				of.lacking = append(of.lacking, holder)
-			}
-		case *ast.Ident:
-			object := u.info.Uses[node]
-			switch object.(type) {
-			case *types.Var, *types.Func, *types.TypeName:
-				of.from = append(of.from, object)
-				isLocal = isLocal || object.Parent() != nil && object.Pkg() == u.pkg.types && object.Parent() != u.pkg.types.Scope()
-			}
-		}
-		return true
-	})
-	return isLocal
-}
-
 // keepUnknown keeps what is declared with a name of the project whose type is not known, or with one that may be of what was not read of
 // this package.
 func (u *user) keepUnknown(name *ast.Ident, around []ast.Node) {
 	object := u.info.Uses[name]
 	_, isDeclaration := u.info.Defs[name]
-	switch {
-	case isDeclaration:
+	switch tells := u.keepWhatTells(name, around); {
+	case isDeclaration, !tells:
 	case object == nil && u.isOfThisPackage(name, around) && !isMember(name, around) && u.meaningOf(name, around) == nil:
 		u.keepWithLost(u.pkg.identity(), name, around)
 	case object != nil && u.byPath[pathOf(object)] != nil && typeGivenBy(object) != nil && typeGivenBy(object).Underlying() == types.Typ[types.Invalid]:
@@ -192,7 +134,7 @@ func (r *reader) settleOfUnknown() {
 	r.settleKeys()
 	r.settleMembers()
 	for _, each := range r.ofUnknown {
-		if !r.isOfLost(each.from, each.lacking, map[types.Object]bool{}) {
+		if !each.isLost && !r.isOfLost(each.from, each.lacking, map[types.Object]bool{}) {
 			continue
 		}
 		if each.lost == noneLost {
@@ -258,7 +200,9 @@ func (r *reader) lostBehind(object types.Object, seen map[types.Object]bool) []c
 	}
 	seen[object] = true
 	why := pkg.reasons[object.Pos()]
-	lost := slices.Concat(r.withLost[object.Pos()], why.lost)
+	why.lost = slices.Concat(why.lost, r.withLost[object.Pos()])
+	why = r.ofType(object.Pos(), why)
+	lost := why.lost
 	if why.isUntold {
 		lost = append(lost, coupling.WrittenType{})
 	}

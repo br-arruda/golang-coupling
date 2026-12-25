@@ -62,6 +62,8 @@ type reader struct {
 	ofMembers []memberOfUnknown
 	// mayUse are the packages of which one may use what the other had of a type that is gone.
 	mayUse map[Tie]bool
+	// telling says, by where something is declared with values, of each name in them whether it tells the type of what is declared.
+	telling map[token.Pos]map[any]bool
 	// withUnknown are, by where something is declared, the declarations of the project whose own type is not known and that it names.
 	withUnknown map[token.Pos][]types.Object
 	// unkeyed are the uses of a field that are a value in a struct literal with no keys.
@@ -126,7 +128,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
-		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, converted: map[Tie]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, withUnknown: map[token.Pos][]types.Object{},
+		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, converted: map[Tie]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
 		unread: map[string]*unread{}, found: found,
 	}
 	notRead, tests := map[string][]string{}, map[string][]string{}
@@ -229,6 +231,8 @@ func (r *reader) check(pkg *unit) checked {
 		Uses:   map[*ast.Ident]types.Object{},
 		Types:  map[ast.Expr]types.TypeAndValue{},
 		Scopes: map[ast.Node]*types.Scope{},
+		// Implicits has the variable of each case of a switch by type.
+		Implicits: map[ast.Node]types.Object{},
 	}
 	endless := r.endlessIn(pkg, files)
 	var mistakes []types.Error
