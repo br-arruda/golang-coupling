@@ -28,6 +28,8 @@ type Discovery struct {
 	Unused []UnusedModule
 	// Submodules are those that were not read. The search does not see them: the caller that knows of them tells them.
 	Submodules []Submodule
+	// IndexNotRead says that what a sparse checkout leaves out is not known, as whoever tells it could not read an index of git.
+	IndexNotRead bool
 	// Closed are the absolute paths of the directories that could not be read, and of the go.mod files that could not. Nothing
 	// is known of such a directory, or of the one of such a file, nor of those below them.
 	Closed []string

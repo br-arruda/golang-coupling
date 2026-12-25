@@ -87,7 +87,7 @@ func SeriesOf(options Options, points int) (*Series, error) {
 	if err != nil {
 		now = nil
 	} else {
-		leaveOut(now, notCheckedOut(root), rules{settings, root, root})
+		leaveOut(now, notCheckedOut(now), rules{settings, root, root})
 	}
 	for _, place := range spread(len(commits), points) {
 		commit := commits[place]

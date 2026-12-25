@@ -40,6 +40,17 @@ func moduleOf(modules []Module, importPath string) (Module, bool) {
 	return nearest, nearest.Path != ""
 }
 
+// ModuleAt is the module of the project with the nearest directory from a path upward, false when none is above it.
+func (d *Discovery) ModuleAt(path string) (Module, bool) {
+	var nearest Module
+	for _, each := range d.Modules {
+		if isIn(each.Dir, path) && len(each.Dir) > len(nearest.Dir) {
+			nearest = each
+		}
+	}
+	return nearest, nearest.Dir != ""
+}
+
 const goModFile = "go.mod"
 
 // errNoPath is the error of a go.mod that declares no path, as an empty one that only keeps a directory out of the module

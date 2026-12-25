@@ -25,6 +25,9 @@ func (r Review) issues() string {
 		fmt.Sprintf("New: %d, worsened: %d, resolved: %d, no worse than they were: %d", len(changed.New), len(changed.Worsened), len(changed.Resolved), changed.Unchanged),
 		fmt.Sprintf("Grade: %s -> %s, Balance Score delta: %s", changed.Before, changed.After, deltaText(changed.ScoreDelta, 3)),
 	}
+	if notCompared := len(changed.NotCompared); notCompared > 0 {
+		lines[0] += fmt.Sprintf(", not compared: %d", notCompared)
+	}
 	for _, limit := range []string{r.Issues.Report.Reason.WorstCaseNote, r.Issues.Report.Cap()} {
 		if limit != "" {
 			lines = append(lines, limit)
@@ -42,7 +45,13 @@ func (r Review) issues() string {
 			listBelow("Worsened"+where, r.attributed(found.Worsened, isApart, now)...),
 			listBelow("Resolved"+where, r.attributed(found.Resolved, isApart, then)...))
 	}
+	parts = append(parts, listBelow("Not compared, as nobody knows what they were at "+r.Revision+":", r.attributed(unattributed(changed.NotCompared), false, now)...))
 	return joined("", append(parts, listBelow("A review fails no pipeline. For a gate on what is new or rose in severity:", r.shown(r.gateCommand())))...)
+}
+
+// unattributed are issues of which it is not said whether a package changed.
+func unattributed(issues []balance.Issue) []balance.Attributed {
+	return listOf(balance.NewOnes(issues), func(each balance.Change) balance.Attributed { return balance.Attributed{Change: each} })
 }
 
 func (r Review) gateCommand() *commandLine { return r.command(r.Revision, "--check", "--baseline") }
@@ -107,12 +116,14 @@ func (r Review) whyApart(causes []balance.Cause) string {
 // issuesDocument is what differenceDocument has, but for the revision and the notes, which the review has in other places. The
 // issues with a changed package come first in each list.
 type issuesDocument struct {
-	New        []attributedDocument         `json:"new_issues"`
-	Worsened   []worsenedAttributedDocument `json:"worsened_issues"`
-	Resolved   []attributedDocument         `json:"resolved_issues"`
-	Unchanged  int                          `json:"unchanged"`
-	ScoreDelta deltaNumber                  `json:"score_delta"`
-	Grades     gradeChangeDocument          `json:"grade_change"`
+	New      []attributedDocument         `json:"new_issues"`
+	Worsened []worsenedAttributedDocument `json:"worsened_issues"`
+	Resolved []attributedDocument         `json:"resolved_issues"`
+	// NotCompared is there only when nobody knows what some packages were at the revision, as in differenceDocument.
+	NotCompared []comparedDocument  `json:"not_compared_issues,omitempty"`
+	Unchanged   int                 `json:"unchanged"`
+	ScoreDelta  deltaNumber         `json:"score_delta"`
+	Grades      gradeChangeDocument `json:"grade_change"`
 	// Gate is null when the path or the revision has a character that no command shows.
 	Gate *commandDocument `json:"gate_command"`
 }
@@ -160,8 +171,9 @@ func (r Review) issuesDocument() *issuesDocument {
 		Worsened: listOf(found.Worsened, func(issue balance.Attributed) worsenedAttributedDocument {
 			return worsenedAttributedDocument{worsened(issue.Change), placed(issue)}
 		}),
-		Resolved:  listOf(found.Resolved, on(evidenceOf(baseline.Project, baseline.CoChanges), namesOf(baseline.Project))),
-		Unchanged: changed.Unchanged, ScoreDelta: deltaNumber(changed.ScoreDelta),
+		Resolved:    listOf(found.Resolved, on(evidenceOf(baseline.Project, baseline.CoChanges), namesOf(baseline.Project))),
+		NotCompared: listOf(changed.NotCompared, now.compared(names)),
+		Unchanged:   changed.Unchanged, ScoreDelta: deltaNumber(changed.ScoreDelta),
 		Grades: gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()}, Gate: gate,
 	}
 }
