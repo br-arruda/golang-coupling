@@ -11,7 +11,8 @@
     "Each list has its entries and, in cut, how many more there are. For a change, --json in place of --agent has them all, and --trace NAME has every use of one name."
   ],
   "verification_status": "not-run",
-  "settings": {"platform": "linux/amd64 with cgo", "configuration_file": ".coupling.toml"},
+  "settings": {"platform": "linux/amd64 with cgo", "configuration_file": ".coupling.toml", "git_months": 6, "max_dependencies": 30, "max_dependents": 20},
+  "issues": {"about_itself": {"cut": 0, "entries": []}, "with_others": {"cut": 0, "entries": []}},
   "focus": {
     "package": {"import_path": "example.com/shop/internal/store", "directory": "internal/store"},
     "name": "store",
@@ -88,6 +89,10 @@
   },
   "not_analyzed": {
     "notes": [
+      {
+        "area": "wide-commits",
+        "description": "1 of 2 commits that changed Go code, tests aside, did so in more than 8 packages, so it counts neither for how often a package changes nor for what changes together. It still counts for one thing: a change of what many packages use, or of a variable that another one writes."
+      },
       {
         "area": "packages-not-read",
         "description": "1 package of the project (\"./internal/old\") that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; generate it, or analyze where it is generated or checked out."

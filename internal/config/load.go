@@ -107,7 +107,7 @@ func (s settings) patterns() []Pattern {
 func (s *settings) decode(content []byte) error {
 	var document map[string]any
 	if err := toml.Unmarshal(content, &document); err != nil {
-		return fmt.Errorf("does not parse: %s%s", placeOf(err), strings.TrimPrefix(err.Error(), "toml: "))
+		return fmt.Errorf("does not parse: %s%s", placeOf(err), legible.Words(strings.TrimPrefix(err.Error(), "toml: ")))
 	}
 	switch unknown := unknownKeys(nil, document); len(unknown) {
 	case 0:
@@ -158,7 +158,7 @@ func placeOf(err error) string {
 func whatItTakes(err error) string {
 	wrong, ok := errors.AsType[*toml.DecodeError](err)
 	if !ok || len(wrong.Key()) == 0 {
-		return err.Error()
+		return legible.Words(err.Error())
 	}
 	key, takes := wrong.Key(), "a list of patterns"
 	if key[0] == "thresholds" {

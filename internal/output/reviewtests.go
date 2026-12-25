@@ -140,19 +140,21 @@ func (r Review) testCommands() (commands []commandLine, notShown []string) {
 
 // moduleFromHere is the directory of a module from where the command was started.
 func (r Review) moduleFromHere(module string) string {
-	at := path.Join(".", module)
-	if r.Path != "" && r.Path != "." {
-		at = strings.TrimSuffix(r.Path, "/")
-		if module != "." {
-			at += "/" + module
-		}
+	switch at := strings.TrimSuffix(r.Directory, "/"); {
+	case at == "" && r.Directory != "": // the root of the system
+		return "/" + strings.TrimPrefix(module, ".")
+	case at == "" || at == ".":
+		return path.Join(".", module)
+	case module != ".":
+		return at + "/" + module
+	default:
+		return at
 	}
-	return at
 }
 
-// fromHere is a directory of the project from where the command was started.
+// fromHere is a directory of the project from where the command was started, as the Go tool takes it.
 func (r Review) fromHere(directory string) string {
-	if at := r.moduleFromHere(directory); r.Path != "" && r.Path != "." {
+	if at := r.moduleFromHere(directory); at != path.Join(".", directory) {
 		return at
 	}
 	return coupling.DirectoryName(directory)

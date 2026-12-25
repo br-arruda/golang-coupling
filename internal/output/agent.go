@@ -20,8 +20,10 @@ import (
 type Agent struct {
 	// Review is the one of a change or, for a package in focus, has only its tests.
 	Review Review
-	// Focus is nil for a change.
+	// Focus is nil for a change, and Project and Report are those that have the issues of the package in focus.
 	Focus    *review.Focus
+	Project  *coupling.Project
+	Report   balance.Report
 	Settings Settings
 	// Version is the one of the tool.
 	Version string
@@ -33,7 +35,7 @@ type Settings struct {
 	// Configuration is the name of the file from the analyzed directory, or its name alone when it is not in it, and is empty
 	// when there is none.
 	Configuration string
-	// Months are those of the history, and Limits those of the issues. For a package in focus neither counts.
+	// Months are those of the history, 0 when it was turned off, and Limits those of the issues.
 	Months int
 	Limits balance.Limits
 }
@@ -89,8 +91,8 @@ type agentDocument struct {
 	// Revision is there only for a change.
 	Revision *revisionDocument `json:"revision,omitempty"`
 	Settings settingsDocument  `json:"settings"`
-	// Issues is there only for a change, as *agentIssues, and is null when they were not compared.
-	Issues any `json:"issues,omitempty"`
+	// Issues are, for a change, *agentIssues, which is null when they were not compared and, for a package in focus, agentIssuesOfPackage.
+	Issues any `json:"issues"`
 	// Packages are those of a change, and Focus is the package that is about to change.
 	Packages *cutList[agentPackage] `json:"changed_packages,omitempty"`
 	Focus    *agentPackage          `json:"focus,omitempty"`
@@ -101,11 +103,11 @@ type agentDocument struct {
 
 type settingsDocument struct {
 	Platform string `json:"platform"`
-	// Configuration is absent when there is no file. What follows it is there only for a change.
+	// Configuration is absent when there is no file, and Months when the history was turned off.
 	Configuration string `json:"configuration_file,omitempty"`
 	Months        int    `json:"git_months,omitempty"`
-	Dependencies  uint   `json:"max_dependencies,omitempty"`
-	Dependents    uint   `json:"max_dependents,omitempty"`
+	Dependencies  uint   `json:"max_dependencies"`
+	Dependents    uint   `json:"max_dependents"`
 }
 
 type agentIssues struct {
@@ -114,9 +116,17 @@ type agentIssues struct {
 	New        cutList[agentIssue] `json:"new"`
 	Worsened   cutList[agentIssue] `json:"worsened"`
 	Resolved   cutList[agentIssue] `json:"resolved"`
-	Unchanged  int                 `json:"unchanged"`
 	// NotCompared is there only when nobody knows what some packages were at the revision, as in differenceDocument.
 	NotCompared *cutList[agentIssue] `json:"not_compared,omitempty"`
+	Unchanged   int                  `json:"unchanged"`
+}
+
+// agentIssuesOfPackage are the issues of now of the package in focus, none of which a change made. What is said of the package
+// alone, as that it is a hub, has a list of its own: the couplings of a hub could leave no place for it. An issue has the
+// package as its source or as its target.
+type agentIssuesOfPackage struct {
+	Itself cutList[agentIssue] `json:"about_itself"`
+	Others cutList[agentIssue] `json:"with_others"`
 }
 
 // agentIssue has no description, which is a sentence with names of the project in it: the evidence has them.
@@ -131,7 +141,8 @@ type agentIssue struct {
 	CountsForGrade bool         `json:"counts_for_grade"`
 	Action         string       `json:"suggestion"`
 	Evidence       cutList[any] `json:"evidence"`
-	// HasChanged is absent for an issue that was not compared, of which it is not known.
+	// HasChanged is there only where the change may have made the issue: not for one that was not compared, of which it is not
+	// known, nor for one of the package in focus.
 	HasChanged *bool `json:"has_changed_package,omitempty"`
 	// Causes are few, and there only for an issue with no changed package.
 	Causes *cutList[balance.Cause] `json:"causes,omitempty"`
@@ -262,7 +273,9 @@ type agentUnseen struct {
 func (a Agent) Write(w io.Writer) error {
 	document := agentDocument{
 		Format: agentFormat, SchemaVersion: agentVersion, AnalyzerVersion: a.Version, ScoringVersion: coupling.ScoringVersion,
-		HowToRead: howToRead, Verification: "not-run",
+		HowToRead: howToRead, Verification: "not-run", Settings: settingsDocument{
+			a.Settings.Platform, a.Settings.Configuration, a.Settings.Months, a.Settings.Limits.Dependencies, a.Settings.Limits.Dependents,
+		},
 	}
 	if a.Focus != nil {
 		a.addFocus(&document)
@@ -275,8 +288,7 @@ func (a Agent) Write(w io.Writer) error {
 func (a Agent) addFocus(document *agentDocument) {
 	about := a.packageOf(a.Focus.Package)
 	document.Scope, document.Focus = "focus", &about
-	document.Settings = settingsDocument{Platform: a.Settings.Platform, Configuration: a.Settings.Configuration}
-	document.Tests = a.tests()
+	document.Issues, document.Tests = a.issuesInFocus(), a.tests()
 	document.Unknown = agentUnknown{append(slices.Clone(limitsOfUses[:1]), limitOfTests), a.Focus.OtherPlatform, a.Focus.BehindTags, nil}
 	document.Unseen = unseenOf(a.Focus.Manifest)
 }
@@ -285,9 +297,6 @@ func (a Agent) addChange(document *agentDocument) {
 	unknown := a.Review.Unknown
 	revision := a.Review.revisionDocument()
 	document.Scope, document.Revision = "change", &revision
-	document.Settings = settingsDocument{
-		a.Settings.Platform, a.Settings.Configuration, a.Settings.Months, a.Settings.Limits.Dependencies, a.Settings.Limits.Dependents,
-	}
 	document.Issues = a.issues()
 	packages := cutAt(maxAgentPackages, heaviestFirst(a.Review.Packages, weightOfPackage), a.packageOf)
 	document.Packages, document.Tests = &packages, a.tests()
@@ -331,17 +340,10 @@ func (a Agent) issues() *agentIssues {
 		return nil
 	}
 	changed, found, baseline := compared.Baseline.Comparison, a.Review.attribution(), compared.Baseline
-	on := func(side evidence, names names, isCompared bool) func(balance.Attributed) agentIssue {
+	on := func(tell func(balance.Issue) agentIssue) func(balance.Attributed) agentIssue {
 		return func(issue balance.Attributed) agentIssue {
-			told := side.issue(issue.Issue)
-			document := agentIssue{
-				ID: told.ID, Kind: told.Kind, Severity: told.Severity, Source: names.of(issue.Source), Target: names.of(issue.Target),
-				CountsForGrade: told.CountsForGrade, Action: told.Action, Evidence: cutAt(maxAgentReferences, told.Evidence, same),
-			}
-			if isCompared {
-				hasChanged := !issue.IsApart()
-				document.HasChanged = &hasChanged
-			}
+			document, hasChanged := tell(issue.Issue), !issue.IsApart()
+			document.HasChanged = &hasChanged
 			if issue.Was != (balance.Issue{}) {
 				document.Was = issue.Was.Severity.String()
 			}
@@ -352,19 +354,51 @@ func (a Agent) issues() *agentIssues {
 			return document
 		}
 	}
-	ofNow, namesOfNow := evidenceOf(compared.Project, a.Review.CoChanges), namesOf(compared.Project)
-	now := on(ofNow, namesOfNow, true)
-	then := on(evidenceOf(baseline.Project, baseline.CoChanges), namesOf(baseline.Project), true)
-	var notCompared *cutList[agentIssue]
-	if len(changed.NotCompared) > 0 {
-		all := cutAt(maxAgentIssues, unattributed(changed.NotCompared), on(ofNow, namesOfNow, false))
-		notCompared = &all
-	}
-	return &agentIssues{
+	ofNow := agentIssuesOf(compared.Project, a.Review.CoChanges)
+	now, then := on(ofNow), on(agentIssuesOf(baseline.Project, baseline.CoChanges))
+	document := &agentIssues{
 		Grades:     gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()},
 		ScoreDelta: deltaNumber(changed.ScoreDelta),
 		New:        cutAt(maxAgentIssues, found.New, now), Worsened: cutAt(maxAgentIssues, found.Worsened, now),
-		Resolved: cutAt(maxAgentIssues, found.Resolved, then), Unchanged: changed.Unchanged, NotCompared: notCompared,
+		Resolved: cutAt(maxAgentIssues, found.Resolved, then), Unchanged: changed.Unchanged,
+	}
+	if len(changed.NotCompared) > 0 {
+		notCompared := cutAt(maxAgentIssues, changed.NotCompared, ofNow)
+		document.NotCompared = &notCompared
+	}
+	return document
+}
+
+// issuesInFocus are those of the package in focus, in the order of the report, which has the worst first.
+func (a Agent) issuesInFocus() agentIssuesOfPackage {
+	names, own := namesOf(a.Project), a.Focus.Package.ImportPath
+	var itself, others []balance.Issue
+	for _, each := range a.Report.Issues {
+		other := each.Target
+		if each.Target == own {
+			other = each.Source
+		} else if each.Source != own {
+			continue
+		}
+		if _, isPackage := names[other]; isPackage && other != own {
+			others = append(others, each)
+		} else {
+			itself = append(itself, each)
+		}
+	}
+	tell := agentIssuesOf(a.Project, a.Review.CoChanges)
+	return agentIssuesOfPackage{Itself: cutAt(maxAgentIssues, itself, tell), Others: cutAt(maxAgentIssues, others, tell)}
+}
+
+// agentIssuesOf is what tells each issue of a project.
+func agentIssuesOf(project *coupling.Project, coChanges []balance.CoChange) func(balance.Issue) agentIssue {
+	evidence, names := evidenceOf(project, coChanges), namesOf(project)
+	return func(issue balance.Issue) agentIssue {
+		told := evidence.issue(issue)
+		return agentIssue{
+			ID: told.ID, Kind: told.Kind, Severity: told.Severity, Source: names.of(issue.Source), Target: names.of(issue.Target),
+			CountsForGrade: told.CountsForGrade, Action: told.Action, Evidence: cutAt(maxAgentReferences, told.Evidence, same),
+		}
 	}
 }
 
@@ -485,7 +519,7 @@ func weightOf(declaration review.Declaration) int {
 	if len(declaration.Uses.Left) > 0 {
 		weight += heavier
 	}
-	if declaration.Change == review.Removed || declaration.Change == review.Visible {
+	if declaration.Change == review.Removed || declaration.Change == review.Visible || declaration.Change == review.Unsure {
 		weight += heavier
 	}
 	return weight
@@ -502,7 +536,7 @@ func weightOfPackage(pkg review.Package) int {
 // tests are the candidates and the commands that run them from the analyzed directory, wherever the machine has it.
 func (a Agent) tests() agentTests {
 	whole := a.Review
-	whole.Path = "."
+	whole.Directory = "."
 	listed := whole
 	of := *whole.Review
 	of.Tests.Packages = firstUpTo(maxAgentEntries, of.Tests.Packages)

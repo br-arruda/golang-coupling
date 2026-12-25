@@ -51,6 +51,8 @@ type Reading struct {
 	Unkeyed map[coupling.Use]bool
 	// Literals are the literals with no keys that have a value, once for each type of another package that they are of.
 	Literals []Literal
+	// Variables are the types of the variables that the packages export, but for those that are not known whole.
+	Variables map[TypeName]string
 	// Embedded are the types of the project that a struct or an interface embeds, and Embedding the structs that embed a type.
 	Embedded, Embedding map[TypeName]bool
 }
@@ -101,9 +103,10 @@ func Read(found *Discovery) *Reading {
 // told is the answer, with what each package keeps of what could not be read of it.
 func (r *reader) told() *Reading {
 	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), MayConvert: r.converted, Unkeyed: r.unkeyed, Literals: literalsInOrder(r.literals),
-		Embedded: r.embedded, Embedding: r.embedding}
+		Embedded: r.embedded, Embedding: r.embedding, Variables: map[TypeName]string{}}
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
+		r.addVariables(reading.Variables, each)
 		reading.Unparsed = append(reading.Unparsed, each.unparsed...)
 		reading.Untied = append(reading.Untied, each.untied...)
 		reading.Alone = append(reading.Alone, each.alone...)

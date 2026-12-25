@@ -37,10 +37,9 @@ func (a AI) Write(w io.Writer) error {
 	if len(issues) > 0 {
 		prompt = promptForIssues
 	}
-	_, err := io.WriteString(w, joined("\n",
+	return writeText(w, joined("\n",
 		a.heading(issues), a.toActOn(issues), a.together(), a.changing(), prompt, a.notAnalyzed(plain),
 	))
-	return err
 }
 
 // heading has the numbers of the issues that count for the grade, which are those of the reason for it.

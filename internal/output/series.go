@@ -88,14 +88,13 @@ type Series struct {
 func (s Series) Write(w io.Writer) error {
 	shared := s.shared()
 	closing := Summary{Manifest: shared, BlindSpots: s.BlindSpots}
-	_, err := io.WriteString(w, joined("\n",
+	return writeText(w, joined("\n",
 		s.heading(), s.table(), s.legend(), s.change(),
 		section("Skipped Revisions:", listOf(s.Skipped, func(each Skipped) string {
 			return fmt.Sprintf("- %s %s: %s", dayOf(each.Date), ShortCommit(each.Commit), legible.Words(each.Reason))
 		})...),
 		closing.notAnalyzed(plain, s.ofSomePoints(shared)),
 	))
-	return err
 }
 
 // ShortCommit is the name of a commit as every text shows it, with the same length in every repository.

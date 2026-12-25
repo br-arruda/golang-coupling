@@ -2,8 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -166,6 +169,79 @@ func TestTheCommandsOfAReviewHaveThePathThatThePersonGaveBetweenQuotes(t *testin
 	} {
 		if !strings.Contains(printed, want) {
 			t.Errorf("the review is\n%s\nwant in it\n%s", printed, want)
+		}
+	}
+}
+
+// The path is of this tool in one command, and of the Go tool in the other, which takes the "..." for a name.
+func TestTheCommandOfTheTestsRunsFromWhereTheReviewWasAskedForWhateverTheFormOfThePath(t *testing.T) {
+	shell, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skipf("there is no sh here to run the command: %v", err)
+	}
+	above := t.TempDir()
+	root := filepath.Join(above, "shop")
+	files := map[string]string{
+		"go.mod": "module example.com/shop\n", "a/a.go": "package a\n\nfunc F() {}\n", "a/a_test.go": "package a\n",
+		"in/go.mod": "module example.com/in\n", "in/b/b.go": "package b\n\nfunc F() {}\n", "in/b/b_test.go": "package b\n",
+	}
+	for file, text := range files {
+		write(t, filepath.Join(root, filepath.FromSlash(file)), text)
+	}
+	git(t, root, "init", "--quiet", "--initial-branch=main")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "a shop")
+	for _, file := range []string{"a/a.go", "in/b/b.go"} {
+		write(t, filepath.Join(root, filepath.FromSlash(file)), strings.Replace(files[file], "F()", "F(int)", 1))
+	}
+	for _, test := range []struct{ from, typed string }{
+		{root, "."}, {root, "./..."}, {root, "..."}, {root, "./"}, {above, "shop"}, {above, "shop/..."}, {above, "./shop/..."}, {above, root + "/..."},
+	} {
+		t.Run(test.typed, func(t *testing.T) {
+			t.Chdir(test.from)
+			_, after, _ := strings.Cut(succeed(t, "--changed-since", "HEAD", test.typed), "\n  To run all of them:\n")
+			commands, _, _ := strings.Cut(after, "\n\n")
+			run := exec.Command(shell, "-e", "-c", commands)
+			run.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off")
+
+			if got, err := run.CombinedOutput(); err != nil || strings.Count(string(got), "ok  \t") != 2 {
+				t.Errorf("the commands\n%s\ngive (%v)\n%s\nwant the tests of two packages", commands, err, got)
+			}
+			var document struct {
+				Tests struct {
+					Commands []struct{ Arguments []string }
+				} `json:"test_candidates"`
+			}
+			if err := json.Unmarshal([]byte(succeed(t, "--changed-since", "HEAD", "--json", test.typed)), &document); err != nil || strings.Contains(fmt.Sprint(document), "...") || len(document.Tests.Commands) != 2 {
+				t.Errorf("the document has the commands %+v (%v), want two with no pattern", document.Tests.Commands, err)
+			}
+		})
+	}
+}
+
+func TestTheCommandsOfAReviewHaveTheFlagsThatChangeWhatIsJudged(t *testing.T) {
+	root := changedShop(t)
+	t.Chdir(root)
+	write(t, filepath.Join(root, "my limits.toml"), "")
+	const gate = "golang-coupling --check --baseline v1"
+	for _, test := range []struct {
+		flags []string
+		want  string
+	}{
+		{nil, ""}, {[]string{"--all"}, ""},
+		{[]string{"--config", "my limits.toml"}, " --config 'my limits.toml'"},
+		{[]string{"--max-dependents", "1", "--max-deps", "2", "--git-months=3"}, " --git-months 3 --max-deps 2 --max-dependents 1"},
+		{[]string{"-c", "my limits.toml", "--max-deps", "7", "--json"}, ""},
+	} {
+		printed := succeed(t, append([]string{"--changed-since", "v1"}, test.flags...)...)
+		if slices.Contains(test.flags, "--json") {
+			if want := `"--check", "--baseline", "v1", "--config", "my limits.toml", "--max-deps", "7"`; !strings.Contains(strings.Join(strings.Fields(printed), " "), want) {
+				t.Errorf("the document is\n%s\nwant in it %s", printed, want)
+			}
+			continue
+		}
+		if !strings.Contains(printed, "\n    "+gate+test.want+"\n") {
+			t.Errorf("with %q the review is\n%s\nwant the gate %s", test.flags, printed, gate+test.want)
 		}
 	}
 }

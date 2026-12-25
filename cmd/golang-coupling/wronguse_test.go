@@ -90,10 +90,7 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--agent", "--focus", "store", "--history"}, "--agent does not go with --history: the command prints one of the two"},
 		{[]string{"--agent", "--focus", "store", "--web"}, "--web does not go with --agent: the command prints one of the two"},
 		{[]string{"--agent", "--changed-since", "main", "--all"}, "--agent does not go with --all: each of its lists has a limit"},
-		{[]string{"--agent", "--focus", "store", "--no-git"}, "--focus does not go with --no-git: it does not read the history"},
-		{[]string{"--agent", "--focus", "store", "--git-months", "3"}, "--focus does not go with --git-months: it does not read the history"},
-		{[]string{"--agent", "--focus", "store", "--max-deps", "3"}, "--focus does not go with --max-deps: it lists no issue"},
-		{[]string{"--agent", "--focus", "store", "--max-dependents", "3"}, "--focus does not go with --max-dependents: it lists no issue"},
+		{[]string{"--agent", "--focus", "store", "--all"}, "--agent does not go with --all: each of its lists has a limit"},
 
 		{[]string{"--ai", "--summary"}, "--ai does not go with --summary: the command prints one of the two"},
 		{[]string{"--json", "--ai"}, "--ai does not go with --json: the command prints one of the two"},

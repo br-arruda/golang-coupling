@@ -62,7 +62,7 @@ func serve(asked *request, stdout, stderr io.Writer) error {
 	if !asked.notOpen {
 		go func() {
 			if err := open(address); err != nil {
-				_, _ = fmt.Fprintf(stderr, "%s: the browser was not opened: %v; open the address yourself\n", name, err)
+				_, _ = fmt.Fprintf(stderr, "%s: the browser was not opened: %s; open the address yourself\n", name, legible.Words(err.Error()))
 			}
 		}()
 	}
