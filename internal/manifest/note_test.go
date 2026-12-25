@@ -268,15 +268,17 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
-		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "ties-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "directories-not-searched", "modules-not-found", "packages-published", "modules-unused", "files-not-built", "files-behind-tags", "files-excluded", "files-unreadable",
+		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "ties-not-read", "files-not-checked-out", "sparse-checkout-not-asked", "repositories-of-another-owner", "repositories-refused", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "directories-not-searched", "modules-not-found", "packages-published", "modules-unused", "files-not-built", "files-behind-tags", "files-excluded", "packages-excluded-not-found", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "test-support", "module-partly-read", "type-errors", "import-cycles",
 		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
 	facts.NotCheckedOut, facts.Submodules, facts.SubmodulesUnused, facts.ModulesUnused = []string{"m/m.go"}, []string{"n"}, []string{"o"}, []string{"p"}
 	facts.InSubmodules, facts.PackagesNotRead = []string{"n/a.go"}, []string{"./q"}
+	facts.Refused = []RefusedRepository{{Name: "u"}, {Name: "v", IsOfAnotherOwner: true}, {Name: ".", IsOfAnotherOwner: true, IsSparse: true}}
 	facts.NotSearched, facts.ModulesNotFound, facts.Published = []string{"./r"}, []string{"./s"}, []string{"t"}
 	facts.TestSupport = []string{"./u"}
+	facts.ExcludedNotFound = []string{"./v"}
 	first := New(facts).Notes
 	slices.Reverse(facts.Excluded)
 	slices.Reverse(facts.TypeErrors)
@@ -443,8 +445,12 @@ func TestTheQuotedFormOfANoteHasEachNameBetweenQuotesThatItCannotClose(t *testin
 	facts := Facts{
 		Platform: platform, NoHistory: GitFailed, GitWords: "exit status 128: fatal: in /home/me", PartialModule: names[0], ConfigurationOutside: names[0],
 		NotCheckedOut: []string{names[0] + "/a.go"}, Submodules: names, SubmodulesUnused: names, InSubmodules: names, PackagesNotRead: names, ModulesUnused: names,
-		NotBuilt: names, Excluded: names, Unreadable: names, Closed: names, Mixed: names, OutsideModules: names, TypeErrors: names, ImportCycles: names,
+		NotBuilt: names, Excluded: names, ExcludedNotFound: names, Unreadable: names, Closed: names, Mixed: names, OutsideModules: names, TypeErrors: names, ImportCycles: names,
 		Untied: names, UntiedNames: 2, UntiedAlone: names, UntiedAloneNames: 2, Missing: names, MissingNames: 2, Unmatched: names, UnknownVolatility: names,
+		Refused: []RefusedRepository{
+			{Name: names[0], Words: "ran wild", IsSparse: true}, {Name: names[0], Words: "ran wild", IsOfAnotherOwner: true},
+			{Name: names[0], Words: "ran wild", IsSparse: true, Unasked: UnreadIndex, IndexRemedy: "mend it"},
+		},
 	}
 	for _, note := range slices.Concat(New(facts).Notes, OfChange(facts).Notes) {
 		if note.Name == "history-not-read" {
@@ -452,6 +458,9 @@ func TestTheQuotedFormOfANoteHasEachNameBetweenQuotesThatItCannotClose(t *testin
 				t.Errorf("the note of the history is quoted as\n%s\nwant none of the words of git", note.Quoted)
 			}
 			continue
+		}
+		if strings.Contains(note.Quoted, "ran wild") {
+			t.Errorf("the note %s is quoted as\n%s\nwant none of the words of git", note.Name, note.Quoted)
 		}
 		if without := strings.ReplaceAll(note.Quoted, quoted, ""); without == note.Quoted || strings.Contains(without, "run it") {
 			t.Errorf("the note %s is quoted as\n%s\nwant the name as %s", note.Name, note.Quoted, quoted)

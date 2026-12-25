@@ -209,6 +209,7 @@ func TestTheSameProjectIsToldTheSameWhereverItIs(t *testing.T) {
 		TypeErrors:     []source.TypeErrors{{Package: "m/a", Count: 1}, {Package: "m/e", Count: 2}},
 		Cycles:         [][]string{{"m/a", "m/b"}},
 		OutsideNotRead: true,
+		MayConvert:     map[source.Tie]bool{},
 		Unkeyed:        map[coupling.Use]bool{},
 		Embedded:       map[source.TypeName]bool{},
 		Embedding:      map[source.TypeName]bool{},

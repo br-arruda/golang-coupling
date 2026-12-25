@@ -28,6 +28,11 @@ type Declarations interface {
 func DescribeVolatility(project *coupling.Project, settings Declarations, history churn.History, noHistory error) {
 	for _, pkg := range slices.Concat(project.Packages(), project.NotRead()) {
 		traits, _ := project.Traits(pkg)
+		if len(traits.Candidates) > 0 {
+			traits.Volatility = ofCandidates(traits.Candidates, settings, history, noHistory == nil && isEvidence(history))
+			describe(project, pkg, traits)
+			continue
+		}
 		if traits.Directory == "" {
 			continue
 		}
@@ -42,14 +47,34 @@ func DescribeVolatility(project *coupling.Project, settings Declarations, histor
 	}
 }
 
+// ofCandidates is the evidence of the most volatile of the directories of which one is that of a package that was not read. The wide
+// commits count, as nothing tells what any commit changed there.
+func ofCandidates(directories []string, settings Declarations, history churn.History, isEvidence bool) coupling.VolatilityEvidence {
+	var all []coupling.VolatilityEvidence
+	for _, directory := range directories {
+		evidence := declaredFor(directory, settings)
+		if resolved, err := resolveMissing(directory); isEvidence && err == nil {
+			if place, covered := placeOfResolved(history.Root, resolved); covered {
+				addCommits(&evidence, place, history)
+				evidence.Commits += history.WideDirectoryCommits[place]
+			}
+		}
+		all = append(all, evidence)
+	}
+	return coupling.MostVolatile(all)
+}
+
 // partOfTheProject tells the directories of the checkout whose commits the history counts: those that the search goes through, and
 // that of each package, as the search passes over one that is read, or told as not read, because an import names it. What is
 // outside of the analyzed directory is judged by its path from the nearest one above both.
 func partOfTheProject(project *coupling.Project, settings rules) func(directory string) bool {
 	isOfAPackage := map[string]bool{}
 	for _, pkg := range slices.Concat(project.Packages(), project.NotRead()) {
-		if traits, _ := project.Traits(pkg); traits.Directory != "" {
-			isOfAPackage[settings.placeOf(traits.Directory)] = true
+		traits, _ := project.Traits(pkg)
+		for _, directory := range append(slices.Clone(traits.Candidates), traits.Directory) {
+			if directory != "" {
+				isOfAPackage[settings.placeOf(directory)] = true
+			}
 		}
 	}
 	return func(directory string) bool {

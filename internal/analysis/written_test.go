@@ -116,7 +116,7 @@ func TestAWriteIsWeighedByTheTypesOfItsPathToo(t *testing.T) {
 			balance.High, ofHub + "; 30 commits of the window changed the type K, which this write depends on)."},
 		"an array with a length from outside the project": {"hub.X[0].N = 2", "", func(commit int) map[string]string {
 			return map[string]string{"hub/hub.go": "package hub\n\nimport \"example.org/outside\"\n\ntype T struct{ N " + number(commit) + " }\n\nvar X [outside.N]T\n"}
-		}, balance.High, ofHub + "; 30 commits of the window changed the type T, which this write depends on" + untold},
+		}, balance.High, ofHub + "; 30 commits of the window changed the type T, which this write depends on)."},
 
 		"a function that gives the variable": {"hub.X = nil", "", hub("func New() *NUMBER { return nil }\n\nvar X = New()"),
 			balance.High, ofHub + "; 30 commits of the window changed the function New, which the variable is set from)."},

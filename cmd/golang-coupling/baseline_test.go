@@ -343,8 +343,38 @@ func TestAnIssueThroughAGeneratedNameThatChangedIsNotComparedInAReviewEither(t *
 	git(t, root, "commit", "--quiet", "--message", "a start")
 	write(t, filepath.Join(root, "web", "web.go"), writing("B"))
 	write(t, filepath.Join(root, "gen", "gen.go"), "package gen\n\nvar B int\n")
-	const note = "1 package with such a file (./gen) does not have there what the code of the revision uses of it, so its couplings with that code are not compared: "
+	const note = "1 package with such a file (./gen) does not have there what the code of the revision uses of it, and that code may do more than read it, as write it, give its address away or convert it, so its couplings with that code are not compared: "
 
 	wantSaidOnce(t, succeed(t, "--check", "--baseline", "HEAD", root), "Not compared issues: 1, ", note)
 	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", root), ", not compared: 1\n", "  Not compared, as nobody knows what they were at HEAD:\n", note)
+}
+
+// The revision only read a generated name that is gone, and the change writes a variable of the same package: the gate fails with the
+// generated file ignored as with it in git.
+func TestAWriteThatCameWithTheEndOfAGeneratedNameThatWasOnlyReadFailsTheGate(t *testing.T) {
+	const web = "package web\n\nimport \"ex.com/m/gen\"\n\nfunc Do() { %s }\n"
+	const own = "package gen\n\nvar Own int\n"
+	for name, now := range map[string]string{"a generated variable": "gen.B = 1", "a variable written by hand": "gen.Own = gen.B"} {
+		for _, ignored := range []string{"*.pb.go\n", "\n"} {
+			root := projectOf(t, map[string]string{"go.mod": "module ex.com/m\n", "web/web.go": fmt.Sprintf(web, "println(gen.A)"), "gen/own.go": own,
+				"gen/x.pb.go": "package gen\n\nvar A int\n", ".gitignore": ignored, ".coupling.toml": "[subdomains]\ncore = ['**']\n"})
+			git(t, root, "init", "--quiet", "--initial-branch=main")
+			git(t, root, "add", "--all")
+			git(t, root, "commit", "--quiet", "--message", "a start")
+			write(t, filepath.Join(root, "web", "web.go"), fmt.Sprintf(web, now))
+			write(t, filepath.Join(root, "gen", "x.pb.go"), "package gen\n\nvar B int\n")
+
+			var stdout, stderr strings.Builder
+			code := run([]string{"--check", "--baseline", "HEAD", root}, present, &stdout, &stderr)
+			told := stdout.String()
+
+			if code != 1 || !strings.Contains(told, "New issues: 1 ") || !strings.Contains(told, "→ ./gen") || strings.Contains(told, "Not compared issues") {
+				t.Errorf("of %s, with %q ignored, the gate exits %d with\n%s\nwant 1, for the new issue", name, ignored, code, told)
+			}
+			const note = "1 package with such a file (./gen) does not have there what the code of the revision only reads of it, so a strong coupling of that code with it that is new is told as new, "
+			if strings.Contains(told, note) != (ignored != "\n") {
+				t.Errorf("of %s, with %q ignored, the notes are in\n%s\nwant %q only with the file ignored", name, ignored, told, note)
+			}
+		}
+	}
 }

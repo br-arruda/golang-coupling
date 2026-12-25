@@ -1,8 +1,11 @@
 package churn_test
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
@@ -79,4 +82,15 @@ func TestTheTemporaryDirectoryOfTheSystemMayBeGivenByARelativePath(t *testing.T)
 		t.Errorf("%d files are not in the checkout (error %v), want %d", len(got.Files), err, len(want))
 	}
 	wantLeft(t, here, 0)
+}
+
+func TestATemporaryDirectoryOfTheSystemThatIsNotThereIsNamedAsThat(t *testing.T) {
+	system := filepath.Join(t.TempDir(), "gone")
+	temporaryIn(t, system)
+
+	_, _, err := churn.Temporary("copy")
+
+	if want := "nothing can be written in the temporary directory " + system + ": "; err == nil || !strings.HasPrefix(err.Error(), want) || !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the error is %v, want one that starts with %q", err, want)
+	}
 }
