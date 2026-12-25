@@ -1,11 +1,8 @@
 package source
 
 import (
-	"go/parser"
-	"go/token"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -171,7 +168,6 @@ func (d *Discovery) namedPlaces() []namedPlace {
 // imports are the import paths of the files to read of the project and of its tests.
 func (d *Discovery) imports(excludes func(file string) bool) map[string]bool {
 	all := map[string]bool{}
-	positions := token.NewFileSet()
 	for _, directory := range d.directories {
 		if _, isInModule := d.modules[directory.home]; !isInModule {
 			continue
@@ -180,14 +176,12 @@ func (d *Discovery) imports(excludes func(file string) bool) map[string]bool {
 			if _, reason := readFile(directory.path, name, excludes); reason != "" && reason != TestFile {
 				continue
 			}
-			tree, err := parser.ParseFile(positions, filepath.Join(directory.path, name), nil, parser.ImportsOnly|parser.SkipObjectResolution)
+			paths, err := pathsIn(filepath.Join(directory.path, name))
 			if err != nil {
 				continue
 			}
-			for _, each := range tree.Imports {
-				if importPath, err := strconv.Unquote(each.Path.Value); err == nil {
-					all[importPath] = true
-				}
+			for _, each := range paths {
+				all[each] = true
 			}
 		}
 	}

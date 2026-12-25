@@ -73,8 +73,9 @@ type TypeErrors struct {
 }
 
 // Read reads the packages that the discovery found and the references that they make. It compiles nothing and runs no
-// program: the types come from the files of the project alone.
+// program: the types come from the files of the project alone. The packages that are test support are set apart first.
 func Read(found *Discovery) *Reading {
+	found.setTestSupportApart()
 	modules := make([]string, len(found.Modules))
 	for i, each := range found.Modules {
 		modules[i] = each.Path

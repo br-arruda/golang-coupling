@@ -47,6 +47,7 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		Closed:               closed(found),
 		Mixed:                mixed(found),
 		OutsideModules:       leftOut(found, source.OutsideModules),
+		TestSupport:          testSupportIn(found),
 		Unmatched:            unmatched(settings, found),
 	}
 	facts.OutsideNotRead = reading.OutsideNotRead
@@ -129,6 +130,15 @@ func leftOut(found *source.Discovery, reason source.Reason) []string {
 		}
 	}
 	return files
+}
+
+// testSupportIn are the packages that were read as test files are, as DisplayName gives those of the project.
+func testSupportIn(found *source.Discovery) []string {
+	var names []string
+	for _, each := range found.TestSupport {
+		names = append(names, coupling.DirectoryName(pathFrom(found.Root, each.Dir)))
+	}
+	return names
 }
 
 // submodulesIn are those that are not checked out and that the configuration does not leave out: the ones with which the project
@@ -330,7 +340,7 @@ func unmatched(settings rules, found *source.Discovery) []string {
 	for _, each := range found.Closed {
 		directories = append(directories, strings.TrimSuffix(each, string(filepath.Separator)+"go.mod"))
 	}
-	for _, each := range found.Packages {
+	for _, each := range slices.Concat(found.Packages, found.TestSupport) {
 		directories = append(directories, each.Dir)
 	}
 	for _, each := range found.Mixed {
