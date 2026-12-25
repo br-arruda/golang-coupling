@@ -63,10 +63,10 @@ func isMarkedAsSparse(root string) bool {
 		return false
 	}
 	files := []string{filepath.Join(shared, "config")}
-	if isOfEach, _ := isOn(files, "extensions", "worktreeconfig"); isOfEach {
+	if isOfEach, _ := isOn("extensions.worktreeconfig", files); isOfEach {
 		files = append(files, filepath.Join(own, "config.worktree"))
 	}
-	isSparse, err := isOn(files, "core", "sparsecheckout")
+	isSparse, err := isOn("core.sparsecheckout", files)
 	return isSparse || err != nil
 }
 
@@ -103,9 +103,9 @@ func pathIn(file, from string) (string, error) {
 	return path, nil
 }
 
-// isOn reads a setting that is on or off, whose names are given in small letters, from files of the configuration of git: the
+// isOn reads a setting that is on or off, whose name is given in small letters, from files of the configuration of git: the
 // last one that has it decides. It does not go into the files that these include.
-func isOn(files []string, section, name string) (bool, error) {
+func isOn(setting string, files []string) (bool, error) {
 	isOn := false
 	for _, file := range files {
 		content, err := os.ReadFile(file)
@@ -124,7 +124,7 @@ func isOn(files []string, section, name string) (bool, error) {
 				in, line, _ = strings.Cut(line[1:], "]")
 			}
 			key, value, hasValue := strings.Cut(line, "=")
-			if strings.TrimSpace(in) == section && strings.TrimSpace(key) == name {
+			if strings.TrimSpace(in)+"."+strings.TrimSpace(key) == setting {
 				isOn = !hasValue || slices.Contains([]string{"true", "yes", "on", "1"}, strings.Trim(value, " \t\""))
 			}
 		}
