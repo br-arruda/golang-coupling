@@ -6,7 +6,7 @@ const kinds = {
 
 const issuesOfShop = () => [
     issue('worst', {
-        description: 'It writes the variable Limit at cmd/shop/main.go:21 (`unsafe`).', suggestion: 'Consider a function.', target: './internal/order', target_package: 1,
+        description: 'It writes the variable Limit at cmd/shop/main.go:21.', suggestion: 'Consider a function.', target: './internal/order', target_package: 1,
         evidence: [{ file: 'cmd/shop/main.go', line: 21, what: 'writes the variable Limit' }, { file: 'cmd/shop/main.go', line: 9, what: 'calls Of' }],
     }),
     issue('hidden', {

@@ -107,7 +107,7 @@ test('a long list of issues shows its start, and going back finds it as it was',
 test('an issue has what was found, why, what to do, its packages and its evidence', () => {
     const page = pageOf(shop(), { view: 'issue', value: 'worst' });
     const told = text(page.content);
-    for (const want of ['Global Complexity ./cmd/shop → ./internal/order', 'Medium It counts for the grade.', 'It writes the variable Limit at cmd/shop/main.go:21 ( unsafe ).',
+    for (const want of ['Global Complexity ./cmd/shop → ./internal/order', 'Medium It counts for the grade.', 'It writes the variable Limit at cmd/shop/main.go:21.',
         'Strong coupling to a distant package.', 'Consider a function.', 'The references, the strongest first.', 'cmd/shop/main.go:21 writes the variable Limit', 'cmd/shop/main.go:9 calls Of']) {
         assert.ok(told.includes(want), `${want} in ${told}`);
     }
@@ -180,6 +180,24 @@ test('the way back to an issue finds the evidence that was open, with its code, 
     assert.match(browser.text, /line 9/);
     assert.equal(browser.scroll, 420);
     assert.equal(browser.asked.length, 2);
+});
+
+test('a file whose name the terminal prints in another way is told so, and its lines are asked for by the true one', async () => {
+    const shown = String.raw`"zero\u200bw/a.go"`;
+    const odd = issue('worst', { source: String.raw`"./zero\u200bw"`, evidence: [{ file: 'zero\u200bw/a.go', name: shown, line: 21, what: 'calls Of' }, { file: 'zero\u200bw/a.go', name: shown, what: 'changed' }] });
+    const browser = await browserAt('#/issues/', shop({ issues: [odd] }));
+    browser.givesLines(address => around(numberOf(address)));
+    await browser.follow('#/issue/worst');
+    assert.deepEqual(browser.asked, ['/api/lines?file=zero%E2%80%8Bw%2Fa.go&line=21']);
+    assert.equal(browser.said, `${shown}, lines 20 to 22`);
+    assert.equal(all(document.getElementById('evidence-0'), 'pre')[0].attributes['aria-label'], `${shown}, lines 20 to 22`);
+    assert.ok(browser.text.includes(`${shown}:21 calls Of`) && browser.text.includes(`${shown} changed`), browser.text);
+    assert.ok(!(browser.text + document.title).includes('\u200b'));
+});
+
+test('the backquotes of the names in a description are letters of it', () => {
+    const page = pageOf(shop({ issues: [issue('worst', { description: 'The files a`b.go and c`d.go changed together.' })] }), { view: 'issue', value: 'worst' });
+    assert.ok(text(page.content).includes('The files a`b.go and c`d.go changed together.'));
 });
 
 test('the wait for the lines is seen', async () => {

@@ -1,7 +1,7 @@
 import { couplingsPage } from './couplings.mjs';
 import { el, pathParts, withCode } from './dom.mjs';
 import { issuePage, issuesOf, issuesPage, noIssue } from './issues.mjs';
-import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, packages, page, project, seeTheIssues, showAll, ways, withNumber, withSectionOf } from './parts.mjs';
+import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, nameWithLinks, packages, page, project, seeTheIssues, showAll, ways, withNumber, withSectionOf } from './parts.mjs';
 import { reportPage } from './report.mjs';
 import { addressOf, couplingsAddress, couplingsOf } from './route.mjs';
 import { isNamed, nameIn, search } from './search.mjs';
@@ -20,7 +20,7 @@ function drawnFor(panel, route, open = [], code = new Map(), answer = {}, isNarr
         return page(panel, 'Overview', overview(panel, open));
     case 'directory': {
         const directory = panel.directories.find(each => each.path === route.value && each.path !== '');
-        return directory ? page(panel, directoryName(directory.path), directoryPage(panel, directory, open)) : missing(panel, directoryName(route.value));
+        return directory ? page(panel, directoryName(directory), directoryPage(panel, directory, open)) : missing(panel, directoryName({ path: route.value }));
     }
     case 'package': {
         const pkg = panel.packages.find(each => each.path === route.value);
@@ -152,7 +152,7 @@ function packagesSection(panel, directory, open, notice) {
         const of = panel.packages[entry.package];
         return { of, link: linkTo(panel, entry), more: about(of, of.path === directory.path && 'package in this directory') };
     });
-    const caption = `What is in ${directory.path ? directoryName(directory.path) : panel.project}`;
+    const caption = `What is in ${directory.path ? directoryName(directory) : panel.project}`;
     return el('section', { 'aria-labelledby': 'packages' },
         el('h2', { id: 'packages' }, 'Packages'),
         notice,
@@ -165,7 +165,7 @@ function directoryPage(panel, directory, open) {
     return el('div', { class: 'page' },
         el('header', { class: 'title' },
             project(panel),
-            heading(nameWithLinks(panel, directoryName(path), path)),
+            heading(nameWithLinks(directoryName(directory), directoriesAbove(panel, path))),
             el('p', { class: 'quiet' }, `Directory with ${packages(directory.packages)}`),
             directory.not_read ? el('p', null, `${count(directory.not_read, 'more package was', 'more packages were')} not analyzed, so what ${directory.not_read === 1 ? 'it depends' : 'they depend'} on is not in the numbers.`) : null,
             numbers('directory', path, out, used),
@@ -183,9 +183,9 @@ function packagePage(panel, pkg, open) {
     return el('div', { class: 'page' },
         el('header', { class: 'title' },
             project(panel),
-            heading(isRoot(pkg) ? nameInWords(pkg) : nameWithLinks(panel, pkg.name, pkg.path)),
-            el('p', { class: 'quiet' }, isRoot(pkg) ? '' : 'Package ', pathParts(pkg.import_path)),
-            around ? el('p', null, 'It is in the directory ', el('a', { href: addressOf('directory', pkg.path) }, pathParts(directoryName(pkg.path))), `, with ${packages(around.packages)}.`) : null,
+            heading(isRoot(pkg) ? nameInWords(pkg) : nameWithLinks(pkg.name, directoriesAbove(panel, pkg.path))),
+            el('p', { class: 'quiet' }, isRoot(pkg) ? '' : 'Package ', pathParts(pkg.import_name ?? pkg.import_path)),
+            around ? el('p', null, 'It is in the directory ', el('a', { href: addressOf('directory', pkg.path) }, pathParts(directoryName(around))), `, with ${packages(around.packages)}.`) : null,
             pkg.not_read ? el('p', { class: 'notice' }, 'This package was not analyzed, so only what uses it is known.') : null,
             numbers('package', pkg.path, pkg.couplings_out, pkg.couplings_in),
             ways(['See its couplings, and how strong each is', couplingsOf('package', pkg.path)])),
@@ -221,19 +221,9 @@ function issuesSection(panel, pkg, open) {
             ways(['See what was not analyzed', addressOf('overview', '', 'not-analyzed')])]);
 }
 
-/** The name of a package or of a directory, in which each directory above it is a link. The "/" at the end of each is told
- *  apart, so that two links do not look like one. */
-function nameWithLinks(panel, name, path) {
-    const parts = [];
-    let from = 0;
-    for (const { path: above } of panel.directories) {
-        if (above === '' || !path.startsWith(`${above}/`)) continue;
-        const to = directoryName(above).length;
-        parts.push(el('a', { href: addressOf('directory', above) }, el('span', { class: 'name' }, pathParts(name.slice(from, to - 1))), el('span', { class: 'end' }, '/')), el('wbr'));
-        from = to;
-    }
-    return [...parts, pathParts(name.slice(from))];
-}
+/** The directories above a path, each with the address of its page. */
+const directoriesAbove = (panel, path) => panel.directories.filter(({ path: above }) => above !== '' && path.startsWith(`${above}/`))
+    .map(({ path: above }) => ({ path: above, address: addressOf('directory', above) }));
 
 /** How many packages the page is tied to, each number a link to the section that names them. */
 function numbers(view, path, out, used) {

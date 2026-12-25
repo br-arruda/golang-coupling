@@ -277,6 +277,51 @@ test('a name with a tag is a text of the page', () => {
     }
 });
 
+const [UNSEEN, SHOWN] = ['zero\u200bw', String.raw`zero\u200bw`];
+
+/** A project in which the directory of two packages has a character that is not seen, and two others have names that are no text. */
+const oddShop = () => shop({
+    packages: [
+        pkg('zerow'), pkg(`${UNSEEN}/a`, { name: `"./${SHOWN}/a"`, import_name: `"example.com/shop/${SHOWN}/a"` }), pkg(`${UNSEEN}/b`, { name: `"./${SHOWN}/b"`, import_name: `"example.com/shop/${SHOWN}/b"` }),
+        pkg(String.raw`x\xfe`, { name: String.raw`"./x\xfe"` }), pkg(String.raw`x\xff`, { name: String.raw`"./x\xff"`, couplings_out: 1, depends_on: [1] }),
+    ],
+    directories: [
+        { path: '', packages: 5, couplings_out: 0, couplings_in: 0, depends_on: [], depended_on_by: [], entries: [{ package: 0 }, { directory: 1 }, { package: 3 }, { package: 4 }] },
+        { path: UNSEEN, name: `"./${SHOWN}/"`, packages: 2, couplings_out: 0, couplings_in: 0, depends_on: [], depended_on_by: [], entries: [{ package: 1 }, { package: 2 }] },
+    ],
+});
+
+test('a name is shown as the terminal prints it, and leads to its own package', () => {
+    const panel = oddShop();
+    const overview = at(panel, 'overview', '');
+    const rowsOf = links(overview).filter(link => /directories|packages\//.test(link));
+    assert.deepEqual(rowsOf, [
+        './zerow -> #/packages/zerow', `"./${SHOWN}/" -> #/directories/zero%E2%80%8Bw`,
+        String.raw`"./x\xfe" -> #/packages/x%5Cxfe`, String.raw`"./x\xff" -> #/packages/x%5Cxff`,
+    ]);
+    for (const { path, name } of panel.packages) {
+        const { view, value } = routeOf(addressOf('package', path));
+        const drawn = pageOf(panel, { view, value }, []);
+        assert.equal(text(all(drawn.content, 'h1')[0]), name);
+        assert.ok(!(text(drawn.content) + drawn.title).includes('\u200b'), name);
+        assert.ok(drawn.title.startsWith(name), name);
+    }
+    const page = at(panel, 'package', `${UNSEEN}/a`);
+    assert.ok(links(all(page, 'h1')[0]).includes(`"./${SHOWN}/ -> #/directories/zero%E2%80%8Bw`), links(all(page, 'h1')[0]).join('\n'));
+    assert.ok(text(page).includes(`"example.com/shop/${SHOWN}/a"`));
+    assert.equal(text(all(at(panel, 'directory', UNSEEN), 'h1')[0]), `"./${SHOWN}/"`);
+});
+
+test('a name that is written longer has the directories above it at their places', () => {
+    const panel = shop({ packages: [pkg('a/r\u202el/c', { name: String.raw`"./a/r\u202el/c"` })], directories: ['', 'a', 'a/r\u202el'].map(path => ({ path, entries: [] })) });
+    const name = all(at(panel, 'package', 'a/r\u202el/c'), 'h1')[0];
+    assert.deepEqual(links(name), ['"./a/ -> #/directories/a', String.raw`r\u202el/ -> #/directories/a/r%E2%80%AEl`]);
+    assert.equal(text(name), String.raw`"./a/r\u202el/c"`);
+
+    const outside = shop({ packages: [pkg('x.io/m/a', { name: 'x.io/m/a' })], directories: ['', 'x.io/m'].map(path => ({ path, entries: [] })) });
+    assert.deepEqual(links(all(at(outside, 'package', 'x.io/m/a'), 'h1')[0]), ['x.io/m/ -> #/directories/x.io/m'], 'a directory that is not known has no "./"');
+});
+
 test('an analysis that does not arrive is told with what to do', () => {
     const page = failurePage({ why: 'it answered 500' });
     assert.match(text(page.content), /could not be loaded/);
