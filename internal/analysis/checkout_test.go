@@ -660,13 +660,16 @@ func TestTheGradeIsOfThePartOfTheProjectThatWasRead(t *testing.T) {
 			"web/web.go": "package web\n\nimport \"example.com/shop/testdata/gen\"\n\nfunc F() { gen.F() }\n"}, balance.GradeA, "", ""},
 		"a package below testdata whose variable is written": {map[string]string{"testdata/gen/gen.go": "package gen\n\nvar X int\n",
 			"web/web.go": importing("example.com/shop/testdata/gen")}, balance.GradeD, "", ""},
+		"one that only another one below testdata imports": {map[string]string{"testdata/gen/gen.go": "package gen\n\nvar X int\n",
+			"testdata/one/one.go": importing("example.com/shop/testdata/gen"), "web/web.go": "package web\n\nimport _ \"example.com/shop/testdata/one\"\n"},
+			balance.GradeA, "", ""},
 		"a package that only the published version has": {map[string]string{"go.mod": "module example.com/shop\n\nrequire example.com/shop/api v1.0.0\n",
 			"api/go.mod": "module example.com/shop/api\n", "api/api.go": "package api\n", "web/web.go": importing("example.com/shop/api/gen")},
 			balance.GradeA, "packages-published", "1 package (example.com/shop/api/gen) is not in this checkout, which has another version of its module: "},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := writingTheGenerated()
-			files[".coupling.toml"] = "[subdomains]\nsupporting = ['base', 'p*', 'web', 'api']\ncore = ['**/gen', 'gen']\n"
+			files[".coupling.toml"] = "[subdomains]\nsupporting = ['base', 'p*', 'web', 'api', '**/one']\ncore = ['**/gen', 'gen']\n"
 			maps.Copy(files, test.files)
 			repository := repositoryOf(t, files)
 
@@ -690,6 +693,56 @@ func TestTheGradeIsOfThePartOfTheProjectThatWasRead(t *testing.T) {
 				t.Errorf("the comparison with no change is %+v", changed)
 			}
 		})
+	}
+}
+
+func TestAPackageBelowTestdataThatTheConfigurationLeavesOutIsNotRead(t *testing.T) {
+	files := writingTheGenerated()
+	files["web/web.go"] = "package web\n\nimport \"example.com/shop/testdata/gen\"\n\nfunc Set() { gen.X = 1 }\n"
+	files["testdata/gen/gen.go"] = "package gen\n\nvar X int\n"
+	files[".coupling.toml"] = "[subdomains]\nsupporting = ['**']\ncore = ['testdata/**']\n[analysis]\nexclude = ['testdata/**']\n"
+
+	got := run(t, analysis.Options{Path: directoryOf(t, files), Present: present})
+
+	if got.Report.Grade != balance.GradeA || got.Files != 12 || noteNamed(got.Manifest, "packages-not-read") != "" {
+		t.Errorf("the grade is %s, of %d files, and the notes are %+v, want A of 12 files and nothing of a package that was not read", got.Report.Grade, got.Files, got.Manifest.Notes)
+	}
+}
+
+func TestAReviewReadsThePackagesBelowTestdataThatAreImportedOnBothSides(t *testing.T) {
+	files := writingTheGenerated()
+	files["web/web.go"] = "package web\n\nimport \"example.com/shop/testdata/gen\"\n\nfunc Set() { gen.X = 1 }\n"
+	files["testdata/gen/gen.go"] = "package gen\n\nvar X int\n"
+	repository := repositoryOf(t, files)
+	write(t, filepath.Join(repository, "base", "base.go"), "package base\n\nfunc H() {}\n") // the revision is read when a name is gone
+
+	got := reviewOf(t, repository, "HEAD")
+
+	if len(got.Packages) != 1 || noteNamed(got.Unknown.Manifest, "packages-not-read") != "" {
+		t.Errorf("the packages are\n%s\nand the notes %+v, want only base and nothing that was not read", packagesIn(got), got.Unknown.Manifest.Notes)
+	}
+	for _, each := range got.Unknown.AtRevision {
+		if each.Name == "packages-not-read" {
+			t.Errorf("of the revision it says %q, want nothing", each.Text)
+		}
+	}
+}
+
+// What the revision lacked is told once, whatever the reason: the notes of the others are about what is to be done now.
+func TestAComparisonTellsAModuleThatTheRevisionLacked(t *testing.T) {
+	files := writingTheGenerated()
+	files["go.mod"] = "module example.com/shop\n\nrequire example.com/x v1.0.0\n\nreplace example.com/x => ./third/x\n"
+	files["web/web.go"] = "package web\n\nimport \"example.com/x/gen\"\n\nfunc Set() { gen.X = 1 }\n"
+	repository := repositoryOf(t, files)
+	write(t, filepath.Join(repository, "third", "x", "go.mod"), "module example.com/x\n")
+	write(t, filepath.Join(repository, "third", "x", "gen", "gen.go"), "package gen\n\nvar X int\n")
+	git(t, repository, "add", "--all")
+
+	_, then, _, _ := comparedWith(t, repository, "HEAD")
+
+	want := "1 package or module with which the project is built (./third/x) had nothing to read at the revision, so what couples it with others now is told as new."
+	if got := noteNamed(then.Manifest, "packages-not-read"); got != want || noteNamed(then.Manifest, "modules-not-found") != "" {
+		t.Errorf("the notes of the revision are %+v, want %q and nothing to do about it", then.Manifest.Notes, want)
 	}
 }
 
