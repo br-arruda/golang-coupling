@@ -530,8 +530,9 @@ dimensions:
 A strong coupling is fine between neighbours, and far apart when the other hardly changes. A strong,
 far and volatile one is an issue, because a change of one side keeps reaching the other. So are a very
 large package, and one with very many dependencies or dependents, when they keep changing: the
-same count in a package that is stable is Low. The rules and the reason for each are in the decisions
-on [the dimensions](docs/decisions/ADR-003-unit-and-dimensions-in-go.md),
+same count in a package that is stable is Low. So is a package that is large only by its types and runs
+little code of its own, as the types of an API: it is told as a vocabulary. The rules and the reason
+for each are in the decisions on [the dimensions](docs/decisions/ADR-003-unit-and-dimensions-in-go.md),
 [the strength](docs/decisions/ADR-007-strength-of-a-reference-in-go.md) and
 [the issues](docs/decisions/ADR-005-issues-and-thresholds-for-packages.md).
 
