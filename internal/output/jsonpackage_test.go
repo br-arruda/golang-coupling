@@ -15,25 +15,25 @@ func TestAPackageTellsWhatIsKnownOfItAndLeavesOutWhatIsNot(t *testing.T) {
 		want   string
 	}{
 		{"a subdomain and a history that was read",
-			coupling.Traits{Functions: 3, Volatility: coupling.VolatilityEvidence{Subdomain: coupling.Core, HistoryRead: true}},
-			`"subdomain":"Core","volatility":{"level":"High","basis":"Subdomain","history":{"commits":0,"days":0,"is_cut":false}},"functions":3,"types":0`},
+			coupling.Traits{Functions: 3, Statements: 40, Volatility: coupling.VolatilityEvidence{Subdomain: coupling.Core, HistoryRead: true}},
+			`"subdomain":"Core","volatility":{"level":"High","basis":"Subdomain","history":{"commits":0,"days":0,"is_cut":false}},"functions":3,"types":0,"statements":40`},
 		{"a level that the project declared",
 			coupling.Traits{Types: 2, Volatility: coupling.VolatilityEvidence{Override: coupling.LowVolatility}},
-			`"volatility":{"level":"Low","basis":"Override"},"functions":0,"types":2`},
+			`"volatility":{"level":"Low","basis":"Override"},"functions":0,"types":2,"statements":0`},
 		{"a history that is cut",
 			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 4, Days: 3}},
-			`"volatility":{"level":"Unknown","basis":"History","history":{"commits":4,"days":3,"is_cut":true}},"functions":0,"types":0`},
+			`"volatility":{"level":"Unknown","basis":"History","history":{"commits":4,"days":3,"is_cut":true}},"functions":0,"types":0,"statements":0`},
 		{"commits that changed what others use",
 			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 9, Days: 5}, Used: usedAfter(4, 2)},
-			`"volatility":{"level":"Medium","basis":"History","history":{"commits":9,"days":5,"wide_commits":2,"commits_changing_what_others_use":4,"is_cut":false}},"functions":0,"types":0`},
+			`"volatility":{"level":"Medium","basis":"History","history":{"commits":9,"days":5,"wide_commits":2,"commits_changing_what_others_use":4,"is_cut":false}},"functions":0,"types":0,"statements":0`},
 		{"no commit that changed what others use",
 			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 9, Days: 5}, Used: usedAfter(0, 0)},
-			`"volatility":{"level":"Medium","basis":"History","history":{"commits":9,"days":5,"wide_commits":0,"commits_changing_what_others_use":0,"is_cut":false}},"functions":0,"types":0`},
+			`"volatility":{"level":"Medium","basis":"History","history":{"commits":9,"days":5,"wide_commits":0,"commits_changing_what_others_use":0,"is_cut":false}},"functions":0,"types":0,"statements":0`},
 		{"wide commits of which nobody could read what they changed",
 			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 1, Days: 1}, Used: coupling.UseEvidence{Unreadable: true, Wide: 7}},
-			`"volatility":{"level":"Low","basis":"History","history":{"commits":1,"days":1,"wide_commits":7,"is_cut":false}},"functions":0,"types":0`},
+			`"volatility":{"level":"Low","basis":"History","history":{"commits":1,"days":1,"wide_commits":7,"is_cut":false}},"functions":0,"types":0,"statements":0`},
 		{"nothing that says how volatile it is",
-			coupling.Traits{}, `"volatility":{"level":"Unknown","basis":"None"},"functions":0,"types":0`},
+			coupling.Traits{}, `"volatility":{"level":"Unknown","basis":"None"},"functions":0,"types":0,"statements":0`},
 	} {
 		project := analyzed(module)
 		project.AddPackage(order)

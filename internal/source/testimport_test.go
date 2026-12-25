@@ -72,7 +72,7 @@ func TestATestFileGivesNothingButWhatItImports(t *testing.T) {
 		t.Errorf("the couplings are %v, want none", couplings)
 	}
 	pkg := coupling.Package{ImportPath: "example.com/a/p", ModulePath: "example.com/a"}
-	if traits, _ := got.Project.Traits(pkg); !reflect.DeepEqual(traits, coupling.Traits{Directory: filepath.Join(root, "p")}) {
+	if traits, _ := got.Project.Traits(pkg); !reflect.DeepEqual(traits, coupling.Traits{Directory: filepath.Join(root, "p"), ReadWhole: true}) {
 		t.Errorf("the package has %+v, want nothing of its tests", traits)
 	}
 	if !slices.Equal(got.Unparsed, without.Unparsed) || !slices.Equal(got.TypeErrors, without.TypeErrors) || got.OutsideNotRead {
