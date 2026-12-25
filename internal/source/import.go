@@ -2,6 +2,7 @@ package source
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"path"
 	"regexp"
@@ -62,6 +63,8 @@ func (r *reader) target(importPath string) coupling.Package {
 type nameUse struct {
 	reference coupling.Reference
 	of        declaredWith
+	// embedding are the types that are an interface with this name in it.
+	embedding []token.Pos
 }
 
 // addOutside adds the reference of a name of a package that was not read, which the package in front of it tells. When
@@ -76,7 +79,7 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 	of := declaredWithName(selector.Sel, around)
 	meaning := u.meaningOf(qualifier, around)
 	if meaning == nil || meaning.Parent() == types.Universe {
-		u.undeclared[qualifier.Name] = append(u.undeclared[qualifier.Name], nameUse{reference, of})
+		u.undeclared[qualifier.Name] = append(u.undeclared[qualifier.Name], nameUse{reference, of, interfacesAround(around)})
 		return
 	}
 	pkg, ok := meaning.(*types.PkgName)
@@ -112,18 +115,22 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 // keepWithLost keeps where something is declared with a name that was not found in a package of the project. An interface that another
 // one embeds has no declaration there, so it is of the type that has it.
 func (u *user) keepWithLost(name *ast.Ident, around []ast.Node) {
-	for _, at := range declaredWithName(name, around).at {
+	for _, at := range slices.Concat(declaredWithName(name, around).at, interfacesAround(around)) {
 		u.withLost[at] = true
 	}
-	for i, node := range around {
-		spec, isType := node.(*ast.TypeSpec)
-		if !isType || i+1 == len(around) {
-			continue
-		}
-		if _, isInterface := around[i+1].(*ast.InterfaceType); isInterface {
-			u.withLost[spec.Name.Pos()] = true
+}
+
+// interfacesAround are where the types are declared that are an interface and that hold this place.
+func interfacesAround(around []ast.Node) []token.Pos {
+	var at []token.Pos
+	for i, node := range around[:len(around)-1] {
+		if spec, isType := node.(*ast.TypeSpec); isType {
+			if _, isInterface := around[i+1].(*ast.InterfaceType); isInterface {
+				at = append(at, spec.Name.Pos())
+			}
 		}
 	}
+	return at
 }
 
 // addWriteOf adds the reference to a name that was not found when it is a write: Go lets a file write nothing of another
@@ -195,6 +202,11 @@ func (u *user) attribute(name string, to *imported) {
 	for _, each := range u.undeclared[name] {
 		u.add(u.target(to.path), each.reference)
 		u.explainByImport(each.of, to.path, each.reference.Name)
+		if u.unreadFor(u.pkg, to.path) != nil {
+			for _, at := range each.embedding {
+				u.withLost[at] = true
+			}
+		}
 	}
 	to.name = name
 	u.used[name] = true

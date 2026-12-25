@@ -71,7 +71,7 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 			before := len(u.lost)
 			u.addLostOfPackage(pkg.types, at.withoutParentheses(), name)
 			if isInFront {
-				u.inFront = append(u.inFront, lostInFront{u.lost[before:len(u.lost):len(u.lost)], name, slices.Clone(around)})
+				u.inFront = append(u.inFront, lostInFront{slices.Clone(u.lost[before:]), name, slices.Clone(around)})
 				u.lost = u.lost[:before]
 			} else {
 				u.keepWithLost(name, around)
