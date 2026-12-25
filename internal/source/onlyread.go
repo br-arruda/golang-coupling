@@ -82,17 +82,12 @@ func (u *user) lacksAnyBeside(declaration ast.Node, name *ast.Ident) bool {
 			if object, isType := u.info.Uses[node].(*types.TypeName); isType {
 				lacks = lacks || object.Type().Underlying() == types.Typ[types.Invalid]
 			}
-			isSelected := len(around) > 0 && isSelectorOf(around[len(around)-1], node)
-			lacks = lacks || node != name && !isSelected && u.importsWithADot() && u.info.ObjectOf(node) == nil
+			_, isOfSelector := around[len(around)-1].(*ast.SelectorExpr) // which is looked at whole
+			lacks = lacks || node != name && !isOfSelector && u.importsWithADot() && u.info.ObjectOf(node) == nil
 		}
 		return !lacks
 	})
 	return lacks
-}
-
-func isSelectorOf(node ast.Node, name *ast.Ident) bool {
-	selector, ok := node.(*ast.SelectorExpr)
-	return ok && selector.Sel == name
 }
 
 // mayBeOfProject says whether what is in front of a name that was not found is a package of the project, read or not. Of one that nothing

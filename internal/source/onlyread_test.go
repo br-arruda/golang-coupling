@@ -75,6 +75,7 @@ func TestAUseOfALostNameOnlyReadsItWhereTheFileShowsThatNothingElseIsDone(t *tes
 		"a conversion through a type of a package of the project that is not there": {"import \"example.com/a/absent\"\n\nfunc f(a *int) { _ = (*store.Gone)(absent.P(a)) }", false},
 		"a call with one value, in a function that has another lost name":           {"func f() { store.Gone(store.Lost()) }", false},
 		"with a dot, a conversion through another name that nothing declares":       {"import . \"example.com/a/store\"\n\nfunc f(a *int) { _ = (*Gone)(Lost(a)) }", false},
+		"with a dot, a call with a value from outside":                              {"import . \"example.com/a/store\"\n\nfunc f(c outside.T) { Gone(c) }", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			reading := readUse(t, test.code)
@@ -101,14 +102,16 @@ func TestAConversionThroughALostNameMayBeOneThroughUnsafe(t *testing.T) {
 		code string
 		may  bool
 	}{
-		"through a lost name":                           {"func f(a *int) { _ = (*store.Item)(store.Lost(a)) }", true},
-		"through unsafe and a lost name":                {"func f(a *int) { _ = (*store.Item)(unsafe.Pointer(store.Lost(a))) }", true},
-		"through a variable of a lost type":             {"func f(a *int) { var p store.Lost = a; _ = (*store.Item)(p) }", true},
-		"through a type that is a pointer":              {"func f(a *int) { _ = store.Ref(store.Lost(a)) }", true},
-		"of a pointer that is known":                    {"func f(a *int) { store.Lost(); _ = (*store.Item)(a) }", false},
-		"of a value from outside, with no lost name":    {"func f() { _ = (*store.Item)(outside.F()) }", false},
-		"of a type that is only named":                  {"func f(i *store.Item) { store.Lost(i) }", false},
-		"of a type in a conversion that is shown whole": {"func f(a *int) { _ = (*store.Item)(unsafe.Pointer(a)) }", false},
+		"through a lost name":                            {"func f(a *int) { _ = (*store.Item)(store.Lost(a)) }", true},
+		"through unsafe and a lost name":                 {"func f(a *int) { _ = (*store.Item)(unsafe.Pointer(store.Lost(a))) }", true},
+		"through a variable of a lost type":              {"func f(a *int) { var p store.Lost = a; _ = (*store.Item)(p) }", true},
+		"through a type that is a pointer":               {"func f(a *int) { _ = store.Ref(store.Lost(a)) }", true},
+		"of a pointer that is known":                     {"func f(a *int) { store.Lost(); _ = (*store.Item)(a) }", false},
+		"of a value from outside, with no lost name":     {"func f() { _ = (*store.Item)(outside.F()) }", false},
+		"of a type that is only named":                   {"func f(i *store.Item) { store.Lost(i) }", false},
+		"of a type in a conversion that is shown whole":  {"func f(a *int) { _ = (*store.Item)(unsafe.Pointer(a)) }", false},
+		"of a pointer that is given back its type":       {"func f(i *store.Item) { _ = (*store.Item)(unsafe.Pointer(i)) }", false},
+		"of an unsafe pointer that comes by a lost name": {"func f(a *int) { var p unsafe.Pointer = unsafe.Pointer(store.Lost(a)); _ = (*store.Item)(p) }", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			reading := readUse(t, test.code)
