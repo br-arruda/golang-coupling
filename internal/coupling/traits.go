@@ -10,6 +10,8 @@ type Traits struct {
 	Command bool
 	// Functions is the number of its package-level functions, without the methods.
 	Functions int
+	// Methods is the number of its methods that have a body.
+	Methods int
 	// Types is the number of its named types.
 	Types int
 	// Statements is the number of those of its own code, in its functions, its methods and its function literals.
