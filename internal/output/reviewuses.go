@@ -22,8 +22,12 @@ func (r Review) usesOf(declaration review.Declaration) []string {
 		when = " at " + r.Revision
 	}
 	var lines []string
-	if declaration.Unkeyed {
-		lines = append(lines, "  A literal with no keys depends on the order and on the number of its fields, and one of them is not as it was.")
+	switch {
+	case declaration.NoStruct:
+		lines = append(lines, "  A literal with no keys was found, and the type is no longer written as a struct with fields for it to give: "+
+			"whether it still compiles, and still means the same, is not told.")
+	case declaration.Unkeyed:
+		lines = append(lines, "  A literal with no keys depends on the number, the order and the types of its fields, and one of these is not as it was.")
 	}
 	switch {
 	case len(uses.Found) > 0:
@@ -48,6 +52,9 @@ func (r Review) usesOf(declaration review.Declaration) []string {
 	case uses.LiteralsUnder != "":
 		lines = append(lines, fmt.Sprintf("  No use that writes this name was found to be left in the working tree. "+
 			"The literals of %[1]s with no keys, which write none, are told under %[1]s.", uses.LiteralsUnder))
+	case isGone && declaration.Kind == coupling.TypeDeclaration && hasUnkeyed(uses.Found):
+		lines = append(lines, "  No use that writes this name was found to be left in the working tree. "+
+			"A literal with no keys may be left that has another name for the type.")
 	case isGone && len(uses.Found) > 0:
 		lines = append(lines, "  No use in the working tree was found to be left without it.")
 	}
@@ -58,6 +65,13 @@ func (r Review) usesOf(declaration review.Declaration) []string {
 // through something else, and then uses its methods and its fields.
 func isNameable(declaration review.Declaration) bool {
 	return declaration.Kind != coupling.TypeDeclaration || token.IsExported(declaration.Name)
+}
+
+// hasUnkeyed says whether a use is a value in a struct literal with no keys.
+func hasUnkeyed(users []review.User) bool {
+	return slices.ContainsFunc(users, func(each review.User) bool {
+		return slices.ContainsFunc(each.References, func(each review.Reference) bool { return each.Unkeyed })
+	})
 }
 
 func referencesOf(users []review.User) int {

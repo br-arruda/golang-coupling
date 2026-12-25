@@ -4,10 +4,11 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
+	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,11 +32,11 @@ func indexToRead(directory string) (file string, remove func(), err error) {
 		return file, func() {}, nil // git takes an index that is not there as an empty one
 	}
 	if err != nil {
-		return "", nil, fmt.Errorf("%w: %w", ErrGitFailed, err)
+		return "", nil, UnreadIndex{"cannot be read: " + err.Error()}
 	}
 	whole, err := wholeIndex(directory, gitDirectory, content)
 	if err != nil {
-		return "", nil, fmt.Errorf("the index of the repository: %w", err)
+		return "", nil, err
 	}
 	return copyOfIndex(file, whole)
 }
@@ -77,9 +78,9 @@ func wholeIndex(directory, gitDirectory string, content []byte) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	identity := 20 // bytes
+	identity := sha1.Size
 	if strings.TrimSpace(format) == "sha256" {
-		identity = 32
+		identity = sha256.Size
 	}
 	entries, shared, err := entriesIn(content, identity)
 	if err != nil {
@@ -126,8 +127,25 @@ const (
 	programMode   = 0o100755
 )
 
+// UnreadIndex is why what needs the index of the repository was not read: a copy of it was needed and could not be made.
+type UnreadIndex struct {
+	// Why follows "the index of the repository".
+	Why string
+}
+
+// IndexRemedy is what tells a person which of the two is to be mended.
+const IndexRemedy = "see what `git status` says of it and, where it reads it, install a newer golang-coupling"
+
+func (u UnreadIndex) Error() string { return u.Reason() + "; " + IndexRemedy }
+
+// Reason is the error without its remedy.
+func (u UnreadIndex) Reason() string { return "the index of the repository " + u.Why }
+
 // errUnknownIndex is of an index that is damaged, or of a form that did not exist when this was written.
-var errUnknownIndex = fmt.Errorf("%w: its form is not known", ErrGitFailed)
+var errUnknownIndex = UnreadIndex{"has a form that is not known here, so it is damaged or of a newer git"}
+
+// errOtherPart is of an index in two parts that git refuses, or reads as if the shared one were not there.
+var errOtherPart = UnreadIndex{"is in two parts, and does not name the shared one that is there"}
 
 // unread is what is left to read of an index. After its end it gives zeros, and says so.
 type unread struct {
@@ -230,11 +248,14 @@ func joined(entries []indexed, shared []byte, gitDirectory string, identity int)
 	rest := &unread{left: shared}
 	name := rest.next(identity)
 	if len(bytes.Trim(name, "\x00")) == 0 {
-		return entries, nil
+		return nil, errOtherPart // as index.skipHash leaves it, and git then reads only what changed
 	}
 	content, err := os.ReadFile(filepath.Join(gitDirectory, "sharedindex."+hex.EncodeToString(name)))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrGitFailed, err)
+		return nil, UnreadIndex{"has a shared part that cannot be read: " + err.Error()}
+	}
+	if !bytes.HasSuffix(content, name) {
+		return nil, errOtherPart // its sum is its name
 	}
 	all, _, err := entriesIn(content, identity)
 	if err != nil {
@@ -379,8 +400,7 @@ func modeInIndex(mode uint32) uint32 {
 	}
 }
 
-// written gives an index in the form 3 with these entries, in the order that git wants, and no sum at its end, which git
-// takes as one that was left out.
+// written gives an index in the form 3 with these entries, in the order that git wants, and their sum at its end.
 func written(entries []indexed, identity int) []byte {
 	slices.SortStableFunc(entries, func(a, b indexed) int {
 		return cmp.Or(strings.Compare(a.path, b.path), cmp.Compare(a.flags&stageOfFlag, b.flags&stageOfFlag))
@@ -401,5 +421,10 @@ func written(entries []indexed, identity int) []byte {
 		content = append(content, each.path...)
 		content = append(content, make([]byte, 8-(len(content)-start)%8)...) // at least one zero
 	}
-	return append(content, make([]byte, identity)...)
+	if identity == sha256.Size {
+		sum := sha256.Sum256(content)
+		return append(content, sum[:]...)
+	}
+	sum := sha1.Sum(content) // NOSONAR go:S4790: the sum that git has at the end of an index, which protects nothing
+	return append(content, sum[:]...)
 }

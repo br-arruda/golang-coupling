@@ -1,7 +1,7 @@
 # ADR-002 — The command, the layout of the module and its checks
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24: which git commands are used and what they ask of git, the release check, and the finding of SonarQube about the `PATH`; and what the command prints is one thing at a time, by one table of its flags
+**Status:** Accepted — revised in place on 2026-12-24: which git commands are used and what they ask of git, the release check, and the finding of SonarQube about the `PATH`; and what the command prints is one thing at a time, by one table of its flags. Revised again with bugs 90 and 99 and story 95: the oldest git that is supported and the job that tests with it, what keeps git from writing while it reads an index, and the linters of the workflows and of the scripts
 
 ## Context
 
@@ -43,6 +43,11 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
 - `mise run check` is the one command for a person, an agent and CI: formatting (`gofmt`), `go vet`,
   `golangci-lint` and the tests, which write the coverage profile `coverage/go.out`.
 - `mise.toml` pins the versions of the tools that are not Go itself.
+- The check also lints the workflows and the scripts, with `actionlint` 1.7.12, `shellcheck` 0.12.0
+  at its lowest level, `style`, and `zizmor` 1.33.1, which runs offline so that a commit has the
+  same answer on every day. They are tools of the `lint` task alone, so no other task installs them.
+  The jobs of the release use no cache, because a workflow that publishes should take nothing that
+  another run left (story 95).
 - GitHub Actions runs the check on Linux for every pull request and every push to `master`, builds
   and tests on macOS on Intel and on Windows, and runs the SonarQube Cloud scan (organization
   `br-arruda`, region `us`), which waits for the quality gate. The actions are pinned by commit.
@@ -72,16 +77,40 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   not known; a file under Git LFS is known by the checksum in its pointer, and a Go file is
   compared by its own text. A filter with "=" in its name cannot be turned off, and ends the
   command with an error (bug 83).
+- Git can write while it only reads, when it reads the index. For a sparse index it writes the lists
+  of the directories among the objects, or renews the dates of those that it has; for a split one it
+  renews the date of the shared part; and a full one it may make sparse in memory, with the same
+  effect. The commands used here that read the index are `check-attr`, `check-ignore`, `diff-index`,
+  `diff-tree`, `ls-files` and `status`, and `rev-parse` and `cat-file` do so for a name that starts
+  with ":", which is refused. Those six read a whole copy of a sparse or split index, kept in the
+  temporary directory while the command runs, and `index.sparse` is off for every command. Every
+  other command is given no index, so one that is added later and reads it fails, and does not
+  write. The commands that decide what a sparse checkout leaves out before git 2.41 (`update-index`,
+  `sparse-checkout reapply`, `ls-files`) work on an index of their own in the temporary directory.
+  The others that are used (`cat-file`, `config`, `for-each-ref`, `hash-object` without `-w`,
+  `ls-tree`, `merge-base`, `rev-list`, `sparse-checkout check-rules`, `version`) read no index. The
+  copy is made by code of the tool that reads and writes the format of the index, and an index in a
+  form that it does not know ends what needs it with an error, never with a guess. The checksum of
+  an index is not looked at, as git does not look at it when it reads; only `git fsck` does. That of
+  the shared part of a split index is its name, and one that differs is refused, as git refuses it.
+  So is a split index with no name for its shared part, as `index.skipHash` leaves it, which git
+  reads as if it had only what changed. The copy has a checksum that holds (bug 99).
 - The only other program is the one that opens the browser for `--web`, the opener of the system,
   started in one place and never with `--no-open` (ADR-009). A test fails when a third place starts
   a program.
 - The history is read with the plumbing commands of git (`rev-parse`, `rev-list`, `diff-tree`), whose
   output does not follow the settings of a person, and never by the words of a message of git, which
-  change with its version and its language. The oldest git that was tried is 2.30, in a container
-  and by hand: the reading of the history and the turning off of the filters work there, and twelve
-  tests fail, nine of them about sparse checkouts, whose rules git answers only since 2.41, and one
-  about the remedy that the command prints for a partial clone. Nothing of the repository runs the
-  tests with an old git, so which git the tool supports is not yet decided nor proven (bug 90).
+  change with its version and its language.
+- The oldest git that is supported is 2.34, the one of Ubuntu 22.04. A job of the workflow runs
+  every test with it, in a container, and `mise run oldest-git-check` does the same on a machine
+  with Docker. With an older one no history and no revision is read: an analysis goes on and says
+  which git it found and which it needs, with the history told as not read, and what needs a
+  revision ends with the same words and the exit code 1. Such a git is still asked where the
+  repository is and what its checkout leaves out (`rev-parse` and `ls-files`, and `cat-file` for a
+  sparse index), because without that the code that is left out would look as if nobody had it; git
+  2.30.6 answers it rightly. A version that cannot be read is taken as supported. As first written
+  here, the oldest git that was tried was 2.30, by hand, where twelve tests failed and nothing of
+  the repository ran them (bug 90).
 - `git` is found through the `PATH` of the person, as the `go` command finds it. SonarQube reports that
   as a vulnerability (`go:S4036`); the finding is accepted where it is raised, with a `NOSONAR`
   comment that says why: an absolute path would not work on every system, the `PATH` is the person's
@@ -92,6 +121,12 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
 - `git --attr-source` with an empty tree, to turn the filters off — rejected: it needs git 2.40,
   leaves the attributes of `.git/info` in force, and would lose the conversion of the ends of
   lines, which git does by itself and which a file that did not change depends on.
+- A directory of objects of the tool's own, with that of the repository as an alternate, so that
+  what git writes while it reads an index goes there — rejected: git still renews the dates of the
+  objects in the alternate.
+- `git ls-files --sparse`, which reads a sparse index without filling it — rejected: git 2.34 does
+  not have it, it writes too when a file is there against the rules of the checkout, and the other
+  commands that read the index would still write.
 - `main` at the root of the module, for the shortest `go install` line — rejected: the owner's other
   Go project uses `cmd/<binary>` with `internal/`, and one convention across their projects is worth
   more than a shorter line.

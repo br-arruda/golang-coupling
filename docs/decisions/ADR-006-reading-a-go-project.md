@@ -1,7 +1,7 @@
 # ADR-006 — How a Go project is read: types from source, with nothing compiled
 
 **Date:** 2026-12-24
-**Status:** Accepted — revised in place on 2026-12-24, after its review and story 12: the person chooses the reading of the packages outside the project, and a package belongs to the nearest module at or above it. Revised again after bug 91: a module of another repository below the analyzed one is of the project only where the build takes it from there
+**Status:** Accepted — revised in place on 2026-12-24, after its review and story 12: the person chooses the reading of the packages outside the project, and a package belongs to the nearest module at or above it. Revised again after bug 91: a module of another repository below the analyzed one is of the project only where the build takes it from there. Revised again with bug 98: a generic type that grows with no end is found before the check, so that the reading ends
 
 ## Context
 
@@ -89,7 +89,12 @@ read the code.
    downloaded, a project that asks for a newer Go) the command fails and says why. It never falls
    back in silence: what is on a machine must not change the findings of a commit (contract).
 
-**An error of types never stops a reading.** The references that were resolved are kept.
+**An error of types never stops a reading.** The references that were resolved are kept. A generic
+type that embeds an ever larger instance of itself is refused by Go, but its type checker looks for
+a missing member of it without end. The rule of Go, a cycle of instances that grows, is looked for
+before the check. The embedded fields on such a cycle are read as fields with a name, so the members
+that they would promote are not found, and the package is told among those with errors of types
+(bug 98).
 
 **Every report says what the reading left out:** the platform; the files left out, by reason; the
 directories with more than one package name; the part of a module outside the analyzed directory;

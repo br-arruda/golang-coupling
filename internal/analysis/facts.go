@@ -29,22 +29,7 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 
 // factsOfReading gathers what was not taken and what could not be read of the code.
 func factsOfReading(settings rules, found *source.Discovery, reading *source.Reading) manifest.Facts {
-	facts := factsOfFiles(settings, found)
-	facts.OutsideNotRead = reading.OutsideNotRead
-	facts.PackagesNotRead = notFound(settings, found.Root, reading.Unread)
-	facts.Unreadable = append(facts.Unreadable, unparsed(reading)...)
-	shown := reading.Project.DisplayNames()
-	facts.TypeErrors = typeErrors(reading, shown)
-	facts.ImportCycles = importCycles(reading, shown)
-	facts.Untied, facts.UntiedNames = untiedIn(reading.Untied)
-	facts.Missing, facts.MissingNames = untiedIn(reading.Missing)
-	facts.UntiedAlone, facts.UntiedAloneNames = untiedIn(reading.Alone)
-	return facts
-}
-
-// factsOfFiles gathers what the search for the files did not take, before any of them is read whole.
-func factsOfFiles(settings rules, found *source.Discovery) manifest.Facts {
-	return manifest.Facts{
+	facts := manifest.Facts{
 		Platform:             source.Platform(),
 		PartialModule:        partialModule(found),
 		ConfigurationOutside: outside(settings.analyzed, settings.File()),
@@ -61,9 +46,19 @@ func factsOfFiles(settings rules, found *source.Discovery) manifest.Facts {
 		OutsideModules:       leftOut(found, source.OutsideModules),
 		Unmatched:            unmatched(settings, found),
 	}
+	facts.OutsideNotRead = reading.OutsideNotRead
+	facts.PackagesNotRead = notFound(settings, found.Root, reading.Unread)
+	facts.Unreadable = append(facts.Unreadable, unparsed(reading)...)
+	shown := reading.Project.DisplayNames()
+	facts.TypeErrors = typeErrors(reading, shown)
+	facts.ImportCycles = importCycles(reading, shown)
+	facts.Untied, facts.UntiedNames = untiedIn(reading.Untied)
+	facts.Missing, facts.MissingNames = untiedIn(reading.Missing)
+	facts.UntiedAlone, facts.UntiedAloneNames = untiedIn(reading.Alone)
+	return facts
 }
 
-// whyNoHistory gives the reason and, when git failed, its words.
+// whyNoHistory gives the reason and, when it needs more than that, the words of the error.
 func whyNoHistory(err error) (reason manifest.NoHistory, words string) {
 	switch {
 	case err == nil:
@@ -76,6 +71,8 @@ func whyNoHistory(err error) (reason manifest.NoHistory, words string) {
 		return manifest.NoGit, ""
 	case isOldGit(err):
 		return manifest.OldGit, err.Error()
+	case whyUnread(err) != "":
+		return manifest.UnreadIndex, whyUnread(err)
 	case lackingIn(err) != "":
 		return manifest.PartialClone, ""
 	default:
@@ -86,6 +83,14 @@ func whyNoHistory(err error) (reason manifest.NoHistory, words string) {
 func isOldGit(err error) bool {
 	_, isOld := errors.AsType[churn.OldGit](err)
 	return isOld
+}
+
+// whyUnread says what the index of the repository is, when that is the error, and is empty when it is another or there is none.
+func whyUnread(err error) string {
+	if index, isUnread := errors.AsType[churn.UnreadIndex](err); isUnread {
+		return index.Reason()
+	}
+	return ""
 }
 
 // lackingIn is what a partial clone does not have, when that is the error, and empty when it is another or there is none.

@@ -14,7 +14,9 @@ of [cargo-coupling](https://github.com/nwiizo/cargo-coupling), which does the sa
 
 ## Install
 
-It needs `git` to read the history of a project, and nothing else to run.
+It needs `git` 2.34 or newer to read the history of a project, and nothing else to run. With an older one
+the analysis goes on and says that the history was not read, and what compares with a revision ends by
+saying which git it found and which it needs.
 
 With Go 1.27 or later:
 
@@ -101,8 +103,8 @@ Grade: A | Balance Score: 1.00/1.00 | Packages: 11
 Why this grade: No graded coupling issues across 25 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  25 between packages of the project / 142 to packages outside it, not in the shares below
-  Strength:   Contract 16% / Model 84% / Functional 0% / Intrusive 0%
+  Couplings:  25 between packages of the project / 146 to packages outside it, not in the shares below
+  Strength:   Contract 12% / Model 88% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 48% / Medium 0% / High 52%
 
@@ -122,7 +124,7 @@ Run-specific notes:
 
 | Part | What it means |
 |---|---|
-| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in three cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out; or the project is built with the code of a git submodule that is not checked out |
+| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in four cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out; the project is built with the code of a git submodule that is not checked out; or the code imports a package of the project of which nothing was found to read |
 | Balance Score | The mean of the couplings, each from 0 to 1. It is 0.99 or 1.00 on the projects that the tool is validated on, and the grade does not come from it |
 | Why this grade | The issues that weigh the most, and what kept the grade from being better |
 | 3-Dimensional Analysis | The couplings by what one package knows of the other, by how far apart they are, and by how often the other changes |
@@ -225,11 +227,15 @@ Blocking New/Worsened Issues:
 
 ### What a change declares: `--changed-since REF`
 
-The functions, types, fields and other names that the working tree added, removed or changed since a
-revision, and whether other packages can see them. Under each name that was removed or changed, and
-that other packages can see, are the places where they use it: those of now or, for one that was
-removed, those at the revision and those that are left. Where none was found, it says what could hide
-one.
+It starts with the issues that are new, worsened or resolved since the revision, the same that
+`--baseline` tells, those of the packages that changed first; it always exits with 0, and names the
+command to use as a gate. Then come the functions, types, fields and other names that the working tree
+added, removed or changed since the revision, and whether other packages can see them. Under each name
+that was removed or changed, and that other packages can see, are the places where they use it: those of
+now or, for one that was removed, those at the revision and those that are left. Where none was found,
+it says what could hide one. It also names the packages whose tests may cover the change, with the
+`go test` command that runs them, written so that it can be pasted: they are candidates, none was run,
+and a changed package with no test file is told as such.
 
 <!-- output in the reviewed shop; from "./internal/store"; to "./internal/tax" -->
 ```console

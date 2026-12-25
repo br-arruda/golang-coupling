@@ -31,6 +31,7 @@ mise run readme         # the outputs that the README shows, written again as th
 mise run coupling       # the coupling of this repository, by the command built from this source
 mise run release-check  # the archives and the images of every platform, built and not published; it needs Docker
 mise run install-check  # the command installed from this commit, as `go install` does from GitHub
+mise run oldest-git-check  # the tests with the oldest git that is supported, in a container; it needs Docker
 
 go test ./internal/balance                 # the tests of one package
 go run ./cmd/golang-coupling --help        # every flag, with what it goes with and what it refuses
@@ -46,7 +47,7 @@ The command prints the report, or one of these in its place:
 | `--ai` | A short text for a coding agent |
 | `--check` | A quality gate, which fails with the exit code 1 |
 | `--baseline REF` | The issues that are new, resolved or worsened since a revision; with `--check`, a gate on them |
-| `--changed-since REF` | What changed since a revision in what each package declares |
+| `--changed-since REF` | What changed since a revision: the issues that the change made, and what each package declares |
 | `--history[=N]` | The grade at commits spread across the window of the history |
 | `--hotspots[=N]` | The packages to look at first |
 | `--impact PACKAGE` | What a change of a package would reach |
@@ -67,7 +68,7 @@ The command prints the report, or one of these in its place:
 | `internal/analysis` | Joins the reading, the history, the configuration and the model into one answer |
 | `internal/manifest` | Tells what was not analyzed |
 | `internal/output` | Writes the answer: the texts and the documents |
-| `internal/web` | Serves the web panel: its pages, which are in the binary, the document that they show, and the lines of code around a place that the evidence of an issue names |
+| `internal/web` | Serves the web panel: its pages, which are in the binary, the document that they show, the whole report, and the lines of code around a place that the evidence of an issue names |
 | `cmd/golang-coupling` | Reads the command line and chooses what is printed |
 
 `.coupling.toml` says which of them are the core of the tool, which support it and which are plumbing,
