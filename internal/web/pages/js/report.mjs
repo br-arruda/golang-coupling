@@ -1,0 +1,62 @@
+import { el } from './dom.mjs';
+import { FIRST_OF_A_LIST, command, heading, listOf, page, project, withoutParts } from './parts.mjs';
+import { addressOf } from './route.mjs';
+import { hasColumnsOfPaths, wideTable, words } from './table.mjs';
+
+const CONTENTS = 'contents';
+const linkTo = ({ address, title }) => el('a', { href: addressOf('report', '', address) }, title);
+
+/** The page of the report: what the server gave, why it gave nothing after so many tries, or that it is awaited. */
+export function reportPage(panel, { told, why, isTrying, tries }, open) {
+    if (told) {
+        return page(panel, told.title, el('div', { class: 'page' },
+            el('header', { class: 'title' }, project(panel), heading(told.title), told.blocks.map((block, i) => drawn(block, `title-${i}`, '', open))),
+            el('div', { class: 'report' }, contents(told.sections), el('div', { class: 'text' }, told.sections.map(each => sectionOf(each, open))))));
+    }
+    const waits = 'Loading the report…';
+    const failed = tries > 1 ? `The report still could not be loaded, after ${tries} tries.` : 'The report could not be loaded.';
+    return withoutParts(page(panel, 'Report', el('div', { class: 'page' },
+        el('header', { class: 'title' }, project(panel), heading('Report')),
+        why ? el('div', { class: 'failure' },
+            el('p', null, `${failed} The command that serves this panel may have ended (${why}).`),
+            el('p', null, 'Start it again, then try again: ', command('golang-coupling --web')),
+            el('button', { type: 'button', 'data-does': 'report', 'aria-disabled': Boolean(isTrying) }, isTrying ? 'Trying…' : 'Try again'))
+            : el('p', { class: 'quiet' }, waits)), why && !isTrying ? failed : waits));
+}
+
+/** A link to each section, with those of the third level below the one that they are a part of. */
+function contents(sections) {
+    const groups = [];
+    for (const section of sections) {
+        if (section.level === 2 || groups.length === 0) groups.push({ section, parts: [] });
+        else groups.at(-1).parts.push(section);
+    }
+    return el('nav', { class: 'contents', 'aria-labelledby': CONTENTS },
+        el('h2', { id: CONTENTS, tabindex: '-1' }, 'Contents'),
+        el('ul', null, groups.map(({ section, parts }) => el('li', null, linkTo(section),
+            parts.length ? el('ul', null, parts.map(part => el('li', null, linkTo(part)))) : null))));
+}
+
+function sectionOf({ level, title, address, blocks }, open) {
+    return el('section', { 'aria-labelledby': address },
+        el(level === 2 ? 'h2' : 'h3', { id: address, tabindex: '-1' }, title),
+        blocks.map((block, i) => drawn(block, `${address}-list-${i}`, address, open)),
+        blocks.length ? el('p', { class: 'back' }, linkTo({ address: CONTENTS, title: 'Back to the contents' })) : null);
+}
+
+/** A block of the report. A list or a table has the name of its section. */
+function drawn(block, id, address, open) {
+    switch (block.kind) {
+    case 'list':
+        return listOf(block.items, FIRST_OF_A_LIST, id, open, items => points(items, id));
+    case 'table':
+        return listOf(block.rows ?? [], FIRST_OF_A_LIST, id, open, rows => wideTable(block, rows, id, address, hasColumnsOfPaths(block)));
+    case 'quote':
+        return el('blockquote', null, words(block.text));
+    default:
+        return el('p', null, words(block.text));
+    }
+}
+
+const points = (items, id) => el('ul', { class: 'points', ...(id && { id }) }, items.map(({ text, items: below }) =>
+    el('li', { tabindex: '-1' }, words(text), below ? points(below) : null)));

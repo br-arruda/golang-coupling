@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -48,12 +49,38 @@ func workspaceAbove(directory string) []workspace {
 	return nil
 }
 
+// isOutOfWorkspace says whether the go.work that the go command finds from the home of a module, or from the analyzed directory
+// when the module starts above it, does not use the module. One above the repository is not looked at.
+func (d *Discovery) isOutOfWorkspace(module Module, home string) bool {
+	from := home
+	if from == "" {
+		from = d.Root
+	}
+	var nearest workspace
+	for _, each := range d.workspaces {
+		if isIn(each.directory, from) && len(each.directory) > len(nearest.directory) {
+			nearest = each
+		}
+	}
+	if nearest.directory == "" {
+		above := workspaceAbove(d.Root)
+		if len(above) == 0 {
+			return false
+		}
+		nearest = above[0]
+	}
+	return !nearest.uses(module)
+}
+
+// uses says whether the workspace has the module.
+func (w workspace) uses(module Module) bool {
+	return slices.ContainsFunc(directives(w.goWork, "use"), func(words []string) bool { return len(words) > 0 && w.at(words[0]) == module.Dir })
+}
+
 // markReplaced marks what the workspace replaces for this module, when it uses it.
 func (w workspace) markReplaced(module Module, required map[string]coupling.Requirement) {
-	for _, words := range directives(w.goWork, "use") {
-		if len(words) > 0 && w.at(words[0]) == module.Dir {
-			markReplaced(required, w.goWork)
-		}
+	if w.uses(module) {
+		markReplaced(required, w.goWork)
 	}
 }
 

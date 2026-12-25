@@ -9,13 +9,18 @@ import (
 	"testing"
 )
 
-const address, document = "127.0.0.1:3000", `{"project":"<shop>"}`
+const (
+	address        = "127.0.0.1:3000"
+	document       = `{"project":"<shop>"}`
+	reportDocument = `{"title":"Report of <shop>"}`
+)
 
 func TestTheServerGivesThePagesAndTheDocument(t *testing.T) {
 	for path, want := range map[string]struct{ kind, text string }{
 		"/":            {"text/html; charset=utf-8", "<!DOCTYPE html>"},
 		"/favicon.svg": {"image/svg+xml", "<svg "},
 		"/api/panel":   {"application/json", document},
+		"/api/report":  {"application/json", reportDocument},
 	} {
 		answer := ask(http.MethodGet, address, path)
 
@@ -38,7 +43,7 @@ func TestWhatIsNoFileOfThePanelIsNotFound(t *testing.T) {
 // the Host of what it asks.
 func TestARequestMadeToAnotherAddressIsRefused(t *testing.T) {
 	for _, host := range []string{"evil.example:3000", "localhost:3000", "127.0.0.1", "127.0.0.1:3001", "127.0.0.1:3000.evil.example", "[::1]:3000", ""} {
-		for _, path := range []string{"/", "/api/panel"} {
+		for _, path := range []string{"/", "/api/panel", "/api/report"} {
 			answer := ask(http.MethodGet, host, path)
 
 			text := answer.Body.String()
@@ -133,6 +138,6 @@ func ask(method, host, path string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, "/", nil)
 	request.URL.Path, request.Host = path, host
 	answer := httptest.NewRecorder()
-	handler(address, Analyzed{Document: []byte(document)}).ServeHTTP(answer, request)
+	handler(address, Analyzed{Document: []byte(document), Report: []byte(reportDocument)}).ServeHTTP(answer, request)
 	return answer
 }

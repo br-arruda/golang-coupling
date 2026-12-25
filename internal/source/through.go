@@ -24,6 +24,7 @@ type through struct {
 func (u *user) typesOfWrite(variable *types.Var, at place) []coupling.WrittenType {
 	walk := &through{user: u, following: map[types.Type]bool{}}
 	of := walk.enter(variable)
+	walk.setFrom(variable, map[types.Object]bool{variable: true})
 	for !isAssigned(at) && !u.isWrittenByGo(at) {
 		at, _ = at.holder()
 		of = walk.into(ast.Unparen(at.node.(ast.Expr)), of)

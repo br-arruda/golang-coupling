@@ -249,12 +249,46 @@ test('a file that changed and a line that goes on are told as such, and the code
 test('a package says how volatile it is, why, and what counts for those that depend on it', () => {
     const packages = [
         pkg('declared', { volatility: { level: 'High', basis: 'Core subdomain', subdomain: 'Core', rests_on: 'The configuration declares it.' } }),
-        pkg('used', { volatility: { level: 'High', basis: '30 commits', rests_on: 'It comes from the commits.', for_dependents: 'The volatility of what others use of it is Low.' } }),
+        pkg('used', { volatility: { level: 'High', basis: '30 commits', rests_on: 'It comes from the commits.', for_dependents: 'The volatility of what others use of it is Low.', left_out: 'Some commits are left out.' } }),
         pkg('unknown', { volatility: { basis: 'no evidence', rests_on: 'No history was read.', for_dependents: 'Its volatility is not known, and counts as High.' } }),
     ];
     const told = name => text(at(shop({ packages }), 'package', name));
     assert.match(told('declared'), /Volatility High Core subdomain Subdomain Core declared in the configuration .* The configuration declares it\./);
-    assert.match(told('used'), /Volatility High 30 commits Declares .* It comes from the commits\. The volatility of what others use of it is Low\./);
+    assert.match(told('used'), /Volatility High 30 commits Declares .* It comes from the commits\. The volatility of what others use of it is Low\. Some commits are left out\./);
+    const reason = all(at(shop({ packages }), 'package', 'used'), 'div').find(each => each.attributes.class === 'reason');
+    assert.deepEqual(all(reason, 'p').map(p => p.attributes.class), [undefined, undefined, 'quiet'], 'what is left out is last, and secondary');
     assert.match(told('unknown'), /Volatility Not known no evidence .* No history was read\. Its volatility is not known, and counts as High\. If you know how much/);
     assert.doesNotMatch(told('used'), /Subdomain|If you know/);
+});
+
+test('the way back to the lines that did not arrive asks for them again, and the focus goes from the button to them', async () => {
+    const browser = await browserAt('#/issue/worst', shop());
+    assert.match(browser.text, /Try again/);
+    all(document.getElementById('content'), 'button').find(button => text(button) === 'Try again').focus();
+    location.hash = '#/';
+    await browser.settle();
+    browser.givesLines(address => around(numberOf(address)));
+    const answer = browser.slow();
+    await browser.back();
+    assert.equal(browser.focus, 'Trying…');
+    answer();
+    for (let i = 0; i < 4; i += 1) await browser.settle();
+    assert.equal(browser.focused, 'pre');
+});
+
+test('that the page of an issue has no such section is said with what is said of its lines, and not again for others', async () => {
+    const evidence = [21, 40].map(line => ({ file: 'cmd/shop/main.go', line, what: 'calls Of' }));
+    const none = 'The page of this issue has no such section.';
+    const browser = await browserAt('#/nowhere', shop({ issues: [issue('worst', { evidence })] }));
+    browser.givesLines(address => around(numberOf(address)));
+    const answer = browser.slow();
+    location.hash = '#/issue/worst?zzz';
+    await browser.settle();
+    assert.equal(browser.said, `${none} Loading the lines of cmd/shop/main.go…`);
+    answer();
+    for (let i = 0; i < 3; i += 1) await browser.settle();
+    assert.equal(browser.said, `${none} cmd/shop/main.go, lines 20 to 22`, 'the lines may arrive before what was said of the wait is heard');
+    await browser.toggle('evidence-0', true); // as a browser tells of one that is drawn open
+    await browser.toggle('evidence-1', true);
+    assert.equal(browser.said, 'cmd/shop/main.go, lines 39 to 41');
 });

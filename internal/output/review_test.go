@@ -238,6 +238,8 @@ func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 				"compared_files":["cmd/shop/main.go"],
 				"declarations":[{"name":"main","kind":"function","change":"changed-inside","is_visible_to_others":false,"file":"cmd/shop/main.go","line":9}],
 				"dependents":{"direct":[],"through_others":[]},"has_reach_not_followed":true,"audience":""}]},
+		"test_candidates":{"note":"No test was run. A candidate is a package whose tests may cover the change, and is no proof that they do.",
+			"packages":[],"commands":[],"changed_with_no_test_file":[],"changed_with_test_files_not_read":[],"changed_test_files":[]},
 		"not_known":{
 			"limits":["Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.",
 				"Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.",
@@ -254,7 +256,7 @@ func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 		t.Errorf("the document is\n%s\nwant\n%s", got, want)
 	}
 	empty := Review{Review: &review.Review{Name: "shop", Revision: "v1", Commit: commitOfReview}}
-	if got := onOneLine(t, written(t, ReviewJSON{Review: empty})); !strings.Contains(got, `"is_ancestor":true},"found_in_code":{"packages":[]}`) ||
+	if got := onOneLine(t, written(t, ReviewJSON{Review: empty})); !strings.Contains(got, `"is_ancestor":true},"found_in_code":{"packages":[]},"test_candidates":{`) ||
 		!strings.Contains(got, `"files_not_compared":[],"files_not_read_whole":[],"files_with_no_earlier_version":[],"files_changed_elsewhere":0`) {
 		t.Errorf("the document with no change is\n%s\nwant its lists empty", got)
 	}

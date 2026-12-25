@@ -41,13 +41,15 @@ func TestThePanelSaysWhereTheVolatilityOfAPackageComesFrom(t *testing.T) {
 			"the commits",
 			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 9}},
 			panelVolatility{Level: coupling.MediumVolatility, Basis: "9 commits",
-				RestsOn: "The level comes from the commits that changed the package in the window of the history, the last 6 months: up to 5 is Low, up to 25 is Medium, and more is High. Commits that changed more than 8 packages are left out: they say little about any one of them. They still count for one thing: a change of what many packages use, or of a variable that another one writes. This level weighs God Package, High Efferent Coupling and High Afferent Coupling, the issues of a large package, of many dependencies and of many dependents."},
+				RestsOn: "The level comes from the commits that changed the package in the window of the history, the last 6 months: up to 5 is Low, up to 25 is Medium, and more is High. This level weighs God Package, High Efferent Coupling and High Afferent Coupling, the issues of a large package, of many dependencies and of many dependents.",
+				LeftOut: "Commits that changed more than 8 packages are left out: they say little about any one of them. They still count for one thing: a change of what many packages use, or of a variable that another one writes."},
 		},
 		{
 			"the commits, and those that changed what others use",
 			coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 30}, Used: used(4)},
 			panelVolatility{Level: coupling.HighVolatility, Basis: "30 commits",
-				RestsOn:       "The level comes from the commits that changed the package in the window of the history, the last 6 months: up to 5 is Low, up to 25 is Medium, and more is High. Commits that changed more than 8 packages are left out: they say little about any one of them. They still count for one thing: a change of what many packages use, or of a variable that another one writes. This level weighs God Package and High Efferent Coupling, the issues of a large package and of many dependencies.",
+				RestsOn:       "The level comes from the commits that changed the package in the window of the history, the last 6 months: up to 5 is Low, up to 25 is Medium, and more is High. This level weighs God Package and High Efferent Coupling, the issues of a large package and of many dependencies.",
+				LeftOut:       "Commits that changed more than 8 packages are left out: they say little about any one of them. They still count for one thing: a change of what many packages use, or of a variable that another one writes.",
 				ForDependents: "The volatility of what others use of it is Low: 4 of 32 commits changed that, wide ones included. This level weighs High Afferent Coupling, the issue of many dependents."},
 		},
 		{

@@ -21,9 +21,8 @@ type Hotspot struct {
 
 var hotspotWeights = map[Severity]int{Critical: 8, High: 4, Medium: 2}
 
-// Hotspots ranks the packages with an issue that counts for the grade, from the highest weight; those of one weight, from the
-// one whose change reaches the most packages; and then by import path. The other issues of such a package are listed with it and weigh nothing.
-func Hotspots(project *coupling.Project, issues []Issue) []Hotspot {
+// ByPackage gives the issues that have each package as their source or their target, by its import path and in their order.
+func ByPackage(issues []Issue) map[string][]Issue {
 	of := map[string][]Issue{}
 	for _, issue := range issues {
 		of[issue.Source] = append(of[issue.Source], issue)
@@ -31,6 +30,13 @@ func Hotspots(project *coupling.Project, issues []Issue) []Hotspot {
 			of[issue.Target] = append(of[issue.Target], issue)
 		}
 	}
+	return of
+}
+
+// Hotspots ranks the packages with an issue that counts for the grade, from the highest weight; those of one weight, from the
+// one whose change reaches the most packages; and then by import path. The other issues of such a package are listed with it and weigh nothing.
+func Hotspots(project *coupling.Project, issues []Issue) []Hotspot {
+	of := ByPackage(issues)
 	var ranked []Hotspot
 	for _, pkg := range project.Packages() {
 		weight := 0

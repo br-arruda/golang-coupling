@@ -32,11 +32,12 @@ type Revision struct {
 // in the repository that holds the path. Its errors are those of Read and the ones above, which say what to do when there
 // is a sign of the revision.
 func RevisionOf(path, name string) (Revision, error) {
-	root, err := rootOf(path)
+	root, err := repositoryOf(path)
 	if err != nil {
 		return Revision{}, err
 	}
-	if strings.HasPrefix(name, "-") || strings.HasPrefix(name, "^") {
+	ofTheIndex := strings.HasPrefix(name, ":") && !strings.HasPrefix(name, ":/") // which has files and no commit
+	if strings.HasPrefix(name, "-") || strings.HasPrefix(name, "^") || ofTheIndex {
 		return Revision{}, fmt.Errorf("the revision %s %w", name, ErrNoCommitName)
 	}
 	if name == "" {

@@ -1,8 +1,11 @@
-import { FITS_A_LINE, el, pathParts } from './dom.mjs';
+import { FITS_A_LINE, el, pathParts, withPaths } from './dom.mjs';
 import { addressOf } from './route.mjs';
 
 export const FIRST_OF_A_LIST = 20;
 export const NOT_KNOWN = 'Not known';
+
+/** A name with its number, or set apart from what says that nobody knows it. */
+export const withNumber = (name, number) => (number === undefined ? `${name}: ${NOT_KNOWN}` : `${name} ${number}`);
 export const SEVERITIES = ['Critical', 'High', 'Medium', 'Low'];
 
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
@@ -20,13 +23,34 @@ export function page(panel, title, content, said = '') {
     return { title: `${title} · ${panel.project} · golang-coupling`, content, said };
 }
 
+/** A page in the place of the one that the address is of, whose sections are not known to be missing. */
+export const withoutParts = drawn => ({ ...drawn, hasNoParts: true });
+
+/** What an address names in a page: the title of a section, or a package of the ranking. A page has other elements with a name,
+ *  which no address leads to. */
+export const sectionIn = (content, name) => ['h2', 'h3', '.ranked'].flatMap(which => [...content.querySelectorAll(which)]).find(each => each.getAttribute('id') === name);
+
+const VIEWS = {
+    overview: 'The first page', directory: 'The page of this directory', package: 'The page of this package', issues: 'The list of issues',
+    issue: 'The page of this issue', report: 'This report', start: 'The page “Where to start”', search: 'The search',
+};
+
+/** The page of a route, which says that the address names a section that the page does not have, when it does, and has apart what it
+ *  says of that, for what is said of the page while it is not heard yet. A page that knows more of what is not there says it. */
+export function withSectionOf({ view, section }, drawn) {
+    if (!section || drawn.hasNoParts || sectionIn(drawn.content, section)) return drawn;
+    const none = drawn.whyNot?.(section) ?? `${VIEWS[view]} has no such section.`;
+    drawn.content.querySelector('h1').after(el('p', { class: 'notice' }, withPaths(none)));
+    return { ...drawn, none, said: `${none} ${drawn.said}`.trim() };
+}
+
 /** The page of an address that leads nowhere, or to something that the project does not have, and where to go from it. */
 export function missing(panel, name, next = el('a', { href: addressOf('overview') }, 'See all the packages')) {
     const title = name ? `${name} is not in this analysis` : 'There is no such page';
-    return page(panel, title, el('div', { class: 'page narrow' },
+    return withoutParts(page(panel, title, el('div', { class: 'page narrow' },
         name ? heading(pathParts(name), ' is not in this analysis') : heading(title),
         name ? el('p', null, `The address may be of another project, or of an older analysis. This one is of ${panel.project}.`) : null,
-        el('p', null, next)));
+        el('p', null, next))));
 }
 
 /** The first of these, or all of them when the list is open, and the button that opens it, with how many rows it shows or the
@@ -52,6 +76,9 @@ export function linkTo(panel, place) {
     const pkg = panel.packages[place.package];
     return el('a', { href: addressOf('package', pkg.path) }, isRoot(pkg) ? nameInWords(pkg) : pathParts(pkg.name));
 }
+
+/** Links that are rows, each a text and its address. */
+export const ways = (...links) => el('ul', { class: 'ways' }, links.filter(Boolean).map(([text, address]) => el('li', null, el('a', { href: address }, text))));
 
 /** The way back to the whole project, above the name of what is in it. */
 export const project = panel => el('nav', { 'aria-label': 'Project' }, el('a', { href: addressOf('overview') }, pathParts(panel.project)));

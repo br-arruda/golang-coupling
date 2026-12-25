@@ -8,7 +8,7 @@ import (
 
 func TestAWriteCountsEachCommitThatChangedTheVariableOrATypeThatItGoesThroughOnce(t *testing.T) {
 	source, target, far := packageIn(app, "a"), packageIn(app, "m"), packageIn(app, "b")
-	item, order, shape := WrittenType{target, "Item"}, WrittenType{target, "Order"}, WrittenType{far, "Shape"}
+	item, order, shape := WrittenType{Package: target, Name: "Item"}, WrittenType{Package: target, Name: "Order"}, WrittenType{Package: far, Name: "Shape"}
 	changes := map[Package][]UseChange{
 		target: {{Commit: 1, Altered: []string{"Limit"}}, {Commit: 2, Altered: []string{"Item"}}, {Commit: 3, Altered: []string{"Other"}, Doubtful: []string{"Item"}, Unparsed: true}, {Commit: 6, Unparsed: true}},
 		far:    {{Commit: 1, Altered: []string{"Shape"}}, {Commit: 2, Altered: []string{"Any"}}, {Commit: 3, Altered: []string{"Shape"}}, {Commit: 4, Doubtful: []string{"Shape"}}, {Commit: 5, Doubtful: []string{"Shape"}, Unparsed: true}},
@@ -51,7 +51,7 @@ func TestAPackageWhoseCommitsDoNotTellOfItsTypesGivesAWriteItsOwnVolatility(t *t
 	} {
 		project := NewProject(app)
 		project.AddReference(source, target, Reference{Kind: VariableWrite, Name: "Limit"})
-		project.AddWrittenTypes(source, target, WrittenType{far, "Shape"}, WrittenType{far, "Zone"})
+		project.AddWrittenTypes(source, target, WrittenType{Package: far, Name: "Shape"}, WrittenType{Package: far, Name: "Zone"})
 		project.Describe(source, Traits{Volatility: quiet})
 		project.Describe(target, Traits{Volatility: quiet, Used: UseEvidence{Read: true}})
 		project.Describe(far, test.far)

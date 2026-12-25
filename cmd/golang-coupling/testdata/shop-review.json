@@ -3,7 +3,7 @@
   "analyzer_version": "1.2.3",
   "revision": {
     "name": "v1",
-    "commit": "3ca5f444e2d57b705ebccdb68ca7057c8222a163",
+    "commit": "834aec6ec2303b82a60072d8debd7945fff63e8c",
     "is_ancestor": true
   },
   "found_in_code": {
@@ -390,13 +390,106 @@
       }
     ]
   },
+  "test_candidates": {
+    "note": "No test was run. A candidate is a package whose tests may cover the change, and is no proof that they do.",
+    "packages": [
+      {
+        "package": {
+          "import_path": "example.com/shop/internal/store",
+          "directory": "internal/store"
+        },
+        "is_changed": true,
+        "uses_changed_names": [],
+        "tests_import_changed_packages": [],
+        "is_in_commands": true
+      },
+      {
+        "package": {
+          "import_path": "example.com/shop/internal/web",
+          "directory": "internal/web"
+        },
+        "is_changed": false,
+        "uses_changed_names": [
+          {
+            "package": {
+              "import_path": "example.com/shop/internal/old",
+              "directory": "internal/old"
+            },
+            "names": [
+              "Old"
+            ]
+          },
+          {
+            "package": {
+              "import_path": "example.com/shop/internal/store",
+              "directory": "internal/store"
+            },
+            "names": [
+              "Store",
+              "Store.Close"
+            ]
+          }
+        ],
+        "tests_import_changed_packages": [],
+        "is_in_commands": true
+      },
+      {
+        "package": {
+          "import_path": "example.com/shop/internal/e2e",
+          "directory": "internal/e2e"
+        },
+        "is_changed": false,
+        "uses_changed_names": [],
+        "tests_import_changed_packages": [
+          {
+            "import_path": "example.com/shop/internal/store",
+            "directory": "internal/store"
+          }
+        ],
+        "is_in_commands": true
+      }
+    ],
+    "commands": [
+      "go test ./internal/store ./internal/web ./internal/e2e"
+    ],
+    "changed_with_no_test_file": [
+      {
+        "import_path": "example.com/shop",
+        "directory": "."
+      },
+      {
+        "import_path": "example.com/shop/internal/broken",
+        "directory": "internal/broken"
+      },
+      {
+        "import_path": "example.com/shop/internal/fresh",
+        "directory": "internal/fresh"
+      },
+      {
+        "import_path": "example.com/shop/internal/same",
+        "directory": "internal/same"
+      },
+      {
+        "import_path": "example.com/shop/internal/tax",
+        "directory": "internal/tax"
+      }
+    ],
+    "changed_with_test_files_not_read": [],
+    "changed_test_files": [
+      {
+        "file": "internal/store/store_test.go",
+        "change": "changed"
+      }
+    ]
+  },
   "not_known": {
     "limits": [
       "Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.",
       "Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.",
       "The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.",
       "A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.",
-      "What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see. Nor is that a struct with no name, inside a type or a variable, got a field that is not exported: who writes that struct out no longer compiles."
+      "What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see. Nor is that a struct with no name, inside a type or a variable, got a field that is not exported: who writes that struct out no longer compiles.",
+      "Of a test file only the imports were read, and whether git tells it as changed. A package whose tests reach the change through other packages, or through a name that is as it was, is no candidate, nor is one for a changed file that is not Go, as those of testdata and what is embedded."
     ],
     "files_not_compared": [
       {

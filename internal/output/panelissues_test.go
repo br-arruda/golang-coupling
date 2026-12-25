@@ -235,7 +235,7 @@ func TestThePanelIsTheSameOnEveryRun(t *testing.T) {
 	}
 }
 
-// The pages show these numbers and words, and count nothing by themselves.
+// The pages show these numbers and words, and count nothing by themselves. Among issues of one severity none is the worst.
 func TestThePanelSaysOfTheIssuesAndOfThoseOfEachSeverityHowManyCountForTheGrade(t *testing.T) {
 	of := func(kind balance.Kind, severities ...balance.Severity) []balance.Issue {
 		return listOf(severities, func(severity balance.Severity) balance.Issue { return balance.Issue{Kind: kind, Severity: severity} })
@@ -250,14 +250,14 @@ func TestThePanelSaysOfTheIssuesAndOfThoseOfEachSeverityHowManyCountForTheGrade(
 		"one that counts": {of(balance.GodPackage, balance.High), `1`,
 			map[string]string{"all": "It counts for the grade.", "high": "It counts for the grade."}},
 		"all count": {of(balance.GodPackage, balance.Critical, balance.High, balance.High), `3`,
-			map[string]string{"all": "The worst first. All 3 count for the grade.", "critical": "It counts for the grade.", "high": "The worst first. All 2 count for the grade."}},
+			map[string]string{"all": "The worst first. All 3 count for the grade.", "critical": "It counts for the grade.", "high": "All 2 count for the grade."}},
 		"a Low one": {of(balance.GodPackage, balance.Low), `1`,
 			map[string]string{"all": "0 of 1 count for the grade. Low issues do not.", "low": "0 of 1 count for the grade. Low issues do not."}},
 		"with a diagnostic": {append(of(balance.GodPackage, balance.Medium), of(balance.HiddenCoupling, balance.Medium)...), `2`,
-			map[string]string{"all": "The worst first. 1 of 2 counts for the grade. Diagnostics do not." + what, "medium": "The worst first. 1 of 2 counts for the grade. Diagnostics do not." + what}},
+			map[string]string{"all": "1 of 2 counts for the grade. Diagnostics do not." + what, "medium": "1 of 2 counts for the grade. Diagnostics do not." + what}},
 		"with Low ones and a diagnostic": {append(of(balance.GodPackage, balance.Medium, balance.Medium, balance.Low), of(balance.HiddenCoupling, balance.Low)...), `4`,
 			map[string]string{"all": "The worst first. 2 of 4 count for the grade. Low issues and diagnostics do not." + what,
-				"medium": "The worst first. All 2 count for the grade.", "low": "The worst first. 0 of 2 count for the grade. Low issues and diagnostics do not." + what}},
+				"medium": "All 2 count for the grade.", "low": "0 of 2 count for the grade. Low issues and diagnostics do not." + what}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fields := panelFields(t, Panel{Summary: Summary{Project: analyzed(module), Report: balance.Report{Issues: test.issues}}})
