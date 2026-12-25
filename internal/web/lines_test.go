@@ -9,9 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // The evidence of the document names a line, and that is what a page asks for.
@@ -179,6 +182,38 @@ func TestADirectoryAndAFileThatIsNotThereAreRefused(t *testing.T) {
 	wantRefused(t, answer, http.StatusForbidden, root)
 	wantWhy(t, answer, "it is not a file")
 	wantRefused(t, askLines(naming(root, "gone.go", 1), "gone.go", 1), http.StatusNotFound, root)
+}
+
+// The refusals are the only answers of the server that are no document, which writes what is not seen by itself, nor a page.
+func TestTheNameOfAFileIsQuotedInEachRefusal(t *testing.T) {
+	const odd = "a\x1b[31m\nb\u202ec\rd\u200be\U000e0041.go"
+	root := newDirectory(t)
+	put(t, root, "short.go", "package a\n")
+	for place, why := range map[[2]string]string{
+		{"directory/" + odd, "gone"}: "cannot be read",
+		{odd + ".txt", "file"}:       "it is not a Go file",
+		{"../" + odd, "gone"}:        "it is outside the analyzed directory",
+		{odd, "directory"}:           "it is not a file",
+		{"more" + odd, "file"}:       "has no line 9 now",
+	} {
+		name := place[0]
+		if place[1] != "gone" && runtime.GOOS == "windows" {
+			continue // it has no file with such a name
+		}
+		switch place[1] {
+		case "file":
+			put(t, root, name, "package a\n")
+		case "directory":
+			put(t, root, name+"/a.go", "package a\n")
+		}
+
+		answer := askLines(naming(root, name, 9), name, 9)
+
+		text := strings.TrimSuffix(answer.Body.String(), "\n")
+		if answer.Code < 400 || !strings.HasPrefix(text, legible.Quoted(name)+" ") || !strings.Contains(text, why) || !legible.Is(text) {
+			t.Errorf("of %q the server answers %d %q, want its name between quotes and %q", name, answer.Code, text, why)
+		}
+	}
 }
 
 func TestAFileThatIsTooLargeIsRefusedAndItsSizeIsNotRead(t *testing.T) {

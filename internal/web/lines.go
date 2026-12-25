@@ -109,7 +109,7 @@ type refusal struct {
 func (r refusal) Error() string { return r.why }
 
 func notShown(file, why string) error {
-	return refusal{http.StatusForbidden, fmt.Sprintf("%s is not shown: %s.", file, why)}
+	return refusal{http.StatusForbidden, fmt.Sprintf("%s is not shown: %s.", legible.Repeated(file), why)}
 }
 
 func (c code) answer(w http.ResponseWriter, query string) {
@@ -136,7 +136,7 @@ func (c code) around(query string) (codeAround, error) {
 	}
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 	if asked.Line > len(lines) {
-		return codeAround{}, refusal{http.StatusNotFound, fmt.Sprintf("%s has no line %d now: it changed after the analysis.", asked.File, asked.Line)}
+		return codeAround{}, refusal{http.StatusNotFound, fmt.Sprintf("%s has no line %d now: it changed after the analysis.", legible.Repeated(asked.File), asked.Line)}
 	}
 	first, end := max(1, asked.Line-linesAround), min(len(lines), asked.Line+linesAround)
 	told := codeAround{File: asked.File, Line: asked.Line, Changed: changed}
@@ -248,7 +248,7 @@ func unreadable(name string, err error) error {
 	} else {
 		err = errors.New("it leads nowhere")
 	}
-	return refusal{http.StatusNotFound, fmt.Sprintf("%s cannot be read: %v.", name, err)}
+	return refusal{http.StatusNotFound, fmt.Sprintf("%s cannot be read: %v.", legible.Repeated(name), err)}
 }
 
 // shown is the start of a line as a person sees it: a letter that is not seen, or that would change how the others are, is
