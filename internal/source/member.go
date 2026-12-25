@@ -22,7 +22,7 @@ func (u *user) addMember(name *ast.Ident, around []ast.Node) {
 	isOf := map[*unit]bool{}
 	for _, holder := range holders {
 		pkg := u.otherPackageOf(holder)
-		if pkg == nil || isOf[pkg] || !u.mayGiveMore(holder, pkg, areAllKnown) {
+		if pkg == nil || isOf[pkg] || !u.mayGiveMore(holder, pkg, areAllKnown, u.pkg) {
 			continue
 		}
 		member := u.nameOf(holder) + "." + name.Name
@@ -48,12 +48,12 @@ func (u *user) typeWith(name *ast.Ident, around []ast.Node) types.Type {
 	return nil
 }
 
-// mayGiveMore says whether a type may have a field or a method that was not found in it. When it embeds one that is not known,
+// mayGiveMore says whether a type may have a field or a method that was not found in it, for the package that names it. When it embeds one that is not known,
 // that one explains what is missing, unless a file of the package was not read: it may have a method of the type, and nothing
 // tells which of the two gives the name. The declaration of an interface has all of its own methods.
-func (u *user) mayGiveMore(holder types.Object, pkg *unit, areAllKnown bool) bool {
+func (r *reader) mayGiveMore(holder types.Object, pkg *unit, areAllKnown bool, by *unit) bool {
 	if areAllKnown {
-		return !u.isTrusted(pkg.ImportPath, u.pkg)
+		return !r.isTrusted(pkg.ImportPath, by)
 	}
 	return !pkg.isWhole() && !types.IsInterface(holder.Type())
 }

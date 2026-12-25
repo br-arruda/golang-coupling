@@ -112,6 +112,33 @@ func (r *reader) unreadAt(importPath string) *unread {
 	return found
 }
 
+// unreadFor is unreadAt for a package that another one imports, and nil when that one is built with a published version of the
+// module: the code is then from outside the project, whatever the project has of the module. It is so where unreadIn tells it as
+// published, and not where one of the places of the module is what the build takes, or where the project puts a module that is not there.
+func (r *reader) unreadFor(by *unit, importPath string) *unread {
+	found := r.unreadAt(importPath)
+	if found == nil {
+		return nil
+	}
+	if r.requirements == nil {
+		all := r.found.Requirements()
+		r.requirements = &all
+	}
+	required, own := r.requirements.For(by.identity(), importPath)
+	if !own && len(required.Path) > len(found.pkg.ModulePath) {
+		if required.Replaced {
+			return found
+		}
+		return nil
+	}
+	modules := r.found.everyModuleAt(r.found.directoriesOf(found.pkg.ModulePath, map[string]bool{by.Module.Path: true}))
+	isHere := func(module Module) bool { return !r.requirements.arePublished(by.identity(), module) }
+	if len(modules) > 0 && !slices.ContainsFunc(modules, isHere) {
+		return nil
+	}
+	return found
+}
+
 // moduleWith is the path of the module of the project that an import path falls in, whether or not a package of that module was
 // read. A module that is not there is of the project when a go.mod or a go.work puts a directory in its place.
 func (d *Discovery) moduleWith(importPath string) (modulePath string, isOfProject bool) {
