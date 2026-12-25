@@ -30,6 +30,9 @@ type Discovery struct {
 	Submodules []Submodule
 	// IndexNotRead says that what a sparse checkout leaves out is not known, as whoever tells it could not read an index of git.
 	IndexNotRead bool
+	// Refused are the repositories below the analyzed directory that git refuses to read, with code that was read as that of the
+	// project. The caller tells them too.
+	Refused []RefusedRepository
 	// Closed are the absolute paths of the directories that could not be read, and of the go.mod files that could not. Nothing
 	// is known of such a directory, or of the one of such a file, nor of those below them.
 	Closed []string
@@ -50,7 +53,7 @@ type Discovery struct {
 	directories []directory
 	modules     map[string]Module
 	// replacedBy is what replaced gives, nil until it is asked for.
-	replacedBy map[string]string
+	replacedBy map[string]map[moduleFile]string
 }
 
 // Find walks the analyzed directory. The symbolic links in its path are kept as they are given, so every path of the

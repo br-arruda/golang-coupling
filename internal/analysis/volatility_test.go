@@ -191,3 +191,24 @@ func wantTraits(t *testing.T, project *coupling.Project, root, directory string,
 		t.Errorf("of the package in %q the project knows\n%+v, want\n%+v", directory, got, want)
 	}
 }
+
+// Nothing tells what a commit changed in a directory that was not read, so the wide ones are of its evidence as well.
+func TestTheEvidenceOfAPackageWithTwoCandidatesIsTheOneOfTheMostVolatileWithItsWideCommits(t *testing.T) {
+	root := directoryWith(t, ".coupling.toml", "[subdomains]\ngeneric = ['xa']\n")
+	dep := packageOf("dep")
+	for wide, want := range map[int]coupling.VolatilityEvidence{
+		6: {HistoryRead: true, Commits: 9, Days: 2},
+		7: {}, // most of the commits are wide, so the history is no evidence, and nothing is known of the second
+	} {
+		project := projectIn(t, root)
+		project.DescribeNotRead(dep, coupling.Traits{Candidates: []string{filepath.Join(root, "xa"), filepath.Join(root, "xb")}})
+		history := churn.History{Root: root, Wide: wide, Counted: 6, DirectoryCommits: map[string]int{"xb": 3}, DirectoryDays: map[string]int{"xb": 2},
+			WideDirectoryCommits: map[string]int{"xb": 6}}
+
+		analysis.DescribeVolatility(project, load(t, root), history, nil)
+
+		if got, _ := project.Traits(dep); got.Volatility != want {
+			t.Errorf("with %d wide commits the evidence is %+v, want %+v", wide, got.Volatility, want)
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -104,7 +105,7 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 		return nil, err
 	}
 	unknown := then.findUnknown(now)
-	then.tellNotRead(now.notRead, unknown)
+	then.tellNotRead(now.notRead, unknown.all())
 	then.Manifest.Notes = withUnknown(then.Manifest.Notes, unknown)
 	return then, nil
 }
@@ -187,15 +188,35 @@ func (r *Revision) analyzeIn(there tree, now *source.Discovery) (*Analysis, erro
 		return nil, there.explain(err, r.options, r.name)
 	}
 	if now != nil {
+		got.foundSince(now)
 		read := there.taken.withoutUnused(got.found)
-		got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now), Couplings: map[balance.Ends]bool{}}
-		got.ofNoRevision = r.packagesOf(slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure), now)
+		got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now, anyFile), Couplings: map[balance.Ends]bool{}, OnlyRead: map[balance.Ends]bool{}}
+		ofNone := slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure)
+		got.ofNoRevision = r.packagesOf(ofNone, now, anyFile)
+		got.countedOfNone = r.packagesOf(ofNone, now, func(file source.File) bool { return !file.Generated })
 	}
 	return got, nil
 }
 
-// packagesOf are the import paths of the packages of now with one of these files, given by their paths from the analyzed directory.
-func (r *Revision) packagesOf(files []string, now *source.Discovery) map[string]bool {
+// foundSince leaves out of what the configuration excludes and the revision lacks, in its note, what is there now: the files that no
+// revision has are as they were, and nothing is taken of those that are excluded.
+func (a *Analysis) foundSince(now *source.Discovery) {
+	isThere := map[string]bool{}
+	for _, file := range leftOut(now, source.Excluded) {
+		isThere[coupling.DirectoryName(path.Dir(file))] = true
+	}
+	kept := slices.DeleteFunc(slices.Clone(a.facts.ExcludedNotFound), func(name string) bool { return isThere[name] })
+	if len(kept) < len(a.facts.ExcludedNotFound) {
+		a.facts.ExcludedNotFound = kept
+		a.Manifest = manifest.New(a.facts)
+	}
+}
+
+func anyFile(source.File) bool { return true }
+
+// packagesOf are the import paths of the packages of now with one of these files that is so, given by their paths from the analyzed
+// directory.
+func (r *Revision) packagesOf(files []string, now *source.Discovery, is func(source.File) bool) map[string]bool {
 	if len(files) == 0 {
 		return nil
 	}
@@ -205,7 +226,7 @@ func (r *Revision) packagesOf(files []string, now *source.Discovery) map[string]
 	}
 	for _, pkg := range now.Packages {
 		for _, file := range pkg.Files {
-			if isOne[pathFrom(r.root, file.Path)] {
+			if isOne[pathFrom(r.root, file.Path)] && is(file) {
 				packages[pkg.ImportPath] = true
 			}
 		}
@@ -233,6 +254,7 @@ func (r *Revision) notRead(now *source.Discovery, made revisionCopy, taken taken
 	found := absent{files: append(fromAnalyzed(r.at.Root, r.root, made.passedOver.NotCheckedOut), r.notInNested(now, taken)...)}
 	isOfNow := map[string]bool{}
 	if now != nil {
+		found.refused = r.refusedNow(now, taken)
 		for _, each := range now.Submodules {
 			place := pathFrom(r.at.Root, each.Dir)
 			outermost := func(submodule string) bool {
@@ -255,26 +277,47 @@ func (r *Revision) notInNested(now *source.Discovery, taken taken) []string {
 	if now == nil {
 		return nil
 	}
-	isThere := map[string]bool{} // by the repository
 	var files []string
+	isAsNow := r.isAsNow(taken)
 	for _, each := range now.LeftOut {
-		inside, err := filepath.Rel(r.at.Root, each.Path)
-		if each.Reason != source.NotCheckedOut || err != nil || !filepath.IsLocal(inside) {
-			continue
+		if each.Reason == source.NotCheckedOut && isAsNow(filepath.Dir(each.Path)) {
+			files = append(files, pathFrom(r.root, each.Path))
 		}
-		nested := filepath.ToSlash(nestedRepository(r.at.Root, filepath.Dir(inside)))
+	}
+	return files
+}
+
+// refusedNow are the repositories inside this one that git refuses now, where the revision has them as they are now.
+func (r *Revision) refusedNow(now *source.Discovery, taken taken) []refused {
+	var all []refused
+	isAsNow := r.isAsNow(taken)
+	for _, each := range now.Refused {
+		if isAsNow(each.Dir) {
+			all = append(all, refused{pathFrom(r.root, each.Dir), churn.Refusal{IsOfAnotherOwner: each.IsOfAnotherOwner, Words: each.Words, IsSparse: each.IsSparse, Unasked: churn.Unasked(each.Unasked)}})
+		}
+	}
+	return all
+}
+
+// isAsNow gives what says whether a directory, by its absolute path, is in a repository inside this one that the revision has as
+// it is now.
+func (r *Revision) isAsNow(taken taken) func(directory string) bool {
+	isThere := map[string]bool{} // by the repository
+	return func(directory string) bool {
+		inside, err := filepath.Rel(r.at.Root, directory)
+		if err != nil || !filepath.IsLocal(inside) {
+			return false
+		}
+		nested := filepath.ToSlash(nestedRepository(r.at.Root, inside))
 		if nested == "" {
-			continue
+			return false
 		}
 		if _, isKnown := isThere[nested]; !isKnown {
 			ignored, err := churn.Ignored(r.at.Root, []string{nested})
 			isThere[nested] = taken.places[nested] || err == nil && len(ignored) > 0
 		}
-		if isThere[nested] {
-			files = append(files, pathFrom(r.root, each.Path))
-		}
+		return isThere[nested]
 	}
-	return files
 }
 
 // notReadOf tells the links of which nothing was taken and that an analysis of now would read, and these submodules, empty
