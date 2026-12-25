@@ -89,22 +89,28 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   `sparse-checkout reapply`, `ls-files`) work on an index of their own in the temporary directory.
   The others that are used (`cat-file`, `config`, `for-each-ref`, `hash-object` without `-w`,
   `ls-tree`, `merge-base`, `rev-list`, `sparse-checkout check-rules`, `version`) read no index. The
-  copy is made by code of the tool that reads and writes the format of the index, and an index in
-  a form that it does not know ends what needs it with an error, never with a guess; its checksum
-  is not looked at, as git does not look at it when it reads (bug 99).
+  copy is made by code of the tool that reads and writes the format of the index, and an index in a
+  form that it does not know ends what needs it with an error, never with a guess. The checksum of
+  an index is not looked at, as git does not look at it when it reads; only `git fsck` does. That of
+  the shared part of a split index is its name, and one that differs is refused, as git refuses it.
+  So is a split index with no name for its shared part, as `index.skipHash` leaves it, which git
+  reads as if it had only what changed. The copy has a checksum that holds (bug 99).
 - The only other program is the one that opens the browser for `--web`, the opener of the system,
   started in one place and never with `--no-open` (ADR-009). A test fails when a third place starts
   a program.
 - The history is read with the plumbing commands of git (`rev-parse`, `rev-list`, `diff-tree`), whose
   output does not follow the settings of a person, and never by the words of a message of git, which
   change with its version and its language.
-- The oldest git that is supported is 2.34, the one of Ubuntu 22.04. A job of the workflow runs every
-  test with it, in a container, and `mise run oldest-git-check` does the same on a machine with
-  Docker. With an older one no history and no revision is read: an analysis goes on and says which
-  git it found and which it needs, with the history told as not read, and what needs a revision ends
-  with the same words and the exit code 1. A version that cannot be read is taken as supported. As
-  first written here, the oldest git that was tried was 2.30, by hand, where twelve tests failed and
-  nothing of the repository ran them (bug 90).
+- The oldest git that is supported is 2.34, the one of Ubuntu 22.04. A job of the workflow runs
+  every test with it, in a container, and `mise run oldest-git-check` does the same on a machine
+  with Docker. With an older one no history and no revision is read: an analysis goes on and says
+  which git it found and which it needs, with the history told as not read, and what needs a
+  revision ends with the same words and the exit code 1. Such a git is still asked where the
+  repository is and what its checkout leaves out (`rev-parse` and `ls-files`, and `cat-file` for a
+  sparse index), because without that the code that is left out would look as if nobody had it; git
+  2.30.6 answers it rightly. A version that cannot be read is taken as supported. As first written
+  here, the oldest git that was tried was 2.30, by hand, where twelve tests failed and nothing of
+  the repository ran them (bug 90).
 - `git` is found through the `PATH` of the person, as the `go` command finds it. SonarQube reports that
   as a vulnerability (`go:S4036`); the finding is accepted where it is raised, with a `NOSONAR`
   comment that says why: an absolute path would not work on every system, the `PATH` is the person's
