@@ -73,7 +73,6 @@ func (r *Reading) join(other *Reading) {
 		*each.of = inBoth(*each.of, *each.more, func(one Untied) string { return one.File }, func(one Untied) int { return one.Names })
 	}
 	r.Lost = slices.DeleteFunc(r.Lost, func(each Lost) bool { return !slices.Contains(other.Lost, each) })
-	onlyInBoth(r.MayConvert, other.MayConvert)
 	onlyInBoth(r.MayUse, other.MayUse)
 	onlyInBoth(r.Variables, other.Variables)
 	onlyInBoth(r.Constants, other.Constants)

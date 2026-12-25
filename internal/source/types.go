@@ -58,10 +58,6 @@ type reader struct {
 	lacksSome bool
 	// lost are the uses of what no package that was read declares.
 	lost []Lost
-	// converted are the ties of a package with another of which it may convert a pointer to a type through unsafe.
-	converted map[Tie]bool
-	// ofUnknown are the conversions of a value whose type is not known, which are such ones when that is for a name that was not found.
-	ofUnknown []ofUnknown
 	// withLost are where something is declared with a name that a package of the project, which was read, does not have.
 	withLost map[token.Pos][]coupling.WrittenType
 	// keys are those of literals that are a name of the project when the type of the literal is of it, and ofMembers the uses of what a type
@@ -137,7 +133,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
 		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{},
-		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, converted: map[Tie]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
+		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
 		unread: map[string]*unread{}, found: found,
 	}
 	notRead, tests := map[string][]string{}, map[string][]string{}

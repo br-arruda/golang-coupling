@@ -52,7 +52,7 @@ type Discovery struct {
 	// and is then the first, as may be a go.work, when it was looked at. What is only left out is not there.
 	Inputs []string
 	// NotCompared says that the reading is compared with no other one, so that it does not tell what only a comparison asks: in Reading,
-	// Lost, MayConvert, MayUse, Formulas and Lengths.
+	// Lost, MayUse, Formulas and Lengths.
 	NotCompared bool
 	// lacksPackages says that an import names code of the project that is not there.
 	lacksPackages bool

@@ -68,7 +68,7 @@ type unknown struct {
 func (u unknown) all() []string { return slices.Concat(u.mayBeStrong, u.onlyRead) }
 
 // findUnknown keeps, in the analysis of a revision, the couplings of which nobody knows what they were: those of the code of the
-// revision that names what the files of the revision do not have, or converts to a type of another package what comes from it.
+// revision that names what the files of the revision do not have.
 // Only that code decides, and not what became of a file that git did not have: it may be ignored still, be in git now, be gone
 // or be elsewhere. It keeps too which of them were no strong ones.
 func (a *Analysis) findUnknown(now *Analysis) unknown {
@@ -91,9 +91,6 @@ func (a *Analysis) findUnknown(now *Analysis) unknown {
 		}
 		counted = append(counted, each)
 		isStrong[ends] = isStrong[ends] || each.name == "" || strong[ends]
-	}
-	for each := range a.reading.MayConvert {
-		isStrong[balance.Ends{Source: each.Source.ImportPath, Target: each.Target.ImportPath}] = true
 	}
 	mayBe, onlyRead, sure := map[string]bool{}, map[string]bool{}, map[balance.Ends]bool{}
 	for ends, isOne := range isStrong {
@@ -130,9 +127,6 @@ func mayBeStrongIn(reading *source.Reading) map[balance.Ends]bool {
 		if !each.OnlyReads {
 			strong[balance.Ends{Source: each.Source.ImportPath, Target: each.Target.ImportPath}] = true
 		}
-	}
-	for each := range reading.MayConvert {
-		strong[balance.Ends{Source: each.Source.ImportPath, Target: each.Target.ImportPath}] = true
 	}
 	for _, each := range reading.Project.Couplings() {
 		if each.Strength.IsStrong() {

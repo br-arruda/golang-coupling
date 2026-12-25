@@ -200,19 +200,20 @@ func TestAReadingThatNothingIsComparedWithTellsTheSameButWhatIsLost(t *testing.T
 		"func F(at unsafe.Pointer) int { return (*store.Item)(at).ID + store.Held{}.Here().ID }\n"
 	root := write(t, map[string]string{
 		"go.mod":         "module example.com/a\n",
-		"store/store.go": "package store\n\ntype Item struct{ ID int }\n\ntype Held struct{ Lost }\n",
+		"gen/gen.go":     "package gen\n",
+		"store/store.go": "package store\n\nimport \"example.com/a/gen\"\n\ntype Item struct{ ID int }\n\ntype Held struct{ gen.Lost }\n",
 		"use/use.go":     code,
 	})
 	compared, found := source.Read(find(t, root)), find(t, root)
-	if len(compared.Lost) == 0 || len(compared.MayConvert) == 0 {
-		t.Fatalf("the reading loses %+v and may convert %v, want some of both", compared.Lost, compared.MayConvert)
+	if len(compared.Lost) == 0 || len(compared.MayUse) == 0 {
+		t.Fatalf("the reading loses %+v and may use %v, want some of both", compared.Lost, compared.MayUse)
 	}
 	found.NotCompared = true
 
 	alone := source.Read(found)
 
-	if len(alone.Lost)+len(alone.MayConvert)+len(alone.MayUse) > 0 {
-		t.Errorf("a reading that nothing is compared with tells what is lost: %+v, %v and %v", alone.Lost, alone.MayConvert, alone.MayUse)
+	if len(alone.Lost)+len(alone.MayUse) > 0 {
+		t.Errorf("a reading that nothing is compared with tells what is lost: %+v and %v", alone.Lost, alone.MayUse)
 	}
 	if got, want := alone.Project.Couplings(), compared.Project.Couplings(); !reflect.DeepEqual(got, want) {
 		t.Errorf("the couplings are\n%+v\nwant those of the other reading:\n%+v", got, want)

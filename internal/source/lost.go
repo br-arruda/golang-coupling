@@ -129,11 +129,7 @@ func (u *user) addLostInFront() {
 
 // addLostOfPackage keeps the use of a name that the package itself does not declare.
 func (u *user) addLostOfPackage(target *types.Package, at place, name *ast.Ident) {
-	before := len(u.lost)
 	u.addLost(target, name.Name, u.outsideKind(at), name, u.onlyReads(at))
-	if len(u.lost) > before && u.lost[before].OnlyReads {
-		u.keepOfUnknown(at, ofUnknown{lost: before})
-	}
 }
 
 // addLost keeps the use. A field or a method, which is no variable of the package and no type, is only read by its name: a variable

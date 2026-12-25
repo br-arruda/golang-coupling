@@ -13,9 +13,8 @@ import (
 type typeOrigin struct {
 	// isLost says that a name tells it that a package of the project does not have.
 	isLost bool
-	// from are what is declared and tells it, and lacking the types that do not have a member which does.
-	from    []types.Object
-	lacking []types.Type
+	// from are what is declared and tells it.
+	from []types.Object
 }
 
 // tells says whether the type of a node may be told by a part of it: by what is called and not by what it is given, by the type of a
@@ -108,9 +107,6 @@ func (u *user) addOriginOfMember(of *typeOrigin, selector *ast.SelectorExpr, dec
 			of.isLost = of.isLost || !isThere && (u.mayBeOfProject(meaning) || isOfDot)
 			return false
 		}
-	}
-	if holder := u.info.TypeOf(selector.X); holder != nil {
-		of.lacking = append(of.lacking, holder)
 	}
 	return true
 }
