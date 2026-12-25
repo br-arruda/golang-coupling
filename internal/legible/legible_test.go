@@ -11,14 +11,14 @@ import (
 func TestANameIsWrittenAsItIsWhenAPersonReadsItSoAndAsGoQuotesItWhenNot(t *testing.T) {
 	for _, each := range []string{"", ".", "./internal/web", "a b", "日本", "$(a)", `a"b\n`, "cafe\u0301", "é\u00a0b", "👩"} {
 		if got := legible.Name(each); got != each || !legible.Is(each) {
-			t.Errorf("%q is written %s, want it as it is", each, got)
+			t.Errorf("%q is written %q, want it as it is", each, got)
 		}
 	}
 	for _, each := range []string{
 		"a\nb", "a\rb", "a\tb", "a\x00", "\x1b[2K", "a\x7f", "a\u0085b", "a\u009b2K", "a\u2028b", "a\u202eb", "a\u2066b", "a\u200bb", "a\ufeffb", "a\u00adb", "a\xffb",
 	} {
 		if got := legible.Name(each); got != strconv.Quote(each) || legible.Quoted(each) != got || legible.Is(each) {
-			t.Errorf("%q is written %s, want it as Go quotes it", each, got)
+			t.Errorf("%q is written %q, want it as Go quotes it", each, got)
 		}
 	}
 }
@@ -27,14 +27,14 @@ func TestANameIsWrittenAsItIsWhenAPersonReadsItSoAndAsGoQuotesItWhenNot(t *testi
 func TestALetterThatIsNotSeenIsWrittenByItsNumber(t *testing.T) {
 	for each, want := range map[string]string{"a\u115fb": `"a\u115fb"`, "\u1160": `"\u1160"`, "\u3164": `"\u3164"`, "\uffa0é\"": `"\uffa0é\""`, "\u034f": `"\u034f"`} {
 		if got := legible.Name(each); got != want || legible.Is(each) || legible.Quoted(each) != want {
-			t.Errorf("%q is written %s and %s between quotes, want %s", each, got, legible.Quoted(each), want)
+			t.Errorf("%q is written %q and %q between quotes, want %q", each, got, legible.Quoted(each), want)
 		}
 	}
 	if got := legible.Words("a\u3164b"); got != `a\u3164b` {
-		t.Errorf("the words are written %s, want the letter by its number", got)
+		t.Errorf("the words are written %q, want the letter by its number", got)
 	}
 	if got := legible.Quoted("é"); got != `"é"` {
-		t.Errorf("a name that is read as it is gives %s between quotes", got)
+		t.Errorf("a name that is read as it is gives %q between quotes", got)
 	}
 }
 
@@ -56,7 +56,7 @@ func TestTheWordsOfAnotherProgramStayAndWhatCannotBeReadInThemIsWrittenAsGoDoes(
 		"a\xff\ufffdb'\"":                   `a\xff` + "\ufffd" + `b'"`,
 	} {
 		if got := legible.Words(text); got != want {
-			t.Errorf("%q is written %s, want %s", text, got, want)
+			t.Errorf("%q is written %q, want %q", text, got, want)
 		}
 	}
 }
@@ -72,7 +72,7 @@ func TestAWordThatWasGivenIsRepeatedBetweenQuotesUpToALengthThatAPersonReads(t *
 		most + "\xff\xff": `"` + most + `"… (the first 200 of its 202 characters)`,
 	} {
 		if got := legible.Repeated(text); got != want {
-			t.Errorf("%q is written %s, want %s", text, got, want)
+			t.Errorf("%q is written %q, want %q", text, got, want)
 		}
 	}
 }

@@ -3,6 +3,7 @@
 # answer the version, the commit and its date, and that the image reads the history of a project of another user that is
 # mounted read only. It removes the images.
 set -euo pipefail
+export LC_ALL=C # what is read here may have any byte, and by another language a tool may stop at one or leave its line out
 cd "$(dirname "$0")/.."
 
 fail() {
@@ -65,7 +66,7 @@ reads() {
   shift
   docker run --rm --volume "$project:/workspace:ro" "$image" "$@" >"$said" 2>"$wrong" ||
     fail "The image fails with $*: $(cat "$wrong")"
-  if [ -s "$wrong" ] || grep -q "history was not read" "$said" || ! grep -qF -- "$want" "$said"; then
+  if [ -s "$wrong" ] || grep -aq "history was not read" "$said" || ! grep -aqF -- "$want" "$said"; then
     fail "The image does not read the history with $*, want '$want': $(cat "$wrong" "$said")"
   fi
 }

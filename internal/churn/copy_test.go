@@ -176,6 +176,6 @@ func TestAnObjectThatIsNotInTheRepositoryIsAnError(t *testing.T) {
 	_, err := revision.Copy(".", t.TempDir())
 
 	if !errors.Is(err, churn.ErrGitFailed) || !strings.Contains(err.Error(), `the content of "turned\u202e.go" is not in the repository`) {
-		t.Errorf("the error is %v, want one of git that names the file", err)
+		t.Errorf("the error is %q, want one of git that names the file", err)
 	}
 }

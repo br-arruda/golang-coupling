@@ -175,7 +175,7 @@ func TestEachRowOfATableHasTheCellsOfItsHeaderWhateverItsNamesHave(t *testing.T)
 		for _, rows := range rowsOf(text) {
 			for _, cells := range rows {
 				if cells != rows[0] {
-					t.Errorf("with the name %q a table has rows of %v cells, want each to have those of the header:\n%s", name, rows, text)
+					t.Errorf("with the name %q a table has rows of %v cells, want each to have those of the header:\n%q", name, rows, text)
 					break
 				}
 			}
@@ -223,7 +223,7 @@ func TestANameInASentenceOfTheReportIsNoMarkOfMarkdown(t *testing.T) {
 	for _, name := range oddNames {
 		sentence := "The files " + legible.Name(name) + " and _x_/" + legible.Name(name) + " changed."
 		if got := textsOf(inProse(sentence)); !reflect.DeepEqual(got, []reportText{{Text: sentence}}) {
-			t.Errorf("the page reads %+v, want the one text %q", got, sentence)
+			t.Errorf("the page reads %#v, want the one text %q", got, sentence)
 		}
 	}
 }
@@ -243,7 +243,7 @@ func TestANameOfANoteIsToldFromItsCodeInTheReport(t *testing.T) {
 		want := []reportText{{Text: "The files " + shown + " and " + shown + " are left out: run "}, {Text: "a <b> *", Code: true}, {Text: "."}}
 		sections := document.Sections
 		if got := sections[len(sections)-1].Blocks[1].Items[0].Text; !reflect.DeepEqual(got, want) {
-			t.Errorf("with the name %q the note is read as %+v, want %+v", name, got, want)
+			t.Errorf("with the name %q the note is read as %#v, want %#v", name, got, want)
 		}
 	}
 }

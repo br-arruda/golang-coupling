@@ -28,16 +28,7 @@ type Note struct {
 // name, which is a letter as any other, and before each "\" of one.
 func (n Note) Marked() string { return cmp.Or(n.marked, n.Text) }
 
-// And is the note with another sentence after its own, which is of the other note.
-func (n Note) And(other Note) Note {
-	marked := n.Marked() + " " + other.Marked()
-	n.Text += " " + other.Text
-	n.Quoted += " " + other.Quoted
-	return n.withMarked(marked)
-}
-
 func (n Note) withMarked(sentence string) Note {
-	n.marked = ""
 	if sentence != n.Text {
 		n.marked = sentence
 	}

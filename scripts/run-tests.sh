@@ -36,22 +36,26 @@ if [ -n "${TESTS_TRUST_EVERY_DIRECTORY:-}" ]; then
 fi
 
 # A test that skips itself is silent without `-v`, which also tells each one that passed: those are left out here.
+#
+# The output has any byte, as a test may print a name that is no text. By the language of the machine the awk of macOS stops at
+# one that is of no character, and grep leaves its line out, so all that reads the output does it in the language C, where each
+# byte is a character and the numbers have a point. With -a grep goes on after a zero.
 status=0
-go test -v -timeout "$limit" "$@" 2>&1 </dev/null | tee "$all" | grep -vE '^(=== |PASS$)|^ *--- PASS: ' || status=$?
+go test -v -timeout "$limit" "$@" 2>&1 </dev/null | tee "$all" | LC_ALL=C grep -avE '^(=== |PASS$)|^ *--- PASS: ' || status=$?
+export LC_ALL=C
 
-# The numbers have a point in the language C, whatever the one of the machine.
 echo
 echo "Skipped, for the reasons above:"
-grep -E '^ *--- SKIP: ' "$all" || echo "none"
+grep -aE '^ *--- SKIP: ' "$all" || echo "none"
 echo
 echo "The time of each package, of the $limit that it may take:"
 # "ok" and "FAIL" have a tab after them where they are of a package, and FAIL is alone where it is of the whole.
-awk -F '\t' '/^(ok|FAIL)[ \t]*\t/ && $3 != "" { print "  " $3 "\t" $2 }' "$all" | LC_ALL=C sort -rn
+awk -F '\t' '/^(ok|FAIL)[ \t]*\t/ && $3 != "" { print "  " $3 "\t" $2 }' "$all" | sort -rn
 echo
 echo "The $slowest slowest tests, with those that they run inside them:"
 # The line of a package comes after those of its tests.
-LC_ALL=C awk -F '\t' '
+awk -F '\t' '
   /^--- (PASS|FAIL): / { split($0, words, " "); time[++count] = substr(words[4], 2, length(words[4]) - 3); name[count] = words[3] }
   /^(ok|FAIL)[ \t]*\t/ { for (i = 1; i <= count; i++) printf "%8.2fs  %s %s\n", time[i], $2, name[i]; count = 0 }
-' "$all" | LC_ALL=C sort -rn | awk -v most="$slowest" 'NR <= most'
+' "$all" | sort -rn | awk -v most="$slowest" 'NR <= most'
 exit "$status"

@@ -55,7 +55,7 @@ func TestAPackageOfThePanelHasTheNameOfTheTerminalAndAPathThatNoOtherHas(t *test
 		t.Errorf("%d packages have %d paths and the names\n%q\nwant as many, and the names that the terminal has\n%q", len(packages), len(paths), names, want)
 	}
 	if !paths[unseen] {
-		t.Errorf("the paths are %v, want the true name of a package where it is text", paths)
+		t.Errorf("the paths are %#v, want the true name of a package where it is text", paths)
 	}
 }
 
@@ -157,14 +157,14 @@ func TestAFileOfThePanelHasTheNameOfTheTerminalWhereItIsAnother(t *testing.T) {
 		{First: "zerow/a.go", Second: `"x\xfe/a.go"`, Commits: "3", Ratio: "100%"},
 	}
 	if !reflect.DeepEqual(told.Start.Together.Pairs, want) {
-		t.Errorf("the pairs are %+v, want %+v", told.Start.Together.Pairs, want)
+		t.Errorf("the pairs are %#v, want %#v", told.Start.Together.Pairs, want)
 	}
 	issue := told.Issues[0]
 	if want := []panelEvidence{{File: unseen + "/a.go", Name: `"zero\u200bw/a.go"`, Line: 7, What: `writes the variable "L\u3164"`}}; !reflect.DeepEqual(issue.Evidence, want) {
-		t.Errorf("the evidence is %+v, want %+v", issue.Evidence, want)
+		t.Errorf("the evidence is %#v, want %#v", issue.Evidence, want)
 	}
 	if issue.Source != `"./zero\u200bw"` || issue.Target != `"./x\xff/a"` {
-		t.Errorf("the issue is of %s and %s, want the names of the terminal", issue.Source, issue.Target)
+		t.Errorf("the issue is of %q and %q, want the names of the terminal", issue.Source, issue.Target)
 	}
 }
 
