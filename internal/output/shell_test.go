@@ -26,7 +26,7 @@ func TestMain(m *testing.M) {
 
 // namesOfEachCharacter has each character that a command may show: alone, in front, between two others and at the end.
 func namesOfEachCharacter() []string {
-	names := []string{"", "$(touch pwned)", "`touch pwned`", "@", "@head", "a@b", "a,b", "1.0", "x; touch pwned", "a\"$(touch pwned)\"b", `C:\Users\RUNNER~1\a b`, "~root", "{a,b}", "a b", "é", "日本", "\u00a0", "😀"}
+	names := []string{"", "$(touch pwned)", "`touch pwned`", "@", "@head", "a@b", "a,b", "1.0", "x; touch pwned", "a\"$(touch pwned)\"b", `C:\Users\RUNNER~1\a b`, "~root", "{a,b}", "a b", NotAFlag("-c.toml"), NotAFlag("--%"), "é", "日本", "\u00a0", "😀"}
 	for each := rune(0); each < 128; each++ {
 		if name := string(each); canBeShown(name) {
 			names = append(names, name, name+"a", "a"+name+"b", "a"+name)

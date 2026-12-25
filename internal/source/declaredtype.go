@@ -51,12 +51,12 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 			structure.Fields = all
 		}
 	}
-	declared.Seen = seen(spec)
+	declared.Seen = d.seen(spec)
 	if isStruct && spec.Assign.IsValid() {
 		declared.Whole += declared.Seen
 	}
 	for _, each := range members {
-		declared.Types = append(declared.Types, seen(each.is))
+		declared.Types = append(declared.Types, d.seenType(each.is))
 	}
 	d.add(spec.Name.Pos(), declared)
 	for i, each := range members {
@@ -128,7 +128,7 @@ func membersOf(spec *ast.TypeSpec) []part {
 func embeddedName(embedded ast.Expr) *ast.Ident {
 	switch embedded := embedded.(type) {
 	case *ast.Ident:
-		return embedded
+		return &ast.Ident{NamePos: embedded.NamePos, Name: withoutPackage(embedded.Name)}
 	case *ast.SelectorExpr:
 		return embedded.Sel
 	case *ast.StarExpr:

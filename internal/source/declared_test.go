@@ -102,6 +102,7 @@ func TestTheTextsOfADeclarationTellWhatOthersSeeFromTheInside(t *testing.T) {
 		"a result":                             {"func F() {}", "func F() error { return nil }", "F", ""},
 		"a type parameter":                     {"func F[T any](t T) {}", "func F[T comparable](t T) {}", "F", ""},
 		"a receiver that is a pointer":         {"type T int\nfunc (t T) F() {}", "type T int\nfunc (t *T) F() {}", "T.F", ""},
+		"a receiver that is one no more":       {"type T int\nfunc (t *T) F() {}", "type T int\nfunc (t T) F() {}", "", "T.F"},
 		"a field that is not exported":         {"type T struct{ A int; b int }", "type T struct{ A int; b string }", "", "T"},
 		"the type of a field":                  {"type T struct{ A int; b int }", "type T struct{ A string; b int }", "T.A", ""},
 		"the type with none hidden":            {"type T struct{ A, B int }", "type T struct{ A string; B int }", "T T.A", ""},
@@ -212,7 +213,7 @@ func TestTheTextsOfADeclarationTellWhatOthersSeeFromTheInside(t *testing.T) {
 				if was.Whole != is.Whole {
 					seen = append(seen, "?"+each)
 				}
-			case was.Seen != is.Seen || !source.SameUnkeyed(was, is):
+			case was.Seen != is.Seen || is.OnPointer && !was.OnPointer || !source.SameUnkeyed(was, is):
 				seen = append(seen, each)
 			case was.Whole != is.Whole || !source.SameOrder(was, is):
 				inside = append(inside, each)

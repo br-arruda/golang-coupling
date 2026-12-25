@@ -1,7 +1,6 @@
 package output
 
 import (
-	"path"
 	"slices"
 	"strings"
 
@@ -74,10 +73,11 @@ func aboutShells(commands []commandLine) string {
 	return text
 }
 
-// notAFlag is a path that a command does not take for one of its flags.
-func notAFlag(at string) string {
+// NotAFlag is a path that a command does not take for one of its flags. PowerShell gives a word that starts with "-" to a program
+// in two parts when it has a dot, and drops "--%", with quotes and without.
+func NotAFlag(at string) string {
 	if strings.HasPrefix(at, "-") {
-		return "./" + path.Clean(at)
+		return "./" + at
 	}
 	return at
 }

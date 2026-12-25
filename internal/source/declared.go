@@ -29,9 +29,11 @@ type Declared struct {
 	// IsUntold says of a variable that its text does not name its type, so that the same text may be of two types and another text
 	// of the same.
 	IsUntold bool
-	// Type is the one that the check of the package gave to a variable, empty when it is not known. The text does not have it: who
-	// compares two versions adds it.
+	// Type is the one that the check of the package gave to a variable or, to a constant, its type and its value, empty when it is not
+	// known. The text does not have it: who compares two versions adds it.
 	Type string
+	// OnPointer says of a method that its receiver is a pointer: only a pointer, or what has an address, has the method.
+	OnPointer bool
 	// Whole is all of it, but for those members.
 	Whole string
 	// Members are the names of them, in the order in which the type has them, when the order can matter.
@@ -131,13 +133,14 @@ func (a Around) DeclaredIn(text string) ([]Declared, error) {
 	if err != nil {
 		return nil, err
 	}
+	way := oneWay{a.nameWhole(files, tree)}
 	ast.Inspect(tree, func(node ast.Node) bool {
 		if structure, ok := node.(*ast.StructType); ok {
 			structure.Fields = eachFieldAlone(structure.Fields)
 		}
 		return true
 	})
-	of := &declaration{around: a, files: files}
+	of := &declaration{around: a, files: files, way: way}
 	for _, each := range tree.Decls {
 		switch each := each.(type) {
 		case *ast.FuncDecl:
@@ -163,6 +166,7 @@ func FirstError(text string, err error) (line int, says string) {
 type declaration struct {
 	around Around
 	files  *token.FileSet
+	way    oneWay
 	found  []Declared
 }
 
@@ -185,23 +189,45 @@ func (d *declaration) addFunction(function *ast.FuncDecl) {
 		declared.Visible = declared.Visible && d.around.isReached(owner)
 	}
 	nameAllByPlace(function)
-	declared.Whole, declared.Seen = printed(function), seen(function)
+	declared.Whole = printed(function)
+	if function.Recv != nil && len(function.Recv.List) > 0 {
+		declared.OnPointer = withoutPointer(function.Recv.List[0])
+	}
+	declared.Seen = d.seen(function)
 	d.add(function.Name.Pos(), declared)
 }
 
-// seen is the text of what another package sees of a node, which keeps only that. The names of one line share their type, so
+// withoutPointer makes a receiver one of the type alone, and says whether it was a pointer to it.
+func withoutPointer(receiver *ast.Field) bool {
+	pointer, isPointer := ast.Unparen(receiver.Type).(*ast.StarExpr)
+	if isPointer {
+		receiver.Type = pointer.X
+	}
+	receiver.Type = ast.Unparen(receiver.Type)
+	return isPointer
+}
+
+// seen is the text of what another package sees of a node, which keeps only that, in one way for all that is the same to Go. The names of one line share their type, so
 // what is wanted whole of any of them is printed before.
 //
 // A struct that is written with no name stays whole, its tags and what it does not export too: all of it makes the type, and
 // another package that writes one out has to write the same.
-func seen(node ast.Node) string {
+func (d *declaration) seen(node ast.Node) string {
 	ast.Inspect(node, func(node ast.Node) bool {
 		if _, isStruct := node.(*ast.StructType); isStruct {
 			return true
 		}
 		return keepWhatIsSeen(node)
 	})
+	d.way.declaration(node)
 	return printed(node)
+}
+
+// seenType is that text of a type alone.
+func (d *declaration) seenType(written ast.Expr) string {
+	of := &ast.ValueSpec{Type: written}
+	d.seen(of)
+	return printed(of.Type)
 }
 
 // eachFieldAlone gives each field of a struct a line of its own.

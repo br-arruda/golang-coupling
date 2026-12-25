@@ -552,7 +552,7 @@ const One, Word = 1, "a"
 		{"1", "len(outside.X)", unsure}, {"1", "outside.X", unsure}, {"outside.X", "1", unsure}, {"Of(outside.X)", "Of(outside.Y)", unsure}, {"In(outside.X)", "In(1)", unsure},
 		{"[]any{outside.X}", "[]any{outside.Y}", inside}, {"map[string]outside.T{}", `map[string]outside.T{"a": {}}`, inside}, {"map[string]outside.T{}", "map[string]outside.U{}", others},
 		{"One", "One + 1", inside}, {"One", "Word", others}, {"One + 1", "One + 1.5", others}, {"One << 2", "One << 3", inside}, {"true", "false", inside}, {"true", "1", others},
-		{"S1", "S2", inside}, {"S1", "&S1", others}, {"S1", "Pointer", others}, {"S1", "*Pointer", inside}, {"S1", "Other(S1)", others}, {"S(S1)", "S(S2)", inside},
+		{"S1", "S2", inside}, {"S1", "&S1", others}, {"S1", "Pointer", others}, {"S1", "*Pointer", inside}, {"S1", "Other(S1)", inside}, {"S(S1)", "S(S2)", inside},
 		{"S1.A", "S1.B", others}, {"S1.A", "S2.A", inside}, {"List[0]", "List[1]", inside}, {"List[0]", `ByName["a"]`, others}, {"List[1:]", "List[:1]", inside}, {"List[1:]", "Array[:]", inside},
 		{"Any.(int)", "Any.(string)", others}, {"<-Channel", "<-Words", others}, {"Of[int](1)", "Of[string](Word)", others}, {"Of[int]", "Of[string]", others}, {"&List[0]", "&List[1]", inside},
 		{"Tagged", "Untagged", others}, {"Array", "Longer", others}, {"[...]int{1}", "[...]int{2}", inside}, {"[...]int{1}", "[...]int{1, 2}", others}, {"Many", "Same", unsure}, {"Resized", "Grown", unsure}, {"One1", "One2", unsure}, {"Name1", "Name2", unsure}, {"[...]int{1: 1}", "[...]int{2: 1}", others},

@@ -23,6 +23,10 @@ type Around struct {
 	isBroken bool
 	// tied are the names that are not exported and that a //go:linkname of another package reaches.
 	tied map[string]bool
+	// own are all the names that this side of the package gives to something, but for the methods.
+	own map[string]bool
+	// known is what the reading of the project tells.
+	known Known
 }
 
 // Tied is the same with the names that are not exported and that a //go:linkname of another package reaches, which no file of this
@@ -58,7 +62,8 @@ func AroundOf(read, unread []string) Around {
 		found := reachIn(files, of)
 		of.reached, of.isLost, of.literal = found.types, found.isLost, found.literalsLedTo()
 	}
-	for name := range namesOf(files, of).declared {
+	of.own = namesOf(files, of).declaresAny()
+	for name := range of.own {
 		if types.Universe.Lookup(name) != nil {
 			of.hidden[name] = true
 		}
@@ -77,6 +82,7 @@ func (a Around) With(other Around) Around {
 	return Around{
 		aliases: a.aliases, reached: both(a.reached, other.reached), isLost: a.isLost || other.isLost, literal: both(a.literal, other.literal),
 		hidden: both(a.hidden, other.hidden), isBroken: a.isBroken || other.isBroken, tied: both(a.tied, other.tied),
+		own: a.own, known: a.known,
 	}
 }
 
