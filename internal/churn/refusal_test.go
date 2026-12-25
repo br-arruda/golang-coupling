@@ -138,6 +138,51 @@ func TestTheWordsOfGitDecideNothingButWhoseTheRepositoryIs(t *testing.T) {
 	}
 }
 
+// A clone may lose a part of its .git, as in a copy that was cut short. Git then tells nothing of what the checkout does not have, or
+// takes it for no repository.
+func TestASparseCloneThatLostAPartOfItsGitIsRefused(t *testing.T) {
+	for _, lost := range []string{"index", "HEAD", "objects", "refs"} {
+		for _, isSparse := range []bool{true, false} {
+			clone := sparseClone(t)
+			if !isSparse {
+				clone.git("sparse-checkout", "disable")
+			}
+			if err := os.RemoveAll(filepath.Join(clone.dir, ".git", lost)); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err := churn.NotCheckedOut(clone.dir)
+
+			got, isRefused := churn.RefusalOf(clone.dir, err)
+
+			if isSparse && (!isRefused || !got.IsSparse || got.Words == "") {
+				t.Errorf("without its %s the refusal of a sparse clone is %+v, %t (error %v), want one that is sparse", lost, got, isRefused, err)
+			}
+			if !isSparse && lost == "index" && (isRefused || err != nil) || got.IsSparse != isSparse {
+				t.Errorf("without its %s the refusal of a clone is %+v, %t (error %v); want it as sparse: %t", lost, got, isRefused, err, isSparse)
+			}
+		}
+	}
+}
+
+func TestGitIsAskedForItsOwnWordsWhateverTheLanguageOfThePerson(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a script cannot be the git")
+	}
+	clone := sparseClone(t)
+	tools := t.TempDir()
+	const script = "#!/bin/sh\nif [ \"$LC_ALL\" = C ]; then echo 'warning: first' >&2; echo 'fatal: the cause' >&2; else echo 'Warnung: zuerst' >&2; echo 'Schwerwiegend: der Grund' >&2; fi\nexit 128\n"
+	if err := os.WriteFile(filepath.Join(tools, "git"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", tools+string(filepath.ListSeparator)+os.Getenv("PATH"))
+	t.Setenv("LC_ALL", "de_DE.UTF-8")
+	_, _, err := churn.NotCheckedOut(clone.dir)
+
+	if got, _ := churn.RefusalOf(clone.dir, err); got.Words != "the cause" {
+		t.Errorf("the refusal is %+v (error %v), want the words after the mark", got, err)
+	}
+}
+
 // With its directory of git closed, git takes the place for one of the repository above it, and says nothing.
 func TestARepositoryWithFilesOfGitThatCannotBeOpenedIsRefused(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
@@ -218,7 +263,7 @@ func TestWhyGitWasNotAskedIsToldApart(t *testing.T) {
 			t.Errorf("%s: the refusal is %+v, %t; want %+v", name, got, isRefused, test.want)
 		}
 	}
-	for _, err := range []error{nil, churn.ErrNoRepository, os.ErrNotExist} {
+	for _, err := range []error{nil, os.ErrNotExist} {
 		if got, isRefused := churn.RefusalAt(clone.dir, err); isRefused {
 			t.Errorf("with the error %v the refusal is %+v, want none", err, got)
 		}
