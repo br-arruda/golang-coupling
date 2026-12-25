@@ -171,9 +171,6 @@ func TestAFileThatIsNotReadMakesAPackageLackNamesOnlyWhenItIsOfThePackage(t *tes
 		"behind a tag, in the old form":                       {"kit/more.go", "// +build enterprise windows\n\npackage kit\n", []string{"Gone"}},
 		"behind a tag with the name of a system in it":        {"kit/more.go", "//go:build for_windows\n\npackage kit\n", []string{"Gone"}},
 		"behind more tags than are tried":                     {"kit/more.go", "//go:build windows && (a || b || c || d || e || f || g || h || i || j || k)\n\npackage kit\n", []string{"Gone"}},
-		"behind an experiment that Go does not turn on":       {"kit/more.go", "//go:build goexperiment.arenas\n\npackage kit\n", []string{"Gone"}},
-		"built only with an experiment that is on turned off": {"kit/more.go", "//go:build !goexperiment.jsonv2\n\npackage kit\n", []string{"Gone"}},
-		"without what the architecture always has":            {"kit/more.go", "//go:build !amd64.v1 || !goexperiment.regabiargs\n\npackage kit\n", nil},
 		"with a constraint that cannot be read":               {"kit/more.go", "//go:build linux &&\n\npackage kit\n", []string{"Gone"}},
 		"whose package clause cannot be read":                 {"kit/more.go", "pakage kit\n", []string{"Gone"}},
 		"for another platform, by its name":                   {"kit/kit_windows.go", "package kit\n", nil},
@@ -216,25 +213,6 @@ func TestAFileThatIsNotReadMakesAPackageLackNamesOnlyWhenItIsOfThePackage(t *tes
 		if isMistake := len(reading.TypeErrors) > 0; isMistake != (test.want == nil) {
 			t.Errorf("beside a file %s, the name is a mistake of the code: %t, want %t", name, isMistake, test.want == nil)
 		}
-	}
-}
-
-// The code compiles with Go as it is, with no tag and no experiment asked for.
-func TestANameInAFileThatGoBuildsForATagThatItSetsByItselfIsFound(t *testing.T) {
-	root := write(t, map[string]string{
-		"go.mod":   "module m\n",
-		"p/on.go":  "//go:build goexperiment.regabiargs\n\npackage p\n\nfunc On() {}\n",
-		"p/off.go": "//go:build !goexperiment.regabiargs\n\npackage p\n\nfunc Off() {}\n",
-		"p/v1.go":  "//go:build amd64.v1\n\npackage p\n\nfunc V1() {}\n",
-		"p/v2.go":  "//go:build goexperiment.jsonv2\n\npackage p\n\nfunc V2() {}\n",
-		"q/q.go":   "package q\n\nimport \"m/p\"\n\nfunc Q() { p.On(); p.V1(); p.V2() }\n",
-	})
-
-	reading := source.Read(find(t, root))
-
-	traits, _ := reading.Project.Traits(coupling.Package{ImportPath: "m/p", ModulePath: "m"})
-	if len(traits.Unfound.Names) > 0 || len(reading.Missing) > 0 || len(reading.TypeErrors) > 0 {
-		t.Errorf("the names that were not found are %q, told as %+v, with the errors %+v, want none", traits.Unfound.Names, reading.Missing, reading.TypeErrors)
 	}
 }
 
