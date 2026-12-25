@@ -111,7 +111,7 @@ type lostInFront struct {
 // addLostInFront keeps those that are no name of an import, once the imports were explained: with as many imports left as names, or
 // more, each name is taken as the one of an import.
 func (u *user) addLostInFront() {
-	if len(u.undeclared) <= len(u.unexplained(func(string) bool { return true })) {
+	if len(u.undeclared) <= len(u.unexplained(anyImport)) {
 		return
 	}
 	for _, each := range u.inFront {

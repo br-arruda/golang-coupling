@@ -60,6 +60,10 @@ type Discovery struct {
 	// directories are those of the project, and modules all of its modules by their home, also those with no package.
 	directories []directory
 	modules     map[string]Module
+	// sharing has the directories of the modules that share their path, or that of a package, with another one.
+	sharing map[string]bool
+	// holders are the modules with a package of each import path that files write, when some share one.
+	holders map[string][]Module
 	// replacedBy is what replaced gives, nil until it is asked for.
 	replacedBy map[string]map[moduleFile]string
 }
@@ -95,6 +99,7 @@ func (d *Discovery) addAll(excludes func(file string) bool) {
 	d.addModuleFiles(d.directories)
 	d.addPackages(d.directories, d.modules, excludes)
 	d.addModules(d.directories, d.modules)
+	d.tellApart()
 }
 
 // addModuleFiles puts among the inputs those that say of which modules the project is.

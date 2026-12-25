@@ -14,7 +14,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 	for _, file := range checked.files {
 		in := &user{
 			reader: r, pkg: pkg, file: r.fromRoot(file.Path), info: checked.info,
-			imports: r.importsOf(file.tree), used: map[string]bool{}, undeclared: map[string][]nameUse{},
+			imports: r.importsOf(file.tree, pkg), used: map[string]bool{}, undeclared: map[string][]nameUse{},
 			dotted: map[string]bool{}, missing: map[string]bool{}, lacking: map[string]bool{}, alone: map[string][]nameUse{},
 			isGenerated: file.Generated,
 		}

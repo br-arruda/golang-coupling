@@ -16,12 +16,14 @@ var ErrNoModule = errors.New("not in a Go module")
 
 // Module is a directory with a go.mod, where a package of the project is.
 type Module struct {
-	// Path is the one that its go.mod declares.
+	// Path is the one that its go.mod declares, unless something else of the project shares it: it then has the directory in it too.
 	Path string
 	// Dir is the absolute path of its directory.
 	Dir string
 	// goMod is the text of its go.mod.
 	goMod string
+	// declared is the path of the go.mod when Path is another one, and empty when it is that.
+	declared string
 }
 
 // ModuleOf is the module of the project that holds an import path, false when none does: the one with the longest path
@@ -33,7 +35,7 @@ func (d *Discovery) ModuleOf(importPath string) (Module, bool) {
 func moduleOf(modules []Module, importPath string) (Module, bool) {
 	var nearest Module
 	for _, each := range modules {
-		if strings.HasPrefix(importPath+"/", each.Path+"/") && len(each.Path) > len(nearest.Path) {
+		if (isOfModule(each.Path, importPath) || isOfModule(each.Declared(), importPath)) && len(each.Declared()) > len(nearest.Declared()) {
 			nearest = each
 		}
 	}

@@ -70,7 +70,7 @@ func (u *user) hasKeys(literal ast.Node) bool {
 // of another import. What could not be read of a package of the project is told by itself, so nothing is tied to it.
 func (u *user) explainAlone() {
 	isCertain := len(u.unsure) == 1 && u.byPath[u.unsure[0].path] == nil && u.pkg.isWhole()
-	namesOfPackages := len(u.unexplained(func(string) bool { return true })) > 0
+	namesOfPackages := len(u.unexplained(anyImport)) > 0
 	untied := 0
 	for _, name := range slices.Sorted(maps.Keys(u.alone)) {
 		_, isInFront := u.undeclared[name]

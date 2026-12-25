@@ -67,6 +67,9 @@ func TestAWriteOfWhatIsWorkedOutFromCodeOfOutsideIsWeighedByWhatWasRead(t *testi
 		"a type of a module that is in two places, of which a go.work uses the second": {"import \"example.com/lib/gone\"\n\nvar X gone.T", "hub.X.N = 1", "", map[string]string{
 			"go.mod": "module example.com/shop\n\nrequire example.com/lib v1.0.0\n", "go.work": "use (\n\t.\n\t./second\n)\n",
 			"first/go.mod": "module example.com/lib\n", "first/lib.go": "package lib\n", "second/go.mod": "module example.com/lib\n", "second/lib.go": "package lib\n",
+		}, balance.High, untold},
+		"a type of a module that is in two places, of which nothing says which": {"import \"example.com/lib/gone\"\n\nvar X gone.T", "hub.X.N = 1", "", map[string]string{
+			"first/go.mod": "module example.com/lib\n", "first/lib.go": "package lib\n", "second/go.mod": "module example.com/lib\n", "second/lib.go": "package lib\n",
 		}, balance.High, strings.TrimSuffix(untold, ").") + "; the project puts example.com/lib/gone in more than one place (./first/gone and ./second/gone), and nothing says which of them this is, so the most volatile of them counts)."},
 		"a type of a module that is in two places, both of which the build passes over": {"import \"example.com/lib/gone\"\n\nvar X gone.T", "hub.X.N = 1", "", map[string]string{
 			"go.mod":       "module example.com/shop\n\nrequire example.com/lib v1.0.0\n",

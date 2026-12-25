@@ -40,6 +40,9 @@ type Reading struct {
 	Missing []Untied
 	// Unread is the code that the project is built with and that was not read, but for what the discovery tells otherwise.
 	Unread []Unread
+	// Undecided are the absolute paths of the directories of the packages that an import may be of, where it may be of more than one with
+	// the same path and nothing tells which: it is taken for one of each.
+	Undecided []string
 	// OutsideNotRead says that the project imports packages from outside it, whose types are not known.
 	OutsideNotRead bool
 	// Lost are the uses of a name that the package of the project that should declare it does not, and the values that literals
@@ -86,9 +89,15 @@ type TypeErrors struct {
 // program: the types come from the files of the project alone. The packages that are test support are set apart first.
 func Read(found *Discovery) *Reading {
 	found.setTestSupportApart()
-	modules := make([]string, len(found.Modules))
-	for i, each := range found.Modules {
-		modules[i] = each.Path
+	return readForAny(found)
+}
+
+// readWith reads the packages with the ones of this module, given by its path, wherever an import may be of more than one, and gives
+// these imports with all the modules that each may be of.
+func readWith(found *Discovery, preferred string) (*Reading, map[importedBy][]Module) {
+	var modules []string
+	for _, each := range found.Modules {
+		modules = append(modules, each.Path, each.Declared())
 	}
 	project := coupling.NewProject(modules...)
 	project.SetRoot(found.Root)
@@ -99,10 +108,11 @@ func Read(found *Discovery) *Reading {
 		project.AddTestSupport(coupling.Package{ImportPath: each.ImportPath, ModulePath: each.Module.Path}, each.Dir)
 	}
 	reader := newReader(found, project)
+	reader.preferred = preferred
 	reader.readAll()
 	reading := reader.told()
 	reading.Unread = reader.unreadIn(found)
-	return reading
+	return reading, reader.undecided
 }
 
 // told is the answer, with what each package keeps of what could not be read of it.

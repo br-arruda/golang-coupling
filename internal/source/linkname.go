@@ -12,7 +12,8 @@ import (
 func (u *user) addLinknames(comments []*ast.CommentGroup) {
 	for _, group := range comments {
 		for _, comment := range group.List {
-			if own, importPath, name := linkedBy(comment.Text); importPath != "" {
+			if own, written, name := linkedBy(comment.Text); written != "" {
+				importPath := u.resolve(u.pkg.Module, written)
 				reference := u.referenceAt(coupling.Linkname, name, comment.Pos())
 				reference.In = own
 				u.add(u.target(importPath), reference)

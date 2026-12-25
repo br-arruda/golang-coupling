@@ -36,11 +36,11 @@ func (r *reader) addConstants(all map[TypeName]Constant, pkg *unit) {
 }
 
 // textOf writes a type in one way for all that is the same to Go.
-func (r *reader) textOf(of types.Type) string { return textOfType(r.unnamedIn(of)) }
+func (r *reader) textOf(of types.Type) string { return r.textOfType(r.unnamedIn(of)) }
 
-// textOfType names each package by its import path in quotes, as the texts of the declarations do.
-func textOfType(of types.Type) string {
-	return types.TypeString(of, func(pkg *types.Package) string { return strconv.Quote(pkg.Path()) })
+// textOfType names each package by the import path that files write, in quotes, as the texts of the declarations do.
+func (r *reader) textOfType(of types.Type) string {
+	return types.TypeString(of, func(pkg *types.Package) string { return strconv.Quote(r.found.written(pkg.Path())) })
 }
 
 // tellsWhole says whether the text of a type tells all of it, but for what the types that it names are.
@@ -130,7 +130,7 @@ func (r *reader) unnamedInMethods(of *types.Interface) *types.Interface {
 	for each := range of.EmbeddedTypes() {
 		embedded = append(embedded, r.unnamedIn(each))
 	}
-	slices.SortFunc(embedded, func(a, b types.Type) int { return cmp.Compare(textOfType(a), textOfType(b)) })
+	slices.SortFunc(embedded, func(a, b types.Type) int { return cmp.Compare(r.textOfType(a), r.textOfType(b)) })
 	return types.NewInterfaceType(methods, embedded)
 }
 

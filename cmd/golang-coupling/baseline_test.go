@@ -318,11 +318,11 @@ func TestIssuesOfAModuleThatNobodyKnowsWhichItWasAreNotComparedAndFailNoGate(t *
 
 	gate, text, document := succeed(t, "--check", "--baseline", "HEAD", root), succeed(t, "--baseline", "HEAD", root), succeed(t, "--baseline", "HEAD", "--json", root)
 
-	wantSaidOnce(t, gate, "New issues: 0 ", "Not compared issues: 1, which do not fail the gate: see the notes of the baseline.\n", "PASSED", note)
-	wantSaidOnce(t, text, "  New: 0\n", "  Not compared: 1\n", "Issues Not Compared:\n  - [High] Cascading Change Risk: ", note)
+	wantSaidOnce(t, gate, "New issues: 0 ", "Not compared issues: 2, which do not fail the gate: see the notes of the baseline.\n", "PASSED", note)
+	wantSaidOnce(t, text, "  New: 0\n", "  Not compared: 2\n", "Issues Not Compared:\n  - [High] Cascading Change Risk: ./demo/one/web → ./demo/one/gen\n", "  - [High] Cascading Change Risk: ./demo/two/web → ./demo/two/gen\n", note)
 	wantSaidOnce(t, document, `"not_compared_issues": [`, `"new_issues": []`, note)
 	review, reviewed := succeed(t, "--changed-since", "HEAD", root), succeed(t, "--changed-since", "HEAD", "--json", root)
-	wantSaidOnce(t, review, "  New: 0, worsened: 0, resolved: 0, no worse than they were: 0, not compared: 1\n", "  Not compared, as nobody knows what they were at HEAD:\n    - [High] Cascading Change Risk: ",
+	wantSaidOnce(t, review, "  New: 0, worsened: 0, resolved: 0, no worse than they were: 0, not compared: 2\n", "  Not compared, as nobody knows what they were at HEAD:\n    - [High] Cascading Change Risk: ",
 		"so their uses of other packages are not told of the revision, and their couplings there are not compared: an issue about them is told apart.")
 	wantSaidOnce(t, reviewed, `"not_compared_issues": [`, `"new_issues": []`)
 	issues := at(t, agentOf(t, "--changed-since", "HEAD", root), "issues")

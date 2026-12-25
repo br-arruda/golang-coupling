@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -18,6 +19,12 @@ type lack struct {
 	name string
 	// isUnread says that there is no package, also where the code names only what has something of it.
 	isUnread bool
+}
+
+// at is the lack with the names of the packages in the place of their import paths, which a module may have changed since the revision.
+func (l lack) at(names map[string]string) lack {
+	l.source, l.target = cmp.Or(names[l.source], l.source), cmp.Or(names[l.target], l.target)
+	return l
 }
 
 // ofMember is the name of a use of what a type may have from one that was not found, whose package no name in the code tells.
@@ -66,12 +73,15 @@ func (a *Analysis) findUnknown(now *Analysis) unknown {
 	for importPath, name := range now.directories() {
 		nowAt[name], nowBy[importPath] = importPath, name
 	}
-	lacksNow, strong := now.lacks(), mayBeStrongIn(a.reading)
+	lacksNow, strong := map[lack]bool{}, mayBeStrongIn(a.reading)
+	for each := range now.lacks() {
+		lacksNow[each.at(nowBy)] = true
+	}
 	isStrong := map[balance.Ends]bool{} // of the revision
 	for each := range a.lacks() {
 		ends := balance.Ends{Source: each.source, Target: each.target}
 		a.Unsure.Lacking[ends] = true
-		if each.isUnread && lacksNow[each] {
+		if each.isUnread && lacksNow[each.at(places)] {
 			continue // what the code does with a package that was read on no side is told by the code alone, on both
 		}
 		isStrong[ends] = isStrong[ends] || each.name == "" || strong[ends]

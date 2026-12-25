@@ -91,16 +91,19 @@ func TestTheReviewOfAChangeOfTestSupport(t *testing.T) {
 	}
 }
 
-// Two modules of one path have a package each with the path that a test imports, and nothing tells which one it means.
-func TestATestIsACandidateByEachPackageWithThePathThatItImports(t *testing.T) {
+// Two modules of one path have a package each with the path that a test imports. A test of one of the two imports its own, and nothing
+// tells which one that of another module means.
+func TestATestIsACandidateByEachPackageThatItMayImport(t *testing.T) {
 	t.Parallel()
 	const other = "package kit\n\nimport \"testing\"\n\nfunc Other(testing.TB) {}\n"
 	files := shopWithTestSupport()
 	files["more/go.mod"], files["more/kit/m.go"] = goModOfShop, other
+	files["apart/go.mod"], files["apart/a_test.go"] = "module example.com/apart\n", "package apart\n\nimport _ \"example.com/shop/kit\"\n"
 
 	got, _ := usesAfter(t, files, map[string]string{"kit/kit.go": kitOfShop + "\nfunc New() {}\n", "more/kit/m.go": other + "\nfunc New() {}\n"})
 
-	wantTests(t, got, "web example.com/shop/web from .: imports kit imports more/kit\nwithout kit example.com/shop/kit\nwithout more/kit example.com/shop/kit\n")
+	wantTests(t, got, "apart example.com/apart from apart: imports kit imports more/kit\nweb example.com/shop(.)/web from .: imports kit\n"+
+		"without kit example.com/shop(.)/kit\nwithout more/kit example.com/shop(more)/kit\n")
 	if told := notComparedIn(got); told != "" {
 		t.Errorf("not compared are %q, want none: a package that shares its path is of the product", told)
 	}

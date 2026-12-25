@@ -237,10 +237,14 @@ func (f moduleFile) replacements(requiring []string) []namedPlace {
 // asks for another module that has the package is no such place.
 func placesOfPackage(modules []Module, importPath string) []string {
 	nearest, _ := moduleOf(modules, importPath)
+	of, written := nearest.Path, nearest.holds(importPath)
+	if written == importPath {
+		of = nearest.Declared()
+	}
 	var places []string
 	for _, each := range modules {
-		if nearest.Path != "" && each.Path == nearest.Path && len(longest(requirementsOf(each.goMod), importPath).Path) <= len(each.Path) {
-			places = append(places, placeIn(each.Dir, each.Path, importPath))
+		if nearest.Path != "" && each.isKnownAs(of) && len(longest(requirementsOf(each.goMod), written).Path) <= len(each.Declared()) {
+			places = append(places, placeIn(each.Dir, each.Declared(), written))
 		}
 	}
 	return places

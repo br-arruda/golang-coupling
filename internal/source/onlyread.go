@@ -66,7 +66,7 @@ func isNoUnsafePointer(of types.Type) bool {
 func (u *user) mayBeOfProject(qualifier types.Object) bool {
 	isOne := func(importPath string) bool { return u.byPath[importPath] != nil || u.unreadAt(importPath) != nil }
 	if qualifier == nil || qualifier.Parent() == types.Universe {
-		return len(u.unexplained(isOne)) > 0
+		return len(u.unexplained(func(each *imported) bool { return isOne(each.path) })) > 0
 	}
 	imported, isPackage := qualifier.(*types.PkgName)
 	return isPackage && isOne(imported.Imported().Path())

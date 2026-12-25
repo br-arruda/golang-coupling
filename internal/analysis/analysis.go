@@ -260,10 +260,10 @@ func (o Options) limits(settings *config.Config) balance.Limits {
 // when no module does.
 func nameOf(found *source.Discovery) string {
 	inside, err := filepath.Rel(found.Enclosing.Dir, found.Root)
-	if found.Enclosing.Path == "" || err != nil {
+	if found.Enclosing.Declared() == "" || err != nil {
 		return filepath.Base(found.Root)
 	}
-	return path.Join(found.Enclosing.Path, filepath.ToSlash(inside))
+	return path.Join(found.Enclosing.Declared(), filepath.ToSlash(inside))
 }
 
 func filesOf(found *source.Discovery) int {
