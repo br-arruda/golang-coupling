@@ -114,7 +114,9 @@ type agentIssues struct {
 	New        cutList[agentIssue] `json:"new"`
 	Worsened   cutList[agentIssue] `json:"worsened"`
 	Resolved   cutList[agentIssue] `json:"resolved"`
-	Unchanged  int                 `json:"unchanged"`
+	// NotCompared is there only when nobody knows what some packages were at the revision, as in differenceDocument.
+	NotCompared *cutList[agentIssue] `json:"not_compared,omitempty"`
+	Unchanged   int                  `json:"unchanged"`
 }
 
 // agentIssue has no description, which is a sentence with names of the project in it: the evidence has them.
@@ -129,7 +131,8 @@ type agentIssue struct {
 	CountsForGrade bool         `json:"counts_for_grade"`
 	Action         string       `json:"suggestion"`
 	Evidence       cutList[any] `json:"evidence"`
-	HasChanged     bool         `json:"has_changed_package"`
+	// HasChanged is there only where the change may have made the issue.
+	HasChanged *bool `json:"has_changed_package,omitempty"`
 	// Causes are few, and there only for an issue with no changed package.
 	Causes *cutList[balance.Cause] `json:"causes,omitempty"`
 }
@@ -327,13 +330,10 @@ func (a Agent) issues() *agentIssues {
 		return nil
 	}
 	changed, found, baseline := compared.Baseline.Comparison, a.Review.attribution(), compared.Baseline
-	on := func(side evidence, names names) func(balance.Attributed) agentIssue {
+	on := func(tell func(balance.Issue) agentIssue) func(balance.Attributed) agentIssue {
 		return func(issue balance.Attributed) agentIssue {
-			told := side.issue(issue.Issue)
-			document := agentIssue{
-				ID: told.ID, Kind: told.Kind, Severity: told.Severity, Source: names.of(issue.Source), Target: names.of(issue.Target),
-				CountsForGrade: told.CountsForGrade, Action: told.Action, HasChanged: !issue.IsApart(), Evidence: cutAt(maxAgentReferences, told.Evidence, same),
-			}
+			document, hasChanged := tell(issue.Issue), !issue.IsApart()
+			document.HasChanged = &hasChanged
 			if issue.Was != (balance.Issue{}) {
 				document.Was = issue.Was.Severity.String()
 			}
@@ -344,13 +344,30 @@ func (a Agent) issues() *agentIssues {
 			return document
 		}
 	}
-	now := on(evidenceOf(compared.Project, a.Review.CoChanges), namesOf(compared.Project))
-	then := on(evidenceOf(baseline.Project, baseline.CoChanges), namesOf(baseline.Project))
-	return &agentIssues{
+	ofNow := agentIssuesOf(compared.Project, a.Review.CoChanges)
+	now, then := on(ofNow), on(agentIssuesOf(baseline.Project, baseline.CoChanges))
+	document := &agentIssues{
 		Grades:     gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()},
 		ScoreDelta: deltaNumber(changed.ScoreDelta),
 		New:        cutAt(maxAgentIssues, found.New, now), Worsened: cutAt(maxAgentIssues, found.Worsened, now),
 		Resolved: cutAt(maxAgentIssues, found.Resolved, then), Unchanged: changed.Unchanged,
+	}
+	if len(changed.NotCompared) > 0 {
+		notCompared := cutAt(maxAgentIssues, changed.NotCompared, ofNow)
+		document.NotCompared = &notCompared
+	}
+	return document
+}
+
+// agentIssuesOf is what tells each issue of a project.
+func agentIssuesOf(project *coupling.Project, coChanges []balance.CoChange) func(balance.Issue) agentIssue {
+	evidence, names := evidenceOf(project, coChanges), namesOf(project)
+	return func(issue balance.Issue) agentIssue {
+		told := evidence.issue(issue)
+		return agentIssue{
+			ID: told.ID, Kind: told.Kind, Severity: told.Severity, Source: names.of(issue.Source), Target: names.of(issue.Target),
+			CountsForGrade: told.CountsForGrade, Action: told.Action, Evidence: cutAt(maxAgentReferences, told.Evidence, same),
+		}
 	}
 }
 
