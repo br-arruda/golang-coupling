@@ -198,22 +198,36 @@ func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
 	}
 
 	// What is above sees only the lists that the two documents have. The types have all that any document may.
+	var uncut []string
 	listsOfType(t, "", reflect.TypeFor[agentDocument](), func(list string, mayBeCut bool) {
 		_, isOfChange := change[list]
 		_, isOfFocus := focus[list]
-		isNeverCut := slices.ContainsFunc(neverCut, func(end string) bool { return strings.HasSuffix(list, end) })
+		isNeverCut := slices.Contains(neverCut, list)
+		if isNeverCut {
+			uncut = append(uncut, list)
+		}
 		if isLimited := mayBeCut && (isOfChange || isOfFocus); isLimited == isNeverCut {
-			t.Errorf("%s is a list of the document (one that may be cut: %t), want its limit above and more than that in the review of this test, or its name among those that are never cut", list, mayBeCut)
+			t.Errorf("%s is a list of the document (one that may be cut: %t), want its limit above and more than that in the review of this test, or its place among those that are never cut", list, mayBeCut)
 		}
 	})
+	for _, list := range neverCut {
+		if !slices.Contains(uncut, list) {
+			t.Errorf("%s is among the lists that are never cut, and the document has no such list", list)
+		}
+	}
 }
 
-// neverCut are the lists with no limit, by the end of their names: the sentences of the tool, what was not analyzed, the words of a
-// command, which names no more packages than its limit, the causes of an issue, of which there are six kinds, and the evidence of an issue of
-// one package, which is one function at most.
+// neverCut are the lists with no limit, each by its whole place in the document: the sentences of the tool, what was not analyzed, the
+// words of a command, which names no more packages than its limit, the causes of an issue, of which there are six kinds, and the evidence of
+// an issue of one package, which is one function at most.
 var neverCut = []string{
-	".how_to_read", ".not_known.limits", ".not_analyzed.notes", ".not_analyzed.notes_of_revision", ".not_analyzed.blind_spots",
-	".notes.names", ".notes_of_revision.names", ".blind_spots.names", ".commands.environment", ".commands.arguments", ".causes", ".about_itself.evidence",
+	".how_to_read", ".not_known.limits",
+	".not_analyzed.notes", ".not_analyzed.notes_of_revision", ".not_analyzed.blind_spots",
+	".not_analyzed.notes.names", ".not_analyzed.notes_of_revision.names", ".not_analyzed.blind_spots.names",
+	".test_candidates.commands.environment", ".test_candidates.commands.arguments",
+	".issues.new.causes", ".issues.worsened.causes", ".issues.resolved.causes", ".issues.not_compared.causes",
+	".issues.of_test_support.causes", ".issues.about_itself.causes", ".issues.with_others.causes",
+	".issues.about_itself.evidence",
 }
 
 // heldBy are the types of what is in the fields that have any, by the last of their names.
