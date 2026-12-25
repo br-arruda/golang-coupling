@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os/exec"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -31,14 +32,36 @@ func (p gitProgram) start() error {
 	return err
 }
 
+// toHear is how long this process has to hear a signal that ended git, when both had it.
+const toHear = time.Second
+
 // wait is the one of exec.Cmd. When the process is ending, which may be why git ended, it does not return: nobody takes that for
-// an answer or a mistake of git.
+// an answer or a mistake of git. A terminal sends its signal to both, and git may be gone before this process has heard it, so
+// after a git that such a signal ended it is given the time to.
 func (p gitProgram) wait() error {
 	err := p.command.Wait()
+	if isEndedFromOutside(err) {
+		time.Sleep(toHear)
+	}
 	running.open.RLock()
 	defer running.open.RUnlock()
 	running.programs.Delete(p)
 	return err
+}
+
+// isEndedFromOutside says whether what ended git is a signal that ends this process too, when it is sent to both.
+func isEndedFromOutside(err error) bool {
+	exit, ok := errors.AsType[*exec.ExitError](err)
+	if !ok {
+		return false
+	}
+	if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+		// SIGPIPE is not one: git has it when nobody reads the rest of what it writes.
+		return slices.Contains([]syscall.Signal{syscall.SIGHUP, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGABRT, syscall.SIGTERM}, status.Signal())
+	}
+	// Windows has no signals: these are what a program exits with that Ctrl+C ended, by the system and by the code of git itself.
+	const byTheConsole, byGit = 0xC000013A, 130
+	return uint32(exit.ExitCode()) == byTheConsole || exit.ExitCode() == byGit
 }
 
 // output is the one of exec.Cmd, of a program whose output and errors go nowhere else.
@@ -64,6 +87,9 @@ const (
 
 // endPrograms ends each git that runs, and starts no other. It returns when all are gone, or when their time is over: one that
 // the system cannot end, as while a disk does not answer, holds nobody.
+//
+// Only the program that was started is known. Where the git of the PATH is a script that starts the real one, and does not become
+// it with exec, a signal to this process alone ends the script and leaves the other to end by itself.
 func endPrograms() {
 	running.open.Lock()
 	gone := make(chan struct{})

@@ -2,13 +2,13 @@ package source
 
 import (
 	"crypto/sha256"
-	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/printer"
 	"go/token"
 	"go/types"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -20,10 +20,12 @@ type Exporter struct{ written map[identity]written }
 // identity is the one of a declaration as a file has it, with all that its text comes from.
 type identity [sha256.Size]byte
 
-// written is the text of a declaration, and whether its value depends on its place in its group.
+// written is the text of a declaration, whether its value depends on its place in its group, and the names in it that may be of
+// imports.
 type written struct {
-	text     string
-	usesIota bool
+	text       string
+	usesIota   bool
+	qualifiers []string
 }
 
 // Exports gives what the text of a Go file offers to other packages: a text for each exported declaration, for each type and
@@ -31,7 +33,7 @@ type written struct {
 // that gets a value of it from a function or a variable can name its fields and its methods. Two versions of a declaration have the same
 // text when nothing that another package can see of it differs: bodies, comments, tags, the names of parameters, of types
 // too, and the fields that are not exported are not in it, nor how the code is laid out. Of a constant and of a variable it
-// has the value as it is written. A generated file is read like any other: those who use what it declares depend
+// has the value as it is written. Before the declaration there is what its file imports by the names in it. A generated file is read like any other: those who use what it declares depend
 // on it too. A text that is no Go file is an error.
 //
 // The functions, the methods, the constants and the variables that are not exported are given apart, in the same way: another
@@ -45,7 +47,7 @@ func (e *Exporter) Exports(text string) (seen, inside map[string]string, err err
 	if e.written == nil {
 		e.written = map[identity]written{}
 	}
-	found := exports{e, text, tree.FileStart, map[string]string{}, map[string]string{}}
+	found := exports{e, text, tree.FileStart, &importedNames{tree: tree}, map[string]string{}, map[string]string{}}
 	for _, declaration := range tree.Decls {
 		switch declaration := declaration.(type) {
 		case *ast.FuncDecl:
@@ -63,6 +65,7 @@ type exports struct {
 	// text is the one of the file, which starts at that position.
 	text  string
 	start token.Pos
+	names *importedNames
 
 	seen, inside map[string]string
 }
@@ -78,7 +81,7 @@ func (e exports) written(node ast.Node, parts ...string) written {
 	known, isKnown := e.by.written[is]
 	if !isKnown {
 		ast.Inspect(node, keepWhatIsSeen)
-		known.text = printed(node)
+		known.text, known.qualifiers = printed(node), qualifiersIn(node)
 		if values, isOfValues := node.(*ast.ValueSpec); isOfValues {
 			known.usesIota = usesIota(values.Values)
 		}
@@ -105,22 +108,25 @@ func (e exports) addFunction(function *ast.FuncDecl) {
 		}
 		name = owner.Name + "." + name
 	}
-	texts[name] = e.written(function, e.asInFile(function.Pos(), function.Type.End())).text // without its body
+	wrote := e.written(function, e.asInFile(function.Pos(), function.Type.End())) // without its body
+	texts[name] = e.names.importing(wrote.qualifiers) + wrote.text
 }
 
 // addGroup adds the types, the constants or the variables that are declared together.
 func (e exports) addGroup(group *ast.GenDecl) {
 	var given givenValues
+	keyword := group.Tok.String() + " " // only a constant is the length of an array, and only a variable has an address
 	for place, spec := range group.Specs {
 		switch spec := spec.(type) {
 		case *ast.TypeSpec:
-			e.seen[spec.Name.Name] = e.written(spec, e.asInFile(spec.Pos(), spec.End())).text
+			wrote := e.written(spec, e.asInFile(spec.Pos(), spec.End()))
+			e.seen[spec.Name.Name] = e.names.importing(wrote.qualifiers) + keyword + wrote.text
 		case *ast.ValueSpec:
 			// A constant with neither a type nor a value has those of the one before it.
 			if spec.Type != nil || spec.Values != nil {
 				given = e.givenBy(spec)
 			}
-			e.addValues(spec.Names, given, place)
+			e.addValues(keyword, spec.Names, given, place)
 		}
 	}
 }
@@ -145,7 +151,7 @@ func (e exports) givenBy(spec *ast.ValueSpec) givenValues {
 }
 
 // addValues adds constants or variables with what they are given, at that place of their group.
-func (e exports) addValues(names []*ast.Ident, given givenValues, place int) {
+func (e exports) addValues(keyword string, names []*ast.Ident, given givenValues, place int) {
 	for i, name := range names {
 		own := &ast.ValueSpec{Names: []*ast.Ident{name}, Type: given.kind, Values: given.values}
 		inFile := given.valuesInFile
@@ -154,9 +160,9 @@ func (e exports) addValues(names []*ast.Ident, given givenValues, place int) {
 		}
 		wrote := e.written(own, append([]string{name.Name, given.kindInFile}, inFile...)...)
 		texts := e.of(name.Name)
-		texts[name.Name] = wrote.text
+		texts[name.Name] = e.names.importing(wrote.qualifiers) + keyword + wrote.text
 		if wrote.usesIota {
-			texts[name.Name] += fmt.Sprintf(" with iota = %d", place)
+			texts[name.Name] += iotaText + strconv.Itoa(place)
 		}
 	}
 }
@@ -164,11 +170,15 @@ func (e exports) addValues(names []*ast.Ident, given givenValues, place int) {
 // NamesAnother says whether the type of a variable may be in another declaration than this text of it, which Exports gave: the
 // type that it is written with names one that is not of Go, or it has none and its value has such a name.
 func NamesAnother(text string) bool {
-	tree, err := parser.ParseFile(token.NewFileSet(), "", "package p\nvar "+text, parser.SkipObjectResolution)
-	if err != nil {
+	declaration, _ := parsedText(text)
+	group, ok := declaration.(*ast.GenDecl)
+	if !ok {
 		return true
 	}
-	declared := tree.Decls[0].(*ast.GenDecl).Specs[0].(*ast.ValueSpec)
+	declared, isOfValues := group.Specs[0].(*ast.ValueSpec)
+	if !isOfValues {
+		return namesAny(group.Specs[0].(*ast.TypeSpec).Type)
+	}
 	if declared.Type != nil {
 		return namesAny(declared.Type)
 	}

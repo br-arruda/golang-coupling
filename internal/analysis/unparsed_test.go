@@ -18,6 +18,7 @@ func TestACommitMayHaveChangedAVariableOnlyWhenAVersionOfTheFileThatDeclaresItCa
 		old, was = "package hub\n\nvar Old = 1\n", "package hub\n\nvar Old = 2\n"
 		none     = "package hub\n\nfunc Use() {}\n"
 		broken   = "package hub\n\n<<<<<<< ours\n"
+		stands   = "package hub\n\nvar Now = now\n"
 	)
 	cases := map[string]struct {
 		commits      []map[string]string
@@ -78,6 +79,17 @@ func TestACommitMayHaveChangedAVariableOnlyWhenAVersionOfTheFileThatDeclaresItCa
 		"when a commit from before changed what is still beside it": {[]map[string]string{
 			{"hub/now.go": one + "\nvar Old = 1\n"}, {"hub/now.go": one + "\nvar Old = 2\n"}, {"hub/now.go": broken}, {"hub/now.go": one},
 		}, 0, 2},
+		"that declares what its value stands for, after a change of that": {[]map[string]string{
+			{"hub/now.go": stands, "hub/use.go": "package hub\n\nconst now = 1\n"}, {"hub/use.go": "package hub\n\nconst now = 2\n"}, {"hub/use.go": broken},
+			{"hub/use.go": "package hub\n\nconst now = 3\n"},
+		}, 1, 2},
+		"that declares what its type stands for, after a change of that": {[]map[string]string{
+			{"hub/now.go": "package hub\n\nvar Now [now]int\n", "hub/use.go": "package hub\n\nconst now = 1\n"}, {"hub/use.go": "package hub\n\nconst now = 2\n"}, {"hub/use.go": broken},
+			{"hub/use.go": "package hub\n\nconst now = 3\n"},
+		}, 1, 2},
+		"that declares what its value stands for, which another commit changes beside it": {[]map[string]string{
+			{"hub/now.go": stands, "hub/use.go": none, "hub/one.go": "package hub\n\nconst now = 1\n"}, {"hub/use.go": broken}, {"hub/one.go": "package hub\n\nconst now = 2\n"},
+		}, 1, 0},
 	}
 	directories := inDirectories(cases)
 	var commits []map[string]string

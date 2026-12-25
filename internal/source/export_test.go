@@ -203,7 +203,7 @@ func TestWhatIsNotExportedIsGivenApart(t *testing.T) {
 		t.Errorf("others see %q, want %q", got, want)
 	}
 	want := map[string]string{
-		"s.do": "func (*s) do(int) error", "build": "func build[$1 any]($1) *s", "y": "y = 2", "limit": "limit = iota with iota = 0",
+		"s.do": "func (*s) do(int) error", "build": "func build[$1 any]($1) *s", "y": "var y = 2", "limit": "const limit = iota with iota = 0",
 	}
 	if !maps.Equal(inside, want) {
 		t.Errorf("inside there is %q, want %q", inside, want)

@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Lints what runs with no compiler that reads it, in the repository of the current directory: each shell script, whatever its
 # name, the workflows, the composite actions, and the reasons of what turns a rule of these linters off. It rewrites nothing.
-# A script inside another one, as what a heredoc writes, is not read, nor one that neither its name nor its first line tells.
+# A link is read as the file that it leads to, under the name of the link. Not read: a script inside another one, as what a
+# heredoc writes; one that neither its name, nor its first line, nor a link with such a name tells; and the steps with no `shell`
+# of a job on Windows, where it is PowerShell.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 unset SHELLCHECK_OPTS "${!ZIZMOR_@}" # the same commit has the same answer on every machine
 
+aside="$(mktemp -d)"
+trap 'rm -rf "$aside"' EXIT
 status=0
 scripts=() yaml=() automation=() settings=()
 refuse() {
@@ -13,10 +17,10 @@ refuse() {
   status=1
 }
 
-# is_of_another_language <first line>: whether the program that it names is known to read another language than that of a shell
+# is_of_another_language <command>: whether the program that it names is known to read another language than that of a shell
 is_of_another_language() {
   local words name
-  read -ra words <<<"${1#??}"
+  read -ra words <<<"$1"
   name="${words[0]-}"
   if [[ ${name##*/} == env ]]; then
     name="${words[1]-}"
@@ -33,7 +37,7 @@ is_of_another_language() {
 
 # What git has, and what it would take now.
 while IFS= read -r -d '' file; do
-  [[ -f $file && ! -L $file ]] || continue
+  [[ -f $file ]] || continue
   file="./$file"
   case "$file" in
     *.[sS][hH] | *.bash | *.bats | *.dash | *.ksh | *.zsh | *.csh | *.tcsh | *.fish | */.envrc) scripts+=("$file") ;;
@@ -42,8 +46,9 @@ while IFS= read -r -d '' file; do
     *)
       first=""
       IFS= read -r first 2>/dev/null <"$file" || true
+      first="${first%$'\r'}"
       # One that names a program which is not known goes to shellcheck, which refuses by name what it does not read.
-      if [[ $first == '#!'* ]] && ! is_of_another_language "${first%$'\r'}"; then
+      if [[ $first == '#!'* ]] && ! is_of_another_language "${first#??}"; then
         scripts+=("$file")
       fi
       ;;
@@ -58,6 +63,18 @@ done < <(git ls-files -z --cached --others --exclude-standard --deduplicate)
 while IFS= read -r file; do
   refuse "$file: git ignores it, so it turns rules off on this machine alone"
 done < <(git ls-files --others --ignored --exclude-standard -- {,.github/}zizmor.y{,a}ml .github/actionlint.y{,a}ml)
+
+# actionlint has the code of a step read only when its shell has one of these names, and says nothing of any other.
+for file in "${automation[@]}"; do
+  yq 'explode(.) | (.defaults.run.shell, .jobs[].defaults.run.shell, .jobs[].steps[].shell, .runs.steps[].shell)
+    | select(. != null) | (line | tostring) + " " + (tostring | sub("\s+", " "))' "$file" >"$aside/shells" || refuse "$file: it cannot be read"
+  while read -r line shell; do
+    case "$shell" in
+      bash | sh | "bash "* | "sh "*) ;;
+      *) is_of_another_language "$shell" || refuse "$file:$line: no linter reads a step with this shell, only with \`bash\` or \`sh\` with no path: $shell" ;;
+    esac
+  done <"$aside/shells"
+done
 
 lint_scripts() {
   # `style` is the lowest severity: every finding fails.
@@ -89,11 +106,12 @@ lint_automation() {
 # What turns a rule off has its reason on the same line, in a comment, or in one alone on the line above. Which comments turn
 # one off is not guessed: each linter that finds nothing is run again on a copy where it does not know its own name in a
 # comment that has no reason, and what it finds then was hidden with none. A comment that hides nothing needs no reason.
-aside="$(mktemp -d)"
-trap 'rm -rf "$aside"' EXIT
 mkdir "$aside/copy" "$aside/copy/.git" # without which a linter looks for its settings above
 cat >"$aside/without-reasons.awk" <<'AWK'
-function is_reason(text) { return text !~ name && text ~ /[[:alpha:]]+[^[:alpha:]]+[[:alpha:]]+/ }
+function is_reason(text) {
+  gsub(/[A-Z]+[0-9]+/, "", text) # the code of a rule is no word
+  return text !~ name && text ~ /[[:alpha:]]+[^[:alpha:]]+[[:alpha:]]+/
+}
 {
   comment = index($0, "#")
   named = comment ? index(substr($0, comment), name) : 0
@@ -157,7 +175,7 @@ fi
 for file in "${settings[@]}"; do
   yq '.. | select(kind != "map" and kind != "seq") | line' "$file" >"$aside/values" || refuse "$file: it cannot be read"
   awk '
-    function is_reason(text) { return text ~ /[[:alpha:]]+[^[:alpha:]]+[[:alpha:]]+/ }
+    function is_reason(text) { gsub(/[A-Z]+[0-9]+/, "", text); return text ~ /[[:alpha:]]+[^[:alpha:]]+[[:alpha:]]+/ }
     FILENAME != file { has_value[$1] = 1; next }
     {
       line = $0
