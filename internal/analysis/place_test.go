@@ -1,6 +1,7 @@
 package analysis_test
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"os"
@@ -605,6 +606,54 @@ func TestAWriteThroughATypeThatIsGoneIsNotWorseWhateverIsKnownBesideIt(t *testin
 				}
 			})
 		}
+	}
+}
+
+// What a write of now lacks says nothing of what the revision lacked, unless it is the same: a write of the revision through a type that is
+// back is not known by what the code lacks since, and one through what nobody ever had is as known as it is now.
+func TestWhatTheRevisionLackedIsKnownByItsNameAndNotByAnotherThatIsLackedNow(t *testing.T) {
+	t.Parallel()
+	const (
+		one    = "gen.Q = gen.Q"
+		rises  = "gen.V.F = 1"
+		record = "package gen\n\nimport \"example.com/shop/lib\"\n\ntype L = lib.T\n"
+	)
+	cases := map[string]struct {
+		was, now, generated string
+		isWorse             bool
+	}{
+		"a type that is back, beside one that is lacked now":  {one, one + "; gen.P = gen.P", record, false},
+		"a method that is back, beside one that is lacked":    {"gen.B.F = 1", "gen.B.F = 1; gen.C.F = 1", "package gen\n\nimport \"example.com/shop/lib\"\n\nfunc (Conf) New() *lib.T { return nil }\n", false},
+		"a type of another package, back beside another one":  {"gen.Y = gen.Y", "gen.Y = gen.Y; gen.P = gen.P", "", false},
+		"a type that is lacked on both sides":                 {"gen.P = gen.P", "gen.P = gen.P; " + rises, "", true},
+		"one that is lacked on both sides, by another write":  {"gen.P = gen.P", "gen.O = gen.O; " + rises, "", true},
+		"one that is lacked on both, beside one that is back": {one + "; gen.P = gen.P", "gen.P = gen.P; " + rises, record, false},
+	}
+	directories, all := inDirectories(cases), map[string]became{}
+	for name, test := range cases {
+		files := func(web string) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n",
+				"web/web.go":  "package web\n\nimport \"example.com/shop/gen\"\n\nfunc Do() { " + web + " }\n",
+				"lib/lib.go":  "package lib\n\ntype T struct{ F int }\n",
+				"lib/z.pb.go": "package lib\n\ntype Z struct{ F int }\n",
+				"gen/kept.go": "package gen\n\nimport \"example.com/shop/lib\"\n\ntype Conf struct{ N int }\n\nvar V lib.T\n\nvar Q L\n\nvar P, O M\n\nvar B = Conf{}.New()\n\nvar C = Conf{}.Other()\n\nvar Y lib.Z\n",
+				"gen/x.pb.go": cmp.Or(test.generated, "package gen\n")}
+		}
+		all[directories[name]] = became{files(test.was), files(test.now)}
+	}
+	root := repositoryOfCases(t, "*.pb.go", map[string]string{".coupling.toml": "[subdomains]\ncore = ['**/lib']\nsupporting = ['**']\n"}, all)
+	write(t, filepath.Join(root, ".gitignore"), "")
+
+	now, then, changed, _ := comparedWith(t, root, "HEAD")
+	changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := ofDirectory(directories[name], changed, now)
+			if len(got.worsened) == 1 != test.isWorse || len(got.unknown) == 1 == test.isWorse || len(got.added) != 0 {
+				t.Errorf("the comparison is %+v, want the issue as worse: %t", got, test.isWorse)
+			}
+		})
 	}
 }
 

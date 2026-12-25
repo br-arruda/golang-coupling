@@ -30,6 +30,8 @@ type through struct {
 	// isUnfound says that a type was not found in what was read of the package of the variable, and isUntold that nothing tells
 	// what a type is nor where it is declared. isMistaken says that nothing declares one though all of the code was read.
 	isUnfound, isUntold, isMistaken bool
+	// lacking are the names that were not found, whatever the reason.
+	lacking []coupling.WrittenType
 }
 
 type typeOnTheWay struct {
@@ -66,9 +68,10 @@ func (u *user) addWrite(variable *types.Var, at place) {
 	if walk.isUntold {
 		u.project.AddUntoldWrite(u.pkg.identity(), target.identity())
 	}
-	if walk.isMistaken {
-		u.project.AddMistakenWrite(u.pkg.identity(), target.identity())
+	if len(walk.lacking) == 0 && (walk.isUntold || walk.isMistaken) {
+		walk.lacking = []coupling.WrittenType{{Package: target.identity(), Name: u.nameOf(variable)}}
 	}
+	u.project.AddLackingWrite(u.pkg.identity(), target.identity(), walk.lacking...)
 	for _, each := range walk.found {
 		if unread := u.unreadAt(each.Package.ImportPath); unread != nil {
 			unread.types[each.Name], unread.written[target.identity()] = true, true
@@ -403,7 +406,8 @@ func (t *through) isExplainedBy(by declared) bool {
 	isExplained := !why.isEmpty()
 	t.explained[object] = isExplained // while it is looked at, for one that leads to itself
 	t.found = append(t.found, why.lost...)
-	t.isUntold, t.isMistaken = t.isUntold || why.isUntold || len(why.lost) > 0, t.isMistaken || why.isMistaken || len(why.nowhere) > 0
+	t.isUntold = t.isUntold || why.isUntold || len(why.lost) > 0
+	t.lacking = append(append(t.lacking, why.lost...), why.nowhere...)
 	for _, each := range why.beside {
 		t.keepBeside(each)
 	}

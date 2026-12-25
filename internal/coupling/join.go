@@ -130,7 +130,9 @@ func (p *Project) Join(other *Project) {
 		p.resting[tied] = withMore(p.resting[tied], types)
 	}
 	maps.Copy(p.untold, other.untold)
-	maps.Copy(p.mistaken, other.mistaken)
+	for tied, lacking := range other.lacking {
+		p.lacking[tied] = withMore(p.lacking[tied], lacking)
+	}
 	for _, each := range []struct{ of, more neighbours }{
 		{p.dependencies, other.dependencies}, {p.dependents, other.dependents}, {p.testImports, other.testImports},
 		{p.generatedImports, other.generatedImports}, {p.generatedImporters, other.generatedImporters},

@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -127,25 +128,39 @@ func (a *Analysis) findUnknown(now *Analysis) unknown {
 	return unknown{slices.Sorted(maps.Keys(mayBe)), slices.Sorted(maps.Keys(onlyRead)), a.whereAre(counted)}
 }
 
-// hiddenWrites are the couplings of the revision of which a write goes through a type that was not found, where the revision is known to
-// lack it: the code of the package uses one of these names, or that of now has what was not found.
+// hiddenWrites are the couplings of the revision of which a write goes through something that was not found, where the revision is known to
+// lack it: the code of the package uses one of these names, or that of now has it or does not go through it.
 func (a *Analysis) hiddenWrites(now *Analysis, counted []lack) []lack {
-	hiddenIn := func(one *Analysis) []lack {
-		var hidden []lack
-		for _, each := range one.reading.Project.Couplings() {
-			if one.reading.Project.LacksOnTheWay(each) {
-				hidden = append(hidden, lack{source: each.Source.ImportPath, target: each.Target.ImportPath, name: ofMember})
-			}
+	placesNow, isLackedNow := now.directories(), map[lack]map[coupling.WrittenType]bool{}
+	for _, each := range now.reading.Project.Couplings() {
+		isLackedNow[writeOf(each).at(placesNow)] = now.lackedBy(each, placesNow)
+	}
+	places := a.directories()
+	var hidden []lack
+	for _, each := range a.reading.Project.Couplings() {
+		of := writeOf(each)
+		lacked, isCounted := a.lackedBy(each, places), slices.ContainsFunc(counted, func(one lack) bool { return one.source == of.source })
+		maps.DeleteFunc(lacked, func(name coupling.WrittenType, _ bool) bool { return !isCounted && isLackedNow[of.at(places)][name] })
+		if len(lacked) > 0 {
+			hidden = append(hidden, of)
 		}
-		return hidden
 	}
-	isNow, places, placesNow := map[lack]bool{}, a.directories(), now.directories()
-	for _, each := range hiddenIn(now) {
-		isNow[each.at(placesNow)] = true
+	return hidden
+}
+
+func writeOf(c coupling.Coupling) lack {
+	return lack{source: c.Source.ImportPath, target: c.Target.ImportPath, name: ofMember}
+}
+
+// lackedBy is what the writes of a coupling go through that was not found, with the package of each by these names, as a module may have
+// another path at the revision.
+func (a *Analysis) lackedBy(c coupling.Coupling, names map[string]string) map[coupling.WrittenType]bool {
+	lacked := map[coupling.WrittenType]bool{}
+	for _, each := range a.reading.Project.LackingOnTheWay(c) {
+		at := cmp.Or(names[each.Package.ImportPath], each.Package.ImportPath)
+		lacked[coupling.WrittenType{Package: coupling.Package{ImportPath: at}, Name: each.Name}] = true
 	}
-	return slices.DeleteFunc(hiddenIn(a), func(each lack) bool {
-		return isNow[each.at(places)] && !slices.ContainsFunc(counted, func(one lack) bool { return one.source == each.source })
-	})
+	return lacked
 }
 
 // mayBeStrongIn are the packages of which one may do more than read what the other one lacks. A strong coupling by what is there is
