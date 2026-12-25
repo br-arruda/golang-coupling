@@ -175,35 +175,40 @@ a product package, and the sign, took the product package out of the grade, so t
 from D to B (the review of round 18). A package whose import path another package of the project has
 is never test support, and a note names it: the review of round 20 found an issue of such a package
 told as resolved, with the directory of the other, since the model has one place for each import
-path (bug 130). Not taken for the sign, each tried on the eleven projects, where none moves a grade
-or an issue: a type of a test in a type parameter, in a map or in a list; a file that Go never
-builds, as `_x.go`; a file for another platform that has the sign itself; a file with only methods
-of a type that holds a test in another file; a table of `func(*testing.T)` in a variable; and an
-import with a dot. Each one more is one more way to take code out of the grade. An import of
-`testing` is no sign, as code of the product may ask `testing.Testing()`: as first written it was
-the sign, and a review found that one such import, or one `var _ = testing.Short`, took a package of
-the product out of the grade, and a gate then passed from D to B. Where code of the project was not
-read, no package is test support, as that code may import it, and a note names those that would be;
-so a change that removes a package that is still imported makes all test support count as the
-product, with its issues as new, until the project compiles again. When nothing else would be left,
-all is product. The outputs name the packages that were taken so, in a note. On the eleven projects
-this takes 44 packages and moves no grade, with either sign. An issue that is gone because its
-package became test support is told apart: it is not resolved, and it fails no gate; in the other
-direction the issues of the package are new, and the gate fails. A package that only `main` packages
-and test support import is an entrypoint, so its High Efferent Coupling is Low: of the eleven it
-happens to `tests/robustness/traffic` of etcd, and no issue moved. The two issues that it was made
-for, both judged false, are gone. *Its price is two cases.* A third issue went with them, which one
-reader judged true: a hub of Grafana with 21 dependents against a limit of 20, one of them a helper
-of tests; with exactly 20 in the product it is not above the limit, and counting test support as a
-dependent would make test support and test files two things. And a write from `models/unittest` of
-gitea, where two of eight files import `testing`, still counts as High though it was judged false.
-*Rejected:* a package where some file imports `testing`, which would have reached twelve issues,
-most of them judged true; and a library such as testify as the sign, since it can be used outside a
-test and a list of libraries would have to be kept. *How it can be gamed:* a declaration that takes
-a type of `testing` in every file takes a package out of the grade, but only one that nothing in the
-product imports and only where all the code of the project was read, at the cost of a dependency on
-`testing` in code that ships; a reviewer sees the declaration in each file, the note with the name,
-and the issues in a list of their own, which are not resolved.
+path (bug 130). Not seen: code of the product in a module that the `go.work` of the project names
+outside the analyzed directory, which is not read, so a package that only such code imports is still
+taken for test support, and no note says that the module was left out (bug 134). Not taken for the
+sign, each tried on the eleven projects, where none moves a grade or an issue: a type that is
+declared as a map or a list of a type of a test, or with one as its type parameter, as `type X
+map[string]testing.TB` — though a function with such a parameter, and a struct with such a field,
+have the sign; a file that Go never builds, as `_x.go`; a file for another platform that has the
+sign itself; a file with only methods of a type that holds a test in another file; a table of
+`func(*testing.T)` in a variable; and an import with a dot. Each one more is one more way to take
+code out of the grade. An import of `testing` is no sign, as code of the product may ask
+`testing.Testing()`: as first written it was the sign, and a review found that one such import, or
+one `var _ = testing.Short`, took a package of the product out of the grade, and a gate then passed
+from D to B. Where code of the project was not read, no package is test support, as that code may
+import it, and a note names those that would be; so a change that removes a package that is still
+imported makes all test support count as the product, with its issues as new, until the project
+compiles again. When nothing else would be left, all is product. The outputs name the packages that
+were taken so, in a note. On the eleven projects this takes 44 packages and moves no grade, with
+either sign. An issue that is gone because its package became test support is told apart: it is not
+resolved, and it fails no gate; in the other direction the issues of the package are new, and the
+gate fails. A package that only `main` packages and test support import is an entrypoint, so its
+High Efferent Coupling is Low: of the eleven it happens to `tests/robustness/traffic` of etcd, and
+no issue moved. The two issues that it was made for, both judged false, are gone. *Its price is two
+cases.* A third issue went with them, which one reader judged true: a hub of Grafana with 21
+dependents against a limit of 20, one of them a helper of tests; with exactly 20 in the product it
+is not above the limit, and counting test support as a dependent would make test support and test
+files two things. And a write from `models/unittest` of gitea, where two of eight files import
+`testing`, still counts as High though it was judged false. *Rejected:* a package where some file
+imports `testing`, which would have reached twelve issues, most of them judged true; and a library
+such as testify as the sign, since it can be used outside a test and a list of libraries would have
+to be kept. *How it can be gamed:* a declaration that takes a type of `testing` in every file takes
+a package out of the grade, but only one that nothing in the product imports and only where all the
+code of the project was read, at the cost of a dependency on `testing` in code that ships; a
+reviewer sees the declaration in each file, the note with the name, and the issues in a list of
+their own, which are not resolved.
 
 **A hub is weighed by what its dependents use.** What the packages that depend on a hub know of it
 is what they refer to. So the volatility that decides the severity of a High Afferent Coupling, when
@@ -220,23 +225,28 @@ defined as, what is embedded, and the package that an imported name comes from. 
 as what it stands for, so another name for the same type is no change, and another type behind the
 same name is one. A function that a variable is set to is compared by its signature, and one that is
 called there by what it gives. A struct that is only the type of something stays a name, since who
-reaches its fields uses the struct itself. What Go takes for the same, as `any` and `interface{}`,
-parentheses around a type or another order of the terms of a union, is no change, nor is another
-path for the whole module. Not followed: a field or a method that a variable of a type that is not
-exported is asked for, as in `var X = def.T` or `var X = d.Mk()`. Values are compared as they are
-written, so `const X = 3` changed to `const X = a + 2` with `a` as 1 counts, and so does a variable
-set to a function that is written in place where before it was set to one by its name. A type that
-no longer satisfies an interface of a dependent is not counted unless a dependent names the method,
-and an alias of `any` embedded in an interface counts where a plain `any` does not. A new type of
-the package that is called `string` or `int` changes every signature that uses that name, as it does
-for Go. The review of round 20 had found a variable set to a function by its name, and an alias
-whose target changed, not counted: of the eleven projects no hub moves by their correction. As first
-written the texts were compared, and the review of round 17 found that a change through a
-declaration that is not exported was not counted (stories 50 and 86); on the eleven projects no
-grade moves by it, and two hubs go from Low to Medium, `ghtelemetry` of the GitHub CLI and
-`apimachinery/identity` of Grafana. An exported member of a type that is not exported counts when
-another package uses it, as it does through a value that a function gives; a new name for such a
-type does not, since no other package writes it. What is only added puts nobody at risk, because
+reaches its own fields uses the struct itself. Not so for a member that is promoted: a field or a
+method of an embedded type, reached through a value whose type the user never writes, as in `x :=
+h.New(); x.V`, is a use of the embedded type and of no other. So a change of what a type embeds, or
+of what it is defined as, is not counted for such a user, though it is for one that writes the type:
+the review of round 21 found it, in code that stops building, and comparing the texts would not see
+it either, since the text of the function is the same. What Go takes for the same, as `any` and
+`interface{}`, parentheses around a type or another order of the terms of a union, is no change, nor
+is another path for the whole module. Not followed: a field or a method that a variable of a type
+that is not exported is asked for, as in `var X = def.T` or `var X = d.Mk()`. Values are compared as
+they are written, so `const X = 3` changed to `const X = a + 2` with `a` as 1 counts, and so does a
+variable set to a function that is written in place where before it was set to one by its name. A
+type that no longer satisfies an interface of a dependent is not counted unless a dependent names
+the method, and an alias of `any` embedded in an interface counts where a plain `any` does not. A
+new type of the package that is called `string` or `int` changes every signature that uses that
+name, as it does for Go. The review of round 20 had found a variable set to a function by its name,
+and an alias whose target changed, not counted: of the eleven projects no hub moves by their
+correction. As first written the texts were compared, and the review of round 17 found that a change
+through a declaration that is not exported was not counted (stories 50 and 86); on the eleven
+projects no grade moves by it, and two hubs go from Low to Medium, `ghtelemetry` of the GitHub CLI
+and `apimachinery/identity` of Grafana. An exported member of a type that is not exported counts
+when another package uses it, as it does through a value that a function gives; a new name for such
+a type does not, since no other package writes it. What is only added puts nobody at risk, because
 nobody could use it, and neither does what no package uses. A declaration that only takes another
 name is the same one, and is followed with its methods. Generated files are compared like any other:
 whoever wrote a declaration, its users depend on it. The two versions of each file are compared with
