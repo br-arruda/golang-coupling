@@ -511,3 +511,45 @@ func TestARequestForNoGraphIsRefusedInWords(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAddressWithManyMistakesHasOneAnswerWhateverTheirOrder(t *testing.T) {
+	for _, test := range []struct {
+		parts []string
+		want  string
+	}{
+		{[]string{"x=1", "strength=zz", "directory=nope", "package="}, `The address has "x"`},
+		{[]string{"b=1", "a=", "c=1", "package=nope"}, `The address has "a"`},
+		{[]string{"modules=", "strength=zz", "package=", "issue=a", "issue=b"}, `one value of "package"`},
+		{[]string{"modules=", "strength=zz", "distance=1", "distance=2"}, `one value of "distance"`},
+		{[]string{"modules=zz", "volatility=zz", "distance=zz", "directory=nope", "package=nope"}, `The filter "distance" has no value "zz"`},
+		{[]string{"directory=nope", "package=nope"}, "a directory or a package, and not both"},
+	} {
+		wantOneAnswer(t, small.ask, test.parts, test.want)
+	}
+}
+
+// wantOneAnswer asks many times, as what goes over a map may give the same answer a few times in a row.
+func wantOneAnswer(t *testing.T, ask func(string) *httptest.ResponseRecorder, parts []string, want string) {
+	t.Helper()
+	first := ask(strings.Join(parts, "&")).Body.String()
+	if !strings.Contains(first, want) {
+		t.Errorf("%q is answered %q, want %q", parts, first, want)
+	}
+	for turn := range 100 {
+		start := turn % len(parts)
+		query := strings.Join(slices.Concat(parts[start:], parts[:start]), "&")
+		if again := ask(query).Body.String(); again != first {
+			t.Errorf("%q is answered %q and then %q", query, first, again)
+			return
+		}
+	}
+}
+
+func TestARefusalRepeatsOnlyTheStartOfWhatIsLong(t *testing.T) {
+	long := strings.Repeat("a", 100_000)
+	for _, query := range []string{"package=" + long, "directory=" + long, "strength=" + long, long + "=1"} {
+		if answer := small.ask(query); answer.Body.Len() > 500 || !strings.Contains(answer.Body.String(), `aaa"… (the first 200 of its 100000 characters)`) {
+			t.Errorf("%.20s… is answered with %d bytes: %.300s", query, answer.Body.Len(), answer.Body)
+		}
+	}
+}

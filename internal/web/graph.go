@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // A picture with more lines than these cannot be followed: with twice as many, each one crosses three times as many others.
@@ -211,40 +213,34 @@ func (g graphs) answer(w http.ResponseWriter, query string) {
 	give(w, file{"application/json", text})
 }
 
-// questionIn takes each name once, with one of the values that it may have.
+// questionIn refuses the first mistake of an address in the order that valuesIn has.
 func (g graphs) questionIn(query string) (question, *refusal) {
-	asked := question{chosen: map[string]string{}}
-	wrong := func(format string, a ...any) (question, *refusal) {
-		return question{}, &refusal{http.StatusBadRequest, fmt.Sprintf(format, a...)}
+	wrong := func(status int, format string, a ...any) (question, *refusal) {
+		return question{}, &refusal{status, fmt.Sprintf(format, a...)}
 	}
-	values, err := url.ParseQuery(query)
-	if err != nil {
-		return wrong("The address cannot be read.")
+	names := append([]string{"directory", "package"}, filterNames...)
+	values, refused := valuesIn(query, names, "which is neither a part of the project nor a filter: these are "+strings.Join(names, ", ")+".")
+	if refused != nil {
+		return question{}, refused
 	}
-	for name, given := range values {
-		if len(given) != 1 || given[0] == "" {
-			return wrong("The address has to say one value of %q.", name)
+	asked := question{scope{values["directory"], values["package"]}, map[string]string{}}
+	for _, name := range filterNames {
+		chosen, isAsked := values[name]
+		if !isAsked {
+			continue
 		}
-		switch {
-		case name == "directory":
-			asked.Directory = given[0]
-		case name == "package":
-			asked.Package = given[0]
-		case !slices.Contains(filterNames, name):
-			return wrong("The address has %q, which is neither a part of the project nor a filter: these are directory, package, %s.", name, strings.Join(filterNames, ", "))
-		case !slices.Contains(g.values[name], given[0]):
-			return wrong("The filter %q has no value %q: it has %s.", name, given[0], strings.Join(g.values[name], ", "))
-		default:
-			asked.chosen[name] = given[0]
+		if !slices.Contains(g.values[name], chosen) {
+			return wrong(http.StatusBadRequest, "The filter %q has no value %s: it has %s.", name, legible.Quoted(chosen), strings.Join(g.values[name], ", "))
 		}
+		asked.chosen[name] = chosen
 	}
 	switch {
 	case asked.Directory != "" && asked.Package != "":
-		return wrong("The address has to say a directory or a package, and not both.")
+		return wrong(http.StatusBadRequest, "The address has to say a directory or a package, and not both.")
 	case asked.Directory != "" && !g.hasDirectory(asked.Directory):
-		return question{}, &refusal{http.StatusNotFound, fmt.Sprintf("No directory %q of this analysis has more than one package below it.", asked.Directory)}
+		return wrong(http.StatusNotFound, "No directory %s of this analysis has more than one package below it.", legible.Quoted(asked.Directory))
 	case asked.Package != "" && g.placeOf(asked.Package) < 0:
-		return question{}, &refusal{http.StatusNotFound, fmt.Sprintf("No package %q is in this analysis.", asked.Package)}
+		return wrong(http.StatusNotFound, "No package %s is in this analysis.", legible.Quoted(asked.Package))
 	}
 	return asked, nil
 }

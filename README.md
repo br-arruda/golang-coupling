@@ -100,19 +100,19 @@ Balanced Coupling Analysis: github.com/br-arruda/golang-coupling
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 12
-Why this grade: No graded coupling issues across 33 internal coupling(s); grade reflects low issue density.
+Why this grade: No graded coupling issues across 34 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  33 between packages of the project / 159 to packages outside it, not in the shares below
-  Strength:   Contract 33% / Model 67% / Functional 0% / Intrusive 0%
+  Couplings:  34 between packages of the project / 160 to packages outside it, not in the shares below
+  Strength:   Contract 35% / Model 65% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
-  Volatility: Low 61% / Medium 0% / High 39%
+  Volatility: Low 62% / Medium 0% / High 38%
 
 Balance State:
-  ✅ Loose Coupling (weak): 33 (100%)
+  ✅ Loose Coupling (weak): 34 (100%)
 
 Detected Issues: None above Low
-  ⚪ Low: 23 not listed — see --all
+  ⚪ Low: 24 not listed — see --all
 
 Not Analyzed (blind spots):
 Run-specific notes:
