@@ -241,7 +241,7 @@ func (r *Revision) ofMoved(files []missing, now *source.Discovery, made revision
 		}
 		there := filepath.Join(made.root, inside)
 		was, err := source.NearestModule(there)
-		stayed[each] = err == nil && was.Dir == there && was.Path == each.Path
+		stayed[each] = err == nil && was.Dir == there && was.Path == each.Declared()
 	}
 	return slices.DeleteFunc(files, func(each missing) bool {
 		module, isOfOne := now.ModuleAt(each.path)
@@ -270,7 +270,7 @@ func (m *missing) tieWith(ties *ties) (tie tie, err error) {
 		return tie, err
 	}
 	m.content = source.WithImports(m.content, func(path string) string {
-		was, of := ties.importPath(path)
+		was, of := ties.importPath(m.path, path)
 		tie = max(tie, of)
 		return was
 	})

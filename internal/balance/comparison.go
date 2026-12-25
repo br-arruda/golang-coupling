@@ -5,6 +5,8 @@ import (
 	"math"
 	"regexp"
 	"slices"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 // Comparison is what changed from the report of a revision to a later one of the same project.
@@ -88,20 +90,24 @@ func Compare(before, after Report) Comparison {
 // left: the directories stay when a module gets another path, and the import paths when a module goes to another directory.
 func pairsOf(before, after Report) map[int]int {
 	pairs, isPaired := map[int]int{}, map[int]bool{}
-	for _, by := range []struct{ before, after map[string]string }{{before.places, after.places}, {}} {
-		earlier := map[Key]int{}
+	for _, by := range []struct{ before, after map[string]string }{
+		{before.places, after.places}, {coupling.PathsBeside(before.places, after.places), coupling.PathsBeside(after.places, before.places)},
+	} {
+		earlier := map[Key][]int{} // more than one of some packages that share a path and went to other directories together
 		for at, issue := range before.Issues {
 			if !isPaired[at] {
-				earlier[issue.compared(by.before)] = at
+				key := issue.compared(by.before)
+				earlier[key] = append(earlier[key], at)
 			}
 		}
 		for at, issue := range after.Issues {
-			if _, isDone := pairs[at]; isDone {
+			key := issue.compared(by.after)
+			if _, isDone := pairs[at]; isDone || len(earlier[key]) == 0 {
 				continue
 			}
-			if was, isThere := earlier[issue.compared(by.after)]; isThere {
-				pairs[at], isPaired[was] = was, true
-			}
+			was := earlier[key][0]
+			earlier[key] = earlier[key][1:]
+			pairs[at], isPaired[was] = was, true
 		}
 	}
 	return pairs

@@ -59,9 +59,9 @@ in fields of their own or between quotes, as data; no comment and no text of the
 and approves nothing.
 
 With --web, it shows the analysis in the browser: the grade with its reason, every issue with the lines of code
-that it rests on, the packages by directory with what ties them, what was not analyzed, and the whole report. The
-panel is served by the command itself, on this machine alone and with no network, until Ctrl+C ends it. It shows
-the project as it was when the command started.
+that it rests on, the packages by directory with what ties them, what a change of one may reach, those to look at
+first, what was not analyzed, and the whole report. The panel is served by the command itself, on this machine
+alone and with no network, until Ctrl+C ends it. It shows the project as it was when the command started.
 
 Flags:
 %s`, name, descriptions(flags))

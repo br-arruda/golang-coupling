@@ -22,8 +22,8 @@ var typesOfTests = []string{"T", "B", "F", "M", "TB", "PB"}
 // the tests of a review. What is not known makes a package one of the product: a file of it that was left out or whose imports do
 // not parse, and code of the project that was not read, as it may import any package. So does what the build says: a command, and
 // what the product imports, is built with it whatever it imports. A package whose import path another one of the project has, as in two
-// modules with one path, is none either: one is known by its path, so the other one would leave the product, or stay, for it. When there
-// would be no package left, all are the product, as they are of a library for tests.
+// modules with one path, is none either, as an import of a third module may be of any of them. When there would be no package left, all
+// are the product, as they are of a library for tests.
 //
 // It starts again from all the packages each time, as one that was taken since then may import one that was set apart.
 func (d *Discovery) setTestSupportApart() {
@@ -71,14 +71,14 @@ func (d *Discovery) setTestSupportApart() {
 func (d *Discovery) sharingPath(support map[string]bool) []Package {
 	with := map[string]int{}
 	for _, each := range d.Packages {
-		with[each.ImportPath]++
+		with[each.Written()]++
 	}
-	return slices.DeleteFunc(slices.Clone(d.Packages), func(each Package) bool { return !support[each.Dir] || with[each.ImportPath] == 1 })
+	return slices.DeleteFunc(slices.Clone(d.Packages), func(each Package) bool { return !support[each.Dir] || with[each.Written()] == 1 })
 }
 
-// lacksCode says whether the project has code that was not found, whose imports nobody knows.
+// lacksCode says whether the project has code that was not found or that is outside the analyzed directory, whose imports nobody knows.
 func (d *Discovery) lacksCode() bool {
-	return d.Partial || d.IndexNotRead || d.lacksPackages || len(d.Closed) > 0 ||
+	return d.Partial || d.IndexNotRead || d.lacksPackages || len(d.Closed) > 0 || len(d.ModulesOutside()) > 0 ||
 		slices.ContainsFunc(d.Submodules, func(each Submodule) bool { return each.IsUsed })
 }
 
@@ -173,7 +173,7 @@ func (d *Discovery) keepWhatTheProductImports(support map[string]bool) (areKnown
 	with := map[string][]string{} // the directories of these packages, by import path
 	for _, each := range d.Packages {
 		if support[each.Dir] {
-			with[each.ImportPath] = append(with[each.ImportPath], each.Dir)
+			with[each.Written()] = append(with[each.Written()], each.Dir)
 		}
 	}
 	files := []string{}

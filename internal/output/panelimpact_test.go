@@ -351,6 +351,7 @@ func TestThePanelHasTheCommandThatGivesTheSameAnswerOrSaysWhyItHasNone(t *testin
 	}{
 		{"internal/store", ".", 0, panelKept{run, "golang-coupling --impact ./internal/store --json"}},
 		{"internal/store", "../shop", 2, panelKept{run, "golang-coupling --impact ./internal/store --json --max-depth 2 ../shop"}},
+		{"internal/store", "-shop", 0, panelKept{run, "golang-coupling --impact ./internal/store --json ./-shop"}},
 		{"it's", ".", 0, panelKept{Text: "No command that keeps this answer is shown, as the name ./it's has a character that cannot be written in one."}},
 		{"internal/store", "it's", 0, panelKept{Text: "No command that keeps this answer is shown, as the path it's has a character that cannot be written in one."}},
 	} {
@@ -401,6 +402,33 @@ func TestTheRootOfTheProjectHasWordsForItsNameInItsImpact(t *testing.T) {
 	wantSame(t, "path", got.Nodes[got.Package], panelImpactNode{"changed", ".", "."})
 }
 
+// The search of the panel has no such package, so the page is told not to lead there.
+func TestANameOfTestSupportSaysInThePanelWhatTheImpactSaysOfIt(t *testing.T) {
+	project := shop()
+	project.SetRoot("/src")
+	for _, each := range []string{"tests/a`kit", "kit", "lib/kit", "tests/store"} {
+		project.AddTestSupport(in(each), "/src/"+each)
+	}
+	for name, names := range map[string]string{"lib/kit": "./lib/kit", "a`kit": "./tests/a`kit", "kit": "./kit"} {
+		_, refused := PackageNamed(project, name)
+		if refused == nil {
+			t.Fatalf("%s is the name of a package", name)
+		}
+		var got panelNotNamedDocument
+		if err := json.Unmarshal([]byte(written(t, PanelNotNamed{project, name})), &got); err != nil {
+			t.Fatal(err)
+		}
+		want := "The" + strings.TrimPrefix(strings.NewReplacer("`testing.T`", "testing.T", "`testing.TB`", "testing.TB").Replace(refused.Error()), "the") + "."
+		wantSame(t, name, got, panelNotNamedDocument{Why: want, IsTestSupport: true, Candidates: []panelCandidate{}})
+		if !strings.HasPrefix(want, `The name "`+name+`" is that of test support (`+names+`): each file there`) {
+			t.Errorf("%s is told as\n%s", name, want)
+		}
+	}
+	if got := written(t, PanelNotNamed{project, "stor"}); strings.Contains(got, "test") {
+		t.Errorf("a name of nothing is told as\n%s", got)
+	}
+}
+
 var writeAnswers = flag.Bool("write-answers", false, "write again the answers that the tests of the pages read")
 
 // The pages are tested with what the server gives, and not with what somebody wrote that it gives. After a change that is wanted:
@@ -433,7 +461,13 @@ func TestThePageOfAnImpactIsTestedWithWhatThePanelIsGiven(t *testing.T) {
 	}
 	two := shop()
 	joining(two, "lib/store", "internal/order")
-	for title, notNamed := range map[string]PanelNotNamed{"several": {two, "store"}, "none": {two, "stor"}, "odd several": {odd, "user"}, "odd none": {odd, noText + "/none"}} {
+	withRoot, root := shop(), coupling.Package{ModulePath: module, ImportPath: module}
+	withRoot.AddPackage(root)
+	withRoot.Describe(root, coupling.Traits{Directory: directoryOf(root)})
+	support := shop()
+	support.AddTestSupport(in("tests/kit"), directoryOf(in("tests/kit")))
+	for title, notNamed := range map[string]PanelNotNamed{"several": {two, "store"}, "none": {two, "stor"}, "several with the root": {withRoot, "shop"}, "test support": {support, "kit"},
+		"odd several": {odd, "user"}, "odd none": {odd, noText + "/none"}} {
 		answers[title] = json.RawMessage(written(t, notNamed))
 	}
 	want, err := json.MarshalIndent(answers, "", " ")

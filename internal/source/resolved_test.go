@@ -160,6 +160,36 @@ func TestATypeThatNamesItselfAndATextThatIsNoDeclarationAreResolved(t *testing.T
 	}
 }
 
+func TestWhatAChainOfNamesStandsForIsWorkedOutOnce(t *testing.T) {
+	const levels, forEach = 100, 30
+	asked := 0
+	resolved := func(last string) []string {
+		return source.Resolved("A", "", func(name string) []string {
+			asked++
+			var level int
+			switch _, err := fmt.Sscanf(name, "a%d", &level); {
+			case name == "A":
+				return []string{"var A a0"}
+			case err != nil:
+				return nil
+			case level == levels:
+				return []string{"type " + name + " = " + last}
+			default:
+				return []string{fmt.Sprintf("type %s = map[a%d]a%d", name, level+1, level+1)}
+			}
+		})
+	}
+	if before, after := resolved("int"), resolved("string"); slices.Equal(before, after) {
+		t.Errorf("another type at the end of %d names changes nothing", levels)
+	}
+	if asked > levels*forEach {
+		t.Errorf("the texts of %d names were asked for %d times, want at most %d", levels, asked, levels*forEach)
+	}
+	if got := source.Resolved("a", "", func(string) []string { return []string{"type a = map[a]a"} }); len(got) != 1 {
+		t.Errorf("a name that stands for itself resolves to %q", got)
+	}
+}
+
 func TestTheNamesOfEachFileAreOfWhatThatFileImports(t *testing.T) {
 	const own = "import t \"m/one\"\nfunc A(b, t.T) {}"
 	resolved := func(other string) []string {

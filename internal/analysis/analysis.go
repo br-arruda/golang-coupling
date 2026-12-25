@@ -37,6 +37,8 @@ type Options struct {
 	MaxDependencies, MaxDependents *uint
 	// Present is the moment at which the window ends. It is given so that the same analysis can be repeated.
 	Present time.Time
+	// NotCompared says that no analysis of a revision is compared with this one, which then does not work out what only that asks.
+	NotCompared bool
 }
 
 // Analysis is all that an output needs to know of a directory.
@@ -133,6 +135,7 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	if err != nil {
 		return nil, err
 	}
+	found.NotCompared = o.NotCompared
 	absent := lacks(found)
 	leaveOut(found, absent, settings)
 	if len(found.Packages) == 0 {
@@ -260,10 +263,10 @@ func (o Options) limits(settings *config.Config) balance.Limits {
 // when no module does.
 func nameOf(found *source.Discovery) string {
 	inside, err := filepath.Rel(found.Enclosing.Dir, found.Root)
-	if found.Enclosing.Path == "" || err != nil {
+	if found.Enclosing.Declared() == "" || err != nil {
 		return filepath.Base(found.Root)
 	}
-	return path.Join(found.Enclosing.Path, filepath.ToSlash(inside))
+	return path.Join(found.Enclosing.Declared(), filepath.ToSlash(inside))
 }
 
 func filesOf(found *source.Discovery) int {

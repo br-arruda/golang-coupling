@@ -22,6 +22,11 @@ type reader struct {
 	all       []*unit
 	// byPath are the packages by their import path.
 	byPath map[string]*unit
+	// resolved is what resolve found, preferred the path of the module that it takes where nothing tells one from another, and undecided
+	// are the imports of which that is so, with the modules that each may be of.
+	resolved  map[importedBy]string
+	preferred string
+	undecided map[importedBy][]Module
 	// owners are those of each field and of each method of an interface.
 	owners map[types.Object]owner
 	// members are the names of the fields and of the methods, each kept once because a project refers to them many times.
@@ -53,10 +58,6 @@ type reader struct {
 	lacksSome bool
 	// lost are the uses of what no package that was read declares.
 	lost []Lost
-	// converted are the ties of a package with another of which it may convert a pointer to a type through unsafe.
-	converted map[Tie]bool
-	// ofUnknown are the conversions of a value whose type is not known, which are such ones when that is for a name that was not found.
-	ofUnknown []ofUnknown
 	// withLost are where something is declared with a name that a package of the project, which was read, does not have.
 	withLost map[token.Pos][]coupling.WrittenType
 	// keys are those of literals that are a name of the project when the type of the literal is of it, and ofMembers the uses of what a type
@@ -128,11 +129,11 @@ type unit struct {
 func newReader(found *Discovery, project *coupling.Project) *reader {
 	r := &reader{
 		root: found.Root, project: project, positions: token.NewFileSet(),
-		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[types.Object]owner{}, members: map[member]string{},
+		linked: map[string][]string{}, byPath: map[string]*unit{}, resolved: map[importedBy]string{}, undecided: map[importedBy][]Module{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
 		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{},
-		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, converted: map[Tie]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
+		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
 		unread: map[string]*unread{}, found: found,
 	}
 	notRead, tests := map[string][]string{}, map[string][]string{}
@@ -271,10 +272,11 @@ type importer struct {
 
 // Import gives an empty package for one that is outside the project, and for one whose check has not ended. The first gets
 // a name that no file can write, because its own is not known and a wrong one could hide another package.
-func (i importer) Import(importPath string) (*types.Package, error) {
-	if importPath == "unsafe" {
+func (i importer) Import(written string) (*types.Package, error) {
+	if written == "unsafe" {
 		return types.Unsafe, nil
 	}
+	importPath := i.resolve(i.to.Module, written)
 	if pkg, ok := i.byPath[importPath]; ok {
 		if !pkg.started {
 			pkg.importer = i.to

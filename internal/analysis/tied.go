@@ -43,7 +43,7 @@ type placed struct {
 }
 
 func placedIn(file string, pkg coupling.Package) placed {
-	return placed{path.Dir(file), pkg.ImportPath}
+	return placed{path.Dir(file), coupling.WrittenPath(pkg.ImportPath)}
 }
 
 // pastOfPackages is what the packages imported at the commits. Many commits have the same files, so each is parsed once.
@@ -107,35 +107,48 @@ func (p *pastOfPackages) imports(state churn.State, from, to placed) (isTied, is
 			continue
 		}
 		if file.pkg != "main" && slices.Contains(file.imports, importPath) { // one of main is a program beside the package
-			return true, false
+			return !p.areOfTwins(state, from, to), false
 		}
 	}
 	return false, isUnknown
 }
 
+// areOfTwins says whether two packages were of two modules with one path at a state: neither module was then what the other one imports
+// by that path, which is its own.
+func (p *pastOfPackages) areOfTwins(state churn.State, one, other placed) bool {
+	first, firstIn, _ := p.moduleAt(state, one)
+	second, secondIn, _ := p.moduleAt(state, other)
+	return first != "" && first == second && firstIn != secondIn
+}
+
 // importPathAt is the one of a package at a state: the path of its module, by the nearest go.mod, may have been another. Where
 // no go.mod tells, it is the one of today.
 func (p *pastOfPackages) importPathAt(state churn.State, pkg placed) (importPath string, isUnknown bool) {
-	goMod, in, err := p.Nearest(state, pkg.directory, "go.mod")
-	if err != nil {
-		return pkg.importPath, true
-	}
-	if goMod == "" {
-		return pkg.importPath, false
-	}
-	text, err := p.Text(goMod)
-	if err != nil {
-		return pkg.importPath, true
-	}
-	module := source.ModulePathIn(text)
+	module, in, isUnknown := p.moduleAt(state, pkg)
 	if module == "" {
-		return pkg.importPath, false
+		return pkg.importPath, isUnknown
 	}
 	inside := pkg.directory
 	if in != "." {
 		inside = strings.TrimPrefix(strings.TrimPrefix(inside, in), "/")
 	}
 	return path.Join(module, inside), false
+}
+
+// moduleAt is the path of the module that has a package at a state, and the directory of it in the repository, empty when no go.mod tells.
+func (p *pastOfPackages) moduleAt(state churn.State, pkg placed) (module, in string, isUnknown bool) {
+	goMod, in, err := p.Nearest(state, pkg.directory, "go.mod")
+	if err != nil {
+		return "", "", true
+	}
+	if goMod == "" {
+		return "", "", false
+	}
+	text, err := p.Text(goMod)
+	if err != nil {
+		return "", "", true
+	}
+	return source.ModulePathIn(text), in, false
 }
 
 // declaredIn gives nothing for a version that is no Go file.

@@ -62,6 +62,24 @@ func TestAKeyIsNoLostNameWhenTheTypeOfTheLiteralIsFromOutside(t *testing.T) {
 	}
 }
 
+// With an import with a dot from outside in the file too, nothing tells of which of the two a name is that stands alone.
+func TestANameIsNotLostWhereItMayBeFromOutside(t *testing.T) {
+	for imports, want := range map[string]int{
+		". \"example.com/a/store\"":                        2,
+		". \"example.com/a/store\"\n\t. \"math\"":          0,
+		". \"example.com/a/store\"\n\t. \"example.com/a\"": 4,
+	} {
+		root := write(t, map[string]string{
+			"go.mod": "module example.com/a\n\ngo 1.27\n", "a.go": "package a\n", "store/store.go": "package store\n\ntype Table map[int]int\n",
+			"use/use.go": "package use\n\nimport (\n\t" + imports + "\n)\n\nvar x = Table{Gone: 1}\n\nfunc f() { Lost() }\n",
+		})
+
+		if got := source.Read(find(t, root)).Lost; len(got) != want {
+			t.Errorf("a file that imports %s loses %v, want %d names", imports, got, want)
+		}
+	}
+}
+
 // What a type has from another one that is gone is of the package of that one, which no name in the file tells.
 func TestAMemberMayBeOfATypeThatIsGone(t *testing.T) {
 	for name, test := range map[string]struct {
@@ -172,5 +190,35 @@ func TestAUseOfWhatAPackageDoesNotDeclareIsToldWithTheNameThatItWouldHave(t *tes
 				t.Errorf("%s\nloses %q, want %q", test.code, got, test.want)
 			}
 		})
+	}
+}
+
+// What is lost serves only to weigh a coupling of now against a revision, and following each value to where its type comes from is slow.
+func TestAReadingThatNothingIsComparedWithTellsTheSameButWhatIsLost(t *testing.T) {
+	const code = "package use\n\nimport (\n\t\"unsafe\"\n\n\t\"example.com/a/store\"\n)\n\n" +
+		"var (\n\tA = store.Gone\n\tB = (*store.Item)(store.At())\n\tC = store.Item{}.ID\n)\n\n" +
+		"func F(at unsafe.Pointer) int { return (*store.Item)(at).ID + store.Held{}.Here().ID }\n"
+	root := write(t, map[string]string{
+		"go.mod":         "module example.com/a\n",
+		"gen/gen.go":     "package gen\n",
+		"store/store.go": "package store\n\nimport \"example.com/a/gen\"\n\ntype Item struct{ ID int }\n\ntype Held struct{ gen.Lost }\n",
+		"use/use.go":     code,
+	})
+	compared, found := source.Read(find(t, root)), find(t, root)
+	if len(compared.Lost) == 0 || len(compared.MayUse) == 0 {
+		t.Fatalf("the reading loses %+v and may use %v, want some of both", compared.Lost, compared.MayUse)
+	}
+	found.NotCompared = true
+
+	alone := source.Read(found)
+
+	if len(alone.Lost)+len(alone.MayUse) > 0 {
+		t.Errorf("a reading that nothing is compared with tells what is lost: %+v and %v", alone.Lost, alone.MayUse)
+	}
+	if got, want := alone.Project.Couplings(), compared.Project.Couplings(); !reflect.DeepEqual(got, want) {
+		t.Errorf("the couplings are\n%+v\nwant those of the other reading:\n%+v", got, want)
+	}
+	if !reflect.DeepEqual(alone.Missing, compared.Missing) || !reflect.DeepEqual(alone.TypeErrors, compared.TypeErrors) {
+		t.Errorf("what is missing is %+v and %+v, want %+v and %+v", alone.Missing, alone.TypeErrors, compared.Missing, compared.TypeErrors)
 	}
 }

@@ -135,6 +135,9 @@ func notes(facts Facts, unknown lost) []Note {
 // helpsTests is what each file of a package of test support does.
 const helpsTests = "has a declaration that takes a type of a test, as `testing.T` or `testing.TB`"
 
+// saysWhich ends the notes of an import that may be of more than one package.
+const saysWhich = "; a replace in the go.mod of the module that imports says it"
+
 func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 	return [][2]string{
 		{"history-not-read", historyNotRead(facts, in)},
@@ -219,9 +222,19 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 				", and code of the project that was not read may import them or not")},
 		{"test-support-sharing-a-path", in.listed(facts.SharingPath,
 			"package {names} counts as code of the product, and may be test support: each file of it that is no test "+helpsTests+
-				", and another package of the project has its import path, by which one passes for the other",
+				", and another package of the project has its import path, which none that is set apart may share",
 			"packages {names} count as code of the product, and may be test support: each file of them that is no test "+helpsTests+
-				", and another package of the project has the import path of each, by which one passes for the other")},
+				", and another package of the project has the import path of each, which none that is set apart may share")},
+		{"imports-of-a-shared-path", in.listed(facts.Undecided,
+			"package {names} may be the one that another module of the project imports, or not: "+
+				"a second module has the same path, and no go.mod nor go.work says which of the two the build takes, so the import counts as one of each, the worst case"+saysWhich,
+			"packages {names} may each be the one that another module of the project imports: "+
+				"their modules share a path, and no go.mod nor go.work says which of them the build takes, so the import has the couplings of each and counts as one, the worst of them"+saysWhich)},
+		{"modules-outside", in.listed(facts.ModulesOutside,
+			"module {names} that a `use` of a go.work names is outside the analyzed directory, so it was not read, and what in it uses the packages here is unknown; "+
+				"analyze a directory that has all of them",
+			"modules {names} that a `use` of a go.work names are outside the analyzed directory, so they were not read, and what in them uses the packages here is unknown; "+
+				"analyze a directory that has all of them")},
 		{"module-partly-read", about(in.nameOf(facts.PartialModule),
 			"Only a part of the module ", " was read, as its go.mod is above the analyzed directory, and "+unknown.inOthers+
 				" unknown; analyze the directory of that go.mod to read all of it.")},

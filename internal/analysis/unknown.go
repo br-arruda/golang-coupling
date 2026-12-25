@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -18,6 +19,12 @@ type lack struct {
 	name string
 	// isUnread says that there is no package, also where the code names only what has something of it.
 	isUnread bool
+}
+
+// at is the lack with the names of the packages in the place of their import paths, which a module may have changed since the revision.
+func (l lack) at(names map[string]string) lack {
+	l.source, l.target = cmp.Or(names[l.source], l.source), cmp.Or(names[l.target], l.target)
+	return l
 }
 
 // ofMember is the name of a use of what a type may have from one that was not found, whose package no name in the code tells.
@@ -52,12 +59,16 @@ func (a *Analysis) lacks() map[lack]bool {
 
 // unknown are the names of the packages with which the code of the revision has a coupling that is not sure: those of which one may have
 // been a strong one, and those of which it only read what is not there.
-type unknown struct{ mayBeStrong, onlyRead []string }
+type unknown struct {
+	mayBeStrong, onlyRead []string
+	// names is where what is not there is.
+	names lackedNames
+}
 
 func (u unknown) all() []string { return slices.Concat(u.mayBeStrong, u.onlyRead) }
 
 // findUnknown keeps, in the analysis of a revision, the couplings of which nobody knows what they were: those of the code of the
-// revision that names what the files of the revision do not have, or converts to a type of another package what comes from it.
+// revision that names what the files of the revision do not have.
 // Only that code decides, and not what became of a file that git did not have: it may be ignored still, be in git now, be gone
 // or be elsewhere. It keeps too which of them were no strong ones.
 func (a *Analysis) findUnknown(now *Analysis) unknown {
@@ -66,18 +77,20 @@ func (a *Analysis) findUnknown(now *Analysis) unknown {
 	for importPath, name := range now.directories() {
 		nowAt[name], nowBy[importPath] = importPath, name
 	}
-	lacksNow, strong := now.lacks(), mayBeStrongIn(a.reading)
+	lacksNow, strong := map[lack]bool{}, mayBeStrongIn(a.reading)
+	for each := range now.lacks() {
+		lacksNow[each.at(nowBy)] = true
+	}
 	isStrong := map[balance.Ends]bool{} // of the revision
+	var counted []lack
 	for each := range a.lacks() {
 		ends := balance.Ends{Source: each.source, Target: each.target}
 		a.Unsure.Lacking[ends] = true
-		if each.isUnread && lacksNow[each] {
+		if each.isUnread && lacksNow[each.at(places)] {
 			continue // what the code does with a package that was read on no side is told by the code alone, on both
 		}
+		counted = append(counted, each)
 		isStrong[ends] = isStrong[ends] || each.name == "" || strong[ends]
-	}
-	for each := range a.reading.MayConvert {
-		isStrong[balance.Ends{Source: each.Source.ImportPath, Target: each.Target.ImportPath}] = true
 	}
 	mayBe, onlyRead, sure := map[string]bool{}, map[string]bool{}, map[balance.Ends]bool{}
 	for ends, isOne := range isStrong {
@@ -103,7 +116,7 @@ func (a *Analysis) findUnknown(now *Analysis) unknown {
 		}
 	}
 	maps.DeleteFunc(onlyRead, func(name string, _ bool) bool { return mayBe[name] })
-	return unknown{slices.Sorted(maps.Keys(mayBe)), slices.Sorted(maps.Keys(onlyRead))}
+	return unknown{slices.Sorted(maps.Keys(mayBe)), slices.Sorted(maps.Keys(onlyRead)), a.whereAre(counted)}
 }
 
 // mayBeStrongIn are the packages of which one is coupled with the other by more than a read, or may be so by what the code does with
@@ -114,9 +127,6 @@ func mayBeStrongIn(reading *source.Reading) map[balance.Ends]bool {
 		if !each.OnlyReads {
 			strong[balance.Ends{Source: each.Source.ImportPath, Target: each.Target.ImportPath}] = true
 		}
-	}
-	for each := range reading.MayConvert {
-		strong[balance.Ends{Source: each.Source.ImportPath, Target: each.Target.ImportPath}] = true
 	}
 	for _, each := range reading.Project.Couplings() {
 		if each.Strength.IsStrong() {
@@ -129,13 +139,13 @@ func mayBeStrongIn(reading *source.Reading) map[balance.Ends]bool {
 // lackedByRevision is the name of the note of what the code of the revision uses and its files do not have.
 const lackedByRevision = "names-not-at-the-revision"
 
-// withUnknown adds the note of these packages, which findUnknown gave.
-func withUnknown(notes []manifest.Note, of unknown) []manifest.Note {
+// withUnknown adds the note of these packages, which findUnknown gave for the analysis of the revision.
+func (a *Analysis) withUnknown(notes []manifest.Note, of unknown) []manifest.Note {
 	if len(of.all()) == 0 {
 		return notes
 	}
 	return append(slices.Clone(notes), manifest.NoteOf(lackedByRevision, func(in manifest.Naming) string {
-		text := "The code of the revision uses names that were not found there, as those of code that is generated and that git did not have then, or that the configuration leaves out."
+		text := "The code of the revision uses names that were not found there, as those " + of.names.text(in, a.found.Root, a.Platform) + "."
 		add := func(packages []string, words string) {
 			if len(packages) > 0 {
 				text += fmt.Sprintf(words, counted(len(packages), "package", "packages"), source.FirstNames(in.All(packages)))

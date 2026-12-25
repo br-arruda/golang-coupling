@@ -110,7 +110,7 @@ func (p *Project) Similar(text string) []Declared {
 	for _, pkg := range p.Packages() {
 		fronts := []string{""}
 		if strings.Contains(text, ".") {
-			fronts = []string{p.DisplayName(pkg), pkg.ImportPath}
+			fronts = []string{p.DisplayName(pkg), pkg.ImportPath, WrittenPath(pkg.ImportPath)}
 		}
 		for _, each := range p.declarations[pkg] {
 			if slices.ContainsFunc(fronts, func(front string) bool {

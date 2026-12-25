@@ -147,7 +147,7 @@ func compareBool(one, other bool) int {
 // claimsOf are those of a module: to the place of each module of the copy with its path, and to the place that it has now.
 func (t *ties) claimsOf(module source.Module) []*claim {
 	here := t.placeOf(module.Dir)
-	places := slices.Clone(t.byPath[module.Path])
+	places := slices.Clone(t.byPath[module.Declared()])
 	hasPath := len(places)
 	if !slices.Contains(places, here) && isDirectory(here) {
 		places = append(places, here)
@@ -258,9 +258,10 @@ func pathIn(directory, file string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(file, directory), string(filepath.Separator))
 }
 
-// importPath is the one that a package had at the revision, and the one of now when its module has no place there.
-func (t *ties) importPath(now string) (string, tie) {
-	module, isOfProject := t.now.ModuleOf(now)
+// importPath is the one that a package which a file of now names had at the revision, and the one of now when its module has no place there.
+func (t *ties) importPath(file, now string) (string, tie) {
+	by, _ := t.now.ModuleAt(file)
+	module, isOfProject := t.now.ModuleFor(by, now)
 	if !isOfProject {
 		return now, tied
 	}
@@ -268,7 +269,7 @@ func (t *ties) importPath(now string) (string, tie) {
 	if !isTied {
 		return now, t.tieOf(module)
 	}
-	directory = filepath.Join(directory, filepath.FromSlash(strings.TrimPrefix(now, module.Path)))
+	directory = filepath.Join(directory, filepath.FromSlash(strings.TrimPrefix(now, module.Declared())))
 	holds, err := source.NearestModule(directory)
 	if err != nil {
 		return now, apart

@@ -22,7 +22,7 @@ func describeUsed(project *coupling.Project, history churn.History, past *past, 
 		traits, _ := project.Traits(pkg)
 		if place, covered := placeOf(project, pkg, history.Root); covered && traits.Volatility.HistoryRead {
 			packages[place] = pkg
-			shared[place] = &sharedPackage{used: names, unfound: traits.Unfound, module: pkg.ModulePath, files: files[traits.Directory]}
+			shared[place] = &sharedPackage{used: names, unfound: traits.Unfound, module: coupling.WrittenPath(pkg.ModulePath), files: files[traits.Directory]}
 		}
 	}
 	changes, err := history.ChangesIn(slices.Collect(maps.Keys(packages)), past.isRead, past.read)

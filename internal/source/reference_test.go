@@ -657,7 +657,8 @@ func TestWhatOnlyTheGeneratedFilesOfAPackageImportIsKnownAndIsNoDependency(t *te
 
 func TestACallThatNeverReturnsIsKnownByTheNameThatTheFileGivesItsPackage(t *testing.T) {
 	const code = "\n\nfunc f(x int) {\n\tp := unsafe.Pointer(&x)\n\tif x > 1 {\n\t\tp = unsafe.Pointer((*store.Part)(nil))\n\t} else {\n\t\tos.Exit(1)\n\t}\n\t_ = (*store.Part)(p)\n}\n"
-	for imports, want := range map[string]string{"os \"os\"": "TypeUse", "\"os\"": "TypeUse", "os \"os/exec\"": "UnsafeConversion", "\"example.org/os\"": "UnsafeConversion"} {
+	for imports, want := range map[string]string{"os \"os\"": "TypeUse", "\"os\"": "TypeUse", "os \"os/exec\"": "UnsafeConversion", "\"example.org/os\"": "UnsafeConversion",
+		"stdos \"os\"; \"example.org/os\"": "UnsafeConversion"} {
 		files := maps.Clone(declared)
 		files["use/use.go"] = "package use\n\nimport (\n\t\"unsafe\"\n\n\t\"example.com/a/store\"\n\t" + imports + "\n)" + code
 		if got := references(t, write(t, files)); !slices.Contains(got, want+" use/use.go:17 store.Part") {

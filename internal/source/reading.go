@@ -1,0 +1,100 @@
+package source
+
+import (
+	"cmp"
+	"maps"
+	"reflect"
+	"slices"
+)
+
+// readForAny reads the packages once and, where an import may be of more than one of them, once more with each of the others in its place.
+// All that one of these readings tells of the couplings counts, as nothing tells which one is right. What a reading lacks counts only
+// when all of them lack it.
+func readForAny(found *Discovery) *Reading {
+	var all *Reading
+	left, isRead := []string{""}, map[string]bool{}
+	undecided := map[importedBy][]Module{}
+	for len(left) > 0 {
+		preferred := left[0]
+		left = left[1:]
+		if isRead[preferred] {
+			continue
+		}
+		isRead[preferred] = true
+		reading, open := readWith(found, preferred)
+		if all == nil {
+			all = reading
+		} else {
+			all.join(reading)
+		}
+		maps.Copy(undecided, open)
+		for _, modules := range open {
+			for _, each := range modules[1:] { // the first reading has the first one
+				left = append(left, each.Path)
+			}
+		}
+		slices.Sort(left)
+	}
+	places := map[string]bool{}
+	for at, modules := range undecided {
+		for _, each := range modules {
+			if pkg := each.holding(at.written); slices.ContainsFunc(found.Packages, func(one Package) bool { return one.ImportPath == pkg }) {
+				places[placeIn(each.Dir, each.Declared(), at.written)] = true
+			}
+		}
+		for _, each := range found.Packages {
+			if each.Module.Dir == at.module {
+				all.Project.TakeForAny(each.identity(), at.written)
+			}
+		}
+	}
+	all.Undecided = slices.Sorted(maps.Keys(places))
+	return all
+}
+
+// join adds what another reading of the same files tells.
+func (r *Reading) join(other *Reading) {
+	r.Project.Join(other.Project)
+	r.Cycles = append(r.Cycles, slices.DeleteFunc(slices.Clone(other.Cycles), func(each []string) bool {
+		return slices.ContainsFunc(r.Cycles, func(one []string) bool { return slices.Equal(one, each) })
+	})...)
+	slices.SortFunc(r.Cycles, slices.Compare)
+	r.Unread = append(r.Unread, other.Unread...)
+	slices.SortFunc(r.Unread, compareUnread)
+	r.Unread = slices.Compact(r.Unread)
+	r.OutsideNotRead = r.OutsideNotRead || other.OutsideNotRead
+	r.Literals = literalsInOrder(slices.Concat(r.Literals, other.Literals))
+	maps.Copy(r.Unkeyed, other.Unkeyed)
+	maps.Copy(r.Embedded, other.Embedded)
+	maps.Copy(r.Embedding, other.Embedding)
+
+	r.TypeErrors = inBoth(r.TypeErrors, other.TypeErrors, func(each TypeErrors) string { return each.Package }, func(each TypeErrors) int { return each.Count })
+	for _, each := range []struct{ of, more *[]Untied }{{&r.Untied, &other.Untied}, {&r.Alone, &other.Alone}, {&r.Missing, &other.Missing}} {
+		*each.of = inBoth(*each.of, *each.more, func(one Untied) string { return one.File }, func(one Untied) int { return one.Names })
+	}
+	r.Lost = slices.DeleteFunc(r.Lost, func(each Lost) bool { return !slices.Contains(other.Lost, each) })
+	onlyInBoth(r.MayUse, other.MayUse)
+	onlyInBoth(r.Variables, other.Variables)
+	onlyInBoth(r.Constants, other.Constants)
+	onlyInBoth(r.Formulas, other.Formulas)
+	onlyInBoth(r.Lengths, other.Lengths)
+}
+
+// inBoth are those of the first list that are of something that the second list has too, each with the lower count of the two.
+func inBoth[T any](own, others []T, of func(T) string, count func(T) int) []T {
+	var both []T
+	for _, each := range own {
+		if at := slices.IndexFunc(others, func(one T) bool { return of(one) == of(each) }); at >= 0 {
+			both = append(both, slices.MinFunc([]T{each, others[at]}, func(a, b T) int { return cmp.Compare(count(a), count(b)) }))
+		}
+	}
+	return both
+}
+
+// onlyInBoth leaves in the first map what the second one has too, with the same value.
+func onlyInBoth[K comparable, V any](own, others map[K]V) {
+	maps.DeleteFunc(own, func(key K, value V) bool {
+		other, isThere := others[key]
+		return !isThere || !reflect.DeepEqual(value, other)
+	})
+}

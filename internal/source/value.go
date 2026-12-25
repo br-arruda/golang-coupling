@@ -27,7 +27,9 @@ func (r *reader) findUnsure(pkg *unit, checked checked) {
 		before = len(left)
 		left = slices.DeleteFunc(left, j.isUnsure)
 	}
-	j.keepFormulas()
+	if !r.found.NotCompared {
+		j.keepFormulas()
+	}
 }
 
 // isUnsure says whether a value is not known, and keeps it when it is not.

@@ -9,6 +9,7 @@ import (
 
 // Package is a directory with at least one Go file to read.
 type Package struct {
+	// ImportPath is the one that files import it by, unless something else of the project shares it: it starts with the Path of its module.
 	ImportPath string
 	// Name is the one of its package clause.
 	Name string
