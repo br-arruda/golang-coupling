@@ -77,6 +77,7 @@ func RevisionOf(options Options, name string) (*Revision, error) {
 	if err != nil {
 		return nil, err
 	}
+	options.NotCompared = false
 	at, err := place.RevisionOf(name)
 	if err != nil {
 		return nil, err

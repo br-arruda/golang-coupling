@@ -46,7 +46,7 @@ func (d *Discovery) tellApart() {
 	for home, each := range d.modules {
 		modules[home] = d.told(each)
 	}
-	d.modules = modules
+	d.modules, d.modulesInOrder = modules, nil
 	for _, list := range [][]Package{d.Packages, d.TestSupport} {
 		for i := range list {
 			written := list[i].Written()

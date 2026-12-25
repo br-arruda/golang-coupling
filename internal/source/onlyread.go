@@ -84,6 +84,9 @@ const noneLost = -1
 
 // keepOfUnknown keeps the place when it converts such a value. Why the type is not known is told once every package was read.
 func (u *user) keepOfUnknown(at place, of ofUnknown) {
+	if u.found.NotCompared {
+		return
+	}
 	for {
 		switch parent := at.parent().(type) {
 		case *ast.CallExpr:
@@ -103,6 +106,9 @@ func (u *user) keepOfUnknown(at place, of ofUnknown) {
 // keepUnknown keeps what is declared with a name of the project whose type is not known, or with one that may be of what was not read of
 // this package.
 func (u *user) keepUnknown(name *ast.Ident, around []ast.Node) {
+	if u.found.NotCompared {
+		return
+	}
 	object := u.info.Uses[name]
 	_, isDeclaration := u.info.Defs[name]
 	switch tells := u.keepWhatTells(name, around); {
@@ -114,6 +120,16 @@ func (u *user) keepUnknown(name *ast.Ident, around []ast.Node) {
 			u.withUnknown[at] = append(u.withUnknown[at], origin(object))
 		}
 	}
+}
+
+// keepUnknownOf keeps it for a whole file.
+func (u *user) keepUnknownOf(tree *ast.File) {
+	ast.PreorderStack(tree, nil, func(node ast.Node, around []ast.Node) bool {
+		if name, ok := node.(*ast.Ident); ok {
+			u.keepUnknown(name, around)
+		}
+		return true
+	})
 }
 
 // isMember says whether a name is after a dot or the key of a literal, where it is not one that the package declares.

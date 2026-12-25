@@ -96,7 +96,7 @@ func SeriesOf(options Options, points int) (*Series, error) {
 	for _, place := range spread(len(commits), points) {
 		commit := commits[place]
 		// The window of the history ends at the date of the commit, as on the day when it was made.
-		options.Present = commit.Date
+		options.Present, options.NotCompared = commit.Date, true
 		series.Moments = append(series.Moments, Moment{commit, &Revision{
 			options: options, name: commit.Name, place: analyzed, root: root, settings: settings,
 			at: churn.Revision{Root: branch.Root, Commit: commit.Name},

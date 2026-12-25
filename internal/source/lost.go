@@ -23,7 +23,7 @@ type Lost struct {
 // addLostSelection keeps a name after a dot that what is in front of it does not have. One that it may have from a package
 // that was not read is left out.
 func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
-	if u.info.Uses[selector.Sel] != nil {
+	if u.found.NotCompared || u.info.Uses[selector.Sel] != nil {
 		return
 	}
 	at := place{selector, around}.withoutParentheses()
@@ -50,6 +50,9 @@ func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
 
 // addLostName keeps a name that stands alone: a field in a struct literal, or a name of a package imported with a dot.
 func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
+	if u.found.NotCompared {
+		return
+	}
 	declared, isDeclaration := u.info.Defs[name]
 	field, isVariable := declared.(*types.Var)
 	isEmbedded := isVariable && field.Embedded() // whose name is that of the type that it uses

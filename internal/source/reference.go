@@ -21,12 +21,9 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 		in.unsure = r.unsureDots(in.imports, pkg)
 		if file.Generated {
 			in.explainGenerated(file.tree)
-			ast.PreorderStack(file.tree, nil, func(node ast.Node, around []ast.Node) bool {
-				if name, ok := node.(*ast.Ident); ok {
-					in.keepUnknown(name, around)
-				}
-				return true
-			})
+			if !r.found.NotCompared {
+				in.keepUnknownOf(file.tree)
+			}
 			for _, each := range in.imports {
 				r.project.AddGeneratedImport(pkg.identity(), r.target(each.path))
 			}

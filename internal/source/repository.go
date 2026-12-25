@@ -23,7 +23,7 @@ type UnusedModule struct {
 // analyzed directory is of the project, whoever asks for a published version of it. One of another repository is only when the
 // build takes it from here, by a place where it looks for code; a module that is taken may have others to take (ADR-006).
 func (d *Discovery) takeTheProject(directories []directory, homes map[string]Module, excludes func(file string) bool) {
-	d.modules = map[string]Module{}
+	d.modules, d.modulesInOrder = map[string]Module{}, nil
 	undecided := map[string]bool{}
 	for _, each := range directories {
 		if _, isModule := homes[each.home]; isModule && each.home == each.path && each.isOfAnother {
@@ -48,7 +48,7 @@ func (d *Discovery) takeTheProject(directories []directory, homes map[string]Mod
 		for _, place := range d.usedPlaces(excludes) {
 			if home := homeOf(homes, place); undecided[home] {
 				delete(undecided, home)
-				d.modules[home] = homes[home]
+				d.modules[home], d.modulesInOrder = homes[home], nil
 				isDone = false
 			}
 		}

@@ -165,12 +165,15 @@ func isOfModule(modulePath, importPath string) bool {
 
 // everyModule has them by directory, also those with no package.
 func (d *Discovery) everyModule() []Module {
-	return slices.SortedFunc(maps.Values(d.modules), func(a, b Module) int { return cmp.Compare(a.Dir, b.Dir) })
+	if d.modulesInOrder == nil {
+		d.modulesInOrder = slices.SortedFunc(maps.Values(d.modules), func(a, b Module) int { return cmp.Compare(a.Dir, b.Dir) })
+	}
+	return d.modulesInOrder
 }
 
 // everyModuleAt are those of these directories. One that is not there has a place all the same, and is told as what is missing.
 func (d *Discovery) everyModuleAt(directories []string) []Module {
-	return slices.DeleteFunc(d.everyModule(), func(each Module) bool { return !slices.Contains(directories, each.Dir) })
+	return slices.DeleteFunc(slices.Clone(d.everyModule()), func(each Module) bool { return !slices.Contains(directories, each.Dir) })
 }
 
 // placeIn is the directory of a package in that of its module.
