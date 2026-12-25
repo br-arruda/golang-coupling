@@ -225,6 +225,9 @@ func TestAWriteThroughAPackageThatWasNotReadIsNotTakenAsStable(t *testing.T) {
 		"absent from the disk": {hub("var X dep.S"), "hub.X.B = 2", "", func(commit int) map[string]string {
 			return map[string]string{"dep/dep.go": dep(commit)}
 		}, balance.High, ofS},
+		"absent from the disk, of a module that a go.mod puts there": {strings.ReplaceAll(hub("var X dep.S"), "example.com/shop/dep", "example.com/dep/in"), "hub.X.B = 2", "", func(commit int) map[string]string {
+			return map[string]string{"dep/in/dep.go": dep(commit), "dep/go.mod": "module example.com/dep\n", "go.mod": "module example.com/shop\n\nreplace example.com/dep => ./dep\n"}
+		}, balance.High, strings.ReplaceAll(ofS, "example.com/shop/dep", "example.com/dep/in")},
 		"left out in part": {hub("var X dep.S"), "hub.X.B = 2", "[analysis]\nexclude = ['dep/dep.go']\n", func(commit int) map[string]string {
 			return map[string]string{"dep/dep.go": dep(commit), "dep/more.go": "package dep\n"}
 		}, balance.High, ofS},
@@ -259,7 +262,7 @@ func TestAWriteThroughAPackageThatWasNotReadIsNotTakenAsStable(t *testing.T) {
 			}
 			writer := map[string]string{"w/w.go": "package w\n\nimport \"example.com/shop/hub\"\n\nfunc f() { " + test.write + " }\n", "hub/hub.go": test.hub}
 			repository := repositoryThatChanged(t, together(files(-1), writer, map[string]string{".coupling.toml": test.settings}), files)
-			if name == "absent from the disk" {
+			if strings.HasPrefix(name, "absent from the disk") {
 				repository = checkoutOf(t, repository, "--sparse")
 				git(t, repository, "sparse-checkout", "set", "--no-cone", "/*", "!/dep/")
 			}
