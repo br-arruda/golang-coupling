@@ -11,7 +11,8 @@ const LEAST = 44; // the width of a box
 const EDGE = 8; // around the whole, for what is along a line: a pointer finds it 7 px from it
 
 /** The class of a coupling, which the stylesheet gives a line of its own. */
-export function kindOf({ classification, history }) {
+export function kindOf({ kind, classification, history }) {
+    if (kind) return kind; // the server has one for the paths of a change
     if (history) return 'history';
     return classification ? classification.toLowerCase().replaceAll(' ', '-') : 'outside';
 }
@@ -80,7 +81,7 @@ function strokeOf(points, hasNoArrow) {
     return { line: through([...points.slice(0, -1), foot]), head: `M${text(end)}L${text(corner(1))}L${text(corner(-1))}Z` };
 }
 
-const stroke = (kind, { line, head }, below = []) => [
+const stroke = (kind, { line, head }, below) => [
     below.map(name => drawn('path', { class: name, d: line })),
     drawn('path', { class: 'line', d: line }),
     kind === 'pain-zone' ? drawn('path', { class: 'core', d: line }) : null,
@@ -88,10 +89,10 @@ const stroke = (kind, { line, head }, below = []) => [
 ];
 
 /** A short line as those of a kind of coupling are, which the words beside it name. */
-export function sampleOf(coupling, attributes = {}) {
+export function sampleOf(coupling, attributes = {}, below = []) {
     const kind = kindOf(coupling);
     return drawn('svg', { class: `sample tie ${kind}`, width: 48, height: 16, viewBox: '0 0 48 16', 'aria-hidden': 'true', ...attributes },
-        stroke(kind, strokeOf([{ x: 2, y: 8 }, { x: 46, y: 8 }], coupling.history)));
+        stroke(kind, strokeOf([{ x: 2, y: 8 }, { x: 46, y: 8 }], coupling.history), below));
 }
 
 const looksOf = ({ kind, not_read: notRead }) => `box ${kind}${notRead ? ' not-read' : ''}`;

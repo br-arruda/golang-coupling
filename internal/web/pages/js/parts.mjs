@@ -16,9 +16,10 @@ export function seeTheIssues({ summary, total_issues: total }) {
     return `See the ${total} issues, ${others.length ? 'the worst first' : `all of them ${first}`}`;
 }
 export const packages = number => count(number, 'package');
-/** What is typed in a terminal. It breaks only between two words, and only when no line of a narrow screen has room for it. */
+/** What is typed in a terminal. It breaks only between two words and after each part of a path, and only when no line of a narrow screen
+ *  has room for it. A part that has no room by itself breaks where it must. */
 export const command = text => (text.length > FITS_A_LINE
-    ? el('code', null, text.split(/( )/).map(word => (word === ' ' ? word : el('span', { class: 'part' }, word))))
+    ? el('code', { class: 'long' }, text.split(/( )/).map(word => (word === ' ' ? word : word.split(/(?<=\/)/).flatMap((part, i) => [i > 0 && el('wbr'), el('span', { class: 'part' }, part)]))))
     : el('code', { class: 'command' }, text));
 export const heading = (...children) => el('h1', { tabindex: '-1' }, children);
 
@@ -53,7 +54,7 @@ export const sectionIn = (content, name) => ['h2', 'h3', '.ranked'].flatMap(whic
 
 const VIEWS = {
     overview: 'The first page', directory: 'The page of this directory', package: 'The page of this package', issues: 'The list of issues',
-    issue: 'The page of this issue', report: 'This report', start: 'The page “Where to start”', search: 'The search', couplings: 'This page of couplings',
+    issue: 'The page of this issue', report: 'This report', start: 'The page “Where to start”', search: 'The search', couplings: 'This page of couplings', impact: 'This page of what a change may reach',
 };
 
 /** The page of a route, which says that the address names a section that the page does not have, when it does, and has apart what it

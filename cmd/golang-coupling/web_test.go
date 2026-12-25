@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -21,6 +22,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/br-arruda/golang-coupling/internal/nametest"
 )
 
 func TestThePanelIsServedAtThePortUntilTheCommandIsEnded(t *testing.T) {
@@ -123,6 +126,83 @@ func TestTheGraphHasEachCouplingOfTheDocumentWithItsIssue(t *testing.T) {
 	}
 	if issues == 0 {
 		t.Error("no coupling has an issue")
+	}
+}
+
+// Each package is asked for by the path that the panel names it by, which has to mean that package alone.
+func TestThePanelGivesWhoDependsOnAPackageDirectlyInTheOrderThatIsAsked(t *testing.T) {
+	served := serving(t, exec.Command(built(t), "--web", "--no-open", "--port", freePort(t), "--no-git", projectOf(t, chain)))
+	for order, address := range map[any]string{nil: "/api/impact?package=internal/rates", "strongest": "/api/impact?package=internal/rates&order=strongest"} {
+		if got := fieldsOf(t, served.get(t, address))["order"]; got != order {
+			t.Errorf("%s has the order %v, want %v", address, got, order)
+		}
+	}
+}
+
+func TestThePanelReachesFromEachPackageWhatTheImpactPrints(t *testing.T) {
+	root := projectOf(t, chain)
+	served := serving(t, exec.Command(built(t), "--web", "--no-open", "--port", freePort(t), "--no-git", root))
+	for _, path := range ofEach(fieldsOf(t, served.get(t, "/api/panel"))["packages"], "path") {
+		for _, limit := range []string{"", "1", "2"} {
+			args, address := []string{"--no-git", "--json", "--impact", path.(string)}, "/api/impact?package="+url.QueryEscape(path.(string))
+			if limit != "" {
+				args, address = append(args, "--max-depth", limit), address+"&max-depth="+limit
+			}
+			printed := fieldsOf(t, succeed(t, append(args, root)...))
+			var told struct {
+				Nodes     []struct{ Path string }
+				Reached   []struct{ Path []int }
+				Total     float64
+				Truncated bool
+			}
+			if err := json.Unmarshal([]byte(served.get(t, address)), &told); err != nil {
+				t.Fatal(err)
+			}
+			var got, want []string
+			for _, each := range told.Reached {
+				names := ""
+				for _, node := range each.Path {
+					names += " example.com/shop/" + told.Nodes[node].Path
+				}
+				got = append(got, names)
+			}
+			cascading := printed["cascading_impact"].(map[string]any)
+			for _, each := range ofEach(cascading["paths"], "path") {
+				names := ""
+				for _, name := range each.([]any) {
+					names += " " + name.(string)
+				}
+				want = append(want, names)
+			}
+			if !reflect.DeepEqual(got, want) || told.Total != cascading["total_affected"] || told.Truncated != cascading["truncated"] {
+				t.Errorf("%s: the panel reaches\n%q\n(%v, cut: %t)\nand --impact\n%q\n(%v, cut: %v)",
+					address, got, told.Total, told.Truncated, want, cascading["total_affected"], cascading["truncated"])
+			}
+		}
+	}
+}
+
+// The address of a package that has a "\" is the name of the one that has it twice.
+func TestEachPackageOfThePanelHasItsOwnImpactWhateverItsNameIs(t *testing.T) {
+	files := maps.Clone(chain)
+	for i, name := range nametest.Taken(t, "a b", `a\b`, `a\\b`, "x\xff", "x\xfe", `x\xff`, "`c`", "d|e", "zero\u200bw") {
+		files[name+"/a.go"] = fmt.Sprintf("package odd%d\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Reset() { rates.Current = 0 }\n", i)
+	}
+	served := serving(t, exec.Command(built(t), "--web", "--no-open", "--port", freePort(t), "--no-git", projectOf(t, files)))
+	packages := fieldsOf(t, served.get(t, "/api/panel"))["packages"]
+	names, reached := ofEach(packages, "name"), map[any]bool{}
+	for _, each := range ofEach(fieldsOf(t, served.get(t, "/api/impact?package=internal/rates"))["nodes"], "path") {
+		reached[each] = true
+	}
+	for i, path := range ofEach(packages, "path") {
+		told := fieldsOf(t, served.get(t, "/api/impact?package="+url.QueryEscape(path.(string))))
+		changed := told["nodes"].([]any)[int(told["package"].(float64))].(map[string]any)
+		if changed["path"] != path || changed["name"] != names[i] || !reached[path] {
+			t.Errorf("the impact of %q is of %v, want %v, which a change of ./internal/rates reaches (%t)", path, changed, names[i], reached[path])
+		}
+	}
+	if len(names) != len(files)-1 {
+		t.Errorf("the panel has %d packages, want %d", len(names), len(files)-1)
 	}
 }
 

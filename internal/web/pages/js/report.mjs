@@ -1,27 +1,21 @@
 import { el } from './dom.mjs';
-import { FIRST_OF_A_LIST, command, heading, listOf, page, project, withoutParts } from './parts.mjs';
+import { FIRST_OF_A_LIST, heading, listOf, page, project } from './parts.mjs';
 import { addressOf } from './route.mjs';
 import { hasColumnsOfPaths, wideTable, words } from './table.mjs';
+import { waitingPage } from './waiting.mjs';
 
 const CONTENTS = 'contents';
 const linkTo = ({ address, title }) => el('a', { href: addressOf('report', '', address) }, title);
 
 /** The page of the report: what the server gave, why it gave nothing after so many tries, or that it is awaited. */
-export function reportPage(panel, { told, why, isTrying, tries }, open) {
+export function reportPage(panel, answer, open) {
+    const { told } = answer;
     if (told) {
         return page(panel, told.title, el('div', { class: 'page' },
             el('header', { class: 'title' }, project(panel), heading(told.title), told.blocks.map((block, i) => drawn(block, `title-${i}`, '', open))),
             el('div', { class: 'report' }, contents(told.sections), el('div', { class: 'text' }, told.sections.map(each => sectionOf(each, open))))));
     }
-    const waits = 'Loading the report…';
-    const failed = tries > 1 ? `The report still could not be loaded, after ${tries} tries.` : 'The report could not be loaded.';
-    return withoutParts(page(panel, 'Report', el('div', { class: 'page' },
-        el('header', { class: 'title' }, project(panel), heading('Report')),
-        why ? el('div', { class: 'failure' },
-            el('p', null, `${failed} The command that serves this panel may have ended (${why}).`),
-            el('p', null, 'Start it again, then try again: ', command('golang-coupling --web')),
-            el('button', { type: 'button', 'data-does': 'ask', 'aria-disabled': Boolean(isTrying) }, isTrying ? 'Trying…' : 'Try again'))
-            : el('p', { class: 'quiet' }, waits)), why && !isTrying ? failed : waits));
+    return waitingPage(panel, { title: 'Report', waits: 'Loading the report…', name: 'The report' }, { ...answer, isRefused: false }); // there is one report, so nobody asks for another
 }
 
 /** A link to each section, with those of the third level below the one that they are a part of. */

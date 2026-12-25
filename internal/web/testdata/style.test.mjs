@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { contrast } from './contrast.mjs';
 import { all, text } from './dom.mjs';
+import { tooWide } from './room.mjs';
 import { shop } from './shop.mjs';
+import { el } from '../pages/js/dom.mjs';
 import { BESIDE_A_CELL } from '../pages/js/place.mjs';
 import { pageOf } from '../pages/js/views.mjs';
 
@@ -89,16 +92,16 @@ test('what is touched where to start is a row, and none is over another', () => 
     assert.equal(declared('.wide td:empty', narrow).display, 'none');
 });
 
-const KINDS = ['pain-zone', 'not-classified', 'global-complexity', 'acceptable', 'loose-coupling', 'high-cohesion', 'history', 'outside'];
+// A class that two parts of the sheet give to things of two pages changes one with the other.
+test('a class that the page of a change brought is of nothing else', () => {
+    const scripts = new URL('../pages/js/', import.meta.url);
+    for (const name of ['way', 'steps', 'limits', 'reached', 'quiet order']) {
+        const users = readdirSync(scripts).filter(file => new RegExp(`class: '(?:[\\w ]* )?${name}(?: [\\w ]*)?'`).test(readFileSync(new URL(file, scripts), 'utf8')));
+        assert.deepEqual(users, ['impact.mjs'], name);
+    }
+});
 
-/** How much one colour is told from another, as the rules of access count it. */
-function contrast(...colours) {
-    const light = colours.map(colour => {
-        const [r, g, b] = [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16) / 255).map(part => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    });
-    return (Math.max(...light) + 0.05) / (Math.min(...light) + 0.05);
-}
+const KINDS = ['pain-zone', 'not-classified', 'global-complexity', 'acceptable', 'loose-coupling', 'high-cohesion', 'history', 'outside'];
 
 test('each kind of line is told from the ground and by more than its colour, and what is not known has not the one of what is good', () => {
     const [light, dark] = [...sheet.matchAll(/:root \{([^}]*)\}/g)].map(([, body]) => Object.fromEntries([...body.matchAll(/--([a-z]+): (#[0-9a-f]{6});/g)].map(([, name, value]) => [name, value])));
@@ -143,4 +146,10 @@ test('what is wider than its place moves or breaks there, and the page never mov
     assert.equal(declared('.wide')['overflow-x'], 'auto');
     const { 'max-width': widest, 'white-space': breaks } = declared('.wide .part', narrow);
     assert.deepEqual([widest, breaks], ['100%', 'normal']);
+
+    for (const [view, value] of [['overview', ''], ['directory', 'internal'], ['package', 'internal/store'], ['issues', ''], ['issue', 'worst'], ['start', ''], ['search', 'store'], ['none', '']]) {
+        const { content } = pageOf(shop(), { view, value });
+        el('main', null, content);
+        for (const screen of [320, 390, 600, 768]) assert.deepEqual(tooWide(content, screen), [], `${view} at ${screen} px`);
+    }
 });

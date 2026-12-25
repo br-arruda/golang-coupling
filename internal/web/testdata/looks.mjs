@@ -28,8 +28,11 @@ function rulesAt(width, theme) {
 
 const classesOf = element => (element.attributes.class ?? '').split(' ').filter(Boolean);
 
-/** Whether an element is what a part of a selector with no space says: a tag, classes and attributes. A state is of no element here. */
+/** Whether an element is what a part of a selector with no space says: a tag, classes, attributes, and a tag that it has. A state is of no
+ *  element here. */
 function isPart(element, part) {
+    const [, start, inside] = part.match(/^([^:]+):has\((\w+)\)$/) ?? [];
+    if (inside) return isPart(element, start) && element.querySelector(inside) !== null;
     if (part.includes(':') && part !== ':root') return false;
     if (part === ':root') return !element.parent;
     const [, tag, rest] = part.match(/^([a-z0-9]*|\*)(.*)$/);

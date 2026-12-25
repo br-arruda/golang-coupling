@@ -14,6 +14,9 @@ type ImpactJSON struct {
 	Version string
 }
 
+// attentionMeaning keeps the score from being read as a probability.
+const attentionMeaning = "a heuristic of the attention that a change asks for, not a probability of failure"
+
 // impactDocument names what it has in common with the document of the whole analysis as that one does.
 type impactDocument struct {
 	SchemaVersion   int                    `json:"schema_version"`
@@ -90,7 +93,7 @@ func (i ImpactJSON) document() impactDocument {
 		Attention:       attention.Score,
 		Level:           attention.Level,
 		Counted:         traits.VolatilityForDependents().Volatility(),
-		Meaning:         "a heuristic of the attention that a change asks for, not a probability of failure",
+		Meaning:         attentionMeaning,
 		Dependencies: listOf(dependencies, func(c coupling.Coupling) neighbourDocument {
 			return i.neighbour(c.Target, c)
 		}),

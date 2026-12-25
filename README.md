@@ -390,7 +390,14 @@ score comes first, and the page says so when all have the same. A pair that only
 them by issue, strength, distance and volatility, and may show the modules outside the project; what is
 left out is counted. A picture has at most 60 couplings, as nobody follows more: a larger part leads to
 the directories that make one. The address keeps the part, the filters and what is chosen, and the
-picture is saved as SVG and its couplings as JSON. The history of the grade is still to come.
+picture is saved as SVG and its couplings as JSON.
+
+From the page of a package, or where one is chosen among the couplings, a page shows what a change of it
+may reach, as `--impact` finds it: the packages that depend on it directly, those that do so through
+others, the farthest, and the path by which the change goes to the one that is chosen. Those that depend
+on it directly are by name, or the strongest first. A search may stop at a number of steps, and then says
+that its numbers are lower bounds. The page shows the command that prints the same answer, for you to keep
+it in a file. The history of the grade is still to come.
 
 The command serves the pages itself, from the binary and with no network, to this machine alone, until
 Ctrl+C. It opens the browser unless you say `--no-open`, and uses the port 3000 unless you say
