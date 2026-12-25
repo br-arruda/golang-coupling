@@ -115,24 +115,33 @@ func (t *through) field(name string, of types.Type) types.Type {
 	return of
 }
 
-// lacks looks for why a type has no such field: one that it embeds was not found, or is from outside the project, or the
-// package of the type was not read whole.
+// lacks looks for why a type does not have a name: one that it embeds was not found, or one of its declared types may have it in
+// what was not read.
 func (t *through) lacks(of types.Type) {
-	isExplained := underlying(of) == types.Typ[types.Invalid] // when it was kept
 	for _, embedded := range unknownEmbeddedIn(of) {
 		if pkg := t.otherPackageOf(embedded); pkg != nil {
 			t.explain(declared{pkg, embedded})
-			isExplained = true
 		}
 	}
 	holders, areAllKnown := t.holdersOf(of)
 	for _, holder := range holders {
-		if pkg := t.otherPackageOf(holder); pkg != nil && t.mayGiveMore(holder, pkg, areAllKnown) {
+		if pkg := t.otherPackageOf(holder); pkg != nil && t.mayLackField(holder, pkg, areAllKnown) {
 			t.restsOn(declared{pkg, holder})
-			isExplained = true
 		}
 	}
-	t.isUntold = t.isUntold || !isExplained && t.lacksSome
+}
+
+// mayLackField says whether a type may have a field that was not found in it. A type that was read has all of its own fields in its
+// declaration, whatever else of its package was not read, unless a part of the declaration could not be parsed or another version
+// of the module is the one that is used.
+func (t *through) mayLackField(holder types.Object, pkg *unit, areAllKnown bool) bool {
+	return t.isInBrokenFile(holder, pkg) || areAllKnown && pkg.Module != t.pkg.Module
+}
+
+// isInBrokenFile says whether a file with an error of syntax has a declaration, which may then lack a part.
+func (r *reader) isInBrokenFile(object types.Object, pkg *unit) bool {
+	file := r.fromRoot(r.positions.PositionFor(object.Pos(), false).Filename)
+	return slices.ContainsFunc(pkg.unparsed, func(each Unparsed) bool { return each.File == file })
 }
 
 // unknownEmbeddedIn are the embedded fields with a type that is not known, of a type and of those that it embeds.
