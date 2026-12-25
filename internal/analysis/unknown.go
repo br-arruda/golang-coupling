@@ -59,7 +59,11 @@ func (a *Analysis) lacks() map[lack]bool {
 
 // unknown are the names of the packages with which the code of the revision has a coupling that is not sure: those of which one may have
 // been a strong one, and those of which it only read what is not there.
-type unknown struct{ mayBeStrong, onlyRead []string }
+type unknown struct {
+	mayBeStrong, onlyRead []string
+	// names is where what is not there is.
+	names lackedNames
+}
 
 func (u unknown) all() []string { return slices.Concat(u.mayBeStrong, u.onlyRead) }
 
@@ -78,12 +82,14 @@ func (a *Analysis) findUnknown(now *Analysis) unknown {
 		lacksNow[each.at(nowBy)] = true
 	}
 	isStrong := map[balance.Ends]bool{} // of the revision
+	var counted []lack
 	for each := range a.lacks() {
 		ends := balance.Ends{Source: each.source, Target: each.target}
 		a.Unsure.Lacking[ends] = true
 		if each.isUnread && lacksNow[each.at(places)] {
 			continue // what the code does with a package that was read on no side is told by the code alone, on both
 		}
+		counted = append(counted, each)
 		isStrong[ends] = isStrong[ends] || each.name == "" || strong[ends]
 	}
 	for each := range a.reading.MayConvert {
@@ -113,7 +119,7 @@ func (a *Analysis) findUnknown(now *Analysis) unknown {
 		}
 	}
 	maps.DeleteFunc(onlyRead, func(name string, _ bool) bool { return mayBe[name] })
-	return unknown{slices.Sorted(maps.Keys(mayBe)), slices.Sorted(maps.Keys(onlyRead))}
+	return unknown{slices.Sorted(maps.Keys(mayBe)), slices.Sorted(maps.Keys(onlyRead)), a.whereAre(counted)}
 }
 
 // mayBeStrongIn are the packages of which one is coupled with the other by more than a read, or may be so by what the code does with
@@ -139,13 +145,13 @@ func mayBeStrongIn(reading *source.Reading) map[balance.Ends]bool {
 // lackedByRevision is the name of the note of what the code of the revision uses and its files do not have.
 const lackedByRevision = "names-not-at-the-revision"
 
-// withUnknown adds the note of these packages, which findUnknown gave.
-func withUnknown(notes []manifest.Note, of unknown) []manifest.Note {
+// withUnknown adds the note of these packages, which findUnknown gave for the analysis of the revision.
+func (a *Analysis) withUnknown(notes []manifest.Note, of unknown) []manifest.Note {
 	if len(of.all()) == 0 {
 		return notes
 	}
 	return append(slices.Clone(notes), manifest.NoteOf(lackedByRevision, func(in manifest.Naming) string {
-		text := "The code of the revision uses names that were not found there, as those of code that is generated and that git did not have then, or that the configuration leaves out."
+		text := "The code of the revision uses names that were not found there, as those " + of.names.text(in, a.found.Root, a.Platform) + "."
 		add := func(packages []string, words string) {
 			if len(packages) > 0 {
 				text += fmt.Sprintf(words, counted(len(packages), "package", "packages"), source.FirstNames(in.All(packages)))

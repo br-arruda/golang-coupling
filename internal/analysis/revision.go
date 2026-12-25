@@ -106,7 +106,7 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	}
 	unknown := then.findUnknown(now)
 	then.tellNotRead(now.notRead, unknown.all())
-	then.Manifest.Notes = withUnknown(then.Manifest.Notes, unknown)
+	then.Manifest.Notes = then.withUnknown(then.Manifest.Notes, unknown)
 	return then, nil
 }
 
