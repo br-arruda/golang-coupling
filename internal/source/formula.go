@@ -18,6 +18,7 @@ type formulas struct {
 	*judge
 	written map[types.Object]writtenValue
 	told    map[types.Object]formula
+	members map[*ast.Ident]bool // the names that only the value or the type before them gives a meaning to
 	// unknown is how many names were written of which nothing tells the value.
 	unknown int
 }
@@ -35,7 +36,7 @@ type writtenValue struct {
 
 // keepFormulas keeps those of the constants at the top of a package and of the lengths of its arrays, where they are not known.
 func (j *judge) keepFormulas() {
-	f := &formulas{judge: j, written: givenAtTop(j.checked), told: map[types.Object]formula{}}
+	f := &formulas{judge: j, written: givenAtTop(j.checked), told: map[types.Object]formula{}, members: map[*ast.Ident]bool{}}
 	scope := j.pkg.types.Scope()
 	for _, name := range scope.Names() {
 		if object, ok := scope.Lookup(name).(*types.Const); ok && j.unsureConstants[object] {
@@ -181,6 +182,10 @@ func (f *formulas) parts(node ast.Node, place int) string {
 		text.WriteString(node.Op.String())
 	case *ast.UnaryExpr:
 		text.WriteString(node.Op.String())
+	case *ast.SelectorExpr:
+		f.members[node.Sel] = true
+	case *ast.CompositeLit:
+		f.keepMembers(node)
 	}
 	text.WriteString("(")
 	ast.Inspect(node, func(part ast.Node) bool {
@@ -193,6 +198,19 @@ func (f *formulas) parts(node ast.Node, place int) string {
 	return text.String()
 }
 
+// keepMembers keeps the keys of a literal that may be fields: those of one that is known to be no array, slice or map, or is not known.
+func (f *formulas) keepMembers(literal *ast.CompositeLit) {
+	switch underlying(pointedBy(f.info.TypeOf(literal))).(type) {
+	case *types.Array, *types.Slice, *types.Map:
+		return
+	}
+	for _, key := range keysOf(literal) {
+		if name, ok := key.(*ast.Ident); ok {
+			f.members[name] = true
+		}
+	}
+}
+
 func (f *formulas) named(name *ast.Ident, place int) string {
 	object := f.info.Uses[name]
 	switch {
@@ -200,7 +218,7 @@ func (f *formulas) named(name *ast.Ident, place int) string {
 		if f.info.Defs[name] == nil {
 			f.unknown++
 			dotted := f.importsAround(name, func(given *ast.Ident) bool { return given != nil && given.Name == dot })
-			if name.IsExported() && len(dotted) > 0 {
+			if name.IsExported() && !f.members[name] && len(dotted) > 0 {
 				return Known{}.anyOf(dotted) + "." + name.Name
 			}
 		}
