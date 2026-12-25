@@ -28,7 +28,7 @@ func (r *request) addReview(flags *pflag.FlagSet) {
 func judgingFlags(given analysis.Options) []string {
 	var flags []string
 	if given.ConfigurationFile != "" {
-		flags = append(flags, "--config", given.ConfigurationFile)
+		flags = append(flags, "--config", output.NotAFlag(given.ConfigurationFile))
 	}
 	if given.Months != 0 {
 		flags = append(flags, "--git-months", strconv.Itoa(given.Months))

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -74,8 +75,20 @@ func (p *Place) repository() (string, error) {
 	return p.root, p.whyNotSupported()
 }
 
-// WithoutLinks gives the absolute path of a directory or a file, with no link in it that Go follows.
+// WithoutLinks gives the absolute path of a directory or a file, with no link in it that Go follows. A ".." after a link is what is
+// above the directory that the link leads to, as it is to the system and so to git, to the Go tool and to a shell: the text of the
+// path would give another one. On Windows the system goes up by the text.
 func WithoutLinks(path string) (string, error) {
+	if runtime.GOOS != "windows" {
+		if !filepath.IsAbs(path) {
+			here, err := os.Getwd()
+			if err != nil {
+				return "", err
+			}
+			path = here + "/" + path
+		}
+		return filepath.EvalSymlinks(path)
+	}
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return "", err

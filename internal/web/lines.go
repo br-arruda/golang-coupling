@@ -109,7 +109,7 @@ type refusal struct {
 func (r refusal) Error() string { return r.why }
 
 func notShown(file, why string) error {
-	return refusal{http.StatusForbidden, fmt.Sprintf("%s is not shown: %s.", file, why)}
+	return refusal{http.StatusForbidden, fmt.Sprintf("%s is not shown: %s.", legible.Name(file), why)}
 }
 
 func (c code) answer(w http.ResponseWriter, query string) {
@@ -130,13 +130,14 @@ func (c code) around(query string) (codeAround, error) {
 	if !c.named[asked] {
 		return codeAround{}, refusal{http.StatusNotFound, "No evidence of this analysis is there, and only the lines around one are given."}
 	}
-	text, changed, err := c.read(asked.File)
+	name := trueName(asked.File)
+	text, changed, err := c.read(name)
 	if err != nil {
 		return codeAround{}, err
 	}
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 	if asked.Line > len(lines) {
-		return codeAround{}, refusal{http.StatusNotFound, fmt.Sprintf("%s has no line %d now: it changed after the analysis.", asked.File, asked.Line)}
+		return codeAround{}, refusal{http.StatusNotFound, fmt.Sprintf("%s has no line %d now: it changed after the analysis.", legible.Name(name), asked.Line)}
 	}
 	first, end := max(1, asked.Line-linesAround), min(len(lines), asked.Line+linesAround)
 	told := codeAround{File: asked.File, Line: asked.Line, Changed: changed}
@@ -145,6 +146,15 @@ func (c code) around(query string) (codeAround, error) {
 		told.Lines = append(told.Lines, codeLine{number, text, isCut})
 	}
 	return told, nil
+}
+
+// trueName is the path of a file of the evidence. JSON holds no name with a byte that is of no character, so the document has such
+// a one as Go quotes it. A Go file is never called so, as its name ends with ".go" and not with a quote.
+func trueName(file string) string {
+	if name, err := strconv.Unquote(file); err == nil {
+		return name
+	}
+	return file
 }
 
 // placeIn is what a request asks for: one file and one line, each in the only form that it has.
@@ -248,7 +258,7 @@ func unreadable(name string, err error) error {
 	} else {
 		err = errors.New("it leads nowhere")
 	}
-	return refusal{http.StatusNotFound, fmt.Sprintf("%s cannot be read: %v.", name, err)}
+	return refusal{http.StatusNotFound, fmt.Sprintf("%s cannot be read: %v.", legible.Name(name), err)}
 }
 
 // shown is the start of a line as a person sees it: a letter that is not seen, or that would change how the others are, is
