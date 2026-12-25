@@ -21,6 +21,9 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 		in.unsure = r.unsureDots(in.imports, pkg)
 		if file.Generated {
 			in.explainGenerated(file.tree)
+			for _, each := range in.imports {
+				r.project.AddGeneratedImport(pkg.identity(), r.target(each.path))
+			}
 			continue
 		}
 		ast.PreorderStack(file.tree, nil, func(node ast.Node, around []ast.Node) bool {
@@ -103,6 +106,9 @@ func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 		reference := u.referenceAt(u.kindOf(object, at), u.nameOf(object), name.Pos())
 		if variable, ok := object.(*types.Var); ok && reference.Kind == coupling.VariableWrite {
 			u.addWrite(variable, at)
+		}
+		if reference.Kind == coupling.UnsafeConversion {
+			_, reference.OfUnread = u.reinterpretation(at)
 		}
 		u.add(target.identity(), reference)
 	}

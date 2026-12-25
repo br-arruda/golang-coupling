@@ -32,6 +32,9 @@ low = ["old"]
 		"one/mixed/a.go":          "package a\n",
 		"one/mixed/b.go":          "package b\n",
 		"one/system/x_windows.go": "package system\n",
+		"one/system/pro.go":       "//go:build pro && extra\n\npackage system\n",
+		"one/system/free.go":      "//go:build free\n\npackage system\n",
+		"one/system/more.go":      "//go:build free\n\npackage system\n",
 		"one/skipped/skipped.go":  "package skipped\n",
 	})
 
@@ -41,6 +44,8 @@ low = ["old"]
 	wantFacts(t, got, manifest.Facts{
 		NoHistory:      manifest.TurnedOff,
 		NotBuilt:       []string{"one/system/x_windows.go"},
+		BehindTags:     []string{"one/system/free.go", "one/system/more.go", "one/system/pro.go"},
+		Tags:           []string{"extra", "free", "pro"},
 		Excluded:       []string{"one/skipped/skipped.go"},
 		Unreadable:     []string{"one/broken/broken.go"},
 		Mixed:          []string{"one/mixed"},

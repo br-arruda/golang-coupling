@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // The numbers above which a package is large (ADR-005).
@@ -32,8 +33,12 @@ func Structure(project *coupling.Project, limits Limits) []Issue {
 		traits, _ := project.Traits(pkg)
 		for _, issue := range []Issue{
 			godPackage(pkg, traits),
-			highEfferentCoupling(pkg, traits, len(project.Dependencies(pkg)), limits.Dependencies, project.IsEntrypoint(pkg)),
-			highAfferentCoupling(pkg, traits, len(project.Dependents(pkg)), limits.Dependents),
+			highEfferentCoupling(pkg, traits, neighbours{
+				len(project.Dependencies(pkg)), len(project.OnlyGeneratedDependencies(pkg)), limits.Dependencies,
+			}, project.IsEntrypoint(pkg)),
+			highAfferentCoupling(pkg, traits, neighbours{
+				len(project.Dependents(pkg)), len(project.OnlyGeneratedDependents(pkg)), limits.Dependents,
+			}),
 		} {
 			if issue.Severity > 0 {
 				found = append(found, issue)
@@ -41,6 +46,22 @@ func Structure(project *coupling.Project, limits Limits) []Issue {
 		}
 	}
 	return found
+}
+
+// neighbours is how many packages one depends on, or how many depend on it.
+type neighbours struct {
+	count int
+	// generated is how many more there are only by an import of a generated file, which is no source of couplings.
+	generated int
+	limit     uint
+}
+
+// leavingOut says how many the count leaves out, with these words for them, and nothing when it leaves out none.
+func (n neighbours) leavingOut(words string) string {
+	if n.generated == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", not counting %d %s", n.generated, words)
 }
 
 func godPackage(pkg coupling.Package, traits coupling.Traits) Issue {
@@ -57,40 +78,60 @@ func godPackage(pkg coupling.Package, traits coupling.Traits) Issue {
 	}, traits.Volatility)
 }
 
-func highEfferentCoupling(pkg coupling.Package, traits coupling.Traits, count int, limit uint, entrypoint bool) Issue {
+func highEfferentCoupling(pkg coupling.Package, traits coupling.Traits, on neighbours, entrypoint bool) Issue {
+	count, limit, leavingOut := on.count, on.limit, on.leavingOut("that only its generated files import")
 	issue := Issue{
-		Kind:        HighEfferentCoupling,
-		Severity:    severityOfCount(count, limit),
-		Source:      pkg.ImportPath,
-		Target:      fmt.Sprintf("%d dependencies", count),
-		Description: fmt.Sprintf("The package depends on %d other packages of the project (threshold: %d).", count, limit),
-		Action:      splitByResponsibility,
-		Score:       scoreOfCount(count, limit),
-		TimesLimit:  timesLimit(count, limit),
+		Kind:     HighEfferentCoupling,
+		Severity: severityOfCount(count, limit),
+		Source:   pkg.ImportPath,
+		Target:   fmt.Sprintf("%d dependencies", count),
+		Description: fmt.Sprintf("The package depends on %d other packages of the project (threshold: %d)%s.",
+			count, limit, leavingOut),
+		Action:     splitByResponsibility,
+		Score:      scoreOfCount(count, limit),
+		TimesLimit: timesLimit(count, limit),
 	}
 	if !entrypoint {
+		issue.Description += changesWithTheMost(traits, count)
 		return weigh(issue, traits.Volatility)
 	}
 	issue.Severity = min(issue.Severity, Low)
-	issue.Description = fmt.Sprintf("The entrypoint wires %d packages of the project (threshold: %d): "+
-		"expected where a program starts, not a defect.", count, limit)
+	issue.Description = fmt.Sprintf("The entrypoint wires %d packages of the project (threshold: %d)%s: "+
+		"expected where a program starts, not a defect.", count, limit, leavingOut)
 	issue.Action = "No action needed: an entrypoint is expected to depend on many packages."
 	return issue
 }
 
-func highAfferentCoupling(pkg coupling.Package, traits coupling.Traits, count int, limit uint) Issue {
+// changesWithTheMost names the one of so many dependencies that most of the commits of a package changed too, so that a reader starts with it, and
+// is empty when half of them did not, or too few did to tell. The history shows it, and it weighs nothing.
+func changesWithTheMost(traits coupling.Traits, dependencies int) string {
+	with, all := traits.MostChangedWith, traits.Volatility
+	if with.Commits < minCommitsTogether || float64(with.Commits) < minRatioTogether*float64(all.Commits) {
+		return ""
+	}
+	of := fmt.Sprintf("%d of its %d commits", with.Commits, all.Commits)
+	if all.HistoryCut {
+		of = fmt.Sprintf("at least %d of its commits", with.Commits)
+	}
+	return fmt.Sprintf(" Of the %d, it changed with %s the most: %s in the window of the history changed both.",
+		dependencies, legible.Name(with.Package.ImportPath), of)
+}
+
+func highAfferentCoupling(pkg coupling.Package, traits coupling.Traits, by neighbours) Issue {
 	if traits.Prelude {
 		return Issue{}
 	}
+	count, limit := by.count, by.limit
 	return weighByUse(Issue{
-		Kind:        HighAfferentCoupling,
-		Severity:    severityOfCount(count, limit),
-		Source:      fmt.Sprintf("%d dependents", count),
-		Target:      pkg.ImportPath,
-		Description: fmt.Sprintf("%d other packages of the project depend on this one (threshold: %d).", count, limit),
-		Action:      "If it hides volatile knowledge, consider a small interface that offers only what its dependents use.",
-		Score:       scoreOfCount(count, limit),
-		TimesLimit:  timesLimit(count, limit),
+		Kind:     HighAfferentCoupling,
+		Severity: severityOfCount(count, limit),
+		Source:   fmt.Sprintf("%d dependents", count),
+		Target:   pkg.ImportPath,
+		Description: fmt.Sprintf("%d other packages of the project depend on this one (threshold: %d)%s.",
+			count, limit, by.leavingOut("of which only generated files import it")),
+		Action:     "If it hides volatile knowledge, consider a small interface that offers only what its dependents use.",
+		Score:      scoreOfCount(count, limit),
+		TimesLimit: timesLimit(count, limit),
 	}, traits)
 }
 

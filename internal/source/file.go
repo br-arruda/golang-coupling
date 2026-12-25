@@ -23,6 +23,8 @@ type LeftOut struct {
 	// Path is the absolute path of the file.
 	Path   string
 	Reason Reason
+	// Tags are the fewest that build a file that is BehindTag, as -tags takes them: "a,b". It is empty for any other.
+	Tags string
 }
 
 // Reason is why a file is not read, in words for a report.
@@ -38,8 +40,11 @@ const (
 	// NotCheckedOut is a file that the repository has and a sparse checkout does not. The search for the files does not see
 	// it: the caller that knows of it adds it to those that are left out, before they are read.
 	NotCheckedOut Reason = "not in the checkout, which is sparse"
-	// NotBuilt is a file that its name, its build constraint or its package clause leaves out of the build.
+	// NotBuilt is a file that its name, its build constraint or its package clause leaves out of the build, whatever tags are set,
+	// or of which it cannot be told that a tag builds it.
 	NotBuilt Reason = "not built for the platform of the analysis"
+	// BehindTag is a file that is built for the platform with a tag, and the analysis sets none.
+	BehindTag Reason = "built only with a tag"
 	// Unreadable is a file that cannot be opened, or whose package clause cannot be read.
 	Unreadable Reason = "package clause that cannot be read"
 )
@@ -87,6 +92,16 @@ func readFile(directory, name string, excludes func(file string) bool) (*ast.Fil
 		return nil, NotBuilt
 	}
 	return clause, ""
+}
+
+// leftOutFor tells a file that is left out for this reason, and one that is not built for want of a tag with that tag.
+func leftOutFor(reason Reason, file string) LeftOut {
+	if reason == NotBuilt {
+		if tags, _ := tagsFor(file); len(tags) > 0 {
+			return LeftOut{Path: file, Reason: BehindTag, Tags: strings.Join(tags, ",")}
+		}
+	}
+	return LeftOut{Path: file, Reason: reason}
 }
 
 // generatedMarks are the words, in lower case, that say that a tool wrote the file. They are those of the "lax" mode of
