@@ -4,8 +4,8 @@ package web
 type analyzed struct {
 	Project  string
 	Packages []struct {
-		Path    string
-		NotRead bool `json:"not_read"`
+		Path, Name string
+		NotRead    bool `json:"not_read"`
 	}
 	Directories []struct {
 		Path    string

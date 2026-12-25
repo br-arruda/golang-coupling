@@ -48,7 +48,7 @@ func (d drawn) document() []byte {
 	places := map[string]int{}
 	for i, path := range d.packages {
 		places[path] = i
-		packages = append(packages, fmt.Sprintf(`{"path":%q,"not_read":%t}`, path, strings.HasSuffix(path, "/gone")))
+		packages = append(packages, fmt.Sprintf(`{"path":%q,"name":%q,"not_read":%t}`, path, strings.TrimSuffix("./"+path, "/."), strings.HasSuffix(path, "/gone")))
 	}
 	for path := range d.directories {
 		paths = append(paths, path)
@@ -96,6 +96,15 @@ func (d drawn) graph(t *testing.T, query string) graph {
 	return got
 }
 
+// grouped are the parts of the list, each with how many it has.
+func (g graph) grouped() string {
+	var told []string
+	for _, each := range g.Groups {
+		told = append(told, fmt.Sprintf("%s %d: %s", each.Title, len(each.Couplings), each.Text))
+	}
+	return strings.Join(told, " | ")
+}
+
 // ties are the couplings by the names of their ends, with their directions.
 func (g graph) ties(lines []line) []string {
 	var told []string
@@ -141,12 +150,12 @@ func TestTheGraphOfTheProjectHasItsCouplingsInTheOrderOfTheDocument(t *testing.T
 		t.Errorf("what the history shows is %+v, want its issue and no level", last)
 	}
 	wantText(t, "title", got.Title, "The couplings of the whole project")
-	wantText(t, "summary", got.Summary, "5 couplings between 5 packages, the worst balance first, with 1 that only the history shows at the end.")
+	wantText(t, "summary", got.Summary, "5 couplings between 5 packages, 1 of them only in the history.")
 	wantText(t, "left out", got.texts(), "2 couplings to modules outside the project are not here.")
-	if len(got.Alone) != 1 || got.Nodes[got.Alone[0]].Path != "tools" || len(got.Picture.Couplings) != 5 || got.Picture.Text != "" {
+	if got.Alone.Count != 1 || got.Nodes[got.Alone.Nodes[0]].Name != "./tools" || len(got.Picture.Couplings) != 5 || got.Picture.Text != "" {
 		t.Errorf("alone are %v and the picture is %+v, want tools and all the couplings", got.Alone, got.Picture)
 	}
-	if want := []way{{"internal", 4, 4, true, "directory=internal"}}; !slices.Equal(got.Inside, want) {
+	if want := []way{{"internal", "./internal/", "4 packages, 4 couplings: has a picture", 4, 4, true, "directory=internal"}}; !slices.Equal(got.Inside, want) {
 		t.Errorf("inside are %+v, want %+v", got.Inside, want)
 	}
 }
@@ -157,9 +166,9 @@ func TestTheGraphOfADirectoryTellsApartWhatTiesItToTheRest(t *testing.T) {
 	wantTies(t, "inside", got.ties(got.Couplings), "internal/order > internal/order/tax")
 	wantTies(t, "beyond", got.ties(got.Beyond.Couplings), "internal/order > internal/store", "cmd/shop > internal/order", "internal/order/tax > internal/store")
 	wantText(t, "beyond", got.Beyond.Text, "3 couplings with the rest of the project: 1 from it, 1 to it, 1 only in the history.")
-	wantText(t, "title", got.Title, "The couplings inside internal/order")
-	wantText(t, "summary", got.Summary, "1 coupling between 2 packages, the worst balance first.")
-	if len(got.Alone) != 0 {
+	wantText(t, "title", got.Title, "The couplings inside ./internal/order/")
+	wantText(t, "summary", got.Summary, "1 coupling between 2 packages.")
+	if got.Alone.Count != 0 {
 		t.Errorf("alone are %v, want none", got.Alone)
 	}
 
@@ -172,22 +181,41 @@ func TestTheGraphOfAPackageHasOnlyItsOwnCouplingsEachWithItsDirection(t *testing
 
 	wantTies(t, "the package", got.ties(got.Couplings),
 		"in internal/order > internal/store", "out internal/store > internal/store/gone", "together internal/order/tax > internal/store", "out internal/store > x.io/sql")
-	wantText(t, "summary", got.Summary, "4 couplings between 4 packages and 1 module, the worst balance first, with 1 that only the history shows at the end.")
+	wantText(t, "summary", got.Summary, "4 couplings between 4 packages and 1 module, 1 of them only in the history.")
 	wantText(t, "left out", got.texts(), "1 coupling of these packages with each other is not here.")
 
-	wantText(t, "a package that was not read", small.graph(t, "package=internal/store/gone").texts(), "What it depends on is not known, as the analysis did not read it.")
+	wantText(t, "groups", got.grouped(), "Depends on 2: The worst balance first. | Used by 1: The worst balance first. | "+
+		"Changed together, with no code between them 1: No code ties the two, and the same commits changed them. It is evidence of the history, to confirm: it may be a chance.")
+	wantText(t, "a package that was not read", small.graph(t, "package=internal/store/gone").grouped(),
+		"Depends on 0: Not known, as the analysis did not read this package. | Used by 1: The worst balance first.")
 	alone := small.graph(t, "package=tools")
-	wantText(t, "a package with none", alone.Summary+" "+alone.Picture.Text, "No coupling is here. There is no coupling to draw.")
+	wantText(t, "a package with none", alone.Summary+" "+alone.Picture.Text+" "+alone.grouped(),
+		"No coupling is here. There is no coupling to draw. Depends on 0: No coupling that is here starts at it. | Used by 0: No coupling that is here leads to it.")
+}
+
+func TestAScopeLeadsToEachDirectoryAboveItWithTheSameFilters(t *testing.T) {
+	want := []upwards{{"", "strength=Contract"}, {"internal", "directory=internal&strength=Contract"}, {"internal/order", "directory=internal%2Forder&strength=Contract"}}
+	if got := small.graph(t, "package=internal/order/tax&strength=Contract"); !slices.Equal(got.Above, want) || got.Name != "./internal/order/tax" {
+		t.Errorf("above %s are %v, want %v", got.Name, got.Above, want)
+	}
+	if got := small.graph(t, "directory=internal/order&strength=Contract").Above; !slices.Equal(got, want[:2]) {
+		t.Errorf("above the directory are %v, want %v", got, want[:2])
+	}
+	if got := small.graph(t, "").Above; len(got) != 0 {
+		t.Errorf("above the project are %v, want nothing", got)
+	}
+	root := drawn{packages: []string{"."}, directories: map[string][]string{"": {}}}
+	wantText(t, "the root", root.graph(t, "package=.").Title, "The couplings of the package at the root of the project")
 }
 
 func TestAFilterSaysWhatItHidesAndHowManyEachOfItsValuesWouldShow(t *testing.T) {
 	got := small.graph(t, "volatility=Not+known")
 	wantTies(t, "not known", got.ties(got.Couplings), "internal/order > internal/store")
 	wantText(t, "left out", got.texts(), "The filters leave out 4 of 5 couplings. 2 couplings to modules outside the project are not here.")
-	if got.LeftOut[0].Query != "" || got.LeftOut[1].Query != "modules=shown&volatility=Not+known" {
+	if *got.LeftOut[0].Query != "" || *got.LeftOut[1].Query != "modules=shown&volatility=Not+known" {
 		t.Errorf("what is left out comes back with %+v, want no filter, and the modules besides", got.LeftOut)
 	}
-	wantTies(t, "a module is not known either", small.graph(t, got.LeftOut[1].Query).ties(small.graph(t, got.LeftOut[1].Query).Couplings),
+	wantTies(t, "a module is not known either", small.graph(t, *got.LeftOut[1].Query).ties(small.graph(t, *got.LeftOut[1].Query).Couplings),
 		"internal/order > internal/store", "internal/store > x.io/sql", "cmd/shop > x.io/sql")
 
 	hidden := small.graph(t, "issue=Hidden+Coupling")
@@ -254,7 +282,12 @@ func TestEveryQueryOfAnAnswerGivesWhatItWasToldToGive(t *testing.T) {
 			follow(each.Query)
 		}
 		for _, each := range got.LeftOut {
-			ask(each.Query) // refused, it fails
+			if each.Query != nil {
+				ask(*each.Query) // refused, it fails
+			}
+		}
+		for _, each := range got.Above {
+			follow(each.Query)
 		}
 		for _, each := range got.Nodes {
 			if each.Kind == "package" && ask(each.Query).Scope.Package != each.Path {
@@ -295,7 +328,7 @@ func TestAPictureIsDrawnOnlyWhileAPersonCanFollowIt(t *testing.T) {
 		}
 	}
 	wantText(t, "too many", chain(41, 61).graph(t, "").Picture.Text,
-		"61 couplings would make a picture that nobody can follow: it has at most 60. Choose a directory, a package or a filter.")
+		"61 couplings would make a picture that nobody can follow: it has at most 60.")
 }
 
 func TestWhatIsManyOfOneKindIsCutAndCounted(t *testing.T) {
@@ -340,19 +373,19 @@ func TestARequestForNoGraphIsRefusedInWords(t *testing.T) {
 		status int
 		why    string
 	}{
-		"directory=internal&package=tools":   {400, "of a directory or of a package"},
-		"directory=":                         {400, `"directory" has to have one value`},
-		"package=tools&package=cmd/shop":     {400, `"package" has to have one value`},
-		"strength=Model&strength=Contract":   {400, `"strength" has to have one value`},
-		"strength=":                          {400, `"strength" has to have one value`},
+		"directory=internal&package=tools":   {400, "a directory or a package, and not both"},
+		"directory=":                         {400, `one value of "directory"`},
+		"package=tools&package=cmd/shop":     {400, `one value of "package"`},
+		"strength=Model&strength=Contract":   {400, `one value of "strength"`},
+		"strength=":                          {400, `one value of "strength"`},
 		"strength=model":                     {400, `it has Intrusive, Functional, Model, Contract`},
 		"distance=External":                  {400, `it has Adjacent, Different`},
 		"volatility=Unknown":                 {400, `it has High, Medium, Low, Not known`},
 		"issue=God Module":                   {400, `it has any, Cascading Change Risk`},
 		"modules=hidden":                     {400, `it has shown`},
-		"root=/":                             {400, `Nothing is asked by the name "root"`},
-		"classification=Pain Zone":           {400, `Nothing is asked by the name "classification"`},
-		"Directory=internal":                 {400, `Nothing is asked by the name "Directory"`},
+		"root=/":                             {400, `The address has "root"`},
+		"classification=Pain Zone":           {400, `The address has "classification"`},
+		"Directory=internal":                 {400, `The address has "Directory"`},
 		"directory=%zz":                      {400, "cannot be read"},
 		"directory=internal;strength=Model":  {400, "cannot be read"},
 		"directory=internal/":                {404, `No directory "internal/"`},

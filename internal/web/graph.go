@@ -26,18 +26,24 @@ type graph struct {
 	Version int    `json:"schema_version"`
 	Project string `json:"project"`
 	Title   string `json:"title"`
+	// Name is the one of the scope, with which the title ends.
+	Name string `json:"name"`
 	// Query asks for this same answer.
 	Query string `json:"query"`
 	Scope scope  `json:"scope"`
+	// Above are the whole project and each directory above the scope, from the outermost.
+	Above []upwards `json:"above"`
 	// Filters have all their values, each with the couplings that there would be with it.
 	Filters []filter `json:"filters"`
 	// Nodes are the ends of the couplings and the packages of the scope that have none here.
 	Nodes []node `json:"nodes"`
 	// Couplings are the worst balanced first, and what only the history ties after them.
 	Couplings []line `json:"couplings"`
-	Summary   string `json:"summary"`
+	// Groups are the parts of the list of the couplings.
+	Groups  []group `json:"groups"`
+	Summary string  `json:"summary"`
 	// Alone are the packages of the scope with no coupling here.
-	Alone []int `json:"alone"`
+	Alone alone `json:"alone"`
 	// LeftOut says what is not here, each with the query that brings it, when one does.
 	LeftOut []notice `json:"left_out"`
 	Beyond  beyond   `json:"beyond"`
@@ -50,6 +56,26 @@ type graph struct {
 type scope struct {
 	Directory string `json:"directory,omitempty"`
 	Package   string `json:"package,omitempty"`
+}
+
+// upwards is a scope that has the one of the answer in it.
+type upwards struct {
+	// Path is empty for the whole project.
+	Path  string `json:"path,omitempty"`
+	Query string `json:"query"`
+}
+
+// group is a part of the list, with the places of its couplings there. Text says their order, or why there is none.
+type group struct {
+	Title     string `json:"title"`
+	Text      string `json:"text"`
+	Count     int    `json:"count"`
+	Couplings []int  `json:"couplings"`
+}
+
+type alone struct {
+	Count int   `json:"count"`
+	Nodes []int `json:"nodes"`
 }
 
 type filter struct {
@@ -68,6 +94,8 @@ type value struct {
 
 type node struct {
 	Path string `json:"path"`
+	// Name is the one that a person reads in every text of the command.
+	Name string `json:"name"`
 	// Kind is "package" or "module", which is outside the project.
 	Kind    string `json:"kind"`
 	NotRead bool   `json:"not_read,omitempty"`
@@ -100,8 +128,10 @@ type issue struct {
 }
 
 type notice struct {
-	Text  string `json:"text"`
-	Query string `json:"query,omitempty"`
+	Text string `json:"text"`
+	// Link says what the query does; both are absent when nothing brings it.
+	Link  string  `json:"link,omitempty"`
+	Query *string `json:"query,omitempty"`
 }
 
 // beyond is what ties a directory to the rest of the project: how many they are, and the first of them.
@@ -118,7 +148,10 @@ type picture struct {
 }
 
 type way struct {
-	Path      string `json:"path"`
+	Path string `json:"path"`
+	Name string `json:"name"`
+	// Text says how much there is in it, and whether that makes a picture.
+	Text      string `json:"text"`
 	Packages  int    `json:"packages"`
 	Couplings int    `json:"couplings"`
 	// Picture says whether there is one for the directory with the same filters.
@@ -173,15 +206,15 @@ func (g graphs) answer(w http.ResponseWriter, query string) {
 func (g graphs) questionIn(query string) (question, *refusal) {
 	asked := question{chosen: map[string]string{}}
 	wrong := func(format string, a ...any) (question, *refusal) {
-		return question{}, &refusal{http.StatusBadRequest, fmt.Sprintf(format, a...) + " A request is as /api/graph?directory=internal&strength=Functional"}
+		return question{}, &refusal{http.StatusBadRequest, fmt.Sprintf(format, a...)}
 	}
 	values, err := url.ParseQuery(query)
 	if err != nil {
-		return wrong("The request cannot be read.")
+		return wrong("The address cannot be read.")
 	}
 	for name, given := range values {
 		if len(given) != 1 || given[0] == "" {
-			return wrong("%q has to have one value.", name)
+			return wrong("The address has to say one value of %q.", name)
 		}
 		switch {
 		case name == "directory":
@@ -189,7 +222,7 @@ func (g graphs) questionIn(query string) (question, *refusal) {
 		case name == "package":
 			asked.Package = given[0]
 		case !slices.Contains(filterNames, name):
-			return wrong("Nothing is asked by the name %q.", name)
+			return wrong("The address has %q, which is neither a part of the project nor a filter: these are directory, package, %s.", name, strings.Join(filterNames, ", "))
 		case !slices.Contains(g.values[name], given[0]):
 			return wrong("The filter %q has no value %q: it has %s.", name, given[0], strings.Join(g.values[name], ", "))
 		default:
@@ -198,7 +231,7 @@ func (g graphs) questionIn(query string) (question, *refusal) {
 	}
 	switch {
 	case asked.Directory != "" && asked.Package != "":
-		return wrong("The couplings are of a directory or of a package, and not of both.")
+		return wrong("The address has to say a directory or a package, and not both.")
 	case asked.Directory != "" && !g.hasDirectory(asked.Directory):
 		return question{}, &refusal{http.StatusNotFound, fmt.Sprintf("No directory %q of this analysis has more than one package below it.", asked.Directory)}
 	case asked.Package != "" && g.placeOf(asked.Package) < 0:
@@ -330,9 +363,10 @@ type drawing struct {
 func (g graphs) graphFor(asked question) graph {
 	all, across := g.split(asked.scope)
 	d := drawing{g, asked, graph{
-		Version: graphVersion, Project: g.document.Project, Title: asked.title(), Query: asked.query(), Scope: asked.scope,
-		Nodes: []node{}, Couplings: []line{}, Alone: []int{}, LeftOut: []notice{}, Inside: []way{},
+		Version: graphVersion, Project: g.document.Project, Query: asked.query(), Scope: asked.scope, Above: g.above(asked),
+		Nodes: []node{}, Couplings: []line{}, Alone: alone{Nodes: []int{}}, LeftOut: []notice{}, Inside: []way{},
 	}, map[node]int{}}
+	d.Title, d.Name = g.titleOf(asked.scope)
 	shown := g.passing(asked, all)
 	d.Filters = d.filtersOn(all)
 	for _, each := range shown {
@@ -341,6 +375,7 @@ func (g graphs) graphFor(asked question) graph {
 	linked := len(d.Nodes)
 	d.addAlone()
 	d.Summary = d.summary(linked)
+	d.Groups = d.groups()
 	d.addBeyond(g.passing(asked, across))
 	d.Picture = d.pictureOf()
 	d.addLeftOut(all, shown)
@@ -358,15 +393,73 @@ func (g graphs) passing(q question, ties []tie) []tie {
 	return passing
 }
 
-func (q question) title() string {
+func (g graphs) titleOf(of scope) (title, name string) {
+	before := "The couplings of "
 	switch {
-	case q.Package != "":
-		return "The couplings of " + q.Package
-	case q.Directory != "":
-		return "The couplings inside " + q.Directory
+	case of.Package != "":
+		if name = g.document.Packages[g.placeOf(of.Package)].Name; name == "." {
+			name = "the package at the root of the project"
+		}
+	case of.Directory != "":
+		before, name = "The couplings inside ", directoryName(of.Directory)
 	default:
-		return "The couplings of the whole project"
+		name = "the whole project"
 	}
+	return before + name, name
+}
+
+// directoryName is as the pages and the terminal have it.
+func directoryName(path string) string { return "./" + path + "/" }
+
+func (g graphs) above(asked question) []upwards {
+	if asked.scope == (scope{}) {
+		return []upwards{}
+	}
+	var all []upwards
+	path := cmp.Or(asked.Package, asked.Directory)
+	for _, each := range g.document.Directories { // each of them comes after those that it is in
+		if each.Path == "" || strings.HasPrefix(path, each.Path+"/") {
+			all = append(all, upwards{each.Path, asked.of(scope{Directory: each.Path})})
+		}
+	}
+	return all
+}
+
+// groups are the directions of a package, or what the code ties apart from what only the history does.
+func (d *drawing) groups() []group {
+	const byHistory = "No code ties the two, and the same commits changed them. It is evidence of the history, to confirm: it may be a chance."
+	of := func(direction string) []int {
+		places := []int{}
+		for place, each := range d.Couplings {
+			if each.History == (direction == "together") && (each.History || each.Direction == direction) {
+				places = append(places, place)
+			}
+		}
+		return places
+	}
+	told := func(title, direction, none string) group {
+		places := of(direction)
+		if len(places) == 0 {
+			return group{title, none, 0, places}
+		}
+		return group{title, "The worst balance first.", len(places), places}
+	}
+	groups := []group{}
+	if d.Package == "" {
+		if code := told("Couplings of the code", "", ""); code.Count > 0 {
+			groups = append(groups, code)
+		}
+	} else {
+		none := "No coupling that is here starts at it."
+		if d.document.Packages[d.placeOf(d.Package)].NotRead {
+			none = "Not known, as the analysis did not read this package."
+		}
+		groups = append(groups, told("Depends on", "out", none), told("Used by", "in", "No coupling that is here leads to it."))
+	}
+	if together := of("together"); len(together) > 0 {
+		groups = append(groups, group{"Changed together, with no code between them", byHistory, len(together), together})
+	}
+	return groups
 }
 
 func (d *drawing) filtersOn(ties []tie) []filter {
@@ -399,7 +492,7 @@ func (d *drawing) nodeOf(told node) int {
 
 func (d *drawing) packageAt(place int) int {
 	pkg := d.document.Packages[place]
-	return d.nodeOf(node{pkg.Path, "package", pkg.NotRead, d.of(scope{Package: pkg.Path})})
+	return d.nodeOf(node{pkg.Path, pkg.Name, "package", pkg.NotRead, d.of(scope{Package: pkg.Path})})
 }
 
 func (d *drawing) lineOf(each tie) line {
@@ -408,7 +501,8 @@ func (d *drawing) lineOf(each tie) line {
 		Classification: each.Classification, Score: each.Score, References: each.References, History: each.History,
 	}
 	if each.Module != nil {
-		told.To = d.nodeOf(node{Path: d.document.Modules[*each.Module].Path, Kind: "module"})
+		path := d.document.Modules[*each.Module].Path
+		told.To = d.nodeOf(node{Path: path, Name: path, Kind: "module"})
 	} else {
 		told.To = d.packageAt(each.Target)
 	}
@@ -436,7 +530,8 @@ func (d *drawing) addAlone() {
 			continue
 		}
 		if at := d.packageAt(place); at >= linked {
-			d.Alone = append(d.Alone, at)
+			d.Alone.Nodes = append(d.Alone.Nodes, at)
+			d.Alone.Count++
 		}
 	}
 }
@@ -445,7 +540,7 @@ func (d *drawing) summary(linked int) string {
 	if len(d.Couplings) == 0 {
 		return "No coupling is here."
 	}
-	order, history := ", the worst balance first", 0
+	how, history := "", 0
 	for _, each := range d.Couplings {
 		if each.History {
 			history++
@@ -453,11 +548,11 @@ func (d *drawing) summary(linked int) string {
 	}
 	switch {
 	case history == len(d.Couplings):
-		order = ", which no code ties: the same commits changed them"
+		how = ", which no code ties: the same commits changed them"
 	case history > 0:
-		order += fmt.Sprintf(", with %d that only the history shows at the end", history)
+		how = fmt.Sprintf(", %d of them only in the history", history)
 	}
-	return fmt.Sprintf("%s between %s%s.", counted(len(d.Couplings), "coupling"), d.ends(linked), order)
+	return fmt.Sprintf("%s between %s%s.", counted(len(d.Couplings), "coupling"), d.ends(linked), how)
 }
 
 // ends counts the packages and the modules among the first nodes, which are those of the couplings.
@@ -517,7 +612,7 @@ func (d *drawing) pictureOf() picture {
 	case count == 0:
 		told.Text = "There is no coupling to draw."
 	case !fits(count):
-		told.Text = fmt.Sprintf("%s would make a picture that nobody can follow: it has at most %d. Choose a directory, a package or a filter.",
+		told.Text = fmt.Sprintf("%s would make a picture that nobody can follow: it has at most %d.",
 			counted(count, "coupling"), mostLines)
 	default:
 		for place := range d.Couplings {
@@ -568,16 +663,13 @@ func (d *drawing) addLeftOut(all, shown []tie) {
 		if chosen := d.chosen["modules"]; chosen != "" {
 			plain.chosen["modules"] = chosen
 		}
-		d.LeftOut = append(d.LeftOut, notice{fmt.Sprintf("The filters leave out %d of %s.", hidden, counted(considered, "coupling")), plain.query()})
+		d.LeftOut = append(d.LeftOut, notice{fmt.Sprintf("The filters leave out %d of %s.", hidden, counted(considered, "coupling")), "Take the filters away", new(plain.query())})
 	}
 	if modules > 0 {
-		d.LeftOut = append(d.LeftOut, notice{notHere(modules, "to modules outside the project"), d.with("modules", modulesShown)})
+		d.LeftOut = append(d.LeftOut, notice{notHere(modules, "to modules outside the project"), "Show them", new(d.with("modules", modulesShown))})
 	}
 	if d.Package == "" {
 		return
-	}
-	if place := d.placeOf(d.Package); d.document.Packages[place].NotRead {
-		d.LeftOut = append(d.LeftOut, notice{Text: "What it depends on is not known, as the analysis did not read it."})
 	}
 	near, among := map[int]bool{}, 0
 	for _, each := range shown {
@@ -613,7 +705,7 @@ func (d *drawing) addInside() {
 }
 
 func (d *drawing) wayTo(other scope) way {
-	told := way{Path: other.Directory, Query: d.of(other)}
+	told := way{Path: other.Directory, Name: directoryName(other.Directory), Query: d.of(other)}
 	for place := range d.document.Packages {
 		if d.has(other, place) {
 			told.Packages++
@@ -622,6 +714,15 @@ func (d *drawing) wayTo(other scope) way {
 	inside, _ := d.split(other)
 	told.Couplings = len(d.passing(d.question, inside))
 	told.Picture = fits(told.Couplings)
+	told.Text = fmt.Sprintf("%s, %s: ", counted(told.Packages, "package"), counted(told.Couplings, "coupling"))
+	switch {
+	case told.Picture:
+		told.Text += "has a picture"
+	case told.Couplings == 0:
+		told.Text = counted(told.Packages, "package") + ", no coupling here"
+	default:
+		told.Text += "too many for a picture"
+	}
 	return told
 }
 
