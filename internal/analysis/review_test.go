@@ -579,3 +579,90 @@ const One, Word = 1, "a"
 		t.Errorf("%d declarations changed, want %d", len(declarations), len(values))
 	}
 }
+
+// To Go, two types are the same whatever their parameters and their results are called, and so they are to who uses the variable.
+func TestTheNamesInTheTypeOfAVariableAreNoChangeForOthers(t *testing.T) {
+	const others, inside = string(review.Visible), string(review.Inside)
+	types := []struct{ was, is, want string }{
+		{"func(a int)", "func(b int)", inside}, {"func(int)", "func(a int)", inside}, {"func(a, b int)", "func(a int, c int)", inside},
+		{"func() (n int)", "func() int", inside}, {"func() (n int, err error)", "func() (int, error)", inside}, {"func(a ...int)", "func(b ...int)", inside},
+		{"*func(a int)", "*func(b int)", inside}, {"[]func(a int)", "[]func(b int)", inside}, {"[2]func(a int)", "[2]func(b int)", inside},
+		{"map[string]func(a int)", "map[string]func(b int)", inside}, {"map[interface{ M(a int) }]int", "map[interface{ M(b int) }]int", inside},
+		{"<-chan func(a int)", "<-chan func(b int)", inside}, {"func(func(a int)) func(c int)", "func(func(b int)) func(d int)", inside},
+		{"struct{ F func(a int) (n int) `x` }", "struct{ F func(b int) (m int) `x` }", inside}, {"struct{ Box[func(a int)] }", "struct{ Box[func(b int)] }", inside},
+		{"interface{ M(a int) (n int); N() }", "interface{ M(b int) (m int); N() }", inside}, {"interface{ I; interface{ M(a int) } }", "interface{ I; interface{ M(b int) } }", inside},
+		{"Box[func(a int)]", "Box[func(b int)]", inside}, {"List[func(a int)]", "List[func(b int)]", inside}, {"func(a outside.T)", "func(b outside.T)", inside},
+		{"func(a int)", "func(a uint)", others}, {"func(a int)", "func(a, b int)", others}, {"func(a int)", "func(a ...int)", others}, {"func(a []int)", "func(a ...int)", others},
+		{"func() (n int)", "func() (n uint)", others}, {"func() (n int)", "func() (n int, err error)", others}, {"func(n int)", "func() (n int)", others},
+		{"*func(a int)", "**func(a int)", others}, {"[2]func(a int)", "[3]func(a int)", others}, {"<-chan func(a int)", "chan<- func(a int)", others},
+		{"map[string]func(a int)", "map[int]func(a int)", others}, {"map[string]func(a int)", "map[string]func(a uint)", others},
+		{"struct{ F func(a int) }", "struct{ G func(a int) }", others}, {"struct{ F func(a int) `x` }", "struct{ F func(a int) `y` }", others},
+		{"struct{ F func(a int) }", "struct{ F func(a uint) }", others}, {"struct{ Box[func(a int)] }", "struct{ Box Box[func(a int)] }", others},
+		{"interface{ M(a int) }", "interface{ M(a uint) }", others}, {"interface{ M(a int) }", "interface{ N(a int) }", others},
+		{"interface{ I; M(a int) }", "interface{ J; M(a int) }", others}, {"interface{ I; M(a int) }", "interface{ M(a int) }", others},
+		{"Box[func(a int)]", "Box[func(a uint)]", others}, {"Box[func(a int)]", "Other[func(a int)]", others}, {"List[func(a int)]", "List[func(a uint)]", others},
+		{"func(a outside.T)", "func(a outside.U)", others},
+	}
+	values := []struct{ was, is, want string }{
+		{"func(a int) int { return a }", "func(b int) int { return b }", inside}, {"func() (n int) { return }", "func() (m int) { return }", inside},
+		{"func(a int) int { return a }", "func(a, b int) int { return a }", others}, {"Of(func(a int) {})", "Of(func(b int) {})", inside},
+		{"Of(func(a int) {})", "Of(func(a uint) {})", others}, {"first", "second", inside}, {"first", "third", others},
+		{"T{}.F", "U{}.F", inside}, {"Given()", "Given(1)", inside},
+	}
+	const rest = `
+func Of[V any](v V) V { return v }
+
+type Box[V any] struct{ V V }
+
+type Other[V any] struct{ V V }
+
+type List[V any] = []V
+
+type I interface{ Close(a int) }
+
+type J interface{ Open(a int) }
+
+type T struct{ F func(a int) }
+
+type U struct{ F func(b int) }
+
+var Rests Handler
+
+var RestsToo = T{}.F
+
+func first(a int) (n int) { return }
+
+func second(b int) (m int) { return }
+
+func third(b string) (m int) { return }
+`
+	declared := func(of func(was, is string) string) string {
+		text := "package s\n\nimport \"example.org/outside\"\n\n"
+		for i, each := range types {
+			text += fmt.Sprintf("var X%d %s\n", i, of(each.was, each.is))
+		}
+		for i, each := range values {
+			text += fmt.Sprintf("var X%d = %s\n", len(types)+i, of(each.was, each.is))
+		}
+		return text + rest + of("type Handler func(a int) (n int)\n\nfunc Given(is ...int) func(a int) { return nil }\n",
+			"type Handler func(b int) (m int)\n\nfunc Given(is ...int) func(b int) { return nil }\n")
+	}
+	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/s\n", "s.go": declared(func(was, _ string) string { return was })})
+	write(t, filepath.Join(repository, "s.go"), declared(func(_, is string) string { return is }))
+
+	got := map[string]string{}
+	for _, each := range reviewOf(t, repository, "HEAD").Packages[0].Declarations {
+		got[each.Name] = string(each.Change)
+	}
+
+	for i, each := range slices.Concat(types, values) {
+		if told := got[fmt.Sprintf("X%d", i)]; told != each.want {
+			t.Errorf("a variable from %s to %s is told as %q, want %s", each.was, each.is, told, each.want)
+		}
+	}
+	for name, want := range map[string]string{"Handler": inside, "Given": inside, "Rests": "", "RestsToo": ""} {
+		if got[name] != want {
+			t.Errorf("%s, of which only names changed, is told as %q, want %q", name, got[name], want)
+		}
+	}
+}
