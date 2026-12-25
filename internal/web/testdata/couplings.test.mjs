@@ -163,6 +163,20 @@ test('what is chosen is told beside the picture and the list, and marked in both
     assert.doesNotMatch(hidden, /Strength|Volatility/);
 });
 
+// The link is a flex box, for its row to be as high as one: each child of it would be a column.
+test('a link that is a row has its text in one piece, however many parts its path has', async () => {
+    const long = 'pkg/registry/apis/provisioning/webhooks/pullrequest';
+    const graph = structuredClone(small(''));
+    Object.assign(graph.nodes[graph.couplings[0].from], { path: long, name: `./${long}` });
+    const pages = [
+        await drawnAt('', { graph, chosen: { from: long, to: graph.nodes[graph.couplings[0].to].path } }),
+        await drawnAt('directory=internal%2Forder', { chosen: { chosen: 'tools' } }), await drawnAt('strength=Contract'), pageOf(panel, { view: 'overview', value: '' }),
+    ];
+    const rows = pages.flatMap(({ content }) => ['ways', 'left-out'].flatMap(name => byClass(content, name))).flatMap(list => all(list, 'a'));
+    assert.ok(rows.some(row => text(row) === `See only the couplings of ./${long}`));
+    for (const row of rows) assert.equal(row.children.length, 1, text(row));
+});
+
 test('an address that names what is not here says so in true words, with where it is', async () => {
     for (const [query, chosen, want, link] of [
         ['', { chosen: 'nothing' }, 'nothing is not in this analysis.'],

@@ -84,7 +84,7 @@ export function linkTo(panel, place) {
 }
 
 /** Links that are rows, each a text and its address, and the name of the file that it is saved in when it is. */
-export const ways = (...links) => el('ul', { class: 'ways' }, links.filter(Boolean).map(([text, address, file]) => el('li', null, el('a', { href: address, ...(file && { download: file }) }, withPaths(text)))));
+export const ways = (...links) => el('ul', { class: 'ways' }, links.filter(Boolean).map(([text, address, file]) => el('li', null, el('a', { href: address, ...(file && { download: file }) }, el('span', null, withPaths(text))))));
 
 /** The way back to the whole project, above the name of what is in it. */
 export const project = panel => el('nav', { 'aria-label': 'Project' }, el('a', { href: addressOf('overview') }, pathParts(panel.project)));
