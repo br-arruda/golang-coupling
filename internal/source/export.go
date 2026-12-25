@@ -265,11 +265,77 @@ func exportedFields(fields *ast.FieldList) *ast.FieldList {
 	return seen
 }
 
-// printed writes a node in one way however its lines were broken: the printer looks for them in the positions of the file,
-// which this empty set of files does not have.
+// printed writes a node in one way however its lines were broken.
 func printed(node ast.Node) string {
 	var text strings.Builder
-	// It fails only when the text cannot be written, which a strings.Builder never refuses.
-	_ = printer.Fprint(&text, token.NewFileSet(), node)
+	if values, isOfValues := node.(*ast.ValueSpec); isOfValues {
+		printValues(&text, values)
+	} else {
+		printNode(&text, node)
+	}
 	return text.String()
+}
+
+// printNode looks for the lines in the positions of the file, which this empty set of files does not have.
+func printNode(text *strings.Builder, node ast.Node) {
+	// It fails only when the text cannot be written, which a strings.Builder never refuses.
+	_ = printer.Fprint(text, token.NewFileSet(), node)
+}
+
+// printValues writes constants or variables as the printer does.
+func printValues(text *strings.Builder, values *ast.ValueSpec) {
+	for i, name := range values.Names {
+		if i > 0 {
+			text.WriteString(", ")
+		}
+		text.WriteString(name.Name)
+	}
+	if values.Type != nil {
+		text.WriteString(" ")
+		printNode(text, values.Type)
+	}
+	if len(values.Values) > 0 {
+		text.WriteString(" = ")
+		printEach(text, values.Values)
+	}
+}
+
+func printEach(text *strings.Builder, expressions []ast.Expr) {
+	for i, each := range expressions {
+		if i > 0 {
+			text.WriteString(", ")
+		}
+		printExpression(text, each)
+	}
+}
+
+// printExpression writes by itself what the rows of a table are made of. The printer writes each part of a literal once more
+// for each literal that it is in, to know its size, and a table may be all that a file has.
+func printExpression(text *strings.Builder, expression ast.Expr) {
+	if of, isUnary := expression.(*ast.UnaryExpr); isUnary && of.Op == token.AND {
+		text.WriteString("&")
+		expression = of.X
+	}
+	switch expression := expression.(type) {
+	case *ast.Ident:
+		text.WriteString(expression.Name)
+	case *ast.BasicLit:
+		text.WriteString(expression.Value)
+	case *ast.SelectorExpr:
+		printExpression(text, expression.X)
+		text.WriteString("." + expression.Sel.Name)
+	case *ast.KeyValueExpr:
+		printExpression(text, expression.Key)
+		text.WriteString(": ")
+		printExpression(text, expression.Value)
+	case *ast.CompositeLit:
+		if expression.Type != nil {
+			printExpression(text, expression.Type)
+		}
+		text.WriteString("{")
+		printEach(text, expression.Elts)
+		text.WriteString("}")
+	default:
+		printNode(text, expression)
+	}
 }

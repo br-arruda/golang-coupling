@@ -248,7 +248,7 @@ func TestTheTextOfAValueHasAllThatIsInItHoweverItIsLaidOut(t *testing.T) {
 	texts := map[string]string{}
 	for _, same := range [][]string{
 		{`[]T{{A: 1, "b": x.Y}, {}}`, "[]T{\n\t{\n\t\tA: 1, // first\n\t\t\"b\": x.Y,\n\t},\n\t{},\n}"},
-		{`[]T{{A: 1, "b": x.Y}, T{}}`}, {`[]T{{A: 1, "b": x.Z}, {}}`}, {`[]T{{A: 1}, {"b": x.Y}}`}, {`[]T{{A: 1, "b": x.Y}}`}, {`[]T{{A: 2, "b": x.Y}, {}}`},
+		{`[]T{{A: 1, "b": x.Y}, T{}}`}, {`[]T{{A: 1, "b": x.Z}, {}}`}, {`[]T{{A: 1, "b": z.Y}, {}}`}, {`[]T{{A: 1}, {"b": x.Y}}`}, {`[]T{{A: 1, "b": x.Y}}`}, {`[]T{{A: 2, "b": x.Y}, {}}`},
 		{`[]T{{B: 1, "b": x.Y}, {}}`}, {`[]T{{A: 1, x.Y: "b"}, {}}`}, {`[]T{{A, 1, "b", x.Y}, {}}`}, {`[]*T{{A: 1, "b": x.Y}, {}}`},
 		{`[]T{&T{A: 1}}`, "[]T{\n\t&T{A: 1}}"}, {`[]T{T{A: 1}}`}, {`&[]T{T{A: 1}}`},
 		{`T{A: func(n int) int { return 1 }}`, "T{\n\tA: func(m int) int { return 2 }}"}, {`T{A: func(n int64) int { return 1 }}`},
@@ -268,7 +268,7 @@ func TestTheTextOfAValueHasAllThatIsInItHoweverItIsLaidOut(t *testing.T) {
 			}
 		}
 	}
-	if len(texts) != 2*21 {
+	if len(texts) != 2*22 {
 		t.Errorf("there are %d texts, want one for each value with a type and one with none:\n%s", len(texts), strings.Join(slices.Sorted(maps.Keys(texts)), "\n"))
 	}
 }
