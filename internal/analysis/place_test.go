@@ -556,6 +556,8 @@ func TestNothingIsNewByWhatBecameOfAGeneratedFileThatGitIgnored(t *testing.T) {
 			reading("a", "b", "c", "d", "e", "f", "gen"), reading("a", "b", "c", "d", "e", "f", "g"), map[string]string{"gen/x.pb.go": "package gen\n\nvar X int\n"}, "", 0, 1},
 		"it is gone, and what it had was converted to a type of a third package": {through, useOf("core.V = 1"),
 			map[string]string{"gen/x.pb.go": "package gen\n\nfunc NewT() *int { return nil }\n"}, "", 0, 1},
+		"it is gone, and its user, which uses it still, was a hub with it": {
+			reading("a", "b", "c", "gen"), reading("a", "b", "c", "d", "gen"), map[string]string{"gen/x.pb.go": "package gen\n\nvar X int\n"}, "", 0, 1},
 		"it is gone, and its user only read it": {useOf("println(core.G)"), useOf("core.V = 1"), map[string]string{"core/x.pb.go": made}, "", 1, 0},
 		"it is gone, and its user was within the limit with it": {
 			reading("a", "b", "gen"), reading("a", "b", "c", "d"), map[string]string{"gen/x.pb.go": "package gen\n\nvar X int\n"}, "", 1, 0},

@@ -55,11 +55,11 @@ func (a *Analysis) findUnknown(now *Analysis) unknown {
 	lacksNow, strong := now.lacks(), mayBeStrongIn(a.reading)
 	isStrong := map[balance.Ends]bool{} // of the revision
 	for each := range a.lacks() {
+		ends := balance.Ends{Source: each.source, Target: each.target}
+		a.Unsure.Lacking[ends] = true
 		if each.name == "" && lacksNow[each] {
 			continue // what the code does with a package that was read on no side is told by the code alone, on both
 		}
-		ends := balance.Ends{Source: each.source, Target: each.target}
-		a.Unsure.Lacking[ends] = true
 		isStrong[ends] = isStrong[ends] || each.name == "" || strong[ends]
 	}
 	for each := range a.reading.MayConvert {
