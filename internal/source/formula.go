@@ -159,7 +159,13 @@ func (f *formulas) packageOf(name *ast.Ident) string {
 			untold = append(untold, each.written)
 		}
 	}
-	return Known{}.anyOf(giversOfNames(f.undeclaredBefore(file), untold).of(name.Name))
+	return f.anyOf(giversOfNames(f.undeclaredBefore(file), untold).of(name.Name))
+}
+
+// anyOf writes that a name is of one of these packages, which are as a file imports them. Each path that is found by the imports of a file
+// comes into a formula here, as the one of now.
+func (f *formulas) anyOf(written []string) string {
+	return Known{Absent: func(importPath string) string { return f.inTexts(f.resolve(f.pkg.Module, importPath)) }}.anyOf(written)
 }
 
 // before writes the package that a qualifier that nothing declares stands for, or what it may be, empty when it is the name of a value.
@@ -171,10 +177,10 @@ func (f *formulas) before(qualifier *ast.Ident) string {
 		return ""
 	case len(from.values) == 0:
 		f.unknown++
-		return Known{}.anyOf(from.packages)
+		return f.anyOf(from.packages)
 	default:
 		f.unknown++
-		return Known{}.anyOf(slices.Concat(from.packages, from.values)) + "." + qualifier.Name
+		return f.anyOf(slices.Concat(from.packages, from.values)) + "." + qualifier.Name
 	}
 }
 
@@ -183,7 +189,7 @@ func (f *formulas) dotted(name *ast.Ident) string {
 	if !name.IsExported() {
 		return ""
 	}
-	return Known{}.anyOf(f.importsAround(name, func(given *ast.Ident) bool { return given != nil && given.Name == dot }))
+	return f.anyOf(f.importsAround(name, func(given *ast.Ident) bool { return given != nil && given.Name == dot }))
 }
 
 // importsAround are the paths that the file of a name imports, of those whose own name, nil where the file gives none, is as wanted.
@@ -193,7 +199,7 @@ func (f *formulas) importsAround(name *ast.Ident, isWanted func(given *ast.Ident
 		if file.tree.FileStart <= name.Pos() && name.Pos() < file.tree.FileEnd {
 			for _, spec := range file.tree.Imports {
 				if importPath, err := strconv.Unquote(spec.Path.Value); err == nil && isWanted(spec.Name) {
-					paths = append(paths, f.inTexts(f.resolve(f.pkg.Module, importPath)))
+					paths = append(paths, importPath)
 				}
 			}
 		}

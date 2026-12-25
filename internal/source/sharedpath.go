@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 // Declared is the path of the module that its go.mod declares, by which others import its packages. Its Path is another one when a module
@@ -120,6 +122,24 @@ func (d *Discovery) AsNow() map[string]string {
 	return as
 }
 
+// AbsentAsNow does it for one import path of which there is no package here, as of one that a tool writes and git ignores: a module that is in
+// the same directory with another path has it below that one. A path of no such module stays as files write it.
+func (d *Discovery) AbsentAsNow(importPath string) string {
+	written := d.written(importPath)
+	if d.Now == nil {
+		return written
+	}
+	module, _ := d.ModuleOf(importPath)
+	at := slices.IndexFunc(d.Now.Modules, func(each Module) bool { return d.Now.fromRoot(each.Dir) == d.fromRoot(module.Dir) })
+	if at < 0 || d.Now.Modules[at].Declared() == module.Declared() {
+		return written
+	}
+	if _, isOwn := d.Requirements().For(coupling.Package{}, importPath); !isOwn {
+		return written
+	}
+	return d.Now.Modules[at].Declared() + strings.TrimPrefix(written, module.Declared())
+}
+
 // fromRoot is the path of a directory from the analyzed one.
 func (d *Discovery) fromRoot(directory string) string {
 	inside, err := filepath.Rel(d.Root, directory)
@@ -135,7 +155,10 @@ func (r *reader) inTexts(importPath string) string {
 	if as, isAnother := r.asNow[importPath]; isAnother {
 		return as
 	}
-	return r.found.written(importPath)
+	if r.byPath[importPath] != nil {
+		return r.found.written(importPath)
+	}
+	return r.found.AbsentAsNow(importPath)
 }
 
 // importedBy is an import path that a file of a module has.

@@ -15,6 +15,8 @@ type Known struct {
 	// Own is the import path of the package of the file, and Packages are those of the project by theirs.
 	Own      string
 	Packages map[string]KnownPackage
+	// Absent gives the import path that stands in the texts for a package that is not one of those, nil when it is the one of the file.
+	Absent func(importPath string) string
 }
 
 // KnownPackage is a package of the project as another file names it.
@@ -64,6 +66,8 @@ func (k Known) declareIn(pkg *types.Package, importPath string) {
 func (k Known) inTexts(importPath string) string {
 	if known, isOfProject := k.Packages[importPath]; isOfProject {
 		importPath = known.As
+	} else if k.Absent != nil {
+		importPath = k.Absent(importPath)
 	}
 	return strconv.Quote(importPath)
 }

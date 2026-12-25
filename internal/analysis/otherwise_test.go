@@ -1,6 +1,7 @@
 package analysis_test
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -162,6 +163,52 @@ func TestNoPathOfAModuleChangesWhatADeclarationIs(t *testing.T) {
 						t.Errorf("with the path %s of the module, the review tells %s.%s %s, want nothing", path, pkg.Directory, each.Name, each.Change)
 					}
 				}
+			}
+		})
+	}
+}
+
+// A package of the module may be on neither side, as one that a tool writes and git ignores. It is the same under the path that the module
+// has now.
+func TestAModuleWithAnotherPathChangesNothingOfAPackageThatIsNotThere(t *testing.T) {
+	t.Parallel()
+	const goMod, uses = "\n\ngo 1.24\n\nrequire example.org/x v0.0.0\n", "\n\nconst N = V.Size + Kit.Size\n\nconst n = Max\n\nvar A [n]int\n"
+	for name, test := range map[string]struct{ was, is, want string }{
+		"a dot, before a package whose name is not known": {was: "import (\n\t. \"example.com/old/o\"\n\t\"example.org/x\"\n)" + uses},
+		"a dot, after it":                        {was: "import (\n\t\"example.org/x\"\n\t. \"example.com/old/o\"\n)" + uses},
+		"a dot alone":                            {was: "import . \"example.com/old/o\"\n\nconst N = V.Size\n\nfunc F(T) {}"},
+		"the end of its path":                    {was: "import \"example.com/old/o\"\n\nconst N = o.Size\n\nfunc F(o.T) [o.Size]int { return nil }"},
+		"a name in its import":                   {was: "import k \"example.com/old/o\"\n\nconst N = k.Size\n\nfunc F(k.T) {}"},
+		"a name that is not known":               {was: "import (\n\t\"example.com/old/go-o\"\n\t\"example.org/x\"\n)\n\nconst N = o.Size + kit.Size\n\nfunc F(o.T) {}"},
+		"a name that is not known, beside a dot": {was: "import (\n\t. \"example.org/x\"\n\t\"example.com/old/go-o\"\n)\n\nconst n = Kit.V.Size\n\nconst N = n\n\nvar A [n]int"},
+		"the path of another package that is not there": {
+			was: "import (\n\t. \"example.com/old/o\"\n\t\"example.org/x\"\n)" + uses, is: "import (\n\t. \"example.com/new/o2\"\n\t\"example.org/x\"\n)" + uses,
+			want: "N" + others + ", A" + unsure + ", n" + inside,
+		},
+		"the path of the one from outside": {
+			was: "import (\n\t. \"example.com/old/o\"\n\t\"example.org/x\"\n)" + uses, is: "import (\n\t. \"example.com/new/o\"\n\t\"example.org/v2/x\"\n)" + uses, want: "N" + others,
+		},
+		"a package of the module that had the path": {
+			was: "import \"example.com/old/o\"\n\nconst N = o.Size", is: "import \"example.com/old/o\"\n\nconst N = o.Size // of another module now", want: "N" + others,
+		},
+		"another module below its path": {was: "import \"example.com/old/api\"\n\nconst N = api.Size", is: "import \"example.com/old/api\"\n\nconst N = api.Size // too"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			required := goMod + "\nrequire example.com/old/api v0.0.0\n"
+			root := repositoryOf(t, map[string]string{"go.mod": "module example.com/old" + required, "a/a.go": "package a\n\n" + test.was + "\n"})
+			write(t, filepath.Join(root, "go.mod"), "module example.com/new"+required)
+			write(t, filepath.Join(root, "a", "a.go"), "package a\n\n"+cmp.Or(test.is, strings.Replace(test.was, "example.com/old/", "example.com/new/", 1))+"\n")
+
+			var told []string
+			for _, pkg := range reviewOf(t, root, "HEAD").Packages {
+				for _, each := range pkg.Declarations {
+					told = append(told, fmt.Sprintf("%s %s", each.Name, each.Change))
+				}
+			}
+
+			if got := strings.Join(told, ", "); got != test.want {
+				t.Errorf("the review tells %q, want %q", got, test.want)
 			}
 		})
 	}
