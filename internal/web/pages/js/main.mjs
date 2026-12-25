@@ -4,7 +4,7 @@ import * as impact from './impact.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
 import { keepLooks, placesIn } from './picture.mjs';
-import { bringInSight, contentsAt, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, showInContents, showInPicture, signCuts, trimRoom } from './place.mjs';
+import { bringInSight, bringInSightOfPicture, contentsAt, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, showInContents, showInPicture, signCuts, trimRoom } from './place.mjs';
 import { addressOf, askingAddress, routeOf } from './route.mjs';
 import { search } from './search.mjs';
 import { openFor, stillOpen } from './start.mjs';
@@ -179,10 +179,12 @@ function choose(from, route) {
     last = { route };
     drawChoice(shown);
     scrollTo(0, scroll);
-    showInPicture(content, askingAddress(route, route.chosen));
+    const shownThere = showInPicture(content, askingAddress(route, route.chosen));
     signCuts(content);
     const opener = openerOf(route.chosen ? route : from);
-    bringInSight(content, opener);
+    // A link above leads to the whole of a path; in the picture, what was pressed is there already, or a part of it.
+    const isPicked = opener?.closest('header') ? bringInSightOfPicture(content, shownThere) : opener?.closest('svg') && bringInSightOfPicture(content, shownThere.slice(-1));
+    if (!isPicked) bringInSight(content, opener);
     (whatIsChosen() ?? opener ?? content.querySelector('h1')).focus({ preventScroll: true });
     trimRoom(content);
     keepPlace();

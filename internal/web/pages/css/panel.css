@@ -382,7 +382,7 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .ways a, .title nav a, .numbers a, tbody th a, .list a { line-height: 20px; }
     .title nav a, .numbers a, tbody th a, .list a { padding: calc((var(--row) - 20px) / 2) 0; }
     /* The names there take more lines, and have the lines of the text around them. */
-    .chosen .ways a { line-height: 24px; }
+    .chosen .ways a, .from-the-top .title .ways a { line-height: 24px; }
 }
 
 /* What is chosen is over the end of the screen: what gets the focus stops above it, and so does the end of the page, which

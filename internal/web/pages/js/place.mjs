@@ -25,36 +25,42 @@ export function putPicture(page, scroll) {
     if (box) box.scrollLeft = scroll;
 }
 
-/** Puts in the middle of its box what the picture is about, with what is on each side of it, or else what it has at its start. */
+// The shade that says that the picture goes on is over this much of its box.
+const SHADE = 24;
+
+/** Puts in the middle of its box what the picture is about, with what is on each side of it, or its beginning at the start, when it has
+ *  no room for all of it. A picture that is about nothing is put at its own start. */
 export function openPicture(page) {
     putPicture(page, 0);
     const box = pictureIn(page);
     const subject = box?.querySelector('.is-subject');
     if (!subject) return;
     const { left, right } = subject.getBoundingClientRect();
-    box.scrollLeft = (left + right) / 2 - box.getBoundingClientRect().left - box.clientLeft - box.clientWidth / 2;
+    const hasRoom = right - left <= box.clientWidth;
+    box.scrollLeft = left - box.getBoundingClientRect().left - box.clientLeft - (hasRoom ? (box.clientWidth - (right - left)) / 2 : SHADE);
 }
 
-// The shade that says that the picture goes on is over this much of its box.
-const SHADE = 24;
-
 /** Moves the picture, and not the page, as little as it takes to have in sight all that is marked in it with what it is about, or, when
- *  that has no room, what was chosen: the box, or the line, of this address. */
+ *  that has no room, what was chosen: the box, or the line, of this address. It gives what was chosen, after all that is in sight with it. */
 export function showInPicture(page, address) {
     const box = pictureIn(page);
     const marked = [...box?.querySelectorAll('.is-chosen') ?? []];
-    if (!marked.length) return;
+    if (!marked.length) return [];
     const chosen = marked.findLast(link => link.getAttribute('href') === address) ?? marked.at(-1); // the boxes are after the lines
     const from = box.getBoundingClientRect().left + box.clientLeft;
     const endsOf = elements => {
         const all = elements.map(each => each.getBoundingClientRect());
         return { left: Math.min(...all.map(({ left }) => left)) - from, right: Math.max(...all.map(({ right }) => right)) - from };
     };
-    const whole = endsOf([...marked, ...box.querySelectorAll('.is-subject')]);
-    const { left, right } = whole.right - whole.left <= box.clientWidth ? whole : endsOf([chosen]);
-    const beside = Math.max(0, Math.min(SHADE, (box.clientWidth - (right - left)) / 2));
-    if (left < beside || right - left > box.clientWidth) box.scrollLeft += left - beside;
+    const all = [...marked, ...box.querySelectorAll('.is-subject')];
+    const whole = endsOf(all);
+    const shown = whole.right - whole.left <= box.clientWidth ? [...all, chosen] : [chosen];
+    const { left, right } = endsOf(shown);
+    const free = box.clientWidth - (right - left);
+    const beside = free < 0 ? SHADE : Math.min(SHADE, free / 2);
+    if (left < beside || free < 0) box.scrollLeft += left - beside;
     else if (right > box.clientWidth - beside) box.scrollLeft += right + beside - box.clientWidth;
+    return shown;
 }
 
 // What is chosen is over the end of a screen that has no room for it beside the list.
@@ -64,10 +70,26 @@ const MARGIN = 16;
 /** Moves the page as little as it takes to have an element of it in sight, above what is over the end of the screen: or, for one that a
  *  person was led to, to have it at the top. */
 export function bringInSight(page, element, isLedTo) {
-    const sheet = page.querySelector('.topic')?.closest('aside');
-    if (!element || sheet?.contains(element)) return;
-    const end = (sheet && hasSheet() ? sheet.getBoundingClientRect().top : innerHeight) - MARGIN;
-    const { top, bottom } = element.getBoundingClientRect();
+    if (!element || sheetIn(page)?.contains(element)) return;
+    moveTo(element.getBoundingClientRect(), endOfSight(page), isLedTo);
+}
+
+/** Moves the page as little as it takes to have in sight what showInPicture gave, or only what was chosen when that is higher than the
+ *  screen, where some of the picture is on it already. Whether it is so is what this gives. */
+export function bringInSightOfPicture(page, shown) {
+    const end = endOfSight(page);
+    const frame = pictureIn(page)?.getBoundingClientRect();
+    if (!shown.length || frame.top >= end || frame.bottom <= MARGIN) return false;
+    const all = shown.map(each => each.getBoundingClientRect());
+    const whole = { top: Math.min(...all.map(({ top }) => top)), bottom: Math.max(...all.map(({ bottom }) => bottom)) };
+    moveTo(whole.bottom - whole.top <= end - MARGIN ? whole : all.at(-1), end);
+    return true;
+}
+
+const sheetIn = page => page.querySelector('.topic')?.closest('aside');
+const endOfSight = page => (sheetIn(page) && hasSheet() ? sheetIn(page).getBoundingClientRect().top : innerHeight) - MARGIN;
+
+function moveTo({ top, bottom }, end, isLedTo) {
     if (top >= MARGIN && bottom <= end) return;
     if (bottom - top > end - MARGIN && top < end && bottom > MARGIN) return; // a line of the picture may be higher than the screen
     scrollTo(0, scrollY + (top < MARGIN || isLedTo ? top - MARGIN : bottom - end));

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { all, browserAt, links, text } from './dom.mjs';
 import { contrast } from './contrast.mjs';
-import { inFrame, isInFrame } from './frame.mjs';
+import { EDGE, inFrame, isInFrame } from './frame.mjs';
 import { looksIn, ownLooksAt } from './looks.mjs';
 import { tooWide } from './room.mjs';
 import { pkg, shop } from './shop.mjs';
@@ -302,6 +302,7 @@ test('what is pressed in the page is a row at every width, with 8 px above and b
         assert.equal(pixels(own(byClass(content, 'steps')[0], 'gap')), 8);
         const [title, farthest] = [all(content, 'header')[0], all(content, 'header')[0].querySelector('.ways')];
         assert.equal(pixels(own(title, 'gap')) + pixels(own(farthest, 'margin-bottom')), 8, 'two rows of links, one below the other');
+        assert.equal(own(all(farthest, 'a')[0], 'line-height') ?? '24px', '24px');
         assert.equal(own(all(content, 'h1')[0], 'line-height'), '1.25', 'a name with no link has the lines of a title');
     }
 });
@@ -457,6 +458,47 @@ test('a picture that is wider than its frame opens on the package that changes, 
             assert.ok(isInFrame(direct, direct.element('.picture').querySelectorAll('.box').find(({ attributes }) => attributes.href === choose(last))), `${at}, opened by the address`);
         }
     }
+});
+
+test('a box that is wider than the frame is shown from its beginning, where its name is', async () => {
+    const long = 'apps/provisioning/pkg/generated/clientset/versioned/typed/provisioning/v0alpha1';
+    const told = reaching([1, 1], step => `${long}/${step}`);
+    Object.assign(told.nodes[0], { path: long, name: `./${long}` });
+    const browser = await opened(impactOf(long), () => told, inFrame(358));
+    const startOf = box => box.getBoundingClientRect().left;
+    assert.equal(Math.round(startOf(browser.element('.picture').querySelector('.is-subject'))), 24, 'clear of the shade');
+    const far = browser.element('.picture').querySelectorAll('.box').find(({ attributes }) => attributes.href?.includes('chosen') && attributes.href.endsWith('2'));
+    await browser.touch(far);
+    assert.equal(Math.round(startOf(far)), EDGE, 'the first box of the picture has no more before it');
+    const near = browser.element('.picture').querySelectorAll('.box').find(({ attributes }) => attributes.href?.endsWith('1'));
+    await browser.touch(near);
+    assert.equal(Math.round(startOf(near)), 24, 'and so has one that is chosen');
+});
+
+test('what the farthest leads to is brought in sight in a picture that is on the screen, down as well as across', async () => {
+    const wide = reaching([5, 6, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 2, 4, 6, 8, 7, 4]);
+    const fits = reaching([1, 12]);
+    const chooseFar = async (told, start) => {
+        const far = impactOf('internal/store', undefined, { chosen: told.nodes[told.reached.at(-1).package].path });
+        told.farthest.reached = [told.reached.length - 1];
+        const inPicture = inFrame(840, start);
+        const browser = await opened(STORE, () => told, node => (node.closest?.('header') ? { top: 250 - scrollY, bottom: 290 - scrollY } : inPicture(node)));
+        await browser.touch(browser.element('header').querySelectorAll('a').find(link => link.attributes.href === far));
+        const boxes = browser.element('.picture').querySelector('.wide').querySelectorAll('.box');
+        const isOnScreen = box => box.getBoundingClientRect().top >= 16 && box.getBoundingClientRect().bottom <= 784;
+        return { browser, chosen: boxes.find(({ attributes }) => attributes.href === far), isOnScreen, subject: boxes.find(box => box.tag === 'g'), first: boxes.find(({ attributes }) => attributes.href?.endsWith('part00') && attributes.class.endsWith('is-chosen')) };
+    };
+    for (const start of [400, 700]) {
+        const { browser, chosen, isOnScreen } = await chooseFar(wide, start);
+        assert.ok(isOnScreen(chosen) && isInFrame(browser, chosen), `from ${start}`);
+        await browser.key('Escape');
+        assert.ok(browser.scroll <= 250 - 16, 'and what was pressed is back in sight when it is closed');
+    }
+    const whole = await chooseFar(fits, 600);
+    assert.ok([whole.chosen, whole.first, whole.subject].every(whole.isOnScreen), 'a path that fits is in sight from one end to the other');
+    const tall = await chooseFar(reaching([20, 1], (step, i) => (step === 1 ? `a/part${i}` : 'a/last')), 600);
+    assert.ok(tall.isOnScreen(tall.chosen));
+    assert.equal((await chooseFar(fits, 900)).browser.scroll, 0, 'a picture that is not on the screen moves nothing');
 });
 
 test('another limit asks the server, whose answer says that its numbers are lower bounds', async () => {
