@@ -78,16 +78,18 @@ strength.**
   later one with the same condition converts it, the address of the other branch still counts, and
   the conversion is told as Intrusive. The more common form is an `else` that sets an error, or a
   flag, on which a later `if` returns: it is told too. `Exit` by a dot import of `os`, and
-  `(log).Fatal()` in parentheses, are not known to leave. A function of the project that always
-  panics, or a method such as `Fatal` of a `log.Logger`, is not known to leave. A function that is
-  called where it is written is followed only in part: neither what its `defer` sets when it ends
-  nor what a recovered panic leaves is worked out. A call in a `case` or on the right of `&&` is
-  taken as always made, and a `fallthrough` that has a label is not followed. A type that was not
-  read, as one of C or of a module that is not read, counts as another, and the sentence says so.
-  Left unseen: a value given to a callback as another type, a pointer to a type that was not read
-  held in a field or given by a function, the package of the type that is converted from, a pointer
-  kept in a field, a list, an `any` or a variable of the package, and a target named by a local
-  alias, or given to a generic function that converts.
+  `(log).Fatal()` in parentheses, are not known to leave. A package of the project that has the name
+  of one of the standard library is not taken for it, also beside an import of the standard one
+  under another name (bug 133). A function of the project that always panics, or a method such as
+  `Fatal` of a `log.Logger`, is not known to leave. A function that is called where it is written is
+  followed only in part: neither what its `defer` sets when it ends nor what a recovered panic
+  leaves is worked out. A call in a `case` or on the right of `&&` is taken as always made, and a
+  `fallthrough` that has a label is not followed. A type that was not read, as one of C or of a
+  module that is not read, counts as another, and the sentence says so. Left unseen: a value given
+  to a callback as another type, a pointer to a type that was not read held in a field or given by a
+  function, the package of the type that is converted from, a pointer kept in a field, a list, an
+  `any` or a variable of the package, and a target named by a local alias, or given to a generic
+  function that converts.
 - A reference belongs to the package that declares what is referred to: a field or a method reached
   through an embedded type is of the package that declares that field or method.
 - **Every import that a file uses gives at least one reference.** Go refuses an import of which

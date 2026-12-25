@@ -41,8 +41,20 @@ request, and for the history of the grade over several revisions.
 
 - The packages of the project are those at or below the analyzed directory, and each belongs to the
   module of the nearest `go.mod` at or above its own directory. The modules of the project are those
-  that hold one of them. When one has its `go.mod` above the analyzed directory, only its packages at
-  or below the directory are read, and the report says that the rest was not.
+  that hold one of them. When one has its `go.mod` above the analyzed directory, only its packages
+  at or below the directory are read, and the report says that the rest was not. A package is told
+  from another that has its import path by the directory of its module, written in brackets after
+  the module path, as `ex.com/m(a)/deep/x/state`, in every output; where no path is shared nothing
+  changes. An import is of the importer's own module first, when that module has the package, then
+  of the one that a `go.work`, a `replace` or a `require` names; where none decides, the project is
+  read once for each candidate, the import has the couplings of each and counts as one, the worst,
+  and a note names the packages. As first written the model kept one package for each import path,
+  the last one read, so a second module with the path of the first took a High issue out and raised
+  a grade from D to B (bug 130). In a search of 1,000 projects with such a module added, an issue of
+  the first was lost in 687 before and in none after; in 9 the letter is still better, by the
+  couplings that the second module brings of its own, as it would be under any other path. What
+  still changes when such a module comes or goes: the identifier of an issue in `--json`, and the
+  import paths of the root module, which gain `(.)`; a comparison pairs the issues by directory.
 - `vendor`, `testdata` and the directories whose name starts with `.` or `_` are not walked, and a
   symbolic link to a directory is never followed, as for the go command. A package is read whole
   when every file that some choice of tags builds for the platform of the analysis was read (bug
@@ -93,14 +105,17 @@ request, and for the history of the grade over several revisions.
   directory on Linux too (bug 102). A path of a `use` or of a `replace` is read with its quotes, as
   Go reads it, in a single line and in a block, and a test compares with what the go command gives:
   as first written a line was cut at its spaces first, so `use "./a b"` named a directory that is
-  not there, and the note about it held the grade at B (bug 129). A `go.work` above the repository
-  is not read, and the notes on code with which the project may be built say so. Each repository
-  below the root is asked for what its own sparse checkout leaves out (bug 101). A published version
-  that a `go.mod` requires is no such sign, since the build does not take it from the disk. Any
-  other such module is told in a note, is not read, and what the project uses of its path is outside
-  the project. Go code there with no `go.mod` of its own belongs to the module above it, as for the
-  go command. Where the analyzed directory is in no repository, every module below it is of the
-  project.
+  not there, and the note about it held the grade at B (bug 129). An empty block on one line, as
+  `use ()`, ends on that line: as first written it hid the next single line of the same word, and
+  the note about a directory that is not there held a grade at B too (bug 135). A `go.work` above
+  the repository is not read, and the notes on code with which the project may be built say so.
+  Where the `go.work` of the analyzed directory uses a module outside it, a note names the module,
+  which is not read (bug 134). Each repository below the root is asked for what its own sparse
+  checkout leaves out (bug 101). A published version that a `go.mod` requires is no such sign, since
+  the build does not take it from the disk. Any other such module is told in a note, is not read,
+  and what the project uses of its path is outside the project. Go code there with no `go.mod` of
+  its own belongs to the module above it, as for the go command. Where the analyzed directory is in
+  no repository, every module below it is of the project.
 - The volatility of a package of such a module that is taken is not known, since the history that is
   read is not its own: its findings are at their worst case and the grade is no A, unless the
   project declares it. When two importers put a module in different directories, a package of it
