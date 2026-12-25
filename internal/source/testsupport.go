@@ -105,7 +105,7 @@ func helpsTests(file string) bool {
 		case pathIn(each) != testingPackage:
 		case each.Name == nil:
 			names = append(names, testingPackage)
-		case each.Name.Name != "_" && each.Name.Name != ".":
+		default:
 			names = append(names, each.Name.Name)
 		}
 	}
