@@ -24,7 +24,7 @@ To: the working tree, with what is staged, what is not and the new files
 
 Issues Compared with v1:
   New: 4, worsened: 1, resolved: 1, no worse than they were: 12
-  Grade: B -> C, Balance Score delta: -0.012
+  Grade: B -> C, Balance Score delta (mean of the couplings): -0.012
   Resolved, with a package that changed:
     - [High] Global Complexity: ./internal/order → ./internal/old
   New, with no package that changed as its source or its target:
@@ -54,7 +54,7 @@ func TestAReviewTellsWhatHasNoIssueToTellAndWhatWasNotCompared(t *testing.T) {
 	of.Issues.Baseline.Comparison = balance.Comparison{Unchanged: 3, Before: balance.GradeA, After: balance.GradeA}
 	of.Issues.Report = balance.Report{Grade: balance.GradeA, Reason: balance.Reason{WorstCaseNote: "2 of 2 at worst case."}}
 	expect(t, of, "\nIssues Compared with v1:\n  New: 0, worsened: 0, resolved: 0, no worse than they were: 3\n"+
-		"  Grade: A -> A, Balance Score delta: 0.000\n  2 of 2 at worst case.\n  A review fails no pipeline.")
+		"  Grade: A -> A, Balance Score delta (mean of the couplings): 0.000\n  2 of 2 at worst case.\n  A review fails no pipeline.")
 
 	of.Issues = nil
 	expect(t, of, "\nIssues Compared with v1:\n  Not compared: the analyzed directory had no Go package to analyze at v1, so every issue of now would read as new.\n\nFound in")

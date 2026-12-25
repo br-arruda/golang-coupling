@@ -35,7 +35,7 @@ func TestACheckoutThatHasNoLinksAndNoChangeIsToldWithNoChangeAndItsUnreadFilesOn
 
 	printed := succeed(t, "--baseline", "HEAD", checkoutOf(t, repository, "-c", "core.symlinks=false"))
 
-	wantSaidOnce(t, printed, "\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 1\n", "\nBalance Score delta: 0.000\n",
+	wantSaidOnce(t, printed, "\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 1\n", "\nBalance Score delta (mean of the couplings): 0.000\n",
 		"1 file (internal/web/link.go) could not be read or parsed, so the couplings in it are unknown.")
 	if strings.Contains(printed, "Notes of the baseline:") {
 		t.Errorf("the baseline has notes of its own, want none:\n%s", printed)
@@ -93,12 +93,12 @@ func TestTheNewestPointOfTheSeriesHasTheGradeOfTheSummary(t *testing.T) {
 	write(t, filepath.Join(generates, "gen", "g.go"), "package gen\n\nvar X int\n")
 	for name, test := range map[string]struct{ root, summary, point, note string }{
 		"code that git ignores": {
-			generates, "\nGrade: D | Balance Score: 0.00/1.00 | Packages: 3\n", "  D      0.000         3          1        0  ",
+			generates, "\nGrade: D (from the issues) | Balance Score (mean of the couplings): 0.00/1.00 | Packages: 3\n", "  D      0.000         3          1        0  ",
 			"\n  - 1 file that no revision has was taken with what the checkout has now, so what changed in such a file, and whether it was there at the time, " +
 				"is not told: 1 that git ignores (gen/g.go).\n",
 		},
 		"a sparse checkout": {
-			sparseShop(t), "\nGrade: B | Balance Score: 1.00/1.00 | Packages: 1\n", "  B*     1.000         1          0        0  ",
+			sparseShop(t), "\nGrade: B (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 1\n", "  B*     1.000         1          0        0  ",
 			"\n  - 2 Go files in 2 directories (internal/rates and internal/web) are not in this checkout, which is sparse, ",
 		},
 	} {
@@ -172,7 +172,7 @@ func TestASparseCheckoutWithNoChangeIsToldWithNoChange(t *testing.T) {
 			gate := succeed(t, "--check", "--baseline", "HEAD", clone)
 
 			wantSaidOnce(t, printed, "\nGrade: B -> B\n0 internal couplings, and 2 Go file(s) are not in the sparse checkout: too little data",
-				"\nBalance Score delta: 0.000\n", "\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 0\n", note)
+				"\nBalance Score delta (mean of the couplings): 0.000\n", "\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 0\n", note)
 			wantSaidOnce(t, document, note, `"baseline_notes": []`)
 			wantSaidOnce(t, gate, note)
 			if after := sumsOf(t, clone); !maps.Equal(after, before) {
@@ -342,7 +342,7 @@ func TestCodeInASubmoduleThatIsNotCheckedOutKeepsTheGradeAtABAtBest(t *testing.T
 		wantSaidOnce(t, succeed(t, "--summary", clone), "\nGrade: B | ", "\nWhy this grade: "+capped, note)
 		wantSaidOnce(t, exits(t, 0, "--check", clone), note)
 		wantSaidOnce(t, exits(t, 1, "--check", "--min-grade", "A", clone), note)
-		wantSaidOnce(t, succeed(t, "--baseline", "HEAD", clone), "\nGrade: B -> B\n"+capped+"\nBalance Score delta: 0.000\n",
+		wantSaidOnce(t, succeed(t, "--baseline", "HEAD", clone), "\nGrade: B -> B\n"+capped+"\nBalance Score delta (mean of the couplings): 0.000\n",
 			"\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 0\n", note)
 		wantSaidOnce(t, exits(t, 0, "--check", "--baseline", "HEAD", clone), note)
 		wantSaidOnce(t, succeed(t, "--history=1", clone), "  B*     1.000        14 ", "or with code in a submodule that was not read, it is a B at best", note)
@@ -352,7 +352,7 @@ func TestCodeInASubmoduleThatIsNotCheckedOutKeepsTheGradeAtABAtBest(t *testing.T
 		whole, clone := shopWithASubmodule(t, files)
 
 		for place, note := range map[string]string{whole: "1 module (lib) of another repository, ", clone: "1 submodule (lib) is not checked out, and "} {
-			wantSaidOnce(t, succeed(t, "--summary", place), "\nGrade: A | Balance Score: 1.00/1.00 | Packages: 14\n", note)
+			wantSaidOnce(t, succeed(t, "--summary", place), "\nGrade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 14\n", note)
 			wantSaidOnce(t, succeed(t, "--baseline", "HEAD", place), "\nGrade: A -> A\n", note)
 			wantSaidOnce(t, succeed(t, "--history=1", place), "  A      1.000        14 ", note)
 			wantSaidOnce(t, succeed(t, "--deps", place), "\n1. example.com/lib (version: v1.0.0; ", note)

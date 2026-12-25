@@ -8,7 +8,7 @@ main is no ancestor of HEAD, so what main gained since the two parted reads here
 
 Issues Compared with main:
   New: 1, worsened: 0, resolved: 1, no worse than they were: 0
-  Grade: D -> D, Balance Score delta: -0.050
+  Grade: D -> D, Balance Score delta (mean of the couplings): -0.050
   New, with a package that changed:
     - [High] Cascading Change Risk: ./internal/fresh → ./internal/rates
   Resolved, with a package that changed:

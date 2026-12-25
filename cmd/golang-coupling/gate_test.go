@@ -65,14 +65,14 @@ func TestTheGateJudgesTheAnalysisThatTheOtherFlagsAskFor(t *testing.T) {
 	root := changingShop(t)
 	write(t, filepath.Join(root, "internal", "tax", "tax.go"), "package tax\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Of() int { return rates.Current }\n")
 	write(t, filepath.Join(root, "internal", "web", "page.go"), "package web\n\nimport \"example.com/shop/internal/tax\"\n\nfunc Page() int { return tax.Of() }\n")
-	const none = "  Balance Score: 1.00/1.00\n  Critical issues: 0\n  High issues: 0\n  Medium issues: 0\n"
-	const high = "  Balance Score: 0.67/1.00\n  Critical issues: 0\n  High issues: 1\n  Medium issues: 0\n"
+	const none = "  Balance Score (mean of the couplings): 1.00/1.00\n  Critical issues: 0\n  High issues: 0\n  Medium issues: 0\n"
+	const high = "  Balance Score (mean of the couplings): 0.67/1.00\n  Critical issues: 0\n  High issues: 1\n  Medium issues: 0\n"
 	const cascade = "    - [High] Cascading Change Risk: ./internal/web → ./internal/rates\n"
 	for _, test := range []struct{ flag, metrics, blocks string }{
 		{"--git-months=4", high, "1 issue at Low severity or higher\n" + cascade},
 		{"--git-months=2", none, "1 issue at Low severity or higher\n    - [Low] Global Complexity: ./internal/web → ./internal/rates\n"},
 		{"--max-deps=1", high, "2 issues at Low severity or higher\n" + cascade + "    - [Low] High Efferent Coupling: ./internal/web → 2 dependencies\n"},
-		{"--max-dependents=1", "  Balance Score: 0.67/1.00\n  Critical issues: 0\n  High issues: 1\n  Medium issues: 1\n",
+		{"--max-dependents=1", "  Balance Score (mean of the couplings): 0.67/1.00\n  Critical issues: 0\n  High issues: 1\n  Medium issues: 1\n",
 			"2 issues at Low severity or higher\n" + cascade + "    - [Medium] High Afferent Coupling: 2 dependents → ./internal/rates\n"},
 	} {
 		var stdout, stderr strings.Builder

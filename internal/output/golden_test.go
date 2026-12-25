@@ -15,7 +15,7 @@ import (
 const golden = `Balanced Coupling Analysis: shop
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: D | Balance Score: 0.78/1.00 | Packages: 8
+Grade: D (from the issues) | Balance Score (mean of the couplings): 0.78/1.00 | Packages: 8
 Why this grade: Driven by 2 high/critical issue(s), led by Cascading Change Risk (1), Global Complexity (1); volatility is the largest contributor. Volatility/churn contributes through 1 issue(s), plus 2 diagnostic(s) reported but not graded. 1 of 2 high/critical issue(s) at worst case, for a volatility that is not known: the whole history or declared subdomains would settle this.
 
 3-Dimensional Analysis:
@@ -56,7 +56,7 @@ const goldenReport = `# Coupling Analysis Report
 
 ## Executive Summary
 
-**Health Grade**: 🟠 D
+**Health Grade**: 🟠 D (from the issues)
 
 **Why this grade**: Driven by 2 high/critical issue(s), led by Cascading Change Risk (1), Global Complexity (1); volatility is the largest contributor. Volatility/churn contributes through 1 issue(s), plus 2 diagnostic(s) reported but not graded. 1 of 2 high/critical issue(s) at worst case, for a volatility that is not known: the whole history or declared subdomains would settle this.
 
@@ -66,7 +66,7 @@ const goldenReport = `# Coupling Analysis Report
 | Total Packages | 8 |
 | Couplings Between Packages of the Project | 9 |
 | Couplings to Packages Outside It | 2 |
-| Balance Score | 0.78/1.00 |
+| Balance Score (mean of the couplings) | 0.78/1.00 |
 | Balanced | 7 (78%) |
 | Issues Surfaced | 4 (1 Low not listed — see --all) |
 

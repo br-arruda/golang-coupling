@@ -97,7 +97,7 @@ $ golang-coupling --summary --no-git
 Balanced Coupling Analysis: github.com/br-arruda/golang-coupling
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: A | Balance Score: 1.00/1.00 | Packages: 11
+Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 11
 Why this grade: No graded coupling issues across 25 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
@@ -123,7 +123,7 @@ Run-specific notes:
 | Part | What it means |
 |---|---|
 | Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in four cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out; the project is built with the code of a git submodule that is not checked out; or the code imports a package of the project of which nothing was found to read |
-| Balance Score | The mean of the couplings, each from 0 to 1. It is 0.99 or 1.00 on the projects that the tool is validated on, and the grade does not come from it |
+| Balance Score | How balanced the couplings are: the mean of theirs, each from 0 to 1. The grade does not come from it but from the issues, so a 1.00 can stand beside a C: every coupling is balanced, and a package is too large, or has too many dependencies or dependents. It is 0.99 or 1.00 on the projects that the tool is validated on |
 | Why this grade | The issues that weigh the most, and what kept the grade from being better |
 | 3-Dimensional Analysis | The couplings by what one package knows of the other, by how far apart they are, and by how often the other changes |
 | Balance State | What the three make of each coupling |
@@ -172,7 +172,7 @@ Coupling Quality Gate
 Grade: D  ❌ FAILED
 
 Metrics:
-  Balance Score: 0.89/1.00
+  Balance Score (mean of the couplings): 0.89/1.00
   Critical issues: 0
   High issues: 1
   Medium issues: 0
@@ -212,7 +212,7 @@ Coupling Ratchet Gate
 ═══════════════════════════════════════════════════════════
 Baseline: v1 (79baf0424b0f)
 Grade: D -> D
-Balance Score delta: +0.333
+Balance Score delta (mean of the couplings): +0.333
 New issues: 1 (fail-on: High or higher)
 Worsened issues: 1
 Status: ❌ FAILED

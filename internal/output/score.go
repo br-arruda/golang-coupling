@@ -23,6 +23,14 @@ func offTheEnds(score float64, decimals int) float64 {
 	return score
 }
 
+// The score and the grade measure two things, and a project with every coupling balanced can have a low grade for the size of its
+// packages. Each says what it is of where a person reads the two together.
+const (
+	gradeOf    = " (from the issues)"
+	scoreName  = "Balance Score (mean of the couplings)"
+	scoreDelta = "Balance Score delta (mean of the couplings)"
+)
+
 // balanceScore is the mean of the scores of the couplings. It is not the grade, which rests on the issues.
 func (s Summary) balanceScore() string { return scoreText(s.Report.Score) + "/1.00" }
 

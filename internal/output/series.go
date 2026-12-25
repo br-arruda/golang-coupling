@@ -203,7 +203,7 @@ func (s Series) change() string {
 	}
 	lines := []string{
 		fmt.Sprintf("Grade: %s -> %s", first.grade(), last.grade()),
-		"Balance Score: " + scoreChange(float64(first.totals.Score), float64(last.totals.Score)),
+		scoreName + ": " + scoreChange(float64(first.totals.Score), float64(last.totals.Score)),
 	}
 	for _, each := range counts {
 		before, after := each.of(first), each.of(last)

@@ -21,7 +21,7 @@ func TestTheReportStartsWithTheGradeAndTheNumbersBehindIt(t *testing.T) {
 	want := "# Coupling Analysis Report\n\n**Project**: `shop`\n" + `
 ## Executive Summary
 
-**Health Grade**: 🟠 D
+**Health Grade**: 🟠 D (from the issues)
 
 **Why this grade**: ` + report.Report.Reason.Summary + `
 
@@ -31,7 +31,7 @@ func TestTheReportStartsWithTheGradeAndTheNumbersBehindIt(t *testing.T) {
 | Total Packages | 8 |
 | Couplings Between Packages of the Project | 9 |
 | Couplings to Packages Outside It | 2 |
-| Balance Score | 0.78/1.00 |
+| Balance Score (mean of the couplings) | 0.78/1.00 |
 | Balanced | 7 (78%) |
 | Issues Surfaced | 4 |
 `
@@ -52,7 +52,7 @@ func TestEachGradeHasItsMark(t *testing.T) {
 	} {
 		report := Report{Summary: Summary{Project: coupling.NewProject(module), Report: balance.Report{Grade: grade}}}
 
-		expect(t, report, "\n**Health Grade**: "+want+"\n")
+		expect(t, report, "\n**Health Grade**: "+want+" (from the issues)\n")
 	}
 }
 

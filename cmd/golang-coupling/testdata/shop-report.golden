@@ -4,7 +4,7 @@
 
 ## Executive Summary
 
-**Health Grade**: 🟠 D
+**Health Grade**: 🟠 D (from the issues)
 
 **Why this grade**: Driven by 1 high/critical issue(s), led by Cascading Change Risk (1); volatility is the largest contributor. Volatility/churn contributes through 1 issue(s).
 
@@ -14,7 +14,7 @@
 | Total Packages | 7 |
 | Couplings Between Packages of the Project | 9 |
 | Couplings to Packages Outside It | 2 |
-| Balance Score | 0.89/1.00 |
+| Balance Score (mean of the couplings) | 0.89/1.00 |
 | Balanced | 8 (89%) |
 | Issues Surfaced | 1 (1 Low not listed — see --all) |
 
