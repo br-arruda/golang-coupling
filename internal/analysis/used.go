@@ -26,8 +26,9 @@ func describeUsed(project *coupling.Project, history churn.History, maxDependent
 		}
 	}
 	texts, inside := exportsOfTexts{}, exportsOfTexts{}
+	var exporter source.Exporter
 	changes, err := history.ChangesIn(slices.Collect(maps.Keys(packages)), func(version churn.Version, text string) {
-		texts[version], inside[version], _ = source.Exports(text) // nil with an error
+		texts[version], inside[version], _ = exporter.Exports(text) // nil with an error
 	})
 	evidence := texts.changesTo(inside, used, unfound, changes)
 	for place, pkg := range packages {
