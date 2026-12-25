@@ -187,11 +187,9 @@ func TestADirectoryAndAFileThatIsNotThereAreRefused(t *testing.T) {
 
 // The document has the name between the quotes of Go, as JSON holds no such byte.
 func TestTheLinesOfAFileWhoseNameIsNoTextAreGiven(t *testing.T) {
-	root := newDirectory(t)
 	const name = "x\xff/b.go"
-	if err := os.Mkdir(filepath.Join(root, "x\xff"), 0o750); err != nil {
-		t.Skipf("this system has no directory with such a name: %q", err)
-	}
+	nametest.Need(t, name)
+	root := newDirectory(t)
 	put(t, root, name, numberedLines(3))
 	quoted := legible.Quoted(name)
 
