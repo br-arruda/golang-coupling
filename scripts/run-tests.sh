@@ -5,9 +5,9 @@
 set -euo pipefail
 
 # The time that the tests of one package may take: `go test` ends the package, and names the test that it was in. Its own limit,
-# of ten minutes, was passed on Windows, where a program starts many times slower and the tests start thousands. This one lets
-# such a job end and tell where its time went, and still ends a package that takes twice what the slowest did then.
-limit=20m
+# of ten minutes, was passed on Windows, where a program starts many times slower and the tests start thousands. This one is
+# twice what the slowest package took there, of 431 seconds, as one run of a job may be much slower than another.
+limit=15m
 slowest=30
 
 all="$(mktemp)"
