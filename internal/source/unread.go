@@ -126,7 +126,7 @@ func (r *reader) unreadFor(by *unit, importPath string) *unread {
 	}
 	required, own := r.requirements.For(by.identity(), importPath)
 	if !own && len(required.Path) > len(found.pkg.ModulePath) {
-		if required.Replaced {
+		if r.requirements.areInDirectory(by.identity(), required) {
 			return found
 		}
 		return nil
@@ -179,17 +179,21 @@ func (d *Discovery) replaced() map[string]map[moduleFile]string {
 	if d.replacedBy == nil {
 		d.replacedBy = map[string]map[moduleFile]string{}
 		for _, each := range d.modules {
-			d.addReplaced(moduleFile{each.goMod, each.Dir})
+			d.addReplaced(moduleFile{each.goMod, each.Dir}, []string{each.goMod}, d.replacesFor(each, requirementsOf(each.goMod)))
 		}
 		for _, each := range d.workspaces {
-			d.addReplaced(moduleFile{each.goWork, each.directory})
+			d.addReplaced(moduleFile{each.goWork, each.directory}, d.requiredBy(each), nil)
 		}
 	}
 	return d.replacedBy
 }
 
-func (d *Discovery) addReplaced(by moduleFile) {
-	for _, each := range by.replacements(nil) {
+// addReplaced adds those of a file, for the go.mod that require what it replaces, but for what a go.work replaces by a published module.
+func (d *Discovery) addReplaced(by moduleFile, requiring []string, places map[string]string) {
+	for _, each := range by.replacements(requiring) {
+		if place, isPut := places[each.module]; isPut && !isDirectoryPath(place) {
+			continue
+		}
 		if d.replacedBy[each.module] == nil {
 			d.replacedBy[each.module] = map[moduleFile]string{}
 		}
@@ -298,12 +302,22 @@ func anyOf(imports map[asked]bool, is func(asked) bool) bool {
 	return false
 }
 
+// areInDirectory says whether the build takes from a directory what a package imports of a module that For told: by the go.mod of its
+// module or, when that one says nothing of it, by those of the others.
+func (r Requirements) areInDirectory(from coupling.Package, required coupling.Requirement) bool {
+	if _, isOwn := r.byModule[from.ModulePath][required.Path]; isOwn {
+		return r.inDirectory[from.ModulePath][required.Path]
+	}
+	return slices.ContainsFunc(slices.Collect(maps.Values(r.inDirectory)), func(each map[string]bool) bool { return each[required.Path] })
+}
+
 // arePublished says whether the build takes the packages of a module of the project from a published version, for the package that
-// imports one: its go.mod requires the module, and no replace nor go.work of the project puts the module in its directory. One that
-// another module of the project replaces so is of the project.
+// imports one: its go.mod requires the module, and no replace nor go.work of the project puts the module in its directory. A replace by a
+// published module, or for a version that is not required, puts it in none. One that another module of the project puts there is of the
+// project.
 func (r Requirements) arePublished(from coupling.Package, module Module) bool {
 	required := r.byModule[from.ModulePath][module.Path]
-	return required.Path != "" && !required.Replaced && from.ModulePath != module.Path &&
+	return required.Path != "" && !r.inDirectory[from.ModulePath][module.Path] && from.ModulePath != module.Path &&
 		!slices.Contains(slices.Collect(maps.Values(r.found.replaced()[module.Path])), module.Dir) &&
 		!slices.ContainsFunc(r.found.namedPlaces(), func(each namedPlace) bool { return each.module == "" && each.directory == module.Dir })
 }

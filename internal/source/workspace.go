@@ -6,8 +6,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-
-	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 const goWorkFile = "go.work"
@@ -74,14 +72,18 @@ func (d *Discovery) isOutOfWorkspace(module Module, home string) bool {
 
 // uses says whether the workspace has the module.
 func (w workspace) uses(module Module) bool {
-	return slices.ContainsFunc(directives(w.goWork, "use"), func(words []string) bool { return len(words) > 0 && w.at(words[0]) == module.Dir })
+	return slices.Contains(w.used(), module.Dir)
 }
 
-// markReplaced marks what the workspace replaces for this module, when it uses it.
-func (w workspace) markReplaced(module Module, required map[string]coupling.Requirement) {
-	if w.uses(module) {
-		markReplaced(required, w.goWork)
+// used are the directories of the modules that the workspace has.
+func (w workspace) used() []string {
+	var directories []string
+	for _, words := range directives(w.goWork, "use") {
+		if len(words) > 0 {
+			directories = append(directories, w.at(words[0]))
+		}
 	}
+	return directories
 }
 
 // at is the absolute path of a directory as the go.work writes it, from its own or whole.
