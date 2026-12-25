@@ -101,6 +101,43 @@ func (d *Discovery) written(importPath string) string {
 	return importPath
 }
 
+// AsNow gives, by their import paths here, those by which files write now the packages that are in the same directory with another path,
+// as after their module got another one. One whose path is of another package now stays as it is.
+func (d *Discovery) AsNow() map[string]string {
+	as := map[string]string{}
+	if d.Now == nil {
+		return as
+	}
+	at, isNow := map[string]string{}, map[string]bool{}
+	for _, each := range d.Now.Packages {
+		at[d.Now.fromRoot(each.Dir)], isNow[each.Written()] = each.Written(), true
+	}
+	for _, each := range d.Packages {
+		if written := at[d.fromRoot(each.Dir)]; written != "" && written != each.Written() && !isNow[each.Written()] {
+			as[each.ImportPath] = written
+		}
+	}
+	return as
+}
+
+// fromRoot is the path of a directory from the analyzed one.
+func (d *Discovery) fromRoot(directory string) string {
+	inside, err := filepath.Rel(d.Root, directory)
+	if err != nil {
+		return directory
+	}
+	return inside
+}
+
+// inTexts is the import path that stands for a package in the texts of types and of formulas, which a review compares: the one of now. So
+// nothing in these texts, as the order of some parts or what a long one is cut to, comes from a path that only this side has.
+func (r *reader) inTexts(importPath string) string {
+	if as, isAnother := r.asNow[importPath]; isAnother {
+		return as
+	}
+	return r.found.written(importPath)
+}
+
 // importedBy is an import path that a file of a module has.
 type importedBy struct{ module, written string }
 

@@ -54,6 +54,8 @@ type Discovery struct {
 	// NotCompared says that the reading is compared with no other one, so that it does not tell what only a comparison asks: in Reading,
 	// Lost, MayUse, Formulas and Lengths.
 	NotCompared bool
+	// Now is what was found at another moment, by which the texts of Reading name the packages, as AsNow tells; nil for none.
+	Now *Discovery
 	// lacksPackages says that an import names code of the project that is not there.
 	lacksPackages bool
 	// workspaces are the go.work files at and below the analyzed directory.

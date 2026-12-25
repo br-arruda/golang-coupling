@@ -39,6 +39,8 @@ type Options struct {
 	Present time.Time
 	// NotCompared says that no analysis of a revision is compared with this one, which then does not work out what only that asks.
 	NotCompared bool
+	// now is what was found in the directory now, for the analysis of a revision that is compared with it.
+	now *source.Discovery
 }
 
 // Analysis is all that an output needs to know of a directory.
@@ -135,7 +137,7 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	if err != nil {
 		return nil, err
 	}
-	found.NotCompared = o.NotCompared
+	found.NotCompared, found.Now = o.NotCompared, o.now
 	absent := lacks(found)
 	leaveOut(found, absent, settings)
 	if len(found.Packages) == 0 {
