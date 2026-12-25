@@ -211,6 +211,7 @@ func repositoryThatChanged(t *testing.T, first map[string]string, change func(co
 
 // Of the packages that it depends on, the one that the most commits changed with it, and not another that changes with it too.
 func TestTheDependencyThatAPackageChangesWithTheMostIsNamed(t *testing.T) {
+	t.Parallel()
 	limit := uint(1)
 	first := map[string]string{
 		"app/app.go": "package app\n\nimport (\n\t\"example.com/shop/a\"\n\t\"example.com/shop/b\"\n)\n\nvar _, _ = a.A, b.B\n", "a/a.go": "package a\n\nconst A = 1\n",

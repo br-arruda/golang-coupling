@@ -98,6 +98,7 @@ func TestACommitAtWhichOneOfThePackagesImportedTheOtherIsNoEvidenceOfAHiddenCoup
 
 // The module of the repository had another path, and so had its packages, or it was in no module at all.
 func TestAPackageIsImportedByThePathThatItHadAtTheCommit(t *testing.T) {
+	t.Parallel()
 	const older = "package billing\n\nimport \"example.com/older/internal/web\"\n"
 	for name, test := range map[string]struct {
 		goMod map[string]string
@@ -132,6 +133,7 @@ func TestAPackageIsImportedByThePathThatItHadAtTheCommit(t *testing.T) {
 
 // What cannot be read takes nothing away: the commits stay as evidence, and a note says so.
 func TestACommitWhoseFilesAPartialCloneLacksStaysAsEvidence(t *testing.T) {
+	t.Parallel()
 	repository := changingTogether(t, 5, func(commit int) map[string]string {
 		if commit < 3 {
 			return map[string]string{"internal/billing/tie.go": "package billing\n\nimport \"example.com/shop/internal/web\"\n"}
@@ -153,6 +155,7 @@ func TestACommitWhoseFilesAPartialCloneLacksStaysAsEvidence(t *testing.T) {
 }
 
 func TestToReadTheCommitsOfAPairWritesNothingInTheRepository(t *testing.T) {
+	t.Parallel()
 	repository := changingTogether(t, 5, func(int) map[string]string { return nil })
 	settle(t, repository)
 	before := stateOf(t, repository)
@@ -168,6 +171,7 @@ func TestToReadTheCommitsOfAPairWritesNothingInTheRepository(t *testing.T) {
 
 // The commits that the baseline is compared by are read in the same way.
 func TestAHiddenCouplingOfARevisionLeavesOutTheTiedCommitsToo(t *testing.T) {
+	t.Parallel()
 	repository := changingTogether(t, 5, func(commit int) map[string]string {
 		if commit < 2 {
 			return map[string]string{"internal/billing/tie.go": "package billing\n\nimport \"example.com/shop/internal/web\"\n"}

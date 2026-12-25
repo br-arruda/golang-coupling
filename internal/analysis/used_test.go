@@ -261,6 +261,7 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 }
 
 func TestAWideCommitCountsForAHubOnlyWhenItChangedWhatAnotherPackageUses(t *testing.T) {
+	t.Parallel()
 	wide := func(line string, files map[string]string) map[string]string {
 		for i := range 9 {
 			files[fmt.Sprintf("p%d/p.go", i)] = fmt.Sprintf("package p%d\n%s", i, line)
@@ -320,6 +321,7 @@ func wantOnlyCoupling(t *testing.T, got *analysis.Analysis, score float64, as co
 }
 
 func TestOnlyTheHubsAndThePackagesWhoseVariablesAreWrittenAreLookedAt(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, map[string]string{
 		"go.mod":         "module example.com/shop\n",
 		"a/a.go":         "package a\n\nimport (\n\t\"example.com/shop/hub\"\n\t\"example.com/shop/state\"\n)\n\nfunc init() { state.Now = hub.One() }\n",
@@ -344,6 +346,7 @@ func TestOnlyTheHubsAndThePackagesWhoseVariablesAreWrittenAreLookedAt(t *testing
 }
 
 func TestWhatOthersUseOfAHubIsNotToldByAHistoryThatIsNoEvidence(t *testing.T) {
+	t.Parallel()
 	wide := kit("func Make() any { return 1 }")
 	for i := range 9 {
 		wide[fmt.Sprintf("p%d/p.go", i)] = fmt.Sprintf("package p%d\n", i)
@@ -360,6 +363,7 @@ func TestWhatOthersUseOfAHubIsNotToldByAHistoryThatIsNoEvidence(t *testing.T) {
 }
 
 func TestTheEarlierFilesThatTheRepositoryLacksAreToldInANoteAndInTheIssuesThatNeedThem(t *testing.T) {
+	t.Parallel()
 	const why = ", because the earlier versions of the files of"
 	repository := repositoryOf(t, writesAVariable)
 	commitChanges(t, repository, 26, filepath.Join(repository, "internal", "rates", "now.go"))

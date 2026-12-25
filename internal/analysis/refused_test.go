@@ -27,6 +27,12 @@ func refuseThoseBelow(t *testing.T, project string) {
 func everySide(t *testing.T, project string) map[string]*analysis.Analysis {
 	t.Helper()
 	now, then, _, _ := comparedWith(t, project, "HEAD")
+	return withMoment(t, project, now, then)
+}
+
+// withMoment gives the two sides of a comparison of the project with its last commit, and that of the last point of its history.
+func withMoment(t *testing.T, project string, now, then *analysis.Analysis) map[string]*analysis.Analysis {
+	t.Helper()
 	moments := seriesOf(t, analysis.Options{Path: project, Present: present}, 1).Moments
 	moment, err := moments[len(moments)-1].Run(realDirectory(t))
 	if err != nil {
@@ -70,7 +76,8 @@ func TestARepositoryBelowThatGitRefusesIsToldAndHoldsTheGradeWhenItIsSparse(t *t
 			place := filepath.Join(project, "gen")
 			expect := func(when, note string, repositories int, grade balance.Grade) {
 				t.Helper()
-				for side, got := range everySide(t, project) {
+				now, then, _ := wantNoChange(t, project, 0)
+				for side, got := range withMoment(t, project, now, then) {
 					told := noteNamed(got.Manifest, "repositories-of-another-owner")
 					if told != note || got.Report.SparseNotAskedBelow != repositories || got.Report.Grade != grade {
 						t.Errorf("%s, of %s the note is\n%q, the grade %s and %d repositories hold it; want\n%q, %s and %d",
@@ -86,7 +93,6 @@ func TestARepositoryBelowThatGitRefusesIsToldAndHoldsTheGradeWhenItIsSparse(t *t
 			t.Run("sparse", func(t *testing.T) {
 				refuseThoseBelow(t, project)
 				expect("sparse", ofAnotherOwner+sparse+remedy, 1, balance.GradeB)
-				wantNoChange(t, project, 0)
 			})
 			git(t, place, "sparse-checkout", "disable")
 			if err := os.RemoveAll(filepath.Join(place, "b")); err != nil { // so that only the sign tells the two apart
@@ -95,7 +101,6 @@ func TestARepositoryBelowThatGitRefusesIsToldAndHoldsTheGradeWhenItIsSparse(t *t
 			t.Run("whole", func(t *testing.T) {
 				refuseThoseBelow(t, project)
 				expect("no more sparse", ofAnotherOwner+remedy, 0, balance.GradeA)
-				wantNoChange(t, project, 0)
 			})
 		})
 	}
@@ -103,6 +108,7 @@ func TestARepositoryBelowThatGitRefusesIsToldAndHoldsTheGradeWhenItIsSparse(t *t
 
 // What git refuses for another reason has no remedy that is known here, and the words of git say it.
 func TestARepositoryBelowThatGitCannotReadIsToldWithItsWords(t *testing.T) {
+	t.Parallel()
 	project := repositoryOf(t, shopOfParts(map[string]string{".gitignore": "gen/\n"}))
 	git(t, project, "clone", "--quiet", repositoryOf(t, partOfTheShop), "gen")
 	write(t, filepath.Join(project, "gen", ".git", "config"), "[core\n")

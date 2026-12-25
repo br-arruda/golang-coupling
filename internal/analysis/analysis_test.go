@@ -155,6 +155,7 @@ func TestADirectoryWhosePackagesCannotBeReadSaysSo(t *testing.T) {
 }
 
 func TestADirectoryThatCannotBeReadIsNotTakenForAConfigurationThatCannotBe(t *testing.T) {
+	t.Parallel()
 	const file = "[subdomains]\n"
 	for name, test := range map[string]struct {
 		mode   fs.FileMode
@@ -196,6 +197,7 @@ func TestAProjectOfOnePackageAndNoCouplingIsAnalyzed(t *testing.T) {
 }
 
 func TestAPathThatCannotBeAnalyzedIsAnErrorThatSaysWhich(t *testing.T) {
+	t.Parallel()
 	root := directoryOf(t, map[string]string{"notes/a.go": "package notes\n", "broken/.coupling.toml": "[subdomain]\n", "broken/go.mod": "module broken\n"})
 	missing, file, noModule, broken := filepath.Join(root, "missing"), filepath.Join(root, "notes", "a.go"), filepath.Join(root, "notes"), filepath.Join(root, "broken")
 	for _, test := range []struct {

@@ -105,6 +105,7 @@ func TestWhatTheSparseCheckoutOfARepositoryBelowLeavesOutIsToldOnBothSides(t *te
 
 // With no repository above it, a clone below is still one that git can be asked about.
 func TestWhatTheSparseCheckoutOfACloneLeavesOutIsToldInADirectoryThatIsInNoRepository(t *testing.T) {
+	t.Parallel()
 	root := directoryOf(t, shopOfParts(nil))
 	git(t, root, "clone", "--quiet", repositoryOf(t, partOfTheShop), "gen")
 	if got := run(t, analysis.Options{Path: root}); got.Report.NotCheckedOut != 0 || got.Report.Grade == balance.GradeA {

@@ -20,6 +20,7 @@ const (
 // Two modules of the project put another one in different directories, and none has the package there. The directory decides what
 // the configuration declares for it. Each project is analyzed many times, as an order that is not kept shows only in some of them.
 func TestAPackageThatWasNotReadIsWhereTheModuleThatImportsItPutsItsModule(t *testing.T) {
+	t.Parallel()
 	const replaces = "\nrequire example.com/x v1.0.0\n\nreplace example.com/x => "
 	const variable = "package hub\n\nimport \"example.com/x/dep\"\n\nvar X dep.S\n"
 	writer := func(hub string) string {
@@ -80,6 +81,7 @@ func TestAPackageThatWasNotReadIsWhereTheModuleThatImportsItPutsItsModule(t *tes
 // What is known of only one of the two places lowers nothing. The history of the other tells how much it changes, also in the wide
 // commits, as each may have changed the type.
 func TestAPackageThatIsInOneOfTwoPlacesIsAsVolatileAsTheMostVolatileOfThem(t *testing.T) {
+	t.Parallel()
 	files := func(commit int) map[string]string {
 		return map[string]string{"xb/dep/dep.go": fmt.Sprintf("package dep\n\ntype S struct{ B int; A [%d]int }\n", commit+2)}
 	}
@@ -125,6 +127,7 @@ func TestAPackageThatIsInOneOfTwoPlacesIsAsVolatileAsTheMostVolatileOfThem(t *te
 }
 
 func TestThePlaceOfAPackageThatIsNotThereIsTheOneOfTheModuleThatImportsIt(t *testing.T) {
+	t.Parallel()
 	const module = "module example.com/x\n"
 	told := func(names string) string {
 		if strings.Contains(names, " and ") {

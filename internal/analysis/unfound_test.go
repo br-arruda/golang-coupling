@@ -186,6 +186,7 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 
 // The hub has a type that embeds one from outside, and what thirty commits change is in the file beside it.
 func TestAFileForAnotherPlatformRaisesNoSeverityOfAHub(t *testing.T) {
+	t.Parallel()
 	users := usersOfHub(21, "var X = hub.New().Close()")
 	hub := "package hub\n\nimport \"os\"\n\ntype File struct{ *os.File }\n\nfunc New() *File { return nil }\n"
 	for beside, want := range map[string]balance.Severity{"": balance.Low, "//go:build windows\n\n": balance.Low, "//go:build windows || enterprise\n\n": balance.Medium} {

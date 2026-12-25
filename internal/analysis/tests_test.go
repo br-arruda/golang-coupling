@@ -202,6 +202,7 @@ func TestATestFileThatWasNotReadIsNoReasonToSayThatThereIsNone(t *testing.T) {
 }
 
 func TestTheTestsOfADirectoryOfAModuleAreRunFromIt(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"go.mod": "module example.com/all\n"}
 	for name, content := range map[string]string{"a.go": "package shop\n", "a_test.go": "package shop\n", "b/b_test.go": "package b\n\nimport _ \"example.com/all/shop\"\n"} {
 		files["shop/"+name] = content
@@ -214,6 +215,7 @@ func TestTheTestsOfADirectoryOfAModuleAreRunFromIt(t *testing.T) {
 }
 
 func TestADirectoryChangedWhenAGoFileOfItThatIsNoTestDid(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"go.mod": goModOfShop, "same/s.go": "package same\n"}
 	for _, each := range []string{"code", "gone", "tested", "generated", "broken"} {
 		files[each+"/a.go"] = "package " + each + "\n"

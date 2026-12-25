@@ -28,6 +28,7 @@ func checkoutOf(t *testing.T, repository string, options ...string) string {
 
 // Go cannot build a package with such a file, so what is said of it is true on both sides.
 func TestALinkIsUnchangedInACheckoutThatHasNoLinksAndNoChange(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", "web/web.go": "package web\n", "gen/gen.go": "package gen\n\nvar X int\n",
 		"shared/set.txt": writesTheGenerated, "to-set": "../shared/set.txt", "to-outside": "../../set.go",
@@ -109,6 +110,7 @@ func TestTheFilesThatASparseCheckoutLeavesOutAreToldAndKeepTheGradeAtABAtBest(t 
 }
 
 func TestASparseCheckoutWithNoPackageSaysHowManyFilesItLeavesOut(t *testing.T) {
+	t.Parallel()
 	_, err := analysis.Run(analysis.Options{Path: sparseShop(t, repositoryOf(t, shopWithACommand), "docs"), Typed: ".", Present: present})
 
 	want := "no Go package was found in .: 4 Go files were passed over (left out by the configuration: 1, not in the checkout, which is sparse: 3)"
@@ -153,6 +155,7 @@ func TestWhatASparseCheckoutLeavesOutIsLeftOutOfTheRevisionToo(t *testing.T) {
 
 // Each is told for one reason, which is that of a whole checkout for a file that no review compares.
 func TestAChangedFileThatASparseCheckoutLeavesOutIsToldAsSuch(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, shopWithACommand)
 	for _, file := range []string{
 		"cmd/shop/main.go", "internal/gen/gen.go", "internal/gen/x_test.go", "internal/gen/_old.go", "internal/out/out.go", "internal/testdata/no.go", "internal/new/new.go",
@@ -641,6 +644,7 @@ const (
 
 // A copy with no repository has no index that names the submodule: what is there says that something is missing.
 func TestAPackageThatIsImportedAndIsNotThereKeepsTheGradeAtABAtBest(t *testing.T) {
+	t.Parallel()
 	files := writingTheGenerated()
 	for name, root := range map[string]string{"a copy with no repository": directoryOf(t, files), "a repository": repositoryOf(t, files)} {
 		got := run(t, analysis.Options{Path: root, AllIssues: true, Present: present})
@@ -666,6 +670,7 @@ const nothingToLeaveOut = "1 package, module or submodule (./gen) with which the
 // The grade is that of the same project with the code generated, as the configuration leaves it out there too. That it was not there
 // is told, and the pattern is not said to be wrong.
 func TestAPackageThatTheConfigurationLeavesOutAndThatIsNotThereIsTold(t *testing.T) {
+	t.Parallel()
 	files := writingTheGenerated()
 	declared := strings.Replace(files[".coupling.toml"], "'gen'", "'gen/pb', '**/pb'", 1) // they select the package too, and are no mistake
 	files["web/web.go"] = "package web\n\nimport \"example.com/shop/gen/pb\"\n\nfunc Set() { pb.X = 1 }\n"
@@ -723,6 +728,7 @@ func TestADirectoryThatTheConfigurationLeavesOutAndThatIsClosedIsToldOnlyAsClose
 }
 
 func TestASubmoduleThatTheConfigurationLeavesOutAndThatIsNotCheckedOutIsToldWhereTheProjectUsesIt(t *testing.T) {
+	t.Parallel()
 	files := writingTheGenerated()
 	files[".coupling.toml"] += "[analysis]\nexclude = ['gen/**', 'ui/**']\n"
 	repository := repositoryOf(t, files)
@@ -738,6 +744,7 @@ func TestASubmoduleThatTheConfigurationLeavesOutAndThatIsNotCheckedOutIsToldWher
 
 // Whether the generator ran changes nothing of what a change made.
 func TestAPackageThatTheConfigurationLeavesOutMakesNoIssueOfAChangeWhetherItIsThereOrNot(t *testing.T) {
+	t.Parallel()
 	files := writingTheGenerated()
 	files[".coupling.toml"], files[".gitignore"] = files[".coupling.toml"]+"[analysis]\nexclude = ['gen/**']\n", "gen/\n"
 	repository := repositoryOf(t, files)
@@ -772,6 +779,7 @@ func TestAPackageThatTheConfigurationLeavesOutMakesNoIssueOfAChangeWhetherItIsTh
 
 // The package may be one that a sparse checkout leaves out, which only the index tells.
 func TestAPackageThatIsNotThereIsNotSaidToBeGeneratedBeforeTheIndexIsRead(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, writingTheGenerated())
 	write(t, filepath.Join(repository, ".git", "index"), "DIRC\x00\x00\x00\x09\x00\x00\x00\x00")
 
@@ -864,6 +872,7 @@ func TestAPackageBelowTestdataThatTheConfigurationLeavesOutIsNotRead(t *testing.
 }
 
 func TestAReviewReadsThePackagesBelowTestdataThatAreImportedOnBothSides(t *testing.T) {
+	t.Parallel()
 	files := writingTheGenerated()
 	files["web/web.go"] = "package web\n\nimport \"example.com/shop/testdata/gen\"\n\nfunc Set() { gen.X = 1 }\n"
 	files["testdata/gen/gen.go"] = "package gen\n\nvar X int\n"
@@ -884,6 +893,7 @@ func TestAReviewReadsThePackagesBelowTestdataThatAreImportedOnBothSides(t *testi
 
 // What the revision lacked is told once, whatever the reason: the notes of the others are about what is to be done now.
 func TestAComparisonTellsAModuleThatTheRevisionLacked(t *testing.T) {
+	t.Parallel()
 	files := writingTheGenerated()
 	files["go.mod"] = "module example.com/shop\n\nrequire example.com/x v1.0.0\n\nreplace example.com/x => ./third/x\n"
 	files["web/web.go"] = "package web\n\nimport \"example.com/x/gen\"\n\nfunc Set() { gen.X = 1 }\n"
@@ -901,6 +911,7 @@ func TestAComparisonTellsAModuleThatTheRevisionLacked(t *testing.T) {
 }
 
 func TestAPackageBehindALinkToItsDirectoryIsThereAndIsNotSearched(t *testing.T) {
+	t.Parallel()
 	files := writingTheGenerated()
 	files["_real/gen.go"] = "package gen\n\nvar X int\n"
 	root := directoryOf(t, files)
@@ -952,6 +963,7 @@ func TestCodeInADirectoryThatCannotBeReadKeepsTheGradeAtABAtBest(t *testing.T) {
 
 // The review says that the package is gone, and nobody has to generate it.
 func TestAReviewTellsAPackageThatTheChangeRemovedOnlyAsRemoved(t *testing.T) {
+	t.Parallel()
 	files := writingTheGenerated()
 	files["gen/gen.go"] = "package gen\n\nvar X int\n"
 	repository := repositoryOf(t, files)

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -272,11 +273,43 @@ func inDirectories[T any](cases map[string]T) map[string]string {
 
 // below gives these files in a directory, whose modules have paths of their own there: example.com/shop is example.com/<directory>/shop.
 func below(directory string, files map[string]string) map[string]string {
+	paths := strings.NewReplacer("example.com/", "example.com/"+directory+"/", "ex.com/", "ex.com/"+directory+"/")
 	moved := map[string]string{}
 	for name, content := range files {
-		moved[directory+"/"+name] = strings.ReplaceAll(content, "example.com/", "example.com/"+directory+"/")
+		moved[directory+"/"+name] = paths.Replace(content)
 	}
 	return moved
+}
+
+// became is what a case has at the revision, and what it has now in the place of it.
+type became struct{ before, now map[string]string }
+
+// repositoryOfCases is a repository with a commit of these files and one of what each case has at the revision, in its directory,
+// but for what git ignores by this pattern: the name of a directory with "/" after it, or one of files. The working tree has then
+// what each has now. With a commit for each, none is so wide that the history is not read.
+func repositoryOfCases(t *testing.T, ignored string, files map[string]string, cases map[string]became) string {
+	t.Helper()
+	isIgnored := func(name string) bool {
+		isOne, err := path.Match(ignored, path.Base(name))
+		return err == nil && isOne || strings.HasSuffix(ignored, "/") && strings.Contains(name, "/"+ignored)
+	}
+	directories := slices.Sorted(maps.Keys(cases))
+	var commits []map[string]string
+	for _, directory := range directories {
+		commit := below(directory, cases[directory].before)
+		maps.DeleteFunc(commit, func(name, _ string) bool { return isIgnored(name) })
+		commits = append(commits, commit)
+	}
+	repository := repositoryAfter(t, together(files, map[string]string{".gitignore": ignored + "\n"}), commits...)
+	for _, directory := range directories {
+		if err := os.RemoveAll(filepath.Join(repository, directory)); err != nil {
+			t.Fatal(err)
+		}
+		for file, content := range below(directory, cases[directory].now) {
+			write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
+		}
+	}
+	return repository
 }
 
 func write(t *testing.T, file, content string) {
