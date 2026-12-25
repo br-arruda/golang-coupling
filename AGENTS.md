@@ -47,7 +47,7 @@ The command prints the report, or one of these in its place:
 | `--ai` | A short text for a coding agent |
 | `--check` | A quality gate, which fails with the exit code 1 |
 | `--baseline REF` | The issues that are new, resolved or worsened since a revision; with `--check`, a gate on them |
-| `--changed-since REF` | What changed since a revision in what each package declares |
+| `--changed-since REF` | What changed since a revision: the issues that the change made, and what each package declares |
 | `--history[=N]` | The grade at commits spread across the window of the history |
 | `--hotspots[=N]` | The packages to look at first |
 | `--impact PACKAGE` | What a change of a package would reach |
