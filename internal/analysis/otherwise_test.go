@@ -240,6 +240,35 @@ func TestAValueThatIsNotKnownMayBeAnotherWhenWhatItRestsOnChanged(t *testing.T) 
 			was: "import (\n\t\"gopkg.in/yaml.v3\"\n\tk \"example.org/yaml\"\n)\n\nvar _ = k.A\n\nconst n = yaml.Max\n\nconst N = n",
 			is:  "import (\n\t\"gopkg.in/yaml.v3\"\n\tk \"example.org/v2/yaml\"\n)\n\nvar _ = k.A\n\nconst n = yaml.Max\n\nconst N = n", want: "_" + inside,
 		},
+		"a key of a literal beside a dot": {
+			was: "import (\n\t\"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = math.Pi\n\nconst N = len([...]k.T{{Name: 1}, {Name: 2}})\n\nvar V [len([1]k.T{{Name: 1}})]int\n\nvar W = [...]k.T{{Name: 1}}",
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nconst N = len([...]k.T{{Name: 1}, {Name: 2}})\n\nvar V [len([1]k.T{{Name: 1}})]int\n\nvar W = [...]k.T{{Name: 1}}",
+		},
+		"a key that may be of an embedded type beside a dot": {
+			was: "import (\n\t\"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = math.Pi\n\ntype t struct{ k.E }\n\nconst N = len([...]t{{Name: 1}})\n\nconst O = len([...]*t{{Name: 1}})",
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\ntype t struct{ k.E }\n\nconst N = len([...]t{{Name: 1}})\n\nconst O = len([...]*t{{Name: 1}})",
+		},
+		"a field of what was not read beside a dot": {
+			was: "import (\n\t\"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = math.Pi\n\nconst N = len(k.V.Names)\n\nvar V [len(k.V.Of.Names)]int",
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nconst N = len(k.V.Names)\n\nvar V [len(k.V.Of.Names)]int",
+		},
+		"a member and a label in a function beside a dot": {
+			was: "import (\n\t\"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = math.Pi\n\nconst N = len([...]func(){func() {\nEach:\n\tfor {\n\t\tk.F().Do(k.T.Do, func(X int) { type T struct{ F k.T; g interface{ Do() } } })\n\t\tbreak Each\n\t}\n}})",
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nconst N = len([...]func(){func() {\nEach:\n\tfor {\n\t\tk.F().Do(k.T.Do, func(X int) { type T struct{ F k.T; g interface{ Do() } } })\n\t\tbreak Each\n\t}\n}})",
+		},
+		"a dot for the package of a value that has the field": {
+			was: "import \"example.org/kit\"\n\nconst N = len(kit.V.Names)\n\nvar A [len(kit.V.Of.Names)]int",
+			is:  "import . \"example.org/kit\"\n\nconst N = len(V.Names)\n\nvar A [len(V.Of.Names)]int",
+		},
+		"the field of another value of a package with a dot": {
+			was: "import . \"example.org/kit\"\n\nconst n = len(V.Names)\n\nconst N = n\n\nvar A [n]int",
+			is:  "import . \"example.org/kit\"\n\nconst n = len(W.Names)\n\nconst N = n\n\nvar A [n]int", want: "A" + unsure + ", N" + unsure + ", n" + inside,
+		},
+		// The text of a declaration has the key of a literal as it is written, which may be a field, so n, o and p are told (ADR-008).
+		"an index with a dot": {
+			was: "import (\n\t\"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = math.Pi\n\nconst n = len([...]k.T{math.MaxInt8: {Name: 1}})\n\nconst o = len(k.V[map[float64]k.T{math.Pi: {}}[1].Of].Names)\n\nconst p = len(k.V[[]*[4]int{{math.MaxInt8: 1}}[0][1]].Names)\n\nconst N, O, P = n, o, p",
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nconst n = len([...]k.T{MaxInt8: {Name: 1}})\n\nconst o = len(k.V[map[float64]k.T{Pi: {}}[1].Of].Names)\n\nconst p = len(k.V[[]*[4]int{{MaxInt8: 1}}[0][1]].Names)\n\nconst N, O, P = n, o, p", want: "n" + inside + ", o" + inside + ", p" + inside,
+		},
 		"another that changed":           {was: eight + "const N = n\n\nconst o = math.MaxInt8", is: eight + "const N = n\n\nconst o = math.MaxInt16", want: "o" + inside},
 		"a type in it that is as it was": {was: m + "type K int\n\nconst n K = math.MaxInt8\n\nconst N = n\n\nvar V [n]K", is: m + "type K int\n\nfunc (K) M() {}\n\nconst n K = math.MaxInt8\n\nconst N = n\n\nvar V [n]K", want: "K.M" + added},
 	})

@@ -18,6 +18,7 @@ type formulas struct {
 	*judge
 	written map[types.Object]writtenValue
 	told    map[types.Object]formula
+	members map[*ast.Ident]bool // the names that only the value or the type before them gives a meaning to
 	// unknown is how many names were written of which nothing tells the value.
 	unknown int
 }
@@ -35,7 +36,7 @@ type writtenValue struct {
 
 // keepFormulas keeps those of the constants at the top of a package and of the lengths of its arrays, where they are not known.
 func (j *judge) keepFormulas() {
-	f := &formulas{judge: j, written: givenAtTop(j.checked), told: map[types.Object]formula{}}
+	f := &formulas{judge: j, written: givenAtTop(j.checked), told: map[types.Object]formula{}, members: map[*ast.Ident]bool{}}
 	scope := j.pkg.types.Scope()
 	for _, name := range scope.Names() {
 		if object, ok := scope.Lookup(name).(*types.Const); ok && j.unsureConstants[object] {
@@ -117,7 +118,9 @@ func (f *formulas) text(node ast.Node, place int) string {
 		if qualifier, ok := node.X.(*ast.Ident); ok {
 			switch meant := f.info.Uses[qualifier].(type) {
 			case nil:
-				return f.packageOf(qualifier) + "." + node.Sel.Name
+				if f.dotted(qualifier) == "" {
+					return f.packageOf(qualifier) + "." + node.Sel.Name
+				}
 			case *types.PkgName:
 				if f.info.Uses[node.Sel] == nil {
 					f.unknown++
@@ -157,6 +160,14 @@ func (f *formulas) packageOf(name *ast.Ident) string {
 	return Known{}.anyOf(giving)
 }
 
+// dotted writes the package that a name that nothing declares is of, when the file has an import with a dot, empty for none.
+func (f *formulas) dotted(name *ast.Ident) string {
+	if !name.IsExported() {
+		return ""
+	}
+	return Known{}.anyOf(f.importsAround(name, func(given *ast.Ident) bool { return given != nil && given.Name == dot }))
+}
+
 // importsAround are the paths that the file of a name imports, of those whose own name, nil where the file gives none, is as wanted.
 func (f *formulas) importsAround(name *ast.Ident, isWanted func(given *ast.Ident) bool) []string {
 	var paths []string
@@ -181,6 +192,10 @@ func (f *formulas) parts(node ast.Node, place int) string {
 		text.WriteString(node.Op.String())
 	case *ast.UnaryExpr:
 		text.WriteString(node.Op.String())
+	case *ast.SelectorExpr:
+		f.members[node.Sel] = true
+	case *ast.CompositeLit:
+		f.keepMembers(node)
 	}
 	text.WriteString("(")
 	ast.Inspect(node, func(part ast.Node) bool {
@@ -193,15 +208,27 @@ func (f *formulas) parts(node ast.Node, place int) string {
 	return text.String()
 }
 
+// keepMembers keeps the keys of a literal that may be fields: those of one that is known to be no array, slice or map, or is not known.
+func (f *formulas) keepMembers(literal *ast.CompositeLit) {
+	switch underlying(pointedBy(f.info.TypeOf(literal))).(type) {
+	case *types.Array, *types.Slice, *types.Map:
+		return
+	}
+	for _, key := range keysOf(literal) {
+		if name, ok := key.(*ast.Ident); ok {
+			f.members[name] = true
+		}
+	}
+}
+
 func (f *formulas) named(name *ast.Ident, place int) string {
 	object := f.info.Uses[name]
 	switch {
 	case object == nil:
 		if f.info.Defs[name] == nil {
 			f.unknown++
-			dotted := f.importsAround(name, func(given *ast.Ident) bool { return given != nil && given.Name == dot })
-			if name.IsExported() && len(dotted) > 0 {
-				return Known{}.anyOf(dotted) + "." + name.Name
+			if from := f.dotted(name); from != "" && !f.members[name] {
+				return from + "." + name.Name
 			}
 		}
 		return name.Name
