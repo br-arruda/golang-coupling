@@ -181,6 +181,21 @@ func isWithin(directory, path string) bool {
 	return err == nil && filepath.IsLocal(inside)
 }
 
+func directoryName(root, directory string) string {
+	return coupling.DirectoryName(pathFrom(root, directory))
+}
+
+// unreadPackages are the names of the directories of these packages, by import path.
+func unreadPackages(root string, all []source.Unread) map[string]string {
+	names := map[string]string{}
+	for _, each := range all {
+		if each.ImportPath != "" {
+			names[each.ImportPath] = directoryName(root, each.Directory)
+		}
+	}
+	return names
+}
+
 // unread is the code that the project is built with and that was not read, by the names of the directories where it would be,
 // but for what the configuration would leave out.
 type unread struct {
@@ -197,7 +212,7 @@ func unreadIn(settings rules, root string, all []source.Unread) unread {
 		if settings.Excludes(filepath.Join(each.Directory, "any.go")) {
 			continue
 		}
-		name, place := coupling.DirectoryName(pathFrom(root, each.Directory)), settings.placeOf(each.Directory)
+		name, place := directoryName(root, each.Directory), settings.placeOf(each.Directory)
 		isThere := func(file string) bool { _, err := os.Stat(filepath.Join(place, file)); return err == nil }
 		switch {
 		case each.Why == source.Published:

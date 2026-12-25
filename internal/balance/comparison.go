@@ -2,7 +2,6 @@ package balance
 
 import (
 	"cmp"
-	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -83,26 +82,33 @@ func Compare(before, after Report) Comparison {
 	return comparison
 }
 
-// SetAside is the comparison with the issues about these packages of the later project, by their import paths, as not compared:
-// what changed in them is not known. One that counts the couplings of a package is also about the packages of these.
-func (c Comparison) SetAside(unsure map[string]bool, project *coupling.Project) Comparison {
-	if len(unsure) == 0 {
+// Ends are the import paths of the two packages of a coupling.
+type Ends struct{ Source, Target string }
+
+// Unsure is what of the later project cannot be compared, as what it was is not known: every coupling of some packages, by their
+// import paths, and some couplings.
+type Unsure struct {
+	Packages  map[string]bool
+	Couplings map[Ends]bool
+}
+
+// SetAside is the comparison with the issues about these couplings of the later project as not compared. One that counts the
+// couplings of a package is about each of them.
+func (c Comparison) SetAside(unsure Unsure, project *coupling.Project) Comparison {
+	if len(unsure.Packages)+len(unsure.Couplings) == 0 {
 		return c
 	}
-	near := maps.Clone(unsure)
+	near := map[string]bool{}
 	for _, each := range project.Couplings() {
-		if unsure[each.Source.ImportPath] {
-			near[each.Target.ImportPath] = true
-		}
-		if unsure[each.Target.ImportPath] {
-			near[each.Source.ImportPath] = true
+		if ends := (Ends{each.Source.ImportPath, each.Target.ImportPath}); unsure.has(ends) {
+			near[ends.Source], near[ends.Target] = true, true
 		}
 	}
 	isUnsure := func(issue Issue) bool {
 		if issue.Kind == HighEfferentCoupling || issue.Kind == HighAfferentCoupling {
 			return near[issue.Source] || near[issue.Target]
 		}
-		return unsure[issue.Source] || unsure[issue.Target]
+		return unsure.has(Ends{issue.Source, issue.Target})
 	}
 	var worsened []Issue
 	c.Worsened = slices.DeleteFunc(slices.Clone(c.Worsened), func(each Change) bool {
@@ -117,6 +123,10 @@ func (c Comparison) SetAside(unsure map[string]bool, project *coupling.Project) 
 	c.NotCompared = slices.Concat(of(c.New, true), worsened, of(c.Resolved, true))
 	c.New, c.Resolved = of(c.New, false), of(c.Resolved, false)
 	return c
+}
+
+func (u Unsure) has(ends Ends) bool {
+	return u.Packages[ends.Source] || u.Packages[ends.Target] || u.Couplings[ends]
 }
 
 // pairsOf gives, by its place in the later report, the place in the earlier one of each issue that is in both. An issue is

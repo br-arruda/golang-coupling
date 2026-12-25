@@ -23,7 +23,7 @@ type ties struct {
 	// copied is what stands for the repository in the copy.
 	copied string
 	// byPath are the directories of the modules of the copy, by the paths of the modules, and byModule those of the modules of now,
-	// each of one at most. The unknown ones are those for which more than one is as good as another.
+	// each of one at most. The unknown ones are those that may have been at a place of which nobody knows whose it is.
 	byPath   map[string][]string
 	byModule map[source.Module]string
 	unknown  map[source.Module]bool
@@ -69,8 +69,9 @@ type claim struct {
 }
 
 // tieAll gives each module of now its place, and each place to one module: of the claims to the same place and of those of the
-// same module, the strongest one wins, and then every other claim to that place and of that module falls. Where nothing tells
-// two of them apart, nobody knows which module was there: it is given to none, and their modules are not known.
+// same module, the strongest one wins, and then every other claim to that place and of that module falls. Where none of them is
+// stronger than each of the others, nobody knows which module was there: the place is given to none, and every module with a
+// claim that falls with it is not known, unless it has another place.
 func (t *ties) tieAll() {
 	var open []*claim
 	for _, module := range t.now.Modules {
@@ -89,13 +90,17 @@ func (t *ties) tieAll() {
 		for _, each := range given {
 			t.byModule[each.module] = each.place
 		}
-		if len(given) == 0 { // each of the strongest has one that is as strong
-			for _, each := range unsure {
-				t.unknown[each.module] = true
-			}
+		isKnown := len(given) > 0
+		if !isKnown {
 			given = unsure
 		}
-		open = slices.DeleteFunc(open, func(one *claim) bool { return slices.ContainsFunc(given, one.isAgainst) })
+		open = slices.DeleteFunc(open, func(one *claim) bool {
+			falls := slices.ContainsFunc(given, one.isAgainst)
+			if falls && !isKnown {
+				t.unknown[one.module] = true
+			}
+			return falls
+		})
 	}
 }
 
@@ -115,16 +120,16 @@ func (t *ties) standing(one *claim, among []*claim) int {
 	return standing
 }
 
-// compare is 1 when the first claim is the stronger one, -1 when it is the weaker and 0 when nothing tells: by the packages that
-// are there, then by the files, then by the path, as that is what names a module for Go, and then by the one that did not move.
+// compare is 1 when the first claim is the stronger one, -1 when it is the weaker and 0 when nobody can say. The files that are the
+// same are observed, and come first. The others are only signs, which tell nothing when they contradict one another: the packages
+// by their names, the path, as that is what names a module for Go, and the directory that the module did not leave.
 func (t *ties) compare(one, other *claim) int {
-	if by := cmp.Compare(one.packages, other.packages); by != 0 {
-		return by
-	}
 	if by := cmp.Compare(t.filesOf(one), t.filesOf(other)); by != 0 {
 		return by
 	}
-	return cmp.Or(compareBool(one.hasPath, other.hasPath), compareBool(one.stayed, other.stayed))
+	signs := []int{cmp.Compare(one.packages, other.packages), compareBool(one.hasPath, other.hasPath), compareBool(one.stayed, other.stayed)}
+	ahead, behind := slices.Max(signs), slices.Min(signs)
+	return max(ahead, 0) + min(behind, 0)
 }
 
 func compareBool(one, other bool) int {

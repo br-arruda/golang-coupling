@@ -3,12 +3,14 @@ package analysis
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -93,7 +95,7 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
-	then.tellNotRead(now.notRead)
+	then.tellNotRead(slices.Concat(now.notRead, then.tellUnknown(now)))
 	return then, nil
 }
 
@@ -138,7 +140,8 @@ func (r *Revision) run(directory string, now *source.Discovery, told func(taken)
 		return nil, made.explain(err, r.options, r.name)
 	}
 	read := what.withoutUnused(got.found)
-	got.Unsure = r.packagesOf(read.unsure, now)
+	got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now), Couplings: map[balance.Ends]bool{}}
+	got.ofNoRevision = r.packagesOf(slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure), now)
 	got.Manifest.Notes = append(got.Manifest.Notes, r.notesOf(made, without, read, told(read))...)
 	return got, nil
 }
@@ -148,10 +151,13 @@ func (r *Revision) packagesOf(files []string, now *source.Discovery) map[string]
 	if len(files) == 0 {
 		return nil
 	}
-	packages := map[string]bool{}
+	isOne, packages := map[string]bool{}, map[string]bool{}
+	for _, each := range files {
+		isOne[each] = true
+	}
 	for _, pkg := range now.Packages {
 		for _, file := range pkg.Files {
-			if slices.Contains(files, pathFrom(r.root, file.Path)) {
+			if isOne[pathFrom(r.root, file.Path)] {
 				packages[pkg.ImportPath] = true
 			}
 		}
@@ -159,10 +165,13 @@ func (r *Revision) packagesOf(files []string, now *source.Discovery) map[string]
 	return packages
 }
 
+// ofNoRevision is the name of the note of the files that no revision has.
+const ofNoRevision = "files-of-no-revision"
+
 // notesOf tell what the copy has that the revision had not, in these words, and what it does not have of the revision.
 func (r *Revision) notesOf(made revisionCopy, without absent, what taken, told string) []manifest.Note {
 	return slices.DeleteFunc([]manifest.Note{
-		{Name: "files-of-no-revision", Text: told},
+		{Name: ofNoRevision, Text: told},
 		{Name: "links-and-submodules", Text: r.notReadOf(made.passedOver.Links, without.gone, what)},
 	}, func(each manifest.Note) bool { return each.Text == "" })
 }

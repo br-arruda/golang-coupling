@@ -60,14 +60,19 @@ type Analysis struct {
 	Outside balance.Outside
 	// Manifest is what was not looked at.
 	Manifest manifest.Manifest
-	// Unsure are the packages, by their import paths, with code that no revision has and of which nobody knows where it was, when
-	// this is the analysis of a revision for a comparison with now: what changed in their couplings is not known.
-	Unsure map[string]bool
+	// Unsure is what of now nobody can compare with the revision that this is the analysis of, as nobody knows where it was, or what
+	// it was, for code that no revision has.
+	Unsure balance.Unsure
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
 	ConfigurationFile string
 	// found is what there was to read, and notRead the packages and the modules of the project that it lacks, by their names.
 	found   *source.Discovery
 	notRead []string
+	// unread are the names of the directories of the packages that were not read, by import path, and lacks what was not found.
+	unread map[string]string
+	lacks  map[lack]bool
+	// ofNoRevision are the packages of now, by import path, with a file that no revision has, when this is the analysis of one.
+	ofNoRevision map[string]bool
 }
 
 // Run analyzes a directory. A path that is no directory of a Go module, one with no package to read and a configuration that
@@ -135,6 +140,8 @@ func (o Options) analyze(settings rules, lacks lacks, reader historyReader) (*An
 		ConfigurationFile: settings.File(),
 		found:             found,
 		notRead:           notRead,
+		unread:            unreadPackages(found.Root, reading.Unread),
+		lacks:             lacksIn(reading),
 	}, nil
 }
 
