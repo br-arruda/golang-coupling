@@ -153,9 +153,9 @@ func (t *through) setFrom(variable *types.Var, followed map[types.Object]bool) {
 
 // declarationOf is the one at the top of its package that has an object: a field and a method of an interface are in the one of
 // their type. There is none for those of a value whose type has no name, as that value is a giver too.
-func (t *through) declarationOf(object types.Object, pkg *unit) (coupling.WrittenType, bool) {
-	written := coupling.WrittenType{Package: pkg.identity(), Name: t.nameOf(object)}
-	if owner := t.owners[object].name; owner != "" {
+func (r *reader) declarationOf(object types.Object, pkg *unit) (coupling.WrittenType, bool) {
+	written := coupling.WrittenType{Package: pkg.identity(), Name: r.nameOf(object)}
+	if owner := r.owners[object].name; owner != "" {
 		written.Name, _, _ = strings.Cut(owner, ".")
 		_, isType := pkg.types.Scope().Lookup(written.Name).(*types.TypeName)
 		return written, isType

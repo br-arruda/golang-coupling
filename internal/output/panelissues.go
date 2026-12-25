@@ -2,6 +2,7 @@ package output
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
@@ -154,6 +155,9 @@ func (p panelIssues) of(issue balance.Issue) []panelEvidence {
 	}
 	if together, ok := issue.FilesTogether(p.coChanges); ok {
 		what := numbered(together.Commits, "changed in %d commit together with the other", "changed in %d commits together with the other")
+		if together.Tied > 0 {
+			what += fmt.Sprintf(", %d of them with an import between the packages", together.Tied)
+		}
 		return []panelEvidence{{File: together.FirstFile, What: what}, {File: together.SecondFile, What: what}}
 	}
 	return listOf(strongestFirst(p.references[tie{issue.Source, issue.Target}]), placeInWords)

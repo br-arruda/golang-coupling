@@ -119,8 +119,12 @@ func (a AI) together() string {
 }
 
 func (a AI) pairText(pair balance.CoChange) string {
-	text := fmt.Sprintf("%s ↔ %s (%s%d co-changes, %d%% ratio)",
-		legible.Name(pair.FirstFile), legible.Name(pair.SecondFile), atLeast(pair.HistoryCut), pair.Commits, pair.Percentage())
+	tied := ""
+	if pair.Tied > 0 {
+		tied = fmt.Sprintf(", %d of them with an import between the packages", pair.Tied)
+	}
+	text := fmt.Sprintf("%s ↔ %s (%s%d co-changes%s, %d%% ratio)",
+		legible.Name(pair.FirstFile), legible.Name(pair.SecondFile), atLeast(pair.HistoryCut), pair.Commits, tied, pair.Percentage())
 	if a.isOfHiddenCoupling(pair) {
 		text += " — Hidden Coupling: no reference between their packages"
 	}

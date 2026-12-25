@@ -58,6 +58,12 @@ func (r *reader) target(importPath string) coupling.Package {
 	return coupling.Package{ImportPath: importPath}
 }
 
+// nameUse is a use of a name of a package that is not known yet: the reference that it makes, and what is declared with it.
+type nameUse struct {
+	reference coupling.Reference
+	of        declaredWith
+}
+
 // addOutside adds the reference of a name of a package that was not read, which the package in front of it tells. When
 // nothing declares what is in front, the name waits until the whole file is read. A name that a package of the project
 // lacks may be declared in what was not read of it, and is counted.
@@ -67,78 +73,35 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 		return
 	}
 	reference := u.referenceAt(u.outsideKind(place{selector, around}.withoutParentheses()), selector.Sel.Name, selector.Sel.Pos())
+	of := declaredWithName(selector.Sel, around)
 	meaning := u.meaningOf(qualifier, around)
 	if meaning == nil || meaning.Parent() == types.Universe {
-		u.undeclared[qualifier.Name] = append(u.undeclared[qualifier.Name], reference)
+		u.undeclared[qualifier.Name] = append(u.undeclared[qualifier.Name], nameUse{reference, of})
 		return
 	}
 	pkg, ok := meaning.(*types.PkgName)
-	if !ok || pkg.Imported().Path() == cgo {
+	if !ok {
+		return
+	}
+	if pkg.Imported().Path() == cgo {
+		u.explainBy(of, reason{isOutside: true})
 		return
 	}
 	switch importPath := pkg.Imported().Path(); {
 	case u.byPath[importPath] == nil:
 		u.used[qualifier.Name] = true
 		u.add(u.target(importPath), reference)
+		u.explainByImport(of, importPath, reference.Name)
 	case pkg.Imported().Scope().Lookup(selector.Sel.Name) != nil:
 		u.used[qualifier.Name] = true // addUse adds the reference
 	default:
 		u.lacking[importPath] = true
-		if !u.isTrusted(importPath, u.pkg) { // of any other package it is a mistake of the code
+		u.explainByImport(of, importPath, reference.Name)
+		if !u.isTrusted(importPath, u.pkg) && !u.isGenerated { // of any other package it is a mistake of the code
 			u.missing[importPath+"."+selector.Sel.Name] = true
 			u.byPath[importPath].unfound[selector.Sel.Name] = true
-			u.lose(selector.Sel, importPath, around)
 			u.addWriteOf(qualifier.Name, importPath, reference)
 		}
-	}
-}
-
-// lose keeps a name of another package that was not found for each variable, field or type that is declared with it.
-func (u *user) lose(name *ast.Ident, importPath string, around []ast.Node) {
-	declared := []*ast.Ident{name} // of a field that is embedded, whose name it is
-	lost := coupling.WrittenType{Package: u.target(importPath), Name: name.Name}
-	for _, node := range slices.Backward(around) {
-		if names, ok := declaredWith(node); ok {
-			declared = append(declared, names...)
-			if !isWrittenAsType(name, around, node) {
-				lost.Gives = coupling.GivingUnfound
-			}
-			break
-		}
-	}
-	for _, each := range declared {
-		u.pkg.lost[each.Pos()] = append(u.pkg.lost[each.Pos()], lost)
-	}
-}
-
-// isWrittenAsType says whether a name can only be one of a type where it is, in what a node declares: anywhere but in a value,
-// and there only as the type of what is written out.
-func isWrittenAsType(name *ast.Ident, around []ast.Node, declaring ast.Node) bool {
-	spec, ok := declaring.(*ast.ValueSpec)
-	if !ok || spec.Type != nil && isWrittenIn(name, spec.Type) {
-		return true
-	}
-	return slices.ContainsFunc(around, func(node ast.Node) bool {
-		literal, ok := node.(*ast.CompositeLit)
-		return ok && literal.Type != nil && isWrittenIn(name, literal.Type)
-	})
-}
-
-func isWrittenIn(name *ast.Ident, node ast.Node) bool {
-	return node.Pos() <= name.Pos() && name.Pos() < node.End()
-}
-
-// declaredWith are the names that a node declares with the type or the value that it has, false when it declares none.
-func declaredWith(node ast.Node) (names []*ast.Ident, ok bool) {
-	switch node := node.(type) {
-	case *ast.Field:
-		return node.Names, true
-	case *ast.ValueSpec:
-		return node.Names, true
-	case *ast.TypeSpec:
-		return []*ast.Ident{node.Name}, true
-	default:
-		return nil, false
 	}
 }
 
@@ -169,7 +132,10 @@ func (u *user) explain() {
 			u.attribute(name, left[0])
 		}
 	}
-	if len(left) > 0 && len(u.undeclared) > 0 {
+	for _, uses := range u.undeclared {
+		u.explainByAny(uses, left)
+	}
+	if len(left) > 0 && len(u.undeclared) > 0 && !u.isGenerated {
 		u.pkg.untied = append(u.pkg.untied, Untied{File: u.file, Names: len(u.undeclared)})
 	}
 }
@@ -205,8 +171,9 @@ func (u *user) unexplained(fits func(path string) bool) []*imported {
 }
 
 func (u *user) attribute(name string, to *imported) {
-	for _, reference := range u.undeclared[name] {
-		u.add(u.target(to.path), reference)
+	for _, each := range u.undeclared[name] {
+		u.add(u.target(to.path), each.reference)
+		u.explainByImport(each.of, to.path, each.reference.Name)
 	}
 	to.name = name
 	u.used[name] = true
