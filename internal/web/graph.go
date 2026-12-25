@@ -37,7 +37,7 @@ type graph struct {
 	Filters []filter `json:"filters"`
 	// Nodes are the ends of the couplings and the packages of the scope that have none here.
 	Nodes []node `json:"nodes"`
-	// Couplings are the worst balanced first, and what only the history ties after them.
+	// Couplings are in the order of the document, which each group says.
 	Couplings []line `json:"couplings"`
 	// Groups are the parts of the list of the couplings.
 	Groups  []group `json:"groups"`
@@ -71,6 +71,8 @@ type group struct {
 	Text      string `json:"text"`
 	Count     int    `json:"count"`
 	Couplings []int  `json:"couplings"`
+	// ScoresDiffer says that each row has to tell its own score.
+	ScoresDiffer bool `json:"scores_differ,omitempty"`
 }
 
 // ends has places in the list of the nodes, in the order that Text says.
@@ -144,6 +146,8 @@ type beyond struct {
 	Text      string `json:"text,omitempty"`
 	Count     int    `json:"count"`
 	Couplings []line `json:"couplings"`
+	// ScoresDiffer says that each row has to tell its own score.
+	ScoresDiffer bool `json:"scores_differ,omitempty"`
 }
 
 // picture has the couplings to draw, by their places in the list, or none. Text says why there is none, or what it lacks.
@@ -445,9 +449,14 @@ func (d *drawing) groups() []group {
 	told := func(title, direction, none string) group {
 		places := of(direction)
 		if len(places) == 0 {
-			return group{title, none, 0, places}
+			return group{title, none, 0, places, false}
 		}
-		return group{title, "The worst balance first, and of those with the same one the strongest.", len(places), places}
+		lines := make([]line, len(places))
+		for i, place := range places {
+			lines[i] = d.Couplings[place]
+		}
+		order, differ := orderOf(lines, false)
+		return group{title, order, len(places), places, differ}
 	}
 	groups := []group{}
 	if d.Package == "" {
@@ -462,7 +471,7 @@ func (d *drawing) groups() []group {
 		groups = append(groups, told("Depends on", "out", none), told("Used by", "in", "No coupling that is here leads to it."))
 	}
 	if together := of("together"); len(together) > 0 {
-		groups = append(groups, group{"Changed together, with no code between them", byHistory, len(together), together})
+		groups = append(groups, group{"Changed together, with no code between them", byHistory, len(together), together, false})
 	}
 	return groups
 }
@@ -511,10 +520,7 @@ func (d *drawing) lineOf(each tie) line {
 	} else {
 		told.To = d.packageAt(each.Target)
 	}
-	if each.Issue != nil {
-		found := d.document.Issues[*each.Issue]
-		told.Issue = &issue{found.ID, found.Kind, found.Severity}
-	}
+	told.Issue = d.issueOf(each)
 	if d.Package != "" {
 		switch {
 		case each.History:
@@ -526,6 +532,14 @@ func (d *drawing) lineOf(each tie) line {
 		}
 	}
 	return told
+}
+
+func (d *drawing) issueOf(each tie) *issue {
+	if each.Issue == nil {
+		return nil
+	}
+	found := d.document.Issues[*each.Issue]
+	return &issue{found.ID, found.Kind, found.Severity}
 }
 
 // allEnds adds to the nodes, of which the first have couplings here, the packages of the scope that have none.
@@ -605,12 +619,15 @@ func (d *drawing) addBeyond(across []tie) {
 		return
 	}
 	out, in := 0, 0
+	var code []line
 	for _, each := range across {
-		switch {
-		case each.History:
-		case d.has(d.scope, each.Source):
+		if each.History {
+			continue
+		}
+		code = append(code, line{Score: each.Score, Issue: d.issueOf(each)})
+		if d.has(d.scope, each.Source) {
 			out++
-		default:
+		} else {
 			in++
 		}
 	}
@@ -624,8 +641,15 @@ func (d *drawing) addBeyond(across []tie) {
 		}
 	}
 	d.Beyond.Text = fmt.Sprintf("%s with the rest of the project: %s.", counted(len(across), "coupling"), strings.Join(parts, ", "))
+	if len(code) > 0 {
+		order, differ := orderOf(code, len(code) < len(across))
+		d.Beyond.Text, d.Beyond.ScoresDiffer = d.Beyond.Text+" "+order, differ
+		if len(code) < len(across) {
+			d.Beyond.Text += " What only the history shows comes last."
+		}
+	}
 	if len(across) > mostBeyond {
-		d.Beyond.Text += fmt.Sprintf(" These are the %d with the worst balance.", mostBeyond)
+		d.Beyond.Text += fmt.Sprintf(" These are the first %d.", mostBeyond)
 	}
 	for _, each := range across[:min(len(across), mostBeyond)] {
 		d.Beyond.Couplings = append(d.Beyond.Couplings, d.lineOf(each))
@@ -666,14 +690,14 @@ func (d *drawing) pictureOfPackage() picture {
 		{"out", "that it depends on"}, {"in", "that depend on it"}, {"together", "that changed together with it"},
 	} {
 		if count := counts[each.direction]; count > mostNeighbors {
-			lacking = append(lacking, fmt.Sprintf("%d of the %d %s", mostNeighbors, count, each.what))
+			lacking = append(lacking, fmt.Sprintf("the first %d of the %d %s", mostNeighbors, count, each.what))
 		}
 	}
 	switch {
 	case len(told.Couplings) == 0:
 		told.Text = "There is no coupling to draw."
 	case len(lacking) > 0:
-		told.Text = fmt.Sprintf("The picture has only %s, those with the worst balance. The list has all.", strings.Join(lacking, " and "))
+		told.Text = fmt.Sprintf("The picture has only %s, in the order of the list, which has all.", strings.Join(lacking, " and "))
 	}
 	return told
 }

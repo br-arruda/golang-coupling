@@ -379,8 +379,8 @@ with why and with its issues, and the files that the same commits changed, in tw
 evidence of the history; with no history it says why, and what to do to have one.
 
 The couplings of the whole project, of a directory or of one package are there as a picture and as a
-list, the worst balance first, each with its strength, its distance, its volatility and what they add
-up to. A pair that only the history ties is told apart from the couplings of the code. A person filters
+list, each with its strength, its distance, its volatility and what they add up to. The lowest balance
+score comes first, and the page says so when all have the same. A pair that only the history ties is told apart from the couplings of the code. A person filters
 them by issue, strength, distance and volatility, and may show the modules outside the project; what is
 left out is counted. A picture has at most 60 couplings, as nobody follows more: a larger part leads to
 the directories that make one. The address keeps the part, the filters and what is chosen, and the

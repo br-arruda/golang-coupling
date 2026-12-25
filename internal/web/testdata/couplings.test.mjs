@@ -101,11 +101,21 @@ test('the list has all that the server gives, in its order and its groups, with 
 
 test('a row says in words how strong a coupling is, and of a pair of the history that no code ties it', async () => {
     const rows = all((await drawnAt('')).content, 'a').map(text);
-    assert.ok(rows.includes('./internal/order → ./internal/store Not Classified · Strength Functional · distance Different · volatility not known · 2 references · issue: Global Complexity, High'), rows.join('\n'));
+    assert.ok(rows.includes('./internal/order → ./internal/store Balance score 0.00 · Not Classified · Strength Functional · distance Different · volatility not known · 2 references · issue: Global Complexity, High'), rows.join('\n'));
     assert.ok(rows.includes('./internal/order/tax and ./internal/store Only in the history · issue: Hidden Coupling, Medium'));
     const ofPackage = (await drawnAt('package=internal%2Fstore')).content;
     assert.ok(all(ofPackage, 'a').map(text).includes('./internal/order Not Classified · Strength Functional · distance Different · volatility not known · 2 references · issue: Global Complexity, High'), 'the title says the other end');
     assert.deepEqual(titles({ content: ofPackage }).filter(title => /Depends|Used|together/.test(title)), ['Depends on 1', 'Used by 1', 'Changed together, with no code between them 1']);
+});
+
+test('a row shows its score where the scores of its list differ, and else the text before the list says the one that all have', async () => {
+    const rowsOf = ({ content }, i = 0) => all(byClass(content, 'ties')[i], 'li').map(text);
+    const whole = await drawnAt('');
+    assert.deepEqual(rowsOf(whole).map(row => row.match(/Balance score \d\.\d\d/)?.[0]), ['Balance score 0.00', 'Balance score 1.00', 'Balance score 1.00', 'Balance score 1.00']);
+    assert.match(text(whole.content), /Couplings of the code 4 1 of the 4 has a balance score below 1\.00, the best there is, and comes first\./);
+    const same = await drawnAt('', { graph: answers.large[''] });
+    assert.match(text(same.content), /All 85 have the balance score 1\.00, the best there is: the strongest first,/);
+    assert.ok(rowsOf(same).every(row => !row.includes('Balance score')));
 });
 
 test('each filter has its values with what each would show, and what they leave out is said with the way back to it', async () => {

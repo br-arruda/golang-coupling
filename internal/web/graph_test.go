@@ -179,7 +179,8 @@ func TestTheGraphOfADirectoryTellsApartWhatTiesItToTheRest(t *testing.T) {
 
 	wantTies(t, "inside", got.ties(got.Couplings), "internal/order > internal/order/tax")
 	wantTies(t, "beyond", got.ties(got.Beyond.Couplings), "internal/order > internal/store", "cmd/shop > internal/order", "internal/order/tax > internal/store")
-	wantText(t, "beyond", got.Beyond.Text, "3 couplings with the rest of the project: 1 from it, 1 to it, 1 only in the history.")
+	wantText(t, "beyond", got.Beyond.Text, "3 couplings with the rest of the project: 1 from it, 1 to it, 1 only in the history. "+
+		"1 of the 2 of the code has a balance score below 1.00, the best there is, and comes first. What only the history shows comes last.")
 	wantText(t, "title", got.Title, "The couplings inside ./internal/order/")
 	wantText(t, "summary", got.Summary, "1 coupling between 2 packages.")
 	wantText(t, "packages", got.ended(), "Packages 2: In the order of their names. ./internal/order, ./internal/order/tax")
@@ -198,13 +199,52 @@ func TestTheGraphOfAPackageHasOnlyItsOwnCouplingsEachWithItsDirection(t *testing
 	wantText(t, "packages", got.ended(), "Packages, and then modules outside the project 5: The packages are in the order of their names. "+
 		"./internal/order, ./internal/order/tax, ./internal/store, ./internal/store/gone, x.io/sql")
 
-	wantText(t, "groups", got.grouped(), "Depends on 2: The worst balance first, and of those with the same one the strongest. | Used by 1: The worst balance first, and of those with the same one the strongest. | "+
+	wantText(t, "groups", got.grouped(), "Depends on 2: The balance score of the one between packages is 1.00, the best there is. The one to a module outside the project has no score, and comes last. | "+
+		"Used by 1: The balance score is 0.00, the worst there is. | "+
 		"Changed together, with no code between them 1: No code ties the two, and the same commits changed them. It is evidence of the history, to confirm: it may be a chance.")
 	wantText(t, "a package that was not read", small.graph(t, "package=internal/store/gone").grouped(),
-		"Depends on 0: Not known, as the analysis did not read this package. | Used by 1: The worst balance first, and of those with the same one the strongest.")
+		"Depends on 0: Not known, as the analysis did not read this package. | Used by 1: The balance score is 1.00, the best there is.")
 	alone := small.graph(t, "package=tools")
 	wantText(t, "a package with none", alone.Summary+" "+alone.Picture.Text+" "+alone.grouped(),
 		"No coupling is here. There is no coupling to draw. Depends on 0: No coupling that is here starts at it. | Used by 0: No coupling that is here leads to it.")
+}
+
+// The sentence says of a list what is true of it, and a row has the score when the scores of its list are not all the same.
+func TestAListSaysItsOrderByTheScoresThatItHas(t *testing.T) {
+	const ties = ", then the strongest, through which a change passes most easily, and then the most used."
+	for want, scores := range map[string][]string{
+		"All 3 have the balance score 1.00, the best there is: the strongest first, through which a change passes most easily, and then the most used.": {"1.00", "1.00", "1.00"},
+		"All 3 have the balance score 1.00, the best there is: those with an issue first" + ties:                                                        {"1.00!", "1.00", "1.00"},
+		"Both have the balance score 0.00, the worst there is: the strongest first, through which a change passes most easily, and then the most used.": {"0.00!", "0.00!"},
+		"Both have the balance score 0.25: the strongest first, through which a change passes most easily, and then the most used.":                     {"0.25", "0.25"},
+		"1 of the 3 has a balance score below 1.00, the best there is, and comes first. Of those with the same score: those with an issue first" + ties: {"0.00!", "1.00!", "1.00"},
+		"2 of the 3 have a balance score below 1.00, the best there is, and come first, from the lowest.":                                               {"0.00!", "0.25", "1.00"},
+		"Both have a balance score below 1.00, the best there is: from the lowest.":                                                                     {"0.00", "0.25"},
+		"The balance score is 0.25.": {"0.25"},
+		"The balance score of the one between packages is 1.00, the best there is. The 2 to modules outside the project have no score, and come last.": {"1.00", "", ""},
+		"They are to modules outside the project, which have no balance score: first the module that the most packages use.":                           {"", ""},
+		"It is to a module outside the project, which has no balance score.":                                                                           {""},
+	} {
+		many := drawn{packages: []string{"a"}, directories: map[string][]string{"": {}}}
+		for i, score := range scores {
+			to, fields := fmt.Sprintf("b%d", i), `"strength":"Model"`
+			if score == "" {
+				to = "x.io/" + to
+			} else {
+				many.packages = append(many.packages, to)
+				fields += fmt.Sprintf(`,"score":%q`, strings.TrimSuffix(score, "!"))
+			}
+			if strings.HasSuffix(score, "!") {
+				fields += `,"issue":0`
+			}
+			many.couplings = append(many.couplings, fmt.Sprintf("a > %s|%s", to, fields))
+		}
+		got := many.graph(t, "modules=shown").Groups[0]
+		wantText(t, strings.Join(scores, " "), got.Text, want)
+		if want := strings.Contains(want, "below 1.00"); got.ScoresDiffer != want {
+			t.Errorf("%v: that the scores differ is %t, want %t", scores, got.ScoresDiffer, want)
+		}
+	}
 }
 
 func TestAScopeLeadsToEachDirectoryAboveItWithTheSameFilters(t *testing.T) {
@@ -401,9 +441,9 @@ func TestWhatIsManyOfOneKindIsCutAndCounted(t *testing.T) {
 	star := drawn{packages: []string{"in/hub"}, directories: map[string][]string{"": {"in"}, "in": {}}}
 	for i := range 25 {
 		star.packages = append(star.packages, fmt.Sprintf("a%02d", i), fmt.Sprintf("b%02d", i))
-		star.couplings = append(star.couplings, fmt.Sprintf(`a%02d > in/hub|"strength":"Model"`, i))
+		star.couplings = append(star.couplings, fmt.Sprintf(`a%02d > in/hub|"strength":"Model","score":"1.00"`, i))
 		if i < 20 {
-			star.couplings = append(star.couplings, fmt.Sprintf(`in/hub > b%02d|"strength":"Model"`, i))
+			star.couplings = append(star.couplings, fmt.Sprintf(`in/hub > b%02d|"strength":"Model","score":"1.00"`, i))
 		}
 	}
 
@@ -411,13 +451,14 @@ func TestWhatIsManyOfOneKindIsCutAndCounted(t *testing.T) {
 	if len(got.Couplings) != 45 || len(got.Picture.Couplings) != 40 {
 		t.Errorf("%d couplings and %d drawn, want 45 and 40", len(got.Couplings), len(got.Picture.Couplings))
 	}
-	wantText(t, "picture", got.Picture.Text, "The picture has only 20 of the 25 that depend on it, those with the worst balance. The list has all.")
+	wantText(t, "picture", got.Picture.Text, "The picture has only the first 20 of the 25 that depend on it, in the order of the list, which has all.")
 
 	beyond := star.graph(t, "directory=in").Beyond
 	if beyond.Count != 45 || len(beyond.Couplings) != 20 {
 		t.Errorf("beyond are %d of %d, want 20 of 45", len(beyond.Couplings), beyond.Count)
 	}
-	wantText(t, "beyond", beyond.Text, "45 couplings with the rest of the project: 20 from it, 25 to it. These are the 20 with the worst balance.")
+	wantText(t, "beyond", beyond.Text, "45 couplings with the rest of the project: 20 from it, 25 to it. All 45 have the balance score 1.00, the best there is: "+
+		"the strongest first, through which a change passes most easily, and then the most used. These are the first 20.")
 }
 
 // The other sites of the browser are kept from it as from the rest of the panel.

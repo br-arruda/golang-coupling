@@ -104,8 +104,9 @@ func nameWithoutSign(each classification) string {
 	return name
 }
 
-// tiesOf gives the couplings between the packages of the list, the worst first, then what only the history ties, and then the
-// modules outside the project, with these.
+// tiesOf gives the couplings between the packages of the list, then what only the history ties, and then the modules outside the
+// project, with these. The first have the lowest score, as it is written, and of those with the same one an issue: a Low one leaves
+// the best score.
 func (p Panel) tiesOf(packages []panelPackage) ([]panelCoupling, []panelModule) {
 	places := map[string]int{}
 	for place, pkg := range packages {
@@ -121,9 +122,16 @@ func (p Panel) tiesOf(packages []panelPackage) ([]panelCoupling, []panelModule) 
 			hidden = append(hidden, panelCoupling{Source: places[issue.Source], Target: &target, History: true, Issue: &place})
 		}
 	}
+	orderOf := func(c coupling.Coupling) int {
+		if _, has := issues[tie{c.Source.ImportPath, c.Target.ImportPath}]; has {
+			return 0
+		}
+		return 1
+	}
 	inside, _ := p.couplings()
 	slices.SortStableFunc(inside, func(a, b coupling.Coupling) int {
-		return cmp.Or(cmp.Compare(a.Score(), b.Score()), cmp.Compare(b.Strength.Value(), a.Strength.Value()), cmp.Compare(len(b.References), len(a.References)))
+		return cmp.Or(cmp.Compare(scoreText(a.Score()), scoreText(b.Score())), cmp.Compare(orderOf(a), orderOf(b)),
+			cmp.Compare(b.Strength.Value(), a.Strength.Value()), cmp.Compare(len(b.References), len(a.References)))
 	})
 	all := listOf(inside, func(c coupling.Coupling) panelCoupling {
 		target := places[c.Target.ImportPath]

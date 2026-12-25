@@ -75,6 +75,21 @@ func TestThePanelHasEachCouplingOnceTheWorstFirstThenWhatOnlyTheHistoryTies(t *t
 	}
 }
 
+// Among couplings with one score, which is what a person reads, those with an issue are the ones to look at.
+func TestThePanelHasThoseWithAnIssueFirstAmongTheCouplingsWithOneScore(t *testing.T) {
+	stable := "internal/api > internal/billing"
+	project := shop()
+	refer(project, in("internal/order"), in("internal/order/tax"), coupling.Call)
+	panel := Panel{Summary: documentWith(project, balance.Issue{Kind: balance.GlobalComplexity, Severity: balance.Low, Source: in("internal/api").ImportPath, Target: in("internal/billing").ImportPath}).Summary}
+
+	ties := tiesIn(t, panel)
+
+	best := slices.DeleteFunc(slices.Clone(ties.Couplings), func(c panelCoupling) bool { return c.Score != "1.00" })
+	if got := ties.told(best[0]); !strings.HasPrefix(got, stable) || !strings.HasSuffix(got, "Global Complexity") {
+		t.Errorf("the first of those with the best score is %q, want %s, which has an issue", got, stable)
+	}
+}
+
 // The words of a level are those that the report explains it with, and a page has the names of no other.
 func TestThePanelHasEveryLevelThatACouplingMayHaveWithWhatItSays(t *testing.T) {
 	ties := tiesIn(t, panelOf(shop()))

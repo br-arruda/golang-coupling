@@ -1437,7 +1437,7 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first, and of those with the same one the strongest.",
+     "text": "All 85 have the balance score 1.00, the best there is: the strongest first, through which a change passes most easily, and then the most used.",
      "count": 85,
      "couplings": [
       0,
@@ -2212,7 +2212,7 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first, and of those with the same one the strongest.",
+     "text": "All 24 have the balance score 1.00, the best there is: the strongest first, through which a change passes most easily, and then the most used.",
      "count": 24,
      "couplings": [
       0,
@@ -3214,7 +3214,7 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first, and of those with the same one the strongest.",
+     "text": "All 61 have the balance score 1.00, the best there is: the strongest first, through which a change passes most easily, and then the most used.",
      "count": 61,
      "couplings": [
       0,
@@ -3921,14 +3921,15 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first, and of those with the same one the strongest.",
+     "text": "1 of the 4 has a balance score below 1.00, the best there is, and comes first. Of those with the same score: the strongest first, through which a change passes most easily, and then the most used.",
      "count": 4,
      "couplings": [
       0,
       1,
       2,
       3
-     ]
+     ],
+     "scores_differ": true
     },
     {
      "title": "Changed together, with no code between them",
@@ -4207,13 +4208,14 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first, and of those with the same one the strongest.",
+     "text": "1 of the 3 has a balance score below 1.00, the best there is, and comes first. Of those with the same score: the strongest first, through which a change passes most easily, and then the most used.",
      "count": 3,
      "couplings": [
       0,
       1,
       2
-     ]
+     ],
+     "scores_differ": true
     },
     {
      "title": "Changed together, with no code between them",
@@ -4245,7 +4247,7 @@
     }
    ],
    "beyond": {
-    "text": "1 coupling with the rest of the project: 1 to it.",
+    "text": "1 coupling with the rest of the project: 1 to it. The balance score is 1.00, the best there is.",
     "count": 1,
     "couplings": [
      {
@@ -4470,7 +4472,7 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first, and of those with the same one the strongest.",
+     "text": "The balance score is 1.00, the best there is.",
      "count": 1,
      "couplings": [
       0
@@ -4490,7 +4492,7 @@
    },
    "left_out": [],
    "beyond": {
-    "text": "3 couplings with the rest of the project: 1 from it, 1 to it, 1 only in the history.",
+    "text": "3 couplings with the rest of the project: 1 from it, 1 to it, 1 only in the history. 1 of the 2 of the code has a balance score below 1.00, the best there is, and comes first. What only the history shows comes last.",
     "count": 3,
     "couplings": [
      {
@@ -4528,7 +4530,8 @@
        "severity": "Medium"
       }
      }
-    ]
+    ],
+    "scores_differ": true
    },
    "picture": {
     "couplings": [
@@ -5031,7 +5034,7 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first, and of those with the same one the strongest.",
+     "text": "1 of the 4 between packages has a balance score below 1.00, the best there is, and comes first. Of those with the same score: the strongest first, through which a change passes most easily, and then the most used. The 2 to modules outside the project have no score, and come last.",
      "count": 6,
      "couplings": [
       0,
@@ -5040,7 +5043,8 @@
       3,
       5,
       6
-     ]
+     ],
+     "scores_differ": true
     },
     {
      "title": "Changed together, with no code between them",
@@ -5321,7 +5325,7 @@
    "groups": [
     {
      "title": "Depends on",
-     "text": "The worst balance first, and of those with the same one the strongest.",
+     "text": "The balance score of the one between packages is 1.00, the best there is. The one to a module outside the project has no score, and comes last.",
      "count": 2,
      "couplings": [
       1,
@@ -5330,7 +5334,7 @@
     },
     {
      "title": "Used by",
-     "text": "The worst balance first, and of those with the same one the strongest.",
+     "text": "The balance score is 0.00, the worst there is.",
      "count": 1,
      "couplings": [
       0
@@ -5588,7 +5592,7 @@
    "groups": [
     {
      "title": "Depends on",
-     "text": "The worst balance first, and of those with the same one the strongest.",
+     "text": "The balance score is 1.00, the best there is.",
      "count": 1,
      "couplings": [
       1
@@ -5596,7 +5600,7 @@
     },
     {
      "title": "Used by",
-     "text": "The worst balance first, and of those with the same one the strongest.",
+     "text": "The balance score is 0.00, the worst there is.",
      "count": 1,
      "couplings": [
       0
@@ -5828,7 +5832,7 @@
     },
     {
      "title": "Used by",
-     "text": "The worst balance first, and of those with the same one the strongest.",
+     "text": "The balance score is 1.00, the best there is.",
      "count": 1,
      "couplings": [
       0
@@ -6235,7 +6239,7 @@
    "groups": [
     {
      "title": "Couplings of the code",
-     "text": "The worst balance first, and of those with the same one the strongest.",
+     "text": "Both have the balance score 1.00, the best there is: the strongest first, through which a change passes most easily, and then the most used.",
      "count": 2,
      "couplings": [
       0,

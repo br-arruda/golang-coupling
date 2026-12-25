@@ -196,10 +196,10 @@ export function openForChosen(graph, asked) {
 }
 
 function listSections({ graph, open }, chosen) {
-    return partsOf(graph).map(({ id, title, text, count: number, of, isOfNodes }) => el('section', { 'aria-labelledby': `of-${id}` },
+    return partsOf(graph).map(({ id, title, text, count: number, of, isOfNodes, scores_differ: scoresDiffer }) => el('section', { 'aria-labelledby': `of-${id}` },
         el('h2', { id: `of-${id}`, tabindex: '-1' }, withNumber(title, number)),
         text ? el('p', { class: 'quiet' }, text) : null,
-        of.length ? listOf(of.map(each => (isOfNodes ? rowOfNode(graph, each, chosen) : rowOfCoupling(graph, each, chosen))), FIRST_OF_A_LIST, id, open,
+        of.length ? listOf(of.map(each => (isOfNodes ? rowOfNode(graph, each, chosen) : rowOfCoupling(graph, each, chosen, scoresDiffer))), FIRST_OF_A_LIST, id, open,
             shown => el('ul', { id, class: isOfNodes ? 'list' : 'list ties' }, shown), number) : null));
 }
 
@@ -219,14 +219,15 @@ function factsOf({ classification, strength, distance, volatility, references, h
     ].filter(Boolean).join(' · ');
 }
 
-/** The other end alone where the title of the list says how the package of the page is tied to it. */
-function rowOfCoupling(graph, coupling, chosen) {
+/** The other end alone where the title of the list says how the package of the page is tied to it, and the score first when those of
+ *  its list differ: where all have the same, the text before the list says it. */
+function rowOfCoupling(graph, coupling, chosen, scoresDiffer) {
     const { from, to, direction } = coupling;
     const isOneOther = direction === 'in' || direction === 'out';
     return el('li', null, el('a', { href: addressOfCoupling(graph, coupling), ...current(coupling === chosen?.coupling) },
         sampleOf(coupling), ' ',
         el('span', { class: 'named' }, el('span', { class: 'kind' }, isOneOther ? nameParts(graph.nodes[direction === 'out' ? to : from]) : endsOf(graph, coupling, nameParts)), ' ',
-            el('span', { class: 'ends' }, factsOf(coupling)))));
+            el('span', { class: 'ends' }, scoresDiffer && coupling.score ? `Balance score ${coupling.score} · ` : null, factsOf(coupling)))));
 }
 
 function rowOfNode(graph, node, chosen) {
