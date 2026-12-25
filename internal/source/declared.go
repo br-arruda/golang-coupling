@@ -7,6 +7,7 @@ import (
 	"go/scanner"
 	"go/token"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -146,6 +147,9 @@ func (a Around) DeclaredIn(text string) ([]Declared, error) {
 	ast.Inspect(tree, func(node ast.Node) bool {
 		if structure, ok := node.(*ast.StructType); ok {
 			structure.Fields = eachFieldAlone(structure.Fields)
+			for _, field := range structure.Fields.List {
+				inOneQuotes(field.Tag)
+			}
 		}
 		return true
 	})
@@ -200,20 +204,29 @@ func (d *declaration) addFunction(function *ast.FuncDecl) {
 	nameAllByPlace(function)
 	declared.Whole = printed(function)
 	if function.Recv != nil && len(function.Recv.List) > 0 {
-		declared.OnPointer = withoutPointer(function.Recv.List[0])
+		declared.OnPointer = d.around.withoutPointer(function.Recv.List[0])
 	}
 	declared.Seen = d.seen(function)
 	declared.RestsOn = d.way.formulasIn(function)
 	d.add(function.Name.Pos(), declared)
 }
 
-// withoutPointer makes a receiver one of the type alone, and says whether it was a pointer to it.
-func withoutPointer(receiver *ast.Field) bool {
+// withoutPointer makes a receiver one of the type alone, by its own name, and says whether it was a pointer to it.
+func (a Around) withoutPointer(receiver *ast.Field) bool {
 	pointer, isPointer := ast.Unparen(receiver.Type).(*ast.StarExpr)
 	if isPointer {
 		receiver.Type = pointer.X
 	}
 	receiver.Type = ast.Unparen(receiver.Type)
+	name := ownerOf(receiver.Type)
+	behind := a.typeBehind(name)
+	if behind == name {
+		return isPointer
+	}
+	receiver.Type = ast.NewIdent(behind)
+	for ; name != behind; name = a.aliases[name] {
+		isPointer = isPointer || a.pointers[name]
+	}
 	return isPointer
 }
 
@@ -238,6 +251,16 @@ func (d *declaration) seenType(written ast.Expr) string {
 	of := &ast.ValueSpec{Type: written}
 	d.seen(of)
 	return printed(of.Type)
+}
+
+// inOneQuotes writes a tag between the same quotes whichever the file has.
+func inOneQuotes(tag *ast.BasicLit) {
+	if tag == nil {
+		return
+	}
+	if text, err := strconv.Unquote(tag.Value); err == nil {
+		tag.Value = strconv.Quote(text)
+	}
 }
 
 // eachFieldAlone gives each field of a struct a line of its own.

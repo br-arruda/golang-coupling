@@ -13,6 +13,8 @@ import (
 type Around struct {
 	// aliases are the names behind those that the package gives to a type, or to a pointer to one.
 	aliases map[string]string
+	// pointers are those of these names that are of a pointer.
+	pointers map[string]bool
 	// reached are the types of which another package may get a value, whether or not they are exported. When isLost, any may be.
 	reached map[string]bool
 	isLost  bool
@@ -43,7 +45,7 @@ func (a Around) Tied(names []string) Around {
 // AroundOf takes the texts of the files of a package that are read, and those of the ones beside them that are not, as for
 // another platform: these count only when they are of the same package, and after the others.
 func AroundOf(read, unread []string) Around {
-	of := Around{aliases: map[string]string{}, hidden: map[string]bool{}}
+	of := Around{aliases: map[string]string{}, pointers: map[string]bool{}, hidden: map[string]bool{}}
 	var files []*ast.File
 	for place, text := range append(read[:len(read):len(read)], unread...) {
 		tree, err := parser.ParseFile(token.NewFileSet(), "", text, parser.SkipObjectResolution)
@@ -55,6 +57,7 @@ func AroundOf(read, unread []string) Around {
 		for spec := range typeSpecsOf(tree) {
 			if behind := ownerOf(spec.Type); spec.Assign.IsValid() && behind != "" && of.aliases[spec.Name.Name] == "" {
 				of.aliases[spec.Name.Name] = behind
+				_, of.pointers[spec.Name.Name] = ast.Unparen(spec.Type).(*ast.StarExpr)
 			}
 		}
 	}
@@ -81,7 +84,7 @@ func (a Around) With(other Around) Around {
 		return all
 	}
 	return Around{
-		aliases: a.aliases, reached: both(a.reached, other.reached), isLost: a.isLost || other.isLost, literal: both(a.literal, other.literal),
+		aliases: a.aliases, pointers: a.pointers, reached: both(a.reached, other.reached), isLost: a.isLost || other.isLost, literal: both(a.literal, other.literal),
 		hidden: both(a.hidden, other.hidden), isBroken: a.isBroken || other.isBroken, tied: both(a.tied, other.tied),
 		own: a.own, known: a.known,
 	}

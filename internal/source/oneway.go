@@ -80,6 +80,7 @@ func (w oneWay) of(written ast.Expr) ast.Expr {
 		}
 	case *ast.InterfaceType:
 		w.fields(written.Methods)
+		written.Methods.List = slices.DeleteFunc(written.Methods.List, func(each *ast.Field) bool { return textOfElement(each) == " interface{}" })
 		slices.SortStableFunc(written.Methods.List, func(a, b *ast.Field) int { return cmp.Compare(textOfElement(a), textOfElement(b)) })
 	case *ast.BinaryExpr:
 		return w.union(written)
