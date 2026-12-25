@@ -1,6 +1,7 @@
 package analysis_test
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -201,6 +202,58 @@ func repositoryThatChanged(t *testing.T, first map[string]string, change func(co
 	writeCommit(&written, present.AddDate(-1, 0, 0), "", together(map[string]string{"go.mod": "module example.com/shop\n"}, first))
 	for i := range 30 {
 		writeCommit(&written, present.AddDate(0, 0, i-40), "", change(i))
+	}
+	root := realDirectory(t)
+	startRepository(t, root)
+	importCommits(t, root, written.String())
+	git(t, root, "reset", "--quiet", "--hard")
+	return root
+}
+
+// thirtyCommits is a project with what it has at first, what each of 30 commits gives to files of it, and its configuration.
+type thirtyCommits struct {
+	first    map[string]string
+	change   func(commit int) map[string]string
+	settings string
+}
+
+// repositoryOfProjects is what repositoryThatChanged gives for each of these projects, by its directory, in one repository. The
+// configurations are one, with what each says of its own places: "key = ['a place']" in a table.
+func repositoryOfProjects(t *testing.T, projects map[string]thirtyCommits) string {
+	t.Helper()
+	directories := slices.Sorted(maps.Keys(projects))
+	var written strings.Builder
+	places := map[string]map[string][]string{} // by the table and the key
+	for _, directory := range directories {
+		table := ""
+		for line := range strings.Lines(projects[directory].settings) {
+			key, value, isKey := strings.Cut(strings.TrimSpace(line), " = ['")
+			if !isKey {
+				table = cmp.Or(key, table)
+				continue
+			}
+			if places[table] == nil {
+				places[table] = map[string][]string{}
+			}
+			places[table][key] = append(places[table][key], "'"+directory+"/"+strings.TrimSuffix(value, "]"))
+		}
+		first := together(map[string]string{"go.mod": "module example.com/shop\n"}, projects[directory].first)
+		writeCommit(&written, present.AddDate(-1, 0, 0), "", below(directory, first))
+	}
+	settings := ""
+	for _, table := range slices.Sorted(maps.Keys(places)) {
+		settings += table + "\n"
+		for _, key := range slices.Sorted(maps.Keys(places[table])) {
+			settings += key + " = [" + strings.Join(places[table][key], ", ") + "]\n"
+		}
+	}
+	if settings != "" {
+		writeCommit(&written, present.AddDate(-1, 0, 0), "", map[string]string{".coupling.toml": settings})
+	}
+	for i := range 30 {
+		for _, directory := range directories {
+			writeCommit(&written, present.AddDate(0, 0, i-40), "", below(directory, projects[directory].change(i)))
+		}
 	}
 	root := realDirectory(t)
 	startRepository(t, root)

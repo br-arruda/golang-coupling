@@ -20,7 +20,11 @@ const (
 // other files of each commit, which come after the module and the two packages, and the last commit but one takes them away.
 func changingTogether(t *testing.T, commits int, others func(commit int) map[string]string) string {
 	t.Helper()
-	return repositoryThatChanged(t, map[string]string{}, func(commit int) map[string]string {
+	return repositoryThatChanged(t, map[string]string{}, changesTogether(commits, others))
+}
+
+func changesTogether(commits int, others func(commit int) map[string]string) func(commit int) map[string]string {
+	return func(commit int) map[string]string {
 		files := map[string]string{"notes.txt": fmt.Sprint(commit)}
 		if commit < commits {
 			files = together(map[string]string{
@@ -28,17 +32,25 @@ func changingTogether(t *testing.T, commits int, others func(commit int) map[str
 			}, others(commit))
 		}
 		return files
-	})
+	}
 }
 
 // hiddenIn is the description of the only issue between the two packages, empty when there is none.
 func hiddenIn(t *testing.T, got *analysis.Analysis) string {
 	t.Helper()
+	return hiddenBelow(got, "")
+}
+
+// hiddenBelow is hiddenIn for the project in a directory of a repository of many.
+func hiddenBelow(got *analysis.Analysis, directory string) string {
 	description := ""
 	for _, issue := range got.Report.Issues {
-		if issue.Kind == balance.HiddenCoupling {
+		if issue.Kind == balance.HiddenCoupling && strings.Contains(issue.Source, directory) {
 			description += issue.Severity.String() + " " + issue.Description
 		}
+	}
+	if directory != "" {
+		description = strings.ReplaceAll(description, directory+"/", "")
 	}
 	return description
 }
@@ -52,7 +64,7 @@ func TestACommitAtWhichOneOfThePackagesImportedTheOtherIsNoEvidenceOfAHiddenCoup
 	)
 	// Of the 5 commits, the first so many have the file with this text, and the next one takes the import away. That one is tied
 	// too: before it there was the import.
-	for name, test := range map[string]struct {
+	cases := map[string]struct {
 		file, with, without string
 		until               int
 		want                string
@@ -78,19 +90,23 @@ func TestACommitAtWhichOneOfThePackagesImportedTheOtherIsNoEvidenceOfAHiddenCoup
 		"not by a file that Go ignores": {"internal/billing/_old.go", "package billing\n\n" + web, "package billing\n", 2, all},
 		"not in a comment":              {"internal/billing/tie.go", "package billing\n\n// " + web, "package billing\n", 2, all},
 		"not in what cannot be parsed":  {"internal/billing/tie.go", "package billing\n\nimport (\n<<<<<<< ours\n" + strings.TrimPrefix(web, "import "), "package billing\n", 2, all},
-	} {
+	}
+	directories, projects := inDirectories(cases), map[string]thirtyCommits{}
+	for name, test := range cases {
+		projects[directories[name]] = thirtyCommits{change: changesTogether(5, func(commit int) map[string]string {
+			if commit < test.until {
+				return map[string]string{test.file: test.with + strings.Repeat("\n", commit)}
+			}
+			return map[string]string{test.file: test.without + strings.Repeat("\n", commit)}
+		})}
+	}
+
+	got := run(t, analysis.Options{Path: repositoryOfProjects(t, projects)})
+
+	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
-			repository := changingTogether(t, 5, func(commit int) map[string]string {
-				if commit < test.until {
-					return map[string]string{test.file: test.with + strings.Repeat("\n", commit)}
-				}
-				return map[string]string{test.file: test.without + strings.Repeat("\n", commit)}
-			})
-
-			got := hiddenIn(t, run(t, analysis.Options{Path: repository}))
-
-			if got != test.want {
-				t.Errorf("the hidden coupling is\n%q, want\n%q", got, test.want)
+			if hidden := hiddenBelow(got, directories[name]); hidden != test.want {
+				t.Errorf("the hidden coupling is\n%q, want\n%q", hidden, test.want)
 			}
 		})
 	}
