@@ -23,7 +23,8 @@ type LeftOut struct {
 	// Path is the absolute path of the file.
 	Path   string
 	Reason Reason
-	// Tags are the fewest that build a file that is BehindTag, as -tags takes them: "a,b". It is empty for any other.
+	// Tags are the fewest that build a file that is BehindTag, as -tags takes them: "a,b". An experiment of Go that is on, and
+	// that the file needs off, has a "!" before its tag, as in a constraint. It is empty for any other.
 	Tags string
 }
 
@@ -43,7 +44,8 @@ const (
 	// NotBuilt is a file that its name, its build constraint or its package clause leaves out of the build, whatever tags are set,
 	// or of which it cannot be told that a tag builds it.
 	NotBuilt Reason = "not built for the platform of the analysis"
-	// BehindTag is a file that is built for the platform with a tag, and the analysis sets none.
+	// BehindTag is a file that is built for the platform with a tag that the analysis does not set: it has those that Go sets by
+	// itself and no other.
 	BehindTag Reason = "built only with a tag"
 	// Unreadable is a file that cannot be opened, or whose package clause cannot be read.
 	Unreadable Reason = "package clause that cannot be read"
@@ -55,6 +57,7 @@ var platform = build.Context{
 	GOARCH:      "amd64",
 	CgoEnabled:  true,
 	Compiler:    "gc",
+	ToolTags:    toolTags(nil),
 	ReleaseTags: build.Default.ReleaseTags, // those of the Go that built this program
 }
 
