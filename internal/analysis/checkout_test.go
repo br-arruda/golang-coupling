@@ -848,6 +848,10 @@ func TestTheGradeIsOfThePartOfTheProjectThatWasRead(t *testing.T) {
 		"one that only another one below testdata imports": {map[string]string{"testdata/gen/gen.go": "package gen\n\nvar X int\n",
 			"testdata/one/one.go": importing("example.com/shop/testdata/gen"), "web/web.go": "package web\n\nimport _ \"example.com/shop/testdata/one\"\n"},
 			balance.GradeA, "", ""},
+		"a package that only the published version has, of a module that is here twice": {map[string]string{
+			"go.mod": "module example.com/shop\n\nrequire example.com/shop/api v1.0.0\n", "web/web.go": "package web\n\nimport \"example.com/shop/api/gen\"\n\nvar X gen.T\n",
+			"api/go.mod": "module example.com/shop/api\n", "api/api.go": "package api\n", "old/go.mod": "module example.com/shop/api\n", "old/api.go": "package api\n"},
+			balance.GradeA, "packages-published", "1 package (example.com/shop/api/gen) is not in this checkout, which has another version of its module: "},
 		"a package that only the published version has": {map[string]string{"go.mod": "module example.com/shop\n\nrequire example.com/shop/api v1.0.0\n",
 			"api/go.mod": "module example.com/shop/api\n", "api/api.go": "package api\n", "web/web.go": importing("example.com/shop/api/gen")},
 			balance.GradeA, "packages-published", "1 package (example.com/shop/api/gen) is not in this checkout, which has another version of its module: "},

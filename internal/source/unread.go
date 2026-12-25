@@ -299,10 +299,12 @@ func anyOf(imports map[asked]bool, is func(asked) bool) bool {
 }
 
 // arePublished says whether the build takes the packages of a module of the project from a published version, for the package that
-// imports one: its go.mod requires the module, and neither a replace nor a go.work puts the directory in its place.
+// imports one: its go.mod requires the module, and no replace nor go.work of the project puts the module in its directory. One that
+// another module of the project replaces so is of the project.
 func (r Requirements) arePublished(from coupling.Package, module Module) bool {
 	required := r.byModule[from.ModulePath][module.Path]
 	return required.Path != "" && !required.Replaced && from.ModulePath != module.Path &&
+		!slices.Contains(slices.Collect(maps.Values(r.found.replaced()[module.Path])), module.Dir) &&
 		!slices.ContainsFunc(r.found.namedPlaces(), func(each namedPlace) bool { return each.module == "" && each.directory == module.Dir })
 }
 
