@@ -221,6 +221,25 @@ func TestAValueThatIsNotKnownMayBeAnotherWhenWhatItRestsOnChanged(t *testing.T) 
 			was: "const m = 1\n\nconst (\n\ta = iota\n\tn = iota + m\n)\n\nconst N = n", is: "const m = 2\n\nconst (\n\tn = iota + m\n\ta = iota\n)\n\nconst N = n",
 			beside: map[string]string{"a/z.go": "//go:build extra\n\npackage a\n"}, want: "a" + inside + ", m" + inside + ", n" + inside,
 		},
+		"a dot in place of the name of an import": {was: eight + "const N = n\n\nvar V [n]int", is: "import . \"math\"\n\nconst n = MaxInt8\n\nconst N = n\n\nvar V [n]int"},
+		"a dot for another package": {
+			was: "import . \"math\"\n\nconst n = MaxInt8\n\nconst N = n", is: "import . \"example.org/math\"\n\nconst n = MaxInt8\n\nconst N = n", want: "N" + unsure + ", n" + inside,
+		},
+		"a dot beside what the package declares": {
+			was: m + "const X = math.MaxInt8\n\nconst n = X\n\nconst N = n", is: "import . \"math\"\n\nconst X = MaxInt8\n\nconst n = X\n\nconst N = n",
+		},
+		"an import with a name beside the one with a dot": {
+			was: "import (\n\t. \"math\"\n\tk \"example.org/kit\"\n)\n\nvar _ = k.A\n\nconst n = MaxInt8\n\nconst N = n",
+			is:  "import (\n\t. \"math\"\n\tk \"example.org/v2/kit\"\n)\n\nvar _ = k.A\n\nconst n = MaxInt8\n\nconst N = n", want: "_" + inside,
+		},
+		"a dot beside a name of a file that was not read": {
+			was: m + "var _ = math.Pi\n\nconst n = other\n\nconst N = n", is: "import . \"math\"\n\nvar _ = Pi\n\nconst n = other\n\nconst N = n",
+			beside: map[string]string{"a/z.go": "//go:build extra\n\npackage a\n\nconst other = 1\n"},
+		},
+		"an import with a name beside one whose path gives none": {
+			was: "import (\n\t\"gopkg.in/yaml.v3\"\n\tk \"example.org/yaml\"\n)\n\nvar _ = k.A\n\nconst n = yaml.Max\n\nconst N = n",
+			is:  "import (\n\t\"gopkg.in/yaml.v3\"\n\tk \"example.org/v2/yaml\"\n)\n\nvar _ = k.A\n\nconst n = yaml.Max\n\nconst N = n", want: "_" + inside,
+		},
 		"another that changed":           {was: eight + "const N = n\n\nconst o = math.MaxInt8", is: eight + "const N = n\n\nconst o = math.MaxInt16", want: "o" + inside},
 		"a type in it that is as it was": {was: m + "type K int\n\nconst n K = math.MaxInt8\n\nconst N = n\n\nvar V [n]K", is: m + "type K int\n\nfunc (K) M() {}\n\nconst n K = math.MaxInt8\n\nconst N = n\n\nvar V [n]K", want: "K.M" + added},
 	})
