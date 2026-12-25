@@ -128,6 +128,32 @@ func TestAWriteOfWhatIsWorkedOutFromCodeOfOutsideIsWeighedByWhatWasRead(t *testi
 		"a copy of a field of a variable in a file that was left out": {"import \"slices\"\n\nvar X = slices.Clone(y.F)", "hub.X = nil", "hub/left.go", map[string]string{
 			"hub/left.go": "package hub\n\nvar y struct{ F []int }\n",
 		}, balance.High, untold},
+
+		"a field of an embedded type that is defined as one that was left out": {"type E S\n\ntype T struct{ E }\n\nvar X T", "hub.X.B = 1", "hub/left.go", map[string]string{
+			"hub/left.go": "package hub\n\ntype S struct{ B int }\n",
+		}, balance.High, untold},
+		"a field of an embedded type that is defined as one that was read": {"type E S\n\ntype T struct{ E }\n\nvar X T", "hub.X.B = 1", "", map[string]string{
+			"hub/left.go": "package hub\n\ntype S struct{ B int }\n",
+		}, balance.Low,
+			stable(", nor the types E, S and T, which this write depends on")},
+		"a field of an embedded type that is defined as one of a package that was left out":         {"import \"example.com/shop/dep\"\n\ntype E dep.S\n\ntype T struct{ E }\n\nvar X T", "hub.X.B = 1", "dep/**", nil, balance.High, untold},
+		"a field of an embedded generic type with an argument that was left out":                    {"import \"example.com/shop/dep\"\n\ntype G[V any] struct{ F V }\n\ntype T struct{ G[dep.S] }\n\nvar X T", "hub.X.F.B = 1", "dep/**", nil, balance.High, untold},
+		"a field of an embedded pointer to a generic type with a second argument that was left out": {"import \"example.com/shop/dep\"\n\ntype G[K comparable, V any] struct{ F V }\n\nvar X struct{ *G[string, *dep.S] }", "hub.X.F.B = 1", "dep/**", nil, balance.High, untold},
+		"the first of what a function gives that was left out":                                      {"import (\n\t\"cmp\"\n\n\t\"example.com/shop/dep\"\n)\n\nfunc mk() *dep.S { return nil }\n\nvar X = cmp.Or(mk())", "hub.X.B = 1", "dep/**", nil, balance.High, untold},
+		"the first of what a function gives": {"import (\n\t\"cmp\"\n\n\t\"example.com/shop/dep\"\n)\n\nfunc mk() *dep.S { return nil }\n\nvar X = cmp.Or(mk())", "hub.X.B = 1", "", nil, balance.Low,
+			stable(", nor the type example.com/shop/dep.S, which this write depends on, nor the function mk, which the variable is set from")},
+		"a field that an alias of a type from outside gives, with a file behind a tag elsewhere": {"import \"net/http\"\n\ntype E = http.Server\n\ntype S struct{ E }\n\nvar X S", "hub.X.Addr = \"\"", "", map[string]string{
+			"other/other.go": "package other\n", "other/tagged.go": "//go:build some\n\npackage other\n",
+		}, balance.Low,
+			stable(", nor the type S, which this write depends on")},
+		"a field that a type from outside gives, with a file behind a tag elsewhere": {withHTTP, "hub.X.Addr = \"\"", "", map[string]string{
+			"other/other.go": "package other\n", "other/tagged.go": "//go:build some\n\npackage other\n",
+		}, balance.Low, stable(", nor the type S, which this write depends on")},
+		"a field that what was left out may hide": {"import \"example.com/shop/dep\"\n\ntype U struct{ B int }\n\nvar X struct{ dep.S; F }\n\ntype F struct{ U }", "hub.X.B = 1", "dep/**", nil, balance.High, untold},
+		"a field that hides what was left out": {"import \"example.com/shop/dep\"\n\ntype U struct{ B int }\n\nvar X struct{ F; U }\n\ntype F struct{ dep.S }", "hub.X.B = 1", "dep/**", nil, balance.Low,
+			stable(", nor the type U, which this write depends on")},
+		"a type of C, which a comment declares": {"// struct s { int B; };\nimport \"C\"\n\nvar X C.struct_s", "hub.X.B = 1", "", nil, balance.High, untold},
+		"a type that C has everywhere":          {"import \"C\"\n\nvar X C.int", "hub.X = 1", "", nil, balance.Low, stable("")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

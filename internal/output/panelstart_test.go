@@ -219,6 +219,26 @@ func TestThePairsHaveTheOrderOfTheirCommitsTooInWhichEqualsKeepTheFirst(t *testi
 	}
 }
 
+// A sort that is not stable keeps the order of a few, and loses it with more.
+func TestManyPairsWithTheSameCommitsStayFromTheHighestRatio(t *testing.T) {
+	var pairs []balance.CoChange
+	for i := range 60 {
+		pairs = append(pairs, balance.CoChange{First: in("a"), Second: in("b"), FirstFile: fmt.Sprintf("a/%02d.go", i), SecondFile: "b/b.go", Commits: 3 + i%2, Ratio: 1 - float64(i)/100})
+	}
+
+	start, _, _ := startIn(t, Panel{Summary: documentWith(withHistory()).Summary, CoChanges: pairs})
+
+	var want []int
+	for _, first := range []int{1, 0} {
+		for i := first; i < len(pairs); i += 2 {
+			want = append(want, i)
+		}
+	}
+	if got := start.Together.Lists[1].Pairs; !slices.Equal(got, want) {
+		t.Errorf("by their commits the pairs are\n%v\nwant those with 4, and then those with 3, each from the highest ratio\n%v", got, want)
+	}
+}
+
 func TestASinglePairHasNoOtherOrderAndNoListOfThoseThatLeadToAnIssue(t *testing.T) {
 	project := withHistory()
 	summary := documentWith(project, balance.HiddenCouplings(project, togetherInShop[:1])...).Summary

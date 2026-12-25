@@ -51,19 +51,26 @@ func TestTheHistoryOfTheWindowReachesTheSummaryAndTheDocument(t *testing.T) {
 	}
 }
 
-func TestTheFilesThatChangedTogetherReachEachOutputThatTellsThem(t *testing.T) {
+// shopWithPairs is a project with a history in which a file changed in three commits together with each of so many others.
+func shopWithPairs(t *testing.T, pairs int) string {
+	t.Helper()
 	root := projectOf(t, shop)
 	git(t, root, "init", "--quiet", "--initial-branch=main")
-	const pages = 11 // one more than the report shows when not all are asked for
 	for commit := range 3 {
 		line := fmt.Sprintf("\n// change %d\n", commit)
 		write(t, filepath.Join(root, "internal", "rates", "now.go"), shop["internal/rates/now.go"]+line)
-		for page := range pages {
+		for page := range pairs {
 			write(t, filepath.Join(root, "internal", "web", fmt.Sprintf("page%02d.go", page)), "package web\n"+line)
 		}
 		git(t, root, "add", "--all")
 		git(t, root, "commit", "--quiet", "--message", "a change")
 	}
+	return root
+}
+
+func TestTheFilesThatChangedTogetherReachEachOutputThatTellsThem(t *testing.T) {
+	const pages = 11 // one more than the report shows when not all are asked for
+	root := shopWithPairs(t, pages)
 	for _, test := range []struct {
 		args  []string
 		shown int

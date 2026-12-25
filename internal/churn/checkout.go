@@ -100,15 +100,15 @@ func (c checkout) keptInAnotherIndex(files []string) (kept string, err error) {
 	}
 	defer func() { err = errors.Join(err, remove()) }()
 	run := func(input string, arguments ...string) (string, error) {
-		command := gitCommand(c.root, input, append([]string{
+		program := gitCommand(c.root, input, append([]string{
 			"--work-tree=" + aside,
 			"-c", "core.hooksPath=" + aside, // where there is none
 			// Git puts no part of the index in the repository, nor lists of the directories: rules for whole directories say the same
 			// when they are read as patterns.
 			"-c", "core.splitIndex=false", "-c", "core.sparseCheckoutCone=false",
 		}, arguments...)...)
-		command.Env = append(command.Env, "GIT_INDEX_FILE="+filepath.Join(aside, "index"))
-		output, err := command.Output()
+		program.command.Env = append(program.command.Env, "GIT_INDEX_FILE="+filepath.Join(aside, "index"))
+		output, err := program.output()
 		if err != nil {
 			return "", failure(err)
 		}
@@ -217,6 +217,9 @@ type index struct {
 
 // indexOf reads the index at or below a directory of the repository.
 func indexOf(root, directory string) (index, error) {
+	if lacksIndex(root) {
+		return index{}, errNoIndex
+	}
 	list, err := git(directory, "", "ls-files", "-t", "--stage", "-z", "--full-name")
 	if err != nil {
 		return index{}, ofLists(root, err, "HEAD") // an index that is sparse too needs the lists of the directories
@@ -243,6 +246,16 @@ func indexOf(root, directory string) (index, error) {
 		}
 	}
 	return found, nil
+}
+
+// lacksIndex says whether the checkout of a repository is sparse and has no index.
+func lacksIndex(root string) bool {
+	own, _, err := gitDirectoriesOf(root)
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(filepath.Join(own, "index"))
+	return errors.Is(err, os.ErrNotExist) && isMarkedAsSparse(root)
 }
 
 func isThere(root, file string) bool {

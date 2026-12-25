@@ -26,13 +26,17 @@ behaved when it was approved.
    1280 and at 390 px, and the link that was followed has the focus.
 3. **In the search, Enter opens the package whose name is the text, else the first result, and the
    page says which order the results are in.** Packages named exactly as the text come first, the
-   nearest to the root of the project before the others; the rest are in the order of their names.
+   nearest to the root of the project before the others; the rest are in the order of their names. What is typed
+   is compared with the name of the directory and with the name that the page shows, and never with the address
+   of a link.
    Verification: "setting" on Grafana opens `./pkg/setting`, "store" opens `./pkg/services/store`; with
    no result the page says so where the search looked, with a button that clears it.
 4. **Name a package as the terminal does: its directory from the analyzed one (`./pkg/action`), a
    directory with "/" at its end, the root in words.** One name for one thing, in the report, in the
    document and on the screen.
-   Verification: the same package has the same name in `--summary`, in `--json` and in the panel.
+   Verification: the same package has the same name in `--summary` and in the panel, also when the name has a
+   character that is not seen or a byte that is not UTF-8; `--json` has the name itself, and the document of the
+   panel has both.
 5. **Draw the four states of every list and region: loading, empty with what to do next, an error
    with what happened and how to solve it, and filled.** A project with no coupling between its
    packages, and one with no issue, each say so.

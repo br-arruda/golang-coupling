@@ -122,11 +122,11 @@ func without(some, others map[string]string) map[string]string {
 }
 
 // doubtful are the declarations of today that an uncertain commit may have changed, in a version that cannot be parsed or
-// under a name that a later one hides.
-func (u *unparsedNames) doubtful(at int, used namesOfToday) []string {
+// under a name that a later one hides, and those that stand for one of that version.
+func (u *unparsedNames) doubtful(at int, used namesOfToday, declared *standing) []string {
 	var names []string
 	for name, today := range used {
-		if u.doubts[at].declared[name] != "" || u.mayHaveOne && u.named[name] != "" {
+		if declared.reaches(name, u.doubts[at].declared) || u.mayHaveOne && u.named[name] != "" {
 			names = append(names, today)
 		}
 	}

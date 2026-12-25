@@ -24,7 +24,7 @@ type Project struct {
 	// notRead are the packages of the project that were described and of which nothing was read.
 	notRead map[Package]bool
 	// testSupport are the packages that were read as test files are, in the order in which they were added.
-	testSupport []Package
+	testSupport []supportPackage
 	traits      map[Package]Traits
 	// The other packages of the project that each package refers to, and those that refer to it.
 	dependencies, dependents neighbours
@@ -225,9 +225,30 @@ func (p *Project) DescribeNotRead(pkg Package, traits Traits) {
 	p.notRead[pkg], p.traits[pkg] = true, traits
 }
 
+// supportPackage is a package of test support with its directory. A package of the product may have the same import path, in a module
+// of the same path, so what the project knows by the package is not of this one.
+type supportPackage struct {
+	Package
+	directory string
+}
+
 // AddTestSupport keeps the name and the directory of a package that is read as test files are, and which is none of its Packages.
 func (p *Project) AddTestSupport(pkg Package, directory string) {
-	p.testSupport, p.traits[pkg] = append(p.testSupport, pkg), Traits{Directory: directory}
+	p.testSupport = append(p.testSupport, supportPackage{pkg, directory})
+}
+
+// IsTestSupport says whether a package that an earlier project had, and showed by this name, is test support in this one: by its
+// directory or, when no package of the product has it, by its import path.
+func (p *Project) IsTestSupport(name string, pkg Package) bool {
+	return slices.ContainsFunc(p.testSupport, func(each supportPackage) bool {
+		_, isOfProduct := p.packages[pkg.ImportPath]
+		return p.nameOfSupport(each) == name || each.ImportPath == pkg.ImportPath && !isOfProduct
+	})
+}
+
+// nameOfSupport is the DisplayName of one.
+func (p *Project) nameOfSupport(pkg supportPackage) string {
+	return cmp.Or(p.nameOf(pkg.directory), pkg.ImportPath)
 }
 
 // NotRead lists by import path the packages that were so described.

@@ -9,9 +9,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
+	"github.com/br-arruda/golang-coupling/internal/nametest"
 )
 
 // The evidence of the document names a line, and that is what a page asks for.
@@ -181,6 +185,60 @@ func TestADirectoryAndAFileThatIsNotThereAreRefused(t *testing.T) {
 	wantRefused(t, askLines(naming(root, "gone.go", 1), "gone.go", 1), http.StatusNotFound, root)
 }
 
+// The document has the name between the quotes of Go, as JSON holds no such byte.
+func TestTheLinesOfAFileWhoseNameIsNoTextAreGiven(t *testing.T) {
+	const name = "x\xff/b.go"
+	nametest.Need(t, name)
+	root := newDirectory(t)
+	put(t, root, name, numberedLines(3))
+	quoted := legible.Quoted(name)
+
+	answer := askLines(naming(root, quoted, 2), quoted, 2)
+
+	if answer.Code != http.StatusOK || !strings.Contains(answer.Body.String(), "// line 2") {
+		t.Errorf("the server answers %d %q, want the lines", answer.Code, answer.Body)
+	}
+	if err := os.Remove(filepath.Join(root, filepath.FromSlash(name))); err != nil {
+		t.Fatalf("%q", err)
+	}
+	wantWhy(t, askLines(naming(root, quoted, 2), quoted, 2), quoted+" cannot be read: ")
+	outside := legible.Quoted("../x\xff.go")
+	wantRefused(t, askLines(naming(root, outside, 1), outside, 1), http.StatusForbidden, root)
+}
+
+// A refusal has the name as the terminal prints it. No other answer of the server that is no document nor a page has a name of the project.
+func TestTheNameOfAFileIsAsTheTerminalPrintsItInEachRefusal(t *testing.T) {
+	const odd = "a\x1b[31m\nb\u202ec\rd\u200be\U000e0041.go"
+	root := newDirectory(t)
+	put(t, root, "short.go", "package a\n")
+	for place, why := range map[[2]string]string{
+		{"directory/" + odd, "gone"}: "cannot be read",
+		{odd + ".txt", "file"}:       "it is not a Go file",
+		{"../" + odd, "gone"}:        "it is outside the analyzed directory",
+		{odd, "directory"}:           "it is not a file",
+		{"more" + odd, "file"}:       "has no line 9 now",
+	} {
+		name := place[0]
+		t.Run(place[1]+" "+strconv.Quote(name), func(t *testing.T) {
+			switch place[1] {
+			case "file":
+				nametest.Need(t, name)
+				put(t, root, name, "package a\n")
+			case "directory":
+				nametest.Need(t, name)
+				put(t, root, name+"/a.go", "package a\n")
+			}
+
+			answer := askLines(naming(root, name, 9), name, 9)
+
+			text := strings.TrimSuffix(answer.Body.String(), "\n")
+			if answer.Code < 400 || !strings.HasPrefix(text, legible.Quoted(name)+" ") || !strings.Contains(text, why) || !legible.Is(text) {
+				t.Errorf("of %q the server answers %d %q, want its name between quotes and %q", name, answer.Code, text, why)
+			}
+		})
+	}
+}
+
 func TestAFileThatIsTooLargeIsRefusedAndItsSizeIsNotRead(t *testing.T) {
 	root := newDirectory(t)
 	put(t, root, "large.go", "package a\n")
@@ -285,7 +343,7 @@ func given(t *testing.T, answer *httptest.ResponseRecorder) codeAround {
 	t.Helper()
 	var got codeAround
 	if err := json.Unmarshal(answer.Body.Bytes(), &got); err != nil || answer.Code != http.StatusOK || answer.Header().Get("Content-Type") != "application/json" || len(got.Lines) == 0 {
-		t.Fatalf("the answer is %d and\n%s\n(error %v), want lines", answer.Code, answer.Body, err)
+		t.Fatalf("the answer is %d and\n%q\n(error %v), want lines", answer.Code, answer.Body, err)
 	}
 	return got
 }
@@ -295,7 +353,7 @@ func wantRefused(t *testing.T, answer *httptest.ResponseRecorder, status int, se
 	t.Helper()
 	text := answer.Body.String()
 	if answer.Code != status || strings.Count(text, "\n") != 1 || strings.Contains(text, secret) || strings.Contains(text, "// line") {
-		t.Errorf("the answer is %d and\n%s\nwant %d and a line with the reason", answer.Code, text, status)
+		t.Errorf("the answer is %d and\n%q\nwant %d and a line with the reason", answer.Code, text, status)
 	}
 }
 
@@ -303,7 +361,7 @@ func wantRefused(t *testing.T, answer *httptest.ResponseRecorder, status int, se
 func wantWhy(t *testing.T, answer *httptest.ResponseRecorder, why string) {
 	t.Helper()
 	if text := answer.Body.String(); !strings.Contains(text, why) {
-		t.Errorf("the answer is\n%s\nwant the reason that %s", text, why)
+		t.Errorf("the answer is\n%q\nwant the reason that %q", text, why)
 	}
 }
 
@@ -330,10 +388,10 @@ func put(t *testing.T, root, file, text string) {
 	t.Helper()
 	path := filepath.Join(root, filepath.FromSlash(file))
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
+		t.Fatalf("%q", err)
 	}
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("%q", err)
 	}
 }
 

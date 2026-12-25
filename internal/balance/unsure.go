@@ -1,6 +1,7 @@
 package balance
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -17,6 +18,9 @@ type Unsure struct {
 	// OnlyRead are those of Couplings of which the code of the revision shows that they were no strong ones, by what it did with
 	// each name that is gone. How many couplings there were, and whether two packages were tied, is as unsure by them.
 	OnlyRead map[Ends]bool
+	// Lacking are the couplings that the code of the revision has through what its files do not have, by the import paths there.
+	// Each may be one more than those that the revision shows, whatever became of its packages.
+	Lacking map[Ends]bool
 }
 
 func (u Unsure) has(ends Ends) bool {
@@ -40,7 +44,7 @@ func (u Unsure) isKnownAsNew(issue Issue) bool {
 //
 // Every issue rests also on the packages that it names, when nobody knows what one of them was.
 func (c Comparison) SetAside(unsure Unsure, before, after *coupling.Project, limits Limits) Comparison {
-	if len(unsure.Packages)+len(unsure.Couplings) == 0 {
+	if len(unsure.Packages)+len(unsure.Couplings)+len(unsure.Lacking) == 0 {
 		return c
 	}
 	hubs := hubs{unsure, before, after, limits}
@@ -83,7 +87,8 @@ type hubs struct {
 type hub struct {
 	limit      uint
 	now, known int
-	// others are those of now that the revision may have had and does not show.
+	// others are those that the revision may have had and does not show: all that its code lacks, and those of now with a package of
+	// which nobody knows what it was.
 	others int
 	// isUnknown says that nobody knows what the package was, and hasUnknown that it is so of one at the other end.
 	isUnknown, hasUnknown bool
@@ -93,30 +98,40 @@ type hub struct {
 func (h hubs) of(issue Issue) (hub, bool) {
 	var importPath string
 	var counted func(*coupling.Project, coupling.Package) []coupling.Package
-	var ends func(other string) Ends
+	var ends func(Ends) (own, other string) // the end where the hub that counts a coupling is, and the other one
 	found := hub{}
 	switch issue.Kind {
 	case HighAfferentCoupling:
 		importPath, found.limit, counted = issue.Target, h.limits.Dependents, (*coupling.Project).Dependents
-		ends = func(other string) Ends { return Ends{other, importPath} }
+		ends = func(of Ends) (own, other string) { return of.Target, of.Source }
 	case HighEfferentCoupling:
 		importPath, found.limit, counted = issue.Source, h.limits.Dependencies, (*coupling.Project).Dependencies
-		ends = func(other string) Ends { return Ends{importPath, other} }
+		ends = func(of Ends) (own, other string) { return of.Source, of.Target }
 	default:
 		return hub{}, false
 	}
 	pkg := packageBy(h.after, func(each coupling.Package) bool { return each.ImportPath == importPath })
-	was, now := counted(h.before, h.earlier(pkg, importPath)), counted(h.after, pkg)
+	earlier := h.earlier(pkg, importPath)
+	was, now := counted(h.before, earlier), counted(h.after, pkg)
 	found.known, found.now, found.isUnknown = len(was), len(now), h.unsure.Packages[importPath]
 	for _, each := range slices.Concat(was, now) {
 		found.hasUnknown = found.hasUnknown || h.unsure.Packages[each.ImportPath]
 	}
+	others := map[string]bool{}
 	for _, each := range now {
-		isShown := slices.ContainsFunc(was, func(one coupling.Package) bool { return one.ImportPath == each.ImportPath })
-		if h.unsure.Packages[each.ImportPath] || h.unsure.Couplings[ends(each.ImportPath)] && !isShown {
-			found.others++
+		if h.unsure.Packages[each.ImportPath] {
+			others[each.ImportPath] = true
 		}
 	}
+	at := cmp.Or(earlier.ImportPath, importPath) // of a package that the revision does not show, the path is that of now
+	for each := range h.unsure.Lacking {
+		own, other := ends(each)
+		isShown := slices.ContainsFunc(was, func(one coupling.Package) bool { return one.ImportPath == other })
+		if own == at && !isShown {
+			others[other] = true
+		}
+	}
+	found.others = len(others)
 	return found, true
 }
 

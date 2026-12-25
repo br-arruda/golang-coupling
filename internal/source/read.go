@@ -53,6 +53,8 @@ type Reading struct {
 	Literals []Literal
 	// Variables are the types of the variables that the packages export, but for those that are not known whole.
 	Variables map[TypeName]string
+	// Constants are those of the packages whose values are known, also the ones that are not exported.
+	Constants map[TypeName]Constant
 	// Embedded are the types of the project that a struct or an interface embeds, and Embedding the structs that embed a type.
 	Embedded, Embedding map[TypeName]bool
 }
@@ -102,11 +104,13 @@ func Read(found *Discovery) *Reading {
 
 // told is the answer, with what each package keeps of what could not be read of it.
 func (r *reader) told() *Reading {
+	r.settleOfUnknown()
 	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), MayConvert: r.converted, Unkeyed: r.unkeyed, Literals: literalsInOrder(r.literals),
-		Embedded: r.embedded, Embedding: r.embedding, Variables: map[TypeName]string{}}
+		Embedded: r.embedded, Embedding: r.embedding, Variables: map[TypeName]string{}, Constants: map[TypeName]Constant{}}
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
 		r.addVariables(reading.Variables, each)
+		r.addConstants(reading.Constants, each)
 		reading.Unparsed = append(reading.Unparsed, each.unparsed...)
 		reading.Untied = append(reading.Untied, each.untied...)
 		reading.Alone = append(reading.Alone, each.alone...)
@@ -151,7 +155,7 @@ func (p Package) identity() coupling.Package {
 func (r *reader) describe(pkg *unit, checked checked) {
 	traits := coupling.Traits{
 		Directory: pkg.Dir, Command: pkg.Name == "main", Signatures: r.signaturesIn(checked),
-		Statements: statementsIn(checked.files), ReadWhole: pkg.isWhole() && !pkg.lacksCode,
+		Methods: methodsIn(checked.files), Statements: statementsIn(checked.files), ReadWhole: pkg.isWhole() && !pkg.lacksCode,
 	}
 	counted := r.countedIn(checked.files)
 	for _, each := range counted {
@@ -198,6 +202,22 @@ func (r *reader) countedIn(files []syntax) []coupling.Declaration {
 		}
 	}
 	return counted
+}
+
+// methodsIn is the number of methods with a body in the files that a person wrote.
+func methodsIn(files []syntax) int {
+	count := 0
+	for _, file := range files {
+		if file.Generated {
+			continue
+		}
+		for _, declaration := range file.tree.Decls {
+			if method, ok := declaration.(*ast.FuncDecl); ok && method.Recv != nil && method.Body != nil {
+				count++
+			}
+		}
+	}
+	return count
 }
 
 // statementsIn is the number of statements in the files that a person wrote, which are those that the size of a package counts.

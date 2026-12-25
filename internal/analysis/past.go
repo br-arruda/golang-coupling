@@ -32,3 +32,11 @@ func (p *past) isRead(version churn.Version) bool {
 	_, isRead := p.seen[version]
 	return isRead
 }
+
+// declaredIn is all that a version of a file declares, nothing for no file and nil for one that is no Go file.
+func (p *past) declaredIn(version churn.Version) map[string]string {
+	if p.seen.isUnparsed(version) {
+		return nil
+	}
+	return joined(p.seen[version], p.inside[version])
+}

@@ -32,7 +32,7 @@ const ordered = [[narrow, ['couplings', 'impact']], [low, ['impact']]];
 const screenNow = () => ({ isNarrow: narrow.matches, isLow: low.matches });
 
 /** What the page of a route asks of the server, which stays as it was when the command started. */
-const askedBy = ({ view, value }) => (view === 'report' ? '/api/report' : choosing[view]?.requestOf(value));
+const askedBy = ({ view, value }) => (view === 'report' ? (value ? undefined : '/api/report') : choosing[view]?.requestOf(value));
 const answerTo = route => answers.get(askedBy(route)) ?? {};
 
 // Each entry of the history keeps how its page was left: the lists that were open, where it was scrolled to, with the contents of
@@ -259,11 +259,10 @@ function leaveSearch() {
 
 query.addEventListener('input', () => {
     const isSearching = routeOf(location.hash).view === 'search';
-    const text = query.value.trim();
-    if (text) {
+    if (query.value.trim()) {
         if (!isSearching) leave();
         const state = { open: [], fromPage: isSearching ? history.state.fromPage : true };
-        history[isSearching ? 'replaceState' : 'pushState'](state, '', addressOf('search', text));
+        history[isSearching ? 'replaceState' : 'pushState'](state, '', addressOf('search', query.value));
         render('followed');
     } else if (isSearching) leaveSearch();
 });

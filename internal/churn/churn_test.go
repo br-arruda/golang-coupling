@@ -592,10 +592,10 @@ func wantFailure(t *testing.T, path string, want error, message string) {
 		}
 	}
 	if err == nil || !strings.Contains(err.Error(), message) {
-		t.Errorf("the error is %v, want it to contain %q", err, message)
+		t.Errorf("the error is %q, want it to contain %q", err, message)
 	}
 	if !reflect.DeepEqual(history, churn.History{}) {
-		t.Errorf("the failure %v came with the history %+v, want none", err, history)
+		t.Errorf("the failure %q came with the history %+v, want none", err, history)
 	}
 }
 
@@ -607,7 +607,7 @@ func TestAPathOutsideOfARepositoryIsSaidSo(t *testing.T) {
 
 	turned := filepath.Join(directory, "turned\u202e")
 	if err := os.Mkdir(turned, 0o750); err != nil {
-		t.Fatal(err)
+		t.Fatalf("%q", err)
 	}
 	wantFailure(t, turned, churn.ErrNoRepository, strconv.Quote(turned)+" is not inside a git repository")
 
@@ -734,27 +734,32 @@ func TestAPathThatDoesNotExistIsNotAFailureOfGit(t *testing.T) {
 func TestWhatIsNoPartOfTheProjectIsAsIfNoCommitHadChangedIt(t *testing.T) {
 	r := newRepository(t)
 	var others []string
-	for i := range churn.MaxDirectories + 1 {
-		others = append(others, fmt.Sprintf("other/d%d/o.go", i))
+	for i := range 51 { // more than the directories, and than the files or the tests, of a commit that ties files
+		others = append(others, fmt.Sprintf("other/d%d/o.go", i), fmt.Sprintf("other/d%d/o_test.go", i))
 	}
-	r.commitChange(daysAgo(9), append(others, "a/a.go", "b/b.go")...)
+	for i := range 3 {
+		r.commitChange(daysAgo(12-i), append(others, "a/a.go", "b/b.go")...)
+	}
 	r.commitChange(daysAgo(8), others...)
 	asked := map[string]int{}
 	place := located(t, r.dir)
-	isPart := func(directory string) bool {
+	partOf := func(directory string) churn.Part {
 		asked[directory]++
-		return !strings.HasPrefix(directory, filepath.Join(place.Directory, "other")+string(filepath.Separator))
+		if strings.HasPrefix(directory, filepath.Join(place.Directory, "other")+string(filepath.Separator)) {
+			return churn.NoPart
+		}
+		return churn.OfProduct
 	}
 
-	history, err := place.Read(6, present, isPart)
+	history, err := place.Read(6, present, partOf)
 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if history.Counted != 1 || history.Wide != 0 || len(history.WideDirectoryCommits) != 0 {
-		t.Errorf("the history is %+v, want one commit that is counted and none that is wide", history)
+	if history.Counted != 3 || len(history.Pairs) != 1 || history.Wide != 0 || len(history.WideDirectoryCommits) != 0 {
+		t.Errorf("the history is %+v, want three commits that are counted, none that is wide and one pair", history)
 	}
-	if want := map[string]int{"a": 1, "b": 1}; !maps.Equal(history.DirectoryCommits, want) || len(history.Commits) != 2 {
+	if want := map[string]int{"a": 3, "b": 3}; !maps.Equal(history.DirectoryCommits, want) || len(history.Commits) != 2 {
 		t.Errorf("the history is %+v, want the commits of a and b", history)
 	}
 	for directory, times := range asked {
@@ -779,5 +784,26 @@ func TestTheCommitsOfADirectoryAreCountedByWhatElseTheyChanged(t *testing.T) {
 		if got := history.ChangedWith(directory); !maps.Equal(got, want) {
 			t.Errorf("the commits of %s changed others as in %v, want %v", directory, got, want)
 		}
+	}
+}
+
+// Go never builds a file whose name starts with "_" or ".", wherever it is.
+func TestAFileThatGoIgnoresIsNoPartOfTheHistory(t *testing.T) {
+	r := newRepository(t)
+	var ignored []string
+	for i := range churn.MaxDirectories + 1 { // 54 files, which is more than a commit that ties any has
+		for _, name := range []string{"_draft.go", "_more.go", ".#lock.go", ".x.go", "_old_test.go", ".y_test.go"} {
+			ignored = append(ignored, fmt.Sprintf("d%d/%s", i, name))
+		}
+	}
+	for i := range 3 {
+		r.commitChange(daysAgo(12-i), append(ignored, "a/a.go", "b/b.go")...)
+	}
+	r.commitChange(daysAgo(8), ignored...)
+
+	history := read(t, r.dir, 6)
+
+	if history.Counted != 3 || history.Wide != 0 || len(history.Pairs) != 1 || !maps.Equal(history.DirectoryCommits, map[string]int{"a": 3, "b": 3}) || len(history.Commits) != 2 {
+		t.Errorf("the history is %+v, want three commits of a and b, which change together", history)
 	}
 }

@@ -1,7 +1,7 @@
 # ADR-007 — The strength of a reference in Go: what a package knows of another
 
 **Date:** 2026-12-24
-**Status:** Accepted — revised in place on 2026-12-24, after the review of its first detectors: the volatility of a coupling follows a write of a variable, whatever its strongest reference; and after spike 41: a write of a variable is a cascade only when a commit changed the variable. Revised again with bug 108: a pointer converted back to its own type through `unsafe` is no Intrusive coupling.
+**Status:** Accepted — revised in place on 2026-12-24, after the review of its first detectors: the volatility of a coupling follows a write of a variable, whatever its strongest reference; and after spike 41: a write of a variable is a cascade only when a commit changed the variable. Revised again with bug 108: a pointer converted back to its own type through `unsafe` is no Intrusive coupling. revised after the review of round 18: a conversion through `unsafe` by what the pointer may hold where it is converted
 
 ## Context
 
@@ -54,14 +54,24 @@ strength.**
 | Model | The shape of its data | The read, the write or the address of a field of a struct it declares; a field given in a literal of such a struct; the embedding of such a struct; a type defined from such a struct |
 | Contract | What it promises to do | Everything else: a call of a function or of a method, on a concrete type or through an interface; the use of a type, of a constant or of the value of a function; the read of a variable; the embedding of an interface; an import to which no name that the file uses is tied, because it uses none or because which ones they are is not known |
 
-- A conversion through `unsafe` is Intrusive when all that the pointer is set to in the function is
-  the address of a value, unless the type of that value is known to be the target's own (bug 108): a
-  pointer converted back to its own type reads no memory of another. A type that was not read, as
-  one of C or of a module that is not read, counts as another, and the sentence says so. A pointer
-  from a parameter, a field, a call or an address that was moved shows nothing, and the reference is
-  the use of the type. Left unseen: a value given to a callback as another type, a pointer to a type
-  that was not read held in a field or given by a function, and the package of the type that is
-  converted from.
+- A conversion through `unsafe` is Intrusive when the pointer may hold, where it is converted, the
+  address of a value whose type is not known to be the target's own (bugs 108 and 125): a pointer
+  converted back to its own type reads no memory of another. An assignment takes the place of those
+  before it; a branch counts for what comes after it unless it leaves, and what a loop sets counts
+  for its next turn. What else the pointer may hold there clears nothing. Where a function inside
+  sets the pointer or has the conversion, and nothing tells when it runs, it is Intrusive only when
+  every address that the pointer may hold is of another type. A pointer that is only given shows
+  nothing, and the reference is the use of the type. So it is too when the address is moved, when a
+  loop sets the pointer, or when another function has its address. The way of a `goto` is not
+  followed. As first corrected every assignment counted whatever came after it, and a function whose
+  branches each convert a pointer back to the type that it was just given was told as Intrusive,
+  which took a project from B to D (the review of round 18); every path of 3,500 generated functions
+  was then worked out, and of 40,219 conversions none is told wrongly and none is missed. A type
+  that was not read, as one of C or of a module that is not read, counts as another, and the
+  sentence says so. Left unseen: a value given to a callback as another type, a pointer to a type
+  that was not read held in a field or given by a function, the package of the type that is
+  converted from, a pointer kept in a field, a list, an `any` or a variable of the package, and a
+  target named by a local alias, or given to a generic function that converts.
 - A reference belongs to the package that declares what is referred to: a field or a method reached
   through an embedded type is of the package that declares that field or method.
 - **Every import that a file uses gives at least one reference.** Go refuses an import of which

@@ -11,6 +11,7 @@ import (
 )
 
 func TestTheAnalysisTellsTheModulesThatTheProjectUsesOutsideIt(t *testing.T) {
+	t.Parallel()
 	root := directoryOf(t, map[string]string{
 		"go.mod":       "module example.com/shop\n\nrequire (\n\tx.io/log v1.2.0\n\tx.io/unused v1.0.0\n)\n\nreplace x.io/log => ../log\n",
 		"web/web.go":   "package web\n\nimport (\n\t\"fmt\"\n\n\t\"x.io/log/text\"\n\n\t\"example.com/shop/store\"\n)\n\nfunc Show() { fmt.Println(text.New(), store.Get()) }\n",

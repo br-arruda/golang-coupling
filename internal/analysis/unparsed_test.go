@@ -2,7 +2,9 @@ package analysis_test
 
 import (
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
@@ -16,8 +18,9 @@ func TestACommitMayHaveChangedAVariableOnlyWhenAVersionOfTheFileThatDeclaresItCa
 		old, was = "package hub\n\nvar Old = 1\n", "package hub\n\nvar Old = 2\n"
 		none     = "package hub\n\nfunc Use() {}\n"
 		broken   = "package hub\n\n<<<<<<< ours\n"
+		stands   = "package hub\n\nvar Now = now\n"
 	)
-	for name, test := range map[string]struct {
+	cases := map[string]struct {
 		commits      []map[string]string
 		did, mayHave int
 	}{
@@ -76,13 +79,35 @@ func TestACommitMayHaveChangedAVariableOnlyWhenAVersionOfTheFileThatDeclaresItCa
 		"when a commit from before changed what is still beside it": {[]map[string]string{
 			{"hub/now.go": one + "\nvar Old = 1\n"}, {"hub/now.go": one + "\nvar Old = 2\n"}, {"hub/now.go": broken}, {"hub/now.go": one},
 		}, 0, 2},
-	} {
-		t.Run(name, func(t *testing.T) {
-			repository := repositoryAfter(t, together(map[string]string{"go.mod": "module example.com/shop\n"}, writerOfHub), test.commits...)
+		"that declares what its value stands for, after a change of that": {[]map[string]string{
+			{"hub/now.go": stands, "hub/use.go": "package hub\n\nconst now = 1\n"}, {"hub/use.go": "package hub\n\nconst now = 2\n"}, {"hub/use.go": broken},
+			{"hub/use.go": "package hub\n\nconst now = 3\n"},
+		}, 1, 2},
+		"that declares what its type stands for, after a change of that": {[]map[string]string{
+			{"hub/now.go": "package hub\n\nvar Now [now]int\n", "hub/use.go": "package hub\n\nconst now = 1\n"}, {"hub/use.go": "package hub\n\nconst now = 2\n"}, {"hub/use.go": broken},
+			{"hub/use.go": "package hub\n\nconst now = 3\n"},
+		}, 1, 2},
+		"that declares what its value stands for, which another commit changes beside it": {[]map[string]string{
+			{"hub/now.go": stands, "hub/use.go": none, "hub/one.go": "package hub\n\nconst now = 1\n"}, {"hub/use.go": broken}, {"hub/one.go": "package hub\n\nconst now = 2\n"},
+		}, 1, 0},
+	}
+	directories := inDirectories(cases)
+	var commits []map[string]string
+	for _, name := range slices.Sorted(maps.Keys(cases)) {
+		test := cases[name]
+		commits = append(commits, below(directories[name], together(map[string]string{"go.mod": "module example.com/shop\n"}, writerOfHub)))
+		for _, each := range test.commits {
+			commits = append(commits, below(directories[name], each))
+		}
+	}
 
-			project := run(t, analysis.Options{Path: repository}).Project
-			traits, _ := project.Traits(packageOf("hub"))
-			written := writesOf(t, project)
+	project := run(t, analysis.Options{Path: repositoryAfter(t, commits[0], commits[1:]...)}).Project
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			module := "example.com/" + directories[name] + "/shop"
+			traits, _ := project.Traits(coupling.Package{ImportPath: module + "/hub", ModulePath: module})
+			written := writesBelow(t, project, directories[name])
 
 			if did, mayHave := written.Altered, written.MayAlter; !traits.Used.Read || did != test.did || mayHave != test.mayHave {
 				t.Errorf("%d commits changed the variable and %d may have, want %d and %d, in %+v", did, mayHave, test.did, test.mayHave, traits.Used)
@@ -141,8 +166,14 @@ func TestAFileThatAMergeBrokeOrMendedIsReadFromTheCommitsAroundTheMerge(t *testi
 // writesOf is what the package that writes the variable Now does to it.
 func writesOf(t *testing.T, project *coupling.Project) coupling.Writes {
 	t.Helper()
+	return writesBelow(t, project, "")
+}
+
+// writesBelow is writesOf for the project in a directory of a repository of many.
+func writesBelow(t *testing.T, project *coupling.Project, directory string) coupling.Writes {
+	t.Helper()
 	for _, c := range project.Couplings() {
-		if written := project.Writes(c); slices.Equal(written.Variables, []string{"Now"}) {
+		if written := project.Writes(c); slices.Equal(written.Variables, []string{"Now"}) && strings.Contains(c.Source.ImportPath, directory) {
 			return written
 		}
 	}

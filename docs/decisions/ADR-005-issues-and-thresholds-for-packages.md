@@ -1,7 +1,7 @@
 # ADR-005 — The issues and their thresholds when the unit is a package
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed; and after spike 53 and the review of round 6: a hidden coupling is a diagnostic, and a project with no coupling between its packages is still graded by its issues; and with the comparison with a baseline: what is compared, and what a ratchet fails on; and with the lists of the navigation: how the packages to look at first are ranked, and that the outside modules are listed and none is flagged; and after the review of round 7 and spike 59: a hub is weighed by the commits that changed what another package uses, wide ones included and with no exception for generated files, a comparison finds an issue by the directories of its packages and reads both of its sides the same way, and the series of a history is described. Revised again after the review of round 12: a sparse checkout allows no grade above B, which the owner confirmed, and both sides of a comparison and each point of a series are read as the checkout writes files. And after the follow-ups of story 86: what was not read of a package lowers no severity, and a write of a variable is weighed by the commits that changed the variable, which the owner confirmed. And after bugs 87 and 88: what is not wholly known of what others use of a package counts by every commit that changed a declaration of it, and a submodule that is not checked out is told, and limits the grade when the project is built with its code. And after the review of round 12: a stray file checks no submodule out, a tie of two modules goes by their files and then to the one with the same path, a sparse checkout is decided with any git that is supported, and a package of the project that is imported and was not read limits the grade. And: a write is weighed by the types on its path too, and a package is read whole only when no file of it was left out, for any reason. Revised again with bug 97: a variable declared without a type is weighed also by the commits that changed what its first value names. Revised again after the review of round 13: a write of a variable is lowered only when all that it goes through was found, by the narrower rule that the owner accepted. Revised with story 56: a commit beside an import between the two packages is no evidence of a hidden coupling. Revised again on 2026-12-25 with story 40 and bugs 94 and 101: a place of the revision is of one module of now and what nobody can place is not compared, and all the code that the project is built with and that was not read limits the grade. Revised again with bug 118: what is no part of the project counts for no width of a commit. Revised again with bugs 109 and 110: a file for another platform does not make a package one that was not read whole, and each sentence of an output says what is true of the code. Revised again on 2026-12-25 with stories 119 and 120 and with the readings of the findings: a vocabulary and a package of test support make no issue that counts, and what a High and a Medium issue were worth when they were read. Revised again on 2026-12-25 with the corrections of the review of round 15: an issue is set aside from a comparison only by a coupling that it counts (stories 40 and 121), what counts as a type that was found (stories 86 and 50), and a package that the configuration leaves out and that is not there (bug 94).
+**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed; and after spike 53 and the review of round 6: a hidden coupling is a diagnostic, and a project with no coupling between its packages is still graded by its issues; and with the comparison with a baseline: what is compared, and what a ratchet fails on; and with the lists of the navigation: how the packages to look at first are ranked, and that the outside modules are listed and none is flagged; and after the review of round 7 and spike 59: a hub is weighed by the commits that changed what another package uses, wide ones included and with no exception for generated files, a comparison finds an issue by the directories of its packages and reads both of its sides the same way, and the series of a history is described. Revised again after the review of round 12: a sparse checkout allows no grade above B, which the owner confirmed, and both sides of a comparison and each point of a series are read as the checkout writes files. And after the follow-ups of story 86: what was not read of a package lowers no severity, and a write of a variable is weighed by the commits that changed the variable, which the owner confirmed. And after bugs 87 and 88: what is not wholly known of what others use of a package counts by every commit that changed a declaration of it, and a submodule that is not checked out is told, and limits the grade when the project is built with its code. And after the review of round 12: a stray file checks no submodule out, a tie of two modules goes by their files and then to the one with the same path, a sparse checkout is decided with any git that is supported, and a package of the project that is imported and was not read limits the grade. And: a write is weighed by the types on its path too, and a package is read whole only when no file of it was left out, for any reason. Revised again with bug 97: a variable declared without a type is weighed also by the commits that changed what its first value names. Revised again after the review of round 13: a write of a variable is lowered only when all that it goes through was found, by the narrower rule that the owner accepted. Revised with story 56: a commit beside an import between the two packages is no evidence of a hidden coupling. Revised again on 2026-12-25 with story 40 and bugs 94 and 101: a place of the revision is of one module of now and what nobody can place is not compared, and all the code that the project is built with and that was not read limits the grade. Revised again with bug 118: what is no part of the project counts for no width of a commit. Revised again with bugs 109 and 110: a file for another platform does not make a package one that was not read whole, and each sentence of an output says what is true of the code. Revised again on 2026-12-25 with stories 119 and 120 and with the readings of the findings: a vocabulary and a package of test support make no issue that counts, and what a High and a Medium issue were worth when they were read. Revised again on 2026-12-25 with the corrections of the review of round 15: an issue is set aside from a comparison only by a coupling that it counts (stories 40 and 121), what counts as a type that was found (stories 86 and 50), and a package that the configuration leaves out and that is not there (bug 94). revised after the reviews of rounds 17 and 18: what a used declaration stands for, test support by the directory of a package, and a coupling of a revision by what its code names and its copy lacks
 
 ## Context
 
@@ -94,18 +94,49 @@ more than 120 types, of High. Methods are not functions here, as in the original
 a type. The count of impl blocks is not carried.
 
 **A vocabulary is no God package that counts (story 119).** A package with more than 60 types, at
-most 120 functions and at most 700 statements of its own, read whole, is a vocabulary: types with
-little behaviour are a contract that others share, and the size of a contract is no mix of
-responsibilities by itself. It stays listed as Low, also in a package declared Core, because its
-types may be the contracts of many subjects, with a sentence that says what would make it count
-again. A package with a file that was not read, one for another platform included, is not taken for
-one, since the code of that file was not counted. The six packages of the kind that the readers
-judged false run 0 to 383 statements, and the lowest that was judged true 2,177; any total from 450
-to 966 gives the same result on the eleven projects of validation, and 700 is the number that was
-fixed on seven of them before the last reading, kept for that reason. A total and not a limit for
-each type, because a limit for each type can be diluted by adding empty types, and with a total no
-added type makes a finding lighter. Moving code out of the package is the split that the issue asks
-for; leaving a file out of the reading does not help, since the package is then not read whole.
+most 120 functions and methods together, and at most 700 statements of its own, read whole, is a
+vocabulary: types with little behaviour are a contract that others share, and the size of a contract
+is no mix of responsibilities by itself. A method counts when it has a body, however short: one that
+passes a call on in a single expression is still a behaviour. The functions, the methods, the types
+and the statements of generated files and of tests are not counted. It stays listed as Low, also in
+a package declared Core, because its types may be the contracts of many subjects, with a sentence
+that says what would make it count again. A package with a file that was not read, one for another
+platform included, is not taken for one, since the code of that file was not counted. The six
+packages of the kind that the readers judged false run 0 to 383 statements, and the lowest that was
+judged true 2,177; any total from 450 to 966 gives the same result on the eleven projects of
+validation, and 700 is the number that was fixed on seven of them before the last reading, kept for
+that reason. A total and not a limit for each type, because a limit for each type can be diluted by
+adding empty types, and with a total no added type makes a finding lighter.
+
+The first form of the rule counted only the statements, and a review found what it let through: a
+layer of 125 services with 625 methods of one expression each, 630 statements in all, was told as a
+vocabulary, while the same layer with two local variables in each method was High. The packages that
+the rule lowers on the eleven projects have 0 to 109 functions and methods together, and the lowest
+that was judged true has 201. The limit is the one that the functions already had; a limit for the
+methods alone would allow twice the behaviour. A method with an empty body counts too, so a package
+of many types with a marker method each, as a syntax tree, is not told as a vocabulary. This is a
+known edge: none of the packages that the rule lowers has such a method, and leaving those methods
+out of the count would change the result of no package of the eleven projects, so there is no
+evidence for an exception.
+
+How it can be gamed, and what stops it:
+
+- *Joining statements into one long expression* lowers the statements, but not the methods: this was
+  the case of the services. Below 120 functions and methods it still works, and it shows in a
+  review.
+- *Joining many methods into a few long ones* lowers the methods, and the limit of statements counts
+  what they run.
+- *Adding empty types* changes nothing, since both limits are totals.
+- *Moving code to another package* is the split that the issue asks for.
+- *Leaving a file out of the reading* makes the package one that was not read whole, and so no
+  vocabulary.
+- *Marking a file as generated* takes its types and its functions out of the size too, and shows in
+  a review.
+- *Writing the behaviour as function literals in variables* escapes the count of methods, and only
+  the limit of statements holds it. This is open: 125 services written so are still Low, at 626
+  statements, and counting the literals would bring `provisioning/v0alpha1` of Grafana, which was
+  judged false with high confidence and has 12 of them in its variables, to 121.
+
 **What the findings were worth when they were read (spikes 107, 111, 112 and 117).** Three coding
 agents that did not see one another's verdicts read the code behind 117 High and Medium issues of
 eleven projects: Helm, Jaeger, Grafana, xp-mcp-server, etcd, Prometheus, the GitHub CLI, containerd,
@@ -133,51 +164,81 @@ prelude package is not reported.
 
 **A package that is wholly test support makes no issue and counts for none (story 120)**, as a test
 file: a `_test.go` file makes no coupling, issue, dependent or size, and only its imports are read.
-It is a package of which each file that is no test imports `testing`, by a name other than `_`, that
-is no command, and that no code of the product that was found imports — also not a file behind a
-build tag. What was not read makes it code of the product, and when nothing else is left all is
-product. The outputs name the packages that were taken so, in a note. On the eleven projects this
-takes 44 packages and moves no grade. The two issues that it was made for, both judged false, are
-gone. *Its price is two cases.* A third issue went with them, which one reader judged true: a hub of
-Grafana with 21 dependents against a limit of 20, one of them a helper of tests; with exactly 20 in
-the product it is not above the limit, and counting test support as a dependent would make test
-support and test files two things. And a write from `models/unittest` of gitea, where two of eight
-files import `testing`, still counts as High though it was judged false. *Rejected:* a package where
-some file imports `testing`, which would have reached twelve issues, most of them judged true; and a
-library such as testify as the sign, since it can be used outside a test and a list of libraries
-would have to be kept. *How it can be gamed:* an import of `testing` in every file takes a package
-out of the grade, but only one that nothing in the product imports, at the cost of a dependency on
-`testing` in code that ships; a reviewer sees the import in each file, the note with the name, and
-the issues as resolved.
+A package is test support when no code of the product imports it, also not a file behind a build
+tag, when it is no command, and when each file of it that is no test has a declaration that takes
+`testing.T`, `B`, `F`, `M`, `TB` or `PB`: a function or a method by the type of a parameter or of a
+result; the receiver tells nothing, as its type is always one of the package, whose own declaration
+is asked in the file that has it. The sign is asked of each package by its directory, and an import
+of a path that several packages of the project have keeps them all in the product: as first written
+it was asked by the import path, and a package of another module of the repository with the path of
+a product package, and the sign, took the product package out of the grade, so that a gate passed
+from D to B (the review of round 18). Not taken for the sign, each tried on the eleven projects,
+where none moves a grade or an issue: a type of a test in a type parameter, in a map or in a list; a
+file that Go never builds, as `_x.go`; a file for another platform that has the sign itself; a file
+with only methods of a type that holds a test in another file; a table of `func(*testing.T)` in a
+variable; and an import with a dot. Each one more is one more way to take code out of the grade. An
+import of `testing` is no sign, as code of the product may ask `testing.Testing()`: as first written
+it was the sign, and a review found that one such import, or one `var _ = testing.Short`, took a
+package of the product out of the grade, and a gate then passed from D to B. Where code of the
+project was not read, no package is test support, as that code may import it, and a note names those
+that would be; so a change that removes a package that is still imported makes all test support
+count as the product, with its issues as new, until the project compiles again. When nothing else
+would be left, all is product. The outputs name the packages that were taken so, in a note. On the
+eleven projects this takes 44 packages and moves no grade, with either sign. An issue that is gone
+because its package became test support is told apart: it is not resolved, and it fails no gate; in
+the other direction the issues of the package are new, and the gate fails. A package that only
+`main` packages and test support import is an entrypoint, so its High Efferent Coupling is Low: of
+the eleven it happens to `tests/robustness/traffic` of etcd, and no issue moved. The two issues that
+it was made for, both judged false, are gone. *Its price is two cases.* A third issue went with
+them, which one reader judged true: a hub of Grafana with 21 dependents against a limit of 20, one
+of them a helper of tests; with exactly 20 in the product it is not above the limit, and counting
+test support as a dependent would make test support and test files two things. And a write from
+`models/unittest` of gitea, where two of eight files import `testing`, still counts as High though
+it was judged false. *Rejected:* a package where some file imports `testing`, which would have
+reached twelve issues, most of them judged true; and a library such as testify as the sign, since it
+can be used outside a test and a list of libraries would have to be kept. *How it can be gamed:* a
+declaration that takes a type of `testing` in every file takes a package out of the grade, but only
+one that nothing in the product imports and only where all the code of the project was read, at the
+cost of a dependency on `testing` in code that ships; a reviewer sees the declaration in each file,
+the note with the name, and the issues in a list of their own, which are not resolved.
 
-**A hub is weighed by what its dependents use.** What the packages that depend on a hub know of it is
-what they refer to. So the volatility that decides the severity of a High Afferent Coupling, when it
-comes from the history, is given by the commits of the window that changed a declaration that the
+**A hub is weighed by what its dependents use.** What the packages that depend on a hub know of it
+is what they refer to. So the volatility that decides the severity of a High Afferent Coupling, when
+it comes from the history, is given by the commits of the window that changed a declaration that the
 package exported before the commit and that another package of the project refers to today, by the
 limits that the commits of a package have (0 to 5 Low, 6 to 25 Medium, 26 or more High) and with the
 same rule for a history that is cut. A function or a method counts by its signature, a type by what
 it exports, a constant or a variable by its type and its value, and a field or a method that the
 source names counts as a use of its type; a body, a comment, a name that is not exported, the name
 of a type parameter and a test file change nothing, and the files of a package are compared
-together, so that a declaration that moves to another file is no change. An exported member of a
-type that is not exported counts when another package uses it, as it does through a value that a
-function gives; a new name for such a type does not, since no other package writes it. What is only added puts
-nobody at risk, because nobody could use it, and neither does what no package uses. A declaration
-that only takes another name is the same one, and is followed with its methods. Generated files are
-compared like any other: whoever wrote a declaration, its users depend on it. The two versions of
-each file are compared with the parser of Go, and the finding gives both numbers. A commit of which
-a version of a file could not be parsed counts as one that may have changed what is used, and the
-finding says how many those are: what was not read lowers no severity. After such a version, which
-may hide a new name, each earlier commit that changed any declaration of the package counts in the
-same way. And where the earlier versions of the files cannot be read at all, as in a clone that has
-the commits and not their files, every commit of the window counts, the wide ones too, and the
-finding says so: in such clones of the corpus five hubs of Grafana and one of Jaeger are Medium
-where the rule of the narrow commits alone read Low, and no grade moves. Only the hubs above the limit
-are read this way; a god package and a High Efferent Coupling keep the commits of the package, since
-what they tell is inside it. In Grafana, none of the 435 commits of its hub of 162 dependents
-changed a declaration that another package uses, and 125 of the 192 of its hub of 274 dependents
-did. One limit is known: a function that is not exported and is reached with `//go:linkname` does
-not count for a hub when its signature changes; the strong coupling itself is reported.
+together, so that a declaration that moves to another file is no change. Each is compared with its
+kind, and with what the names in it stand for in the package: the target of an alias, what a type is
+defined as, what is embedded, and the package that an imported name comes from. A struct that is
+only the type of something stays a name, since who reaches its fields uses the struct itself. What
+Go takes for the same, as `any` and `interface{}`, parentheses around a type or another order of the
+terms of a union, is no change, nor is another path for the whole module. As first written the texts
+were compared, and the review of round 17 found that a change through a declaration that is not
+exported was not counted (stories 50 and 86); on the eleven projects no grade moves by it, and two
+hubs go from Low to Medium, `ghtelemetry` of the GitHub CLI and `apimachinery/identity` of Grafana.
+An exported member of a type that is not exported counts when another package uses it, as it does
+through a value that a function gives; a new name for such a type does not, since no other package
+writes it. What is only added puts nobody at risk, because nobody could use it, and neither does
+what no package uses. A declaration that only takes another name is the same one, and is followed
+with its methods. Generated files are compared like any other: whoever wrote a declaration, its
+users depend on it. The two versions of each file are compared with the parser of Go, and the
+finding gives both numbers. A commit of which a version of a file could not be parsed counts as one
+that may have changed what is used, and the finding says how many those are: what was not read
+lowers no severity. After such a version, which may hide a new name, each earlier commit that
+changed any declaration of the package counts in the same way. And where the earlier versions of the
+files cannot be read at all, as in a clone that has the commits and not their files, every commit of
+the window counts, the wide ones too, and the finding says so: in such clones of the corpus five
+hubs of Grafana and one of Jaeger are Medium where the rule of the narrow commits alone read Low,
+and no grade moves. Only the hubs above the limit are read this way; a god package and a High
+Efferent Coupling keep the commits of the package, since what they tell is inside it. In Grafana,
+none of the 435 commits of its hub of 162 dependents changed a declaration that another package
+uses, and 125 of the 192 of its hub of 274 dependents did. One limit is known: a function that is
+not exported and is reached with `//go:linkname` does not count for a hub when its signature
+changes; the strong coupling itself is reported.
 
 What others use of a package is not wholly known when a name that they use was not found in what
 was read of it — its file is left out by the configuration or by a sparse checkout — when a name
@@ -454,7 +515,11 @@ word. What another note tells as not read is not counted again: a file for anoth
 that the configuration or a sparse checkout leaves out, a submodule, a directory that cannot be
 read; nor is a package that only a test imports. None of the four projects of validation has such a
 package, so no grade of them moves. In a comparison, such a package of the revision is told in a
-note of its own, since what couples it with others now is told as new.
+note of its own. What couples others with a package of which nothing was there to read at the
+revision is told as new only where the code of the revision used nothing of it; where it did, that
+use decides: one that only reads leaves a new strong coupling new, and any other is not compared
+(story 40). A package counts as code from outside only when every place that the project has for its
+module is a published version, whichever module of the project names the place (bug 94).
 
 After the review of round 13 that limit is of all the code that the project is built with and that
 was not read: besides a package that was not found, a module that a local `replace` or a `use` names
@@ -463,8 +528,11 @@ in a directory that is not searched, code in a directory that cannot be read, an
 checkout of any repository of the project leaves out, each repository below the root being asked for
 its own (bug 101). The reason of the grade counts them as packages or modules with which the project
 is built and that were not read. A package that only a published version has is code from outside,
-and limits nothing. Where git refuses a nested repository, as one of another owner, its files are
-read as those of the project, and nothing says yet what its sparse checkout leaves out.
+and limits nothing. Where git refuses a nested repository, as one of another owner, or takes it for
+none because its `.git` lost a part, its files are read as those of the project, and a note names it
+with the reason and the remedy; when its own files say that its checkout is sparse, nobody knows
+which Go files it leaves out, the note says so, and the grade is held at B. A sparse checkout with
+no index is told in the same way, as git gives no error for it (bug 101).
 
 A project with no coupling between its packages is a B at best, since there is nothing to weigh its
 issues against, and its issues still lower the grade: a C with a High issue that counts, a D with a
@@ -516,37 +584,47 @@ the revision is of one module of now, and a module has one place. The files that
 for the paths that they import, decide first. Where they do not, the names of the packages, the path
 and the directory decide only when none contradicts another. Else nobody has the place, and the
 issues about that code are not compared: they are told apart, in a section of their own and as
-`not_compared_issues` in `--json`, and fail no gate. The same holds for a coupling that the code of
-the revision had through a name that the code that git ignores does not have now, and for that
-coupling alone. An issue is not compared only because of a coupling that it counts or is about, and
-a hub is new when it was within the limit at the revision even with every coupling that is not sure
-(story 40, as corrected after the review of round 15, which found a new High hub set aside by a
-coupling that it did not count). Such a coupling is compared after all by what the code of the
-revision did with the name (story 121). Where each use only reads it, whatever the name was of, the
-coupling was no strong one, and a Global Complexity or a Cascading Change Risk on it is new and
-fails the gate. A write, an address given away, a slice or a selection of it, a conversion that may
-go through `unsafe`, a package that was not found, and a file of the using package that git ignores
-and no tool is told to have written keep the issue among those not compared: the rule tells an issue
-as new only on what the revision shows, never on what it does not find. An address counts here as
-more than a read, unlike in ADR-007, as who gets it may write. A selection of the lost name itself
-stays not compared, since a field cannot be told from a method value there; a field or a method that
-is gone, of a type that is still there, counts as a read. A hub and a Hidden Coupling are not about
-one name, so the rule does not reach them. In 1,400 random changes the issues not compared that were
-truly new went from 6 to 2, and none was told as new that was not. The cost is that an issue that is
-truly new may be among those not compared, and the gate lets it pass: in a random search of about
-1,600 cases of modules moved, renamed, exchanged and deleted, with generated code that git ignores,
-no issue was wrongly told as new, and of the issues not compared between a third and a half were
-truly new. As first written a rule chose a module on every tie — the same directory, then the path
-alone, then the files that are equal — and three reviews in a row found a gate that failed with
-nothing new, each on another corner of the same question; the owner accepted beforehand that the
-next failure would bring this rule in its place. What is left, and known: issues are paired by
-directory first, so a chain of modules that exchange their directories is told as new, also with all
-the code in git; a module that changed both its directory and its path is told as new; a submodule
-that moved is told as not read at the revision; the files of a nested clone go by their path of now,
-as does a `go.mod` that git ignores; and a file that is ignored now and that the revision tracked in
-its place is that of the revision. A `go.mod` under `testdata` or `vendor` names no module here. In
-a sparse checkout a comparison also says how many issues told as resolved may be in the files that
-are not checked out; the gate does not change by it.
+`not_compared_issues` in `--json`, and fail no gate. The same holds for a coupling of the revision
+whose code names something of the target that the copy of the revision lacks, whatever became of the
+file since, and for that coupling alone: a name of code that is generated and that git did not have
+then, or of one file that the configuration leaves out — a package that is left out whole is not
+treated as lacking. For a package that was read on neither side the code alone tells, on both sides,
+and a name that both lack makes the coupling not sure too. As first written the rule asked what git
+ignores now, and five reviews found a gate that failed with nothing new once such a file was put in
+git, removed or moved by hand; nothing asks that now, but for a file of the using package that git
+ignores and that no tool is told to have written. An issue is not compared only because of a
+coupling that it counts or is about, and a hub is new when it was within the limit at the revision
+even with every coupling that is not sure (story 40, as corrected after the review of round 15,
+which found a new High hub set aside by a coupling that it did not count). Such a coupling is
+compared after all by what the code of the revision did with the name (story 121). Where each use
+only reads it, whatever the name was of, the coupling was no strong one, and a Global Complexity or
+a Cascading Change Risk on it is new and fails the gate. A write, an address given away, a slice or
+a selection of it, a conversion that may go through `unsafe`, also of a value whose type rests on
+something that was not found, wherever in the project that is declared, a package that was not
+found, and a file of the using package that git ignores and no tool is told to have written keep the
+issue among those not compared: the rule tells an issue as new only on what the revision shows,
+never on what it does not find. An address counts here as more than a read, unlike in ADR-007, as
+who gets it may write. A selection of the lost name itself stays not compared, since a field cannot
+be told from a method value there; a field or a method that is gone, of a type that is still there,
+counts as a read. A hub and a Hidden Coupling are not about one name, so the rule does not reach
+them. In 1,400 random changes the issues not compared that were truly new went from 6 to 2, and none
+was told as new that was not. The cost is that an issue that is truly new may be among those not
+compared, and the gate lets it pass: in a random search of about 1,600 cases of modules moved,
+renamed, exchanged and deleted, with generated code that git ignores, no issue was wrongly told as
+new, and of the issues not compared between a third and a half were truly new. With the rule of what
+the copy lacks, a random search of ignored files against the same files in git, with modules moved
+and renamed too, told 158 of 1,040 cases wrongly as new before and none of 536 after, and set aside
+12 of about 288 issues that were truly new. As first written a rule chose a module on every tie —
+the same directory, then the path alone, then the files that are equal — and three reviews in a row
+found a gate that failed with nothing new, each on another corner of the same question; the owner
+accepted beforehand that the next failure would bring this rule in its place. What is left, and
+known: issues are paired by directory first, so a chain of modules that exchange their directories
+is told as new, also with all the code in git; a module that changed both its directory and its path
+is told as new; a submodule that moved is told as not read at the revision; the files of a nested
+clone go by their path of now, as does a `go.mod` that git ignores; and a file that is ignored now
+and that the revision tracked in its place is that of the revision. A `go.mod` under `testdata` or
+`vendor` names no module here. In a sparse checkout a comparison also says how many issues told as
+resolved may be in the files that are not checked out; the gate does not change by it.
 
 **The ratchet.** With `--check`, the comparison is a gate that fails only on an issue of the severity
 of `--fail-on` or above, High when it is not given, that is new or that rose to that severity since

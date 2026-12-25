@@ -3,8 +3,8 @@ package source
 import (
 	"bytes"
 	"go/build"
-	"go/build/constraint"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,8 +16,10 @@ const maxFreeTags = 8
 
 // canBeBuilt says whether some choice of tags builds a file for the platform of the analysis. One that no choice builds, as one
 // for another system, declares nothing that the code that is built uses: that code would not compile. The system, the
-// architecture, cgo, the compiler and the version of Go are those of the platform, and any other tag is one that a build of the
-// project may set. What cannot be told is taken as built by some choice; of a file that is not there only the name tells.
+// architecture, cgo, the compiler and the version of Go are those of the platform, with the tags that Go always sets for them.
+// Any other tag is one that a build of the project may set, that of an experiment of Go too, and an experiment that Go turns on
+// by itself is one that a build may turn off. What cannot be told is taken as built by some choice; of a file that is not there
+// only the name tells.
 func canBeBuilt(file string) bool {
 	tags, isKnown := tagsFor(file)
 	return !isKnown || tags != nil
@@ -30,7 +32,7 @@ func tagsFor(file string) (tags []string, isKnown bool) {
 	if err != nil {
 		text = []byte("package any\n")
 	}
-	free := freeTags(text)
+	free := freeTags(file, text)
 	if len(free) > maxFreeTags {
 		return nil, false
 	}
@@ -52,36 +54,31 @@ func tagsFor(file string) (tags []string, isKnown bool) {
 	return tags, true
 }
 
-// platformWith is the platform of the analysis with these tags, for which every file has this text.
+// platformWith is the platform of the analysis with these choices of tags, for which every file has this text.
 func platformWith(tags []string, text []byte) *build.Context {
 	with := platform
-	with.BuildTags = tags
+	with.BuildTags, with.ToolTags = tags, toolTags(tags)
 	with.OpenFile = func(string) (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(text)), nil }
 	return &with
 }
 
-// freeTags are the tags in the constraints of a file that a build for the platform may set, each once.
-func freeTags(text []byte) []string {
-	var tags []string
-	for line := range strings.Lines(string(text)) {
-		if line = strings.TrimSpace(line); strings.HasPrefix(line, "package ") {
-			break // no constraint comes after it
-		}
-		if !constraint.IsGoBuild(line) && !constraint.IsPlusBuild(line) {
-			continue
-		}
-		expression, err := constraint.Parse(line)
-		if err != nil {
-			continue // MatchFile says so too
-		}
-		expression.Eval(func(tag string) bool { // it asks for each tag, whatever the answers are
-			if !isOfAnotherPlatform(tag) && !slices.Contains(tags, tag) {
-				tags = append(tags, tag)
-			}
-			return true
-		})
+// freeTags are the choices of tags that decide whether Go builds a file and that a build for the platform may make. Go itself
+// tells which tags it reads, in the header and in the name, as it does for a directory in which this file is the only one.
+func freeTags(file string, text []byte) []string {
+	itself, err := os.Stat(file)
+	if err != nil {
+		return nil
 	}
-	return tags
+	alone := platformWith(nil, text)
+	alone.ReadDir = func(string) ([]fs.FileInfo, error) { return []fs.FileInfo{itself}, nil }
+	read, _ := alone.ImportDir(filepath.Dir(file), 0) // the error is that nothing builds, or one that MatchFile gives too
+	var free []string
+	for _, tag := range read.AllTags {
+		if choice, isOne := choiceOf(tag); isOne && !isOfAnotherPlatform(tag) {
+			free = append(free, choice)
+		}
+	}
+	return free
 }
 
 // isOfAnotherPlatform says whether Go gives a meaning to a tag that is not true for the platform: another system or architecture,

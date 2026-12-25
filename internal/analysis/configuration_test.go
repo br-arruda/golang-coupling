@@ -10,6 +10,7 @@ import (
 )
 
 func TestTheConfigurationThatAppliesIsTheNearestOrTheOneTheCallerNames(t *testing.T) {
+	t.Parallel()
 	const core, generic = "[subdomains]\ncore = ['internal/rates']\n", "[subdomains]\ngeneric = ['internal/rates']\n"
 	root := directoryOf(t, writesAVariable)
 	write(t, filepath.Join(root, ".coupling.toml"), core)
@@ -54,6 +55,7 @@ func TestTheConfigurationAboveADirectoryAppliesAlsoWhenALinkGivesTheDirectory(t 
 }
 
 func TestAConfigurationNamedThroughALinkSelectsTheSamePackages(t *testing.T) {
+	t.Parallel()
 	root := directoryOf(t, writesAVariable)
 	write(t, filepath.Join(root, "settings.toml"), "[subdomains]\ncore = ['internal/rates']\n")
 	link := linkTo(t, root)
@@ -76,6 +78,7 @@ func TestAFileThatTheConfigurationExcludesIsNotRead(t *testing.T) {
 }
 
 func TestTheLimitsOfTheCallerWinOverThoseOfTheConfiguration(t *testing.T) {
+	t.Parallel()
 	const efferent = "Medium High Efferent Coupling: example.com/shop/a -> 2 dependencies"
 	const afferent = "Medium High Afferent Coupling: 2 dependents -> example.com/shop/c"
 	root := directoryOf(t, map[string]string{
@@ -103,6 +106,7 @@ func TestTheLimitsOfTheCallerWinOverThoseOfTheConfiguration(t *testing.T) {
 }
 
 func TestOnlyTheIssuesThatCountAreListedUnlessAllAreAskedFor(t *testing.T) {
+	t.Parallel()
 	root := directoryOf(t, writesAVariable)
 	write(t, filepath.Join(root, ".coupling.toml"), "[subdomains]\ngeneric = ['**']\n")
 

@@ -32,6 +32,7 @@ mise run coupling       # the coupling of this repository, by the command built 
 mise run release-check  # the archives and the images of every platform, built and not published; it needs Docker
 mise run install-check  # the command installed from this commit, as `go install` does from GitHub
 mise run oldest-git-check  # the tests with the oldest git that is supported, in a container; it needs Docker
+mise run newest-git-check  # the tests with a git as new as the one of the workflow, in a container with no network; it needs Docker
 
 go test ./internal/balance                 # the tests of one package
 go run ./cmd/golang-coupling --help        # every flag, with what it goes with and what it refuses
@@ -69,6 +70,8 @@ The command prints the report, or one of these in its place:
 | `internal/analysis` | Joins the reading, the history, the configuration and the model into one answer |
 | `internal/manifest` | Tells what was not analyzed |
 | `internal/legible` | Writes a name so that a person can read it, whatever characters it has |
+| `internal/gittest` | Makes the git of a test act as the one of another machine or of another person; test support, in no build of the command |
+| `internal/nametest` | Tells a test which names the system that it runs on takes for a file or a directory; test support, as the one above |
 | `internal/output` | Writes the answer: the texts and the documents |
 | `internal/web` | Serves the web panel: its pages, which are in the binary, the document that they show, the whole report, and the lines of code around a place that the evidence of an issue names |
 | `cmd/golang-coupling` | Reads the command line and chooses what is printed |

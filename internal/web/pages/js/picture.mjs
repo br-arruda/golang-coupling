@@ -21,7 +21,7 @@ export function kindOf({ kind, classification, history }) {
 export function linesOfName(node) {
     if (isRoot(node)) return ['root of the', 'project'];
     const [, above, own] = node.name.match(/^(.*?\/)?([^/]+(?:\/v\d+)?)$/);
-    return above === './' || !above ? [node.name] : [above, own];
+    return ['./', '"./'].includes(above) || !above ? [node.name] : [above, own];
 }
 
 function sizeOf(node) {

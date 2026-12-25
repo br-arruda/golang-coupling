@@ -198,7 +198,7 @@ func (r ReviewJSON) Write(w io.Writer) error {
 
 			OtherPlatform: r.Unknown.OtherPlatform,
 			BehindTags:    r.Unknown.BehindTags,
-			AtRevision:    listOf(r.notesOfRevision(), noteDocument),
+			AtRevision:    noteDocuments(r.notesOfRevision(), r.namesOfRevision()),
 		},
 		Manifest: manifestOf(r.Unknown.Manifest),
 	})

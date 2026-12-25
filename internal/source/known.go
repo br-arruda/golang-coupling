@@ -1,0 +1,251 @@
+package source
+
+import (
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"go/types"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Known is what the reading of a project tells of the names that a file has from elsewhere. The one with no value knows nothing.
+type Known struct {
+	// Own is the import path of the package of the file, and Packages are those of the project by theirs.
+	Own      string
+	Packages map[string]KnownPackage
+}
+
+// KnownPackage is a package of the project as another file names it.
+type KnownPackage struct {
+	Name string
+	// As is the import path that stands for the package in the texts, which is another one when its module changed its path.
+	As string
+	// Constants are the values that are known, also of those that are not exported.
+	Constants map[string]constant.Value
+}
+
+// Knowing is the same with what the reading of the project tells.
+func (a Around) Knowing(known Known) Around {
+	a.known = known
+	return a
+}
+
+// Import gives the package that a file imports, for its check: only the name, by the reading or by the path, and the constants.
+func (k Known) Import(importPath string) (*types.Package, error) {
+	name := nameByPath(importPath)
+	if known, isOfProject := k.Packages[importPath]; isOfProject {
+		name = known.Name
+	}
+	made := types.NewPackage(importPath, name)
+	k.declareIn(made, importPath)
+	made.MarkComplete()
+	return made, nil
+}
+
+// declareIn gives a package its constants.
+func (k Known) declareIn(pkg *types.Package, importPath string) {
+	untyped := map[constant.Kind]types.BasicKind{constant.Int: types.UntypedInt, constant.String: types.UntypedString}
+	for name, value := range k.Packages[importPath].Constants {
+		if kind, ok := untyped[value.Kind()]; ok { // the others are in the length of no array that people write
+			pkg.Scope().Insert(types.NewConst(token.NoPos, pkg, name, types.Typ[kind], value))
+		}
+	}
+}
+
+// inTexts is an import path as the texts have it, which no name of Go is like.
+func (k Known) inTexts(importPath string) string {
+	if known, isOfProject := k.Packages[importPath]; isOfProject {
+		importPath = known.As
+	}
+	return strconv.Quote(importPath)
+}
+
+// ofPackage is before a name of Go that the package gives to something of its own.
+const ofPackage = `"".`
+
+// withoutPackage is a name without what the texts have before it.
+func withoutPackage(name string) string { return name[strings.LastIndex(name, ".")+1:] }
+
+// meaning is what the names of a file stand for, as far as the file and what is known tell it.
+type meaning struct {
+	Around
+	*types.Info
+	tree *ast.File
+	pkg  *types.Package
+}
+
+// nameWhole writes in the names of a file which package each is of, so that two texts are the same only when they name the same
+// things: "t" is then the import path of what the file imports by it. It gives the length of each array that is known.
+func (a Around) nameWhole(files *token.FileSet, tree *ast.File) map[*ast.ArrayType]string {
+	pkg := types.NewPackage(a.known.Own, tree.Name.Name)
+	a.known.declareIn(pkg, a.known.Own)
+	m := meaning{a, &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Types: map[ast.Expr]types.TypeAndValue{}}, tree, pkg}
+	check := types.Config{Importer: a.known, FakeImportC: true, Error: func(error) {}} // what is in the other files is an error
+	_ = types.NewChecker(&check, files, pkg, m.Info).Files([]*ast.File{tree})
+
+	lengths := map[*ast.ArrayType]string{}
+	ast.Inspect(tree, func(node ast.Node) bool {
+		if array, ok := node.(*ast.ArrayType); ok && array.Len != nil && !isCounted(array) {
+			if _, isChecked := m.Types[array.Len]; !isChecked {
+				_ = types.CheckExpr(files, pkg, array.Len.Pos(), array.Len, m.Info) // a length that is not known is an error
+			}
+			if length := m.Types[array.Len].Value; length != nil {
+				lengths[array] = length.ExactString()
+			}
+		}
+		return true
+	})
+	m.namePackages()
+	m.nameAlone()
+	return lengths
+}
+
+// declaresAny has the names of all that the files declare, but for the methods.
+func (n names) declaresAny() map[string]bool {
+	all := map[string]bool{}
+	for name := range n.declared {
+		all[name] = true
+	}
+	return all
+}
+
+// isEmbedded says whether an object is a field that has its name from its type.
+func isEmbedded(object types.Object) bool {
+	field, ok := object.(*types.Var)
+	return ok && field.Embedded()
+}
+
+// namePackages gives each name of a package its import path.
+func (m meaning) namePackages() {
+	used, untied := map[string]bool{}, map[string][]*ast.Ident{}
+	ast.Inspect(m.tree, func(node ast.Node) bool {
+		selector, ok := node.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		name, ok := selector.X.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		if imported, isPackage := m.meaningOf(name).(*types.PkgName); isPackage {
+			used[imported.Imported().Path()] = true
+			name.Name = m.known.inTexts(imported.Imported().Path())
+		} else if m.isUnknown(name) {
+			untied[name.Name] = append(untied[name.Name], name)
+		}
+		return true
+	})
+	var left []string
+	for _, spec := range m.tree.Imports {
+		if importPath, err := strconv.Unquote(spec.Path.Value); err == nil && spec.Name == nil && !used[importPath] {
+			left = append(left, importPath)
+		}
+	}
+	for name, all := range untied {
+		if giving := m.oneOf(givers(name, left)); giving != "" {
+			for _, each := range all {
+				each.Name = giving
+			}
+		}
+	}
+}
+
+// givers are the imports, of those that gave no name, that a name of a package may be of: the one that has it in its path or the
+// one that is left, and all of them when that does not tell.
+func givers(name string, left []string) []string {
+	having := slices.DeleteFunc(slices.Clone(left), func(importPath string) bool {
+		return path.Base(importPath) != name && !slices.Contains(partsOfPath(importPath), name)
+	})
+	if len(having) == 1 {
+		return having
+	}
+	return left
+}
+
+// oneOf writes that a name is of one of these packages, empty for none.
+func (m meaning) oneOf(importPaths []string) string {
+	var all []string
+	for _, each := range importPaths {
+		all = append(all, m.known.inTexts(each))
+	}
+	slices.Sort(all)
+	return strings.Join(all, " or ")
+}
+
+// meaningOf is what a name stands for. The check leaves out what is written of a type that it does not know, as the "T" of a
+// "kit.List[T]" from outside: there the place of the name tells.
+func (m meaning) meaningOf(name *ast.Ident) types.Object {
+	if used := m.Uses[name]; used != nil || m.Defs[name] != nil {
+		return used
+	}
+	scope := m.pkg.Scope().Innermost(name.Pos())
+	if scope == nil {
+		return nil
+	}
+	_, found := scope.LookupParent(name.Name, name.Pos())
+	return found
+}
+
+// isUnknown says that nothing in the package that was read declares a name.
+func (m meaning) isUnknown(name *ast.Ident) bool {
+	return m.meaningOf(name) == nil && (m.Defs[name] == nil || isEmbedded(m.Defs[name])) && !m.own[name.Name]
+}
+
+// nameAlone does it for the names that stand alone: those of an import with a dot, and those of Go that the package has given to
+// something of its own.
+func (m meaning) nameAlone() {
+	var dotted []string
+	for _, spec := range m.tree.Imports {
+		if importPath, err := strconv.Unquote(spec.Path.Value); err == nil && spec.Name != nil && spec.Name.Name == dot {
+			dotted = append(dotted, importPath)
+		}
+	}
+	giving := m.oneOf(dotted)
+	receivers := receiversIn(m.tree)
+	ast.PreorderStack(m.tree, nil, func(node ast.Node, around []ast.Node) bool {
+		name, ok := node.(*ast.Ident)
+		if !ok || receivers[name] || isPartOf(name, around) {
+			return true
+		}
+		switch object := m.meaningOf(name); {
+		case object == nil:
+			if giving != "" && name.IsExported() && m.isUnknown(name) {
+				name.Name = giving + "." + name.Name
+			}
+		case object.Parent() == types.Universe && m.own[name.Name], object.Parent() == m.pkg.Scope() && types.Universe.Lookup(name.Name) != nil:
+			name.Name = ofPackage + name.Name
+		case object.Pkg() != nil && object.Pkg() != m.pkg && object.Parent() == object.Pkg().Scope():
+			name.Name = m.known.inTexts(object.Pkg().Path()) + "." + name.Name
+		}
+		return true
+	})
+}
+
+// isPartOf says that a name is one of what stands before it, the one of a field or a key, which may be a field.
+func isPartOf(name *ast.Ident, around []ast.Node) bool {
+	switch parent := around[len(around)-1].(type) {
+	case *ast.SelectorExpr:
+		return parent.Sel == name
+	case *ast.KeyValueExpr:
+		return parent.Key == name
+	case *ast.Field:
+		return slices.Contains(parent.Names, name)
+	default:
+		return false
+	}
+}
+
+// receiversIn are the names of the types that the methods are of, which are always of the package.
+func receiversIn(tree *ast.File) map[*ast.Ident]bool {
+	all := map[*ast.Ident]bool{}
+	for _, each := range tree.Decls {
+		if function, ok := each.(*ast.FuncDecl); ok && function.Recv != nil && len(function.Recv.List) > 0 {
+			owner, _ := receiverOf(function.Recv.List[0].Type)
+			all[owner] = true
+		}
+	}
+	return all
+}

@@ -1,6 +1,6 @@
 import { el, pathParts, withPaths } from './dom.mjs';
 import { PICTURE, besideTheRest, chosenFrame, current, isDrawn, isHigh, linkInPicture, looksOfSubject, markChosen, notLoaded, nothingChosen, pictureFrame } from './frames.mjs';
-import { FIRST_OF_A_LIST, NOT_KNOWN, count, directoryName, heading, isRoot, listOf, nameInWords, page, packages, project, ways, withNumber } from './parts.mjs';
+import { FIRST_OF_A_LIST, NOT_KNOWN, count, heading, isRoot, listOf, nameInWords, nameWithLinks, page, packages, project, ways, withNumber } from './parts.mjs';
 import { drawingOf, kindOf, pictureOf, sampleOf, sampleOfBox } from './picture.mjs';
 import { addressOf, couplingsAddress, couplingsOf, impactOf } from './route.mjs';
 import { waitingPage } from './waiting.mjs';
@@ -73,15 +73,8 @@ export const hasChosen = (graph, asked) => !asked || chosenIn(graph, asked) !== 
 
 /** The name of the couplings, in which each directory above them leads to its own, with the same filters. */
 function titleOf(panel, { title, name, above }) {
-    const inName = above.filter(({ path }) => path);
-    let from = 0;
-    const parts = inName.flatMap(({ path, query }) => {
-        const to = directoryName(path).length;
-        const link = el('a', { href: couplingsAddress(query) }, el('span', { class: 'name' }, pathParts(name.slice(from, to - 1))), el('span', { class: 'end' }, '/'));
-        from = to;
-        return [link, el('wbr')];
-    });
-    return heading(title.slice(0, -name.length), parts, name.startsWith('./') ? pathParts(name.slice(from)) : name);
+    const inName = above.filter(({ path }) => path).map(({ path, query }) => ({ path, address: couplingsAddress(query) }));
+    return heading(title.slice(0, -name.length), inName.length || /^"?\.\//.test(name) ? nameWithLinks(name, inName) : name);
 }
 
 /** The links below the title. The last is to a section of the page that is after the list. */
@@ -267,14 +260,14 @@ function chosenIn({ nodes, couplings, beyond }, asked) {
 /** Why what the address names is not here, and where it is when the project has it. */
 function whyNotChosen(panel, graph, { chosen, from, to }) {
     const named = path => panel.packages.find(each => each.path === path);
-    const isModule = path => panel.modules.some(each => each.path === path);
-    const inWords = path => (named(path) ? nameInWords(named(path)) : path);
-    const unknown = [...new Set([chosen, from, to])].filter(path => path && !named(path) && !isModule(path)).map(path => `"${path}"`);
+    const moduleOf = path => panel.modules.find(each => each.path === path);
+    const inWords = path => (named(path) ? nameInWords(named(path)) : moduleOf(path)?.name ?? path);
+    const unknown = [...new Set([chosen, from, to])].filter(path => path && !named(path) && !moduleOf(path)).map(path => `"${path}"`);
     if (unknown.length) return { text: `${unknown.join(' and ')} ${unknown.length > 1 ? 'are' : 'is'} not in this analysis.` };
     if (chosen && named(chosen)) {
         return { text: `${inWords(chosen)} is in the project, and has no coupling here.`, link: [`See the couplings of ${inWords(chosen)}`, couplingsOf('package', chosen)] };
     }
-    if (chosen) return { text: `${chosen} is a module outside the project, and no coupling with it is here.` };
+    if (chosen) return { text: `${inWords(chosen)} is a module outside the project, and no coupling with it is here.` };
     if (!from || !to) return { text: `The address names one end of a coupling, ${inWords(from || to)}, and not the other.` };
     const [source, target] = [from, to].map(path => panel.packages.findIndex(each => each.path === path));
     const module = panel.modules.findIndex(each => each.path === to);

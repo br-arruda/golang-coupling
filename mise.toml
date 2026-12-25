@@ -23,6 +23,8 @@ run = [
   "scripts/lint-automation.sh",
   # That each kind of mistake is still told: a linter that reads nothing finds nothing.
   "scripts/lint-automation-test.sh",
+  # That the script of the tests reads their output on every system.
+  "scripts/run-tests-test.sh",
 ]
 
 [tasks.test]
@@ -31,12 +33,16 @@ description = "Run the tests and write the coverage profile that Sonar reads"
 # by the tests of other packages counts as 0%.
 run = [
   "mkdir -p coverage",
-  "TESTS_BELOW_A_LINK=1 scripts/run-tests.sh -coverpkg=./... -coverprofile=coverage/go.out ./...",
+  "TESTS_BELOW_A_LINK=1 TESTS_TRUST_EVERY_DIRECTORY=1 scripts/run-tests.sh -coverpkg=./... -coverprofile=coverage/go.out ./...",
 ]
 
 [tasks.oldest-git-check]
 description = "Run the tests with the oldest git that is supported, in a container (it needs Docker)"
 run = "scripts/oldest-git-test.sh"
+
+[tasks.newest-git-check]
+description = "Run the tests with a git as new as the one of the workflow, in a container (it needs Docker)"
+run = "scripts/newest-git-test.sh"
 
 [tasks.coupling]
 description = "Print the coupling summary of this repository, as the command built from this source gives it"

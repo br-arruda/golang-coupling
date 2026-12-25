@@ -75,16 +75,16 @@ func holdsRepository(directory string) bool {
 
 // git runs a command of git in a directory, with that input, and gives what it wrote.
 func git(directory, input string, arguments ...string) (string, error) {
-	command := gitCommand(directory, input, arguments...)
+	program := gitCommand(directory, input, arguments...)
 	if readsTheIndex(arguments) {
 		index, remove, err := indexToRead(directory)
 		if err != nil {
 			return "", err
 		}
 		defer remove()
-		command.Env = append(command.Env, "GIT_INDEX_FILE="+index)
+		program.command.Env = append(program.command.Env, "GIT_INDEX_FILE="+index)
 	}
-	written, err := command.Output()
+	written, err := program.output()
 	if err != nil {
 		return "", failure(err)
 	}
@@ -110,6 +110,8 @@ var onlyToRead = []string{
 	// Git may write in the repository as it reads the index. So no command has one to read, and fails where it would, but for
 	// those to which the function git gives what indexToRead makes. This is no index.
 	"GIT_INDEX_FILE=" + os.DevNull,
+	// Git says why it failed in its own words, and not in those of the language of the person: the line that has them is found by its mark.
+	"LC_ALL=C",
 }
 
 // gitCommand is the one place that starts git, or any program. What is not asked of git here is as important: no command writes
@@ -117,7 +119,7 @@ var onlyToRead = []string{
 // the files, the transports and what they ask for a password, all closed here; the filters of the files, which gitOnFiles
 // closes; the hooks, which only a command that writes an index starts, and keptInAnotherIndex closes them; and the pager, the
 // aliases, the programs that show a difference and those that check a signature, which no command that is used here starts.
-func gitCommand(directory, input string, arguments ...string) *exec.Cmd {
+func gitCommand(directory, input string, arguments ...string) gitProgram {
 	arguments = append([]string{
 		// The daemon that watches the files has its own in the repository, and a command that looks at the files starts it.
 		// It is turned off with no value: a git before 2.36 takes any, as "false", for the name of a program that it starts.
@@ -130,7 +132,7 @@ func gitCommand(directory, input string, arguments ...string) *exec.Cmd {
 	command.Dir = directory
 	command.Stdin = strings.NewReader(input)
 	command.Env = append(slices.DeleteFunc(command.Environ(), namesARepository), onlyToRead...)
-	return command
+	return gitProgram{command}
 }
 
 // gitOnFiles is git for a command that looks at the files of the working tree, and the only way to run one. To know whether a

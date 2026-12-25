@@ -56,7 +56,7 @@ func TestANameOfTestSupportSaysWhyItHasNoAnswer(t *testing.T) {
 		project.AddTestSupport(in(each), "/src/"+each)
 	}
 
-	const rule = ": each file there that is no test imports `testing`, and no code of the product that was found imports it. " +
+	const rule = ": each file there that is no test has a declaration that takes a type of a test, as `testing.T` or `testing.TB`, and no code of the product that was found imports it. " +
 		"It was read as test files are, so what a change of it would reach is not known"
 	for name, want := range map[string]string{
 		"storetest":          `the name "storetest" is that of test support (./internal/store/storetest)` + rule,
@@ -67,6 +67,12 @@ func TestANameOfTestSupportSaysWhyItHasNoAnswer(t *testing.T) {
 		if _, err := PackageNamed(project, name); err == nil || err.Error() != want {
 			t.Errorf("the error of %s is\n%v\nwant\n%s", name, err, want)
 		}
+	}
+	other := in("internal/store") // one of a module that has the path of this one, in another directory
+	project.Describe(other, coupling.Traits{Directory: "/src/internal/store"})
+	project.AddTestSupport(other, "/src/examples/store")
+	if _, err := PackageNamed(project, "examples/store"); err == nil || err.Error() != `the name "examples/store" is that of test support (./examples/store)`+rule {
+		t.Errorf("the error of test support with the path of a package of the product is %v, want its own directory", err)
 	}
 	if got, err := PackageNamed(project, "store"); err != nil || got != in("internal/store") {
 		t.Errorf("the package named store is %v (error %v), want the one of the product", got, err)

@@ -1,11 +1,13 @@
 package analysis_test
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/balance"
 )
 
 // kitOfShop is a package that sets up tests, which those of web use.
@@ -18,7 +20,7 @@ func shopWithTestSupport() map[string]string {
 		"web/web.go":        webOfShop + "func Serve(s *store.Store) { s.Close() }\n",
 		"web/web_test.go":   "package web\n\nimport _ \"example.com/shop/kit\"\n\n" + aTest,
 		"kit/kit.go":        kitOfShop,
-		"kit/own/own.go":    "package own\n\nimport \"testing\"\n\nvar T testing.TB\n",
+		"kit/own/own.go":    "package own\n\nimport \"testing\"\n\nfunc Open(testing.TB) {}\n",
 		"kit/own/o_test.go": "package own\n\n" + aTest,
 	}
 }
@@ -26,6 +28,7 @@ func shopWithTestSupport() map[string]string {
 // Test support that changed is told as such, and makes candidates of the packages whose tests import it. A package that is test
 // support on one side alone is compared on none, and is one whose code changed.
 func TestTheReviewOfAChangeOfTestSupport(t *testing.T) {
+	t.Parallel()
 	const product = "package kit\n\nfunc New() {}\n"
 	for name, test := range map[string]struct {
 		before, after                map[string]string
@@ -37,7 +40,7 @@ func TestTheReviewOfAChangeOfTestSupport(t *testing.T) {
 			notCompared: "test-support: kit/kit.go\n", tests: "web example.com/shop/web from .: imports kit\n",
 		},
 		"with tests of its own": {
-			after:       map[string]string{"kit/own/own.go": "package own\n\nimport \"testing\"\n\nvar New testing.TB\n"},
+			after:       map[string]string{"kit/own/own.go": "package own\n\nimport \"testing\"\n\nfunc New(testing.TB) {}\n"},
 			notCompared: "test-support: kit/own/own.go\n", tests: "kit/own example.com/shop/kit/own from .: changed\n",
 		},
 		"that is gone": {
@@ -88,9 +91,25 @@ func TestTheReviewOfAChangeOfTestSupport(t *testing.T) {
 	}
 }
 
+// Two modules of one path have a package each with the path that a test imports, and nothing tells which one it means.
+func TestATestIsACandidateByEachPackageWithThePathThatItImports(t *testing.T) {
+	t.Parallel()
+	const other = "package kit\n\nimport \"testing\"\n\nfunc Other(testing.TB) {}\n"
+	files := shopWithTestSupport()
+	files["more/go.mod"], files["more/kit/m.go"] = goModOfShop, other
+
+	got, _ := usesAfter(t, files, map[string]string{"kit/kit.go": kitOfShop + "\nfunc New() {}\n", "more/kit/m.go": other + "\nfunc New() {}\n"})
+
+	wantTests(t, got, "web example.com/shop/web from .: imports kit imports more/kit\n")
+	if told := notComparedIn(got); told != "test-support: kit/kit.go, more/kit/m.go\n" {
+		t.Errorf("not compared are %q, want the two files of test support", told)
+	}
+}
+
 // The packages that test support depends on count for no issue of it, nor it for one of a package that others depend on. One file
 // with no import of testing makes it code of the product, with every issue that it then has.
 func TestTestSupportMakesNoIssueOfItsOwnNorOfWhatItUses(t *testing.T) {
+	t.Parallel()
 	one := uint(1)
 	files := shopWithTestSupport()
 	files["kit/more.go"] = "package kit\n\nimport (\n\t\"testing\"\n\n\t\"example.com/shop/web\"\n)\n\nfunc Serve(testing.TB) { web.Serve(nil) }\n"
@@ -109,5 +128,75 @@ func TestTestSupportMakesNoIssueOfItsOwnNorOfWhatItUses(t *testing.T) {
 	files["kit/product.go"] = "package kit\n"
 	if got, want := issues(), []string{"High Afferent Coupling 2 dependents", "High Efferent Coupling example.com/shop/kit"}; !slices.Equal(got, want) {
 		t.Errorf("the issues of a package of the product are %q, want %q", got, want)
+	}
+}
+
+// supportOrTests makes so many files in each of nine directories: of packages that are test support, or of tests alone.
+func supportOrTests(ofEach int, isSupport bool) (files map[string]string, paths []string) {
+	files = map[string]string{}
+	for i := range 9 {
+		for j := range ofEach {
+			file, content := fmt.Sprintf("kit/k%d/f%d_test.go", i, j), "package kit\n"
+			if isSupport {
+				file, content = fmt.Sprintf("kit/k%d/f%d.go", i, j), fmt.Sprintf("package kit\n\nimport \"testing\"\n\nfunc F%d(testing.TB) {}\n", j)
+			}
+			files[file], paths = content, append(paths, file)
+		}
+	}
+	return files, paths
+}
+
+// A commit that changes test support is as one that changes tests: it is not counted for that nor wide by it, and it ties no files
+// of the product when it is a sweep, which the files of tests are part of. So it is for a revision and for a moment of a series.
+func TestTheHistoryTakesTestSupportAsItTakesTests(t *testing.T) {
+	t.Parallel()
+	const web, rates = "internal/web/web.go", "internal/rates/now.go"
+	for name, test := range map[string]struct {
+		ofEach, pairs int
+	}{
+		"of a commit that is no sweep": {1, 1},
+		"of a sweep":                   {6, 0},
+	} {
+		for _, isSupport := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, support %t", name, isSupport), func(t *testing.T) {
+				t.Parallel()
+				others, paths := supportOrTests(test.ofEach, isSupport)
+				repository, in := repositoryBesides(t, writesAVariable, others)
+				commitChanges(t, repository, 3, in(append(paths, web, rates)...)...)
+				commitChanges(t, repository, 2, in(paths...)...)
+
+				now, then, _, _ := comparedWith(t, repository, "HEAD")
+				series := seriesOf(t, analysis.Options{Path: repository}, 1)
+				moment := analyzedAt(t, series.Moments[0])
+
+				for at, got := range map[string]*analysis.Analysis{"now": now, "the revision": then, "the moment": moment} {
+					if want := (balance.History{Read: true, Months: 6, Counted: 4}); got.History != want {
+						t.Errorf("the history of %s is %+v, want %+v", at, got.History, want)
+					}
+					traits, _ := got.Project.Traits(packageOf("internal/rates"))
+					if traits.Volatility.Commits != 4 || traits.Used.Wide != 0 || !traits.Used.Read {
+						t.Errorf("the evidence of %s is %+v and of what is used %+v, want 4 commits, none wide", at, traits.Volatility, traits.Used)
+					}
+					if len(got.CoChanges) != test.pairs {
+						t.Errorf("the files that changed together in %s are %+v, want %d pairs", at, got.CoChanges, test.pairs)
+					}
+				}
+			})
+		}
+	}
+}
+
+// One file that imports no testing makes the package one of the product, and its commits are those of the product.
+func TestAPackageThatIsNoTestSupportCountsForTheWidthOfACommit(t *testing.T) {
+	t.Parallel()
+	others, paths := supportOrTests(1, true)
+	for i := range 9 {
+		others[fmt.Sprintf("kit/k%d/product.go", i)] = "package kit\n"
+	}
+	repository, in := repositoryBesides(t, writesAVariable, others)
+	commitChanges(t, repository, 3, in(append(paths, "internal/rates/now.go")...)...)
+
+	if got := run(t, analysis.Options{Path: repository}); got.History.Wide != 4 || got.History.Counted != 0 {
+		t.Errorf("the history is %+v, want 4 wide commits", got.History)
 	}
 }

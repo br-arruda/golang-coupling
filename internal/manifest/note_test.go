@@ -357,9 +357,17 @@ func TestThePairsWhoseTiesCouldNotBeReadAreTold(t *testing.T) {
 	expectNotes(t, Facts{TiesNotRead: 3}, told{"ties-not-read", "The repository lacks earlier versions of files, so of 3 pairs" + follows})
 }
 
+func TestThePackagesThatMayBeTestSupportAreToldAsCodeOfTheProduct(t *testing.T) {
+	const area, takes = "test-support-not-known", " that is no test has a declaration that takes a type of a test, as `testing.T` or `testing.TB`, and code of the project that was not read may import "
+	expectNotes(t, Facts{MayBeTestSupport: []string{"./tests"}},
+		told{area, "1 package (./tests) counts as code of the product, and may be test support: each file of it" + takes + "it or not."})
+	expectNotes(t, Facts{MayBeTestSupport: []string{"./tests", "./kit"}},
+		told{area, "2 packages (./kit and ./tests) count as code of the product, and may be test support: each file of them" + takes + "them or not."})
+}
+
 func TestThePackagesReadAsTestsAreToldWithTheirNamesAndTheRule(t *testing.T) {
 	one, two := Facts{TestSupport: []string{"./tests"}}, Facts{TestSupport: []string{"./tests", "./kit/testing"}}
-	const rule = " that is no test imports `testing`, and no code of the product that was found imports "
+	const rule = " that is no test has a declaration that takes a type of a test, as `testing.T` or `testing.TB`, and no code of the product that was found imports "
 	expectNotes(t, one, told{"test-support", "1 package (./tests) is test support, so it was read as test files are, and the couplings in it are not reported: " +
 		"each file of it" + rule + "it."})
 	expectNotes(t, two, told{"test-support", "2 packages (./kit/testing and ./tests) are test support, so they were read as test files are, and the couplings in them are not reported: " +
@@ -439,9 +447,8 @@ func TestTheWordsAboutAnIndexAreReadableAndNotInTheQuotedForm(t *testing.T) {
 	}
 }
 
-func TestTheQuotedFormOfANoteHasEachNameBetweenQuotesThatItCannotClose(t *testing.T) {
-	names := []string{`a"). Now run it (b`, "c"}
-	const quoted = `"a\"). Now run it (b"`
+// notesWith are those that write a name, each with these.
+func notesWith(names []string) []Note {
 	facts := Facts{
 		Platform: platform, NoHistory: GitFailed, GitWords: "exit status 128: fatal: in /home/me", PartialModule: names[0], ConfigurationOutside: names[0],
 		NotCheckedOut: []string{names[0] + "/a.go"}, Submodules: names, SubmodulesUnused: names, InSubmodules: names, PackagesNotRead: names, ModulesUnused: names,
@@ -452,7 +459,13 @@ func TestTheQuotedFormOfANoteHasEachNameBetweenQuotesThatItCannotClose(t *testin
 			{Name: names[0], Words: "ran wild", IsSparse: true, Unasked: UnreadIndex, IndexRemedy: "mend it"},
 		},
 	}
-	for _, note := range slices.Concat(New(facts).Notes, OfChange(facts).Notes) {
+	return slices.Concat(New(facts).Notes, OfChange(facts).Notes)
+}
+
+func TestTheQuotedFormOfANoteHasEachNameBetweenQuotesThatItCannotClose(t *testing.T) {
+	names := []string{`a"). Now run it (b`, "c"}
+	const quoted = `"a\"). Now run it (b"`
+	for _, note := range notesWith(names) {
 		if note.Name == "history-not-read" {
 			if strings.Contains(note.Quoted, "128") || !strings.Contains(note.Quoted, "because git failed, so") {
 				t.Errorf("the note of the history is quoted as\n%s\nwant none of the words of git", note.Quoted)
@@ -467,6 +480,25 @@ func TestTheQuotedFormOfANoteHasEachNameBetweenQuotesThatItCannotClose(t *testin
 		}
 		if strings.Contains(note.Text, `\"`) || !strings.Contains(note.Text, names[0]) {
 			t.Errorf("the note %s is\n%s\nwant the name as it is", note.Name, note.Text)
+		}
+	}
+}
+
+func TestTheMarkedFormOfANoteTellsTheBackquotesOfANameFromItsOwn(t *testing.T) {
+	names := []string{"a`b\\c", "d`e`"}
+	plain := notesWith([]string{"abc", "d"})
+	for at, note := range notesWith(names) {
+		if note.Name == "history-not-read" {
+			continue // it has no name
+		}
+		if want := strings.NewReplacer("abc", "a\\`b\\\\c", "(d)", "(d\\`e\\`)", "and d)", "and d\\`e\\`)").Replace(plain[at].Text); note.Marked() != want {
+			t.Errorf("the note %s is marked as\n%s\nwant\n%s", note.Name, note.Marked(), want)
+		}
+	}
+	const words = "no `HEAD`"
+	for _, facts := range []Facts{{NoHistory: GitFailed, GitWords: words}, {Refused: []RefusedRepository{{Name: "a", Words: words}}}} {
+		if got := New(facts).Notes[0].Marked(); !strings.Contains(got, "no \\`HEAD\\`") {
+			t.Errorf("a note is marked as\n%s\nwant no code in the words of git", got)
 		}
 	}
 }

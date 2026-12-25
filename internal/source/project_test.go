@@ -15,10 +15,10 @@ func write(t *testing.T, files map[string]string) string {
 	for name, content := range files {
 		file := filepath.Join(root, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
-			t.Fatal(err)
+			t.Fatalf("%q", err)
 		}
 		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
+			t.Fatalf("%q", err)
 		}
 	}
 	return root

@@ -86,8 +86,8 @@ function rankedIn(panel, pkg, open) {
 
 function pairsIn(panel, { about, issues, none, notes, remedy, base_severity: baseSeverity, pairs, lists }, list, open) {
     const text = none ? null : { class: 'quiet' };
-    const path = file => [{ text: file, code: true }]; // as the report has it
-    const cells = ({ file_a: one, file_b: other, commits, ratio, issue: at }) => [path(one), path(other), [{ text: commits }], [{ text: ratio }],
+    const path = file => [{ text: file, code: true }]; // as the report and the terminal have it
+    const cells = ({ file_a: one, file_b: other, name_a: nameOfOne = one, name_b: nameOfOther = other, commits, ratio, issue: at }) => [path(nameOfOne), path(nameOfOther), [{ text: commits }], [{ text: ratio }],
         ...(issues ? [at === undefined ? null : issueOf(panel.issues[at])] : [])];
     const table = { header: ['File', 'Changed with', 'Commits together', 'Ratio', ...(issues ? ['Issue'] : [])], numbers: [2, 3], links: [4] };
     return [

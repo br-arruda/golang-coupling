@@ -23,8 +23,23 @@ export const command = text => (text.length > FITS_A_LINE
     : el('code', { class: 'command' }, text));
 export const heading = (...children) => el('h1', { tabindex: '-1' }, children);
 
-// A directory has everywhere this name, and a package the one that the command prints in a terminal.
-export const directoryName = path => `./${path}/`;
+/** A directory has everywhere the name of the terminal, as a package has: the document has it where it is not this one. */
+export const directoryName = ({ path, name = `./${path}/` }) => name;
+
+/** The name of something, in which each directory above it is a link to its address. The "/" at the end of each is told apart, so that
+ *  two links do not look like one. The terminal may write the letters of a path in another way, and never the "/" between them. */
+export function nameWithLinks(name, above) {
+    const parts = name.split('/');
+    const isFromRoot = /^"?\.$/.test(parts[0]);
+    let from = 0;
+    const links = above.flatMap(({ path, address }) => {
+        const to = path.split('/').length + Number(isFromRoot);
+        const link = el('a', { href: address }, el('span', { class: 'name' }, pathParts(parts.slice(from, to).join('/'))), el('span', { class: 'end' }, '/'));
+        from = to;
+        return [link, el('wbr')];
+    });
+    return [...links, pathParts(parts.slice(from).join('/'))];
+}
 
 export function page(panel, title, content, said = '') {
     return { title: `${title} · ${panel.project} · golang-coupling`, content, said };
@@ -77,8 +92,8 @@ export const about = (pkg, more = '') => [!isRoot(pkg) && more, pkg.not_read && 
 
 export function linkTo(panel, place) {
     if (place.package === undefined) {
-        const { path } = panel.directories[place.directory];
-        return el('a', { href: addressOf('directory', path) }, pathParts(directoryName(path)));
+        const directory = panel.directories[place.directory];
+        return el('a', { href: addressOf('directory', directory.path) }, pathParts(directoryName(directory)));
     }
     const pkg = panel.packages[place.package];
     return el('a', { href: addressOf('package', pkg.path) }, isRoot(pkg) ? nameInWords(pkg) : pathParts(pkg.name));

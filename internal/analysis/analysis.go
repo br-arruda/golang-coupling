@@ -80,9 +80,8 @@ type Analysis struct {
 	settings rules
 	// notRead are the packages and the modules of the project that were not read, by their names.
 	notRead []string
-	// ofNoRevision are the packages of now, by import path, with a file that no revision has, when this is the analysis of one.
-	ofNoRevision map[string]bool
-	// countedOfNone are those of them of which such a file counts for what its package uses, as no tool is told to have written it.
+	// countedOfNone are the packages of now, by import path, with a file that no revision has and that counts for what its package uses,
+	// as no tool is told to have written it, when this is the analysis of a revision.
 	countedOfNone map[string]bool
 }
 
@@ -100,8 +99,8 @@ func Run(options Options) (*Analysis, error) {
 func (o Options) runAt(place *churn.Place, settings *config.Config) (*Analysis, error) {
 	past := newPast()
 	found, err := o.analyze(rules{settings, place.Directory, place.Directory}, notCheckedOutOf(place), past,
-		func(months int, present time.Time, isPart func(string) bool) (history churn.History, err error) {
-			past.history, err = place.Read(months, present, isPart)
+		func(months int, present time.Time, partOf func(string) churn.Part) (history churn.History, err error) {
+			past.history, err = place.Read(months, present, partOf)
 			return past.history, err
 		})
 	if of, ok := errors.AsType[*source.DirectoryError](err); ok {
@@ -141,10 +140,10 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	}
 	reading := read(found, settings)
 	project := reading.Project
-	history, noHistory := o.readHistory(reader, partOfTheProject(project, settings))
+	history, noHistory := o.readHistory(reader, partsOf(project, found.TestSupport, settings))
 	limits := o.limits(settings.Config)
 	DescribeVolatility(project, settings, history, noHistory)
-	notDescribed := describeUsed(project, history, past, limits.Dependents)
+	notDescribed := describeUsed(project, history, past, filesByDirectory(found), limits.Dependents)
 	describeCompanions(project, history, limits.Dependencies)
 	pairs := coChanges(found, history)
 	tiesNotRead := countTied(project, history, past, pairs)
@@ -180,11 +179,12 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	}, nil
 }
 
-// read reads what was found, and once more with each package that an import names in a directory that the search passes over.
+// read reads what was found, and once more with each package that an import names in a directory that the search passes over. When
+// there is code of the project that was not read, it reads what would be test support too.
 func read(found *source.Discovery, settings rules) *source.Reading {
 	for {
 		reading := source.Read(found)
-		if !found.TakeImported(reading.Unread, settings.Excludes) {
+		if !found.TakeImported(reading.Unread, settings.Excludes) && !found.KeepAsProduct(reading.Unread) {
 			return reading
 		}
 	}
@@ -198,8 +198,9 @@ var errTurnedOff = errors.New("the history was turned off")
 func loadConfiguration(root, named string) (*config.Config, error) {
 	if named != "" {
 		// A directory that cannot be resolved stays as it is, and reading the file says why.
-		if place, err := churn.Locate(filepath.Dir(named)); err == nil {
-			named = filepath.Join(place.Directory, filepath.Base(named))
+		directory, name := filepath.Split(named) // which keeps a ".." after a link, for the system to follow the link first
+		if place, err := churn.Locate(directory); err == nil {
+			named = filepath.Join(place.Directory, name)
 		}
 	}
 	return config.Load(root, named)
@@ -218,16 +219,16 @@ func closedTo(place *churn.Place) error {
 	return nil
 }
 
-// historyReader reads that number of months of a history before the present, of the directories of the checkout that are part of
-// the project.
-type historyReader func(months int, present time.Time, isPart func(directory string) bool) (churn.History, error)
+// historyReader reads that number of months of a history before the present, by what part of the project each directory of the
+// checkout is.
+type historyReader func(months int, present time.Time, partOf func(directory string) churn.Part) (churn.History, error)
 
 // readHistory gives the history, or the error that says why there is none, which does not stop the analysis.
-func (o Options) readHistory(read historyReader, isPart func(directory string) bool) (churn.History, error) {
+func (o Options) readHistory(read historyReader, partOf func(directory string) churn.Part) (churn.History, error) {
 	if o.WithoutHistory {
 		return churn.History{}, errTurnedOff
 	}
-	return read(o.months(), o.Present, isPart)
+	return read(o.months(), o.Present, partOf)
 }
 
 // typed is the path for an error to name. A dot, or nothing, tells no one which directory it is, so that is told instead, as

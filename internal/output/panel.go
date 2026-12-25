@@ -8,6 +8,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // Panel is the analysis for the pages of the web panel, which show it and conclude nothing: whatever a person reads there
@@ -61,16 +62,21 @@ type panelDocument struct {
 
 // panelPackage is a package of the project. The others are told by their places in the list of the packages, from 0.
 type panelPackage struct {
-	// Path is the directory of the package from the analyzed one, or its import path when it is not known. No other package
-	// of the list has it.
+	// Path is the directory of the package from the analyzed one, or its import path when it is not known, as addressOf writes
+	// it. No other package of the list has it.
 	Path string `json:"path"`
+	// Directory is the true one, for a search, where Path is another text.
+	Directory string `json:"directory,omitempty"`
 	// Name is the one that a person reads in every text of the command.
 	Name       string `json:"name"`
 	ImportPath string `json:"import_path"`
+	// ImportName is what the terminal prints for the import path, where it is another text.
+	ImportName string `json:"import_name,omitempty"`
 	// NotRead is of a package of the project that another uses and that the analysis left out: nothing else is known of it.
 	NotRead    bool            `json:"not_read,omitempty"`
 	Volatility panelVolatility `json:"volatility"`
 	Functions  *int            `json:"functions,omitempty"`
+	Methods    *int            `json:"methods,omitempty"`
 	Types      *int            `json:"types,omitempty"`
 	Statements *int            `json:"statements,omitempty"`
 	Out        *int            `json:"couplings_out,omitempty"`
@@ -80,6 +86,9 @@ type panelPackage struct {
 	// Issues is absent for a package with none, and Ranked for one that is not among those to look at first.
 	Issues *panelIssuesOf `json:"issues,omitempty"`
 	Ranked *panelRanked   `json:"ranked,omitempty"`
+
+	is        coupling.Package
+	directory string // what Path is the address of
 }
 
 type countsDocument struct {
@@ -98,15 +107,15 @@ func (p Panel) Write(w io.Writer) error {
 	return writeOnOneLine(w, panelDocument{
 		PanelVersion:    panelVersion,
 		AnalyzerVersion: p.Version,
-		Project:         p.Name,
+		Project:         legible.Name(p.Name),
 		Summary:         p.totals(len(inside), len(outside)),
 		GradeLabel:      p.Report.Grade.Label(),
 		Rationale:       p.rationale(),
-		Manifest:        manifestOf(p.Manifest),
+		Manifest:        p.manifest(),
 		Diagnostics:     countsOfDiagnostics(p.Report),
 		Total:           len(p.Report.Issues),
 		Standings:       standings(p.Report.Issues),
-		Names:           p.Manifest.Names,
+		Names:           p.names(),
 		Packages:        packages,
 		Directories:     directoriesWith(packages),
 		Couplings:       couplings,
@@ -144,7 +153,8 @@ func (p Panel) packages() []panelPackage {
 		traits, described := p.Project.Traits(pkg)
 		dependencies, dependents := p.Project.Dependencies(pkg), p.Project.Dependents(pkg)
 		told := panelPackage{
-			Path: p.pathOf(pkg), Name: p.Project.DisplayName(pkg), ImportPath: pkg.ImportPath,
+			Path: addressOf(p.pathOf(pkg)), Directory: directoryIfOther(p.pathOf(pkg)), Name: nameOf(p.Project, pkg), ImportPath: textOf(pkg.ImportPath), ImportName: nameIfOther(pkg.ImportPath),
+			is: pkg, directory: p.pathOf(pkg),
 			NotRead:    !wasRead[pkg],
 			Volatility: p.volatilityOf(pkg, wasRead[pkg]),
 			In:         len(dependents), Dependents: placesOf(dependents),
@@ -154,7 +164,8 @@ func (p Panel) packages() []panelPackage {
 			told.Out, told.DependsOn = &out, placesOf(dependencies)
 		}
 		if described {
-			told.Functions, told.Types, told.Statements = &traits.Functions, &traits.Types, &traits.Statements
+			told.Functions, told.Methods = &traits.Functions, &traits.Methods
+			told.Types, told.Statements = &traits.Types, &traits.Statements
 		}
 		return told
 	})

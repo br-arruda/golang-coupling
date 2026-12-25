@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // maxAvailable is how many packages are shown to a person whose name fits none.
@@ -19,9 +20,9 @@ func PackageNamed(project *coupling.Project, name string) (coupling.Package, err
 		return named[0], nil
 	case 0:
 		if support := project.TestSupportNamed(name); len(support) > 0 {
-			return coupling.Package{}, fmt.Errorf("the name %q is that of test support (%s): each file there that is no test imports `testing`, "+
-				"and no code of the product that was found imports it. It was read as test files are, so what a change of it would reach is not known",
-				name, strings.Join(listOf(support, func(each coupling.Package) string { return nameOf(project, each) }), ", "))
+			return coupling.Package{}, fmt.Errorf("the name %q is that of test support (%s): each file there that is no test has a declaration that takes a type of a test, "+
+				"as `testing.T` or `testing.TB`, and no code of the product that was found imports it. It was read as test files are, so what a change of it would reach is not known",
+				name, strings.Join(listOf(support, legible.Name), ", "))
 		}
 		all := project.Packages()
 		text := fmt.Sprintf("no package of the project has the name %q\n\nAvailable packages:", name)

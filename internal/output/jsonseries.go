@@ -64,7 +64,7 @@ func (s SeriesJSON) Write(w io.Writer) error {
 		Points: listOf(s.Points, func(point Point) pointDocument {
 			return pointDocument{
 				Commit: point.commit, Date: point.date, Summary: point.totals, Unknown: point.unknown, Diagnostics: point.diagnostics,
-				Rationale: point.rationale, History: point.history, Notes: listOf(point.own(shared), noteDocument),
+				Rationale: point.rationale, History: point.history, Notes: noteDocuments(point.own(shared), point.unseen.Names),
 			}
 		}),
 		Skipped: listOf(s.Skipped, func(each Skipped) skippedDocument {

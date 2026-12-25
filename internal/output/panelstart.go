@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
@@ -74,10 +75,13 @@ type panelList struct {
 }
 
 type panelPair struct {
-	First   string `json:"file_a"`
-	Second  string `json:"file_b"`
-	Commits string `json:"commits"`
-	Ratio   string `json:"ratio"`
+	First  string `json:"file_a"`
+	Second string `json:"file_b"`
+	// FirstName and SecondName are what the terminal prints for a file, where it is another text.
+	FirstName  string `json:"name_a,omitempty"`
+	SecondName string `json:"name_b,omitempty"`
+	Commits    string `json:"commits"`
+	Ratio      string `json:"ratio"`
 	// Issue is the one that has the pair as its evidence, absent for none.
 	Issue *int `json:"issue,omitempty"`
 }
@@ -95,8 +99,8 @@ func (p Panel) rank(packages []panelPackage) panelRanking {
 	issuesOf, placeOfPackage := balance.ByPackage(p.Report.Issues), map[string]int{}
 	for place := range packages {
 		pkg := &packages[place]
-		placeOfPackage[pkg.ImportPath] = place
-		pkg.Issues = issuesIn(issuesOf[pkg.ImportPath], placeOfIssue)
+		placeOfPackage[pkg.is.ImportPath] = place
+		pkg.Issues = issuesIn(issuesOf[pkg.is.ImportPath], placeOfIssue)
 	}
 	ranked := balance.Hotspots(p.Project, p.Report.Issues)
 	told := panelRanking{Total: len(ranked), Packages: []int{}}
@@ -154,7 +158,7 @@ func (p Panel) historyOfRanking() string {
 func (p Panel) noteOf(name string) string {
 	for _, note := range p.Manifest.Notes {
 		if note.Name == name {
-			return note.Text
+			return legible.Words(note.Marked())
 		}
 	}
 	return ""
@@ -173,7 +177,9 @@ func (p Panel) together() panelTogether {
 	}
 	shownBy := p.shownByPairs()
 	told.Pairs = listOf(pairs, func(each balance.CoChange) panelPair {
-		pair := panelPair{First: each.FirstFile, Second: each.SecondFile}
+		pair := panelPair{
+			First: textOf(each.FirstFile), FirstName: nameIfOther(each.FirstFile), Second: textOf(each.SecondFile), SecondName: nameIfOther(each.SecondFile),
+		}
 		pair.Commits, pair.Ratio = commitsAndRatio(each)
 		if place, isShown := shownBy[bothFiles(each)]; isShown {
 			pair.Issue = &place

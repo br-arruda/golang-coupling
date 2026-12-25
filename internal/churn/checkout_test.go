@@ -318,7 +318,8 @@ func TestWhatTheRulesOfACheckoutLeaveOutOfARevisionIsTheSameWithAnyGit(t *testin
 		"an index of directories": {func(clone repository) { clone.git("config", "index.sparse", "true"); clone.lookOnlyIn("a") }, notInA},
 		"patterns": {func(clone repository) {
 			clone.git("config", "core.sparseCheckoutCone", "false")
-			clone.git("sparse-checkout", "set", "--no-cone", "/*", "!/b/*", "/b/one.go", "!d.go")
+			clone.git("sparse-checkout", "init", "--no-cone") // git 2.34 takes this option of "set" for a pattern
+			clone.git("sparse-checkout", "set", "/*", "!/b/*", "/b/one.go", "!d.go")
 		}, []string{"b/b.go", "b/old/é o.go", "c/d/d.go"}},
 		"a file by hand": {func(clone repository) {
 			clone.git("update-index", "--skip-worktree", "b/b.go")

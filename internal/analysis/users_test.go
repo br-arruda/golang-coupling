@@ -69,6 +69,7 @@ const (
 )
 
 func TestTheUsesOfWhatChangedAreThoseOfNowAndOfWhatWasRemovedThoseOfTheRevision(t *testing.T) {
+	t.Parallel()
 	_, got := usesAfter(t, map[string]string{
 		"go.mod":         goModOfShop,
 		"store/store.go": "package store\n\ntype Store struct{ Name, Gone string }\n\nfunc New() *Store { return nil }\n\nfunc (*Store) Open(a int) {}\n\nfunc (*Store) Close() {}\n\nfunc Unused() {}\n\nfunc same() {}\n",
@@ -100,6 +101,7 @@ web [.,api] [cmd/api] anyone
 }
 
 func TestTheUsesOfANameHaveThoseOfItsPartsButForThePartsThatChangedToo(t *testing.T) {
+	t.Parallel()
 	_, got := usesAfter(t, map[string]string{
 		"go.mod":         goModOfShop,
 		"store/store.go": "package store\n\nvar Head struct{ Meta struct{ A, B int } }\n\ntype Item struct {\n\tID int\n\tName string\n\topen bool\n}\n\ntype Gone struct{ A int }\n",
@@ -120,6 +122,7 @@ func TestTheUsesOfANameHaveThoseOfItsPartsButForThePartsThatChangedToo(t *testin
 }
 
 func TestATypeThatIsNotExportedIsUsedByWhatItGives(t *testing.T) {
+	t.Parallel()
 	_, got := usesAfter(t, map[string]string{
 		"go.mod":         goModOfShop,
 		"store/store.go": "package store\n\ntype shop struct{ Name string }\n\nfunc (*shop) Open() {}\n\nfunc New() *shop { return nil }\n",
@@ -161,6 +164,7 @@ func TestWhatIsLeftOfAPackageThatIsGoneOrHasAnotherPathIsFoundByThePathThatItHad
 }
 
 func TestNothingIsLookedForWhenNothingThatWasThereIsOtherwise(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"go.mod": goModOfShop, "store/store.go": "package store\n\nfunc Open() {}\n", "web/web.go": webOfShop + "func Serve() { store.Open(); store.Gone() }\n"}
 
 	of, got := usesAfter(t, files, map[string]string{"store/store.go": "package store\n\nfunc Open() {}\n\nfunc New() {}\n"})
@@ -168,8 +172,8 @@ func TestNothingIsLookedForWhenNothingThatWasThereIsOtherwise(t *testing.T) {
 	if want := "store [] [] anyone\n"; got != want {
 		t.Errorf("the uses are\n%s\nwant\n%s", got, want)
 	}
-	if notes := of.Unknown.Manifest.Notes; len(notes) != 1 || notes[0].Name != "type-errors" || len(of.Unknown.AtRevision) > 0 {
-		t.Errorf("the notes are %+v and of the revision %+v, want the error of types once, as the issues come from a whole reading", notes, of.Unknown.AtRevision)
+	if notes := of.Unknown.Manifest.Notes; len(notes) != 1 || notes[0].Name != "type-errors" || len(of.Unknown.AtRevision) != 1 || of.Unknown.AtRevision[0].Name != "names-not-at-the-revision" {
+		t.Errorf("the notes are %+v and of the revision %+v, want the error of types once, as the issues come from a whole reading, and what it leaves unsure there", notes, of.Unknown.AtRevision)
 	}
 }
 
@@ -254,6 +258,7 @@ func TestTheNotesOfAReviewAreThoseOfAWholeReadingAndThoseOfTheRevisionAreApart(t
 }
 
 func TestAStructThatChangedForALiteralWithNoKeysIsNotKnownToWhenNoneWasFound(t *testing.T) {
+	t.Parallel()
 	of, _ := usesAfter(t, map[string]string{
 		"go.mod":         goModOfShop,
 		"store/store.go": "package store\n\ntype Pair struct{ From, To string }\n\ntype Size struct{ X, Y int }\n",

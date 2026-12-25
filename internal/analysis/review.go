@@ -52,6 +52,8 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	if err != nil {
 		return nil, nil, err
 	}
+	was.seeFrom(is)
+	is.seeFrom(is)
 	reviewer := reviewer{review: made, before: was, now: is, packages: map[string][]churn.Difference{}, touched: map[string]touched{}}
 	for _, each := range changed {
 		inside, err := filepath.Rel(r.root, filepath.Join(r.at.Root, filepath.FromSlash(each.Path)))
@@ -95,7 +97,7 @@ func (r *Revision) wholeOf(there tree, then *Analysis) (whole, error) {
 		return whole{}, there.explain(err, r.options, r.name)
 	}
 	leaveOut(found, there.without, settings)
-	reading := source.Read(found) // it sets apart what is test support, which the side has to know
+	reading := read(found, settings) // it sets apart what is test support, which the side has to know
 	return wholeOf(found, there.without, reading), nil
 }
 
@@ -319,7 +321,8 @@ func (r *reviewer) around(of whole, directory string) source.Around {
 			unread = append(unread, textOf(file.Path))
 		}
 	}
-	return source.AroundOf(read, unread).Tied(of.tiedIn(of.packageIn(directory)))
+	pkg := of.packageIn(directory)
+	return source.AroundOf(read, unread).Tied(of.tiedIn(pkg)).Knowing(source.Known{Own: pkg.ImportPath, Packages: of.known})
 }
 
 // unversionedIn are the files of a package that have no earlier version.
@@ -346,23 +349,38 @@ func (r *reviewer) read(from whole, around source.Around, file string, isThere b
 	if !isThere {
 		return review.File{Path: file}, true
 	}
-	text, err := os.ReadFile(from.pathOf(file))
-	var declared []source.Declared
-	if err == nil {
-		declared, err = around.DeclaredIn(string(text))
-	}
+	declared, text, err := from.declaredIn(around, file)
 	if err != nil {
-		line, says := source.FirstError(string(text), err)
+		line, says := source.FirstError(text, err)
 		r.review.Unknown.Broken = append(r.review.Unknown.Broken, review.Broken{File: file, AtRevision: from.side == r.before.side, Line: line, Error: says})
 		return review.File{}, false
 	}
-	pkg := from.packageIn(path.Dir(file))
-	for i, each := range declared {
-		if each.Kind == coupling.VariableDeclaration {
-			declared[i].Type = from.Variables[source.TypeName{Package: pkg, Name: each.Name}]
+	return declared, true
+}
+
+// declaredIn gives what a file of this side declares, with its text.
+func (w whole) declaredIn(around source.Around, file string) (declared review.File, text string, err error) {
+	read, err := os.ReadFile(w.pathOf(file))
+	if err != nil {
+		return review.File{}, "", err
+	}
+	all, err := around.DeclaredIn(string(read))
+	if err != nil {
+		return review.File{}, string(read), err
+	}
+	pkg := w.packageIn(path.Dir(file))
+	for i, each := range all {
+		name := source.TypeName{Package: pkg, Name: each.Name}
+		switch each.Kind {
+		case coupling.VariableDeclaration:
+			all[i].Type = w.asNow.Replace(w.Variables[name])
+		case coupling.ConstantDeclaration:
+			if known, isKnown := w.Constants[name]; isKnown {
+				all[i].Type = w.asNow.Replace(known.Type) + " = " + known.Value.ExactString()
+			}
 		}
 	}
-	return review.File{Path: file, Declared: declared}, true
+	return review.File{Path: file, Declared: all}, string(read), nil
 }
 
 // compare fills the review with the packages, and puts what was not compared in order.
@@ -399,6 +417,10 @@ func (r *reviewer) packageAt(directory string) review.Package {
 			before, now = append(before, had), append(now, has)
 		}
 	}
+	if isBefore && isNow {
+		had, has := r.untouchedIn(directory, aroundBefore.With(aroundNow), aroundNow.With(aroundBefore))
+		before, now = append(before, had...), append(now, has...)
+	}
 	switch {
 	case isBefore && isNow && was.Name != is.Name:
 		made.Was = was.Name
@@ -417,6 +439,24 @@ func (r *reviewer) packageAt(directory string) review.Package {
 	unknown.Promoted = append(unknown.Promoted, namedIn(directory, r.promoted(made))...)
 	made.Audience = audienceOf(shown, made.Command, r.now.found)
 	return made
+}
+
+// untouchedIn reads on both sides the files of a package that did not change: what they declare may rest on what changed in another,
+// as the length of an array does on a constant. One that does not parse is told with the notes of the analysis.
+func (r *reviewer) untouchedIn(directory string, aroundBefore, aroundNow source.Around) (before, now []review.File) {
+	for _, each := range r.now.packages[directory].Files {
+		file := pathFrom(r.now.root, each.Path)
+		isChanged := slices.ContainsFunc(r.packages[directory], func(changed churn.Difference) bool { return changed.Path == file })
+		if isChanged || r.now.reasonOf(file) != "" || r.before.reasonOf(file) != "" {
+			continue
+		}
+		had, _, errBefore := r.before.declaredIn(aroundBefore, file)
+		has, _, errNow := r.now.declaredIn(aroundNow, file)
+		if errBefore == nil && errNow == nil {
+			before, now = append(before, had), append(now, has)
+		}
+	}
+	return before, now
 }
 
 func namedIn(directory string, names []string) []review.Named {

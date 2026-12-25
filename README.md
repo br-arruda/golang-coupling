@@ -103,7 +103,7 @@ Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | 
 Why this grade: No graded coupling issues across 34 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  34 between packages of the project / 163 to packages outside it, not in the shares below
+  Couplings:  34 between packages of the project / 166 to packages outside it, not in the shares below
   Strength:   Contract 35% / Model 65% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 62% / Medium 0% / High 38%
@@ -112,12 +112,13 @@ Balance State:
   ✅ Loose Coupling (weak): 34 (100%)
 
 Detected Issues: None above Low
-  ⚪ Low: 25 not listed — see --all
+  ⚪ Low: 26 not listed — see --all
 
 Not Analyzed (blind spots):
 Run-specific notes:
   - The history was not read because it was turned off, so churn and co-change are unknown: the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity.
   - 2 files (cmd/golang-coupling/apart_windows.go and cmd/golang-coupling/ending_other.go) do not build for linux/amd64 with cgo, so the couplings in them are unknown.
+  - 2 packages (./internal/gittest and ./internal/nametest) are test support, so they were read as test files are, and the couplings in them are not reported: each file of them that is no test has a declaration that takes a type of a test, as `testing.T` or `testing.TB`, and no code of the product that was found imports them.
   - The packages outside the project were not read, so references that pass through their types may be missing.
 ℹ 11 structural blind spots not analyzed — see --blind-spots.
 ```
@@ -203,6 +204,9 @@ Worsened Issues:
   - [High] (was Medium) High Afferent Coupling: 3 dependents (was 2) → ./internal/rates
 ...
 ```
+
+An issue that is gone because its package is test support since the change is told apart, and not as
+resolved: the code may be the same.
 
 With `--check` it is a ratchet, which fails only on an issue that is new or that rose to High, or to
 the severity of `--fail-on`. What was there before does not fail it.
@@ -583,16 +587,21 @@ dimensions:
 A strong coupling is fine between neighbours, and far apart when the other hardly changes. A strong,
 far and volatile one is an issue, because a change of one side keeps reaching the other. So are a very
 large package, and one with very many dependencies or dependents, when they keep changing: the
-same count in a package that is stable is Low. So is a package that is large only by its types and runs
-little code of its own, as the types of an API: it is told as a vocabulary. The rules and the reason
-for each are in the decisions on [the dimensions](docs/decisions/ADR-003-unit-and-dimensions-in-go.md),
+same count in a package that is stable is Low. So is a package that is large only by its types and has
+few functions, few methods and little code of its own, as the types of an API: it is told as a
+vocabulary. The rules and the reason for each are in the decisions on
+[the dimensions](docs/decisions/ADR-003-unit-and-dimensions-in-go.md),
 [the strength](docs/decisions/ADR-007-strength-of-a-reference-in-go.md) and
 [the issues](docs/decisions/ADR-005-issues-and-thresholds-for-packages.md).
 
-Test files are in none of this, and neither is a package that is wholly test support: one of which each
-file that is no test imports `testing`, and that no code of the product imports. A note of every output
-names those packages. One file without that import, or that was not read, makes the package one of the
-product, and so does one import of it from there. Another library for tests, as testify, is no sign.
+Test files are in none of this, and neither is a package that is wholly test support: one that no code
+of the product imports, and of which each file that is no test has a declaration that takes a type of a
+test, as `testing.T` or `testing.TB`, by a parameter, a result or a field. One file with none, or that
+was not read, makes the package one of the product, and so does one import of it from there. Code that
+only asks `testing.Testing()` is of the product, and another library for tests, as testify, is no sign.
+Where code of the project was not read, it may import any package: none is taken as test support then,
+and a note says which would be. A note names the first five of these packages, and `--json` has each one,
+as it has for every note that is cut.
 
 ## What it does not see, and what a finding is not
 

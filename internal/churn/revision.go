@@ -3,6 +3,7 @@ package churn
 import (
 	"errors"
 	"fmt"
+	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -52,7 +53,7 @@ func (p *Place) RevisionOf(name string) (Revision, error) {
 		return Revision{}, fmt.Errorf("the revision %s %w", legible.Name(name), ErrNoRevision)
 	}
 	commit, err := git(root, "", "rev-parse", "--verify", "--quiet", name+"^{commit}")
-	if errors.Is(err, ErrGitFailed) {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.Exited() { // one that a signal ended says nothing of the name
 		return Revision{}, whyMissing(root, name)
 	}
 	return Revision{Root: root, Commit: strings.TrimSpace(commit)}, err
@@ -138,6 +139,6 @@ func isShallow(root string) bool {
 
 // Read reads the history of the repository as Place.Read does, from this commit backward. What another history of the repository has
 // of the same commits is taken from it, whatever was part of the project there, and changes nothing of the answer: a zero one has none.
-func (r Revision) Read(months int, present time.Time, known History, isPart func(directory string) bool) (History, error) {
-	return readFrom(r.Root, r.Commit, months, present, known.byCommit, isPart)
+func (r Revision) Read(months int, present time.Time, known History, partOf func(directory string) Part) (History, error) {
+	return readFrom(r.Root, r.Commit, months, present, known.byCommit, partOf)
 }

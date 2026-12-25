@@ -1,5 +1,4 @@
-import { el } from './dom.mjs';
-import { prose } from './issues.mjs';
+import { el, withPaths } from './dom.mjs';
 import { command, heading, page, project, withoutParts } from './parts.mjs';
 
 /** The page of an answer that did not arrive: it is awaited, it was refused, or nobody answered. The words are of what is awaited: its
@@ -14,7 +13,7 @@ export function waitingPage(panel, { title, waits, name, refused }, { why, isRef
 
 function reasonOf({ why, isRefused, isTrying }, failed, refused) {
     if (!why) return null;
-    if (isRefused) return el('div', { class: 'narrow failure' }, el('p', null, prose(why)), refused.next);
+    if (isRefused) return el('div', { class: 'narrow failure' }, el('p', null, withPaths(why)), refused.next);
     return el('div', { class: 'failure' },
         el('p', null, `${failed} The command that serves this panel may have ended (${why}).`),
         el('p', null, 'Start it again, then try again: ', command('golang-coupling --web')),

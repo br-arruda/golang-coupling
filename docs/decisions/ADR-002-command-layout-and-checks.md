@@ -49,8 +49,20 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   package took on Windows. `mise run check` runs every test with the temporary directory below a
   symbolic link, as macOS and Windows have it, and the check with the oldest git runs them without:
   three tests failed on those two systems alone because git gives a directory by its resolved name.
-  It prints the tests that were skipped, the time of each package and the 30 slowest tests, also
-  when a package runs out of time.
+  They also run with the setting of the runners of the workflow, which trust every directory —
+  `safe.directory` is `*` in the configuration of the system on Linux and on Windows, and in that of
+  the person on macOS — and `mise run newest-git-check` runs them with a git of the version of the
+  runners, 2.56, in a container with no network: a test that needs git to refuse a repository undoes
+  what the machine trusts, and asks git whether it refuses (bug 126). As first written such tests
+  rested on a variable of git alone, passed on a machine that trusts nothing, and failed on the
+  three systems of the workflow. The scripts that read what the tests print read it in the language
+  C, and a test puts each tool of the shell behind a stand-in that refuses any other: the `awk` of
+  macOS stops at a byte that is not UTF-8, and a `grep` leaves its line out without a word. A test
+  that makes a file or a directory with a name that some system cannot have asks `internal/nametest`
+  which names its system takes, and says what it leaves out; nothing fails yet when a new test does
+  not ask (bug 128, the third push that failed on macOS or on Windows alone on such a name). It
+  prints the tests that were skipped, the time of each package and the 30 slowest tests, also when a
+  package runs out of time.
 - `mise.toml` pins the versions of the tools that are not Go itself.
 - The check also lints the workflows and the scripts, with `actionlint` 1.7.12, `shellcheck` 0.12.0
   at its lowest level, `style`, and `zizmor` 1.33.1, which runs offline so that a commit has the
@@ -59,15 +71,24 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   has, and the new ones that it does not ignore — each shell script, by its name or by a first line
   that names a shell; the workflows; and the composite actions. `actionlint` reads no steps of an
   action, so it is given each one as a workflow that is called with its inputs, by `yq` 4.55.1, and
-  `zizmor` reads the actions too and fails on one that it cannot read. What turns a rule of these
-  linters off, in a script, in a workflow, in an action or in a configuration, has its reason beside
-  it, or the check fails. A test puts in one mistake of each kind, 21 in all, and wants it told, as
-  a linter that reads nothing finds nothing. The jobs of a release take no cache and no artifact of
+  `zizmor` reads the actions too and fails on one that it cannot read. A step whose shell is not
+  `bash` or `sh` by that name, nor a known other language, is refused, since no linter reads it, and
+  a link is read as what it leads to: the review of round 18 passed `shell: /bin/bash {0}` and a
+  configuration of a linter behind a link. Not read: a step with no `shell` in a job on Windows.
+  What turns a rule of these linters off, in a script, in a workflow, in an action or in a
+  configuration, has its reason beside it, or the check fails. Which comments turn a rule off is not
+  guessed: each linter that finds nothing runs again where it does not see those that have no reason
+  beside them, and what it finds then is refused. Each value in the settings of `zizmor` and
+  `actionlint` has a reason; a `.shellcheckrc`, and settings that git ignores, are refused. A script
+  is known by its name or its first line, and one whose first line names a program that is not known
+  is refused, not passed over. A test puts in one mistake of each kind and wants it told, as a
+  linter that reads nothing finds nothing. The jobs of a release take no cache and no artifact of
   another run: `zizmor` refuses the caches that it knows, and the one of
   `docker/setup-buildx-action`, on by default, is turned off by hand. Not read: a script inside
   another one, as what a heredoc writes; the commands in `mise.toml` and in the `Dockerfile`; and a
-  rule that is turned off by a flag or by a variable of the environment. The jobs of the release use
-  no cache, because a workflow that publishes should take nothing that another run left (story 95).
+  rule that is turned off by a flag or by a variable of the environment. Not told: whether the words
+  of a reason say anything, and a script that nothing names as one. The jobs of the release use no
+  cache, because a workflow that publishes should take nothing that another run left (story 95).
 - GitHub Actions runs the check on Linux for every pull request and every push to `master`, builds
   and tests on macOS on Intel and on Windows, and runs the SonarQube Cloud scan (organization
   `br-arruda`, region `us`), which waits for the quality gate. The actions are pinned by commit.
@@ -125,11 +146,25 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   2.41. One place removes it, at the normal end or on a signal that can be heard: on Unix SIGHUP,
   SIGINT, SIGQUIT, SIGABRT and SIGTERM; on Windows Ctrl+C, Ctrl+Break, a closed terminal and the end
   of the session. It is removed before the answer is written, and a command that a signal ended
-  gives no answer. The removal does not wait for a git that still runs; on Windows, where an open
-  file cannot be removed, it is tried again for about a second. SIGKILL and a loss of power leave
-  the directory behind, and no later run removes it. As first written, the copy of an index was
-  removed only at the normal end, and the review of round 14 saw it stay in 22 of 72 interrupted
-  runs (bug 99).
+  gives no answer. A command that a signal ends first ends each git that it started: it starts no
+  other, asks each to end, waits for a second, has the system end those that are left, and waits for
+  two more. Then it removes the directory, which it tries for about a second, as on Windows an open
+  file cannot be removed, and exits with the code of the signal. A git that is still there after
+  that is left, so the command does not hang on it. The program that opens the browser is not ended
+  (bug 123): as first written the removal did not wait for a git that still ran, and one was still
+  there after the exit in 45 of 220 runs. Git may end of the signal before the command has heard it,
+  so after a git that such a signal ended the command waits up to a second for its own, and then
+  exits with the code of that signal and writes nothing: as first written it took the end of git for
+  an answer, and in 12 of 9,984 runs that the signal reached it exited 1, in five of them saying
+  that the revision was not that of a commit; none of 9,987 does after the correction. When the
+  command has no signal of its own after that second, the end of git is a failure of git as any
+  other: a revision that was asked for is refused with git's words, and a report goes on with no
+  history and a note that says so. Only the program that was started is ended: where the `git` of
+  the `PATH` is a script that starts the real one without `exec`, a signal to the command alone
+  leaves that one to end by itself. What Windows gives for a git ended by Ctrl+C was read and not
+  run. SIGKILL and a loss of power leave the directory behind, and no later run removes it. As first
+  written, the copy of an index was removed only at the normal end, and the review of round 14 saw
+  it stay in 22 of 72 interrupted runs (bug 99).
 - The only other program is the one that opens the browser for `--web`, the opener of the system,
   started in one place and never with `--no-open` (ADR-009). A test fails when a third place starts
   a program.
@@ -138,7 +173,7 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   with a git before 2.36 it started the program named `false` of the `PATH`, and the sentence that
   only two programs are started was untrue for it. What else the tool passes was read in the
   documentation of git 2.34 and means there what it means now, or is not known there and has another
-  way.
+  way; the list is below.
 - The history is read with the plumbing commands of git (`rev-parse`, `rev-list`, `diff-tree`), whose
   output does not follow the settings of a person, and never by the words of a message of git, which
   change with its version and its language.
@@ -160,7 +195,14 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   of a name from one of the text, so it is a net and does not replace the quoting. A document has
   the name itself, escaped as JSON does. JSON has only characters, so a byte of a name that is not
   UTF-8 is given as U+FFFD, and two names that differ only in such bytes read the same there. A text
-  shows the bytes.
+  shows the bytes. The report is Markdown, so a name is also written there so that a reader of
+  Markdown takes it whole: as code, between more backquotes than it has together; with `\|` for a
+  `|` in a cell of a table, in code and outside; and escaped in a sentence and in a note where it
+  would start a link, an emphasis or a tag. A test wants each row of every table of the report to
+  have as many cells as its header, for 45 names of that kind. Not escaped: what only one reader
+  takes, as `$a$` for a formula. And a name that already has `\|`, in a cell of a table, is still
+  split by one parser of Markdown though another takes it whole; the page of the panel reads the
+  document and not the Markdown, and is right for both (stories 79 and 81).
 - The oldest git that is supported is 2.34, the one of Ubuntu 22.04. A job of the workflow runs
   every test with it, in a container, and `mise run oldest-git-check` does the same on a machine
   with Docker. With an older one no history and no revision is read: an analysis goes on and says
@@ -175,6 +217,41 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   as a vulnerability (`go:S4036`); the finding is accepted where it is raised, with a `NOSONAR`
   comment that says why: an absolute path would not work on every system, the `PATH` is the person's
   own, and since Go 1.19 `os/exec` refuses a program found in the current directory.
+
+**What the tool passes to git (bug 114).** Every call of git in the tests of the four packages that
+use it was recorded, 25,415 calls, and those of the tool were told from those of the tests; each
+option and setting was then looked up in the documentation of the tag `v2.34.1`, and the text of the
+options of the tool was compared with that of 2.53.0, with no difference that changes what the tool
+asks for.
+
+| To | Options | Read in |
+|---|---|---|
+| every command | `-c core.fsmonitor=`, `-c index.sparse=false` | `git-config`, and a run |
+| commands on the files | `-c filter.<name>.clean=`, `.smudge=`, `.process=`, `.required=false` | `gitattributes` |
+| the index apart | `--work-tree`, `-c core.hooksPath`, `-c core.splitIndex=false`, `-c core.sparseCheckoutCone=false` | `git`, `git-config` |
+| `cat-file` | `--batch`, `--batch-check`, `-e` | its page |
+| `check-attr`, `check-ignore` | `--stdin`, `-z` | their pages |
+| `config` | `--get-regexp`, `--name-only`, `--null`, `--type=bool` | its page |
+| `diff-index` | `--ignore-submodules=dirty`, `-z` | its page |
+| `diff-tree` | `--name-only`, `--raw`, `--root`, `--stdin`, `-r`, `-z` | its page |
+| `for-each-ref` | `--format` with `lstrip` | its page |
+| `hash-object` | `--stdin-paths` | its page |
+| `ls-files` | `--exclude-standard`, `--full-name`, `--others`, `--stage`, `-t`, `-z` | its page |
+| `ls-tree` | `--full-tree`, `-r`, `-z` | its page |
+| `rev-list` | `--filter=blob:none`, `--first-parent`, `--format`, `--missing=print`, `--no-walk`, `--objects`, `--parents`, `--stdin`, `--timestamp` | its page |
+| `rev-parse` | `--absolute-git-dir`, `--disambiguate`, `--git-dir`, `--is-shallow-repository`, `--quiet`, `--show-object-format`, `--show-prefix`, `--show-toplevel`, `--verify` | its page |
+| `status` | `--ignore-submodules=all`, `--no-renames`, `--porcelain`, `--untracked-files=all`, `-z` | its page |
+| `update-index` | `--index-info`, `-z` | its page |
+| `merge-base`, `version`, `sparse-checkout reapply` | none | |
+| by the environment | `GIT_ALLOW_PROTOCOL`, `GIT_OPTIONAL_LOCKS`, `GIT_INDEX_FILE` | `git` |
+
+Not known to git 2.34: `GIT_NO_LAZY_FETCH` is not in its sources, which ignore it, and
+`GIT_ALLOW_PROTOCOL=none` stops the fetch by itself, as a run answered "transport 'file' not
+allowed"; and `sparse-checkout check-rules -z` ends there with the code 129, and the tool then uses
+the index apart. With `core.fsmonitor=false`, 2.34.1 started the program named `false`; with the
+empty value, `status`, `ls-files` and `diff-index` started none. The same reading found one mistake
+of the tests: `sparse-checkout set --no-cone`, which 2.34.1 does not know for `set` and takes as one
+more pattern with the exit code 0, in five tests that now give it to `init`.
 
 ## Alternatives considered
 

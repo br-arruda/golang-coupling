@@ -178,8 +178,8 @@ func (r *Revision) treeOf(made revisionCopy, now *source.Discovery) (tree, error
 
 // analyzeIn analyzes the tree, for a comparison with what was found now when that is given.
 func (r *Revision) analyzeIn(there tree, now *source.Discovery, past *past) (*Analysis, error) {
-	got, err := r.options.analyze(rules{r.settings, there.analyzed, r.root}, there.without.told, past, func(months int, present time.Time, isPart func(string) bool) (churn.History, error) {
-		history, err := r.at.Read(months, present, past.history, isPart)
+	got, err := r.options.analyze(rules{r.settings, there.analyzed, r.root}, there.without.told, past, func(months int, present time.Time, partOf func(string) churn.Part) (churn.History, error) {
+		history, err := r.at.Read(months, present, past.history, partOf)
 		history.Root = there.root // where the packages that were read are
 		return history, err
 	})
@@ -189,9 +189,8 @@ func (r *Revision) analyzeIn(there tree, now *source.Discovery, past *past) (*An
 	if now != nil {
 		got.foundSince(now)
 		read := there.taken.withoutUnused(got.found)
-		got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now, anyFile), Couplings: map[balance.Ends]bool{}, OnlyRead: map[balance.Ends]bool{}}
+		got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now, anyFile), Couplings: map[balance.Ends]bool{}, OnlyRead: map[balance.Ends]bool{}, Lacking: map[balance.Ends]bool{}}
 		ofNone := slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure)
-		got.ofNoRevision = r.packagesOf(ofNone, now, anyFile)
 		got.countedOfNone = r.packagesOf(ofNone, now, func(file source.File) bool { return !file.Generated })
 	}
 	return got, nil

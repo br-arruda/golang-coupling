@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -48,15 +49,38 @@ func TestTheAnalysisOfARevisionAsksGitForNothingOfThePastThatTheOneOfNowRead(t *
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, ofHistory, _ := strings.Cut(string(told), "git rev-list")
+			asked := commandsOf(string(told))
+			listing := slices.IndexFunc(asked, func(command string) bool { return strings.HasPrefix(command, "built-in: git rev-list ") })
 			// The commit with no parent is looked at, for the edge of a shallow clone.
-			if strings.Count(ofHistory, "\n") != 2 || strings.Count(ofHistory, "git cat-file --batch\n") != 1 {
-				t.Errorf("git was asked\n%s", told)
+			if listing < 0 || !slices.Equal(asked[listing+1:], []string{"built-in: git cat-file --batch"}) {
+				t.Errorf("git was asked, after the list of the commits, for more than one thing:\n%s", told)
 			}
 			if got, want := learnedOf(then), learnedOf(want); got != want {
 				t.Errorf("the analysis is\n%s\nwant\n%s", got, want)
 			}
 		})
+	}
+}
+
+// commandsOf are the commands that git ran, by the trace that it wrote. Git for Windows writes another line for each of them, with
+// the directory that it is installed in.
+func commandsOf(trace string) (commands []string) {
+	for line := range strings.Lines(trace) {
+		if _, command, isOne := strings.Cut(line, " trace: "); isOne && !strings.HasPrefix(command, "resolved executable dir: ") {
+			commands = append(commands, strings.TrimSpace(command))
+		}
+	}
+	return commands
+}
+
+func TestTheCommandsOfATraceAreTheSameOnEverySystem(t *testing.T) {
+	const listing, reading = "08:35:51.722608 git.c:506               trace: built-in: git rev-list HEAD --\n", "08:35:51.722608 git.c:506               trace: built-in: git cat-file --batch\n"
+	const starting = "08:35:51.800000 run-command.c:674       trace: run_command: git fetch\n"
+	const installed = "08:35:51.695805 exec-cmd.c:266          trace: resolved executable dir: C:/Program Files/Git/ucrt64/bin\n"
+	for system, trace := range map[string]string{"Linux": listing + reading + starting, "Windows": installed + listing + installed + reading + starting} {
+		if got, want := commandsOf(trace), []string{"built-in: git rev-list HEAD --", "built-in: git cat-file --batch", "run_command: git fetch"}; !slices.Equal(got, want) {
+			t.Errorf("on %s, the commands are %q, want %q", system, got, want)
+		}
 	}
 }
 

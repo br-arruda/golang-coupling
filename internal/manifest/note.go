@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"cmp"
 	"fmt"
 	"path"
 	"slices"
@@ -19,17 +20,40 @@ type Note struct {
 	// Quoted is the same sentence with each name in it between quotes that the name cannot close, and without the words of git,
 	// for a reader that has to tell what the tool says from what a project may have written.
 	Quoted string
+	// marked is Text with the backquotes of its names told from those of the sentence, and empty where no name needs it.
+	marked string
+}
+
+// Marked is the same sentence as Text, in which what is between two backquotes is code: a "\" comes before each backquote of a
+// name, which is a letter as any other, and before each "\" of one.
+func (n Note) Marked() string { return cmp.Or(n.marked, n.Text) }
+
+func (n Note) withMarked(sentence string) Note {
+	if sentence != n.Text {
+		n.marked = sentence
+	}
+	return n
 }
 
 // Naming is how a sentence writes the names that it has.
-type Naming struct{ isQuoted bool }
+type Naming struct{ isQuoted, isMarked bool }
 
 // Name writes one name.
 func (n Naming) Name(name string) string {
 	if n.isQuoted {
 		return legible.Quoted(name)
 	}
-	return legible.Name(name)
+	return n.words(legible.Name(name))
+}
+
+var asLetters = strings.NewReplacer(`\`, `\\`, "`", "\\`")
+
+// words are those of a project or of git, in which nothing is a mark.
+func (n Naming) words(text string) string {
+	if n.isMarked {
+		return asLetters.Replace(text)
+	}
+	return text
 }
 
 // All writes each of these names.
@@ -43,16 +67,16 @@ func (n Naming) All(names []string) []string {
 
 // NoteOf is the note with this name and what the function says, which is empty when there is nothing to tell.
 func NoteOf(name string, says func(in Naming) string) Note {
-	return Note{Name: name, Text: says(Naming{}), Quoted: says(Naming{isQuoted: true})}
+	return Note{Name: name, Text: says(Naming{}), Quoted: says(Naming{isQuoted: true})}.withMarked(says(Naming{isMarked: true}))
 }
 
 // notesOf are the notes with these names and sentences that have something to tell.
 func notesOf(sentences func(in Naming) [][2]string) []Note {
 	var all []Note
-	quoted := sentences(Naming{isQuoted: true})
+	quoted, marked := sentences(Naming{isQuoted: true}), sentences(Naming{isMarked: true})
 	for at, each := range sentences(Naming{}) {
 		if each[1] != "" {
-			all = append(all, Note{Name: each[0], Text: each[1], Quoted: quoted[at][1]})
+			all = append(all, Note{Name: each[0], Text: each[1], Quoted: quoted[at][1]}.withMarked(marked[at][1]))
 		}
 	}
 	return all
@@ -107,6 +131,9 @@ var (
 func notes(facts Facts, unknown lost) []Note {
 	return notesOf(func(in Naming) [][2]string { return sentencesOf(facts, unknown, in) })
 }
+
+// helpsTests is what each file of a package of test support does.
+const helpsTests = "has a declaration that takes a type of a test, as `testing.T` or `testing.TB`"
 
 func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 	return [][2]string{
@@ -182,9 +209,14 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 			"Go files {names} are in no module that a go.mod defines, so they were not read")},
 		{"test-support", in.listed(facts.TestSupport,
 			"package {names} is test support, so it was read as test files are, and "+unknown.inOne+" not reported: "+
-				"each file of it that is no test imports `testing`, and no code of the product that was found imports it",
+				"each file of it that is no test "+helpsTests+", and no code of the product that was found imports it",
 			"packages {names} are test support, so they were read as test files are, and "+unknown.inMany+" not reported: "+
-				"each file of them that is no test imports `testing`, and no code of the product that was found imports them")},
+				"each file of them that is no test "+helpsTests+", and no code of the product that was found imports them")},
+		{"test-support-not-known", in.listed(facts.MayBeTestSupport,
+			"package {names} counts as code of the product, and may be test support: each file of it that is no test "+helpsTests+
+				", and code of the project that was not read may import it or not",
+			"packages {names} count as code of the product, and may be test support: each file of them that is no test "+helpsTests+
+				", and code of the project that was not read may import them or not")},
 		{"module-partly-read", about(in.nameOf(facts.PartialModule),
 			"Only a part of the module ", " was read, as its go.mod is above the analyzed directory, and "+unknown.inOthers+
 				" unknown; analyze the directory of that go.mod to read all of it.")},
@@ -216,7 +248,7 @@ func historyNotRead(facts Facts, in Naming) string {
 		return ""
 	}
 	reason, remedy := string(facts.NoHistory), ""
-	words := legible.Words(onOneLine(facts.GitWords))
+	words := in.words(legible.Words(onOneLine(facts.GitWords)))
 	if words != "" && !in.isQuoted {
 		reason += " (" + words + ")"
 	}

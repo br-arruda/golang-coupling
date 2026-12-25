@@ -206,20 +206,20 @@ type asked struct {
 }
 
 func startAsked(root string) (*asked, error) {
-	command := gitCommand(root, "", "cat-file", "--batch")
-	command.Stdin = nil
-	input, err := command.StdinPipe()
+	program := gitCommand(root, "", "cat-file", "--batch")
+	program.command.Stdin = nil
+	input, err := program.command.StdinPipe()
 	if err != nil {
 		return nil, failure(err)
 	}
-	output, err := command.StdoutPipe()
+	output, err := program.command.StdoutPipe()
 	if err != nil {
 		return nil, failure(err)
 	}
-	if err := command.Start(); err != nil {
+	if err := program.start(); err != nil {
 		return nil, failure(err)
 	}
-	return &asked{input, bufio.NewReader(output), command.Wait}, nil
+	return &asked{input, bufio.NewReader(output), program.wait}, nil
 }
 
 // errMissing is the answer of git for what it does not have, after which it goes on.

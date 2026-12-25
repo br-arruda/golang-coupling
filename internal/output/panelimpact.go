@@ -473,7 +473,7 @@ func (p PanelImpact) kept() panelKept {
 		command.arguments = append(command.arguments, "--max-depth", strconv.Itoa(p.MaxDepth))
 	}
 	if p.Path != "" && p.Path != "." {
-		command.arguments = append(command.arguments, notAFlag(p.Path))
+		command.arguments = append(command.arguments, NotAFlag(p.Path))
 	}
 	return panelKept{aboutShells([]commandLine{command}) + "To keep this answer in a file, run this where the panel was started, with the same options, and write there what it prints:", command.String()}
 }
