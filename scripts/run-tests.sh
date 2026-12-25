@@ -6,8 +6,10 @@ set -euo pipefail
 
 # The time that the tests of one package may take: `go test` ends the package, and names the test that it was in. Its own limit,
 # of ten minutes, was passed on Windows, where a program starts many times slower and the tests start thousands. This one is
-# to be twice what the slowest package takes there, as one run of a job may be much slower than another: on 2026-12-25 that was
-# internal/analysis with 490 seconds, and its tests were then made to start fewer programs, in place of a longer limit here.
+# to be at least twice what the slowest package takes there, as one run of a job may be much slower than another. On 2026-12-25,
+# at 36857d1, that was internal/churn with 418 seconds, so these 900 are 2.15 times it; cmd/golang-coupling took 386, and
+# internal/analysis 309. When a package passes half of the limit, make its tests start fewer programs, as those of
+# internal/analysis were, in place of a longer limit here.
 limit=15m
 slowest=30
 
