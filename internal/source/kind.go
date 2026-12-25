@@ -27,7 +27,7 @@ func (u *user) kindOf(object types.Object, at place) coupling.Kind {
 }
 
 func (u *user) typeKind(object types.Object, at place) coupling.Kind {
-	if u.isConvertedFromUnsafe(at) {
+	if u.isReadAsAnother(at) {
 		return coupling.UnsafeConversion
 	}
 	at = at.withoutArguments()
@@ -58,28 +58,6 @@ func interfaceKind(at place) coupling.Kind {
 	default:
 		return coupling.TypeUse
 	}
-}
-
-// isConvertedFromUnsafe says whether a type is named in a conversion of an unsafe.Pointer.
-func (u *user) isConvertedFromUnsafe(at place) bool {
-	for {
-		switch parent := at.parent().(type) {
-		case *ast.CallExpr:
-			return parent.Fun == at.node && len(parent.Args) == 1 &&
-				u.info.Types[parent.Fun].IsType() && isUnsafePointer(u.info.TypeOf(parent.Args[0]))
-		case ast.Stmt, ast.Decl:
-			return false
-		}
-		at = at.outward()
-	}
-}
-
-func isUnsafePointer(of types.Type) bool {
-	if of == nil {
-		return false
-	}
-	basic, ok := of.Underlying().(*types.Basic)
-	return ok && basic.Kind() == types.UnsafePointer
 }
 
 func functionKind(at place) coupling.Kind {

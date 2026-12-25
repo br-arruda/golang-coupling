@@ -102,7 +102,7 @@ const VariableWrite Kind = "VariableWrite"
 const (
 	// Linkname is a "//go:linkname" to the other package.
 	Linkname Kind = "Linkname"
-	// UnsafeConversion is a conversion through unsafe that names a type.
+	// UnsafeConversion is a conversion through unsafe that reads a value of another type as one of the type that it names.
 	UnsafeConversion Kind = "UnsafeConversion"
 )
 
