@@ -66,4 +66,24 @@ type Issue struct {
 	volatileByHistory bool
 	// atWorstCase says whether the severity is the one of a High volatility only because the volatility is not known.
 	atWorstCase bool
+	// limit is that of the count that an issue about the couplings of a package has.
+	limit uint
+	// less is by how much its severity counts for less than it is: by all of it where the issue rests on an import that counts for another
+	// package that it may be of.
+	less Severity
+}
+
+// counts is the severity by which the issue counts, 0 when it counts as nothing.
+func (i Issue) counts() Severity { return i.Severity - i.less }
+
+// asCounted leaves out of a list the issues that count as nothing, and gives the others the severity by which they count.
+func asCounted(listed []Issue) []Issue {
+	var all []Issue
+	for _, each := range listed {
+		if each.counts() > 0 {
+			each.Severity, each.less = each.counts(), 0
+			all = append(all, each)
+		}
+	}
+	return all
 }

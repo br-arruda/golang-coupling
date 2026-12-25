@@ -623,8 +623,9 @@ test, as `testing.T` or `testing.TB`, by a parameter, a result or a field. One f
 was not read, makes the package one of the product, and so does one import of it from there. Code that
 only asks `testing.Testing()` is of the product, and another library for tests, as testify, is no sign.
 Where code of the project was not read, it may import any package: none is taken as test support then,
-and a note says which would be. A note names the first five of these packages, and `--json` has each one,
-as it has for every note that is cut.
+and a note says which would be. The same holds where a `go.work` or a `go.mod` there names, by a `use`
+or a `replace`, a directory outside the analyzed one, whether it is there or not. A note names the first
+five of these packages, and `--json` has each one, as it has for every note that is cut.
 
 ## What it does not see, and what a finding is not
 

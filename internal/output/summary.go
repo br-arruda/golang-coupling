@@ -45,10 +45,9 @@ func (s Summary) couplings() (inside, outside []coupling.Coupling) {
 	return inside, outside
 }
 
-// counted gives them as they are counted: those that one import may be of are one, the worst.
+// counted gives them as they are counted: those that one import may be of are one, the worst, and one of the project if any of them is.
 func (s Summary) counted() (inside, outside []coupling.Coupling) {
-	_, outside = s.couplings()
-	return listOf(s.Project.CountedCouplings(), func(each []coupling.Coupling) coupling.Coupling { return each[0] }), outside
+	return listOf(s.Project.CountedCouplings(), func(each []coupling.Coupling) coupling.Coupling { return each[0] }), s.Project.CountedOutside()
 }
 
 // joined puts this text between the parts that are not empty.
