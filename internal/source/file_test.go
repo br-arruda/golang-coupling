@@ -1,6 +1,8 @@
 package source_test
 
 import (
+	"cmp"
+	"go/build"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -240,7 +242,7 @@ func TestAFileBehindATagIsToldWithTheFewestTagsThatBuildIt(t *testing.T) {
 		"enterprise":                                "enterprise",
 		"windows || enterprise":                     "enterprise",
 		"linux && enterprise && !free":              "enterprise",
-		"(b && a) || (a && c && d)":                 "b,a",
+		"(b && a) || (a && c && d)":                 "a,b",
 		"(a && b) || pro":                           "pro",
 		"windows && enterprise":                     "",
 		"a && b && c && d && e && f && g && h && i": "", // more tags than are tried
@@ -249,6 +251,60 @@ func TestAFileBehindATagIsToldWithTheFewestTagsThatBuildIt(t *testing.T) {
 
 		if got := find(t, root).LeftOut; len(got) != 1 || got[0].Tags != want {
 			t.Errorf("a file that builds with %s is left out as %+v, want the tags %q", constraint, got, want)
+		}
+	}
+}
+
+func TestTheTagsOfAFileAreThoseThatGoReadsInItsHeader(t *testing.T) {
+	const built, wrong = "it is built", "Go refuses it"
+	for name, test := range map[string]struct{ text, want string }{
+		"a constraint alone":                            {"//go:build ent\n\npackage a\n", "ent"},
+		"after a byte order mark":                       {"\ufeff//go:build ent\n\npackage a\n", "ent"},
+		"after a comment of lines":                      {"// Of the\n// package a, as it was.\n\n//go:build ent\n\npackage a\n", "ent"},
+		"after a comment in a block":                    {"/* As it was. */\n\n//go:build ent\n\npackage a\n", "ent"},
+		"after a comment with a line as the clause":     {"/*\npackage a, as it was\n*/\n//go:build ent\n\npackage a\n", "ent"},
+		"after a mark and such a comment":               {"\ufeff/*\npackage a\n*/\n//go:build ent\n\npackage a\n", "ent"},
+		"inside a comment in a block":                   {"/*\n//go:build ent\n*/\n\npackage a\n", built},
+		"with no empty line before the clause":          {"//go:build ent\npackage a\n", "ent"},
+		"with the ends of the lines of Windows":         {"//go:build ent\r\n\r\npackage a\r\n", "ent"},
+		"with the clause cut by a comment":              {"//go:build ent\n\npackage /* of */ a\n", "ent"},
+		"with the name of the package below":            {"//go:build ent\n\npackage\na\n", "ent"},
+		"after the clause":                              {"package a\n\n//go:build ent\n", built},
+		"after a clause that a comment cuts":            {"package/* of */a\n\n//go:build ent\n", built},
+		"after a clause that a comment comes before":    {"/* of */ package a\n\n//go:build ent\n", built},
+		"in a text after the clause":                    {"package a\n\nconst x = `\npackage b\n//go:build ent\n`\n", built},
+		"with a text that has a clause":                 {"//go:build ent\n\npackage a\n\nconst x = `\npackage b\n`\n", "ent"},
+		"in the old form":                               {"// +build ent\n\npackage a\n", "ent"},
+		"in the old form, on two lines":                 {"// +build ent\n// +build old\n\npackage a\n", "ent,old"},
+		"in the old form, with no empty line":           {"// +build ent\npackage a\n", built},
+		"in the old form, after a comment in a block":   {"/* As it was. */\n\n// +build ent\n\npackage a\n", built},
+		"in the old form, after a mark":                 {"\ufeff// +build ent\n\npackage a\n", "ent"},
+		"in the two forms, of which the new one tells":  {"//go:build ent\n// +build old\n\npackage a\n", "ent"},
+		"in the two forms, of which the new one is met": {"//go:build linux\n// +build old\n\npackage a\n", built},
+		"twice":                  {"//go:build ent\n//go:build old\n\npackage a\n", wrong},
+		"that is not one":        {"//go:build ent &&\n\npackage a\n", wrong},
+		"with no clause":         {"//go:build ent\n", "ent"},
+		"of an experiment of Go": {"//go:build goexperiment.ent\n\npackage a\n", "goexperiment.ent"},
+	} {
+		root := write(t, map[string]string{"go.mod": "module m\n", "a/a.go": test.text})
+
+		// The last of these choices with which Go builds the file has its fewest tags.
+		byGo := wrong
+		for _, tags := range []string{"ent,old", "goexperiment.ent", "ent", ""} {
+			with := build.Context{GOOS: "linux", GOARCH: "amd64", Compiler: "gc", BuildTags: strings.Split(tags, ",")}
+			if builds, err := with.MatchFile(filepath.Join(root, "a"), "a.go"); builds && err == nil {
+				byGo = cmp.Or(tags, built)
+			}
+		}
+		if byGo != test.want {
+			t.Errorf("a file with a constraint %s, by Go: %q, want %q", name, byGo, test.want)
+		}
+		got := built
+		for _, each := range find(t, root).LeftOut {
+			got = cmp.Or(each.Tags, wrong)
+		}
+		if got != test.want {
+			t.Errorf("a file with a constraint %s: %q, want %q", name, got, test.want)
 		}
 	}
 }

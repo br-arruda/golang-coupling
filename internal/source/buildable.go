@@ -3,8 +3,8 @@ package source
 import (
 	"bytes"
 	"go/build"
-	"go/build/constraint"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,7 +30,7 @@ func tagsFor(file string) (tags []string, isKnown bool) {
 	if err != nil {
 		text = []byte("package any\n")
 	}
-	free := freeTags(text)
+	free := freeTags(file, text)
 	if len(free) > maxFreeTags {
 		return nil, false
 	}
@@ -60,28 +60,17 @@ func platformWith(tags []string, text []byte) *build.Context {
 	return &with
 }
 
-// freeTags are the tags in the constraints of a file that a build for the platform may set, each once.
-func freeTags(text []byte) []string {
-	var tags []string
-	for line := range strings.Lines(string(text)) {
-		if line = strings.TrimSpace(line); strings.HasPrefix(line, "package ") {
-			break // no constraint comes after it
-		}
-		if !constraint.IsGoBuild(line) && !constraint.IsPlusBuild(line) {
-			continue
-		}
-		expression, err := constraint.Parse(line)
-		if err != nil {
-			continue // MatchFile says so too
-		}
-		expression.Eval(func(tag string) bool { // it asks for each tag, whatever the answers are
-			if !isOfAnotherPlatform(tag) && !slices.Contains(tags, tag) {
-				tags = append(tags, tag)
-			}
-			return true
-		})
+// freeTags are the tags that decide whether Go builds a file and that a build for the platform may set. Go itself tells which
+// ones it reads, in the header and in the name, as it does for a directory in which this file is the only one.
+func freeTags(file string, text []byte) []string {
+	itself, err := os.Stat(file)
+	if err != nil {
+		return nil
 	}
-	return tags
+	alone := platformWith(nil, text)
+	alone.ReadDir = func(string) ([]fs.FileInfo, error) { return []fs.FileInfo{itself}, nil }
+	read, _ := alone.ImportDir(filepath.Dir(file), 0) // the error is that nothing builds, or one that MatchFile gives too
+	return slices.DeleteFunc(read.AllTags, isOfAnotherPlatform)
 }
 
 // isOfAnotherPlatform says whether Go gives a meaning to a tag that is not true for the platform: another system or architecture,
