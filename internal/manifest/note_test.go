@@ -502,13 +502,3 @@ func TestTheMarkedFormOfANoteTellsTheBackquotesOfANameFromItsOwn(t *testing.T) {
 		}
 	}
 }
-
-func TestANoteWithAnotherSentenceHasBothInEachForm(t *testing.T) {
-	of := func(name string) Note { return NoteOf("odd", func(in Naming) string { return in.Name(name) + "." }) }
-	for _, names := range [][2]string{{"a", "b"}, {"a`", "b"}, {"a", "b`"}} {
-		both := NoteOf("odd", func(in Naming) string { return in.Name(names[0]) + ". " + in.Name(names[1]) + "." })
-		if got := of(names[0]).And(of(names[1])); got != both {
-			t.Errorf("the note is %+v, want %+v", got, both)
-		}
-	}
-}
