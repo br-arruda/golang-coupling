@@ -1,7 +1,7 @@
 # ADR-005 — The issues and their thresholds when the unit is a package
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed; and after spike 53 and the review of round 6: a hidden coupling is a diagnostic, and a project with no coupling between its packages is still graded by its issues; and with the comparison with a baseline: what is compared, and what a ratchet fails on; and with the lists of the navigation: how the packages to look at first are ranked, and that the outside modules are listed and none is flagged; and after the review of round 7 and spike 59: a hub is weighed by the commits that changed what another package uses, wide ones included and with no exception for generated files, a comparison finds an issue by the directories of its packages and reads both of its sides the same way, and the series of a history is described. Revised again after the review of round 12: a sparse checkout allows no grade above B, which the owner confirmed, and both sides of a comparison and each point of a series are read as the checkout writes files. And after the follow-ups of story 86: what was not read of a package lowers no severity, and a write of a variable is weighed by the commits that changed the variable, which the owner confirmed. And after bugs 87 and 88: what is not wholly known of what others use of a package counts by every commit that changed a declaration of it, and a submodule that is not checked out is told, and limits the grade when the project is built with its code. And after the review of round 12: a stray file checks no submodule out, a tie of two modules goes by their files and then to the one with the same path, a sparse checkout is decided with any git that is supported, and a package of the project that is imported and was not read limits the grade. And: a write is weighed by the types on its path too, and a package is read whole only when no file of it was left out, for any reason. Revised again with bug 97: a variable declared without a type is weighed also by the commits that changed what its first value names. Revised again after the review of round 13: a write of a variable is lowered only when all that it goes through was found, by the narrower rule that the owner accepted. Revised with story 56: a commit beside an import between the two packages is no evidence of a hidden coupling. Revised again on 2026-12-25 with story 40 and bugs 94 and 101: a place of the revision is of one module of now and what nobody can place is not compared, and all the code that the project is built with and that was not read limits the grade. Revised again with bug 118: what is no part of the project counts for no width of a commit. Revised again with bugs 109 and 110: a file for another platform does not make a package one that was not read whole, and each sentence of an output says what is true of the code.
+**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed; and after spike 53 and the review of round 6: a hidden coupling is a diagnostic, and a project with no coupling between its packages is still graded by its issues; and with the comparison with a baseline: what is compared, and what a ratchet fails on; and with the lists of the navigation: how the packages to look at first are ranked, and that the outside modules are listed and none is flagged; and after the review of round 7 and spike 59: a hub is weighed by the commits that changed what another package uses, wide ones included and with no exception for generated files, a comparison finds an issue by the directories of its packages and reads both of its sides the same way, and the series of a history is described. Revised again after the review of round 12: a sparse checkout allows no grade above B, which the owner confirmed, and both sides of a comparison and each point of a series are read as the checkout writes files. And after the follow-ups of story 86: what was not read of a package lowers no severity, and a write of a variable is weighed by the commits that changed the variable, which the owner confirmed. And after bugs 87 and 88: what is not wholly known of what others use of a package counts by every commit that changed a declaration of it, and a submodule that is not checked out is told, and limits the grade when the project is built with its code. And after the review of round 12: a stray file checks no submodule out, a tie of two modules goes by their files and then to the one with the same path, a sparse checkout is decided with any git that is supported, and a package of the project that is imported and was not read limits the grade. And: a write is weighed by the types on its path too, and a package is read whole only when no file of it was left out, for any reason. Revised again with bug 97: a variable declared without a type is weighed also by the commits that changed what its first value names. Revised again after the review of round 13: a write of a variable is lowered only when all that it goes through was found, by the narrower rule that the owner accepted. Revised with story 56: a commit beside an import between the two packages is no evidence of a hidden coupling. Revised again on 2026-12-25 with story 40 and bugs 94 and 101: a place of the revision is of one module of now and what nobody can place is not compared, and all the code that the project is built with and that was not read limits the grade. Revised again with bug 118: what is no part of the project counts for no width of a commit. Revised again with bugs 109 and 110: a file for another platform does not make a package one that was not read whole, and each sentence of an output says what is true of the code. Revised again on 2026-12-25 with stories 119 and 120 and with the readings of the findings: a vocabulary and a package of test support make no issue that counts, and what a High and a Medium issue were worth when they were read.
 
 ## Context
 
@@ -93,6 +93,35 @@ functions or more than 60 named types has a base severity of Medium; with more t
 more than 120 types, of High. Methods are not functions here, as in the original, and an alias is not
 a type. The count of impl blocks is not carried.
 
+**A vocabulary is no God package that counts (story 119).** A package with more than 60 types, at
+most 120 functions and at most 700 statements of its own, read whole, is a vocabulary: types with
+little behaviour are a contract that others share, and the size of a contract is no mix of
+responsibilities by itself. It stays listed as Low, also in a package declared Core, because its
+types may be the contracts of many subjects, with a sentence that says what would make it count
+again. A package with a file that was not read, one for another platform included, is not taken for
+one, since the code of that file was not counted. The six packages of the kind that the readers
+judged false run 0 to 383 statements, and the lowest that was judged true 2,177; any total from 450
+to 966 gives the same result on the eleven projects of validation, and 700 is the number that was
+fixed on seven of them before the last reading, kept for that reason. A total and not a limit for
+each type, because a limit for each type can be diluted by adding empty types, and with a total no
+added type makes a finding lighter. Moving code out of the package is the split that the issue asks
+for; leaving a file out of the reading does not help, since the package is then not read whole.
+**What the findings were worth when they were read (spikes 107, 111, 112 and 117).** Three coding
+agents that did not see one another's verdicts read the code behind 117 High and Medium issues of
+eleven projects: Helm, Jaeger, Grafana, xp-mcp-server, etcd, Prometheus, the GitHub CLI, containerd,
+traefik, hugo and gitea. Where two read the same issue they agreed on 45 of 52. With the issues that
+have no agreed verdict left out, 17 of 24 High issues were judged true and 33 of 82 Medium ones, and
+every project that is a C by a High issue has at least one High that was judged true. So a High
+issue is worth reading first, and a Medium one is a place to look and not a verdict; the detectors
+and the grade were left as they are but for the two rules that the readings passed, the vocabulary
+above and the test support below. The readers were agents and not the maintainers of those projects.
+Two rules were fixed before the last reading with their measure — lower no issue that was judged
+true with high confidence, and at least half of the false ones — and failed it on four projects that
+nobody had read: a wiring package (a High Efferent Coupling of at most 700 statements told as Low)
+lowered 2 of 12 false issues and one that was true, and a list (ten functions of one signature
+counted as one) lowered 1 of 8 false ones and three true ones. The first had looked certain on the
+seven projects on which its number was chosen.
+
 **High efferent coupling.** A package that depends on more distinct packages of the project than
 `max_dependencies`, 30 by default (ADR-004), has a base severity of Medium, and of High above twice
 that. An entrypoint is only Low, whatever its volatility. In Go an entrypoint is a `main` package, or
@@ -101,6 +130,25 @@ a package that only `main` packages import.
 **High afferent coupling.** A package with more distinct packages of the project depending on it than
 `max_dependents`, 20 by default, has a base severity of Medium, and of High above twice that. A
 prelude package is not reported.
+
+**A package that is wholly test support makes no issue and counts for none (story 120)**, as a test
+file: a `_test.go` file makes no coupling, issue, dependent or size, and only its imports are read.
+It is a package of which each file that is no test imports `testing`, by a name other than `_`, that
+is no command, and that no code of the product that was found imports — also not a file behind a
+build tag. What was not read makes it code of the product, and when nothing else is left all is
+product. The outputs name the packages that were taken so, in a note. On the eleven projects this
+takes 44 packages and moves no grade. The two issues that it was made for, both judged false, are
+gone. *Its price is two cases.* A third issue went with them, which one reader judged true: a hub of
+Grafana with 21 dependents against a limit of 20, one of them a helper of tests; with exactly 20 in
+the product it is not above the limit, and counting test support as a dependent would make test
+support and test files two things. And a write from `models/unittest` of gitea, where two of eight
+files import `testing`, still counts as High though it was judged false. *Rejected:* a package where
+some file imports `testing`, which would have reached twelve issues, most of them judged true; and a
+library such as testify as the sign, since it can be used outside a test and a list of libraries
+would have to be kept. *How it can be gamed:* an import of `testing` in every file takes a package
+out of the grade, but only one that nothing in the product imports, at the cost of a dependency on
+`testing` in code that ships; a reviewer sees the import in each file, the note with the name, and
+the issues as resolved.
 
 **A hub is weighed by what its dependents use.** What the packages that depend on a hub know of it is
 what they refer to. So the volatility that decides the severity of a High Afferent Coupling, when it

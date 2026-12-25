@@ -38,6 +38,18 @@
 | UX-005.5 | Between the title of a list that carries the main action and its first item, put at most the sentence that says what the list is and its order, and what explains why something is missing or not known. |
 | UX-005.7 | Make a link to an item of a list open the list as far as the item, bring its row into view and give it the focus; a filter of one list leaves the other lists of the page as they were. |
 | UX-005.8 | On the page that a ranking leads to, say why its subject is ranked: its issues, its place and its weight, with a link back. |
+| UX-006.1 | Never make a picture the only way to a thing nor its only sign: a list on the same page has all that it shows, in words. |
+| UX-006.2 | Tell a kind of line from the others by its width or its dashes as well as by its colour, and never give "not known" the colour of good. |
+| UX-006.3 | Draw nothing outside the edges of a picture; let what does not fit scroll inside its box, with a sign of the side that has more. |
+| UX-006.4 | Let a line answer to a press within 7 px of it, show that it is under the pointer and name itself; for the keyboard a picture is one stop, and its parts are reached by the list. |
+| UX-006.5 | Make a saved picture show, opened alone, the same lines, boxes and key as the screen. |
+| UX-006.6 | Where a picture is not drawn, say why, and put what stands in for it after the first rows of the list that carries the main action, at every width. |
+| UX-006.7 | Keep a sheet over the page to 45% of the height at most, fixed to the end of the screen, with its title and "Close" in sight; a name with more lines than fit scrolls with the rest, and "Close" stays. |
+| UX-006.8 | Close a sheet with Esc; never move the page behind by opening, tabbing through or closing it; put the focus back on what opened it, in sight; and let the page scroll until its last item is above the sheet. |
+| UX-006.9 | In a column that stays beside a list, keep the first line of what was chosen on the screen at any scroll, let a column taller than the screen scroll by itself, and say before a choice what to choose, only from what the page has. |
+| UX-006.10 | Show the measure of an order in the row, or say when all have the same; the sentence of an order is true of the list that it stands over. |
+| UX-006.11 | Carry the underline of a link into every piece of a path inside it. |
+| UX-006.12 | For an address that names an item that opens beside its list, put the focus on the title of what is chosen, with its row marked and in sight. |
 
 ## Revoked
 

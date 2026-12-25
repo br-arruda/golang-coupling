@@ -1,7 +1,7 @@
 # ADR-006 — How a Go project is read: types from source, with nothing compiled
 
 **Date:** 2026-12-24
-**Status:** Accepted — revised in place on 2026-12-24, after its review and story 12: the person chooses the reading of the packages outside the project, and a package belongs to the nearest module at or above it. Revised again after bug 91: a module of another repository below the analyzed one is of the project only where the build takes it from there. Revised again with bug 98: a generic type that grows with no end is found before the check, so that the reading ends. Revised again on 2026-12-25 with bugs 94, 101 and 102: a package below `testdata` that a read file imports is read, a `replace` names a directory in every form that Go takes, and each repository below the root is asked for its own sparse checkout. Revised again with bug 109: a package is read whole by the files that some choice of tags builds for the platform of the analysis.
+**Status:** Accepted — revised in place on 2026-12-24, after its review and story 12: the person chooses the reading of the packages outside the project, and a package belongs to the nearest module at or above it. Revised again after bug 91: a module of another repository below the analyzed one is of the project only where the build takes it from there. Revised again with bug 98: a generic type that grows with no end is found before the check, so that the reading ends. Revised again on 2026-12-25 with bugs 94, 101 and 102: a package below `testdata` that a read file imports is read, a `replace` names a directory in every form that Go takes, and each repository below the root is asked for its own sparse checkout. Revised again with bug 109: a package is read whole by the files that some choice of tags builds for the platform of the analysis. Revised again with story 120: a package that is wholly test support is set apart before the reading.
 
 ## Context
 
@@ -52,8 +52,12 @@ request, and for the history of the grade over several revisions.
   what changed in what it declares, stays unknown, and a note says so. More than eight free tags, or
   a constraint that cannot be read, count as a file that may be built. A file that only a tag leaves
   out is told apart from one for another platform, with the fewest tags that build it. A package
-  below `testdata`, or below a name that starts with `_`, is read when a file that is read imports
-  it, as Go builds it then (bug 94).
+  that is wholly test support (ADR-005) is found and then set apart before the reading, so its
+  references, declarations and errors are not read. It is decided for each side of a comparison, and
+  again each time a package below `testdata` is taken. The commits that change its files still count
+  among those of Go code. A review compares nothing of it, and takes the packages whose tests import
+  it as candidates. A package below `testdata`, or below a name that starts with `_`, is read when a
+  file that is read imports it, as Go builds it then (bug 94).
 - The modules above are all of the project when they are of its repository, also when one requires
   a published version of another: their code and their history are of this repository. Every other
   package is outside it, and an import path belongs to the module of the project with the longest
