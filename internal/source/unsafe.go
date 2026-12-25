@@ -9,8 +9,8 @@ import (
 
 // reinterpretation says whether a type is named in a conversion through unsafe.Pointer of the address of a value that is not
 // known to have that type, so that the memory of the two has to be laid out in the same way, and whether the type of the value
-// was not read. A pointer of which the function does not say what it points to shows no such thing: most are given back the
-// type that they had, as a callback that gets its value so does.
+// was not read. One such value among those that the pointer may have is enough. A pointer of which the function does not say all
+// that it points to shows no such thing: most are given back the type that they had, as a callback that gets its value so does.
 func (u *user) reinterpretation(at place) (isRead, isOfUnread bool) {
 	for {
 		switch parent := at.parent().(type) {
@@ -24,16 +24,15 @@ func (u *user) reinterpretation(at place) (isRead, isOfUnread bool) {
 			}
 			from := pointed{user: u, declaration: at.around[1]}
 			from.follow(parent.Args[0])
-			if !from.isThroughUnsafe || from.isUnknown || len(from.types) == 0 {
+			if !from.isThroughUnsafe || from.isUnknown {
 				return false, false
 			}
 			for _, each := range from.types {
-				if !isAnother(each, to.Elem()) {
-					return false, false
+				if isAnother(each, to.Elem()) {
+					isRead, isOfUnread = true, isOfUnread || isUnread(each)
 				}
-				isOfUnread = isOfUnread || isUnread(each)
 			}
-			return true, isOfUnread
+			return isRead, isOfUnread
 		case ast.Stmt, ast.Decl:
 			return false, false
 		}
