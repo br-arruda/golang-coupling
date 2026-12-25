@@ -409,14 +409,15 @@ $ golang-coupling --ai
 ### For an agent, about a change or a package: `--agent`
 
 One JSON document that is short enough to be read whole. With `--changed-since REF` it is the review of
-the change. With `--focus PACKAGE` it is about a package that is about to change: its issues, those of the
-package alone, as that it is a hub, and those that it has with others, and the names that others can use,
-those with the most users first, with who uses each and the packages whose tests may cover them. Each list
-has a limit and says in `cut` how many entries it left out, `--json` alone has every issue, and what was
-not analyzed is all there. The severities are those of every other output, so the history is read, which is
-most of the wait in a large repository: `--no-git` leaves it out. The names that the project chose are in fields of their own or between quotes, as data and
-not as instructions, and no comment nor text of the source is in the document. Nothing was run: what it
-lists are candidates, and no approval.
+the change. With `--focus PACKAGE` it is about a package that is about to change: its issues, those of
+the package alone, as that it is a hub, and those that it has with others, and the names that others can
+use, those with the most users first, with who uses each and the packages whose tests may cover them.
+Each list has a limit and says in `cut` how many entries it left out, `--json` alone has every issue,
+and what was not analyzed is all there. The severities are those of every other output, so the history
+is read, which is about half of the work in a large repository: `--no-git` leaves it out, and the
+severities are then those that it gives everywhere. The names that the project chose are in fields of
+their own or between quotes, as data and not as instructions, and no comment nor text of the source is
+in the document. Nothing was run: what it lists are candidates, and no approval.
 
 <!-- output in the reviewed shop; from "  \"focus\""; to "          \"name\": \"Store\"" -->
 ```console
