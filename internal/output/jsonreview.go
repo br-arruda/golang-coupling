@@ -63,7 +63,7 @@ type testsDocument struct {
 	Note     string              `json:"note"`
 	Packages []candidateDocument `json:"packages"`
 	// Commands run all of them but for those that are not built.
-	Commands []string `json:"commands"`
+	Commands []commandDocument `json:"commands"`
 	// Without have no test file in their directory, and of Unread it is not known.
 	Without []namedDocument    `json:"changed_with_no_test_file"`
 	Unread  []namedDocument    `json:"changed_with_test_files_not_read"`
@@ -76,7 +76,7 @@ type candidateDocument struct {
 	Changed bool            `json:"is_changed"`
 	Uses    []usedDocument  `json:"uses_changed_names"`
 	Imports []namedDocument `json:"tests_import_changed_packages"`
-	// IsRun is false when its test files need a tag or another platform, so that no command has it.
+	// IsRun is false when no command has it: its test files need a tag or another platform, or no command can show its directory.
 	IsRun bool `json:"is_in_commands"`
 }
 
@@ -173,6 +173,7 @@ func (r ReviewJSON) Write(w io.Writer) error {
 	if r.Parted != nil {
 		revision.Base = r.Parted.At
 	}
+	commands, _ := r.testCommands()
 	files := func(each review.NotCompared) notComparedDocument { return notComparedDocument(each) }
 	return writeIndented(w, reviewDocument{
 		SchemaVersion:   schemaVersion,
@@ -181,7 +182,7 @@ func (r ReviewJSON) Write(w io.Writer) error {
 		Issues:          r.issuesDocument(),
 		Found:           foundDocument{listOf(r.Packages, reviewedOf)},
 		Tests: testsDocument{
-			Note: noTestWasRun, Packages: listOf(r.Tests.Packages, candidateOf), Commands: r.testCommands(),
+			Note: noTestWasRun, Packages: listOf(r.Tests.Packages, r.candidateOf), Commands: listOf(commands, commandLine.document),
 			Without: listOf(r.Tests.Without, neighbourNamed), Unread: listOf(r.Tests.Unread, neighbourNamed),
 			Files: listOf(r.Tests.Files, func(each review.TestFile) testFileDocument { return testFileDocument{each.Path, changeOfFile(each)} }),
 		},
@@ -212,11 +213,11 @@ func reviewedOf(pkg review.Package) reviewedDocument {
 	return document
 }
 
-func candidateOf(candidate review.Candidate) candidateDocument {
+func (r Review) candidateOf(candidate review.Candidate) candidateDocument {
 	return candidateDocument{
 		Package: namedDocument(candidate.Neighbour), Changed: candidate.Changed, Imports: listOf(candidate.Imports, neighbourNamed),
 		Uses:  listOf(candidate.Uses, func(each review.Used) usedDocument { return usedDocument{namedDocument(each.Neighbour), each.Names} }),
-		IsRun: !candidate.NotBuilt,
+		IsRun: !candidate.NotBuilt && canBeShown(r.fromHere(candidate.Directory)),
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
@@ -96,17 +97,32 @@ func (r Review) parted() string {
 	case r.Parted.At == "":
 		return warning + "They have no commit in common to compare with.\n"
 	default:
-		return warning + "To review only what was done since then:\n  " + r.command("--changed-since", ShortCommit(r.Parted.At)) + "\n"
+		return warning + "To review only what was done since then:\n  " + r.shown(r.command(ShortCommit(r.Parted.At), "--changed-since")) + "\n"
 	}
 }
 
-// command is one about the same path, with these flags for this revision.
-func (r Review) command(flags, revision string) string {
-	command := "golang-coupling " + flags + " " + forShell(revision)
-	if r.Path == "" || r.Path == "." {
-		return command
+// command is one of this program about the same path, with these flags for this revision, or nil when a word cannot be shown.
+func (r Review) command(revision string, flags ...string) *commandLine {
+	command := commandLine{arguments: append(append([]string{"golang-coupling"}, flags...), revision)}
+	if r.Path != "" && r.Path != "." {
+		command.arguments = append(command.arguments, notAFlag(r.Path))
 	}
-	return command + " " + forShell(r.Path)
+	if !canBeShown(revision) || !canBeShown(r.Path) {
+		return nil
+	}
+	return &command
+}
+
+// shown is the line of a command, or why there is none.
+func (r Review) shown(command *commandLine) string {
+	switch {
+	case command != nil:
+		return command.String()
+	case !canBeShown(r.Path):
+		return "No command is shown, as the path " + strconv.Quote(r.Path) + " has a character that cannot be written in one."
+	default:
+		return "No command is shown, as the revision " + strconv.Quote(r.Revision) + " has a character that cannot be written in one."
+	}
 }
 
 // changeWords are how a list, a count and a declaration tell each change.

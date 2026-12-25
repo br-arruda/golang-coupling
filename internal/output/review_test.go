@@ -169,7 +169,7 @@ func TestAReviewFromARevisionThatIsNoAncestorGivesTheCommandWithTheCommitWhereTh
 	}{
 		{".", review.Parted{At: commitOfReview}, "To review only what was done since then:\n  golang-coupling --changed-since 0123456789ab\n"},
 		{"internal/tax", review.Parted{At: commitOfReview}, "To review only what was done since then:\n  golang-coupling --changed-since 0123456789ab internal/tax\n"},
-		{"my shop", review.Parted{At: commitOfReview}, "To review only what was done since then:\n  golang-coupling --changed-since 0123456789ab \"my shop\"\n"},
+		{"my shop", review.Parted{At: commitOfReview}, "To review only what was done since then:\n  golang-coupling --changed-since 0123456789ab 'my shop'\n"},
 		{".", review.Parted{}, "They have no commit in common to compare with.\n"},
 		{".", review.Parted{IsCut: true}, "The commit where they did is not known, because this is a shallow clone; fetch the whole history with `git fetch --unshallow`.\n"},
 	} {

@@ -42,10 +42,10 @@ func (r Review) issues() string {
 			listBelow("Worsened"+where, r.attributed(found.Worsened, isApart, now)...),
 			listBelow("Resolved"+where, r.attributed(found.Resolved, isApart, then)...))
 	}
-	return joined("", append(parts, listBelow("A review fails no pipeline. For a gate on what is new or rose in severity:", r.gateCommand()))...)
+	return joined("", append(parts, listBelow("A review fails no pipeline. For a gate on what is new or rose in severity:", r.shown(r.gateCommand())))...)
 }
 
-func (r Review) gateCommand() string { return r.command("--check --baseline", r.Revision) }
+func (r Review) gateCommand() *commandLine { return r.command(r.Revision, "--check", "--baseline") }
 
 // attributed tells the issues of a list that are apart, or those that are not, with the names of their side.
 func (r Review) attributed(issues []balance.Attributed, isApart bool, names names) []string {
@@ -113,7 +113,8 @@ type issuesDocument struct {
 	Unchanged  int                          `json:"unchanged"`
 	ScoreDelta deltaNumber                  `json:"score_delta"`
 	Grades     gradeChangeDocument          `json:"grade_change"`
-	Gate       string                       `json:"gate_command"`
+	// Gate is null when the path or the revision has a character that no command shows.
+	Gate *commandDocument `json:"gate_command"`
 }
 
 type attributedDocument struct {
@@ -149,6 +150,11 @@ func (r Review) issuesDocument() *issuesDocument {
 	}
 	now, names := evidenceOf(r.Issues.Project, r.CoChanges), namesOf(r.Issues.Project)
 	worsened := now.worsened(names)
+	var gate *commandDocument
+	if command := r.gateCommand(); command != nil {
+		document := command.document()
+		gate = &document
+	}
 	return &issuesDocument{
 		New: listOf(found.New, on(now, names)),
 		Worsened: listOf(found.Worsened, func(issue balance.Attributed) worsenedAttributedDocument {
@@ -156,6 +162,6 @@ func (r Review) issuesDocument() *issuesDocument {
 		}),
 		Resolved:  listOf(found.Resolved, on(evidenceOf(baseline.Project, baseline.CoChanges), namesOf(baseline.Project))),
 		Unchanged: changed.Unchanged, ScoreDelta: deltaNumber(changed.ScoreDelta),
-		Grades: gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()}, Gate: r.gateCommand(),
+		Grades: gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()}, Gate: gate,
 	}
 }

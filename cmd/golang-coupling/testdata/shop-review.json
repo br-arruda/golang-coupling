@@ -66,7 +66,14 @@
       "baseline": "D",
       "current": "D"
     },
-    "gate_command": "golang-coupling --check --baseline v1"
+    "gate_command": {
+      "arguments": [
+        "golang-coupling",
+        "--check",
+        "--baseline",
+        "v1"
+      ]
+    }
   },
   "found_in_code": {
     "packages": [
@@ -520,7 +527,15 @@
       }
     ],
     "commands": [
-      "go test ./internal/store ./internal/web ./internal/e2e"
+      {
+        "arguments": [
+          "go",
+          "test",
+          "./internal/store",
+          "./internal/web",
+          "./internal/e2e"
+        ]
+      }
     ],
     "changed_with_no_test_file": [
       {

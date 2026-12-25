@@ -36,7 +36,7 @@ Issues Compared with v1:
   Worsened, with no package that changed as its source or its target:
     ⚪ Low: 1 not listed — see --all
   A review fails no pipeline. For a gate on what is new or rose in severity:
-    golang-coupling --check --baseline v1 "../my shop"
+    golang-coupling --check --baseline v1 '../my shop'
 
 Found in the Code:
 `)
@@ -117,7 +117,7 @@ func TestTheDocumentOfAReviewHasItsIssuesAsThatOfAComparison(t *testing.T) {
 	for _, want := range []string{
 		`"issues":{"new_issues":[{"id":"`, `"source_name":"./internal/order","target_name":"./internal/store","has_changed_package":false,"causes":["not-found"]}`,
 		`"source_name":"./internal/order","target_name":"./internal/old","has_changed_package":true,"causes":[]}],"unchanged":12,"score_delta":-0.0124,` +
-			`"grade_change":{"baseline":"B","current":"C"},"gate_command":"golang-coupling --check --baseline v1 \"../my shop\""}`,
+			`"grade_change":{"baseline":"B","current":"C"},"gate_command":{"arguments":["golang-coupling","--check","--baseline","v1","../my shop"]}}`,
 		`"count":"30 functions, 9 types"},"has_changed_package":false,"causes":["not-found"]}],"resolved_issues":[`,
 	} {
 		if !strings.Contains(got, want) {
