@@ -228,9 +228,11 @@ func (p *Project) Couplings() []Coupling {
 type CouplingEvidence struct {
 	// Target and Source are the evidence of the two packages.
 	Target, Source *VolatilityEvidence
-	// Variables is the evidence of the variables of the target that the source writes: its commits are only those that changed
-	// one of them or one of the types that the writes go through, or may have.
+	// Variables is the evidence of the variables of the target that the source writes and of the types that the writes go
+	// through: its commits are only those that changed one of them, or may have. They are the ones of Counted. What the project
+	// declared of a package stands in for its commits, which are not among them.
 	Variables *VolatilityEvidence
+	Counted   Writes
 	// Types is the evidence of the other packages that declare one of these types and whose commits do not count one by one:
 	// the project declared how volatile they are, or nobody looked at what their commits changed.
 	Types []TypeEvidence
@@ -264,37 +266,46 @@ func (p *Project) Evidence(c Coupling) CouplingEvidence {
 // evidence is the one of the target. When the source writes a variable of the target the two share a state, and a change of
 // either reaches the other: the evidence of the source counts too, whatever else ties them.
 //
-// When nothing stronger ties them, the state that they share is only the variables (ADR-005), with the types that the writes
-// go through. So where the history says that no commit changed these, no commit of the two packages counts. Where one did,
-// those that did count too, and may only raise what the packages give. What the project declared of a package stands in for
-// its commits, in both cases.
+// Each package that declares something on the way of the writes, a variable or a type, gives what is known of it: what the
+// project declared of it or, where it declared nothing, the commits that changed what is on the way, each once for all of these
+// packages. The highest of them counts.
+//
+// When nothing stronger ties the two packages, the state that they share is only what is on the way (ADR-005). So where the
+// history says that no commit changed it, no commit of the two packages counts. Where one did, those of the two packages count too, and may only raise what
+// the others give.
 func (p *Project) evidence(tied pair, references []Reference) CouplingEvidence {
 	source, target := p.traits[tied.source], p.traits[tied.target]
 	if len(variablesWritten(references)) == 0 {
 		return CouplingEvidence{Target: &target.Volatility}
 	}
-	written := p.writes(tied, references)
 	ofTarget := target.VolatilityForWriters()
 	found := CouplingEvidence{Target: &ofTarget, Source: &source.Volatility, Types: p.evidenceOfTypes(tied)}
-	if !target.Used.Read || strongest(references) != VariableWrite.Strength() {
+	if strongest(references) != VariableWrite.Strength() {
 		return found
 	}
-	ofVariables := target.Volatility
-	ofVariables.Commits = written.Altered + written.MayAlter
-	isDeclared := target.Volatility.IsDeclared()
-	if !isDeclared {
-		found.Variables = &ofVariables
+	written := p.writes(tied, references, func(pkg Package) bool { return pkg == tied.target || p.isCountedByCommits(pkg) })
+	found.Counted = p.writes(tied, references, p.isCountedByCommits)
+	if p.isCountedByCommits(tied.target) || len(found.Counted.Types) > 0 {
+		found.Variables = &VolatilityEvidence{
+			HistoryRead: true, HistoryCut: p.isCutFor(tied), Commits: found.Counted.Altered + found.Counted.MayAlter,
+		}
 	}
-	if written.Altered+written.MayAlter > 0 {
+	if !target.Used.Read || written.Altered+written.MayAlter > 0 {
 		return found
 	}
-	if !isDeclared {
+	if !target.Volatility.IsDeclared() {
 		found.Target = nil
 	}
 	if !source.Volatility.IsDeclared() {
 		found.Source = nil
 	}
 	return found
+}
+
+// isCutFor says whether the history lacks commits of one of the packages with something on the way of the writes.
+func (p *Project) isCutFor(tied pair) bool {
+	return p.traits[tied.target].Volatility.HistoryCut ||
+		slices.ContainsFunc(p.typesWritten(tied), func(each WrittenType) bool { return p.traits[each.Package].Volatility.HistoryCut })
 }
 
 // evidenceOfTypes is the one of each package but the target whose commits do not tell how much its types change.

@@ -100,7 +100,7 @@ func changesOfVariables(project *coupling.Project, c coupling.Coupling) string {
 	if evidence.Target != nil && len(origins(evidence, c.Volatility)) > 0 {
 		return ""
 	}
-	written, isCut := project.Writes(c), evidence.Variables.HistoryCut
+	written, isCut := evidence.Counted, evidence.Variables.HistoryCut
 	counted := written.Altered + written.MayAlter
 	who, did, what, why := commitsInWords(counted, isCut)+" of the window", "changed", whatChanged(written), ""
 	switch {
@@ -129,14 +129,15 @@ func changesOfVariables(project *coupling.Project, c coupling.Coupling) string {
 // volatility comes from the commits of a package, which would not count without such a commit. It is empty for any other
 // coupling.
 func changesBesidePackages(project *coupling.Project, c coupling.Coupling) string {
-	written := project.Writes(c)
-	isOnlyWrites := c.Strength == coupling.VariableWrite.Strength()
-	if !isOnlyWrites || written.Altered+written.MayAlter == 0 {
+	evidence := project.Evidence(c)
+	if c.Strength != coupling.VariableWrite.Strength() || evidence.Source == nil {
 		return ""
 	}
-	evidence := project.Evidence(c)
-	restsOnSource := !evidence.Source.IsDeclared() && evidence.Source.Volatility() == c.Volatility && c.Volatility != coupling.LowVolatility
-	if evidence.Variables == nil && !restsOnSource {
+	written := evidence.Counted
+	if !evidence.Source.IsDeclared() && evidence.Source.Volatility() == c.Volatility && c.Volatility != coupling.LowVolatility {
+		written = project.Writes(c) // a change of a variable that is declared makes the commits of the source count too
+	}
+	if written.Altered+written.MayAlter == 0 {
 		return ""
 	}
 	target, _ := project.Traits(c.Target)

@@ -68,3 +68,35 @@ func TestAPackageWhoseCommitsDoNotTellOfItsTypesGivesAWriteItsOwnVolatility(t *t
 		}
 	}
 }
+
+func TestWhatIsDeclaredOfAPackageStandsForTheCommitsOfThatPackageOnly(t *testing.T) {
+	source, target, far := packageIn(app, "a"), packageIn(app, "b"), packageIn(app, "c")
+	declared := func(as Volatility) VolatilityEvidence {
+		return VolatilityEvidence{Override: as, HistoryRead: true, Commits: 1}
+	}
+	changes := func(name string, count int) UseEvidence {
+		return UseEvidence{Read: true, Changes: slices.Repeat([]UseChange{{Altered: []string{name}}}, count)}
+	}
+	for name, test := range map[string]struct {
+		ofTarget, ofFar VolatilityEvidence
+		changesOfFar    int
+		want            Volatility
+	}{
+		"a stable target, and commits that changed the type":          {declared(LowVolatility), VolatilityEvidence{HistoryRead: true, Commits: 30}, 30, HighVolatility},
+		"a stable target, and no commit that changed the type":        {declared(LowVolatility), VolatilityEvidence{HistoryRead: true, Commits: 30}, 0, LowVolatility},
+		"a volatile target, and no commit that changed the type":      {declared(HighVolatility), VolatilityEvidence{HistoryRead: true, Commits: 30}, 0, HighVolatility},
+		"a stable target and a volatile package of the type":          {declared(LowVolatility), declared(HighVolatility), 0, HighVolatility},
+		"a stable target and a stable package of a type that changed": {declared(LowVolatility), declared(LowVolatility), 30, LowVolatility},
+	} {
+		project := NewProject(app)
+		project.AddReference(source, target, Reference{Kind: VariableWrite, Name: "Limit"})
+		project.AddWrittenTypes(source, target, WrittenType{Package: far, Name: "Shape"})
+		project.Describe(source, Traits{Volatility: VolatilityEvidence{HistoryRead: true, Commits: 1}})
+		project.Describe(target, Traits{Volatility: test.ofTarget, Used: changes("Limit", 30)})
+		project.Describe(far, Traits{Volatility: test.ofFar, Used: changes("Shape", test.changesOfFar)})
+
+		if got := project.Couplings()[0].Volatility; got != test.want {
+			t.Errorf("a write with %s has the volatility %s, want %s", name, got, test.want)
+		}
+	}
+}

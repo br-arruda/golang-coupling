@@ -43,14 +43,20 @@ type Writes struct {
 }
 
 // Writes are those of a coupling between two packages of the project.
-func (p *Project) Writes(c Coupling) Writes { return p.writes(pair{c.Source, c.Target}, c.References) }
+func (p *Project) Writes(c Coupling) Writes {
+	return p.writes(pair{c.Source, c.Target}, c.References, func(pkg Package) bool { return pkg == c.Target || p.isCountedByCommits(pkg) })
+}
 
-func (p *Project) writes(tied pair, references []Reference) Writes {
+// writes looks only at the commits of the packages that count.
+func (p *Project) writes(tied pair, references []Reference, counts func(Package) bool) Writes {
 	target := tied.target
 	found := Writes{Target: target, Variables: variablesWritten(references)}
-	names := map[Package][]string{target: found.Variables}
+	names := map[Package][]string{}
+	if counts(target) {
+		names[target] = found.Variables
+	}
 	for _, each := range p.typesWritten(tied) {
-		if each.Package == target || p.isCountedByCommits(each.Package) {
+		if counts(each.Package) {
 			found.Types = append(found.Types, each)
 			names[each.Package] = append(slices.Clip(names[each.Package]), each.Name)
 		}

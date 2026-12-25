@@ -82,6 +82,17 @@ func TestAWriteIsWeighedByTheTypesOfItsPathToo(t *testing.T) {
 		"a type of another package that the project declares stable": {"hub.X.B = 2", "[subdomains]\ngeneric = ['far']\n", far(3, 28),
 			balance.Low, "(low volatility neutralizes the distance; 4 commits of the window changed " + itself + ")."},
 
+		"a type of another package, with the hub declared stable": {"hub.X.B = 2", "[subdomains]\ngeneric = ['hub']\n", far(3, 28),
+			balance.Medium, "(25 commits" + window + "the type example.com/shop/far.F, which this write depends on: its volatility is Medium, so the severity is Medium at most)."},
+		"a type of another package that does not change, with the hub declared stable": {"hub.X.B = 2", "[subdomains]\ngeneric = ['hub']\n", far(3, 3),
+			balance.Low, "(low volatility neutralizes the distance)."},
+		"a type of the hub, with the hub declared stable": {"hub.X.B = 2", "[subdomains]\ngeneric = ['hub']\n", hub("type S struct{ B NUMBER }\n\nvar X S"),
+			balance.Low, "(low volatility neutralizes the distance)."},
+		"a type of another package, with the hub declared volatile": {"hub.X.B = 2", "[subdomains]\ncore = ['hub']\n", far(3, 28),
+			balance.High, "(high volatility of the other package, Core subdomain; 25 commits of the window changed the type example.com/shop/far.F, which this write depends on)."},
+		"a type of another package that is declared volatile, with the hub declared stable": {"hub.X.B = 2", "[subdomains]\ngeneric = ['hub']\ncore = ['far']\n", far(3, 28),
+			balance.High, "(high volatility of example.com/shop/far, which has the type F that the write depends on, Core subdomain)."},
+
 		"a type in a file that was not read": {"hub.X.B = 2", leftOut, apart("var X S", "type S struct{ B NUMBER }"),
 			balance.High, ofHub + "; 30 commits of the window may have changed the variable, as a type that the variable rests on was not found in what was read)."},
 		"a type that does not change, in a file that was not read": {"hub.X.B = 2", leftOut, apart("var X S", "type S struct{ B int }"),
