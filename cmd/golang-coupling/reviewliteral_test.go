@@ -146,3 +146,51 @@ func TestATypeWithNoLiteralWithNoKeysIsToldByItsOwnChange(t *testing.T) {
 		}
 	}
 }
+
+const (
+	otherOrder = "\n  Structs with their fields in another order or with a field more. A struct with no name that another package writes out with " +
+		"the fields as they were can no longer be assigned to them, and no use shows it:\n"
+	otherTag = "\n  Fields with another tag. What reads the tags as the program runs, as encoding/json does, may read and write them under " +
+		"another name or in another way, and no use shows it:\n"
+	promoted = "\n  Types with a new field or method that another type embeds, or that embed one. Where a type gets the same name from two " +
+		"places, a use of it may no longer compile or may mean another one, and no use shows it:\n"
+)
+
+// Each of these may break who uses the package, and the review has no use of it to show: it says so, and only then.
+func TestAChangeThatNoUseShowsIsDeclaredOnlyWhenItIsOfThatKind(t *testing.T) {
+	const pair, none = "type P struct { From, To string }", "var V hub.P"
+	for name, test := range map[string]struct{ before, after, use, says string }{
+		"another order":                   {pair, "type P struct { To, From string }", none, otherOrder + "    - P - ./hub\n"},
+		"a field more":                    {pair, "type P struct { From, To, At string }", none, otherOrder + "    - P - ./hub\n"},
+		"another order beside a hidden":   {"type P struct { From, To, at string }", "type P struct { To, From, at string }", none, ""},
+		"another order, that none gets":   {"type P int\ntype p struct { From, To string }", "type P int\ntype p struct { To, From string }", none, ""},
+		"a field less":                    {pair, "type P struct { From string }", none, ""},
+		"another tag":                     {"type P struct { A int `json:\"a\"` }", "type P struct { A int `json:\"b\"` }", none, otherTag + "    - P.A - ./hub\n"},
+		"a tag that is new":               {"type P struct { A int }", "type P struct { A int `json:\"b\"` }", none, otherTag + "    - P.A - ./hub\n"},
+		"the tag of a hidden type":        {"type P int\ntype p struct { A int `json:\"a\"` }", "type P int\ntype p struct { A int }", none, otherTag + "    - p.A - ./hub\n"},
+		"the tag of an inner field":       {"type P struct { In []struct { A int `json:\"a\"` } }", "type P struct { In []struct { A int } }", none, otherTag + "    - P.In.A - ./hub\n"},
+		"the tag of a variable":           {"type P int\nvar v struct { A int `json:\"a\"` }", "type P int\nvar v struct { A int }", none, otherTag + "    - v.A - ./hub\n"},
+		"a field with a tag":              {"type P struct { a int }", "type P struct { a int; B int `json:\"b\"` }", none, ""},
+		"a field that a user embeds":      {"type P struct { a int }", "type P struct { a, B int }", "type Q struct { *hub.P }", promoted + "    - P.B - ./hub\n"},
+		"a method that a user embeds":     {"type P int", "type P int\nfunc (P) F() {}", "type Q struct { hub.P }", promoted + "    - P.F - ./hub\n"},
+		"one embedded by an alias":        {"type P int\ntype A = P", "type P int\ntype A = P\nfunc (P) F() {}", "type Q struct { hub.A }", promoted + "    - P.F - ./hub\n"},
+		"a method of an interface":        {"type P interface { F() }", "type P interface { F(); G() }", "type Q struct { hub.P }", promoted + "    - P.G - ./hub\n"},
+		"a field embedded in the package": {"type P struct { b }\ntype b struct { a int }", "type P struct { b }\ntype b struct { a, B int }", none, promoted + "    - b.B - ./hub\n"},
+		"a field over what is embedded":   {"type P struct { b }\ntype b struct { B int }", "type P struct { b; B int }\ntype b struct { B int }", none, promoted + "    - P.B - ./hub\n"},
+		"the first that is embedded":      {"type P struct { a int }", "type P struct { a int; B }\ntype B struct { C int }", none, ""},
+		"a method that none embeds":       {"type P int", "type P int\nfunc (P) F() {}", none, ""},
+		"a new type with a method":        {"type P struct { a int }", "type P struct { a int; B }\ntype B int\nfunc (B) F() {}", none, ""},
+		"a body":                          {"type P int\nfunc (P) F() {}", "type P int\nfunc (P) F() { println() }", "type Q struct { hub.P }", ""},
+	} {
+		printed := reviewOfHub(t, test.before, test.after, test.use)
+
+		for _, each := range []string{otherOrder, otherTag, promoted} {
+			if isSaid := strings.HasPrefix(test.says, each); isSaid != strings.Contains(printed, each) {
+				t.Errorf("of %s the review is\n%s\nwant in it, %v:%s", name, printed, isSaid, each)
+			}
+		}
+		if !strings.Contains(printed, test.says) {
+			t.Errorf("of %s the review is\n%s\nwant in it%s", name, printed, test.says)
+		}
+	}
+}

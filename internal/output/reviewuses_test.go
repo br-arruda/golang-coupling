@@ -115,7 +115,7 @@ func TestARemovedFieldSaysWhereTheLiteralsWithNoKeysOfItsStructAreTold(t *testin
 
 func TestAStructOfWhichNoLiteralWithNoKeysWasFoundIsNamedInWhatIsNotKnown(t *testing.T) {
 	of := reviewWith(review.Package{})
-	of.Unknown.Structs = []review.Struct{{Directory: "store", Name: "Shop"}, {Directory: ".", Name: "Size"}}
+	of.Unknown.Structs = []review.Named{{Directory: "store", Name: "Shop"}, {Directory: ".", Name: "Size"}}
 
 	expect(t, of, "whether there is one elsewhere is not known:\n    - Shop - ./store\n    - Size - .\n")
 	const want = `"structs_with_no_literal_found":[{"directory":"store","name":"Shop"},{"directory":".","name":"Size"}]`

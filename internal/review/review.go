@@ -45,7 +45,15 @@ type Unknown struct {
 	// Links and Submodules. Whether they changed is not known.
 	Unversioned []NotCompared
 	// Structs are those that changed only for a literal with no keys, when none was found: "Type" by the directory of its package.
-	Structs []Struct
+	Structs []Named
+	// Rearranged are the structs with the same fields in another order, or with one more, that a struct with no name of another
+	// package could be assigned to.
+	Rearranged []Named
+	// Tagged are the fields of which the tag is another, each as "Type.Field".
+	Tagged []Named
+	// Promoted are the new members, each as "Type.Member", of a type that is embedded in another or that embeds one: the same
+	// name may come from two places.
+	Promoted []Named
 	// Elsewhere is how many files changed in the repository out of the directory.
 	Elsewhere int
 	// OtherPlatform is how many files for another platform the project has, whose uses are in no list.
@@ -62,8 +70,8 @@ type NotCompared struct {
 	Files  []string
 }
 
-// Struct is one of a package, by its directory.
-type Struct struct{ Directory, Name string }
+// Named is a type of a package, or a member of one, by the directory of the package.
+type Named struct{ Directory, Name string }
 
 // Reason is why a changed file is not compared. Its text is short, in kebab-case, and never changes.
 type Reason string

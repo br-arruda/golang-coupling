@@ -142,14 +142,18 @@ type unknownDocument struct {
 	Unversioned []notComparedDocument `json:"files_with_no_earlier_version"`
 	Elsewhere   int                   `json:"files_changed_elsewhere"`
 	// Structs changed only for a literal with no keys, and none was found.
-	Structs []structDocument `json:"structs_with_no_literal_found"`
+	Structs []memberDocument `json:"structs_with_no_literal_found"`
+	// Rearranged, Tagged and Promoted may break a user that no list of uses has.
+	Rearranged []memberDocument `json:"structs_with_other_order_or_more_fields"`
+	Tagged     []memberDocument `json:"fields_with_another_tag"`
+	Promoted   []memberDocument `json:"new_members_among_embedded_types"`
 	// OtherPlatform is how many files of the project were not read, whose uses are in no list.
 	OtherPlatform int `json:"files_for_other_platforms"`
 	// AtRevision are the notes about the revision that those of the manifest do not have.
 	AtRevision []unseenDocument `json:"notes_of_revision"`
 }
 
-type structDocument struct {
+type memberDocument struct {
 	Directory string `json:"directory"`
 	Name      string `json:"name"`
 }
@@ -192,7 +196,8 @@ func (r ReviewJSON) Write(w io.Writer) error {
 			Broken:      listOf(r.Unknown.Broken, func(each review.Broken) brokenDocument { return brokenDocument(each) }),
 			Unversioned: listOf(r.Unknown.Unversioned, files),
 			Elsewhere:   r.Unknown.Elsewhere,
-			Structs:     listOf(r.Unknown.Structs, func(each review.Struct) structDocument { return structDocument(each) }),
+			Structs:     listOf(r.Unknown.Structs, memberOf),
+			Rearranged:  listOf(r.Unknown.Rearranged, memberOf), Tagged: listOf(r.Unknown.Tagged, memberOf), Promoted: listOf(r.Unknown.Promoted, memberOf),
 
 			OtherPlatform: r.Unknown.OtherPlatform,
 			AtRevision:    listOf(r.notesOfRevision(), noteDocument),
@@ -242,3 +247,5 @@ func userOf(user review.User) userDocument {
 		return useDocument{referenceOf(each.Reference), each.In, each.Unkeyed}
 	})}
 }
+
+func memberOf(named review.Named) memberDocument { return memberDocument(named) }

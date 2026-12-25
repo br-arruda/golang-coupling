@@ -44,6 +44,8 @@ type reader struct {
 	unkeyed map[coupling.Use]bool
 	// literals are those with no keys, by the types of other packages that they are of.
 	literals []Literal
+	// embedded are the types that others embed, and embedding the structs that embed one.
+	embedded, embedding map[TypeName]bool
 	// cycles are the import paths of those that were found.
 	cycles [][]string
 }
@@ -96,7 +98,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		linked: map[string][]string{}, byPath: map[string]*unit{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions:     map[*types.TypeName]types.Type{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
-		unkeyed: map[coupling.Use]bool{}, asked: map[asked]bool{},
+		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{},
 	}
 	notRead, tests := map[string][]string{}, map[string][]string{}
 	for _, each := range found.LeftOut {

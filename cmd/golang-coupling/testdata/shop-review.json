@@ -619,6 +619,9 @@
     "files_with_no_earlier_version": [],
     "files_changed_elsewhere": 0,
     "structs_with_no_literal_found": [],
+    "structs_with_other_order_or_more_fields": [],
+    "fields_with_another_tag": [],
+    "new_members_among_embedded_types": [],
     "files_for_other_platforms": 1,
     "notes_of_revision": [
       {

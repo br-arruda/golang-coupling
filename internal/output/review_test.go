@@ -253,7 +253,7 @@ func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 			"files_not_compared":[{"reason":"test","files":["a_test.go"]}],
 			"files_not_read_whole":[{"file":"b.go","at_revision":false,"line":4,"error":"expected ')'"},
 				{"file":"c.go","at_revision":true,"line":2,"error":"expected '}'"},{"file":"d.go","at_revision":false,"error":"permission denied"}],
-			"files_with_no_earlier_version":[],"files_changed_elsewhere":2,"structs_with_no_literal_found":[],
+			"files_with_no_earlier_version":[],"files_changed_elsewhere":2,"structs_with_no_literal_found":[],"structs_with_other_order_or_more_fields":[],"fields_with_another_tag":[],"new_members_among_embedded_types":[],
 			"files_for_other_platforms":0,"notes_of_revision":[]},
 		"analysis_manifest":{"blind_spots":[{"area":"timing","description":"Nor is time."}],"notes":[{"area":"closed","description":"One is closed."}]}}`)
 	if got != want {

@@ -37,6 +37,9 @@ type Declared struct {
 	// HasLiteral says whether another package can write a literal of a type, by its name or by one that leads to it.
 	HasLiteral bool
 	Fields     int
+	// Tags are those of the fields that a type or a variable is written with, at any depth, by their path in it. A field with no tag
+	// has an empty one.
+	Tags map[string]string
 	// In is the type that it is written inside of, for a field and for a method of an interface.
 	In string
 	// Line is where it starts.
@@ -67,6 +70,46 @@ func SameUnkeyed(was, is Declared) bool {
 		}
 	}
 	return true
+}
+
+// TakesUnnamed says whether a struct with no name that another package wrote with the fields of the first version, and that
+// could be assigned to it, still can to the second, as far as nothing else tells it: a field that is gone, or that has another
+// name or type, is told by itself.
+func TakesUnnamed(was, is Declared) bool {
+	if was.Fields != len(was.Members) || was.Fields == 0 || !is.IsStruct {
+		return true
+	}
+	return is.Fields <= was.Fields && SameOrder(was, is)
+}
+
+// tagsOf has the tag of each field of the structs that a type is written with.
+func tagsOf(written ast.Expr) map[string]string {
+	tags := map[string]string{}
+	var gather func(ast.Expr, string)
+	gather = func(written ast.Expr, before string) {
+		if written == nil {
+			return
+		}
+		ast.Inspect(written, func(node ast.Node) bool {
+			structure, ok := node.(*ast.StructType)
+			if !ok {
+				return true
+			}
+			for _, field := range structure.Fields.List {
+				for _, name := range namesOfField(field) {
+					at := before + "." + name.Name
+					tags[at] = ""
+					if field.Tag != nil {
+						tags[at] = field.Tag.Value
+					}
+					gather(field.Type, at)
+				}
+			}
+			return false
+		})
+	}
+	gather(written, "")
+	return tags
 }
 
 // DeclaredIn gives what the text of a Go file declares, in its order. A text with an error of syntax declares nothing, as a

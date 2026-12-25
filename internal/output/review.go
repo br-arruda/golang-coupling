@@ -356,9 +356,13 @@ func (r Review) notKnown() string {
 	)
 	parts = append(parts, listBelow("Structs of which the number, the order or the types of the fields changed, which a literal with no keys depends on. "+
 		"None was found in what was read, and whether there is one elsewhere is not known:",
-		listOf(unknown.Structs, func(each review.Struct) string {
-			return "- " + each.Name + " - " + coupling.DirectoryName(each.Directory)
-		})...))
+		listOf(unknown.Structs, namedLine)...),
+		listBelow("Structs with their fields in another order or with a field more. A struct with no name that another package writes out with "+
+			"the fields as they were can no longer be assigned to them, and no use shows it:", r.firstLines(listOf(unknown.Rearranged, namedLine))...),
+		listBelow("Fields with another tag. What reads the tags as the program runs, as encoding/json does, may read and write them under "+
+			"another name or in another way, and no use shows it:", r.firstLines(listOf(unknown.Tagged, namedLine))...),
+		listBelow("Types with a new field or method that another type embeds, or that embed one. Where a type gets the same name from two "+
+			"places, a use of it may no longer compile or may mean another one, and no use shows it:", r.firstLines(listOf(unknown.Promoted, namedLine))...))
 	if unknown.Elsewhere > 0 {
 		parts = append(parts, "  "+numbered(unknown.Elsewhere, "%d file that changed outside the analyzed directory was not looked at.",
 			"%d files that changed outside the analyzed directory were not looked at.")+"\n")
@@ -367,6 +371,10 @@ func (r Review) notKnown() string {
 		return "Not Known:\n" + list
 	}
 	return ""
+}
+
+func namedLine(each review.Named) string {
+	return "- " + each.Name + " - " + coupling.DirectoryName(each.Directory)
 }
 
 func (r Review) broken(file review.Broken) string {

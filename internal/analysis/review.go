@@ -3,6 +3,7 @@ package analysis
 import (
 	"cmp"
 	"errors"
+	"go/token"
 	"maps"
 	"os"
 	"path"
@@ -372,6 +373,41 @@ func (r *reviewer) packageAt(directory string) review.Package {
 		made.Is = review.Removed
 	}
 	made.Declarations = review.Compare(before, now, !made.Command)
+	rearranged, tagged := review.Unshown(before, now, !made.Command)
+	unknown := &r.review.Unknown
+	unknown.Rearranged = append(unknown.Rearranged, namedIn(directory, rearranged)...)
+	unknown.Tagged = append(unknown.Tagged, namedIn(directory, tagged)...)
+	unknown.Promoted = append(unknown.Promoted, namedIn(directory, r.promoted(made))...)
 	made.Audience = audienceOf(shown, made.Command, r.now.found)
 	return made
+}
+
+func namedIn(directory string, names []string) []review.Named {
+	var all []review.Named
+	for _, name := range names {
+		all = append(all, review.Named{Directory: directory, Name: name})
+	}
+	return all
+}
+
+// promoted are the new fields and methods of a type that another embeds, or that embedded one before too: a struct has the names
+// of what it embeds, so the same name may now come from two places.
+func (r *reviewer) promoted(pkg review.Package) []string {
+	was, is := r.before.packageIn(pkg.Directory), r.now.packageIn(pkg.Directory)
+	added := map[string]bool{}
+	for _, each := range pkg.Declarations {
+		added[each.Name] = each.Change == review.Added
+	}
+	var found []string
+	for _, each := range pkg.Declarations {
+		owner, member, isMember := strings.Cut(each.Name, ".")
+		if !isMember || !added[each.Name] || added[owner] || !token.IsExported(member) {
+			continue
+		}
+		before, now := source.TypeName{Package: was, Name: owner}, source.TypeName{Package: is, Name: owner}
+		if r.now.Embedded[now] || r.before.Embedding[before] && r.now.Embedding[now] {
+			found = append(found, each.Name)
+		}
+	}
+	return found
 }

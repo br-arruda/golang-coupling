@@ -32,6 +32,10 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 			case *ast.CompositeLit:
 				in.addUnkeyed(node, around)
 				in.addPositions(node)
+			case *ast.StructType:
+				in.addEmbedded(node.Fields, true, around)
+			case *ast.InterfaceType:
+				in.addEmbedded(node.Methods, false, around)
 			case *ast.SelectorExpr:
 				in.addOutside(node, around)
 				in.addLostSelection(node, around)

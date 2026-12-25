@@ -10,7 +10,7 @@ import (
 // struct and the exported methods of an interface.
 func (d *declaration) addType(spec *ast.TypeSpec) {
 	declared := Declared{Name: spec.Name.Name, Kind: coupling.TypeDeclaration, Visible: d.around.isReached(spec.Name.Name),
-		HasLiteral: d.around.hasLiteral(spec.Name.Name)}
+		HasLiteral: d.around.hasLiteral(spec.Name.Name), Tags: tagsOf(spec.Type)}
 	if _, parameters := eachAlone(spec.TypeParams); len(parameters) > 0 {
 		nameByPlace(parameters, spec.TypeParams, spec.Type)
 	}

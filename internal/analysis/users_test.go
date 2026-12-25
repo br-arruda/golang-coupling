@@ -260,7 +260,7 @@ func TestAStructThatChangedForALiteralWithNoKeysIsNotKnownToWhenNoneWasFound(t *
 		"store/store.go": "package store\n\ntype Pair struct{ To, From string }\n\ntype Size struct{ X, Y, Z int }\n",
 	})
 
-	if want := []review.Struct{{Directory: "store", Name: "Pair"}, {Directory: "store", Name: "Size"}}; !slices.Equal(of.Unknown.Structs, want) {
+	if want := []review.Named{{Directory: "store", Name: "Pair"}, {Directory: "store", Name: "Size"}}; !slices.Equal(of.Unknown.Structs, want) {
 		t.Errorf("the structs of which it is not known are %v, want %v", of.Unknown.Structs, want)
 	}
 	var got []string
