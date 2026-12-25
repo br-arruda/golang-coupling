@@ -94,18 +94,49 @@ more than 120 types, of High. Methods are not functions here, as in the original
 a type. The count of impl blocks is not carried.
 
 **A vocabulary is no God package that counts (story 119).** A package with more than 60 types, at
-most 120 functions and at most 700 statements of its own, read whole, is a vocabulary: types with
-little behaviour are a contract that others share, and the size of a contract is no mix of
-responsibilities by itself. It stays listed as Low, also in a package declared Core, because its
-types may be the contracts of many subjects, with a sentence that says what would make it count
-again. A package with a file that was not read, one for another platform included, is not taken for
-one, since the code of that file was not counted. The six packages of the kind that the readers
-judged false run 0 to 383 statements, and the lowest that was judged true 2,177; any total from 450
-to 966 gives the same result on the eleven projects of validation, and 700 is the number that was
-fixed on seven of them before the last reading, kept for that reason. A total and not a limit for
-each type, because a limit for each type can be diluted by adding empty types, and with a total no
-added type makes a finding lighter. Moving code out of the package is the split that the issue asks
-for; leaving a file out of the reading does not help, since the package is then not read whole.
+most 120 functions and methods together, and at most 700 statements of its own, read whole, is a
+vocabulary: types with little behaviour are a contract that others share, and the size of a contract
+is no mix of responsibilities by itself. A method counts when it has a body, however short: one that
+passes a call on in a single expression is still a behaviour. The functions, the methods, the types
+and the statements of generated files and of tests are not counted. It stays listed as Low, also in
+a package declared Core, because its types may be the contracts of many subjects, with a sentence
+that says what would make it count again. A package with a file that was not read, one for another
+platform included, is not taken for one, since the code of that file was not counted. The six
+packages of the kind that the readers judged false run 0 to 383 statements, and the lowest that was
+judged true 2,177; any total from 450 to 966 gives the same result on the eleven projects of
+validation, and 700 is the number that was fixed on seven of them before the last reading, kept for
+that reason. A total and not a limit for each type, because a limit for each type can be diluted by
+adding empty types, and with a total no added type makes a finding lighter.
+
+The first form of the rule counted only the statements, and a review found what it let through: a
+layer of 125 services with 625 methods of one expression each, 630 statements in all, was told as a
+vocabulary, while the same layer with two local variables in each method was High. The packages that
+the rule lowers on the eleven projects have 0 to 109 functions and methods together, and the lowest
+that was judged true has 201. The limit is the one that the functions already had; a limit for the
+methods alone would allow twice the behaviour. A method with an empty body counts too, so a package
+of many types with a marker method each, as a syntax tree, is not told as a vocabulary. This is a
+known edge: none of the packages that the rule lowers has such a method, and leaving those methods
+out of the count would change the result of no package of the eleven projects, so there is no
+evidence for an exception.
+
+How it can be gamed, and what stops it:
+
+- *Joining statements into one long expression* lowers the statements, but not the methods: this was
+  the case of the services. Below 120 functions and methods it still works, and it shows in a
+  review.
+- *Joining many methods into a few long ones* lowers the methods, and the limit of statements counts
+  what they run.
+- *Adding empty types* changes nothing, since both limits are totals.
+- *Moving code to another package* is the split that the issue asks for.
+- *Leaving a file out of the reading* makes the package one that was not read whole, and so no
+  vocabulary.
+- *Marking a file as generated* takes its types and its functions out of the size too, and shows in
+  a review.
+- *Writing the behaviour as function literals in variables* escapes the count of methods, and only
+  the limit of statements holds it. This is open: 125 services written so are still Low, at 626
+  statements, and counting the literals would bring `provisioning/v0alpha1` of Grafana, which was
+  judged false with high confidence and has 12 of them in its variables, to 121.
+
 **What the findings were worth when they were read (spikes 107, 111, 112 and 117).** Three coding
 agents that did not see one another's verdicts read the code behind 117 High and Medium issues of
 eleven projects: Helm, Jaeger, Grafana, xp-mcp-server, etcd, Prometheus, the GitHub CLI, containerd,
@@ -133,22 +164,33 @@ prelude package is not reported.
 
 **A package that is wholly test support makes no issue and counts for none (story 120)**, as a test
 file: a `_test.go` file makes no coupling, issue, dependent or size, and only its imports are read.
-It is a package of which each file that is no test imports `testing`, by a name other than `_`, that
-is no command, and that no code of the product that was found imports — also not a file behind a
-build tag. What was not read makes it code of the product, and when nothing else is left all is
-product. The outputs name the packages that were taken so, in a note. On the eleven projects this
-takes 44 packages and moves no grade. The two issues that it was made for, both judged false, are
-gone. *Its price is two cases.* A third issue went with them, which one reader judged true: a hub of
-Grafana with 21 dependents against a limit of 20, one of them a helper of tests; with exactly 20 in
-the product it is not above the limit, and counting test support as a dependent would make test
-support and test files two things. And a write from `models/unittest` of gitea, where two of eight
-files import `testing`, still counts as High though it was judged false. *Rejected:* a package where
-some file imports `testing`, which would have reached twelve issues, most of them judged true; and a
-library such as testify as the sign, since it can be used outside a test and a list of libraries
-would have to be kept. *How it can be gamed:* an import of `testing` in every file takes a package
-out of the grade, but only one that nothing in the product imports, at the cost of a dependency on
-`testing` in code that ships; a reviewer sees the import in each file, the note with the name, and
-the issues as resolved.
+A package is test support when no code of the product imports it, also not a file behind a build
+tag, when it is no command, and when each file of it that is no test has a declaration that takes
+`testing.T`, `B`, `F`, `M`, `TB` or `PB`. An import of `testing` is no sign, as code of the product
+may ask `testing.Testing()`: as first written it was the sign, and a review found that one such
+import, or one `var _ = testing.Short`, took a package of the product out of the grade, and a gate
+then passed from D to B. Where code of the project was not read, no package is test support, as that
+code may import it, and a note names those that would be; so a change that removes a package that is
+still imported makes all test support count as the product, with its issues as new, until the
+project compiles again. When nothing else would be left, all is product. The outputs name the
+packages that were taken so, in a note. On the eleven projects this takes 44 packages and moves no
+grade, with either sign. An issue that is gone because its package became test support is told
+apart: it is not resolved, and it fails no gate; in the other direction the issues of the package
+are new, and the gate fails. A package that only `main` packages and test support import is an
+entrypoint, so its High Efferent Coupling is Low: of the eleven it happens to
+`tests/robustness/traffic` of etcd, and no issue moved. The two issues that it was made for, both
+judged false, are gone. *Its price is two cases.* A third issue went with them, which one reader
+judged true: a hub of Grafana with 21 dependents against a limit of 20, one of them a helper of
+tests; with exactly 20 in the product it is not above the limit, and counting test support as a
+dependent would make test support and test files two things. And a write from `models/unittest` of
+gitea, where two of eight files import `testing`, still counts as High though it was judged false.
+*Rejected:* a package where some file imports `testing`, which would have reached twelve issues,
+most of them judged true; and a library such as testify as the sign, since it can be used outside a
+test and a list of libraries would have to be kept. *How it can be gamed:* a declaration that takes
+a type of `testing` in every file takes a package out of the grade, but only one that nothing in the
+product imports and only where all the code of the project was read, at the cost of a dependency on
+`testing` in code that ships; a reviewer sees the declaration in each file, the note with the name,
+and the issues in a list of their own, which are not resolved.
 
 **A hub is weighed by what its dependents use.** What the packages that depend on a hub know of it is
 what they refer to. So the volatility that decides the severity of a High Afferent Coupling, when it
