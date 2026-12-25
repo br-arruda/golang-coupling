@@ -166,21 +166,21 @@ func TestTheTextsOfADeclarationTellWhatOthersSeeFromTheInside(t *testing.T) {
 		"the type of a variable":               {"var V int = 1", "var V uint = 1", "V", ""},
 		"a variable with a number":             {"var V = 1", "var V = 2", "", "V"},
 		"a number that is a text":              {"var V = 1", "var V = \"1\"", "V", ""},
-		"what a call gets":                     {"var V = errors.New(\"a\")", "var V = errors.New(\"b\")", "", "V"},
-		"another call":                         {"var V = errors.New(\"a\")", "var V = fmt.Errorf(\"a\")", "V", ""},
-		"what a chain of calls gets":           {"var V = a.New(1).With(2)", "var V = a.New(3).With(4)", "", "V"},
+		"what a call gets":                     {"var V = errors.New(\"a\")", "var V = errors.New(\"b\")", "?V", ""},
+		"another call":                         {"var V = errors.New(\"a\")", "var V = fmt.Errorf(\"a\")", "?V", ""},
+		"what a chain of calls gets":           {"var V = a.New(1).With(2)", "var V = a.New(3).With(4)", "?V", ""},
 		"what is made":                         {"var V = make([]int, 1)", "var V = make([]int, 2)", "", "V"},
 		"the type of what is made":             {"var V = make([]int, 1)", "var V = make([]string, 1)", "V", ""},
-		"what new makes":                       {"var V = new(int)", "var V = new(string)", "V", ""},
+		"what new makes":                       {"var V = new(int)", "var V = new(string)", "?V", ""},
 		"what a map has":                       {"var V = map[string]int{\"a\": 1}", "var V = map[string]int{}", "", "V"},
 		"what a pointer is to":                 {"var V = &T{A: 1}", "var V = &T{A: 2}", "", "V"},
 		"the type of what it is to":            {"var V = &T{}", "var V = &U{}", "V", ""},
 		"the length of an array":               {"var V = [...]int{1}", "var V = [...]int{1, 2}", "V", ""},
 		"the body of a value":                  {"var V = func(a int) { a++ }", "var V = func(a int) { a-- }", "", "V"},
 		"the parameter of a value":             {"var V = func(a int) {}", "var V = func(a uint) {}", "V", ""},
-		"an expression":                        {"var V = a + b", "var V = a + c", "V", ""},
+		"an expression":                        {"var V = a + b", "var V = a + c", "?V", ""},
 		"one of two values":                    {"var V, W = 1, 2", "var V, W = 1, \"2\"", "W", ""},
-		"a call that gives two":                {"var V, W = f(1)", "var V, W = f(2)", "", "V W"},
+		"a call that gives two":                {"var V, W = f(1)", "var V, W = f(2)", "?V ?W", ""},
 		"the name of a type parameter": {"type T[P any] struct{ A P; B []P; b P }\nfunc (t T[P]) F(a P) P { return P(t.A) }\nfunc F[P any](a P) P { var x P; return x }",
 			"type T[Q any] struct{ A Q; B []Q; b Q }\nfunc (t T[Q]) F(a Q) Q { return Q(t.A) }\nfunc F[Q any](a Q) Q { var x Q; return x }", "", ""},
 		"the one of a method alone":       {"type T[P any] struct{ A P }\nfunc (t T[P]) F(a P) { P.f(a) }", "type T[P any] struct{ A P }\nfunc (t T[Q]) F(a Q) { Q.f(a) }", "", ""},
@@ -196,7 +196,7 @@ func TestTheTextsOfADeclarationTellWhatOthersSeeFromTheInside(t *testing.T) {
 		"the inside of two variables":     {"var V, W struct{ a int }", "var V, W struct{ b int }", "V W", ""},
 		"that of two with a value":        {"var V, W = struct{ a int }{}, struct{ a int }{}", "var V, W = struct{ b int }{}, struct{ b int }{}", "V W", ""},
 		"variables declared apart":        {"var V, W int", "var V int\nvar W int", "", ""},
-		"the places of the two":           {"var V, W = f()", "var W, V = f()", "V W", ""},
+		"the places of the two":           {"var V, W = f()", "var W, V = f()", "?V ?W", ""},
 	} {
 		before, after := declaredIn(t, test.before), declaredIn(t, test.after)
 		var seen, inside []string
@@ -208,6 +208,10 @@ func TestTheTextsOfADeclarationTellWhatOthersSeeFromTheInside(t *testing.T) {
 				seen = append(seen, "+"+each)
 			case isBefore != isAfter:
 				seen = append(seen, "-"+each)
+			case was.IsUntold || is.IsUntold:
+				if was.Whole != is.Whole {
+					seen = append(seen, "?"+each)
+				}
 			case was.Seen != is.Seen || !source.SameUnkeyed(was, is):
 				seen = append(seen, each)
 			case was.Whole != is.Whole || !source.SameOrder(was, is):
@@ -220,6 +224,54 @@ func TestTheTextsOfADeclarationTellWhatOthersSeeFromTheInside(t *testing.T) {
 		}
 		if got := strings.Join(inside, " "); got != test.inside {
 			t.Errorf("of %s, only the inside of %q changed, want of %q", name, got, test.inside)
+		}
+	}
+}
+
+// Each kind of expression that Go has is here, by whether the text of a value names its type.
+func TestTheTextOfAValueNamesItsTypeOrDoesNot(t *testing.T) {
+	const untold = ""
+	for value, named := range map[string]string{
+		"1": "int", "1.5": "float64", "1i": "complex128", "'a'": "rune", `"a"`: "string",
+		"T{1}": "T", "p.T{A: 1}": "p.T", "[]T{{1}}": "[]T", "map[K]V{}": "map[K]V", "[2]int{1}": "[2]int", "[...]T{{1}, {2}}": "[2]T", "[...]int{4: 1}": untold,
+		"struct{ A int }{1}": "struct {\n\tA int\n}", "F[int]{}": "F[int]",
+		"func(a int) T { return a }": "func(int) T", "func() T { return 1 }()": "T", "func() (a, b T) { return }()": untold,
+		"x.(T)": "T", "x.(p.T)": "p.T", "(1)": "int", "&T{}": "*T", "&x": untold, "-1": "int", "+x": untold, "!(a == b)": "bool", "^1": "int", "<-c": untold, "*x": untold,
+		"a == b": "bool", "a != b": "bool", "a < b": "bool", "a <= b": "bool", "a > b": "bool", "a >= b": "bool", "a + b": untold, "a << b": untold, "a && b": untold,
+		"x": untold, "nil": untold, "true": untold, "p.X": untold, "x.A": untold, "x[0]": untold, "F[int]": untold, "F[int, T]": untold, "x[1:2]": untold,
+		"f(1)": untold, "p.F()": untold, "f[int](1)": untold, "T(1)": untold, "(*T)(x)": untold, "new(T)": untold, "append(x, 1)": untold, "min(1, 2)": untold, "make(T, 1)": "T",
+		"[]T(x)": "[]T", "map[K]V(x)": "map[K]V", "(chan T)(x)": "chan T", "(func())(x)": "func()", "interface{}(x)": "interface{}", "struct{ A int }(x)": "struct {\n\tA int\n}",
+	} {
+		declared := declaredIn(t, "var V = "+value)["V"]
+		if named == untold {
+			if !declared.IsUntold {
+				t.Errorf("the text of %s names the type %q, want none", value, declared.Seen)
+			}
+			continue
+		}
+		if want := declaredIn(t, "var V "+named)["V"].Seen; declared.IsUntold || declared.Seen != want {
+			t.Errorf("the text of %s names the type %q, want %q", value, declared.Seen, want)
+		}
+	}
+}
+
+func TestANameOfGoThatThePackageGivesToSomethingElseNamesNoType(t *testing.T) {
+	const values = "package shop\n\nvar V = 1\nvar W = make(T)\nvar X = 1 == 2\nvar Y = T{}\n"
+	for _, test := range []struct{ beside, untold string }{
+		{"", ""}, {"type T other", ""}, {"type int string", "V"}, {"func make(a T) int { return 1 }", "W"}, {"const bool = 1", "X"}, {"func F() { make := 1 }", ""}, {"type (", "V W X"},
+	} {
+		all, err := source.AroundOf([]string{values, "package shop\n\n" + test.beside}, nil).DeclaredIn(values)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var untold []string
+		for _, each := range all {
+			if each.IsUntold {
+				untold = append(untold, each.Name)
+			}
+		}
+		if got := strings.Join(untold, " "); got != test.untold {
+			t.Errorf("beside %q, the text of %q names no type, want of %q", test.beside, got, test.untold)
 		}
 	}
 }

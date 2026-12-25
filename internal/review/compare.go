@@ -103,17 +103,32 @@ func stands(of named, other names) bool {
 	return owner == "" || other[owner] != nil
 }
 
+// changeOf judges what the text of a declaration has otherwise: one whose text is as it was is no change.
 func changeOf(was, is named, importable bool) Change {
-	seen := func(d declared) string { return d.Seen }
-	whole := func(d declared) string { return d.Whole }
 	switch {
-	case importable && is[0].Visible && !sameTexts(was, is, seen):
-		return Visible
-	case !sameTexts(was, is, whole) || !source.SameOrder(was[0].Declared, is[0].Declared):
-		return Inside
-	default:
+	case sameTexts(was, is, func(d declared) string { return d.Whole }) && source.SameOrder(was[0].Declared, is[0].Declared):
 		return ""
+	case importable && is[0].Visible:
+		return seenOf(was, is)
+	default:
+		return Inside
 	}
+}
+
+// seenOf says whether what another package depends on is not as it was. Of a variable that is its type: the one that the check
+// gave on the two sides or, when one of them has none, the one that the two texts name.
+func seenOf(was, is named) Change {
+	isSame := was[0].Type == is[0].Type
+	if was[0].Type == "" || is[0].Type == "" {
+		if slices.ContainsFunc(slices.Concat(was, is), func(d declared) bool { return d.IsUntold }) {
+			return Unsure
+		}
+		isSame = sameTexts(was, is, func(d declared) string { return d.Seen })
+	}
+	if isSame {
+		return Inside
+	}
+	return Visible
 }
 
 func sameTexts(a, b named, text func(declared) string) bool {

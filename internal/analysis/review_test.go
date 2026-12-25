@@ -493,3 +493,86 @@ func TestAPackageOfWhichGitHasNoFileYetIsNewOnlyWhenItIgnoresNone(t *testing.T) 
 		}
 	}
 }
+
+// What a variable is, when its text does not say it, is what the check of the two sides gave, and where one of them has none it
+// is not known. Each value but for the last ones needs more than the text.
+func TestAVariableWithNoTypeChangedForOthersWhenTheTypeOfItsValueDid(t *testing.T) {
+	const rest = `
+func Of[T any](v T) *T { return &v }
+
+func Two() (int, string) { return 1, "" }
+
+type Box[T any] struct{ V T }
+
+func In[T any](v T) Box[T] { return Box[T]{v} }
+
+type S struct{ A int; B string }
+
+type Other = S
+
+type hidden struct{ A int }
+
+type Slice[T any] = []T
+
+const Unknown string = outside.Word
+
+var (
+	S1, S2   = S{}, S{}
+	List     = []int{1, 2}
+	ByName   = map[string]string{}
+	Any  any = 1
+	Channel  = make(chan int)
+	Words    = make(chan string)
+	Pointer  = &S1
+	Tagged   = struct{ A int ` + "`a:\"\"`" + ` }{}
+	Untagged = struct{ A int }{}
+	Array    [2]int
+	Longer   [3]int
+	Same     = errors.New("a")
+	Many     = []outside.T{}
+	Resized  = [len(Unknown)]int{}
+	Grown    = [len(Unknown) + 1]int{}
+	One1     = Box[[]outside.T]{}
+	One2     = Box[[]outside.U]{}
+	Name1    = Slice[[]outside.T]{}
+	Name2    = Slice[[]outside.U]{}
+)
+
+const One, Word = 1, "a"
+`
+	const others, inside, unsure = string(review.Visible), string(review.Inside), string(review.Unsure)
+	values := []struct{ was, is, want string }{
+		{"Of(5)", `Of("five")`, others}, {"Of(5)", "Of(6)", inside}, {"Of(1).V", "Of(2).V", unsure}, {"In(1).V", `In("a").V`, others}, {"In(1).V", "In(2).V", inside},
+		{"append([]int{}, 1)", `append([]string{}, "a")`, others}, {"append([]int{}, 1)", "append([]int{}, 2)", inside},
+		{"min(1, 2)", "min(1, 2.5)", others}, {"min(1, 2)", "min(1, 3)", inside}, {"len(List)", "len(ByName)", inside}, {"new(int)", "new(string)", others},
+		{"sync.OnceValue(func() int { return 1 })", `sync.OnceValue(func() string { return "" })`, unsure}, {`errors.New("a")`, `errors.New("b")`, unsure},
+		{"1", "len(outside.X)", unsure}, {"1", "outside.X", unsure}, {"outside.X", "1", unsure}, {"Of(outside.X)", "Of(outside.Y)", unsure}, {"In(outside.X)", "In(1)", unsure},
+		{"[]any{outside.X}", "[]any{outside.Y}", inside}, {"map[string]outside.T{}", `map[string]outside.T{"a": {}}`, inside}, {"map[string]outside.T{}", "map[string]outside.U{}", others},
+		{"One", "One + 1", inside}, {"One", "Word", others}, {"One + 1", "One + 1.5", others}, {"One << 2", "One << 3", inside}, {"true", "false", inside}, {"true", "1", others},
+		{"S1", "S2", inside}, {"S1", "&S1", others}, {"S1", "Pointer", others}, {"S1", "*Pointer", inside}, {"S1", "Other(S1)", others}, {"S(S1)", "S(S2)", inside},
+		{"S1.A", "S1.B", others}, {"S1.A", "S2.A", inside}, {"List[0]", "List[1]", inside}, {"List[0]", `ByName["a"]`, others}, {"List[1:]", "List[:1]", inside}, {"List[1:]", "Array[:]", inside},
+		{"Any.(int)", "Any.(string)", others}, {"<-Channel", "<-Words", others}, {"Of[int](1)", "Of[string](Word)", others}, {"Of[int]", "Of[string]", others}, {"&List[0]", "&List[1]", inside},
+		{"Tagged", "Untagged", others}, {"Array", "Longer", others}, {"[...]int{1}", "[...]int{2}", inside}, {"[...]int{1}", "[...]int{1, 2}", others}, {"Many", "Same", unsure}, {"Resized", "Grown", unsure}, {"One1", "One2", unsure}, {"Name1", "Name2", unsure}, {"[...]int{1: 1}", "[...]int{2: 1}", others},
+		{"Of(hidden{})", "Of(hidden{1})", inside}, {"func() int { return 1 }", "func() int { return 2 }", inside}, {"func() int { return 1 }", "func() uint { return 2 }", others},
+	}
+	was, is := "", ""
+	for i, each := range values {
+		was += fmt.Sprintf("var X%d = %s\n", i, each.was)
+		is += fmt.Sprintf("var X%d = %s\n", i, each.is)
+	}
+	const start = "package s\n\nimport (\n\t\"errors\"\n\t\"sync\"\n\n\t\"example.org/outside\"\n)\n\n"
+	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/s\n", "s.go": start + was + rest})
+	write(t, filepath.Join(repository, "s.go"), start+is+rest)
+
+	declarations := reviewOf(t, repository, "HEAD").Packages[0].Declarations
+
+	for i, each := range values {
+		at := slices.IndexFunc(declarations, func(of review.Declaration) bool { return of.Name == fmt.Sprintf("X%d", i) })
+		if at < 0 || string(declarations[at].Change) != each.want {
+			t.Errorf("from %s to %s, the declaration of %d of %d is %+v, want %s", each.was, each.is, at, len(declarations), declarations[max(at, 0)], each.want)
+		}
+	}
+	if len(declarations) != len(values) {
+		t.Errorf("%d declarations changed, want %d", len(declarations), len(values))
+	}
+}

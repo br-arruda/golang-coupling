@@ -222,7 +222,7 @@
     "limits": [
       "Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.",
       "Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.",
-      "The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another that changed, is not told.",
+      "The declarations were compared by their texts and, where a variable is written with no type, by the one that its value has. One whose text is as it was is not told, though it may rest on another that changed, name another package by an import that changed, or be in a file that a build line now keeps from some systems.",
       "A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.",
       "What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see.",
       "Of a test file only the imports were read, and whether git tells it as changed. A package whose tests reach the change through other packages, or through a name that is as it was, is no candidate, nor is one for a changed file that is not Go, as those of testdata and what is embedded."

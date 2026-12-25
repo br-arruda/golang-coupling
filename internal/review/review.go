@@ -168,12 +168,15 @@ const (
 	Removed Change = "removed"
 	// Visible is a change of what another package sees.
 	Visible Change = "changed-for-others"
+	// Unsure is a change of which it is not known whether another package sees it: of a variable that is written with no type, when
+	// what its value gives is not known on both sides.
+	Unsure Change = "changed-maybe-for-others"
 	// Inside is a change that no other package sees.
 	Inside Change = "changed-inside"
 )
 
 // Changes are all of them, in the order of a report.
-var Changes = []Change{Added, Removed, Visible, Inside}
+var Changes = []Change{Added, Removed, Visible, Unsure, Inside}
 
 // Declaration is one that is not as it was.
 type Declaration struct {

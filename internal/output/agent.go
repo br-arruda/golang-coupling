@@ -517,7 +517,7 @@ func weightOf(declaration review.Declaration) int {
 	if len(declaration.Uses.Left) > 0 {
 		weight += heavier
 	}
-	if declaration.Change == review.Removed || declaration.Change == review.Visible {
+	if declaration.Change == review.Removed || declaration.Change == review.Visible || declaration.Change == review.Unsure {
 		weight += heavier
 	}
 	return weight

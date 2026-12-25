@@ -38,8 +38,9 @@ var limitsOfUses = []string{
 
 // limitsOfTexts are what no comparison of the declarations tells, each a sentence.
 var limitsOfTexts = []string{
-	"The texts of the declarations were compared, and not their types: one whose text is as it was, but that rests on another " +
-		"that changed, is not told.",
+	"The declarations were compared by their texts and, where a variable is written with no type, by the one that its value has. One whose " +
+		"text is as it was is not told, though it may rest on another that changed, name another package by an import that changed, or be in " +
+		"a file that a build line now keeps from some systems.",
 	"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as " +
 		"not visible, though the interface may call it.",
 	"What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, " +
@@ -150,7 +151,9 @@ var changeWords = map[review.Change]struct{ title, count, one string }{
 	review.Added:   {"Added:", "added", "added"},
 	review.Removed: {"Removed:", "removed", "removed"},
 	review.Visible: {"Changed in what other packages see:", "changed in what other packages see", "changed"},
-	review.Inside:  {"Changed only inside:", "changed only inside", "changed"},
+	review.Unsure: {"Changed, and whether other packages can see it is not known, as each is written with no type and the one of its value was not found on both sides:",
+		"changed, and whether other packages can see it is not known", "changed"},
+	review.Inside: {"Changed only inside:", "changed only inside", "changed"},
 }
 
 // found counts the declarations, or says in a sentence that there is none.

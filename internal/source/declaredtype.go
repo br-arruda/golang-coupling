@@ -52,6 +52,9 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 		}
 	}
 	declared.Seen = seen(spec)
+	if isStruct && spec.Assign.IsValid() {
+		declared.Whole += declared.Seen
+	}
 	for _, each := range members {
 		declared.Types = append(declared.Types, seen(each.is))
 	}

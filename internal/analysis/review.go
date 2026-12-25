@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/review"
 	"github.com/br-arruda/golang-coupling/internal/source"
@@ -335,6 +336,12 @@ func (r *reviewer) read(from whole, around source.Around, file string, isThere b
 		line, says := source.FirstError(string(text), err)
 		r.review.Unknown.Broken = append(r.review.Unknown.Broken, review.Broken{File: file, AtRevision: from.side == r.before.side, Line: line, Error: says})
 		return review.File{}, false
+	}
+	pkg := from.packageIn(path.Dir(file))
+	for i, each := range declared {
+		if each.Kind == coupling.VariableDeclaration {
+			declared[i].Type = from.Variables[source.TypeName{Package: pkg, Name: each.Name}]
+		}
 	}
 	return review.File{Path: file, Declared: declared}, true
 }

@@ -23,9 +23,15 @@ type Declared struct {
 	Visible bool
 	// Seen is what a package that uses it depends on, and is empty when it is not visible. Of a function or a method it is
 	// the signature, with no name of a parameter; of a type, what it is, without the members that are declarations of their
-	// own; of a field, its type; of a constant, its type and its value as it is written; and of a variable its type or, when
-	// it has none, what of its value tells it.
+	// own; of a field, its type; of a constant, its type and its value as it is written; and of a variable its type, the one that
+	// its value names when none is written. When that names none either, it is the value.
 	Seen string
+	// IsUntold says of a variable that its text does not name its type, so that the same text may be of two types and another text
+	// of the same.
+	IsUntold bool
+	// Type is the one that the check of the package gave to a variable, empty when it is not known. The text does not have it: who
+	// compares two versions adds it.
+	Type string
 	// Whole is all of it, but for those members.
 	Whole string
 	// Members are the names of them, in the order in which the type has them, when the order can matter.

@@ -56,6 +56,9 @@ func TestEachDeclarationHasItsUsesBelowItOrASentence(t *testing.T) {
 		"left":          {review.Removed, "Shop", coupling.TypeDeclaration, review.Uses{Found: one, Left: usersOfShop("Shop")}, "      Still used in the working tree, where nothing declares it any more, by 2 packages, 3 times:\n" + web},
 		"left of what it had": {review.Visible, "Shop.Base", coupling.FieldDeclaration, review.Uses{Left: usersOfShop("Shop.Name")[1:]},
 			"store/a.go:5\n      Names that came with it, and that nothing declares any more, are still used in the working tree by 1 package, 2 times:\n        ./web\n"},
+		"used, if it is seen": {review.Unsure, "Shop", coupling.VariableDeclaration, review.Uses{Found: one},
+			"  Changed, and whether other packages can see it is not known, as each is written with no type and the one of its value was not found on both sides:\n" +
+				"    - Shop (variable) - store/a.go:5\n      Used by 1 package, 1 time:\n"},
 		"never used":      {review.Removed, "Shop", coupling.TypeDeclaration, review.Uses{}, "store/a.go:5 at v1\n      No use was found at v1.\n  No other"},
 		"with no name":    {review.Visible, "shop", coupling.TypeDeclaration, review.Uses{}, "      No other package can write this name, and no use of its methods and fields was found.\n"},
 		"a part of it is": {review.Visible, "shop", coupling.TypeDeclaration, review.Uses{Found: one}, "      Used by 1 package, 1 time:\n        .\n          🟢 Run (Call, Contract) - a.go:9, of Shop\n"},
@@ -159,7 +162,7 @@ func TestAPackageSaysWhoDependsOnItAndHowFarWhatWasNotFollowedMayReach(t *testin
 		"with what is not visible and no user": {review.Package{}, []review.Declaration{hidden}, false, "depends on it.\n" + notFollowed + "\n\nNot Known"},
 		"a command":                            {review.Package{Command: true}, []review.Declaration{hidden}, false, "1 changed — see --all\n\nNot Known"},
 		"with one that is new":                 {review.Package{}, []review.Declaration{used, added}, false, "depends on it.\n\nNot Known"},
-		"only what is new":                     {review.Package{}, []review.Declaration{added}, false, "1 added — see --all\n\nNot Known:\n  The texts"},
+		"only what is new":                     {review.Package{}, []review.Declaration{added}, false, "1 added — see --all\n\nNot Known:\n  The declarations"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			of := reviewWith(test.pkg, test.declarations...)
