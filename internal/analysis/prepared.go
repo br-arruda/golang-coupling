@@ -202,13 +202,31 @@ func (r *Revision) besides(made revisionCopy, isPassedOver func(inside string, i
 	return all, err
 }
 
+// notGenerated are the files of the prepared directory, besides those of the revision, that say nothing of a tool, as this reading found them.
+// They may be of the change itself, and the revision then has what came with it.
+func (t taken) notGenerated(there *source.Discovery) []string {
+	isByHand := map[string]bool{}
+	for _, pkg := range there.Packages {
+		for _, file := range pkg.Files {
+			isByHand[pathFrom(there.Root, file.Path)] = !file.Generated
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(t.prepared), func(file string) bool { return !isByHand[file] })
+}
+
 // toldPrepared tells the files that the directory has besides those of the revision, empty when there is none.
 func (t taken) toldPrepared(in manifest.Naming) string {
 	if len(t.prepared) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%s read as part of it from %s, which the project prepared: %s.",
+	told := fmt.Sprintf("%s read as part of it from %s, which the project prepared: %s.",
 		counted(len(t.prepared), "file that the revision does not have was", "files that the revision does not have were"), in.Name(t.preparedIn), source.FirstNames(in.All(t.prepared)))
+	if len(t.byHand) > 0 {
+		told += fmt.Sprintf(" %s (%s), and an issue that rests on %s is taken for one that the revision had.",
+			counted(len(t.byHand), "of these does not say that a tool wrote it", "of these do not say that a tool wrote them"), source.FirstNames(in.All(t.byHand)),
+			map[bool]string{true: "it", false: "them"}[len(t.byHand) == 1])
+	}
+	return told
 }
 
 // mayDiffer tells the files of the prepared directory of which nobody knows whether they are those of the revision, empty when there is none.

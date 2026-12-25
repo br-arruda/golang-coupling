@@ -247,8 +247,9 @@ golang-coupling --check --baseline "$BASE" --baseline-tree ../base
 
 The directory is that of the root of the repository, and has to be outside the analyzed one. Every file
 that git has at the revision has to be there as git has it, tests and documents too: the command names
-the ones that are not, and exits with 1. The files that it has besides are told in a note. The command
-runs nothing there and writes nothing.
+the ones that are not, and exits with 1. The files that it has besides are told in a note, which sets
+apart those that do not say that a tool wrote them: one of the change that got there by mistake would
+make what came with it look old. The command runs nothing there and writes nothing.
 
 ### What a change declares: `--changed-since REF`
 

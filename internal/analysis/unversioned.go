@@ -41,6 +41,8 @@ type taken struct {
 	// prepared are the files that no revision has of the directory where the project prepared this one, which the person named so.
 	prepared   []string
 	preparedIn string
+	// byHand are those of prepared that do not say that a tool wrote them.
+	byHand []string
 }
 
 // withoutUnused leaves out the files of the modules with which the revision is not built, as nothing of them was read there.
@@ -58,6 +60,7 @@ func (t taken) withoutUnused(there *source.Discovery) taken {
 	for why, files := range t.files {
 		read.files[why] = slices.DeleteFunc(slices.Clone(files), isUnused)
 	}
+	read.byHand = read.notGenerated(there)
 	return read
 }
 
