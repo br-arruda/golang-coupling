@@ -192,6 +192,62 @@ func TestWhatADeclarationRestsOnIsPartOfItWhereItIsNotToldByItself(t *testing.T)
 	})
 }
 
+// A file may use a package that was not read by a name with a capital that its path does not tell, as "Kit" of "go-kit". Beside an
+// import with a dot, nothing written there says whether such a name is of the package or of a value that the dot gives.
+func TestAQualifierBesideADotIsOfAnyImportThatMayGiveIt(t *testing.T) {
+	t.Parallel()
+	file := func(imports, rest string) string {
+		return "import (\n\t" + strings.ReplaceAll(imports, "; ", "\n\t") + "\n)\n\n" + rest + "\n\nconst N = n\n\nvar A [n]int"
+	}
+	const goKit, goKit2 = `"example.org/ext/go-kit"`, `"example.org/ext/v2/go-kit"`
+	const ofKit, ofV = "var _ = Pi\n\nconst n = len(Kit.V.Names)", "var _ = Pi\n\nvar _ = kit.F()\n\nconst n = len(V.Names)"
+	const ofBoth = "var _ = Kit.W\n\nconst n = len(V.Names)"
+	const maybe = "A" + unsure + ", N" + unsure
+	unread := map[string]string{"a/z.go": "//go:build extra\n\npackage a\n"}
+	// The text of n gives a name to the only import whose name is not known, whatever else may give it, so n itself is told in more cases.
+	wantToldAs(t, map[string]changeOf{
+		"the path of the package":  {was: file(`. "math"; `+goKit, ofKit), is: file(`. "math"; `+goKit2, ofKit), want: maybe + ", n" + inside},
+		"its name written":         {was: file(`. "math"; `+goKit, ofKit), is: file(`. "math"; Kit `+goKit, ofKit)},
+		"its name no more written": {was: file(`. "math"; Kit `+goKit, ofKit), is: file(`. "math"; `+goKit, ofKit)},
+		"its name written, beside one of Go": {
+			was: file(`. "math"; "strings"; `+goKit, "var _ = strings.ToUpper\n\n"+ofKit), is: file(`. "math"; "strings"; Kit `+goKit, "var _ = strings.ToUpper\n\n"+ofKit),
+		},
+		"the dot of the other import": {
+			was: file(`"math"; `+goKit, "var _ = math.Pi\n\nconst n = len(Kit.V.Names)"), is: file(`. "math"; `+goKit, ofKit),
+		},
+		"the path of another package that may be it": {
+			was: file(`. "math"; `+goKit+`; "example.org/tools"`, "var _ = tools.F\n\n"+ofKit), is: file(`. "math"; `+goKit+`; "example.org/v2/tools"`, "var _ = tools.F\n\n"+ofKit), want: maybe + ", _" + inside,
+		},
+		"a value of the dot": {
+			was: file(`m "math"; "example.org/v"; `+goKit, "var _ = m.Pi\n\nvar _ = kit.F()\n\nconst n = len(v.V.Names)"),
+			is:  file(`m "math"; . "example.org/v"; `+goKit, "var _ = m.Pi\n\nvar _ = kit.F()\n\nconst n = len(V.Names)"), want: "n" + inside,
+		},
+		"a package that the value of the dot is not of": {was: file(`. "math"; `+goKit, ofV), is: file(`. "math"; `+goKit2, ofV), want: "_" + inside + ", n" + inside},
+		"the path of the dot":                           {was: file(`. "example.org/v"; `+goKit, ofV), is: file(`. "example.org/v2/v"; `+goKit, ofV), want: maybe + ", _" + inside},
+		"a package that it may be of":                   {was: file(`. "example.org/v"; `+goKit, ofBoth), is: file(`. "example.org/v"; `+goKit2, ofBoth), want: maybe + ", _" + inside + ", n" + inside},
+		"the dot that it may be of":                     {was: file(`. "example.org/v"; `+goKit, ofBoth), is: file(`. "example.org/v2/v"; `+goKit, ofBoth), want: maybe},
+		"a package with a file that was not read": {
+			was: file(`. "math"; `+goKit, ofV), is: file(`. "math"; `+goKit2, ofV), beside: unread, want: maybe + ", _" + inside + ", n" + inside,
+		},
+		"a path with no dot whose end is no name of the file": {was: file(`. "math"; "lib/go-kit"`, ofKit), is: file(`. "math"; "lib/v2/go-kit"`, ofKit), want: maybe + ", n" + inside},
+		"another package beside a name with no capital": {
+			was: file(`. "math"; `+goKit+`; "example.org/tools"`, "var _ = Pi\n\nvar _ = tools.F\n\nconst n = len(kit.V.Names)"),
+			is:  file(`. "math"; `+goKit+`; "example.org/v2/tools"`, "var _ = Pi\n\nvar _ = tools.F\n\nconst n = len(kit.V.Names)"), want: "_" + inside,
+		},
+		"another package where the path tells the name and there is no dot": {
+			was: file(`"example.org/Kit"; "example.org/tools"`, "var _ = tools.F\n\nconst n = len(Kit.V.Names)"), is: file(`"example.org/Kit"; "example.org/v2/tools"`, "var _ = tools.F\n\nconst n = len(Kit.V.Names)"), want: "_" + inside,
+		},
+		"a name in what the check of Go leaves out": {
+			was: "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nvar V, W struct{ F [3]int }\n\nconst n = len([1]k.L[[len(V.F)]int]{}[0].X)\n\nconst N = n",
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nvar V, W struct{ F [3]int }\n\nconst n = len([1]k.L[[len(W.F)]int]{}[0].X)\n\nconst N = n", want: "N" + unsure + ", n" + inside,
+		},
+		"a path with no dot that is of no package of Go": {
+			was: file(`. "math"; "lib/strings"; "example.org/go-strings"`, "var _ = strings.F\n\n"+ofKit), is: file(`. "math"; "lib/v2/strings"; "example.org/go-strings"`, "var _ = strings.F\n\n"+ofKit),
+			beside: map[string]string{"go.mod": "module example.com/m\n\ngo 1.24\n\nrequire lib v0.0.0\n\nreplace lib => ../lib\n"}, want: maybe + ", _" + inside,
+		},
+	})
+}
+
 // A value of a package outside the project is not read, so what rests on it through the declarations of the package has no value that
 // can be compared: when one of these changed, it may be another.
 func TestAValueThatIsNotKnownMayBeAnotherWhenWhatItRestsOnChanged(t *testing.T) {
