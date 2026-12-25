@@ -3090,6 +3090,11 @@
   },
   "not_read": "A note of this run tells what was not read of the code: more packages may depend on it there."
  },
+ "test support": {
+  "why": "The name \"kit\" is that of test support (./tests/kit): each file there that is no test has a declaration that takes a type of a test, as testing.T or testing.TB, and no code of the product that was found imports it. It was read as test files are, so what a change of it would reach is not known.",
+  "test_support": true,
+  "candidates": []
+ },
  "whole": {
   "schema_version": 1,
   "project": "",

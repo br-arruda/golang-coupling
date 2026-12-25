@@ -674,6 +674,10 @@ test('a name that is of no package, or an answer that does not arrive, is told w
     assert.deepEqual(links(several.element('.failure').querySelector('.list')).map(link => link.replaceAll('/ ', '/')), [
         './internal/store -> #/impact/?package=internal%2Fstore&max-depth=2', './lib/store -> #/impact/?package=lib%2Fstore&max-depth=2'], 'and the limit stays');
     assert.ok(!several.text.includes('Search the packages'));
+    const support = await opened('#/impact/?package=kit', () => ({ status: 404, document: answerOf('test support') }));
+    assert.match(support.text, /There is no answer for this address The name "kit" is that of test support \(\.\/tests\/kit\): each file there .* is not known\. See all the packages/);
+    assert.equal(support.said, answers['test support'].why);
+    assert.ok(!support.text.includes('Search the packages'), 'which would find none');
     const wrong = await opened('#/impact/?max-depth=2', () => ({ status: 400, text: 'The address has to say the package that changes.\n' }));
     assert.match(wrong.text, /The address has to say the package that changes\. See all the packages/);
 

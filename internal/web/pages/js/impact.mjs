@@ -26,15 +26,16 @@ export function impactPage(panel, route, open, answer, screen) {
     const pkg = panel.packages.find(({ path }) => path === asked.package);
     return waitingPage(panel, {
         title: 'What a change may reach', waits: `Finding what a change of ${pkg ? nameInWords(pkg) : 'the package'} may reach…`, name: 'What a change may reach',
-        refused: { title: 'There is no answer for this address', next: waysFrom(asked, answer.candidates ?? [], open) },
+        refused: { title: 'There is no answer for this address', next: waysFrom(asked, answer, open) },
     }, answer);
 }
 
-/** Where to go from a name that is of no package, or of more than one: to what a change of each of these may reach, or to the search. */
-const waysFrom = ({ package: name, 'max-depth': steps, order }, candidates, open) => [
+/** Where to go from a name that is of no package, or of more than one: to what a change of each of these may reach, or to the search,
+ *  which finds no test support. */
+const waysFrom = ({ package: name, 'max-depth': steps, order }, { candidates = [], test_support: isTestSupport }, open) => [
     candidates.length ? listOf(candidates.map(({ path, name: shown }) => el('li', null, el('a', { href: impactOf(path, { steps, order }) }, path === '.' ? nameInWords({ path }) : pathParts(shown)))),
         FIRST_OF_A_LIST, FITTING, open, rows => el('ul', { id: FITTING, class: 'list' }, rows)) : null,
-    ways(!candidates.length && name && [`Search the packages for ${name}`, addressOf('search', name)], ['See all the packages', addressOf('overview')]),
+    ways(!candidates.length && !isTestSupport && name && [`Search the packages for ${name}`, addressOf('search', name)], ['See all the packages', addressOf('overview')]),
 ];
 
 function pageOfImpact(shown) {
