@@ -8,6 +8,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
@@ -63,7 +64,7 @@ func (c Comparison) heading(title string) string {
 	return fmt.Sprintf("%s\n"+
 		"═══════════════════════════════════════════════════════════\n"+
 		"Baseline: %s (%s)\nGrade: %s -> %s\n%sBalance Score delta: %s\n",
-		title, c.Baseline.Revision, ShortCommit(c.Baseline.Commit), changed.Before, changed.After,
+		title, legible.Name(c.Baseline.Revision), ShortCommit(c.Baseline.Commit), changed.Before, changed.After,
 		linesOf(c.Report.Reason.WorstCaseNote, c.Report.Cap()), deltaText(changed.ScoreDelta, 3))
 }
 
@@ -96,7 +97,7 @@ func (c Comparison) list(title string, names names, issues []balance.Change) str
 
 // notes are those of the pairs, and those of the analysis of the revision that the current one does not have.
 func (b Baseline) notes(current Summary) []manifest.Note {
-	notes := b.notesOfPairs(current, "the baseline")
+	notes := b.notesOfPairs(current, func(manifest.Naming) string { return "the baseline" })
 	for _, note := range b.Manifest.Notes {
 		if !slices.Contains(current.Manifest.Notes, note) {
 			notes = append(notes, note)
@@ -106,31 +107,33 @@ func (b Baseline) notes(current Summary) []manifest.Note {
 }
 
 // notesOfPairs are how the issues of now were found in the analysis of the revision, when the packages are not where they were
-// or not of the modules that they were, and what a resolved one says less than it seems to. The revision has this name.
-func (b Baseline) notesOfPairs(current Summary, revision string) []manifest.Note {
+// or not of the modules that they were, and what a resolved one says less than it seems to. The function names the revision.
+func (b Baseline) notesOfPairs(current Summary, revision func(in manifest.Naming) string) []manifest.Note {
 	var notes []manifest.Note
 	if changes := current.Project.ModuleChanges(b.Project); len(changes) > 0 {
-		notes = append(notes, manifest.Note{Name: "module-path", Text: toldChanges(changes, revision)})
+		notes = append(notes, manifest.NoteOf("module-path", func(in manifest.Naming) string { return toldChanges(changes, in, revision(in)) }))
 	}
 	if moves := current.Project.PackageMoves(b.Project); len(moves) > 0 {
-		notes = append(notes, manifest.Note{Name: "moved-packages", Text: toldMoves(moves, revision)})
+		notes = append(notes, manifest.NoteOf("moved-packages", func(in manifest.Naming) string { return toldMoves(moves, in, revision(in)) }))
 	}
-	inFormat := strings.ReplaceAll(revision, "%", "%%")
 	if resolved := len(b.Comparison.Resolved); resolved > 0 && current.Report.NotCheckedOut > 0 {
-		notes = append(notes, manifest.Note{Name: "resolved-issues", Text: numbered(resolved,
-			"%d issue of "+inFormat+" is told as resolved, and may be", "%d issues of "+inFormat+" are told as resolved, and may be") +
-			" in the Go files that are not in this checkout, which is sparse."})
+		notes = append(notes, manifest.NoteOf("resolved-issues", func(in manifest.Naming) string {
+			inFormat := strings.ReplaceAll(revision(in), "%", "%%")
+			return numbered(resolved,
+				"%d issue of "+inFormat+" is told as resolved, and may be", "%d issues of "+inFormat+" are told as resolved, and may be") +
+				" in the Go files that are not in this checkout, which is sparse."
+		}))
 	}
 	return notes
 }
 
-func toldChanges(changes []coupling.ModuleChange, revision string) string {
+func toldChanges(changes []coupling.ModuleChange, in manifest.Naming, revision string) string {
 	all := 0
 	for _, each := range changes {
 		all += each.Packages
 	}
 	named := startOf(changes, "%d more path", "%d more paths", func(each coupling.ModuleChange) string {
-		text := fmt.Sprintf("%s where it was %s", each.Now, each.Was)
+		text := fmt.Sprintf("%s where it was %s", in.Name(each.Now), in.Name(each.Was))
 		if len(changes) > 1 {
 			text += numbered(each.Packages, " (%d package)", " (%d packages)")
 		}
@@ -142,12 +145,12 @@ func toldChanges(changes []coupling.ModuleChange, revision string) string {
 }
 
 // toldMoves has the directories in brackets, so that the full stop never touches one: the analyzed directory is ".".
-func toldMoves(moves []coupling.PackageMove, revision string) string {
+func toldMoves(moves []coupling.PackageMove, in manifest.Naming, revision string) string {
 	revision = strings.ReplaceAll(revision, "%", "%%")
 	return numbered(len(moves), "%d package is in another directory than at "+revision+", with the same import path",
 		"%d packages are in other directories than at "+revision+", with the same import paths") +
 		" (" + startOf(moves, "%d more", "%d more", func(each coupling.PackageMove) string {
-		return fmt.Sprintf("%s where it was %s", each.Now, each.Was)
+		return fmt.Sprintf("%s where it was %s", in.Name(each.Now), in.Name(each.Was))
 	}) + "). An issue that the directories do not find there is looked for by the import paths of its packages."
 }
 

@@ -19,7 +19,7 @@ func (r Review) usesOf(declaration review.Declaration) []string {
 	of := changedName{declaration.Name, !isNameable(declaration)}
 	isGone, when := declaration.Change == review.Removed, ""
 	if isGone {
-		when = " at " + r.Revision
+		when = " at " + r.since()
 	}
 	var lines []string
 	switch {
@@ -92,7 +92,7 @@ type changedName struct {
 func (n changedName) users(users []review.User) []string {
 	var lines []string
 	for _, each := range users {
-		lines = append(lines, "    "+coupling.DirectoryName(each.Directory))
+		lines = append(lines, "    "+directoryName(each.Directory))
 		for _, reference := range each.References {
 			line := "      " + useLine(reference.In, reference.Reference)
 			if reference.Name != n.name {
@@ -114,7 +114,7 @@ func (r Review) reach(pkg review.Package) string {
 	}
 	when, direct, further := "", len(pkg.Dependents), len(pkg.Further)
 	if pkg.Is == review.Removed {
-		when = " at " + r.Revision
+		when = " at " + r.since()
 	}
 	var lines []string
 	switch {
@@ -126,7 +126,7 @@ func (r Review) reach(pkg review.Package) string {
 		lines = append(lines, fmt.Sprintf("Packages that depend on it%s: %d directly, and %d more through others — see --all", when, direct, further))
 	default:
 		lines = append(lines, fmt.Sprintf("Packages that depend on it%s: %d directly, and %d more through others:", when, direct, further))
-		lines = append(lines, listOf(pkg.Further, func(each review.Neighbour) string { return "  - " + coupling.DirectoryName(each.Directory) })...)
+		lines = append(lines, listOf(pkg.Further, func(each review.Neighbour) string { return "  - " + directoryName(each.Directory) })...)
 	}
 	if hasUnseenChange(pkg) {
 		text := "What the changes that are not visible reach inside the package was not followed"

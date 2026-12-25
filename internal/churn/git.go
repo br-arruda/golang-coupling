@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // The reasons why there is no history, for a report to say which.
@@ -30,7 +32,7 @@ func rootOf(path string) (string, error) {
 	}
 	root, err := git(path, "", "rev-parse", "--show-toplevel")
 	if errors.Is(err, ErrGitFailed) && !holdsRepository(path) {
-		return "", fmt.Errorf("%s is %w", path, ErrNoRepository)
+		return "", fmt.Errorf("%s is %w", legible.Name(path), ErrNoRepository)
 	}
 	return filepath.FromSlash(strings.TrimSuffix(root, "\n")), err
 }

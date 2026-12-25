@@ -7,6 +7,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // Dependencies is the text about what the project uses outside it. It closes as a trace does, since it shows no finding.
@@ -37,7 +38,7 @@ func (d Dependencies) heading() string {
 		notRead = "Not listed: " + numbered(d.Outside.NotRead, "%d package of the project itself that was not read",
 			"%d packages of the project itself that were not read")
 	}
-	return linesOf("External Dependency Coupling: "+d.Name, strings.Repeat("═", 59),
+	return linesOf("External Dependency Coupling: "+legible.Name(d.Name), strings.Repeat("═", 59),
 		fmt.Sprintf("External modules: %d  Direct references: %d", len(d.Outside.Modules), d.Outside.References()),
 		"Standard library: "+standard, notRead)
 }
@@ -53,7 +54,7 @@ func (d Dependencies) modules() string {
 	}
 	text := "Modules by Breadth:\n"
 	for at, module := range d.Outside.Modules {
-		text += fmt.Sprintf("%d. %s (%s; %s, %s, dominant: %s)\n   packages: %s\n", at+1, module.Path, versionsOf(module),
+		text += fmt.Sprintf("%d. %s (%s; %s, %s, dominant: %s)\n   packages: %s\n", at+1, legible.Name(module.Path), versionsOf(module),
 			d.shareOf(len(module.Users)), numbered(module.References, "%d reference", "%d references"), module.Strength, d.users(module))
 	}
 	return text
@@ -62,9 +63,9 @@ func (d Dependencies) modules() string {
 func versionsOf(module balance.OutsideModule) string {
 	versions := strings.Join(listOf(module.Required, func(each coupling.Requirement) string {
 		if each.Replaced {
-			return each.Version + " replaced"
+			return legible.Name(each.Version) + " replaced"
 		}
-		return each.Version
+		return legible.Name(each.Version)
 	}), ", ")
 	switch len(module.Required) {
 	case 0:
@@ -80,7 +81,7 @@ func versionsOf(module balance.OutsideModule) string {
 const maxUsers = 5
 
 func (d Dependencies) users(module balance.OutsideModule) string {
-	names := listOf(module.Users, d.Project.DisplayName)
+	names := listOf(module.Users, func(each coupling.Package) string { return nameOf(d.Project, each) })
 	if more := len(names) - maxUsers; more > 0 && !d.All {
 		return strings.Join(names[:maxUsers], ", ") + fmt.Sprintf(" and %d more — see --all", more)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // request is what a person asks for on the command line.
@@ -40,6 +41,9 @@ type request struct {
 	history *int
 	// changedSince is the revision from which a change is reviewed, empty for none.
 	changedSince string
+	// agent asks for the document for a coding agent, about the change or about the package in focus, which is empty for none.
+	agent bool
+	focus string
 	// web asks for the panel in the browser, at this port of the machine, and notOpen for the browser to be left alone.
 	web, notOpen bool
 	port         int
@@ -86,6 +90,7 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 		"print the modules outside the project that its packages use, the one that the most of\nthem use first (default: the report)")
 	asked.addHistory(flags)
 	asked.addReview(flags)
+	asked.addAgent(flags)
 	asked.addWeb(flags)
 	flags.BoolVarP(&asked.help, "help", "h", false, "print this help and exit")
 	flags.BoolVarP(&asked.version, "version", "V", false, "print the version, with its commit and the date of it, and exit")
@@ -116,12 +121,16 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 	if err := refuse(flags); err != nil {
 		return err
 	}
+	if r.agent && r.changedSince == "" && r.focus == "" {
+		return errors.New("--agent goes with --changed-since REF or --focus PACKAGE: of the whole project, --ai prints a short text for an " +
+			"agent and --json all that is known")
+	}
 	// The document has each issue with its severity, for the program to choose. A gate judges the Low ones too, and shows them
 	// only when they block. In a comparison, one that became a Medium one is worsened, and not new. A hotspot
 	// and a series count them, and so does the panel.
 	r.analysis.AllIssues = r.all || r.json || r.check || r.baseline != "" || r.changedSince != "" || r.hotspots != nil || r.history != nil || r.web
 	// Neither shows a finding nor a score, which are all that the history bears on, and reading it takes long.
-	r.analysis.WithoutHistory = r.analysis.WithoutHistory || r.trace != "" || r.deps
+	r.analysis.WithoutHistory = r.analysis.WithoutHistory || r.trace != "" || r.deps || r.focus != ""
 	switch flags.NArg() {
 	case 0:
 		return nil
@@ -130,7 +139,11 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 		r.analysis.Path, r.analysis.Typed = directoryOf(r.path), r.path
 		return nil
 	default:
-		return fmt.Errorf("the command takes one path at most, and it got %d: %s", flags.NArg(), strings.Join(flags.Args(), " "))
+		each := flags.Args()
+		for at := range each {
+			each[at] = legible.Name(each[at])
+		}
+		return fmt.Errorf("the command takes one path at most, and it got %d: %s", flags.NArg(), strings.Join(each, " "))
 	}
 }
 

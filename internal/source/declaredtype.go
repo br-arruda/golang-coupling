@@ -18,6 +18,11 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 	if isStruct {
 		declared.IsStruct = true
 		declared.Fields = structure.Fields.NumFields() // before the members are taken out of it
+		for _, field := range structure.Fields.List {
+			for _, name := range namesOfField(field) {
+				declared.Order = append(declared.Order, name.Name)
+			}
+		}
 	}
 	var members []part
 	if declared.Visible {

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -75,7 +76,7 @@ func SeriesOf(options Options, points int) (*Series, error) {
 	}
 	if len(commits) == 0 {
 		return nil, fmt.Errorf("%w in the last %s that changed a Go file or a go.mod in %s, tests aside",
-			churn.ErrNoCommit, churn.Span(options.months()), options.typed())
+			churn.ErrNoCommit, churn.Span(options.months()), legible.Name(options.typed()))
 	}
 	series := &Series{
 		Months: options.months(), Commits: len(commits), Behind: len(changed) - 1 - last, Oldest: branch.Commits[0], IsCut: branch.IsCut,

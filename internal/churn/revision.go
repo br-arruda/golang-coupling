@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // ErrNoRevision is why there is nothing to read of a revision.
@@ -38,10 +40,10 @@ func RevisionOf(path, name string) (Revision, error) {
 	}
 	ofTheIndex := strings.HasPrefix(name, ":") && !strings.HasPrefix(name, ":/") // which has files and no commit
 	if strings.HasPrefix(name, "-") || strings.HasPrefix(name, "^") || ofTheIndex {
-		return Revision{}, fmt.Errorf("the revision %s %w", name, ErrNoCommitName)
+		return Revision{}, fmt.Errorf("the revision %s %w", legible.Name(name), ErrNoCommitName)
 	}
 	if name == "" {
-		return Revision{}, fmt.Errorf("the revision %s %w", name, ErrNoRevision)
+		return Revision{}, fmt.Errorf("the revision %s %w", legible.Name(name), ErrNoRevision)
 	}
 	commit, err := git(root, "", "rev-parse", "--verify", "--quiet", name+"^{commit}")
 	if errors.Is(err, ErrGitFailed) {
@@ -53,13 +55,13 @@ func RevisionOf(path, name string) (Revision, error) {
 // whyMissing is the error of a name for which git gives no commit.
 func whyMissing(root, name string) error {
 	if _, err := git(root, "", "cat-file", "-e", name); err == nil || strings.Contains(name, "..") {
-		return fmt.Errorf("the revision %s %w", name, ErrNoCommitName)
+		return fmt.Errorf("the revision %s %w", legible.Name(name), ErrNoCommitName)
 	}
 	if commits := commitsThatStartWith(root, name); len(commits) > 1 {
 		return fmt.Errorf("the revision %s %w: git has %d commits that start so (%s); give more of the name of one",
-			name, ErrAmbiguous, len(commits), strings.Join(commits, ", "))
+			legible.Name(name), ErrAmbiguous, len(commits), strings.Join(commits, ", "))
 	}
-	return howToHave(root, name, fmt.Errorf("the revision %s %w", name, ErrNoRevision))
+	return howToHave(root, name, fmt.Errorf("the revision %s %w", legible.Name(name), ErrNoRevision))
 }
 
 // commitsThatStartWith gives the commits whose names start so, each with its day and the shortest name that is enough, the
@@ -95,11 +97,11 @@ func commitsThatStartWith(root, start string) []string {
 // howToHave adds to the error of a name that git does not know what gives the person the revision, when there is a sign of it.
 func howToHave(root, name string, missing error) error {
 	if remote := remoteBranch(root, name); remote != "" {
-		return fmt.Errorf("%w, but the branch %s of a remote does: give %s in its place", missing, remote, remote)
+		return fmt.Errorf("%w, but the branch %s of a remote does: give %s in its place", missing, legible.Name(remote), legible.Name(remote))
 	}
 	if isShallow(root) {
 		return fmt.Errorf("%w %s; fetch the whole history with `git fetch --unshallow`, "+
-			"or with `fetch-depth: 0` in the checkout of a GitHub workflow", ErrShallow, name)
+			"or with `fetch-depth: 0` in the checkout of a GitHub workflow", ErrShallow, legible.Name(name))
 	}
 	return missing
 }

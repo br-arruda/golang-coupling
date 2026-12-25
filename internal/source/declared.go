@@ -30,6 +30,8 @@ type Declared struct {
 	Whole string
 	// Members are the names of them, in the order in which the type has them, when the order can matter.
 	Members []string
+	// Order has the names of all the fields of a struct as it has them, those that are not exported too.
+	Order []string
 	// Types are what others see of the type of each member.
 	Types []string
 	// IsStruct says that it is a type written as a struct, and Fields how many fields that has, those that are not exported too.
@@ -46,12 +48,12 @@ type Declared struct {
 	Line int
 }
 
-// SameOrder says whether the members that both versions of a type have come in the same order.
+// SameOrder says whether the fields that both versions of a struct have come in the same order.
 func SameOrder(a, b Declared) bool {
-	inBoth := func(members, others []string) []string {
-		return slices.DeleteFunc(slices.Clone(members), func(name string) bool { return !slices.Contains(others, name) })
+	inBoth := func(fields, others []string) []string {
+		return slices.DeleteFunc(slices.Clone(fields), func(name string) bool { return !slices.Contains(others, name) })
 	}
-	return slices.Equal(inBoth(a.Members, b.Members), inBoth(b.Members, a.Members))
+	return slices.Equal(inBoth(a.Order, b.Order), inBoth(b.Order, a.Order))
 }
 
 // SameUnkeyed says whether a literal with no keys that another package could write of the first version of a struct has each

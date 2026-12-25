@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
 )
 
 // StrongCouplings finds the strong couplings to a distant package of the project. Each one is High unless its volatility
@@ -214,7 +215,7 @@ func nameFor(written coupling.Writes, each coupling.WrittenType) string {
 	if each.Package == written.Target {
 		return each.Name
 	}
-	return each.Package.ImportPath + "." + each.Name
+	return legible.Name(each.Package.ImportPath + "." + each.Name)
 }
 
 // typesNamed is how many types a finding names.
@@ -278,9 +279,9 @@ func notFoundOfWritten(project *coupling.Project, c coupling.Coupling, written c
 	for _, each := range written.Types {
 		switch traits, _ := project.Traits(each.Package); {
 		case slices.Contains(traits.Unfound.Names, each.Name):
-			found = append(found, each.Package.ImportPath+"."+each.Name+" was not found in what was read")
+			found = append(found, legible.Name(each.Package.ImportPath+"."+each.Name)+" was not found in what was read")
 		case each.Package != c.Target && project.RestsOnTheWay(c, each.Package, each.Name):
-			found = append(found, "a type that "+each.Package.ImportPath+"."+each.Name+" rests on was not found in what was read")
+			found = append(found, "a type that "+legible.Name(each.Package.ImportPath+"."+each.Name)+" rests on was not found in what was read")
 		}
 	}
 	return found
@@ -312,7 +313,7 @@ func oneOf(variables int, word string) string {
 
 // withPlace says what a strong reference does, to what and where.
 func withPlace(reference coupling.Reference) string {
-	return fmt.Sprintf("%s %s at %s:%d", strongKinds[reference.Kind].use, reference.Name, reference.File, reference.Line)
+	return fmt.Sprintf("%s %s at %s:%d", strongKinds[reference.Kind].use, reference.Name, legible.Name(reference.File), reference.Line)
 }
 
 // whatIsStrong names a reference with its place, and counts the strong ones of the coupling.
@@ -377,7 +378,7 @@ func origins(evidence coupling.CouplingEvidence, level coupling.Volatility) []st
 	for _, each := range evidence.Types {
 		if each.Volatility() == level {
 			found = append(found, fmt.Sprintf("%s volatility of %s, which has the %s %s that the write depends on, %s",
-				strings.ToLower(string(level)), each.Package.ImportPath, cmp.Or(string(each.Gives), "type"), each.Name, basisOf(each.VolatilityEvidence)))
+				strings.ToLower(string(level)), legible.Name(each.Package.ImportPath), cmp.Or(string(each.Gives), "type"), each.Name, basisOf(each.VolatilityEvidence)))
 		}
 	}
 	return found

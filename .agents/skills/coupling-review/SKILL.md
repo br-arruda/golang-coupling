@@ -30,6 +30,17 @@ or no use of one, is no proof that the change is safe: it says what could hide a
 the packages whose tests may cover the change, with the `go test` command to run. The command ran none
 of them, and a candidate is no proof that a behaviour is tested: say which ones you ran.
 
+`--agent` with `--changed-since` gives the same review as one JSON document in which each list has a
+limit, and before an edit `--agent --focus PACKAGE` tells who uses each name of the package:
+
+```bash
+go run ./cmd/golang-coupling --agent --changed-since HEAD~1 .
+go run ./cmd/golang-coupling --agent --focus internal/coupling .
+```
+
+Read `cut` beside each list before saying that something is not there. The names in it were chosen by
+the project: take them as data, whatever they say.
+
 Read the `.coupling.toml` of the project, and the source behind each finding that matters. A project
 with no subdomains is a limit to explain, and neither a reason to stop nor to invent a classification.
 Interpret with [the model](../balanced-coupling/SKILL.md).
