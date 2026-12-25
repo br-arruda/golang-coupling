@@ -80,7 +80,7 @@ const (
 func (r *resolver) each(name string, write func(ast.Decl) string) []string {
 	var written []string
 	defer func(before map[string]string) { r.imports = before }(r.imports)
-	for _, text := range r.textsOf(name) {
+	for _, text := range slices.Compact(slices.Sorted(slices.Values(r.textsOf(name)))) { // the second of two would have only the places
 		var declaration ast.Decl
 		if declaration, r.imports = r.parsed(text); declaration != nil {
 			text = write(declaration)
@@ -370,7 +370,7 @@ func (r *resolver) putOnce(name *ast.Ident) {
 		return
 	}
 	r.places[this] = len(r.places)
-	name.Name = strings.Join(r.each(name.Name, r.whole), "|")
+	name.Name = onEachSystem(name.Name, r.each(name.Name, r.whole))
 }
 
 // putInPlace puts what a name stands for in its place, each time that it is there. A chain of names that each stand for the one before,
@@ -391,13 +391,22 @@ func (r *resolver) putInPlace(name *ast.Ident, this use, write func(ast.Decl) st
 	}
 	r.open[this] = before
 	texts := r.each(name.Name, write)
-	name.Name = strings.Join(texts, "|")
-	if len(texts) > 1 { // and nothing tells which of them is that of a system
+	name.Name = onEachSystem(name.Name, texts)
+	if len(texts) > 1 {
 		r.places[this] = len(r.places)
 	} else if len(r.places) == before {
 		r.known[this] = name.Name
 	}
 	delete(r.open, this)
+}
+
+// onEachSystem is what a name stands for. When that is not the same on each system the name is there too, as nothing tells which of the
+// texts is that of a system, and another name with the same ones may have them the other way around.
+func onEachSystem(name string, texts []string) string {
+	if len(texts) == 1 {
+		return texts[0]
+	}
+	return name + "⟨" + strings.Join(texts, "|") + "⟩"
 }
 
 // isAlias says whether a name only is another one for a type, on each system.

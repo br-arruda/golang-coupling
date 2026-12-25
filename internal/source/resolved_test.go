@@ -223,22 +223,34 @@ func TestANameThatFilesForTwoSystemsDeclareIsTheSameByItsNameAlone(t *testing.T)
 	resolved := func(signature string) []string {
 		texts := map[string][]string{
 			"A": {signature}, "n": {"const n = 2", "const n = 4"}, "m": {"const m = 4", "const m = 2"}, "N": {"const N = n"},
-			"P": {"type P = int", "type P = string"}, "Q": {"type Q = string", "type Q = int"}, "R": {"type R = P"}, "one": {"const one = 1", "const one = 1"},
+			"P": {"type P = int", "type P = string"}, "Q": {"type Q = string", "type Q = int"}, "R": {"type R = P"}, "t": {"type t int", "type t string"}, "u": {"type u string", "type u int"},
+			"f": {"func f() int", "func f() string"}, "g": {"func g() string", "func g() int"}, "v": {"var v = n", "var v = n"}, "one": {"const one = 1", "const one = 1"},
 		}
 		return source.Resolved("A", "", func(name string) []string { return texts[name] })
 	}
 	for name, versions := range map[string][2]string{
 		"a constant": {"func A([n]int, [n]int)", "func A([n]int, [m]int)"},
 		"an alias":   {"func A(P, []P)", "func A(P, []Q)"},
+		"two constants in the place of each other":     {"func A([n]int, [m]int)", "func A([m]int, [n]int)"},
+		"a constant that is the other one":             {"func A([n]int)", "func A([m]int)"},
+		"a constant in a value":                        {"var A = n", "var A = m"},
+		"a constant behind another":                    {"var A = N", "var A = m"},
+		"two aliases in the place of each other":       {"func A(P, Q)", "func A(Q, P)"},
+		"an alias that is the other one":               {"func A(P)", "func A(Q)"},
+		"two types in the place of each other":         {"func A(t, u)", "func A(u, t)"},
+		"a type that is the other one":                 {"var A []t", "var A []u"},
+		"what a function gives that is called":         {"var A = f()", "var A = g()"},
+		"what a function is that a variable is set to": {"var A = f", "var A = g"},
 	} {
 		if before, after := resolved(versions[0]), resolved(versions[1]); slices.Equal(before, after) {
 			t.Errorf("%s: %q is that of both", name, before)
 		}
 	}
 	for name, versions := range map[string][2]string{
-		"another name for the constant":          {"func A([n]int, [n]int)", "func A([N]int, [n]int)"},
-		"another name for the alias":             {"func A(P, []P)", "func A(R, []P)"},
-		"a constant that is the same everywhere": {"func A([one]int, [one]int, [n]int, [n]int)", "func A([1]int, [1]int, [n]int, [n]int)"},
+		"another name for the constant":               {"func A([n]int, [n]int)", "func A([N]int, [n]int)"},
+		"a variable set to the constant, by its name": {"var A = v", "var A = n"},
+		"another name for the alias":                  {"func A(P, []P)", "func A(R, []P)"},
+		"a constant that is the same everywhere":      {"func A([one]int, [one]int, [n]int, [n]int)", "func A([1]int, [1]int, [n]int, [n]int)"},
 	} {
 		if before, after := resolved(versions[0]), resolved(versions[1]); !slices.Equal(before, after) {
 			t.Errorf("%s: it is %q and then %q", name, before, after)
