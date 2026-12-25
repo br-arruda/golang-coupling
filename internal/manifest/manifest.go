@@ -115,6 +115,8 @@ type Facts struct {
 	Outside []string
 	// TypeErrors are the packages with errors of types.
 	TypeErrors []string
+	// Unchecked are the packages with declarations whose types Go could not check, as its own check fails on them.
+	Unchecked []string
 	// ImportCycles are the cycles of imports, each as "a -> b -> a".
 	ImportCycles []string
 	// Untied are the files with names of packages that could not be tied to one of their imports, and UntiedNames is the

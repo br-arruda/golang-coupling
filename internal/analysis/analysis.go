@@ -159,6 +159,7 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	facts := factsOf(settings, found, reading, history, noHistory)
 	notRead := unreadIn(settings, found.Root, reading.Unread)
 	project.SetPackagesNotRead(len(notRead.ofProject()), len(notRead.ofAnother))
+	project.SetPackagesNotChecked(len(reading.Unchecked))
 	facts.LackingVersions = lackingIn(notDescribed)
 	facts.TiesNotRead = tiesNotRead
 	return &Analysis{

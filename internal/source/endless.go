@@ -15,15 +15,18 @@ import (
 // The rule is the one of Go, an "instantiation cycle": a type parameter reaches itself through the arguments of the types,
 // and is made larger on the way. Without such a cycle a type has a finite number of instances, so no code that compiles has a
 // field here. Go looks for it only when nothing else is wrong, and here most packages have names that were not read.
-func (r *reader) endlessIn(pkg *unit, files []syntax) []*ast.Field {
+// It says whether the check that tells it ended.
+func (r *reader) endlessIn(pkg *unit, files []*ast.File) (endless []*ast.Field, isEnded bool) {
 	embedded := embeddedInstances(files)
 	if len(embedded) == 0 {
-		return nil
+		return nil, true
 	}
 	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Instances: map[*ast.Ident]types.Instance{}}
-	r.checkWithNamed(embedded, pkg, files, info, func(error) {})
+	if _, isEnded = r.checkWithNamed(embedded, pkg, files, info, func(error) {}); !isEnded {
+		return nil, false
+	}
 	growing := growingInstances(info)
-	return slices.DeleteFunc(embedded, func(field *ast.Field) bool { return !namesAnyOf(field.Type, growing) })
+	return slices.DeleteFunc(embedded, func(field *ast.Field) bool { return !namesAnyOf(field.Type, growing) }), true
 }
 
 // isOfEndless says whether an error is of one of these fields. Each is counted by itself, as Go tells an instantiation cycle only
@@ -39,10 +42,10 @@ func isOfEndless(mistake types.Error, endless []*ast.Field) bool {
 
 // embeddedInstances are the embedded fields of the generic types that are an instance of one. The others embed the same type
 // for any argument.
-func embeddedInstances(files []syntax) []*ast.Field {
+func embeddedInstances(files []*ast.File) []*ast.Field {
 	var embedded []*ast.Field
 	for _, file := range files {
-		ast.Inspect(file.tree, func(node ast.Node) bool {
+		ast.Inspect(file, func(node ast.Node) bool {
 			spec, ok := node.(*ast.TypeSpec)
 			if !ok {
 				return true

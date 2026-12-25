@@ -50,6 +50,8 @@ type Project struct {
 	packagesNotRead int
 	// packagesOfAnother is how many more a module lacks and another one with its path has, where nothing tells which of the two is used.
 	packagesOfAnother int
+	// packagesNotChecked is how many packages of it have code whose types could not be checked.
+	packagesNotChecked int
 	// isSparseNotAsked and sparseNotAskedBelow are what SetSparseNotAsked told.
 	isSparseNotAsked    bool
 	sparseNotAskedBelow int
@@ -130,6 +132,12 @@ func (p *Project) SetPackagesNotRead(packages, ofAnother int) {
 func (p *Project) PackagesNotRead() (packages, ofAnother int) {
 	return p.packagesNotRead, p.packagesOfAnother
 }
+
+// SetPackagesNotChecked tells the project how many packages of it have code whose types could not be checked.
+func (p *Project) SetPackagesNotChecked(packages int) { p.packagesNotChecked = packages }
+
+// PackagesNotChecked is that number, 0 when it was not told.
+func (p *Project) PackagesNotChecked() int { return p.packagesNotChecked }
 
 // SetSparseNotAsked tells the project of the sparse checkouts that git could not be asked about, so that nobody knows which files
 // they leave out: whether the one of the analyzed directory is, and how many of the repositories below it are.
