@@ -137,7 +137,7 @@ func (u *user) explainBy(of declaredWith, why reason) {
 // explainByImport keeps the reason that a name of this package gives, which was not found in what was read of it.
 func (u *user) explainByImport(of declaredWith, importPath, name string) {
 	pkg, isOfProject := u.target(importPath), u.byPath[importPath] != nil
-	if unread := u.unreadAt(importPath); unread != nil {
+	if unread := u.unreadFor(u.pkg, importPath); unread != nil {
 		pkg, isOfProject = unread.pkg, true
 	}
 	if !isOfProject || u.isTrusted(importPath, u.pkg) {
@@ -260,7 +260,7 @@ func pathOf(object types.Object) string {
 // import that is not used, so with more names than imports some are of what was not read of this package.
 func (u *user) explainByAny(uses []nameUse, imports []*imported) {
 	isUnfound := !u.pkg.isWhole() && len(u.undeclared) > len(imports)
-	mayBeOfProject := slices.ContainsFunc(imports, func(each *imported) bool { return u.unreadAt(each.path) != nil })
+	mayBeOfProject := slices.ContainsFunc(imports, func(each *imported) bool { return u.unreadFor(u.pkg, each.path) != nil })
 	for _, each := range uses {
 		u.explainBy(each.of, reason{isOutside: !mayBeOfProject, isUntold: mayBeOfProject, isUnfound: isUnfound})
 	}

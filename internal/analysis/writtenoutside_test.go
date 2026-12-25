@@ -48,14 +48,19 @@ func TestAWriteOfWhatIsWorkedOutFromCodeOfOutsideIsWeighedByWhatWasRead(t *testi
 		"an array with a length from outside":          {"import \"syscall\"\n\ntype T struct{ N int }\n\nvar X [syscall.O_CREAT]T", "hub.X[0].N = 1", "", nil, balance.Low, stable(", nor the type T, which this write depends on")},
 		"a field that a type from outside gives":       {withHTTP, "hub.X.Addr = \"\"", "", nil, balance.Low, stable(", nor the type S, which this write depends on")},
 		"a field that a type from outside gives, with a file of the hub left out": {withHTTP, "hub.X.Addr = \"\"", "hub/left.go", nil, balance.Low, stable(", nor the type S, which this write depends on")},
+
 		"a copy of what was left out":                        {withDep + "var y []dep.S\n\nvar X = slices.Clone(y)", "hub.X = nil", "dep/**", nil, balance.High, untold},
 		"a copy of what a method gives that was left out":    {withDep + "type T struct{ dep.S }\n\nvar y T\n\nvar X = slices.Clone(y.All())", "hub.X = nil", "dep/**", nil, balance.High, untold},
 		"a copy of what a function gives that was left out":  {withDep + "func all() []dep.S { return nil }\n\nvar X = slices.Clone(all())", "hub.X = nil", "dep/**", nil, balance.High, untold},
 		"a field of a copy, of what was left out":            {withDep + "type T struct{ In dep.S }\n\nvar y []T\n\nvar X = slices.Clone(y)", "hub.X[0].In.B = 1", "dep/**", nil, balance.High, untold},
 		"a field of a copy, beside what was left out":        {withDep + "type T struct{ In dep.S; N int }\n\nvar y []T\n\nvar X = slices.Clone(y)", "hub.X[0].N = 1", "dep/**", nil, balance.Low, stable(", nor the type T, which this write depends on, nor the variable y, which the variable is set from")},
 		"a field of a copy, that what was left out may give": {withDep + "type T struct{ dep.S }\n\nvar y []T\n\nvar X = slices.Clone(y)", "hub.X[0].B = 1", "dep/**", nil, balance.High, untold},
+
 		"what one of two type arguments has": {"import \"net/http\"\n\ntype T struct{ N NUMBER }\n\ntype Two[A, B any] struct{ In []A; Out B }\n\nvar X Two[T, http.Client]", "hub.X.In[0].N = 1", "", nil, balance.High,
 			changed + "T, which this write depends on)."},
+		"a type of a package that only a published version has": {"import \"example.com/lib/gone\"\n\nvar X gone.T", "hub.X.N = 1", "", map[string]string{
+			"go.mod": "module example.com/shop\n\nrequire example.com/lib v1.0.0\n", "lib/go.mod": "module example.com/lib\n", "lib/lib.go": "package lib\n",
+		}, balance.Low, stable("")},
 		"a type of a package of a module that is put here, and that is not there": {"import \"example.com/lib/gone\"\n\nvar X gone.T", "hub.X.N = 1", "", map[string]string{
 			"go.mod": "module example.com/shop\n\nrequire example.com/lib v1.0.0\n\nreplace example.com/lib => ./lib\n", "lib/go.mod": "module example.com/lib\n", "lib/lib.go": "package lib\n",
 		}, balance.High, untold},
@@ -77,9 +82,19 @@ func TestAWriteOfWhatIsWorkedOutFromCodeOfOutsideIsWeighedByWhatWasRead(t *testi
 		"a copy of a variable in a file that was left out": {"import \"slices\"\n\nvar X = slices.Clone(y)", "hub.X = nil", "hub/left.go", map[string]string{
 			"hub/left.go": "package hub\n\nvar y []int\n",
 		}, balance.High, untold},
+
 		"a field of a type that is defined as one that is worked out": {"import \"net/http\"\n\ntype Box[V any] struct{ In V; N U }\n\ntype U struct{ C NUMBER }\n\ntype A = Box[http.Client]\n\ntype B A\n\nvar X *B", "hub.X.N.C = 1", "", nil, balance.High,
 			changed + "U, which this write depends on)."},
-		"a mistake before a dot, with all that is read":                              {"import \"slices\"\n\nvar X = slices.Clone(nowhere.F)", "hub.X = nil", "", nil, balance.Low, stable("")},
+		"a mistake, with a package that only a published version has": {"import _ \"example.com/lib/gone\"\n\nvar X Nowhere", "hub.X.N = 1", "", map[string]string{
+			"go.mod": "module example.com/shop\n\nrequire example.com/lib v1.0.0\n", "lib/go.mod": "module example.com/lib\n", "lib/lib.go": "package lib\n",
+		}, balance.Low, stable("")},
+		"a type of a module that only the hub requires, with the path of the project in front": {"import \"example.com/shop/api/gone\"\n\nvar X gone.T", "hub.X.N = 1", "", map[string]string{
+			"hub/go.mod": "module example.com/shop/hub\n\nrequire example.com/shop/api v1.0.0\n",
+		}, balance.Low, stable("")},
+		"a mistake before a dot, with all that is read": {"import \"slices\"\n\nvar X = slices.Clone(nowhere.F)", "hub.X = nil", "", nil, balance.Low, stable("")},
+		"a type of one of two packages that only a published version has, under names that no path tells": {"import (\n\t\"example.com/lib/one\"\n\t\"example.com/lib/two\"\n)\n\nvar X alpha.T\n\nvar _ beta.T", "hub.X.N = 1", "", map[string]string{
+			"go.mod": "module example.com/shop\n\nrequire example.com/lib v1.0.0\n", "lib/go.mod": "module example.com/lib\n", "lib/lib.go": "package lib\n",
+		}, balance.Low, stable("")},
 		"a type of one of two packages from outside, under names that no path tells": {"import (\n\t\"example.org/one\"\n\t\"example.org/two\"\n)\n\nvar X alpha.T\n\nvar _ beta.T", "hub.X.N = 1", "hub/left.go", nil, balance.Low, stable("")},
 		"a type of a module that is put here, with nothing of it here": {"import \"example.com/lib/gone\"\n\nvar X gone.T", "hub.X.N = 1", "", map[string]string{
 			"go.mod": "module example.com/shop\n\nrequire example.com/lib v1.0.0\n\nreplace example.com/lib => ./lib\n",

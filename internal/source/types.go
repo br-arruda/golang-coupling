@@ -42,6 +42,8 @@ type reader struct {
 	// names of its types that a write goes through.
 	asked  map[asked]bool
 	unread map[string]*unread
+	// requirements are what the go.mod files ask for, nil until one is looked at.
+	requirements *Requirements
 	// found is what there was to read.
 	found *Discovery
 	// lacksSome says that a part of the project was not read, so that a type that nothing explains may be of it.
@@ -263,7 +265,7 @@ func (i importer) Import(importPath string) (*types.Package, error) {
 	}
 	i.importsOutside = true
 	i.asked[asked{i.to.identity(), importPath}] = true
-	i.lacksSome = i.lacksSome || i.unreadAt(importPath) != nil
+	i.lacksSome = i.lacksSome || i.unreadFor(i.to, importPath) != nil
 	return emptyPackage(importPath, "not read: "+importPath), nil
 }
 

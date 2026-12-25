@@ -108,6 +108,24 @@ func (r *reader) unreadAt(importPath string) *unread {
 	return found
 }
 
+// unreadFor is unreadAt for a package that another one imports, and nil when that one is built with a published version of the
+// module: the code is then from outside the project, whatever the project has of the module.
+func (r *reader) unreadFor(by *unit, importPath string) *unread {
+	found := r.unreadAt(importPath)
+	if found == nil {
+		return nil
+	}
+	if r.requirements == nil {
+		all := r.found.Requirements()
+		r.requirements = &all
+	}
+	required, own := r.requirements.For(by.identity(), importPath)
+	if module, _ := r.found.ModuleOf(importPath); own && r.requirements.arePublished(by.identity(), module) || required.Path != "" && !required.Replaced {
+		return nil
+	}
+	return found
+}
+
 // placeOf is the module of the project that an import path falls in, whether or not a package of that module was read, with
 // the directory of the package. A module that is not there is of the project when a go.mod or a go.work puts a directory in its
 // place.
