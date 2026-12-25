@@ -2,7 +2,6 @@ package balance
 
 import (
 	"cmp"
-	"maps"
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -22,6 +21,9 @@ type Unsure struct {
 	// Lacking are the couplings that the code of the revision has through what its files do not have, by the import paths there.
 	// Each may be one more than those that the revision shows, whatever became of its packages.
 	Lacking map[Ends]bool
+	// Hidden are the couplings of which a write of the revision went through a type that was not found there. The severity of the issue
+	// about one may have been more than what the revision shows.
+	Hidden map[Ends]bool
 }
 
 func (u Unsure) has(ends Ends) bool {
@@ -33,19 +35,6 @@ func (u Unsure) has(ends Ends) bool {
 func (u Unsure) isKnown(issue Issue) bool {
 	return issue.isOfStrongCoupling() && u.OnlyRead[Ends{issue.Source, issue.Target}] &&
 		!u.Packages[issue.Source] && !u.Packages[issue.Target]
-}
-
-// lacksWayOf says whether the severity that the issue about a strong coupling had at the revision may be less than what it was: a
-// write there goes through something that was not found, and the code of its package used names that the files of the revision do not
-// have.
-func (u Unsure) lacksWayOf(change Change, before *coupling.Project) bool {
-	isLacking := func(each Ends) bool { return each.Source == change.Source }
-	if !change.Was.isOfStrongCoupling() || !slices.ContainsFunc(slices.Collect(maps.Keys(u.Couplings)), isLacking) {
-		return false
-	}
-	return slices.ContainsFunc(before.Couplings(), func(each coupling.Coupling) bool {
-		return each.Source.ImportPath == change.Was.Source && each.Target.ImportPath == change.Was.Target && before.LacksOnTheWay(each)
-	})
 }
 
 // isOfStrongCoupling says whether the issue is about one strong coupling.
@@ -64,7 +53,7 @@ func (i Issue) isOfStrongCoupling() bool {
 //
 // Every issue rests also on the packages that it names, when nobody knows what one of them was.
 func (c Comparison) SetAside(unsure Unsure, before, after *coupling.Project, limits Limits) Comparison {
-	if len(unsure.Packages)+len(unsure.Couplings)+len(unsure.Lacking) == 0 {
+	if len(unsure.Packages)+len(unsure.Couplings)+len(unsure.Lacking)+len(unsure.Hidden) == 0 {
 		return c
 	}
 	hubs := hubs{unsure, before, after, limits}
@@ -80,7 +69,7 @@ func (c Comparison) SetAside(unsure Unsure, before, after *coupling.Project, lim
 	})
 	c.Worsened = slices.DeleteFunc(slices.Clone(c.Worsened), func(each Change) bool {
 		isOne := !unsure.isKnown(each.Issue) && isUnsure(each.Issue, func(of hub) bool { return of.mayHaveBeenAsBad(each) })
-		return addWhen(isOne || unsure.lacksWayOf(each, before), &aside, each.Issue)
+		return addWhen(isOne || each.isOfStrongCoupling() && unsure.Hidden[Ends{each.Source, each.Target}], &aside, each.Issue)
 	})
 	c.Resolved = slices.DeleteFunc(slices.Clone(c.Resolved), func(each Issue) bool {
 		return addWhen(isUnsure(each, hub.mayHaveBeenNone), &resolved, each)

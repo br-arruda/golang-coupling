@@ -491,6 +491,7 @@ func TestAnIssueThatRisesIsWorseOnlyWhereTheRevisionShowsWhatItWas(t *testing.T)
 		"a write that went through a type that is gone":    {"println(gen.K); gen.Q.F = 1", rises, false, false},
 		"and through one that is gone of the core":         {"println(gen.K); gen.S.F = 1", rises, false, false},
 		"a write of the whole of a value of such a type":   {"println(gen.K); gen.Q = gen.Q", rises, false, false},
+		"a write through such a type alone":                {"gen.R.F = 1", rises, false, false},
 		"nothing that is gone":                             {"gen.W = 1", "gen.W = 1; " + rises, true, true},
 	}
 	directories := inDirectories(cases)
@@ -504,7 +505,7 @@ func TestAnIssueThatRisesIsWorseOnlyWhereTheRevisionShowsWhatItWas(t *testing.T)
 				"lib/lib.go":  "package lib\n\ntype T struct{ F int }\n",
 				"lib/z.pb.go": "package lib\n\ntype Z struct{ F int }\n",
 				"gen/kept.go": "package gen\n\nimport \"example.com/shop/lib\"\n\nvar W int\n\nvar V lib.T\n\nvar S lib.Z\n",
-				"gen/rest.go": "package gen\n\nvar Q L\n",
+				"gen/rest.go": "package gen\n\nvar Q, R L\n",
 				"gen/x.pb.go": "package gen\n\nimport \"example.com/shop/lib\"\n\nconst K = 1\n\nvar G int\n\ntype L = lib.T\n"}
 			now := together(files, map[string]string{"web/web.go": web(test.now), "gen/rest.go": "", "gen/kept.go": "package gen\n\nimport \"example.com/shop/lib\"\n\nvar W int\n\nvar V lib.T\n"})
 			for _, gone := range []string{"gen/rest.go", "gen/x.pb.go", "lib/z.pb.go"} {
