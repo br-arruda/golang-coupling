@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 // The sign that is read from the files of git has to say what git says of the same checkout where it reads it.
@@ -65,7 +66,7 @@ func TestTheSignOfASparseCheckoutThatGitRefusesIsWhatGitTellsWhereItReadsIt(t *t
 					t.Fatalf("git says that %s lacks %q (error %v), want some: %t", place, lacks.Files, err, want)
 				}
 			}
-			t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+			gittest.RefuseRepositories(t)
 			for place, want := range map[string]bool{clone.dir: test.ofClone, linked.dir: test.ofLinked} {
 				_, _, err := churn.NotCheckedOut(place)
 
@@ -160,7 +161,7 @@ func TestAListThatMayTakeEverythingIsTakenAsOneThatDoesNot(t *testing.T) {
 	if _, lacks, err := churn.NotCheckedOut(r.dir); err != nil || len(lacks.Files) > 0 {
 		t.Fatalf("git leaves out %q (error %v), want nothing", lacks.Files, err)
 	}
-	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+	gittest.RefuseRepositories(t)
 	_, _, err := churn.NotCheckedOut(r.dir)
 
 	if got, isRefused := churn.RefusalAt(filepath.Join(r.dir, "a"), err); !isRefused || !got.IsSparse {

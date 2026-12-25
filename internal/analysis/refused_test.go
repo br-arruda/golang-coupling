@@ -8,20 +8,8 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
-
-// refuseThoseBelow makes git refuse every repository but the one of the project, as those of another person.
-func refuseThoseBelow(t *testing.T, project string) {
-	t.Helper()
-	real, err := filepath.EvalSymlinks(project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	settings := filepath.Join(t.TempDir(), "one.gitconfig")
-	write(t, settings, "[safe]\n\tdirectory = \""+filepath.ToSlash(real)+"\"\n")
-	t.Setenv("GIT_CONFIG_GLOBAL", settings)
-	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
-}
 
 // everySide gives the analysis of the project, that of its last commit and that of the last point of its history.
 func everySide(t *testing.T, project string) map[string]*analysis.Analysis {
@@ -84,7 +72,7 @@ func TestARepositoryBelowThatGitRefusesIsToldAndHoldsTheGradeWhenItIsSparse(t *t
 			}
 			lookOnlyIn(t, place, "a")
 			t.Run("sparse", func(t *testing.T) {
-				refuseThoseBelow(t, project)
+				gittest.RefuseRepositories(t, project)
 				expect("sparse", ofAnotherOwner+sparse+remedy, 1, balance.GradeB)
 				wantNoChange(t, project, 0)
 			})
@@ -93,7 +81,7 @@ func TestARepositoryBelowThatGitRefusesIsToldAndHoldsTheGradeWhenItIsSparse(t *t
 				t.Fatal(err)
 			}
 			t.Run("whole", func(t *testing.T) {
-				refuseThoseBelow(t, project)
+				gittest.RefuseRepositories(t, project)
 				expect("no more sparse", ofAnotherOwner+remedy, 0, balance.GradeA)
 				wantNoChange(t, project, 0)
 			})
@@ -140,7 +128,7 @@ func TestARepositoryThatGitRefusesIsNotToldWhereNothingOfItIsOfTheProject(t *tes
 			project := repositoryOf(t, files)
 			git(t, project, "clone", "--quiet", repositoryOf(t, inside), "gen")
 			lookOnlyIn(t, filepath.Join(project, "gen"), "a")
-			refuseThoseBelow(t, project)
+			gittest.RefuseRepositories(t, project)
 
 			for side, got := range everySide(t, project) {
 				if note := noteNamed(got.Manifest, "repositories-of-another-owner"); note != "" || got.Report.SparseNotAskedBelow != 0 {
@@ -156,7 +144,7 @@ func TestARepositoryThatGitRefusesIsNotToldOfARevisionThatDidNotHaveIt(t *testin
 	project := repositoryOf(t, shopOfParts(nil))
 	git(t, project, "clone", "--quiet", repositoryOf(t, partOfTheShop), "gen")
 	lookOnlyIn(t, filepath.Join(project, "gen"), "a")
-	refuseThoseBelow(t, project)
+	gittest.RefuseRepositories(t, project)
 
 	now, then, _, _ := comparedWith(t, project, "HEAD")
 
@@ -173,7 +161,7 @@ func TestARepositoryThatGitRefusesIsToldWhereTheProjectIsBuiltWithAModuleInIt(t 
 		"go.mod": "module example.com/tool\n", "g.go": "package tool\n", "lib/go.mod": "module example.com/lib\n", "lib/a/a.go": "package a\n\nfunc F() {}\n", "b/b.go": "package b\n",
 	}), "gen")
 	lookOnlyIn(t, filepath.Join(project, "gen"), "lib")
-	refuseThoseBelow(t, project)
+	gittest.RefuseRepositories(t, project)
 	write(t, filepath.Join(project, "go.mod"), built)
 	write(t, filepath.Join(project, "web", "web.go"), "package web\n\nimport \"example.com/lib/a\"\n\nfunc F() { a.F() }\n")
 
@@ -194,7 +182,7 @@ func TestAPackageThatIsMissingInASparseRepositoryThatGitRefusesMayBeInItsCommit(
 	project := repositoryOf(t, shopOfParts(map[string]string{".gitignore": "gen/\n", "web/web.go": "package web\n\nimport \"example.com/shop/gen/b\"\n\nfunc F() { b.Set() }\n"}))
 	git(t, project, "clone", "--quiet", repositoryOf(t, partOfTheShop), "gen")
 	lookOnlyIn(t, filepath.Join(project, "gen"), "a")
-	refuseThoseBelow(t, project)
+	gittest.RefuseRepositories(t, project)
 
 	for side, got := range everySide(t, project) {
 		if note := noteNamed(got.Manifest, "packages-not-read"); !strings.Contains(note, "(./gen/b)") || !strings.Contains(note, "; which files a sparse checkout leaves out could not be told, as git could not be asked: if it has none of them, generate it") {
@@ -207,7 +195,7 @@ func TestAPackageThatIsMissingInASparseRepositoryThatGitRefusesMayBeInItsCommit(
 func TestASparseCheckoutThatGitCannotBeAskedAboutHoldsTheGrade(t *testing.T) {
 	const reason = "The checkout of this repository is sparse, and git could not be asked which files its list leaves out: too little data to certify balance; grade capped at B."
 	noGit := func(t *testing.T, _ string) { t.Setenv("PATH", t.TempDir()) }
-	refuse := func(t *testing.T, _ string) { t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1") }
+	refuse := func(t *testing.T, _ string) { gittest.RefuseRepositories(t) }
 	damage := func(t *testing.T, project string) { write(t, filepath.Join(project, ".git", "index"), "no index") }
 	for name, test := range map[string]struct {
 		keep  func(t *testing.T, project string)
