@@ -14,6 +14,7 @@ import (
 )
 
 func TestThePackagesGetTheirCommitsOfTheWindowUnlessTheHistoryIsTurnedOff(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, writesAVariable)
 	rates := filepath.Join(repository, "internal", "rates", "now.go")
 	commitChanges(t, repository, 2, rates)
@@ -51,6 +52,7 @@ func TestThePackagesGetTheirCommitsOfTheWindowUnlessTheHistoryIsTurnedOff(t *tes
 }
 
 func TestSourceFilesOfTwoPackagesThatChangeTogetherAreAHiddenCoupling(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, map[string]string{
 		"services/shop/go.mod":                  "module example.com/shop\n",
 		"services/shop/internal/billing/sum.go": "package billing\n",
@@ -74,6 +76,7 @@ func TestSourceFilesOfTwoPackagesThatChangeTogetherAreAHiddenCoupling(t *testing
 }
 
 func TestTwoPackagesAreNoHiddenCouplingWhenATestOfOneImportsTheOther(t *testing.T) {
+	t.Parallel()
 	const store, support = "internal/store/store.go", "internal/storetest/hooks.go"
 	for name, test := range map[string]struct {
 		imports string
@@ -96,6 +99,7 @@ func TestTwoPackagesAreNoHiddenCouplingWhenATestOfOneImportsTheOther(t *testing.
 }
 
 func TestAnAnalysisHasThePairsOfFilesOfTwoPackagesAlsoWhenTheirTieIsInTheCode(t *testing.T) {
+	t.Parallel()
 	const module = "example.com/shop"
 	repository := repositoryOf(t, map[string]string{
 		"go.mod":                  "module " + module + "\n",
@@ -167,6 +171,7 @@ func analyzedAfterChangingTogether(t *testing.T, repository, analyzed string, fi
 }
 
 func TestAPackageWrittenInManyCommitsOfOneDayHasNoAccidentalVolatility(t *testing.T) {
+	t.Parallel()
 	files := maps.Clone(writesAVariable)
 	files["internal/legacy/large.go"], files["internal/tax/tax.go"] = "package legacy\n", "package tax\n"
 	files[".coupling.toml"] = "[subdomains]\ngeneric = ['internal/legacy']\n"

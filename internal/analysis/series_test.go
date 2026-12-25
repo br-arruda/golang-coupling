@@ -127,6 +127,7 @@ func TestAMomentIsAnalyzedAsTheDirectoryWasOnItsDayWithTheConfigurationOfNow(t *
 }
 
 func TestASeriesWritesNothingInTheRepository(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, writesAVariable)
 	commitChange(t, repository, filepath.Join(repository, "internal", "web", "web.go"))
 	settle(t, repository)
@@ -170,6 +171,7 @@ func TestTheReasonWhyAMomentCannotBeAnalyzedNamesNoRevision(t *testing.T) {
 }
 
 func TestASeriesIsCutWhereTheHistoryOfAShallowCloneStarts(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, writesAVariable)
 	commitChanges(t, repository, 3, filepath.Join(repository, "internal", "web", "web.go"))
 	clone := filepath.Join(realDirectory(t), "clone")
@@ -186,6 +188,7 @@ func TestASeriesIsCutWhereTheHistoryOfAShallowCloneStarts(t *testing.T) {
 }
 
 func TestTheFilesThatAreNotCommittedAreInNoMomentAndAreTold(t *testing.T) {
+	t.Parallel()
 	files := maps.Clone(writesAVariable)
 	files[".coupling.toml"] = "[analysis]\nexclude = ['internal/left/**']\n"
 	repository := repositoryOf(t, files)
@@ -281,6 +284,7 @@ func TestAnOlderMomentHasTheIgnoredCodeOfNow(t *testing.T) {
 }
 
 func TestAMomentWithoutTheModuleOfTheIgnoredCodeSaysThatItsCouplingsAreNotThere(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/all\n", "all.go": "package all\n", ".gitignore": "gen/\n"})
 	commitFiles(t, repository, map[string]string{"shop/go.mod": "module example.com/shop\n", "shop/rates/r.go": "package rates\n\nvar X int\n"})
 	write(t, filepath.Join(repository, "shop", "gen", "g.go"), "package gen\n\nimport \"example.com/shop/rates\"\n\nfunc Set() { rates.X = 1 }\n")
@@ -295,6 +299,7 @@ func TestAMomentWithoutTheModuleOfTheIgnoredCodeSaysThatItsCouplingsAreNotThere(
 }
 
 func TestASeriesThatCannotStartSaysWhy(t *testing.T) {
+	t.Parallel()
 	outside, old := directoryOf(t, writesAVariable), repositoryOf(t, writesAVariable)
 	for _, test := range []struct {
 		options analysis.Options
@@ -313,6 +318,7 @@ func TestASeriesThatCannotStartSaysWhy(t *testing.T) {
 }
 
 func TestTheLinksThatAMomentDoesNotReadAreToldWithNoWordOnAComparison(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, writesAVariable)
 	git(t, repository, "update-index", "--add", "--cacheinfo", "120000,"+objectOf(t, repository, "HEAD:internal/web/web.go")+",internal/web/link.go")
 	git(t, repository, "commit", "--quiet", "--message", "a link")

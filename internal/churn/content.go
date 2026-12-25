@@ -73,17 +73,17 @@ func readTexts(root string, wanted map[Version]bool, needed int, read func(versi
 	for version := range wanted {
 		input.WriteString(string(version) + "\n")
 	}
-	command := gitCommand(root, input.String(), "cat-file", "--batch")
-	output, err := command.StdoutPipe()
+	program := gitCommand(root, input.String(), "cat-file", "--batch")
+	output, err := program.command.StdoutPipe()
 	if err != nil {
 		return failure(err)
 	}
-	if err := command.Start(); err != nil {
+	if err := program.start(); err != nil {
 		return failure(err)
 	}
 	const what = "versions of the files that the commits changed"
 	missing, lost := splitTexts(bufio.NewReader(output), read)
-	if err := command.Wait(); err != nil {
+	if err := program.wait(); err != nil {
 		return ofContents(root, failure(err), what, 0, 0)
 	}
 	return ofContents(root, lost, what, missing, needed)

@@ -118,7 +118,9 @@ type agentIssues struct {
 	Resolved   cutList[agentIssue] `json:"resolved"`
 	// NotCompared is there only when nobody knows what some packages were at the revision, as in differenceDocument.
 	NotCompared *cutList[agentIssue] `json:"not_compared,omitempty"`
-	Unchanged   int                  `json:"unchanged"`
+	// OfTestSupport is as in differenceDocument.
+	OfTestSupport *cutList[agentIssue] `json:"of_test_support,omitempty"`
+	Unchanged     int                  `json:"unchanged"`
 }
 
 // agentIssuesOfPackage are the issues of now of the package in focus, none of which a change made. What is said of the package
@@ -354,19 +356,22 @@ func (a Agent) issues() *agentIssues {
 			return document
 		}
 	}
-	ofNow := agentIssuesOf(compared.Project, a.Review.CoChanges)
-	now, then := on(ofNow), on(agentIssuesOf(baseline.Project, baseline.CoChanges))
-	document := &agentIssues{
+	ofNow, ofThen := agentIssuesOf(compared.Project, a.Review.CoChanges), agentIssuesOf(baseline.Project, baseline.CoChanges)
+	now, then := on(ofNow), on(ofThen)
+	apart := func(issues []balance.Issue, tell func(balance.Issue) agentIssue) *cutList[agentIssue] {
+		if len(issues) == 0 {
+			return nil
+		}
+		all := cutAt(maxAgentIssues, issues, tell)
+		return &all
+	}
+	return &agentIssues{
 		Grades:     gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()},
 		ScoreDelta: deltaNumber(changed.ScoreDelta),
 		New:        cutAt(maxAgentIssues, found.New, now), Worsened: cutAt(maxAgentIssues, found.Worsened, now),
 		Resolved: cutAt(maxAgentIssues, found.Resolved, then), Unchanged: changed.Unchanged,
+		NotCompared: apart(changed.NotCompared, ofNow), OfTestSupport: apart(changed.OfTestSupport, ofThen),
 	}
-	if len(changed.NotCompared) > 0 {
-		notCompared := cutAt(maxAgentIssues, changed.NotCompared, ofNow)
-		document.NotCompared = &notCompared
-	}
-	return document
 }
 
 // issuesInFocus are those of the package in focus, in the order of the report, which has the worst first.

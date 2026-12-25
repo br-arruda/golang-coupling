@@ -16,5 +16,5 @@ func located(t *testing.T, directory string) *churn.Place {
 	return place
 }
 
-// everything takes each directory for a part of the project.
-func everything(string) bool { return true }
+// everything takes each directory for one of the product.
+func everything(string) churn.Part { return churn.OfProduct }

@@ -18,7 +18,7 @@ var inProgress struct {
 }
 
 // untilEnded does this, and leaves nothing among the temporary files afterward, nor when the person or the system ends the
-// command meanwhile. Then it does not return.
+// command meanwhile. Then it does not return, and no git that it started goes on.
 func untilEnded(do func() (passed bool, err error)) (passed bool, err error) {
 	ended := hearEnding() // before there is a file to leave behind
 	defer signal.Stop(ended)
@@ -27,7 +27,7 @@ func untilEnded(do func() (passed bool, err error)) (passed bool, err error) {
 	go func() {
 		select {
 		case received := <-ended:
-			churn.EndTemporary()
+			churn.End()
 			os.Exit(exitCodeOf(received))
 		case <-done:
 		}

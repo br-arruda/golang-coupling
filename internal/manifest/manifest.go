@@ -104,6 +104,8 @@ type Facts struct {
 	OutsideModules []string
 	// TestSupport are the packages that were read as test files are.
 	TestSupport []string
+	// MayBeTestSupport are those that would be, if nothing that may import them were unknown, and that count as any other.
+	MayBeTestSupport []string
 	// TypeErrors are the packages with errors of types.
 	TypeErrors []string
 	// ImportCycles are the cycles of imports, each as "a -> b -> a".

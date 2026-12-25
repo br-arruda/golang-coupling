@@ -16,9 +16,12 @@ type differenceDocument struct {
 	Worsened  []worsenedDocument `json:"worsened_issues"`
 	Unchanged int                `json:"unchanged"`
 	// NotCompared is there only when nobody knows what some packages were at the revision (balance.Comparison).
-	NotCompared []comparedDocument  `json:"not_compared_issues,omitempty"`
-	ScoreDelta  deltaNumber         `json:"score_delta"`
-	Grades      gradeChangeDocument `json:"grade_change"`
+	NotCompared []comparedDocument `json:"not_compared_issues,omitempty"`
+	// OfTestSupport is there only when what some resolved issues rest on is test support now (balance.Comparison). They have the
+	// evidence of the revision.
+	OfTestSupport []comparedDocument  `json:"test_support_issues,omitempty"`
+	ScoreDelta    deltaNumber         `json:"score_delta"`
+	Grades        gradeChangeDocument `json:"grade_change"`
 	// Notes has how the issues were found when the packages or their modules are not where they were, and what the analysis of
 	// the revision has and the manifest, which is about the current one, does not.
 	Notes []unseenDocument `json:"baseline_notes"`
@@ -67,16 +70,18 @@ func (b *Baseline) difference(now evidence, current Summary) *differenceDocument
 		return nil
 	}
 	changed, namesOfNow := b.Comparison, namesOf(current.Project)
+	then := evidenceOf(b.Project, b.CoChanges).compared(namesOf(b.Project))
 	return &differenceDocument{
-		Baseline:    baselineDocument{Revision: b.Revision, Commit: b.Commit},
-		New:         listOf(changed.New, now.compared(namesOfNow)),
-		Resolved:    listOf(changed.Resolved, evidenceOf(b.Project, b.CoChanges).compared(namesOf(b.Project))),
-		Worsened:    listOf(changed.Worsened, now.worsened(namesOfNow)),
-		Unchanged:   changed.Unchanged,
-		NotCompared: listOf(changed.NotCompared, now.compared(namesOfNow)),
-		ScoreDelta:  deltaNumber(changed.ScoreDelta),
-		Grades:      gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()},
-		Notes:       listOf(b.notes(current), noteDocument),
+		Baseline:      baselineDocument{Revision: b.Revision, Commit: b.Commit},
+		New:           listOf(changed.New, now.compared(namesOfNow)),
+		Resolved:      listOf(changed.Resolved, then),
+		Worsened:      listOf(changed.Worsened, now.worsened(namesOfNow)),
+		Unchanged:     changed.Unchanged,
+		NotCompared:   listOf(changed.NotCompared, now.compared(namesOfNow)),
+		OfTestSupport: listOf(changed.OfTestSupport, then),
+		ScoreDelta:    deltaNumber(changed.ScoreDelta),
+		Grades:        gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()},
+		Notes:         noteDocuments(b.notes(current), b.Manifest.Names),
 	}
 }
 

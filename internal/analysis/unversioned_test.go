@@ -63,6 +63,7 @@ func linkIn(t *testing.T, root, file, to string) {
 }
 
 func TestIgnoredCodeIsUnchangedInACheckoutWithNoChange(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", "web/web.go": writesTheGenerated, ".gitignore": "/gen/\n",
 		".coupling.toml": "[analysis]\nexclude = ['gen/left_out.go']\n",
@@ -93,6 +94,7 @@ func TestTheCodeOfASubmoduleIsUnchangedInACheckoutWithNoChange(t *testing.T) {
 }
 
 func TestWhatALinkLeadsToIsUnchangedInACheckoutWithNoChange(t *testing.T) {
+	t.Parallel()
 	outside := directoryOf(t, map[string]string{"x.go": "package gen\n\nvar X int\n"})
 	repository := repositoryOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", "web/web.go": writesTheGenerated, "gen/doc.go": "package gen\n", "shared/text": "package gen\n\nvar Y int\n",

@@ -1,6 +1,7 @@
 package churn
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"os"
@@ -81,8 +82,9 @@ func RefusalOf(root string, err error) (Refusal, bool) {
 		refusal.Unasked, refusal.Words = ListsMissing, partial.Reason()
 	case isOfGit:
 		said := string(exit.Stderr)
-		// The words change with the version and the language of git, and the setting that it names in them does not.
-		refusal.IsOfAnotherOwner, refusal.Words = strings.Contains(said, "safe.directory"), whyIn(said)
+		// The words change with the version and the language of git, and the setting that it names in them does not: it is all that
+		// is read of them.
+		refusal.IsOfAnotherOwner, refusal.Words = strings.Contains(said, "safe.directory"), cmp.Or(whyIn(said), exit.Error())
 	case errors.Is(err, ErrGitFailed): // it did not even start
 		refusal.Words = strings.TrimPrefix(err.Error(), ErrGitFailed.Error()+": ")
 	default:

@@ -168,3 +168,21 @@ func TestADocumentEscapesWhatIsNotReadAsItIsAndKeepsItsValue(t *testing.T) {
 		t.Errorf("a program reads %q (%v), want %q", got, err, name)
 	}
 }
+
+// The text names the first five, and a document each one: for the manifest, for the notes of a baseline and for the points of a series.
+func TestADocumentHasEveryNameOfANoteThatIsCut(t *testing.T) {
+	names := []string{"a", "b", "c", "d", "e", "f"}
+	unseen := manifest.New(manifest.Facts{TestSupport: names, NoHistory: manifest.TurnedOff})
+	const want = `,"names":["a","b","c","d","e","f"]}`
+	document := documentOfShop()
+	document.Baseline = &Baseline{Project: analyzed(module), Manifest: unseen}
+
+	if got := field(t, document, "diff"); strings.Count(got, `"names"`) != 1 || !strings.Contains(got, want) {
+		t.Errorf("the notes of the baseline are\n%s\nwant in them, once\n%s", got, want)
+	}
+
+	document.Manifest, document.Baseline = unseen, nil
+	if got := field(t, document, "analysis_manifest"); strings.Count(got, `"names"`) != 1 || !strings.Contains(got, want) {
+		t.Errorf("the notes are\n%s\nwant in them, once\n%s", got, want)
+	}
+}

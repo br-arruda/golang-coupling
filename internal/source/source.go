@@ -22,6 +22,9 @@ type Discovery struct {
 	Packages []Package
 	// TestSupport are the packages that Read takes from the list above, as they are read as test files are.
 	TestSupport []Package
+	// MayBeTestSupport are the packages of the list above that are test support by all that was read, and that nobody knows to be,
+	// as code of the project that was not read may import them. They count as any other.
+	MayBeTestSupport []Package
 	// LeftOut are the Go files that are not read, each with the reason.
 	LeftOut []LeftOut
 	// Unused are the modules of other repositories with which the project is not built, so that nothing of them is above.
@@ -45,6 +48,8 @@ type Discovery struct {
 	// Mixed and the test files too, and each go.mod and go.work at or below the analyzed directory. Its go.mod may be above it,
 	// and is then the first, as may be a go.work, when it was looked at. What is only left out is not there.
 	Inputs []string
+	// lacksPackages says that an import names code of the project that is not there.
+	lacksPackages bool
 	// workspaces are the go.work files at and below the analyzed directory.
 	workspaces []workspace
 	// above are the nearest go.work above the analyzed directory, if any, when there was code of another repository to decide on.
