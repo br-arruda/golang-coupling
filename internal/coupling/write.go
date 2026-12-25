@@ -160,6 +160,16 @@ func (p *Project) AddRestingWrite(source, target, of Package, name string) {
 // AddUntoldWrite tells that a write of a variable of the target goes through something that was not found.
 func (p *Project) AddUntoldWrite(source, target Package) { p.untold[pair{source, target}] = true }
 
+// AddMistakenWrite tells that a write of a variable of the target goes through a type that nothing declares though all of the code was
+// read. That is a mistake of the code, which weighs nothing, unless the code is known to lack files.
+func (p *Project) AddMistakenWrite(source, target Package) { p.mistaken[pair{source, target}] = true }
+
+// LacksOnTheWay says whether something that the writes of the coupling go through was not found, also where it is taken for a mistake.
+func (p *Project) LacksOnTheWay(c Coupling) bool {
+	tied := pair{c.Source, c.Target}
+	return p.mistaken[tied] || p.isUntold(tied, c.References)
+}
+
 // WrittenTypes are the types that the writes of a coupling go through and those of what they write, each once, the ones of the
 // target first.
 func (p *Project) WrittenTypes(c Coupling) []WrittenType {

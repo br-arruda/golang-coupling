@@ -53,6 +53,14 @@ func TestAnImportIsOfTheModuleThatTheBuildTakes(t *testing.T) {
 				"c/go.work": "use .\n\nreplace ex.com/m => ../b\n"},
 			[]string{"./c/use -> ./b/state V"},
 		},
+		"by a replace, with what that one lacks": {
+			map[string]string{"b/state/state.go": "", "b/b.go": "package b\n", "c/go.mod": "module ex.com/c\n\nrequire ex.com/m v1.0.0\n\nreplace ex.com/m => ../b\n", "c/use/use.go": use},
+			[]string{"./c/use -> ex.com/m(b)/state V"},
+		},
+		"by the one that has the package, of two that are required": {
+			map[string]string{"b/state/state.go": "", "b/b.go": "package b\n", "c/go.mod": "module ex.com/c\n\nrequire ex.com/m v1.0.0\n", "c/use/use.go": use},
+			[]string{"./c/use -> ./a/state V"},
+		},
 		"by the only module that is required, of two with the package": {
 			map[string]string{"b/go.mod": "module ex.com/m/state\n", "b/state/state.go": "", "b/state.go": state("V"), "c/go.mod": "module ex.com/c\n\nrequire ex.com/m/state v1.0.0\n", "c/use/use.go": use},
 			[]string{"./c/use -> ./b V"},
@@ -102,7 +110,7 @@ func TestTwoPackagesOfOnePathAreTwo(t *testing.T) {
 }
 
 // Where nothing tells which of two packages a third module imports, it is coupled with both. A module that has the path and not the package
-// may be the one, too: a tool may write the package there.
+// is not one of them where another one has it, as no build could take it, unless a go.work or a replace says that it is.
 func TestAnImportThatMayBeOfTwoPackagesIsOfBoth(t *testing.T) {
 	files := map[string]string{
 		"a/go.mod": "module ex.com/m\n", "a/state/state.go": "package state\n\ntype T struct{ N int }\n\nvar V T\n",
@@ -115,8 +123,8 @@ func TestAnImportThatMayBeOfTwoPackagesIsOfBoth(t *testing.T) {
 		undecided []string
 		unread    int
 	}{
-		"both there":             {"", []string{"./c/use -> ./a/state T.N", "./c/use -> ./a/state V", "./c/use -> ./b/state V"}, []string{"a/state", "b/state"}, 0},
-		"one with no such place": {"b/state/state.go", []string{"./c/use -> ./a/state T.N", "./c/use -> ./a/state V", "./c/use -> ex.com/m(b)/state V"}, []string{"a/state"}, 1},
+		"both there":        {"", []string{"./c/use -> ./a/state T.N", "./c/use -> ./a/state V", "./c/use -> ./b/state V"}, []string{"a/state", "b/state"}, 0},
+		"one that lacks it": {"b/state/state.go", []string{"./c/use -> ./a/state T.N", "./c/use -> ./a/state V"}, nil, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			there := maps.Clone(files)

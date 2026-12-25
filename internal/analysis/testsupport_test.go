@@ -3,6 +3,7 @@ package analysis_test
 import (
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -206,12 +207,133 @@ func TestAPackageThatIsNoTestSupportCountsForTheWidthOfACommit(t *testing.T) {
 	}
 }
 
+// A module that a replace takes from a directory outside the analyzed one is a dependency of the project, and uses it back only when its
+// go.mod requires it.
+func TestAReplaceByAModuleOutsideThatRequiresTheProjectSaysSoAndKeepsTestSupportInTheProduct(t *testing.T) {
+	t.Parallel()
+	const (
+		requires  = "\nrequire ex.com/real v0.0.0\n"
+		replaces  = "\nreplace ex.com/real => ../../real\n"
+		back      = "\nrequire ex.com/lib v0.0.0\n"
+		published = "\nrequire ex.com/lib v0.0.0\n\nreplace ex.com/lib => ex.com/fork v1.0.0\n"
+	)
+	for name, test := range map[string]struct {
+		lib, work, real string
+		isTold          bool
+	}{
+		"of the go.mod":                     {requires + replaces, "", back, true},
+		"of the go.work":                    {requires, "use ./lib\n\nreplace ex.com/real => ../real\n", back, true},
+		"that does not require the project": {requires + replaces, "", "\nrequire ex.com/other v0.0.0\n", false},
+		"that nothing requires":             {replaces, "", back, false},
+		"whose own replace is of no build":  {requires + replaces, "", published, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{
+				"p/lib/go.mod": "module ex.com/lib\n" + test.lib, "p/lib/core/c.go": "package core\n",
+				"p/lib/helper/h.go": "package helper\n\nimport \"testing\"\n\nvar Shared int\n\nfunc Setup(t testing.TB) { t.Helper() }\n",
+				"real/go.mod":       "module ex.com/real\n" + test.real,
+			}
+			if test.work != "" {
+				files["p/go.work"] = "go 1.27\n\n" + test.work
+			}
+			root := repositoryOf(t, files)
+
+			now, then, _, _ := comparedWith(t, filepath.Join(root, "p"), "HEAD")
+
+			for side, got := range map[string]*analysis.Analysis{"now": now, "the revision": then} {
+				note, support := noteNamed(got.Manifest, "modules-outside"), noteNamed(got.Manifest, "test-support")
+				if (note != "") != test.isTold || test.isTold && !strings.HasPrefix(note, "1 module (../real) that a `use` of a go.work or a `replace` names is outside") {
+					t.Errorf("%s: the note is %q, want it told: %t", side, note, test.isTold)
+				}
+				if (support == "") != test.isTold {
+					t.Errorf("%s: the note of test support is %q, want it set apart: %t", side, support, !test.isTold)
+				}
+			}
+		})
+	}
+}
+
+// What a go.work names through a link is where the link leads.
+func TestAGoWorkThatNamesAModuleOfTheProjectThroughALinkOutsideTellsNothing(t *testing.T) {
+	t.Parallel()
+	for name, use := range map[string]string{"by a relative path": "../link", "by a whole path": "whole"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := repositoryOf(t, map[string]string{"p/lib/go.mod": "module ex.com/lib\n", "p/lib/core/c.go": "package core\n"})
+			link := filepath.Join(root, "link")
+			if err := os.Symlink(filepath.Join(root, "p", "lib"), link); err != nil {
+				t.Skip("no link can be made here: ", err)
+			}
+			if use == "whole" {
+				use = filepath.ToSlash(link)
+			}
+			write(t, filepath.Join(root, "p", "go.work"), "go 1.27\n\nuse \""+use+"\"\n")
+			git(t, root, "add", "p/go.work")
+			git(t, root, "commit", "--quiet", "-m", "the workspace")
+
+			now, then, _, _ := comparedWith(t, filepath.Join(root, "p"), "HEAD")
+
+			for side, got := range map[string]*analysis.Analysis{"now": now, "the revision": then} {
+				if note := noteNamed(got.Manifest, "modules-outside"); note != "" {
+					t.Errorf("%s: a module that was read is told as not read: %s", side, note)
+				}
+			}
+		})
+	}
+}
+
+// The module above the analyzed directory is outside it as any other that the go.work joins, unless a package of that module is there: it is
+// then told as the one of which only a part was read.
+func TestAGoWorkThatNamesTheModuleAboveSaysSoAndKeepsTestSupportInTheProduct(t *testing.T) {
+	t.Parallel()
+	const above, partly = "1 module (..) that a `use` of a go.work or a `replace` names is outside the analyzed directory", "Only a part of the module ex.com/up was read"
+	for name, test := range map[string]struct {
+		goWork, more  string
+		above, partly string
+		isSupport     bool
+	}{
+		"with no package of it there": {"use (\n\t./one\n\t..\n)\n", "", above, "", false},
+		"with a package of it there":  {"use (\n\t./one\n\t..\n)\n", "p/examples/main.go", "", partly, false},
+		"which it does not name":      {"use ./one\n", "", "", "", true},
+		"and the one above that": {"use (\n\t./one\n\t..\n\t../..\n)\n", "p/examples/main.go",
+			"1 module (../..) that a `use` of a go.work or a `replace` names is outside the analyzed directory", partly, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{
+				"go.mod": "module ex.com/top\n", "p/go.mod": "module ex.com/up\n",
+				"p/app/a.go":              "package app\n\nimport \"ex.com/up/examples/one/kit\"\n\nfunc Run() { kit.Shared = 1 }\n",
+				"p/examples/one/go.mod":   "module ex.com/up/examples/one\n",
+				"p/examples/one/kit/k.go": "package kit\n\nimport \"testing\"\n\nvar Shared int\n\nfunc Setup(t testing.TB) { t.Helper() }\n",
+				"p/examples/one/m.go":     "package one\n",
+				"p/examples/go.work":      "go 1.27\n\n" + test.goWork,
+			}
+			if test.more != "" {
+				files[test.more] = "package main\n"
+			}
+			root := repositoryOf(t, files)
+
+			got := run(t, analysis.Options{Path: filepath.Join(root, "p", "examples"), Present: present})
+
+			for name, want := range map[string]string{"modules-outside": test.above, "module-partly-read": test.partly} {
+				if note := noteNamed(got.Manifest, name); !strings.HasPrefix(note, want) || (note == "") != (want == "") {
+					t.Errorf("the note %s is %q, want one that starts with %q", name, note, want)
+				}
+			}
+			if support := noteNamed(got.Manifest, "test-support"); (support != "") != test.isSupport {
+				t.Errorf("the note of test support is %q, want it set apart: %t", support, test.isSupport)
+			}
+		})
+	}
+}
+
 // The code of the product that uses a package may be in a module that a go.work joins with it from outside the analyzed directory.
 func TestAGoWorkThatNamesAModuleOutsideSaysSoAndKeepsTestSupportInTheProduct(t *testing.T) {
 	t.Parallel()
 	const (
 		helper  = "package helper\n\nimport \"testing\"\n\nvar Shared int\n\nfunc Setup(t testing.TB) { t.Helper() }\n"
-		outside = "1 module (../real) that a `use` of a go.work names is outside the analyzed directory, so it was not read, "
+		outside = "1 module (../real) that a `use` of a go.work or a `replace` names is outside the analyzed directory, so it was not read, "
 	)
 	for name, test := range map[string]struct {
 		goWork, text string
@@ -221,6 +343,7 @@ func TestAGoWorkThatNamesAModuleOutsideSaysSoAndKeepsTestSupportInTheProduct(t *
 		"a use of one outside":                {"p/go.work", "use ./lib\nuse ../real\n", outside, false},
 		"a use of those that are there alone": {"p/go.work", "use ./lib\n", "", true},
 		"a replace by a directory outside":    {"p/go.work", "use ./lib\nreplace ex.com/real => ../real\n", "", true},
+		"a replace that nothing requires":     {"p/go.work", "use ./lib\nreplace ex.com/other => ../real\n", "", true},
 		"a go.work above the directory":       {"go.work", "use (\n\t./p/lib\n\t./real\n)\n", "", true},
 	} {
 		t.Run(name, func(t *testing.T) {

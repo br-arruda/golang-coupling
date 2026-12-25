@@ -28,16 +28,19 @@ type reason struct {
 	lacking []types.Type
 	// isUnfound says that a name that is a part of the text is of this package and was not found in what was read of it.
 	isUnfound bool
+	// isMistaken says that a name is of a package of the project that was read whole and does not declare it.
+	isMistaken bool
 }
 
 func (r reason) isEmpty() bool {
-	return len(r.lost)+len(r.beside)+len(r.made)+len(r.lacking) == 0 && !r.isOutside && !r.isUntold && !r.isUnfound
+	return len(r.lost)+len(r.beside)+len(r.made)+len(r.lacking) == 0 && !r.isOutside && !r.isUntold && !r.isUnfound && !r.isMistaken
 }
 
 func (r reason) and(other reason) reason {
 	return reason{
 		slices.Concat(r.lost, other.lost), r.isOutside || other.isOutside, r.isUntold || other.isUntold,
 		slices.Concat(r.beside, other.beside), slices.Concat(r.made, other.made), slices.Concat(r.lacking, other.lacking), r.isUnfound || other.isUnfound,
+		r.isMistaken || other.isMistaken,
 	}
 }
 
@@ -137,7 +140,7 @@ func (u *user) explainByImport(of declaredWith, importPath, name string) {
 		pkg, isOfProject = unread.pkg, true
 	}
 	if !isOfProject || u.isTrusted(importPath, u.pkg) {
-		u.explainBy(of, reason{isOutside: true})
+		u.explainBy(of, reason{isOutside: true, isMistaken: isOfProject})
 		return
 	}
 	lost := coupling.WrittenType{Package: pkg, Name: name}

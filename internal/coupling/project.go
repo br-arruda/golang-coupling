@@ -21,6 +21,8 @@ type Project struct {
 	// something on the way that was not found.
 	resting map[pair][]WrittenType
 	untold  map[pair]bool
+	// mistaken are the writes with something on their way that is taken for a mistake of the code.
+	mistaken map[pair]bool
 	// notRead are the packages of the project that were described and of which nothing was read.
 	notRead map[Package]bool
 	// testSupport are the packages that were read as test files are, in the order in which they were added.
@@ -79,6 +81,7 @@ func NewProject(modulePaths ...string) *Project {
 		through:      map[pair][]WrittenType{},
 		resting:      map[pair][]WrittenType{},
 		untold:       map[pair]bool{},
+		mistaken:     map[pair]bool{},
 		notRead:      map[Package]bool{},
 		traits:       map[Package]Traits{},
 		dependencies: neighbours{},

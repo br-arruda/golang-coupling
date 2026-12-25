@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"maps"
 	"strings"
 	"testing"
@@ -99,6 +100,58 @@ func TestAnImportThatMayBeOfTwoPackagesHasTheWorstOfTheTwo(t *testing.T) {
 	got = succeed(t, "--summary", projectOf(t, twins(files)))
 	if strings.Contains(got, use+" →") || strings.Contains(got, note) {
 		t.Errorf("the import is told as one that may be of the core:\n%s", got)
+	}
+}
+
+// A module with the path of another one that lacks what a third one imports is not what the build takes, so it changes nothing.
+func TestAModuleThatLacksWhatIsImportedLowersNoGrade(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{
+		"go.work":      "go 1.27\n\nuse (\n\t./p/lib\n\t./p/app\n)\n",
+		"p/lib/go.mod": "module ex.com/lib\n", "p/lib/deep/x/x.go": "package x\n\nfunc Do() {}\n",
+		"p/app/go.mod": "module ex.com/app\n", "p/app/a.go": "package app\n\nimport \"ex.com/lib/deep/x\"\n\nfunc Run() { x.Do() }\n",
+		"p/twin/go.mod": "module ex.com/lib\n", "p/twin/other/o.go": "package other\n",
+		"p/.coupling.toml": "[subdomains]\ncore = ['**']\n",
+	}
+	for each := range 10 { // with fewer couplings no project has an A
+		name := fmt.Sprintf("a%d", each)
+		files["p/app/"+name+"/a.go"] = strings.ReplaceAll(files["p/app/a.go"], "package app", "package "+name)
+	}
+	root := repositoryOf(t, files) + "/p"
+
+	got := succeed(t, "--summary", root)
+
+	wantSaidOnce(t, got, "Grade: A", "Couplings:  11 between packages of the project")
+	for _, note := range []string{"of the project (", "may be the one"} {
+		if strings.Contains(got, note) {
+			t.Errorf("a note says %q of a project that was read whole:\n%s", note, got)
+		}
+	}
+}
+
+// Where nothing decides which of two packages an import is of, it is one coupling wherever they are counted: the worse of the two.
+func TestAnImportThatMayBeOfTwoPackagesIsOneCouplingInEveryOutput(t *testing.T) {
+	t.Parallel()
+	root := repositoryOf(t, twins(map[string]string{"c/go.mod": "module ex.com/c\n", "c/zz/yy/use/use.go": strings.ReplaceAll(helperOfTwin, "package helper", "package use")}))
+	for flag, want := range map[string][]string{
+		"--summary": {"Couplings:  2 between packages of the project", "Functional 100%", "Pain Zone (strong+far+volatile): 2 (100%)"},
+		"":          {"| Couplings Between Packages of the Project | 2 |", "| Functional | 2 | 100% |", "Below a score of 1: 2 of 2 couplings"},
+		"--history": {"  D      0.000         4          2  "},
+	} {
+		args := []string{root}
+		if flag != "" {
+			args = []string{flag, root}
+		}
+		wantSaidOnce(t, succeed(t, args...), want...)
+	}
+	for _, flag := range []string{"--json", "--history"} {
+		args := []string{"--json", root}
+		if flag != "--json" {
+			args = []string{flag, "--json", root}
+		}
+		if got := succeed(t, args...); !strings.Contains(got, `"internal_couplings": 2`) {
+			t.Errorf("%s does not count 2 couplings:\n%s", flag, got)
+		}
 	}
 }
 

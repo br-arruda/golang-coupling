@@ -137,9 +137,14 @@ type namedPlace struct {
 
 // namedPlaces are those that the build of the project heeds.
 func (d *Discovery) namedPlaces() []namedPlace {
+	return d.namedIn(slices.Concat(d.above, d.workspaces))
+}
+
+// namedIn are those of these workspaces and of the modules of the project.
+func (d *Discovery) namedIn(workspaces []workspace) []namedPlace {
 	var places []namedPlace
 	isJoined := map[string]bool{} // the modules that a go.work uses
-	for _, each := range slices.Concat(d.above, d.workspaces) {
+	for _, each := range workspaces {
 		if each.isOfAnother {
 			continue
 		}

@@ -128,7 +128,7 @@ func (j JSON) Write(w io.Writer) error {
 		SchemaVersion:   schemaVersion,
 		AnalyzerVersion: j.Version,
 		ScoringVersion:  coupling.ScoringVersion,
-		Summary:         j.totals(len(inside), len(outside)),
+		Summary:         j.totals(len(outside)),
 		Rationale:       j.rationale(),
 		Manifest:        manifestOf(j.Manifest),
 		History:         historyOf(j.History),
@@ -188,13 +188,13 @@ func escaped(document string) string {
 	return text.String() + document[from:]
 }
 
-func (s Summary) totals(inside, outside int) totalsDocument {
+func (s Summary) totals(outside int) totalsDocument {
 	return totalsDocument{
 		Grade:             s.Report.Grade.String(),
 		Score:             rounded(s.Report.Score),
 		Packages:          len(s.Project.Packages()),
-		Couplings:         inside + outside,
-		InternalCouplings: inside,
+		Couplings:         s.Report.InternalCouplings + outside,
+		InternalCouplings: s.Report.InternalCouplings,
 		ExternalCouplings: outside,
 		Critical:          s.Report.Count(balance.Critical),
 		High:              s.Report.Count(balance.High),

@@ -92,13 +92,21 @@ func (a *Analysis) findUnknown(now *Analysis) unknown {
 		counted = append(counted, each)
 		isStrong[ends] = isStrong[ends] || each.name == "" || strong[ends]
 	}
+	// ofNow are the ends of a coupling in the project of now: those with its import paths, and those with its directories.
+	ofNow := func(ends balance.Ends) []balance.Ends {
+		both := []balance.Ends{ends, {Source: nowAt[places[ends.Source]], Target: nowAt[places[ends.Target]]}}
+		return slices.DeleteFunc(both, func(each balance.Ends) bool { return nowBy[each.Source] == "" || nowBy[each.Target] == "" })
+	}
 	mayBe, onlyRead, sure := map[string]bool{}, map[string]bool{}, map[balance.Ends]bool{}
+	for _, each := range a.hiddenWrites(now, counted) {
+		counted = append(counted, each)
+		for _, both := range ofNow(balance.Ends{Source: each.source, Target: each.target}) {
+			a.Unsure.Hidden[both], onlyRead[nowBy[both.Target]] = true, true
+		}
+	}
 	for ends, isOne := range isStrong {
 		name := places[ends.Target]
-		for _, both := range []balance.Ends{ends, {Source: nowAt[places[ends.Source]], Target: nowAt[places[ends.Target]]}} {
-			if nowBy[both.Source] == "" || nowBy[both.Target] == "" {
-				continue
-			}
+		for _, both := range ofNow(ends) {
 			name = nowBy[both.Target]
 			isOne = isOne || a.countedOfNone[both.Source]
 			a.Unsure.Couplings[both] = true
@@ -119,17 +127,33 @@ func (a *Analysis) findUnknown(now *Analysis) unknown {
 	return unknown{slices.Sorted(maps.Keys(mayBe)), slices.Sorted(maps.Keys(onlyRead)), a.whereAre(counted)}
 }
 
-// mayBeStrongIn are the packages of which one is coupled with the other by more than a read, or may be so by what the code does with
-// a name that was not found.
+// hiddenWrites are the couplings of the revision of which a write goes through a type that was not found, where the revision is known to
+// lack it: the code of the package uses one of these names, or that of now has what was not found.
+func (a *Analysis) hiddenWrites(now *Analysis, counted []lack) []lack {
+	hiddenIn := func(one *Analysis) []lack {
+		var hidden []lack
+		for _, each := range one.reading.Project.Couplings() {
+			if one.reading.Project.LacksOnTheWay(each) {
+				hidden = append(hidden, lack{source: each.Source.ImportPath, target: each.Target.ImportPath, name: ofMember})
+			}
+		}
+		return hidden
+	}
+	isNow, places, placesNow := map[lack]bool{}, a.directories(), now.directories()
+	for _, each := range hiddenIn(now) {
+		isNow[each.at(placesNow)] = true
+	}
+	return slices.DeleteFunc(hiddenIn(a), func(each lack) bool {
+		return isNow[each.at(places)] && !slices.ContainsFunc(counted, func(one lack) bool { return one.source == each.source })
+	})
+}
+
+// mayBeStrongIn are the packages of which one may do more than read what the other one lacks. A strong coupling by what is there is
+// known, and shows by itself what it was.
 func mayBeStrongIn(reading *source.Reading) map[balance.Ends]bool {
 	strong := map[balance.Ends]bool{}
 	for _, each := range reading.Lost {
 		if !each.OnlyReads {
-			strong[balance.Ends{Source: each.Source.ImportPath, Target: each.Target.ImportPath}] = true
-		}
-	}
-	for _, each := range reading.Project.Couplings() {
-		if each.Strength.IsStrong() {
 			strong[balance.Ends{Source: each.Source.ImportPath, Target: each.Target.ImportPath}] = true
 		}
 	}
@@ -153,7 +177,7 @@ func (a *Analysis) withUnknown(notes []manifest.Note, of unknown) []manifest.Not
 		}
 		add(of.mayBeStrong, " It may do more than read those of %s (%s), as write one, give its address away or convert to it, so its couplings there are not compared: "+
 			"an issue about them is told apart, and fails no gate.")
-		add(of.onlyRead, " It only reads those of %s (%s), so a strong coupling there that is new is told as new, "+
+		add(of.onlyRead, " It only reads those of %s (%s), so a strong coupling there that is new or worse is told as such, unless what it wrote went through a type that was not found, "+
 			"while an issue about how many couplings a package has, or about what changes together, is told apart where one more would make it no new one, and fails no gate.")
 		return text
 	}))

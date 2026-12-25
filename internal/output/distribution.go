@@ -32,7 +32,7 @@ var (
 
 // distribution counts the couplings between packages of the project by each dimension, and shows the worst balanced.
 func (r Report) distribution() string {
-	inside, _ := r.couplings()
+	inside, _ := r.counted()
 	if len(inside) == 0 {
 		return ""
 	}

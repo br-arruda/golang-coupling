@@ -152,9 +152,9 @@ func (d *Discovery) ModuleFor(by Module, written string) (Module, bool) {
 	return Module{}, false
 }
 
-// modulesFor are the modules of the project from which the build of one may take the package that a file writes so, those that have it
-// first: another one with the path of these may be the one that is meant, and lack what a tool writes. As in Go, one that has the path of
-// the module that imports is no part of its build. There is none for what is from outside.
+// modulesFor are the modules of the project from which the build of one may take the package that a file writes so. One that has not the
+// package is of these only where a go.work or a replace names it, or where none has it: a tool may write the package there. As in Go, one
+// that has the path of the module that imports is no part of its build. There is none for what is from outside.
 func (d *Discovery) modulesFor(by Module, written string) []Module {
 	var modules []Module
 	for _, each := range d.holders[written] {
@@ -180,7 +180,11 @@ func (d *Discovery) modulesFor(by Module, written string) []Module {
 			modules = append(modules, each)
 		}
 	}
-	return d.takenBy(by, modules)
+	taken := d.takenBy(by, modules)
+	if having := slices.DeleteFunc(slices.Clone(taken), func(each Module) bool { return !slices.Contains(d.holders[written], each) }); len(having) > 0 {
+		return having
+	}
+	return taken
 }
 
 // modulesHolding are those with the longest path that starts this import path, but for one that asks for another module with it.

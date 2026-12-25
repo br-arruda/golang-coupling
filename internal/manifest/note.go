@@ -225,15 +225,13 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 				", and another package of the project has its import path, which none that is set apart may share",
 			"packages {names} count as code of the product, and may be test support: each file of them that is no test "+helpsTests+
 				", and another package of the project has the import path of each, which none that is set apart may share")},
-		{"imports-of-a-shared-path", in.listed(facts.Undecided,
-			"package {names} may be the one that another module of the project imports, or not: "+
-				"a second module has the same path, and no go.mod nor go.work says which of the two the build takes, so the import counts as one of each, the worst case"+saysWhich,
+		{"imports-of-a-shared-path", in.listed(facts.Undecided, "", // never one alone
 			"packages {names} may each be the one that another module of the project imports: "+
-				"their modules share a path, and no go.mod nor go.work says which of them the build takes, so the import has the couplings of each and counts as one, the worst of them"+saysWhich)},
+				"their modules share a path, and no go.mod nor go.work in the analyzed directory says which of them the build takes, so the import has the couplings of each and counts as one, the worst of them"+saysWhich)},
 		{"modules-outside", in.listed(facts.ModulesOutside,
-			"module {names} that a `use` of a go.work names is outside the analyzed directory, so it was not read, and what in it uses the packages here is unknown; "+
+			"module {names} that a `use` of a go.work or a `replace` names is outside the analyzed directory, so it was not read, and what in it uses the packages here is unknown; "+
 				"analyze a directory that has all of them",
-			"modules {names} that a `use` of a go.work names are outside the analyzed directory, so they were not read, and what in them uses the packages here is unknown; "+
+			"modules {names} that a `use` of a go.work or a `replace` names are outside the analyzed directory, so they were not read, and what in them uses the packages here is unknown; "+
 				"analyze a directory that has all of them")},
 		{"module-partly-read", about(in.nameOf(facts.PartialModule),
 			"Only a part of the module ", " was read, as its go.mod is above the analyzed directory, and "+unknown.inOthers+

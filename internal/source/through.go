@@ -28,8 +28,8 @@ type through struct {
 	// workedOut are the types that a type which is not known may be, or be made of.
 	workedOut []types.Type
 	// isUnfound says that a type was not found in what was read of the package of the variable, and isUntold that nothing tells
-	// what a type is nor where it is declared.
-	isUnfound, isUntold bool
+	// what a type is nor where it is declared. isMistaken says that nothing declares one though all of the code was read.
+	isUnfound, isUntold, isMistaken bool
 }
 
 type typeOnTheWay struct {
@@ -65,6 +65,9 @@ func (u *user) addWrite(variable *types.Var, at place) {
 	}
 	if walk.isUntold {
 		u.project.AddUntoldWrite(u.pkg.identity(), target.identity())
+	}
+	if walk.isMistaken {
+		u.project.AddMistakenWrite(u.pkg.identity(), target.identity())
 	}
 	for _, each := range walk.found {
 		if unread := u.unreadAt(each.Package.ImportPath); unread != nil {
@@ -386,7 +389,7 @@ func (t *through) explain(by declared) {
 			return
 		}
 	}
-	t.isUntold = t.isUntold || t.lacksSome
+	t.isUntold, t.isMistaken = t.isUntold || t.lacksSome, t.isMistaken || !t.lacksSome
 }
 
 // isExplainedBy keeps what the text of a declaration names that was not found, or that of what a variable is set from, and says
@@ -400,7 +403,7 @@ func (t *through) isExplainedBy(by declared) bool {
 	isExplained := !why.isEmpty()
 	t.explained[object] = isExplained // while it is looked at, for one that leads to itself
 	t.found = append(t.found, why.lost...)
-	t.isUntold = t.isUntold || why.isUntold || len(why.lost) > 0
+	t.isUntold, t.isMistaken = t.isUntold || why.isUntold || len(why.lost) > 0, t.isMistaken || why.isMistaken
 	for _, each := range why.beside {
 		t.keepBeside(each)
 	}

@@ -26,7 +26,7 @@ type Summary struct {
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (s Summary) Write(w io.Writer) error {
-	inside, outside := s.couplings()
+	inside, outside := s.counted()
 	return writeText(w, joined("\n",
 		s.heading(), dimensions(inside, len(outside)), balanceState(inside),
 		s.issues(""), s.priorities(), s.notAnalyzed(plain),
@@ -43,6 +43,12 @@ func (s Summary) couplings() (inside, outside []coupling.Coupling) {
 		}
 	}
 	return inside, outside
+}
+
+// counted gives them as they are counted: those that one import may be of are one, the worst.
+func (s Summary) counted() (inside, outside []coupling.Coupling) {
+	_, outside = s.couplings()
+	return listOf(s.Project.CountedCouplings(), func(each []coupling.Coupling) coupling.Coupling { return each[0] }), outside
 }
 
 // joined puts this text between the parts that are not empty.

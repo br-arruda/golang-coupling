@@ -135,7 +135,7 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	if err != nil {
 		return nil, err
 	}
-	found.NotCompared = o.NotCompared
+	found.NotCompared, found.StandsFor = o.NotCompared, settings.analyzed
 	absent := lacks(found)
 	leaveOut(found, absent, settings)
 	if len(found.Packages) == 0 {

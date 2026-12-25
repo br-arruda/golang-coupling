@@ -1,6 +1,7 @@
 package source
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -86,23 +87,53 @@ func (w workspace) used() []string {
 	return directories
 }
 
-// ModulesOutside are the directories outside the analyzed one of the modules that a go.work of the project uses, in order. The code there
-// is built with the project and may use it, and none of it is read (ADR-006). A go.work above the analyzed directory is not asked: many
-// are of one person alone, and the answer would be another one for whoever has the directory without it.
+// ModulesOutside are the directories outside the analyzed one, in order, of the modules that the project is built with and that may use it:
+// those that a go.work of the project uses, and those that take the place of a module that it requires and that require it back. None of
+// the code there is read (ADR-006). A go.work above the analyzed directory is not asked: many are of one person alone, and the answer
+// would be another one for whoever has the directory without it.
 func (d *Discovery) ModulesOutside() []string {
 	var outside []string
-	for _, each := range d.workspaces {
-		if each.isOfAnother {
+	for _, each := range d.namedIn(d.workspaces) {
+		isInPart := d.Partial && each.directory == d.Enclosing.Dir // it is told as what it is
+		if isIn(d.Root, each.directory) || isInPart || slices.ContainsFunc(d.originalsOf(each.directory), d.leadsInside) {
 			continue
 		}
-		for _, directory := range each.used() {
-			if !isIn(d.Root, directory) && !isIn(directory, d.Root) { // the module that holds the analyzed directory is told as Partial
-				outside = append(outside, directory)
-			}
+		if each.module == "" || each.isRequired && d.isRequiredIn(each.directory) {
+			outside = append(outside, each.directory)
 		}
 	}
 	slices.Sort(outside)
 	return slices.Compact(outside)
+}
+
+// originalsOf are where a directory outside the analyzed one may be on the disk: a copy of the project is somewhere else, and what is
+// written from there is where it is from the directory that the copy stands for, unless its whole path is written.
+func (d *Discovery) originalsOf(directory string) []string {
+	if inside, err := filepath.Rel(d.Root, directory); err == nil && d.StandsFor != "" {
+		return []string{filepath.Join(d.StandsFor, inside), directory}
+	}
+	return []string{directory}
+}
+
+// leadsInside says whether the links on the way to a directory lead to one of the project.
+func (d *Discovery) leadsInside(directory string) bool {
+	root, err := filepath.EvalSymlinks(cmp.Or(d.StandsFor, d.Root))
+	if err != nil {
+		return false
+	}
+	place, err := filepath.EvalSymlinks(directory)
+	return err == nil && isIn(root, place)
+}
+
+// isRequiredIn says whether the module of a directory outside the analyzed one requires a module of the project.
+func (d *Discovery) isRequiredIn(directory string) bool {
+	for _, each := range d.originalsOf(directory) {
+		if module, err := readModule(each); err == nil {
+			required := requirementsOf(module.goMod)
+			return slices.ContainsFunc(d.Modules, func(own Module) bool { return required[own.Declared()].Path != "" })
+		}
+	}
+	return false
 }
 
 // at is the absolute path of a directory as the go.work writes it, from its own or whole.

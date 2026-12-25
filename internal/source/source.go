@@ -54,6 +54,8 @@ type Discovery struct {
 	// NotCompared says that the reading is compared with no other one, so that it does not tell what only a comparison asks: in Reading,
 	// Lost, MayUse, Formulas and Lengths.
 	NotCompared bool
+	// StandsFor is the absolute path of the directory that the analyzed one is a copy of, or empty or its own when it is no copy.
+	StandsFor string
 	// lacksPackages says that an import names code of the project that is not there.
 	lacksPackages bool
 	// workspaces are the go.work files at and below the analyzed directory.
