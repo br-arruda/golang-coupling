@@ -5,8 +5,6 @@ import (
 	"reflect"
 	"slices"
 	"testing"
-
-	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 func TestTheIssuesOfTwoReportsAreComparedByTheirKeys(t *testing.T) {
@@ -226,11 +224,10 @@ func TestTheIssuesAboutAPackageThatIsNotKnownAreNotCompared(t *testing.T) {
 	size, grown, gone := issue(GodPackage, c, "145 functions, 39 types"), issue(HighEfferentCoupling, b, "40 dependencies"), issue(GlobalComplexity, b, c)
 	was := issue(HighEfferentCoupling, b, "30 dependencies")
 	was.Severity = Medium
-	project := coupling.NewProject("")
-	project.AddReference(coupling.Package{ImportPath: a}, coupling.Package{ImportPath: b}, coupling.Reference{Kind: coupling.Call})
+	earlier, project := tiedBy(), tiedBy(a+" "+b)
 	all := Compare(Report{Issues: []Issue{was, gone}}, Report{Issues: []Issue{ofIt, ofOthers, ofOne, size, grown}})
 
-	got := all.SetAside(Unsure{Packages: map[string]bool{b: true}}, project)
+	got := all.SetAside(Unsure{Packages: map[string]bool{b: true}}, earlier, project, Limits{})
 
 	if !slices.Equal(got.New, []Issue{ofOthers, size}) || len(got.Resolved)+len(got.Worsened) != 0 || !slices.Equal(got.NotCompared, []Issue{ofIt, ofOne, grown, gone}) {
 		t.Errorf("the comparison is\n%+v\nwant only what is about no other package than %s and %s", got, a, c)
@@ -238,11 +235,11 @@ func TestTheIssuesAboutAPackageThatIsNotKnownAreNotCompared(t *testing.T) {
 	if verdict := got.Ratchet(High); len(verdict.Blocking) != 2 {
 		t.Errorf("the gate is blocked by %+v, want only the two that are compared", verdict.Blocking)
 	}
-	got = all.SetAside(Unsure{Couplings: map[Ends]bool{{a, b}: true}}, project)
-	if !slices.Equal(got.New, []Issue{ofOthers, size}) || !slices.Equal(got.NotCompared, []Issue{ofIt, ofOne, grown}) || !slices.Equal(got.Resolved, []Issue{gone}) {
-		t.Errorf("with only the coupling of %s with %s not known the comparison is\n%+v\nwant what is about it and what counts it apart", a, b, got)
+	got = all.SetAside(Unsure{Couplings: map[Ends]bool{{a, b}: true}}, earlier, project, Limits{})
+	if !slices.Equal(got.New, []Issue{ofOthers, size}) || !slices.Equal(got.NotCompared, []Issue{ofIt, ofOne}) || len(got.Worsened) != 1 || !slices.Equal(got.Resolved, []Issue{gone}) {
+		t.Errorf("with only the coupling of %s with %s not known the comparison is\n%+v\nwant apart what is about it and what counts it, and not the dependencies of %[2]s", a, b, got)
 	}
-	if got := all.SetAside(Unsure{}, project); !reflect.DeepEqual(got, all) {
+	if got := all.SetAside(Unsure{}, earlier, project, Limits{}); !reflect.DeepEqual(got, all) {
 		t.Errorf("with every package known the comparison is %+v, want %+v", got, all)
 	}
 }

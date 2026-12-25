@@ -5,6 +5,8 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -128,7 +130,7 @@ func TestAPlaceOfTheRevisionIsOfOneModuleOfNow(t *testing.T) {
 				}
 
 				now, then, changed, _ := comparedWith(t, repository, "HEAD")
-				changed = changed.SetAside(then.Unsure, now.Project)
+				changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 
 				wantNew, wantUnsure := test.new, 0
 				if isIgnored && test.unsure > 0 {
@@ -195,7 +197,7 @@ func TestAPackageThatUsesGeneratedCodeSinceTheChangeIsNewBesideOneWhoseNameChang
 	write(t, filepath.Join(repository, "more", "more.go"), uses("B"))
 
 	now, then, changed, note := comparedWith(t, repository, "HEAD")
-	changed = changed.SetAside(then.Unsure, now.Project)
+	changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 
 	if len(changed.New) != 1 || changed.New[0].Source != "example.com/shop/more" || len(changed.NotCompared) != 1 || changed.NotCompared[0].Source != "example.com/shop/web" {
 		t.Errorf("the comparison is %+v, want the issue of more as new and that of web as not compared", changed)
@@ -205,6 +207,89 @@ func TestAPackageThatUsesGeneratedCodeSinceTheChangeIsNewBesideOneWhoseNameChang
 		"an issue about them is told apart, and fails no gate."
 	if note != want {
 		t.Errorf("the note is\n%q, want\n%q", note, want)
+	}
+}
+
+// A change that takes away a generated name which the code used leaves one coupling that is not sure. The packages at its two ends
+// may have become hubs with the same change, by other couplings or with it: that is told as with the generated code in git.
+func TestAHubThatIsNewIsToldAlsoWhenAGeneratedNameThatItOrItsUserHadIsGone(t *testing.T) {
+	const module = "module example.com/shop\n"
+	uses := func(name, body string, others ...string) string {
+		text := "package " + name + "\n\nimport (\n"
+		for _, each := range others {
+			text += "\t\"example.com/shop/" + each + "\"\n"
+		}
+		return text + ")\n\n" + body
+	}
+	calls := func(others ...string) string {
+		body := "func Do() {\n"
+		for _, each := range others {
+			body += "\t" + each + ".Do()\n"
+		}
+		return uses("p", body+"}\n", others...)
+	}
+	users := func(files map[string]string, of string, count int) map[string]string {
+		for i := range count {
+			files[fmt.Sprintf("u%d/u.go", i)] = calls(of)
+		}
+		return files
+	}
+	generated := func(name, more string) string { return "package gen\n\n" + more + "func " + name + "() {}\n" }
+	hub := func(name string) string { return uses("app", "func Do() { gen."+name+"() }\n", "gen") }
+	eight := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	withEight := func(files map[string]string) map[string]string {
+		for _, each := range eight {
+			files[each+"/a.go"] = "package " + each + "\n\nfunc Do() {}\n"
+		}
+		return files
+	}
+	for name, test := range map[string]struct {
+		before, now map[string]string
+		want        string
+	}{
+		"the user of the name": {
+			users(map[string]string{"gen/x.pb.go": generated("Old", ""), "app/app.go": hub("Old")}, "app", 1),
+			users(map[string]string{"gen/x.pb.go": generated("New", ""), "app/app.go": hub("New")}, "app", 9),
+			"High Afferent Coupling 9 dependents example.com/shop/app",
+		},
+		"the package that had it, by what it uses": {
+			withEight(map[string]string{"gen/x.pb.go": generated("Old", ""), "gen/own.go": "package gen\n", "app/app.go": hub("Old")}),
+			map[string]string{"gen/x.pb.go": generated("New", ""), "gen/own.go": strings.Replace(calls(eight...), "package p", "package gen", 1), "app/app.go": hub("New")},
+			"High Efferent Coupling example.com/shop/gen 8 dependencies",
+		},
+		"the package that had it, by those that use it": {
+			users(map[string]string{"gen/x.pb.go": generated("Old", "func Do() {}\n\n"), "app/app.go": hub("Old")}, "gen", 1),
+			users(map[string]string{"gen/x.pb.go": generated("New", "func Do() {}\n\n"), "app/app.go": hub("New")}, "gen", 9),
+			"High Afferent Coupling 10 dependents example.com/shop/gen",
+		},
+	} {
+		for _, isIgnored := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, ignored %t", name, isIgnored), func(t *testing.T) {
+				files := map[string]string{"go.mod": module, ".gitignore": "\n", ".coupling.toml": "[subdomains]\ncore = ['app', 'gen']\n\n[thresholds]\nmax_dependents = 3\nmax_dependencies = 3\n"}
+				if isIgnored {
+					files[".gitignore"] = "*.pb.go\n"
+				}
+				maps.Copy(files, test.before)
+				repository := repositoryOf(t, files)
+				for file, content := range test.now {
+					write(t, filepath.Join(repository, filepath.FromSlash(file)), content)
+				}
+
+				now, then, changed, _ := comparedWith(t, repository, "HEAD")
+				changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
+
+				var got []string
+				for _, each := range changed.New {
+					got = append(got, strings.Join([]string{string(each.Kind), each.Source, each.Target}, " "))
+				}
+				if !slices.Equal(got, []string{test.want}) {
+					t.Errorf("the new issues are %q with %+v not compared, want %s", got, changed.NotCompared, test.want)
+				}
+				if len(changed.NotCompared) != 0 {
+					t.Errorf("not compared are %+v, want none", changed.NotCompared)
+				}
+			})
+		}
 	}
 }
 
@@ -265,7 +350,7 @@ func TestThePackagesOfOneModuleThatGoToAnotherAreToldAsWithTheirCodeInGit(t *tes
 				}
 
 				now, then, changed, _ := comparedWith(t, repository, "HEAD")
-				changed = changed.SetAside(then.Unsure, now.Project)
+				changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 
 				if len(changed.New) != wantNew || len(changed.NotCompared) != wantUnsure {
 					t.Errorf("the comparison is %+v, want %d new and %d not compared; the notes are %+v", changed, wantNew, wantUnsure, then.Manifest.Notes)
