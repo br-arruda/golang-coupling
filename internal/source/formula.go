@@ -118,7 +118,9 @@ func (f *formulas) text(node ast.Node, place int) string {
 		if qualifier, ok := node.X.(*ast.Ident); ok {
 			switch meant := f.info.Uses[qualifier].(type) {
 			case nil:
-				return f.packageOf(qualifier) + "." + node.Sel.Name
+				if f.dotted(qualifier) == "" {
+					return f.packageOf(qualifier) + "." + node.Sel.Name
+				}
 			case *types.PkgName:
 				if f.info.Uses[node.Sel] == nil {
 					f.unknown++
@@ -156,6 +158,14 @@ func (f *formulas) packageOf(name *ast.Ident) string {
 		giving = givers(name.Name, paths)
 	}
 	return Known{}.anyOf(giving)
+}
+
+// dotted writes the package that a name that nothing declares is of, when the file has an import with a dot, empty for none.
+func (f *formulas) dotted(name *ast.Ident) string {
+	if !name.IsExported() {
+		return ""
+	}
+	return Known{}.anyOf(f.importsAround(name, func(given *ast.Ident) bool { return given != nil && given.Name == dot }))
 }
 
 // importsAround are the paths that the file of a name imports, of those whose own name, nil where the file gives none, is as wanted.
@@ -217,9 +227,8 @@ func (f *formulas) named(name *ast.Ident, place int) string {
 	case object == nil:
 		if f.info.Defs[name] == nil {
 			f.unknown++
-			dotted := f.importsAround(name, func(given *ast.Ident) bool { return given != nil && given.Name == dot })
-			if name.IsExported() && !f.members[name] && len(dotted) > 0 {
-				return Known{}.anyOf(dotted) + "." + name.Name
+			if from := f.dotted(name); from != "" && !f.members[name] {
+				return from + "." + name.Name
 			}
 		}
 		return name.Name
