@@ -57,8 +57,12 @@ them is done.
   the whole of a small project, else a directory or one package — since no layout makes a dense
   graph read, and a list on the same page has all of it; the server filters and counts for it
   (`/api/graph`), and the picture that is saved is the SVG of the screen. With the library taken out
-  the lists stand in for the picture. Nothing is loaded from another host, and a test fails when a
-  page names one. The report is shown without a library.
+  the lists stand in for the picture. A wrong address of a route is refused in one order, written
+  once: a query that cannot be read, then a name that is not known, then a name with no value or
+  with more than one, then a value that is wrong. So the same address gets the same bytes, where the
+  review of round 16 got one of three answers by the order of a map; and a refusal repeats at most
+  200 characters of a name. Nothing is loaded from another host, and a test fails when a page names
+  one. The report is shown without a library.
 - The document of the panel comes from the same analysis as every other output. It has the list of
   the couplings, the grade with its reason, the issues with their evidence, and what was not
   analyzed; what is not known is told as not known. No count, level, classification, impact or

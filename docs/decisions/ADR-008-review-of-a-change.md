@@ -1,7 +1,7 @@
 # ADR-008 — The review of a change is told by declarations, and the design review of the original is not ported whole
 
 **Date:** 2026-12-24
-**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed. Revised after the review of round 12: a struct changes for others, by the order or the number of its fields, where a literal of it with no keys was found. Revised with story 70: the packages whose tests may cover a change, as candidates. Revised again after the review of round 13: a literal with no keys depends on the sequence of the fields with their types, of any struct that an exported name leads to. Revised with story 71: the review starts with the issues that the change made. Revised again on 2026-12-25 with story 72 and bugs 103 and 113: the document for an agent, and a command that can be pasted into a POSIX shell and into PowerShell.
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed. Revised after the review of round 12: a struct changes for others, by the order or the number of its fields, where a literal of it with no keys was found. Revised with story 70: the packages whose tests may cover a change, as candidates. Revised again after the review of round 13: a literal with no keys depends on the sequence of the fields with their types, of any struct that an exported name leads to. Revised with story 71: the review starts with the issues that the change made. Revised again on 2026-12-25 with story 72 and bugs 103 and 113: the document for an agent, and a command that can be pasted into a POSIX shell and into PowerShell. Revised after the review of round 15: a field that stops being embedded, a struct with no name, the type of a variable and a name that a `//go:linkname` reaches; what the two analyses of a review share (story 115), and the issues of a package in focus (story 116).
 
 ## Context
 
@@ -38,11 +38,12 @@ is missing is a question and never a claim of safety, and a candidate of a test 
 
 **The port reviews a change, and tells it by declarations.** `--changed-since REF` compares what the
 files of each package declare at the revision and in the working tree, and says of each declaration
-whether it was added, removed, changed in what other packages see, or changed only inside. Under
-each name that changed or was removed it lists who uses it, and where. It gives the packages whose
-tests may cover the change, as candidates, and the issues that the change made, worsened or resolved,
-from the comparison that `--baseline` makes. `--agent` gives the same as one bounded document, for a
-change or for the package that an agent is about to edit (`--focus PACKAGE`).
+whether it was added, removed, changed in what other packages see, or changed only inside; of a
+variable it may say that which of the last two it is cannot be known. Under each name that changed
+or was removed it lists who uses it, and where. It gives the packages whose tests may cover the
+change, as candidates, and the issues that the change made, worsened or resolved, from the
+comparison that `--baseline` makes. `--agent` gives the same as one bounded document, for a change
+or for the package that an agent is about to edit (`--focus PACKAGE`).
 
 What follows from it:
 
@@ -91,41 +92,60 @@ package that uses the declaration depends on is not as it was, and as a change i
   both told as inside. The order of the methods of an interface is nothing that another package
   depends on;
 - of a field, its type; a field whose type has no name is one declaration, whole, so a change of a
-  part of it is told by the name of the field, where a trace names the part;
+  part of it is told by the name of the field, where a trace names the part. A field that stops
+  being embedded has changed for others too, though its name and its type are the same: the struct
+  no longer has the fields and the methods that came with it. Those that are still used are listed
+  under it. As first written the two had the same text and nothing was told, as the review of round
+  15 found;
 - of a constant, its type and its value as it is written, since the value goes into the packages
   that use it;
-- of a variable, its type or, when none is written, what of its first value tells it; the value is
-  inside.
+- of a variable, its type, with no name of a parameter or of a result; the value is inside. The type
+  is the one that the type checker found, when it has a whole one at the revision and now. When it
+  has not, the two texts decide, if each names the type: the one that is written, or the one of a
+  literal, of a conversion to a type that is written out, of a comparison. When a text does not name
+  it either, as in `errors.New("a")`, whose package is not read, the change is told in a group of
+  its own: "Changed, and whether other packages can see it is not known", `changed-maybe-for-others`
+  in the documents. As first written the text of the value decided alone, and the review of round 15
+  showed a call that infers its type told as inside when the type changed. The group is rare: on the
+  real changes that were looked at, none in Helm and xp-mcp-server, one variable in Jaeger, and one
+  or two in a change of Grafana.
 
 A type that is not exported is seen, with its exported fields and methods, when another package may
-get a value of it. Nothing that a `main` package declares is seen, since no package can import it:
-its changes are counted and listed only with `--all`. How the code is laid out, and its comments,
-are in no comparison. The texts of the declarations are compared, and not their types: a declaration
-whose text is as it was and that rests on another that changed is not told, and the output says so.
-Whether the values of a type can still be compared or be a key of a map, whether it can still be
-converted to another struct type, and its layout in memory are not judged. Nor is it told as a
-change for others that a struct with no name, inside a type or a variable, got a field that is not
-exported, though a package that writes that struct out no longer compiles. The output says both.
-Three changes that break a user with no use to show are told under what is not known, each only when
-the change is of its kind: a struct with its fields in another order or with a field more, which a
-struct with no name can no longer be assigned to; a field with another tag, which what reads the
-tags as the program runs sees; and a new field or method of a type that another embeds, or that
-embeds one, where a name may then come from two places. Told only as what the text shows, and not as
-a change for others: an import that now means another package with the same text, an exported method
-added to an interface, which the types that satisfied it no longer do, and two fields that exchange
-their names in place. And four changes are told for others though nothing breaks: `[]byte` written
-as `[]uint8`, `string` that became `any`, a struct that became a list of the same values, and a type
-defined from another with the same fields.
+get a value of it. So is a name that is not exported and that a `//go:linkname` of another package
+of the project reaches, with that package among its users. The review took it for one that no other
+package sees, though a trace showed the use. Nothing that a `main` package declares is seen, since
+no package can import it: its changes are counted and listed only with `--all`. How the code is laid
+out, and its comments, are in no comparison. The declarations are compared by their texts, but for
+the type of a variable. One whose text is as it was is not told, though it may rest on another that
+changed, name another package by an import that changed, or be in a file that a build line now keeps
+from some systems. The output says so. Whether the values of a type can still be compared or be a
+key of a map, whether it can still be converted to another struct type, and its layout in memory are
+not judged. The output says so. A struct with no name, inside a type, a variable or a signature, is
+compared whole, with its tags and the fields that it does not export: all of it makes the type, and
+a package that writes that struct out has to write the same. As first written those two were left
+out, and the review of round 15 found the change told as inside. Three changes that break a user
+with no use to show are told under what is not known, each only when the change is of its kind: a
+struct with its fields in another order or with a field more, which a struct with no name can no
+longer be assigned to; a field with another tag, which what reads the tags as the program runs sees,
+and which a struct with no name can no longer be assigned to; and a new field or method of a type
+that another embeds, or that embeds one, where a name may then come from two places. An exported
+method added to an interface is told as added, and not that the types that satisfied it no longer
+do. And four changes are told for others though nothing breaks: a type written by another of its
+names, as `[]byte` and `[]uint8`, `any` and `interface{}`, or an alias; a parameter of type `string`
+that became `any`; a struct that became a list of the same values; and a type defined from another
+with the same fields.
 
 **What is compared on neither side.** A changed file that could not be read or that does not parse,
 on one side at least, is compared on none, and is told with its first error: what it declares would
 read as all new or all gone. A changed file that the analysis leaves out — a test, a generated file,
 a file for another system, one that the configuration excludes — is told by its reason and not
 compared. And a Go file that the analysis reads and of which nothing tells an earlier version — one
-that git ignores, one behind a link, one of a submodule — is told under what is not known: whether it
-changed cannot be said. The same holds for a file that a sparse checkout leaves out and for one
+that git ignores, one behind a link, one of a submodule — is told under what is not known: whether
+it changed cannot be said. The same holds for a file that a sparse checkout leaves out and for one
 behind a filter of git that only the filter could compare, each with a reason of its own; a file
-under Git LFS is known by the checksum in its pointer.
+under Git LFS is known by the checksum in its pointer. A file of a package below `testdata` that an
+import names is told as not in the checkout when a sparse one leaves it out, and not as one of a
+directory that Go leaves out.
 
 **Who uses what changed** (story 69). Under each name that was removed or changed and that other
 packages can see are its uses in the other packages of the project, by package, each with the kind
@@ -137,22 +157,24 @@ of the reference, its strength, the file and the line.
   told under its parts. A use of a part that has no entry of its own is listed under the wider name,
   and names the part.
 - The uses of a removed name are those at the revision, told as of the revision. One that is still
-  in the working tree is told as found in the code, with nothing left that declares it. It is not
-  told when the name may come from an embedded type outside the project, and it is missed when it
-  goes through a local variable whose type is a struct with no name: the text says "was found".
+  in the working tree is told as found in the code, with nothing left that declares it. A
+  `//go:linkname` is always told so, as it names what it reaches whether or not anything declares
+  it. It is not told when the name may come from an embedded type outside the project, and it is
+  missed when it goes through a local variable whose type is a struct with no name: the text says
+  "was found".
 - The packages that depend on the package directly are a list, and those reached through others a
   number, by the walk that `--impact` makes from all the direct dependents. For a change that no
   other package can see, what it reaches inside its package is not followed, and that number of
   direct dependents is the bound.
 - "No use was found" always comes with what could hide one: the package is below `internal`, where
-  the users found are all that the language allows — unless only a part of its module was read —
-  or it is a command, or it can have users outside the project; and the files for another platform
-  that were not read.
-- The revision is read whole only when a visible name or a package was removed, and as the checkout
-  writes files (ADR-005): what a sparse checkout leaves out is neither added nor removed, a link is
-  told as it was, and a file of no revision that has no place there has its uses not told of the
-  revision. The notes that hold only for the revision are told apart from those of now, and all of
-  them speak of uses and of declarations, never of couplings, which a review does not tell.
+  the users found are all that the language allows — unless only a part of its module was read — or
+  it is a command, or it can have users outside the project; and the files for another platform or
+  behind a build tag that were not read.
+- The revision is read whole, since its issues are compared, and as the checkout writes files
+  (ADR-005): what a sparse checkout leaves out is neither added nor removed, a link is told as it
+  was, and a file of no revision that has no place there has its uses not told of the revision. The
+  notes that hold only for the revision are told apart from those of now, and speak of uses and of
+  declarations, but for those that say how the issues of the two sides were matched.
 
 **The packages whose tests may cover the change** (story 70). The review names them: those that
 changed, those that use a name that was removed or changed, and those whose test files import a
@@ -165,16 +187,22 @@ change through other packages, or through a name that is as it was, is missed. O
 Helm and of Jaeger a change had a median of 4 and of 3 candidates, and at most 21. A command that
 the review prints, pasted into a POSIX shell or into PowerShell, runs exactly the program and the
 arguments that it shows, whatever the names are, by one rule on every system: a word that is not all
-of characters known to be plain is between single quotes, `@` and `,` among them; a name with a
-single quote, straight or typographic, or with a character that is not seen as it is gets no command
-and is told; and `--json` gives each command as a list of arguments, which is what a program uses.
-`cmd.exe` is not supported, as it takes no single quotes, and `GOWORK=off` in front is for a POSIX
-shell alone: the review says both, and what to do in PowerShell. As first written such a name was
-put between double quotes, inside which a shell still runs what `$(…)` holds, and the join of the
-story ran the command of a directory name by pasting the line. As corrected then, the rule was for a
-POSIX shell alone; in PowerShell a single quote inside a name ends the text, a typographic one too,
-and what follows it ran (bug 113). The cost of the one rule is that a path such as `/home/o'brien/x`
-gets no command, in any shell nor in `--json`.
+of characters known to be plain is between single quotes, `@` and `,` among them, and so is one that
+starts with `=`, which zsh takes for the path of a program; a name with a single quote, straight or
+typographic, or with a character that is not seen as it is gets no command and is told; and `--json`
+gives each command as a list of arguments, which is what a program uses. The commands of this tool,
+the gate and the review from the merge base, have the path as the person typed it and the flags that
+change what is judged: `--config`, `--git-months`, `--max-deps` and `--max-dependents`. Without them
+the gate could judge by another configuration than the review. `go test` runs from the directory
+that the path stands for: none has to be named for `.` and `./...`, and `./shop/...` gives `go test
+-C ./shop`. As first written the `/...` stayed in the name of the directory, and the review of round
+15 got a command that Go refused. `cmd.exe` is not supported, as it takes no single quotes, and
+`GOWORK=off` in front is for a POSIX shell alone: the review says both, and what to do in
+PowerShell. As first written such a name was put between double quotes, inside which a shell still
+runs what `$(…)` holds, and the join of the story ran the command of a directory name by pasting the
+line. As corrected then, the rule was for a POSIX shell alone; in PowerShell a single quote inside a
+name ends the text, a typographic one too, and what follows it ran (bug 113). The cost of the one
+rule is that a path such as `/home/o'brien/x` gets no command, in any shell nor in `--json`.
 
 `--agent` gives one JSON document with a format and a version of its own,
 `golang-coupling/agent-review`, for a change (`--changed-since REF`) or for a package that is about
@@ -182,7 +210,15 @@ to change (`--focus PACKAGE`), and is refused without one of the two (story 72).
 limit and says how many entries it left out; what was not analyzed is never cut. It has no path of
 the machine and nothing of its state. Nothing that the project wrote is in it but names, each in a
 field of its own or between quotes in a sentence, because an agent may take what it reads for a
-request. A focus tells no change and no issue.
+request. A focus tells no change. It tells the issues of now that have the package as their source
+or as their target, in two lists: those about the package itself and those with others, so that the
+couplings of a hub leave a place for what is said of the hub. None of them is said to come from a
+change. That needs the history, which on Grafana brings a focus from about 9 to 15 seconds of
+processor time; `--no-git` leaves it out, with its note (story 116). The issues of a change that
+nobody can compare with the revision have a list of their own, `not_compared`, which is there only
+when there is one, and none of them says whether a changed package made it. Both forms say how many
+files were not read for being for another platform or behind a build tag, since a use may be in
+them.
 
 **The issues of the change** (story 71). The review starts with the issues of the comparison with
 the revision, from the same two analyses that `--baseline` makes: those with a changed package as
@@ -190,11 +226,17 @@ their source or their target come first, and each of the others says what is not
 sides, only when the analyses show it. The configuration is that of now on both sides, so it is
 never the reason. The review fails no pipeline, and names the gate that does. On 120 commits of Helm
 and of Jaeger the review and `--baseline` told the same issues in all of them. It costs what the
-comparison costs: on Grafana the review of one commit went from 5 to 10 s of the clock to about 70
-s, and from about 3 s of processor time to about 37 s, as the join of the story measured on a loaded
-machine, and on Jaeger it gained about 1.5 s. The issues stay in the review by default, and the
-owner is told of the cost; leaving the second analysis out when nothing that the analysis reads
-changed is story 106, which has first to be proven.
+comparison costs, less what the two analyses share (story 115): the analysis of a revision takes
+from the one of the present what git names by its content or by its commit, in the memory of the run
+and never in a file. On Grafana, a review or a comparison with a revision takes 24 to 28 seconds of
+processor time, against 40 to 43 when the issues first came into the review, and one analysis takes
+about 15; the sharing itself saves 10% to 15%, and the rest came with the other changes of that
+work. Its peak of memory is 701 to 779 MB, against 538 to 691 MB before, and what raised it was not
+isolated. In 410 answers on four projects, not one byte changed with the sharing. The points of
+`--history` share nothing: twelve of Grafana take about 180 seconds of processor time and less than
+500 MB. The issues stay in the review by default, and the owner is told of the cost; leaving the
+second analysis out when nothing that the analysis reads changed is story 106, which has first to be
+proven.
 
 ## Alternatives considered
 
