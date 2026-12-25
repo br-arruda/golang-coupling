@@ -7,9 +7,15 @@ import (
 	"slices"
 )
 
-// oneWay writes a type in one of the ways that Go takes for the same, whichever of them the file has. The lengths are those of the
-// arrays that are known.
-type oneWay struct{ lengths map[*ast.ArrayType]string }
+// oneWay writes a type in one of the ways that Go takes for the same, whichever of them the file has. The review of a change and the
+// history of a package both compare what it writes.
+type oneWay struct {
+	// lengths are those of the arrays that are known.
+	lengths map[*ast.ArrayType]string
+	// isOwn says whether the package declares a name, which then is none of Go. It is nil where the names of the package are written
+	// as none of Go is.
+	isOwn func(name string) bool
+}
 
 // goNames are the names that Go has for a type that has another too.
 var goNames = map[string]string{"byte": "uint8", "rune": "int32", "any": "interface{}"}
@@ -27,13 +33,26 @@ func (w oneWay) declaration(node ast.Node) {
 	}
 }
 
+// value does the same with the types that are written out in a value.
+func (w oneWay) value(value ast.Expr) {
+	ast.Inspect(value, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType, *ast.StructType, *ast.InterfaceType:
+			w.of(node.(ast.Expr))
+		}
+		return true
+	})
+}
+
 // of changes what is in a type, and gives what to write in its place.
 func (w oneWay) of(written ast.Expr) ast.Expr {
 	switch written := written.(type) {
 	case *ast.ParenExpr:
 		return w.of(written.X)
 	case *ast.Ident:
-		written.Name = cmp.Or(goNames[written.Name], written.Name)
+		if w.isOwn == nil || !w.isOwn(written.Name) {
+			written.Name = cmp.Or(goNames[written.Name], written.Name)
+		}
 	case *ast.StarExpr:
 		written.X = w.of(written.X)
 	case *ast.UnaryExpr:

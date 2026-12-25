@@ -1,7 +1,6 @@
 package source
 
 import (
-	"cmp"
 	"go/ast"
 	"go/constant"
 	"go/parser"
@@ -64,13 +63,31 @@ func (r *resolver) each(name string, write func(ast.Decl) string) []string {
 	defer func(before map[string]string) { r.imports = before }(r.imports)
 	for _, text := range r.textsOf(name) {
 		var declaration ast.Decl
-		if declaration, r.imports = parsedText(text); declaration != nil {
+		if declaration, r.imports = r.parsed(text); declaration != nil {
 			text = write(declaration)
 		}
 		written = append(written, text)
 	}
 	slices.Sort(written)
 	return slices.Compact(written)
+}
+
+// parsed is the declaration that a text has, with its types written in one way, and what its file imports.
+func (r *resolver) parsed(text string) (ast.Decl, map[string]string) {
+	declaration, imports := parsedText(text)
+	way := oneWay{isOwn: func(name string) bool { return len(r.textsOf(name)) > 0 }}
+	switch declaration := declaration.(type) {
+	case *ast.FuncDecl:
+		way.declaration(declaration)
+	case *ast.GenDecl:
+		way.declaration(declaration.Specs[0])
+		if spec, ok := declaration.Specs[0].(*ast.ValueSpec); ok {
+			for _, each := range spec.Values {
+				way.value(each)
+			}
+		}
+	}
+	return declaration, imports
 }
 
 // parsedText is the declaration that a text of Exports has, nil when it cannot be parsed again, with what its file imports by the
@@ -193,7 +210,6 @@ func (r *resolver) follow(expression ast.Expr, as placeOfName) {
 	case *ast.StructType:
 		r.followFields(expression.Fields, itself)
 	case *ast.InterfaceType:
-		slices.SortStableFunc(expression.Methods.List, func(a, b *ast.Field) int { return cmp.Compare(orderInInterface(a), orderInInterface(b)) })
 		r.followFields(expression.Methods, itself)
 	case *ast.IndexExpr:
 		r.followArguments(expression.X, []ast.Expr{expression.Index}, as)
@@ -259,7 +275,7 @@ func (r *resolver) followFields(fields *ast.FieldList, embedded placeOfName) {
 func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 	texts := r.textsOf(name.Name)
 	if len(texts) == 0 {
-		if stands, isAlias := aliasesOfGo[name.Name]; isAlias {
+		if stands, isAlias := goNames[name.Name]; isAlias { // in a value, or embedded
 			name.Name = stands
 		} else if dotted := r.imports[dot]; dotted != "" && name.IsExported() {
 			name.Name = r.written(dotted) + "." + name.Name
@@ -314,14 +330,6 @@ func BelowModule(importPath, module string) (below string, isOfModule bool) {
 	return below, isOfModule && module != "" && (below == "" || below[0] == '/')
 }
 
-// orderInInterface is what an interface has in one place, a method with its name or a type, as its text has it. Their order means nothing.
-func orderInInterface(element *ast.Field) string {
-	if len(element.Names) > 0 {
-		return element.Names[0].Name
-	}
-	return " " + printed(element.Type)
-}
-
 // followMethod puts what a method gives beside its name, where the value that has it is written with its type.
 func (r *resolver) followMethod(selector *ast.SelectorExpr) {
 	of := typeWrittenIn(selector.X)
@@ -353,9 +361,6 @@ func typeWrittenIn(value ast.Expr) string {
 	}
 }
 
-// aliasesOfGo are the names that Go gives to its types beside their own.
-var aliasesOfGo = map[string]string{"any": "interface{}", "byte": "uint8", "rune": "int32"}
-
 // given writes what a function gives, which is what a value that names it has of it.
 func (r *resolver) given(function ast.Decl) string {
 	declared, ok := function.(*ast.FuncDecl)
@@ -373,7 +378,7 @@ func (r *resolver) isStruct(name string, seen map[string]bool) bool {
 	}
 	seen[name] = true
 	return slices.ContainsFunc(r.textsOf(name), func(text string) bool {
-		declaration, _ := parsedText(text)
+		declaration, _ := r.parsed(text)
 		group, ok := declaration.(*ast.GenDecl)
 		if !ok || group.Tok != token.TYPE {
 			return false
