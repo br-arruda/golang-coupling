@@ -38,7 +38,8 @@ sound() {
   lines .github/zizmor.yml 'rules:' '  dangerous-triggers:' '    ignore:' '      - other.yml:3 # it runs no code of the pull request'
   lines .github/actionlint.yaml 'self-hosted-runner:' '  labels:' '    # The machine that the project has.' '    - mine'
   lines .github/workflows/shells.yml 'name: shells' 'on: push' 'permissions: {}' 'concurrency:' '  group: s' 'defaults: {run: {shell: sh}}' 'jobs:' '  a:' \
-    '    name: a' '    runs-on: mine' '    steps:' '      - {run: echo "$HOME", shell: "bash -e {0}"}' '      - {run: print($1, shell: python}' \
+    '    name: a' '    runs-on: mine' '    steps:' '      - {run: echo "$HOME", shell: &strict "bash -e {0}"}' '      - {run: echo "$HOME", shell: *strict}' \
+    '      - {run: print($1, shell: python}' \
     '      - {run: print($1, shell: "/usr/bin/env python3 {0}"}'
   lines lib/run '#!/bin/sh' 'echo "$1"'
   ln -s lib/run linked.sh
@@ -113,6 +114,9 @@ refuses() {
   for shell in '/bin/bash {0}' '/bin/bash -e {0}' '/usr/bin/env bash {0}' 'sudo bash {0}' 'zsh {0}' Bash pwsh '${{ inputs.shell }}'; do
     refuses "action.yml:7: $not_read" "$action" "${composite[@]}" '    - run: echo $HOME' "      shell: $shell"
     refuses "with no path: $shell" "$workflow" 'on: push' 'jobs:' '  a:' '    runs-on: mine' '    steps:' '      - run: echo $HOME' "        shell: $shell"
+  done
+  for shell in 'bash\t{0}' 'sh\n{0}' ' bash {0}'; do # actionlint says nothing of these
+    refuses "with no path: $shell" "$workflow" 'on: push' 'jobs:' '  a:' '    runs-on: mine' '    steps:' '      - run: echo $HOME' "        shell: \"$shell\""
   done
   refuses "w.yml:2: $not_read" "$workflow" 'on: push' 'defaults: {run: {shell: "zsh {0}"}}' 'jobs:' '  a:' '    runs-on: mine' '    steps:' '      - run: echo $HOME'
   refuses "w.yml:5: $not_read" "$workflow" 'on: push' 'jobs:' '  a:' '    runs-on: mine' '    defaults: {run: {shell: "zsh {0}"}}' '    steps:' '      - run: echo $HOME'

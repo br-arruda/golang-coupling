@@ -64,11 +64,13 @@ while IFS= read -r file; do
   refuse "$file: git ignores it, so it turns rules off on this machine alone"
 done < <(git ls-files --others --ignored --exclude-standard -- {,.github/}zizmor.y{,a}ml .github/actionlint.y{,a}ml)
 
-# actionlint has the code of a step read only when its shell has one of these names, and says nothing of any other.
+# actionlint has the code of a step read only when its shell has one of these names, and says nothing of any other. Only a space
+# ends the name for it, so the shell is compared as it is written, with a tab as "\t".
 for file in "${automation[@]}"; do
   yq 'explode(.) | (.defaults.run.shell, .jobs[].defaults.run.shell, .jobs[].steps[].shell, .runs.steps[].shell)
-    | select(. != null) | (line | tostring) + " " + (tostring | sub("\s+", " "))' "$file" >"$aside/shells" || refuse "$file: it cannot be read"
+    | select(. != null) | (line | tostring) + " " + (tostring | @json)' "$file" >"$aside/shells" || refuse "$file: it cannot be read"
   while read -r line shell; do
+    shell="${shell#\"}" shell="${shell%\"}"
     case "$shell" in
       bash | sh | "bash "* | "sh "*) ;;
       *) is_of_another_language "$shell" || refuse "$file:$line: no linter reads a step with this shell, only with \`bash\` or \`sh\` with no path: $shell" ;;
