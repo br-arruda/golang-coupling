@@ -176,6 +176,14 @@ func TestTheEvidenceOfTheHistoryHasNoLine(t *testing.T) {
 	wantEvidence(t, Panel{Summary: hidden.Summary, CoChanges: togetherInShop}, `[
 		{"file":"internal/billing/invoice.go","what":"changed in 9 commits together with the other"},
 		{"file":"internal/order/order.go","what":"changed in 9 commits together with the other"}]`)
+
+	tied := slices.Clone(togetherInShop)
+	for i := range tied {
+		tied[i].Tied = 1
+	}
+	wantEvidence(t, Panel{Summary: hidden.Summary, CoChanges: tied}, `[
+		{"file":"internal/billing/invoice.go","what":"changed in 9 commits together with the other, 1 of them with an import between the packages"},
+		{"file":"internal/order/order.go","what":"changed in 9 commits together with the other, 1 of them with an import between the packages"}]`)
 	wantEvidence(t, Panel{Summary: documentWith(analyzed(module), balance.Issue{Kind: balance.AccidentalVolatility, Source: order, Target: order}).Summary}, `[]`)
 }
 

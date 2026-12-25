@@ -121,10 +121,10 @@ func TestTheDocumentHasEveryPairOfFilesThatChangedTogetherInTheOrderOfTheReport(
 
 	document.CoChanges = []balance.CoChange{
 		{FirstFile: "a/4.go", SecondFile: "b/1.go", Commits: 9, Ratio: 0.4285714},
-		{FirstFile: "a/3.go", SecondFile: "b/1.go", Commits: 5, Ratio: 0.625},
+		{FirstFile: "a/3.go", SecondFile: "b/1.go", Commits: 5, Tied: 2, Ratio: 0.625},
 	}
 	wantField(t, document, "temporal_couplings", `[
-		{"file_a":"a/3.go","file_b":"b/1.go","co_change_count":5,"coupling_ratio":0.625,"is_strong":true},
+		{"file_a":"a/3.go","file_b":"b/1.go","co_change_count":5,"with_import_count":2,"coupling_ratio":0.625,"is_strong":true},
 		{"file_a":"a/4.go","file_b":"b/1.go","co_change_count":9,"coupling_ratio":0.4286,"is_strong":false}]`)
 
 	for range 700 {

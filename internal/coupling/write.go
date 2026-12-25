@@ -43,14 +43,20 @@ type Writes struct {
 }
 
 // Writes are those of a coupling between two packages of the project.
-func (p *Project) Writes(c Coupling) Writes { return p.writes(pair{c.Source, c.Target}, c.References) }
+func (p *Project) Writes(c Coupling) Writes {
+	return p.writes(pair{c.Source, c.Target}, c.References, func(pkg Package) bool { return pkg == c.Target || p.isCountedByCommits(pkg) })
+}
 
-func (p *Project) writes(tied pair, references []Reference) Writes {
+// writes looks only at the commits of the packages that count.
+func (p *Project) writes(tied pair, references []Reference, counts func(Package) bool) Writes {
 	target := tied.target
 	found := Writes{Target: target, Variables: variablesWritten(references)}
-	names := map[Package][]string{target: found.Variables}
+	names := map[Package][]string{}
+	if counts(target) {
+		names[target] = found.Variables
+	}
 	for _, each := range p.typesWritten(tied) {
-		if each.Package == target || p.isCountedByCommits(each.Package) {
+		if counts(each.Package) {
 			found.Types = append(found.Types, each)
 			names[each.Package] = append(slices.Clip(names[each.Package]), each.Name)
 		}
@@ -71,7 +77,7 @@ func (p *Project) writes(tied pair, references []Reference) Writes {
 					altered[declaration{pkg, name}] = true
 				}
 			}
-			commits[commit] = commits[commit].with(change, written)
+			commits[commit] = commits[commit].with(change, written, p.doubted(tied, pkg, change, written))
 		}
 	}
 	for _, each := range commits {
@@ -90,6 +96,27 @@ func (p *Project) writes(tied pair, references []Reference) Writes {
 	return found
 }
 
+// doubted are those of these names of a package that a commit may have changed. One may rest on a type that was not found and
+// that only the writes of another package go through, which says nothing of these.
+func (p *Project) doubted(tied pair, pkg Package, change UseChange, names []string) []string {
+	unfound := p.traits[pkg].Unfound
+	return slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+		isDoubtful := slices.Contains(change.Doubtful, name)
+		restsElsewhere := !change.Unparsed && !slices.Contains(unfound.Names, name) &&
+			slices.Contains(unfound.Resting, name) && !p.isRestingOnTheWay(tied, pkg, name)
+		return !isDoubtful || restsElsewhere
+	})
+}
+
+func (p *Project) isRestingOnTheWay(tied pair, pkg Package, name string) bool {
+	return slices.Contains(p.resting[tied], WrittenType{Package: pkg, Name: name})
+}
+
+// RestsOnTheWay says whether the writes of the coupling go through a type that was not found, by this declaration of a package.
+func (p *Project) RestsOnTheWay(c Coupling, pkg Package, name string) bool {
+	return p.isRestingOnTheWay(pair{c.Source, c.Target}, pkg, name)
+}
+
 // commitOf tells one commit from another: by its number, which is the same for each package that it changed, or by its place
 // among those of the only package that it is known to have changed.
 type commitOf struct {
@@ -100,9 +127,9 @@ type commitOf struct {
 // effect is what one commit did to what is written.
 type effect struct{ altered, mayAlter, mayAlterUnparsed bool }
 
-// with adds what the commit did to these declarations of one package.
-func (e effect) with(change UseChange, names []string) effect {
-	isDoubtful := isAnyOf(names, change.Doubtful)
+// with adds what the commit did to these declarations of one package, some of which it may have changed.
+func (e effect) with(change UseChange, names, doubted []string) effect {
+	isDoubtful := len(doubted) > 0
 	return effect{
 		altered:          e.altered || change.altersAny(names),
 		mayAlter:         e.mayAlter || isDoubtful,
@@ -122,6 +149,16 @@ func (p *Project) AddWrittenTypes(source, target Package, types ...WrittenType) 
 	tied := pair{source, target}
 	p.through[tied] = append(p.through[tied], types...)
 }
+
+// AddRestingWrite tells that a write of a variable of the target goes through a type that was not found, by this declaration
+// of a package: the variable itself, or what has the type.
+func (p *Project) AddRestingWrite(source, target, of Package, name string) {
+	tied := pair{source, target}
+	p.resting[tied] = append(p.resting[tied], WrittenType{Package: of, Name: name})
+}
+
+// AddUntoldWrite tells that a write of a variable of the target goes through something that was not found.
+func (p *Project) AddUntoldWrite(source, target Package) { p.untold[pair{source, target}] = true }
 
 // WrittenTypes are the types that the writes of a coupling go through and those of what they write, each once, the ones of the
 // target first.

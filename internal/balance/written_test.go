@@ -25,7 +25,8 @@ func TestAWriteSaysWhatElseGivesItItsVolatility(t *testing.T) {
 		"a type that was not found": {coupling.Traits{Volatility: still, Used: quiet},
 			coupling.Traits{Volatility: still, Used: coupling.UseEvidence{Read: true, Changes: manyDoubtful(26, "Shape")}, Unfound: coupling.Unfound{Names: []string{"Shape"}}}, High, true,
 			"(26 commits of the window, the wide ones included, may have changed the type or the initial value of the variable, or the type example.com/app/far.Shape, " +
-				"which this write depends on, as example.com/app/far.Shape was not found in what was read: its volatility is High, so the severity is not lowered)."},
+				"which this write depends on, as example.com/app/far.Shape was not found in what was read: its volatility is High, so the severity is not lowered; " +
+				"nothing tells every type that the write goes through, so the two packages weigh it)."},
 	} {
 		project := coupling.NewProject(appModule)
 		project.AddReference(appPackage("api"), appPackage("store"), writing)

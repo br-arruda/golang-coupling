@@ -21,7 +21,7 @@ func describeUsed(project *coupling.Project, history churn.History, maxDependent
 	packages, used, unfound := map[string]coupling.Package{}, map[string]namesOfToday{}, map[string]coupling.Unfound{}
 	for pkg, names := range sharedPackages(project, maxDependents) {
 		traits, _ := project.Traits(pkg)
-		if place, covered := placeIn(history.Root, traits.Directory); covered && traits.Volatility.HistoryRead {
+		if place, covered := placeOf(project, pkg, history.Root); covered && traits.Volatility.HistoryRead {
 			packages[place], used[place], unfound[place] = pkg, names, traits.Unfound
 		}
 	}
@@ -36,9 +36,18 @@ func describeUsed(project *coupling.Project, history churn.History, maxDependent
 		traits.Used.Wide = history.WideDirectoryCommits[place]
 		traits.Used.Read = err == nil
 		traits.Used.Unreadable = err != nil
-		project.Describe(pkg, traits)
+		describe(project, pkg, traits)
 	}
 	return err
+}
+
+// describe keeps what was learned of a package, of one that was not read too.
+func describe(project *coupling.Project, pkg coupling.Package, traits coupling.Traits) {
+	if slices.Contains(project.NotRead(), pkg) {
+		project.DescribeNotRead(pkg, traits)
+	} else {
+		project.Describe(pkg, traits)
+	}
 }
 
 // namesOfToday has the declarations of a package that others use by the names that they have at a point of the history, each

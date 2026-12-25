@@ -2,8 +2,11 @@
 package analysis
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -21,7 +24,7 @@ type Declarations interface {
 // learned of it stays. The history and the error are the two that churn.Read gave. One that is no evidence counts for no
 // package, as if it had not been read.
 func DescribeVolatility(project *coupling.Project, settings Declarations, history churn.History, noHistory error) {
-	for _, pkg := range project.Packages() {
+	for _, pkg := range slices.Concat(project.Packages(), project.NotRead()) {
 		traits, _ := project.Traits(pkg)
 		if traits.Directory == "" {
 			continue
@@ -29,9 +32,11 @@ func DescribeVolatility(project *coupling.Project, settings Declarations, histor
 		traits.Prelude = settings.IsPrelude(traits.Directory)
 		traits.Volatility = declaredFor(traits.Directory, settings)
 		if noHistory == nil && isEvidence(history) {
-			addCommits(&traits.Volatility, traits.Directory, history)
+			if place, covered := placeOf(project, pkg, history.Root); covered {
+				addCommits(&traits.Volatility, place, history)
+			}
 		}
-		project.Describe(pkg, traits)
+		describe(project, pkg, traits)
 	}
 }
 
@@ -53,13 +58,25 @@ func declaredFor(directory string, settings Declarations) coupling.VolatilityEvi
 	return evidence
 }
 
-func addCommits(evidence *coupling.VolatilityEvidence, directory string, history churn.History) {
-	if place, covered := placeIn(history.Root, directory); covered {
-		evidence.HistoryRead = true
-		evidence.HistoryCut = history.IsCut()
-		evidence.Commits = history.DirectoryCommits[place]
-		evidence.Days = history.DirectoryDays[place]
+func addCommits(evidence *coupling.VolatilityEvidence, place string, history churn.History) {
+	evidence.HistoryRead = true
+	evidence.HistoryCut = history.IsCut()
+	evidence.Commits = history.DirectoryCommits[place]
+	evidence.Days = history.DirectoryDays[place]
+}
+
+// placeOf is the place of the directory of a package, as placeIn gives it. The directory of a package of which nothing was read
+// may not be there, as in a sparse checkout, and the history covers it all the same.
+func placeOf(project *coupling.Project, pkg coupling.Package, root string) (string, bool) {
+	traits, _ := project.Traits(pkg)
+	if !slices.Contains(project.NotRead(), pkg) {
+		return placeIn(root, traits.Directory)
 	}
+	resolved, err := resolveMissing(traits.Directory)
+	if err != nil {
+		return "", false
+	}
+	return placeOfResolved(root, resolved)
 }
 
 // placeIn is the name that a history gives to a directory: its path from the root of the repository, with "/". The
@@ -70,11 +87,26 @@ func placeIn(root, directory string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
+	return placeOfResolved(root, resolved)
+}
+
+func placeOfResolved(root, resolved string) (string, bool) {
 	relative, err := filepath.Rel(root, resolved)
 	if err != nil || !filepath.IsLocal(relative) || nestedRepository(root, relative) != "" {
 		return "", false
 	}
 	return filepath.ToSlash(relative), true
+}
+
+// resolveMissing resolves the links of a directory, or of the nearest one above it that is there.
+func resolveMissing(directory string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(directory)
+	above := filepath.Dir(directory)
+	if !errors.Is(err, fs.ErrNotExist) || above == directory {
+		return resolved, err
+	}
+	resolved, err = resolveMissing(above)
+	return filepath.Join(resolved, filepath.Base(directory)), err
 }
 
 // nestedRepository is the repository of its own that a directory below the root belongs to, as a submodule is, by its path
