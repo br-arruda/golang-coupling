@@ -59,9 +59,9 @@ func TestATypeOfManyLevelsIsReadInATimeThatGrowsWithTheirNumber(t *testing.T) {
 	}
 }
 
-// Two interfaces are the same in whatever order they have the others, and by whatever path the module has. The longer the path is, the
-// longer the text of each part, and a part is long in both or in none.
+// Two interfaces are the same in whatever order they have the others, and by whatever path the module had.
 func TestALongTypeOfAVariableIsWrittenInOneWay(t *testing.T) {
+	now := find(t, write(t, map[string]string{"go.mod": "module m\n", "kit/kit.go": "package kit\n"}))
 	typeOf := func(module, embedded string, methods int) string {
 		text := "package kit\n\ntype T int\n\ntype X interface{ " + embedded + " }\n\nvar V interface{ " + embedded + " }\n"
 		for _, name := range []string{"A", "B", "C"} {
@@ -71,10 +71,9 @@ func TestALongTypeOfAVariableIsWrittenInOneWay(t *testing.T) {
 			}
 			text += "}\n"
 		}
-		files := map[string]string{"go.mod": "module " + module + "\n", "kit/kit.go": text}
-		variables := source.Read(find(t, write(t, files))).Variables
-		written := variables[source.TypeName{Package: coupling.Package{ImportPath: module + "/kit", ModulePath: module}, Name: "V"}]
-		return strings.ReplaceAll(written, `"`+module+`/kit".`, `"m/kit".`)
+		found := find(t, write(t, map[string]string{"go.mod": "module " + module + "\n", "kit/kit.go": text}))
+		found.Now = now
+		return source.Read(found).Variables[source.TypeName{Package: coupling.Package{ImportPath: module + "/kit", ModulePath: module}, Name: "V"}]
 	}
 	for methods := 1; methods < 200; methods += 7 {
 		first := typeOf("m", "A; B; C", methods)

@@ -124,7 +124,7 @@ func (f *formulas) text(node ast.Node, place int) string {
 			case *types.PkgName:
 				if f.info.Uses[node.Sel] == nil {
 					f.unknown++
-					return strconv.Quote(f.found.written(meant.Imported().Path())) + "." + node.Sel.Name
+					return strconv.Quote(f.inTexts(meant.Imported().Path())) + "." + node.Sel.Name
 				}
 				return f.named(node.Sel, place)
 			}
@@ -175,7 +175,7 @@ func (f *formulas) importsAround(name *ast.Ident, isWanted func(given *ast.Ident
 		if file.tree.FileStart <= name.Pos() && name.Pos() < file.tree.FileEnd {
 			for _, spec := range file.tree.Imports {
 				if importPath, err := strconv.Unquote(spec.Path.Value); err == nil && isWanted(spec.Name) {
-					paths = append(paths, importPath)
+					paths = append(paths, f.inTexts(f.resolve(f.pkg.Module, importPath)))
 				}
 			}
 		}
@@ -258,7 +258,7 @@ func (f *formulas) object(object types.Object) string {
 // whole is a name with the package that it is of, for what a package has at its top.
 func (f *formulas) whole(object types.Object) string {
 	if object.Pkg() != nil && object.Parent() == object.Pkg().Scope() {
-		return strconv.Quote(f.found.written(object.Pkg().Path())) + "." + object.Name()
+		return strconv.Quote(f.inTexts(object.Pkg().Path())) + "." + object.Name()
 	}
 	return object.Name()
 }
