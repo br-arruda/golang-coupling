@@ -31,7 +31,7 @@ func Compare(before, after []File, importable bool) []Declaration {
 		if is := are[name]; is != nil && importable && is[0].Visible && !source.SameUnkeyed(was[0].Declared, is[0].Declared) {
 			found = slices.DeleteFunc(found, func(each Declaration) bool { return each.Name == name })
 			told := is.changed(Visible, importable)
-			told.Unkeyed, told.Otherwise = true, changeOf(was, is, importable)
+			told.Unkeyed, told.NoStruct, told.Otherwise = true, !is[0].IsStruct, changeOf(was, is, importable)
 			found = append(found, told)
 		}
 	}
@@ -54,13 +54,15 @@ func inOrder(all []Declaration) {
 }
 
 // Settle leaves each struct that changed for a literal with no keys as it is without one, when no literal of it was found, and
-// gives the names of those.
-func (p *Package) Settle(isFound func(name string) bool) []Struct {
-	var without []Struct
+// gives the names of those. One that is told as changed for others all the same is not among them.
+func (p *Package) Settle(isFound func(name string) bool) []Named {
+	var without []Named
 	for i := range p.Declarations {
 		if each := &p.Declarations[i]; each.Unkeyed && !isFound(each.Name) {
-			without = append(without, Struct{p.Directory, each.Name})
-			each.Unkeyed, each.Change = false, each.Otherwise
+			if each.Otherwise != Visible {
+				without = append(without, Named{p.Directory, each.Name})
+			}
+			each.Unkeyed, each.NoStruct, each.Change = false, false, each.Otherwise
 		}
 	}
 	p.Declarations = slices.DeleteFunc(p.Declarations, func(each Declaration) bool { return each.Change == "" })
@@ -126,4 +128,27 @@ func (n named) changed(change Change, importable bool) Declaration {
 	return Declaration{
 		Name: first.Name, Kind: first.Kind, Change: change, Visible: importable && first.Visible, File: first.file, Line: first.Line,
 	}
+}
+
+// Unshown names, of what is on both sides of a package, what may break who uses it and that no use shows: the structs that a
+// struct with no name can no longer be assigned to, and the fields with another tag.
+func Unshown(before, after []File, importable bool) (rearranged, tagged []string) {
+	were, are := byName(before), byName(after)
+	for name, was := range were {
+		is := are[name]
+		if is == nil {
+			continue
+		}
+		if importable && !source.TakesUnnamed(was[0].Declared, is[0].Declared) {
+			rearranged = append(rearranged, name)
+		}
+		for field, tag := range was[0].Tags {
+			if now, isThere := is[0].Tags[field]; isThere && now != tag {
+				tagged = append(tagged, name+field)
+			}
+		}
+	}
+	slices.Sort(rearranged)
+	slices.Sort(tagged)
+	return rearranged, tagged
 }

@@ -9,12 +9,14 @@ import (
 // addType adds a type and, when it is visible, the members that are declarations of their own: the exported fields of a
 // struct and the exported methods of an interface.
 func (d *declaration) addType(spec *ast.TypeSpec) {
-	declared := Declared{Name: spec.Name.Name, Kind: coupling.TypeDeclaration, Visible: d.around.isReached(spec.Name.Name)}
+	declared := Declared{Name: spec.Name.Name, Kind: coupling.TypeDeclaration, Visible: d.around.isReached(spec.Name.Name),
+		HasLiteral: d.around.hasLiteral(spec.Name.Name), Tags: tagsOf(spec.Type)}
 	if _, parameters := eachAlone(spec.TypeParams); len(parameters) > 0 {
 		nameByPlace(parameters, spec.TypeParams, spec.Type)
 	}
 	structure, isStruct := spec.Type.(*ast.StructType)
 	if isStruct {
+		declared.IsStruct = true
 		declared.Fields = structure.Fields.NumFields() // before the members are taken out of it
 	}
 	var members []part
@@ -34,10 +36,13 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 		}
 	}
 	declared.Whole, declared.Seen = printed(spec), seen(spec)
+	for _, each := range members {
+		declared.Types = append(declared.Types, seen(each.is))
+	}
 	d.add(spec.Name.Pos(), declared)
 	for i, each := range members {
 		d.add(each.name.Pos(), Declared{
-			Name: declared.Name + "." + each.name.Name, Kind: each.kind, Visible: true, In: declared.Name, Whole: wholes[i], Seen: seen(each.is),
+			Name: declared.Name + "." + each.name.Name, Kind: each.kind, Visible: true, In: declared.Name, Whole: wholes[i], Seen: declared.Types[i],
 		})
 	}
 }

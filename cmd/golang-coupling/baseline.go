@@ -35,6 +35,11 @@ func baselineOf(name string, revision *analysis.Revision, current *analysis.Anal
 	if err != nil {
 		return nil, err
 	}
+	return comparedWith(name, revision, then, current), nil
+}
+
+// comparedWith is the comparison of the current analysis with that of the revision, the same for every output that tells one.
+func comparedWith(name string, revision *analysis.Revision, then, current *analysis.Analysis) *output.Baseline {
 	return &output.Baseline{
 		Revision:   name,
 		Commit:     revision.Commit(),
@@ -42,5 +47,5 @@ func baselineOf(name string, revision *analysis.Revision, current *analysis.Anal
 		Manifest:   then.Manifest,
 		CoChanges:  then.CoChanges,
 		Comparison: balance.Compare(then.Report, current.Report),
-	}, nil
+	}
 }

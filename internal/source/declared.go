@@ -30,8 +30,16 @@ type Declared struct {
 	Whole string
 	// Members are the names of them, in the order in which the type has them, when the order can matter.
 	Members []string
-	// Fields is how many fields a struct has, those that are not exported too.
-	Fields int
+	// Types are what others see of the type of each member.
+	Types []string
+	// IsStruct says that it is a type written as a struct, and Fields how many fields that has, those that are not exported too.
+	IsStruct bool
+	// HasLiteral says whether another package can write a literal of a type, by its name or by one that leads to it.
+	HasLiteral bool
+	Fields     int
+	// Tags are those of the fields that a type or a variable is written with, at any depth, by their path in it. A field with no tag
+	// has an empty one.
+	Tags map[string]string
 	// In is the type that it is written inside of, for a field and for a method of an interface.
 	In string
 	// Line is where it starts.
@@ -47,15 +55,13 @@ func SameOrder(a, b Declared) bool {
 }
 
 // SameUnkeyed says whether a literal with no keys that another package could write of the first version of a struct has each
-// of its values in the same field of the second, or in one with another name in its place. One can be written only while
-// every field is exported, and only of a type that the other package can name: that a list of others may leave the name out
-// is not followed.
+// of its values in the same field of the second, or in one of the same type with another name in its place. One can be written
+// only while every field is exported, and only of a type that the other package can name, or that such a name leads to.
 func SameUnkeyed(was, is Declared) bool {
-	isStruct := is.Fields > 0 || was.Seen == is.Seen
-	if !ast.IsExported(was.Name) || was.Fields != len(was.Members) || was.Fields == 0 || !isStruct {
+	if !was.HasLiteral || was.Fields != len(was.Members) || was.Fields == 0 {
 		return true
 	}
-	if is.Fields != was.Fields || is.Fields != len(is.Members) {
+	if is.Fields != was.Fields || is.Fields != len(is.Members) || !slices.Equal(was.Types, is.Types) {
 		return false
 	}
 	for place, name := range was.Members {
@@ -64,6 +70,46 @@ func SameUnkeyed(was, is Declared) bool {
 		}
 	}
 	return true
+}
+
+// TakesUnnamed says whether a struct with no name that another package wrote with the fields of the first version, and that
+// could be assigned to it, still can to the second, as far as nothing else tells it: a field that is gone, or that has another
+// name or type, is told by itself.
+func TakesUnnamed(was, is Declared) bool {
+	if was.Fields != len(was.Members) || was.Fields == 0 || !is.IsStruct {
+		return true
+	}
+	return is.Fields <= was.Fields && SameOrder(was, is)
+}
+
+// tagsOf has the tag of each field of the structs that a type is written with.
+func tagsOf(written ast.Expr) map[string]string {
+	tags := map[string]string{}
+	var gather func(ast.Expr, string)
+	gather = func(written ast.Expr, before string) {
+		if written == nil {
+			return
+		}
+		ast.Inspect(written, func(node ast.Node) bool {
+			structure, ok := node.(*ast.StructType)
+			if !ok {
+				return true
+			}
+			for _, field := range structure.Fields.List {
+				for _, name := range namesOfField(field) {
+					at := before + "." + name.Name
+					tags[at] = ""
+					if field.Tag != nil {
+						tags[at] = field.Tag.Value
+					}
+					gather(field.Type, at)
+				}
+			}
+			return false
+		})
+	}
+	gather(written, "")
+	return tags
 }
 
 // DeclaredIn gives what the text of a Go file declares, in its order. A text with an error of syntax declares nothing, as a
