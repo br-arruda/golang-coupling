@@ -209,7 +209,13 @@ func TestAFileForAnotherPlatformRaisesNoSeverityOfAHub(t *testing.T) {
 	t.Parallel()
 	users := usersOfHub(21, "var X = hub.New().Close()")
 	hub := "package hub\n\nimport \"os\"\n\ntype File struct{ *os.File }\n\nfunc New() *File { return nil }\n"
-	for beside, want := range map[string]balance.Severity{"": balance.Low, "//go:build windows\n\n": balance.Low, "//go:build windows || enterprise\n\n": balance.Medium} {
+	for beside, want := range map[string]balance.Severity{
+		"":                                     balance.Low,
+		"//go:build windows\n\n":               balance.Low,
+		"//go:build windows || enterprise\n\n": balance.Medium,
+		"\ufeff//go:build enterprise\n\n":      balance.Medium,
+		"/*\npackage hub, as it was\n*/\n//go:build enterprise\n\n": balance.Medium,
+	} {
 		repository := repositoryThatChanged(t, together(users, map[string]string{"hub/hub.go": hub}), func(commit int) map[string]string {
 			if beside == "" {
 				return map[string]string{"hub/more.go": fmt.Sprintf("package hub\n\nvar inside = %d\n", commit)}
