@@ -184,8 +184,31 @@ func TestADirectoryAndAFileThatIsNotThereAreRefused(t *testing.T) {
 	wantRefused(t, askLines(naming(root, "gone.go", 1), "gone.go", 1), http.StatusNotFound, root)
 }
 
-// The refusals are the only answers of the server that are no document, which writes what is not seen by itself, nor a page.
-func TestTheNameOfAFileIsQuotedInEachRefusal(t *testing.T) {
+// The document has the name between the quotes of Go, as JSON holds no such byte.
+func TestTheLinesOfAFileWhoseNameIsNoTextAreGiven(t *testing.T) {
+	root := newDirectory(t)
+	const name = "x\xff/b.go"
+	if err := os.Mkdir(filepath.Join(root, "x\xff"), 0o750); err != nil {
+		t.Skipf("this system has no directory with such a name: %v", err)
+	}
+	put(t, root, name, numberedLines(3))
+	quoted := legible.Quoted(name)
+
+	answer := askLines(naming(root, quoted, 2), quoted, 2)
+
+	if answer.Code != http.StatusOK || !strings.Contains(answer.Body.String(), "// line 2") {
+		t.Errorf("the server answers %d %q, want the lines", answer.Code, answer.Body)
+	}
+	if err := os.Remove(filepath.Join(root, filepath.FromSlash(name))); err != nil {
+		t.Fatal(err)
+	}
+	wantWhy(t, askLines(naming(root, quoted, 2), quoted, 2), quoted+" cannot be read: ")
+	outside := legible.Quoted("../x\xff.go")
+	wantRefused(t, askLines(naming(root, outside, 1), outside, 1), http.StatusForbidden, root)
+}
+
+// A refusal has the name as the terminal prints it. No other answer of the server that is no document nor a page has a name of the project.
+func TestTheNameOfAFileIsAsTheTerminalPrintsItInEachRefusal(t *testing.T) {
 	const odd = "a\x1b[31m\nb\u202ec\rd\u200be\U000e0041.go"
 	root := newDirectory(t)
 	put(t, root, "short.go", "package a\n")
