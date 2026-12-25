@@ -172,6 +172,11 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 		{"files-in-no-module", in.listed(facts.OutsideModules,
 			"Go file {names} is in no module that a go.mod defines, so it was not read",
 			"Go files {names} are in no module that a go.mod defines, so they were not read")},
+		{"test-support", in.listed(facts.TestSupport,
+			"package {names} is test support, so it was read as test files are, and "+unknown.inOne+" not reported: "+
+				"each file of it that is no test imports `testing`, and no code of the product that was found imports it",
+			"packages {names} are test support, so they were read as test files are, and "+unknown.inMany+" not reported: "+
+				"each file of them that is no test imports `testing`, and no code of the product that was found imports them")},
 		{"module-partly-read", about(in.nameOf(facts.PartialModule),
 			"Only a part of the module ", " was read, as its go.mod is above the analyzed directory, and "+unknown.inOthers+
 				" unknown; analyze the directory of that go.mod to read all of it.")},

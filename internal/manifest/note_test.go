@@ -269,13 +269,14 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
 		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "ties-not-read", "files-not-checked-out", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "directories-not-searched", "modules-not-found", "packages-published", "modules-unused", "files-not-built", "files-behind-tags", "files-excluded", "files-unreadable",
-		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "module-partly-read", "type-errors", "import-cycles",
+		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "test-support", "module-partly-read", "type-errors", "import-cycles",
 		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
 	facts.NotCheckedOut, facts.Submodules, facts.SubmodulesUnused, facts.ModulesUnused = []string{"m/m.go"}, []string{"n"}, []string{"o"}, []string{"p"}
 	facts.InSubmodules, facts.PackagesNotRead = []string{"n/a.go"}, []string{"./q"}
 	facts.NotSearched, facts.ModulesNotFound, facts.Published = []string{"./r"}, []string{"./s"}, []string{"t"}
+	facts.TestSupport = []string{"./u"}
 	first := New(facts).Notes
 	slices.Reverse(facts.Excluded)
 	slices.Reverse(facts.TypeErrors)
@@ -352,6 +353,21 @@ func TestThePairsWhoseTiesCouldNotBeReadAreTold(t *testing.T) {
 
 	expectNotes(t, Facts{TiesNotRead: 1}, told{"ties-not-read", "The repository lacks earlier versions of files, so of 1 pair" + follows})
 	expectNotes(t, Facts{TiesNotRead: 3}, told{"ties-not-read", "The repository lacks earlier versions of files, so of 3 pairs" + follows})
+}
+
+func TestThePackagesReadAsTestsAreToldWithTheirNamesAndTheRule(t *testing.T) {
+	one, two := Facts{TestSupport: []string{"./tests"}}, Facts{TestSupport: []string{"./tests", "./kit/testing"}}
+	const rule = " that is no test imports `testing`, and no code of the product that was found imports "
+	expectNotes(t, one, told{"test-support", "1 package (./tests) is test support, so it was read as test files are, and the couplings in it are not reported: " +
+		"each file of it" + rule + "it."})
+	expectNotes(t, two, told{"test-support", "2 packages (./kit/testing and ./tests) are test support, so they were read as test files are, and the couplings in them are not reported: " +
+		"each file of them" + rule + "them."})
+
+	want := []told{{"test-support", "1 package (./tests) is test support, so it was read as test files are, and what it uses and what changed in what it declares are not reported: " +
+		"each file of it" + rule + "it."}}
+	if got := toldIn(OfChange(one).Notes); !slices.Equal(got, want) {
+		t.Errorf("the notes of a change are\n%q, want\n%q", got, want)
+	}
 }
 
 func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplings(t *testing.T) {

@@ -54,6 +54,25 @@ low = ["old"]
 	})
 }
 
+// Test support has no volatility to be told as unknown, and a pattern that selects it selects something.
+func TestThePackagesReadAsTestsAreTold(t *testing.T) {
+	const support = "\n\nimport \"testing\"\n\nvar T testing.TB\n"
+	root := directoryOf(t, map[string]string{
+		".coupling.toml": "[subdomains]\ncore = ['core']\ngeneric = ['tests/**']\n",
+		"go.mod":         "module example.com/shop\n",
+		"core/core.go":   "package core\n",
+		"tests/tests.go": "package tests" + support,
+		"tests/kit/k.go": "package kit" + support,
+	})
+
+	got := run(t, analysis.Options{Path: root, WithoutHistory: true})
+
+	wantFacts(t, got, manifest.Facts{NoHistory: manifest.TurnedOff, TestSupport: []string{"./tests", "./tests/kit"}})
+	if packages := got.Project.Packages(); len(packages) != 1 || got.Files != 1 {
+		t.Errorf("the packages are %v with %d files, want core with 1", packages, got.Files)
+	}
+}
+
 func TestWhatTheReadingCouldNotReadIsTold(t *testing.T) {
 	root := directoryOf(t, map[string]string{
 		".coupling.toml": "[subdomains]\ngeneric = ['**']\n",
