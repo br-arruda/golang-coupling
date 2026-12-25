@@ -80,11 +80,17 @@ func inOneForm(directory string) (here, root string, err error) {
 // placeByGit gives the root of the repository of a directory as git writes it, and the path from there to the directory, empty
 // for the root.
 func placeByGit(directory string) (root, inside string, err error) {
-	root, err = git(directory, "", "rev-parse", "--show-toplevel")
+	// Both are asked at once, as a program takes long to start on some systems, unless a name with a line break mixes them.
+	both, err := git(directory, "", "rev-parse", "--show-toplevel", "--show-prefix")
 	if err != nil {
 		return "", "", err
 	}
-	inside, err = git(directory, "", "rev-parse", "--show-prefix")
+	root, inside, _ = strings.Cut(strings.TrimSuffix(both, "\n"), "\n")
+	if strings.Contains(inside, "\n") {
+		if root, err = git(directory, "", "rev-parse", "--show-toplevel"); err == nil {
+			inside, err = git(directory, "", "rev-parse", "--show-prefix")
+		}
+	}
 	return filepath.FromSlash(strings.TrimSuffix(root, "\n")), filepath.FromSlash(strings.TrimSuffix(inside, "\n")), err
 }
 

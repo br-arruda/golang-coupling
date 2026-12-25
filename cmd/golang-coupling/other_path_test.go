@@ -60,7 +60,12 @@ var otherPaths = []struct {
 		if err := os.Symlink(root, other); err != nil {
 			t.Skipf("this system does not let the tests make a link: %v", err)
 		}
-		script := fmt.Sprintf("#!/bin/sh\ncase \"$*\" in *--show-toplevel*) '%s' \"$@\" >'%s' && echo '%s' ;; *) exec '%[1]s' \"$@\" ;; esac\n", real, os.DevNull, other)
+		script := fmt.Sprintf(`#!/bin/sh
+case "$*" in
+*--show-toplevel*) told=$('%[1]s' "$@") || exit; printf '%%s\n' "$told" | sed '1s|.*|%[2]s|' ;;
+*) exec '%[1]s' "$@" ;;
+esac
+`, real, other)
 		if err := os.WriteFile(filepath.Join(tools, "git"), []byte(script), 0o700); err != nil {
 			t.Fatal(err)
 		}
