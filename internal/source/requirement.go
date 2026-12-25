@@ -126,10 +126,13 @@ func directives(file, word string) [][]string {
 	return found
 }
 
+// apart sets the parentheses apart from the words. It is made once, because the lines of a go.mod are read for each import path.
+var apart = strings.NewReplacer("(", " ( ", ")", " ) ")
+
 // wordsOf are the words of a line of such a file, without the comment nor the quotes.
 func wordsOf(line string) []string {
 	code, _, _ := strings.Cut(line, "//")
-	words := strings.Fields(strings.NewReplacer("(", " ( ", ")", " ) ").Replace(code))
+	words := strings.Fields(apart.Replace(code))
 	for i, word := range words {
 		if unquoted, err := strconv.Unquote(word); err == nil {
 			words[i] = unquoted
