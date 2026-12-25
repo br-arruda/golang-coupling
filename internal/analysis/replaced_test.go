@@ -93,6 +93,8 @@ func TestAPackageThatIsInOneOfTwoPlacesIsAsVolatileAsTheMostVolatileOfThem(t *te
 			"its volatility is not known, and what is not known is not taken as stable, so the severity is not lowered; nothing tells every type that the write goes through, so the two packages weigh it" + inTwoPlaces},
 		"declared generic, beside one that commits change": {"[subdomains]\ngeneric = ['xa/**', 'one/**']\n", false, balance.High,
 			"(high volatility of example.com/x/dep, which has the type S that the write depends on, commits in the window of the history: 30; nothing tells every type that the write goes through, so the two packages weigh it" + inTwoPlaces},
+		"declared generic, beside one below testdata that commits change": {"[subdomains]\ngeneric = ['xa/**', 'one/**']\n", false, balance.High,
+			"(high volatility of example.com/x/dep, which has the type S that the write depends on, commits in the window of the history: 30; nothing tells every type that the write goes through, so the two packages weigh it" + strings.Replace(inTwoPlaces, "./xa/dep and ./xb/dep", "./testdata/xb/dep and ./xa/dep", 1)},
 		"declared generic, both of them": {"[subdomains]\ngeneric = ['x*/**', 'one/**']\n", false, balance.Low, strings.TrimSuffix(byThePackages, ").") + inTwoPlaces},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -104,9 +106,18 @@ func TestAPackageThatIsInOneOfTwoPlacesIsAsVolatileAsTheMostVolatileOfThem(t *te
 					at + "/w/w.go":     "package w\n\nimport \"" + module + "/hub\"\n\nfunc F() { hub.X.B = 2 }\n",
 				}
 			}
+			change := files
+			if strings.Contains(name, "testdata") {
+				change = func(commit int) map[string]string {
+					return map[string]string{"testdata/xb/dep/dep.go": files(commit)["xb/dep/dep.go"]}
+				}
+			}
 			project := together(hub("example.com/one"), hub("example.com/two"))
 			project[".coupling.toml"] = test.settings + "[analysis]\nexclude = ['x*/**']\n"
-			repository := repositoryThatChanged(t, project, files)
+			if strings.Contains(name, "testdata") {
+				project["two/go.mod"] = strings.Replace(project["two/go.mod"], "../xb", "../testdata/xb", 1)
+			}
+			repository := repositoryThatChanged(t, project, change)
 
 			wantOfWrite(t, run(t, analysis.Options{Path: repository, AllIssues: true, WithoutHistory: test.withoutHistory}), test.is, test.says)
 		})
@@ -125,23 +136,25 @@ func TestThePlaceOfAPackageThatIsNotThereIsTheOneOfTheModuleThatImportsIt(t *tes
 		one, two string // what each puts in the place of the module, nothing when empty
 		xa, xb   string // a file beside the go.mod of each
 		work     string
+		more     string // what the go.mod of both requires too
 		note     string
 	}{
-		"both in the second":                    {"xb", "xb", "a.go", "a.go", "", told("./xb/dep")},
-		"both in the first":                     {"xa", "xa", "a.go", "a.go", "", told("./xa/dep")},
-		"each in its own":                       {"xa", "xb", "a.go", "a.go", "", told("./xa/dep and ./xb/dep")},
-		"none says it":                          {"", "", "a.go", "a.go", "", told("./xa/dep and ./xb/dep")},
-		"in a module with nothing but its name": {"xb", "xb", "a.go", "", "", told("./xb/dep")},
-		"in the only one, with nothing in it":   {"xa", "xa", "", "none", "", told("./xa/dep")},
-		"by a go.work":                          {"xa", "xa", "a.go", "a.go", "use (\n\t./one\n\t./two\n)\n\nreplace example.com/x => ./xb\n", told("./xb/dep")},
-		"in a module that is not there":         {"xc", "xc", "a.go", "a.go", "", ""},
+		"both in the second":                                    {"xb", "xb", "a.go", "a.go", "", "", told("./xb/dep")},
+		"both in the first":                                     {"xa", "xa", "a.go", "a.go", "", "", told("./xa/dep")},
+		"each in its own":                                       {"xa", "xb", "a.go", "a.go", "", "", told("./xa/dep and ./xb/dep")},
+		"none says it":                                          {"", "", "a.go", "a.go", "", "", told("./xa/dep and ./xb/dep")},
+		"in a module with nothing but its name":                 {"xb", "xb", "a.go", "", "", "", told("./xb/dep")},
+		"in the only one, with nothing in it":                   {"xa", "xa", "", "none", "", "", told("./xa/dep")},
+		"by a go.work":                                          {"xa", "xa", "a.go", "a.go", "use (\n\t./one\n\t./two\n)\n\nreplace example.com/x => ./xb\n", "", told("./xb/dep")},
+		"in a module that is not there":                         {"xc", "xc", "a.go", "a.go", "", "", ""},
+		"in a module of its own that is no part of the project": {"xa", "xa", "a.go", "a.go", "", "\nrequire example.com/x/dep v1.0.0\n", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := map[string]string{}
 			for at, place := range map[string]string{"one": test.one, "two": test.two} {
 				files[at+"/go.mod"], files[at+"/a.go"] = "module example.com/"+at+"\n", "package "+at+"\n\nimport \"example.com/x/dep\"\n\nvar _ dep.S\n"
 				if place != "" {
-					files[at+"/go.mod"] += "\nrequire example.com/x v1.0.0\n\nreplace example.com/x => ../" + place + "\n"
+					files[at+"/go.mod"] += "\nrequire example.com/x v1.0.0\n\nreplace example.com/x => ../" + place + "\n" + test.more
 				}
 			}
 			for at, beside := range map[string]string{"xa": test.xa, "xb": test.xb} {
