@@ -104,16 +104,12 @@ func TestARevisionThatCannotBeComparedIsToldInALineAndLeavesNothing(t *testing.T
 	write(t, filepath.Join(root, "docs", "guide.go"), "package docs\n")
 	left := temporary(t)
 	t.Chdir(root)
-	real, err := filepath.EvalSymlinks(alone)
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, test := range []struct {
 		args []string
 		says string
 	}{
 		{[]string{"--baseline", "mian"}, "the revision mian does not exist in the repository"},
-		{[]string{"--baseline", "HEAD", alone}, real + " is not inside a git repository"},
+		{[]string{"--baseline", "HEAD", alone}, alone + " is not inside a git repository"},
 		{[]string{"--baseline", "HEAD", "internal/fresh/..."}, "at the revision HEAD, the directory internal/fresh/... did not exist"},
 		{[]string{"--baseline", "HEAD", "./docs/..."}, "at the revision HEAD, no Go package was found in ./docs/..."},
 		{[]string{"--baseline", "HEAD", "missing"}, "the path does not exist: missing"},

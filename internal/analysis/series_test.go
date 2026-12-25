@@ -60,6 +60,7 @@ func TestTheMomentsOfASeriesAreSpreadEvenlyFromTheOldestCommitToTheNewest(t *tes
 }
 
 func TestTheCommitsOfASeriesAreThoseThatChangedWhatIsAnalyzed(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"go.mod": "module example.com/all\n", "shop/go.mod": "module example.com/shop\n", "shop/shop.go": "package shop\n"}
 	files[".coupling.toml"] = "[analysis]\nexclude = ['shop/left/**']\n"
 	repository := repositoryOf(t, files) // of nine days before
@@ -253,6 +254,7 @@ func TestTheNewestMomentOfACleanTreeIsTheAnalysisOfNow(t *testing.T) {
 
 // The code of now is at every moment, also at one from before it was there or before what it needs was. Its notes tell.
 func TestAnOlderMomentHasTheIgnoredCodeOfNow(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", "web/web.go": "package web\n", ".gitignore": "/gen/\n", ".coupling.toml": "[subdomains]\ncore = ['gen', 'rates']\n",
 	})

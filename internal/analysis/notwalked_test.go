@@ -142,6 +142,7 @@ func TestTheDirectoryThatIsAnalyzedIsPartOfTheProjectWhereverItIs(t *testing.T) 
 }
 
 func TestARevisionAndAMomentOfASeriesCountTheCommitsOfTheProjectAlone(t *testing.T) {
+	t.Parallel()
 	others, paths := filesIn("vendor/example.org/dep", 9)
 	others["testdata/shared/s.go"] = "package shared\n\nvar S int\n"
 	others["internal/tax/tax.go"] = "package tax\n\nimport \"example.com/shop/testdata/shared\"\n\nfunc F() { shared.S = 1 }\n"
@@ -193,6 +194,7 @@ func TestTheSeriesHasTheCommitsOfAPackageThatIsReadBecauseItIsImported(t *testin
 
 // The search and the history ask the same: a directory that the search leaves out is one whose commits count for nothing.
 func TestTheHistoryCountsTheDirectoriesThatTheSearchGoesThrough(t *testing.T) {
+	t.Parallel()
 	directories := []string{"vendor", "testdata", ".github", "_build", "vendored", "test_data", "a.b", "a_b"}
 	files := map[string]string{"go.mod": "module example.com/shop\n"}
 	for _, each := range directories {

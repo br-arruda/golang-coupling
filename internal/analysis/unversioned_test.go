@@ -35,8 +35,8 @@ func comparedWith(t *testing.T, path, revision string) (now, then *analysis.Anal
 	return now, then, balance.Compare(then.Report, now.Report), note
 }
 
-// wantNoChange wants the analysis of HEAD to be that of a checkout with no change, with so many issues.
-func wantNoChange(t *testing.T, path string, issues int) (note string) {
+// wantNoChange wants the analysis of HEAD to be that of a checkout with no change, with so many issues, and gives both.
+func wantNoChange(t *testing.T, path string, issues int) (now, then *analysis.Analysis, note string) {
 	t.Helper()
 	now, then, changed, note := comparedWith(t, path, "HEAD")
 	if len(changed.New)+len(changed.Resolved)+len(changed.Worsened) != 0 || changed.Unchanged != issues {
@@ -45,7 +45,7 @@ func wantNoChange(t *testing.T, path string, issues int) (note string) {
 	if !reflect.DeepEqual(then.Report, now.Report) || !reflect.DeepEqual(then.CoChanges, now.CoChanges) || then.Name != now.Name || then.Files != now.Files {
 		t.Errorf("in %s the analysis of HEAD is\n%+v\nwant that of now\n%+v", path, then, now)
 	}
-	return note
+	return now, then, note
 }
 
 func wantNote(t *testing.T, got, want string) {
@@ -73,19 +73,20 @@ func TestIgnoredCodeIsUnchangedInACheckoutWithNoChange(t *testing.T) {
 		write(t, filepath.Join(repository, "gen", file), content)
 	}
 
-	note := wantNoChange(t, repository, 1)
+	_, _, note := wantNoChange(t, repository, 1)
 
 	wantNote(t, note, "1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: "+
 		"1 that git ignores (gen/gen.go).")
 }
 
 func TestTheCodeOfASubmoduleIsUnchangedInACheckoutWithNoChange(t *testing.T) {
+	t.Parallel()
 	inner := repositoryOf(t, map[string]string{"gen.go": "package gen\n\nvar X int\n", "deep/deep.go": "package deep\n"})
 	repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "web/web.go": writesTheGenerated})
 	git(t, repository, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", inner, "gen")
 	git(t, repository, "commit", "--quiet", "--message", "a submodule")
 
-	note := wantNoChange(t, repository, 1)
+	_, _, note := wantNoChange(t, repository, 1)
 
 	wantNote(t, note, "2 files that no revision has were taken as unchanged, with what the checkout has now, so what changed in such a file is not told: "+
 		"2 of submodules (gen/gen.go, gen/deep/deep.go).")
@@ -101,7 +102,7 @@ func TestWhatALinkLeadsToIsUnchangedInACheckoutWithNoChange(t *testing.T) {
 	git(t, repository, "add", "--all")
 	git(t, repository, "commit", "--quiet", "--message", "links")
 
-	note := wantNoChange(t, repository, 1)
+	_, _, note := wantNoChange(t, repository, 1)
 
 	wantNote(t, note, "1 file that no revision has was taken as unchanged, with what the checkout has now, so what changed in such a file is not told: "+
 		"1 behind links (gen/x.go).")
@@ -126,7 +127,7 @@ func everyInput(t *testing.T, withLinks bool) string {
 		linkIn(t, repository, "gen/behind.go", "../../../x.go")
 		write(t, filepath.Join(repository, "web", "behind.go"), "package web\n\nimport \"example.com/all/in/repository/gen\"\n\nfunc SetBehind() { gen.Behind = 1 }\n")
 	}
-	git(t, repository, "init", "--quiet", "--initial-branch=main")
+	startRepository(t, repository)
 	git(t, repository, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", inner, "lib")
 	git(t, repository, "add", "--all")
 	git(t, repository, "commit", "--quiet", "--message", "the first")
@@ -167,7 +168,7 @@ func TestWhateverAnAnalysisOfNowReadsIsUnchangedInACheckoutWithNoChange(t *testi
 			if couplings := run(t, analysis.Options{Path: repository}).Report.InternalCouplings; couplings != 4 {
 				t.Errorf("the analysis of now has %d couplings between packages of the project, want those of web to gen, ignored, lib and tool", couplings)
 			}
-			note := wantNoChange(t, repository, 2)
+			_, _, note := wantNoChange(t, repository, 2)
 			wantNoChange(t, filepath.Join(repository, "web"), 0)
 			wantNoChange(t, filepath.Join(repository, "tool"), 0)
 

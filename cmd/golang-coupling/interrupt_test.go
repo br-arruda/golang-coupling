@@ -69,10 +69,10 @@ exec '%[2]s' "$@"
 			command = exec.Command("sh", append([]string{"-c", `trap "" HUP; exec "$0" "$@"`, binary}, append(test.asks, root)...)...)
 		}
 		command.Stdout, command.Stderr = output, output
-		startHeeding(t, command, test.signal)
+		ended := startHeeding(t, command, test.signal)
+		waitFor(t, held, ended.why)
 		// A command that does not end on the signal goes on to its own end, which is told below, and never holds the tests.
 		release := time.AfterFunc(time.Minute, func() { _ = os.Remove(held) })
-		waitFor(t, held)
 		if copied := goFilesIn(t, left); copied == 0 {
 			t.Error("the files of the revision are not among the temporary ones, so this test shows nothing")
 		}
@@ -81,7 +81,7 @@ exec '%[2]s' "$@"
 		if test.ignore {
 			_ = os.Remove(held)
 		}
-		state, waited := command.Process.Wait()
+		state, waited := ended.wait()
 		release.Stop()
 		_ = os.Remove(held) // lets the git that was held go
 
@@ -152,12 +152,12 @@ exec '%[3]s' "$@"
 			var output bytes.Buffer
 			command := exec.Command(binary, asks...)
 			command.Stdout, command.Stderr = &output, &output
-			startHeeding(t, command, ending)
+			ended := startHeeding(t, command, ending)
+			waitFor(t, held, ended.why)
 			release := time.AfterFunc(time.Minute, func() { _ = os.Remove(held) })
-			waitFor(t, held)
 
 			err := command.Process.Signal(ending)
-			state, waited := command.Process.Wait()
+			state, waited := ended.wait()
 			release.Stop()
 			_, isHeld := os.Stat(held)
 			_ = os.Remove(held)
@@ -177,7 +177,7 @@ exec '%[3]s' "$@"
 
 // startHeeding starts the command so that the signal ends it, also where these tests were told to ignore it, as nohup tells
 // them: a program that starts another passes on what it ignores, and not what it handles.
-func startHeeding(t *testing.T, command *exec.Cmd, ending os.Signal) {
+func startHeeding(t *testing.T, command *exec.Cmd, ending os.Signal) *end {
 	t.Helper()
 	handled := make(chan os.Signal, 1)
 	signal.Notify(handled, ending)
@@ -185,18 +185,50 @@ func startHeeding(t *testing.T, command *exec.Cmd, ending os.Signal) {
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
 	}
+	ended := &end{is: make(chan struct{})}
+	go func() {
+		ended.state, ended.err = command.Process.Wait()
+		close(ended.is)
+	}()
+	return ended
 }
 
-// waitFor waits until the file is there.
-func waitFor(t *testing.T, file string) {
+// end is how a program ends, once it does.
+type end struct {
+	is    chan struct{}
+	state *os.ProcessState
+	err   error
+}
+
+func (e *end) wait() (*os.ProcessState, error) {
+	<-e.is
+	return e.state, e.err
+}
+
+// why is empty while the program goes on.
+func (e *end) why() string {
+	select {
+	case <-e.is:
+		return fmt.Sprintf("the command ended (%v, error %v)", e.state, e.err)
+	default:
+		return ""
+	}
+}
+
+// waitFor waits until the file is there, or there is a reason why it will not be. It has no limit but that of all the tests: how
+// long a program takes to start is of the load of the machine, and not of what is tested.
+func waitFor(t *testing.T, file string, whyNever func() string) {
 	t.Helper()
-	for range 1000 {
-		if _, err := os.Stat(file); err == nil {
-			return
+	isThere := func() bool {
+		_, err := os.Stat(file)
+		return err == nil
+	}
+	for !isThere() {
+		if why := whyNever(); why != "" && !isThere() {
+			t.Fatalf("%s was not made: %s", file, why)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("%s was not made in ten seconds", file)
 }
 
 func goFilesIn(t *testing.T, directory string) int {

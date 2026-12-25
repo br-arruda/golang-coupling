@@ -78,10 +78,7 @@ func TestACommitMayHaveChangedAVariableOnlyWhenAVersionOfTheFileThatDeclaresItCa
 		}, 0, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repository := repositoryOf(t, together(map[string]string{"go.mod": "module example.com/shop\n"}, writerOfHub))
-			for _, files := range test.commits {
-				commitFiles(t, repository, files)
-			}
+			repository := repositoryAfter(t, together(map[string]string{"go.mod": "module example.com/shop\n"}, writerOfHub), test.commits...)
 
 			project := run(t, analysis.Options{Path: repository}).Project
 			traits, _ := project.Traits(packageOf("hub"))

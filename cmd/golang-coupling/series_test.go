@@ -92,10 +92,6 @@ func TestASeriesThatCannotBeMadeSaysWhyInALine(t *testing.T) {
 	empty := t.TempDir()
 	git(t, empty, "init", "--quiet", "--initial-branch=main")
 	left := temporary(t)
-	real, err := filepath.EvalSymlinks(alone)
-	if err != nil {
-		t.Fatal(err)
-	}
 	write(t, filepath.Join(root, "new", "go.mod"), "module example.com/new\n")
 	write(t, filepath.Join(root, "loose", "loose.go"), "package loose\n")
 	gitAt(t, root, present, "add", "loose")
@@ -107,7 +103,7 @@ func TestASeriesThatCannotBeMadeSaysWhyInALine(t *testing.T) {
 		at   time.Time
 		says string
 	}{
-		{[]string{"--history", alone}, present, real + " is not inside a git repository"},
+		{[]string{"--history", alone}, present, alone + " is not inside a git repository"},
 		{[]string{"--history", empty}, present, "the repository has no commit"},
 		{[]string{"--history", "shop"}, later, "the repository has no commit in the last 6 months; the last one is of 2026-08-31"},
 		{[]string{"--history", "--json", "shop", "--git-months=1"}, later, "the repository has no commit in the last month; the last one is of 2026-08-31"},

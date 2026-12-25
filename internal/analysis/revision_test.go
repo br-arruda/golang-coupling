@@ -124,6 +124,7 @@ func TestTheOptionsOfTheAnalysisAreThoseOfTheRevisionToo(t *testing.T) {
 }
 
 func TestTheAccidentalVolatilityOfARevisionCountsTheDaysOfItsOwnCommits(t *testing.T) {
+	t.Parallel()
 	files := maps.Clone(writesAVariable)
 	files["internal/legacy/large.go"], files["internal/tax/tax.go"] = "package legacy\n", "package tax\n"
 	files[".coupling.toml"] = "[subdomains]\ngeneric = ['internal/legacy']\n"
@@ -278,6 +279,7 @@ func TestAShallowCloneWithoutTheRevisionGivesTheRemedyOfTheNoteOfItsHistory(t *t
 }
 
 func TestTheLinksAndTheSubmodulesOfARevisionAreToldWithHowMany(t *testing.T) {
+	t.Parallel()
 	repository := repositoryOf(t, map[string]string{
 		"shop/go.mod": "module example.com/shop\n", "shop/a.go": "package shop\n", ".coupling.toml": "[analysis]\nexclude = ['shop/left/**']\n",
 	})
