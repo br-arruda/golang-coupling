@@ -91,7 +91,7 @@ func highEfferentCoupling(pkg coupling.Package, traits coupling.Traits, on neigh
 		TimesLimit: timesLimit(count, limit),
 	}
 	if !entrypoint {
-		issue.Description += changesWithTheMost(traits)
+		issue.Description += changesWithTheMost(traits, count)
 		return weigh(issue, traits.Volatility)
 	}
 	issue.Severity = min(issue.Severity, Low)
@@ -101,9 +101,9 @@ func highEfferentCoupling(pkg coupling.Package, traits coupling.Traits, on neigh
 	return issue
 }
 
-// changesWithTheMost names the dependency that most of the commits of a package changed too, so that a reader starts with it, and
+// changesWithTheMost names the one of so many dependencies that most of the commits of a package changed too, so that a reader starts with it, and
 // is empty when half of them did not, or too few did to tell. The history shows it, and it weighs nothing.
-func changesWithTheMost(traits coupling.Traits) string {
+func changesWithTheMost(traits coupling.Traits, dependencies int) string {
 	with, all := traits.MostChangedWith, traits.Volatility
 	if with.Commits < minCommitsTogether || float64(with.Commits) < minRatioTogether*float64(all.Commits) {
 		return ""
@@ -112,7 +112,8 @@ func changesWithTheMost(traits coupling.Traits) string {
 	if all.HistoryCut {
 		of = fmt.Sprintf("at least %d of its commits", with.Commits)
 	}
-	return fmt.Sprintf(" It changed with %s the most: %s in the window of the history changed both.", with.Package.ImportPath, of)
+	return fmt.Sprintf(" Of the %d, it changed with %s the most: %s in the window of the history changed both.",
+		dependencies, with.Package.ImportPath, of)
 }
 
 func highAfferentCoupling(pkg coupling.Package, traits coupling.Traits, by neighbours) Issue {

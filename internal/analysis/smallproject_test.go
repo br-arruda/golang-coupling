@@ -249,7 +249,7 @@ func TestTheDependencyThatAPackageChangesWithTheMostIsNamed(t *testing.T) {
 		got := run(t, test.options)
 
 		at := slices.IndexFunc(got.Report.Issues, func(issue balance.Issue) bool { return issue.Kind == balance.HighEfferentCoupling })
-		const says = " It changed with example.com/shop/b the most: 20 of its 30 commits in the window of the history changed both."
+		const says = " Of the 2, it changed with example.com/shop/b the most: 20 of its 30 commits in the window of the history changed both."
 		if at < 0 || strings.Contains(got.Report.Issues[at].Description, says) != test.isSaid {
 			t.Errorf("without the history: %t, the issues are %+v, want one that says %t\n%q", test.options.WithoutHistory, got.Report.Issues, test.isSaid, says)
 		}

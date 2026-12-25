@@ -432,12 +432,12 @@ func TestAPackageThatDependsOnTooManyNamesTheOneThatItChangesWithTheMost(t *test
 		says   string
 	}{
 		"in most of its commits": {coupling.Traits{Volatility: commits(104), MostChangedWith: coupling.Companion{Package: store, Commits: 85}},
-			" It changed with example.com/app/store the most: 85 of its 104 commits in the window of the history changed both."},
+			" Of the 45, it changed with example.com/app/store the most: 85 of its 104 commits in the window of the history changed both."},
 		"in half of them": {coupling.Traits{Volatility: commits(6), MostChangedWith: coupling.Companion{Package: store, Commits: 3}},
-			" It changed with example.com/app/store the most: 3 of its 6 commits in the window of the history changed both."},
+			" Of the 45, it changed with example.com/app/store the most: 3 of its 6 commits in the window of the history changed both."},
 		"in a history that is cut": {coupling.Traits{Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 6, HistoryCut: true},
 			MostChangedWith: coupling.Companion{Package: store, Commits: 4}},
-			" It changed with example.com/app/store the most: at least 4 of its commits in the window of the history changed both."},
+			" Of the 45, it changed with example.com/app/store the most: at least 4 of its commits in the window of the history changed both."},
 		"in fewer than half": {coupling.Traits{Volatility: commits(104), MostChangedWith: coupling.Companion{Package: store, Commits: 51}}, ""},
 		"in two commits":     {coupling.Traits{Volatility: commits(2), MostChangedWith: coupling.Companion{Package: store, Commits: 2}}, ""},
 		"none":               {coupling.Traits{Volatility: commits(104)}, ""},
