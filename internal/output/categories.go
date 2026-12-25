@@ -18,7 +18,7 @@ func (r Report) triage() string {
 	names := namesOf(r.Project)
 	var inCode, inHistory []string
 	for _, issue := range r.Report.Issues {
-		line := fmt.Sprintf("- **%s** %s\n", issue.Kind, names.tie(issue, "`"))
+		line := fmt.Sprintf("- **%s** %s\n", issue.Kind, names.tieIn(issue, asCode))
 		if issue.RestsOnHistory() {
 			inHistory = append(inHistory, line)
 		} else {
@@ -89,7 +89,7 @@ func (r Report) category(kind balance.Kind, issues []ranked) string {
 		action = "**Action**: " + inMarkdown(issues[0].Action) + "\n"
 	}
 	for _, issue := range issues {
-		instances += fmt.Sprintf("- %s **%s** %s", severityMarks[issue.Severity], issue.Severity, names.tie(issue.Issue, "`"))
+		instances += fmt.Sprintf("- %s **%s** %s", severityMarks[issue.Severity], issue.Severity, names.tieIn(issue.Issue, asCode))
 		if issue.place <= r.toldInFull() {
 			instances += fmt.Sprintf(" — told above as priority %d\n", issue.place)
 		} else {
@@ -101,7 +101,7 @@ func (r Report) category(kind balance.Kind, issues []ranked) string {
 }
 
 func details(issue balance.Issue, withAction bool) string {
-	text := "  - **Issue**: " + inMarkdown(issue.Description) + "\n"
+	text := "  - **Issue**: " + inProse(issue.Description) + "\n"
 	if withAction {
 		text += "  - **Action**: " + inMarkdown(issue.Action) + "\n"
 	}

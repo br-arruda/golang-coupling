@@ -209,18 +209,34 @@ func cellsOf(line string) [][]reportText {
 			at += len(" | ")
 			start = at
 		default:
-			at += lengthOfCode(line[at:]) + 1
+			_, _, length := codeAt(line[at:])
+			at += length
 		}
 	}
 	return append(cells, textsOf(line[min(start, len(line)):]))
 }
 
-// lengthOfCode is 0 unless the text starts with code, and otherwise how far its last mark is.
-func lengthOfCode(text string) int {
-	if text[0] != '`' {
-		return 0
+// codeAt tells what is between a run of backquotes at the start of a text and the next run of as many, as asCode writes it, and
+// how long that is with both. A run that no other closes is as many letters, and any other letter is one.
+func codeAt(text string) (code string, isCode bool, length int) {
+	fence := lengthOfRun(text)
+	for at := fence; fence > 0 && at < len(text); {
+		run := lengthOfRun(text[at:])
+		if run == fence {
+			return withoutPadding(text[fence:at]), true, at + run
+		}
+		at += max(run, 1)
 	}
-	return max(0, strings.IndexByte(text[1:], '`')+1)
+	return "", false, max(fence, 1)
+}
+
+func lengthOfRun(text string) int { return len(text) - len(strings.TrimLeft(text, "`")) }
+
+func withoutPadding(code string) string {
+	if isPadded(code) {
+		return code[1 : len(code)-1]
+	}
+	return code
 }
 
 const boldMark = "**"
@@ -238,12 +254,12 @@ func textsOf(line string) []reportText {
 	}
 	for at := 0; at < len(line); {
 		rest := line[at:]
-		length := lengthOfCode(rest)
+		code, isCode, length := codeAt(rest)
 		switch {
-		case length > 0:
+		case isCode:
 			end()
-			texts = append(texts, reportText{Text: rest[1:length], Bold: isBold, Code: true})
-			at += length + 1
+			texts = append(texts, reportText{Text: code, Bold: isBold, Code: true})
+			at += length
 		case isEscaped(rest):
 			plain.WriteByte(rest[1])
 			at += 2
@@ -252,17 +268,17 @@ func textsOf(line string) []reportText {
 			isBold = !isBold
 			at += len(boldMark)
 		default:
-			plain.WriteByte(rest[0])
-			at++
+			plain.WriteString(rest[:length])
+			at += length
 		}
 	}
 	end()
 	return texts
 }
 
-// isEscaped says whether the text starts with a letter that inMarkdown kept from being read as a mark.
+// isEscaped says whether the text starts with a letter that inMarkdown or inProse kept from being read as a mark.
 func isEscaped(text string) bool {
-	return len(text) > 1 && text[0] == '\\' && strings.IndexByte(`\*<`, text[1]) >= 0
+	return len(text) > 1 && text[0] == '\\' && strings.IndexByte("\\*<`", text[1]) >= 0
 }
 
 func hasBoldMark(text string) bool {
@@ -273,7 +289,8 @@ func hasBoldMark(text string) bool {
 		case strings.HasPrefix(text[at:], boldMark):
 			return true
 		default:
-			at += lengthOfCode(text[at:]) + 1
+			_, _, length := codeAt(text[at:])
+			at += length
 		}
 	}
 	return false

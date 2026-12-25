@@ -25,7 +25,7 @@ type Report struct {
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (r Report) Write(w io.Writer) error {
 	return writeText(w, joined("\n",
-		fmt.Sprintf("# Coupling Analysis Report\n\n**Project**: `%s`\n", legible.Name(r.Name)),
+		fmt.Sprintf("# Coupling Analysis Report\n\n**Project**: %s\n", asCode(legible.Name(r.Name))),
 		r.grade(), r.numbers(), r.advice(), r.actions(), r.triage(), r.categories(),
 		r.distribution(), r.packages(), r.history(), guidelines, r.notAnalyzed(markdown),
 	))
@@ -44,6 +44,27 @@ var markdown = style{
 
 // inMarkdown keeps what a text has of names and of patterns, as "internal/**", from being read as marks of Markdown.
 var inMarkdown = strings.NewReplacer(`\`, `\\`, "*", `\*`, "<", `\<`).Replace
+
+// inProse does the same for a text that has no code, in which a backquote is of a name.
+func inProse(text string) string { return strings.ReplaceAll(inMarkdown(text), "`", "\\`") }
+
+// asCode writes a name as code, between more backquotes than it has together. A space at each end is taken away by who reads it,
+// and one is put there when a backquote of the name would touch the others, or when the name has both itself.
+func asCode(name string) string {
+	fence := "`"
+	for strings.Contains(name, fence) {
+		fence += "`"
+	}
+	if strings.HasPrefix(name, "`") || strings.HasSuffix(name, "`") || isPadded(name) {
+		name = " " + name + " "
+	}
+	return fence + name + fence
+}
+
+// isPadded says whether what is between two fences has the two spaces that are of none of its words.
+func isPadded(code string) bool {
+	return len(code) > 1 && code[0] == ' ' && code[len(code)-1] == ' ' && strings.Trim(code, " ") != ""
+}
 
 var gradeMarks = map[balance.Grade]string{
 	balance.GradeA: "🟢", balance.GradeB: "🟢", balance.GradeC: "🟡", balance.GradeD: "🟠", balance.GradeF: "🔴",

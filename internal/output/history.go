@@ -77,7 +77,7 @@ func (r Report) together() string {
 	var rows [][]string
 	for _, each := range firstOf(balance.MostTogether(r.CoChanges), r.All) {
 		commits, ratio := commitsAndRatio(each)
-		rows = append(rows, []string{"`" + legible.Name(each.FirstFile) + "`", "`" + legible.Name(each.SecondFile) + "`", commits, ratio})
+		rows = append(rows, []string{asCode(legible.Name(each.FirstFile)), asCode(legible.Name(each.SecondFile)), commits, ratio})
 	}
 	return whatTogetherShows + "\n\n" +
 		fmt.Sprintf("%d of %s%s.\n\n", len(rows), pairsInOrder(len(r.CoChanges)), seeAll(len(rows), len(r.CoChanges))) +
