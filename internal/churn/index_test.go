@@ -1,6 +1,9 @@
 package churn_test
 
 import (
+	"crypto/sha1"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"os/exec"
@@ -176,13 +179,15 @@ func TestASparseIndexWhoseListsAPartialCloneLacksIsToldWithTheRemedy(t *testing.
 	wantPartial(t, err, "lists of the files in directories (at least 4)")
 }
 
-func TestAnIndexOfAnUnknownFormIsAnErrorOfGit(t *testing.T) {
+func TestAnIndexOfAnUnknownFormIsToldAsSuchWithWhatToDo(t *testing.T) {
 	r := sparseIndex(manyFiles(t), "a")
 	file := filepath.Join(r.dir, ".git", "index")
 	index, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
+	const want = "the index of the repository has a form that is not known here, so it is damaged or of a newer git; " +
+		"see what `git status` says of it and, where it reads it, install a newer golang-coupling"
 	for name, content := range map[string]string{
 		"a later form":           "DIRC\x00\x00\x00\x05" + string(index[8:]),
 		"a part of a later git":  strings.Replace(string(index), "sdir\x00", "next\x00\x00\x00\x00sdir\x00", 1),
@@ -192,8 +197,76 @@ func TestAnIndexOfAnUnknownFormIsAnErrorOfGit(t *testing.T) {
 		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := churn.NotCheckedOut(r.dir); !errors.Is(err, churn.ErrGitFailed) || !strings.Contains(err.Error(), "the index of the repository: ") {
-			t.Errorf("of %s the error is %v, want one that names the index", name, err)
+		if _, _, err := churn.NotCheckedOut(r.dir); err == nil || err.Error() != want {
+			t.Errorf("of %s the error is %v, want %q", name, err, want)
 		}
+	}
+}
+
+// Git reads an index whatever its sum is, and the shared part of one only when its sum is its name.
+func TestAnIndexWithASharedPartThatIsNotItsOwnIsAnErrorAsItIsForGit(t *testing.T) {
+	last := func(text string) string { return text[len(text)-20:] }
+	for name, damage := range map[string]func(index, shared string) (newIndex, newName, newShared string){
+		"another sum": func(index, shared string) (string, string, string) {
+			return index, hex.EncodeToString([]byte(last(shared))), shared[:len(shared)-4] + "XXXX"
+		},
+		"no sum and no name, as index.skipHash leaves it": func(index, shared string) (string, string, string) {
+			none := strings.Repeat("\x00", 20)
+			return strings.Replace(index, last(shared), none, 1), hex.EncodeToString([]byte(none)), shared[:len(shared)-20] + none
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := manyFiles(t)
+			r.git("update-index", "--split-index")
+			r.change("a/a.go")
+			r.git("-c", "splitIndex.maxPercentChange=100", "add", "a/a.go")
+			found, _ := filepath.Glob(filepath.Join(r.dir, ".git", "sharedindex.*"))
+			if len(found) != 1 {
+				t.Fatalf("there are %d shared parts, want one", len(found))
+			}
+			files := filesIn(t, filepath.Join(r.dir, ".git"))
+			index, named, shared := damage(files["index"], files[filepath.Base(found[0])])
+			if err := os.Remove(found[0]); err != nil {
+				t.Fatal(err)
+			}
+			r.put(map[string]string{".git/index": index, ".git/sharedindex." + named: shared})
+
+			_, _, err := churn.NotCheckedOut(r.dir)
+
+			if _, isUnread := errors.AsType[churn.UnreadIndex](err); !isUnread {
+				t.Errorf("the error is %v, want that of an index that cannot be read", err)
+			}
+		})
+	}
+}
+
+func TestTheCopyOfAnIndexHasTheSumOfItsContent(t *testing.T) {
+	for format, sum := range map[string]func(content string) string{
+		"sha1":   func(content string) string { all := sha1.Sum([]byte(content)); return string(all[:]) },
+		"sha256": func(content string) string { all := sha256.Sum256([]byte(content)); return string(all[:]) },
+	} {
+		t.Run(format, func(t *testing.T) {
+			r := sparseIndex(manyFiles(t, "--object-format="+format), "a")
+			kept := filepath.Join(t.TempDir(), "kept")
+			t.Setenv(toldGit, kept)
+			replaceGit(t, keepsTheIndex)
+
+			if _, _, err := churn.NotCheckedOut(r.dir); err != nil {
+				t.Fatal(err)
+			}
+
+			read, err := os.ReadFile(kept)
+			if err != nil {
+				t.Fatal(err)
+			}
+			index := string(read)
+			if strings.Contains(index, "z/\x00") || !strings.Contains(index, "z/a.go\x00") {
+				t.Fatal("git was not given the copy")
+			}
+			at := len(index) - len(sum(""))
+			if got, want := index[at:], sum(index[:at]); got != want {
+				t.Errorf("the sum of the copy is %x, want %x", got, want)
+			}
+		})
 	}
 }

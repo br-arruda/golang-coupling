@@ -128,3 +128,31 @@ func TestNoFlagTouchesTheDirectoryOfGitWhateverTheFormOfTheIndex(t *testing.T) {
 		})
 	}
 }
+
+func TestAnIndexThatCannotBeReadIsTheReasonThatIsToldWithWhatToDo(t *testing.T) {
+	clone := sparseShop(t)
+	git(t, clone, "sparse-checkout", "init", "--cone", "--sparse-index")
+	git(t, clone, "sparse-checkout", "set", "cmd")
+	file := filepath.Join(clone, ".git", "index")
+	index, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, file, "DIRC\x00\x00\x00\x05"+string(index[8:]))
+	const reason = "the index of the repository has a form that is not known here, so it is damaged or of a newer git"
+	const remedy = "; see what `git status` says of it and, where it reads it, install a newer golang-coupling"
+
+	for _, flags := range []string{"--summary", "", "--json"} {
+		printed := succeed(t, append(strings.Fields(flags), clone)...)
+		if !strings.Contains(printed, "The history was not read because "+reason+", so ") || !strings.Contains(printed, remedy+".") || strings.Contains(printed, "git failed") {
+			t.Errorf("golang-coupling %s printed\n%s\nwant that the index is why, with what to do", flags, printed)
+		}
+	}
+	for _, flag := range []string{"--changed-since", "--baseline"} {
+		var stdout, stderr strings.Builder
+		status := run([]string{flag, "HEAD", clone}, present, &stdout, &stderr)
+		if want := "golang-coupling: at the revision HEAD, " + reason + remedy + "\n"; status != 1 || stdout.Len() != 0 || stderr.String() != want {
+			t.Errorf("golang-coupling %s HEAD exited %d, printed %q and said %q; want 1, nothing and %q", flag, status, stdout.String(), stderr.String(), want)
+		}
+	}
+}
