@@ -34,6 +34,9 @@ const (
 	// Published is a package that a module of the project does not have here, and that is imported from the version of that module
 	// that a go.mod requires: the build takes it from there, as any code from outside.
 	Published
+	// MayBeOfAnother is a package that a module does not have here and that another one with its path has, where nothing tells of which of
+	// the two the import is.
+	MayBeOfAnother
 )
 
 // asked is an import that no package of the project that was read explains.
@@ -60,6 +63,8 @@ func (r *reader) unreadIn(found *Discovery) []Unread {
 				lacks.Why = InClosed
 			case requirements.arePublished(each.from, module):
 				lacks.Why = Published
+			case r.isUndecided(each):
+				lacks.Why = MayBeOfAnother
 			}
 			all = append(all, lacks)
 		}
@@ -76,6 +81,17 @@ func (r *reader) unreadIn(found *Discovery) []Unread {
 	}
 	slices.SortFunc(all, compareUnread)
 	return slices.Compact(all)
+}
+
+// isUndecided says whether nothing tells of which of some modules with one path this import is, at least one of which has the package.
+func (r *reader) isUndecided(of asked) bool {
+	written := r.found.written(of.importPath)
+	for at := range r.undecided {
+		if at.written == written && r.found.modules[at.module].Path == of.from.ModulePath {
+			return true
+		}
+	}
+	return false
 }
 
 func compareUnread(a, b Unread) int {

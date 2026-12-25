@@ -40,8 +40,8 @@ type Reading struct {
 	Missing []Untied
 	// Unread is the code that the project is built with and that was not read, but for what the discovery tells otherwise.
 	Unread []Unread
-	// Undecided are the absolute paths of the directories of the packages that an import may be of, where it may be of more than one with
-	// the same path and nothing tells which: it is taken for one of each.
+	// Undecided are the absolute paths of the modules of which an import may be, where more than one has the path that it names and nothing
+	// tells which is meant: it is taken for one of each.
 	Undecided []string
 	// OutsideNotRead says that the project imports packages from outside it, whose types are not known.
 	OutsideNotRead bool

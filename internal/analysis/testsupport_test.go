@@ -364,8 +364,8 @@ func TestAGoWorkThatNamesAModuleOutsideSaysSoAndKeepsTestSupportInTheProduct(t *
 			if (support != "") != test.isSupport || (mayBe != "") == test.isSupport {
 				t.Errorf("the notes of test support are %q and %q, want it set apart: %t", support, mayBe, test.isSupport)
 			}
-			if got.Project.PackagesNotRead() != 0 {
-				t.Errorf("%d packages count as not read, want none: what is there was read whole", got.Project.PackagesNotRead())
+			if got.Report.PackagesNotRead != 0 {
+				t.Errorf("%d packages count as not read, want none: what is there was read whole", got.Report.PackagesNotRead)
 			}
 		})
 	}

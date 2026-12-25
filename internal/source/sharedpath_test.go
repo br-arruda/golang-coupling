@@ -57,10 +57,6 @@ func TestAnImportIsOfTheModuleThatTheBuildTakes(t *testing.T) {
 			map[string]string{"b/state/state.go": "", "b/b.go": "package b\n", "c/go.mod": "module ex.com/c\n\nrequire ex.com/m v1.0.0\n\nreplace ex.com/m => ../b\n", "c/use/use.go": use},
 			[]string{"./c/use -> ex.com/m(b)/state V"},
 		},
-		"by the one that has the package, of two that are required": {
-			map[string]string{"b/state/state.go": "", "b/b.go": "package b\n", "c/go.mod": "module ex.com/c\n\nrequire ex.com/m v1.0.0\n", "c/use/use.go": use},
-			[]string{"./c/use -> ./a/state V"},
-		},
 		"by the only module that is required, of two with the package": {
 			map[string]string{"b/go.mod": "module ex.com/m/state\n", "b/state/state.go": "", "b/state.go": state("V"), "c/go.mod": "module ex.com/c\n\nrequire ex.com/m/state v1.0.0\n", "c/use/use.go": use},
 			[]string{"./c/use -> ./b V"},
@@ -110,7 +106,7 @@ func TestTwoPackagesOfOnePathAreTwo(t *testing.T) {
 }
 
 // Where nothing tells which of two packages a third module imports, it is coupled with both. A module that has the path and not the package
-// is not one of them where another one has it, as no build could take it, unless a go.work or a replace says that it is.
+// may be the one, too: a tool may write the package there, and only a go.work above the analyzed directory may say that it is.
 func TestAnImportThatMayBeOfTwoPackagesIsOfBoth(t *testing.T) {
 	files := map[string]string{
 		"a/go.mod": "module ex.com/m\n", "a/state/state.go": "package state\n\ntype T struct{ N int }\n\nvar V T\n",
@@ -118,32 +114,40 @@ func TestAnImportThatMayBeOfTwoPackagesIsOfBoth(t *testing.T) {
 		"c/go.mod": "module ex.com/c\n", "c/use/use.go": "package use\n\nimport \"ex.com/m/state\"\n\nfunc F() any { return state.V.N }\n",
 	}
 	for name, test := range map[string]struct {
-		lacking   string
-		want      []string
-		undecided []string
-		unread    int
+		lacking string
+		want    []string
+		unread  []string
 	}{
-		"both there":        {"", []string{"./c/use -> ./a/state T.N", "./c/use -> ./a/state V", "./c/use -> ./b/state V"}, []string{"a/state", "b/state"}, 0},
-		"one that lacks it": {"b/state/state.go", []string{"./c/use -> ./a/state T.N", "./c/use -> ./a/state V"}, nil, 0},
+		"both there":         {"", []string{"./c/use -> ./a/state T.N", "./c/use -> ./a/state V", "./c/use -> ./b/state V"}, nil},
+		"the first lacks it": {"a/state/state.go", []string{"./c/use -> ./b/state V", "./c/use -> ex.com/m(a)/state V"}, []string{"a/state"}},
+		"the other lacks it": {"b/state/state.go", []string{"./c/use -> ./a/state T.N", "./c/use -> ./a/state V", "./c/use -> ex.com/m(b)/state V"}, []string{"b/state"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			there := maps.Clone(files)
 			delete(there, test.lacking)
-			there["b/b.go"] = "package b\n"
+			there["a/a.go"], there["b/b.go"] = "package a\n", "package b\n"
 			root := write(t, there)
+			inside := func(directory string) string {
+				name, _ := filepath.Rel(root, directory)
+				return filepath.ToSlash(name)
+			}
 
 			reading := source.Read(find(t, root))
 
 			if got := usesByDirectory(t, reading); !slices.Equal(got, test.want) {
 				t.Errorf("the project refers to %q, want %q", got, test.want)
 			}
-			var undecided []string
+			var modules, unread []string
 			for _, each := range reading.Undecided {
-				inside, _ := filepath.Rel(root, each)
-				undecided = append(undecided, filepath.ToSlash(inside))
+				modules = append(modules, inside(each))
 			}
-			if !slices.Equal(undecided, test.undecided) || len(reading.Unread) != test.unread {
-				t.Errorf("the import may be of %q and %v was not read, want %q and %d", undecided, reading.Unread, test.undecided, test.unread)
+			for _, each := range reading.Unread {
+				if unread = append(unread, inside(each.Directory)); each.Why != source.MayBeOfAnother {
+					t.Errorf("%s was not read for the reason %d, want that another module may be the one", inside(each.Directory), each.Why)
+				}
+			}
+			if want := []string{"a", "b"}; !slices.Equal(modules, want) || !slices.Equal(unread, test.unread) {
+				t.Errorf("the import may be of the modules %q and %q was not read, want %q and %q", modules, unread, want, test.unread)
 			}
 		})
 	}

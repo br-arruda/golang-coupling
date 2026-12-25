@@ -38,9 +38,7 @@ func readForAny(found *Discovery) *Reading {
 	places := map[string]bool{}
 	for at, modules := range undecided {
 		for _, each := range modules {
-			if pkg := each.holding(at.written); slices.ContainsFunc(found.Packages, func(one Package) bool { return one.ImportPath == pkg }) {
-				places[placeIn(each.Dir, each.Declared(), at.written)] = true
-			}
+			places[each.Dir] = true
 		}
 		for _, each := range found.Packages {
 			if each.Module.Dir == at.module {

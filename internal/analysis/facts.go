@@ -274,6 +274,8 @@ type unread struct {
 	excluded []string
 	// published are the import paths of what the build takes from outside the checkout.
 	published []string
+	// ofAnother are those that another module with the same path has, where nothing tells of which of the two the import is.
+	ofAnother []string
 }
 
 // unreadIn sorts it by why it was not read. What the search does not go into is told by where it is in the checkout: the copy of a
@@ -290,6 +292,8 @@ func unreadIn(settings rules, root string, all []source.Unread) unread {
 			found.excluded = append(found.excluded, name)
 		case each.Why == source.Published:
 			found.published = append(found.published, coupling.WrittenPath(each.ImportPath))
+		case each.Why == source.MayBeOfAnother:
+			found.ofAnother = append(found.ofAnother, name)
 		case each.Why == source.InClosed:
 			found.closed = append(found.closed, name)
 		case each.Why == source.NotFound && isThere(".") && source.IsNeverImported(settings.analyzed, place),

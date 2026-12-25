@@ -34,6 +34,8 @@ type Point struct {
 	submodulesNotRead int
 	// packagesNotRead is the number of the other packages of the project that are imported and were not read.
 	packagesNotRead int
+	// isOfAnother says that an import may be of a package that one of two modules with its path lacks.
+	isOfAnother bool
 	// isHeldDown says that the grade is what it is for lack of evidence too.
 	isHeldDown bool
 	unseen     manifest.Manifest
@@ -52,7 +54,7 @@ func NewPoint(commit string, date time.Time, found Summary, history balance.Hist
 		diagnostics: found.diagnostics(),
 
 		notCheckedOut: found.Report.NotCheckedOut, submodulesNotRead: found.Report.SubmodulesNotRead,
-		packagesNotRead: found.Report.PackagesNotRead, isSparseNotAsked: found.Report.IsSparseNotAsked || found.Report.SparseNotAskedBelow > 0,
+		packagesNotRead: found.Report.PackagesNotRead, isOfAnother: found.Report.PackagesOfAnother > 0, isSparseNotAsked: found.Report.IsSparseNotAsked || found.Report.SparseNotAskedBelow > 0,
 		isHeldDown: found.Report.Cap() != "" || found.Report.Reason.WorstCaseNote != "",
 		unseen:     found.Manifest,
 	}
@@ -191,6 +193,9 @@ func (s Series) legend() string {
 		}
 		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.packagesNotRead > 0 }) {
 			lacking = append(lacking, "with a package or a module with which the project is built and that was not read")
+		}
+		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.isOfAnother }) {
+			lacking = append(lacking, "with an import that may be of a package that one of two modules with its path lacks")
 		}
 		lacking[len(lacking)-1] = "or " + lacking[len(lacking)-1]
 		held = "* Too little is known for a better grade: " + strings.Join(lacking, ", ") + ", it is a B at best, " +
