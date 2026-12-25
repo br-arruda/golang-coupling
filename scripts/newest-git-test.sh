@@ -15,7 +15,8 @@ repository="$(git rev-parse --path-format=absolute --git-common-dir)"
 mkdir -p "$builds"
 
 # As the user of this machine, as root may read what is closed to all. The image has the C library of Alpine, so nothing is linked with C.
-docker run --rm --interactive --user "$(id -u):$(id -g)" --entrypoint sh \
+# No test may reach a network, as the tool never does, so the container has none.
+docker run --rm --interactive --network none --user "$(id -u):$(id -g)" --entrypoint sh \
   --volume "$root:$root:ro" --volume "$repository:$repository:ro" --volume "$goroot:$goroot:ro" --volume "$modules:$modules:ro" \
   --volume "$builds:$builds" --workdir "$root" \
   --env "PATH=$goroot/bin:/usr/sbin:/usr/bin:/sbin:/bin" --env GOROOT="$goroot" --env GOMODCACHE="$modules" --env GOCACHE="$builds" \
