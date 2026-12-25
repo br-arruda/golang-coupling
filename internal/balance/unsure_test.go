@@ -155,3 +155,29 @@ func TestAnIssueThatCountsNoCouplingIsAsideOnlyForItsOwnPackages(t *testing.T) {
 		}
 	}
 }
+
+// The code of the revision shows that what it used of the package was only read, so the coupling was no strong one, and the issue
+// came with the change. What is known of the coupling tells nothing of any other issue.
+func TestAStrongCouplingIsNewWhereTheRevisionOnlyReadWhatIsGone(t *testing.T) {
+	project := tiedBy("a b")
+	coupling := map[Ends]bool{{"a", "b"}: true}
+	for name, test := range map[string]struct {
+		kind   Kind
+		unsure Unsure
+		isNew  bool
+	}{
+		"a global complexity":                       {GlobalComplexity, Unsure{Couplings: coupling, OnlyRead: coupling}, true},
+		"a cascading change risk":                   {CascadingChangeRisk, Unsure{Couplings: coupling, OnlyRead: coupling}, true},
+		"a hidden coupling":                         {HiddenCoupling, Unsure{Couplings: coupling, OnlyRead: coupling}, false},
+		"another coupling was only read":            {CascadingChangeRisk, Unsure{Couplings: coupling, OnlyRead: map[Ends]bool{{"b", "a"}: true}}, false},
+		"nobody knows what one of the packages was": {CascadingChangeRisk, Unsure{Packages: map[string]bool{"b": true}, Couplings: coupling, OnlyRead: coupling}, false},
+	} {
+		issue := Issue{Kind: test.kind, Source: "a", Target: "b"}
+
+		got := Comparison{New: []Issue{issue}, Worsened: []Change{{Issue: issue}}, Resolved: []Issue{issue}}.SetAside(test.unsure, project, project, Limits{})
+
+		if (len(got.New) == 1) != test.isNew || len(got.Worsened)+len(got.Resolved) != 0 || len(got.New)+len(got.NotCompared) != 3 {
+			t.Errorf("%s: the comparison is %+v, want the new one as new: %t, and the others not compared", name, got, test.isNew)
+		}
+	}
+}

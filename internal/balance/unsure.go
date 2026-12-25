@@ -14,15 +14,25 @@ type Ends struct{ Source, Target string }
 type Unsure struct {
 	Packages  map[string]bool
 	Couplings map[Ends]bool
+	// OnlyRead are those of Couplings of which the code of the revision shows that they were no strong ones, by what it did with
+	// each name that is gone. How many couplings there were, and whether two packages were tied, is as unsure by them.
+	OnlyRead map[Ends]bool
 }
 
 func (u Unsure) has(ends Ends) bool {
 	return u.Packages[ends.Source] || u.Packages[ends.Target] || u.Couplings[ends]
 }
 
+// isKnownAsNew says whether an issue that the revision does not show is new for sure: one about a strong coupling, which was not so.
+func (u Unsure) isKnownAsNew(issue Issue) bool {
+	return (issue.Kind == GlobalComplexity || issue.Kind == CascadingChangeRisk) && u.OnlyRead[Ends{issue.Source, issue.Target}] &&
+		!u.Packages[issue.Source] && !u.Packages[issue.Target]
+}
+
 // SetAside is the comparison with the issues that rest on what is not sure as not compared. They are of these two projects, with
 // these limits. An issue rests only on what it is about, and never on another coupling of its packages:
-//   - a Global Complexity or a Cascading Change Risk, on the coupling of its source with its target;
+//   - a Global Complexity or a Cascading Change Risk, on the coupling of its source with its target; a new one does not when the
+//     revision only read what is gone, as the coupling was no strong one then;
 //   - a Hidden Coupling, on what ties its two packages, either of which may refer to the other;
 //   - a High Afferent Coupling, on the couplings whose target is its package, and a High Efferent Coupling on those whose source is:
 //     the ones that it counts;
@@ -42,7 +52,7 @@ func (c Comparison) SetAside(unsure Unsure, before, after *coupling.Project, lim
 	}
 	var aside, resolved []Issue
 	c.New = slices.DeleteFunc(slices.Clone(c.New), func(each Issue) bool {
-		return addWhen(isUnsure(each, hub.mayHaveBeenOne), &aside, each)
+		return addWhen(!unsure.isKnownAsNew(each) && isUnsure(each, hub.mayHaveBeenOne), &aside, each)
 	})
 	c.Worsened = slices.DeleteFunc(slices.Clone(c.Worsened), func(each Change) bool {
 		return addWhen(isUnsure(each.Issue, func(of hub) bool { return of.mayHaveBeenAsBad(each) }), &aside, each.Issue)

@@ -79,6 +79,8 @@ type Analysis struct {
 	notRead []string
 	// ofNoRevision are the packages of now, by import path, with a file that no revision has, when this is the analysis of one.
 	ofNoRevision map[string]bool
+	// countedOfNone are those of them of which such a file counts for what its package uses, as no tool is told to have written it.
+	countedOfNone map[string]bool
 	// settings are the rules by which it was read.
 	settings rules
 }

@@ -105,7 +105,7 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 		return nil, err
 	}
 	unknown := then.findUnknown(now)
-	then.tellNotRead(now.notRead, unknown)
+	then.tellNotRead(now.notRead, unknown.all())
 	then.Manifest.Notes = withUnknown(then.Manifest.Notes, unknown)
 	return then, nil
 }
@@ -190,8 +190,10 @@ func (r *Revision) analyzeIn(there tree, now *source.Discovery) (*Analysis, erro
 	if now != nil {
 		got.foundSince(now)
 		read := there.taken.withoutUnused(got.found)
-		got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now), Couplings: map[balance.Ends]bool{}}
-		got.ofNoRevision = r.packagesOf(slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure), now)
+		got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now, anyFile), Couplings: map[balance.Ends]bool{}, OnlyRead: map[balance.Ends]bool{}}
+		ofNone := slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure)
+		got.ofNoRevision = r.packagesOf(ofNone, now, anyFile)
+		got.countedOfNone = r.packagesOf(ofNone, now, func(file source.File) bool { return !file.Generated })
 	}
 	return got, nil
 }
@@ -210,8 +212,11 @@ func (a *Analysis) foundSince(now *source.Discovery) {
 	}
 }
 
-// packagesOf are the import paths of the packages of now with one of these files, given by their paths from the analyzed directory.
-func (r *Revision) packagesOf(files []string, now *source.Discovery) map[string]bool {
+func anyFile(source.File) bool { return true }
+
+// packagesOf are the import paths of the packages of now with one of these files that is so, given by their paths from the analyzed
+// directory.
+func (r *Revision) packagesOf(files []string, now *source.Discovery, is func(source.File) bool) map[string]bool {
 	if len(files) == 0 {
 		return nil
 	}
@@ -221,7 +226,7 @@ func (r *Revision) packagesOf(files []string, now *source.Discovery) map[string]
 	}
 	for _, pkg := range now.Packages {
 		for _, file := range pkg.Files {
-			if isOne[pathFrom(r.root, file.Path)] {
+			if isOne[pathFrom(r.root, file.Path)] && is(file) {
 				packages[pkg.ImportPath] = true
 			}
 		}

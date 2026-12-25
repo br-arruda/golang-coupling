@@ -109,6 +109,8 @@ func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 		}
 		if reference.Kind == coupling.UnsafeConversion {
 			_, reference.OfUnread = u.reinterpretation(at)
+		} else if _, isType := object.(*types.TypeName); isType && u.mayConvert(at, nil) {
+			u.converted[Tie{u.pkg.identity(), target.identity()}] = true
 		}
 		u.add(target.identity(), reference)
 	}
