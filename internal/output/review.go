@@ -41,9 +41,10 @@ var limitsOfUses = []string{
 
 // limitsOfTexts are what no comparison of the declarations tells, each a sentence.
 var limitsOfTexts = []string{
-	"The declarations were compared by their texts and, where a variable is written with no type, by the one that its value has. One whose " +
-		"text is as it was is not told, though it may rest on another that changed, name another package by an import that changed, or be in " +
-		"a file that a build line now keeps from some systems.",
+	"The declarations were compared by their texts, by the package that each name in them is of and, where the reading tells them, by the " +
+		"type of a variable and by the value of a constant. These are not told: a variable with the text that it had, when the type of its " +
+		"value was not found; a declaration of a package with no changed file, though it may rest on what changed in another, as the length " +
+		"of an array does on a constant; and a file that a build line now keeps from some systems.",
 	"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as " +
 		"not visible, though the interface may call it.",
 	"What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, " +

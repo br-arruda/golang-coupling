@@ -3,8 +3,10 @@ package analysis
 import (
 	"cmp"
 	"go/ast"
+	"go/constant"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -42,10 +44,39 @@ func (r *reviewer) isRemoved(name string) bool {
 type whole struct {
 	*side
 	*source.Reading
+	// known are the packages of this side for a file that names them, by their import paths.
+	known map[string]source.KnownPackage
+	// asNow writes the import paths of this side in a text of a type as those of now.
+	asNow *strings.Replacer
+}
+
+// seeFrom keeps what the packages of a side are for the files that name them. A package that is in the same directory now with
+// another import path, as after its module got another one, is the same: it stands in the texts by the path of now.
+func (w *whole) seeFrom(now whole) {
+	w.known = map[string]source.KnownPackage{}
+	isNow := map[string]bool{}
+	for _, each := range now.packages {
+		isNow[each.ImportPath] = true
+	}
+	var other []string
+	for directory, each := range w.packages {
+		as := each.ImportPath
+		if there, isThere := now.packages[directory]; isThere && !isNow[as] && there.ImportPath != as {
+			as = there.ImportPath
+			other = append(other, strconv.Quote(each.ImportPath)+".", strconv.Quote(as)+".")
+		}
+		w.known[each.ImportPath] = source.KnownPackage{Name: each.Name, As: as, Constants: map[string]constant.Value{}}
+	}
+	for name, each := range w.Constants {
+		if known, isKnown := w.known[name.Package.ImportPath]; isKnown {
+			known.Constants[name.Name] = each.Value
+		}
+	}
+	w.asNow = strings.NewReplacer(other...)
 }
 
 func wholeOf(found *source.Discovery, absent absent, reading *source.Reading) whole {
-	of := whole{sideOf(found, absent), reading}
+	of := whole{side: sideOf(found, absent), Reading: reading}
 	// An import names a package that a sparse checkout does not have, so the reading would go to it.
 	for _, each := range reading.Unread {
 		directory := pathFrom(of.root, each.Directory)

@@ -52,6 +52,8 @@ func wantToldAs(t *testing.T, changes map[string]changeOf) {
 const (
 	others = " " + string(review.Visible)
 	inside = " " + string(review.Inside)
+	unsure = " " + string(review.Unsure)
+	added  = " " + string(review.Added)
 )
 
 // Only a constant is a length or a constant of another, only a variable has an address, and only a type is a type.
@@ -70,5 +72,106 @@ func TestADeclarationThatBecomesOneOfAnotherKindChangedForOthers(t *testing.T) {
 		"a constant to an unknown value":  {was: "import \"os\"\n\nconst X = 5\n\nvar _ = os.Args", is: "import \"os\"\n\nvar X = os.Getpid()\n\nvar _ = os.Args", want: "X" + others},
 		"a function to a variable":        {was: "func X() {}", is: "var X = func() {}", want: "X" + others},
 		"a method to a field":             {was: "type T struct{}\n\nfunc (T) M() {}", is: "type T struct{ M func() }", want: "T.M" + others},
+	})
+}
+
+const (
+	oneT = "package t\n\ntype T struct{}\n\nconst N = 3\n\nfunc New() T { return T{} }\n"
+	both = "\n\nvar _ = t.New"
+)
+
+// A name of another package is of the package that the file imports, whatever that is called in the file.
+func TestANameOfAnotherPackageIsOfTheOneThatIsImported(t *testing.T) {
+	t.Parallel()
+	beside := map[string]string{"v1/t/t.go": oneT, "v2/t/t.go": oneT, "v2/u/u.go": strings.Replace(oneT, "package t", "package u", 1)}
+	const v1, v2 = "import \"example.com/m/v1/t\"\n\n", "import \"example.com/m/v2/t\"\n\n"
+	wantToldAs(t, map[string]changeOf{
+		"the result, with another body":          {was: v1 + "func F() t.T { return t.T{} }", is: v2 + "func F() t.T { x := t.T{}; return x }", beside: beside, want: "F" + others},
+		"the result, with the same text":         {was: v1 + "func F() t.T { return t.T{} }", is: v2 + "func F() t.T { return t.T{} }", beside: beside, want: "F" + others},
+		"a parameter of a method":                {was: v1 + "type A struct{}\n\nfunc (A) M(t.T) {}", is: v2 + "type A struct{}\n\nfunc (A) M(t.T) {}", beside: beside, want: "A.M" + others},
+		"the body alone":                         {was: v1 + "func F() { t.New() }", is: v2 + "func F() { t.New() }", beside: beside, want: "F" + inside},
+		"a variable with a type":                 {was: v1 + "var V t.T", is: v2 + "var V t.T", beside: beside, want: "V" + others},
+		"a variable with a value":                {was: v1 + "var V = t.New()", is: v2 + "var V = t.New()", beside: beside, want: "V" + others},
+		"a field":                                {was: v1 + "type A struct{ F t.T }", is: v2 + "type A struct{ F t.T }", beside: beside, want: "A.F" + others},
+		"an embedded field":                      {was: v1 + "type A struct{ t.T }", is: v2 + "type A struct{ t.T }", beside: beside, want: "A.T" + others},
+		"an alias":                               {was: v1 + "type A = t.T", is: v2 + "type A = t.T", beside: beside, want: "A" + others},
+		"what an interface embeds":               {was: "import t \"io\"\n\ntype A interface{ t.Reader }", is: "import t \"go/types\"\n\ntype A interface{ t.Reader }", want: "A" + others},
+		"a method of an interface":               {was: v1 + "type A interface{ M() t.T }", is: v2 + "type A interface{ M() t.T }", beside: beside, want: "A.M" + others},
+		"a constraint":                           {was: v1 + "func F[P interface{ t.T }](P) {}", is: v2 + "func F[P interface{ t.T }](P) {}", beside: beside, want: "F" + others},
+		"another name for the import":            {was: v1 + "func F() t.T { return t.T{} }\n\nvar V = t.New()", is: "import u \"example.com/m/v1/t\"\n\nfunc F() u.T { return u.T{} }\n\nvar V = u.New()", beside: beside},
+		"an import with a dot":                   {was: "import . \"example.com/m/v1/t\"\n\nfunc F() T { return New() }\n\nvar V = New()\n\ntype A struct{ *T }", is: "import . \"example.com/m/v2/t\"\n\nfunc F() T { return New() }\n\nvar V = New()\n\ntype A struct{ *T }", beside: beside, want: "A.T" + others + ", F" + others + ", V" + others},
+		"a dot in place of a name":               {was: v1 + "func F() t.T { return t.New() }", is: "import . \"example.com/m/v1/t\"\n\nfunc F() T { return New() }", beside: beside},
+		"a type of another from outside":         {was: "import (\n\t\"iter\"\n\n\t\"example.org/ptrace\"\n)\n\nfunc F() iter.Seq[ptrace.T] { return nil }", is: "import (\n\t\"iter\"\n\n\t\"example.org/ptrace\"\n\t\"example.org/click-go\"\n)\n\nfunc F() iter.Seq[ptrace.T] { click.Do(); return nil }", want: "F" + inside},
+		"another package in one from outside":    {was: "import (\n\t\"iter\"\n\n\t\"example.org/ptrace\"\n)\n\nfunc F() iter.Seq[ptrace.T] { return nil }", is: "import (\n\t\"iter\"\n\n\t\"example.org/v2/ptrace\"\n)\n\nfunc F() iter.Seq[ptrace.T] { return nil }", want: "F" + others},
+		"packages from outside":                  {was: "import \"text/template\"\n\nvar V = template.Template{}\n\nfunc F() *template.Template { return nil }", is: "import \"html/template\"\n\nvar V = template.Template{}\n\nfunc F() *template.Template { return nil }", want: "F" + others + ", V" + others},
+		"a struct with a hidden field too":       {was: "import \"text/template\"\n\ntype A struct{ T *template.Template }", is: "import \"html/template\"\n\ntype A struct {\n\tT *template.Template\n\tb int\n}", want: "A.T" + others + ", A" + inside},
+		"a value from outside":                   {was: "import \"text/template\"\n\nvar V = template.New(\"a\")", is: "import \"html/template\"\n\nvar V = template.New(\"a\")", want: "V" + unsure},
+		"a path that does not tell the name":     {was: "import \"gopkg.in/yaml.v2\"\n\nfunc F() yaml.Node { return yaml.Node{} }", is: "import \"gopkg.in/yaml.v3\"\n\nfunc F() yaml.Node { return yaml.Node{} }", want: "F" + others},
+		"another import that is not used in it":  {was: v1 + "import \"io\"\n\nvar R io.Reader\n\nfunc F() t.T { return t.T{} }", is: v2 + "import \"io\"\n\nvar R io.Reader\n\nfunc F() t.T { return t.T{} }", beside: beside, want: "F" + others},
+		"a parameter with the name of an import": {was: v1 + both + "\n\ntype A struct{ N int }\n\nfunc F(t A) int { return t.N }", is: v2 + both + "\n\ntype A struct{ N int }\n\nfunc F(t A) int { return t.N }", beside: beside, want: "_" + inside},
+	})
+}
+
+// Of the module that has another path, each package is the one of the same directory.
+func TestAModuleWithAnotherPathChangesNoNameOfItsPackages(t *testing.T) {
+	t.Parallel()
+	const start, end = "import \"example.com/m", "/v1/t\"\n\nfunc F() t.T { return t.T{} }\n\nvar V = t.New()\n\nvar W = []t.T{}"
+	wantToldAs(t, map[string]changeOf{
+		"the same text": {was: start + end, is: start + "/v2" + end, beside: map[string]string{"v1/t/t.go": oneT}, moved: map[string]string{"go.mod": "module example.com/m/v2\n"}},
+		"another module gets the path": {
+			was: "import \"example.com/one/t\"\n\nfunc F() t.T { return t.T{} }", is: "import \"example.com/one/t\"\n\nfunc F() t.T { return t.New() }",
+			beside: map[string]string{"one/go.mod": "module example.com/one\n", "one/t/t.go": oneT, "two/go.mod": "module example.com/two\n", "two/t/t.go": oneT},
+			moved:  map[string]string{"one/go.mod": "module example.com/two\n", "two/go.mod": "module example.com/one\n"}, want: "F" + inside,
+		},
+		"with other values": {was: start + end, is: start + "/v2" + strings.Replace(end, "[]t.T{}", "[]t.T{{}}", 1), beside: map[string]string{"v1/t/t.go": oneT}, moved: map[string]string{"go.mod": "module example.com/m/v2\n"}, want: "W" + inside},
+	})
+}
+
+// What stands behind a name of the package itself is told with the declaration that rests on it, where the reading knows it.
+func TestWhatADeclarationRestsOnIsPartOfItWhereItIsNotToldByItself(t *testing.T) {
+	t.Parallel()
+	kit := map[string]string{"kit/kit.go": "package kit\n\nconst N = 3\n"}
+	wantToldAs(t, map[string]changeOf{
+		"the length of an array":            {was: "const n = 3\n\nfunc F() (a [n]int) { return }", is: "const n = 4\n\nfunc F() (a [n]int) { return }", want: "F" + others + ", n" + inside},
+		"a length from another file":        {was: "func F() (a [n]int) { return }", is: "func F() (a [n]int) { _ = a; return }", beside: map[string]string{"a/n.go": "package a\n\nconst n = 3\n"}, moved: map[string]string{"a/n.go": "package a\n\nconst n = 4\n"}, want: "F" + others + ", n" + inside},
+		"a length from another package":     {was: "import \"example.com/m/kit\"\n\nvar _ = kit.N\n\ntype A struct{ F [kit.N + 1]int }", is: "import \"example.com/m/kit\"\n\nvar _ = kit.N\n\ntype A struct{ F [kit.N + 1]int }\n\nfunc G() {}", beside: kit, moved: map[string]string{"kit/kit.go": "package kit\n\nconst N = 5\n"}, want: "G" + added + ", A.F" + others},
+		"a length in a file with no change": {was: "const n = 3", is: "const n = 4", beside: map[string]string{"a/f.go": "package a\n\nfunc F() (a [n]int) { return }\n"}, want: "F" + others + ", n" + inside},
+		"a value in a file with no change":  {was: "func f() int { return 1 }", is: "func f() string { return \"\" }", beside: map[string]string{"a/f.go": "package a\n\nvar V = f()\n\nvar W = 1\n"}, want: "V" + others + ", f" + inside},
+		"a length in a type from outside":   {was: "import \"iter\"\n\nconst n = 3\n\nfunc F() iter.Seq[[n]int] { return nil }", is: "import \"iter\"\n\nconst n = 4\n\nfunc F() iter.Seq[[n]int] { return nil }", want: "F" + others + ", n" + inside},
+		"a name of Go in one":               {was: "import \"iter\"\n\nfunc F() iter.Seq[error] { return nil }", is: "import \"iter\"\n\ntype error struct{}\n\nfunc F() iter.Seq[error] { return nil }", want: "error" + added + ", F" + others},
+		"a length written in another way":   {was: "const n = 3\n\nfunc F() (a [n + 1]int) { return }", is: "const n = 2\n\nfunc F() (a [2 * n]int) { return }", want: "F" + inside + ", n" + inside},
+		"the value of a constant":           {was: "const n = 3\n\nconst N = n * 2", is: "const n = 4\n\nconst N = n * 2", want: "N" + others + ", n" + inside},
+		"a constant before it in a group":   {was: "const (\n\tA = iota\n\tB\n\tC\n)", is: "const (\n\tA = iota\n\tz\n\tB\n\tC\n)", want: "z" + added + ", B" + others + ", C" + others},
+		"the value of a function":           {was: "func f() int { return 1 }\n\nvar V = f()", is: "func f() string { return \"\" }\n\nvar V = f()", want: "V" + others + ", f" + inside},
+		"a name of Go":                      {was: "func F() error { return nil }", is: "func F() error { return error{} }", moved: map[string]string{"a/error.go": "package a\n\ntype error struct{}\n"}, want: "error" + added + ", F" + others},
+		"a hidden interface":                {was: "type doer interface{ Do() }\n\nfunc F(doer) {}", is: "type doer interface{ Do(); More() }\n\nfunc F(doer) {}", want: "doer.More" + added},
+		"a hidden constraint":               {was: "type number interface{ ~int | ~string }\n\nfunc F[T number](T) {}", is: "type number interface{ ~int }\n\nfunc F[T number](T) {}", want: "number" + others},
+		"a hidden function type":            {was: "type handler func(int)\n\nfunc F(handler) {}", is: "type handler func(string)\n\nfunc F(handler) {}", want: "handler" + others},
+		"a hidden alias":                    {was: "type b = int\n\nfunc F() (a b) { return }", is: "type b = string\n\nfunc F() (a b) { return }", want: "b" + others},
+		"a type that becomes an alias":      {was: "type T int", is: "type T = int", want: "T" + others},
+	})
+}
+
+// Each of these pairs is the same to Go, whoever uses the declaration.
+func TestTheSameThingWrittenInAnotherWayIsNoChangeForOthers(t *testing.T) {
+	t.Parallel()
+	wantToldAs(t, map[string]changeOf{
+		"another name of a type of Go":     {was: "func F([]byte, rune) (a any) { return }", is: "func F([]uint8, int32) (a interface{}) { return }", want: "F" + inside},
+		"of a variable":                    {was: "var A []byte\n\nvar B = 'a'\n\nvar C any", is: "var A []uint8\n\nvar B int32 = 97\n\nvar C interface{}", want: "A" + inside + ", B" + inside + ", C" + inside},
+		"parentheses":                      {was: "func F([](int), *(map[(string)]int)) {}", is: "func F([]int, *map[string]int) {}", want: "F" + inside},
+		"the order of a union":             {was: "type A interface{ ~int | ~string }\n\nfunc F[T ~int | ~string](T) {}", is: "type A interface{ ~string | ~int }\n\nfunc F[T ~string | ~int](T) {}", want: "A" + inside + ", F" + inside},
+		"the order of what is embedded":    {was: "import \"io\"\n\ntype A interface{ io.Reader; io.Writer; m() }\n\nvar V interface{ A(); B() }", is: "import \"io\"\n\ntype A interface{ m(); io.Writer; io.Reader }\n\nvar V interface{ B(); A() }", want: "A" + inside + ", V" + inside},
+		"the form of a number":             {was: "const A = 1000\n\nconst B = 0x10\n\nconst C int = 2 * 3", is: "const A = 1_000\n\nconst B = 16\n\nconst C int = 6", want: "A" + inside + ", B" + inside + ", C" + inside},
+		"a pointer that is needed no more": {was: "type T struct{}\n\nfunc (*T) M() {}", is: "type T struct{}\n\nfunc (T) M() {}", want: "T.M" + inside},
+		"a pointer that is needed now":     {was: "type T struct{}\n\nfunc (T) M() {}", is: "type T struct{}\n\nfunc (*T) M() {}", want: "T.M" + others},
+		"the constraint of a type":         {was: "type G[P interface{ ~int | ~string }] struct{}", is: "type G[P ~string | ~int] struct{}", want: "G" + inside},
+		"the arguments of a type":          {was: "type G[P, Q any] struct{}\n\nfunc F(G[byte, []rune]) {}\n\nvar V G[byte, []rune]", is: "type G[P, Q any] struct{}\n\nfunc F(G[uint8, []int32]) {}\n\nvar V G[uint8, []int32]", want: "F" + inside + ", V" + inside},
+		"a channel of one":                 {was: "func F(chan byte, ...rune) {}", is: "func F(chan uint8, ...int32) {}", want: "F" + inside},
+		"a field named by it":              {was: "func F(struct{ byte }) {}", is: "func F(struct{ uint8 }) {}", want: "F" + others},
+		"the order in a variable":          {was: "type a interface{ A() }\n\ntype b interface{ B() }\n\nvar V interface{ a; b }", is: "type a interface{ A() }\n\ntype b interface{ B() }\n\nvar V interface{ b; a }", want: "V" + inside},
+		"values that are not known":        {was: "import \"example.org/kit\"\n\nconst a, b string = kit.A, kit.B\n\nconst N = len(a)", is: "import \"example.org/kit\"\n\nconst a, b string = kit.A, kit.B\n\nconst N = len(b)", want: "N" + others},
+		"a constant that gets a type":      {was: "const A = 'a'", is: "const A int32 = 97", want: "A" + others},
+		"channels in another nesting":      {was: "var A chan (<-chan int)", is: "var A chan<- (chan int)", want: "A" + others},
+		"a wider parameter":                {was: "import \"io\"\n\nfunc F(io.ReadWriter) {}", is: "import \"io\"\n\nfunc F(io.Reader) {}", want: "F" + others},
 	})
 }

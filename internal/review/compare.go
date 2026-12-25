@@ -119,9 +119,10 @@ func changeOf(was, is named, importable bool) Change {
 
 // seenOf says whether what another package depends on is not as it was. What a declaration is, a constant, a variable, a type or a
 // function, is always a part of it: only a constant is the length of an array, and only a variable has an address. Of a variable it
-// is its type: the one that the check gave on the two sides or, when one of them has none, the one that the two texts name.
+// is its type, and of a constant its type and its value: those that the check gave on the two sides or, when one of them has none, the
+// ones that the two texts name.
 func seenOf(was, is named) Change {
-	if was[0].Kind != is[0].Kind {
+	if was[0].Kind != is[0].Kind || is[0].OnPointer && !was[0].OnPointer {
 		return Visible
 	}
 	isSame := was[0].Type == is[0].Type

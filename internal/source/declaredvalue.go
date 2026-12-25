@@ -77,7 +77,7 @@ func (d *declaration) addVariables(all []valueSpec) {
 	for i, each := range all {
 		declared := Declared{Name: each.name.Name, Kind: coupling.VariableDeclaration, Visible: each.name.IsExported(), Whole: wholes[i], Tags: tags[i]}
 		if named := each.namedType(d.around); named != nil {
-			declared.Seen = seen(&ast.ValueSpec{Names: []*ast.Ident{each.name}, Type: named})
+			declared.Seen = d.seen(&ast.ValueSpec{Names: []*ast.Ident{each.name}, Type: named})
 		} else {
 			declared.Seen, declared.IsUntold = wholes[i], true
 		}
