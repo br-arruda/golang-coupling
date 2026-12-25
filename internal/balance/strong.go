@@ -82,12 +82,12 @@ func volatileBySource(project *coupling.Project, c coupling.Coupling, level coup
 // read whether they changed it. It is empty for any other coupling, and where what the project declared decides.
 func whyAllOfTargetCount(project *coupling.Project, c coupling.Coupling) string {
 	target, _ := project.Traits(c.Target)
-	evidence, because := target.VolatilityForWriters(), whyAllCount(target.Used, "the other package")
+	evidence, because := target.VolatilityForWriters(), whyAllCount(target.Used, "that package")
 	isDeclared := evidence.Basis() != coupling.HistoryBasis || c.Volatility == coupling.HighVolatility && !isVolatileByHistory(project, c)
 	if because == "" || isDeclared || len(c.VariablesWritten()) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("; every commit of the other package counts (%s), %s", commitsOf(evidence), because)
+	return fmt.Sprintf("; every commit of %s counts (%s), %s", c.Target.ImportPath, commitsOf(evidence), because)
 }
 
 // changesOfVariables says which commits changed the variables that the source writes and what they give, for a coupling whose
@@ -97,7 +97,7 @@ func changesOfVariables(project *coupling.Project, c coupling.Coupling) string {
 	if evidence.Variables == nil || evidence.Variables.Volatility() != c.Volatility {
 		return ""
 	}
-	if evidence.Target != nil && len(origins(evidence, c.Volatility)) > 0 {
+	if evidence.Target != nil && len(origins(c, evidence)) > 0 {
 		return ""
 	}
 	written, isCut := evidence.Counted, evidence.Variables.HistoryCut
@@ -359,23 +359,24 @@ var strongKinds = map[coupling.Kind]struct{ use, action string }{
 // whether to act now.
 func originsOfVolatility(project *coupling.Project, c coupling.Coupling) string {
 	evidence := project.Evidence(c)
-	found := origins(evidence, c.Volatility)
+	found := origins(c, evidence)
 	if len(found) == 2 && len(evidence.Types) == 0 {
 		return "both packages are volatile; " + strings.Join(found, "; ")
 	}
 	return strings.Join(found, "; ")
 }
 
-// origins has the evidence of each of the two packages that gives this volatility, in words, and that of the others that declare
-// a type that the write goes through.
-func origins(evidence coupling.CouplingEvidence, level coupling.Volatility) []string {
+// origins has the evidence of each of the two packages that gives the coupling its volatility, in words, and that of the others
+// that declare a type that the write goes through. Each is named, as the commits of one could be taken for those of the other.
+func origins(c coupling.Coupling, evidence coupling.CouplingEvidence) []string {
 	var found []string
+	level := c.Volatility
 	for _, each := range []struct {
-		name string
-		is   *coupling.VolatilityEvidence
-	}{{"the other package", evidence.Target}, {"the package", evidence.Source}} {
+		pkg coupling.Package
+		is  *coupling.VolatilityEvidence
+	}{{c.Target, evidence.Target}, {c.Source, evidence.Source}} {
 		if each.is != nil && each.is.Volatility() == level {
-			found = append(found, fmt.Sprintf("%s volatility of %s, %s", strings.ToLower(string(level)), each.name, basisOf(*each.is)))
+			found = append(found, fmt.Sprintf("%s volatility of %s, %s", strings.ToLower(string(level)), each.pkg.ImportPath, basisOf(*each.is)))
 		}
 	}
 	for _, each := range evidence.Types {

@@ -151,7 +151,7 @@ $ golang-coupling
 ...
 **1. 🟠 `./internal/web` → `./internal/pricing`**
 
-- **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).
+- **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of example.com/shop/internal/pricing, Core subdomain).
 - **Why**: Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other. Each of them requires updates in both.
 - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
 - **Balance Score**: 0.00
@@ -395,7 +395,7 @@ $ golang-coupling --ai
 ...
 1. 🟠 ./internal/web → ./internal/pricing
    Type: Cascading Change Risk
-   Problem: Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).
+   Problem: Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of example.com/shop/internal/pricing, Core subdomain).
    Fix: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
 ...
 ```

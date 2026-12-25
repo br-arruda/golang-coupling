@@ -171,13 +171,13 @@ func TestAWriteOfAVariableSaysWhichCommitsCountedAndWhatTheyGive(t *testing.T) {
 		high    = "volatility is High, so the severity is not lowered)."
 		unknown = "volatility is not known, and what is not known is not taken as stable, so the severity is not lowered)."
 		parsed  = ", as a version of a file could not be parsed"
-		ofCore  = "high volatility of the other package, Core subdomain"
-		bySrc   = "high volatility of the package, declared by the project"
+		ofCore  = "high volatility of example.com/app/store, Core subdomain"
+		bySrc   = "high volatility of example.com/app/api, declared by the project"
 		beside  = " of the window changed the type or the initial value of the variable)."
 
-		ofSource = "high volatility of the package, commits in the window of the history: 31"
-		ofTarget = "high volatility of the other package, commits in the window of the history: 31"
-		failed   = " because the earlier versions of the files of the other package could not be read, " +
+		ofSource = "high volatility of example.com/app/api, commits in the window of the history: 31"
+		ofTarget = "high volatility of example.com/app/store, commits in the window of the history: 31"
+		failed   = " because the earlier versions of the files of that package could not be read, " +
 			"and neither could what its commits changed of what others use"
 	)
 	again := coupling.Reference{Kind: coupling.VariableWrite, File: "api/api.go", Line: 13, Name: "Limit"}
@@ -224,11 +224,11 @@ func TestAWriteOfAVariableSaysWhichCommitsCountedAndWhatTheyGive(t *testing.T) {
 		{"and of another, and a commit may have changed any, of a target that changed often", still, churned, mayHave(times(1, "Order"), 2), two, CascadingChangeRisk, High,
 			twice + " (" + ofTarget + "; 2 commits of the window may have changed any of the 2 variables, as a version of a file could not be parsed)."},
 		{"that some commits changed, in a history that is cut", still, cut, altering("Limit", "Limit"), alone, CascadingChangeRisk, High,
-			written + " (high volatility of the other package, commits in the window of the history: at least 31; at least 2 commits" + beside},
+			written + " (high volatility of example.com/app/store, commits in the window of the history: at least 31; at least 2 commits" + beside},
 		{"that many commits changed, of a target that changed often", still, churned, times(26, "Limit"), alone, CascadingChangeRisk, High,
 			written + " (" + ofTarget + "; 26 commits" + beside},
 		{"that a commit changed, of a target that changed", still, changing, times(1, "Limit"), alone, GlobalComplexity, Medium,
-			written + " (medium volatility of the other package, commits in the window of the history: 12; 1 commit" + beside},
+			written + " (medium volatility of example.com/app/store, commits in the window of the history: 12; 1 commit" + beside},
 		{"that a commit changed, of packages that hardly did", still, still, times(1, "Limit"), alone, GlobalComplexity, Low,
 			written + " (low volatility neutralizes the distance; 1 commit" + beside},
 
@@ -257,7 +257,7 @@ func TestAWriteOfAVariableSaysWhichCommitsCountedAndWhatTheyGive(t *testing.T) {
 		{"that a commit changed, of a target declared stable, by a source that changed often", churned, override(coupling.LowVolatility), times(1, "Limit"), alone, CascadingChangeRisk, High,
 			written + " (" + ofSource + "; 1 commit" + beside},
 		{"that a commit changed, of a target declared stable, by a source that changed", changing, override(coupling.LowVolatility), times(1, "Limit"), alone, GlobalComplexity, Medium,
-			written + " (medium volatility of the package, commits in the window of the history: 12; 1 commit" + beside},
+			written + " (medium volatility of example.com/app/api, commits in the window of the history: 12; 1 commit" + beside},
 		{"that no commit changed, of a target declared stable, by a source that changed often", churned, override(coupling.LowVolatility), usedAfter(0, 0), alone, GlobalComplexity, Low,
 			written + " (low volatility neutralizes the distance)."},
 		{"of a target declared as less volatile than the variable", still, override(coupling.MediumVolatility), times(26, "Limit"), alone, GlobalComplexity, Medium,
@@ -274,33 +274,33 @@ func TestAWriteOfAVariableSaysWhichCommitsCountedAndWhatTheyGive(t *testing.T) {
 		{"that a commit changed, beside a linkname, by a source that changed often", churned, still, times(1, "Limit"), []coupling.Reference{writing, linking}, CascadingChangeRisk, High,
 			"ntrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7, one of 2 strong references; it also writes the variable Limit at api/api.go:12 (" + ofSource + ")."},
 		{"that no commit changed, by a source declared as more volatile", override(coupling.MediumVolatility), still, usedAfter(0, 0), alone, GlobalComplexity, Medium,
-			written + " (medium volatility of the package, declared by the project)."},
+			written + " (medium volatility of example.com/app/api, declared by the project)."},
 
 		{"of a target whose commits were not looked at", still, churned, coupling.UseEvidence{}, alone, CascadingChangeRisk, High,
-			written + " (high volatility of the other package, commits in the window of the history: 31)."},
+			written + " (high volatility of example.com/app/store, commits in the window of the history: 31)."},
 		{"that a commit changed, beside a linkname", still, churned, times(1, "Limit"), []coupling.Reference{writing, linking}, CascadingChangeRisk, High,
 			"ntrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7, one of 2 strong references " +
-				"(high volatility of the other package, commits in the window of the history: 31)."},
+				"(high volatility of example.com/app/store, commits in the window of the history: 31)."},
 		{"of a target whose earlier files could not be read", still, churned, unreadable, alone, CascadingChangeRisk, High,
-			written + " (high volatility of the other package, commits in the window of the history: 31; every commit of the other package counts (31)," + failed + ")."},
+			written + " (high volatility of example.com/app/store, commits in the window of the history: 31; every commit of example.com/app/store counts (31)," + failed + ")."},
 		{"of a target whose earlier files could not be read, which only the wide commits make volatile", still, still, unreadableAfter(25), alone, CascadingChangeRisk, High,
-			written + " (high volatility of the other package, commits in the window of the history: 26; " +
-				"every commit of the other package counts (26), the 25 wide ones too," + failed + ")."},
+			written + " (high volatility of example.com/app/store, commits in the window of the history: 26; " +
+				"every commit of example.com/app/store counts (26), the 25 wide ones too," + failed + ")."},
 		{"of a target whose earlier files could not be read, that wide commits changed", still, still, unreadableAfter(5), alone, GlobalComplexity, Medium,
-			written + " (medium volatility; every commit of the other package counts (6), the 5 wide ones too," + failed + ")."},
+			written + " (medium volatility; every commit of example.com/app/store counts (6), the 5 wide ones too," + failed + ")."},
 		{"of a target whose earlier files could not be read, by a source that changed often", churned, still, unreadable, alone, CascadingChangeRisk, High,
-			written + " (high volatility of the package, commits in the window of the history: 31; every commit of the other package counts (1)," + failed + ")."},
+			written + " (high volatility of example.com/app/api, commits in the window of the history: 31; every commit of example.com/app/store counts (1)," + failed + ")."},
 		{"of a target whose earlier files could not be read, by a source declared volatile", declared, still, unreadable, alone, CascadingChangeRisk, High,
 			written + " (" + bySrc + ")."},
 		{"of a target whose earlier files could not be read, in a history that is cut", still, cut, unreadableAfter(1), alone, CascadingChangeRisk, High,
-			written + " (high volatility of the other package, commits in the window of the history: at least 32; " +
-				"every commit of the other package counts (at least 32), the wide one too," + failed + ")."},
+			written + " (high volatility of example.com/app/store, commits in the window of the history: at least 32; " +
+				"every commit of example.com/app/store counts (at least 32), the wide one too," + failed + ")."},
 		{"of a Core target whose earlier files could not be read", still, core, unreadable, alone, CascadingChangeRisk, High, written + " (" + ofCore + ")."},
 		{"of a target whose earlier files could not be read, beside a linkname", still, churned, unreadable, []coupling.Reference{writing, linking}, CascadingChangeRisk, High,
 			"ntrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7, one of 2 strong references " +
-				"(high volatility of the other package, commits in the window of the history: 31; every commit of the other package counts (31)," + failed + ")."},
+				"(high volatility of example.com/app/store, commits in the window of the history: 31; every commit of example.com/app/store counts (31)," + failed + ")."},
 		{"of a target whose earlier files could not be read, that a linkname reaches and nobody writes", still, churned, unreadableAfter(3), []coupling.Reference{linking}, CascadingChangeRisk, High,
-			"ntrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7 (high volatility of the other package, commits in the window of the history: 31)."},
+			"ntrusive coupling to a distant package: a //go:linkname to now at api/clock.go:7 (high volatility of example.com/app/store, commits in the window of the history: 31)."},
 	} {
 		project := tiedPackages(test.api, test.store, test.references...)
 		project.Describe(appPackage("store"), coupling.Traits{Volatility: test.store, Used: test.used})
@@ -326,16 +326,16 @@ func TestAWriteOfAVariableSaysWhichCommitsCountedAndWhatTheyGive(t *testing.T) {
 
 func TestAWriteOfAVariableSaysThatEveryCommitCountsAtEveryVolatilityThatRestsOnThem(t *testing.T) {
 	const written = "unctional coupling to a distant package: writes the variable Limit at api/api.go:12 ("
-	const failed = ", because the earlier versions of the files of the other package could not be read, and neither could what its commits changed of what others use"
+	const failed = ", because the earlier versions of the files of that package could not be read, and neither could what its commits changed of what others use"
 	for _, test := range []struct {
 		store    coupling.VolatilityEvidence
 		wide     int
 		severity Severity
 		text     string
 	}{
-		{still, 0, Low, "Acceptable: f" + written + "low volatility neutralizes the distance; every commit of the other package counts (1)" + failed + ")."},
+		{still, 0, Low, "Acceptable: f" + written + "low volatility neutralizes the distance; every commit of example.com/app/store counts (1)" + failed + ")."},
 		{coupling.VolatilityEvidence{HistoryRead: true, HistoryCut: true, Commits: 1}, 5, High, "F" + written + "its volatility is not known, and what is not known " +
-			"is not taken as stable, so the severity is not lowered; every commit of the other package counts (at least 6), the 5 wide ones too" + failed + ")."},
+			"is not taken as stable, so the severity is not lowered; every commit of example.com/app/store counts (at least 6), the 5 wide ones too" + failed + ")."},
 		{coupling.VolatilityEvidence{Override: coupling.MediumVolatility, HistoryRead: true, Commits: 1}, 40, Medium, "F" + written + "medium volatility)."},
 	} {
 		project := tiedPackages(still, test.store, writing)

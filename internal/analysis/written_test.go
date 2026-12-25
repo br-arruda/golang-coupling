@@ -16,7 +16,7 @@ func TestAWriteIsWeighedByTheTypesOfItsPathToo(t *testing.T) {
 	const (
 		window = " of the window, the wide ones included, changed "
 		itself = "the type or the initial value of the variable"
-		ofHub  = "(high volatility of the other package, commits in the window of the history: 30"
+		ofHub  = "(high volatility of example.com/shop/hub, commits in the window of the history: 30"
 		low    = ": its volatility is Low, which neutralizes the distance)."
 
 		leftOut = "[analysis]\nexclude = ['hub/type.go']\n"
@@ -90,7 +90,7 @@ func TestAWriteIsWeighedByTheTypesOfItsPathToo(t *testing.T) {
 		"a type of the hub, with the hub declared stable": {"hub.X.B = 2", "[subdomains]\ngeneric = ['hub']\n", hub("type S struct{ B NUMBER }\n\nvar X S"),
 			balance.Low, "(low volatility neutralizes the distance)."},
 		"a type of another package, with the hub declared volatile": {"hub.X.B = 2", "[subdomains]\ncore = ['hub']\n", far(3, 28),
-			balance.High, "(high volatility of the other package, Core subdomain; 25 commits of the window changed the type example.com/shop/far.F, which this write depends on)."},
+			balance.High, "(high volatility of example.com/shop/hub, Core subdomain; 25 commits of the window changed the type example.com/shop/far.F, which this write depends on)."},
 		"a type of another package that is declared volatile, with the hub declared stable": {"hub.X.B = 2", "[subdomains]\ngeneric = ['hub']\ncore = ['far']\n", far(3, 28),
 			balance.High, "(high volatility of example.com/shop/far, which has the type F that the write depends on, Core subdomain)."},
 
@@ -253,7 +253,7 @@ func TestAWriteThroughAPackageThatWasNotReadIsNotTakenAsStable(t *testing.T) {
 		}, balance.Low, untold},
 		"that the history does not have, in a busy hub": {hub("var X dep.S"), "hub.X.B = 2", unread, func(commit int) map[string]string {
 			return map[string]string{"hub/more.go": fmt.Sprintf("package hub\n\nvar inside = %d\n", commit)}
-		}, balance.High, "(high volatility of the other package, commits in the window of the history: 30; " + untold},
+		}, balance.High, "(high volatility of example.com/shop/hub, commits in the window of the history: 30; " + untold},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := test.files
@@ -290,7 +290,7 @@ func TestAWriteWithSomethingNotFoundOnItsWayIsWeighedByThePackages(t *testing.T)
 	const (
 		untold = "nothing tells every type that the write goes through, so the two packages weigh it)."
 		quiet  = "(low volatility neutralizes the distance; " + untold
-		busy   = "(high volatility of the other package, commits in the window of the history: 30; " + untold
+		busy   = "(high volatility of example.com/shop/hub, commits in the window of the history: 30; " + untold
 	)
 	ofDep := func(text string) string {
 		return "package hub\n\nimport \"example.com/shop/dep\"\n\n" + text + "\n"

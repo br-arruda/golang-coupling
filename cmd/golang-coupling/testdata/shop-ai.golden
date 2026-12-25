@@ -8,7 +8,7 @@ Issues:
 
 1. 🟠 ./internal/web → ./internal/pricing
    Type: Cascading Change Risk
-   Problem: Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).
+   Problem: Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of example.com/shop/internal/pricing, Core subdomain).
    Fix: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
 
 ⚪ Low: 1 not listed — see --all, without --ai

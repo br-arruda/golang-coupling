@@ -82,7 +82,7 @@ const goldenReport = `# Coupling Analysis Report
 
 **1. 🟠 './internal/order' → './internal/store'**
 
-- **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Limit at internal/order/order.go:48 (high volatility of the package, Core subdomain).
+- **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Limit at internal/order/order.go:48 (high volatility of example.com/shop/internal/order, Core subdomain).
 - **Why**: Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other. Each of them requires updates in both.
 - **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
 - **Balance Score**: 0.00

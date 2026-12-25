@@ -49,7 +49,7 @@ func TestSmallProjectsAreWeighedByWhatTheirCommitsChanged(t *testing.T) {
 		high       = "the volatility of what they use is High, so the severity is not lowered."
 		none       = "none of them changed a declaration that another package uses today: "
 		all        = "30 of them changed a declaration that another package uses today: "
-		writes     = "Functional coupling to a distant package: writes the variable Now at w/w.go:5 (high volatility of the other package, " +
+		writes     = "Functional coupling to a distant package: writes the variable Now at w/w.go:5 (high volatility of example.com/shop/hub, " +
 			"commits in the window of the history: "
 		counted = " of the window, the wide ones included, changed the type or the initial value of the variable: its volatility is "
 	)

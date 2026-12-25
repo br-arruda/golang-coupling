@@ -23,7 +23,7 @@ func TestWhatOthersUseOfAFileThatWasNotReadLowersNoSeverity(t *testing.T) {
 		medium  = ": the volatility of what they use is Medium, so the severity is Medium at most."
 
 		writes    = "unctional coupling to a distant package: writes the variable Now at w/w.go:5 ("
-		ofHub     = "F" + writes + "high volatility of the other package, commits in the window of the history: 30"
+		ofHub     = "F" + writes + "high volatility of example.com/shop/hub, commits in the window of the history: 30"
 		busy      = ofHub + "; 25 commits of the window "
 		altered   = busy + "changed the type or the initial value of the variable"
 		unchanged = "Acceptable: f" + writes + "no commit of the window, the wide ones included, changed the type or the initial value of the variable"

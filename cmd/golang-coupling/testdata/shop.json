@@ -117,7 +117,7 @@
       "severity": "High",
       "source": "example.com/shop/internal/web",
       "target": "example.com/shop/internal/pricing",
-      "description": "Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).",
+      "description": "Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of example.com/shop/internal/pricing, Core subdomain).",
       "suggestion": "If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.",
       "balance_score": 0,
       "counts_for_grade": true,
@@ -260,7 +260,7 @@
           "severity": "High",
           "source": "example.com/shop/internal/web",
           "target": "example.com/shop/internal/pricing",
-          "description": "Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).",
+          "description": "Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of example.com/shop/internal/pricing, Core subdomain).",
           "counts_for_grade": true
         }
       ]
@@ -279,7 +279,7 @@
           "severity": "High",
           "source": "example.com/shop/internal/web",
           "target": "example.com/shop/internal/pricing",
-          "description": "Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of the other package, Core subdomain).",
+          "description": "Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of example.com/shop/internal/pricing, Core subdomain).",
           "counts_for_grade": true
         }
       ]
