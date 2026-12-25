@@ -236,7 +236,7 @@ func TestTheTextOfAValueNamesItsTypeOrDoesNot(t *testing.T) {
 		"T{1}": "T", "p.T{A: 1}": "p.T", "[]T{{1}}": "[]T", "map[K]V{}": "map[K]V", "[2]int{1}": "[2]int", "[...]T{{1}, {2}}": "[2]T", "[...]int{4: 1}": untold,
 		"struct{ A int }{1}": "struct {\n\tA int\n}", "F[int]{}": "F[int]",
 		"func(a int) T { return a }": "func(int) T", "func() T { return 1 }()": "T", "func() (a, b T) { return }()": untold,
-		"x.(T)": "T", "x.(p.T)": "p.T", "(1)": "int", "&T{}": "*T", "&x": untold, "-1": "int", "+x": untold, "!(a == b)": "bool", "^1": "int", "<-c": untold, "*x": untold,
+		"x.(T)": "T", "x.(p.T)": "p.T", "(1)": "int", "&T{}": "*T", "&x": untold, "-1": "int", "+x": untold, "!(a == b)": "bool", "^1": "int", "<-c": untold, "<-make(chan T)": untold, "*x": untold,
 		"a == b": "bool", "a != b": "bool", "a < b": "bool", "a <= b": "bool", "a > b": "bool", "a >= b": "bool", "a + b": untold, "a << b": untold, "a && b": untold,
 		"x": untold, "nil": untold, "true": untold, "p.X": untold, "x.A": untold, "x[0]": untold, "F[int]": untold, "F[int, T]": untold, "x[1:2]": untold,
 		"f(1)": untold, "p.F()": untold, "f[int](1)": untold, "T(1)": untold, "(*T)(x)": untold, "new(T)": untold, "append(x, 1)": untold, "min(1, 2)": untold, "make(T, 1)": "T",
