@@ -3,10 +3,21 @@ package output
 import (
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/legible"
 )
+
+// PackageAt is the package to which the pages lead by this address, if there is one.
+func PackageAt(project *coupling.Project, address string) (coupling.Package, bool) {
+	packages := project.Packages()
+	at := slices.IndexFunc(packages, func(each coupling.Package) bool { return Summary{Project: project}.addressOf(each) == address })
+	if at < 0 {
+		return coupling.Package{}, false
+	}
+	return packages[at], true
+}
 
 // PanelNotNamed is for a page that was asked for a package by a name for which PackageNamed gives none. The page has the search of
 // the panel, so it shows no other package than those that the name fits.
@@ -34,7 +45,7 @@ func (p PanelNotNamed) Write(w io.Writer) error {
 		told.Why = fmt.Sprintf("The name %s fits %d packages. Choose the one that changes.", legible.Repeated(p.Name), len(named))
 	}
 	told.Candidates = listOf(named, func(each coupling.Package) panelCandidate {
-		return panelCandidate{Summary{Project: p.Project}.pathOf(each), nameOf(p.Project, each)}
+		return panelCandidate{Summary{Project: p.Project}.addressOf(each), nameOf(p.Project, each)}
 	})
 	return writeOnOneLine(w, told)
 }

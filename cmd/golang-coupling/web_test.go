@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -21,6 +22,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/br-arruda/golang-coupling/internal/nametest"
 )
 
 func TestThePanelIsServedAtThePortUntilTheCommandIsEnded(t *testing.T) {
@@ -176,6 +179,30 @@ func TestThePanelReachesFromEachPackageWhatTheImpactPrints(t *testing.T) {
 					address, got, told.Total, told.Truncated, want, cascading["total_affected"], cascading["truncated"])
 			}
 		}
+	}
+}
+
+// The address of a package that has a "\" is the name of the one that has it twice.
+func TestEachPackageOfThePanelHasItsOwnImpactWhateverItsNameIs(t *testing.T) {
+	files := maps.Clone(chain)
+	for i, name := range nametest.Taken(t, "a b", `a\b`, `a\\b`, "x\xff", "x\xfe", `x\xff`, "`c`", "d|e", "zero\u200bw") {
+		files[name+"/a.go"] = fmt.Sprintf("package odd%d\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Reset() { rates.Current = 0 }\n", i)
+	}
+	served := serving(t, exec.Command(built(t), "--web", "--no-open", "--port", freePort(t), "--no-git", projectOf(t, files)))
+	packages := fieldsOf(t, served.get(t, "/api/panel"))["packages"]
+	names, reached := ofEach(packages, "name"), map[any]bool{}
+	for _, each := range ofEach(fieldsOf(t, served.get(t, "/api/impact?package=internal/rates"))["nodes"], "path") {
+		reached[each] = true
+	}
+	for i, path := range ofEach(packages, "path") {
+		told := fieldsOf(t, served.get(t, "/api/impact?package="+url.QueryEscape(path.(string))))
+		changed := told["nodes"].([]any)[int(told["package"].(float64))].(map[string]any)
+		if changed["path"] != path || changed["name"] != names[i] || !reached[path] {
+			t.Errorf("the impact of %q is of %v, want %v, which a change of ./internal/rates reaches (%t)", path, changed, names[i], reached[path])
+		}
+	}
+	if len(names) != len(files)-1 {
+		t.Errorf("the panel has %d packages, want %d", len(names), len(files)-1)
 	}
 }
 

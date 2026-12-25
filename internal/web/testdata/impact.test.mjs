@@ -16,8 +16,8 @@ import { pageOf } from '../pages/js/views.mjs';
 // What the server gives, which a test of internal/output holds.
 const answers = JSON.parse(readFileSync(new URL('impacts.json', import.meta.url), 'utf8'));
 const answerOf = name => structuredClone(answers[name]);
-const paths = [...new Set([...Object.values(answers).flatMap(({ nodes = [] }) => nodes.map(({ path }) => path)), 'internal/api', 'tools'])];
-const panel = shop({ packages: paths.map(path => pkg(path)), couplings: [], modules: [] });
+const names = new Map([...Object.values(answers).flatMap(({ nodes = [] }) => nodes.map(({ path, name }) => [path, { name }])), ['internal/api'], ['tools']]);
+const panel = shop({ packages: [...names].map(([path, facts]) => pkg(path, facts)), couplings: [], modules: [] });
 
 const byClass = (node, name) => node.querySelectorAll(`.${name}`);
 async function drawnAt(name, { chosen = null, open, isLow, isNarrow, told = answerOf(name), load, section = '' } = {}) {
@@ -268,6 +268,37 @@ test('an address that chooses what is not here says so in true words', async () 
         assert.ok(page.said.startsWith(want));
         assert.equal(byClass(page.content, 'is-empty').length, 1);
     }
+});
+
+test('a package has in the whole page the name of the terminal, and every link to it has its address', async () => {
+    const raw = String.raw;
+    const user = raw`x\xff/user`;
+    const { content } = await drawnAt('odd', { chosen: user, told: { ...answerOf('odd'), farthest: { text: 'The farthest is 2 steps away:', reached: [6] } } });
+    const [toUser, toIts] = [user, raw`x\xff`].map(chosen => impactOf('internal/store', undefined, { chosen }));
+    const inWords = raw`"./x\xff/user". 2 steps away, through "./x\xff"`;
+    assert.deepEqual(links(content).filter(link => link.endsWith(` -> ${toUser}`)), [
+        raw`The farthest is 2 steps away: "./x\xff/user" -> ${toUser}`, `${inWords} -> ${toUser}`, raw`${inWords} "./x\xff/ user" -> ${toUser}`, raw`"./x\xff/user" 2 steps away, through "./x\xff" -> ${toUser}`,
+    ], 'above, on the line and the box of the picture, and in the list');
+    const [aside] = byClass(content, 'chosen');
+    assert.match(text(aside), /^"\.\/x\\xff\/user" Close 2 steps away, through "\.\/x\\xff" .* 1 "\.\/x\\xff" 2 "\.\/x\\xff\/user"/);
+    assert.deepEqual(links(aside).slice(1), [raw`"./x\xff" -> ${toIts}`, raw`See what a change of this package may reach -> #/impact/?package=x%5Cxff%2Fuser`, 'See the page of this package -> #/packages/x%5Cxff/user']);
+    assert.doesNotMatch(content.textContent, /\u202e/);
+    assert.equal(byClass(content, 'reached').flatMap(list => all(list, 'li')).filter(row => text(row).startsWith('./`c`|_d_')).length, 2, 'and what is of code for a text is of the name here');
+});
+
+test('a package whose name is not read as it is has its own page, and is offered and awaited by that name', async () => {
+    const raw = String.raw;
+    const itself = await opened(raw`#/impact/?package=x%5Cxff`, () => answerOf('odd itself'));
+    assert.match(document.title, /^What a change of "\.\/x\\xff" may reach/);
+    assert.match(itself.text, /What a change of "\.\/x\\xff" may reach .* No command that keeps this answer is shown, as the name "\.\/x\\xff" has a character/);
+    assert.deepEqual(itself.asked, ['/api/impact?package=x%5Cxff']);
+    const waiting = pageOf(panel, { view: 'impact', value: 'package=x%5Cxff', chosen: null, section: '' }, [], undefined, {}, {});
+    assert.equal(waiting.said, raw`Finding what a change of "./x\xff" may reach…`);
+    const several = await opened('#/impact/?package=user', () => ({ status: 404, document: answerOf('odd several') }));
+    assert.deepEqual(links(several.element('.failure').querySelector('.list')), [
+        './`c`|_d_/user -> #/impact/?package=%60c%60%7C_d_%2Fuser', raw`"./in/r\u202el/a b/user" -> #/impact/?package=in%2Fr%E2%80%AEl%2Fa+b%2Fuser`, raw`"./x\xff/user" -> #/impact/?package=x%5Cxff%2Fuser`]);
+    const none = await opened('#/impact/?package=x%5Cxff%2Fnone', () => ({ status: 404, document: answerOf('odd none') }));
+    assert.ok(none.text.includes(raw`No package of the project has the name "x\xff/none".`));
 });
 
 test('the way in is on the page of a package and where one is chosen among the couplings, and not on the first page', () => {

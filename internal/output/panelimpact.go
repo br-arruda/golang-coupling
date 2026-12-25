@@ -110,6 +110,7 @@ type panelImpactDocument struct {
 type panelImpactNode struct {
 	// Kind is "changed" for the package that changes, and "package" for any other.
 	Kind string `json:"kind"`
+	// Path and Name are those of the package in the document of the panel.
 	Path string `json:"path"`
 	Name string `json:"name"`
 }
@@ -190,7 +191,7 @@ func (p PanelImpact) Write(w io.Writer) error { return writeOnOneLine(w, p.docum
 func (p PanelImpact) document() panelImpactDocument {
 	reach := p.Project.Reach(p.Of, p.MaxDepth)
 	told := panelImpactDocument{
-		Version: panelImpactVersion, Project: p.Name,
+		Version: panelImpactVersion, Project: legible.Name(p.Name),
 		Name: p.shownName(p.Of), MaxDepth: p.MaxDepth, Cut: reach.Cut, Total: len(reach.Paths), Farthest: farthestOf(reach),
 		Depths: p.depths(reach.Cut), Attention: p.attention(reach), NotRead: p.notRead(), Kept: p.kept(),
 	}
@@ -233,7 +234,7 @@ func (p PanelImpact) addReached(told *panelImpactDocument, reach coupling.Reach)
 		if !isThere {
 			place = len(told.Nodes)
 			places[pkg] = place
-			told.Nodes = append(told.Nodes, panelImpactNode{"package", p.pathOf(pkg), p.Project.DisplayName(pkg)})
+			told.Nodes = append(told.Nodes, panelImpactNode{"package", p.addressOf(pkg), nameOf(p.Project, pkg)})
 		}
 		return place
 	}
@@ -274,8 +275,10 @@ func (p PanelImpact) tieOf(pkg coupling.Package) panelTie {
 	return p.Ties[[2]coupling.Package{pkg, p.Of}]
 }
 
-// pathOf names a package as the document of the panel does.
-func (s Summary) pathOf(pkg coupling.Package) string { return Panel{Summary: s}.pathOf(pkg) }
+// addressOf leads to a package as the document of the panel does, which has its true path by it.
+func (s Summary) addressOf(pkg coupling.Package) string {
+	return addressOf(Panel{Summary: s}.pathOf(pkg))
+}
 
 func (p PanelImpact) summary(reach coupling.Reach) string {
 	if len(reach.Paths) == 0 {

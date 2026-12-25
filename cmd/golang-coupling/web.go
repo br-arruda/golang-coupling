@@ -18,6 +18,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/output"
 	"github.com/br-arruda/golang-coupling/internal/web"
@@ -96,12 +97,13 @@ func panelOf(asked *request, progress *progress) (web.Analyzed, error) {
 	return web.Analyzed{Document: document.Bytes(), Report: report.Bytes(), Impact: impactsIn(summary, asked.path), Root: found.Root, Since: since}, err
 }
 
-// impactsIn answers as --impact does, for the same names.
+// impactsIn answers as --impact does, for the same names. The links of the pages have the address of a package, which goes first: a
+// "\" is twice in it, so that it may read as the name of another.
 func impactsIn(summary output.Summary, path string) func(string, int, bool) ([]byte, error) {
 	ties := sync.OnceValue(func() output.Ties { return output.TiesOf(summary.Project) })
 	return func(name string, maxDepth int, strongestFirst bool) ([]byte, error) {
 		var document bytes.Buffer
-		changed, err := output.PackageNamed(summary.Project, name)
+		changed, err := packageOf(summary.Project, name)
 		if err != nil {
 			if err := (output.PanelNotNamed{Project: summary.Project, Name: name}).Write(&document); err != nil {
 				return nil, err
@@ -111,6 +113,13 @@ func impactsIn(summary output.Summary, path string) func(string, int, bool) ([]b
 		err = output.PanelImpact{Impact: output.Impact{Summary: summary, Of: changed, MaxDepth: maxDepth}, Ties: ties(), StrongestFirst: strongestFirst, Path: path}.Write(&document)
 		return document.Bytes(), err
 	}
+}
+
+func packageOf(project *coupling.Project, addressOrName string) (coupling.Package, error) {
+	if pkg, isThere := output.PackageAt(project, addressOrName); isThere {
+		return pkg, nil
+	}
+	return output.PackageNamed(project, addressOrName)
 }
 
 // open opens the browser of the person, and waits for the program that does it to end.

@@ -15,6 +15,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
+	"github.com/br-arruda/golang-coupling/internal/nametest"
 )
 
 func panelImpactIn(t *testing.T, impact PanelImpact) panelImpactDocument {
@@ -294,6 +295,50 @@ func TestANameThatIsNotReadAsItIsIsQuotedInTheWordsOfAnImpact(t *testing.T) {
 	}
 }
 
+// The pages join the two documents by the address, so that each package has one name and one address in all of them.
+func TestAPackageOfAnImpactHasTheNameAndTheAddressThatItHasInThePanel(t *testing.T) {
+	names := nametest.Whole(t, append([]string{unseen, turned + "/a", noText, noText2, `x\xff`, `x\\xff`}, oddNames...)...)
+	project := projectWith(append(names, "base", "user")...)
+	project.AddReference(in("user"), in("base"), coupling.Reference{Kind: coupling.Call})
+	for _, name := range names {
+		project.AddReference(in(name), in("user"), coupling.Reference{Kind: coupling.Call})
+	}
+	want := map[string]string{}
+	for _, each := range toldOf(t, Panel{Summary: Summary{Project: project}}).Packages {
+		want[each.Path] = each.Name
+	}
+
+	got := map[string]string{}
+	for _, node := range panelImpactIn(t, PanelImpact{Impact: impactOn(project, "base")}).Nodes {
+		got[node.Path] = node.Name
+	}
+
+	wantSame(t, "the names by their addresses", got, want)
+	if len(want) != len(names)+2 {
+		t.Errorf("%d packages have %d addresses", len(names)+2, len(want))
+	}
+}
+
+func TestAnAddressOfThePagesIsOfOnePackageAlsoWhenItReadsAsTheNameOfAnother(t *testing.T) {
+	project := projectWith(nametest.Whole(t, "plain", `a\b`, `a\\b`, noText, `x\xff`, "x\ufffd")...)
+	for _, want := range project.Packages() {
+		address := Summary{Project: project}.addressOf(want)
+		if got, isThere := PackageAt(project, address); !isThere || got != want {
+			t.Errorf("the address %q is of %q (%t), want %q", address, got.ImportPath, isThere, want.ImportPath)
+		}
+	}
+	if got, isThere := PackageAt(project, "lain"); isThere {
+		t.Errorf("the address lain is of %q, want none", got.ImportPath)
+	}
+}
+
+func TestThePackagesThatANameFitsHaveTheirNamesAndTheirAddresses(t *testing.T) {
+	project := projectWith(noText+"/store", "in/store")
+
+	const want = `{"why":"The name \"store\" fits 2 packages. Choose the one that changes.","candidates":[{"path":"in/store","name":"./in/store"},{"path":"x\\xff/store","name":"\"./x\\xff/store\""}]}`
+	wantSame(t, "store", written(t, PanelNotNamed{project, "store"}), want+"\n")
+}
+
 func TestThePanelHasTheCommandThatGivesTheSameAnswerOrSaysWhyItHasNone(t *testing.T) {
 	const run = "To keep this answer in a file, run this where the panel was started, with the same options, and write there what it prints:"
 	project := shop()
@@ -365,6 +410,11 @@ func TestThePageOfAnImpactIsTestedWithWhatThePanelIsGiven(t *testing.T) {
 	const name = "../web/testdata/impacts.json"
 	large := hub(25, 24)
 	joining(large, "third", "far/0")
+	odd := hub(1, 0) // with no name that a system reads as more than one, as every system compares the file
+	for _, name := range []string{noText, turned + "/a b", "`c`|_d_"} {
+		joining(odd, name, "internal/store")
+		joining(odd, name+"/user", name)
+	}
 	answers := map[string]json.RawMessage{}
 	for title, test := range map[string]struct {
 		project        *coupling.Project
@@ -374,7 +424,7 @@ func TestThePageOfAnImpactIsTestedWithWhatThePanelIsGiven(t *testing.T) {
 	}{
 		"whole": {shop(), "internal/store", 0, false}, "cut": {shop(), "internal/store", 1, false}, "nothing": {shop(), "internal/store/memory", 0, false},
 		"direct": {hub(3, 0), "internal/store", 0, false}, "large": {large, "internal/store", 0, false}, "large cut": {large, "internal/store", 2, false},
-		"strongest": {shop(), "internal/store", 0, true},
+		"strongest": {shop(), "internal/store", 0, true}, "odd": {odd, "internal/store", 0, false}, "odd itself": {odd, noText, 0, false},
 	} {
 		impact := impactOn(test.project, test.changed)
 		impact.MaxDepth = test.maxDepth
@@ -383,8 +433,8 @@ func TestThePageOfAnImpactIsTestedWithWhatThePanelIsGiven(t *testing.T) {
 	}
 	two := shop()
 	joining(two, "lib/store", "internal/order")
-	for title, name := range map[string]string{"several": "store", "none": "stor"} {
-		answers[title] = json.RawMessage(written(t, PanelNotNamed{two, name}))
+	for title, notNamed := range map[string]PanelNotNamed{"several": {two, "store"}, "none": {two, "stor"}, "odd several": {odd, "user"}, "odd none": {odd, noText + "/none"}} {
+		answers[title] = json.RawMessage(written(t, notNamed))
 	}
 	want, err := json.MarshalIndent(answers, "", " ")
 	if err != nil {

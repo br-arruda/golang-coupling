@@ -19,7 +19,8 @@ type NotNamed struct {
 
 func (NotNamed) Error() string { return "the name is not of one package" }
 
-// impactAsked is what a request asks for: the package by any name that --impact takes, and the limit of the search as
+// impactAsked is what a request asks for: the package by its address in the pages or by any name that
+// --impact takes, and the limit of the search as
 // --max-depth has it, 0 for none. Who depends on it directly is by name, or the strongest first.
 type impactAsked struct {
 	name           string

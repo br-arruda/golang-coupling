@@ -2556,6 +2556,326 @@
   },
   "not_read": "A note of this run tells what was not read of the code: more packages may depend on it there."
  },
+ "odd": {
+  "schema_version": 1,
+  "project": "",
+  "title": "What a change of ./internal/store may reach",
+  "name": "./internal/store",
+  "package": 0,
+  "nodes": [
+   {
+    "kind": "changed",
+    "path": "internal/store",
+    "name": "./internal/store"
+   },
+   {
+    "kind": "package",
+    "path": "`c`|_d_",
+    "name": "./`c`|_d_"
+   },
+   {
+    "kind": "package",
+    "path": "in/r‮l/a b",
+    "name": "\"./in/r\\u202el/a b\""
+   },
+   {
+    "kind": "package",
+    "path": "near/0",
+    "name": "./near/0"
+   },
+   {
+    "kind": "package",
+    "path": "x\\xff",
+    "name": "\"./x\\xff\""
+   },
+   {
+    "kind": "package",
+    "path": "`c`|_d_/user",
+    "name": "./`c`|_d_/user"
+   },
+   {
+    "kind": "package",
+    "path": "in/r‮l/a b/user",
+    "name": "\"./in/r\\u202el/a b/user\""
+   },
+   {
+    "kind": "package",
+    "path": "x\\xff/user",
+    "name": "\"./x\\xff/user\""
+   }
+  ],
+  "truncated": false,
+  "total": 7,
+  "summary": "7 packages, 88% of the project: 4 depend on it directly, and 3 through others, up to 2 steps away.",
+  "farthest": {
+   "text": "The farthest are 3 packages, each 2 steps away. The first of them:",
+   "reached": [
+    4,
+    5,
+    6
+   ]
+  },
+  "depths": [
+   {
+    "steps": 1,
+    "limit": "1 step",
+    "text": "1 step: 4 packages"
+   },
+   {
+    "limit": "no limit",
+    "text": "No limit: 7 packages",
+    "chosen": true
+   }
+  ],
+  "reached": [
+   {
+    "package": 1,
+    "steps": 1,
+    "path": [
+     0,
+     1
+    ],
+    "text": "Strength Contract · 1 reference"
+   },
+   {
+    "package": 2,
+    "steps": 1,
+    "path": [
+     0,
+     2
+    ],
+    "text": "Strength Contract · 1 reference"
+   },
+   {
+    "package": 3,
+    "steps": 1,
+    "path": [
+     0,
+     3
+    ],
+    "text": "Strength Contract · 1 reference"
+   },
+   {
+    "package": 4,
+    "steps": 1,
+    "path": [
+     0,
+     4
+    ],
+    "text": "Strength Contract · 1 reference"
+   },
+   {
+    "package": 5,
+    "steps": 2,
+    "path": [
+     0,
+     1,
+     5
+    ],
+    "text": "2 steps away, through ./`c`|_d_"
+   },
+   {
+    "package": 6,
+    "steps": 2,
+    "path": [
+     0,
+     2,
+     6
+    ],
+    "text": "2 steps away, through \"./in/r\\u202el/a b\""
+   },
+   {
+    "package": 7,
+    "steps": 2,
+    "path": [
+     0,
+     4,
+     7
+    ],
+    "text": "2 steps away, through \"./x\\xff\""
+   }
+  ],
+  "groups": [
+   {
+    "title": "Depend on it directly 4",
+    "text": "By name, with the strengths of the references.",
+    "count": 4,
+    "reached": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "other": {
+     "text": "See the strongest first",
+     "order": "strongest"
+    }
+   },
+   {
+    "title": "Depend on it through others 3",
+    "text": "The nearest first, and those of one distance in the order of their names. Each has one of the shortest paths to the package that changes, and there may be others.",
+    "count": 3,
+    "reached": [
+     4,
+     5,
+     6
+    ]
+   }
+  ],
+  "couplings": [
+   {
+    "from": 1,
+    "to": 0,
+    "kind": "direct"
+   },
+   {
+    "from": 2,
+    "to": 0,
+    "kind": "direct"
+   },
+   {
+    "from": 3,
+    "to": 0,
+    "kind": "direct"
+   },
+   {
+    "from": 4,
+    "to": 0,
+    "kind": "direct"
+   },
+   {
+    "from": 5,
+    "to": 1,
+    "kind": "through"
+   },
+   {
+    "from": 6,
+    "to": 2,
+    "kind": "through"
+   },
+   {
+    "from": 7,
+    "to": 4,
+    "kind": "through"
+   }
+  ],
+  "picture": {
+   "couplings": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ]
+  },
+  "attention": {
+   "title": "Review attention: HIGH, 75 of 100.",
+   "text": "A heuristic of the attention that a change asks for, not a probability of failure; its volatility is not known, and counts as High."
+  },
+  "kept": {
+   "text": "To keep this answer in a file, run this where the panel was started, with the same options, and write there what it prints:",
+   "command": "golang-coupling --impact ./internal/store --json"
+  },
+  "not_read": "A note of this run tells what was not read of the code: more packages may depend on it there."
+ },
+ "odd itself": {
+  "schema_version": 1,
+  "project": "",
+  "title": "What a change of \"./x\\xff\" may reach",
+  "name": "\"./x\\xff\"",
+  "package": 0,
+  "nodes": [
+   {
+    "kind": "changed",
+    "path": "x\\xff",
+    "name": "\"./x\\xff\""
+   },
+   {
+    "kind": "package",
+    "path": "x\\xff/user",
+    "name": "\"./x\\xff/user\""
+   }
+  ],
+  "truncated": false,
+  "total": 1,
+  "summary": "1 package, 12% of the project: 1 depends on it directly, and none through others.",
+  "depths": [
+   {
+    "limit": "no limit",
+    "text": "No limit: 1 package",
+    "chosen": true
+   }
+  ],
+  "reached": [
+   {
+    "package": 1,
+    "steps": 1,
+    "path": [
+     0,
+     1
+    ],
+    "text": "Strength Contract · 1 reference"
+   }
+  ],
+  "groups": [
+   {
+    "title": "Depend on it directly 1",
+    "text": "By name, with the strengths of the references.",
+    "count": 1,
+    "reached": [
+     0
+    ]
+   },
+   {
+    "title": "Depend on it through others 0",
+    "text": "No package of the project does.",
+    "count": 0,
+    "reached": []
+   }
+  ],
+  "couplings": [
+   {
+    "from": 1,
+    "to": 0,
+    "kind": "direct"
+   }
+  ],
+  "picture": {
+   "couplings": [],
+   "text": "There is no path to draw: each package that was found depends on it directly."
+  },
+  "attention": {
+   "title": "Review attention: LOW, 30 of 100.",
+   "text": "A heuristic of the attention that a change asks for, not a probability of failure; its volatility is not known, and counts as High."
+  },
+  "kept": {
+   "text": "No command that keeps this answer is shown, as the name \"./x\\xff\" has a character that cannot be written in one."
+  },
+  "not_read": "A note of this run tells what was not read of the code: more packages may depend on it there."
+ },
+ "odd none": {
+  "why": "No package of the project has the name \"x\\xff/none\".",
+  "candidates": []
+ },
+ "odd several": {
+  "why": "The name \"user\" fits 3 packages. Choose the one that changes.",
+  "candidates": [
+   {
+    "path": "`c`|_d_/user",
+    "name": "./`c`|_d_/user"
+   },
+   {
+    "path": "in/r‮l/a b/user",
+    "name": "\"./in/r\\u202el/a b/user\""
+   },
+   {
+    "path": "x\\xff/user",
+    "name": "\"./x\\xff/user\""
+   }
+  ]
+ },
  "several": {
   "why": "The name \"store\" fits 2 packages. Choose the one that changes.",
   "candidates": [
