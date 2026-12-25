@@ -436,6 +436,24 @@ test('a choice only marks the page, which is then as if it was drawn again', asy
     assert.equal(browser.element('.reached'), list, 'no row was drawn again');
 });
 
+test('on the way back what is chosen is where it was left in its box, with the focus on what was pressed there', async () => {
+    const chosen = impactOf('internal/store', undefined, { chosen: 'cmd/shop' });
+    const deep = browser => browser.element('.deep');
+    for (const next of ['#/packages/cmd/shop', impactOf('cmd/shop'), impactOf('internal/store', undefined, { chosen: 'internal/store/sql' })]) {
+        const browser = await opened(chosen);
+        await browser.narrow(true);
+        assert.equal(deep(browser).scrollTop, 0);
+        await browser.scrollTo(300);
+        await browser.scrollBox(deep(browser), 240);
+        await browser.touch(deep(browser).querySelectorAll('a').find(link => link.attributes.href === next));
+        assert.equal(browser.element('.deep')?.scrollTop ?? 0, 0, `${next} starts at its top`);
+        await browser.back();
+        await settled();
+        assert.deepEqual([browser.hash, browser.scroll, deep(browser).scrollTop, document.activeElement.attributes.href], [chosen, 300, 240, next]);
+        assert.ok(deep(browser).contains(document.activeElement));
+    }
+});
+
 /** An answer with this many packages at each step, whose picture has all their paths. */
 function reaching(counts, nameAt = (step, i) => `internal/area${String(step).padStart(2, '0')}/part${String(i).padStart(2, '0')}`) {
     const told = answerOf('whole');

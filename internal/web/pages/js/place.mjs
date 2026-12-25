@@ -25,6 +25,16 @@ export function putPicture(page, scroll) {
     if (box) box.scrollLeft = scroll;
 }
 
+// So has what is chosen, below its name.
+const deepIn = page => page.querySelector('.deep');
+
+export const sheetAt = page => deepIn(page)?.scrollTop;
+
+export function putSheet(page, scroll) {
+    const box = deepIn(page);
+    if (box) box.scrollTop = scroll;
+}
+
 // The shade that says that the picture goes on is over this much of its box.
 const SHADE = 24;
 
@@ -152,7 +162,7 @@ const SIDES = { left: 'on the left', right: 'on the right', top: 'above', bottom
 function giveRoomToName(page) {
     const topic = page.querySelector('.topic');
     const name = topic?.querySelector('h2');
-    const deep = page.querySelector('.deep');
+    const deep = deepIn(page);
     if (!name || deep.contains(topic) || name.scrollHeight - name.clientHeight <= 1) return;
     const hadFocus = document.activeElement === name;
     deep.prepend(topic);
