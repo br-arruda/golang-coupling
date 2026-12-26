@@ -137,7 +137,7 @@ var (
 func notReadWhole(facts Facts) map[string]string {
 	return map[string]string{
 		"files-unreadable":             fmt.Sprintf("%d file(s) could not be read or parsed", len(facts.Unreadable)),
-		"module-files-not-parsed":      fmt.Sprintf("%d go.mod or go.work file(s) do not parse", len(facts.NotParsed)),
+		"module-files-not-parsed":      fmt.Sprintf("%d go.mod or go.work file(s) are refused by Go", len(facts.NotParsed)),
 		"directories-of-many-packages": fmt.Sprintf("%d directory(ies) have files of more than one package", len(facts.Mixed)),
 		"type-errors":                  fmt.Sprintf("%d package(s) have errors of types", len(facts.TypeErrors)),
 		"types-not-checked":            fmt.Sprintf("%d package(s) have code whose types could not be checked", len(facts.Unchecked)),
@@ -265,8 +265,11 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 			"directory {names} has files of more than one package, which Go does not allow, so it was not read",
 			"directories {names} have files of more than one package, which Go does not allow, so they were not read")},
 		{"module-files-not-parsed", in.listed(facts.NotParsed,
-			"go.mod or go.work file {names} does not parse, so of it only the path of its module was taken, if it gives one and no other, and the packages of a module with no such path were not read",
-			"go.mod or go.work files {names} do not parse, so of them only the paths of their modules were taken, where each gives one and no other, and the packages of a module with no such path were not read")},
+			"go.mod or go.work file {names} is refused by Go, so of it only the path of its module was taken, if it gives one and no other, and the packages of a module with no such path were not read",
+			"go.mod or go.work files {names} are refused by Go, so of them only the paths of their modules were taken, where each gives one and no other, and the packages of a module with no such path were not read")},
+		{"module-files-not-used", in.listed(facts.NotParsedUnused,
+			"go.mod or go.work file {names} is refused by Go, which does not read it when it builds the project, as it is below a module and nothing outside its directory uses the code there, so of it only the path of its module was taken, if it gives one and no other, and the packages of a module with no such path were not read",
+			"go.mod or go.work files {names} are refused by Go, which does not read them when it builds the project, as they are below a module and nothing outside their directories uses the code there, so of them only the paths of their modules were taken, where each gives one and no other, and the packages of a module with no such path were not read")},
 		{"modules-for-a-newer-go", in.listed(facts.ForNewerGo,
 			"go.mod {names} asks for a newer Go than this command knows, which is "+facts.OwnGo+", so an error of types there was not told, as that Go may take the code, and what only that Go knows may be missing; use a command that is built with it",
 			"go.mod files {names} ask for a newer Go than this command knows, which is "+facts.OwnGo+", so an error of types there was not told, as that Go may take the code, and what only that Go knows may be missing; use a command that is built with it")},

@@ -50,7 +50,9 @@ type asked struct {
 
 // unreadIn is the code of the project that was asked for and that was not read, by directory.
 func (r *reader) unreadIn(found *Discovery) []Unread {
-	requirements, notParsed := found.Requirements(), found.NotParsed(nil)
+	requirements := found.Requirements()
+	used, unused := found.NotParsed(nil)
+	notParsed := slices.Concat(used, unused)
 	var all []Unread
 	for each := range r.asked {
 		modulePath, isOfProject := found.moduleWith(each.importPath)
