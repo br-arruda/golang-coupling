@@ -80,8 +80,7 @@ func (r *reader) unreadIn(found *Discovery) []Unread {
 		}
 	}
 	for _, place := range found.placesOfModules(r.asked) {
-		isTold := slices.Contains(slices.Concat(notParsed, found.Closed), filepath.Join(place, goModFile))
-		if _, isThere := found.modules[place]; isThere || !isIn(found.Root, place) || found.isInSubmodule(place) || isTold {
+		if _, isThere := found.modules[place]; isThere || !isIn(found.Root, place) || found.isInSubmodule(place) || slices.Contains(notParsed, filepath.Join(place, goModFile)) {
 			continue
 		}
 		lacks := Unread{Directory: place, Why: ModuleNotFound}

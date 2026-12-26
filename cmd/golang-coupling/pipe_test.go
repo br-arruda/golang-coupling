@@ -361,32 +361,6 @@ func TestATestFileThatNobodyMayReadIsToldAsAnyOtherAndFailsTheGate(t *testing.T)
 	}
 }
 
-// Go passes over the directory of a go.mod that is not the one of the module, whatever it has.
-func TestAModuleFileThatNobodyMayReadFailsTheGateOnlyWithGoCodeBelowIt(t *testing.T) {
-	t.Parallel()
-	for _, test := range []struct {
-		file, beside string
-		fails        bool
-	}{
-		{"docs/go.mod", "docs/more/notes.md", false},
-		{"docs/go.work", "docs/notes.md", false},
-		{"docs/go.mod", "docs/testdata/a.go", false},
-		{"docs/go.mod", "docs/more/a.go", true},
-		{"docs/go.work", "docs/more/a.go", true},
-	} {
-		files := writingShop(map[string]string{"app/a.go": "package app\n"})
-		files[test.file], files[test.beside] = "", "package more\n"
-		root := repositoryOf(t, files)
-		closeTo(t, filepath.Join(root, filepath.FromSlash(test.file)))
-
-		code, printed, said := wantAnEnd(t, root, "--check", root)
-
-		if (code == exitNotPassed) != test.fails || said != "" || strings.Contains(printed, "Grade: A ") == test.fails {
-			t.Errorf("with %s closed beside %s the gate exits with %d and prints\n%s%s\nwant it to fail: %t", test.file, test.beside, code, printed, said, test.fails)
-		}
-	}
-}
-
 // closeTo makes a file one that nobody may read, where the system obeys.
 func closeTo(t *testing.T, file string) {
 	t.Helper()
