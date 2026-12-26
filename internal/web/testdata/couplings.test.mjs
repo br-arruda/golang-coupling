@@ -696,12 +696,13 @@ test('what is chosen again gets the focus, and the page does not go to its start
 
 test('the picture stays where it was moved to, also on the way back', async () => {
     const browser = await opened('#/couplings/');
-    await browser.scrollBox(browser.element('.picture').querySelector('.wide'), 0, 90);
+    browser.lays(inFrame(250));
+    await browser.scrollBox(browser.element('.picture').querySelector('.wide'), 0, 340);
     await browser.follow('#/couplings/?chosen=internal%2Fstore');
-    assert.equal(browser.element('.picture').querySelector('.wide').scrollLeft, 90);
+    assert.equal(browser.element('.picture').querySelector('.wide').scrollLeft, 340);
     await go(browser, '#/packages/tools');
     await browser.back();
-    assert.equal(browser.element('.picture').querySelector('.wide').scrollLeft, 90);
+    assert.equal(browser.element('.picture').querySelector('.wide').scrollLeft, 340);
 });
 
 test('a picture that is wider than its frame opens on the package that it is of, and one of a directory, which is of no package, at its start', async () => {

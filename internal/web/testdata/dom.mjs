@@ -30,9 +30,12 @@ class Node {
     get dataset() { return Object.fromEntries(Object.entries(this.attributes).filter(([name]) => name.startsWith('data-')).map(([name, value]) => [name.slice(5), value])); }
     /** Where the page has it, as the test lays the page out: at the top of the window, with no height, when it does not. */
     getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0, ...layout(this) }; }
-    /** A browser moves a box by whole pixels, and not before its start. */
+    /** A browser moves a box by whole pixels, not before its start, and no farther than what is in it goes, where that is laid out. */
     set scrollLeft(to) { this.movedTo = Math.max(0, Math.round(to)); }
-    get scrollLeft() { return this.movedTo ?? 0; }
+    get scrollLeft() {
+        const { scrollWidth = Infinity, clientWidth = 0 } = layout(this);
+        return Math.min(this.movedTo ?? 0, Math.max(0, scrollWidth - clientWidth));
+    }
     get scrollWidth() { return layout(this).scrollWidth ?? 0; }
     get clientWidth() { return layout(this).clientWidth ?? 0; }
     get scrollHeight() { return layout(this).scrollHeight ?? 0; }

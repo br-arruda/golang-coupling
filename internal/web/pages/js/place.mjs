@@ -73,42 +73,53 @@ export function openPicture(page) {
 }
 
 /** The space to have before and after what is shown of a picture, so that it is clear of the shade. Where there is not enough for both
- *  ends, the end at which what was chosen is has it first. */
-function besideShown(free, shown, chosen) {
-    if (free < 0) return [SHADE, SHADE];
-    const [before, after] = [chosen.left - shown.left, shown.right - chosen.right];
+ *  ends, the end at which what comes first is has it first. */
+function besideShown(free, shown, first) {
+    const [before, after] = [first.left - shown.left, shown.right - first.right];
     if (before === after) return [Math.min(SHADE, free / 2), Math.min(SHADE, free / 2)];
-    const first = Math.min(SHADE, free);
-    const other = Math.min(SHADE, free - first);
-    return before < after ? [first, other] : [other, first];
+    const most = Math.min(SHADE, free);
+    const other = Math.min(SHADE, free - most);
+    return before < after ? [most, other] : [other, most];
 }
 
+// Half of the widest border of a box, which a browser does not count in the place of the box.
+const BORDER = 1.5;
+
+/** The link of the picture to this address: the box, where a line has it too. */
+const drawnLinkTo = (page, address) => [...pictureIn(page)?.querySelectorAll('a') ?? []].findLast(link => link.getAttribute('href') === address);
+
 /** Moves the picture, and not the page, as little as it takes to have in sight all that is marked in it with what it is about, or, when
- *  that has no room, what was chosen: the box, or the line, of this address. It gives what was chosen, after all that is in sight with it. */
+ *  that has no room, what was chosen: the box, or the line, of this address. It gives what is in sight, with what
+ *  comes first of it at its end. */
 export function showInPicture(page, address) {
     const box = pictureIn(page);
     const marked = [...box?.querySelectorAll('.is-chosen') ?? []];
     if (!marked.length) return [];
-    const chosen = marked.findLast(link => link.getAttribute('href') === address) ?? marked.at(-1); // the boxes are after the lines
-    const from = box.getBoundingClientRect().left + box.clientLeft;
-    const endsOf = elements => {
-        const all = elements.map(each => each.getBoundingClientRect());
-        return { left: Math.min(...all.map(({ left }) => left)) - from, right: Math.max(...all.map(({ right }) => right)) - from };
+    const first = drawnLinkTo(page, address) ?? marked.at(-1); // the boxes are after the lines
+    const start = box.getBoundingClientRect().left + box.clientLeft - box.scrollLeft;
+    const placeOf = elements => {
+        const places = elements.map(each => each.getBoundingClientRect());
+        return { left: Math.min(...places.map(({ left }) => left)) - start, right: Math.max(...places.map(({ right }) => right)) - start };
     };
+    const hasRoom = elements => placeOf(elements).right - placeOf(elements).left <= box.clientWidth;
     const all = [...marked, ...box.querySelectorAll('.is-subject')];
-    const whole = endsOf(all);
-    const shown = whole.right - whole.left <= box.clientWidth ? [...all, chosen] : [chosen];
-    const { left, right } = endsOf(shown);
-    const free = box.clientWidth - (right - left);
-    const [before, after] = besideShown(free, { left, right }, endsOf([chosen]));
-    if (free < 0) box.scrollLeft += left - before;
-    else if (left < before) box.scrollLeft -= wholePixels(before - left, box.clientWidth - right);
-    else if (right > box.clientWidth - after) box.scrollLeft += wholePixels(right + after - box.clientWidth, left);
+    const shown = hasRoom(all) ? [...all, first] : [first];
+    box.scrollLeft = hasRoom(shown) ? scrollFor(box, placeOf(shown), placeOf([first])) : placeOf(shown).left - SHADE;
     return shown;
 }
 
-/** How far to move for one end to have its space: a picture moves by whole pixels, and by no more than the other end has beside it. */
-const wholePixels = (space, atTheOtherEnd) => Math.max(0, Math.min(Math.ceil(space), Math.floor(atTheOtherEnd)));
+/** Where a picture is to be to have in sight all that is shown of it, with the borders: where it is, or as near to that as has the space
+ *  beside it. It moves by whole pixels: where the only place is between two, what comes first is nearer to its space, by no more than the
+ *  other end has. */
+function scrollFor({ clientWidth, scrollLeft }, shown, first) {
+    const border = Math.min(BORDER, (clientWidth - (shown.right - shown.left)) / 2);
+    const [left, right] = [shown.left - border, shown.right + border];
+    const [before, after] = besideShown(clientWidth - (right - left), shown, first);
+    const [least, most] = [Math.ceil(right + after - clientWidth), Math.floor(left - before)];
+    if (least <= most) return Math.max(least, Math.min(scrollLeft, most));
+    const [from, to] = [Math.ceil(right - clientWidth), Math.floor(left)];
+    return before < after ? Math.max(from, Math.min(least, to)) : Math.min(to, Math.max(most, from));
+}
 
 // What is chosen is over the end of a screen that has no room for it beside the list.
 const hasSheet = () => matchMedia('(max-width: 1023px)').matches;
