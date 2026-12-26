@@ -9,7 +9,9 @@ import { waitingPage } from './waiting.mjs';
 export function bandOf(commit, hash) {
     const band = el('nav', { class: 'at-commit', 'aria-label': 'Commit' },
         el('p', { class: 'commit-line' },
-            el('strong', { class: 'which' }, el('span', { class: 'name' }, `At ${commit.short}`), el('span', { class: 'end' }, `, ${commit.day}`)),
+            el('strong', { class: 'which', title: `At ${commit.short}, ${commit.day}` },
+                el('span', { class: 'name' }, el('span', null, 'At '), el('span', { class: 'commit' }, commit.short)),
+                el('span', { class: 'end' }, el('span', { class: 'unseen' }, ', '), commit.day)),
             el('a', { 'data-at': '' }, 'Back to now')),
         el('ul', null, beside('Earlier', commit.earlier), beside('Later', commit.later),
             el('li', null, el('a', { href: historyAddress(commit.is_point ? commit.short : '') }, 'History'))));

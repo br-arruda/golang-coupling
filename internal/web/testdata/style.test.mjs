@@ -38,7 +38,24 @@ test('the links of the first page are rows of a list, each as high as a row and 
     assert.deepEqual([display, height], ['inline-flex', 'var(--row)']);
 });
 
-test('on a narrow screen the whole report is after what was not analyzed, and a turn of the screen moves it and the focus with it', async () => {
+test('the two groups of links have the same form at a width with a grade of any name, and the space of any two rows', () => {
+    for (const label of ['A', 'Well-balanced', 'Immediate action required']) {
+        const { content } = pageOf(shop({ grade_label: label }), { view: 'overview', value: '' });
+        el('main', null, content);
+        const [grade] = content.querySelectorAll('.grade');
+        const [both] = grade.querySelectorAll('.both');
+        for (const [width, columns, around] of [[320, undefined, undefined], [390, undefined, undefined], [767, undefined, undefined], [768, 'auto auto', undefined], [900, 'auto auto', undefined], [1023, 'auto auto', undefined], [1024, 'auto auto', 'minmax(0, 1fr) auto'], [1280, 'auto auto', 'minmax(0, 1fr) auto'], [1440, 'auto auto', 'minmax(0, 1fr) auto']]) {
+            const own = ownLooksAt(width);
+            assert.deepEqual([own(both, 'display'), own(both, 'grid-template-columns'), own(grade, 'grid-template-columns')], ['grid', columns, around], `at ${width} px`);
+            for (const list of both.querySelectorAll('.ways')) assert.deepEqual([own(list, 'display'), own(list, 'gap'), own(list, 'align-content')], ['grid', '8px', 'start'], 'a list with fewer rows than the one beside it is no farther apart');
+        }
+        // What is beside them has its own column, in which no word of the grade is.
+        assert.ok(!both.parent.contains(grade.querySelector('.counts')) && !grade.querySelector('.counts').contains(both));
+        assert.deepEqual([320, 1023, 1024].map(width => ownLooksAt(width)(grade.querySelector('.counts'), 'grid-column')), [undefined, undefined, '2']);
+    }
+});
+
+test('on a narrow screen the whole report is with what was not analyzed, which its link says, and a turn of the screen moves it and the focus with it', async () => {
     const browser = await browserAt('', shop());
     const report = () => browser.links.filter(link => link.endsWith('-> #/report/'));
     const isInSection = () => links(document.getElementById('content').querySelector('.not-analyzed')).some(link => link.endsWith('-> #/report/'));
@@ -48,7 +65,8 @@ test('on a narrow screen the whole report is after what was not analyzed, and a 
     assert.deepEqual([report().length, isInSection()], [1, true]);
     assert.equal(browser.focus, 'Read the whole report');
     const ways = document.getElementById('content').querySelector('.why').querySelectorAll('.ways').map(list => list.children.map(text));
-    assert.deepEqual(ways.map(({ length }) => length), [4, 1]);
+    assert.deepEqual([ways[0].length, ways[1]], [4, ['What was not analyzed, and the report']]);
+    assert.equal(text(document.getElementById('content').querySelector('.not-analyzed').children[1]), 'Read the whole report', 'it is the first thing where that link leads');
     await browser.turnTo(768);
     assert.deepEqual([report().length, isInSection()], [1, false]);
 });

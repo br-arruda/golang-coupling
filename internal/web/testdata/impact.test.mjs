@@ -730,9 +730,9 @@ test('on a narrow screen the link to the picture leads to what is chosen in it, 
         await browser.touch(linkIn('The picture'));
         assert.ok(isInSight(boxOf(link)), `${text(link)}: ${JSON.stringify(boxOf(link).getBoundingClientRect())}`);
         const title = browser.element('.picture').querySelector('h2');
-        const isOut = title.getBoundingClientRect().top < 0;
+        const isOut = title.getBoundingClientRect().top < 8;
         isTitleOut.push(isOut);
-        assert.ok(document.activeElement === (isOut ? frame() : title), 'what has the focus is on the screen');
+        assert.ok(document.activeElement === (isOut ? frame() : title), 'what has the focus is on the screen, with its ring');
         frame().scrollLeft = 0;
         scrollTo(0, 0);
         await browser.touch(linkIn('The picture')); // its address is the one of the page now
@@ -742,6 +742,23 @@ test('on a narrow screen the link to the picture leads to what is chosen in it, 
         assert.deepEqual([browser.scroll, browser.focused], [1984, 'picture'], 'with nothing chosen it leads to its title');
     }
     assert.deepEqual([...new Set(isTitleOut)].sort(), [false, true]);
+});
+
+test('a title whose ring would be off the screen does not have the focus, and the picture has it', async () => {
+    const told = reaching([2, 1]);
+    // The title goes up by as much as the picture is farther below it, until it is off the screen.
+    const seen = {};
+    for (let below = 200; below < 500; below += 4) {
+        const { browser, linkIn, farthest, frame } = await openedAt(390, told, { start: 2000, below });
+        await browser.touch(farthest());
+        await browser.touch(linkIn('The picture'));
+        const title = browser.element('.picture').querySelector('h2');
+        const { top } = title.getBoundingClientRect();
+        seen[top < 0 ? 'off' : top < 8 ? 'at the edge' : 'on'] = true;
+        assert.ok(document.activeElement === (top < 8 ? frame() : title), `with the title at ${top} px`);
+        if (top < -20) break;
+    }
+    assert.deepEqual(Object.keys(seen), ['on', 'at the edge', 'off']);
 });
 
 test('a link to what is far down in a picture leaves no blank above it, unless more than that would go off the screen', async () => {

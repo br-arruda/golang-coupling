@@ -81,7 +81,7 @@ type panelHistoryCommit struct {
 	Why     string `json:"why,omitempty"`
 	Grade   string `json:"grade,omitempty"`
 	Numbers string `json:"numbers,omitempty"`
-	// Mark tells what the mark of the grade means, at the first commit of the page that has one.
+	// Mark tells why the grade has its mark, unless what differs has the whole reason of it already.
 	Mark string `json:"mark,omitempty"`
 	// Step is what differs from the point before, and NoStep why nothing is told of that.
 	Step   *panelDifference `json:"step,omitempty"`
@@ -183,14 +183,13 @@ func (p PanelHistory) Write(w io.Writer) error {
 	if points := withPoint(all); len(points) > 1 && !slices.ContainsFunc(all, placed.isWaiting) {
 		told.Whole = differences(*points[0].point, *points[len(points)-1].point)
 	}
-	mark := p.held()
 	for i, each := range slices.Backward(all) {
 		commit := panelHistoryCommit{panelCommit: each.forPanel(), Why: each.why}
 		if each.point != nil {
 			commit.Point, commit.Grade, commit.Numbers = &each.at, each.point.grade(), each.point.numbers()
 			commit.Step, commit.NoStep = p.step(all[:i], each)
-			if each.point.isHeldDown() {
-				commit.Mark, mark = mark, ""
+			if each.point.isHeldDown() && (commit.Step == nil || commit.Step.Grade == nil) {
+				commit.Mark = "* " + each.point.lacking
 			}
 		}
 		told.Commits = append(told.Commits, commit)

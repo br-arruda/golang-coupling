@@ -78,7 +78,7 @@ function overview(panel, open, { isNarrow }) {
             : 'The panel shows the project as it was when the command started: run it again to see a change.'}`));
 }
 
-/** On a narrow screen this is after what was not analyzed, so that it moves the packages no farther down. */
+/** On a narrow screen this is with what was not analyzed, so that it moves the packages no farther down, and the link to that names it. */
 const theReport = () => el('li', null, el('a', { href: addressOf('report') }, 'Read the whole report'));
 
 function gradeSection(panel, isNarrow) {
@@ -103,7 +103,7 @@ function gradeSection(panel, isNarrow) {
                 summary.internal_couplings === 0 ? null : el('li', null, el('a', { href: couplingsAddress() }, 'See the couplings between the packages')),
                 el('li', null, el('a', { href: historyAddress() }, 'See the history of the grade'))),
             el('ul', { class: 'ways' },
-                el('li', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed')),
+                el('li', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, isNarrow ? 'What was not analyzed, and the report' : 'See what was not analyzed')),
                 isNarrow ? null : theReport()))),
         el('div', { class: 'counts' },
             el('h3', null, 'Issues'),
@@ -121,14 +121,14 @@ function unseenSection(panel, open, isNarrow) {
     const { notes, blind_spots: blindSpots } = panel.analysis_manifest;
     return el('section', { class: 'not-analyzed', 'aria-labelledby': 'not-analyzed' },
         el('h2', { id: 'not-analyzed', tabindex: '-1' }, 'What was not analyzed'),
+        isNarrow ? el('ul', { class: 'ways' }, theReport()) : null,
         el('h3', null, 'In this run'),
         notes.length === 0
             ? el('p', null, 'Nothing else was left out of this run.')
             : notes.map(note => el('div', { class: 'note' }, el('h4', null, inWords(note.area)), el('p', null, withCode(note.description)), namesOf(panel, note.area, open))),
         el('h3', null, 'In any analysis'),
         blindSpots.map(spot => el('details', { id: spot.area, ...(open.includes(spot.area) && { open: '' }) },
-            el('summary', null, inWords(spot.area)), el('p', null, withCode(spot.description)))),
-        isNarrow ? el('ul', { class: 'ways' }, theReport()) : null);
+            el('summary', null, inWords(spot.area)), el('p', null, withCode(spot.description)))));
 }
 
 /** All the names of a note whose text has only the first of them. */

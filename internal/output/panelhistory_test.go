@@ -246,15 +246,21 @@ func TestWhatMovedTheGradeIsTheFirstOfWhatDiffers(t *testing.T) {
 	}
 }
 
-func TestTheMarkOfAGradeIsToldOnceAtTheFirstCommitThatHasIt(t *testing.T) {
-	held, a := lacking(balance.GradeB, 5, "Too few."), graded(balance.GradeA, "")
-	told := historyWith(t, 6, at{"a", 0, held, ""}, at{"b", 1, held, ""}, at{"c", 2, a, ""})
+func TestTheMarkOfAGradeIsToldByTheReasonOfItsOwnPoint(t *testing.T) {
+	few, worst, a := lacking(balance.GradeB, 0, "Too few."), lacking(balance.GradeC, 5, worstCase), graded(balance.GradeA, "")
+	told := historyWith(t, 6, at{"a", 0, few, ""}, at{"b", 1, few, ""}, at{"c", 2, worst, ""}, at{"d", 3, worst, ""}, at{"e", 4, a, ""})
 	var marks []string
 	for _, each := range told.Commits {
-		marks = append(marks, fmt.Sprintf("%s %t", each.Grade, strings.HasPrefix(each.Mark, "* Too little is known for a better grade")))
+		marks = append(marks, each.Grade+" "+each.Mark)
 	}
-	if want := []string{"A false", "B* true", "B* false"}; !slices.Equal(marks, want) || strings.Contains(strings.Join(told.Legend, " "), "*") {
-		t.Errorf("the marks are told as %q, want %q, with the legend %q", marks, want, told.Legend)
+	if want := []string{"A ", "C* * " + worstCase, "C* ", "B* * Too few.", "B* * Too few."}; !slices.Equal(marks, want) {
+		t.Errorf("the marks are told as\n%s\nwant\n%s", strings.Join(marks, "\n"), strings.Join(want, "\n"))
+	}
+	if moved := told.Commits[2].Step.Grade; moved == nil || !strings.HasSuffix(moved.Is, worstCase) {
+		t.Errorf("where the grade changed too, its reason is %+v", moved)
+	}
+	if strings.Contains(strings.Join(told.Legend, " "), "at best") {
+		t.Errorf("the legend is %q", told.Legend)
 	}
 }
 

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { mock, test } from 'node:test';
 
 import { all, browserAt, links, text } from './dom.mjs';
-import { ownLooksAt } from './looks.mjs';
+import { ownLooksAt, ownLooksIn } from './looks.mjs';
 import { shop } from './shop.mjs';
 import { drawingFor, fileNameOf } from '../pages/js/couplings.mjs';
 import { timeLeft } from '../pages/js/history.mjs';
@@ -469,6 +469,12 @@ test('the line of a commit stays at the top of the window, and all that stays wi
         assert.equal(getComputedStyle(document.documentElement).scrollPaddingTop, `${row + 1}px`, 'a browser stops below it');
         for (const each of [stays]) assert.equal(own(each, 'height'), `${row + 1}px`);
     }
+    // The commit is whole for who hears it and under the pointer, however much of it is seen.
+    const which = line.children[0];
+    assert.deepEqual([which.textContent, which.attributes.title], [`At ${B}, 2026-07-02`, `At ${B}, 2026-07-02`]);
+    // A link in a line of text has more below it than its own height, and would answer past the edge.
+    for (const item of all(band, 'li')) assert.equal(ownLooksAt(1280)(item, 'display'), 'flex');
+    assert.equal(ownLooksIn(':focus-visible', 1280)(all(band, 'a')[0], 'outline-offset'), '-2px', 'its ring is inside the line');
     // Of what stays, at its width, the measure that has the line in it.
     const page = document.createElement('html');
     const inside = (looks, more) => { const node = document.createElement('aside'); node.setAttribute('class', looks); Object.entries(more ?? {}).forEach(([name, value]) => node.setAttribute(name, value)); return node; };

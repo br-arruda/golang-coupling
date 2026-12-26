@@ -107,11 +107,14 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 48px; }
 .at-commit { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 0 24px; height: var(--above); margin: -24px -24px 24px; padding: 0 24px; font-size: 14px; background: var(--raised); border-bottom: 1px solid var(--edge); }
 .commit-line { display: flex; align-items: center; gap: 0 24px; min-width: 0; white-space: nowrap; }
 /* With letters wider than most, the end of the name of the commit gives way, and not its day. */
-.which { display: flex; min-width: 0; }
-.which .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.which { display: flex; gap: 0 8px; min-width: 0; line-height: 24px; }
+/* The word before the name is in a line above it where the two have no room in one, and only the last line is seen. */
+.which .name { display: flex; flex-wrap: wrap; align-content: flex-end; gap: 0 4px; min-width: 0; height: 24px; overflow: hidden; }
+.which .commit { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .which .end { flex: none; }
 .commit-line a { display: inline-flex; flex: none; align-items: center; min-height: var(--row); }
-.at-commit ul { display: flex; gap: 0 24px; }
+.at-commit ul, .at-commit li { display: flex; gap: 0 24px; }
+.at-commit a:focus-visible { outline-offset: -2px; }
 .at-commit li > a, .at-commit li > span { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); }
 .at-commit li > span { color: var(--quiet); }
 
@@ -127,11 +130,11 @@ button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); c
 .why { display: grid; gap: 8px; align-content: center; }
 .next { font-weight: 600; }
 /* Each link has a row of its own, and none is over another. What it says is in one element: each child of it is a column. */
-.ways { display: grid; gap: 8px; }
+.ways { display: grid; gap: 8px; align-content: start; }
 .ways li { min-width: 0; }
 .ways a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); padding: 8px 0; }
-/* The ways to the result, and those to how it was made, are side by side where both fit: a link more makes no row more. */
-.both { display: flex; flex-wrap: wrap; gap: 8px 32px; }
+/* The ways to the result, and those to how it was made. */
+.both { display: grid; gap: 8px 32px; }
 .counts { max-width: 360px; }
 .counts dl { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .counts p { margin-top: 4px; }
@@ -460,6 +463,8 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     /* A path of 20 letters of code: a shorter one is in one piece, and a longer one breaks into pieces of this width. */
     .wide .path { display: block; min-width: 180px; }
     .halves { grid-template-columns: 1fr 1fr; }
+    /* Side by side, a link more makes no row more. The form is of the width alone: with a wide font a link takes two lines. */
+    .both { grid-template-columns: auto auto; justify-content: start; }
     /* A row of one line is 36 px high with 8 px above and below it, and one of two lines is 56 px. */
     .ways a, .title nav a, .numbers a, tbody th a, .list a { line-height: 20px; }
     .title nav a, .numbers a, tbody th a, .list a { padding: calc((var(--row) - 20px) / 2) 0; }
@@ -480,7 +485,9 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .chosen.is-empty { display: block; border-color: var(--line); }
     /* It starts with the page, 93 px from the top of the screen, and all of it is on the screen from the first. */
     .from-the-top .chosen { max-height: calc(100vh - 109px - var(--above)); }
-    .grade { grid-template-columns: auto 1fr auto; align-items: center; }
+    /* The numbers are beside all the rest, which so has the same room with a grade of any name. */
+    .grade { grid-template-columns: minmax(0, 1fr) auto; }
+    .counts { grid-column: 2; grid-row: 1 / span 2; }
     .columns { grid-template-columns: 1fr 360px; }
     .report { grid-template-columns: 264px minmax(0, 1fr); }
     /* The contents stay in sight, and move by themselves when they are longer than the screen. */
@@ -499,7 +506,7 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     main { padding: 16px 16px 32px; }
     /* The line stays, and the ways to the other commits are a row below it, which goes with the page. */
     .at-commit { display: contents; }
-    .commit-line { position: sticky; top: 0; z-index: 2; justify-content: space-between; gap: 0 12px; height: var(--above); margin: -16px -16px 0; padding: 0 16px; background: var(--raised); border-bottom: 1px solid var(--edge); }
+    .commit-line { position: sticky; top: 0; z-index: 2; justify-content: space-between; gap: 0 8px; height: var(--above); margin: -16px -16px 0; padding: 0 16px; background: var(--raised); border-bottom: 1px solid var(--edge); }
     .at-commit ul { margin-bottom: 8px; }
     h1 { font-size: 22px; line-height: 28px; }
     .title h1 a { padding: 17px 0; }

@@ -6,7 +6,7 @@ import { HISTORY, isGoingOn } from './history.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
 import { keepLooks, placesIn } from './picture.mjs';
-import { MARGIN, bringInSight, bringInSightOfPicture, contentsAt, drawnLinkTo, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, showInTable, signCuts, startOfSight, tablesAt, trimRoom } from './place.mjs';
+import { MARGIN, RING, bringInSight, bringInSightOfPicture, contentsAt, drawnLinkTo, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, showInTable, signCuts, startOfSight, tablesAt, trimRoom } from './place.mjs';
 import { addressOf, askingAddress, givenAt, routeOf, writeFor } from './route.mjs';
 import { CONTENTS } from './report.mjs';
 import { bandOf, leadFrom, revisionPage } from './revision.mjs';
@@ -411,7 +411,7 @@ function reach(section) {
     if (heading.localName !== 'a') heading.setAttribute('tabindex', '-1'); // for a section to which no page has a link
     heading.scrollIntoView();
     const isBrought = section === PICTURE && whatIsChosen() && bringInSightOfPicture(content, showChosen(), true);
-    const isOut = isBrought && heading.getBoundingClientRect().top < startOfSight() - MARGIN;
+    const isOut = isBrought && heading.getBoundingClientRect().top < startOfSight() - MARGIN + RING;
     (isOut ? content.querySelector('.picture').querySelector('.wide') : heading).focus({ preventScroll: true });
     markSection(content, section);
     last.chosenAt = scrollY;

@@ -125,6 +125,8 @@ function scrollFor({ clientWidth, scrollLeft }, shown, first) {
 // What is chosen is over the end of a screen that has no room for it beside the list.
 const hasSheet = () => matchMedia('(max-width: 1023px)').matches;
 export const MARGIN = 16;
+/** The space that the ring of a title takes above it, as the stylesheet has it, and 2 px of ground. */
+export const RING = 8;
 
 /** How far from the top of the window what a person is led to stops: below the line that says at which commit the project is, when there is
  *  one. The stylesheet has its height, for a browser that brings something into sight by itself. */
