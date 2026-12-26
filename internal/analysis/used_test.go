@@ -308,6 +308,18 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 		"a type with the name of one of Go that no declaration of the others names": {"var _ = kit.Do", []map[string]string{
 			kit("func Do(string) { var _ int }\n\nfunc More(int) {}"), {"kit/int.go": "package kit\n\ntype int string\n"},
 		}, of()},
+		"a struct with the name of the error of Go beside a result, and then none": {"var _ = kit.Do", []map[string]string{
+			kit("func Do() error { return nil }"), {"kit/error.go": "package kit\n\ntype error struct{ msg string }\n"}, {"kit/error.go": ""},
+		}, altered("Do", "Do")},
+		"a struct with the name of one of Go beside a parameter": {"var _ = kit.Do", []map[string]string{
+			kit("func Do(error) {}"), {"kit/error.go": "package kit\n\ntype error struct{}\n"}, {"kit/error.go": ""},
+		}, altered("Do", "Do")},
+		"a struct with the name of one of Go behind a pointer": {"var _ = kit.Do", []map[string]string{
+			kit("func Do() *int { return nil }"), {"kit/int.go": "package kit\n\ntype int struct{ of uint8 }\n"}, {"kit/int.go": ""},
+		}, altered("Do", "Do")},
+		"a struct with the name of one of Go in a slice": {"var _ = kit.Do", []map[string]string{
+			kit("func Do() []string { return nil }"), {"kit/string.go": "package kit\n\ntype string struct{}\n"}, {"kit/string.go": ""},
+		}, altered("Do", "Do")},
 		"the name that Go has, given to the same type": {"var _ = kit.Do", []map[string]string{
 			kit("func Do(any) {}"), {"kit/any.go": "package kit\n\ntype any = interface{}\n"},
 		}, of()},

@@ -358,6 +358,9 @@ func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 		return
 	}
 	if isType && as >= ofValue && r.isStruct(name.Name, map[string]bool{}) {
+		if types.Universe.Lookup(name.Name) != nil { // without the struct the same text would be the type of Go
+			name.Name = "own." + name.Name
+		}
 		return
 	}
 	shown := ""
