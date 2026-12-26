@@ -42,7 +42,7 @@ func (r Revision) Moves(known History) (map[string]string, error) {
 		}
 		for _, each := range changes {
 			if isOfRevision[each.commit] {
-				since.takeBack(each.versions)
+				since.takeBack(each.versions, movesIn(each.versions))
 			}
 		}
 		for _, each := range slices.Backward(changes) {
@@ -106,10 +106,10 @@ func (o origins) of(file string) string {
 // take goes over one commit, from what was there before it to what it left.
 func (o origins) take(changes []FileChange) { o.follow(changes, movesIn(changes)) }
 
-// takeBack goes over one commit the other way.
-func (o origins) takeBack(changes []FileChange) {
+// takeBack goes over one commit the other way, by the moves of it. A file that it removed is there before it, and is no more after.
+func (o origins) takeBack(changes []FileChange, moves map[string]string) {
 	back := map[string]string{}
-	for is, was := range movesIn(changes) {
+	for is, was := range moves {
 		back[was] = is
 	}
 	undone := make([]FileChange, len(changes))
@@ -117,6 +117,11 @@ func (o origins) takeBack(changes []FileChange) {
 		undone[i] = FileChange{Path: each.Path, Before: each.After, After: each.Before}
 	}
 	o.follow(undone, back)
+	for _, each := range changes {
+		if _, isMoved := back[each.Path]; each.After == "" && !isMoved {
+			o[each.Path] = ""
+		}
+	}
 }
 
 func (o origins) follow(changes []FileChange, moves map[string]string) {

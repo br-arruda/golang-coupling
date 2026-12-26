@@ -150,5 +150,5 @@ func isShallow(root string) bool {
 // Read reads the history of the repository as Place.Read does, from this commit backward. What another history of the repository has
 // of the same commits is taken from it, whatever was part of the project there, and changes nothing of the answer: a zero one has none.
 func (r Revision) Read(months int, present time.Time, known History, partOf func(directory string) Part) (History, error) {
-	return readFrom(r.Root, r.Commit, months, present, known.byCommit, partOf)
+	return readFrom(r.Root, r.Commit, months, present, known.byCommit, nil, partOf)
 }
