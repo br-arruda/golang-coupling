@@ -36,8 +36,11 @@ go run ./cmd/golang-coupling --check --baseline HEAD~1 --fail-on high .
   configuration only hides it. Such code also makes the grade a B at best, and the reason of the grade
   says so. Of a revision, it fails no gate, and a note says that an issue told as new may be an old
   one.
+- An error of types is told only when nothing that was not read can explain it, as a package from
+  outside, or a file for another system that declares the name. When it says that a name is missing
+  and the project generates code, run the generator first.
 - The gate is no build: it fails on what the tool sees that it could not read, so a pipeline runs
-  `go build` before it. Some of what `go build` refuses fails no gate by itself: an import that no
+  `go build`, and the generator, before it. Some of what `go build` refuses fails no gate by itself: an import that no
   module gives, as `"store"` for `"ex.com/s/store"`, which takes a coupling out of the reading with no
   word; an import that nothing uses; a cycle of imports; and a `go.work` above the analyzed directory
   that does not parse.

@@ -252,6 +252,7 @@ reference ties to it.
 - A project that only builds for another platform has files left out, which the report lists; the
   person sees why a package is missing instead of a silent absence.
 - Syntax newer than the Go that built the tool does not parse: a release has to be built with a
-  current Go.
+  current Go. Each module is checked by the version of its own `go.mod`, and one that asks for a
+  newer Go than that has no error of types told, with a note that says so (bug 150).
 - The references to packages outside the project are fewer than the real ones with the default
   reading. They count for no issue (ADR-005), only for the shares that a report shows.

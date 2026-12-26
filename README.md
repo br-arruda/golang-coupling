@@ -107,7 +107,7 @@ Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | 
 Why this grade: No graded coupling issues across 34 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  34 between packages of the project / 170 to packages outside it, not in the shares below
+  Couplings:  34 between packages of the project / 171 to packages outside it, not in the shares below
   Strength:   Contract 35% / Model 65% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 62% / Medium 0% / High 38%
@@ -176,13 +176,17 @@ that does not parse, a `go.mod` or a `go.work` among them, a package with an err
 from its own code, or on which the checker of Go itself fails, or a directory with files of two packages.
 What it hides may be what the gate is for. The reason names the file, the package or the directory, and
 in `--json` its note has `"fails_check": true`. The same code makes the grade a B at best, and the reason
-of the grade says so. An error that a package from outside the project may explain is not told, as none of
-these is read. A package that the code imports and that is not there, or that a `go.mod` of its own takes
-out of the module, holds the grade at B and does not fail the gate by itself. Neither does a test, nor a
-file for another system, behind a tag or left out by the configuration.
+of the grade says so. An error of types is told only when nothing that was not read can explain it: a package
+from outside the project, a file for another system or behind a tag that declares the name, what cgo makes,
+or the rules of a newer Go than the one that built the command, which a note tells. A package that the code
+imports and that is not there, or that a `go.mod` of its own takes out of the module, holds the grade at B
+and does not fail the gate by itself. Neither does a test, nor a file for another system, behind a tag or
+left out by the configuration, nor a `go.mod` that Go refuses below a module when nothing uses it, as the one
+of a template.
 
 The gate is no build: it fails on what the tool sees that it could not read, so have a pipeline run
-`go build` before it. Some of what `go build` refuses fails no gate by itself: an import that no module
+`go build` before it. It runs after the generator too: a package that uses a name of a generated file that is
+not there has an error of types. Some of what `go build` refuses fails no gate by itself: an import that no module
 gives, as `"store"` for `"ex.com/s/store"`, which takes a coupling out of the reading with no word; an
 import that nothing uses; a cycle of imports; and a `go.work` above the analyzed directory that does not
 parse.
