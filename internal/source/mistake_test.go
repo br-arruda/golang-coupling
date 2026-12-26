@@ -1,6 +1,7 @@
 package source_test
 
 import (
+	"maps"
 	"reflect"
 	"testing"
 
@@ -201,6 +202,59 @@ func TestAnErrorOfTypesThatAValueFromOutsideMayCauseIsNotTold(t *testing.T) {
 			}
 			if got := source.Read(find(t, root)).TypeErrors; !reflect.DeepEqual(got, want) {
 				t.Errorf("%s\nhas the errors %+v, want %+v", test.code, got, want)
+			}
+		})
+	}
+}
+
+func TestANameBeforeADotThatNoImportMayGiveIsAnErrorOfTypes(t *testing.T) {
+	const writes = "\n\nfunc F(x *int) { store.State.N = 1 }\n"
+	for name, test := range map[string]struct {
+		app  string
+		more map[string]string
+		want int
+	}{
+		"nothing imported":                      {app: "package app" + writes, want: 1},
+		"another name for the import":           {app: "package app\n\nimport st \"m/store\"" + writes, want: 1},
+		"an import for its effect":              {app: "package app\n\nimport _ \"m/store\"" + writes, want: 1},
+		"another name for the package":          {app: "package app\n\nimport \"m/store\"" + writes, more: map[string]string{"store/s.go": "package depot\n\nvar State struct{ N int }\n"}, want: 1},
+		"a program in the place of the package": {app: "package app\n\nimport \"m/store\"" + writes, more: map[string]string{"store/s.go": "package main\n\nvar State struct{ N int }\n\nfunc main() {}\n"}, want: 1},
+		"unsafe, which is not imported":         {app: "package app\n\nfunc F(x *int) { _ = unsafe.Pointer(x) }\n", want: 1},
+		"beside a package of Go":                {app: "package app\n\nimport \"fmt\"" + writes + "\nfunc G() { fmt.Println() }\n", want: 1},
+		"beside one of Go with a version":       {app: "package app\n\nimport \"math/rand/v2\"" + writes + "\nvar X = rand.Int()\n", want: 1},
+		"beside packages from outside, each with a name of its own": {
+			app: "package app\n\nimport (\n\t\"example.org/go-yaml\"\n\t\"example.org/x\"\n)" + writes + "\nvar X, Y = yaml.X, x.Y\n", want: 1,
+		},
+		"two of them":    {app: "package app" + writes + "\nvar X, Y = store.X, other.Y\n", want: 2},
+		"with a command": {app: "package main" + writes + "\nfunc main() {}\n", want: 1},
+
+		"none, for a package from outside with another name": {app: "package app\n\nimport \"example.org/go-store\"" + writes},
+		"none, for one that nothing else uses":               {app: "package app\n\nimport (\n\t\"example.org/depot\"\n\t\"example.org/yaml\"\n)" + writes},
+		"none, for a path of Go that a go.mod asks for": {
+			app: "package app\n\nimport \"depot/kit\"" + writes, more: map[string]string{"go.mod": "module m\n\nrequire depot v1.0.0\n"},
+		},
+		"none, for a package of another module with an unknown version": {
+			app:  "package app\n\nimport \"n/store\"" + writes,
+			more: map[string]string{"n/go.mod": "module n\n", "n/store/s.go": "package depot\n"},
+		},
+		"none, for a file that is behind a tag":      {app: "package app" + writes, more: map[string]string{"app/more.go": "//go:build more\n\npackage app\n\nvar store struct{}\n"}},
+		"none, for a name from an import with a dot": {app: "package app\n\nimport . \"example.org/x\"\n\nvar X = Store.State\n"},
+		"none, for C":                      {app: "package app\n\n// int f();\nimport \"C\"\n\nvar X = C.f()\n"},
+		"none, for a name of the function": {app: "package app\n\nfunc F() { store := struct{ N int }{}; store.N = 1; func() { _ = store.N }() }\n"},
+		"none, for a name of a function in a call of what is not known": {
+			app: "package app\n\nimport \"example.org/x\"\n\nvar X = x.F(func() { var store struct{ N int }; store.N = 1 })\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{"go.mod": "module m\n", "store/s.go": "package store\n\n// State is shared.\nvar State struct{ N int }\n", "app/a.go": test.app}
+			maps.Copy(files, test.more)
+
+			var want []source.TypeErrors
+			if test.want > 0 {
+				want = []source.TypeErrors{{Package: "m/app", Count: test.want}}
+			}
+			if got := source.Read(find(t, write(t, files))).TypeErrors; !reflect.DeepEqual(got, want) {
+				t.Errorf("%s\nhas the errors %+v, want %+v", test.app, got, want)
 			}
 		})
 	}

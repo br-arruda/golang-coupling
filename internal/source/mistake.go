@@ -12,8 +12,8 @@ import (
 
 // judge tells the errors of types that the code itself has from those that come from what was not read. An error is of the
 // code when everything that is named around it is known, down to the last type that it is made of, or when it says that a
-// name is missing in a package that was read whole, or that a type is made of itself. Any other is left out, though it may be of
-// the code too.
+// name is missing in a package that was read whole, that a type is made of itself, or that nothing declares a name before a dot which no
+// import may give. Any other is left out, though it may be of the code too.
 type judge struct {
 	*reader
 	pkg *unit
@@ -36,9 +36,44 @@ func (r *reader) countMistakes(pkg *unit, checked checked) int {
 		for _, declaration := range file.tree.Decls {
 			count += j.mistakesIn(declaration)
 		}
+		count += j.namesOfNoPackage(file.tree)
 	}
 	return count
 }
+
+// namesOfNoPackage is how many of the names that stand before a dot in a file are of nothing: neither the file nor its package declares them,
+// and no import may give them. Only the package tells the name of an import from outside, so any of these names may be that of one; but Go
+// refuses an import of which nothing is used, so each such import takes one of the names, and those that are left are of none.
+func (j *judge) namesOfNoPackage(tree *ast.File) int {
+	names := map[string]bool{}
+	ast.Inspect(tree, func(node ast.Node) bool {
+		if selector, ok := node.(*ast.SelectorExpr); ok {
+			if name, ok := selector.X.(*ast.Ident); ok && slices.ContainsFunc(j.errorsIn(name), func(each types.Error) bool { return isUndefined(each.Msg, name) }) {
+				names[name.Name] = true
+			}
+		}
+		return true
+	})
+	if len(names) == 0 {
+		return 0
+	}
+	untold := 0
+	for _, each := range j.importsOf(tree, j.pkg) {
+		pkg := j.byPath[each.path]
+		likely := nameByPath(each.written)
+		switch {
+		case each.at.Name != nil || pkg != nil && pkg.Module == j.pkg.Module || each.path == types.Unsafe.Path(): // its name is known, and was looked for
+		case pkg == nil && names[likely] && j.isOfGo(each.written):
+			delete(names, likely)
+		default:
+			untold++
+		}
+	}
+	return max(0, len(names)-untold)
+}
+
+// isUndefined says whether an error is that nothing declares a name.
+func isUndefined(message string, name *ast.Ident) bool { return message == "undefined: "+name.Name }
 
 // importsItsNames says whether a name that stands alone in the file may come from a package that is not known.
 func (j *judge) importsItsNames(tree *ast.File) bool {
@@ -58,10 +93,10 @@ func (j *judge) mistakesIn(declaration ast.Decl) int {
 	return count
 }
 
-func (j *judge) errorsIn(declaration ast.Decl) []types.Error {
+func (j *judge) errorsIn(node ast.Node) []types.Error {
 	before := func(each types.Error, at token.Pos) int { return cmp.Compare(each.Pos, at) }
-	first, _ := slices.BinarySearchFunc(j.errors, declaration.Pos(), before)
-	after, _ := slices.BinarySearchFunc(j.errors, declaration.End(), before)
+	first, _ := slices.BinarySearchFunc(j.errors, node.Pos(), before)
+	after, _ := slices.BinarySearchFunc(j.errors, node.End(), before)
 	return j.errors[first:after]
 }
 
@@ -134,10 +169,10 @@ func functionAround(around []ast.Node) *ast.FuncType {
 // puts no other error in a name that follows a dot.
 func (j *judge) isMissing(at surroundings, message string) bool {
 	if at.selector == nil {
-		return message == "undefined: "+at.name.Name
+		return isUndefined(message, at.name)
 	}
 	if at.selector.Sel != at.name {
-		return false // what is in front of another name may be a package that was not read
+		return false // what is in front of another name may be a package that was not read: namesOfNoPackage tells it
 	}
 	if qualifier, ok := at.selector.X.(*ast.Ident); ok {
 		if imported, ok := j.info.Uses[qualifier].(*types.PkgName); ok {
