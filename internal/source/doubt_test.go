@@ -134,3 +134,20 @@ func TestANameOfGoBeforeADotMayBeThatOfAPackageFromOutside(t *testing.T) {
 		"but in another file":      {map[string]string{"a/a.go": "package a" + uses, "a/b.go": "package a\n\nimport \"example.org/cap\"\n\nvar x = cap.X\n"}, "a"},
 	})
 }
+
+// Go builds the package of a file that imports C with a file that cgo writes, which nobody has before the build.
+func TestANameThatCgoOrSwigMakesIsNoErrorOfTheCode(t *testing.T) {
+	t.Parallel()
+	const c = "package a\n\n// struct s_st { int a; };\nimport \"C\"\n\n// X is of C.\nvar X C.struct_s_st\n"
+	const uses = "package a\n\n// D has one.\ntype D struct{ H *_Ctype_struct_s_st }\n\n// E has some.\ntype E struct{ in _Ctype_int; at [_Ciconst_N]int }\n\nfunc (d D) free(e E) int { _Cfunc_free(d.H); return e.in.a }\n"
+	mistaken(t, map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"beside a file that imports C":    {files: map[string]string{"a/c.go": c, "a/a.go": uses}},
+		"beside one for another system":   {files: map[string]string{"a/c_windows.go": c, "a/a.go": uses}},
+		"what swig writes":                {files: map[string]string{"a/a.go": "package a\n\n// X is of it.\nvar X = NewThing()\n", "a/a.swigcxx": "%module a\n"}},
+		"but with no file that imports C": {map[string]string{"a/a.go": uses}, "a"},
+		"but another name":                {map[string]string{"a/c.go": c, "a/a.go": "package a\n\nvar x = missing\n"}, "a"},
+	})
+}

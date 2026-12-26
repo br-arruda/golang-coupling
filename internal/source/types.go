@@ -161,7 +161,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		pkg := &unit{
 			Package: each, tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{},
 			untyped: map[string]bool{}, reasons: map[token.Pos]reason{},
-			lacksFiles: slices.ContainsFunc(ofIt, canBeBuilt), lacksCode: len(ofIt) > 0, elsewhere: elsewhereIn(ofIt),
+			lacksFiles: slices.ContainsFunc(ofIt, canBeBuilt), lacksCode: len(ofIt) > 0, elsewhere: elsewhereIn(each.Dir, ofIt),
 		}
 		r.lacksSome = r.lacksSome || pkg.lacksFiles
 		r.all = append(r.all, pkg)
@@ -363,6 +363,7 @@ func (r *reader) parse(pkg *unit) []syntax {
 		}
 		if tree != nil {
 			parsed = append(parsed, syntax{File: file, tree: tree})
+			pkg.elsewhere.isOfCgo = pkg.elsewhere.isOfCgo || importsC(tree)
 		}
 	}
 	return parsed

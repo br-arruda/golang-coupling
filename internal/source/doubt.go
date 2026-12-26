@@ -5,7 +5,10 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 )
 
 // An error of types fails a gate, so it is only of the code itself when nothing that was not read can explain it. What follows finds what
@@ -17,20 +20,36 @@ type elsewhere struct {
 	names, holders map[string]bool
 	// isUnknown says that one of the files could not be read for it, so any name may be in it.
 	isUnknown bool
+	// isOfCgo says that a file of the package, read or not, imports C: cgo then writes one more file for the build.
+	isOfCgo bool
 }
 
 // declares says whether they may give another meaning to a name.
-func (e *elsewhere) declares(name string) bool { return e.isUnknown || e.names[name] }
+func (e *elsewhere) declares(name string) bool {
+	return e.isUnknown || e.names[name] || e.isOfCgo && isOfCgo(name)
+}
 
-// elsewhereIn reads the declarations of these files.
-func elsewhereIn(files []string) *elsewhere {
+// isOfCgo says whether a name is one of those that cgo gives to what it makes, as _Ctype_int, _Cfunc_free and _cgoCheckPointer.
+func isOfCgo(name string) bool { return strings.HasPrefix(name, "_C") || strings.HasPrefix(name, "_cgo") }
+
+func importsC(tree *ast.File) bool {
+	return slices.ContainsFunc(tree.Imports, func(each *ast.ImportSpec) bool { return each.Path.Value == `"C"` })
+}
+
+// elsewhereIn reads the declarations of these files of a directory. What swig writes in a build for the files of its own there is not known.
+func elsewhereIn(directory string, files []string) *elsewhere {
 	found := &elsewhere{names: map[string]bool{}, holders: map[string]bool{}}
+	entries, _ := os.ReadDir(directory) // a directory that cannot be read has no package
+	found.isUnknown = slices.ContainsFunc(entries, func(each os.DirEntry) bool {
+		return slices.Contains([]string{".swig", ".swigcxx"}, filepath.Ext(each.Name()))
+	})
 	for _, file := range files {
 		tree, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.SkipObjectResolution)
 		if err != nil {
 			found.isUnknown = true
 			continue
 		}
+		found.isOfCgo = found.isOfCgo || importsC(tree)
 		for _, declaration := range tree.Decls {
 			found.add(declaration)
 		}
