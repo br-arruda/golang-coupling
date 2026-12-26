@@ -1,6 +1,7 @@
 package output
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 	"testing"
@@ -72,6 +73,126 @@ Not Known:
 			t.Errorf("the document is\n%s\nwant in it\n%s", got, want)
 		}
 	}
+}
+
+// reviewWithReached has besides those a package at each distance, of which the last cannot be run by a command of another module.
+func reviewWithReached() Review {
+	of := reviewWithTests()
+	of.IsFollowed, of.Tests.Tested = true, 16
+	of.Tests.Reached = []review.ReachedCandidate{
+		{Candidate: review.Candidate{Neighbour: inShop("api"), Module: "."}, Steps: 1, MayUse: []review.Used{
+			{Neighbour: inShop("store"), Names: []string{"Close", "Open"}}, {Neighbour: inShop("tax"), Names: []string{"Rate"}},
+		}},
+		{Candidate: review.Candidate{Neighbour: inShop("cmd"), Module: ".", NotBuilt: true}, Steps: 2, MayUse: []review.Used{{Neighbour: inShop("api"), Names: []string{"Run"}}}},
+		{Candidate: review.Candidate{Neighbour: inShop("tools/y"), Module: "tools"}, Steps: 3, MayUse: []review.Used{{Neighbour: inShop("cmd"), Names: []string{"A", "B", "C", "D", "E", "F", "G"}}}},
+	}
+	return of
+}
+
+func TestWhatMayBehaveOtherwiseIsToldApartAndAfterTheOtherCandidates(t *testing.T) {
+	const (
+		title = "\n  Use a name that may behave otherwise, though it is as it was. They were reached by following the references from what changed in a package, " +
+			"and no declaration that they use changed, so this is weaker evidence than that of the other candidates:\n"
+		most = "With these the candidates are 8 of the 15 packages with tests, which is most of the project. The other candidates alone are a narrower list, " +
+			"then come the nearest of these, and a change of fewer declarations may reach fewer packages."
+	)
+	of := reviewWithReached()
+
+	expect(t, of, "\n  To run all of them:\n    go test ./store ./web ./e2e\n    GOWORK=off go test -C tools './x y'"+title+`    - ./api, 1 package away (Close, Open of ./store, Rate of ./tax)
+    - ./cmd, 2 packages away (Run of ./api), whose test files need a tag or another platform, so no command below runs them
+    - ./tools/y, 3 packages away (A, B, C, D, E and 2 more — see --all of ./cmd)
+  To run these too:
+    go test ./api
+    go test -C tools ./y
+  Changed, with no test file in the directory, though tests elsewhere may cover them:
+`)
+	if got := written(t, of); strings.Contains(got, "most of the project") {
+		t.Errorf("the review is\n%s\nwant no word of most of the project, as half of it is not", got)
+	}
+	of.Tests.Tested = 15
+	expect(t, of, "— see --all of ./cmd)\n  "+most+"\n  To run these too:\n")
+
+	got := onOneLine(t, written(t, ReviewJSON{Review: of}))
+	for _, want := range []string{
+		`"may_behave_otherwise":{"notes":["They were reached by following the references from what changed in a package, and no declaration that they use changed,
+			 so this is weaker evidence than that of the other candidates.","` + most + `"],"packages":[
+			{"package":{"import_path":"example.com/shop/api","directory":"api"},"uses_a_name_that_may_behave_otherwise":[
+				{"package":{"import_path":"example.com/shop/store","directory":"store"},"names":["Close","Open"]},
+				{"package":{"import_path":"example.com/shop/tax","directory":"tax"},"names":["Rate"]}],"steps":1,"is_in_commands":true},
+			{"package":{"import_path":"example.com/shop/cmd","directory":"cmd"},"uses_a_name_that_may_behave_otherwise":[
+				{"package":{"import_path":"example.com/shop/api","directory":"api"},"names":["Run"]}],"steps":2,"is_in_commands":false},`,
+		`"commands":[{"arguments":["go","test","./api"]},{"arguments":["go","test","-C","tools","./y"]}]}`,
+	} {
+		if want = strings.NewReplacer("\n", "", "\t", "").Replace(want); !strings.Contains(got, want) {
+			t.Errorf("the document is\n%s\nwant in it\n%s", got, want)
+		}
+	}
+}
+
+// What the review says of the packages of what changed is the same, byte by byte, with what was reached and without it.
+func TestWhatMayBehaveOtherwiseChangesNothingOfTheOtherCandidates(t *testing.T) {
+	without, with := reviewWithTests(), reviewWithReached()
+	without.IsFollowed = true
+	for name, write := range map[string]func(Review) string{
+		"the text": func(of Review) string {
+			text := written(t, of)
+			before, after, _ := strings.Cut(text, "  Use a name that may behave otherwise")
+			if _, rest, isThere := strings.Cut(after, "  Changed, with no test file"); isThere {
+				return before + "  Changed, with no test file" + rest
+			}
+			return text
+		},
+		"the document":              func(of Review) string { return withoutReached(t, written(t, ReviewJSON{Review: of})) },
+		"the document for an agent": func(of Review) string { return withoutReached(t, written(t, Agent{Review: of})) },
+	} {
+		if got, want := write(with), write(without); got != want {
+			t.Errorf("%s has without what was reached\n%s\nwant\n%s", name, got, want)
+		}
+	}
+}
+
+// withoutReached is a document without the part of what was reached, which has to be there or not as a whole.
+func withoutReached(t *testing.T, document string) string {
+	t.Helper()
+	var all map[string]any
+	if err := json.Unmarshal([]byte(document), &all); err != nil {
+		t.Fatal(err)
+	}
+	delete(all["test_candidates"].(map[string]any), "may_behave_otherwise")
+	text, err := json.Marshal(all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(text)
+}
+
+func TestTheListOfWhatWasReachedIsCutAndItsCommandIsWhole(t *testing.T) {
+	of := reviewWith(review.Package{})
+	command := "go test"
+	for i := range 7 {
+		directory := "p" + strconv.Itoa(i)
+		of.Tests.Reached = append(of.Tests.Reached, review.ReachedCandidate{
+			Candidate: review.Candidate{Neighbour: inShop(directory), Module: "."}, Steps: 1, MayUse: []review.Used{{Neighbour: inShop("store"), Names: []string{"Open"}}},
+		})
+		command += " ./" + directory
+	}
+	of.Tests.Reached = append(of.Tests.Reached, review.ReachedCandidate{Candidate: review.Candidate{Neighbour: inShop("m\r/a"), Module: "."}, Steps: 2})
+	of.Tests.Tested = 100
+
+	expect(t, of, "Tests to Run, as Candidates:\nNo test was run.")
+	expect(t, of, "    - ./p4, 1 package away (Open of ./store)\n    and 3 more — see --all\n  To run these too:\n    "+command+
+		"\n  In neither command, as the name of the directory has a character that cannot be written in one:\n    - ")
+	of.All = true
+	expect(t, of, "    - ./p6, 1 package away (Open of ./store)\n    - ")
+}
+
+func TestAReviewSaysWhatIsNotFollowedOnlyWhereSomethingWasFollowed(t *testing.T) {
+	of := reviewWithTests()
+	if got := written(t, of); strings.Contains(got, limitOfFollowing) || !strings.Contains(got, "A package whose tests reach the change through other packages") {
+		t.Errorf("the review is\n%s\nwant nothing of what was followed", got)
+	}
+	of.IsFollowed = true
+	expect(t, of, "\n  "+limitOfFollowing+"\n  Of a test file only the imports were read, and whether git tells it as changed. A package whose tests alone reach the change through other packages")
 }
 
 func TestTheListsOfTestsAreCutAndTheCommandIsWhole(t *testing.T) {

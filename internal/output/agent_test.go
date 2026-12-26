@@ -108,7 +108,9 @@ func reviewWithMany() Review {
 	})
 	packages := many(func(at int) review.Package {
 		return review.Package{Directory: directory(at), Dependents: near, Declarations: many(func(at int) review.Declaration {
-			return changedWith(review.Removed, fmt.Sprint("N", at), coupling.FunctionDeclaration, review.Uses{Found: users, Left: users})
+			declaration := changedWith(review.Removed, fmt.Sprint("N", at), coupling.FunctionDeclaration, review.Uses{Found: users, Left: users})
+			declaration.ReachedBy = many(directory)
+			return declaration
 		})}
 	})
 	files := many(directory)
@@ -126,17 +128,24 @@ func reviewWithMany() Review {
 				uses := many(func(at int) review.Used { return review.Used{Neighbour: near[at]} })
 				return review.Candidate{Neighbour: near[at], Module: directory(at), Changed: true, Uses: uses, Imports: near}
 			}),
+			Reached: many(func(at int) review.ReachedCandidate {
+				names := many(func(at int) review.Used { return review.Used{Neighbour: near[at], Names: many(directory)} })
+				return review.ReachedCandidate{Candidate: review.Candidate{Neighbour: near[at], Module: directory(at)}, MayUse: names, Steps: 1}
+			}),
 		},
 	}}
 }
 
 // The numbers are written here and not taken from the code, so that a limit that is another, or that a list no longer has, is seen.
 func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
-	const declarations = ".declarations"
-	tests := map[string]int{".packages": 20, ".packages.uses": 3, ".packages.tests_import": 3, ".commands": 20, ".with_no_test_file": 20, ".with_test_files_not_read": 20}
+	const declarations, reachedList, mayUse = ".declarations", ".may_behave_otherwise", ".uses_a_name_that_may_behave_otherwise"
+	tests := map[string]int{
+		".packages": 20, ".packages.uses": 3, ".packages.tests_import": 3, ".commands": 20, ".with_no_test_file": 20, ".with_test_files_not_read": 20,
+		reachedList + ".packages": 20, reachedList + ".packages" + mayUse: 3, reachedList + ".packages" + mayUse + ".names": 3, reachedList + ".commands": 20,
+	}
 	ofPackage := map[string]int{
 		".dependents.direct": 20, ".declarations.users": 3, ".declarations.users.references": 2,
-		".declarations.left_without_declaration": 3, ".declarations.left_without_declaration.references": 2,
+		".declarations.left_without_declaration": 3, ".declarations.left_without_declaration.references": 2, ".declarations.reached_by": 3,
 	}
 	change := map[string]int{
 		".changed_packages": 8, ".changed_packages" + declarations: 10, ".test_candidates.changed_test_files": 20,
@@ -225,6 +234,7 @@ var neverCut = []string{
 	".not_analyzed.notes", ".not_analyzed.notes_of_revision", ".not_analyzed.blind_spots",
 	".not_analyzed.notes.names", ".not_analyzed.notes_of_revision.names", ".not_analyzed.blind_spots.names",
 	".test_candidates.commands.environment", ".test_candidates.commands.arguments",
+	".test_candidates.may_behave_otherwise.notes", ".test_candidates.may_behave_otherwise.commands.environment", ".test_candidates.may_behave_otherwise.commands.arguments",
 	".issues.new.causes", ".issues.worsened.causes", ".issues.resolved.causes", ".issues.not_compared.causes",
 	".issues.of_test_support.causes", ".issues.about_itself.causes", ".issues.with_others.causes",
 	".issues.about_itself.evidence",

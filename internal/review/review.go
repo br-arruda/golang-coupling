@@ -22,7 +22,7 @@ type Review struct {
 	Changed []string
 	// Packages are those with a file that was compared, by directory, also the ones where nothing was found.
 	Packages []Package
-	// IsFollowed says that something changed inside a package that others can import, and that it was followed to the names that reach it.
+	// IsFollowed says that something that was there changed in a package that others can import, and that it was followed to the names that reach it.
 	IsFollowed bool
 	// Tests are the candidates to be run for the change. None was run.
 	Tests   TestCandidates

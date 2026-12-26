@@ -57,7 +57,12 @@ func (r Review) limits() []string {
 	if slices.ContainsFunc(r.Packages, review.Package.IsTouched) {
 		limits = slices.Concat(limitsOfUses, limits)
 	}
-	if r.hasTests() {
+	if r.IsFollowed {
+		limits = append(limits, limitOfFollowing)
+	}
+	if r.hasTests() && r.IsFollowed {
+		limits = append(limits, limitOfTestsFollowed)
+	} else if r.hasTests() {
 		limits = append(limits, limitOfTests)
 	}
 	return limits
@@ -121,7 +126,9 @@ func (r Review) sinceTheyParted() *commandLine {
 
 // commands are all those that the text shows.
 func (r Review) commands() []commandLine {
-	all, _ := r.testCommands()
+	all, _ := r.testCommands(r.Tests.Packages)
+	more, _ := r.testCommands(r.candidatesReached())
+	all = append(all, more...)
 	if command := r.fromMergeBase(); command != nil {
 		all = append(all, *command)
 	}
@@ -266,6 +273,7 @@ func (r Review) changesOf(pkg review.Package) string {
 			if each.Visible && each.Change == change {
 				lines = append(lines, fmt.Sprintf("- %s (%s) - %s", each.Name, each.Kind, r.placeOf(each)))
 				lines = append(lines, r.usesOf(each)...)
+				lines = append(lines, r.reachedBy(each.ReachedBy)...)
 			}
 		}
 		parts = append(parts, listBelow(changeWords[change].title, lines...))
@@ -300,15 +308,20 @@ func listBelow(title string, lines ...string) string {
 // unseen tells what the package declares for itself: how many, or each when all are asked for.
 func (r Review) unseen(pkg review.Package) string {
 	const title = "Not visible to other packages:"
-	var lines, counts []string
+	var lines, counts, reachedBy []string
 	for _, change := range review.Changes {
-		before := len(lines)
+		count := 0
 		for _, each := range pkg.Declarations {
 			if !each.Visible && each.Change == change {
 				lines = append(lines, fmt.Sprintf("- %s (%s), %s - %s", each.Name, each.Kind, changeWords[change].one, r.placeOf(each)))
+				if r.All {
+					lines = append(lines, r.reachedBy(each.ReachedBy)...)
+				}
+				reachedBy = append(reachedBy, each.ReachedBy...)
+				count++
 			}
 		}
-		if count := len(lines) - before; count > 0 {
+		if count > 0 {
 			counts = append(counts, fmt.Sprintf("%d %s", count, changeWords[change].one))
 		}
 	}
@@ -318,7 +331,16 @@ func (r Review) unseen(pkg review.Package) string {
 	if r.All {
 		return listBelow(title, lines...)
 	}
-	return "  " + title + " " + strings.Join(counts, ", ") + " — see --all\n"
+	slices.Sort(reachedBy)
+	return "  " + title + " " + strings.Join(counts, ", ") + " — see --all\n" + linesOf(listOf(r.reachedBy(slices.Compact(reachedBy)), func(line string) string { return "  " + line })...)
+}
+
+// reachedBy tells the names of the package that use what changed, by themselves or through others, below what is told of it.
+func (r Review) reachedBy(names []string) []string {
+	if len(names) == 0 {
+		return nil
+	}
+	return []string{"  Reached inside the package by names that are declared as they were and may behave otherwise: " + r.first(names)}
 }
 
 // same lists the packages whose files changed in nothing that they declare.

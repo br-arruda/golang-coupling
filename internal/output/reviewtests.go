@@ -15,6 +15,19 @@ import (
 const limitOfTests = "Of a test file only the imports were read, and whether git tells it as changed. A package whose tests reach the change " +
 	"through other packages, or through a name that is as it was, is no candidate, nor is one for a changed file that is not Go, as those of testdata and what is embedded."
 
+// limitOfTestsFollowed is limitOfTests where what changed inside a package was followed to the code that it reaches.
+var limitOfTestsFollowed = strings.Replace(limitOfTests, "whose tests reach", "whose tests alone reach", 1)
+
+// limitOfFollowing is what the names that may behave otherwise do not tell.
+const limitOfFollowing = "What changed in a package was followed by its name: to what uses it there, and then from package to package. These ways are not " +
+	"followed, and what they reach is told nowhere: a call through an interface, a function that is held as a value and called later, reflection, " +
+	"a method that is looked up by its name, go:linkname, an init, which nothing names, and a generated file. A struct is followed by its fields and not by " +
+	"its own name. Who uses a name that changed is told under that name, and is followed no further."
+
+// weakerEvidence is said with the candidates that were reached. What comes after it ends the sentence.
+const weakerEvidence = "They were reached by following the references from what changed in a package, and no declaration that they use changed, so this is " +
+	"weaker evidence than that of the other candidates"
+
 // noTestWasRun is said with every list of candidates.
 const noTestWasRun = "No test was run. A candidate is a package whose tests may cover the change, and is no proof that they do."
 
@@ -30,7 +43,7 @@ var candidateWords = []struct {
 
 // hasTests says whether there is something to tell of the tests.
 func (r Review) hasTests() bool {
-	return len(r.Tests.Packages)+len(r.Tests.Without)+len(r.Tests.Unread)+len(r.Tests.Files) > 0
+	return len(r.Tests.Packages)+len(r.Tests.Reached)+len(r.Tests.Without)+len(r.Tests.Unread)+len(r.Tests.Files) > 0
 }
 
 // tests gives the candidates, the command that runs them, and what changed that has no test file. It is nothing when no Go
@@ -40,7 +53,7 @@ func (r Review) tests() string {
 		return ""
 	}
 	tests := r.Tests
-	commands, notShown := r.testCommands()
+	commands, notShown := r.testCommands(tests.Packages)
 	var parts []string
 	for _, words := range candidateWords {
 		var lines []string
@@ -54,16 +67,56 @@ func (r Review) tests() string {
 	parts = append(parts, listBelow("To run all of them:", listOf(commands, commandLine.String)...),
 		listBelow("In no command, as the name of the directory has a character that cannot be written in one:",
 			listOf(notShown, func(each string) string { return "- " + legible.Name(each) })...),
+		r.reached(),
 		listBelow("Changed, with no test file in the directory, though tests elsewhere may cover them:", r.firstLines(listOf(tests.Without, inList))...),
 		listBelow("Changed, with test files that the checkout does not have or that the configuration leaves out:", r.firstLines(listOf(tests.Unread, inList))...),
 		listBelow("Test files that changed:", r.firstLines(listOf(tests.Files, func(each review.TestFile) string {
 			return "- " + legible.Name(each.Path) + ", " + changeOfFile(each)
 		}))...))
 	list := joined("", parts...)
-	if len(tests.Packages) == 0 {
+	if len(tests.Packages)+len(tests.Reached) == 0 {
 		return "Tests to Run, as Candidates:\nNone in what was read.\n" + list
 	}
 	return "Tests to Run, as Candidates:\n" + noTestWasRun + "\n" + list
+}
+
+// reached gives, apart from the candidates of what changed, those that use a name which may behave otherwise.
+func (r Review) reached() string {
+	if len(r.Tests.Reached) == 0 {
+		return ""
+	}
+	lines := listOf(r.Tests.Reached, func(each review.ReachedCandidate) string {
+		return "- " + directoryName(each.Directory) + ", " + numbered(each.Steps, "%d package", "%d packages") + " away (" + strings.Join(listOf(each.MayUse, func(used review.Used) string {
+			return r.first(used.Names) + " of " + directoryName(used.Directory)
+		}), ", ") + ")" + notBuilt(each.Candidate)
+	})
+	commands, notShown := r.testCommands(r.candidatesReached())
+	most := r.mostOfProject()
+	if most != "" {
+		most = "  " + most + "\n"
+	}
+	return joined("",
+		listBelow("Use a name that may behave otherwise, though it is as it was. "+weakerEvidence+":", r.firstLines(lines)...),
+		most,
+		listBelow("To run these too:", listOf(commands, commandLine.String)...),
+		listBelow("In neither command, as the name of the directory has a character that cannot be written in one:",
+			listOf(notShown, func(each string) string { return "- " + legible.Name(each) })...))
+}
+
+// candidatesReached are the ones that were reached, as the commands take them.
+func (r Review) candidatesReached() []review.Candidate {
+	return listOf(r.Tests.Reached, func(each review.ReachedCandidate) review.Candidate { return each.Candidate })
+}
+
+// mostOfProject says, where it is so, that the candidates with those that were reached are most of what there is to run, and what makes
+// them fewer.
+func (r Review) mostOfProject() string {
+	all := len(r.Tests.Packages) + len(r.Tests.Reached)
+	if len(r.Tests.Reached) == 0 || 2*all <= r.Tests.Tested {
+		return ""
+	}
+	return fmt.Sprintf("With these the candidates are %d of the %d packages with tests, which is most of the project. The other candidates alone are a narrower list, then come "+
+		"the nearest of these, and a change of fewer declarations may reach fewer packages.", all, r.Tests.Tested)
 }
 
 func inList(neighbour review.Neighbour) string {
@@ -87,10 +140,14 @@ func candidateLine(candidate review.Candidate) string {
 	case review.ItsTestsImport:
 		line += " (" + strings.Join(listOf(candidate.Imports, func(each review.Neighbour) string { return directoryName(each.Directory) }), ", ") + ")"
 	}
-	if candidate.NotBuilt {
-		line += ", whose test files need a tag or another platform, so no command below runs them"
+	return line + notBuilt(candidate)
+}
+
+func notBuilt(candidate review.Candidate) string {
+	if !candidate.NotBuilt {
+		return ""
 	}
-	return line
+	return ", whose test files need a tag or another platform, so no command below runs them"
 }
 
 // firstLines are the first lines of a list and how many more there are, or all when they are asked for.
@@ -101,12 +158,12 @@ func (r Review) firstLines(lines []string) []string {
 	return lines
 }
 
-// testCommands run every candidate that builds, whatever the lists show: one command for each module, as go test names no
+// testCommands run every one of these candidates that builds, whatever the lists show: one command for each module, as go test names no
 // package of another one. A directory that no command can show is given apart, as a person would write it.
-func (r Review) testCommands() (commands []commandLine, notShown []string) {
+func (r Review) testCommands(candidates []review.Candidate) (commands []commandLine, notShown []string) {
 	packages, isOut := map[string][]string{}, map[string]bool{}
 	var modules []string
-	for _, each := range r.Tests.Packages {
+	for _, each := range candidates {
 		if each.NotBuilt {
 			continue
 		}

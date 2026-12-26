@@ -283,7 +283,17 @@ that was removed or changed, and that other packages can see, are the places whe
 now or, for one that was removed, those at the revision and those that are left. Where none was found,
 it says what could hide one. It also names the packages whose tests may cover the change, with the
 `go test` command that runs them: they are candidates, none was run, and a changed package with no test
-file is told as such. The commands are written to be pasted in a POSIX shell, as bash, or in PowerShell,
+file is told as such.
+
+What changed in a package is also followed by name: to the names of the package that use it, by
+themselves or through others, and then from package to package. The review tells those names under what
+changed, and has the packages with tests that use one in a list of their own, after the others, with how
+far each is and a command of its own: `Use a name that may behave otherwise, though it is as it was`.
+No name that they use changed, so this is weaker evidence than the rest, and no issue, no grade and no
+gate takes it. A call through an interface, a function that is held as a value, reflection
+and an `init` are among what is not followed, and the review says so.
+
+The commands are written to be pasted in a POSIX shell, as bash, or in PowerShell,
 and not in `cmd.exe`, which knows no single quotes: on Windows each path with a `\` is between them.
 
 <!-- output in the reviewed shop; from "./internal/store"; to "./internal/tax" -->
@@ -318,7 +328,7 @@ $ golang-coupling --changed-since main
       No use was found.
   Not visible to other packages: 1 added, 1 changed — see --all
   Packages that depend on it: 2 directly, and 1 more through others — see --all
-  What the changes that are not visible reach inside the package was not followed. Outside it, what they reach directly is at most the 2 packages that depend on it directly.
+  What the changes that are not visible reach inside the package was followed by their names alone. Outside it, what they reach directly is at most the 2 packages that depend on it directly.
   Where no use was found: the package is below a directory internal, so the users found in what was read are all that the language allows; 1 file for another platform was not read, and can have a use too.
 ...
 ```
