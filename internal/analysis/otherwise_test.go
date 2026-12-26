@@ -528,10 +528,10 @@ func TestAValueThatIsNotKnownMayBeAnotherWhenWhatItRestsOnChanged(t *testing.T) 
 			was: "import . \"example.org/kit\"\n\nconst n = len(V.Names)\n\nconst N = n\n\nvar A [n]int",
 			is:  "import . \"example.org/kit\"\n\nconst n = len(W.Names)\n\nconst N = n\n\nvar A [n]int", want: "A" + unsure + ", N" + unsure + ", n" + inside,
 		},
-		// The text of a declaration has the key of a literal as it is written, which may be a field, so n, o and p are told (ADR-008).
+		// The key of a literal whose own type is not written may be a field, and is left as it is written, so p is told (ADR-008).
 		"an index with a dot": {
 			was: "import (\n\t\"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = math.Pi\n\nconst n = len([...]k.T{math.MaxInt8: {Name: 1}})\n\nconst o = len(k.V[map[float64]k.T{math.Pi: {}}[1].Of].Names)\n\nconst p = len(k.V[[]*[4]int{{math.MaxInt8: 1}}[0][1]].Names)\n\nconst N, O, P = n, o, p",
-			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nconst n = len([...]k.T{MaxInt8: {Name: 1}})\n\nconst o = len(k.V[map[float64]k.T{Pi: {}}[1].Of].Names)\n\nconst p = len(k.V[[]*[4]int{{MaxInt8: 1}}[0][1]].Names)\n\nconst N, O, P = n, o, p", want: "n" + inside + ", o" + inside + ", p" + inside,
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nconst n = len([...]k.T{MaxInt8: {Name: 1}})\n\nconst o = len(k.V[map[float64]k.T{Pi: {}}[1].Of].Names)\n\nconst p = len(k.V[[]*[4]int{{MaxInt8: 1}}[0][1]].Names)\n\nconst N, O, P = n, o, p", want: "p" + inside,
 		},
 		"another that changed":           {was: eight + "const N = n\n\nconst o = math.MaxInt8", is: eight + "const N = n\n\nconst o = math.MaxInt16", want: "o" + inside},
 		"a type in it that is as it was": {was: m + "type K int\n\nconst n K = math.MaxInt8\n\nconst N = n\n\nvar V [n]K", is: m + "type K int\n\nfunc (K) M() {}\n\nconst n K = math.MaxInt8\n\nconst N = n\n\nvar V [n]K", want: "K.M" + added},

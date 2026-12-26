@@ -251,15 +251,26 @@ func (m meaning) nameAlone() {
 	})
 }
 
-// isPartOf says that a name is one of what stands before it, the one of a field or a key, which may be a field.
+// isPartOf says that a name is one of what stands before it, the one of a field or a key that may be a field. The key of a literal that is
+// written with the type of an array, of a slice or of a map is a value.
 func isPartOf(name *ast.Ident, around []ast.Node) bool {
 	switch parent := around[len(around)-1].(type) {
 	case *ast.SelectorExpr:
 		return parent.Sel == name
 	case *ast.KeyValueExpr:
-		return parent.Key == name
+		literal, isLiteral := around[len(around)-2].(*ast.CompositeLit)
+		return parent.Key == name && (!isLiteral || !isOfValues(literal.Type))
 	case *ast.Field:
 		return slices.Contains(parent.Names, name)
+	default:
+		return false
+	}
+}
+
+func isOfValues(literal ast.Expr) bool {
+	switch literal.(type) {
+	case *ast.ArrayType, *ast.MapType:
+		return true
 	default:
 		return false
 	}
