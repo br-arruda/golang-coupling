@@ -260,6 +260,26 @@ func TestThePackagesThatUseWhatOnlyTheirTestsDeclareAreTold(t *testing.T) {
 	}
 }
 
+// Beside an import from outside that does not tell its name nothing says that a name before a dot is wrong, so what the test declares is looked for
+// before the test is parsed, and has to be found wherever it is written.
+func TestANameThatATestDeclaresIsFoundWhereverItIsWritten(t *testing.T) {
+	t.Parallel()
+	const uses = "package a\n\nimport \"example.org/go-kit\"\n\nfunc f() { env.At = 1 }\n"
+	for text, want := range map[string]bool{
+		"var env struct{ At int }": true, "var (\n\tto = \"(\"\n\tenv struct{ At int }\n)": true, "var(env struct{ At int })": true, "var to, env struct{ At int }": true,
+		"var /* } */ env /* . */ = struct{ At int }{}": true, "func to() { _, _, _ = \"{\", '{', `\\{` } // {\n\nvar env struct{ At int }": true,
+		"func to() { _, _ = \"\\\"{\", '\\'' /* { */ }; var env struct{ At int }": true,
+
+		"var to struct{ At int }": false, "func to() { var env struct{ At int }; _ = env }": false, "func to(env int) {}": false, "var to = env.At": false, "func (to) env() {}\n\ntype to int": false, "// env is none\n\nvar to = \"env\"": false,
+	} {
+		root := write(t, map[string]string{"go.mod": "module m\n\ngo 1.27\n", "a/a.go": uses, "a/a_test.go": "package a\n\n" + text + "\n"})
+		got := source.Read(find(t, root))
+		if (len(got.NeedTests) == 1) != want || len(got.TypeErrors) != 0 {
+			t.Errorf("beside\n%s\nthe packages that need their tests are %q, with the errors %+v, want one: %t, and none", text, got.NeedTests, got.TypeErrors, want)
+		}
+	}
+}
+
 // Each file of a directory of programs is run by its name, as "go run tools/a.go" does, and Go refuses only the directory as one package.
 func TestTheProgramsOfOneDirectoryAreNoErrorOfTheirCode(t *testing.T) {
 	t.Parallel()

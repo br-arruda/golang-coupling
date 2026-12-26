@@ -23,6 +23,8 @@ type Module struct {
 	Dir string
 	// goMod is the text of its go.mod, empty for one that does not parse.
 	goMod string
+	// language is the version of the language that its go.mod asks for, kept as every package of the module is checked by it.
+	language string
 	// notParsed is why Go refuses its go.mod, empty when it does not.
 	notParsed string
 	// declared is the path of the go.mod when Path is another one, and empty when it is that.
@@ -196,7 +198,7 @@ func readModule(directory string) (Module, error) {
 	case why != "":
 		return Module{Path: path, Dir: directory, notParsed: why}, nil
 	default:
-		return Module{Path: path, Dir: directory, goMod: string(content)}, nil
+		return Module{Path: path, Dir: directory, goMod: string(content), language: languageIn(string(content))}, nil
 	}
 }
 
