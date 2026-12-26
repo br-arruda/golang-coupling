@@ -41,7 +41,7 @@ func Load(analyzed, file string) (*Config, error) {
 		return nil, err
 	}
 	open := readerOf(file)
-	if file, err = locate(directory, file, ".coupling.toml", "coupling.toml"); err != nil {
+	if file, err = locate(directory, file, Names...); err != nil {
 		return nil, err
 	}
 	declared, err := read(file, open)
@@ -215,6 +215,9 @@ func directoryOf(analyzed string) (string, error) {
 	}
 	return absolute, nil
 }
+
+// Names are those that the configuration file may have, in the order in which it is looked for. A person may name any other one.
+var Names = []string{".coupling.toml", "coupling.toml"}
 
 // nearest is the first file with one of these names, in their order, of the first directory from this one upward that has one, or
 // empty. A file that cannot be looked at counts as found, so that reading it says why.

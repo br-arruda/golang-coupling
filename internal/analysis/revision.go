@@ -211,11 +211,16 @@ func (r *Revision) analyzeIn(there tree, now *source.Discovery, past *past) (*An
 	if now != nil {
 		got.foundSince(now)
 		read := there.taken.withoutUnused(got.found)
-		got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now, anyFile), Couplings: map[balance.Ends]bool{}, OnlyRead: map[balance.Ends]bool{}, Lacking: map[balance.Ends]bool{}, Hidden: map[balance.Ends]bool{}}
+		got.Unsure = unsureOf(r.packagesOf(read.unsure, now, anyFile))
 		ofNone := slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure)
 		got.countedOfNone = r.packagesOf(ofNone, now, func(file source.File) bool { return !file.Generated })
 	}
 	return got, nil
+}
+
+// unsureOf has these packages, and a place for what findUnknown finds.
+func unsureOf(packages map[string]bool) balance.Unsure {
+	return balance.Unsure{Packages: packages, Couplings: map[balance.Ends]bool{}, OnlyRead: map[balance.Ends]bool{}, Lacking: map[balance.Ends]bool{}, Hidden: map[balance.Ends]bool{}}
 }
 
 // foundSince leaves out of what the configuration excludes and the revision lacks, in its note, what is there now: the files that no
