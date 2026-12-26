@@ -118,6 +118,7 @@ export async function browserAt(hash, ...answers) {
     let now = 0;
     let scroll = 0;
     const asked = [];
+    const left = [];
     let lines = () => new Error('no lines');
     const moveTo = place => { now = place; setImmediate(() => listeners.popstate({})); };
     empty();
@@ -142,9 +143,13 @@ export async function browserAt(hash, ...answers) {
             replaceState(state, _, value = entries[now].hash) { entries[now] = { hash: value, state }; },
             back() { moveTo(now - 1); },
         },
-        fetch: async address => {
+        fetch: async (address, { signal } = {}) => {
             if (address !== '/api/panel') asked.push(address);
+            let isAnswered = false;
+            signal?.addEventListener('abort', () => { if (!isAnswered) left.push(address); });
             await wait;
+            if (signal?.aborted) throw new Error('it was left');
+            isAnswered = true;
             const answer = address !== '/api/panel' ? lines(address) : (answers.length > 1 ? answers.shift() : answers[0]);
             if (answer instanceof Error) throw answer;
             const headers = { get: () => (answer.document ? 'application/json' : 'text/plain; charset=utf-8') }; // of what is refused
@@ -201,6 +206,8 @@ export async function browserAt(hash, ...answers) {
         givesLines: answer => { lines = answer; },
         /** The addresses of the lines that were asked for. */
         get asked() { return asked; },
+        /** Those of the requests that were left before their answer. */
+        get left() { return left; },
         slow: () => { let answer; wait = new Promise(done => { answer = done; }); return answer; },
         settle: later,
         get hash() { return location.hash; },

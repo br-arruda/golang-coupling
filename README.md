@@ -441,7 +441,14 @@ may reach, as `--impact` finds it: the packages that depend on it directly, thos
 others, the farthest, and the path by which the change goes to the one that is chosen. Those that depend
 on it directly are by name, or the strongest first. A search may stop at a number of steps, and then says
 that its numbers are lower bounds. The page shows the command that prints the same answer, for you to keep
-it in a file. The history of the grade is still to come.
+it in a file.
+
+The history says whether the grade changed, between which commits, and what changed with it: the numbers
+and the issues, by their names, that are not the same at a commit and at the one before. Its points are
+those that `--history` prints. The page opens at once, and the commits are analyzed one at a time from
+the first time that it is opened, with about how long is left; nothing is written in the repository. A
+commit there opens the project as it was then, in every page of the panel: each says which commit it is,
+and has a link back to the same page of the project now, and to the commits before and after it.
 
 The command serves the pages itself, from the binary and with no network, to this machine alone, until
 Ctrl+C. It opens the browser unless you say `--no-open`, and uses the port 3000 unless you say

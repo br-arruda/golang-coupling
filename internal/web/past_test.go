@@ -375,7 +375,7 @@ func TestACommitIsToldWithTheTimeThatItsAnalysisMayTakeAndIsNotAnalyzedForThat(t
 		_ = json.Unmarshal(askAt(server, "/at/"+name+"/api/commit").Body.Bytes(), &told)
 		return told
 	}
-	want := commitAnswer{nameOf(1), nameOf(1)[:shortName], "2026-05-03", 60}
+	want := commitAnswer{nameOf(1), nameOf(1)[:shortName], "2026-05-03", nameOf(0)[:shortName], nameOf(2)[:shortName], false, 60}
 	if got := about(nameOf(1)[:shortName]); got != want || len(past.done()) != 0 {
 		t.Errorf("a commit is told as %+v, with %d analyses, want %+v and none", got, len(past.done()), want)
 	}
@@ -385,6 +385,34 @@ func TestACommitIsToldWithTheTimeThatItsAnalysisMayTakeAndIsNotAnalyzedForThat(t
 	}
 	if got := about(nameOf(2)); got.Seconds != 1 {
 		t.Errorf("after a fast analysis the next one is to take %d seconds, want 1", got.Seconds)
+	}
+	for number, want := range map[int][2]string{0: {"", nameOf(2)[:shortName]}, 1: {nameOf(0)[:shortName], nameOf(2)[:shortName]}, 2: {nameOf(0)[:shortName], ""}} {
+		if got := about(nameOf(number)); got.Earlier != want[0] || got.Later != want[1] {
+			t.Errorf("the points beside the commit %d are %q and %q, want %q", number, got.Earlier, got.Later, want)
+		}
+	}
+}
+
+func TestTheTimeThatIsLeftFollowsTheAnalysesOfTheHistoryAndGrowsWithTheOneThatRuns(t *testing.T) {
+	const slack = time.Second // of the test itself
+	running := &job{}
+	for what, test := range map[string]struct {
+		past *revisions
+		ran  time.Duration
+		left int
+		want time.Duration
+	}{
+		"nothing is left":                                    {&revisions{took: time.Minute, running: running}, time.Second, 0, 0},
+		"none was made, by the analysis of now":              {&revisions{took: time.Minute}, 0, 12, 12 * time.Minute},
+		"the first runs":                                     {&revisions{took: time.Minute, running: running}, 20 * time.Second, 3, 160 * time.Second},
+		"the first takes longer than that of now":            {&revisions{took: time.Minute, running: running}, 5 * time.Minute, 3, 10*time.Minute + 30*time.Second},
+		"two were made, each slower than that of now":        {&revisions{took: time.Second, spent: 4 * time.Minute, done: map[string]error{"a": nil, "b": nil}}, 0, 3, 6 * time.Minute},
+		"the last runs for longer than the ones before took": {&revisions{spent: 4 * time.Minute, done: map[string]error{"a": nil, "b": nil}, running: running}, 5 * time.Minute, 1, 30 * time.Second},
+	} {
+		test.past.began = time.Now().Add(-test.ran)
+		if got := test.past.wait(test.left); got > test.want+slack || got < test.want-slack {
+			t.Errorf("when %s, %v are left, want %v", what, got, test.want)
+		}
 	}
 }
 

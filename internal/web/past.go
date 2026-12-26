@@ -326,17 +326,25 @@ func (r *revisions) history() (historyAnswer, error) {
 	return told, err
 }
 
-// wait is about how long so many analyses take from now, of which one may run already.
+// wait is about how long so many analyses take from now, of which one may run already: by the time that the others took and, before there is
+// one, by that of now. One that runs for longer than that says that the machine has more to do, or the project was larger, so what is left
+// grows with it.
 func (r *revisions) wait(count int) time.Duration {
-	each := r.took
-	if len(r.done) > 0 {
-		each = r.spent / time.Duration(len(r.done))
+	if count == 0 {
+		return 0
 	}
-	all := each * time.Duration(count)
-	if r.running != nil && count > 0 {
-		all -= min(time.Since(r.began), each)
+	each, done := r.took, time.Duration(len(r.done))
+	if done > 0 {
+		each = r.spent / done
 	}
-	return all
+	if r.running == nil {
+		return each * time.Duration(count)
+	}
+	runs := time.Since(r.began)
+	if runs > each {
+		each = (r.spent + runs) / (done + 1)
+	}
+	return each*time.Duration(count-1) + max(each-runs, runs/10)
 }
 
 // commitAnswer is what a page says of a revision while it waits for it.
@@ -344,6 +352,11 @@ type commitAnswer struct {
 	Commit string `json:"commit"`
 	Short  string `json:"short"`
 	Day    string `json:"day"`
+	// Earlier and Later are the points of the history on each side of it, by the names that an address has, and empty at each end.
+	Earlier string `json:"earlier,omitempty"`
+	Later   string `json:"later,omitempty"`
+	// IsPoint says that the history has it too.
+	IsPoint bool `json:"is_point,omitempty"`
 	// Seconds is about how long its analysis takes, and is absent when it is there.
 	Seconds int `json:"seconds,omitempty"`
 }
@@ -356,7 +369,18 @@ func (r *revisions) about(ctx context.Context, name string) (commitAnswer, *refu
 	}
 	r.Lock()
 	defer r.Unlock()
-	told := commitAnswer{Commit: commit.Name, Short: commit.Name[:shortName], Day: commit.Date.UTC().Format(time.DateOnly)}
+	told := commitAnswer{Commit: commit.Name, Short: commit.Name[:shortName], Day: commit.Date.UTC().Format(time.DateOnly), IsPoint: commit.IsPoint}
+	isAfter := false
+	for _, each := range r.commits {
+		switch {
+		case each.Name == commit.Name:
+			isAfter = true
+		case each.IsPoint && !isAfter:
+			told.Earlier = each.Name[:shortName]
+		case each.IsPoint && told.Later == "":
+			told.Later = each.Name[:shortName]
+		}
+	}
 	if slices.ContainsFunc(r.kept, func(each *revision) bool { return each.commit == commit.Name }) {
 		return told, nil
 	}

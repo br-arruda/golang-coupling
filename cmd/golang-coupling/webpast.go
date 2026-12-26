@@ -21,12 +21,16 @@ type panelPast struct {
 
 	sync.Mutex
 	taken *taken
+	// issues are those of each point, by its commit, and history is the document of what was analyzed until now, nil when there is more: a
+	// page asks for it each second, and to compare the issues of a large project takes a moment.
+	issues  map[string]output.IssuesAt
+	history []byte
 }
 
 // Read gives the commits of the window, of which the points are those that --history takes with no number.
 func (p *panelPast) Read() ([]web.Commit, error) {
 	if p.asked.analysis.WithoutHistory {
-		return nil, errors.New("the panel was started with --no-git, and git has the commits")
+		return nil, errors.New("the panel was started with --no-git, and git has the commits; start it again without that flag")
 	}
 	found, err := analysis.SeriesOf(p.asked.analysis, defaultPoints)
 	if err != nil {
@@ -34,7 +38,7 @@ func (p *panelPast) Read() ([]web.Commit, error) {
 	}
 	p.Lock()
 	defer p.Unlock()
-	p.taken = takenOf(found)
+	p.taken, p.issues = takenOf(found), map[string]output.IssuesAt{}
 	var all []web.Commit
 	for _, each := range found.All {
 		all = append(all, web.Commit{Name: each.Name, Date: each.Date, IsPoint: p.taken.isPoint(each)})
@@ -63,7 +67,10 @@ func (p *panelPast) Analyze(commit string) (web.Analyzed, error) {
 		made = made.WithLines()
 		p.Lock()
 		defer p.Unlock()
-		p.taken.points[commit] = pointOf(moment, got)
+		p.taken.points[commit], p.history = pointOf(moment, got), nil
+		if p.taken.isPoint(moment) {
+			p.issues[commit] = output.NewIssuesAt(output.Summary{Project: got.Project, Report: got.Report})
+		}
 		return nil
 	})
 	if lost == nil {
@@ -73,6 +80,7 @@ func (p *panelPast) Analyze(commit string) (web.Analyzed, error) {
 		p.Lock()
 		defer p.Unlock()
 		p.taken.lose(moment, lost)
+		p.history = nil
 		return web.Analyzed{}, errors.New(p.taken.lost[commit])
 	}
 	return made, nil
@@ -82,11 +90,18 @@ func (p *panelPast) Analyze(commit string) (web.Analyzed, error) {
 func (p *panelPast) History() ([]byte, error) {
 	p.Lock()
 	defer p.Unlock()
-	document := output.PanelHistory{Name: p.name, SeriesJSON: output.SeriesJSON{Series: p.taken.series(), Version: ownVersion()}}
+	if p.history != nil {
+		return p.history, nil
+	}
+	document := output.PanelHistory{Name: p.name, Issues: p.issues, SeriesJSON: output.SeriesJSON{Series: p.taken.series(), Version: ownVersion()}}
 	for _, each := range p.taken.found.Moments {
-		document.Taken = append(document.Taken, output.CommitAt{Commit: each.Name, Date: each.Date})
+		place := slices.IndexFunc(p.taken.found.All, func(other analysis.Moment) bool { return other.Name == each.Name })
+		document.Taken = append(document.Taken, output.CommitTaken{CommitAt: output.CommitAt{Commit: each.Name, Date: each.Date}, Place: place})
 	}
 	var text bytes.Buffer
-	err := document.Write(&text)
-	return text.Bytes(), err
+	if err := document.Write(&text); err != nil {
+		return nil, err
+	}
+	p.history = text.Bytes()
+	return p.history, nil
 }

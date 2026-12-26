@@ -2,9 +2,10 @@ import { couplingsPage } from './couplings.mjs';
 import { el, pathParts, withCode } from './dom.mjs';
 import { issuePage, issuesOf, issuesPage, noIssue } from './issues.mjs';
 import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, nameWithLinks, packages, page, project, seeTheIssues, showAll, ways, withNumber, withSectionOf } from './parts.mjs';
+import { historyPage } from './history.mjs';
 import { impactPage } from './impact.mjs';
 import { reportPage } from './report.mjs';
-import { addressOf, couplingsAddress, couplingsOf, impactOf } from './route.mjs';
+import { addressOf, couplingsAddress, couplingsOf, historyAddress, impactOf } from './route.mjs';
 import { nameIn, search } from './search.mjs';
 import { inRanking, startPage } from './start.mjs';
 
@@ -39,6 +40,8 @@ function drawnFor(panel, route, open = [], code = new Map(), answer = {}, screen
         return impactPage(panel, route, open, answer, screen);
     case 'start':
         return startPage(panel, route.value, open);
+    case 'history':
+        return route.value ? missing(panel) : historyPage(panel, answer, open);
     case 'search':
         return searchPage(panel, route.value, open);
     default:
@@ -70,7 +73,9 @@ function overview(panel, open) {
         el('div', { class: 'columns' },
             packagesSection(panel, panel.directories[0], open, summary.internal_couplings === 0 ? noCoupling() : null),
             unseenSection(panel, open)),
-        el('footer', { class: 'quiet' }, `golang-coupling ${panel.analyzer_version}. The panel shows the project as it was when the command started: run it again to see a change.`));
+        el('footer', { class: 'quiet' }, `golang-coupling ${panel.analyzer_version}. ${panel.revision
+            ? 'This is the project as that commit has it, analyzed with the configuration of now and the history before it.'
+            : 'The panel shows the project as it was when the command started: run it again to see a change.'}`));
 }
 
 function gradeSection(panel) {
@@ -93,6 +98,7 @@ function gradeSection(panel) {
                     el('a', { href: addressOf('issues') }, seeTheIssues(panel))),
                 el('li', null, el('a', { href: addressOf('start') }, 'See where to start')),
                 summary.internal_couplings === 0 ? null : el('li', null, el('a', { href: couplingsAddress() }, 'See the couplings between the packages')),
+                el('li', null, el('a', { href: historyAddress() }, 'See the history of the grade')),
                 el('li', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed')),
                 el('li', null, el('a', { href: addressOf('report') }, 'Read the whole report')))),
         el('div', { class: 'counts' },

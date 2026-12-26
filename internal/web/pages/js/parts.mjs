@@ -44,8 +44,12 @@ export function nameWithLinks(name, above) {
     return [...links, pathParts(parts.slice(from).join('/'))];
 }
 
+/** The commit that a page has the project at, in words. */
+export const revisionInWords = ({ short, day }) => `The project at ${short}, of ${day}`;
+
 export function page(panel, title, content, said = '') {
-    return { title: `${title} · ${panel.project} · golang-coupling`, content, said };
+    const { project: name, revision } = panel;
+    return { title: `${title}${revision ? ` at ${revision.short}` : ''} · ${name} · golang-coupling`, content, said: revision ? `${revisionInWords(revision)}. ${said}`.trim() : said };
 }
 
 /** A page in the place of the one that the address is of, whose sections are not known to be missing. */
@@ -57,7 +61,7 @@ export const sectionIn = (content, name) => ['h2', 'h3', '.ranked'].flatMap(whic
 
 const VIEWS = {
     overview: 'The first page', directory: 'The page of this directory', package: 'The page of this package', issues: 'The list of issues',
-    issue: 'The page of this issue', report: 'This report', start: 'The page “Where to start”', search: 'The search', couplings: 'This page of couplings', impact: 'This page of what a change may reach',
+    issue: 'The page of this issue', report: 'This report', start: 'The page “Where to start”', search: 'The search', couplings: 'This page of couplings', impact: 'This page of what a change may reach', history: 'The page of the history',
 };
 
 /** The page of a route, which says that the address names a section that the page does not have, when it does, and has apart what it
@@ -74,7 +78,7 @@ export function missing(panel, name, next = el('a', { href: addressOf('overview'
     const title = name ? `${name} is not in this analysis` : 'There is no such page';
     return withoutParts(page(panel, title, el('div', { class: 'page narrow' },
         name ? heading(pathParts(name), ' is not in this analysis') : heading(title),
-        name ? el('p', null, `The address may be of another project, or of an older analysis. This one is of ${panel.project}.`) : null,
+        name ? el('p', null, panel.revision ? `The project may not have had it at ${panel.revision.short}, of ${panel.revision.day}.` : `The address may be of another project, or of an older analysis. This one is of ${panel.project}.`) : null,
         el('p', null, next))));
 }
 

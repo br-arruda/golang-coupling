@@ -30,10 +30,10 @@ function declared(selector, part = whole) {
 test('the links of the first page are rows of a list, each as high as a row and none over another', () => {
     const why = panel => all(pageOf(panel, { view: 'overview', value: '' }).content, 'div').find(each => each.attributes.class === 'why');
     const waysOf = panel => all(why(panel), 'ul').find(each => each.attributes.class === 'ways').children.map(text);
-    assert.deepEqual(waysOf(shop()), ['See the 7 issues, the worst first', 'See where to start', 'See the couplings between the packages', 'See what was not analyzed', 'Read the whole report']);
+    assert.deepEqual(waysOf(shop()), ['See the 7 issues, the worst first', 'See where to start', 'See the couplings between the packages', 'See the history of the grade', 'See what was not analyzed', 'Read the whole report']);
     const clean = shop({ total_issues: 0, issues: [] });
-    assert.deepEqual(waysOf(clean), ['See where to start', 'See the couplings between the packages', 'See what was not analyzed', 'Read the whole report']);
-    assert.equal(all(why(clean), 'a').length, 4, 'no link in the text above the rows, whose area would be over theirs');
+    assert.deepEqual(waysOf(clean), ['See where to start', 'See the couplings between the packages', 'See the history of the grade', 'See what was not analyzed', 'Read the whole report']);
+    assert.equal(all(why(clean), 'a').length, 5, 'no link in the text above the rows, whose area would be over theirs');
     const { display, 'min-height': height } = declared('.ways a');
     assert.deepEqual([display, height], ['inline-flex', 'var(--row)']);
 });

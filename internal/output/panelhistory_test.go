@@ -1,0 +1,240 @@
+package output
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
+)
+
+// commitNamed is the whole name of a commit whose short one is this letter twelve times.
+func commitNamed(letter string) string { return strings.Repeat(letter, 40) }
+
+// at is a state of the project at a commit: a grade with its issues, a reason why there is none, or none of the two when it waits.
+type at struct {
+	letter string
+	place  int
+	report *balance.Report
+	lost   string
+}
+
+func graded(grade balance.Grade, why string, issues ...balance.Issue) *balance.Report {
+	return &balance.Report{Grade: grade, Score: 1, InternalCouplings: 20, Issues: issues, Reason: balance.Reason{Summary: why}}
+}
+
+func historyWith(t *testing.T, months int, all ...at) (told panelHistoryDocument) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(historyText(t, months, all...)), &told); err != nil {
+		t.Fatal(err)
+	}
+	return told
+}
+
+func historyText(t *testing.T, months int, all ...at) string {
+	t.Helper()
+	made := PanelHistory{Name: "shop", Issues: map[string]IssuesAt{}}
+	made.Months, made.Commits = months, 40
+	for day, each := range all {
+		commit := CommitAt{commitNamed(each.letter), time.Date(2026, time.July, day+1, 12, 0, 0, 0, time.UTC)}
+		made.Taken = append(made.Taken, CommitTaken{commit, each.place})
+		if each.report != nil {
+			project := analyzed(module)
+			project.AddPackage(in("a"))
+			summary := Summary{Name: "shop", Project: project, Report: *each.report}
+			made.Points = append(made.Points, NewPoint(commit.Commit, commit.Date, summary, balance.History{}))
+			made.Issues[commit.Commit] = NewIssuesAt(summary)
+		} else if each.lost != "" {
+			made.Skipped = append(made.Skipped, Skipped{commit.Commit, commit.Date, each.lost})
+		}
+	}
+	var text strings.Builder
+	if err := made.Write(&text); err != nil {
+		t.Fatal(err)
+	}
+	return text.String()
+}
+
+func TestTheHistoryOfThePanelSaysFirstWhetherTheGradeChangedAndWhen(t *testing.T) {
+	a, b := graded(balance.GradeA, ""), graded(balance.GradeB, "")
+	for _, test := range []struct {
+		all     []at
+		want    string
+		changes []string
+	}{
+		{[]at{{"a", 0, a, ""}, {"b", 1, a, ""}}, "The grade is A at all 2 commits.", nil},
+		{[]at{{"a", 0, b, ""}, {"b", 12, a, ""}, {"c", 13, a, ""}},
+			"The grade went from B to A between aaaaaaaaaaaa of 2026-07-01 and bbbbbbbbbbbb of 2026-07-02, with 11 commits between the two that were not analyzed.",
+			[]string{"bbbbbbbbbbbb: From B to A between aaaaaaaaaaaa of 2026-07-01 and bbbbbbbbbbbb of 2026-07-02, with 11 commits between the two that were not analyzed"}},
+		{[]at{{"a", 0, b, ""}, {"b", 1, a, ""}, {"c", 3, b, ""}}, "The grade changed 2 times, and is B at the newest commit.", []string{
+			"cccccccccccc: From A to B between bbbbbbbbbbbb of 2026-07-02 and cccccccccccc of 2026-07-03, with 1 commit between the two that was not analyzed",
+			"bbbbbbbbbbbb: From B to A between aaaaaaaaaaaa of 2026-07-01 and bbbbbbbbbbbb of 2026-07-02"}},
+		{[]at{{"a", 0, a, ""}, {"b", 1, nil, "it has no go.mod"}, {"c", 2, a, ""}}, "The grade is A at the 2 commits that could be analyzed.", nil},
+		{[]at{{"a", 0, nil, "it has no go.mod"}, {"b", 1, a, ""}}, "The grade is A at the only commit that could be analyzed.", nil},
+		{[]at{{"a", 0, nil, "it has no go.mod"}, {"b", 1, nil, "it has no go.mod"}}, "No commit could be analyzed, so nothing is known of the grade.", nil},
+		{[]at{{"a", 0, a, ""}}, "There is one commit to show, so there is no change to tell. The grade at it is A.", nil},
+		{[]at{{"a", 0, nil, ""}, {"b", 1, nil, ""}}, "No commit was analyzed yet, so nothing is known of the grade.", nil},
+		{[]at{{"a", 0, nil, ""}, {"b", 1, nil, ""}, {"c", 2, a, ""}}, "So far, with 1 of 3 commits analyzed, the grade is A at that one.", nil},
+		{[]at{{"a", 0, nil, ""}, {"b", 1, a, ""}, {"c", 2, a, ""}}, "So far, with 2 of 3 commits analyzed, the grade is A at each of them.", nil},
+		{[]at{{"a", 0, nil, ""}, {"b", 1, nil, "lost"}, {"c", 2, a, ""}}, "So far, with 2 of 3 commits analyzed, the grade is A at the only commit that could be analyzed.", nil},
+		{[]at{{"a", 0, b, ""}, {"b", 1, nil, ""}, {"c", 2, a, ""}}, // a person chose the oldest before its turn
+			"So far, with 2 of 3 commits analyzed, the grade went from B to A between aaaaaaaaaaaa of 2026-07-01 and cccccccccccc of 2026-07-03, with 1 commit between the two that was not analyzed.",
+			[]string{"cccccccccccc: From B to A between aaaaaaaaaaaa of 2026-07-01 and cccccccccccc of 2026-07-03, with 1 commit between the two that was not analyzed"}},
+	} {
+		told := historyWith(t, 6, test.all...)
+		var changes []string
+		for _, each := range told.Changes {
+			changes = append(changes, each.Short+": "+each.Text)
+		}
+		if told.Answer != test.want || !slices.Equal(changes, test.changes) {
+			t.Errorf("the history of %v says\n%s\n%s\nwant\n%s\n%s", test.all, told.Answer, strings.Join(changes, "\n"), test.want, strings.Join(test.changes, "\n"))
+		}
+	}
+}
+
+func TestACommitOfTheHistoryOfThePanelTellsWhatDiffersFromTheOneBefore(t *testing.T) {
+	issue := func(severity balance.Severity, target string, score float64) balance.Issue {
+		return balance.Issue{Kind: balance.GlobalComplexity, Severity: severity, Source: in("a").ImportPath, Target: target, Score: score}
+	}
+	god := func(count string, times float64) balance.Issue {
+		return balance.Issue{Kind: balance.HighEfferentCoupling, Severity: balance.Medium, Source: in("a").ImportPath, Target: count, TimesLimit: times}
+	}
+	told := historyWith(t, 6,
+		at{"a", 0, graded(balance.GradeB, "One is high.", issue(balance.High, "gone", 0.1), issue(balance.High, "milder", 0.2), issue(balance.Low, "same", 0.5), god("20 dependencies", 1)), ""},
+		at{"b", 4, graded(balance.GradeA, "None is high.", issue(balance.Low, "milder", 0.4), issue(balance.Low, "same", 0.5), issue(balance.Low, "come", 0.5), god("25 dependencies", 1.25)), ""},
+		at{"c", 5, graded(balance.GradeA, "None is high.", issue(balance.Low, "milder", 0.4), issue(balance.Low, "same", 0.5), issue(balance.Low, "come", 0.5), god("25 dependencies", 1.25)), ""},
+	)
+	newest, middle, oldest := told.Commits[0], told.Commits[1], told.Commits[2]
+	if newest.Short != "cccccccccccc" || newest.Step == nil || len(newest.Step.Numbers) != 0 || newest.Step.Issues != "" || newest.Step.Grade != nil {
+		t.Errorf("the newest commit comes first, and says nothing differs; it is %+v with %+v", newest, newest.Step)
+	}
+	if oldest.Step != nil || !strings.Contains(oldest.NoStep, "none to compare it with") || oldest.Grade != "B" {
+		t.Errorf("the oldest is told as %+v", oldest)
+	}
+	if want := "Balance score 1.000 · 1 package · 20 couplings · 4 issues: 1 Medium, 3 Low"; middle.Numbers != want {
+		t.Errorf("the numbers of a commit are %q, want %q", middle.Numbers, want)
+	}
+	step := middle.Step
+	if want := "What differs from aaaaaaaaaaaa, the one before here, with 3 commits between the two"; step.From != want {
+		t.Errorf("the step is %q, want %q", step.From, want)
+	}
+	if want := []string{"High 2 → 0 (-2)", "Low 1 → 3 (+2)"}; !slices.Equal(step.Numbers, want) {
+		t.Errorf("the numbers that differ are %q, want %q", step.Numbers, want)
+	}
+	if want := (panelGradeStep{"The grade went from B to A.", "One is high.", "None is high."}); step.Grade == nil || *step.Grade != want {
+		t.Errorf("the grade differs as %+v, want %+v", step.Grade, want)
+	}
+	if want := "Issues that differ: 1 only here, 1 only in the one before, 1 worse here, 1 milder here"; step.Issues != want {
+		t.Errorf("the issues are told as %q, want %q", step.Issues, want)
+	}
+	var lines []string
+	for _, list := range step.Lists {
+		for _, each := range list.Issues {
+			lines = append(lines, fmt.Sprintf("%s at %s| %s %s → %s (%s)", list.Title, list.Short, each.Severity, each.Source, each.Target, each.Was))
+		}
+	}
+	want := []string{
+		"In this list and not in the one before: 1 at bbbbbbbbbbbb| Low example.com/shop/a → come ()",
+		"In the one before and not in this list: 1 at aaaaaaaaaaaa| High example.com/shop/a → gone ()",
+		"In both, and worse here: 1 at bbbbbbbbbbbb| Medium example.com/shop/a → 25 dependencies (It was 20 dependencies)",
+		"In both, and milder here: 1 at bbbbbbbbbbbb| Low example.com/shop/a → milder (It was High · Score 0.20 → 0.40)",
+	}
+	if !slices.Equal(lines, want) {
+		t.Errorf("the issues that differ are\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
+	}
+	if id := step.Lists[0].Issues[0].ID; id != identifierOf(issue(balance.Low, "come", 0).Key()) {
+		t.Errorf("an issue has the name %s, by which its page does not find it", id)
+	}
+	if want := []string{"High 2 → 0 (-2)", "Low 1 → 3 (+2)"}; !slices.Equal(told.Whole, want) {
+		t.Errorf("from the oldest to the newest %q differ, want %q", told.Whole, want)
+	}
+}
+
+func TestACommitIsComparedOnlyWithTheOneThatComesBeforeItInTheHistory(t *testing.T) {
+	a := graded(balance.GradeA, "")
+	told := historyWith(t, 6, at{"a", 0, a, ""}, at{"b", 1, nil, ""}, at{"c", 2, a, ""}, at{"d", 3, nil, "it has no `go.mod`"}, at{"e", 4, a, ""})
+	if step := told.Commits[0].Step; step == nil || !strings.HasPrefix(step.From, "What differs from cccccccccccc, the one before here, with 1 commit") {
+		t.Errorf("past a commit that could not be analyzed the step is %+v", step)
+	}
+	if lost := told.Commits[1]; lost.Why == "" || lost.Step != nil || lost.NoStep != "" || lost.Grade != "" {
+		t.Errorf("a commit that could not be analyzed is %+v", lost)
+	}
+	if early := told.Commits[2]; early.Step != nil || !strings.Contains(early.NoStep, "once that one is analyzed") {
+		t.Errorf("with the one before to come a commit says %+v", early)
+	}
+	if told.Whole != nil {
+		t.Errorf("before all are there the whole is %q", told.Whole)
+	}
+	none := historyWith(t, 6, at{"a", 0, nil, "lost"}, at{"b", 1, a, ""})
+	if !strings.Contains(none.Commits[0].NoStep, "None of the commits before it here could be analyzed") {
+		t.Errorf("with none before that could be analyzed a commit says %q", none.Commits[0].NoStep)
+	}
+}
+
+func TestTheHistoryOfThePanelSaysWhatItsCommitsAndNumbersAreBeforeThereIsAPoint(t *testing.T) {
+	made := PanelHistory{Name: "shop", Taken: []CommitTaken{{CommitAt{commitNamed("a"), time.Now()}, 0}}}
+	made.Months, made.Commits, made.Notes = 6, 40, []manifest.Note{{Name: "series-cut", Text: "It is shallow."}}
+	var text strings.Builder
+	if err := made.Write(&text); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"about":["1 of 40 commits of the branch in the last 6 months`, `"legend":["Couplings are those between packages`, `"area":"series-cut"`, `"changes":[]`} {
+		if !strings.Contains(text.String(), want) {
+			t.Errorf("the history has no %s in\n%s", want, text.String())
+		}
+	}
+	if strings.Contains(text.String(), `"series"`) {
+		t.Error("there is a series with no point")
+	}
+}
+
+// The pages are tested with what the server gives, and not with what somebody wrote that it gives. After a change that is wanted:
+//
+//	go test ./internal/output -run TestThePageOfTheHistoryIsTestedWithWhatThePanelIsGiven -write-answers
+func TestThePageOfTheHistoryIsTestedWithWhatThePanelIsGiven(t *testing.T) {
+	const name = "../web/testdata/histories.json"
+	issue := func(severity balance.Severity, target string) balance.Issue {
+		return balance.Issue{Kind: balance.GlobalComplexity, Severity: severity, Source: in("a").ImportPath, Target: target, Score: 0.5}
+	}
+	many := []balance.Issue{issue(balance.High, "gone")}
+	for i := range 23 {
+		many = append(many, issue(balance.Low, fmt.Sprintf("many/%02d", i)))
+	}
+	b := graded(balance.GradeB, "Driven by 1 high issue(s), of `a`.", many...)
+	a := graded(balance.GradeA, "No graded coupling issues.", issue(balance.Low, "come"))
+	more := graded(balance.GradeA, "No graded coupling issues.", issue(balance.Medium, "come"), issue(balance.Low, "other"))
+	answers := map[string]json.RawMessage{}
+	for title, all := range map[string][]at{
+		"whole":   {{"a", 0, b, ""}, {"b", 11, a, ""}, {"c", 12, more, ""}, {"d", 14, more, ""}},
+		"part":    {{"a", 0, nil, ""}, {"b", 11, nil, ""}, {"c", 12, more, ""}, {"d", 14, more, ""}},
+		"further": {{"a", 0, nil, ""}, {"b", 11, a, ""}, {"c", 12, more, ""}, {"d", 14, more, ""}},
+		"none":    {{"a", 0, nil, ""}, {"b", 11, nil, ""}, {"c", 12, nil, ""}, {"d", 14, nil, ""}},
+		"lost":    {{"a", 0, a, ""}, {"b", 1, nil, "the directory internal/shop did not exist"}, {"c", 2, a, ""}},
+		"twice":   {{"a", 0, a, ""}, {"b", 1, b, ""}, {"c", 2, a, ""}},
+		"one":     {{"a", 0, a, ""}},
+	} {
+		answers[title] = json.RawMessage(historyText(t, 6, all...))
+	}
+	want, err := json.MarshalIndent(answers, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, '\n')
+	if *writeAnswers {
+		if err := os.WriteFile(name, want, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Errorf("%s is not what the panel is given", name)
+	}
+}

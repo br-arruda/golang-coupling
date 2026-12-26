@@ -110,7 +110,7 @@ func TestThePanelTellsOfACommitWhatTheHistoryPrintsAndLeavesTheRepositoryAsItWas
 			}
 			shown = append(shown, each.Day)
 		}
-		if days := []string{"2026-05-03", "2026-07-02", "2026-08-01", "2026-08-29"}; !slices.Equal(shown, days) {
+		if days := []string{"2026-08-29", "2026-08-01", "2026-07-02", "2026-05-03"}; !slices.Equal(shown, days) {
 			t.Errorf("the panel shows the project at %q, want at %q", shown, days)
 		}
 		if now := fieldsOf(t, served.get(t, "/api/panel")); now["revision"] != nil {
@@ -185,7 +185,7 @@ func TestThePastOfThePanelSaysWhyThereIsNone(t *testing.T) {
 		args []string
 		says string
 	}{
-		{[]string{"--no-git", old}, "the panel was started with --no-git, and git has the commits"},
+		{[]string{"--no-git", old}, "the panel was started with --no-git, and git has the commits; start it again without that flag"},
 		{[]string{alone}, alone + " is not inside a git repository"},
 		{[]string{empty}, "the repository has no commit"},
 		{[]string{old}, "the repository has no commit in the last 6 months; the last one is of 2010-01-01"},
@@ -345,6 +345,7 @@ func TestTheHistoryOfThePanelGrowsAsItsCommitsAreAnalyzed(t *testing.T) {
 			lost++
 		}
 		told := history()
+		slices.Reverse(told.Commits) // they come from the newest
 		for at, commit := range told.Commits {
 			if isThere := commit.Point != nil || commit.Why != ""; isThere != (at >= i) || commit.Point != nil && commit.Why != "" {
 				t.Errorf("once the last %d are analyzed the commit %d is told as %+v", len(commits)-i, at, commit)

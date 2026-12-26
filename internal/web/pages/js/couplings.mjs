@@ -1,8 +1,8 @@
 import { el, pathParts, withPaths } from './dom.mjs';
 import { PICTURE, besideTheRest, chosenFrame, current, isDrawn, isHigh, linkInPicture, looksOfSubject, markChosen, notLoaded, nothingChosen, pictureFrame } from './frames.mjs';
-import { FIRST_OF_A_LIST, NOT_KNOWN, count, heading, isRoot, listOf, nameInWords, nameWithLinks, page, packages, project, ways, withNumber } from './parts.mjs';
+import { FIRST_OF_A_LIST, NOT_KNOWN, count, heading, isRoot, listOf, nameInWords, nameWithLinks, page, packages, project, revisionInWords, ways, withNumber } from './parts.mjs';
 import { drawingOf, kindOf, pictureOf, sampleOf, sampleOfBox } from './picture.mjs';
-import { addressOf, couplingsAddress, couplingsOf, impactOf } from './route.mjs';
+import { addressOf, couplingsAddress, couplingsOf, givenAt, impactOf } from './route.mjs';
 import { waitingPage } from './waiting.mjs';
 
 const FILTERS = 'filters';
@@ -43,7 +43,7 @@ function pageOfCouplings(shown) {
         besideTheRest(chosen, [
             picture ? (isNarrow ? [list, picture] : [picture, list]) : [list.slice(0, 1), noPicture(shown), list.slice(1)],
             picture || graph.picture.couplings.length ? directoriesIn(graph, 'Directories inside') : null,
-            saveSection(graph, picture),
+            saveSection(shown, picture),
         ], chosenSection(shown, chosen))), none ? `${none.text} ${graph.summary}` : graph.summary);
     return { ...drawnPage, none: none?.text, whyNot: section => (section === PICTURE ? noPictureInWords(graph, places) : undefined) };
 }
@@ -140,12 +140,12 @@ function keyOf({ levels }, { nodes, couplings }, { boxes, lines }) {
 export function drawingFor(panel, graph, places) {
     const { project: name, title, summary, filters, picture } = graph;
     const chosen = filters.filter(each => each.chosen).map(each => `${NAMES[each.name]}: ${valueInWords(each.name, each.chosen)}`);
-    const texts = [name, summary, chosen.length ? `Filters. ${chosen.join('. ')}.` : '', picture.text ?? '', 'An arrow goes from a package to what it relies on.'];
+    const texts = [name, panel.revision && `${revisionInWords(panel.revision)}.`, summary, chosen.length ? `Filters. ${chosen.join('. ')}.` : '', picture.text ?? '', 'An arrow goes from a package to what it relies on.'];
     return drawingOf(graph, places, [title, ...texts.filter(Boolean)], keyOf(panel, graph, places));
 }
 
 /** The name of a file with these couplings, before its extension. */
-export const fileNameOf = ({ scope }) => ['couplings', ...(scope.package ?? scope.directory ?? '').split(/[^\w.-]+/)].filter(each => each && each !== '.').join('-');
+export const fileNameOf = ({ revision }, { scope }) => ['couplings', ...(scope.package ?? scope.directory ?? '').split(/[^\w.-]+/), ...(revision ? ['at', revision.short] : [])].filter(each => each && each !== '.').join('-');
 
 function noPictureInWords({ picture }, places) {
     return places?.why ? 'The picture could not be drawn.' : `There is no picture. ${picture.text ?? ''}`.trim();
@@ -354,9 +354,9 @@ function aboutNode(panel, graph, node) {
     ];
 }
 
-function saveSection(graph, hasPicture) {
-    const name = fileNameOf(graph);
+function saveSection({ panel, graph }, hasPicture) {
+    const name = fileNameOf(panel, graph);
     return el('section', { class: 'save', 'aria-labelledby': 'save' }, el('h2', { id: 'save' }, 'Save'),
         hasPicture ? el('button', { type: 'button', 'data-does': 'save' }, 'Save the picture (SVG)') : null,
-        ways(['Save these couplings (JSON)', requestOf(graph.query), `${name}.json`]));
+        ways(['Save these couplings (JSON)', givenAt(requestOf(graph.query)), `${name}.json`]));
 }

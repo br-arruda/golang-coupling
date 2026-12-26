@@ -495,8 +495,8 @@ test('the drawing for a file is whole and says what it shows', async () => {
     const words = text(drawing);
     for (const want of ['The couplings of the whole project', 'shop', '2 couplings between 3 packages.', 'Filters. Strength: Contract.', 'Loose Coupling: What Loose Coupling is', './internal/order']) assert.ok(words.includes(want), `${want} in ${words}`);
     assert.equal(all(drawing, 'a').length, 0);
-    assert.equal(fileNameOf(small('directory=internal%2Forder')), 'couplings-internal-order');
-    assert.equal(fileNameOf(graph), 'couplings');
+    assert.equal(fileNameOf({}, small('directory=internal%2Forder')), 'couplings-internal-order');
+    assert.equal(fileNameOf({}, graph), 'couplings');
 });
 
 /** Points along a line of a picture, near enough to each other for none of it to be missed. */

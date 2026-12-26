@@ -95,6 +95,12 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 48px; }
 .title > .ways { margin-bottom: 4px; }
 .notice { padding: 12px 16px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
 
+/* Above every page of the project at a commit, which is not the project now. */
+.at-commit { display: flex; flex-wrap: wrap; align-items: center; gap: 0 32px; margin-bottom: 24px; padding: 8px 16px; background: var(--raised); border: 1px solid var(--edge); border-radius: 6px; }
+.at-commit ul { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.at-commit li > a, .at-commit li > span { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); }
+.at-commit li > span { color: var(--quiet); }
+
 button { justify-self: start; min-width: 44px; min-height: 44px; padding: 0 16px; font: inherit; font-weight: 600; color: var(--text); background: var(--raised); border: 1px solid var(--edge); border-radius: 6px; cursor: pointer; }
 button:hover { border-color: var(--text); }
 button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); cursor: progress; }
@@ -348,6 +354,23 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .key li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: start; }
 .sample { margin-top: 2px; }
 
+/* The history: when the grade changed, and a block for each commit, with what differs from the one before. */
+.answer { max-width: 840px; font-weight: 600; }
+.moments { display: grid; gap: 16px; }
+.moment { display: grid; gap: 8px; max-width: 840px; padding: 8px 12px 12px; border: 1px solid var(--line); border-radius: 6px; }
+.moment > * { min-width: 0; }
+.moment h3 { font-size: 16px; color: var(--text); }
+.moment h3 a { display: inline-flex; align-items: center; min-height: var(--row); }
+.moment h3:focus { outline: 2px solid var(--link); outline-offset: 4px; border-radius: 2px; }
+.moment .standing { flex-wrap: nowrap; margin-top: 0; }
+.letter.small { width: 32px; height: 32px; font-size: 16px; font-weight: 600; }
+.moved { display: grid; gap: 4px; }
+.moved dl { display: grid; gap: 4px; }
+.moved dt { font-size: 14px; color: var(--quiet); }
+.differ h4, .grouped .total { padding: 8px 12px; font-size: 14px; }
+.differ { border-top: 1px solid var(--line); }
+.about-history p { max-width: 840px; font-size: 14px; }
+
 /* The report is read from its start to its end, with its contents above it, or beside it where there is room. */
 .report { display: grid; gap: 24px 32px; }
 .report > * { min-width: 0; }
@@ -435,6 +458,8 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .chosen.is-empty { display: block; border-color: var(--line); }
     /* It starts with the page, 93 px from the top of the screen, and all of it is on the screen from the first. */
     .from-the-top .chosen { max-height: calc(100vh - 109px); }
+    /* The band of a commit is above it, in one line, with 24 px below it. */
+    .at-commit + .page .from-the-top .chosen { max-height: calc(100vh - 187px); }
     .grade { grid-template-columns: auto 1fr auto; align-items: center; }
     .columns { grid-template-columns: 1fr 360px; }
     .report { grid-template-columns: 264px minmax(0, 1fr); }
