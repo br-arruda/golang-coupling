@@ -38,8 +38,9 @@ func TestTheReportHasThePackagesWithFilesFromElsewhereBelowThoseOfHighVolatility
 	expect(t, report, "\n### Packages with High Volatility\n\nNo package has High volatility.\n\n"+
 		"### Packages with Files from Other Directories\n\n"+
 		"The volatility of a package, and the grade, count the commits that changed these files where they were, but for those that are not counted. "+
-		"That a file is the same is inferred: a commit removed the one and added the other with the same text or, those with changes, all of it but the package clause, "+
-		"or the same name and nearly all of the lines. One is not counted with fewer lines, though most, or where another file of the project had them too.\n\n"+
+		"That a file is the same is inferred: a commit removed the one and added the other with the same text or, those with changes, the same name and nearly all of the lines. "+
+		"One that got another name too counts only with nothing but its package clause and its comments changed, and as the one file that left its directory and the one that came. "+
+		"None is counted with fewer lines, though most, or where another file of the project had them too.\n\n"+
 		"| Package | Files | Of These, Came Within the Window | Volatility | Without Their Commits There | With Those Not Counted |\n|---|---|---|---|---|---|\n"+
 		"| `./internal/order` | 6 | 2 from `./internal/old` (1 with changes); 1 from `../sale`; 1 from `./internal/old` (1 with changes), not counted | "+
 		"Medium (9 commits) | Low (2 commits) | High (40 commits) |\n\n"+

@@ -91,6 +91,55 @@ func TestAnIssueThatAMoveMadeLessSevereIsToldAsTheOneThatItWas(t *testing.T) {
 	wantSaidOnce(t, document, `"less_severe_issues": [`, `"new_issues": []`, `"resolved_issues": []`, `"area": "packages-from-elsewhere"`)
 }
 
+// The README lists the moves that are not followed. The report is silent of them, and a comparison with a revision before the move is what
+// shows them, as it goes by what the packages declare.
+func TestAMoveThatIsNotFollowedIsToldOnlyByTheComparison(t *testing.T) {
+	t.Parallel()
+	add := func(t *testing.T, root, name, text string) {
+		t.Helper()
+		write(t, filepath.Join(root, "cmd", "store", name), text)
+	}
+	whole := large("main", 250) + "\nfunc Version29() {}\n"
+	for name, moves := range map[string]func(t *testing.T, root string){
+		"another name beside another file": func(t *testing.T, root string) {
+			t.Helper()
+			git(t, root, "mv", "cmd/shop/commands.go", "cmd/store/all.go")
+			add(t, root, "all.go", "// Command store sells.\n"+whole)
+		},
+		"every function changed": func(t *testing.T, root string) {
+			t.Helper()
+			git(t, root, "mv", "cmd/shop/commands.go", "cmd/store/commands.go")
+			add(t, root, "commands.go", strings.ReplaceAll(whole, "() {}", "() { _ = 1 }"))
+		},
+		"split": func(t *testing.T, root string) {
+			t.Helper()
+			git(t, root, "rm", "--quiet", "cmd/shop/commands.go")
+			at := strings.Index(whole, "\nfunc F120()")
+			add(t, root, "some.go", whole[:at])
+			add(t, root, "others.go", "package main\n"+whole[at:])
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := largeCommand(t, "")
+			if err := os.MkdirAll(filepath.Join(root, "cmd", "store"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			git(t, root, "mv", "cmd/shop/main.go", "cmd/store/main.go")
+			moves(t, root)
+			git(t, root, "add", "--all")
+			git(t, root, "commit", "--quiet", "--message", "a move")
+
+			told, gate := succeed(t, root), succeed(t, "--check", "--baseline", "v1", root)
+
+			if strings.Contains(told, "from another directory") || strings.Contains(told, "Files from Other Directories") || !strings.Contains(told, " B (") {
+				t.Errorf("the report is\n%s\nwant the grade B and nothing of a move", told)
+			}
+			wantSaidOnce(t, gate, "\n  - [Low] (was High) God Package: ./cmd/store → 252 functions, 0 types\n", "1 package has its code from another directory of the baseline (./cmd/store came from ./cmd/shop)")
+		})
+	}
+}
+
 // With no revision to compare with, the grade is what a person sees. Where the files are the same it is the one that the project had, and
 // where nothing makes that certain the move may be all that made it.
 func TestEachOutputTellsWhereThePackageCameFromAndTheVolatilityWithAndWithoutThat(t *testing.T) {

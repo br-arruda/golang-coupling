@@ -40,7 +40,8 @@ level that the package would have `without_theirs` and `with_all_of_theirs`. The
 the files with `is_counted`, which are the same by their text or by nearly all of their lines. The others have most
 of the lines, or lines that another file had too: read them before you rest on them, as two files of one template look
 the same. `has_same_text` is false for a file that only its lines tell to be the same, or all but its package clause.
-It is inferred, and it is there only where the level is or would be another.
+It is inferred, and it is there only where the level is or would be another. Its absence is no proof that nothing
+moved: a file that got another name beside others, one split or joined, and a move in two commits are not found.
 
 ## The history, a baseline and a change
 

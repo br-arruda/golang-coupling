@@ -965,24 +965,47 @@ What it costs: the texts of the files that moved, and one list of the files of t
 takes as long as before on Helm, Jaeger and Grafana, and 8% more on gitea, 6.0 s in place of 5.6, where
 287 files of its migrations moved within the window.
 
-What is not followed, so that a package may still look more stable after it:
+What is not counted, so that a package may still look more stable after it. **A note tells these two**,
+where the level would be another by them:
 
-- a copy: the file that it was made from is still there;
-- a move made in two commits, by which a file is added in one and removed where it was in another;
-- a file that also got another name, unless it is the only one of its package and only its package
-  clause and its comments changed;
-- a file that was split in several, or joined with another;
-- an edit made on a branch beside the one that moved the file, and merged after it;
-- a file that was moved with more than a tenth of its lines changed, and packages of one template that
-  moved together. A note tells these where the level would be another by them;
-- a move that a merge commit made by itself, as above;
-- the pairs of files that change together, on purpose: followed, 7 of 10 new hidden couplings at 50
-  states were false, as the code showed the tie at the time.
+- a file moved with more than a tenth of its lines changed, while more than half of the lines of the
+  shorter text are the same;
+- packages of one template that moved together, or of which another stays.
 
-So this makes the trick harder and shows it in a review, and it does not close it. The other way
-round, a package that gets a volatile file is as volatile as the file, so an issue that it had may be
-more severe after the move, and a gate with `--baseline` may fail on it: the code that changes often
-is in it now.
+**The plain report says nothing of these**, and its grade may be better by the move alone:
+
+- a file with half of its lines or more changed, as one whose functions all changed and kept their
+  names;
+- a move made in two commits, by which a file is added in one and removed where it was in the next;
+- a move that a merge commit made itself;
+- a file that was split in several, and two that were joined in one;
+- a file that got another name beside another file that moved, though only the package clauses changed:
+  `internal/tax/{tax,rates}.go` that becomes `internal/fiscal/{fiscal,rates}.go`, a usual rename of a
+  package. The review of round 38 found 13 such ones in about 1,750 moves of 24 months of ten projects;
+- a file that got another name, alone in its package, with a function added;
+- a file that is gone where two copies of it come;
+- a package that was written again, with each declaration renamed as well.
+
+A gate or a comparison with `--baseline`, from a revision before the move, tells all of these but the
+last, as it goes by what the packages declare: the note says where the package was, and the issue is
+listed with the severity that it had. Where the count of the issue grew too, as with the function that
+was added, the issue is among the worsened ones instead, and the gate says only how many of these are
+below High. The last is a new package for it. A copy whose file stays, and an edit made on a branch
+beside the one that moved the file and merged after it, are not followed either. The pairs of files
+that change together are not on purpose: followed, 7 of 10 new hidden couplings at 50 states were
+false, as the code showed the tie at the time.
+
+So this makes the trick harder and shows most of it in a review, and it does not close it.
+
+What is counted and may surprise:
+
+- a package that gets a volatile file is as volatile as the file, so an issue that it had may be more
+  severe after the move, and a gate with `--baseline` may fail on it: the code that changes often is in
+  it now. For a hub, which is weighed by what others use of it, no note says that the commits came with
+  the file, as the level of the package itself may be the same;
+- a package that is removed and one that has nothing to do with it and comes in the same commit, both
+  with the same small file, are taken for a move of that file. Its commits count, and the note says
+  from where they came.
 
 In a partial clone without the texts, nobody can tell whether a file that came with changes counts.
 Where that could make the level another one, the volatility is not known, and the commits are told as

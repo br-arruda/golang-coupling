@@ -29,9 +29,10 @@ that the configuration leaves out, a go.mod that the build does not read and a p
 not fail it by themselves.
 Code that could not be read whole also makes the grade a B at best, and the reason of the grade says so.
 
-A file that came to a package from another directory within the window of --git-months brings the commits that it
-had there: they count for both packages, so that a move starts no history again. Git keeps no moves, so this is
-inferred, and they count only for a file with the same text or nearly all of its lines, which no other file had.
+A file that came to a package from another directory within the window of --git-months, with the same text or with
+the same name and nearly all of its lines, which no other file had, brings the commits that it had there: they
+count for both packages. Git keeps no moves, so this is inferred, and not every move is found: of most files that
+got another name, of one split or joined and of a move made in two commits only a comparison with --baseline tells.
 Where the volatility of a package is another by them, a note says so, with where its files came from and the
 commits and the level with and without them. Another note says where it would be another by the commits of files
 that may be the same and are not counted: there a grade that is better after a move may come from the move alone.

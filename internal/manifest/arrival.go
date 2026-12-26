@@ -32,8 +32,8 @@ type Volatility struct {
 
 // What closes each of the two notes: why a file that moved is no fact. Neither has a name in it.
 const (
-	InferredMoves = "Git keeps no moves: this is inferred, from the files that a commit removed and added, with the same text, but perhaps for the package clause, " +
-		"or with the same name and nearly all of the lines, where no other file of the project had them."
+	InferredMoves = "Git keeps no moves: this is inferred, from the files that a commit removed and added, with the same text, or with the same name and nearly all of the lines, " +
+		"where no other file of the project had them. One that got another name and another package clause counts only as the one file that left its directory and the one that came."
 	DoubtfulMoves = "Git keeps no moves, and these may be other files: they have the same name and most of the lines, or lines that another file of the project had too, as in packages of one template."
 )
 
