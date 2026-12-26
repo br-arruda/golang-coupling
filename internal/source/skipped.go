@@ -42,12 +42,12 @@ func (u *user) meaningOf(name *ast.Ident, around []ast.Node) types.Object {
 func (u *user) isOfSkippedFunction(name string, around []ast.Node) bool {
 	return slices.ContainsFunc(around, func(node ast.Node) bool {
 		function, ok := node.(*ast.FuncLit)
-		return ok && u.info.Scopes[function.Type] == nil && declares(function, name)
+		return (ok && u.info.Scopes[function.Type] == nil || u.pkg.shortened[node]) && declares(node, name)
 	})
 }
 
 // declares says whether a function gives this name to something, wherever it is inside it.
-func declares(function *ast.FuncLit, name string) bool {
+func declares(function ast.Node, name string) bool {
 	found := false
 	ast.Inspect(function, func(node ast.Node) bool {
 		found = found || slices.ContainsFunc(declaredBy(node), func(declared ast.Expr) bool {

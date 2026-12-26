@@ -27,17 +27,18 @@ func TestNoGitIsLeftRunningWhenASignalEndsTheCommand(t *testing.T) {
 		asks   string
 		holds  string // the command of git that stays
 		signal syscall.Signal
-		first  string // what git does before
+		// passesOver says that git does not end of the signal with which the command ends it.
+		passesOver bool
 	}{
-		"whose answer is awaited whole":            {"--json", "rev-list", syscall.SIGTERM, ""},
-		"that gives the texts of the history":      {"--json --git-months 600", "cat-file", syscall.SIGINT, ""},
-		"that gives the files of a revision":       {"--changed-since v1", "cat-file", syscall.SIGHUP, ""},
-		"of a series":                              {"--history --git-months 600", "rev-list", syscall.SIGTERM, ""},
-		"that passes over the signal that ends it": {"--json", "rev-list", syscall.SIGINT, "trap '' TERM; "},
+		"whose answer is awaited whole":            {"--json", "rev-list", syscall.SIGTERM, false},
+		"that gives the texts of the history":      {"--json --git-months 600", "cat-file", syscall.SIGINT, false},
+		"that gives the files of a revision":       {"--changed-since v1", "cat-file", syscall.SIGHUP, false},
+		"of a series":                              {"--history --git-months 600", "rev-list", syscall.SIGTERM, false},
+		"that passes over the signal that ends it": {"--json", "rev-list", syscall.SIGINT, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			left := temporary(t)
-			process, ended := startWithHeldGit(t, real, exec.Command(binary, append(strings.Fields(test.asks), root)...), test.holds, test.first, test.signal)
+			process, ended := startWithHeldGit(t, real, exec.Command(binary, append(strings.Fields(test.asks), root)...), test.holds, test.passesOver, test.signal)
 			began := time.Now()
 
 			err := ended.process.Signal(test.signal)
@@ -79,18 +80,24 @@ func (h heldCommand) said(t *testing.T) string {
 	return string(said)
 }
 
-// startWithHeldGit starts the command with a git that stays there at the command of git which has these words, after doing what is
-// first, and gives the process of that git once it is there.
-func startWithHeldGit(t *testing.T, real string, command *exec.Cmd, holds, first string, ending os.Signal) (git int, started heldCommand) {
+// startWithHeldGit starts the command with a git that stays there at the command of git which has these words, and gives the process
+// of that git once it is there. The tests rest on this: a signal that is sent to that process from then on ends it. So what stays is
+// this program, which tells its process by itself, and no shell that told it and was to become another program: where sh is bash, as
+// on macOS, an interrupt that comes while it waits for a program that then ends well is lost, and the shell goes on.
+func startWithHeldGit(t *testing.T, real string, command *exec.Cmd, holds string, passesOver bool, ending os.Signal) (git int, started heldCommand) {
 	t.Helper()
+	tests, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	tools := t.TempDir()
 	held := filepath.Join(tools, "held")
 	script := fmt.Sprintf(`#!/bin/sh
 case "$*" in
-*"%[1]s"*) %[2]secho $$ >'%[3]s.new'; mv '%[3]s.new' '%[3]s'; exec sleep 60 ;;
+*"%[1]s"*) exec '%[2]s' %[3]s '%[4]s' %[5]t ;;
 esac
-exec '%[4]s' "$@"
-`, holds, first, held, real)
+exec '%[6]s' "$@"
+`, holds, tests, staysAsGit, held, passesOver, real)
 	if err := os.WriteFile(filepath.Join(tools, "git"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +140,7 @@ func TestAGitThatTheSignalEndedFirstIsNoAnswerOfGit(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			left := temporary(t)
-			git, ended := startWithHeldGit(t, real, exec.Command(binary, append(strings.Fields(test.asks), root)...), test.holds, "", test.signal)
+			git, ended := startWithHeldGit(t, real, exec.Command(binary, append(strings.Fields(test.asks), root)...), test.holds, false, test.signal)
 
 			err := syscall.Kill(git, test.signal)
 			for err == nil && syscall.Kill(git, 0) == nil {

@@ -176,7 +176,14 @@ before the check. The embedded fields on such a cycle are read as fields with a 
 that they would promote are not found, and the package is told among those with errors of types. A
 type made of itself — an interface that embeds itself, a struct that holds itself, an alias of
 itself — is always an error of the code, as every name on the way was found in the package, and is
-told as one (bug 98).
+told as one (bug 98). The checker of Go itself panics on some code that does not compile, as on a
+generic alias among types that lead back to each other. The panic is held at the call of the checker
+and nowhere else, so a mistake of this program still ends the command. Nothing of a check that
+panicked is used: it is made again with as little as possible left out of the declaration that it
+fails on. The package is named in a note, the grade is a B at best, and what the checker writes of
+its panic is kept off the standard error. As first written nothing held the panic, and one such file
+in a branch gave a stack with the paths of the machine in place of a report (bug 143). A stack that
+overflows, memory that runs out and a check that never ends are not held.
 
 **Every report says what the reading left out:** the platform; the files left out, by reason; the
 directories with more than one package name; the part of a module outside the analyzed directory;
