@@ -153,6 +153,13 @@ test('each kind of line and of box differs by its width or its dashes, and not o
             for (const name of all(box, 'text')) assert.ok(contrast(colourOf(name), colourOf(all(box, 'rect')[0])) >= 4.5, `${text(name)} in ${box.attributes.class}, ${theme}`);
         }
     }
+    for (const box of boxesIn(page).filter(({ tag }) => tag === 'a')) {
+        const edgeOf = () => ['stroke', 'stroke-width'].map(name => looksIn('light')(all(box, 'rect')[0]).getPropertyValue(name)).join(' ');
+        const before = edgeOf();
+        box.isUnderPointer = true;
+        assert.equal(edgeOf(), isMarked(box) ? before : '#1f2328 2px', 'one that is chosen looks so under the pointer too');
+        assert.equal(before, isMarked(box) ? '#0969da 3px' : '#818b98 1px');
+    }
     const samples = all(byClass(page.content, 'key')[0], 'svg');
     assert.deepEqual(samples.slice(0, 3).map(sample => strokeOf(byClass(sample, 'line')[0])), ['2px none', '2px 6px 4px', '2px 6px 4px']);
     assert.equal(bandOf(samples[2]), '#0969da');

@@ -341,7 +341,8 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .picture a:hover rect { stroke: var(--text); stroke-width: 2px; }
 .picture .is-chosen .band { stroke: var(--link); stroke-width: 12px; }
 .picture .is-chosen .gap { stroke: var(--ground); stroke-width: 8px; }
-.picture .is-chosen rect { stroke: var(--link); stroke-width: 3px; }
+/* Also under the pointer that has just pressed it. */
+.picture .is-chosen rect, .picture a.is-chosen:hover rect { stroke: var(--link); stroke-width: 3px; }
 .key { display: grid; gap: 4px; font-size: 14px; }
 .key li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: start; }
 .sample { margin-top: 2px; }
