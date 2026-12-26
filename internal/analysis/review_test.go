@@ -68,6 +68,21 @@ func notComparedIn(of *review.Review) string {
 	return text.String()
 }
 
+// toldOfCase is what is told of the packages of a review and of what it did not compare that are in the directory of a case, as it is of
+// the case alone.
+func toldOfCase(of *review.Review, directory string, tell func(*review.Review) string) string {
+	isElsewhere := func(path string) bool { return !strings.HasPrefix(path, directory+"/") }
+	part := &review.Review{Packages: slices.Clone(of.Packages), Unknown: of.Unknown}
+	part.Packages = slices.DeleteFunc(part.Packages, func(each review.Package) bool { return isElsewhere(each.Directory + "/") })
+	part.Unknown.NotCompared = nil
+	for _, each := range of.Unknown.NotCompared {
+		if each.Files = slices.DeleteFunc(slices.Clone(each.Files), isElsewhere); len(each.Files) > 0 {
+			part.Unknown.NotCompared = append(part.Unknown.NotCompared, each)
+		}
+	}
+	return strings.ReplaceAll(tell(part), directory+"/", "")
+}
+
 func TestAReviewTellsWhatEachPackageDeclaresOtherwiseThanAtTheRevision(t *testing.T) {
 	repository := repositoryOf(t, map[string]string{
 		"shop/go.mod":         "module example.com/shop\n",
@@ -173,7 +188,7 @@ func TestAPackageOfADirectoryThatGoLeavesOutIsComparedWhenAnImportNamesIt(t *tes
 	const use, noUse = "package web\n\nimport _ \"example.com/s/testdata/shared\"\n", "package web\n"
 	const was, is = "package shared\n", "package shared\n\nfunc New() {}\n"
 	const compared, left = "testdata/shared example.com/s/testdata/shared shared testdata/shared/s.go; added New testdata/shared/s.go:3\n", "directory-left-out: testdata/shared/s.go\n"
-	for name, each := range map[string]struct {
+	tests := map[string]struct {
 		before, now   map[string]string
 		packages, not string
 	}{
@@ -197,23 +212,18 @@ func TestAPackageOfADirectoryThatGoLeavesOutIsComparedWhenAnImportNamesIt(t *tes
 			map[string]string{"web/web.go": use, "testdata/shared/s.go": was, "testdata/shared/s_test.go": was, "testdata/shared/s_windows.go": was},
 			map[string]string{"testdata/shared/s_test.go": is, "testdata/shared/s_windows.go": is}, "",
 			"test: testdata/shared/s_test.go\nother-platform: testdata/shared/s_windows.go\n"},
-	} {
-		repository := repositoryOf(t, map[string]string{"go.mod": "module example.com/s\n"})
-		for _, files := range []map[string]string{each.before, each.now} {
-			for file, text := range files {
-				if place := filepath.Join(repository, filepath.FromSlash(file)); text != gone {
-					write(t, place, text)
-				} else if err := os.Remove(place); err != nil {
-					t.Fatal(err)
-				}
-			}
-			git(t, repository, "add", "--all")
-			git(t, repository, "commit", "--quiet", "--message", "a change")
-		}
+	}
+	in := inDirectories(tests)
+	before, now := map[string]string{}, map[string]string{}
+	for name, each := range tests {
+		maps.Copy(before, below(in[name], together(map[string]string{"go.mod": "module example.com/s\n"}, each.before)))
+		maps.Copy(now, below(in[name], each.now))
+	}
 
-		got := reviewOf(t, repository, "HEAD~1")
+	got := reviewOf(t, repositoryAfter(t, before, now), "HEAD~1")
 
-		if packages, not := packagesIn(got), notComparedIn(got); packages != each.packages || not != each.not {
+	for name, each := range tests {
+		if packages, not := toldOfCase(got, in[name], packagesIn), toldOfCase(got, in[name], notComparedIn); packages != each.packages || not != each.not {
 			t.Errorf("%s: the packages are\n%s\nand not compared are\n%s\nwant\n%s\nand\n%s", name, packages, not, each.packages, each.not)
 		}
 	}
@@ -428,7 +438,7 @@ func TestAnAliasInAFileThatGitIgnoresNamesAReceiverOnBothSides(t *testing.T) {
 func TestWhatAnotherPackageReachesOfATypeThatIsNotExportedIsToldByTheWholePackageOfBothSides(t *testing.T) {
 	t.Parallel()
 	const file = "package kit\n\ntype hidden struct{ F, G int }\n\nfunc (hidden) M(a int) {}\n"
-	for name, test := range map[string]struct{ before, after, want string }{
+	tests := map[string]struct{ before, after, want string }{
 		"nobody gives it":            {"package kit\n", "package kit\n", "changed-inside hidden changed-inside hidden.M"},
 		"another file gives it":      {"package kit\n\nfunc New() hidden { return hidden{} }\n", "", "removed hidden.G! changed-for-others hidden.F! changed-for-others hidden.M!"},
 		"the change gives it":        {"package kit\n", "package kit\n\nvar V = &hidden{}\n", "added V! removed hidden.G! changed-for-others hidden.F! changed-for-others hidden.M!"},
@@ -438,34 +448,36 @@ func TestWhatAnotherPackageReachesOfATypeThatIsNotExportedIsToldByTheWholePackag
 		"a file that is broken may":  {"package kit\n\nfunc New( {}\n", "", "removed hidden.G! changed-for-others hidden.F! changed-for-others hidden.M!"},
 		"what git ignores gives it":  {"package kit\n", "", "removed hidden.G! changed-for-others hidden.F! changed-for-others hidden.M!"},
 		"only a program can have it": {"package main\n\nvar V = &hidden{}\n", "", "removed hidden.G changed-inside hidden.F changed-inside hidden.M"},
-	} {
+	}
+	cases := map[string]became{}
+	for name, test := range tests {
 		clause := "package kit\n"
 		if strings.Contains(test.before, "package main") {
 			clause = "package main\n"
 		}
-		files := map[string]string{
-			"go.mod": "module example.com/shop\n", "kit/kit.go": strings.Replace(file, "package kit\n", clause, 1), "kit/other.go": test.before,
-			".coupling.toml": "[analysis]\nexclude = ['kit/left.go']\n", ".gitignore": "ignored.go\n",
-		}
+		before := map[string]string{"go.mod": "module example.com/shop\n", "kit/kit.go": strings.Replace(file, "package kit\n", clause, 1), "kit/other.go": test.before}
 		if strings.Contains(name, "left out") {
-			files["kit/left.go"] = "package kit\n\nvar V = &hidden{}\n"
+			before["kit/left.go"] = "package kit\n\nvar V = &hidden{}\n"
 		}
-		repository := repositoryOf(t, files)
+		now := together(before, map[string]string{"kit/kit.go": clause + "\ntype hidden struct{ F string }\n\nfunc (hidden) M(a string) {}\n"})
 		if strings.Contains(name, "ignores") {
-			write(t, filepath.Join(repository, "kit", "ignored.go"), "package kit\n\nvar V = &hidden{}\n")
+			now["kit/ignored.go"] = "package kit\n\nvar V = &hidden{}\n"
 		}
-		write(t, filepath.Join(repository, "kit", "kit.go"), clause+"\ntype hidden struct{ F string }\n\nfunc (hidden) M(a string) {}\n")
 		if test.after != "" {
-			write(t, filepath.Join(repository, "kit", "other.go"), test.after)
+			now["kit/other.go"] = test.after
 		}
+		cases[name] = became{before, now}
+	}
+	in, repository := repositoryByCase(t, "ignored.go", map[string]string{".coupling.toml": "[analysis]\nexclude = ['**/left.go']\n"}, cases)
 
-		got := reviewOf(t, repository, "HEAD")
-
-		var told []string
-		for _, each := range got.Packages[0].Declarations {
-			told = append(told, string(each.Change)+" "+each.Name+map[bool]string{true: "!"}[each.Visible])
+	told := map[string][]string{} // by the directory of the package
+	for _, pkg := range reviewOf(t, repository, "HEAD").Packages {
+		for _, each := range pkg.Declarations {
+			told[pkg.Directory] = append(told[pkg.Directory], string(each.Change)+" "+each.Name+map[bool]string{true: "!"}[each.Visible])
 		}
-		if told := strings.Join(told, " "); told != test.want {
+	}
+	for name, test := range tests {
+		if told := strings.Join(told[in[name]+"/kit"], " "); told != test.want {
 			t.Errorf("when %s the review tells\n%s\nwant\n%s", name, told, test.want)
 		}
 	}

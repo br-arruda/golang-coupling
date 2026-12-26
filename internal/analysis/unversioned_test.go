@@ -10,6 +10,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 const writesTheGenerated = "package web\n\nimport \"example.com/shop/gen\"\n\nfunc Set() { gen.X = 1 }\n"
@@ -129,7 +130,7 @@ func everyInput(t *testing.T, withLinks bool) string {
 		linkIn(t, repository, "gen/behind.go", "../../../x.go")
 		write(t, filepath.Join(repository, "web", "behind.go"), "package web\n\nimport \"example.com/all/in/repository/gen\"\n\nfunc SetBehind() { gen.Behind = 1 }\n")
 	}
-	startRepository(t, repository)
+	gittest.Init(t, repository)
 	git(t, repository, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", inner, "lib")
 	git(t, repository, "add", "--all")
 	git(t, repository, "commit", "--quiet", "--message", "the first")
