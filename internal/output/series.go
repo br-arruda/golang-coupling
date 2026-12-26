@@ -38,9 +38,9 @@ type Point struct {
 	isOfAnother bool
 	// isNotReadWhole says that code of the project could not be read whole.
 	isNotReadWhole bool
-	// isHeldDown says that the grade is what it is for lack of evidence too.
-	isHeldDown bool
-	unseen     manifest.Manifest
+	// lacking says that the grade is what it is for lack of evidence too, in the words of its reason, and is empty when it is not.
+	lacking string
+	unseen  manifest.Manifest
 }
 
 // NewPoint gives the point of a commit, with its whole name and its date. The report of its analysis has to list all the
@@ -57,8 +57,8 @@ func NewPoint(commit string, date time.Time, found Summary, history balance.Hist
 
 		notCheckedOut: found.Report.NotCheckedOut, submodulesNotRead: found.Report.SubmodulesNotRead,
 		packagesNotRead: found.Report.PackagesNotRead, isOfAnother: found.Report.PackagesOfAnother > 0, isNotReadWhole: len(found.Report.NotReadWhole) > 0, isSparseNotAsked: found.Report.IsSparseNotAsked || found.Report.SparseNotAskedBelow > 0,
-		isHeldDown: found.Report.Cap() != "" || found.Report.Reason.WorstCaseNote != "",
-		unseen:     found.Manifest,
+		lacking: strings.TrimSpace(found.Report.Reason.WorstCaseNote + " " + found.Report.Cap()),
+		unseen:  found.Manifest,
 	}
 }
 
@@ -173,9 +173,11 @@ func (s Series) table() string {
 	return linesOf(lines...)
 }
 
+func (p Point) isHeldDown() bool { return p.lacking != "" }
+
 // grade is the letter, with a mark when it is held down.
 func (p Point) grade() string {
-	if p.isHeldDown {
+	if p.isHeldDown() {
 		return p.totals.Grade + "*"
 	}
 	return p.totals.Grade
@@ -187,7 +189,7 @@ func (s Series) legend() []string {
 	if slices.ContainsFunc(s.Points, func(p Point) bool { return p.diagnostics > 0 }) {
 		diagnostics = "Diagnostics is how many of the issues above Low are places to look into, and no verdict: they do not count for the grade."
 	}
-	if slices.ContainsFunc(s.Points, func(p Point) bool { return p.isHeldDown }) {
+	if slices.ContainsFunc(s.Points, Point.isHeldDown) {
 		lacking := []string{"with few couplings", "with a volatility that is not known"}
 		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.notCheckedOut > 0 }) {
 			lacking = append(lacking, "with files that a sparse checkout leaves out")

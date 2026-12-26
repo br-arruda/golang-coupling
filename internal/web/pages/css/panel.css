@@ -116,6 +116,8 @@ button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); c
 .ways { display: grid; gap: 8px; }
 .ways li { min-width: 0; }
 .ways a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); padding: 8px 0; }
+/* The ways to the result, and those to how it was made, are side by side where both fit: a link more makes no row more. */
+.both { display: flex; flex-wrap: wrap; gap: 8px 32px; }
 .counts { max-width: 360px; }
 .counts dl { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .counts p { margin-top: 4px; }
@@ -356,6 +358,7 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 
 /* The history: when the grade changed, and a block for each commit, with what differs from the one before. */
 .answer { max-width: 840px; font-weight: 600; }
+.remedy { max-width: 840px; margin-top: 4px; }
 .moments { display: grid; gap: 16px; }
 .moment { display: grid; gap: 8px; max-width: 840px; padding: 8px 12px 12px; border: 1px solid var(--line); border-radius: 6px; }
 .moment > * { min-width: 0; }

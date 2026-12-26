@@ -36,7 +36,7 @@ let pressed; // the last link that chose something, with its address, and where 
 const choosing = { couplings, impact };
 // The widths at which a page has another order, and the pages that have it.
 const [narrow, low] = ['(max-width: 767px)', '(max-width: 1023px)'].map(asked => matchMedia(asked));
-const ordered = [[narrow, ['couplings', 'impact']], [low, ['impact']]];
+const ordered = [[narrow, ['overview', 'couplings', 'impact']], [low, ['impact']]];
 const screenNow = () => ({ isNarrow: narrow.matches, isLow: low.matches });
 
 /** What the page of a route asks of the server, which stays as it was when the command started, but for the history. */
@@ -237,9 +237,10 @@ async function goOn() {
     const { told, why } = await given(HISTORY, 'told');
     answers.set(HISTORY, told ? { told, givenAt: Date.now() } : { told: before, why: why ?? 'it gives no answer' });
     if (askedBy(last.route) !== HISTORY) return;
-    refresh(pageOf(panel, last.route, last.open, codeOf(last.route), answerTo(last.route), screenNow()));
+    const page = pageOf(panel, last.route, last.open, codeOf(last.route), answerTo(last.route), screenNow());
+    refresh(page);
     if (why) said.textContent = 'The history does not arrive any more.';
-    else if (!isGoingOn(told)) said.textContent = `All the commits are analyzed. ${told.history.answer}`;
+    else if (!isGoingOn(told)) said.textContent = `All the commits are analyzed. ${page.said}`;
     follow();
 }
 

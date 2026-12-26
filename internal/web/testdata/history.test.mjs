@@ -29,7 +29,7 @@ test('the page of the history says first whether and when the grade changed, and
     assert.match(text(all(content, 'header')[0]), /From the oldest commit to the newest: High 1 → 0 \(-1\) · .*\. 4 of 4 commits analyzed\.$/);
     const twice = links(all(drawn(given('twice')).content, 'header')[0]).slice(1);
     assert.deepEqual(twice, [`From A to B between ${A} of 2026-07-01 and ${B} of 2026-07-02 -> #/history/?${B}`, `From B to A between ${B} of 2026-07-02 and ${C} of 2026-07-03 -> #/history/?${C}`].reverse());
-    assert.match(text(drawn(given('one')).content), /There is one commit to show, so there is no change to tell\. The grade at it is A\./);
+    assert.match(text(drawn(given('one')).content), /There is one commit to show, so there is no change to tell\. The grade at it is A\. 1 of 1 commit analyzed\./);
 });
 
 test('each commit has its numbers, what differs from the one before and the way to the project as it was then', () => {
@@ -335,6 +335,30 @@ test('a commit that was left does not touch the one that is awaited after it, wh
     assert.equal(document.title, 'Overview · example.com/shop · golang-coupling');
     assert.doesNotMatch(browser.text, /could not be loaded|Analyzing/);
 });
+
+test('a grade that is what it is because the clone lacks commits says so where the grade is told, with what gives them', timed(async () => {
+    const reason = '1 of 1 high/critical issue(s) at worst case: the whole history would settle this.';
+    const remedy = 'The history starts here; `fetch` the whole of it.';
+    const { content, said } = drawn(given('cut'));
+    assert.equal(said, `The grade is C at all 2 commits. ${reason} ${remedy}`);
+    const [answer, how] = all(content, 'header')[0].querySelector('.live').children;
+    assert.equal(text(answer), `The grade is C at all 2 commits. ${reason}`);
+    assert.match(text(how), /^The history starts here; fetch ?the whole of it\.$/);
+    assert.deepEqual(all(how, 'code').map(text), ['fetch']);
+    assert.doesNotMatch(text(content.querySelector('.about-history')), /starts here/, 'it is said once');
+    assert.match(text(content.querySelector('.about-history')), /More commits\./);
+
+    // It is not known before the first analysis, and comes with it.
+    const answers = [given('cut, to come', { left: 2 }), given('cut, in part', { left: 1 }), given('cut')];
+    const browser = await browserAt('', shop());
+    browser.givesLines(answering({ '/api/history': () => answers.shift() }));
+    await browser.follow('#/history/');
+    assert.doesNotMatch(browser.text, /worst case/);
+    await second(browser);
+    assert.match(browser.text, /So far, with 1 of 2 commits analyzed, the grade is C at that one\. 1 of 1 high\/critical issue\(s\) at worst case/);
+    await second(browser);
+    assert.equal(browser.said, `All the commits are analyzed. The grade is C at all 2 commits. ${reason} ${remedy}`);
+}));
 
 test('the page keeps the last three commits that were opened, and asks for an older one again', async () => {
     const E = 'e'.repeat(12);

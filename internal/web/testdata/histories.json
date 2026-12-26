@@ -1,4 +1,277 @@
 {
+ "cut": {
+  "schema_version": 1,
+  "project": "shop",
+  "months": 6,
+  "answer": "The grade is C at all 2 commits. 1 of 1 high/critical issue(s) at worst case: the whole history would settle this.",
+  "changes": [],
+  "remedy": "The history starts here; `fetch` the whole of it.",
+  "about": [
+   "2 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it."
+  ],
+  "legend": [
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known.",
+   "* Too little is known for a better grade: with few couplings, or with a volatility that is not known, it is a B at best, and an issue that such a volatility weighs is at its worst case."
+  ],
+  "commits": [
+   {
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "short": "bbbbbbbbbbbb",
+    "day": "2026-07-02",
+    "point": 1,
+    "grade": "C*",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · no issue",
+    "step": {
+     "from": "What differs from aaaaaaaaaaaa, the one before here",
+     "numbers": []
+    }
+   },
+   {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "short": "aaaaaaaaaaaa",
+    "day": "2026-07-01",
+    "point": 0,
+    "grade": "C*",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · no issue",
+    "no_step": "It is the oldest of these commits, so there is none to compare it with."
+   }
+  ],
+  "notes": [
+   {
+    "area": "series-cut",
+    "description": "The history starts here; `fetch` the whole of it."
+   },
+   {
+    "area": "commits-between-points",
+    "description": "More commits."
+   }
+  ],
+  "series": {
+   "schema_version": 1,
+   "analyzer_version": "",
+   "scoring_version": "1",
+   "months": 6,
+   "commits_in_window": 40,
+   "commits_behind_head": 0,
+   "points": [
+    {
+     "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "date": "2026-07-01T12:00:00Z",
+     "summary": {
+      "health_grade": "C",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 0,
+      "low_issues": 0
+     },
+     "unknown_volatility_couplings": 20,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "Driven by issues. 1 of 1 high/critical issue(s) at worst case: the whole history would settle this.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": true,
+      "months": 6,
+      "is_cut": true,
+      "counted_commits": 0,
+      "wide_commits": 0
+     },
+     "notes": []
+    },
+    {
+     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "date": "2026-07-02T12:00:00Z",
+     "summary": {
+      "health_grade": "C",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 0,
+      "low_issues": 0
+     },
+     "unknown_volatility_couplings": 20,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "Driven by issues. 1 of 1 high/critical issue(s) at worst case: the whole history would settle this.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": true,
+      "months": 6,
+      "is_cut": true,
+      "counted_commits": 0,
+      "wide_commits": 0
+     },
+     "notes": []
+    }
+   ],
+   "skipped": [],
+   "analysis_manifest": {
+    "blind_spots": [],
+    "notes": [
+     {
+      "area": "series-cut",
+      "description": "The history starts here; `fetch` the whole of it."
+     },
+     {
+      "area": "commits-between-points",
+      "description": "More commits."
+     },
+     {
+      "area": "shallow-history",
+      "description": "1 commit is at the edge; `fetch` the whole history."
+     }
+    ]
+   }
+  }
+ },
+ "cut, in part": {
+  "schema_version": 1,
+  "project": "shop",
+  "months": 6,
+  "answer": "So far, with 1 of 2 commits analyzed, the grade is C at that one. 1 of 1 high/critical issue(s) at worst case: the whole history would settle this.",
+  "changes": [],
+  "remedy": "The history starts here; `fetch` the whole of it.",
+  "about": [
+   "2 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it."
+  ],
+  "legend": [
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known.",
+   "* Too little is known for a better grade: with few couplings, or with a volatility that is not known, it is a B at best, and an issue that such a volatility weighs is at its worst case."
+  ],
+  "commits": [
+   {
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "short": "bbbbbbbbbbbb",
+    "day": "2026-07-02",
+    "point": 0,
+    "grade": "C*",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · no issue",
+    "no_step": "What differs from the commit before it here is told once that one is analyzed."
+   },
+   {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "short": "aaaaaaaaaaaa",
+    "day": "2026-07-01"
+   }
+  ],
+  "notes": [
+   {
+    "area": "series-cut",
+    "description": "The history starts here; `fetch` the whole of it."
+   },
+   {
+    "area": "commits-between-points",
+    "description": "More commits."
+   }
+  ],
+  "series": {
+   "schema_version": 1,
+   "analyzer_version": "",
+   "scoring_version": "1",
+   "months": 6,
+   "commits_in_window": 40,
+   "commits_behind_head": 0,
+   "points": [
+    {
+     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "date": "2026-07-02T12:00:00Z",
+     "summary": {
+      "health_grade": "C",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 0,
+      "low_issues": 0
+     },
+     "unknown_volatility_couplings": 20,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "Driven by issues. 1 of 1 high/critical issue(s) at worst case: the whole history would settle this.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": true,
+      "months": 6,
+      "is_cut": true,
+      "counted_commits": 0,
+      "wide_commits": 0
+     },
+     "notes": []
+    }
+   ],
+   "skipped": [],
+   "analysis_manifest": {
+    "blind_spots": [],
+    "notes": [
+     {
+      "area": "series-cut",
+      "description": "The history starts here; `fetch` the whole of it."
+     },
+     {
+      "area": "commits-between-points",
+      "description": "More commits."
+     },
+     {
+      "area": "shallow-history",
+      "description": "1 commit is at the edge; `fetch` the whole history."
+     }
+    ]
+   }
+  }
+ },
+ "cut, to come": {
+  "schema_version": 1,
+  "project": "shop",
+  "months": 6,
+  "answer": "No commit was analyzed yet, so nothing is known of the grade.",
+  "changes": [],
+  "about": [
+   "2 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it."
+  ],
+  "legend": [
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known."
+  ],
+  "commits": [
+   {
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "short": "bbbbbbbbbbbb",
+    "day": "2026-07-02"
+   },
+   {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "short": "aaaaaaaaaaaa",
+    "day": "2026-07-01"
+   }
+  ],
+  "notes": [
+   {
+    "area": "series-cut",
+    "description": "The history starts here; `fetch` the whole of it."
+   },
+   {
+    "area": "commits-between-points",
+    "description": "More commits."
+   }
+  ]
+ },
  "further": {
   "schema_version": 1,
   "project": "shop",

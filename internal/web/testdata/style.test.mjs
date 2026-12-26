@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { contrast } from './contrast.mjs';
-import { all, text } from './dom.mjs';
+import { all, browserAt, links, text } from './dom.mjs';
 import { ownLooksAt } from './looks.mjs';
 import { tooWide } from './room.mjs';
 import { shop } from './shop.mjs';
@@ -29,13 +29,28 @@ function declared(selector, part = whole) {
 
 test('the links of the first page are rows of a list, each as high as a row and none over another', () => {
     const why = panel => all(pageOf(panel, { view: 'overview', value: '' }).content, 'div').find(each => each.attributes.class === 'why');
-    const waysOf = panel => all(why(panel), 'ul').find(each => each.attributes.class === 'ways').children.map(text);
-    assert.deepEqual(waysOf(shop()), ['See the 7 issues, the worst first', 'See where to start', 'See the couplings between the packages', 'See the history of the grade', 'See what was not analyzed', 'Read the whole report']);
+    const waysOf = panel => why(panel).querySelectorAll('.ways').map(list => list.children.map(text));
+    assert.deepEqual(waysOf(shop()), [['See the 7 issues, the worst first', 'See where to start', 'See the couplings between the packages', 'See the history of the grade'], ['See what was not analyzed', 'Read the whole report']], 'the result, and how it was made');
     const clean = shop({ total_issues: 0, issues: [] });
-    assert.deepEqual(waysOf(clean), ['See where to start', 'See the couplings between the packages', 'See the history of the grade', 'See what was not analyzed', 'Read the whole report']);
+    assert.deepEqual(waysOf(clean), [['See where to start', 'See the couplings between the packages', 'See the history of the grade'], ['See what was not analyzed', 'Read the whole report']]);
     assert.equal(all(why(clean), 'a').length, 5, 'no link in the text above the rows, whose area would be over theirs');
     const { display, 'min-height': height } = declared('.ways a');
     assert.deepEqual([display, height], ['inline-flex', 'var(--row)']);
+});
+
+test('on a narrow screen the whole report is after what was not analyzed, and a turn of the screen moves it and the focus with it', async () => {
+    const browser = await browserAt('', shop());
+    const report = () => browser.links.filter(link => link.endsWith('-> #/report/'));
+    const isInSection = () => links(document.getElementById('content').querySelector('.not-analyzed')).some(link => link.endsWith('-> #/report/'));
+    assert.deepEqual([report().length, isInSection()], [1, false]);
+    await browser.tabTo(all(document.getElementById('content'), 'a').find(link => text(link) === 'Read the whole report'));
+    await browser.turnTo(390);
+    assert.deepEqual([report().length, isInSection()], [1, true]);
+    assert.equal(browser.focus, 'Read the whole report');
+    const ways = document.getElementById('content').querySelector('.why').querySelectorAll('.ways').map(list => list.children.map(text));
+    assert.deepEqual(ways.map(({ length }) => length), [4, 1]);
+    await browser.turnTo(768);
+    assert.deepEqual([report().length, isInSection()], [1, false]);
 });
 
 test('a name with links has its lines as near as one with none, and each link is as high as a row where no other is above or below it', () => {

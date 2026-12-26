@@ -52,6 +52,8 @@ type panelHistoryDocument struct {
 	// Answer says whether the grade changed and when, by the points that are there, and Changes has each time that it did, from the newest.
 	Answer  string             `json:"answer"`
 	Changes []panelGradeChange `json:"changes"`
+	// Remedy is what gives a clone the commits that it lacks, when a grade is what it is for lack of them: the answer has its reason.
+	Remedy string `json:"remedy,omitempty"`
 	// Whole is what differs between the oldest point and the newest, once all are there.
 	Whole []string `json:"whole,omitempty"`
 	// About says which commits these are, and Legend what their numbers are.
@@ -172,6 +174,9 @@ func (p PanelHistory) Write(w io.Writer) error {
 	}
 	told.Changes = gradeChanges(all)
 	told.Answer = answerOf(all, told.Changes)
+	if reason, remedy := p.ofCutHistory(); reason != "" {
+		told.Answer, told.Remedy = told.Answer+" "+reason, remedy
+	}
 	if points := withPoint(all); len(points) > 1 && !slices.ContainsFunc(all, placed.isWaiting) {
 		told.Whole = differences(*points[0].point, *points[len(points)-1].point)
 	}
@@ -255,6 +260,34 @@ func answerOf(all []placed, changes []panelGradeChange) string {
 	default:
 		return fmt.Sprintf("The grade is %s at all %d commits.", newest, len(all))
 	}
+}
+
+// ofCutHistory says why a grade is what it is where the clone lacks commits, by the reason that the analysis gives for it, and what gives
+// them. It names the newest of such points, unless the reason is the same at each. A project that is graded as well without them has none.
+func (p PanelHistory) ofCutHistory() (reason, remedy string) {
+	isOfCut := func(point Point) bool {
+		return point.history.Read && point.history.Cut && point.unknown > 0 && point.isHeldDown()
+	}
+	at := -1
+	for i, point := range p.Points {
+		if isOfCut(point) {
+			at = i
+		}
+	}
+	if at < 0 {
+		return "", ""
+	}
+	point := p.Points[at]
+	reason = point.lacking
+	if slices.ContainsFunc(p.Points, func(each Point) bool { return each.lacking != reason }) {
+		reason = "At " + ShortCommit(point.commit) + ": " + reason
+	}
+	for _, note := range slices.Concat(p.Notes, point.unseen.Notes) {
+		if note.Name == "series-cut" || note.Name == "shallow-history" {
+			return reason, note.Text
+		}
+	}
+	return reason, ""
 }
 
 // atThose names the points among the commits that were tried.

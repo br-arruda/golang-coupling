@@ -20,17 +20,17 @@ export function historyPage(panel, { told, ...answer }, open) {
         return withoutParts(page(panel, TITLE, el('div', { class: 'page' }, el('header', { class: 'title' }, project(panel), heading(TITLE)),
             el('div', { class: 'narrow failure' }, el('p', null, withPaths(told.why)), ways(['See the project as it is now', addressOf('overview')]))), told.why));
     }
-    const { answer: first, about: [which, ...more], legend, commits, notes } = told.history;
+    const { answer: first, remedy, about: [which, ...more], legend, commits, notes } = told.history;
     const drawn = page(panel, TITLE, el('div', { class: 'page history' },
         el('header', { class: 'title' }, project(panel), heading(TITLE),
-            el('p', { class: 'answer live', id: 'answer' }, first),
+            el('div', { class: 'live', id: 'answer' }, el('p', { class: 'answer' }, prose(first)), remedy ? el('p', { class: 'remedy' }, prose(remedy)) : null),
             changesOf(told.history),
             progressOf(told, answer)),
         el('section', { 'aria-labelledby': 'commits' }, el('h2', { id: 'commits', tabindex: '-1' }, 'Commits'),
             el('p', { class: 'quiet' }, `${which} The newest is the first here. Open one to see the project as it was then.`),
             el('ol', { class: 'moments' }, commits.map(each => momentOf(each, told, open)))),
         el('section', { class: 'about-history', 'aria-labelledby': 'about' }, el('h2', { id: 'about', tabindex: '-1' }, 'About this history'),
-            [...more, ...legend].map(each => el('p', null, each)), notes.map(({ description }) => el('p', null, prose(description))))), first);
+            [...more, ...legend].map(each => el('p', null, each)), notes.filter(({ description }) => description !== remedy).map(({ description }) => el('p', null, prose(description))))), [first, remedy].filter(Boolean).join(' '));
     return { ...drawn, whyNot: section => (/^[0-9a-f]{12,}$/.test(section) ? `${section} is not among the commits of this history.` : undefined) };
 }
 
@@ -45,7 +45,7 @@ function changesOf({ changes, whole }) {
 /** How far the analyses are. What is left is about, and may grow, as the time of each is that of the machine now. */
 function progressOf({ left, seconds, history: { commits } }, { why }) {
     const lost = commits.filter(each => each.why).length;
-    const done = `${commits.length - left - lost} of ${commits.length} commits analyzed${lost ? `, and ${lost} could not be` : ''}`;
+    const done = `${commits.length - left - lost} of ${count(commits.length, 'commit')} analyzed${lost ? `, and ${lost} could not be` : ''}`;
     if (why) {
         return el('div', { class: 'live failure', id: 'progress' }, el('p', null, `${done}. The rest does not arrive: the command that serves this panel may have ended (${why}).`),
             el('button', { type: 'button', 'data-does': 'follow' }, 'Try again'));

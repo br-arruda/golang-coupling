@@ -24,6 +24,20 @@ type at struct {
 	lost   string
 }
 
+const (
+	cutNote    = "The history starts here; `fetch` the whole of it."
+	edgeNote   = "1 commit is at the edge; `fetch` the whole history."
+	worstCase  = "1 of 1 high/critical issue(s) at worst case: the whole history would settle this."
+	worstOther = "2 of 2 high/critical issue(s) at worst case: the whole history would settle this."
+)
+
+// lacking is a report whose grade is what it is for lack of evidence too, with this number of couplings of a volatility that is not known.
+func lacking(grade balance.Grade, unknown int, note string) *balance.Report {
+	report := graded(grade, "Driven by issues. "+note)
+	report.UnknownVolatility, report.Reason.WorstCaseNote = unknown, note
+	return report
+}
+
 func graded(grade balance.Grade, why string, issues ...balance.Issue) *balance.Report {
 	return &balance.Report{Grade: grade, Score: 1, InternalCouplings: 20, Issues: issues, Reason: balance.Reason{Summary: why}}
 }
@@ -38,8 +52,14 @@ func historyWith(t *testing.T, months int, all ...at) (told panelHistoryDocument
 
 func historyText(t *testing.T, months int, all ...at) string {
 	t.Helper()
+	return historyOfClone(t, months, balance.History{}, nil, all...)
+}
+
+// historyOfClone is one whose analyses read this history, with these notes of the series.
+func historyOfClone(t *testing.T, months int, read balance.History, notes []manifest.Note, all ...at) string {
+	t.Helper()
 	made := PanelHistory{Name: "shop", Issues: map[string]IssuesAt{}}
-	made.Months, made.Commits = months, 40
+	made.Months, made.Commits, made.Notes = months, 40, notes
 	for day, each := range all {
 		commit := CommitAt{commitNamed(each.letter), time.Date(2026, time.July, day+1, 12, 0, 0, 0, time.UTC)}
 		made.Taken = append(made.Taken, CommitTaken{commit, each.place})
@@ -47,7 +67,10 @@ func historyText(t *testing.T, months int, all ...at) string {
 			project := analyzed(module)
 			project.AddPackage(in("a"))
 			summary := Summary{Name: "shop", Project: project, Report: *each.report}
-			made.Points = append(made.Points, NewPoint(commit.Commit, commit.Date, summary, balance.History{}))
+			if read.Cut {
+				summary.Manifest.Notes = []manifest.Note{{Name: "shallow-history", Text: edgeNote}}
+			}
+			made.Points = append(made.Points, NewPoint(commit.Commit, commit.Date, summary, read))
 			made.Issues[commit.Commit] = NewIssuesAt(summary)
 		} else if each.lost != "" {
 			made.Skipped = append(made.Skipped, Skipped{commit.Commit, commit.Date, each.lost})
@@ -93,6 +116,39 @@ func TestTheHistoryOfThePanelSaysFirstWhetherTheGradeChangedAndWhen(t *testing.T
 		}
 		if told.Answer != test.want || !slices.Equal(changes, test.changes) {
 			t.Errorf("the history of %v says\n%s\n%s\nwant\n%s\n%s", test.all, told.Answer, strings.Join(changes, "\n"), test.want, strings.Join(test.changes, "\n"))
+		}
+	}
+}
+
+func TestAGradeThatIsWhatItIsForLackOfCommitsSaysSoWithTheAnswer(t *testing.T) {
+	cut, notes := balance.History{Read: true, Cut: true, Months: 6}, []manifest.Note{{Name: "commits-between-points", Text: "more"}, {Name: "series-cut", Text: cutNote}}
+	c, other, a := lacking(balance.GradeC, 5, worstCase), lacking(balance.GradeC, 6, worstOther), graded(balance.GradeA, "")
+	d := lacking(balance.GradeD, 5, "")
+	few := lacking(balance.GradeB, 0, "Too few.") // its volatility is declared, so that no commit would tell more
+	for name, test := range map[string]struct {
+		read         balance.History
+		notes        []manifest.Note
+		all          []at
+		want, remedy string
+	}{
+		"the same reason at each": {cut, notes, []at{{"a", 0, c, ""}, {"b", 1, c, ""}}, "The grade is C at all 2 commits. " + worstCase, cutNote},
+		"another at some":         {cut, notes, []at{{"a", 0, c, ""}, {"b", 1, other, ""}}, "The grade is C at all 2 commits. At bbbbbbbbbbbb: " + worstOther, cutNote},
+		"only the older": {cut, notes, []at{{"a", 0, c, ""}, {"b", 1, a, ""}},
+			"The grade went from C to A between aaaaaaaaaaaa of 2026-07-01 and bbbbbbbbbbbb of 2026-07-02. At aaaaaaaaaaaa: " + worstCase, cutNote},
+		"what the newest does not lack": {cut, notes, []at{{"a", 0, lacking(balance.GradeD, 5, worstCase), ""}, {"b", 1, d, ""}}, "The grade is D at all 2 commits. At aaaaaaaaaaaa: " + worstCase, cutNote},
+		"so far":                        {cut, notes, []at{{"a", 0, nil, ""}, {"b", 1, c, ""}}, "So far, with 1 of 2 commits analyzed, the grade is C at that one. " + worstCase, cutNote},
+		"cut before the first of them":  {cut, nil, []at{{"a", 0, c, ""}, {"b", 1, c, ""}}, "The grade is C at all 2 commits. " + worstCase, edgeNote},
+		"a grade that lacks nothing":    {cut, notes, []at{{"a", 0, a, ""}, {"b", 1, a, ""}}, "The grade is A at all 2 commits.", ""},
+		"what no commit would tell":     {cut, notes, []at{{"a", 0, few, ""}, {"b", 1, few, ""}}, "The grade is B at all 2 commits.", ""},
+		"the whole history":             {balance.History{Read: true, Months: 6}, nil, []at{{"a", 0, c, ""}, {"b", 1, c, ""}}, "The grade is C at all 2 commits.", ""},
+		"no history":                    {balance.History{}, nil, []at{{"a", 0, c, ""}, {"b", 1, c, ""}}, "The grade is C at all 2 commits.", ""},
+	} {
+		var told struct{ Answer, Remedy string }
+		if err := json.Unmarshal([]byte(historyOfClone(t, 6, test.read, test.notes, test.all...)), &told); err != nil {
+			t.Fatal(err)
+		}
+		if told.Answer != test.want || told.Remedy != test.remedy {
+			t.Errorf("with %s the history says\n%s\n%s\nwant\n%s\n%s", name, told.Answer, told.Remedy, test.want, test.remedy)
 		}
 	}
 }
@@ -219,6 +275,10 @@ func TestThePageOfTheHistoryIsTestedWithWhatThePanelIsGiven(t *testing.T) {
 		"one":     {{"a", 0, a, ""}},
 	} {
 		answers[title] = json.RawMessage(historyText(t, 6, all...))
+	}
+	short := lacking(balance.GradeC, 20, worstCase)
+	for title, all := range map[string][]at{"cut": {{"a", 0, short, ""}, {"b", 1, short, ""}}, "cut, in part": {{"a", 0, nil, ""}, {"b", 1, short, ""}}, "cut, to come": {{"a", 0, nil, ""}, {"b", 1, nil, ""}}} {
+		answers[title] = json.RawMessage(historyOfClone(t, 6, balance.History{Read: true, Cut: true, Months: 6}, []manifest.Note{{Name: "series-cut", Text: cutNote}, {Name: "commits-between-points", Text: "More commits."}}, all...))
 	}
 	want, err := json.MarshalIndent(answers, "", " ")
 	if err != nil {
