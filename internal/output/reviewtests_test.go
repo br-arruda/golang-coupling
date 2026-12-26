@@ -195,6 +195,37 @@ func TestAReviewSaysWhatIsNotFollowedOnlyWhereSomethingWasFollowed(t *testing.T)
 	expect(t, of, "\n  "+limitOfFollowing+"\n  Of a test file only the imports were read, and whether git tells it as changed. A package whose tests alone reach the change through other packages")
 }
 
+func TestAReviewSaysThatNothingWasFollowedFromAFileThatWasNotCompared(t *testing.T) {
+	const sentence = "\n  Nothing was followed from a changed file that was not compared, as a generated one, or that was not read whole: who uses what it declares is not told.\n"
+	of := func(change func(*Review)) string {
+		of := Review{Review: &review.Review{}}
+		change(&of)
+		return written(t, of)
+	}
+	left := func(reason review.Reason, file string) func(*Review) {
+		return func(r *Review) { r.Unknown.NotCompared = []review.NotCompared{{Reason: reason, Files: []string{file}}} }
+	}
+	for name, test := range map[string]struct {
+		change func(*Review)
+		want   bool
+	}{
+		"a generated file":          {left(review.Generated, "store/gen.go"), true},
+		"a file behind a tag":       {left(review.BehindTag, "store/slow.go"), true},
+		"a file that was not whole": {func(r *Review) { r.Unknown.Broken = []review.Broken{{File: "store/b.go"}} }, true},
+		"a document":                {left(review.NotGo, "README.md"), false},
+		"a test":                    {left(review.Tests, "store/a_test.go"), false},
+		"no file":                   {func(*Review) {}, false},
+		"one beside what was compared": {func(r *Review) {
+			left(review.Generated, "store/gen.go")(r)
+			r.Packages = []review.Package{{Directory: "store"}}
+		}, true},
+	} {
+		if got := of(test.change); strings.Count(got, sentence) != map[bool]int{true: 1}[test.want] {
+			t.Errorf("with %s, the review is\n%s\nwant the sentence once: %t", name, got, test.want)
+		}
+	}
+}
+
 func TestTheListsOfTestsAreCutAndTheCommandIsWhole(t *testing.T) {
 	of := reviewWith(review.Package{})
 	of.Path, of.Directory = "../my shop/...", "../my shop/"

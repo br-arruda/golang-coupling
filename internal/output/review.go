@@ -62,6 +62,7 @@ func (r Review) limits() []string {
 	if r.IsFollowed {
 		limits = append(limits, limitOfFollowing)
 	}
+	limits = append(limits, r.limitsOfUncompared()...)
 	if r.hasTests() && r.IsFollowed {
 		limits = append(limits, limitOfTestsFollowed)
 	} else if r.hasTests() {
@@ -407,10 +408,18 @@ func (r Review) counted(files []review.NotCompared, words map[review.Reason][2]s
 	})
 }
 
+// limitsOfUncompared are those of the changed Go files that were not compared, tests aside.
+func (r Review) limitsOfUncompared() []string {
+	if slices.ContainsFunc(r.Uncompared(nil), func(each review.Uncompared) bool { return each.Reason != review.NotGo }) {
+		return []string{limitOfUncompared}
+	}
+	return nil
+}
+
 // notKnown lists what the review does not know of the change, and is nothing when nothing changed.
 func (r Review) notKnown() string {
 	unknown := r.Unknown
-	var parts []string
+	parts := r.limitsOfUncompared()
 	if len(r.Packages) > 0 {
 		parts = r.limits()
 		if len(unknown.NotCompared)+len(unknown.Broken) == 0 {

@@ -24,6 +24,9 @@ const limitOfFollowing = "What changed in a package was followed by its name: to
 	"a method that is looked up by its name, go:linkname, an init, which nothing names, and a generated file. A struct is followed by its fields and not by " +
 	"its own name. Who uses a name that changed is told under that name, and is followed no further."
 
+// limitOfUncompared is said wherever a Go file changed and what it declares was not compared, also when nothing else was followed.
+const limitOfUncompared = "Nothing was followed from a changed file that was not compared, as a generated one, or that was not read whole: who uses what it declares is not told."
+
 // weakerEvidence is said with the candidates that were reached. What comes after it ends the sentence.
 const weakerEvidence = "They were reached by following the references from what changed in a package, and no declaration that they use was found to have changed, so this is " +
 	"weaker evidence than that of the other candidates"
