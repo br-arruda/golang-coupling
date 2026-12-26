@@ -351,6 +351,12 @@ when there is one, and none of them says whether a changed package made it. Both
 files were not read for being for another platform or behind a build tag, since a use may be in
 them.
 
+**A package that moved** (story 166). The issues of a package that came from another directory are
+paired as in a comparison with a baseline, and a note says which packages these are and that it is
+inferred (ADR-005). What it declares is not: the review tells the package as gone from one directory
+and as new in the other, with each declaration as removed and as added, since that is what who
+imports it has to change for. The tests to run are those of the new directory.
+
 **The issues of the change** (story 71). The review starts with the issues of the comparison with
 the revision, from the same two analyses that `--baseline` makes: those with a changed package as
 their source or their target come first, and each of the others says what is not the same on the two

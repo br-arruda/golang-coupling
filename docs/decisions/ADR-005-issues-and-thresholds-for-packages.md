@@ -651,11 +651,11 @@ tells the issues that are new, resolved and worsened, naming the commit that the
 issues are the same when their kind is and their packages are. A package is first the directory
 where it is, from the analyzed one, whatever the path of its module; an issue that no directory
 finds at the baseline is then looked for by the import paths of its packages, among the issues of
-the baseline that are left. So a module that changes only its path, or only its directory, keeps the
-issues that its code shows, and one that changes both is another module; a package that moves inside
-its module is another package. No issue is paired twice, the two packages of a hidden coupling have
-no order, and the comparison says which module paths are not those of the baseline and which
-packages are in another directory. An issue is worsened when its severity is higher, its score lower
+the baseline that are left; and one that neither finds is looked for where the files of its packages
+were, as said below. So a module that changes its path, its directory or both, and a package that
+moves inside its module, keep the issues that their code shows. No issue is paired twice, the two
+packages of a hidden coupling have no order, and the comparison says which module paths are not those
+of the baseline and which packages are in another directory. An issue is worsened when its severity is higher, its score lower
 or its count larger, as in the original: the count is the dependencies or the dependents of a High
 Efferent or Afferent Coupling, the functions or the types of a God Package, whichever is further
 above its limit, and the basic parameters of a Primitive Obsession; the other kinds have none, and
@@ -666,6 +666,66 @@ as worsened, and not as one issue resolved and another new. The revision is read
 Go files, written from the objects of git into a temporary directory that is removed at the end,
 also when a signal ends the command: the original adds a worktree to the repository of the person,
 and a tool that reads writes nothing there.
+
+**A package that moved** (story 166, from spike 165). A package with the files of another directory was
+a new one: a move with nothing else changed failed the gate where the volatility is declared, and
+where it is not, its High God Package was told as resolved, beside 17 new issues and a grade from C to
+A. Git keeps no moves, so they are inferred, by one rule in one place (`movesIn` in
+`internal/churn`), and from what git is asked for already. In one commit, a file that is gone and one
+that came are one file:
+
+1. when they have the same text, those with the same name first;
+2. or, among the others, when each is the only one with its name;
+3. or, among those with a name that more have, when they are the only ones of it between two
+   directories where another file moved by one of the first two signs.
+
+The option of git that finds renames was measured and left: its answer is not the same before and
+after git 2.44, the attributes and the settings of a repository change it, and a partial
+clone does not have the texts that it reads. The rule reads no text: a partial clone without the texts
+is enough. Spike 165 compared the two on the eleven projects: 451 of its 474 pairs are those of git,
+and 7 of the 23 others are not of one file. The moves are followed commit by commit from the last one
+that the revision and the checkout have: those of the checkout forwards, those that only the revision
+has backwards, and what is not committed as one commit more. The rule on the whole difference in one
+step was tried in its place, as it needs no commit. Over one, three, six and twelve months of the
+eleven projects, the commits give an origin to 150 packages in all. The one step gives the same one to
+130, loses the other 20, and gives one to 10 that have none by the commits, as to a new package of the
+`cli` of GitHub from a vendored library that had the only other `source.go`. Of Jaeger, gitea and
+Grafana, 72 packages moved in the twelve months: read by their names, all 72 are right, and by their
+lines only two of one file each share less than a third with the file that they came from.
+
+A package came from a directory when more than half of its files that are read, tests left out, were in
+that one at the revision. It is so whether or not the directory still has a package, and what is told of
+each form is:
+
+| What was done | What is told |
+|---|---|
+| A package renamed whole, committed or not | Its issues are those that it had |
+| A package split in two | Each part came from it. An issue that both have is the one of the part whose issue the report has first, and is new in the other; one that stays in the first directory is that of the directory |
+| Two packages joined in one | It came from the one that gave more than half of its files, if any did. The issues of the other are resolved, and with halves both are |
+| A move before the revision | Nothing: both sides have it |
+| A move and its return | Nothing: the file is where it was |
+
+The directory comes first, then the import path, and the files last, as only they are inferred: a
+package that has taken the place of another is compared with it. The outputs say that it is inferred,
+and which package came from where. An issue that such a pair, or one by
+the import path, shows with a lower severity is listed in each of them with what it was. That is
+needed: the commits made before a move count for the directory that had the files, so where no
+volatility is declared the package looks stable, and the grade may rise with no better code. For the
+same reason a note says how many of the resolved issues have a package that is elsewhere now, as a
+hidden coupling rests on the history alone.
+
+A pair that is wrong costs here an issue that is told as an old one when it is new, or the reverse. It
+takes more than half of the files of a package to be wrong, which the 72 have none of. What else
+takes the rule has to say what a wrong pair costs it: where the rule tells or counts commits, one
+wrong file is enough.
+
+What is not followed: a copy; a file that got another name and another text in one commit, or that was
+split; one that a commit removed and a later one added; and the declarations, which `--changed-since`
+still tells as gone from one package and added to another (ADR-008). Where a shallow or a partial clone
+lacks what the commits changed, the comparison is made without the moves, and a note names the
+packages that may have come from elsewhere. Git is asked only when most files of a package are not at
+the revision and some of the revision are no more. `--baseline-tree` changes nothing of it: the
+directory gives the code that git does not have, and the commits are those of the repository.
 
 **The two sides of a comparison are read the same way.** What no revision can have — a file that git
 ignores, the code of a submodule, what a link leads to, a file outside the repository — is taken as
@@ -777,7 +837,7 @@ then the files that are equal — and three reviews in a row found a gate that f
 new, each on another corner of the same question; the owner accepted beforehand that the next
 failure would bring this rule in its place. What is left, and known: issues are paired by directory
 first, so a chain of modules that exchange their directories is told as new, also with all the code
-in git; a module that changed both its directory and its path is told as new; a submodule that moved
+in git; a submodule that moved
 is told as not read at the revision; the files of a nested clone go by their path of now, as does a
 `go.mod` that git ignores; and a file that is ignored now and that the revision tracked in its place
 is that of the revision. A `go.mod` under `testdata` or `vendor` names no module here. In a sparse

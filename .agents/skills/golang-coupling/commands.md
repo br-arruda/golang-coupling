@@ -46,6 +46,11 @@ Each of the three reads the revisions into a temporary copy and writes nothing i
 `--history` could not analyze are listed as skipped: tell them. A revision older than the `go.mod` of
 the project cannot be a baseline.
 
+A package that moved since the revision is compared with what it was in the other directory, which is
+inferred from its files, and a note names both. Do not take a grade that rose with it for a better
+structure: look at the issues listed as less severe, which are still there. Where the note says that the
+moves are not known, an issue told as new may be one that moved.
+
 Git does not have the code that it ignores, so the revision is read with the one of now. When the project
 generates code, and a note says that names were not found at the revision, prepare the revision outside
 the analyzed directory, with the generator of the project, and compare with that:

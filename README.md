@@ -116,7 +116,7 @@ Balance State:
   ✅ Loose Coupling (weak): 38 (100%)
 
 Detected Issues: None above Low
-  ⚪ Low: 26 not listed — see --all
+  ⚪ Low: 27 not listed — see --all
 
 Not Analyzed (blind spots):
 Run-specific notes:
@@ -228,6 +228,13 @@ Worsened Issues:
 
 An issue that is gone because its package is test support since the change is told apart, and not as
 resolved: the code may be the same.
+
+A package that moved to another directory keeps its issues, whether or not the move is committed. Git
+keeps no moves, so they are inferred, from the texts and the names of the files that each commit
+removed and added, and a note says which package came from where. Without a volatility that you declare,
+only the commits tell how volatile a package is, and those made before a move count for the directory
+that had the files: an issue may be less severe by the move alone, and the grade higher. Such an issue
+is listed with the severity that it had.
 
 With `--check` it is a ratchet, which fails only on an issue that is new or that rose to High, or to
 the severity of `--fail-on`, and on code of now that could not be read whole. What was there before does
