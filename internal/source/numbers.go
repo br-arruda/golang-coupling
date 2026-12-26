@@ -5,6 +5,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"slices"
 	"strconv"
 )
 
@@ -29,17 +30,18 @@ type numbers struct {
 	asked map[string]bool
 }
 
-// in is the number that a length is. It is not known where it rests on another package or on what is not the same on each system, where
-// the values of a literal give it, and where Go refuses it.
+// in is the number that a length is, or the two that it is with each size of a word. It is not known where it rests on another package or
+// on what is not the same on each system, where the values of a literal give it, and where Go refuses it.
 func (l lengths) in(written ast.Expr) (number *ast.BasicLit, isKnown bool) {
+	var all []string
 	for _, each := range l {
 		value := constant.ToInt(each.value(written).Value)
-		if value.Kind() != constant.Int || number != nil && value.ExactString() != number.Value {
+		if value.Kind() != constant.Int {
 			return nil, false
 		}
-		number = &ast.BasicLit{Kind: token.INT, Value: value.ExactString()}
+		all = append(all, value.ExactString())
 	}
-	return number, true
+	return &ast.BasicLit{Kind: token.INT, Value: onEachSystem("", slices.Compact(all))}, true
 }
 
 func (n *numbers) value(written ast.Expr) types.TypeAndValue {

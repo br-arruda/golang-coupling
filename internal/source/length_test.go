@@ -40,22 +40,26 @@ func TestALengthIsItsNumberHoweverItIsComputed(t *testing.T) {
 	}
 }
 
-// The size of a word is not the same on each system. A length that rests on it is no number, but where both sizes give the same one.
-func TestALengthThatRestsOnTheSizeOfAWordIsNoNumber(t *testing.T) {
+// The size of a word is not the same on each system, and is one of two. A length that rests on it is both of its numbers, however they are
+// computed, and is one where both sizes give the same.
+func TestALengthThatRestsOnTheSizeOfAWordIsItsTwoNumbers(t *testing.T) {
 	const word = "\nconst w = 32 << (^uint(0) >> 63)\nconst most = ^uintptr(0)\nconst large int = 1 << 40\ntype l [w]int"
-	for length, numbers := range map[string][]string{
-		"w": {"32", "64"}, "w/8 + 1": {"5", "9"}, "len(l{})": {"32", "64"}, "most >> 28": {"15", "68719476735"}, "^uint(0) / 1e18": {"0", "18"},
-		"large >> 38": {"4"}, // which a word of 32 bits has no place for
+	resolved := func(length string) []string { return resolvedIn(t, "A", "type A ["+length+"]int"+word) }
+	for length, others := range map[string][]string{
+		"w": {"32", "64", "w / 2", "96 - w"}, "w/8 + 1": {"5", "9"}, "most >> 28": {"15", "68719476735"}, "^uint(0) / 1e18": {"0", "18"},
+		"large >> 38": {"4", "w / 8", "large >> 37"}, // which a word of 32 bits has no place for
 	} {
-		for _, number := range numbers {
-			if got := resolvedIn(t, "A", "type A ["+length+"]int"+word); slices.Equal(got, resolvedIn(t, "A", "type A ["+number+"]int")) {
-				t.Errorf("the length %s is %q, want no number", length, got)
+		for _, other := range others {
+			if got := resolved(length); slices.Equal(got, resolved(other)) {
+				t.Errorf("the length %s is %q, which %s is too", length, got, other)
 			}
 		}
 	}
-	for _, length := range []string{"w / w * 3", "len(l{}) - w + 3", "int(3)", "uint(1)<<2 - 1"} {
-		if got, want := resolvedIn(t, "A", "type A ["+length+"]int"+word), resolvedIn(t, "A", "type A [3]int"); !slices.Equal(got, want) {
-			t.Errorf("the length %s is %q, want %q", length, got, want)
+	for length, same := range map[string][]string{"w": {"32 << (^uintptr(0) >> 63)", "64 / (3 - w/32)", "len(l{})", "4 * w / 4"}, "3": {"w / w * 3", "len(l{}) - w + 3", "int(3)", "uint(1)<<2 - 1"}} {
+		for _, each := range same {
+			if got, want := resolved(each), resolved(length); !slices.Equal(got, want) {
+				t.Errorf("the length %s is %q, want %q as %s", each, got, want, length)
+			}
 		}
 	}
 }
