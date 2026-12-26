@@ -314,6 +314,14 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 		"a type with a name of its own beside a function": {"var _ = kit.Do", []map[string]string{
 			kit("func Do(int) {}"), {"kit/size.go": "package kit\n\ntype size int\n"},
 		}, of()},
+		"the path of a package beside a variable of a function with the end of the path as its name": {"var _ = kit.F", []map[string]string{
+			kit("import \"example.org/client\"\n\nfunc F(a ext.T) { client := a; client.Do() }"), kit("import \"example.org/v2/client\"\n\nfunc F(a ext.T) { client := a; client.Do() }"),
+			kit("import \"example.org/v2/client\"\n\nfunc F(a ext.T) { client := a; client.Do(); ext.Do() }"),
+		}, altered("F")},
+		"the path of a package beside a parameter with the end of another path as its name": {"var _ = kit.F", []map[string]string{
+			kit("import (\n\t\"example.org/client\"\n\t\"example.org/kit\"\n)\n\nfunc F(a ext.T) {}\n\nfunc G(client odd.T) { client.Do() }"),
+			kit("import (\n\t\"example.org/v2/client\"\n\t\"example.org/kit\"\n)\n\nfunc F(a ext.T) {}\n\nfunc G(client odd.T) { client.Do() }"),
+		}, altered("F")},
 		"another name for the import of what an interface embeds, and then another interface": {"func _(kit.Tool) {}", []map[string]string{
 			kit("import (\n\ta \"io\"\n\tb \"net\"\n)\n\ntype Tool interface{ a.Reader; b.Addr }"), kit("import (\n\tz \"io\"\n\tb \"net\"\n)\n\ntype Tool interface{ z.Reader; b.Addr }"),
 			kit("import (\n\t. \"io\"\n\tb \"net\"\n)\n\ntype Tool interface{ Reader; b.Addr }"), kit("import (\n\t. \"io\"\n\tb \"net\"\n)\n\ntype Tool interface{ Writer; b.Addr }"),

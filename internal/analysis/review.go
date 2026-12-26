@@ -14,6 +14,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 	"github.com/br-arruda/golang-coupling/internal/review"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -132,6 +133,8 @@ func (r *Revision) unversioned(now *side, copied revisionCopy, changed []churn.D
 		reason := review.Ignored
 		if info, err := os.Lstat(full); err == nil && info.Mode()&os.ModeSymlink != 0 {
 			reason = review.Links
+		} else if err == nil && !info.Mode().IsRegular() {
+			continue // git tells nothing of a pipe, and a note says that it could not be read
 		} else if _, err := os.Lstat(filepath.Join(copied.root, place)); err == nil {
 			continue
 		} else if nestedRepository(r.at.Root, filepath.Dir(place)) != "" {
@@ -342,7 +345,7 @@ func (r *reviewer) unversionedIn(directory string) []string {
 
 // textOf is empty for a file that cannot be opened, which is then one that does not parse.
 func textOf(file string) string {
-	text, _ := os.ReadFile(file)
+	text, _ := regular.Read(file)
 	return string(text)
 }
 
@@ -362,7 +365,7 @@ func (r *reviewer) read(from whole, around source.Around, file string, isThere b
 
 // declaredIn gives what a file of this side declares, with its text.
 func (w whole) declaredIn(around source.Around, file string) (declared review.File, text string, err error) {
-	read, err := os.ReadFile(w.pathOf(file))
+	read, err := regular.Read(w.pathOf(file))
 	if err != nil {
 		return review.File{}, "", err
 	}

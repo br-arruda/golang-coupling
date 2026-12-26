@@ -104,7 +104,7 @@ type Facts struct {
 	Closed []string
 	// Mixed are the directories whose files declare more than one package name.
 	Mixed []string
-	// NotParsed are the go.mod and go.work files that Go refuses.
+	// NotParsed are the go.mod and go.work files that Go refuses, as they do not parse or cannot be read.
 	NotParsed []string
 	// OutsideModules are the Go files in no module.
 	OutsideModules []string

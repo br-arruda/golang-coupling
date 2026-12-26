@@ -23,21 +23,22 @@ type directory struct {
 
 // walk lists the analyzed directory and those below it that are part of a project, in the order of their names, and the paths
 // of those that could not be read, or of their go.mod, which it passes over with all that is below them. When it is the
-// analyzed one there is nothing to analyze.
-func walk(root string) (directories []directory, closed []string, err error) {
+// analyzed one there is nothing to analyze. Those that it passes over for their go.mod are also given as directories.
+func walk(root string) (directories []directory, closed []string, behindClosed []directory, err error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
-		return nil, nil, &DirectoryError{root, fmt.Errorf("cannot be read: %w", causeOf(err))}
+		return nil, nil, nil, &DirectoryError{root, fmt.Errorf("cannot be read: %w", causeOf(err))}
 	}
 	w := walker{isInRepository: IsInRepository(root)}
 	w.enter(directory{path: root}, entries)
-	return w.directories, w.closed, nil
+	return w.directories, w.closed, w.behindClosed, nil
 }
 
 // walker keeps what a walk finds.
 type walker struct {
-	directories []directory
-	closed      []string
+	directories  []directory
+	closed       []string
+	behindClosed []directory
 	// isInRepository says that the analyzed directory is in one, from which another is told apart.
 	isInRepository bool
 }
@@ -56,16 +57,16 @@ func (w *walker) enter(at directory, entries []os.DirEntry) {
 		}
 		below := filepath.Join(at.path, entry.Name())
 		inside, err := os.ReadDir(below)
+		next := directory{path: below, home: at.home, isOfAnother: at.isOfAnother, repository: at.repository}
+		if isRepository(inside) {
+			next.isOfAnother, next.repository = at.isOfAnother || w.isInRepository, below
+		}
 		switch {
 		case err != nil:
 			w.closed = append(w.closed, below)
 		case hasClosedGoMod(below):
-			w.closed = append(w.closed, filepath.Join(below, goModFile))
+			w.closed, w.behindClosed = append(w.closed, filepath.Join(below, goModFile)), append(w.behindClosed, next)
 		default:
-			next := directory{path: below, home: at.home, isOfAnother: at.isOfAnother, repository: at.repository}
-			if isRepository(inside) {
-				next.isOfAnother, next.repository = at.isOfAnother || w.isInRepository, below
-			}
 			w.enter(next, inside)
 		}
 	}

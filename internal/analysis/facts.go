@@ -50,7 +50,7 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		Tags:                 tagsOf(found),
 		Excluded:             leftOut(found, source.Excluded),
 		Unreadable:           leftOut(found, source.Unreadable),
-		Closed:               closed(found),
+		Closed:               closed(settings, found),
 		Mixed:                mixed(found),
 		NotParsed:            notParsed(settings, found),
 		OutsideModules:       leftOut(found, source.OutsideModules),
@@ -383,10 +383,14 @@ func importCycles(reading *source.Reading, shown map[string]string) []string {
 	return cycles
 }
 
-func closed(found *source.Discovery) []string {
+// closed are the directories and the go.mod files that could not be read, but for the go.mod files that are told as those that Go refuses.
+func closed(settings rules, found *source.Discovery) []string {
+	refused := found.NotParsed(settings.Excludes)
 	var directories []string
 	for _, each := range found.Closed {
-		directories = append(directories, pathFrom(found.Root, each))
+		if !slices.Contains(refused, each) {
+			directories = append(directories, pathFrom(found.Root, each))
+		}
 	}
 	return directories
 }
