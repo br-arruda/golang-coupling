@@ -420,12 +420,15 @@ func TestALinkOfAPreparedRevisionThroughOneThatGitDoesNotHaveIsToldWithIt(t *tes
 			if test.in != "" {
 				holder = repositoryOf(t, map[string]string{"app/app.go": plain, ".gitignore": "*.gtxt\n"})
 			}
+			hasLinks(t, repository)
+			hasLinks(t, holder)
 			linkIn(t, holder, "app/l.go", test.to)
 			linkIn(t, holder, "one", "to/mid.gtxt")
 			git(t, holder, "add", "app/l.go", "one")
 			git(t, holder, "commit", "--quiet", "--message", "links")
 			if test.in != "" {
-				git(t, repository, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", holder, test.in)
+				git(t, repository, "-c", "core.symlinks=true", "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", holder, test.in)
+				hasLinks(t, filepath.Join(repository, test.in))
 				git(t, repository, "commit", "--quiet", "--message", "a submodule")
 				if err := os.Rename(filepath.Join(repository, "app", "now.go"), filepath.Join(repository, test.in, "app", "now.go")); err != nil {
 					t.Fatal(err)
@@ -442,7 +445,10 @@ func TestALinkOfAPreparedRevisionThroughOneThatGitDoesNotHaveIsToldWithIt(t *tes
 
 			for at, to := range test.leads {
 				base := worktreeOf(t, repository, "HEAD")
-				git(t, base, "-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init")
+				git(t, base, "-c", "core.symlinks=true", "-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init")
+				if test.in != "" {
+					hasLinks(t, filepath.Join(base, test.in))
+				}
 				lead(base, to)
 
 				wantTold(t, repository, base, at == 0, "1 file that the revision does not have was read as part of it from "+base+", which the project prepared: "+link+". "+
