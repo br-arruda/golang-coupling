@@ -28,9 +28,10 @@ function rulesAt(width, theme) {
 
 const classesOf = element => (element.attributes.class ?? '').split(' ').filter(Boolean);
 
-/** Whether an element is what a part of a selector with no space says: a tag, classes, attributes, and a tag that it has. A state is of no
- *  element here. */
-function isPart(element, part) {
+/** Whether an element is what a part of a selector with no space says: a tag, classes, attributes, and a tag that it has. The only state
+ *  is that of an element that a test puts under the pointer. */
+function isPart(element, whole) {
+    const part = element.isUnderPointer ? whole.replace(':hover', '') : whole;
     const [, start, inside] = part.match(/^([^:]+):has\((\w+)\)$/) ?? [];
     if (inside) return isPart(element, start) && element.querySelector(inside) !== null;
     if (part.includes(':') && part !== ':root') return false;
@@ -56,7 +57,7 @@ function isMatched(element, parts) {
     return false;
 }
 
-const strengthOf = selector => (selector.match(/\.|\[|:root/g) ?? []).length * 100 + (selector.replace(/[.:][\w-]+|\[[^\]]*\]/g, '').match(/[a-z]+\d?/g) ?? []).length;
+const strengthOf = selector => (selector.match(/\.|\[|:root|:hover/g) ?? []).length * 100 + (selector.replace(/[.:][\w-]+|\[[^\]]*\]/g, '').match(/[a-z]+\d?/g) ?? []).length;
 
 const AT_FIRST = { fill: 'rgb(0, 0, 0)', stroke: 'none', 'stroke-width': '1px', 'stroke-dasharray': 'none', 'stroke-linecap': 'butt', 'font-size': '16px', 'font-weight': '400', 'font-family': 'serif' };
 

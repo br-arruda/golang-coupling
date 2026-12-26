@@ -40,7 +40,7 @@ type written struct {
 // package sees one only through a variable that is set from it.
 func (e *Exporter) Exports(text string) (seen, inside map[string]string, err error) {
 	// The comments are left out, so that none is printed.
-	tree, err := parser.ParseFile(token.NewFileSet(), "", text, parser.SkipObjectResolution)
+	tree, err := parser.ParseFile(token.NewFileSet(), "", text, 0)
 	if err != nil {
 		return nil, nil, err
 	}
