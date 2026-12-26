@@ -107,7 +107,7 @@ Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | 
 Why this grade: No graded coupling issues across 38 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  38 between packages of the project / 175 to packages outside it, not in the shares below
+  Couplings:  38 between packages of the project / 177 to packages outside it, not in the shares below
   Strength:   Contract 42% / Model 58% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 66% / Medium 0% / High 34%
@@ -334,7 +334,7 @@ $ golang-coupling --changed-since main
 Declared Rules:
 A person declared these rules in .coupling-context.toml. Nothing of them was found in the code, and nothing that verifies them was read or run.
 
-cents: Every price is a whole number of cents
+Rule cents: Every price is a whole number of cents
   Touched by the change:
     - ./internal/tax
   The other packages of the rule:
@@ -343,9 +343,12 @@ cents: Every price is a whole number of cents
   What the file names to verify it:
     - go test ./internal/tax
 
-one-open: A store is opened once
+Rule one-open: A store is opened once
   Touched by the change:
     - ./internal/store
+  Changed, and what changed was not compared:
+    - ./internal/store, for 1 generated file: internal/store/gen.go
+    - ./internal/store, for 1 file for another platform: internal/store/store_windows.go
   Every package that the rule selects, in what was read, is above.
   Which check would catch a break of this rule? The file names none, and that a rule is declared is no proof that the code keeps it.
 ...
@@ -668,8 +671,13 @@ verification = ["go test ./internal/pricing"]
 - Only `--changed-since` and `--agent` read it: the nearest one from the analyzed directory upward, or
   the one of `--context FILE`.
 - Each rule of a package with a declaration that changed, or of the package of `--focus`, is told with
-  its id, its file and the other packages that share it. A rule that names no verification is told with
-  a question: which check would catch a break of it.
+  its id, its file and the other packages that share it. A package of which a Go file changed and was not
+  compared, as generated code, is told in a list of its own, with the reason. A rule that names no
+  verification is told with a question: which check would catch a break of it.
+- The rules are those of the file as it is now, and the review says when the file itself changed. A text
+  of more than 500 characters is cut there, and `--json` has it whole.
+- Of the context file of `cargo-coupling`, only `[[rules]]` is read, with `packages` in the place of
+  `modules`. Any other section is an error that says so.
 - It is what a person declares, and is told apart from what was found in the code. It is no coupling and
   changes no issue, no severity, no score, no grade and no gate.
 - The patterns are those of `.coupling.toml`. One that selects nothing is told among what was not

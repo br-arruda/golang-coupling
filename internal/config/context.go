@@ -59,6 +59,9 @@ const (
 // Triggers are all of them.
 var Triggers = []Trigger{Changed, NewIssue, WorsenedIssue}
 
+// ContextFile is the name of the file that is looked for when none is named.
+const ContextFile = ".coupling-context.toml"
+
 // LoadContext reads the context that applies to the analyzed path: the named file or, when file is empty, the nearest one from that
 // path upward. With no file to read, it has nothing.
 func LoadContext(analyzed, file string) (*Context, error) {
@@ -67,7 +70,7 @@ func LoadContext(analyzed, file string) (*Context, error) {
 		return nil, err
 	}
 	open := readerOf(file)
-	if file, err = locate(directory, file, ".coupling-context.toml"); err != nil {
+	if file, err = locate(directory, file, ContextFile); err != nil {
 		return nil, err
 	}
 	context := &Context{place: place{directory, file}}

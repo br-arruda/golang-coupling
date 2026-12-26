@@ -90,7 +90,8 @@ verification = ["go test ./internal/pricing"]           # may be left out; it is
 ```
 
 Each rule of a package with a declaration that changed, or of the package in focus, is told with the other
-packages that share it. That is declared, and neither found in the code nor checked: it is no coupling,
+packages that share it. A package of which a Go file changed and was not compared, as generated code, is in
+`not_compared` of the rule, with the reason: it changed, and what changed in it is not known. That is declared, and neither found in the code nor checked: it is no coupling,
 and changes no issue, no grade and no gate. A rule that names no verification is told with a question. No
 other output reads the file.
 
