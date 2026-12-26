@@ -20,7 +20,7 @@ reference of the flags.
 
 Explain the grade with the reason that the output gives, the findings that matter, and what was not
 analyzed, which closes every output. Before a finding becomes a recommendation, read the source that
-it names and the `.coupling.toml` of the project. Three things are easy to misread:
+it names and the `.coupling.toml` of the project. Four things are easy to misread:
 
 - An issue marked as a diagnostic (Hidden Coupling, Accidental Volatility) is evidence of the history
   to look into. It is no verdict, and counts for no grade and no gate.
@@ -29,6 +29,9 @@ it names and the `.coupling.toml` of the project. Three things are easy to misre
   a package is too large, or has too many dependencies or dependents.
 - A volatility that is not known (no history, a shallow clone) is taken as the worst case, and the
   grade is then no A. Give the command its history instead of explaining the grade away.
+- A package that a note tells as having files from another directory looks more stable than its code is:
+  the commits before the move are not counted for it. The note has both levels, and is inferred. Look at
+  the Low issues of that package, with `--all`, before you say that the project has no problem there.
 
 A comparison with a revision tells apart, as not compared, an issue that rests on generated code that
 git did not have. `--baseline-tree DIR` has it compared: see

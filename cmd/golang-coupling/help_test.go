@@ -31,6 +31,11 @@ for another system or behind a tag, one that the configuration leaves out and a 
 not fail it by themselves.
 Code that could not be read whole also makes the grade a B at best, and the reason of the grade says so.
 
+A file that came to a package from another directory left its commits there: they count for that directory alone.
+Where a package would have another volatility with those of the window of --git-months, a note says so, with where
+its files came from and the commits and the level with and without them. Git keeps no moves, so this is inferred,
+and it changes no issue, no grade and no gate. A grade that is better after a move may come from the move alone.
+
 With --baseline, it analyzes the path also as it was at a revision of git, and prints what changed: the
 grade, the balance score of the couplings, and each issue that is new, resolved or worsened. It writes nothing
 in the repository.

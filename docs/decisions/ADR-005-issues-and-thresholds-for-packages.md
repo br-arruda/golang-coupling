@@ -736,6 +736,46 @@ packages that may have come from elsewhere. Git is asked only when most files of
 the revision and some of the revision are no more. `--baseline-tree` changes nothing of it: the
 directory gives the code that git does not have, and the commits are those of the repository.
 
+**What the files of a package did in another directory** (story 167). A comparison tells a move since its
+revision; a person who has only the report or the gate learned nothing of one, and one commit that
+renames `cmd/xp` of xp-mcp-server takes its grade from C to A. So the history follows each file that is there now
+back through the commits of the window, by the same rule (`movesIn`), and what is not committed counts as
+one commit more, that nothing counts. The commits that a file had in the directory where the window
+first has it, and in those on its way, are put beside those of the package that it is in now. **It is told
+only where the level of the volatility would be another**, in a table of the report, in a note of each output that tells issues, and in a field
+of the documents apart from the commits that were counted: the package, how many of its files came and
+from where, and the commits and the level without theirs and with them. Nothing that is judged rests on it. In a
+comparison, the note of the pairing says only what follows for the issues of a package that this one
+already tells; the analysis of the revision is told without. A volatility that the project declares is
+moved by no commit, so nothing is told there.
+
+On the eleven projects that is @@NOW@@. Every number, issue and grade is as it was before, byte for byte but for the notes, the table and the field. A note on each package that is new in the window was
+left: 363 of 3,063 are, and 350 of those are not High.
+
+One file is enough to tell a package, and one wrong pair to tell it wrong. This was measured on 91
+states of the eleven projects, each three months from the next over two years: the note is
+there 74 times, for 60 packages. Of the 550 pairs of files that these rest on, 6 share less than a
+third of the lines of the shorter one. Two of the 6 are the only file of their package: one is a part of a file that was split,
+and the other, `pkg/apimachinery/validation` of Grafana, a new text in the place of an old one, which is the one note of the 74 that says too much.
+A floor on the share of the files, as the half of the pairing, would not have left it out. It would have
+left out 9 right ones, as `pkg/storage/unified/resourcepb`, with 2 files of 6 and no commit in place of 12, the one move
+of two years that hid the severity of an issue. So there is no floor, and the note says how many files of how many.
+
+What it does not tell:
+
+- the volatility of what others use of a hub, which weighs High Afferent Coupling: the level that is
+  compared is the one of the package;
+- a commit made on a branch beside the one that moved the file, and joined after it: it stays with the old
+  directory. In six months of the eleven projects there is none, and in two years 7 files have one or two;
+- the move that a wide commit made is followed, and that commit counts for no package, as any wide one;
+- in a shallow clone, what is before its last commits: the numbers are lower bounds, and only a level of
+  High is known. A partial clone without the texts tells the same as a whole one, since the rule reads none.
+  Where git cannot compare the working tree, a note says that a move with no commit may be missing.
+
+Following the files belongs to the reading of the history, in `internal/churn`, with the rule and the moves
+since a revision. What stays in `internal/analysis` is what needs the packages that were read: which
+of them a directory is, how many files it has, and whether the level is another.
+
 **The two sides of a comparison are read the same way.** What no revision can have — a file that git
 ignores, the code of a submodule, what a link leads to, a file outside the repository — is taken as
 the checkout has it now, on both sides, and the comparison says how many such files it took as

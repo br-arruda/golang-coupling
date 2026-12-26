@@ -40,7 +40,13 @@ var places = map[string]func(*testing.T) string{
 	"the workspace":     func(t *testing.T) string { return copied(t, "workspace") },
 	"the changed shop":  changedShop,
 	"the reviewed shop": reviewedShop,
-	"the moving shop":   func(t *testing.T) string { return filepath.Join(movingShop(t), "shop") },
+	"the shop with a renamed command": func(t *testing.T) string {
+		root := largeCommand(t, "")
+		git(t, root, "mv", "cmd/shop", "cmd/store")
+		git(t, root, "commit", "--quiet", "--message", "a move")
+		return root
+	},
+	"the moving shop": func(t *testing.T) string { return filepath.Join(movingShop(t), "shop") },
 }
 
 // copied is a project of testdata in a directory of its own, which is in no repository of git.

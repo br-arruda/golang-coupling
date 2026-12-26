@@ -14,8 +14,7 @@ import (
 
 // describeArrivals gives each package whose volatility would be another with the commits that its files had in other directories what the
 // history infers of them. Where the project declares the volatility, no commit changes it, and there is nothing to tell. However few the
-// files are, the package is told, with how many: in the 91 states of story 167 no wrong pair of files gave another volatility, and
-// a floor of a half would have left out the one move that hid an issue.
+// files are, the package is told, with how many of its own they are: a floor would leave out right ones, and no wrong one (ADR-005).
 func describeArrivals(project *coupling.Project, found *source.Discovery, history churn.History) {
 	if len(history.Arrivals) == 0 {
 		return
