@@ -244,7 +244,7 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .grouped { max-width: 840px; border: 1px solid var(--line); border-radius: 6px; }
 .ranked { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; min-height: var(--row); padding: 8px 12px; text-decoration: none; background: var(--raised); border-radius: 5px 5px 0 0; }
 .ranked:hover .kind { text-decoration-thickness: 2px; }
-.ranked:focus, .grouped summary:focus-visible, .wide .link a:focus-visible { outline-offset: -2px; }
+.ranked:focus, .grouped summary:focus-visible, .wide .link a:focus-visible, .wide td .named:focus-visible { outline-offset: -2px; }
 .ranked .rank { min-width: 2ch; font-weight: 600; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
 .ranked .kind { display: block; font-weight: 600; text-decoration: underline; }
 .ranked .why-first { display: block; font-size: 14px; color: var(--text); }
@@ -359,6 +359,9 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .points li + li { margin-top: 8px; }
 .points .points { padding-left: 16px; margin-top: 4px; }
 .points .points li + li { margin-top: 4px; }
+/* What the report names leads to its page, and is as high as a row in its own place: none is over another, wherever a line breaks. */
+.named { display: inline-block; min-width: var(--row); max-width: 100%; padding: calc((var(--row) - 24px) / 2) 0; line-height: 24px; }
+.of-links > li + li { margin-top: 0; }
 blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4px solid var(--line); }
 .back { font-size: 14px; }
 
@@ -379,7 +382,9 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
 
 @media (min-width: 768px) {
     .wide thead th, .wide tbody th, .wide tbody td { padding: 8px; }
-    .wide tbody td.link { padding: 0 8px; }
+    .wide tbody td.link, .wide tbody .of-names { padding: 0 8px; }
+    /* A name has the whole width of its cell, and the space above and below it, so that its row is as high as one with no link. */
+    .wide .of-names .named { display: block; padding: 8px 0; }
     /* A path of 20 letters of code: a shorter one is in one piece, and a longer one breaks into pieces of this width. */
     .wide .path { display: block; min-width: 180px; }
     .halves { grid-template-columns: 1fr 1fr; }
@@ -431,6 +436,9 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     td.number::before { content: attr(data-label) " "; color: var(--quiet); }
     tbody th .quiet, .list .quiet { display: block; margin: -8px 0 0; }
     .wide tbody th { padding: 8px 0 4px; font-weight: 600; }
+    .wide tbody .of-names { padding: 0; }
+    /* The lines of an item are rows, and two items are farther apart than those. */
+    .of-links > li + li { margin-top: 8px; }
     .wide td { display: block; font-size: 16px; }
     .wide td.number { display: inline-block; font-size: 16px; }
     .wide .link a { display: inline-flex; }

@@ -1,7 +1,7 @@
 import { el } from './dom.mjs';
 import { FIRST_OF_A_LIST, heading, listOf, page, project } from './parts.mjs';
 import { addressOf } from './route.mjs';
-import { hasColumnsOfPaths, wideTable, words } from './table.mjs';
+import { hasColumnsOfPaths, isLink, wideTable, words } from './table.mjs';
 import { waitingPage } from './waiting.mjs';
 
 const CONTENTS = 'contents';
@@ -44,7 +44,7 @@ function drawn(block, id, address, open) {
     case 'list':
         return listOf(block.items, FIRST_OF_A_LIST, id, open, items => points(items, id));
     case 'table':
-        return listOf(block.rows ?? [], FIRST_OF_A_LIST, id, open, rows => wideTable(block, rows, id, address, hasColumnsOfPaths(block)));
+        return listOf(block.rows ?? [], FIRST_OF_A_LIST, id, open, rows => wideTable({ ...block, names: columnsOfNames(block) }, rows, id, address, hasColumnsOfPaths(block)));
     case 'quote':
         return el('blockquote', null, words(block.text));
     default:
@@ -52,5 +52,11 @@ function drawn(block, id, address, open) {
     }
 }
 
-const points = (items, id) => el('ul', { class: 'points', ...(id && { id }) }, items.map(({ text, items: below }) =>
+/** The columns in which some text leads to the page of what it names. */
+const columnsOfNames = ({ header, rows = [] }) => header.flatMap((_, i) => (rows.some(row => row[i]?.some(isLink)) ? [i] : []));
+
+/** Each item of the list leads somewhere, and has nothing below it. */
+const isOfLinks = items => items.every(({ text, items: below }) => text.some(isLink) && !below);
+
+const points = (items, id) => el('ul', { class: isOfLinks(items) ? 'points of-links' : 'points', ...(id && { id }) }, items.map(({ text, items: below }) =>
     el('li', { tabindex: '-1' }, words(text), below ? points(below) : null)));

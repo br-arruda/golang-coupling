@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { all, browserAt, links, rows, text } from './dom.mjs';
+import { ownLooksAt } from './looks.mjs';
+import { tooWide } from './room.mjs';
 import { shop } from './shop.mjs';
+import { el } from '../pages/js/dom.mjs';
 import { addressOf, routeOf } from '../pages/js/route.mjs';
 import { pageOf } from '../pages/js/views.mjs';
 
@@ -397,4 +400,76 @@ test('that the report has no such section is said once, and not again when a lis
     location.hash = '#/report/?nor-this';
     await browser.settle();
     assert.equal(times(), 2, 'another address');
+});
+
+// ---- What the report names ----
+
+const code = (path, more) => ({ text: `./${path}`, code: true, package: path, ...more });
+const issueOf = (words, id) => ({ text: words, bold: true, issue: id });
+const NAMED = [
+    section(2, 'Priorities', 'priorities', { kind: 'paragraph', text: [{ text: '1. 🔴 ', bold: true }, code('cmd/shop', { bold: true }), { text: ' → ', bold: true }, code('internal/order', { bold: true })] },
+        { kind: 'list', items: [{ text: [{ text: 'Issue', bold: true }, { text: ': ' }, { text: 'Global Complexity', issue: 'worst' }, { text: ' - It is so in ./cmd/shop.' }] }, { text: [{ text: 'Why', bold: true }, { text: ': It is.' }] }] }),
+    section(2, 'Triage', 'triage', { kind: 'list', items: [{ text: [issueOf('Global Complexity', 'worst'), { text: ' ' }, code('cmd/shop'), { text: ' → ' }, code('internal/order')] }, { text: [issueOf('Hidden Coupling', 'hidden'), { text: ' ' }, code('.', { text: '.' })] }] }),
+    section(3, 'Global Complexity (1 instance)', 'global-complexity', { kind: 'list', items: [{ text: [{ text: '🔴 ' }, issueOf('Critical', 'worst'), { text: ' ' }, code('cmd/shop')], items: [{ text: plain('It is so.') }] }] }),
+    section(3, 'Worst', 'worst', { kind: 'table', header: ['Source', 'Target', 'Score', 'Where'], numbers: [2],
+        rows: [[[code('cmd/shop')], [code('internal/order')], plain('0.00'), [{ text: 'Limit', code: true }, { text: ' at cmd/shop/main.go:21' }]], [[{ text: './gone', code: true }], [code('internal/order/tax')], plain('0.50'), plain('x')]] }),
+];
+const without = value => JSON.parse(JSON.stringify(value, (key, each) => (['package', 'issue'].includes(key) ? undefined : each)));
+const namesIn = node => links(node).filter(link => !link.includes('#/report/'));
+
+test('what the server says that a word leads to is a link to its page, and nothing else is', () => {
+    const page = pageAt(reportOfShop({ sections: NAMED })).content;
+    const [shopOf, order] = ['./cmd/shop -> #/packages/cmd/shop', './internal/order -> #/packages/internal/order'];
+    assert.deepEqual(all(page, 'section').map(namesIn), [
+        [shopOf, order, 'Global Complexity -> #/issue/worst'],
+        ['Global Complexity -> #/issue/worst', shopOf, order, 'Hidden Coupling -> #/issue/hidden', '. -> #/packages/.'],
+        ['Critical -> #/issue/worst', shopOf],
+        [shopOf, order, './internal/order/tax -> #/packages/internal/order/tax'],
+    ]);
+    // The same words are of packages of the panel, and with no word of the server they are only read.
+    assert.deepEqual(all(pageAt(reportOfShop({ sections: without(NAMED) })).content, 'section').flatMap(namesIn), []);
+});
+
+test('a link adds no word to the report and changes none, and what is bold stays one part', () => {
+    const [linked, plainOne] = [NAMED, without(NAMED)].map(sections => pageAt(reportOfShop({ sections })).content);
+    assert.equal(linked.textContent, plainOne.textContent);
+    for (const link of byClass(linked, 'a', 'named')) assert.deepEqual(Object.keys(link.attributes), ['class', 'href'], 'nor has it another name for who does not see it');
+    for (const tag of ['strong', 'code', 'li', 'td', 'th']) assert.deepEqual(all(linked, tag).map(each => each.textContent), all(plainOne, tag).map(each => each.textContent), tag);
+});
+
+test('a name of the report is as high as a row in its own place, and its table is as high as with none', () => {
+    const { content } = pageAt(reportOfShop({ sections: NAMED }));
+    el('main', null, content);
+    const [lists, tables] = ['ul', 'table'].map(tag => all(content, tag).flatMap(each => byClass(each, 'a', 'named')));
+    assert.deepEqual([lists.length, tables.length], [8, 3]);
+    for (const [width, row] of [[320, 44], [390, 44], [768, 36], [1280, 36]]) {
+        const own = ownLooksAt(width);
+        for (const link of lists) {
+            assert.deepEqual([own(link, 'display'), own(link, 'min-width'), own(link, 'max-width'), own(link, 'padding'), own(link, 'line-height')], ['inline-block', `${row}px`, '100%', `calc((${row}px - 24px) / 2) 0`, '24px']);
+        }
+        for (const link of tables) {
+            const cell = link.closest('td') ?? link.closest('th');
+            assert.deepEqual([cell.attributes.class, own(cell, 'padding'), own(link, 'display'), own(link, 'padding')], width < 768
+                ? ['of-names', '0', 'inline-block', `calc((${row}px - 24px) / 2) 0`] : ['of-names', '0 8px', 'block', '8px 0'], 'in place of the 8 px of the cell');
+        }
+        const [ofBoth, triage, ofInstances] = byClass(content, 'div', 'text')[0].children.slice(0, 3).map(each => all(each, 'ul')[0]);
+        assert.deepEqual([ofBoth, triage, ofInstances].map(list => list.attributes.class), ['points', 'points of-links', 'points']);
+    }
+    for (const screen of [320, 390, 600, 767]) assert.deepEqual(tooWide(content, screen), []);
+});
+
+test('from the worst coupling of the report a person opens the page of one of its packages, and comes back to it', async () => {
+    const browser = await browserAt('#/', shop());
+    browser.givesLines(address => (address === '/api/report' ? reportOfShop({ sections: NAMED }) : new Error('no lines')));
+    await browser.follow('#/report/');
+    await browser.follow('#/report/?worst');
+    await browser.scrollTo(900);
+    const link = browser.element('table').querySelectorAll('a')[1];
+    await browser.touch(link);
+    assert.equal(browser.hash, '#/packages/internal/order');
+    assert.match(browser.text, /\.\/internal\/order Package/);
+    await browser.back();
+    assert.deepEqual([browser.hash, browser.scroll, browser.focus], ['#/report/?worst', 900, './internal/order']);
+    await browser.follow('#/issue/worst');
+    assert.match(browser.text, /It writes the variable Limit/);
 });
