@@ -830,8 +830,8 @@ owners = ["@acme/pricing"]
 - A file is of the same owners, of others, of nobody, or it is not known. It is not known when the project has no
   such file, when it could not be read, and when the file may be under a line in a form that is not read: `!`, `[ ]`
   and `\#`, which GitHub does not read either. Each such line is told with its number.
-- The owners are those of the files as they are in the checkout, and the review says when the change has CODEOWNERS
-  too. GitHub takes the one of the branch that a pull request goes to.
+- The owners are those of the files as they are in the checkout, and the review says when the change has CODEOWNERS,
+  or the context file, too. GitHub takes the one of the branch that a pull request goes to.
 - The first component that selects a package decides. Of a component of `cargo-coupling`, a key that this command
   does not follow, as `business_value`, is an error that names it.
 - It is what a person declares. A use of others is no coupling by itself and no issue, and changes no severity, no
