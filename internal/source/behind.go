@@ -111,7 +111,11 @@ func (b *behind) text(node ast.Node) string {
 		of = &ast.FuncType{TypeParams: node.TypeParams, Params: unnamed(node.Params), Results: unnamed(node.Results)}
 	case *ast.CallExpr:
 		if b.isTold(node.Fun) {
-			of = &ast.CallExpr{Fun: node.Fun}
+			is := b.info.Types[node]
+			if _, areMore := is.Type.(*types.Tuple); is.Type != nil && is.Value == nil && !areMore && b.tellsWhole(is.Type) {
+				return b.textOf(is.Type)
+			}
+			of = &ast.CallExpr{Fun: b.withResults(node.Fun)}
 		}
 	case *ast.UnaryExpr:
 		detail = node.Op.String()
@@ -166,6 +170,18 @@ func (b *behind) isTold(called ast.Expr) bool {
 	}
 	_, isFunction := underlying(is.Type).(*types.Signature)
 	return isFunction && !isInferred(called, b.info)
+}
+
+// withResults is what is called with only its results when it is a function of the package, as what it takes tells nothing of what it gives.
+func (b *behind) withResults(called ast.Expr) ast.Expr {
+	if name, isName := ast.Unparen(called).(*ast.Ident); isName {
+		if function, isFunction := b.info.Uses[name].(*types.Func); isFunction {
+			if written, isWritten := b.typed[function].(*ast.FuncType); isWritten {
+				return &ast.FuncType{Params: &ast.FieldList{}, Results: written.Results}
+			}
+		}
+	}
+	return called
 }
 
 // length writes the one of an array, or of a literal of one that is counted, by what gives it.
