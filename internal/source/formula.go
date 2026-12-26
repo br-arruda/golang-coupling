@@ -145,7 +145,38 @@ var untypedOf = map[token.Token]types.BasicKind{
 }
 
 func (f *formulas) value(of types.Type, value constant.Value) string {
-	return f.textOf(of) + " " + value.ExactString()
+	return f.typed(of) + " " + value.ExactString()
+}
+
+// typed writes a type with what each one that has a name in it is defined as, as neither a name nor a value tells how many bytes there are, nor
+// how a division is made. What only a call gives is left out: a type that has methods would else bring most of a project.
+func (f *formulas) typed(of types.Type) string {
+	var text strings.Builder
+	text.WriteString(f.textOf(of))
+	seen := map[types.Type]bool{}
+	left := []types.Type{of}
+	for len(left) > 0 {
+		next := types.Unalias(left[0])
+		left = left[1:]
+		if seen[next] {
+			continue
+		}
+		seen[next] = true
+		switch next := next.(type) {
+		case *types.Interface, *types.Signature:
+			continue
+		case *types.Named:
+			text.WriteString("," + f.textOf(next.Origin()) + "=")
+			switch is := next.Origin().Underlying().(type) {
+			case *types.Interface, *types.Signature:
+				_, _ = fmt.Fprintf(&text, "%T", is)
+			default:
+				text.WriteString(f.textOf(is))
+			}
+		}
+		left = append(left, partsOf(next)...)
+	}
+	return text.String()
 }
 
 // packageOf writes what a name that nothing declares may stand for: the import with no name of its own whose path gives it or, when
@@ -312,14 +343,15 @@ func (f *formulas) meaning(object types.Object) string {
 			return f.whole(object) + "=" + f.allOf(written)
 		case object.Pkg() != nil:
 			f.unknown++
-			return f.whole(object) + "=" + f.textOf(object.Type().Underlying())
+			// The formula may call what it names, so an interface or a function is told whole here, as typed does not.
+			return f.whole(object) + "=" + f.textOf(object.Type().Underlying()) + "," + f.typed(object.Type())
 		}
 	case *types.Var:
 		if isWritten {
 			return f.allOf(written)
 		}
 		f.unknown++
-		return f.textOf(object.Type())
+		return f.typed(object.Type())
 	}
 	return f.whole(object)
 }
