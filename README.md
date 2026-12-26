@@ -181,6 +181,12 @@ these is read. A package that the code imports and that is not there, or that a 
 out of the module, holds the grade at B and does not fail the gate by itself. Neither does a test, nor a
 file for another system, behind a tag or left out by the configuration.
 
+The gate is no build: it fails on what the tool sees that it could not read, so have a pipeline run
+`go build` before it. Some of what `go build` refuses fails no gate by itself: an import that no module
+gives, as `"store"` for `"ex.com/s/store"`, which takes a coupling out of the reading with no word; an
+import that nothing uses; a cycle of imports; and a `go.work` above the analyzed directory that does not
+parse.
+
 <!-- output in the shop; to "Not Analyzed"; exit 1 -->
 ```console
 $ golang-coupling --check

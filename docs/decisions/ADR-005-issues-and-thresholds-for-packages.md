@@ -795,30 +795,45 @@ ratchet fails only on new ones: on Grafana, 200 commits back, that fails for one
 a package that was already High.
 
 **No gate passes on code that could not be read whole (bug 150).** A gate that failed on sound code
-passed on the same code once it was broken: an error of syntax before a strong coupling, or a type
-on which the checker of Go panics, took the coupling out of the reading, as the review of round 25
-found. So `--check` fails, with or without `--baseline` and whatever its flags ask for, when code of
-now could not be read whole: a file that does not parse or whose build constraint does not, a
-package whose types could not be checked because the checker itself fails, or a directory with files
-of two packages. It exits with 1, as a gate that failed, and not with 2, since the command line is
-right. The reason is the note that every output has, and `--json` marks that note with
-`fails_check`. It is the rule by which `--check` refuses `--no-git`, for what could not be looked
-at. These do not fail a gate by themselves: a test; a file for another system, behind a tag, or left
-out by the configuration; a directory that is not walked or that cannot be opened; code that is in
-no module; a cycle of imports; errors of types alone, which most projects have since the packages
-outside are not read; and a package that is not there, which holds the grade at B. In a comparison,
-a revision that could not be read whole fails nothing: an issue that it hides is told as new, or as
-not compared when the names of the target were not found there, and the note of the revision says
-that an issue told as new may be an old one. On the eleven projects of validation nothing changed,
-as none has such code.
+passed on the same code once it was broken, as the reviews of rounds 25 and 26 found: an error of
+syntax, the marks of a merge in the `go.mod`, or an import that was removed took the coupling out of
+the reading. So `--check` fails, with or without `--baseline` and whatever its flags ask for, when
+code of now could not be read whole: a file that does not parse or whose build constraint does not;
+a `go.mod` or a `go.work` that Go refuses; a directory with files of two packages; a package with an
+error of types that comes from its own code; or a package on which the checker of Go itself fails.
+An error of types is of the code itself when no package and no file that was not read can explain
+it. None of the eleven projects of validation has one, so a project that builds does not fail by it.
+The gate exits with 1, as a gate that failed, and not with 2, since the command line is right. The
+reason is the note that every output has, and `--json` marks that note with `fails_check`. Of a
+`go.mod` that does not parse only the path of its module is taken, when it gives one and no other;
+when no module has a path, the command ends with the error and no report. It is the rule by which
+`--check` refuses `--no-git`, for what could not be looked at. These do not fail a gate by
+themselves: a test; a file for another system, behind a tag, or left out by the configuration; a
+directory that is not walked or that cannot be opened; code that is in no module; a cycle of
+imports; an error that a package from outside may explain; and a package that the code imports and
+that is not there, or that a `go.mod` of its own takes out of the module, which holds the grade at
+B. In a comparison, a revision that could not be read whole fails nothing: an issue that it hides is
+told as new, or as not compared when the names of the target were not found there, and the note of
+the revision says that an issue told as new may be an old one. On the eleven projects nothing
+changed.
+
+**The gate is no build.** It fails on what the tool sees that it could not read, and a pipeline runs
+`go build` before it. Some of what `go build` refuses fails no gate by itself: an import that no
+module gives, as `"store"` for `"ex.com/s/store"`; an import that nothing uses; a cycle of imports;
+and a `go.work` above the analyzed directory that does not parse. The first of them takes a coupling
+of the project out of the reading, and is not told: the reading does not know every `go.work` that a
+build may have, and a path that only a newer Go has in its standard library would fail the gate of a
+project that builds. Among about 4,600 imports between the modules of the eleven projects, there is
+none that the build does not give.
 
 **Code that could not be read whole holds the grade at B (bug 151).** A file that could not be read
-or parsed, its build constraint included, a directory with files of two packages, and a package on
-which the checker of Go fails: it is the same list that fails a gate, kept once, in the manifest, so
-that nothing can fail a gate and leave an A, or the reverse. As first written only the last of them
-held the grade, and a project of 12 couplings with a file that did not parse was an A beside a note
-that its couplings were unknown. None of the eleven projects of validation has such code, so no
-grade of them moves.
+or parsed, its build constraint included, a `go.mod` or a `go.work` that Go refuses, a directory
+with files of two packages, a package with an error of types of its own code, and a package on which
+the checker of Go fails: it is the same list that fails a gate, kept once, in the manifest, so that
+nothing can fail a gate and leave an A, or the reverse. As first written only the last of them held
+the grade, and a project of 12 couplings with a file that did not parse was an A beside a note that
+its couplings were unknown. None of the eleven projects of validation has such code, so no grade of
+them moves.
 
 **The series of a history.** `--history[=N]` grades the directory as it was at up to N commits, 12
 when no number is given: those of the first parents of `HEAD` in the window that changed what is
