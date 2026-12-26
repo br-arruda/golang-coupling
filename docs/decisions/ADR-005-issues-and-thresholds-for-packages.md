@@ -692,8 +692,12 @@ whether it is committed or the clone is shallow.
 - The two are one package when more than half of the smaller one is alike, in size. The smaller one, so that a
   package that grew is still found.
 - A declaration that stayed in its directory, or that was there already, is of no other package: a copy moves
-  nothing. One that another package that lost a file has as much alike tells nothing either, unless all of the
-  smaller package is in the other with the same text.
+  nothing.
+- **What another package of the revision has as much alike is no sign of a move**, whether that one lost a file or
+  stays. Many projects have packages of one template, each with its `Repository` and its `Handler`: where one of them goes
+  and another comes, what the two share is what those that stay have too. It counts only where nothing can be new in it: all of the package
+  of now is in the other with the same text. Where the others that have it lost a file too, as in a
+  family that moves together, it is enough that all of the smaller one is.
 - What a tool wrote, by the line of Go or by a "DO NOT EDIT" before the package clause, is not looked at.
 
 It was first inferred from the files that each commit removed and added, by their texts and, where these
@@ -701,6 +705,11 @@ were not the same, by their names. The review showed that **a name of a file is 
 `types.go` are in many packages, and the High issue of one that a commit removed then excused the new High
 of other code in a gate. In Grafana the commit `e383d7fd63` gave a package from another with which it shares
 four names of files and no declaration. That rule is gone, with its walk over the commits.
+
+The second review showed that asking only the packages that lost a file was not enough: with `orders`,
+`products` and `invoices` of one template, a change that removes the first and adds the last passed a gate that it
+has to fail, while `products` was there to say that the code is of the family. In Grafana, `timeinterval` was
+told as come from `templategroup`.
 
 The numbers were chosen on the eleven projects, at 90, 180 and 365 days, by reading what each choice paired:
 
@@ -712,7 +721,10 @@ The numbers were chosen on the eleven projects, at 90, 180 and 365 days, by read
 | Without leaving out what a family has in each package | Pairs the manifests of one application of Grafana with those of another, 6 times in a year, as they have 12 functions that are the same in all |
 | Without the names of the imported packages in the text | Pairs two packages of Jaeger that are one line, `var NewFactory = other.NewFactory`, each of another one |
 
-Over a year the rule finds 71 packages. The files gave 75: 59 are the same with the same origin, 12 are only
+Over a year the rule finds 70 packages. It found 71 before the packages that stay were asked. The one that went is a loss: `internal/storage/elasticsearch/dbmodel`
+of Jaeger, now `internal/storage/v2/elasticsearch/tracestore/core/dbmodel`, has 23 of its 25 declarations with the same text, and
+half of their size is in `internal/uimodel` too, from where its types were once copied. No issue of the year changed by it.
+The files gave 75: 59 were the same with the same origin, 12 are only
 found now, as `apps/live/pkg/convert`, whose clause and file changed together, and 16 are lost.
 Of the 16, 7 are parts of a package that stayed or were written again, and these are no loss: `frontendsettings`,
 `datasource/converter`, `publicdashboards/internal` and `ngalert/store/rules` of Grafana, `migrationtest` of
@@ -750,9 +762,17 @@ A pair that is wrong tells a new issue as an old one, and one that is missed tel
 fails a gate that should pass. The second is the safer mistake, so what is in doubt is not paired. **Known
 limits**, with what each gives:
 
-- a package that got another directory and mostly another text in one change, one of fewer than 5
-  declarations that all changed, and one that a tool wrote whole are new. Where a kind of issue is resolved in a package that is no more, and new in one that was
-  not there, a note names both;
+- **a new issue that is told as an old one**, so that a gate passes. Each is rare, and each has the note that says which package came from which, for a person to read:
+  - one package of a template goes and another of it comes, and the revision has no third one to show what is of the template;
+  - two small packages share one large declaration, as the same `Config` of 12 fields in the `mysql` that goes and the `postgres` that comes. With 7 fields they are not paired;
+  - a stand-in goes and the real package of the same interface comes, alike by the words of the signatures of its methods;
+- **an old issue that is told as new**, so that a gate fails: a package that got another directory and mostly another text in one change, one of fewer than 5
+  declarations that all changed, as a function that got a parameter, one whose type was renamed with it (`user.UserStore` to
+  `account.AccountStore`), one with little of its own beside what a package that stays has too, and code that a tool wrote and that moved, as
+  `api/pb` to `gen/pb`, also where the issue is of another package that writes one of its variables. A note names
+  the packages that are no more and those that are new with an issue of the same kind. A person moves the package in one change and
+  writes it again in the next, or, where that cannot be, reads the note and lets the gate of that one change fail: the next revision
+  to compare with has the package where it is;
 - one package joined to another that was there already is known only by the files that came: functions pasted
   into a file that was there are not looked for;
 - two packages that exchanged their directories and kept the names of their files are each compared with the

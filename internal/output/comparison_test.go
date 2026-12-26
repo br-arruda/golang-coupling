@@ -81,6 +81,7 @@ Run-specific notes:
   - In both.
   - Only now.
 Notes of the baseline:
+  - Issues of the same kinds are told as resolved with packages that are no more (./internal/old) and as new with others that the baseline does not have (./internal/store). What these declare does not show that one is the other: a package that was renamed and written again in one change, generated code that moved and another package of the same template all look so.
   - Only then.
 ℹ 0 structural blind spots not analyzed — see --blind-spots.
 `
@@ -362,14 +363,19 @@ func TestTheComparisonNamesThePackagesThatMayBeTheSameWithNothingThatShowsIt(t *
 	of := func(kind balance.Kind, source coupling.Package) []balance.Issue {
 		return []balance.Issue{{Kind: kind, Severity: balance.High, Source: source.ImportPath, Target: store.ImportPath}}
 	}
-	const note = "\n  - Issues of the same kinds are told as resolved in packages that are no more (./internal/old) and as new in others that the baseline does not have (./internal/order). " +
-		"What these declare is too little alike to take one for another: a package that was renamed and written again in one change looks the same.\n"
+	with := func(source, target coupling.Package) []balance.Issue {
+		return []balance.Issue{{Kind: balance.CascadingChangeRisk, Severity: balance.High, Source: source.ImportPath, Target: target.ImportPath}}
+	}
+	const note = "\n  - Issues of the same kinds are told as resolved with packages that are no more (./internal/old) and as new with others that the baseline does not have (./internal/order). " +
+		"What these declare does not show that one is the other: a package that was renamed and written again in one change, generated code that moved and another package of the same template all look so.\n"
 	for name, test := range map[string]struct {
 		resolved, added []balance.Issue
 		moves           []coupling.PackageMove
 		isTold          bool
 	}{
 		"of one kind":                {of(balance.GlobalComplexity, old), of(balance.GlobalComplexity, order), nil, true},
+		"of a third with them":       {with(store, old), with(store, order), nil, true},
+		"of two others with them":    {with(store, old), with(order, store), nil, false},
 		"of two kinds":               {of(balance.HiddenCoupling, old), of(balance.GlobalComplexity, order), nil, false},
 		"one that moved":             {of(balance.GlobalComplexity, old), of(balance.GlobalComplexity, order), []coupling.PackageMove{{Was: "./internal/old", Now: "./internal/order"}}, false},
 		"of one that is still there": {of(balance.GlobalComplexity, store), of(balance.GlobalComplexity, order), nil, false},

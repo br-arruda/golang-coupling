@@ -159,9 +159,9 @@ func (b Baseline) notesOfPairs(current Summary, revision func(in manifest.Naming
 	if gone, came := b.notPaired(current.Project, slices.Concat(byPath, inferred)); len(gone) > 0 {
 		notes = append(notes, manifest.NoteOf("packages-not-paired", func(in manifest.Naming) string {
 			name := func(each string) string { return in.Name(each) }
-			return "Issues of the same kinds are told as resolved in packages that are no more (" + startOf(gone, "%d more", "%d more", name) +
-				") and as new in others that " + revision(in) + " does not have (" + startOf(came, "%d more", "%d more", name) +
-				"). What these declare is too little alike to take one for another: a package that was renamed and written again in one change looks the same."
+			return "Issues of the same kinds are told as resolved with packages that are no more (" + startOf(gone, "%d more", "%d more", name) +
+				") and as new with others that " + revision(in) + " does not have (" + startOf(came, "%d more", "%d more", name) +
+				"). What these declare does not show that one is the other: a package that was renamed and written again in one change, generated code that moved and another package of the same template all look so."
 		}))
 	}
 	if gone := b.resolvedElsewhere(current.Project, slices.Concat(byPath, inferred)); gone > 0 {
@@ -184,7 +184,8 @@ func (b Baseline) notesOfPairs(current Summary, revision func(in manifest.Naming
 }
 
 // notPaired are the packages that are no more and those that are new, where the first ones had the kinds of issue that count in the grade and that the others have, and
-// nothing shows that any of them is the same one: a person may know it.
+// nothing shows that any of them is the same one: a person may know it. So are those that a package has such an issue with, as generated code
+// that moved and that another package writes in.
 func (b Baseline) notPaired(now *coupling.Project, moves []coupling.PackageMove) (gone, came []string) {
 	places, was := namesOf(now), namesOf(b.Project)
 	isTold := map[string]bool{}
@@ -194,14 +195,20 @@ func (b Baseline) notPaired(now *coupling.Project, moves []coupling.PackageMove)
 	for _, each := range b.Moves.Joined {
 		isTold[each.Was] = true
 	}
-	of := func(issues []balance.Issue, side, other names) map[balance.Kind][]string {
-		isThere, found := map[string]bool{}, map[balance.Kind][]string{}
+	// of has the packages by the kind of the issue and, for those at the other end of it, by the package that the issue is of.
+	of := func(issues []balance.Issue, side, other names) map[[2]string][]string {
+		isThere, found := map[string]bool{}, map[[2]string][]string{}
 		for _, place := range other {
 			isThere[place] = true
 		}
 		for _, issue := range issues {
-			if place, isPackage := side[issue.Source]; isPackage && issue.Severity > balance.Low && !issue.Kind.Diagnostic() && !isThere[place] && !isTold[place] {
-				found[issue.Kind] = append(found[issue.Kind], place)
+			if issue.Severity <= balance.Low || issue.Kind.Diagnostic() {
+				continue
+			}
+			for as, end := range map[[2]string]string{{string(issue.Kind)}: issue.Source, {string(issue.Kind), "with " + side[issue.Source]}: issue.Target} {
+				if place, isPackage := side[end]; isPackage && !isThere[place] && !isTold[place] {
+					found[as] = append(found[as], place)
+				}
 			}
 		}
 		return found

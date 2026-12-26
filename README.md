@@ -107,7 +107,7 @@ Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | 
 Why this grade: No graded coupling issues across 45 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  45 between packages of the project / 196 to packages outside it, not in the shares below
+  Couplings:  45 between packages of the project / 197 to packages outside it, not in the shares below
   Strength:   Contract 36% / Model 64% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 67% / Medium 0% / High 33%
@@ -270,9 +270,11 @@ resolved: the code may be the same.
 
 A package that moved to another directory keeps its issues, whether or not the move is committed. Git
 keeps no moves, so they are inferred: a package is the one that was in another directory when the two
-share more than half of what the smaller declares. A note says which package came from where, and
-`--json` has each pair with how much is alike. A package that got another directory and mostly other
-code in one change is a new one. Without a volatility that you declare,
+share more than half of what the smaller declares, leaving out what a package that stayed declares as
+well. A note says which package came from where, and `--json` has each pair with how much is alike. A
+package that got another directory and mostly other code in one change is a new one, and so is
+generated code that moved: move first and change the code in the next commit, or let the gate of that one
+change fail and compare the next ones with it. Without a volatility that you declare,
 only the commits tell how volatile a package is, and those made before a move count for the directory
 that had the files: an issue may be less severe by the move alone, and the grade higher. Such an issue
 is listed with the severity that it had.

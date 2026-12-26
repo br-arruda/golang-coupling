@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/source"
@@ -26,17 +27,21 @@ type Side struct {
 // Between compares the two forms, and gives each package by its directory from the root, with slashes, in the order of those of now. A package that is new in its directory came from another one when more than half of the smaller of the two,
 // in words, is in both: in declarations with the same kind and name. Those with the same text count whole. The others count by the words that
 // they have in common, and only where the two share enoughNames. A declaration that stayed where it was, or that was there already, is of no
-// other package. One that another package that lost a file has as much alike does not tell the two apart, as the packages of a family have some
-// that are the same in each: it counts only where all of the smaller package is in the other with the same text. And what a tool wrote is not looked at, as it is alike in packages that have nothing else in common.
+// other package. One that another package of the earlier form has as much alike does not tell the two apart, as the packages of a family have
+// some that are the same in each: it counts only where all of the package of now is in the other with the same text, so that nothing in it is
+// new, or, where the other packages that have it lost a file too, all of the smaller one. And what a tool wrote is not looked at, as it is
+// alike in packages that have nothing else in common.
 //
-// Only the packages that lost a file and those that got one are read.
+// Only the packages that lost a file and those that got one are read, and the others of the earlier form once two of these are alike.
 func Between(earlier, now Side) coupling.InferredMoves {
 	was, is := earlier.packages(), now.packages()
-	var lost, got []*code
+	var lost, stayed, got []*code
 	for _, each := range sorted(was) {
 		each.beside = is[each.directory]
 		if each.filesIn(each.beside) < len(each.files) {
 			lost = append(lost, each)
+		} else {
+			stayed = append(stayed, each)
 		}
 	}
 	for _, each := range sorted(is) {
@@ -48,7 +53,7 @@ func Between(earlier, now Side) coupling.InferredMoves {
 	if len(lost) == 0 || len(got) == 0 {
 		return coupling.InferredMoves{}
 	}
-	return chosen(pairsOf(lost, got))
+	return chosen(pairsOf(lost, stayed, got))
 }
 
 // packages are those that were read, with what is test support, by their directories from the root.
@@ -139,13 +144,9 @@ type pair struct {
 }
 
 // pairsOf are those that share most first, and then those whose paths have more in common.
-func pairsOf(lost, got []*code) []pair {
-	having := holders{}
-	for _, was := range lost {
-		for _, each := range was.read().declared {
-			having[each.name] = append(having[each.name], was)
-		}
-	}
+func pairsOf(lost, stayed, got []*code) []pair {
+	having := holdersOf(lost)
+	remaining := sync.OnceValue(func() holders { return holdersOf(stayed) })
 	var pairs []pair
 	for _, is := range got {
 		most := map[*code]int{} // what they can share at most
@@ -156,7 +157,11 @@ func pairsOf(lost, got []*code) []pair {
 		}
 		for was, shared := range most {
 			if was.directory != is.directory && isMost(shared, was, is) {
-				if found := having.compared(was, is); isMost(found.shared, was, is) {
+				found := compared(was, is, having, nil)
+				if isMost(found.shared, was, is) {
+					found = compared(was, is, having, remaining())
+				}
+				if isMost(found.shared, was, is) {
 					pairs = append(pairs, found)
 				}
 			}
@@ -178,19 +183,30 @@ func isMost(shared int, was, is *code) bool {
 	return was.beside == nil && 2*shared > was.size
 }
 
-// holders are the packages that lost a file, by the name of each declaration that they had.
+// holders are packages of the earlier form, by the name of each declaration that they had.
 type holders map[string][]*code
 
-// isOnlyIn says whether no other of them has a declaration as much alike.
-func (h holders) isOnlyIn(was *code, declared *declaration, alike int) bool {
-	return !slices.ContainsFunc(h[declared.name], func(other *code) bool {
-		return other != was && declared.alike(other.byName[declared.name]) >= alike
+func holdersOf(packages []*code) holders {
+	having := holders{}
+	for _, was := range packages {
+		for _, each := range was.read().declared {
+			having[each.name] = append(having[each.name], was)
+		}
+	}
+	return having
+}
+
+// isIn says whether one of them, other than this package, has a declaration as much alike.
+func (h holders) isIn(besides *code, declared *declaration, alike int) bool {
+	return slices.ContainsFunc(h[declared.name], func(other *code) bool {
+		return other != besides && declared.alike(other.byName[declared.name]) >= alike
 	})
 }
 
-func (h holders) compared(was, is *code) pair {
+// compared tells how much alike two packages are, by what neither the others that lost a file nor those that did not have as well.
+func compared(was, is *code, lost, stayed holders) pair {
 	found := pair{was: was, is: is, Resemblance: coupling.Resemblance{Had: len(was.declared), Has: len(is.declared)}}
-	whole, partly := 0, 0
+	whole, wentWhole, partly := 0, 0, 0
 	for _, each := range is.declared {
 		before := was.byName[each.name]
 		if before == nil {
@@ -201,19 +217,28 @@ func (h holders) compared(was, is *code) pair {
 			continue
 		}
 		found.Both++
-		isOnly := h.isOnlyIn(was, each, alike)
-		switch {
-		case each.text != before.text && isOnly:
-			partly += alike
-		case each.text == before.text:
+		hasStayed := stayed.isIn(was, each, alike)
+		isOnly := !hasStayed && !lost.isIn(was, each, alike)
+		if each.text == before.text {
 			found.Same++
-			if whole += alike; isOnly {
-				found.shared += alike
+			whole += alike
+			if !hasStayed {
+				wentWhole += alike
 			}
 		}
+		switch {
+		case !isOnly:
+		case each.text == before.text:
+			found.shared += alike
+		default:
+			partly += alike
+		}
 	}
-	if found.Same == min(found.Had, found.Has) {
+	switch found.Same {
+	case found.Has:
 		found.shared = whole
+	case found.Had:
+		found.shared = wentWhole
 	}
 	if found.Both >= enoughNames {
 		found.shared += partly

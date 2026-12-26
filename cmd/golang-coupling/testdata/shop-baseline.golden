@@ -21,5 +21,5 @@ Worsened Issues:
 
 Not Analyzed (blind spots):
 Notes of the baseline:
-  - Issues of the same kinds are told as resolved in packages that are no more (./internal/old) and as new in others that the baseline does not have (./internal/fresh). What these declare is too little alike to take one for another: a package that was renamed and written again in one change looks the same.
+  - Issues of the same kinds are told as resolved with packages that are no more (./internal/old) and as new with others that the baseline does not have (./internal/fresh). What these declare does not show that one is the other: a package that was renamed and written again in one change, generated code that moved and another package of the same template all look so.
 ℹ 11 structural blind spots not analyzed — see --blind-spots.
