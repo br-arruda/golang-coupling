@@ -46,6 +46,11 @@ function isMatched(element, parts) {
     if (!isPart(element, own)) return false;
     const above = parts.slice(0, -1);
     if (above.length === 0) return true;
+    if (above.at(-1) === '+') {
+        const beside = element.parent?.children.filter(child => typeof child !== 'string') ?? [];
+        const before = beside[beside.indexOf(element) - 1];
+        return Boolean(before) && isMatched(before, above.slice(0, -1));
+    }
     if (above.at(-1) === '>') return Boolean(element.parent) && isMatched(element.parent, above.slice(0, -1));
     for (let each = element.parent; each; each = each.parent) if (isMatched(each, above)) return true;
     return false;

@@ -1,7 +1,7 @@
 import { el } from './dom.mjs';
 import { FIRST_OF_A_LIST, heading, listOf, page, project } from './parts.mjs';
 import { addressOf } from './route.mjs';
-import { hasColumnsOfPaths, isLink, wideTable, words } from './table.mjs';
+import { hasColumnsOfPaths, hasNames, isLink, wideTable, words } from './table.mjs';
 import { waitingPage } from './waiting.mjs';
 
 const CONTENTS = 'contents';
@@ -48,15 +48,18 @@ function drawn(block, id, address, open) {
     case 'quote':
         return el('blockquote', null, words(block.text));
     default:
-        return el('p', null, words(block.text));
+        return el('p', hasNames(block.text) && { class: 'names' }, words(block.text));
     }
 }
 
 /** The columns in which some text leads to the page of what it names. */
 const columnsOfNames = ({ header, rows = [] }) => header.flatMap((_, i) => (rows.some(row => row[i]?.some(isLink)) ? [i] : []));
 
-/** Each item of the list leads somewhere, and has nothing below it. */
-const isOfLinks = items => items.every(({ text, items: below }) => text.some(isLink) && !below);
+/** The kind of a list: of names that lead somewhere, each with what is told of it below it or not, or any other. */
+function kindOf(items) {
+    if (!items.every(({ text }) => hasNames(text))) return 'points';
+    return items.some(({ items: below }) => below) ? 'points of-links in-full' : 'points of-links';
+}
 
-const points = (items, id) => el('ul', { class: isOfLinks(items) ? 'points of-links' : 'points', ...(id && { id }) }, items.map(({ text, items: below }) =>
+const points = (items, id) => el('ul', { class: kindOf(items), ...(id && { id }) }, items.map(({ text, items: below }) =>
     el('li', { tabindex: '-1' }, words(text), below ? points(below) : null)));

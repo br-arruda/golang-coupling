@@ -34,14 +34,27 @@ const targetOf = ({ package: path, issue }) => (path ? addressOf('package', path
 
 export const isLink = part => Boolean(targetOf(part));
 
-/** The parts of a text, with those that are bold one after the other in one element. */
+/** Whether an issue is all that a text leads to. The link is then a part of a sentence, whose lines it leaves where they are, and any
+ *  other is a name in a row. */
+const isToIssueAlone = parts => parts.filter(isLink).length === 1 && parts.some(({ issue }) => issue);
+export const hasNames = parts => parts.some(isLink) && !isToIssueAlone(parts);
+
+const ARROW = ' → ';
+
+/** The parts of a text, with those that are bold one after the other in one element. An arrow stays with the name after it. */
 export function words(parts, ofPath = pathParts) {
     const drawnParts = [];
+    const kind = isToIssueAlone(parts) ? 'told' : 'named';
+    const drawnOf = each => {
+        const written = each.code ? el('code', null, ofPath(each.text)) : withPaths(each.text, ofPath);
+        return isLink(each) ? el('a', { class: kind, href: targetOf(each) }, written) : written;
+    };
     let bold = null;
-    for (const each of parts) {
-        const { text, bold: isBold, code } = each;
-        const written = code ? el('code', null, ofPath(text)) : withPaths(text, ofPath);
-        const part = isLink(each) ? el('a', { class: 'named', href: targetOf(each) }, written) : written;
+    for (const [i, each] of parts.entries()) {
+        const { text, bold: isBold } = each;
+        if (text === ARROW && parts[i + 1]) continue;
+        const isAfterArrow = parts[i - 1]?.text === ARROW;
+        const part = isAfterArrow ? [' ', el('span', { class: 'after-arrow' }, el('span', { class: 'arrow' }, ARROW.trimStart()), drawnOf(each))] : drawnOf(each);
         if (isBold && bold) bold.append(...[part].flat(Infinity));
         else {
             bold = isBold ? el('strong', null, part) : null;

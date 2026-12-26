@@ -359,9 +359,22 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .points li + li { margin-top: 8px; }
 .points .points { padding-left: 16px; margin-top: 4px; }
 .points .points li + li { margin-top: 4px; }
-/* What the report names leads to its page, and is as high as a row in its own place: none is over another, wherever a line breaks. */
+/* What the report names leads to its page, and is as high as a row in its own place: none is over another, wherever a line breaks, and
+   a line with no link is as high as those with one. */
 .named { display: inline-block; min-width: var(--row); max-width: 100%; padding: calc((var(--row) - 24px) / 2) 0; line-height: 24px; }
-.of-links > li + li { margin-top: 0; }
+.of-links > li, .names { line-height: var(--row); }
+.of-links .points { line-height: 24px; }
+.after-arrow { display: inline-flex; align-items: baseline; max-width: 100%; }
+.after-arrow > code { min-width: 0; }
+.arrow { flex: none; white-space: pre; }
+/* An issue that a sentence is about: it has the height of a row in the space around the sentence, and its lines stay as near as any. */
+.told { padding: calc((var(--row) - 16px) / 2) 0; }
+/* Two issues are farther apart than any two lines of one. */
+.of-links > li + li { margin-top: 8px; }
+.in-full > li + li { margin-top: 16px; }
+.in-full .points { margin-top: 12px; }
+.names + .points { margin-top: 4px; }
+.points + .names { margin-top: 16px; }
 blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4px solid var(--line); }
 .back { font-size: 14px; }
 
@@ -437,8 +450,9 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     tbody th .quiet, .list .quiet { display: block; margin: -8px 0 0; }
     .wide tbody th { padding: 8px 0 4px; font-weight: 600; }
     .wide tbody .of-names { padding: 0; }
-    /* The lines of an item are rows, and two items are farther apart than those. */
-    .of-links > li + li { margin-top: 8px; }
+    .of-links > li + li { margin-top: 16px; }
+    .in-full > li + li { margin-top: 24px; }
+    .in-full .points { margin-top: 16px; }
     .wide td { display: block; font-size: 16px; }
     .wide td.number { display: inline-block; font-size: 16px; }
     .wide .link a { display: inline-flex; }

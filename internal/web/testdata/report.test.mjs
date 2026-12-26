@@ -405,12 +405,19 @@ test('that the report has no such section is said once, and not again when a lis
 // ---- What the report names ----
 
 const code = (path, more) => ({ text: `./${path}`, code: true, package: path, ...more });
-const issueOf = (words, id) => ({ text: words, bold: true, issue: id });
+const issueOf = (words, id, more) => ({ text: words, issue: id, ...more });
+const ARROW = { text: ' → ' };
+const COUNTED = { text: 'New: 9 of 10 parameters', code: true, issue: 'hidden' };
 const NAMED = [
-    section(2, 'Priorities', 'priorities', { kind: 'paragraph', text: [{ text: '1. 🔴 ', bold: true }, code('cmd/shop', { bold: true }), { text: ' → ', bold: true }, code('internal/order', { bold: true })] },
-        { kind: 'list', items: [{ text: [{ text: 'Issue', bold: true }, { text: ': ' }, { text: 'Global Complexity', issue: 'worst' }, { text: ' - It is so in ./cmd/shop.' }] }, { text: [{ text: 'Why', bold: true }, { text: ': It is.' }] }] }),
-    section(2, 'Triage', 'triage', { kind: 'list', items: [{ text: [issueOf('Global Complexity', 'worst'), { text: ' ' }, code('cmd/shop'), { text: ' → ' }, code('internal/order')] }, { text: [issueOf('Hidden Coupling', 'hidden'), { text: ' ' }, code('.', { text: '.' })] }] }),
-    section(3, 'Global Complexity (1 instance)', 'global-complexity', { kind: 'list', items: [{ text: [{ text: '🔴 ' }, issueOf('Critical', 'worst'), { text: ' ' }, code('cmd/shop')], items: [{ text: plain('It is so.') }] }] }),
+    section(2, 'Priorities', 'priorities', ...[1, 2].flatMap(i => [
+        { kind: 'paragraph', text: [{ text: `${i}. 🔴 `, bold: true }, code('cmd/shop', { bold: true }), { ...ARROW, bold: true }, code('internal/order', { bold: true })] },
+        { kind: 'list', items: [{ text: [{ text: 'Issue', bold: true }, { text: ': Global Complexity - ' }, issueOf('It writes X at a.go:3', 'worst'), { text: ' (it is so in ./cmd/shop).' }] }, { text: [{ text: 'Why', bold: true }, { text: ': It is.' }] }] }])),
+    section(2, 'Triage', 'triage', { kind: 'list', items: [{ text: [issueOf('Global Complexity', 'worst', { bold: true }), { text: ' ' }, code('cmd/shop'), ARROW, code('internal/order')] }, { text: [{ text: 'Primitive Obsession', bold: true }, { text: ' ' }, code('.', { text: '.' }), ARROW, COUNTED] }] }),
+    section(3, 'Global Complexity (3 instances)', 'global-complexity', { kind: 'list', items: [
+        { text: [{ text: '🔴 ' }, { text: 'Critical', bold: true }, { text: ' ' }, code('cmd/shop'), { text: ' — told above as ' }, issueOf('priority 1', 'worst')] },
+        { text: [{ text: '⚪ ' }, { text: 'Low', bold: true }, { text: ' ' }, code('cmd/shop')], items: [{ text: [{ text: 'Issue', bold: true }, { text: ': ' }, issueOf('It writes Y at b.go:4', 'worst'), { text: ' (it is so).' }] }] },
+        { text: [{ text: '⚪ ' }, { text: 'Low', bold: true }, { text: ' ' }, code('cmd/shop'), ARROW, COUNTED], items: [{ text: [{ text: 'Issue', bold: true }, { text: ': The function New has 10.' }] }] },
+    ] }),
     section(3, 'Worst', 'worst', { kind: 'table', header: ['Source', 'Target', 'Score', 'Where'], numbers: [2],
         rows: [[[code('cmd/shop')], [code('internal/order')], plain('0.00'), [{ text: 'Limit', code: true }, { text: ' at cmd/shop/main.go:21' }]], [[{ text: './gone', code: true }], [code('internal/order/tax')], plain('0.50'), plain('x')]] }),
 ];
@@ -421,9 +428,9 @@ test('what the server says that a word leads to is a link to its page, and nothi
     const page = pageAt(reportOfShop({ sections: NAMED })).content;
     const [shopOf, order] = ['./cmd/shop -> #/packages/cmd/shop', './internal/order -> #/packages/internal/order'];
     assert.deepEqual(all(page, 'section').map(namesIn), [
-        [shopOf, order, 'Global Complexity -> #/issue/worst'],
-        ['Global Complexity -> #/issue/worst', shopOf, order, 'Hidden Coupling -> #/issue/hidden', '. -> #/packages/.'],
-        ['Critical -> #/issue/worst', shopOf],
+        [shopOf, order, 'It writes X at a.go:3 -> #/issue/worst', shopOf, order, 'It writes X at a.go:3 -> #/issue/worst'],
+        ['Global Complexity -> #/issue/worst', shopOf, order, '. -> #/packages/.', 'New: 9 of 10 parameters -> #/issue/hidden'],
+        [shopOf, 'priority 1 -> #/issue/worst', shopOf, 'It writes Y at b.go:4 -> #/issue/worst', shopOf, 'New: 9 of 10 parameters -> #/issue/hidden'],
         [shopOf, order, './internal/order/tax -> #/packages/internal/order/tax'],
     ]);
     // The same words are of packages of the panel, and with no word of the server they are only read.
@@ -433,7 +440,12 @@ test('what the server says that a word leads to is a link to its page, and nothi
 test('a link adds no word to the report and changes none, and what is bold stays one part', () => {
     const [linked, plainOne] = [NAMED, without(NAMED)].map(sections => pageAt(reportOfShop({ sections })).content);
     assert.equal(linked.textContent, plainOne.textContent);
-    for (const link of byClass(linked, 'a', 'named')) assert.deepEqual(Object.keys(link.attributes), ['class', 'href'], 'nor has it another name for who does not see it');
+    const sentOf = texts => texts.map(({ text: words }) => words).join('');
+    const items = NAMED.flatMap(({ blocks }) => blocks.flatMap(block => block.items ?? []));
+    const [sent, drawn] = [items.map(({ text: own, items: below = [] }) => sentOf(own) + below.map(each => sentOf(each.text)).join('')),
+        byClass(linked, 'div', 'text')[0].children.flatMap(each => all(each, 'ul')).filter(list => !list.parent.closest('ul')).flatMap(list => list.children)];
+    assert.deepEqual(drawn.map(each => each.textContent), sent, 'letter for letter, with its spaces');
+    for (const link of [...byClass(linked, 'a', 'named'), ...byClass(linked, 'a', 'told')]) assert.deepEqual(Object.keys(link.attributes), ['class', 'href'], 'nor has it another name for who does not see it');
     for (const tag of ['strong', 'code', 'li', 'td', 'th']) assert.deepEqual(all(linked, tag).map(each => each.textContent), all(plainOne, tag).map(each => each.textContent), tag);
 });
 
@@ -441,7 +453,7 @@ test('a name of the report is as high as a row in its own place, and its table i
     const { content } = pageAt(reportOfShop({ sections: NAMED }));
     el('main', null, content);
     const [lists, tables] = ['ul', 'table'].map(tag => all(content, tag).flatMap(each => byClass(each, 'a', 'named')));
-    assert.deepEqual([lists.length, tables.length], [8, 3]);
+    assert.deepEqual([lists.length, tables.length], [10, 3]);
     for (const [width, row] of [[320, 44], [390, 44], [768, 36], [1280, 36]]) {
         const own = ownLooksAt(width);
         for (const link of lists) {
@@ -452,10 +464,62 @@ test('a name of the report is as high as a row in its own place, and its table i
             assert.deepEqual([cell.attributes.class, own(cell, 'padding'), own(link, 'display'), own(link, 'padding')], width < 768
                 ? ['of-names', '0', 'inline-block', `calc((${row}px - 24px) / 2) 0`] : ['of-names', '0 8px', 'block', '8px 0'], 'in place of the 8 px of the cell');
         }
-        const [ofBoth, triage, ofInstances] = byClass(content, 'div', 'text')[0].children.slice(0, 3).map(each => all(each, 'ul')[0]);
-        assert.deepEqual([ofBoth, triage, ofInstances].map(list => list.attributes.class), ['points', 'points of-links', 'points']);
     }
     for (const screen of [320, 390, 600, 767]) assert.deepEqual(tooWide(content, screen), []);
+});
+
+const pixels = value => { // of a measure of the sheet, as "8px" or "calc((44px - 16px) / 2) 0"
+    const [, row, less] = value.match(/^calc\(\((\d+)px - (\d+)px\) \/ 2\)/) ?? [];
+    return row ? (row - less) / 2 : parseFloat(value);
+};
+const LINE = 24;
+const LETTERS = { least: 18, most: 22 }; // how high what a link in a sentence has of itself is, by the letters of the system
+
+test('the lines of an issue are evenly apart and nearer to each other than to the next issue, and no link is over another', () => {
+    const { content } = pageAt(reportOfShop({ sections: NAMED }));
+    el('main', null, content);
+    const [priorities, triage, category] = byClass(content, 'div', 'text')[0].children;
+    const [[title, about, next]] = [priorities.children.slice(1)];
+    const [[first, second]] = [all(triage, 'ul')[0].children];
+    const inFull = all(category, 'ul')[0];
+    assert.deepEqual([title, about, all(triage, 'ul')[0], inFull].map(each => each.attributes.class), ['names', 'points', 'points of-links', 'points of-links in-full']);
+    for (const width of [320, 390, 768, 1280]) {
+        const own = ownLooksAt(width);
+        const row = width < 768 ? 44 : 36;
+        const [told] = byClass(about, 'a', 'told');
+        const beyond = pixels(own(told, 'padding')) + (LETTERS.most - LINE) / 2; // what the link has above its line and below it
+        assert.equal(own(told, 'display'), undefined, 'a link in a sentence moves none of its lines');
+        assert.ok(2 * pixels(own(told, 'padding')) + LETTERS.least >= row, `it is as high as a row at ${width} px`);
+        for (const each of [title, first, second, ...inFull.children]) assert.equal(own(each, 'line-height'), `${row}px`, 'also a line with no link');
+
+        // From the middle of a line to the middle of the next, in one issue and between two.
+        const GAP = 12; // of a section
+        const toSentence = GAP + pixels(own(about, 'margin-top'));
+        const toNext = GAP + pixels(own(next, 'margin-top'));
+        const [ofTitle, ofPriorities] = [Math.max(row, row / 2 + toSentence + LINE / 2), LINE / 2 + toNext + row / 2];
+        assert.ok(ofPriorities > ofTitle, `${ofPriorities} between two priorities and ${ofTitle} in one at ${width} px`);
+        assert.ok(toSentence >= beyond && toNext >= beyond);
+
+        const between = pixels(own(second, 'margin-top'));
+        assert.ok(between >= 8, `${row + between} between two issues and ${row} in one at ${width} px`);
+        const [, issue, after] = inFull.children;
+        const below = all(issue, 'ul')[0];
+        const [inIssue, toAfter] = [row / 2 + pixels(own(below, 'margin-top')) + LINE / 2, LINE / 2 + pixels(own(after, 'margin-top')) + row / 2];
+        assert.ok(toAfter > inIssue && own(below, 'line-height') === `${LINE}px`, `${toAfter} between two issues told in full and ${inIssue} in one at ${width} px`);
+        assert.ok(pixels(own(below, 'margin-top')) >= beyond && pixels(own(after, 'margin-top')) >= beyond);
+    }
+});
+
+test('an arrow stays with the name after it, wherever the line breaks', () => {
+    const { content } = pageAt(reportOfShop({ sections: NAMED }));
+    el('main', null, content);
+    const arrows = byClass(content, 'span', 'after-arrow');
+    assert.deepEqual(arrows.map(text), ['→ ./internal/order', '→ ./internal/order', '→ ./internal/order', '→ New: 9 of 10 parameters', '→ New: 9 of 10 parameters']);
+    assert.equal(content.textContent.split('→').length - 1, arrows.length, 'none is alone');
+    for (const width of [390, 1280]) {
+        const own = ownLooksAt(width);
+        assert.deepEqual(arrows.map(each => [own(each, 'display'), own(each, 'max-width'), own(each.children[0], 'flex')]), arrows.map(() => ['inline-flex', '100%', 'none']));
+    }
 });
 
 test('from the worst coupling of the report a person opens the page of one of its packages, and comes back to it', async () => {
