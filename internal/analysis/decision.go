@@ -10,6 +10,8 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/config"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
+	"github.com/br-arruda/golang-coupling/internal/ownership"
 	"github.com/br-arruda/golang-coupling/internal/regular"
 	"github.com/br-arruda/golang-coupling/internal/review"
 	"github.com/br-arruda/golang-coupling/internal/source"
@@ -30,23 +32,52 @@ func (a *Analysis) decidedFor(directory string) *review.Recorded {
 }
 
 // Decide has a review tell its answer to each decision of the context of this analysis, which is the one of now. The analysis of the
-// revision and the comparison with it are the ones that the review tells, nil where nothing was compared.
-func (a *Analysis) Decide(of *review.Review, then *Analysis, comparison *balance.Comparison) {
+// revision and the comparison with it are the ones that the review tells, nil where nothing was compared, and the owners are those of Owners.
+func (a *Analysis) Decide(of *review.Review, then *Analysis, comparison *balance.Comparison, owners *ownership.Told) {
 	if of.Decided == nil {
 		return
 	}
 	sides, grounds := []*source.Discovery{a.found}, review.Grounds{
-		Decisions: a.context.Decisions, Comparison: comparison, Now: a.Manifest.Notes,
+		Decisions: a.context.Decisions, Comparison: comparison, Now: a.notesForDecisions(false), ThroughOutside: a.reading.OutsideNotRead, Crossed: owners.Crossed, NoOwners: owners.Note(),
 		Selects: func(of config.Decision, directory string) bool { return a.selects(of.Packages, directory) },
 	}
 	if then != nil {
-		sides, grounds.Then = append(sides, then.found), then.Manifest.Notes
+		sides, grounds.Then = append(sides, then.found), then.notesForDecisions(true)
+		if comparison != nil {
+			grounds.NotPaired = a.notPaired(then, comparison)
+		}
 	}
 	grounds.Packages = neighboursIn(sides...)
 	there := neighboursIn(a.found)
 	grounds.Unseen = func(of config.Decision) []review.Missing { return a.unseenOf(of.Packages, there, grounds.Packages) }
 	grounds.Imports = importsOfUnread(a.found)
+	if grounds.NoOwners == nil && slices.ContainsFunc(a.context.Decisions, func(each config.Decision) bool { return slices.Contains(each.ReviewOn, config.CrossTeam) }) {
+		users := a.hiddenUsers(of, then)
+		grounds.Unread, grounds.Reach = users.of(owners), users.reach
+	}
+	grounds.Within = func(note manifest.Note, atRevision bool) *review.Within {
+		if atRevision {
+			return then.within(note)
+		}
+		return a.within(note)
+	}
 	of.Decide(grounds)
+}
+
+// notesForDecisions are those of the analysis and, when it has a name that nothing declares, one that bears on every decision: a note that names
+// some packages bears where these are known to lead, and such a name may lead anywhere.
+func (a *Analysis) notesForDecisions(isRevision bool) []manifest.Note {
+	var names []string
+	shown := a.reading.Project.DisplayNames()
+	for _, of := range a.reading.Undeclared {
+		for _, name := range of.Names {
+			names = append(names, name+" in "+shown[of.Package])
+		}
+	}
+	if len(names) == 0 {
+		return a.Manifest.Notes
+	}
+	return append(slices.Clone(a.Manifest.Notes), manifest.NamesNowhere(names, isRevision))
 }
 
 // importsOfUnread gives the packages of now that a file names in its imports, or in a //go:linkname, which needs no import. One that is gone keeps no decision by itself.
@@ -55,29 +86,36 @@ func importsOfUnread(found *source.Discovery) func(file string) ([]string, bool)
 	for _, each := range slices.Concat(found.Packages, found.TestSupport) {
 		directories[each.Written()] = append(directories[each.Written()], pathFrom(found.Root, each.Dir))
 	}
-	return func(file string) (imported []string, isRead bool) {
-		files, err := goFilesAt(filepath.Join(found.Root, filepath.FromSlash(file)))
-		if err != nil {
-			return nil, false
-		}
-		for _, each := range files {
-			text, err := regular.Read(each)
-			if err != nil {
-				return nil, false
-			}
-			if isGenerated, err := source.SaysGenerated(each); err == nil && isGenerated {
-				continue
-			}
-			_, imports, err := source.ImportsIn(string(text))
-			if err != nil {
-				return nil, false
-			}
-			for _, written := range append(imports, source.LinkedIn(string(text))...) {
-				imported = append(imported, directories[written]...)
-			}
-		}
-		return imported, true
+	return func(file string) ([]string, bool) {
+		imported, _, isRead := importedBy(filepath.Join(found.Root, filepath.FromSlash(file)), directories, false)
+		return imported, isRead
 	}
+}
+
+// importedBy gives the packages, by the import path that files write, that a file or those below a directory name in their imports or in a
+// //go:linkname, and how many files there are. It is false when one cannot be read. Those that a tool wrote count only when they are asked for.
+func importedBy(place string, directories map[string][]string, withGenerated bool) (imported []string, count int, isRead bool) {
+	files, err := goFilesAt(place)
+	if err != nil {
+		return nil, 0, false
+	}
+	for _, each := range files {
+		text, err := regular.Read(each)
+		if err != nil {
+			return nil, 0, false
+		}
+		if isGenerated, err := source.SaysGenerated(each); !withGenerated && err == nil && isGenerated {
+			continue
+		}
+		_, imports, err := source.ImportsIn(string(text))
+		if err != nil {
+			return nil, 0, false
+		}
+		for _, written := range append(imports, source.LinkedIn(string(text))...) {
+			imported = append(imported, directories[written]...)
+		}
+	}
+	return imported, len(files), true
 }
 
 // goFilesAt is the file itself, or those below it when it is a directory, as a submodule is, and none when it is not there or is a link that

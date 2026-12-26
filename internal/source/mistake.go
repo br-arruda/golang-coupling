@@ -43,7 +43,7 @@ func (r *reader) countMistakes(pkg *unit, checked checked) int {
 		return count
 	}
 	j.ofPrograms = onlyInPrograms(pkg, checked.files)
-	slices.SortFunc(checked.errors, func(a, b types.Error) int { return cmp.Compare(a.Pos, b.Pos) })
+	slices.SortFunc(checked.errors, byPlace)
 	for _, file := range checked.files {
 		for _, declaration := range file.tree.Decls {
 			count += j.mistakesIn(declaration)

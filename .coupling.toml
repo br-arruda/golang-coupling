@@ -41,6 +41,9 @@ supporting = [
     "internal/web",
     # Tells what was not looked at.
     "internal/manifest",
+    # Tells who owns the two sides of a use, by the files where a person declared it. It joins what they say with the
+    # uses that the review found, and judges nothing.
+    "internal/ownership",
 ]
 
 # Generic: solved problems and plumbing. Stable by nature; low essential volatility.

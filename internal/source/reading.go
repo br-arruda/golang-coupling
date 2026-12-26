@@ -71,6 +71,7 @@ func (r *Reading) join(other *Reading) {
 	maps.Copy(r.Unkeyed, other.Unkeyed)
 	maps.Copy(r.Embedded, other.Embedded)
 	maps.Copy(r.Embedding, other.Embedding)
+	r.Undeclared = inBoth(r.Undeclared, other.Undeclared, func(each Undeclared) string { return each.Package }, func(each Undeclared) int { return len(each.Names) })
 	addUsers(r.Inside, other.Inside)
 	addUsers(r.Beside, other.Beside)
 	maps.Copy(r.InField, other.InField)

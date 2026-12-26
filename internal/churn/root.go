@@ -69,6 +69,9 @@ func placeOf(path, given string) *Place {
 	return &Place{Directory: here, Given: given, root: root, whyNotSupported: sync.OnceValue(func() error { return isSupported(root) })}
 }
 
+// Root is the one of the repository, empty when the directory is in none.
+func (p *Place) Root() string { return p.root }
+
 // repository gives the root for what needs a git that is supported.
 func (p *Place) repository() (string, error) {
 	if p.why != nil {

@@ -122,7 +122,7 @@ The same file may have the decisions that a person recorded:
 id = "price-in-two-places"
 packages = ["internal/pricing/**", "internal/report"]
 reason = "Both trust boundaries must validate the price"
-review_on = ["changed", "new-issue", "worsened-issue"]  # one or more of these three
+review_on = ["changed", "new-issue", "worsened-issue", "cross-team"]  # one or more of these four
 rejected_options = ["Validate it only in the report"]   # may be left out
 evidence = ["docs/incidents/price.md"]                  # may be left out; it is not read
 ```
@@ -131,8 +131,36 @@ A review gives each decision that the change touches one of three answers: `to-r
 `came_back_by`; `not-known`, with what was missing in `not_checked`; and `kept`, only when each trigger was
 checked and none fired. An issue has two ends, so `not_checked` may name a file of another package that imports one
 of the decision and that nobody read. The files of the tests count for no decision. The issues are those of the review itself. What bears on every decision, as a shallow
-clone, is once in `not_checked_for_any`. The decisions that the change does not touch are only counted, and with
-`--focus` those about the package have no answer. A decision excuses no issue.
+clone, is once in `not_checked_for_any`. A package that was read and of which not every reference is known, as one with errors of
+types, is with the decisions that it may reach, as `references-not-found-whole`, with the area of its note in `reason`.
+A package with files that came from another directory is so with the decisions on it and on those with a coupling to it, as
+`volatility-not-known-whole`: declaring its subdomain ends this. An issue told as new that a package which is no more may have had is
+`issues-not-paired`, for `worsened-issue` alone. A name
+that nothing that was read declares, as that of a generated file that is not in the checkout, may lead to any package: it is in
+`not_checked_for_any`, as `names-declared-nowhere`, and ends when the file is made before the review. `checked_limit` says of a
+decision with no use of other owners that one through a type from outside the project is never found. The decisions that the change does not touch are
+only counted, and never said to be kept. `others_not_checked` has, for those of which a trigger was not checked, what was missing, with
+their ids in `decisions`. With `--focus` the decisions about the package have no answer. A decision excuses no issue.
+
+## The owners of what a change crosses to
+
+A review reads the first of `.github/CODEOWNERS`, `CODEOWNERS` and `docs/CODEOWNERS` that the repository has. The
+context file may go over it for some packages:
+
+```toml
+[[components]]
+name = "pricing"
+packages = ["internal/pricing/**"]   # the first component that selects a package decides
+owners = ["@acme/pricing"]           # @user, @organization/team or an email
+```
+
+`owners.to_tell` has who owns code that uses a changed name and no changed file. Each declaration with uses has
+its own `owners`, with an `answer` for the files of each group of owners: `other`, `same`, `no-owner`, which is known, and
+`not-known`, which is none of the three. A line of CODEOWNERS that was not read is in `lines_not_read`, and what it may
+stand for is not known. `not_known_because` says why no file tells the owners. The trigger `cross-team` of a decision fires
+where a changed name crosses to other owners, and one of the two sides is a package of the decision. It is not known
+where a file that was not read for its uses may have one: `users-not-read` names it. The owners are
+declared: a use of others is no coupling by itself and no issue, and nobody was asked.
 
 ## Gates
 

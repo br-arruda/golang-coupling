@@ -153,6 +153,8 @@ type unit struct {
 	needsTests bool
 	// isWithTests says that it is a package with its test files, which is checked once all the others are read.
 	isWithTests bool
+	// undeclared are the names that Undeclared tells.
+	undeclared []string
 	// isManyPrograms says that more than one of its files is a program of its own.
 	isManyPrograms bool
 	// mistakes is the number of errors of types that its code has.
@@ -220,6 +222,7 @@ func (r *reader) readAll() {
 			checked := r.check(each)
 			r.describe(each, checked)
 			r.addReferences(each, checked)
+			each.undeclared = r.findUndeclared(each, checked)
 		}
 	}
 	r.settleNeeding()
@@ -249,6 +252,7 @@ func (r *reader) read(pkg *unit) {
 	if !pkg.isCut {
 		r.addReferences(pkg, checked)
 		pkg.mistakes = r.countMistakes(pkg, checked)
+		pkg.undeclared = r.findUndeclared(pkg, checked)
 		r.keepNeeding(pkg, checked)
 	}
 }

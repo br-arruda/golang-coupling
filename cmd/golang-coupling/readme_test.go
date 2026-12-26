@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 var writeReadme = flag.Bool("write-readme", false, "write the outputs of the README again")
@@ -17,11 +19,12 @@ var writeReadme = flag.Bool("write-readme", false, "write the outputs of the REA
 // readme is where the README is, from the directory of these tests.
 var readme = filepath.Join("..", "..", "README.md")
 
-// The comments of the two files that a project may have.
+// The comments of the two files that a project may have, the second of which has three parts.
 const (
 	ofSettings  = "configuration"
 	ofRules     = "declared rules"
 	ofDecisions = "declared decisions"
+	ofOwners    = "declared owners"
 )
 
 // The comment above a block of the README says how the block is checked, and shows on no page.
@@ -165,7 +168,7 @@ func TestEveryBlockOfTheReadmeIsCheckedInOneWay(t *testing.T) {
 	for _, at := range block.FindAllStringSubmatchIndex(text, -1) {
 		how, language, content := group(text, at, 1), group(text, at, 2), group(text, at, 3)
 		switch script := ofScript.FindStringSubmatch(how); {
-		case (ofOutput.MatchString(how) || ofPanel.MatchString(how)) && language == "console", (how == ofSettings || how == ofRules || how == ofDecisions) && language == "toml":
+		case (ofOutput.MatchString(how) || ofPanel.MatchString(how)) && language == "console", (how == ofSettings || how == ofRules || how == ofDecisions || how == ofOwners) && language == "toml":
 		case ofPipeline.MatchString(how) && language == "bash": // TestThePipelineOfTheReadmePreparesTheRevisionAndComparesWithIt runs it
 		case ofCommand.MatchString(how):
 			place := ofCommand.FindStringSubmatch(how)[1]
@@ -317,8 +320,26 @@ func TestTheDeclaredDecisionsOfTheReadmeAreReadAndEachPatternSelectsSomething(t 
 	document := agentOf(t, "--focus", "pricing", root)
 
 	decision := at(t, document, "decisions", "decisions", "entries", 0)
-	if got := fmt.Sprint(at(t, decision, "id"), at(t, decision, "declared", "review_on", "entries"), at(t, decision, "declared", "evidence", "entries")); got != "price-in-two-places[changed new-issue worsened-issue] [docs/incidents/price.md]" {
+	if got := fmt.Sprint(at(t, decision, "id"), at(t, decision, "declared", "review_on", "entries"), at(t, decision, "declared", "evidence", "entries")); got != "price-in-two-places[changed new-issue worsened-issue cross-team] [docs/incidents/price.md]" {
 		t.Errorf("the decision of the README is told as %s", got)
+	}
+	if notes := areasOf(t, at(t, document, "not_analyzed", "notes")); strings.Contains(notes, "rules-unmatched") {
+		t.Errorf("the notes are %s, want each pattern to select something", notes)
+	}
+}
+
+func TestTheDeclaredOwnersOfTheReadmeAreReadAndGoOverTheOnesOfTheRepository(t *testing.T) {
+	root := projectOf(t, map[string]string{
+		".coupling-context.toml": blockOf(t, readmeText(t), ofOwners), "go.mod": "module example.com/shop\n", "CODEOWNERS": "* @all\n",
+		"internal/pricing/a.go": "package pricing\n\nfunc Of() {}\n", "internal/report/a.go": "package report\n\nimport \"example.com/shop/internal/pricing\"\n\nfunc Run() { pricing.Of() }\n",
+	})
+	gittest.Init(t, root)
+
+	document := agentOf(t, "--focus", "pricing", root)
+
+	owners, tell := at(t, document, "focus", "declarations", "entries", 0, "owners", "owners", "entries"), at(t, document, "owners", "to_tell", "entries", 0, "owners", "entries")
+	if got := fmt.Sprintln(owners, tell); got != "[@acme/pricing] [@all]\n" {
+		t.Errorf("the owners of the README are told as %s", got)
 	}
 	if notes := areasOf(t, at(t, document, "not_analyzed", "notes")); strings.Contains(notes, "rules-unmatched") {
 		t.Errorf("the notes are %s, want each pattern to select something", notes)

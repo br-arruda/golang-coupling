@@ -26,6 +26,8 @@ type Reading struct {
 	// NeedTests are the import paths of the packages whose code uses what only their own test files declare, so that Go builds them with
 	// their tests alone. It is told apart from TypeErrors.
 	NeedTests []string
+	// Undeclared are the packages that use a name which nothing that was read declares, whatever another list tells of them.
+	Undeclared []Undeclared
 	// ManyPrograms are the import paths of the packages of which more than one file is a program of its own, with a name that another one
 	// declares too, so that Go builds each file and not the package. It is told apart from TypeErrors.
 	ManyPrograms []string
@@ -173,6 +175,9 @@ func (r *reader) told() *Reading {
 		reading.Missing = append(reading.Missing, each.missing...)
 		if each.mistakes > 0 {
 			reading.TypeErrors = append(reading.TypeErrors, TypeErrors{Package: each.ImportPath, Count: each.mistakes})
+		}
+		if len(each.undeclared) > 0 {
+			reading.Undeclared = append(reading.Undeclared, Undeclared{Package: each.ImportPath, Names: each.undeclared})
 		}
 		if each.needsTests {
 			reading.NeedTests = append(reading.NeedTests, each.ImportPath)

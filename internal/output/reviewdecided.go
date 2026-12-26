@@ -46,13 +46,73 @@ func (r Review) decisions() string {
 	if restsOnOtherFiles(decided) {
 		ofOthers = ofOtherFiles
 	}
-	head := linesOf("Declared Decisions:", about, ofFile, ofOthers) + r.gaps()
+	untold := r.missingOfOthers()
+	head := linesOf("Declared Decisions:", about)
+	if len(decided.Told) == 0 {
+		head += untold
+	}
+	head += linesOf(ofFile, ofOthers) + r.gaps()
 	parts := append([]string{head}, listOf(decided.Told, r.decision)...)
 	if decided.Others > 0 && len(decided.Told) > 0 {
 		parts = append(parts, numbered(decided.Others, "%d other decision has no package that changed and no trigger that fired.",
-			"%d other decisions have no package that changed and no trigger that fired.")+notAllChecked(decided)+"\n")
+			"%d other decisions have no package that changed and no trigger that fired.")+notAllChecked(decided)+"\n"+untold)
 	}
 	return joined("\n", parts...)
+}
+
+// missingOfOthers tells what was missing for the decisions that are only counted, below their count.
+func (r Review) missingOfOthers() string {
+	lines := r.firstLines(listOf(r.Decided.OthersMissing, func(each review.MissingOfOthers) string {
+		return "- " + r.first(listOf(each.Decisions, legible.Cut)) + ": " + r.missingOf(each)
+	}))
+	if len(r.Decided.Gaps) > 0 {
+		return listBelow("Beside what is told for every decision:", lines...)
+	}
+	return linesOf(listOf(lines, func(each string) string { return "    " + each })...)
+}
+
+// missingOf tells one thing that was missing for these decisions.
+func (r Review) missingOf(each review.MissingOfOthers) string {
+	told := strings.TrimPrefix(r.missing(each.Missing), "- ")
+	if len(each.Decisions) > 1 {
+		told = strings.Replace(told, "of this decision", "of each of these decisions", 1)
+	}
+	return told
+}
+
+// referencesMissing tells why not every reference of these packages is known, with what ends it where a person can end it.
+func (r Review) referencesMissing(each review.Missing) string {
+	uses := "it"
+	if len(each.Names) > 1 {
+		uses = "them"
+	}
+	told := "- " + inSentence(each.Triggers) + r.atRevision(each.AtRevision) + ": not every reference of " + r.directories(each.Names) + ", nor of what uses " + uses + ", is known, "
+	ends, isKnown := whatEnds[string(each.Reason)]
+	switch {
+	case !isKnown:
+		return told + "so one with a package of this decision may be missing: what was not analyzed, below, says why"
+	case each.AtRevision:
+		return told + "for " + ends[0] + ": a revision with none of it ends this"
+	default:
+		return told + "for " + ends[0] + ": " + ends[1] + ", which ends this"
+	}
+}
+
+// whatEnds are, by the area of a note, why not every reference of a package is known, and what a person can do for it to be.
+var whatEnds = map[string][2]string{
+	"type-errors":               {"errors of types", "correct them"},
+	"types-not-checked":         {"a declaration on which the checker of Go fails", "write it in another way"},
+	"import-cycles":             {"a cycle of imports", "break it"},
+	"package-names-untied":      {"a name of a package that is tied to none of the imports of its file", "give the import that name in the file"},
+	"names-alone-untied":        {"a name that more than one import with a dot may give", "import with no dot, and write the package before the name"},
+	"names-not-found":           {"a name that was not found in what was read of its package", "see below, among what was not analyzed, which of its files were left out, and have them read"},
+	"names-of-tests":            {"a name that only a test file declares", "declare it in a file that is no test"},
+	"programs-in-one-directory": {"several programs in one directory", "give each program a directory of its own"},
+	"modules-for-a-newer-go":    {"a go.mod that asks for a newer Go than this command knows", "use a command that is built with that Go"},
+}
+
+func (r Review) directories(names []string) string {
+	return r.first(listOf(names, func(name string) string { return directoryName(legible.Cut(name)) }))
 }
 
 // restsOnOtherFiles says whether a file that is not Go was missing to check a trigger.
@@ -64,13 +124,17 @@ func restsOnOtherFiles(decided *review.Decided) bool {
 
 // notAllChecked keeps the decisions that are only counted from being taken for ones to keep.
 func notAllChecked(decided *review.Decided) string {
+	end := "."
+	if len(decided.OthersMissing) > 0 && len(decided.Gaps) == 0 {
+		end = ":" // as what was missing is all below it
+	}
 	switch {
 	case decided.OthersNotKnown == 0:
 		return ""
 	case decided.Others == 1:
-		return " Not every trigger of it could be checked."
+		return " Not every trigger of it could be checked" + end
 	default:
-		return fmt.Sprintf(" For %d of them not every trigger could be checked.", decided.OthersNotKnown)
+		return fmt.Sprintf(" For %d of them not every trigger could be checked%s", decided.OthersNotKnown, end)
 	}
 }
 
@@ -106,10 +170,24 @@ func (r Review) decision(of review.Decision) string {
 	}
 	if len(of.Checked) > 0 {
 		checked = "  Checked, and nothing of it happened: " + inSentence(of.Checked) + "\n"
+		if of.MissesThroughOutside {
+			checked += "  " + throughOutside + "\n"
+		}
 	}
 	uncompared := listBelow("Its files that changed and were not compared, which does not bring it back:", listOf(of.Uncompared, r.uncomparedOf)...)
 	return title + reason + listBelow("What made it come back:", fired...) + listBelow("Could not be checked:", listOf(of.Missing, r.missing)...) +
 		checked + changed + uncompared + r.recorded(of.Decision)
+}
+
+// throughOutside is said of a decision for which no use of other owners was found, when such a use may be one that is never looked for.
+const throughOutside = "A use through a type from outside the project, as store.T in atomic.Pointer[store.T], would not have been seen as one of other owners."
+
+// limitOf is what the documents say of what was checked, empty when there is nothing to say.
+func limitOf(of review.Decision) string {
+	if of.MissesThroughOutside {
+		return throughOutside
+	}
+	return ""
 }
 
 // uncomparedOf tells files of a decision for which none of its triggers is missing.
@@ -137,11 +215,14 @@ func (r Review) recorded(of config.Decision) string {
 		told("Evidence that the file names, not read:", "The file names no evidence.", of.Evidence)
 }
 
-// fired tells a trigger in a line for its packages, or in one for each of its issues, as the issues of the review are told.
+// fired tells a trigger in a line for its packages, or in one for each of its names or of its issues, as the issues of the review are told.
 func (r Review) fired(each review.Fired) []string {
 	before := "- " + string(each.Trigger) + ": "
 	if len(each.Packages) > 0 {
 		return []string{before + r.first(listOf(each.Packages, func(is review.Neighbour) string { return directoryName(is.Directory) }))}
+	}
+	if len(each.Crossed) > 0 {
+		return r.firstLines(listOf(each.Crossed, func(of review.Crossed) string { return before + r.crossed(of) }))
 	}
 	names := namesOf(r.Issues.Project)
 	return r.firstLines(listOf(each.Issues, func(issue balance.Change) string { return before + strings.TrimPrefix(names.change(issue), "- ") }))
@@ -176,7 +257,7 @@ func inFormat(name string) string { return strings.ReplaceAll(name, "%", "%%") }
 
 // missing tells one thing that was missing to check these triggers.
 func (r Review) missing(each review.Missing) string {
-	names, one, many := "", "", ""
+	names, one, many, triggers := "", "", "", inSentence(each.Triggers)
 	if len(each.Names) > 0 {
 		names = r.first(listOf(each.Names, legible.Cut))
 	}
@@ -225,14 +306,31 @@ func (r Review) missing(each review.Missing) string {
 			names += fmt.Sprintf("; and %d more", more)
 		}
 		one, many = "nobody knows whether this was there at the revision: %s", "nobody knows whether these were there at the revision: %s"
-	case review.NotComparedWhole:
-		return "- " + inSentence(each.Triggers) + ": as told above for every decision"
+	case review.OwnersNotKnown:
+		one, many = "who owns %s, which has or uses a changed name, is not known", "who owns %s, which have or use a changed name, is not known"
+	case review.UsersNotRead:
+		one = "%s imports a package with a changed name and was not read for its uses, so whether files of other owners use it is not known"
+		many = "%s import a package with a changed name and were not read for their uses, so whether files of other owners use it is not known"
+	case review.ReferencesNotWhole:
+		return r.referencesMissing(each)
+	case review.VolatilityNotWhole:
+		names = r.directories(each.Names)
+		one = "files of %s came from another directory, and its volatility counts no commit that changed them there, so an issue of it may be missing or milder: " +
+			"declare its subdomain in .coupling.toml, by what it is, which ends this"
+		many = "files of %s came from other directories, and their volatility counts no commit that changed them there, so an issue of them may be missing or milder: " +
+			"declare their subdomains in .coupling.toml, by what they are, which ends this"
+	case review.IssuesNotPaired:
+		names = r.directories(each.Names)
+		one = "an issue of %s is told as new, and may be one that a package which is no more had, and that got worse: a decision that new-issue brings back too ends this"
+		many = one
+	case review.NotComparedWhole, review.UsesNotWhole:
+		return "- " + triggers + ": as told above for every decision"
 	}
 	words := many
 	if len(each.Names)+len(each.Issues) == 1 {
 		words = one
 	}
-	return "- " + inSentence(each.Triggers) + ": " + fmt.Sprintf(words, names)
+	return "- " + triggers + ": " + fmt.Sprintf(words, names)
 }
 
 // decidedDocument has the decisions with the answers of the tool, and in each, apart, what a person wrote.
@@ -247,6 +345,13 @@ type decidedDocument struct {
 	Decisions      []decisionDocument `json:"decisions"`
 	Others         int                `json:"others"`
 	OthersNotKnown int                `json:"others_not_known"`
+	// OthersMissing is what was missing for these, but for what could not be checked for any decision.
+	OthersMissing []missingOfOthers `json:"others_not_checked"`
+}
+
+type missingOfOthers struct {
+	Decisions []string `json:"decisions"`
+	missingDocument
 }
 
 type gapDocument struct {
@@ -263,7 +368,9 @@ type decisionDocument struct {
 	Fired   []firedDocument   `json:"came_back_by"`
 	Missing []missingDocument `json:"not_checked"`
 	Checked []config.Trigger  `json:"checked"`
-	Changed []namedDocument   `json:"changed_packages"`
+	// Limit is what was not looked for of what was checked.
+	Limit   string          `json:"checked_limit,omitempty"`
+	Changed []namedDocument `json:"changed_packages"`
 	// Uncompared are files that no trigger is missing for.
 	Uncompared []uncomparedFiles `json:"changed_files_not_compared"`
 	Declared   recordedDocument  `json:"declared"`
@@ -284,23 +391,45 @@ type recordedDocument struct {
 	Evidence []string         `json:"evidence"`
 }
 
-// firedDocument has packages for the trigger of what changed, and issues for the others.
+// firedDocument has packages for the trigger of what changed, names for the one of the owners, and issues for the others.
 type firedDocument struct {
 	Trigger  config.Trigger  `json:"trigger"`
 	Packages []namedDocument `json:"packages"`
 	Issues   []decidingIssue `json:"issues"`
+	// Names are absent for another trigger.
+	Names []crossedDocument `json:"names,omitempty"`
 }
 
-// missingDocument has what was missing to check these triggers: the reason is there only for files, and the names are those of the files, of
-// the patterns or of the directories.
+// missingDocument has what was missing to check these triggers: the reason is there for files, and for references it is the area of the note
+// that says why. The names are those of the files, of the patterns or of the directories.
 type missingDocument struct {
 	Triggers []config.Trigger `json:"triggers"`
 	Why      review.Why       `json:"why"`
 	Reason   review.Reason    `json:"reason,omitempty"`
-	// AtRevision says that the patterns selected a package of the revision, and select none now.
-	AtRevision bool            `json:"selected_at_revision,omitempty"`
+	// WasSelected says that the patterns selected a package of the revision, and select none now.
+	WasSelected bool `json:"selected_at_revision,omitempty"`
+	// AtRevision says that the references are missing at the revision, and may not be now.
+	AtRevision bool            `json:"at_revision,omitempty"`
 	Names      []string        `json:"names"`
 	Issues     []decidingIssue `json:"issues"`
+}
+
+// sideOf tells what it is that was missing at the revision alone: a package that a pattern selected, or a reference.
+func sideOf(each review.Missing) (wasSelected, isMissing bool) {
+	isOfReferences := each.Why == review.ReferencesNotWhole
+	return each.AtRevision && !isOfReferences, each.AtRevision && isOfReferences
+}
+
+func (r Review) missingDocument(each review.Missing) missingDocument {
+	wasSelected, atRevision := sideOf(each)
+	return missingDocument{each.Triggers, each.Why, each.Reason, wasSelected, atRevision, listOf(each.Names, same), listOf(balance.NewOnes(each.Issues), r.decidingIssue)}
+}
+
+func (r Review) agentMissing(each review.Missing) agentMissing {
+	wasSelected, atRevision := sideOf(each)
+	return agentMissing{
+		uncut(each.Triggers, same), each.Why, each.Reason, wasSelected, atRevision, cutAt(maxFiles, each.Names, legible.Cut), cutAt(maxAgentIssues, balance.NewOnes(each.Issues), r.decidingIssue),
+	}
 }
 
 // decidingIssue is an issue of the review, which has the rest of it by its id.
@@ -354,15 +483,16 @@ func (r Review) decidedDocument() *decidedDocument {
 	return &decidedDocument{
 		File: r.Decided.File, HasChanged: r.Decided.HasChanged, Note: r.noteOfDecisions(), Others: r.Decided.Others, OthersNotKnown: r.Decided.OthersNotKnown,
 		Gaps: r.gapDocuments(func(note manifest.Note) string { return note.Text }),
+		OthersMissing: listOf(r.Decided.OthersMissing, func(each review.MissingOfOthers) missingOfOthers {
+			return missingOfOthers{listOf(each.Decisions, same), r.missingDocument(each.Missing)}
+		}),
 		Decisions: listOf(r.Decided.Told, func(of review.Decision) decisionDocument {
 			return decisionDocument{
-				ID: of.ID, Answer: of.Answer, Checked: listOf(of.Checked, same), Changed: listOf(of.Changed, neighbourNamed),
+				ID: of.ID, Answer: of.Answer, Checked: listOf(of.Checked, same), Limit: limitOf(of), Changed: listOf(of.Changed, neighbourNamed),
 				Fired: listOf(of.Fired, func(each review.Fired) firedDocument {
-					return firedDocument{each.Trigger, listOf(each.Packages, neighbourNamed), listOf(each.Issues, r.decidingIssue)}
+					return firedDocument{each.Trigger, listOf(each.Packages, neighbourNamed), listOf(each.Issues, r.decidingIssue), listOf(each.Crossed, crossedOf)}
 				}),
-				Missing: listOf(of.Missing, func(each review.Missing) missingDocument {
-					return missingDocument{each.Triggers, each.Why, each.Reason, each.AtRevision, listOf(each.Names, same), listOf(balance.NewOnes(each.Issues), r.decidingIssue)}
-				}),
+				Missing:    listOf(of.Missing, r.missingDocument),
 				Uncompared: listOf(of.Uncompared, func(each review.Missing) uncomparedFiles { return uncomparedFiles{each.Why, each.Reason, each.Names} }),
 				Declared:   recordedDocument{r.Decided.File, of.Reason, of.ReviewOn, listOf(of.Rejected, same), listOf(of.Evidence, same)},
 			}
@@ -392,10 +522,16 @@ func uncut[From, To any](parts []From, of func(From) To) cutList[To] {
 
 // agentDecidedOfChange is absent for a package in focus, of which nothing changed yet.
 type agentDecidedOfChange struct {
-	HasChanged     bool              `json:"file_has_changed"`
-	Gaps           cutList[agentGap] `json:"not_checked_for_any"`
-	Others         int               `json:"others"`
-	OthersNotKnown int               `json:"others_not_known"`
+	HasChanged     bool                          `json:"file_has_changed"`
+	Gaps           cutList[agentGap]             `json:"not_checked_for_any"`
+	Others         int                           `json:"others"`
+	OthersNotKnown int                           `json:"others_not_known"`
+	OthersMissing  cutList[agentMissingOfOthers] `json:"others_not_checked"`
+}
+
+type agentMissingOfOthers struct {
+	Decisions cutList[string] `json:"decisions"`
+	agentMissing
 }
 
 type agentDecision struct {
@@ -410,6 +546,7 @@ type agentAnswer struct {
 	Fired      cutList[agentFired]           `json:"came_back_by"`
 	Missing    cutList[agentMissing]         `json:"not_checked"`
 	Checked    cutList[config.Trigger]       `json:"checked"`
+	Limit      string                        `json:"checked_limit,omitempty"`
 	Changed    cutList[string]               `json:"changed_packages"`
 	Uncompared cutList[agentUncomparedFiles] `json:"changed_files_not_compared"`
 }
@@ -432,15 +569,18 @@ type agentFired struct {
 	Trigger  config.Trigger         `json:"trigger"`
 	Packages cutList[string]        `json:"packages"`
 	Issues   cutList[decidingIssue] `json:"issues"`
+	// Names are absent for a trigger that is not the one of the owners.
+	Names *cutList[agentCrossed] `json:"names,omitempty"`
 }
 
 type agentMissing struct {
-	Triggers   cutList[config.Trigger] `json:"triggers"`
-	Why        review.Why              `json:"why"`
-	Reason     review.Reason           `json:"reason,omitempty"`
-	AtRevision bool                    `json:"selected_at_revision,omitempty"`
-	Names      cutList[string]         `json:"names"`
-	Issues     cutList[decidingIssue]  `json:"issues"`
+	Triggers    cutList[config.Trigger] `json:"triggers"`
+	Why         review.Why              `json:"why"`
+	Reason      review.Reason           `json:"reason,omitempty"`
+	WasSelected bool                    `json:"selected_at_revision,omitempty"`
+	AtRevision  bool                    `json:"at_revision,omitempty"`
+	Names       cutList[string]         `json:"names"`
+	Issues      cutList[decidingIssue]  `json:"issues"`
 }
 
 func agentRecordedOf(file string, of config.Decision) agentRecorded {
@@ -470,19 +610,25 @@ func (a Agent) decided() *agentDecided {
 			r.Decided.HasChanged, uncut(r.gapDocuments(func(note manifest.Note) string { return note.Quoted }), func(each gapDocument) agentGap {
 				return agentGap{uncut(each.Triggers, same), each.AtRevision, each.Area, each.Description}
 			}), r.Decided.Others, r.Decided.OthersNotKnown,
+			cutAt(maxAgentEntries, r.Decided.OthersMissing, func(each review.MissingOfOthers) agentMissingOfOthers {
+				return agentMissingOfOthers{cutAt(maxAgentSharing, each.Decisions, legible.Cut), r.agentMissing(each.Missing)}
+			}),
 		},
 		Decisions: cutAt(maxAgentEntries, r.Decided.Told, func(of review.Decision) agentDecision {
 			return agentDecision{ID: legible.Cut(of.ID), Declared: agentRecordedOf(r.Decided.File, of.Decision), agentAnswer: &agentAnswer{
-				Answer: of.Answer, Checked: uncut(of.Checked, same), Changed: cutAt(maxAgentSharing, of.Changed, whereOf),
+				Answer: of.Answer, Checked: uncut(of.Checked, same), Limit: limitOf(of), Changed: cutAt(maxAgentSharing, of.Changed, whereOf),
 				Uncompared: cutAt(maxAgentEntries, of.Uncompared, func(each review.Missing) agentUncomparedFiles {
 					return agentUncomparedFiles{each.Why, each.Reason, cutAt(maxFiles, each.Names, legible.Cut)}
 				}),
 				Fired: uncut(of.Fired, func(each review.Fired) agentFired {
-					return agentFired{each.Trigger, cutAt(maxAgentSharing, each.Packages, whereOf), cutAt(maxAgentIssues, each.Issues, r.decidingIssue)}
+					fired := agentFired{Trigger: each.Trigger, Packages: cutAt(maxAgentSharing, each.Packages, whereOf), Issues: cutAt(maxAgentIssues, each.Issues, r.decidingIssue)}
+					if len(each.Crossed) > 0 {
+						names := cutAt(maxAgentDeclarations, each.Crossed, agentCrossedOf)
+						fired.Names = &names
+					}
+					return fired
 				}),
-				Missing: cutAt(maxAgentEntries, of.Missing, func(each review.Missing) agentMissing {
-					return agentMissing{uncut(each.Triggers, same), each.Why, each.Reason, each.AtRevision, cutAt(maxFiles, each.Names, legible.Cut), cutAt(maxAgentIssues, balance.NewOnes(each.Issues), r.decidingIssue)}
-				}),
+				Missing: cutAt(maxAgentEntries, of.Missing, r.agentMissing),
 			}}
 		}),
 	}

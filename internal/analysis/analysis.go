@@ -82,6 +82,8 @@ type Analysis struct {
 	// Platform is the one whose files were read, and Limits are those of the issues, whoever gave them.
 	Platform string
 	Limits   balance.Limits
+	// repository is the root of the one of the analyzed directory, empty when there is none and for the analysis of a revision.
+	repository string
 	// found is what there was to read, absent what is known to lack in it, and reading what was read of it.
 	found   *source.Discovery
 	absent  absent
@@ -125,6 +127,7 @@ func (o Options) runAt(opened opened) (*Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
+	found.repository = place.Root()
 	found.declare(opened.context)
 	return found, nil
 }

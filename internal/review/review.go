@@ -33,7 +33,11 @@ type Review struct {
 	Shared *Shared
 	// Decided is nil when no file has a decision, and has no answer before Decide.
 	Decided *Decided
-	Unknown Unknown
+	// OwnersFiles are those of config.CodeOwnersFiles among what changed, in no order.
+	OwnersFiles []OwnersFile
+	// ContextHasChanged says that the file of the declared rules, decisions and components is among what changed too.
+	ContextHasChanged bool
+	Unknown           Unknown
 }
 
 // Parted is the last commit that the revision and what is checked out both have.

@@ -67,8 +67,8 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--trace", "New", "--baseline", "main"}, "--trace does not go with --baseline: the command prints one of the two"},
 		{[]string{"--trace", "New", "--impact", "main"}, "--trace does not go with --impact: the command prints one of the two"},
 
-		{[]string{"--context", "a.toml"}, "--context goes only with --changed-since or --focus: no other output reads the declared rules and decisions"},
-		{[]string{"--check", "--context", "a.toml"}, "--context goes only with --changed-since or --focus: no other output reads the declared rules and decisions"},
+		{[]string{"--context", "a.toml"}, "--context goes only with --changed-since or --focus: no other output reads the declared rules, decisions and components"},
+		{[]string{"--check", "--context", "a.toml"}, "--context goes only with --changed-since or --focus: no other output reads the declared rules, decisions and components"},
 		{[]string{"--context="}, `"" for "--context" flag: it takes the name of a file`},
 
 		{[]string{"--changed-since"}, "--changed-since"},

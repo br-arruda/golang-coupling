@@ -1,10 +1,10 @@
 Review of a Change: example.com/shop
 ═══════════════════════════════════════════════════════════
-From: main (commit 3aa18dd7f4b0)
+From: main (commit 21ebc7752f23)
 To: the working tree, with what is staged, what is not and the new files
 
 main is no ancestor of HEAD, so what main gained since the two parted reads here as undone. To review only what was done since then:
-  golang-coupling --changed-since e5dfe6e00e44
+  golang-coupling --changed-since 83fc83632e0d
 
 Issues Compared with main:
   New: 1, worsened: 0, resolved: 1, no worse than they were: 0
@@ -15,6 +15,11 @@ Issues Compared with main:
     - [High] Cascading Change Risk: ./internal/old → ./internal/rates
   A review fails no pipeline. For a gate on what is new or rose in severity:
     golang-coupling --check --baseline main
+
+Declared Owners:
+By .github/CODEOWNERS. That a use is in a file of other owners is no issue, and is no coupling by itself.
+  Who owns code that uses a changed name, and no changed file:
+    - @shop/web, web@example.com: ./internal/web
 
 Found in the Code:
 14 declarations are not as they were at main, in 5 of the 6 packages whose files were compared:
@@ -40,6 +45,8 @@ Found in the Code:
       Still used in the working tree, where nothing declares it any more, by 1 package, 1 time:
         ./internal/web
           🟢 Serve (Call, Contract) - internal/web/w.go:9
+  Of @shop/core, and used by files of other owners:
+    - @shop/web, web@example.com, in ./internal/web: Old
   Packages that depend on it at main: 1 directly, and 1 more through others — see --all
 
 ./internal/store
@@ -68,6 +75,8 @@ Found in the Code:
           🟡 Serve (FieldRead, Model) - internal/web/w.go:11, of Store.Name
     - Store.Count (method) - internal/store/store.go:16
       No use was found.
+  Of @shop/core, and used by files of other owners:
+    - @shop/web, web@example.com, in ./internal/web: Store.Close, Store
   Not visible to other packages: 1 added, 1 changed — see --all
   Packages that depend on it: 2 directly, and 1 more through others — see --all
   What the changes that are not visible reach inside the package was followed by their names alone. Outside it, what they reach directly is at most the 2 packages that depend on it directly.
@@ -130,9 +139,9 @@ Rule one-open: A store is opened once
 Declared Decisions:
 A person recorded these decisions in .coupling-context.toml. The reasons, the rejected options and the evidence are theirs: the evidence was not read, whatever it points to. A decision excuses no issue.
   What could not be checked for any decision:
-    - new-issue, worsened-issue: 1 package of the project (./internal/old) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; generate it, or analyze where it is generated or checked out.
-    - new-issue, worsened-issue: 1 file (internal/broken/b.go) could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole.
-    - new-issue, worsened-issue: 1 package (./internal/web) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.
+    - new-issue, worsened-issue, cross-team: 1 package of the project (./internal/old) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; generate it, or analyze where it is generated or checked out.
+    - new-issue, worsened-issue, cross-team: 1 file (internal/broken/b.go) could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole.
+    - new-issue, worsened-issue, cross-team: 1 name (Close in ./internal/web) is declared in no file that was read, so nobody knows to which packages it may lead: have the file that declares it there and read, as one that a tool generates, or correct the name or its import.
 
 To review: one-rate
   Reason: The rate is the same for every order until the law changes
@@ -145,19 +154,14 @@ To review: one-rate
   Evidence that the file names, not read:
     - docs/incidents/rates.md
 
-Not known: cents-are-whole
-  Reason: A tax is rounded once, at the end
-  Could not be checked:
-    - worsened-issue: as told above for every decision
-  Its packages that changed, which does not bring it back:
-    - ./internal/tax
-  The file names no option that was rejected.
-  The file names no evidence.
-
-Not known: store-in-memory
+To review: store-in-memory
   Reason: The orders of a day fit in memory
+  What made it come back:
+    - cross-team: Store.Close of ./internal/store, of @shop/core, is used by files of @shop/web, web@example.com in ./internal/web
+    - cross-team: Store of ./internal/store, of @shop/core, is used by files of @shop/web, web@example.com in ./internal/web
   Could not be checked:
     - worsened-issue: internal/store/store_windows.go, for another platform, was not compared
+    - worsened-issue: not every reference of ./internal/web, nor of what uses it, is known, for errors of types: correct them, which ends this
     - worsened-issue: as told above for every decision
   Its packages that changed, which does not bring it back:
     - ./internal/store
@@ -166,6 +170,15 @@ Not known: store-in-memory
   The file names no option that was rejected.
   Evidence that the file names, not read:
     - https://example.com/measures/7
+
+Not known: cents-are-whole
+  Reason: A tax is rounded once, at the end
+  Could not be checked:
+    - worsened-issue: as told above for every decision
+  Its packages that changed, which does not bring it back:
+    - ./internal/tax
+  The file names no option that was rejected.
+  The file names no evidence.
 
 1 other decision has no package that changed and no trigger that fired.
 
@@ -178,6 +191,7 @@ Not Known:
   What changed in a package was followed by its name: to what uses it there, and then from package to package. These ways are not followed, and what they reach is told nowhere: a call through an interface, a function that is held as a value and called later, a variable that one function sets and another reads, reflection, a method that is looked up by its name, go:linkname, an init, which nothing names, a generated file, and a member of a value that comes from a package outside the project, as list.Element.Value.(*T).f, or that a type has from one that it embeds. A struct is followed by the fields that are not as they were and not by its own name, so who copies, compares or converts a whole one is told nowhere. An interface is followed by its methods too and, when one is new, gone or of another type, to who asserts it or switches on it in the code: who only names it, or gives a value of its own type for it, is not told, nor is who asserts it by reflection or by a type parameter, as errors.As does. What is new or gone is followed only to who has the same text and gets another thing by it, as a method in the place of a promoted one. Who uses a name that changed is told under that name, and is followed no further.
   Nothing was followed from a changed file that was not compared, as a generated one, or that was not read whole: who uses what it declares is not told.
   Of a test file only the imports were read, and whether git tells it as changed. A package whose tests alone reach the change through other packages, or through a name that is as it was, is no candidate, nor is one for a changed file that is not Go, as those of testdata and what is embedded.
+  The owners are those that the files of this checkout declare. GitHub takes the file of the branch that a pull request goes to, and asks only who can write to the repository. One owner in common is enough for two files to be of the same, as GitHub asks for the approval of one, and a person and a team that has them read as two.
   A declared rule is told for a package with a declaration that is not as it was, and for one of which a Go file changed and was not compared. Any other file that changed, as a schema or a file of the tests, touches none. The other packages of a rule are those that were read: one that is only for another platform or behind a build tag is not among them.
   A decision is kept only when each of its triggers was checked and none fired. A changed file that is not Go counts for the decisions whose patterns select its own directory. The files of the tests, and those below testdata, count for none.
   Changed files that were not compared:
@@ -188,6 +202,8 @@ Not Known:
     - 1 file that the configuration leaves out: internal/legacy/l.go
   Changed files that could not be read whole, so what they declare was not compared:
     - internal/broken/b.go:3: expected ')', found '{'
+  Lines of .github/CODEOWNERS in a form that is not read, so who owns the files that one may stand for is not known:
+    - line 4: !/internal/tax/ (a negation, which GitHub does not read either)
 
 Not Analyzed (blind spots):
 Run-specific notes:
@@ -196,7 +212,7 @@ Run-specific notes:
   - 1 file (internal/legacy/l.go) was left out by the configuration, so what it uses and what changed in what it declares are unknown.
   - 1 file (internal/broken/b.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown; a gate does not pass on code that could not be read whole.
   - 1 package (./internal/web) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.
-  - 1 pattern of the declared rules and decisions (one-open: internal/gone/**) selected no package, so what it declares is told for none there; correct it or remove it.
+  - 1 pattern of the declared rules, decisions and components (one-open: internal/gone/**) selected no package, so what it declares is told for none there; correct it or remove it.
   - The packages outside the project were not read, so references that pass through their types may be missing.
 Notes of main:
   - Issues of the same kinds are told as resolved with packages that are no more (./internal/old) and as new with others that main does not have (./internal/fresh). What these declare does not show that one is the other: a package that was renamed and written again in one change, generated code that moved and another package of the same template all look so.

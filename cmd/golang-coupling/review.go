@@ -23,7 +23,7 @@ func (r *request) addReview(flags *pflag.FlagSet) {
 		r.changedSince = revision
 		return nil
 	})
-	flags.Func("context", "with --changed-since or --focus, read the declared rules and decisions in `FILE`\n"+
+	flags.Func("context", "with --changed-since or --focus, read the rules, decisions and components that\n`FILE` declares "+
 		"(default: the nearest .coupling-context.toml, from the path upward)", func(file string) error {
 		if file == "" {
 			return errors.New("it takes the name of a file")
@@ -83,7 +83,8 @@ func reviewOf(asked *request) (func(io.Writer) error, error) {
 		}
 		comparison = &review.Issues.Baseline.Comparison
 	}
-	current.Decide(found, then, comparison)
+	review.Owners = current.Owners(found)
+	current.Decide(found, then, comparison, review.Owners)
 	if asked.agent {
 		return output.Agent{Review: review, Settings: settingsOf(current), Version: ownVersion()}.Write, nil
 	}

@@ -42,7 +42,7 @@ func focusOf(asked *request) (func(io.Writer) error, error) {
 	}
 	return output.Agent{
 		Focus: focus, Project: found.Project, Report: found.Report,
-		Review:   output.Review{Review: &review.Review{Name: focus.Name, Tests: focus.Tests, Shared: focus.Shared}, CoChanges: found.CoChanges},
+		Review:   output.Review{Review: &review.Review{Name: focus.Name, Tests: focus.Tests, Shared: focus.Shared}, CoChanges: found.CoChanges, Owners: found.OwnersInFocus(focus)},
 		Settings: settings, Version: ownVersion(),
 	}.Write, nil
 }

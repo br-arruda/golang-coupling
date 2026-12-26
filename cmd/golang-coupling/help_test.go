@@ -87,11 +87,19 @@ packages that the file says share it, and what the file names to verify it, whic
 rule that names nothing it asks which check would catch a break. What is declared there is told as that, apart from
 what was found in the code, and changes no issue, no score, no grade and no gate. No other output reads the file.
 The file may also have decisions that a person recorded: the packages, the reason, the evidence, the options that
-were rejected, and what brings each back: changed, new-issue and worsened-issue. A review says of each decision
-that the change touches that it is to review, with what brought it back; that it is not known, with what was missing
-to check it; or that it is kept, only when each of these was checked and none happened. The issues are those that
-the review tells, and a decision excuses none. The evidence is not read. With --focus, the decisions of the package
-come with no answer, as nothing changed yet.
+were rejected, and what brings each back: changed, new-issue, worsened-issue and cross-team. A review says of each
+decision that the change touches that it is to review, with what brought it back; that it is not known, with what
+was missing to check it; or that it is kept, only when each of these was checked and none happened. The issues are
+those that the review tells, and a decision excuses none. The evidence is not read. With --focus, the decisions of
+the package come with no answer, as nothing changed yet.
+
+A review also tells where a change crosses to code that others own: for each package, the names that changed and
+that files of other owners use, with the owners of both sides, and once who owns code that uses a changed name and
+no changed file. With --focus, it does the same for the names of the package. The owners are those
+of CODEOWNERS, where GitHub looks for it: .github, the root of the repository and docs, where the last pattern that
+matches a file decides; the components of .coupling-context.toml go over it. Where nobody can tell who owns a file,
+it says that it is not known. A use of others is no issue, and changes no score, no grade and no gate. Nobody is
+looked up, and no network is used.
 
 With --web, it shows the analysis in the browser: the grade with its reason, every issue with the lines of code
 that it rests on, the packages by directory with what ties them, what a change of one may reach, those to look at
@@ -168,8 +176,8 @@ Flags:
                             report);
                             it does not go with --summary, --baseline, --check, --impact, --trace, --ai, --hotspots,
                             --deps, --history nor --no-git
-      --context FILE        with --changed-since or --focus, read the declared rules and decisions in FILE
-                            (default: the nearest .coupling-context.toml, from the path upward)
+      --context FILE        with --changed-since or --focus, read the rules, decisions and components that
+                            FILE declares (default: the nearest .coupling-context.toml, from the path upward)
       --agent               print one JSON document for a coding agent, in which each list has a limit: the review
                             of --changed-since, or the package of --focus (default: the report);
                             it does not go with --summary, --json, --baseline, --check, --impact, --trace, --ai,

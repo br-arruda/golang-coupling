@@ -1,5 +1,6 @@
 // Package config reads what a project declares about itself: in .coupling.toml its subdomains, its overrides of volatility, its
-// thresholds and what to leave out, and in .coupling-context.toml the rules that its packages share.
+// thresholds and what to leave out, and in .coupling-context.toml the rules that its packages share, the decisions that it took and the
+// owners of its packages. It reads also CODEOWNERS, as GitHub takes it.
 package config
 
 import "github.com/br-arruda/golang-coupling/internal/coupling"

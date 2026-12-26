@@ -156,7 +156,7 @@ func (b Baseline) notesOfPairs(current Summary, revision func(in manifest.Naming
 	if joined := b.Moves.Joined; len(joined) > 0 {
 		notes = append(notes, manifest.NoteOf("packages-in-others", func(in manifest.Naming) string { return toldJoined(joined, in, revision(in)) }))
 	}
-	if gone, came := b.notPaired(current.Project, slices.Concat(byPath, inferred)); len(gone) > 0 {
+	if gone, came := b.Comparison.NotPaired(balance.CountsInGrade, current.Project, b.Project, slices.Concat(byPath, inferred), b.Moves.Joined); len(gone) > 0 {
 		notes = append(notes, manifest.NoteOf("packages-not-paired", func(in manifest.Naming) string {
 			name := func(each string) string { return in.Name(each) }
 			return "Issues of the same kinds are told as resolved with packages that are no more (" + startOf(gone, "%d more", "%d more", name) +
@@ -181,47 +181,6 @@ func (b Baseline) notesOfPairs(current Summary, revision func(in manifest.Naming
 		}))
 	}
 	return notes
-}
-
-// notPaired are the packages that are no more and those that are new, where the first ones had the kinds of issue that count in the grade and that the others have, and
-// nothing shows that any of them is the same one: a person may know it. So are those that a package has such an issue with, as generated code
-// that moved and that another package writes in.
-func (b Baseline) notPaired(now *coupling.Project, moves []coupling.PackageMove) (gone, came []string) {
-	places, was := namesOf(now), namesOf(b.Project)
-	isTold := map[string]bool{}
-	for _, each := range moves {
-		isTold[each.Was], isTold[each.Now] = true, true
-	}
-	for _, each := range b.Moves.Joined {
-		isTold[each.Was] = true
-	}
-	// of has the packages by the kind of the issue and, for those at the other end of it, by the package that the issue is of.
-	of := func(issues []balance.Issue, side, other names) map[[2]string][]string {
-		isThere, found := map[string]bool{}, map[[2]string][]string{}
-		for _, place := range other {
-			isThere[place] = true
-		}
-		for _, issue := range issues {
-			if issue.Severity <= balance.Low || issue.Kind.Diagnostic() {
-				continue
-			}
-			for as, end := range map[[2]string]string{{string(issue.Kind)}: issue.Source, {string(issue.Kind), "with " + side[issue.Source]}: issue.Target} {
-				if place, isPackage := side[end]; isPackage && !isThere[place] && !isTold[place] {
-					found[as] = append(found[as], place)
-				}
-			}
-		}
-		return found
-	}
-	resolved, added := of(b.Comparison.Resolved, was, places), of(b.Comparison.New, places, was)
-	for kind, packages := range resolved {
-		if len(added[kind]) > 0 {
-			gone, came = append(gone, packages...), append(came, added[kind]...)
-		}
-	}
-	slices.Sort(gone)
-	slices.Sort(came)
-	return slices.Compact(gone), slices.Compact(came)
 }
 
 // resolvedElsewhere is how many of the resolved issues have a package that is no more where it was, and that is in another directory now.

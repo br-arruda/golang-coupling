@@ -1,7 +1,7 @@
 # ADR-008 — The review of a change is told by declarations, and the design review of the original is not ported whole
 
 **Date:** 2026-12-24
-**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed. Revised after the review of round 12: a struct changes for others, by the order or the number of its fields, where a literal of it with no keys was found. Revised with story 70: the packages whose tests may cover a change, as candidates. Revised again after the review of round 13: a literal with no keys depends on the sequence of the fields with their types, of any struct that an exported name leads to. Revised with story 71: the review starts with the issues that the change made. Revised again on 2026-12-25 with story 72 and bugs 103 and 113: the document for an agent, and a command that can be pasted into a POSIX shell and into PowerShell. Revised after the review of round 15: a field that stops being embedded, a struct with no name, the type of a variable and a name that a `//go:linkname` reaches; what the two analyses of a review share (story 115), and the issues of a package in focus (story 116). Revised after the review of round 17: the kind of a declaration and the package that a name comes from are compared, and a path that goes up from a link is read as the system reads it. revised after the review of round 19: what a constant comes from where its value is not known, and a path that the system refuses
+**Status:** Accepted — taken by the navigator in the place of the owner, who asked it to decide by itself; it leaves a part of the parity with the original out, so the owner is told of it and may ask for the rest. Revised on 2026-12-24, with the first output (story 68): what another package sees of each kind of declaration, and what is compared on neither side; and with story 69: who uses each name that changed. Revised after the review of round 12: a struct changes for others, by the order or the number of its fields, where a literal of it with no keys was found. Revised with story 70: the packages whose tests may cover a change, as candidates. Revised again after the review of round 13: a literal with no keys depends on the sequence of the fields with their types, of any struct that an exported name leads to. Revised with story 71: the review starts with the issues that the change made. Revised again on 2026-12-25 with story 72 and bugs 103 and 113: the document for an agent, and a command that can be pasted into a POSIX shell and into PowerShell. Revised after the review of round 15: a field that stops being embedded, a struct with no name, the type of a variable and a name that a `//go:linkname` reaches; what the two analyses of a review share (story 115), and the issues of a package in focus (story 116). Revised after the review of round 17: the kind of a declaration and the package that a name comes from are compared, and a path that goes up from a link is read as the system reads it. revised after the review of round 19: what a constant comes from where its value is not known, and a path that the system refuses. Revised on 2026-12-26 with story 75: who owns the code that a change reaches, and which decisions a note about what was not read bears on
 
 ## Context
 
@@ -481,24 +481,27 @@ configuration is.
 
 **The decisions that a person recorded** (story 74). The same file records decisions:
 `[[decisions]]` has an id, the packages, a reason, `review_on` with one or more of `changed`,
-`new-issue` and `worsened-issue`, and for a person the options that were rejected and the evidence,
-which is shown and never read. A review answers each decision that the change touches: to review
-when a trigger fired, with what fired; not known when none fired and one could not be checked, with
-what was missing and what a person can do; and kept only when each of its triggers was checked and
-none fired. The decisions that the change does not touch are counted, and never called kept. The
-issues are those of the comparison of the review, by its keys and severities, a Low one too: a
-threshold here would be a second model. A decision changes no issue, severity, score, grade or gate,
-and nothing that is judged reads the file. With `--focus` there is no answer, as nothing changed
-yet. Not carried: the original says `retain` when no trigger fired and there was a comparison at
-all, without looking at what the comparison could not compare, which is "kept" for what nobody
-checked.
+`new-issue`, `worsened-issue` and `cross-team` (story 75), and for a person the options that were
+rejected and the evidence, which is shown and never read. A review answers each decision that the
+change touches: to review when a trigger fired, with what fired; not known when none fired and one
+could not be checked, with what was missing and what a person can do; and kept only when each of its
+triggers was checked and none fired. The decisions that the change does not touch are counted, and
+never called kept. Those of them of which a trigger could not be checked are named below the count,
+with what was missing and what ends it, once for all those with the same reason, as with a count
+alone nobody knows what to look at; what bears on every decision is told once, above. The issues are
+those of the comparison of the review, by its keys and severities, a Low one too: a threshold here
+would be a second model. A decision changes no issue, severity, score, grade or gate, and nothing
+that is judged reads the file. With `--focus` there is no answer, as nothing changed yet. Not
+carried: the original says `retain` when no trigger fired and there was a comparison at all, without
+looking at what the comparison could not compare, which is "kept" for what nobody checked.
 
 | Trigger | Fires when | Not checked when |
 |---|---|---|
-| all three | | a pattern of the decision selects nothing on either side, starts outside the analyzed directory, or selects a place that was not read |
+| all four | | a pattern of the decision selects nothing on either side, starts outside the analyzed directory, or selects a place that was not read |
 | `changed` | a package has a declaration that is not as it was, or was added, removed or renamed | a file in its directories changed and was not compared, could not be read, or has no earlier version; test files do not count |
 | `new-issue` | an issue that the comparison tells as new has one of its packages at either end | there was no comparison; an issue about its packages was not compared; code of now was not read whole; the history was not read, was cut or lacks parts; a changed file that the analysis does not read, or a file with no earlier version, is in one of its packages or imports one; a package that a pattern selected at the revision is there no more |
 | `worsened-issue` | the same, with one that worsened | the same, and also when code of the revision was not read whole: an issue that this hid is told as new |
+| `cross-team` | a file uses a changed name that other people own, and the name or the use is in a package of the decision | nobody declared an owner; the owners of such a use are not known; a changed Go file was not compared and may be an end of such a use; a file of now that is not read for its uses imports a package with a changed name of others; code of either side was not read whole |
 
 An issue has two ends, and what was not read is looked for at both: the file has the end that
 refers, so the other end is a package that its imports name, and a `//go:linkname` counts as an
@@ -509,8 +512,70 @@ review of round 33 found three decisions kept for what nobody had checked: a new
 that git ignores, one in a changed file of another package behind a build line, and one in a package
 that only moved. The correction crossed 26 reasons for which a file is not read or not compared with
 the three triggers and four places of the file, each on a repository in which the file has a new
-issue: of 312 cells, 9 are to review, 116 not known and 187 kept, and the run found a fourth way, a
-file behind a filter of git.
+issue, and the run found a fourth way, a file behind a filter of git. With the fourth trigger as a
+column the table found a fifth, before any review: a file that did not change and that nobody reads
+for its uses, as generated code or one behind a build tag, may use a changed name that others own,
+and the decision was kept. It is told now, with the file named. The table has 46 reasons and 736
+cells: 12 to review, 387 not known and 337 kept.
+
+A note about what was not read leaves not known only the decisions that it may bear on. Where it
+names packages that were read and of which not every reference is known — errors of types, names
+that were not found, a cycle of imports, a program that needs its tests, several programs in one
+directory, a module for a newer Go — these are the decisions on those packages, on those that use
+them, and on those that any of these uses, however many steps away. The packages that they import
+were not enough: a name with no type hides what is used through it, also in another package, and a
+type may come from a package that nobody there imports. A note about code that was not read at all,
+as a package with no file or a file that does not parse, bears on every decision, as nobody knows
+what that code uses. As first written every note did, so one directory of tools with two programs
+left not known all the decisions of a project: 72 of 72 in a copy of Helm, where 1 is now, 248 of
+248 in Jaeger (1), 122 of 122 in Prometheus (3) and 324 of 324 in containerd (7). A go.mod that Go
+refuses and does not read to build the project hides no issue: what changed below it is told by its
+files.
+
+A name that nothing that was read declares bears on every decision, with the name, its package and
+what ends it told once. The type of such a name comes through an import of a file that is not there
+or was not read, or the file that uses it has lost its own import, so nothing that was found tells
+where it leads. The review of round 36 found a decision kept in a checkout that lacked a generated
+file, and to review where the file was; the rows of the table that would have caught it, the import
+in what was not read against each trigger and each place, all failed. It is looked for by the errors
+of types themselves, and not by the notes, so it is also seen in a module for a newer Go, beside a
+declaration that could not be checked, in a cycle and in a directory of several programs, and for a
+name that only a test, a file behind a build tag or one for another platform declares, or a file
+that the configuration leaves out. A name is declared nowhere only when nothing from outside the
+project could give it, as what is outside leads to no package here. The question is asked of a name
+that stands alone or before a dot, which an import with a dot, or one whose name nobody knows, may
+give; of a name of a package of the project; and of a field or a method of a type, also one that an
+interface asks for, which a type from outside that it has embedded may give. Of another module that
+the build takes as published, because its go.mod requires it and no file puts the one of the project
+in its place, what is published may give it. A wrong argument, a value of a wrong type or any other
+error between names that are declared is none of these: the notes stay narrow for them. Two programs
+in one directory and a module for a newer Go have no hole of their own: each file there is read with
+its imports, so what a name of it leads to is among the packages that the note reaches. In the
+copies of Helm, Jaeger, Prometheus and containerd above, the answers with two programs are the same
+1, 1, 3 and 7; with a file of a command or a client that lost an import all the decisions are not
+known, where 64, 14, 100 and 272 were. None of eleven projects has such a name, and none of the 473
+published modules, with 11,787 packages, that a scan of a module cache read. As first written the
+question was asked at one of the places and not at the others, and the scan by the review of round
+37 found the name told of seven modules that build, `quic-go` and `client-go` among them, where
+every decision was then not known. Limits, each a decision that is kept though nobody checked it, in
+code that does not build: an import from outside that nothing uses, beside a lost one, hides the
+lost name, as it may be the one that gives it, also when it is of another package with the same last
+element, as `example.com/x/store`, but not when it is of Go itself; and a method that only a file
+which is missing, or was not read, declares, on a type that has one from outside embedded, also one
+of Go as `sync.Mutex`, is taken for one of what is embedded.
+
+A package whose files came from another directory (story 167) has the volatility of its own commits
+alone, so an issue of it may be missing or milder. That note leaves not known the decisions on the
+issues of the packages that it names and of those with a coupling to one, and no other: an issue is
+of one package or of one coupling, so it goes no step further, unlike a reference that is missing.
+The two notes that say that nobody looked whether files came from elsewhere name no package, so they
+bear on every decision. When a package is no more, and what the packages declare does not show which
+one it became, or shows that it is a part of another, an issue of it that got worse is told as new.
+`new-issue` brings such a decision back, and `worsened-issue` alone is not known, for either end of
+the issue. A Low issue counts here, though the note of the comparison leaves it out. The packages
+that are paired leave nothing open. A limit: two packages that changed together where the files
+were, and that do not refer to one another, are told in no such note, and a decision on the other
+one is kept.
 
 A changed file that is not Go makes `changed` not known where the patterns select its directory,
 with the file named: a decision may rest on anything there, as a schema. It touches no rule, which
@@ -523,6 +588,40 @@ somebody says otherwise. Limits: an ignored file never ends by itself, so the de
 package is not known in every review until the file is in git or the decision leaves that package
 out, which the text says; an ignored file that was there at the revision and is gone now is seen by
 nobody; and an ignored `go.work` is taken as it is now.
+
+**The owners of the code that a change reaches** (story 75). The review tells the owners of a
+changed name and of the files that use it, when they are not the same. They come from the first of
+`.github/CODEOWNERS`, `CODEOWNERS` and `docs/CODEOWNERS` at the root of the repository, where GitHub
+looks, with the last pattern that matches winning, and before it from `[[components]]` of the
+context file, whose first component that selects a package decides, as in the original. Owners are
+of files: a package with files of two owners is told as it is. A use is of the same owners, of
+others, of nobody, or its owners are not known, and the last is never one of the others. One owner
+in common is enough, as GitHub asks for the approval of one: in Prometheus each line has the default
+team and one or two people more, so comparing the whole sets would tell every use as a crossing.
+
+The forms of a pattern are those of GitHub's page about code owners (read on 2026-12-26) and of
+gitignore, which it refers to. A line in another form (`!`, `[ ]`, `\#`, which GitHub does not read
+either, an element that is empty or goes up, an owner that is no `@user`, `@org/team` or email) is a
+note with its number, and what it may stand for is not known. Of the 1,357 rules of Grafana none is
+in such a form. With no such file one sentence says so, and nothing is asked for each package.
+
+The review tells once, before what was found in the code, who owns code that uses a changed name and
+no changed file, as those may not know of the change. In each package it tells which names cross to
+which owners, with the names of the same owners in one line. As first written each name had its own
+line, and a commit of Grafana had nine in a row that said the same. On the last hundred commits of
+Grafana that change Go code, 21 cross owners and 10 reach owners with no changed file. The block of
+a review that crosses has 8 lines at the median, a twentieth of the review, and 18 of 261 at the
+most.
+
+It judges nothing. A use of others is no coupling by itself, no issue asks who owns a file, and the
+outputs that judge give the same bytes with the files, with none and with broken ones. Limits: the
+owners are those of the files of the checkout, where GitHub takes the file of the branch that a pull
+request goes to, and the review says when the change has one of the files; a person and a team that
+has them read as two; and whether an owner exists or may write to the repository is not looked up.
+And a use through a type from outside the project is not seen, as `cur.Load().Reset()` with a `cur`
+of `atomic.Pointer[store.T]`, or `slices.MinFunc(...).Reset()`: nothing outside is read, not even Go
+itself. It cannot leave the answer not known, as nearly every project has such types, so each
+decision for which no use of others was found says it, in the text and in both documents.
 
 ## Alternatives considered
 

@@ -43,6 +43,9 @@ func (a *Analysis) unmatchedOf(context *config.Context, directories ...string) [
 func (r *Revision) share(made *review.Review, was *source.Discovery, now *Analysis, changed []churn.Difference) {
 	removed, hasChanged := "", false
 	for _, each := range changed {
+		if slices.Contains(config.CodeOwnersFiles, each.Path) {
+			made.OwnersFiles = append(made.OwnersFiles, review.OwnersFile{Path: each.Path, IsRemoved: !each.After})
+		}
 		file := filepath.Join(r.at.Root, filepath.FromSlash(each.Path))
 		switch {
 		case each.After && now.context != nil:
@@ -51,6 +54,7 @@ func (r *Revision) share(made *review.Review, was *source.Discovery, now *Analys
 			removed = NameInside(now.Root, file)
 		}
 	}
+	made.ContextHasChanged = hasChanged
 	if now.context != nil {
 		uncompared := slices.DeleteFunc(made.Uncompared(neighboursIn(now.found, was)), func(each review.Uncompared) bool { return each.Reason == review.NotGo })
 		if made.Shared = now.sharedBy(changedIn(made), uncompared); made.Shared != nil {
@@ -94,9 +98,9 @@ func (a *Analysis) selects(packages []string, directory string) bool {
 	return a.context.Selects(packages, filepath.Join(a.Root, filepath.FromSlash(directory)))
 }
 
-// sharedBy are the rules that select one of these packages, compared or not, nil when there is no context, or when it has only decisions.
+// sharedBy are the rules that select one of these packages, compared or not, nil when there is no context, or when it has no rule and something else.
 func (a *Analysis) sharedBy(touched []review.Neighbour, uncompared []review.Uncompared) *review.Shared {
-	if a.context == nil || len(a.context.Rules) == 0 && len(a.context.Decisions) > 0 {
+	if a.context == nil || len(a.context.Rules) == 0 && len(a.context.Decisions)+len(a.context.Components) > 0 {
 		return nil
 	}
 	shared := &review.Shared{File: NameInside(a.Root, a.context.File())}

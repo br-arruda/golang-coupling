@@ -69,6 +69,7 @@ var readings = []struct{ flags, as string }{
 	{"--history=3", "--history=3"},
 	{"--changed-since HEAD~1", "--changed-since HEAD~1"},
 	{"--web --no-open --port PORT", "--web --no-open --port PORT"},
+	{"--agent --focus cmd/shop", "--agent --focus cmd/shop"}, // which asks for the files of the owners that a sparse checkout leaves out
 
 	{"--summary --blind-spots", ""},
 	{"--json --output FILE", ""},
@@ -81,7 +82,6 @@ var readings = []struct{ flags, as string }{
 	{"--ai", ""},
 	{"--hotspots --verbose", ""},
 	{"--deps", ""},
-	{"--agent --focus cmd/shop", ""},
 	{"--help", ""},
 	{"--version", ""},
 	{"--check --baseline HEAD~1", "--baseline HEAD~1"},

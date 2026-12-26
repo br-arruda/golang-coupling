@@ -82,6 +82,20 @@ func ImportsNotRead(files []string) Note {
 	})
 }
 
+// NamesNowhere is the note of these names, each with the package that uses it, that no file that was read declares, now or at a revision.
+func NamesNowhere(names []string, atRevision bool) Note {
+	ends := "have {it} there and read, as one that a tool generates, or correct the name or its import"
+	if atRevision {
+		ends = "a revision whose code is whole ends this"
+	}
+	says := func(is, it, file string) string {
+		return "{names} " + is + " declared in no file that was read, so nobody knows to which packages " + it + " may lead: " + strings.Replace(ends, "{it}", file, 1)
+	}
+	return NoteOf("names-declared-nowhere", func(in Naming) string {
+		return in.listed(names, "name "+says("is", "it", "the file that declares it"), "names "+says("are", "they", "the files that declare them"))
+	})
+}
+
 // notesOf are the notes with these names and sentences that have something to tell.
 func notesOf(sentences func(in Naming) [][2]string) []Note {
 	var all []Note
@@ -337,14 +351,14 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 			"The configuration file ", " is outside the analyzed directory, so its patterns start at the directory of that "+
 				"file and those for what was not analyzed are not checked.")},
 		{"rules-unmatched", in.listed(facts.RulesUnmatched,
-			"pattern of the declared rules and decisions {names} selected no package, so what it declares is told for none there; correct it or remove it",
-			"patterns of the declared rules and decisions {names} selected no package, so what they declare is told for none there; correct them or remove them")},
+			"pattern of the declared rules, decisions and components {names} selected no package, so what it declares is told for none there; correct it or remove it",
+			"patterns of the declared rules, decisions and components {names} selected no package, so what they declare is told for none there; correct them or remove them")},
 		{"rules-removed", in.listed(facts.RulesRemoved,
-			"pattern of the declared rules and decisions {names} selects no package any more, as the change removed what it selected, so what it declares is told for that this once; correct it or remove it",
-			"patterns of the declared rules and decisions {names} select no package any more, as the change removed what they selected, so what they declare is told for that this once; correct them or remove them")},
+			"pattern of the declared rules, decisions and components {names} selects no package any more, as the change removed what it selected, so what it declares is told for that this once; correct it or remove it",
+			"patterns of the declared rules, decisions and components {names} select no package any more, as the change removed what they selected, so what they declare is told for that this once; correct them or remove them")},
 		{"context-outside", about(in.nameOf(in.placeOf(facts.ContextOutside)),
 			"The context file ", " is outside the analyzed directory, so its patterns start at the directory of that file, "+
-				"and of its rules and decisions the packages that were not analyzed are not told.")},
+				"and of its rules, decisions and components the packages that were not analyzed are not told.")},
 		{"volatility-unknown", unknownVolatility(facts.UnknownVolatility, in)},
 		{"files-from-elsewhere", arrivals(facts.Arrivals, in)},
 		{"files-from-elsewhere-not-read", about(string(facts.ArrivalsLack), "Whether files came from another directory by a move that is not committed is not known, because ", ".")},
