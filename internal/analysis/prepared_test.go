@@ -259,6 +259,63 @@ func TestTheSubmodulesOfAPreparedRevisionAreThoseOfTheCheckout(t *testing.T) {
 	}
 }
 
+// The directory may have a file of a submodule otherwise than git has it, and may say itself that a filter explains it. What was committed is
+// read then, or the directory is refused: that file has what the change brought, which would look old.
+func TestAFileOfASubmoduleIsReadAsItWasCommittedWhateverThePreparedDirectorySays(t *testing.T) {
+	t.Parallel()
+	const (
+		reads  = "package x\n\nimport \"example.com/shop/rates\"\n\nfunc Do() { _ = rates.K /* $Id$ */ }\n"
+		writes = "package x\n\nimport \"example.com/shop/rates\"\n\nfunc Do() { _ = rates.K; rates.V = 1 }\n"
+		filter = "filter.word.clean"
+	)
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", ".coupling.toml": "[subdomains]\ncore = ['rates/**']\nsupporting = ['sub/**']\n", "rates/r.go": "package rates\n\nvar V int\n\nconst K = 1\n",
+	})
+	withSubmodule(t, repository, "sub", map[string]string{"x/x.go": reads, ".gitattributes": "*.go filter=word\n"})
+	inCheckout := filepath.Join(repository, "sub")
+	write(t, filepath.Join(inCheckout, "x", "x.go"), writes)
+	prepare := func(t *testing.T, has string) (base, sub string) {
+		t.Helper()
+		base = worktreeOf(t, repository, "HEAD")
+		git(t, base, "-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init")
+		sub = filepath.Join(base, "sub")
+		write(t, filepath.Join(sub, "x", "x.go"), has)
+		return base, sub
+	}
+	wantNew := func(t *testing.T, base string) (note string) {
+		t.Helper()
+		_, then, changed, _ := comparedFrom(t, repository, "HEAD", base)
+		if len(changed.New) != 1 || len(changed.NotCompared) != 0 {
+			t.Errorf("the comparison is %+v, want the write of the submodule as new", changed)
+		}
+		return noteNamed(then.Manifest, "prepared-not-known")
+	}
+	refused := func(t *testing.T, base string) {
+		t.Helper()
+		if err := readFrom(t, analysis.Options{Path: repository}, "HEAD", base); err == nil || !strings.Contains(err.Error(), ": 1 file is not as git has it (sub/x/x.go) there.") {
+			t.Errorf("the error is %v, want one that names the file", err)
+		}
+	}
+
+	base, sub := prepare(t, writes)
+	git(t, sub, "config", filter, "cat")
+	refused(t, base)
+
+	base, sub = prepare(t, writes)
+	git(t, sub, "add", "x/x.go")
+	git(t, sub, "commit", "--quiet", "--message", "the write")
+	git(t, sub, "replace", "HEAD~1", "HEAD")
+	git(t, sub, "checkout", "--quiet", "--force", "HEAD~1")
+	refused(t, base)
+
+	base, _ = prepare(t, strings.Replace(reads, "$Id$", "$Id: */; rates.V = 1 /* $", 1))
+	wantNote(t, wantNew(t, base), "")
+
+	git(t, inCheckout, "config", filter, "cat")
+	base, _ = prepare(t, writes)
+	wantNote(t, wantNew(t, base), "Whether 1 file of the revision (sub/x/x.go) in "+base+" is as git has it is not known, as only a filter of git, which is not started, would tell: what was committed was read.")
+}
+
 func TestWhatASparseCheckoutLeavesOutIsNotReadOfAPreparedRevision(t *testing.T) {
 	t.Parallel()
 	repository := repositoryOf(t, shopOfParts(together(partOfTheShop, map[string]string{"gone/gone.go": "package gone\n"})))

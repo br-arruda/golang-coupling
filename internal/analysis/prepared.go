@@ -126,9 +126,20 @@ func (r *Revision) takePrepared(now *source.Discovery, made revisionCopy) (taken
 	if err != nil {
 		return taken{}, err
 	}
-	for _, each := range besides {
-		if place := filepath.ToSlash(each.inside); r.prepared.Files[place] {
+	places := make([]string, len(besides))
+	for i, each := range besides {
+		places[i] = filepath.ToSlash(each.inside)
+	}
+	committed, err := r.prepared.Committed(places)
+	if err != nil {
+		return taken{}, err
+	}
+	for i, each := range besides {
+		if place := places[i]; r.prepared.Files[place] {
 			found.places[place] = true // a link, or a file of a submodule
+			if content, isOtherwise := committed[place]; isOtherwise {
+				besides[i].to, besides[i].content = each.inside, content
+			}
 		} else {
 			found.prepared = append(found.prepared, pathFrom(r.root, filepath.Join(r.at.Root, each.inside)))
 		}

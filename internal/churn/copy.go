@@ -98,7 +98,7 @@ const (
 
 // listed gives every entry of the revision, by path.
 func (r Revision) listed() ([]listed, error) {
-	list, err := git(r.Root, "", "ls-tree", "-r", "-z", "--full-tree", r.Commit)
+	list, err := r.objects("", "ls-tree", "-r", "-z", "--full-tree", r.Commit)
 	if err != nil {
 		return nil, ofLists(r.Root, err, r.Commit)
 	}
@@ -202,7 +202,7 @@ func (r Revision) contentsOf(entries []entry, what string) ([]string, error) {
 	for _, each := range entries {
 		objects.WriteString(each.object + "\n")
 	}
-	output, err := git(r.Root, objects.String(), "cat-file", "--batch")
+	output, err := r.objects(objects.String(), "cat-file", "--batch")
 	if err != nil {
 		return nil, ofContents(r.Root, err, what, 0, 0)
 	}
