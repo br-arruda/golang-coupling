@@ -111,11 +111,13 @@ type settingsDocument struct {
 }
 
 type agentIssues struct {
-	Grades     gradeChangeDocument `json:"grade_change"`
-	ScoreDelta deltaNumber         `json:"score_delta"`
-	New        cutList[agentIssue] `json:"new"`
-	Worsened   cutList[agentIssue] `json:"worsened"`
-	Resolved   cutList[agentIssue] `json:"resolved"`
+	// AreOfRevision is absent when it is false.
+	AreOfRevision bool                `json:"are_those_of_revision,omitempty"`
+	Grades        gradeChangeDocument `json:"grade_change"`
+	ScoreDelta    deltaNumber         `json:"score_delta"`
+	New           cutList[agentIssue] `json:"new"`
+	Worsened      cutList[agentIssue] `json:"worsened"`
+	Resolved      cutList[agentIssue] `json:"resolved"`
 	// NotCompared is there only when nobody knows what some packages were at the revision, as in differenceDocument.
 	NotCompared *cutList[agentIssue] `json:"not_compared,omitempty"`
 	// OfTestSupport is as in differenceDocument.
@@ -366,9 +368,10 @@ func (a Agent) issues() *agentIssues {
 		return &all
 	}
 	return &agentIssues{
-		Grades:     gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()},
-		ScoreDelta: deltaNumber(changed.ScoreDelta),
-		New:        cutAt(maxAgentIssues, found.New, now), Worsened: cutAt(maxAgentIssues, found.Worsened, now),
+		AreOfRevision: a.Review.IssuesOfRevision,
+		Grades:        gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()},
+		ScoreDelta:    deltaNumber(changed.ScoreDelta),
+		New:           cutAt(maxAgentIssues, found.New, now), Worsened: cutAt(maxAgentIssues, found.Worsened, now),
 		Resolved: cutAt(maxAgentIssues, found.Resolved, then), Unchanged: changed.Unchanged,
 		NotCompared: apart(changed.NotCompared, ofNow), OfTestSupport: apart(changed.OfTestSupport, ofThen),
 	}

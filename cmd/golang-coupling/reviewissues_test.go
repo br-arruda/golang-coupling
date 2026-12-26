@@ -121,6 +121,24 @@ func TestAnIssueThatOnlyCommitsMadeIsToldApartWithTheReason(t *testing.T) {
 		"\n      No Go file of it changed: the commits that count for it are not those that counted at v2.\n")
 }
 
+func TestAReviewSaysThatTheIssuesAreThoseOfTheRevisionWhereNothingThatIsReadChanged(t *testing.T) {
+	t.Parallel()
+	root := shopWithAHistory(t)
+	write(t, filepath.Join(root, "guide.md"), "A shop.\n")
+	const says, field = "\n  They are those of %s: nothing that the analysis reads changed since, in the files or in the commits, so one analysis told both.\n", `"are_those_of_revision": true`
+
+	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", root), "\nIssues Compared with HEAD:"+fmt.Sprintf(says, "HEAD")+"  New: 0, worsened: 0, resolved: 0, ")
+	for _, document := range []string{"--json", "--agent"} {
+		wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", document, root), field)
+		if printed := succeed(t, "--changed-since", "v2", document, root); strings.Contains(printed, field) {
+			t.Errorf("since v2, after which commits changed a Go file and put it back, %s has %s:\n%s", document, field, printed)
+		}
+	}
+	if printed := succeed(t, "--changed-since", "v2", root); strings.Contains(printed, fmt.Sprintf(says, "v2")) {
+		t.Errorf("the review since v2, after which commits changed a Go file and put it back, says that nothing did:\n%s", printed)
+	}
+}
+
 func TestAReviewWithNewIssuesFailsNoPipelineAndNamesTheGateThatDoes(t *testing.T) {
 	root := changedShop(t)
 	t.Chdir(root)

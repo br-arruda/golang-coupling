@@ -190,11 +190,14 @@ func directoryOf(analyzed string) (string, error) {
 	return absolute, nil
 }
 
+// Names are those that the configuration file may have, in the order in which it is looked for. A person may name any other one.
+var Names = []string{".coupling.toml", "coupling.toml"}
+
 // nearest is the configuration file of the first directory from this one upward that has one, or empty. A file that
 // cannot be looked at counts as found, so that reading it says why.
 func nearest(directory string) string {
 	for {
-		for _, name := range []string{".coupling.toml", "coupling.toml"} {
+		for _, name := range Names {
 			file := filepath.Join(directory, name)
 			if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
 				return file

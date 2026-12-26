@@ -50,6 +50,23 @@ type History struct {
 // IsCut tells whether the counts may be lower than those of the whole history.
 func (h History) IsCut() bool { return h.Edges > 0 }
 
+// IsOfSameChanges says whether two histories of a repository, with the same window, have the same commits among those that changed a Go
+// file, in the same order. All that a history of a whole repository tells comes from these.
+func (h History) IsOfSameChanges(other History) bool {
+	return slices.Equal(h.changing(), other.changing())
+}
+
+// changing are the commits that changed a Go file, whatever it is to the project.
+func (h History) changing() []string {
+	var commits []string
+	for _, each := range h.changes {
+		if len(h.byCommit[each.commit].touched) > 0 {
+			commits = append(commits, each.commit)
+		}
+	}
+	return commits
+}
+
 // MaxDirectories is the number of directories with changed Go files, tests left out, above which a commit is wide and
 // says nothing of any of them. A removed file is a changed one. A wide commit is a sweep, of a linter or of a version of
 // Go, or one change made across the project, and neither shows that one package is volatile or that two are tied. ADR-005
