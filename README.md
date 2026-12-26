@@ -614,7 +614,9 @@ max_dependents = 20
 - Declare what the business is, and not what makes the grade better. A grade that was arranged tells
   nobody anything.
 
-The nearest file from the analyzed directory upward is read, and `--config FILE` names another.
+The nearest file from the analyzed directory upward is read, and `--config FILE` names another. The
+patterns start at the directory of the file that is read, so of one that a shell writes in a pipe, as
+`--config <(…)`, the thresholds apply and the patterns select nothing.
 [ADR-004](docs/decisions/ADR-004-configuration-file.md) has the rest.
 
 ## How it judges
