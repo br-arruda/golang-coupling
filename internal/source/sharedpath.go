@@ -123,13 +123,21 @@ func (d *Discovery) AsNow() map[string]string {
 }
 
 // AbsentAsNow does it for one import path of which there is no package here, as of one that a tool writes and git ignores: a module that is in
-// the same directory with another path has it below that one. A path of no such module stays as files write it.
-func (d *Discovery) AbsentAsNow(importPath string) string {
+// the same directory with another path has it below that one. A path of no such module stays as files write it, and so does one that a
+// file of this module may mean of more than one, as nothing tells whether the one that it is of has another path now.
+func (d *Discovery) AbsentAsNow(by Module, importPath string) string {
 	written := d.written(importPath)
 	if d.Now == nil {
 		return written
 	}
 	module, _ := d.ModuleOf(importPath)
+	if len(d.sharing) > 0 && written == importPath {
+		modules := d.modulesFor(by, written)
+		if len(modules) != 1 {
+			return written
+		}
+		module = modules[0]
+	}
 	at := slices.IndexFunc(d.Now.Modules, func(each Module) bool { return d.Now.fromRoot(each.Dir) == d.fromRoot(module.Dir) })
 	if at < 0 || d.Now.Modules[at].Declared() == module.Declared() {
 		return written
@@ -158,7 +166,7 @@ func (r *reader) inTexts(importPath string) string {
 	if r.byPath[importPath] != nil {
 		return r.found.written(importPath)
 	}
-	return r.found.AbsentAsNow(importPath)
+	return r.found.AbsentAsNow(Module{}, importPath) // what resolve gives says of which module it is, where the one that imports it tells
 }
 
 // importedBy is an import path that a file of a module has.

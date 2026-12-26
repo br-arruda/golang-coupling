@@ -215,6 +215,40 @@ func TestAModuleWithAnotherPathChangesNothingOfAPackageThatIsNotThere(t *testing
 	}
 }
 
+// Two modules may share a path. Of a package that neither has, only the build of the one that imports it may tell of which it is.
+func TestAPackageThatIsNotThereIsOfNoCertainModuleWhenTwoShareThePath(t *testing.T) {
+	t.Parallel()
+	const uses = "\n\nconst n = gen.Size\n\nconst N = n\n"
+	const told = "N" + unsure + ", n" + inside
+	const work = "go 1.24\n\nuse (\n\t.\n\t./t1\n)\n"
+	goMod := func(path string) string { return "module " + path + "\n\ngo 1.24\n" }
+	for _, c := range []struct{ goWork, renamed, want string }{
+		{"", "t1", told}, {"", "t2", told}, {work, "t1", ""}, {work, "t2", told},
+	} {
+		files := map[string]string{
+			"go.mod": goMod("example.com/m"), "a/a.go": "package a\n\nimport \"example.com/t/gen\"" + uses,
+			"t1/go.mod": goMod("example.com/t"), "t1/p/p.go": "package p\n", "t2/go.mod": goMod("example.com/t"), "t2/q/q.go": "package q\n",
+		}
+		if c.goWork != "" {
+			files["go.work"] = c.goWork
+		}
+		root := repositoryOf(t, files)
+		write(t, filepath.Join(root, c.renamed, "go.mod"), goMod("example.com/u"))
+		write(t, filepath.Join(root, "a", "a.go"), "package a\n\nimport \"example.com/u/gen\""+uses)
+
+		var all []string
+		for _, pkg := range reviewOf(t, root, "HEAD").Packages {
+			for _, each := range pkg.Declarations {
+				all = append(all, fmt.Sprintf("%s %s", each.Name, each.Change))
+			}
+		}
+
+		if got := strings.Join(all, ", "); got != c.want {
+			t.Errorf("with another path for %s and the go.work %q the review tells %q, want %q", c.renamed, c.goWork, got, c.want)
+		}
+	}
+}
+
 // One that the revision has and that is gone now is another matter: what the file names now is not what it named, by whatever path.
 func TestAPackageThatIsGoneIsNotTheOneOfItsPathInTheModuleOfNow(t *testing.T) {
 	t.Parallel()
