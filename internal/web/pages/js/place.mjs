@@ -90,7 +90,8 @@ export const drawnLinkTo = (page, address) => [...pictureIn(page)?.querySelector
 
 /** Moves the picture, and not the page, as little as it takes to have in sight all that is marked in it with what it is about, or, when
  *  that has no room, what was chosen: the box, or the line, of this address. Of a line it is the boxes at its two ends, which have
- *  these addresses, or, when they have no room, the first of them. It gives what is in sight, with what comes first of it at its end. */
+ *  these addresses, or, when they have no room, the first of them. It gives what is to be in sight down the page, with what
+ *  comes first of it at its end: of a line both ends, also where the picture has no room for the two across. */
 export function showInPicture(page, address, endsOfLine = []) {
     const box = pictureIn(page);
     const marked = [...box?.querySelectorAll('.is-chosen') ?? []];
@@ -104,9 +105,9 @@ export function showInPicture(page, address, endsOfLine = []) {
     };
     const hasRoom = elements => placeOf(elements).right - placeOf(elements).left <= box.clientWidth;
     const all = ends.length ? ends : [...marked, ...box.querySelectorAll('.is-subject')];
-    const shown = hasRoom(all) ? [...all, first] : [first];
-    box.scrollLeft = hasRoom(shown) ? scrollFor(box, placeOf(shown), placeOf([first])) : placeOf(shown).left - SHADE;
-    return shown;
+    const across = hasRoom(all) ? [...all, first] : [first];
+    box.scrollLeft = hasRoom(across) ? scrollFor(box, placeOf(across), placeOf([first])) : placeOf(across).left - SHADE;
+    return ends.length ? [...ends, first] : across;
 }
 
 /** Where a picture is to be to have in sight all that is shown of it, with the borders: where it is, or as near to that as has the space
@@ -140,6 +141,12 @@ export function bringInSight(page, element, isLedTo) {
     const isLine = element.closest('svg') && !element.querySelector('rect');
     if (isLine && place.top < endOfSight(page) && place.bottom > startOfSight()) return;
     moveTo(place, endOfSight(page), isLedTo);
+}
+
+/** Whether this is in sight down the page, with the space that is left beside what a person is led to. */
+export function isInSight(page, element) {
+    const { top, bottom } = element.getBoundingClientRect();
+    return top >= startOfSight() && bottom <= endOfSight(page);
 }
 
 /** Moves the page as little as it takes to have in sight what showInPicture gave, or only what was chosen when that is higher than the

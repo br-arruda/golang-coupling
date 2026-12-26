@@ -1,12 +1,12 @@
 import * as couplings from './couplings.mjs';
 import { el } from './dom.mjs';
-import { PICTURE } from './frames.mjs';
+import { PICTURE, isInPicture } from './frames.mjs';
 import * as impact from './impact.mjs';
 import { HISTORY, isGoingOn } from './history.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
 import { keepLooks, placesIn } from './picture.mjs';
-import { MARGIN, RING, bringInSight, bringInSightOfPicture, contentsAt, drawnLinkTo, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, showInTable, signCuts, startOfSight, tablesAt, trimRoom } from './place.mjs';
+import { MARGIN, RING, bringInSight, bringInSightOfPicture, contentsAt, drawnLinkTo, elementAt, isInSight, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, showInTable, signCuts, startOfSight, tablesAt, trimRoom } from './place.mjs';
 import { addressOf, askingAddress, givenAt, routeOf, writeFor } from './route.mjs';
 import { CONTENTS } from './report.mjs';
 import { bandOf, leadFrom, revisionPage } from './revision.mjs';
@@ -288,6 +288,7 @@ function render(how) {
     const from = last?.route;
     const isWaiting = Boolean(reached);
     reached = null;
+    const isLedToChosen = told && !isWaiting && how === 'followed' && isWayToChosen(from, route);
     const isInPage = told && !isWaiting && isChoiceIn(from, route) && choosing[route.view].hasChosen(told, route.chosen);
     if (isInPage && how === 'followed') return choose(from, route);
     const shown = last;
@@ -299,7 +300,7 @@ function render(how) {
     if (isInPage) {
         drawChoice(shown);
         signCuts(content);
-    } else draw(history.state.open);
+    } else draw(history.state.open, !isLedToChosen);
     if (!isWriting || route.view !== 'search') query.value = route.view === 'search' ? route.value : '';
     const isNew = how === 'followed' || how === 'tried' || scroll === undefined;
     if (isNew && route.section && !isWriting) {
@@ -342,7 +343,11 @@ function renderAwaited(route, how) {
 }
 
 /** Whether a link leads from a page to the same page, with something else chosen in it. */
-const isChoiceIn = (from, to) => Boolean(choosing[to.view]) && from?.at === to.at && from?.view === to.view && from.value === to.value && !to.section;
+const isChoiceIn = (from, to) => isSamePage(from, to) && !to.section;
+const isSamePage = (from, to) => Boolean(choosing[to.view]) && from?.at === to.at && from?.view === to.view && from.value === to.value;
+
+/** Whether a link leads from a page to the picture in it, with the same chosen. What is said of the page was heard already. */
+const isWayToChosen = (from, to) => to.section === PICTURE && Boolean(to.chosen) && isSamePage(from, to) && askingAddress(from, from.chosen) === askingAddress(to, to.chosen);
 
 /** Shows what was chosen in a page, or closes it. What is chosen is said beside the list and the picture, or over the end
  *  of the screen, and has the focus; after it is closed, what opened it has it. The page moves only as much as it takes for what was
@@ -364,13 +369,16 @@ function choose(from, route) {
     keepPlace();
 }
 
-/** Marks what the route has chosen in the page that was shown, or draws the page again when another list is open in it. */
+/** Marks what the route has chosen in the page that was shown, or draws the page again when another list is open in it. The name of what
+ *  is chosen is heard as it gets the focus, so what is said is only where it is marked. */
 function drawChoice(shown) {
     const { open } = history.state;
     const isSame = open.length === shown.open.length && open.every(id => shown.open.includes(id));
-    if (!isSame) return draw(open, false);
-    choosing[last.route.view].chooseIn(content, panel, last.route, answerTo(last.route), screenNow());
-    last.open = open;
+    if (isSame) {
+        choosing[last.route.view].chooseIn(content, panel, last.route, answerTo(last.route), screenNow());
+        last.open = open;
+    } else draw(open, false);
+    said.textContent = whatIsChosen() ? `It is marked in the list${isInPicture(content) ? ' and in the picture' : ''}.` : 'Nothing is chosen.';
 }
 
 /** Has in sight, in the picture, what the page has chosen, and gives it. */
@@ -404,15 +412,19 @@ function goToContents(heading) {
 }
 
 /** Shows a section of the page, whose title has the focus. A link to the picture leads to what is chosen in it, which may be far below
- *  the title: the picture has the focus when the title is out of sight. */
+ *  the title: the picture has the focus when the title is out of sight. When what was chosen is in sight, as after
+ *  it was pressed in the picture, the page moves only for the rest of its path to be too, and the ring of the picture shows where the link led. */
 function reach(section) {
     const heading = sectionIn(content, section) ?? content.querySelector('h1');
     if (section === CONTENTS && !low.matches) return goToContents(heading);
     if (heading.localName !== 'a') heading.setAttribute('tabindex', '-1'); // for a section to which no page has a link
-    heading.scrollIntoView();
-    const isBrought = section === PICTURE && whatIsChosen() && bringInSightOfPicture(content, showChosen(), true);
+    const chosen = section === PICTURE && whatIsChosen() ? showChosen() : [];
+    if (!chosen.length || !isInSight(content, chosen.at(-1))) heading.scrollIntoView();
+    const isBrought = bringInSightOfPicture(content, chosen, true);
     const isOut = isBrought && heading.getBoundingClientRect().top < startOfSight() - MARGIN + RING;
-    (isOut ? content.querySelector('.picture').querySelector('.wide') : heading).focus({ preventScroll: true });
+    const there = isOut ? content.querySelector('.picture').querySelector('.wide') : heading;
+    if (isOut) there.setAttribute('data-led', '');
+    there.focus({ preventScroll: true });
     markSection(content, section);
     last.chosenAt = scrollY;
 }
