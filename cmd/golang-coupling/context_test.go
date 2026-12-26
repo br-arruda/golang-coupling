@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -65,43 +67,65 @@ func TestTheFileOfContextIsReadInPlaceOfTheNearestAndIsInTheCommandsThatReviewAg
 	}
 }
 
-// What a person declares for who changes the project is judged by nothing: the same bytes come with the file, without it, and with one that
-// cannot be read.
+// What a person declares for who changes the project is judged by nothing: every output that judges has the same bytes with the file,
+// without it, and with one that cannot be read. The shop has issues, and the rule is about each of its packages.
 func TestAFileOfRulesChangesNoScoreNoSeverityAndNoGrade(t *testing.T) {
-	root := ruledShop(t, rulesOfShop)
+	root := changedShop(t)
 	file := filepath.Join(root, ".coupling-context.toml")
-	judging := []string{
-		"", "--summary", "--json", "--ai", "--all", "--hotspots", "--impact store", "--deps", "--trace Get", "--history=2", "--check", "--check --min-grade A --fail-on low", "--baseline HEAD~1",
-		"--json --baseline HEAD~1", "--check --baseline HEAD~1",
-	}
-	outputs := func() map[string]string {
+	outputsWith := func(content string) map[string]string {
+		if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		if content != "" {
+			write(t, file, content)
+		}
 		all := map[string]string{}
-		for _, flags := range judging {
+		for _, flags := range []string{
+			"", "--summary", "--json", "--ai", "--all", "--hotspots", "--impact rates", "--deps", "--trace Current", "--history=1", "--check",
+			"--check --min-grade A --fail-on low", "--baseline v1", "--json --baseline v1", "--check --baseline v1", "--check --baseline v1 --fail-on low",
+		} {
 			var stdout, stderr strings.Builder
 			code := run(append(strings.Fields(flags), root), present, &stdout, &stderr)
 			all[flags] = fmt.Sprint(code, "\n", stdout.String(), stderr.String())
 		}
 		return all
 	}
-	issues := func() string {
-		document := agentOf(t, "--agent", "--changed-since", "HEAD~1", root)
-		return fmt.Sprint(at(t, document, "issues"), at(t, document, "changed_packages"), at(t, document, "test_candidates"))
-	}
-	with, reviewed := outputs(), issues()
-	if err := os.Remove(file); err != nil {
-		t.Fatal(err)
-	}
-	without, reviewedWithout := outputs(), issues()
-	write(t, file, "version = 9\n")
-	broken := outputs()
 
-	for _, flags := range judging {
-		if with[flags] != without[flags] || broken[flags] != without[flags] {
-			t.Errorf("golang-coupling %s prints with the file\n%s\nwith a broken one\n%s\nand without it\n%s", flags, with[flags], broken[flags], without[flags])
+	without := outputsWith("")
+	for _, content := range []string{"version = 1\n\n[[rules]]\nid = \"all\"\npackages = ['**']\ndescription = \"One\"\n", "version = 9\n"} {
+		for flags, got := range outputsWith(content) {
+			if got != without[flags] {
+				t.Errorf("golang-coupling %s prints with the file\n%s\n%s\nand without it\n%s", flags, content, got, without[flags])
+			}
 		}
 	}
-	if reviewed != reviewedWithout {
-		t.Errorf("the review has with the file\n%s\nand without it\n%s\nwant the same issues, packages and tests", reviewed, reviewedWithout)
+	if report := without[""]; !strings.Contains(report, "**High Afferent Coupling**") || !strings.HasPrefix(without["--check --baseline v1"], fmt.Sprint(exitNotPassed)) {
+		t.Errorf("the report is\n%s\nwant issues, as with none there is nothing that the file could change", report)
+	}
+}
+
+// A review, which does tell the rules, has the same issues, the same places in the code and the same tests with them and without.
+func TestAReviewFindsTheSameInTheCodeWithRulesAndWithout(t *testing.T) {
+	root := changedShop(t)
+	file := filepath.Join(root, "rules.toml") // which is there both times, and is read once
+	write(t, file, "version = 1\n\n[[rules]]\nid = \"all\"\npackages = ['**']\ndescription = \"One\"\n")
+	for flags, parts := range map[string][]string{
+		"--json --changed-since v1":      {"issues", "found_in_code", "test_candidates"},
+		"--agent --changed-since v1":     {"issues", "changed_packages", "test_candidates"},
+		"--agent --focus rates":          {"issues", "focus", "test_candidates"},
+		"--agent --focus rates --no-git": {"issues", "focus", "test_candidates"},
+	} {
+		without := fieldsOf(t, succeed(t, append(strings.Fields(flags), root)...))
+		with := fieldsOf(t, succeed(t, append(strings.Fields(flags), "--context", file, root)...))
+
+		if rules := fmt.Sprint(with["declared"]); !strings.Contains(rules, "id:all") || without["declared"] != nil {
+			t.Errorf("%s has the rules\n%s\nwith the file, and without it %v", flags, rules, without["declared"])
+		}
+		for _, part := range parts {
+			if with[part] == nil || !reflect.DeepEqual(with[part], without[part]) {
+				t.Errorf("%s has in %s with the file\n%v\nand without it\n%v", flags, part, with[part], without[part])
+			}
+		}
 	}
 }
 
