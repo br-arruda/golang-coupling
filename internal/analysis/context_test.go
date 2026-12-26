@@ -83,6 +83,10 @@ func TestARuleIsToldWhenAPackageOfItHasADeclarationThatChanged(t *testing.T) {
 		"a package that is gone":  {map[string]string{"old/old.go": ""}, cents + "old=/old | kit=/kit,store=/store,web=/web\n"},
 		"another name of package": {map[string]string{"old/old.go": "package older\n\nfunc Old() {}\n"}, cents + "old=/old | kit=/kit,store=/store,web=/web\n"},
 		"a new package":           {map[string]string{"api/new/new.go": "package fresh\n"}, names + "api/new=/api/new | api=/api,cmd=/cmd\n"},
+		"a package that moved, which is gone from one directory and new in another": {
+			map[string]string{"old/old.go": "", "api/old/old.go": "package old\n\nfunc Old() {}\n"},
+			cents + "old=/old | kit=/kit,store=/store,web=/web\n" + names + "api/old=/api/old | api=/api,cmd=/cmd\n",
+		},
 		"every package of a rule": {
 			map[string]string{"api/api.go": "package api\n", "cmd/cmd.go": "package cmd\n\nfunc Run(int) {}\n"}, names + "api=/api,cmd=/cmd | \n",
 		},

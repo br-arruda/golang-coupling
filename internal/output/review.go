@@ -167,10 +167,10 @@ func (r Review) shown(command *commandLine) string {
 		return "No command is shown, as the path " + legible.Name(r.Path) + " has a character that cannot be written in one."
 	case !canBeShown(r.Revision):
 		return "No command is shown, as the revision " + r.since() + " has a character that cannot be written in one."
-	case slices.ContainsFunc(r.ContextFlags, func(word string) bool { return !canBeShown(word) }):
-		return "No command is shown, as the name of the file of --context has a character that cannot be written in one."
-	default:
+	case slices.ContainsFunc(r.Flags, func(word string) bool { return !canBeShown(word) }):
 		return "No command is shown, as the name of the configuration has a character that cannot be written in one."
+	default:
+		return "No command is shown, as the name of the file of --context has a character that cannot be written in one."
 	}
 }
 

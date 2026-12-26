@@ -136,4 +136,6 @@ func TestTheCommandThatReviewsFromWhereTheyPartedHasTheFileOfRulesAndTheGateDoes
 	expect(t, of, "\n    golang-coupling --check --baseline v1\n")
 	of.ContextFlags[1] = "a\nb"
 	expect(t, of, "\n  No command is shown, as the name of the file of --context has a character that cannot be written in one.\n")
+	of.Flags = []string{"--config", "c\nd"} // which is the one that the gate has
+	expect(t, of, "\n    No command is shown, as the name of the configuration has a character that cannot be written in one.\n")
 }
