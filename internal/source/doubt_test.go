@@ -106,6 +106,19 @@ func TestAnErrorThatAFileThatWasNotReadMayExplainIsNotOfTheCode(t *testing.T) {
 		}},
 		"one that does not parse": {files: map[string]string{"a/a.go": calls, "a/b_windows.go": "package a\n\nfunc = 1\n"}},
 
+		"a method with another signature": {files: map[string]string{
+			"a/a.go":       "package a\n\ntype file int\n\ntype opener interface{ open() string }\n\nvar x opener = file(1)\n\nfunc f(a file) string { return a.open() }\n",
+			"a/b_linux.go": "package a\n\nfunc (file) open() int { return 1 }\n", "a/b_windows.go": "package a\n\nfunc (file) open() string { return \"\" }\n",
+		}},
+		"a method of what another package embeds": {files: map[string]string{
+			"a/a.go":   "package a\n\nimport \"m/win\"\n\ntype s struct{ *win.File }\n\ntype closer interface{ Close() }\n\nfunc get() closer { return s{} }\n\nfunc f() { s{}.Close(); g(s{}) }\n\nfunc g[T closer](T) {}\n",
+			"win/f.go": "package win\n\n// File is one.\ntype File int\n", "win/f_windows.go": "package win\n\n// Close closes.\nfunc (*File) Close() {}\n",
+		}},
+		"a signature with the name of another package": {files: map[string]string{
+			"a/a.go": "package a\n\nvar x int = open().N\n", "a/b_linux.go": "package a\n\nimport \"m/l/k\"\n\nfunc open() k.T { return k.T{} }\n",
+			"a/b_windows.go": "package a\n\nimport \"m/w/k\"\n\nfunc open() k.T { return k.T{} }\n", "l/k/k.go": "package k\n\n// T is one.\ntype T struct{ N string }\n", "w/k/k.go": "package k\n\n// T is one.\ntype T struct{ N int }\n",
+		}},
+
 		"but for a name that none of them declares":   {map[string]string{"a/a.go": calls, "a/b_windows.go": "package a\n\nfunc close() int { return 1 }\n"}, "a"},
 		"but for one of another package beside it":    {map[string]string{"a/a.go": calls, "a/b_windows.go": "package main\n\nfunc open() int { return 1 }\n"}, "a"},
 		"but for one of a directory that nobody asks": {map[string]string{"a/a.go": calls, "b/b.go": "package b\n", "b/b_windows.go": opens}, "a"},
@@ -113,6 +126,41 @@ func TestAnErrorThatAFileThatWasNotReadMayExplainIsNotOfTheCode(t *testing.T) {
 			map[string]string{"a/a.go": calls + "\nvar x int = \"\"\n", "a/b_windows.go": opens}, "a",
 		},
 	})
+}
+
+// A type or a function with a part for each system is ordinary code, and what is the same in each part explains nothing.
+func TestAMethodOfAFileForAnotherSystemExplainsOnlyWhatLacksIt(t *testing.T) {
+	t.Parallel()
+	const s, opens = "package a\n\n// S is one.\ntype S struct{ N int }\n\n", "package a\n\nfunc (s *S) open() {}\n\nfunc start(of int) (S, error) { return S{}, nil }\n"
+	type project = struct {
+		files map[string]string
+		want  string
+	}
+	cases := map[string]project{}
+	add := func(name, a, b, want string) {
+		for more, windows := range map[string]string{"": "", ", with a method of one system": "\nfunc (s *S) close() {}\n"} {
+			cases[name+more] = project{map[string]string{
+				"a/a.go": s + a, "a/z_linux.go": opens, "a/z_windows.go": strings.ReplaceAll(opens, "of int", "int") + windows, "b/b.go": "package b\n" + b,
+			}, want}
+		}
+	}
+	add("none, for its own methods", "type opener interface{ open() }\n\nvar x opener = &S{}\n\nfunc (s *S) F() { s.open() }\n", "", "")
+	for name, body := range map[string]string{
+		"a name that is hidden":           "func (s *S) F(store int) { store.State.N = 1 }\n",
+		"a method that is gone":           "func (s *S) F() { s.nope() }\n",
+		"a method that an interface asks": "type user interface{ use() }\n\nvar x user = &S{}\n",
+		"a conversion":                    "func (s *S) F(x *int) { _ = (*S)(*x) }\n",
+		"a function of each system":       "func (s *S) F() { of, _ := start(1); of.N = \"\" }\n",
+		"an argument":                     "func (s *S) F() { _, _ = start(\"\") }\n",
+	} {
+		add(name, body, "", "a")
+	}
+	for name, body := range map[string]string{
+		"in another package": "func F(s *a.S, x int) { x.y = 1 }\n", "a field in another package": "func F(s *a.S) { s.Gone = 1 }\n", "a value in another package": "func F(s *a.S) { s.N = \"\" }\n",
+	} {
+		add(name, "", "\nimport \"m/a\"\n\n"+body, "b")
+	}
+	mistaken(t, cases)
 }
 
 // Only a package tells its own name, so the one of a package from outside may be a name that Go itself declares.

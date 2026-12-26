@@ -43,6 +43,8 @@ type reader struct {
 	unsureArrays    map[*types.Array]bool
 	// doubtful is what the packages declare that may be otherwise with the files that were not read.
 	doubtful map[types.Object]bool
+	// unsureMethods are, by the type, the methods that it may have, or have otherwise, with those files.
+	unsureMethods map[*types.TypeName]map[string]bool
 	// formulas and lengths are as in Reading.
 	formulas map[TypeName]string
 	lengths  map[string]map[int]string
@@ -147,7 +149,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		root: found.Root, project: project, positions: token.NewFileSet(), asNow: found.AsNow(),
 		linked: map[string][]string{}, byPath: map[string]*unit{}, resolved: map[importedBy]string{}, undecided: map[importedBy][]Module{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
-		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{}, doubtful: map[types.Object]bool{},
+		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{}, doubtful: map[types.Object]bool{}, unsureMethods: map[*types.TypeName]map[string]bool{},
 		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{}, numbers: map[string]map[int]string{},
 		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
 		unread: map[string]*unread{}, proving: provedNames{}, found: found,

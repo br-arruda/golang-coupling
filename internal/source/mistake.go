@@ -92,7 +92,7 @@ func (j *judge) mistakesIn(declaration ast.Decl) int {
 		errors := j.errorsIn(part)
 		restsOnDoubt := sync.OnceValue(func() bool { return j.restsOnDoubt(part) })
 		for _, each := range errors {
-			if j.isUndeclared(surroundingsOf(each.Pos, declaration), each.Msg) || !restsOnDoubt() && j.isMistake(each, declaration) {
+			if j.isUndeclared(surroundingsOf(each.Pos, declaration), each.Msg) || !restsOnDoubt() && !j.isOfUnsureMethod(each, surroundingsOf(each.Pos, declaration)) && j.isMistake(each, declaration) {
 				count++
 			}
 		}
@@ -305,6 +305,11 @@ func (p *unit) isKnownByNames() bool {
 
 // knows says whether a type is known, with those that it leads to.
 func (j *judge) knows(of types.Type, leadsTo func(types.Type) []types.Type) bool {
+	return !j.leadsTo(of, leadsTo, func(each types.Type) bool { return !j.knowsAlone(each) })
+}
+
+// leadsTo says whether a type, or one of those that it leads to, is such a one.
+func (j *judge) leadsTo(of types.Type, leadsTo func(types.Type) []types.Type, isOne func(types.Type) bool) bool {
 	seen := map[types.Type]bool{}
 	left := []types.Type{of}
 	for len(left) > 0 {
@@ -314,12 +319,12 @@ func (j *judge) knows(of types.Type, leadsTo func(types.Type) []types.Type) bool
 			continue
 		}
 		seen[next] = true
-		if !j.knowsAlone(next) {
-			return false
+		if isOne(next) {
+			return true
 		}
 		left = append(left, leadsTo(next)...)
 	}
-	return true
+	return false
 }
 
 // knowsAlone says whether a type is known, whatever it leads to.
