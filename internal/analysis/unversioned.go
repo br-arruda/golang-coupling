@@ -42,7 +42,8 @@ type taken struct {
 	// behindLinks are those of them that links of the revision lead to, by the links.
 	prepared, behindLinks []string
 	preparedIn            string
-	// byHand are those of prepared that do not say that a tool wrote them.
+	// byHand are those of prepared that do not say that a tool wrote them. They may be of the change itself, and the revision then has what
+	// came with it.
 	byHand []string
 }
 
@@ -57,12 +58,11 @@ func (t taken) withoutUnused(there *source.Discovery) taken {
 		files: map[origin][]string{}, places: t.places,
 		apart: slices.DeleteFunc(slices.Clone(t.apart), isUnused), unsure: slices.DeleteFunc(slices.Clone(t.unsure), isUnused),
 		prepared: slices.DeleteFunc(slices.Clone(t.prepared), isUnused), preparedIn: t.preparedIn,
-		behindLinks: slices.DeleteFunc(slices.Clone(t.behindLinks), isUnused),
+		behindLinks: slices.DeleteFunc(slices.Clone(t.behindLinks), isUnused), byHand: slices.DeleteFunc(slices.Clone(t.byHand), isUnused),
 	}
 	for why, files := range t.files {
 		read.files[why] = slices.DeleteFunc(slices.Clone(files), isUnused)
 	}
-	read.byHand = read.notGenerated(there)
 	return read
 }
 

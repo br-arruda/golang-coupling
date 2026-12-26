@@ -152,7 +152,22 @@ func (r *Revision) takePrepared(now *source.Discovery, made revisionCopy) (taken
 			besides[i].to, besides[i].content = besides[i].inside, content
 		}
 	}
-	return found, made.add(besides)
+	if err := made.add(besides); err != nil {
+		return taken{}, err
+	}
+	for i, each := range besides {
+		if contents[i] != "" {
+			continue
+		}
+		isMarked, err := source.SaysGenerated(filepath.Join(made.root, each.inside))
+		if err != nil {
+			return taken{}, err
+		}
+		if !isMarked {
+			found.byHand = append(found.byHand, pathFrom(r.root, filepath.Join(r.at.Root, each.inside)))
+		}
+	}
+	return found, nil
 }
 
 // leadsTo gives the file of the revision that is read at a path of the directory, which may be a link, and empty for one that the revision
@@ -237,18 +252,6 @@ func (r *Revision) besides(made revisionCopy, isPassedOver func(inside string, i
 		return nil
 	})
 	return all, err
-}
-
-// notGenerated are the files of the prepared directory, besides those of the revision, that say nothing of a tool, as this reading found them.
-// They may be of the change itself, and the revision then has what came with it.
-func (t taken) notGenerated(there *source.Discovery) []string {
-	isByHand := map[string]bool{}
-	for _, pkg := range there.Packages {
-		for _, file := range pkg.Files {
-			isByHand[pathFrom(there.Root, file.Path)] = !file.Generated
-		}
-	}
-	return slices.DeleteFunc(slices.Clone(t.prepared), func(file string) bool { return !isByHand[file] })
 }
 
 // toldPrepared tells the files that the directory has besides those of the revision, empty when there is none.

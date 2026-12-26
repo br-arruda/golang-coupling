@@ -4,7 +4,9 @@ import (
 	"go/ast"
 	"go/build"
 	"go/parser"
+	"go/scanner"
 	"go/token"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -123,6 +125,27 @@ const generatedPrefix = "zz_"
 // isGenerated says whether the name of a file, or a comment before its package clause, tells that a tool wrote it.
 func isGenerated(name string, clause *ast.File) bool {
 	return strings.HasPrefix(name, generatedPrefix) || hasMark(clause)
+}
+
+// SaysGenerated is what a file, given by its path, tells of a tool, also when its package clause cannot be read. One that is no Go file, as a
+// go.mod, tells nothing.
+func SaysGenerated(path string) (bool, error) {
+	name := filepath.Base(path)
+	if filepath.Ext(name) != ".go" || strings.HasPrefix(name, generatedPrefix) {
+		return filepath.Ext(name) == ".go", nil
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return false, err
+	}
+	var scan scanner.Scanner
+	scan.Init(token.NewFileSet().AddFile(name, -1, len(content)), content, nil, scanner.ScanComments)
+	for {
+		_, kind, text := scan.Scan()
+		if kind != token.COMMENT || isMark(text) {
+			return kind == token.COMMENT, nil
+		}
+	}
 }
 
 func hasMark(clause *ast.File) bool {
