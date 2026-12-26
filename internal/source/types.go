@@ -311,7 +311,7 @@ func (p *unit) isShortened(object types.Object) bool {
 // checkWithNamed checks the files of a package with these embedded fields as fields with a name, and says whether the check ended.
 func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []*ast.File, info *types.Info, onError func(error)) (declared *types.Package, isEnded bool) {
 	defer nameEmbedded(embedded)()
-	language := pkg.Module.language()
+	language := pkg.Module.language
 	if pkg.Module.isForNewerGo() {
 		language = "" // the check knows no later rules than its own, which it takes when it is told none
 	}

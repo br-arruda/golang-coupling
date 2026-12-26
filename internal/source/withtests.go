@@ -1,10 +1,16 @@
 package source
 
 import (
+	"bytes"
 	"go/ast"
+	"go/scanner"
+	"go/token"
 	"go/types"
 	"path/filepath"
 	"slices"
+	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // Go builds the test files of a package with it for "go vet" and "go test", so code that only the tests use may use what these files declare,
@@ -25,8 +31,8 @@ func (r *reader) keepNeeding(pkg *unit, checked checked) {
 	}
 	j := &judge{reader: r, pkg: pkg, checked: checked, ofErrors: true}
 	names := j.undeclared()
-	if len(names) == 0 && pkg.mistakes == 0 {
-		return
+	if pkg.mistakes == 0 && !mayDeclareAny(pkg.tests, names) {
+		return // most of the names are of packages from outside, whose names nothing here tells, and no file is parsed for them
 	}
 	files, areKnown := pkg.testsBuilt()
 	tests := declaredIn(files, pkg.Name)
@@ -57,16 +63,104 @@ func (p *unit) testsBuilt() (files []string, areKnown bool) {
 	return files, areKnown
 }
 
+// mayDeclareAny says without parsing them whether some file may declare one of these names at its top level. It is false only where none does:
+// such a name is outside of braces and of any parentheses but those of a group, and has no dot after it, as the one of a package has.
+func mayDeclareAny(files []string, names map[string]bool) bool {
+	return len(names) > 0 && slices.ContainsFunc(files, func(file string) bool {
+		text, err := regular.Read(file)
+		return err != nil || hasAtTop(outsideBraces(text), names)
+	})
+}
+
+func hasAtTop(text []byte, names map[string]bool) bool {
+	var words scanner.Scanner
+	words.Init(token.NewFileSet().AddFile("", -1, len(text)), text, func(token.Position, string) {}, 0) // what is wrong in it, its parser tells
+	within, before, isOne := 0, token.EOF, false
+	for {
+		_, word, written := words.Scan()
+		if isOne && word != token.PERIOD {
+			return true
+		}
+		isGroup := before == token.VAR || before == token.CONST || before == token.TYPE
+		switch {
+		case word == token.EOF:
+			return false
+		case word == token.LPAREN && (within > 0 || !isGroup):
+			within++
+		case word == token.RPAREN && within > 0:
+			within--
+		}
+		isOne = word == token.IDENT && within == 0 && before != token.PACKAGE && names[written]
+		before = word
+	}
+}
+
+// outsideBraces is the text of a file without what is in its braces, most of which are the bodies of functions.
+func outsideBraces(text []byte) []byte {
+	var left []byte
+	depth, from := 0, 0
+	for at := 0; at < len(text); at++ {
+		switch text[at] {
+		case '{':
+			if depth++; depth == 1 {
+				left = append(left, text[from:at+1]...)
+			}
+		case '}':
+			if depth--; depth == 0 {
+				from = at
+			}
+		case '"', '\'', '`':
+			at = endOfQuoted(text, at)
+		case '/':
+			at = endOfComment(text, at)
+		}
+	}
+	if depth > 0 {
+		return left
+	}
+	return append(left, text[from:]...)
+}
+
+// endOfQuoted is where what is in quotes from here ends.
+func endOfQuoted(text []byte, at int) int {
+	for end := at + 1; end < len(text); end++ {
+		switch {
+		case text[end] == text[at]:
+			return end
+		case text[end] == '\\' && text[at] != '`':
+			end++
+		}
+	}
+	return len(text)
+}
+
+// endOfComment is where the comment that starts here ends, and this place where none does.
+func endOfComment(text []byte, at int) int {
+	end := ""
+	switch {
+	case bytes.HasPrefix(text[at:], []byte("//")):
+		end = "\n"
+	case bytes.HasPrefix(text[at:], []byte("/*")):
+		end = "*/"
+	default:
+		return at
+	}
+	const start = len("//")
+	length := bytes.Index(text[at+start:], []byte(end))
+	if length < 0 {
+		return len(text)
+	}
+	return at + start + length + len(end) - 1
+}
+
 // undeclared are the names that stand alone or before a dot and that no file of the package, read or not, declares, nor maybe an import with a dot.
 func (j *judge) undeclared() map[string]bool {
 	names := map[string]bool{}
-	for _, file := range j.files {
-		ast.Inspect(file.tree, func(node ast.Node) bool {
-			if name, ok := node.(*ast.Ident); ok && !names[name.Name] && j.isUndefined(name) && !j.mayBeInFileNotRead(name) {
-				names[name.Name] = true
-			}
-			return true
-		})
+	for _, each := range j.errors {
+		name, isOne := strings.CutPrefix(each.Msg, "undefined: ")
+		if isOne && !strings.Contains(name, ".") && !names[name] && !j.mayBeInFileNotRead(&ast.Ident{NamePos: each.Pos, Name: name}) {
+			names[name] = true
+		}
 	}
 	return names
 }
