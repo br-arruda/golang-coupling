@@ -26,7 +26,7 @@ const oneDecision = `version = 1
 id = "price-in-two-places"
 packages = ["store", "web/**"]
 reason = "Both trust boundaries must validate the price"
-review_on = ["changed", "new-issue", "changed", "worsened-issue"]
+review_on = ["changed", "new-issue", "changed", "worsened-issue", "cross-team"]
 evidence = ["docs/incidents/price.md"]
 rejected_options = ["Remove the check of web: it would trust its caller"]
 `
@@ -73,13 +73,31 @@ func TestADecisionHasWhatTheFileDeclaresOfIt(t *testing.T) {
 	want := []config.Decision{
 		{
 			ID: "price-in-two-places", Packages: []string{"store", "web/**"}, Reason: "Both trust boundaries must validate the price",
-			ReviewOn: []config.Trigger{config.Changed, config.NewIssue, config.WorsenedIssue}, // each once
+			ReviewOn: []config.Trigger{config.Changed, config.NewIssue, config.WorsenedIssue, config.CrossTeam}, // each once
 			Evidence: []string{"docs/incidents/price.md"}, Rejected: []string{"Remove the check of web: it would trust its caller"},
 		},
 		{ID: "second", Packages: []string{"b"}, Reason: "Another", ReviewOn: []config.Trigger{config.NewIssue}},
 	}
 	if !reflect.DeepEqual(context.Decisions, want) || len(context.Rules) != 1 {
 		t.Errorf("the decisions are\n%+v\nwant\n%+v\nand one rule beside them, not %+v", context.Decisions, want, context.Rules)
+	}
+}
+
+const oneComponent = `version = 1
+
+[[components]]
+name = "orders"
+packages = ["store", "web/**"]
+owners = ["@shop/orders", "ana@example.com"]
+`
+
+func TestTheOwnersOfAPackageAreThoseOfTheFirstComponentThatSelectsIt(t *testing.T) {
+	context := contextOf(t, oneComponent+"[[components]]\nname = \"all\"\npackages = [\"web/api\", \"tax\"]\nowners = [\"@shop/tax\"]\n")
+	for directory, want := range map[string]string{"store": "@shop/orders ana@example.com", "web/api": "@shop/orders ana@example.com", "tax": "@shop/tax", "api": ""} {
+		owners, isDeclared := context.OwnersOf(filepath.Join(filepath.Dir(context.File()), filepath.FromSlash(directory)))
+		if got := strings.Join(owners, " "); got != want || isDeclared != (want != "") {
+			t.Errorf("%s is of %q (%t), want %q", directory, got, isDeclared, want)
+		}
 	}
 }
 
@@ -109,10 +127,10 @@ func TestWhatIsWrongInAContextIsAnErrorThatNamesIt(t *testing.T) {
 		"no version":           {without("version"), "has no version: write version = 1, the one that this command reads"},
 		"a later version":      {strings.Replace(oneRule, "version = 1", "version = 2\nowners = 3", 1), "has version = 2, and this command reads only version = 1"},
 		"a version as a text":  {strings.Replace(oneRule, "version = 1", `version = "1"`, 1), "has a version that is no whole number, and this command reads only version = 1"},
-		"a section of another": {oneRule + "[[components]]\nname = \"x\"\n", "has [[components]], and this command reads only [[rules]] and [[decisions]]"},
+		"a section of another": {oneRule + "[[scenarios]]\nname = \"x\"\n", "has [[scenarios]], and this command reads only [[rules]], [[decisions]] and [[components]]"},
 		"some sections": {
 			oneDecision + "[[relationships]]\nid = \"x\"\n[[scenarios]]\nname = \"x\"\n",
-			"has [[relationships]] and [[scenarios]], and this command reads only [[rules]] and [[decisions]]",
+			"has [[relationships]] and [[scenarios]], and this command reads only [[rules]], [[decisions]] and [[components]]",
 		},
 		"an unknown key":            {"version = 1\nrule = 2\n", "has the unknown key rule"},
 		"an unknown key of a rule":  {oneRule + "owner = \"x\"\nID = \"y\"\n", "has the unknown keys ID, owner in the rule money-in-cents"},
@@ -147,6 +165,13 @@ func TestWhatIsWrongInAContextIsAnErrorThatNamesIt(t *testing.T) {
 		"the fingerprint of a decision": {oneDecision + "context_fingerprint = \"x\"\n", "has the unknown key context_fingerprint in the decision price-in-two-places"},
 		"a trigger that is no text":     {strings.Replace(oneDecision, `"new-issue"`, "3", 1), "has a value that is not valid in the decision price-in-two-places: review_on takes a list of texts"},
 		"a wrong pattern of a decision": {strings.Replace(oneDecision, "web/**", "a/[b", 1), "has a pattern that is not valid in the decision price-in-two-places: a/[b"},
+		"no owner of a component":       {withoutOf(oneComponent, "owners"), "has no owner in the component orders, and nothing else of a component is read"},
+		"an empty owner":                {strings.Replace(oneComponent, "@shop/orders", "", 1), "has an empty text among the owners in the component orders"},
+		"no name of a component":        {withoutOf(oneComponent, "name"), "has a name that is missing or empty in the component number 1"},
+		"no packages of one":            {withoutOf(oneComponent, "packages"), "has no packages in the component orders"},
+		"a repeated name":               {oneComponent + strings.TrimPrefix(oneComponent, "version = 1"), "has more than one component with the name orders"},
+		"what is not read of one":       {oneComponent + "business_value = 2\nplanned_changes = \"x\"\n", "has the keys business_value and planned_changes in the component orders, and this command reads only name, packages and owners"},
+		"an unknown key of one":         {oneComponent + "team = 2\n", "has the unknown key team in the component orders"},
 		"decisions in one table":        {"version = 1\n[decisions]\nid = \"x\"\n", "has a value that is not valid: decisions takes the tables [[decisions]]"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -161,7 +186,7 @@ func TestWhatIsWrongInAContextIsAnErrorThatNamesIt(t *testing.T) {
 	}
 }
 
-const theTriggers = "review_on takes changed, new-issue and worsened-issue"
+const theTriggers = "review_on takes changed, new-issue, worsened-issue and cross-team"
 
 // withoutOf is a file with no line that starts so.
 func withoutOf(content, start string) string {
@@ -214,12 +239,16 @@ id = "three"
 packages = ["away", "b"]
 reason = "Three"
 review_on = ["changed"]
+[[components]]
+name = "four"
+packages = ["left", "a"]
+owners = ["@four"]
 `)
 	root := filepath.Dir(context.File())
 
 	got := context.Unmatched([]string{filepath.Join(root, "a"), filepath.Join(root, "b")})
 
-	if want := []config.Pattern{{Key: "one", Pattern: "gone/**"}, {Key: "two", Pattern: "gone/**"}, {Key: "three", Pattern: "away"}}; !reflect.DeepEqual(got, want) {
+	if want := []config.Pattern{{Key: "one", Pattern: "gone/**"}, {Key: "two", Pattern: "gone/**"}, {Key: "three", Pattern: "away"}, {Key: "four", Pattern: "left"}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("the patterns with no package are %+v, want %+v", got, want)
 	}
 }

@@ -16,6 +16,8 @@ import (
 // entry is one of the tables of a key, as [[rules]]. What reads it keeps the first error, and goes on.
 type entry struct {
 	values map[string]any
+	// name is the key of the text that no other table has, as "id".
+	name string
 	// where is the table in a sentence. It is told by its number until it has an id.
 	where string
 	// read are the keys that were asked for: any other one is not known.
@@ -23,8 +25,8 @@ type entry struct {
 	err  error
 }
 
-// entriesOf reads the tables of a key, each of which is of this kind and has an id that no other of them has.
-func entriesOf[Entry any](document map[string]any, key, kind string, of func(*entry) Entry) ([]Entry, error) {
+// entriesOf reads the tables of a key, each of which is of this kind and has under this name a text that no other of them has.
+func entriesOf[Entry any](document map[string]any, key, kind, name string, of func(*entry) Entry) ([]Entry, error) {
 	tables, areTables := tablesOf(document[key])
 	if !areTables {
 		return nil, fmt.Errorf("has a value that is not valid: %[1]s takes the tables [[%[1]s]]", key)
@@ -32,8 +34,8 @@ func entriesOf[Entry any](document map[string]any, key, kind string, of func(*en
 	var entries []Entry
 	ids := map[string]bool{}
 	for at, values := range tables {
-		from := &entry{values: values, where: " in the " + kind + " number " + strconv.Itoa(at+1)}
-		id, isText := values["id"].(string)
+		from := &entry{values: values, name: name, where: " in the " + kind + " number " + strconv.Itoa(at+1)}
+		id, isText := values[name].(string)
 		if isText && id != "" {
 			from.where = " in the " + kind + " " + legible.Name(id)
 		}
@@ -42,7 +44,7 @@ func entriesOf[Entry any](document map[string]any, key, kind string, of func(*en
 			return nil, err
 		}
 		if ids[id] {
-			return nil, fmt.Errorf("has more than one %s with the id %s", kind, legible.Name(id))
+			return nil, fmt.Errorf("has more than one %s with the %s %s", kind, name, legible.Name(id))
 		}
 		ids[id], entries = true, append(entries, read)
 	}
@@ -115,9 +117,12 @@ func (e *entry) texts(key string) []string {
 
 // id is the text that names the table, which it needs.
 func (e *entry) id() string {
-	id := e.text("id")
+	id, article := e.text(e.name), "a"
+	if e.name == "id" {
+		article = "an"
+	}
 	if isBlank(id) {
-		e.fail("has an id that is missing or empty%s", e.where)
+		e.fail("has %s %s that is missing or empty%s", article, e.name, e.where)
 	}
 	return id
 }

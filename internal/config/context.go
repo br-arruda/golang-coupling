@@ -13,9 +13,10 @@ import (
 // Context is what a project declares for whoever changes it, in .coupling-context.toml. It is of no analysis: nothing that is
 // judged rests on it.
 type Context struct {
-	// Rules and Decisions are those of the file, in its order.
-	Rules     []Rule
-	Decisions []Decision
+	// Rules, Decisions and Components are those of the file, in its order.
+	Rules      []Rule
+	Decisions  []Decision
+	Components []Component
 
 	place
 }
@@ -44,6 +45,16 @@ type Decision struct {
 	Evidence, Rejected []string
 }
 
+// Component is some packages with their owners, which go over those that CodeOwners has.
+type Component struct {
+	// Name is of no other component of the file.
+	Name string
+	// Packages are as those of a rule.
+	Packages []string
+	// Owners are never empty.
+	Owners []string
+}
+
 // Trigger is what brings a decision back to who reviews a change, as the file writes it.
 type Trigger string
 
@@ -54,10 +65,12 @@ const (
 	// NewIssue and WorsenedIssue are for an issue about one of its packages that the comparison with the revision tells so.
 	NewIssue      Trigger = "new-issue"
 	WorsenedIssue Trigger = "worsened-issue"
+	// CrossTeam is for a changed name that a file of other owners uses, when the name or the use is of one of its packages.
+	CrossTeam Trigger = "cross-team"
 )
 
 // Triggers are all of them.
-var Triggers = []Trigger{Changed, NewIssue, WorsenedIssue}
+var Triggers = []Trigger{Changed, NewIssue, WorsenedIssue, CrossTeam}
 
 // ContextFile is the name of the file that is looked for when none is named. It is not one of Names: no analysis reads the file, so a
 // change of it alone must not cost a second analysis.
@@ -89,8 +102,19 @@ func (c *Context) Selects(packages []string, directory string) bool {
 	return patterns(packages).selects(c.nameOf(directory))
 }
 
+// OwnersOf are the owners of the package in this directory, given as an absolute path, by the first component that selects it. It is false
+// when none does.
+func (c *Context) OwnersOf(directory string) ([]string, bool) {
+	for _, each := range c.Components {
+		if c.Selects(each.Packages, directory) {
+			return each.Owners, true
+		}
+	}
+	return nil, false
+}
+
 // Unmatched are the patterns that select none of the packages in these directories, given as absolute paths, each with the id of its
-// rule or of its decision as the key. As for a configuration, one that starts outside the analyzed path is not among them.
+// rule or of its decision, or the name of its component, as the key. As for a configuration, one that starts outside the analyzed path is not among them.
 func (c *Context) Unmatched(directories []string) []Pattern {
 	names := c.namesOf(directories)
 	var unmatched []Pattern
@@ -106,6 +130,9 @@ func (c *Context) Unmatched(directories []string) []Pattern {
 	}
 	for _, decision := range c.Decisions {
 		add(decision.ID, decision.Packages)
+	}
+	for _, component := range c.Components {
+		add(component.Name, component.Packages)
 	}
 	return unmatched
 }
@@ -123,18 +150,21 @@ func (c *Context) read(open reader) error {
 	if err := isOfThisCommand(document); err != nil {
 		return err
 	}
-	if c.Rules, err = entriesOf(document, "rules", "rule", ruleOf); err != nil {
+	if c.Rules, err = entriesOf(document, "rules", "rule", "id", ruleOf); err != nil {
 		return err
 	}
-	c.Decisions, err = entriesOf(document, "decisions", "decision", decisionOf)
+	if c.Decisions, err = entriesOf(document, "decisions", "decision", "id", decisionOf); err != nil {
+		return err
+	}
+	c.Components, err = entriesOf(document, "components", "component", "name", componentOf)
 	return err
 }
 
 // ofTheOriginal are the sections that the context of cargo-coupling has and that this command does not follow. A person who writes
 // one has to know it.
-var ofTheOriginal = []string{"components", "relationships", "scenarios"}
+var ofTheOriginal = []string{"relationships", "scenarios"}
 
-// isOfThisCommand is the error of a document that is of another version or that has more than the rules and the decisions. The version
+// isOfThisCommand is the error of a document that is of another version or that has more than what this command reads. The version
 // comes first, as the keys of another one are not known.
 func isOfThisCommand(document map[string]any) error {
 	version, isThere := document["version"]
@@ -153,12 +183,12 @@ func isOfThisCommand(document map[string]any) error {
 		switch {
 		case slices.Contains(ofTheOriginal, key):
 			sections = append(sections, "[["+key+"]]")
-		case key != "version" && key != "rules" && key != "decisions":
+		case !slices.Contains([]string{"version", "rules", "decisions", "components"}, key):
 			unknown = append(unknown, legible.Name(key))
 		}
 	}
 	if len(sections) > 0 {
-		return fmt.Errorf("has %s, and this command reads only [[rules]] and [[decisions]]", inASentence(sections))
+		return fmt.Errorf("has %s, and this command reads only [[rules]], [[decisions]] and [[components]]", inASentence(sections))
 	}
 	return unknownIn(unknown, "")
 }
@@ -210,4 +240,28 @@ func decisionOf(from *entry) Decision {
 	return decision
 }
 
-const takesTriggers = "review_on takes changed, new-issue and worsened-issue"
+const takesTriggers = "review_on takes changed, new-issue, worsened-issue and cross-team"
+
+// ofComponents are the keys that a component of cargo-coupling has and that this command does not follow.
+var ofComponents = []string{"build_unit", "business_value", "effort_days", "frozen_reason", "planned_changes", "release_unit", "test_unit"}
+
+func componentOf(from *entry) Component {
+	component := Component{Name: from.id(), Packages: from.packages(), Owners: from.fullTexts("owners", "owners")}
+	var others []string
+	for _, key := range ofComponents {
+		if _, isThere := from.values[key]; isThere {
+			others, from.read = append(others, key), append(from.read, key)
+		}
+	}
+	if len(others) > 0 {
+		word := "key"
+		if len(others) > 1 {
+			word = "keys"
+		}
+		from.fail("has the %s %s%s, and this command reads only name, packages and owners", word, inASentence(others), from.where)
+	}
+	if len(component.Owners) == 0 {
+		from.fail("has no owner%s, and nothing else of a component is read", from.where)
+	}
+	return component
+}
