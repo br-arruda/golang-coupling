@@ -263,11 +263,12 @@ func toldMoves(moves []coupling.PackageMove, in manifest.Naming, revision string
 // toldInferred says which packages came from another directory, that nobody declares it, and what is made of it.
 func toldInferred(moves []coupling.PackageMove, in manifest.Naming, revision string) string {
 	revision = strings.ReplaceAll(revision, "%", "%%")
-	return numbered(len(moves), "%d package was in another directory at "+revision, "%d packages were in other directories at "+revision) +
+	return numbered(len(moves), "%d package has its code from another directory of "+revision,
+		"%d packages have their code from other directories of "+revision) +
 		" (" + startOf(moves, "%d more", "%d more", func(each coupling.PackageMove) string {
 		return fmt.Sprintf("%s came from %s", in.Name(each.Now), in.Name(each.Was))
 	}) + "). Git keeps no moves: this is inferred, from what the packages declare. " +
-		"An issue that neither the directories nor the import paths find there is looked for where the package was." + allInDocument(len(moves))
+		"An issue that neither the directories nor the import paths find there is looked for where the code was." + allInDocument(len(moves))
 }
 
 // toldJoined says which packages are no more by themselves, as their issues are told as resolved.

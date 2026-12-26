@@ -14,5 +14,5 @@ Less Severe Issues of Packages in Other Directories:
 
 Not Analyzed (blind spots):
 Notes of the baseline:
-  - 1 package was in another directory at the baseline (./cmd/store came from ./cmd/shop). Git keeps no moves: this is inferred, from what the packages declare. An issue that neither the directories nor the import paths find there is looked for where the package was.
+  - 1 package has its code from another directory of the baseline (./cmd/store came from ./cmd/shop). Git keeps no moves: this is inferred, from what the packages declare. An issue that neither the directories nor the import paths find there is looked for where the code was.
 ℹ 11 structural blind spots not analyzed — see --blind-spots.

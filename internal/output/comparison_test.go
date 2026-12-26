@@ -329,17 +329,17 @@ func TestTheComparisonSaysWhichPackagesCameFromAnotherDirectoryByWhatTheyDeclare
 	}
 	move := func(was, now string) coupling.PackageMove { return coupling.PackageMove{Was: was, Now: now} }
 	const how = " Git keeps no moves: this is inferred, from what the packages declare. " +
-		"An issue that neither the directories nor the import paths find there is looked for where the package was."
+		"An issue that neither the directories nor the import paths find there is looked for where the code was."
 	for _, test := range []struct {
 		was, now *coupling.Project
 		moves    []coupling.PackageMove
 		want     string
 	}{
-		{of("a"), of("b"), []coupling.PackageMove{move("./a", "./b")}, "1 package was in another directory at the baseline (./b came from ./a)." + how},
+		{of("a"), of("b"), []coupling.PackageMove{move("./a", "./b")}, "1 package has its code from another directory of the baseline (./b came from ./a)." + how},
 		{of("a"), of("b", "c", "d", "e"), []coupling.PackageMove{move("./a", "./b"), move("./a", "./c"), move("./a", "./d"), move("./a", "./e")},
-			"4 packages were in other directories at the baseline (./b came from ./a, ./c came from ./a, ./d came from ./a and 1 more)." + how + " The JSON document has each of them, with how much the two declare alike."},
+			"4 packages have their code from other directories of the baseline (./b came from ./a, ./c came from ./a, ./d came from ./a and 1 more)." + how + " The JSON document has each of them, with how much the two declare alike."},
 		{of("a", "b"), of("same:a", "c"), []coupling.PackageMove{move("./b", "./c"), move("./a", "./newa")},
-			"1 package was in another directory at the baseline (./c came from ./b)." + how},
+			"1 package has its code from another directory of the baseline (./c came from ./b)." + how},
 	} {
 		comparison := changed()
 		comparison.Project, comparison.Baseline.Project = test.now, test.was
