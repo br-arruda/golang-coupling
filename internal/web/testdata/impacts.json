@@ -1360,7 +1360,8 @@
     25,
     49
    ],
-   "text": "Nobody could follow a picture of 50 packages, so it has only the path to the farthest. The list has them all."
+   "text": "Nobody could follow a picture of 50 packages, so it has only the path to the farthest. The list has them all.",
+   "only": "the path to the farthest"
   },
   "attention": {
    "title": "Review attention: HIGH, 100 of 100.",
@@ -2487,7 +2488,8 @@
     43,
     44
    ],
-   "text": "Nobody could follow a picture of 49 packages, so it has only the paths to 20 of the 24 farthest. The list has them all."
+   "text": "Nobody could follow a picture of 49 packages, so it has only the paths to 20 of the 24 farthest. The list has them all.",
+   "only": "the paths to 20 of the 24 farthest"
   },
   "attention": {
    "title": "Review attention: HIGH, 100 of 100.",

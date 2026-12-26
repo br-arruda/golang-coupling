@@ -173,6 +173,8 @@ type panelStep struct {
 type panelImpactPicture struct {
 	Couplings []int  `json:"couplings"`
 	Text      string `json:"text,omitempty"`
+	// Only is what alone it has, where it has not all.
+	Only string `json:"only,omitempty"`
 }
 
 // panelAttention has the level with its score, and what it means.
@@ -411,9 +413,9 @@ func pictureOf(reach coupling.Reach, told panelImpactDocument) panelImpactPictur
 	all := len(told.Reached)
 	switch {
 	case all == 0:
-		return panelImpactPicture{[]int{}, "There is no path to draw."}
+		return panelImpactPicture{Couplings: []int{}, Text: "There is no path to draw."}
 	case told.Farthest == nil:
-		return panelImpactPicture{[]int{}, "There is no path to draw: each package that was found depends on it directly."}
+		return panelImpactPicture{Couplings: []int{}, Text: "There is no path to draw: each package that was found depends on it directly."}
 	case all <= maxLinesOfPicture && widestStep(reach) <= maxInAStep:
 		return panelImpactPicture{Couplings: upTo(0, all)}
 	}
@@ -425,7 +427,7 @@ func pictureOf(reach coupling.Reach, told panelImpactDocument) panelImpactPictur
 	case count > 1:
 		to = fmt.Sprintf("the paths to the %d farthest", count)
 	}
-	return panelImpactPicture{lines, fmt.Sprintf("Nobody could follow a picture of %d packages, so it has only %s. The list has them all.", all, to)}
+	return panelImpactPicture{lines, fmt.Sprintf("Nobody could follow a picture of %d packages, so it has only %s. The list has them all.", all, to), to}
 }
 
 func widestStep(reach coupling.Reach) int {

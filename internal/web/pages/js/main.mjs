@@ -1,12 +1,12 @@
 import * as couplings from './couplings.mjs';
 import { el } from './dom.mjs';
-import { PICTURE } from './frames.mjs';
+import { PICTURE, isInPicture } from './frames.mjs';
 import * as impact from './impact.mjs';
 import { HISTORY, isGoingOn } from './history.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
 import { keepLooks, placesIn } from './picture.mjs';
-import { MARGIN, RING, bringInSight, bringInSightOfPicture, contentsAt, drawnLinkTo, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, showInTable, signCuts, startOfSight, tablesAt, trimRoom } from './place.mjs';
+import { MARGIN, RING, bringInSight, bringInSightOfPicture, contentsAt, drawnLinkTo, elementAt, isInSight, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, showInTable, signCuts, startOfSight, tablesAt, trimRoom } from './place.mjs';
 import { addressOf, askingAddress, givenAt, routeOf, writeFor } from './route.mjs';
 import { CONTENTS } from './report.mjs';
 import { bandOf, leadFrom, revisionPage } from './revision.mjs';
@@ -364,13 +364,16 @@ function choose(from, route) {
     keepPlace();
 }
 
-/** Marks what the route has chosen in the page that was shown, or draws the page again when another list is open in it. */
+/** Marks what the route has chosen in the page that was shown, or draws the page again when another list is open in it. The name of what
+ *  is chosen is heard as it gets the focus, so what is said is only where it is marked. */
 function drawChoice(shown) {
     const { open } = history.state;
     const isSame = open.length === shown.open.length && open.every(id => shown.open.includes(id));
-    if (!isSame) return draw(open, false);
-    choosing[last.route.view].chooseIn(content, panel, last.route, answerTo(last.route), screenNow());
-    last.open = open;
+    if (isSame) {
+        choosing[last.route.view].chooseIn(content, panel, last.route, answerTo(last.route), screenNow());
+        last.open = open;
+    } else draw(open, false);
+    said.textContent = whatIsChosen() ? `It is marked in the list${isInPicture(content) ? ' and in the picture' : ''}.` : 'Nothing is chosen.';
 }
 
 /** Has in sight, in the picture, what the page has chosen, and gives it. */
@@ -404,13 +407,15 @@ function goToContents(heading) {
 }
 
 /** Shows a section of the page, whose title has the focus. A link to the picture leads to what is chosen in it, which may be far below
- *  the title: the picture has the focus when the title is out of sight. */
+ *  the title: the picture has the focus when the title is out of sight. The page does not move when what is chosen
+ *  is in sight, as it is after it was pressed in the picture. */
 function reach(section) {
     const heading = sectionIn(content, section) ?? content.querySelector('h1');
     if (section === CONTENTS && !low.matches) return goToContents(heading);
     if (heading.localName !== 'a') heading.setAttribute('tabindex', '-1'); // for a section to which no page has a link
-    heading.scrollIntoView();
-    const isBrought = section === PICTURE && whatIsChosen() && bringInSightOfPicture(content, showChosen(), true);
+    const chosen = section === PICTURE && whatIsChosen() ? showChosen() : [];
+    if (!isInSight(content, chosen)) heading.scrollIntoView();
+    const isBrought = bringInSightOfPicture(content, chosen, true);
     const isOut = isBrought && heading.getBoundingClientRect().top < startOfSight() - MARGIN + RING;
     (isOut ? content.querySelector('.picture').querySelector('.wide') : heading).focus({ preventScroll: true });
     markSection(content, section);
