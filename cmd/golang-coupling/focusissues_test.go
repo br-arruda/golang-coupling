@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -28,8 +30,12 @@ func toldIssue(t *testing.T, issue any) string {
 	return fmt.Sprint(at(t, issue, "id"), " ", at(t, issue, "severity"), " ", at(t, issue, "issue_type"))
 }
 
+// The rules that a person declared are read by a review alone, so their notes are in no other output: this shop has none.
 func TestAPackageInFocusHasTheIssuesThatEveryOtherOutputTellsOfIt(t *testing.T) {
 	root := reviewedShop(t)
+	if err := os.Remove(filepath.Join(root, ".coupling-context.toml")); err != nil {
+		t.Fatal(err)
+	}
 	for _, options := range [][]string{{}, {"--no-git"}, {"--git-months", "1"}, {"--max-dependents", "1", "--max-deps", "1"}} {
 		whole := fieldsOf(t, succeed(t, slices.Concat([]string{"--json"}, options, []string{root})...))
 		found := 0

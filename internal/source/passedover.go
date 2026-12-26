@@ -5,22 +5,25 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
+	"slices"
 )
 
 // checkPassedOver checks the lengths that the check did not look at: those in what a generic type of a package that was not read is given.
 // They then have their values, and their names what they stand for, as any other. Only this judge has them, so that the references of a
 // reading that is compared are those of one that is not. What is in a function no other package sees.
 func (j *judge) checkPassedOver() {
-	hasOwn := false
+	var copied *types.Package
 	for _, file := range j.files {
+		imports := importGroupsOf(file.tree)
 		ast.Inspect(file.tree, func(node ast.Node) bool {
 			if array, isArray := node.(*ast.ArrayType); isArray && array.Len != nil && !isCounted(array) && j.isPassedOver(array.Len) {
-				if !hasOwn {
+				if copied == nil {
+					copied = copyOf(j.pkg.types)
 					info := *j.info
 					info.Types, info.Uses = maps.Clone(j.info.Types), maps.Clone(j.info.Uses)
-					j.info, hasOwn = &info, true
+					j.info = &info
 				}
-				alone := j.checkAlone(array.Len, file.tree)
+				alone := j.checkAlone(array.Len, imports, copied)
 				maps.Copy(j.info.Types, alone.Types)
 				maps.Copy(j.info.Uses, alone.Uses)
 			}
@@ -42,22 +45,33 @@ func (j *judge) isPassedOver(written ast.Expr) bool {
 	return !isTold
 }
 
-// checkAlone checks an expression of a file as the only constant of a copy of its package, with the imports of the file. The function of Go
-// that checks one expression takes no sizes.
-func (j *judge) checkAlone(written ast.Expr, in *ast.File) types.Info {
-	file := &ast.File{Name: in.Name}
-	for _, each := range in.Decls {
+// copyOf is a package with what another has at its top.
+func copyOf(pkg *types.Package) *types.Package {
+	copied := types.NewPackage(pkg.Path(), pkg.Name())
+	for _, name := range pkg.Scope().Names() {
+		copied.Scope().Insert(pkg.Scope().Lookup(name))
+	}
+	return copied
+}
+
+func importGroupsOf(tree *ast.File) []ast.Decl {
+	var imports []ast.Decl
+	for _, each := range tree.Decls {
 		if group, isGroup := each.(*ast.GenDecl); isGroup && group.Tok == token.IMPORT {
-			file.Decls = append(file.Decls, each)
+			imports = append(imports, each)
 		}
 	}
-	file.Decls = append(file.Decls, &ast.GenDecl{Tok: token.CONST, Specs: []ast.Spec{
+	return imports
+}
+
+// checkAlone checks an expression as the only constant that a file with these imports adds to a copy of its package. That constant is "_",
+// which no package keeps, so one copy serves for all when it does not keep the imports either: one for each expression, or all of these at
+// each, would take a time that grows with the square of how many there are. The function of Go that checks one expression takes no sizes.
+func (j *judge) checkAlone(written ast.Expr, imports []ast.Decl, copied *types.Package) types.Info {
+	defer copied.SetImports(nil)
+	file := &ast.File{Name: ast.NewIdent(copied.Name()), Decls: append(slices.Clip(imports), &ast.GenDecl{Tok: token.CONST, Specs: []ast.Spec{
 		&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent("_")}, Values: []ast.Expr{written}},
-	}})
-	copied := types.NewPackage(j.pkg.types.Path(), j.pkg.types.Name())
-	for _, name := range j.pkg.types.Scope().Names() {
-		copied.Scope().Insert(j.pkg.types.Scope().Lookup(name))
-	}
+	}})}
 	info := types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}}
 	isEnded := checkerWith(types.Config{
 		Importer: importer{j.reader, j.pkg}, FakeImportC: true, Sizes: j.sizes(), Error: func(error) {}, // of an import that it does not use

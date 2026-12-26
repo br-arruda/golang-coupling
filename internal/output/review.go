@@ -25,6 +25,8 @@ type Review struct {
 	Path, Directory string
 	// Flags are those that the person gave and that change what is judged, with their values, for the same commands.
 	Flags []string
+	// ContextFlags are those that say where the declared rules are, for the commands that tell a review.
+	ContextFlags []string
 	// All names what no other package sees and every file, in place of their number.
 	All bool
 	// BlindSpots asks for the description of each blind spot, in place of their number.
@@ -43,8 +45,8 @@ var limitsOfUses = []string{
 var limitsOfTexts = []string{
 	"The declarations were compared by their texts, by the package that each name in them is of and, where the reading tells them, by the " +
 		"type of a variable and by the value of a constant. These are not told: a variable with the text that it had, when the type of its " +
-		"value was not found; a declaration of a package with no changed file, though it may rest on what changed in another, as the length " +
-		"of an array does on a constant; and a file that a build line now keeps from some systems.",
+		"value was not found, unless a length in it or the type of what it names is another; a declaration of a package with no changed " +
+		"file, though it may rest on what changed in another, as the length of an array does on a constant; and a file that a build line now keeps from some systems.",
 	"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as " +
 		"not visible, though the interface may call it.",
 	"What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, " +
@@ -65,6 +67,9 @@ func (r Review) limits() []string {
 	} else if r.hasTests() {
 		limits = append(limits, limitOfTests)
 	}
+	if r.Shared != nil {
+		limits = append(limits, limitOfRules)
+	}
 	return limits
 }
 
@@ -72,7 +77,7 @@ func (r Review) limits() []string {
 func (r Review) Write(w io.Writer) error {
 	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
 	return writeText(w, joined("\n",
-		r.heading(), aboutShells(r.commands()), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(),
+		r.heading(), aboutShells(r.commands()), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(), r.rules(),
 		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.since()+":", noteLines(plain, r.notesOfRevision())...)),
 	))
 }
@@ -121,6 +126,7 @@ func (r Review) parted() string {
 
 // sinceTheyParted reviews only what was done since the revision and HEAD parted.
 func (r Review) sinceTheyParted() *commandLine {
+	r.Flags = slices.Concat(r.Flags, r.ContextFlags)
 	return r.command(ShortCommit(r.Parted.At), "--changed-since")
 }
 
@@ -168,8 +174,10 @@ func (r Review) shown(command *commandLine) string {
 		return "No command is shown, as the path " + legible.Name(r.Path) + " has a character that cannot be written in one."
 	case !canBeShown(r.Revision):
 		return "No command is shown, as the revision " + r.since() + " has a character that cannot be written in one."
-	default:
+	case slices.ContainsFunc(r.Flags, func(word string) bool { return !canBeShown(word) }):
 		return "No command is shown, as the name of the configuration has a character that cannot be written in one."
+	default:
+		return "No command is shown, as the name of the file of --context has a character that cannot be written in one."
 	}
 }
 

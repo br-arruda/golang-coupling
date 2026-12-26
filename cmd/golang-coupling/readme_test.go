@@ -17,6 +17,12 @@ var writeReadme = flag.Bool("write-readme", false, "write the outputs of the REA
 // readme is where the README is, from the directory of these tests.
 var readme = filepath.Join("..", "..", "README.md")
 
+// The comments of the two files that a project may have.
+const (
+	ofSettings = "configuration"
+	ofRules    = "declared rules"
+)
+
 // The comment above a block of the README says how the block is checked, and shows on no page.
 var (
 	block      = regexp.MustCompile("(?ms)^(?:<!-- ([^\n]*) -->\n)?```(\\w+)\n(.*?)^```$")
@@ -148,12 +154,11 @@ func runIn(t *testing.T, place, typed string) (status int, printed string) {
 }
 
 func TestEveryBlockOfTheReadmeIsCheckedInOneWay(t *testing.T) {
-	const byConfiguration = "configuration"
 	text := readmeText(t)
 	for _, at := range block.FindAllStringSubmatchIndex(text, -1) {
 		how, language, content := group(text, at, 1), group(text, at, 2), group(text, at, 3)
 		switch script := ofScript.FindStringSubmatch(how); {
-		case (ofOutput.MatchString(how) || ofPanel.MatchString(how)) && language == "console", how == byConfiguration && language == "toml":
+		case (ofOutput.MatchString(how) || ofPanel.MatchString(how)) && language == "console", (how == ofSettings || how == ofRules) && language == "toml":
 		case ofPipeline.MatchString(how) && language == "bash": // TestThePipelineOfTheReadmePreparesTheRevisionAndComparesWithIt runs it
 		case ofCommand.MatchString(how):
 			place := ofCommand.FindStringSubmatch(how)[1]
@@ -235,7 +240,7 @@ func TestThePanelOfTheReadmeIsServed(t *testing.T) {
 
 func TestTheWorkflowOfTheReadmeFailsOnAnIssueThatIsNew(t *testing.T) {
 	text := readmeText(t)
-	workflow := blockOf(t, text, "yaml")
+	workflow := blockOf(t, text, "workflow")
 	commands := commandsOf(t, "yaml", workflow)
 
 	own, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
@@ -264,7 +269,7 @@ func TestTheWorkflowOfTheReadmeFailsOnAnIssueThatIsNew(t *testing.T) {
 }
 
 func TestTheConfigurationOfTheReadmeIsReadAndEachPatternSelectsSomething(t *testing.T) {
-	files := map[string]string{".coupling.toml": blockOf(t, readmeText(t), "toml"), "go.mod": "module example.com/shop\n"}
+	files := map[string]string{".coupling.toml": blockOf(t, readmeText(t), ofSettings), "go.mod": "module example.com/shop\n"}
 	for _, directory := range []string{"cmd/shop", "internal/pricing", "internal/report", "internal/config", "internal/geometry", "internal/legacy", "internal/log"} {
 		files[directory+"/a.go"] = "package " + directory[strings.LastIndex(directory, "/")+1:] + "\n"
 	}
@@ -276,6 +281,23 @@ func TestTheConfigurationOfTheReadmeIsReadAndEachPatternSelectsSomething(t *test
 	}
 	if !strings.Contains(printed, "1 file (internal/legacy/a.go) was left out by the configuration") {
 		t.Errorf("the configuration of the README leaves no file out:\n%s", printed)
+	}
+}
+
+func TestTheDeclaredRulesOfTheReadmeAreReadAndEachPatternSelectsSomething(t *testing.T) {
+	root := projectOf(t, map[string]string{
+		".coupling-context.toml": blockOf(t, readmeText(t), ofRules), "go.mod": "module example.com/shop\n",
+		"internal/pricing/a.go": "package pricing\n", "internal/report/a.go": "package report\n",
+	})
+
+	document := agentOf(t, "--focus", "pricing", root)
+
+	rule := at(t, document, "declared", "rules", "entries", 0)
+	if got := fmt.Sprint(at(t, rule, "id"), at(t, rule, "other_packages", "entries"), at(t, rule, "verification", "entries")); got != "price-in-cents[internal/report] [go test ./internal/pricing]" {
+		t.Errorf("the rule of the README is told as %s", got)
+	}
+	if notes := areasOf(t, at(t, document, "not_analyzed", "notes")); strings.Contains(notes, "rules-unmatched") {
+		t.Errorf("the notes are %s, want each pattern to select something", notes)
 	}
 }
 
@@ -422,17 +444,17 @@ func TestEveryLinkOfTheReadmeToAFileLeadsToOne(t *testing.T) {
 	}
 }
 
-// blockOf is what the only block of this language has.
-func blockOf(t *testing.T, text, language string) string {
+// blockOf is what the only block whose comment starts so has.
+func blockOf(t *testing.T, text, how string) string {
 	t.Helper()
 	var found []string
 	for _, each := range block.FindAllStringSubmatch(text, -1) {
-		if each[2] == language {
+		if strings.HasPrefix(each[1], how) {
 			found = append(found, each[3])
 		}
 	}
 	if len(found) != 1 {
-		t.Fatalf("the README has %d blocks of %s, want 1", len(found), language)
+		t.Fatalf("the README has %d blocks of the kind %q, want 1", len(found), how)
 	}
 	return found[0]
 }

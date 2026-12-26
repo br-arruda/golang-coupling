@@ -52,6 +52,7 @@ The command prints the report, or one of these in its place:
 | `--baseline REF` | The issues that are new, resolved or worsened since a revision; with `--check`, a gate on them |
 | `--baseline-tree DIR` | With `--baseline`, reads what git does not have of that revision, as generated code, from a directory where the project prepared it |
 | `--changed-since REF` | What changed since a revision: the issues that the change made, and what each package declares |
+| `--context FILE` | With `--changed-since` or `--focus`, the file of the rules that packages share, in place of the nearest `.coupling-context.toml` |
 | `--history[=N]` | The grade at commits spread across the window of the history |
 | `--hotspots[=N]` | The packages to look at first |
 | `--impact PACKAGE` | What a change of a package would reach |

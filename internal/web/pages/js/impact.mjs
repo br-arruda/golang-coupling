@@ -11,6 +11,7 @@ const listOfGroup = i => `list-reached-${i}`;
 // The names of the lists in an address.
 const SECTIONS = ['direct', 'through-others'];
 const ABOUT = 'about-this-answer';
+const TITLE_OF_ABOUT = 'About this answer';
 const LIMITS = 'limits';
 const FITTING = 'list-named';
 
@@ -76,14 +77,15 @@ function headerOf(shown, none) {
         el('p', { class: 'numbers' }, linksOf(shown).map(([address, words]) => el('a', { href: address }, words))));
 }
 
-/** The links below the title. The last are to what is far below in the page, when something is. On a narrow screen they have one line. */
+/** The links below the title. The last are to what is far below in the page, when something is. On a narrow screen they have one line. The
+ *  last one is to the section with the command, and where that section tells what was not read its name says so. */
 function linksOf(shown) {
     const { told, places, isNarrow, route: { chosen } } = shown;
     const links = [[addressOf('package', changed(told).path), isNarrow ? 'Its page' : 'The page of this package']];
     if (told.not_read && !isNotReadBelow(shown)) links.push([addressOf('overview', '', 'not-analyzed'), 'What was not analyzed']);
     if (isDrawn(places) && !isPictureFirst(shown)) links.push([addressIn(told, chosen, PICTURE), 'The picture']);
     else if (isDrawn(places) && isHigh(places)) links.push([addressIn(told, chosen, SECTIONS[0]), 'The list']);
-    if (told.not_read && isNotReadBelow(shown)) links.push([addressIn(told, chosen, ABOUT), 'What was not read']);
+    if (told.total) links.push([addressIn(told, chosen, ABOUT), told.not_read && isNotReadBelow(shown) ? 'What was not read' : TITLE_OF_ABOUT]);
     return links;
 }
 
@@ -99,7 +101,7 @@ const attentionIn = ({ attention }) => el('p', { class: 'quiet' }, el('strong', 
 function aboutSection(shown) {
     const { told } = shown;
     const { kept } = told;
-    return el('section', { 'aria-labelledby': ABOUT }, el('h2', { id: ABOUT, tabindex: '-1' }, 'About this answer'),
+    return el('section', { 'aria-labelledby': ABOUT }, el('h2', { id: ABOUT, tabindex: '-1' }, TITLE_OF_ABOUT),
         isNotReadBelow(shown) ? notReadIn(told) : null, isAttentionBelow(shown) ? attentionIn(told) : null,
         isNotReadBelow(shown) && told.not_read ? ways(['See what was not analyzed', addressOf('overview', '', 'not-analyzed')]) : null,
         el('p', { class: 'quiet' }, kept.text, kept.command ? [' ', command(kept.command)] : null));

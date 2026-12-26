@@ -40,24 +40,21 @@ func Load(analyzed, file string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	open := os.ReadFile // which waits for who writes in a pipe, as the person who names one wants
-	if file == "" {
-		open = regular.Read // the project has the file, and nobody may write in a pipe that is there
-	}
-	if file, err = locate(directory, file); err != nil {
+	open := readerOf(file)
+	if file, err = locate(directory, file, Names...); err != nil {
 		return nil, err
 	}
 	declared, err := read(file, open)
 	if err != nil {
 		return nil, err
 	}
-	return &Config{Thresholds: declared.Thresholds, analyzed: directory, file: file, declared: declared}, nil
+	return &Config{Thresholds: declared.Thresholds, place: place{directory, file}, declared: declared}, nil
 }
 
-// locate is the absolute path of the named file, when the system finds it, or of the nearest one when none is named.
-func locate(directory, file string) (string, error) {
+// locate is the absolute path of the named file, when the system finds it, or of the nearest one with these names when none is named.
+func locate(directory, file string, names ...string) (string, error) {
 	if file == "" {
-		return nearest(directory), nil
+		return nearest(directory, names), nil
 	}
 	if _, err := os.Stat(file); err != nil {
 		return file, nil // as it was written: the absolute path is also made shorter, and may be the one of another file
@@ -66,7 +63,7 @@ func locate(directory, file string) (string, error) {
 }
 
 // read gives what the file declares over the defaults, or the defaults alone when there is no file.
-func read(file string, open func(file string) ([]byte, error)) (settings, error) {
+func read(file string, open reader) (settings, error) {
 	declared := settings{Thresholds: Thresholds{MaxDependencies: 30, MaxDependents: 20}}
 	if file == "" {
 		return declared, nil
@@ -85,16 +82,10 @@ func (notThere) Unwrap() error { return fs.ErrNotExist }
 
 // fill puts in the settings what the file declares. Its errors, and those of what it calls, go on from the name of the
 // file, as "does not exist".
-func (s *settings) fill(file string, open func(file string) ([]byte, error)) error {
-	content, err := open(file)
-	if errors.Is(err, fs.ErrNotExist) {
-		return notThere{}
-	}
+func (s *settings) fill(file string, open reader) error {
+	content, err := contentOf(file, open)
 	if err != nil {
-		if failed, ok := errors.AsType[*fs.PathError](err); ok {
-			err = failed.Err // without the name of the system call and the path
-		}
-		return fmt.Errorf("cannot be read: %w", err)
+		return err
 	}
 	if err := s.decode(content); err != nil {
 		return err
@@ -107,15 +98,41 @@ func (s *settings) fill(file string, open func(file string) ([]byte, error)) err
 	return nil
 }
 
+// reader gives the content of a file.
+type reader func(file string) ([]byte, error)
+
+// readerOf is the one for the file that a person names, or for the one that is found when they name none.
+func readerOf(named string) reader {
+	if named != "" {
+		return os.ReadFile // which waits for who writes in a pipe, as the person who names one wants
+	}
+	return regular.Read // the project has the file, and nobody may write in a pipe that is there
+}
+
+// contentOf is what a file has. Its error goes on from the name of the file.
+func contentOf(file string, open reader) ([]byte, error) {
+	content, err := open(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, notThere{}
+	}
+	if err != nil {
+		if failed, ok := errors.AsType[*fs.PathError](err); ok {
+			err = failed.Err // without the name of the system call and the path
+		}
+		return nil, fmt.Errorf("cannot be read: %w", err)
+	}
+	return content, nil
+}
+
 func (s settings) patterns() []Pattern {
 	return slices.Concat(s.Analysis.patterns("analysis"), s.Subdomains.patterns("subdomains"), s.Volatility.patterns("volatility"))
 }
 
 // decode reads the content twice: first as any TOML, so that what remains to be wrong in the second is a value.
 func (s *settings) decode(content []byte) error {
-	var document map[string]any
-	if err := toml.Unmarshal(content, &document); err != nil {
-		return fmt.Errorf("does not parse: %s%s", placeOf(err), legible.Words(strings.TrimPrefix(err.Error(), "toml: ")))
+	document, err := documentOf(content)
+	if err != nil {
+		return err
 	}
 	switch unknown := unknownKeys(nil, document); len(unknown) {
 	case 0:
@@ -128,6 +145,15 @@ func (s *settings) decode(content []byte) error {
 		return fmt.Errorf("has a value that is not valid: %s%s", placeOf(err), whatItTakes(err))
 	}
 	return nil
+}
+
+// documentOf is the content as any TOML.
+func documentOf(content []byte) (map[string]any, error) {
+	var document map[string]any
+	if err := toml.Unmarshal(content, &document); err != nil {
+		return nil, fmt.Errorf("does not parse: %s%s", placeOf(err), legible.Words(strings.TrimPrefix(err.Error(), "toml: ")))
+	}
+	return document, nil
 }
 
 // unknownKeys are the names, in alphabetical order, of the keys below this path of the document that are not known.
@@ -190,11 +216,14 @@ func directoryOf(analyzed string) (string, error) {
 	return absolute, nil
 }
 
-// nearest is the configuration file of the first directory from this one upward that has one, or empty. A file that
-// cannot be looked at counts as found, so that reading it says why.
-func nearest(directory string) string {
+// Names are those that the configuration file may have, in the order in which it is looked for. A person may name any other one.
+var Names = []string{".coupling.toml", "coupling.toml"}
+
+// nearest is the first file with one of these names, in their order, of the first directory from this one upward that has one, or
+// empty. A file that cannot be looked at counts as found, so that reading it says why.
+func nearest(directory string, names []string) string {
 	for {
-		for _, name := range []string{".coupling.toml", "coupling.toml"} {
+		for _, name := range names {
 			file := filepath.Join(directory, name)
 			if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
 				return file

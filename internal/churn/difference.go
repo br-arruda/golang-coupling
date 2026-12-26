@@ -180,6 +180,9 @@ type Ancestry struct {
 	IsCut bool
 }
 
+// IsShallow says that the repository holds only the last commits of another.
+func (r Revision) IsShallow() bool { return isShallow(r.Root) }
+
 // Ancestry looks for the last commit that the revision and what is checked out have.
 func (r Revision) Ancestry() (Ancestry, error) {
 	base, err := git(r.Root, "", "merge-base", r.Commit, "HEAD")

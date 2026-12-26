@@ -18,6 +18,9 @@ type Review struct {
 	Revision, Commit string
 	// Parted is where the revision and what is checked out parted, nil when the revision is an ancestor.
 	Parted *Parted
+	// IssuesOfRevision says that the issues of now are those of the revision, as nothing that the analysis reads changed since. One
+	// analysis then told both.
+	IssuesOfRevision bool
 	// Changed are the directories where a Go file changed that is no test, compared or not, in order.
 	Changed []string
 	// Packages are those with a file that was compared, by directory, also the ones where nothing was found.
@@ -25,7 +28,9 @@ type Review struct {
 	// IsFollowed says that something that was there changed in a package that others can import, and that it was followed to the names that reach it.
 	IsFollowed bool
 	// Tests are the candidates to be run for the change. None was run.
-	Tests   TestCandidates
+	Tests TestCandidates
+	// Shared is nil when no file declares a rule.
+	Shared  *Shared
 	Unknown Unknown
 }
 
@@ -250,6 +255,8 @@ type Focus struct {
 	Package Package
 	// Tests are the candidates to be run for a change of the package, of which it is told as the one that changed.
 	Tests TestCandidates
+	// Shared is as the one of a review.
+	Shared *Shared
 	// OtherPlatform and BehindTags are how many files the project has for another platform and behind a build tag, whose uses are in no list.
 	OtherPlatform, BehindTags int
 	// Manifest is what was not read of the whole project.

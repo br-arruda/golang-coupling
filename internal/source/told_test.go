@@ -215,10 +215,13 @@ func TestTheSameProjectIsToldTheSameWhereverItIs(t *testing.T) {
 		Embedding:      map[source.TypeName]bool{},
 		Inside:         map[source.TypeName][]string{},
 		Constants:      map[source.TypeName]source.Constant{},
-		Formulas:       map[source.TypeName]string{},
-		Lengths:        map[string]map[int]string{},
-		Numbers:        map[string]map[int]string{},
-		Variables:      map[source.TypeName]string{{Package: coupling.Package{ImportPath: "m/a", ModulePath: "m"}, Name: "X"}: "int"},
+		Formulas: map[source.TypeName]string{
+			{Package: coupling.Package{ImportPath: "m/e", ModulePath: "m"}, Name: "x"}: "int",
+			{Package: coupling.Package{ImportPath: "m/e", ModulePath: "m"}, Name: "y"}: `*ast.CallExpr("fmt".Sprint,missing,);`,
+		},
+		Lengths:   map[string]map[int]string{},
+		Numbers:   map[string]map[int]string{},
+		Variables: map[source.TypeName]string{{Package: coupling.Package{ImportPath: "m/a", ModulePath: "m"}, Name: "X"}: "int"},
 	}
 	if !reflect.DeepEqual(one, want) {
 		t.Errorf("what is told is %+v, want %+v", one, want)

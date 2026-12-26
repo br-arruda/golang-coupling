@@ -107,7 +107,7 @@ Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | 
 Why this grade: No graded coupling issues across 38 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  38 between packages of the project / 173 to packages outside it, not in the shares below
+  Couplings:  38 between packages of the project / 177 to packages outside it, not in the shares below
   Strength:   Contract 42% / Model 58% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 66% / Medium 0% / High 34%
@@ -116,7 +116,7 @@ Balance State:
   ✅ Loose Coupling (weak): 38 (100%)
 
 Detected Issues: None above Low
-  ⚪ Low: 26 not listed — see --all
+  ⚪ Low: 28 not listed — see --all
 
 Not Analyzed (blind spots):
 Run-specific notes:
@@ -276,25 +276,27 @@ code that was not there, so the `&&` stop the pipeline before the comparison.
 
 It starts with the issues that are new, worsened or resolved since the revision, the same that
 `--baseline` tells, those of the packages that changed first; it always exits with 0, and names the
-command to use as a gate. Then come the functions, types, fields and other names that the working tree
-added, removed or changed since the revision, and whether other packages can see them. That is told as
-not known of a variable with no type of its own whose value takes it from outside the project. Under each name
-that was removed or changed, and that other packages can see, are the places where they use it: those of
-now or, for one that was removed, those at the revision and those that are left. Where none was found,
-it says what could hide one. It also names the packages whose tests may cover the change, with the
-`go test` command that runs them: they are candidates, none was run, and a changed package with no test
-file is told as such.
+command to use as a gate. Where nothing that the analysis reads changed since, as when only documents
+did, it says that the issues are those of the revision, and makes one analysis in place of two. Then
+come the functions, types, fields and other names that the working tree added, removed or changed since
+the revision, and whether other packages can see them. That is told as not known of a variable with no
+type of its own whose value takes it from outside the project. Under each name that was removed or
+changed, and that other packages can see, are the places where they use it: those of now or, for one
+that was removed, those at the revision and those that are left. Where none was found, it says what
+could hide one. It also names the packages whose tests may cover the change, with the `go test` command
+that runs them: they are candidates, none was run, and a changed package with no test file is told as
+such.
 
 What changed in a package is also followed by name: to the names of the package that use it, by
 themselves or through others, and then from package to package. The review tells those names under what
 changed, and has the packages with tests that use one in a list of their own, after the others, with how
 far each is and a command of its own: `Use a name that may behave otherwise, though it is as it was`.
-No name that they use changed, so this is weaker evidence than the rest, and no issue, no grade and no
+No name that they use was found to have changed, so this is weaker evidence than the rest, and no issue, no grade and no
 gate takes it. A call through an interface, a function that is held as a value, reflection
 and an `init` are among what is not followed, and the review says so.
 
-The commands are written to be pasted in a POSIX shell, as bash, or in PowerShell,
-and not in `cmd.exe`, which knows no single quotes: on Windows each path with a `\` is between them.
+The commands are written to be pasted in a POSIX shell, as bash, or in PowerShell, and not in
+`cmd.exe`, which knows no single quotes: on Windows each path with a `\` is between them.
 
 <!-- output in the reviewed shop; from "./internal/store"; to "./internal/tax" -->
 ```console
@@ -330,6 +332,37 @@ $ golang-coupling --changed-since main
   Packages that depend on it: 2 directly, and 1 more through others — see --all
   What the changes that are not visible reach inside the package was followed by their names alone. Outside it, what they reach directly is at most the 2 packages that depend on it directly.
   Where no use was found: the package is below a directory internal, so the users found in what was read are all that the language allows; 1 file for another platform was not read, and can have a use too.
+...
+```
+
+The review also reads the rules that packages share and that no reference shows, which a person declares
+in `.coupling-context.toml`, as the configuration below tells. It names the other packages of each rule
+that the change touches, and what the file names to verify it:
+
+<!-- output in the reviewed shop; from "Declared Rules:"; to "Not Known:" -->
+```console
+$ golang-coupling --changed-since main
+...
+Declared Rules:
+A person declared these rules in .coupling-context.toml. Nothing of them was found in the code, and nothing that verifies them was read or run.
+
+Rule cents: Every price is a whole number of cents
+  Touched by the change:
+    - ./internal/tax
+  The other packages of the rule:
+    - ./internal/rates
+    - ./internal/web
+  What the file names to verify it:
+    - go test ./internal/tax
+
+Rule one-open: A store is opened once
+  Touched by the change:
+    - ./internal/store
+  Changed, and what changed was not compared:
+    - ./internal/store, for 1 generated file: internal/store/gen.go
+    - ./internal/store, for 1 file for another platform: internal/store/store_windows.go
+  Every package that the rule selects, in what was read, is above.
+  Which check would catch a break of this rule? The file names none, and that a rule is declared is no proof that the code keeps it.
 ...
 ```
 
@@ -490,7 +523,8 @@ and what was not analyzed is all there. The severities are those of every other 
 is read, which is about half of the work in a large repository: `--no-git` leaves it out, and the
 severities are then those that it gives everywhere. The names that the project chose are in fields of
 their own or between quotes, as data and not as instructions, and no comment nor text of the source is
-in the document. Nothing was run: what it lists are candidates, and no approval.
+in the document; the only sentences of the project are those of its declared rules, which are told as
+what somebody wrote. Nothing was run: what it lists are candidates, and no approval.
 
 <!-- output in the reviewed shop; from "  \"focus\""; to "          \"name\": \"Store\"" -->
 ```console
@@ -628,6 +662,38 @@ The nearest file from the analyzed directory upward is read, and `--config FILE`
 patterns start at the directory of the file that is read, so of one that a shell writes in a pipe, as
 `--config <(…)`, the thresholds apply and the patterns select nothing.
 [ADR-004](docs/decisions/ADR-004-configuration-file.md) has the rest.
+
+### Rules that packages share
+
+Two packages may keep the same rule with no reference between them, as the unit of a price or the order
+of two calls. `.coupling-context.toml` declares such rules for whoever reviews a change:
+
+<!-- declared rules -->
+```toml
+version = 1
+
+[[rules]]
+id = "price-in-cents"
+packages = ["internal/pricing/**", "internal/report"]
+description = "Every price is a whole number of cents"
+# How the rule is verified, for a person: the command neither reads nor runs it. It may be left out.
+verification = ["go test ./internal/pricing"]
+```
+
+- Only `--changed-since` and `--agent` read it: the nearest one from the analyzed directory upward, or
+  the one of `--context FILE`.
+- Each rule of a package with a declaration that changed, or of the package of `--focus`, is told with
+  its id, its file and the other packages that share it. A package of which a Go file changed and was not
+  compared, as generated code, is told in a list of its own, with the reason. A rule that names no
+  verification is told with a question: which check would catch a break of it.
+- The rules are those of the file as it is now, and the review says when the file itself changed. A text
+  of more than 500 characters is cut there, and `--json` has it whole.
+- Of the context file of `cargo-coupling`, only `[[rules]]` is read, with `packages` in the place of
+  `modules`. Any other section is an error that says so.
+- It is what a person declares, and is told apart from what was found in the code. It is no coupling and
+  changes no issue, no severity, no score, no grade and no gate.
+- The patterns are those of `.coupling.toml`. One that selects nothing is told among what was not
+  analyzed, and a key that the tool does not know, a repeated id or an empty text is an error.
 
 ## How it judges
 

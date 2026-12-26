@@ -64,11 +64,10 @@ type Revision struct {
 	options Options
 	// name is as the person gave it.
 	name string
-	// place is the analyzed directory of now, and root its path.
-	place    *churn.Place
-	root     string
-	settings *config.Config
-	at       churn.Revision
+	// opened is the analyzed directory of now, and root its path.
+	opened
+	root string
+	at   churn.Revision
 	// prepared is where the project prepared the revision, nil where it did not.
 	prepared *prepared
 }
@@ -76,27 +75,27 @@ type Revision struct {
 // RevisionOf finds the revision, which is a commit, a branch or a tag, for an analysis of the same directory and with the
 // same configuration as Run. It reads no code and no history, so that a wrong name is told at once.
 func RevisionOf(options Options, name string) (*Revision, error) {
-	place, settings, err := options.open()
+	opened, err := options.open()
 	if err != nil {
 		return nil, err
 	}
 	options.NotCompared = false
-	at, err := place.RevisionOf(name)
+	at, err := opened.place.RevisionOf(name)
 	if err != nil {
 		return nil, err
 	}
-	return &Revision{options: options, name: name, place: place, root: place.Directory, settings: settings, at: at}, nil
+	return &Revision{options: options, name: name, opened: opened, root: opened.place.Directory, at: at}, nil
 }
 
 // Now is Run for the options with which the revision was looked for. Neither the configuration nor the repository is looked for
 // again.
-func (r *Revision) Now() (*Analysis, error) { return r.options.runAt(r.place, r.settings) }
+func (r *Revision) Now() (*Analysis, error) { return r.options.runAt(r.opened) }
 
 // NowToReview is Now with what only Review asks for: what each declaration uses of its own package.
 func (r *Revision) NowToReview() (*Analysis, error) {
 	options := r.options
 	options.followsInside = true
-	return options.runAt(r.place, r.settings)
+	return options.runAt(r.opened)
 }
 
 // Commit is the whole name of the one that the revision is.
@@ -219,11 +218,16 @@ func (r *Revision) analyzeIn(there tree, now *source.Discovery, past *past) (*An
 	if now != nil {
 		got.foundSince(now)
 		read := there.taken.withoutUnused(got.found)
-		got.Unsure = balance.Unsure{Packages: r.packagesOf(read.unsure, now, anyFile), Couplings: map[balance.Ends]bool{}, OnlyRead: map[balance.Ends]bool{}, Lacking: map[balance.Ends]bool{}, Hidden: map[balance.Ends]bool{}}
+		got.Unsure = unsureOf(r.packagesOf(read.unsure, now, anyFile))
 		ofNone := slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure)
 		got.countedOfNone = r.packagesOf(ofNone, now, func(file source.File) bool { return !file.Generated })
 	}
 	return got, nil
+}
+
+// unsureOf has these packages, and a place for what findUnknown finds.
+func unsureOf(packages map[string]bool) balance.Unsure {
+	return balance.Unsure{Packages: packages, Couplings: map[balance.Ends]bool{}, OnlyRead: map[balance.Ends]bool{}, Lacking: map[balance.Ends]bool{}, Hidden: map[balance.Ends]bool{}}
 }
 
 // foundSince leaves out of what the configuration excludes and the revision lacks, in its note, what is there now: the files that no

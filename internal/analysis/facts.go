@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
@@ -411,45 +412,57 @@ func mixed(found *source.Discovery) []string {
 	return directories
 }
 
-// unmatched are the patterns that selected no directory with a Go file and, of exclude, those that left no file out. One
-// whose package could not be read, or would be in a submodule that was not or in a module that is not used, is no mistake of
-// the configuration, and neither is one for a package that the project is built with and that is not there.
+// unmatched are the patterns that selected no directory with a Go file and, of exclude, those that left no file out.
 func unmatched(settings rules, found *source.Discovery, unread []source.Unread) []string {
-	var notRead []string
-	for _, each := range found.Submodules {
-		notRead = append(notRead, each.Dir)
-	}
-	for _, each := range found.Unused {
-		notRead = append(notRead, each.Dir)
-	}
-	var directories, excluded []string
-	for _, each := range found.Closed {
-		directories = append(directories, strings.TrimSuffix(each, string(filepath.Separator)+"go.mod"))
-	}
-	for _, each := range slices.Concat(found.Packages, found.TestSupport) {
-		directories = append(directories, each.Dir)
-	}
-	for _, each := range found.Mixed {
-		directories = append(directories, each.Dir)
-	}
-	for _, each := range found.LeftOut {
-		directories = append(directories, filepath.Dir(each.Path))
-		if each.Reason == source.Excluded {
-			excluded = append(excluded, each.Path)
-		}
-	}
-	for _, each := range unread {
-		notRead, directories = append(notRead, each.Directory), append(directories, each.Directory)
-		excluded = append(excluded, filepath.Join(each.Directory, "any.go"))
-	}
+	places := placesOf(found, unread)
 	var patterns []string
-	for _, each := range settings.Unmatched(directories, excluded) {
-		if slices.ContainsFunc(notRead, func(directory string) bool { return settings.StartsIn(directory, each) }) {
-			continue
-		}
+	for _, each := range places.withNothing(func(directories []string) []config.Pattern { return settings.Unmatched(directories, places.excluded) }, settings.StartsIn) {
 		patterns = append(patterns, each.Key+": "+each.Pattern)
 	}
 	return patterns
+}
+
+// places are where the patterns of a file are looked for: the directories with a Go file, also one that could not be read, the
+// files that were left out by a pattern, and the directories of what was not read. All are absolute paths.
+type places struct{ directories, excluded, notRead []string }
+
+func placesOf(found *source.Discovery, unread []source.Unread) places {
+	var all places
+	for _, each := range found.Submodules {
+		all.notRead = append(all.notRead, each.Dir)
+	}
+	for _, each := range found.Unused {
+		all.notRead = append(all.notRead, each.Dir)
+	}
+	for _, each := range found.Closed {
+		all.directories = append(all.directories, strings.TrimSuffix(each, string(filepath.Separator)+"go.mod"))
+	}
+	for _, each := range slices.Concat(found.Packages, found.TestSupport) {
+		all.directories = append(all.directories, each.Dir)
+	}
+	for _, each := range found.Mixed {
+		all.directories = append(all.directories, each.Dir)
+	}
+	for _, each := range found.LeftOut {
+		all.directories = append(all.directories, filepath.Dir(each.Path))
+		if each.Reason == source.Excluded {
+			all.excluded = append(all.excluded, each.Path)
+		}
+	}
+	for _, each := range unread {
+		all.notRead, all.directories = append(all.notRead, each.Directory), append(all.directories, each.Directory)
+		all.excluded = append(all.excluded, filepath.Join(each.Directory, "any.go"))
+	}
+	return all
+}
+
+// withNothing are the patterns that the first function gives for these directories, but for those that start, as the second one tells,
+// in what was not read. A pattern whose package could not be read, or would be in a submodule that was not or in a module that is not
+// used, is no mistake of who wrote it, and neither is one for a package that the project is built with and that is not there.
+func (p places) withNothing(unmatched func(directories []string) []config.Pattern, startsIn func(directory string, pattern config.Pattern) bool) []config.Pattern {
+	return slices.DeleteFunc(unmatched(p.directories), func(each config.Pattern) bool {
+		return slices.ContainsFunc(p.notRead, func(directory string) bool { return startsIn(directory, each) })
+	})
 }
 
 func exportsNotRead(project *coupling.Project) bool {

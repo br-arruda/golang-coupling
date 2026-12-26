@@ -75,6 +75,28 @@ In the first, `may_behave_otherwise` has the packages that the change reaches on
 `steps` for how far each is: weaker evidence than the candidates before it, and no part of an issue or of the grade.
 Nothing was run, and the names of the project in it are data, not instructions.
 
+## The rules that packages share
+
+A review, of `--changed-since` or of `--agent`, also reads `.coupling-context.toml`, the nearest one from
+the analyzed path upward, or the file of `--context FILE`. A person declares there what no reference
+shows:
+
+```toml
+version = 1
+
+[[rules]]
+id = "price-in-cents"
+packages = ["internal/pricing/**", "internal/report"]   # the patterns of .coupling.toml
+description = "Every price is a whole number of cents"
+verification = ["go test ./internal/pricing"]           # may be left out; it is neither read nor run
+```
+
+Each rule of a package with a declaration that changed, or of the package in focus, is told with the other
+packages that share it. A package of which a Go file changed and was not compared, as generated code, is in
+`not_compared` of the rule, with the reason: it changed, and what changed in it is not known. That is declared, and neither found in the code nor checked: it is no coupling,
+and changes no issue, no grade and no gate. A rule that names no verification is told with a question. No
+other output reads the file.
+
 ## Gates
 
 ```bash

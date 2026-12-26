@@ -1,20 +1,14 @@
-// Package config reads what a project declares about itself in .coupling.toml: its subdomains, its overrides of
-// volatility, its thresholds and what to leave out.
+// Package config reads what a project declares about itself: in .coupling.toml its subdomains, its overrides of volatility, its
+// thresholds and what to leave out, and in .coupling-context.toml the rules that its packages share.
 package config
 
-import (
-	"path/filepath"
-	"slices"
-
-	"github.com/br-arruda/golang-coupling/internal/coupling"
-)
+import "github.com/br-arruda/golang-coupling/internal/coupling"
 
 // Config is the configuration of one analysis.
 type Config struct {
 	Thresholds Thresholds
 
-	analyzed string
-	file     string
+	place
 	declared settings
 }
 
@@ -22,11 +16,6 @@ type Config struct {
 type Thresholds struct {
 	MaxDependencies uint `toml:"max_dependencies"`
 	MaxDependents   uint `toml:"max_dependents"`
-}
-
-// File is the absolute path of the file that was read, or empty when none was found and the defaults apply.
-func (c *Config) File() string {
-	return c.file
 }
 
 // The terms of the model that the keys of the file stand for.
@@ -74,39 +63,9 @@ func (c *Config) Unmatched(directories, excluded []string) []Pattern {
 		if each.Key == "analysis.exclude" {
 			names = files
 		}
-		if c.StartsIn(c.analyzed, each) && !slices.ContainsFunc(names, patterns{each.Pattern}.selects) {
+		if c.selectsNone(each, names) {
 			unmatched = append(unmatched, each)
 		}
 	}
 	return unmatched
-}
-
-func (c *Config) namesOf(paths []string) []string {
-	names := make([]string, len(paths))
-	for i, path := range paths {
-		names[i] = c.nameOf(path)
-	}
-	return names
-}
-
-// StartsIn says whether what comes before the first wildcard of a pattern is in a directory, given as an absolute path.
-func (c *Config) StartsIn(directory string, pattern Pattern) bool {
-	start := filepath.FromSlash(fixedStart(pattern.Pattern))
-	if !filepath.IsAbs(start) {
-		start = filepath.Join(filepath.Dir(c.file), start)
-	}
-	relative, err := filepath.Rel(directory, start)
-	return err == nil && filepath.IsLocal(relative)
-}
-
-// nameOf is what the patterns see of an absolute path: with "/", the path from the directory of the configuration file,
-// which starts with ".." outside that directory. It is empty for what cannot be reached from there, as another volume
-// of Windows. Outside the directory it has the names of the directories on the way, so patterns.selects keeps the
-// wildcards from standing for them.
-func (c *Config) nameOf(path string) string {
-	relative, err := filepath.Rel(filepath.Dir(c.file), path)
-	if err != nil {
-		return ""
-	}
-	return filepath.ToSlash(relative)
 }
