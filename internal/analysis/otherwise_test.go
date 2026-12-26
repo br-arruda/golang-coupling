@@ -417,6 +417,38 @@ func TestANameIsOfAnyImportWhoseOwnNameIsNotKnown(t *testing.T) {
 	})
 }
 
+// Where the paths of two imports or more do not tell their names, neither do they tell one of these names from another.
+func TestOneNameInThePlaceOfAnotherIsAChangeWhereverNothingTellsWhichImportsTheyAreOf(t *testing.T) {
+	t.Parallel()
+	const goX, goY, goZ = `"example.org/ext/go-x"`, `"example.org/ext/go-y"`, `"example.org/ext/go-z"`
+	file := func(imports, uses, rest string) string {
+		return "import (\n\t" + strings.ReplaceAll(imports, "; ", "\n\t") + "\n)\n\nvar _ = " + uses + "\n\n" + rest
+	}
+	two := func(rest string) string { return file(goX+"; "+goY, "x.A + y.A", rest) }
+	three := func(rest string) string { return file(goX+"; "+goY+"; "+goZ, "x.A + y.A + z.A", rest) }
+	capitals := func(rest string) string { return file(`. "math"; `+goX+"; "+goY, "Pi + X.A + Y.A", rest) }
+	const lengths = "\n\nconst N = n\n\nvar L [n]int"
+	const told = "L" + unsure + ", N" + unsure + ", n" + inside
+	wantToldAs(t, map[string]changeOf{
+		"a parameter":               {was: two("func F(t x.T) {}"), is: two("func F(t y.T) {}"), want: "F" + others},
+		"a result of a method":      {was: two("type T struct{}\n\nfunc (T) M() (a x.T) { return }"), is: two("type T struct{}\n\nfunc (T) M() (a y.T) { return }"), want: "T.M" + others},
+		"a field":                   {was: two("type T struct{ F x.T }"), is: two("type T struct{ F y.T }"), want: "T.F" + others},
+		"what a struct embeds":      {was: two("type T struct{ x.T }"), is: two("type T struct{ y.T }"), want: "T.T" + others},
+		"the type of a variable":    {was: two("var V x.T"), is: two("var V y.T"), want: "V" + others},
+		"the value of a variable":   {was: two("var V = x.V"), is: two("var V = y.V"), want: "V" + unsure},
+		"a constant":                {was: two("const N = x.K"), is: two("const N = y.K"), want: "N" + others},
+		"a constant behind another": {was: two("const n = x.K" + lengths), is: two("const n = y.K" + lengths), want: told},
+		"the order of two":          {was: two("const n = x.K - y.K" + lengths), is: two("const n = y.K - x.K" + lengths), want: told},
+		"the length of an array":    {was: two("func F([x.K]int) {}"), is: two("func F([y.K]int) {}"), want: "F" + others},
+		"a body":                    {was: two("func F() { x.Do() }"), is: two("func F() { y.Do() }"), want: "F" + inside},
+		"with three imports":        {was: three("func F(t x.T) {}\n\nconst n = x.K" + lengths), is: three("func F(t z.T) {}\n\nconst n = z.K" + lengths), want: "F" + others + ", " + told},
+		"with capitals and a dot":   {was: capitals("func F(t X.T) {}\n\nconst n = X.K" + lengths), is: capitals("func F(t Y.T) {}\n\nconst n = Y.K" + lengths), want: "F" + others + ", " + told},
+		"none, for one import": {
+			was: file(goX, "x.A", "func F(t x.T) {}\n\nconst N = x.K"), is: file("x "+goX, "x.A", "func F(t x.T) {}\n\nconst N = x.K"),
+		},
+	})
+}
+
 // A value of a package outside the project is not read, so what rests on it through the declarations of the package has no value that
 // can be compared: when one of these changed, it may be another.
 func TestAValueThatIsNotKnownMayBeAnotherWhenWhatItRestsOnChanged(t *testing.T) {
