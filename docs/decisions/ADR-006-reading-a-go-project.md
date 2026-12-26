@@ -1,7 +1,7 @@
 # ADR-006 — How a Go project is read: types from source, with nothing compiled
 
 **Date:** 2026-12-24
-**Status:** Accepted — revised in place on 2026-12-24, after its review and story 12: the person chooses the reading of the packages outside the project, and a package belongs to the nearest module at or above it. Revised again after bug 91: a module of another repository below the analyzed one is of the project only where the build takes it from there. Revised again with bug 98: a generic type that grows with no end is found before the check, so that the reading ends. Revised again on 2026-12-25 with bugs 94, 101 and 102: a package below `testdata` that a read file imports is read, a `replace` names a directory in every form that Go takes, and each repository below the root is asked for its own sparse checkout. Revised again with bug 109: a package is read whole by the files that some choice of tags builds for the platform of the analysis. Revised again with story 120: a package that is wholly test support is set apart before the reading. Revised again with bug 94: a package that was not read, of a module that two importers put in different directories, is as volatile as the most volatile of these places.
+**Status:** Accepted — revised in place on 2026-12-24, after its review and story 12: the person chooses the reading of the packages outside the project, and a package belongs to the nearest module at or above it. Revised again after bug 91: a module of another repository below the analyzed one is of the project only where the build takes it from there. Revised again with bug 98: a generic type that grows with no end is found before the check, so that the reading ends. Revised again on 2026-12-25 with bugs 94, 101 and 102: a package below `testdata` that a read file imports is read, a `replace` names a directory in every form that Go takes, and each repository below the root is asked for its own sparse checkout. Revised again with bug 109: a package is read whole by the files that some choice of tags builds for the platform of the analysis. Revised again with story 120: a package that is wholly test support is set apart before the reading. Revised again with bug 94: a package that was not read, of a module that two importers put in different directories, is as volatile as the most volatile of these places. Revised again on 2026-12-26 with bug 150: the parser of the go command says whether a `go.mod` or a `go.work` parses, and a `replace` decides also with no requirement.
 
 ## Context
 
@@ -73,6 +73,9 @@ request, and for the history of the grade over several revisions.
   published version gives, as it does where the path has one module. What still changes when such a
   module comes or goes: the identifier of an issue in `--json`, and the import paths of the root
   module, which gain `(.)`; a comparison pairs the issues by directory.
+- A `replace` in the `go.work` or the `go.mod` decides also when the module that imports does not
+  require what it replaces: Go then names that module and says that only the requirement is lacking
+  (bug 150).
 - `vendor`, `testdata` and the directories whose name starts with `.` or `_` are not walked, and a
   symbolic link to a directory is never followed, as for the go command. A package is read whole
   when every file that some choice of tags builds for the platform of the analysis was read (bug
@@ -174,6 +177,12 @@ read the code.
    reading then finds what the toolchain finds. When that cannot be done (no `go`, modules not
    downloaded, a project that asks for a newer Go) the command fails and says why. It never falls
    back in silence: what is on a machine must not change the findings of a commit (contract).
+
+**The parser of the go command says whether a `go.mod` or a `go.work` parses (bug 150).** It is
+`golang.org/x/mod/modfile`, of v0.42.0 and under a BSD licence, so the tool refuses what Go refuses.
+A parser of our own was rejected, as it took the first of two `module` lines. A version that is the
+name of a branch is accepted, and a directory written with `\` is accepted on every system. Of 938
+real files, those of the eleven projects among them, it refuses none.
 
 **An error of types never stops a reading.** The references that were resolved are kept. A generic
 type that embeds an ever larger instance of itself is refused by Go, but its type checker looks for

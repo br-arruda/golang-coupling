@@ -15,6 +15,7 @@ FROM scratch
 COPY --from=system /system /
 ARG TARGETPLATFORM
 COPY $TARGETPLATFORM/golang-coupling /usr/local/bin/
+COPY LICENSE THIRD_PARTY_LICENSES /usr/share/licenses/golang-coupling/
 # By number, for a cluster that has to see that it is not root.
 USER 65532:65532
 WORKDIR /workspace

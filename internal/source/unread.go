@@ -37,6 +37,9 @@ const (
 	// MayBeOfAnother is a package that a module does not have here and that another one with its path has, where nothing tells of which of
 	// the two the import is.
 	MayBeOfAnother
+	// BehindGoMod is a package that is there, and that a go.mod in its directory, or between it and the one of its module, takes out of that
+	// module: Go finds nothing by its import path.
+	BehindGoMod
 )
 
 // asked is an import that no package of the project that was read explains.
@@ -47,7 +50,7 @@ type asked struct {
 
 // unreadIn is the code of the project that was asked for and that was not read, by directory.
 func (r *reader) unreadIn(found *Discovery) []Unread {
-	requirements := found.Requirements()
+	requirements, notParsed := found.Requirements(), found.NotParsed(nil)
 	var all []Unread
 	for each := range r.asked {
 		modulePath, isOfProject := found.moduleWith(each.importPath)
@@ -56,21 +59,28 @@ func (r *reader) unreadIn(found *Discovery) []Unread {
 		}
 		for _, module := range found.everyModuleAt(found.directoriesOf(modulePath, map[string]bool{each.from.ModulePath: true})) {
 			lacks := Unread{Directory: placeIn(module.Dir, modulePath, each.importPath), ImportPath: each.importPath}
-			switch {
-			case !isIn(found.Root, lacks.Directory), found.explains(lacks.Directory):
+			isBehind := found.isBehindGoMod(lacks.Directory, module)
+			if !isIn(found.Root, lacks.Directory) || !isBehind && found.explains(lacks.Directory) {
 				continue
+			}
+			switch {
 			case found.isClosed(lacks.Directory):
 				lacks.Why = InClosed
 			case r.isUndecided(each): // before what a go.mod requires: a version is of a path, and says nothing of which module with it is meant
 				lacks.Why = MayBeOfAnother
 			case requirements.arePublished(each.from, module):
 				lacks.Why = Published
+			case isBehind:
+				lacks.Why = BehindGoMod
+			}
+			if isBehind && (lacks.Why != BehindGoMod || isBelowOneOf(notParsed, lacks.Directory, module)) {
+				continue // it is not what the build takes, or the go.mod is told
 			}
 			all = append(all, lacks)
 		}
 	}
 	for _, place := range found.placesOfModules(r.asked) {
-		if _, isThere := found.modules[place]; isThere || !isIn(found.Root, place) || found.isInSubmodule(place) {
+		if _, isThere := found.modules[place]; isThere || !isIn(found.Root, place) || found.isInSubmodule(place) || slices.Contains(notParsed, filepath.Join(place, goModFile)) {
 			continue
 		}
 		lacks := Unread{Directory: place, Why: ModuleNotFound}
@@ -98,12 +108,27 @@ func compareUnread(a, b Unread) int {
 	return cmp.Or(cmp.Compare(a.Directory, b.Directory), cmp.Compare(a.Why, b.Why), cmp.Compare(a.ImportPath, b.ImportPath))
 }
 
+// isBehindGoMod says whether a directory has a package that a go.mod takes out of this module, which holds the directory.
+func (d *Discovery) isBehindGoMod(directory string, module Module) bool {
+	return slices.ContainsFunc(d.LeftOut, func(each LeftOut) bool {
+		return each.Reason == OutsideModules && filepath.Dir(each.Path) == directory && !strings.HasSuffix(each.Path, testSuffix) && mayDeclare(each.Path, isImportable)
+	}) || slices.ContainsFunc(d.Packages, func(each Package) bool { return each.Dir == directory && each.Module.Dir != module.Dir })
+}
+
+// isBelowOneOf says whether one of these go.mod files is between a directory and the one of its module.
+func isBelowOneOf(goMods []string, directory string, module Module) bool {
+	return slices.ContainsFunc(goMods, func(file string) bool {
+		at := filepath.Dir(file)
+		return filepath.Base(file) == goModFile && at != module.Dir && isIn(module.Dir, at) && isIn(at, directory)
+	})
+}
+
 // explains says whether the discovery has something of this directory by which there is no package with its path. The test files
 // are no reason: they are no part of what another package imports.
 func (d *Discovery) explains(directory string) bool {
 	return d.isInSubmodule(directory) ||
 		slices.ContainsFunc(d.LeftOut, func(each LeftOut) bool {
-			return each.Reason != TestFile && filepath.Dir(each.Path) == directory && mayDeclare(each.Path, isImportable)
+			return each.Reason != TestFile && each.Reason != OutsideModules && filepath.Dir(each.Path) == directory && mayDeclare(each.Path, isImportable)
 		}) ||
 		slices.ContainsFunc(d.Mixed, func(each Mixed) bool { return each.Dir == directory }) ||
 		slices.ContainsFunc(d.Packages, func(each Package) bool { return each.Dir == directory }) // of a module with another path

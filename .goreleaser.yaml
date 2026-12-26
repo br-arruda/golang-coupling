@@ -27,12 +27,14 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-    files: [LICENSE, README.md]
+    # The second has the licences of the code of others that is in the binary, which ask to go with it.
+    files: [LICENSE, THIRD_PARTY_LICENSES, README.md]
 
 dockers_v2:
   - images: [ghcr.io/br-arruda/golang-coupling]
     tags: ["v{{ .Version }}", latest]
     platforms: [linux/amd64, linux/arm64]
+    extra_files: [LICENSE, THIRD_PARTY_LICENSES]
     labels:
       # The registry shows the image with the repository that this names.
       org.opencontainers.image.source: https://github.com/br-arruda/golang-coupling

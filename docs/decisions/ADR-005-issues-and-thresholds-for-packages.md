@@ -776,20 +776,49 @@ compares nothing. Where the checkout in the directory is sparse and leaves out a
 missing, the message says so, with the command that writes every file: a working tree made by `git
 worktree add` from a sparse checkout is sparse by the same rules, and with a sparse index the git of
 2.56 no longer writes a file that the rules leave out when it is checked out by its path, as the
-tests of this story found in the workflow. It does not check the files besides: whether the
-generator ran, whether it was the right one, or whether a person wrote them. It names them in a
-note, and apart those that do not say that a tool wrote them, as such a file would make the issues
-of a change look old. A file that a filter of git changes is told as not known, except for line
-endings, `$Id$` and LFS. The command runs no program of the project and writes nothing there; the
-history, the configuration and the options are those of the comparison without the flag, and a
-`.coupling.toml` in the directory is not read. A prepared revision that does not parse is a revision
-as any other: it fails no gate by itself, and what it hides is not compared. In 6,000 random changes
-with the revision prepared, in the three states of the generated file, none is told wrongly as new,
-none wrongly as worse and none is left not compared, where without the flag 53 of 2,000 are wrongly
-worse with the file gone on both sides. Four things are refused or have to be there: a tracked file
-with a `working-tree-encoding` and a tracked file that the generator wrote again are told as
-changed, and a `go.work` that git ignores and a submodule that the checkout has must be in the
-directory.
+tests of this story found in the workflow.
+
+What git has is read as it was committed, in a submodule as at the top level. A file that a filter
+of git changes is told as not known, except for line endings, `$Id$` and LFS, and what was committed
+is read of it. Only the repository that is compared says which files have a filter: the
+configuration, the attributes and the replaced objects of a submodule in the directory excuse
+nothing, and a file that only they would explain is refused as changed. As first written a changed
+file of a submodule behind a filter was read from the directory, beside a note that said the
+opposite, as the review of round 27 found.
+
+The files besides are not checked: whether the generator ran, whether it was the right one, or
+whether a person wrote them. What a tracked link leads to is one of them when git does not have it,
+wherever it is, as git has only where the link leads. A note tells them, and sets apart those that
+do not say that a tool wrote them, as such a file would make the issues of a change look old: a Go
+file with no mark, and every `go.mod` and `go.work`, which have none and move packages between
+modules. Those set apart are never cut from the note, since the one that hides an issue may be any
+of them; the others may be only counted in a text, and `--json` has them all. The gate does not fail
+for them: a generator that leaves no mark is common, and the note is for the person to read. A mark
+is believed. As first written the target of a link was read with no word, a `go.mod` besides was not
+set apart, and the names were cut after the fifth, so that the gate passed on a real new issue with
+nothing that named the file which hid it.
+
+Where the code of the revision uses names that are not in the directory either, the issues that rest
+on them are not compared and fail no gate, and the note says to run the generator there and compare
+again. A pipeline has to stop at a generator that failed, as that of the README does.
+
+The command runs no program of the project and writes nothing there; the history, the configuration
+and the options are those of the comparison without the flag, and a `.coupling.toml` in the
+directory is not read. A prepared revision that does not parse is a revision as any other: it fails
+no gate by itself, and what it hides is not compared. In 6,000 random changes with the revision
+prepared, in the three states of the generated file and with links and files besides among their
+shapes, none is told wrongly as new, none wrongly as worse and none is left not compared, where
+without the flag 53 of 2,000 are wrongly worse with the file gone on both sides; and in the 197
+where a file besides changed what the gate says, the note named it each time. Four things are
+refused or have to be there: a tracked file with a `working-tree-encoding` and a tracked file that
+the generator wrote again are told as changed, and a `go.work` that git ignores and a submodule that
+the checkout has must be in the directory. And four limits stay: a generated module in a directory
+that the search passes over, as `./_g`, which a `replace` reached at the revision and that has moved
+since, is not read from the directory, and the note says that it had nothing to read at the
+revision; a `go.mod` left in a submodule that has none makes its module one that the project is not
+built with, with a note that does not name the file; a submodule with filtered files that the
+checkout lacks is refused, as nothing outside the directory vouches for the filter; and the objects
+of a submodule of the directory are not checked against their names.
 
 **The ratchet.** With `--check`, the comparison is a gate that fails only on an issue of the severity
 of `--fail-on` or above, High when it is not given, that is new or that rose to that severity since
@@ -800,30 +829,45 @@ ratchet fails only on new ones: on Grafana, 200 commits back, that fails for one
 a package that was already High.
 
 **No gate passes on code that could not be read whole (bug 150).** A gate that failed on sound code
-passed on the same code once it was broken: an error of syntax before a strong coupling, or a type
-on which the checker of Go panics, took the coupling out of the reading, as the review of round 25
-found. So `--check` fails, with or without `--baseline` and whatever its flags ask for, when code of
-now could not be read whole: a file that does not parse or whose build constraint does not, a
-package whose types could not be checked because the checker itself fails, or a directory with files
-of two packages. It exits with 1, as a gate that failed, and not with 2, since the command line is
-right. The reason is the note that every output has, and `--json` marks that note with
-`fails_check`. It is the rule by which `--check` refuses `--no-git`, for what could not be looked
-at. These do not fail a gate by themselves: a test; a file for another system, behind a tag, or left
-out by the configuration; a directory that is not walked or that cannot be opened; code that is in
-no module; a cycle of imports; errors of types alone, which most projects have since the packages
-outside are not read; and a package that is not there, which holds the grade at B. In a comparison,
-a revision that could not be read whole fails nothing: an issue that it hides is told as new, or as
-not compared when the names of the target were not found there, and the note of the revision says
-that an issue told as new may be an old one. On the eleven projects of validation nothing changed,
-as none has such code.
+passed on the same code once it was broken, as the reviews of rounds 25 and 26 found: an error of
+syntax, the marks of a merge in the `go.mod`, or an import that was removed took the coupling out of
+the reading. So `--check` fails, with or without `--baseline` and whatever its flags ask for, when
+code of now could not be read whole: a file that does not parse or whose build constraint does not;
+a `go.mod` or a `go.work` that Go refuses; a directory with files of two packages; a package with an
+error of types that comes from its own code; or a package on which the checker of Go itself fails.
+An error of types is of the code itself when no package and no file that was not read can explain
+it. None of the eleven projects of validation has one, so a project that builds does not fail by it.
+The gate exits with 1, as a gate that failed, and not with 2, since the command line is right. The
+reason is the note that every output has, and `--json` marks that note with `fails_check`. Of a
+`go.mod` that does not parse only the path of its module is taken, when it gives one and no other;
+when no module has a path, the command ends with the error and no report. It is the rule by which
+`--check` refuses `--no-git`, for what could not be looked at. These do not fail a gate by
+themselves: a test; a file for another system, behind a tag, or left out by the configuration; a
+directory that is not walked or that cannot be opened; code that is in no module; a cycle of
+imports; an error that a package from outside may explain; and a package that the code imports and
+that is not there, or that a `go.mod` of its own takes out of the module, which holds the grade at
+B. In a comparison, a revision that could not be read whole fails nothing: an issue that it hides is
+told as new, or as not compared when the names of the target were not found there, and the note of
+the revision says that an issue told as new may be an old one. On the eleven projects nothing
+changed.
+
+**The gate is no build.** It fails on what the tool sees that it could not read, and a pipeline runs
+`go build` before it. Some of what `go build` refuses fails no gate by itself: an import that no
+module gives, as `"store"` for `"ex.com/s/store"`; an import that nothing uses; a cycle of imports;
+and a `go.work` above the analyzed directory that does not parse. The first of them takes a coupling
+of the project out of the reading, and is not told: the reading does not know every `go.work` that a
+build may have, and a path that only a newer Go has in its standard library would fail the gate of a
+project that builds. Among about 4,600 imports between the modules of the eleven projects, there is
+none that the build does not give.
 
 **Code that could not be read whole holds the grade at B (bug 151).** A file that could not be read
-or parsed, its build constraint included, a directory with files of two packages, and a package on
-which the checker of Go fails: it is the same list that fails a gate, kept once, in the manifest, so
-that nothing can fail a gate and leave an A, or the reverse. As first written only the last of them
-held the grade, and a project of 12 couplings with a file that did not parse was an A beside a note
-that its couplings were unknown. None of the eleven projects of validation has such code, so no
-grade of them moves.
+or parsed, its build constraint included, a `go.mod` or a `go.work` that Go refuses, a directory
+with files of two packages, a package with an error of types of its own code, and a package on which
+the checker of Go fails: it is the same list that fails a gate, kept once, in the manifest, so that
+nothing can fail a gate and leave an A, or the reverse. As first written only the last of them held
+the grade, and a project of 12 couplings with a file that did not parse was an A beside a note that
+its couplings were unknown. None of the eleven projects of validation has such code, so no grade of
+them moves.
 
 **The series of a history.** `--history[=N]` grades the directory as it was at up to N commits, 12
 when no number is given: those of the first parents of `HEAD` in the window that changed what is

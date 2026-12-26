@@ -28,6 +28,36 @@ type Prepared struct {
 	MayDiffer []string
 	// Submodules are those that are there.
 	Submodules []string
+	// otherwise are the files that are taken for those of the revision and do not have the same bytes: MayDiffer, and what only a
+	// checkout writes so. What Git LFS gives is none, as its checksum is of the revision.
+	otherwise map[string]blob
+}
+
+// blob is a content in a repository.
+type blob struct {
+	of     Revision
+	object string
+}
+
+// Committed gives the content that git has of those of these files of the revision which the directory has with other bytes.
+func (p Prepared) Committed(files []string) (map[string][]byte, error) {
+	asked := map[Revision][]entry{}
+	for _, file := range files {
+		if has, ok := p.otherwise[file]; ok {
+			asked[has.of] = append(asked[has.of], entry{has.object, file})
+		}
+	}
+	committed := map[string][]byte{}
+	for of, entries := range asked {
+		contents, err := of.contentsOf(entries, "files to read")
+		if err != nil {
+			return nil, err
+		}
+		for i, each := range entries {
+			committed[each.path] = []byte(contents[i])
+		}
+	}
+	return committed, nil
 }
 
 // PreparedIn compares a directory, given by its absolute path, with the revision. It reads every file there, as what an index says of
@@ -37,7 +67,7 @@ func (r Revision) PreparedIn(directory string) (Prepared, error) {
 	if err != nil {
 		return Prepared{}, err
 	}
-	found, err := r.preparedIn(directory, as)
+	found, err := r.preparedIn(directory, r.Root, as)
 	if err == nil && len(found.Missing) > 0 && isMarked(directory) {
 		if there, err := checkoutOf(directory); err == nil { // it only tells more of what is missing
 			leftOut, err := there.leavesOut(found.Missing)
@@ -53,7 +83,9 @@ func isMarked(directory string) bool {
 	return err == nil
 }
 
-func (r Revision) preparedIn(directory string, as writing) (Prepared, error) {
+// preparedIn is PreparedIn for a revision of a repository that may be a submodule in that directory. The checkout is the one that is compared
+// with it, empty for none, and says which files go through a filter: the directory would excuse itself.
+func (r Revision) preparedIn(directory, checkout string, as writing) (Prepared, error) {
 	listed, err := r.listed()
 	if err != nil {
 		return Prepared{}, err
@@ -62,12 +94,12 @@ func (r Revision) preparedIn(directory string, as writing) (Prepared, error) {
 	if err != nil {
 		return Prepared{}, err
 	}
-	found := Prepared{Files: map[string]bool{}}
+	found := Prepared{Files: map[string]bool{}, otherwise: map[string]blob{}}
 	var links, files []entry
 	for _, each := range listed {
 		place := filepath.Join(directory, filepath.FromSlash(each.path))
 		if each.kind == ofSubmodule {
-			if err := found.addSubmodule(each.entry, place); err != nil {
+			if err := found.addSubmodule(each.entry, place, checkout); err != nil {
 				return Prepared{}, err
 			}
 			continue
@@ -89,7 +121,7 @@ func (r Revision) preparedIn(directory string, as writing) (Prepared, error) {
 			found.Changed = append(found.Changed, each.path)
 		}
 	}
-	err = errors.Join(r.compareLinks(&found, directory, links), r.compareFiles(&found, directory, files))
+	err = errors.Join(r.compareLinks(&found, directory, links), r.compareFiles(&found, directory, checkout, files))
 	for _, each := range [][]string{found.Missing, found.Changed, found.MayDiffer} {
 		slices.Sort(each)
 	}
@@ -110,7 +142,7 @@ func isAbsent(err error) bool {
 }
 
 // addSubmodule compares a submodule, when it is there, with the commit that the revision names.
-func (p *Prepared) addSubmodule(named entry, place string) error {
+func (p *Prepared) addSubmodule(named entry, place, checkout string) error {
 	if _, isThere := checkedOut(place); !isThere {
 		return nil
 	}
@@ -123,12 +155,21 @@ func (p *Prepared) addSubmodule(named entry, place string) error {
 		p.Changed = append(p.Changed, named.path)
 		return nil
 	}
-	inner, err := Revision{Root: place, Commit: named.object}.preparedIn(place, asCommitted{})
+	if checkout != "" {
+		checkout = filepath.Join(checkout, filepath.FromSlash(named.path))
+		if _, isThere := checkedOut(checkout); !isThere {
+			checkout = ""
+		}
+	}
+	inner, err := Revision{Root: place, Commit: named.object, asNamed: true}.preparedIn(place, checkout, asCommitted{})
 	if err != nil {
 		return err
 	}
 	for file := range inner.Files {
 		p.Files[named.path+"/"+file] = true
+	}
+	for file, has := range inner.otherwise {
+		p.otherwise[named.path+"/"+file] = has
 	}
 	for into, all := range map[*[]string][]string{&p.Missing: inner.Missing, &p.Changed: inner.Changed, &p.MayDiffer: inner.MayDiffer, &p.Submodules: inner.Submodules} {
 		for _, each := range all {
@@ -158,7 +199,7 @@ func (r Revision) compareLinks(found *Prepared, directory string, links []entry)
 // atOnce is how many files with another content than the one of git are held at the same time.
 const atOnce = 1000
 
-func (r Revision) compareFiles(found *Prepared, directory string, files []entry) error {
+func (r Revision) compareFiles(found *Prepared, directory, checkout string, files []entry) error {
 	if len(files) == 0 {
 		return nil
 	}
@@ -189,7 +230,7 @@ func (r Revision) compareFiles(found *Prepared, directory string, files []entry)
 		}
 	}
 	for some := range slices.Chunk(others, atOnce) {
-		if err := r.compareTexts(found, directory, some); err != nil {
+		if err := r.compareTexts(found, directory, checkout, some); err != nil {
 			return err
 		}
 	}
@@ -197,18 +238,20 @@ func (r Revision) compareFiles(found *Prepared, directory string, files []entry)
 }
 
 // compareTexts looks at files whose content is not that of git, for one that a checkout may have written so.
-func (r Revision) compareTexts(found *Prepared, directory string, files []entry) error {
+func (r Revision) compareTexts(found *Prepared, directory, checkout string, files []entry) error {
 	contents, err := r.contentsOf(files, "files to compare")
 	if err != nil {
 		return err
 	}
 	var changed []*candidate
 	for i, each := range files {
+		found.otherwise[each.path] = blob{r, each.object}
 		place := filepath.Join(directory, filepath.FromSlash(each.path))
 		if pointer := lfsPointer.FindStringSubmatch(contents[i]); pointer != nil { // what the filter gives is known without it
 			if checksumOf(place) != pointer[1] {
 				found.Changed = append(found.Changed, each.path)
 			}
+			delete(found.otherwise, each.path)
 			continue
 		}
 		text, err := regular.Read(place)
@@ -219,9 +262,11 @@ func (r Revision) compareTexts(found *Prepared, directory string, files []entry)
 			changed = append(changed, &candidate{Difference: Difference{Path: each.path}})
 		}
 	}
-	filtered, err := r.filteredAmong(slices.Clone(changed))
-	if err != nil {
-		return err
+	var filtered []*candidate
+	if checkout != "" {
+		if filtered, err = (Revision{Root: checkout}).filteredAmong(slices.Clone(changed)); err != nil {
+			return err
+		}
 	}
 	for _, each := range changed {
 		if slices.Contains(filtered, each) {

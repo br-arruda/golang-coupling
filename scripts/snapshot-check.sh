@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks what `goreleaser release --snapshot` left in dist/ and in Docker: that the binary of this machine and the image
-# answer the version, the commit and its date, and that the image reads the history of a project of another user that is
-# mounted read only. It removes the images.
+# answer the version, the commit and its date, that each archive and the image have the licences, and that the image reads the
+# history of a project of another user that is mounted read only. It removes the images.
 set -euo pipefail
 export LC_ALL=C # what is read here may have any byte, and by another language a tool may stop at one or leave its line out
 cd "$(dirname "$0")/.."
@@ -36,6 +36,12 @@ echo "The binary of the snapshot answers '$got'"
 
 of_image="$(docker run --rm "$image" --version)"
 [[ $of_image == "$want"* ]] || fail "The image of the snapshot answers '$of_image', want '$want'"
+for name in LICENSE THIRD_PARTY_LICENSES; do
+  docker run --rm --entrypoint cat "$image" "/usr/share/licenses/golang-coupling/$name" | cmp - "$name" || fail "The image of the snapshot has not $name as it is here"
+  for archive in dist/golang-coupling_*.tar.gz; do
+    tar -xOzf "$archive" "$name" | cmp - "$name" || fail "$archive has not $name as it is here"
+  done
+done
 [ "$(docker run --rm --entrypoint id "$image" -u)" != 0 ] || fail "The image of the snapshot runs as root"
 
 # The project is made here, and is no clone of this repository: what is checked out may be of any history. That of a pull

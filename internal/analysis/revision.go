@@ -133,7 +133,7 @@ func (a *Analysis) tellNotRead(now, unknown []string) {
 		return // the note is that of now
 	}
 	a.Manifest.Notes = slices.DeleteFunc(a.Manifest.Notes, func(each manifest.Note) bool {
-		return slices.Contains([]string{"packages-not-read", "directories-not-searched", "modules-not-found"}, each.Name)
+		return slices.Contains([]string{"packages-not-read", "packages-behind-a-go-mod", "directories-not-searched", "modules-not-found"}, each.Name)
 	})
 	only := slices.DeleteFunc(slices.Clone(a.notRead), func(each string) bool { return slices.Contains(now, each) || slices.Contains(unknown, each) })
 	if len(only) > 0 {
@@ -160,6 +160,7 @@ func (r *Revision) run(directory string, now *source.Discovery, past *past, told
 		return nil, err
 	}
 	got.Manifest.Notes = append(got.Manifest.Notes, r.notesOf(there, got.found, told)...)
+	got.Manifest.NameAll(ofNoRevision, there.taken.withoutUnused(got.found).prepared)
 	return got, nil
 }
 

@@ -21,8 +21,10 @@ type Module struct {
 	Path string
 	// Dir is the absolute path of its directory.
 	Dir string
-	// goMod is the text of its go.mod.
+	// goMod is the text of its go.mod, empty for one that does not parse.
 	goMod string
+	// notParsed is why Go refuses its go.mod, empty when it does not.
+	notParsed string
 	// declared is the path of the go.mod when Path is another one, and empty when it is that.
 	declared string
 }
@@ -69,7 +71,7 @@ func homesOf(directories []directory) (map[string]Module, error) {
 			continue
 		}
 		module, err := readModule(each.path)
-		if errors.Is(err, errNoPath) {
+		if errors.Is(err, errNoPath) || errors.Is(err, errNotParsed) {
 			continue
 		}
 		if err != nil {
@@ -89,8 +91,10 @@ func homesOf(directories []directory) (map[string]Module, error) {
 	return nil, err
 }
 
-// isInNone says whether an error is that no module holds the analyzed directory.
-func isInNone(err error) bool { return errors.Is(err, ErrNoModule) || errors.Is(err, errNoPath) }
+// isInNone says whether an error is that no module that is known holds the analyzed directory.
+func isInNone(err error) bool {
+	return errors.Is(err, ErrNoModule) || errors.Is(err, errNoPath) || errors.Is(err, errNotParsed)
+}
 
 // maxNames is how many names an error or a note writes.
 const maxNames = 5
@@ -171,7 +175,7 @@ func hasClosedGoMod(directory string) bool {
 		return false
 	}
 	_, err := readModule(directory)
-	return err != nil && !errors.Is(err, errNoPath)
+	return err != nil && !errors.Is(err, errNoPath) && !errors.Is(err, errNotParsed)
 }
 
 func readModule(directory string) (Module, error) {
@@ -180,22 +184,28 @@ func readModule(directory string) (Module, error) {
 	if err != nil {
 		return Module{}, unreadable(file, err)
 	}
-	path := declaredPath(string(content))
-	if path == "" {
+	path, why := declaredPath(string(content)), whyNotGoMod(string(content))
+	switch {
+	case path == "" && why != "":
+		return Module{}, fmt.Errorf("%s %w: %s", legible.Name(file), errNotParsed, why)
+	case path == "":
 		return Module{}, fmt.Errorf("%s %w", legible.Name(file), errNoPath)
+	case why != "":
+		return Module{Path: path, Dir: directory, notParsed: why}, nil
+	default:
+		return Module{Path: path, Dir: directory, goMod: string(content)}, nil
 	}
-	return Module{Path: path, Dir: directory, goMod: string(content)}, nil
 }
 
 // ModulePathIn is the path that the text of a go.mod declares, empty when it has none that can be read.
 func ModulePathIn(goMod string) string { return declaredPath(goMod) }
 
-// declaredPath is the path of the module directive of a go.mod, or empty when it has none that can be read.
+// declaredPath is the path of the module directive of a go.mod, or empty when it has none that can be read, or more than one, as with the marks
+// of a merge in it.
 func declaredPath(goMod string) string {
-	for _, words := range directives(goMod, "module") {
-		if len(words) > 0 && !strings.ContainsAny(words[0], "\"`") { // a quote that is left was never closed
-			return words[0]
-		}
+	all := directives(goMod, "module")
+	if len(all) != 1 || len(all[0]) == 0 || strings.ContainsAny(all[0][0], "\"`") { // a quote that is left was never closed
+		return ""
 	}
-	return ""
+	return all[0][0]
 }

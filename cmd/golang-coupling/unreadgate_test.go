@@ -47,11 +47,12 @@ var notReadWhole = map[string]struct {
 	more map[string]string
 	says string
 }{
-	"an error of syntax":                       {converting("", "int", "\ty := := 1\n"), nil, "1 file (app/a.go) could not be read or parsed, "},
-	"a type that has the conversion":           {withoutF(panicsWithIt), nil, "1 package (./app) has code whose types could not be checked, "},
-	"more such types than are taken out alone": {withoutF(fiveThatPanic + panicsWithIt), nil, "1 package (./app) has code whose types could not be checked, "},
-	"a package clause that is no such":         {strings.Replace(converting("", "int", ""), "package", "packag", 1), nil, "1 file (app/a.go) could not be read or parsed, "},
-	"a constraint that does not parse":         {"//go:build linux &&\n\n" + converting("", "int", ""), nil, "1 file (app/a.go) could not be read or parsed, "},
+	"an error of syntax":                            {converting("", "int", "\ty := := 1\n"), nil, "1 file (app/a.go) could not be read or parsed, "},
+	"a type that has the conversion":                {withoutF(panicsWithIt), nil, "1 package (./app) has code whose types could not be checked, "},
+	"more such types than are taken out alone":      {withoutF(fiveThatPanic + panicsWithIt), nil, "1 package (./app) has code whose types could not be checked, "},
+	"a package clause that is no such":              {strings.Replace(converting("", "int", ""), "package", "packag", 1), nil, "1 file (app/a.go) could not be read or parsed, "},
+	"a constraint that does not parse":              {"//go:build linux &&\n\n" + converting("", "int", ""), nil, "1 file (app/a.go) could not be read or parsed, "},
+	"an import with another name than the one used": {strings.Replace(converting("", "int", ""), "\"example.com", "st \"example.com", 1), nil, "1 package (./app) has errors of types, "},
 	"a file of another package beside it": {
 		converting("", "int", ""), map[string]string{"app/b.go": "package other\n"}, "1 directory (app) has files of more than one package, ",
 	},
@@ -220,7 +221,6 @@ var notOfTheAnalysis = map[string]map[string]string{
 	"a file in a vendor directory":       {"vendor/x/b.go": syntaxError},
 	"a file in a hidden directory":       {".cache/b.go": syntaxError},
 	"a file in no module":                {"outside/go.mod": "", "outside/b.go": syntaxError},
-	"errors of types":                    {"app/b.go": "package app\n\nvar x int = \"text\"\n\nvar y = missing\n"},
 	"a package outside the project":      {"app/b.go": "package app\n\nimport \"example.org/other\"\n\nvar X = other.Y.Z\n"},
 	"a cycle of imports":                 {"store/b.go": "package store\n\nimport \"example.com/shop/app\"\n\nvar _ = app.Of\n"},
 }
@@ -257,12 +257,13 @@ func calmShop(app string, more map[string]string) map[string]string {
 
 // heldAtB are how the reason of the grade tells each of notReadWhole, by its key there.
 var heldAtB = map[string]string{
-	"an error of syntax":                       "1 file(s) could not be read or parsed",
-	"a type that has the conversion":           "1 package(s) have code whose types could not be checked",
-	"more such types than are taken out alone": "1 package(s) have code whose types could not be checked",
-	"a package clause that is no such":         "1 file(s) could not be read or parsed",
-	"a constraint that does not parse":         "1 file(s) could not be read or parsed",
-	"a file of another package beside it":      "1 directory(ies) have files of more than one package",
+	"an error of syntax":                            "1 file(s) could not be read or parsed",
+	"a type that has the conversion":                "1 package(s) have code whose types could not be checked",
+	"more such types than are taken out alone":      "1 package(s) have code whose types could not be checked",
+	"a package clause that is no such":              "1 file(s) could not be read or parsed",
+	"a constraint that does not parse":              "1 file(s) could not be read or parsed",
+	"an import with another name than the one used": "1 package(s) have errors of types",
+	"a file of another package beside it":           "1 directory(ies) have files of more than one package",
 }
 
 func TestCodeThatCouldNotBeReadWholeGivesABAtBestInEveryOutput(t *testing.T) {

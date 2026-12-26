@@ -107,7 +107,9 @@ local web server for the interactive panel.
 ### Reading of the project
 
 - **Technology:** Go, with `go/parser`, `go/types` and `go/build` of the standard library: the types
-  come from the source, and nothing is compiled (ADR-006).
+  come from the source, and nothing is compiled (ADR-006). A `go.mod` and a `go.work` are read with
+  `golang.org/x/mod/modfile`, the parser of the go command, so that the tool refuses what Go
+  refuses.
 - **Runs on:** the same process.
 - **Responsibility:** finds the modules, the packages and the files of the project by walking its
   directories, for a fixed platform, and records each reference a package makes to another, with its

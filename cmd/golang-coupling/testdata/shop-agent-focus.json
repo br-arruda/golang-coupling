@@ -104,7 +104,11 @@
         "description": "1 file (\"internal/broken/b.go\") could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole.",
         "fails_check": true
       },
-      {"area": "type-errors", "description": "1 package (\"./internal/web\") has errors of types, so some of its references may be missing."},
+      {
+        "area": "type-errors",
+        "description": "1 package (\"./internal/web\") has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.",
+        "fails_check": true
+      },
       {"area": "outside-packages-not-read", "description": "The packages outside the project were not read, so references that pass through their types may be missing."}
     ],
     "blind_spots": [

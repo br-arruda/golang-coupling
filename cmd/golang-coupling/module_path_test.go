@@ -37,7 +37,7 @@ func suiteAt(t *testing.T) string {
 		commits = append(commits, gittest.Commit{At: present.AddDate(0, -3, 0), Files: maps.Clone(files)})
 	}
 	gittest.Import(t, root, commits...)
-	git(t, root, "reset", "--quiet", "--hard")
+	gittest.CheckOut(t, root)
 	git(t, root, "tag", "v1")
 	return root
 }

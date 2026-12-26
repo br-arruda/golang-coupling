@@ -46,7 +46,23 @@ func TestAPackageOfTheProjectThatIsImportedAndHasNoFileToReadIsUnread(t *testing
 		"one of two names":                {files: map[string]string{"web/web.go": importing("example.com/shop/gen"), "gen/x.go": "package gen\n", "gen/y.go": "package other\n"}},
 		"one in a submodule":              {files: map[string]string{"web/web.go": importing("example.com/shop/lib/in")}},
 		"one that is there by another path": {files: map[string]string{
-			"web/web.go": importing("example.com/shop/own"), "own/go.mod": "module example.com/own\n", "own/o.go": "package own\n"}},
+			"web/web.go": importing("example.com/shop/own"), "own/go.mod": "module example.com/own\n", "own/o.go": "package own\n"}, want: "apart own"},
+		"one with an empty go.mod": {files: map[string]string{
+			"web/web.go": importing("example.com/shop/own"), "own/go.mod": "", "own/o.go": "package own\n"}, want: "apart own"},
+		"one below an empty go.mod": {files: map[string]string{
+			"web/web.go": importing("example.com/shop/own/in"), "own/go.mod": "", "own/in/o.go": "package in\n"}, want: "apart own/in"},
+		"one with a go.mod that does not parse, which is told": {files: map[string]string{
+			"web/web.go": importing("example.com/shop/own"), "own/go.mod": "module a\nmodule b\n", "own/o.go": "package own\n"}},
+		"one with a go.mod and with files that are not built": {files: map[string]string{
+			"web/web.go": importing("example.com/shop/own"), "own/go.mod": "module example.com/own\n", "own/o_windows.go": "package own\n"}},
+		"one that is left out, with a go.mod": {files: map[string]string{
+			"web/web.go": importing("example.com/shop/left"), "left/go.mod": "module example.com/own\n", "left/x.go": "package left\n"}},
+		"one with an empty go.mod that nothing imports": {files: map[string]string{"own/go.mod": "", "own/o.go": "package own\n"}},
+		"one that only a test imports, with a go.mod": {files: map[string]string{
+			"web/web_test.go": importing("example.com/shop/own"), "own/go.mod": "", "own/o.go": "package own\n"}},
+		"one with a go.mod that a published version of the module has": {files: map[string]string{
+			"web/web.go": "package web\n", "tool/go.mod": "module example.com/tool\n\nrequire example.com/shop v1.0.0\n",
+			"tool/t.go": strings.Replace(importing("example.com/shop/own"), "web", "tool", 1), "own/go.mod": "", "own/o.go": "package own\n"}},
 		"one above the analyzed directory": {files: map[string]string{"web/web.go": importing("example.com/shop/gen")}, below: "web"},
 		"one of a module that was published": {files: map[string]string{
 			"go.mod": "module example.com/shop\n\nrequire example.com/shop/gen v1.0.0\n", "web/web.go": importing("example.com/shop/gen/in")}},
@@ -196,7 +212,7 @@ func unreadOf(found *source.Discovery, root string) string {
 	}
 	var all []string
 	for _, each := range reading.Unread {
-		why := map[source.UnreadReason]string{source.ModuleNotFound: "module ", source.InClosed: "closed ", source.Published: "published "}[each.Why]
+		why := map[source.UnreadReason]string{source.ModuleNotFound: "module ", source.InClosed: "closed ", source.Published: "published ", source.BehindGoMod: "apart "}[each.Why]
 		inside, err := filepath.Rel(root, each.Directory)
 		if err != nil {
 			inside = err.Error()
