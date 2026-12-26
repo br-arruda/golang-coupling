@@ -159,6 +159,7 @@ func (r *Revision) run(directory string, now *source.Discovery, past *past, told
 		return nil, err
 	}
 	got.Manifest.Notes = append(got.Manifest.Notes, r.notesOf(there, got.found, told)...)
+	got.Manifest.NameAll(ofNoRevision, there.taken.withoutUnused(got.found).prepared)
 	return got, nil
 }
 

@@ -33,6 +33,16 @@ type Revision struct {
 	Root string
 	// Commit is its whole name.
 	Commit string
+	// asNamed says that nothing that the repository was told to have in the place of an object is read, but the object with that name.
+	asNamed bool
+}
+
+// objects is git for a command that reads the objects of the revision.
+func (r Revision) objects(input string, arguments ...string) (string, error) {
+	if r.asNamed {
+		arguments = append([]string{"--no-replace-objects"}, arguments...)
+	}
+	return git(r.Root, input, arguments...)
 }
 
 // RevisionOf finds the commit that a person names, by its own name or by a branch, a tag or any other way that git knows,

@@ -124,7 +124,8 @@ func TestNothingOfTheCheckoutIsAddedToAPreparedRevision(t *testing.T) {
 	// The project forgot its generator there: that is told, and nothing is new for it.
 	changed := balance.Compare(then.Report, now.Report).SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 	lacks := noteNamed(then.Manifest, "names-not-at-the-revision")
-	if len(changed.New) != 0 || len(changed.NotCompared) != 1 || !strings.Contains(lacks, "(./gen)") || strings.Contains(lacks, "--baseline-tree") {
+	const remedy = " The directory of --baseline-tree does not have them either: if a tool generates them, it did not run there or it failed, so run it there and compare again."
+	if len(changed.New) != 0 || len(changed.NotCompared) != 1 || !strings.Contains(lacks, "(./gen)") || !strings.HasSuffix(lacks, remedy) || strings.Contains(lacks, "beside --baseline") {
 		t.Errorf("the comparison is %+v with the note %q, want one issue that is not compared", changed, lacks)
 	}
 	write(t, filepath.Join(base, "gen", "gen.go"), "package gen\n\nvar X int\n")
@@ -257,6 +258,160 @@ func TestTheSubmodulesOfAPreparedRevisionAreThoseOfTheCheckout(t *testing.T) {
 	if err == nil || !strings.HasSuffix(err.Error(), want) {
 		t.Errorf("the error is %v, want %s", err, want)
 	}
+}
+
+// The directory may have a file of a submodule otherwise than git has it, and may say itself that a filter explains it. What was committed is
+// read then, or the directory is refused: that file has what the change brought, which would look old.
+func TestAFileOfASubmoduleIsReadAsItWasCommittedWhateverThePreparedDirectorySays(t *testing.T) {
+	t.Parallel()
+	const (
+		reads  = "package x\n\nimport \"example.com/shop/rates\"\n\nfunc Do() { _ = rates.K /* $Id$ */ }\n"
+		writes = "package x\n\nimport \"example.com/shop/rates\"\n\nfunc Do() { _ = rates.K; rates.V = 1 }\n"
+		filter = "filter.word.clean"
+	)
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", ".coupling.toml": "[subdomains]\ncore = ['rates/**']\nsupporting = ['sub/**']\n", "rates/r.go": "package rates\n\nvar V int\n\nconst K = 1\n",
+	})
+	withSubmodule(t, repository, "sub", map[string]string{"x/x.go": reads, ".gitattributes": "*.go filter=word\n"})
+	inCheckout := filepath.Join(repository, "sub")
+	write(t, filepath.Join(inCheckout, "x", "x.go"), writes)
+	prepare := func(t *testing.T, has string) (base, sub string) {
+		t.Helper()
+		base = worktreeOf(t, repository, "HEAD")
+		git(t, base, "-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init")
+		sub = filepath.Join(base, "sub")
+		write(t, filepath.Join(sub, "x", "x.go"), has)
+		return base, sub
+	}
+	wantNew := func(t *testing.T, base string) (note string) {
+		t.Helper()
+		_, then, changed, _ := comparedFrom(t, repository, "HEAD", base)
+		if len(changed.New) != 1 || len(changed.NotCompared) != 0 {
+			t.Errorf("the comparison is %+v, want the write of the submodule as new", changed)
+		}
+		return noteNamed(then.Manifest, "prepared-not-known")
+	}
+	refused := func(t *testing.T, base string) {
+		t.Helper()
+		if err := readFrom(t, analysis.Options{Path: repository}, "HEAD", base); err == nil || !strings.Contains(err.Error(), ": 1 file is not as git has it (sub/x/x.go) there.") {
+			t.Errorf("the error is %v, want one that names the file", err)
+		}
+	}
+
+	base, sub := prepare(t, writes)
+	git(t, sub, "config", filter, "cat")
+	refused(t, base)
+
+	base, sub = prepare(t, writes)
+	git(t, sub, "add", "x/x.go")
+	git(t, sub, "commit", "--quiet", "--message", "the write")
+	git(t, sub, "replace", "HEAD~1", "HEAD")
+	git(t, sub, "checkout", "--quiet", "--force", "HEAD~1")
+	refused(t, base)
+
+	base, _ = prepare(t, strings.Replace(reads, "$Id$", "$Id: */; rates.V = 1 /* $", 1))
+	wantNote(t, wantNew(t, base), "")
+
+	git(t, inCheckout, "config", filter, "cat")
+	base, _ = prepare(t, writes)
+	wantNote(t, wantNew(t, base), "Whether 1 file of the revision (sub/x/x.go) in "+base+" is as git has it is not known, as only a filter of git, which is not started, would tell: what was committed was read.")
+}
+
+// shopThatNowWrites is a repository whose package app only read a constant of a core package at the revision, and writes a variable of it since,
+// which is a new issue. A file of the prepared directory with that write makes the issue look old. The files are more of the revision.
+func shopThatNowWrites(t *testing.T, files map[string]string) (repository string) {
+	t.Helper()
+	repository = repositoryOf(t, together(map[string]string{
+		"go.mod": "module example.com/shop\n", ".coupling.toml": "[subdomains]\ncore = ['rates/**']\nsupporting = ['app/**']\n", ".gitignore": "*.gen.go\n*.gtxt\n",
+		"rates/r.go": "package rates\n\nvar V int\n\nconst K = 1\n", "app/app.go": "package app\n\nimport \"example.com/shop/rates\"\n\nfunc Do() int { return rates.K }\n",
+	}, files))
+	write(t, filepath.Join(repository, "app", "now.go"), writesTheRate)
+	return repository
+}
+
+const writesTheRate = "package app\n\nimport \"example.com/shop/rates\"\n\nfunc init() { rates.V = 1 }\n"
+
+// wantTold compares the shop with the revision that was prepared, wants its issue to be new or taken for an old one, and wants this note.
+func wantTold(t *testing.T, repository, base string, isNew bool, want string) {
+	t.Helper()
+	_, _, changed, note := comparedFrom(t, repository, "HEAD", base)
+	if got := len(changed.New) == 1; got != isNew || len(changed.NotCompared) != 0 {
+		t.Errorf("the comparison is %+v, want an issue that is new: %t", changed, isNew)
+	}
+	wantNote(t, note, want)
+}
+
+// Git has where a link leads, and not what is there: that is of the prepared directory, as any other file that the revision does not have.
+func TestWhatALinkOfAPreparedRevisionLeadsToIsToldAsAFileOfTheDirectory(t *testing.T) {
+	t.Parallel()
+	outside := filepath.Join(realDirectory(t), "l.go")
+	write(t, outside, writesTheRate)
+	const made = "// Code generated by a tool. DO NOT EDIT.\n\n"
+	for name, test := range map[string]struct {
+		to, target, has, says string
+		isNew                 bool
+	}{
+		"to an ignored file":   {"../shared.gtxt", "shared.gtxt", writesTheRate, " 1 of these does not say that a tool wrote it (app/l.go), and an issue that rests on it is taken for one that the revision had.", false},
+		"to generated code":    {"../_out/l.gen.go", "_out/l.gen.go", made + writesTheRate, "", true},
+		"out of the directory": {outside, "", "", " 1 of these does not say that a tool wrote it (app/l.go), and an issue that rests on it is taken for one that the revision had.", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repository := shopThatNowWrites(t, nil)
+			linkIn(t, repository, "app/l.go", test.to)
+			if test.target != "" {
+				write(t, filepath.Join(repository, filepath.FromSlash(test.target)), "package app\n")
+			}
+			git(t, repository, "add", "app/l.go")
+			git(t, repository, "commit", "--quiet", "--message", "a link")
+			base := worktreeOf(t, repository, "HEAD")
+			if test.target != "" {
+				write(t, filepath.Join(base, filepath.FromSlash(test.target)), test.has)
+			}
+
+			wantTold(t, repository, base, test.isNew, "1 file that the revision does not have was read as part of it from "+base+", which the project prepared: app/l.go. "+
+				"1 of these is where a link of the revision leads (app/l.go)."+test.says)
+		})
+	}
+}
+
+func TestALinkOfAPreparedRevisionToAFileThatGitHasIsThatFileAsItWasCommitted(t *testing.T) {
+	t.Parallel()
+	const has = "package app\n\nimport \"example.com/shop/rates\"\n\nvar _ = rates.K /* $Id$ */\n"
+	repository := shopThatNowWrites(t, map[string]string{"shared/s.txt": has})
+	linkIn(t, repository, "app/l.go", "../to/s.txt")
+	linkIn(t, repository, "to", "shared")
+	git(t, repository, "add", "app/l.go", "to")
+	git(t, repository, "commit", "--quiet", "--message", "a link through another")
+	base := worktreeOf(t, repository, "HEAD")
+	write(t, filepath.Join(base, "shared", "s.txt"), strings.Replace(has, "$Id$", "$Id: */; func init() { rates.V = 1 } /* $", 1))
+
+	wantTold(t, repository, base, true, "")
+}
+
+// A file that says which modules there are moves the packages, and with them the issues, as much as code does. No tool marks one, and one of a
+// package that is not built is read as far as its mark.
+func TestEveryFileBesideAPreparedRevisionWithNoMarkOfAToolIsSetApart(t *testing.T) {
+	t.Parallel()
+	const made = "// Code generated by a tool. DO NOT EDIT.\n\n"
+	repository := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/shop\n", ".coupling.toml": "[subdomains]\ncore = ['**']\n", ".gitignore": "gen/\n",
+		"rates/r.go": "package rates\n\nvar V int\n", "rates/sub/x.go": "package sub\n\nimport \"example.com/shop/rates\"\n\nfunc init() { rates.V = 1 }\n",
+	})
+	write(t, filepath.Join(repository, "rates", "sub", "go.mod"), "module example.com/shop/rates/sub\n")
+	base := worktreeOf(t, repository, "HEAD")
+	wantTold(t, repository, base, true, "")
+
+	for name, content := range map[string]string{
+		"go.work": "go 1.24\n\nuse (\n\t.\n\t./rates/sub\n)\n", "rates/sub/go.mod": "module example.com/shop/rates/sub\n",
+		"gen/broken.go": made + "package\n", "gen/gen.go": made + "package gen\n", "gen/tagged.go": "//go:build never\n\n" + made + "package gen\n",
+		"gen/hand.go": "package gen\n\n" + made, "gen/zz_named.go": "package gen\n",
+	} {
+		write(t, filepath.Join(base, filepath.FromSlash(name)), content)
+	}
+	wantTold(t, repository, base, false, "7 files that the revision does not have were read as part of it from "+base+", which the project prepared: "+
+		"gen/broken.go, gen/gen.go, gen/hand.go, gen/tagged.go, gen/zz_named.go and 2 more. "+
+		"3 of these do not say that a tool wrote them (gen/hand.go, go.work, rates/sub/go.mod), and an issue that rests on them is taken for one that the revision had.")
 }
 
 func TestWhatASparseCheckoutLeavesOutIsNotReadOfAPreparedRevision(t *testing.T) {

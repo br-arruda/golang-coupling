@@ -126,14 +126,62 @@ func (r *Revision) takePrepared(now *source.Discovery, made revisionCopy) (taken
 	if err != nil {
 		return taken{}, err
 	}
-	for _, each := range besides {
-		if place := filepath.ToSlash(each.inside); r.prepared.Files[place] {
+	contents := make([]string, len(besides)) // of each, the file of the revision that it is, or that a link of the revision leads to
+	for i, each := range besides {
+		place := filepath.ToSlash(each.inside)
+		if r.prepared.Files[place] {
 			found.places[place] = true // a link, or a file of a submodule
-		} else {
-			found.prepared = append(found.prepared, pathFrom(r.root, filepath.Join(r.at.Root, each.inside)))
+			if contents[i], err = r.prepared.leadsTo(each.path); err != nil {
+				return taken{}, err
+			}
+		}
+		if contents[i] == "" {
+			name := pathFrom(r.root, filepath.Join(r.at.Root, each.inside))
+			found.prepared = append(found.prepared, name)
+			if found.places[place] {
+				found.behindLinks = append(found.behindLinks, name)
+			}
 		}
 	}
-	return found, made.add(besides)
+	committed, err := r.prepared.Committed(contents)
+	if err != nil {
+		return taken{}, err
+	}
+	for i := range besides {
+		if content, isOtherwise := committed[contents[i]]; isOtherwise {
+			besides[i].to, besides[i].content = besides[i].inside, content
+		}
+	}
+	if err := made.add(besides); err != nil {
+		return taken{}, err
+	}
+	for i, each := range besides {
+		if contents[i] != "" {
+			continue
+		}
+		isMarked, err := source.SaysGenerated(filepath.Join(made.root, each.inside))
+		if err != nil {
+			return taken{}, err
+		}
+		if !isMarked {
+			found.byHand = append(found.byHand, pathFrom(r.root, filepath.Join(r.at.Root, each.inside)))
+		}
+	}
+	return found, nil
+}
+
+// leadsTo gives the file of the revision that is read at a path of the directory, which may be a link, and empty for one that the revision
+// does not have.
+func (p *prepared) leadsTo(path string) (string, error) {
+	path, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	inside, err := filepath.Rel(p.directory, path)
+	if place := filepath.ToSlash(inside); err == nil && p.Files[place] {
+		return place, nil
+	}
+	return "", nil // also on another drive of Windows
 }
 
 // inputsOf are the files that the reading depends on, with those of the modules that are not part of the project, as the revision may be.
@@ -206,18 +254,6 @@ func (r *Revision) besides(made revisionCopy, isPassedOver func(inside string, i
 	return all, err
 }
 
-// notGenerated are the files of the prepared directory, besides those of the revision, that say nothing of a tool, as this reading found them.
-// They may be of the change itself, and the revision then has what came with it.
-func (t taken) notGenerated(there *source.Discovery) []string {
-	isByHand := map[string]bool{}
-	for _, pkg := range there.Packages {
-		for _, file := range pkg.Files {
-			isByHand[pathFrom(there.Root, file.Path)] = !file.Generated
-		}
-	}
-	return slices.DeleteFunc(slices.Clone(t.prepared), func(file string) bool { return !isByHand[file] })
-}
-
 // toldPrepared tells the files that the directory has besides those of the revision, empty when there is none.
 func (t taken) toldPrepared(in manifest.Naming) string {
 	if len(t.prepared) == 0 {
@@ -225,9 +261,13 @@ func (t taken) toldPrepared(in manifest.Naming) string {
 	}
 	told := fmt.Sprintf("%s read as part of it from %s, which the project prepared: %s.",
 		counted(len(t.prepared), "file that the revision does not have was", "files that the revision does not have were"), in.Name(t.preparedIn), source.FirstNames(in.All(t.prepared)))
+	if len(t.behindLinks) > 0 {
+		told += fmt.Sprintf(" %s (%s).",
+			counted(len(t.behindLinks), "of these is where a link of the revision leads", "of these are where links of the revision lead"), source.FirstNames(in.All(t.behindLinks)))
+	}
 	if len(t.byHand) > 0 {
 		told += fmt.Sprintf(" %s (%s), and an issue that rests on %s is taken for one that the revision had.",
-			counted(len(t.byHand), "of these does not say that a tool wrote it", "of these do not say that a tool wrote them"), source.FirstNames(in.All(t.byHand)),
+			counted(len(t.byHand), "of these does not say that a tool wrote it", "of these do not say that a tool wrote them"), strings.Join(in.All(t.byHand), ", "),
 			map[bool]string{true: "it", false: "them"}[len(t.byHand) == 1])
 	}
 	return told
