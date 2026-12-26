@@ -140,6 +140,7 @@ A person recorded these decisions in .coupling-context.toml. The reasons, the re
   What could not be checked for any decision:
     - new-issue, worsened-issue, cross-team: 1 package of the project (./internal/old) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; generate it, or analyze where it is generated or checked out.
     - new-issue, worsened-issue, cross-team: 1 file (internal/broken/b.go) could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole.
+    - new-issue, worsened-issue, cross-team: 1 name (Close in ./internal/web) is declared in no file that was read, so nobody knows to which packages it may lead: have the file that declares it there and read, as one that a tool generates, or correct the name or its import.
 
 To review: one-rate
   Reason: The rate is the same for every order until the law changes

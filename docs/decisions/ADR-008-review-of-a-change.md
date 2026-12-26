@@ -459,8 +459,8 @@ the three triggers and four places of the file, each on a repository in which th
 issue, and the run found a fourth way, a file behind a filter of git. With the fourth trigger as a
 column the table found a fifth, before any review: a file that did not change and that nobody reads
 for its uses, as generated code or one behind a build tag, may use a changed name that others own,
-and the decision was kept. It is told now, with the file named. The table has 28 reasons and 448
-cells: 11 to review, 184 not known and 253 kept.
+and the decision was kept. It is told now, with the file named. The table has 46 reasons and 736
+cells: 12 to review, 387 not known and 337 kept.
 
 A note about what was not read leaves not known only the decisions that it may bear on. Where it
 names packages that were read and of which not every reference is known — errors of types, names
@@ -475,6 +475,28 @@ left not known all the decisions of a project: 72 of 72 in a copy of Helm, where
 248 in Jaeger (1), 122 of 122 in Prometheus (3) and 324 of 324 in containerd (7). A go.mod that Go
 refuses and does not read to build the project hides no issue: what changed below it is told by its
 files.
+
+A name that nothing that was read declares bears on every decision, with the name, its package and
+what ends it told once. The type of such a name comes through an import of a file that is not there
+or was not read, or the file that uses it has lost its own import, so nothing that was found tells
+where it leads. The review of round 36 found a decision kept in a checkout that lacked a generated
+file, and to review where the file was; the rows of the table that would have caught it, the import
+in what was not read against each trigger and each place, all failed. It is looked for by the errors
+of types themselves, and not by the notes, so it is also seen in a module for a newer Go, beside a
+declaration that could not be checked, in a cycle and in a directory of several programs, and for a
+name that only a test, a file behind a build tag or one for another platform declares, or a file
+that the configuration leaves out. It is a name that stands alone, one before a dot when there are
+more of them than imports whose names nobody knows, a name of a package of the project, and a field
+or a method of a type with nothing from outside, also one that an interface asks for. It is not a
+wrong argument, a value of a wrong type or any other error between names that are declared, nor a
+name that an import from outside may give, as what is outside leads to no package here: the notes
+stay narrow for these. Two programs in one directory and a module for a newer Go have no hole of
+their own: each file there is read with its imports, so what a name of it leads to is among the
+packages that the note reaches. In the copies of Helm, Jaeger, Prometheus and containerd above, the
+answers with two programs are the same 1, 1, 3 and 7; with a file of a command or a client that lost
+an import all the decisions are not known, where 64, 14, 100 and 272 were. None of eleven projects
+that build has such a name. An import that nothing uses, beside a lost one, hides it, as it may be
+the one that gives the name.
 
 A changed file that is not Go makes `changed` not known where the patterns select its directory,
 with the file named: a decision may rest on anything there, as a schema. It touches no rule, which
@@ -517,6 +539,10 @@ outputs that judge give the same bytes with the files, with none and with broken
 owners are those of the files of the checkout, where GitHub takes the file of the branch that a pull
 request goes to, and the review says when the change has one of the files; a person and a team that
 has them read as two; and whether an owner exists or may write to the repository is not looked up.
+And a use through a type from outside the project is not seen, as `cur.Load().Reset()` with a `cur`
+of `atomic.Pointer[store.T]`, or `slices.MinFunc(...).Reset()`: nothing outside is read, not even Go
+itself. It cannot leave the answer not known, as nearly every project has such types, so each
+decision for which no use of others was found says it, in the text and in both documents.
 
 ## Alternatives considered
 

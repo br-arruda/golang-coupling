@@ -398,6 +398,7 @@ A person recorded these decisions in .coupling-context.toml. The reasons, the re
   What could not be checked for any decision:
     - new-issue, worsened-issue, cross-team: 1 package of the project (./internal/old) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; generate it, or analyze where it is generated or checked out.
     - new-issue, worsened-issue, cross-team: 1 file (internal/broken/b.go) could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole.
+    - new-issue, worsened-issue, cross-team: 1 name (Close in ./internal/web) is declared in no file that was read, so nobody knows to which packages it may lead: have the file that declares it there and read, as one that a tool generates, or correct the name or its import.
 
 To review: one-rate
   Reason: The rate is the same for every order until the law changes
@@ -825,10 +826,12 @@ evidence = ["docs/incidents/price.md"]
 - Code that was read and of which not every reference is known, as that of a package with errors of types, leaves
   not known only the decisions on the packages that it may reach: its own, those that use it, and those that any
   of these uses, however many steps away. Code that was not read at all may use any package, so it leaves them all
-  not known.
+  not known, and so does a name that nothing that was read declares, as that of a generated file that is not in the
+  checkout: make such files before the review.
 - `cross-team` is not known where the owners of a use are not, and where a file that nobody looked into, as generated
   code or a file behind a build tag, may have such a use: one that imports a package with a changed name and whose
-  owners are others, or one that changed, in the packages of the decision or in those that they use.
+  owners are others, or one that changed, in the packages of the decision or in those that they use. A use through a
+  type from outside the project, as `store.T` in `atomic.Pointer[store.T]`, is never found, which the decision says.
 - With `--focus`, the decisions about the package come with no answer, as nothing changed yet.
 - A decision excuses nothing. It hides no issue and changes no severity, no score, no grade and no gate.
 

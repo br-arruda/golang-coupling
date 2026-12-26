@@ -70,6 +70,8 @@ type Decision struct {
 	Missing []Missing
 	// Uncompared are its files that changed and were not compared, for which none of its triggers is missing.
 	Uncompared []Missing
+	// MissesThroughOutside says that CrossTeam is among the Checked, though a use through a type from outside the project was not looked for.
+	MissesThroughOutside bool
 }
 
 // Fired is a trigger with what fired it: packages when it is Changed, names when it is CrossTeam, and issues when it is another.
@@ -158,6 +160,8 @@ type Grounds struct {
 	Reach func(file string) (directories []string, isKnown bool)
 	// Now and Then are what was not read of each side.
 	Now, Then []manifest.Note
+	// ThroughOutside says that the project uses packages from outside it, whose types were not read.
+	ThroughOutside bool
 	// Within is where such a note of a side bears, nil when it bears on any package.
 	Within func(note manifest.Note, atRevision bool) *Within
 }
@@ -260,6 +264,7 @@ func (r *Review) answerTo(decision config.Decision, on Grounds, importers, uncom
 		missing = append(missing, Missing{Triggers: each.Triggers, Why: NotComparedWhole}, Missing{Triggers: each.Triggers, Why: UsesNotWhole})
 	}
 	of.settle(missing)
+	of.MissesThroughOutside = on.ThroughOutside && slices.Contains(of.Checked, config.CrossTeam)
 	return of, len(of.Changed)+len(files) > 0
 }
 

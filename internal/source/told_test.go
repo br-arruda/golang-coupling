@@ -207,6 +207,7 @@ func TestTheSameProjectIsToldTheSameWhereverItIs(t *testing.T) {
 			{File: "c/broken.go", Line: 3, Error: "expected 'IDENT', found '='"}, {File: "d/broken.go", Line: 3, Error: "expected 'IDENT', found '='"},
 		},
 		TypeErrors:     []source.TypeErrors{{Package: "m/a", Count: 1}, {Package: "m/e", Count: 2}},
+		Undeclared:     []source.Undeclared{{Package: "m/e", Names: []string{"missing"}}},
 		Cycles:         [][]string{{"m/a", "m/b"}},
 		OutsideNotRead: true,
 		MayUse:         map[source.Tie]bool{},

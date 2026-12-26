@@ -82,6 +82,20 @@ func ImportsNotRead(files []string) Note {
 	})
 }
 
+// NamesNowhere is the note of these names, each with the package that uses it, that no file that was read declares, now or at a revision.
+func NamesNowhere(names []string, atRevision bool) Note {
+	ends := "have {it} there and read, as one that a tool generates, or correct the name or its import"
+	if atRevision {
+		ends = "a revision whose code is whole ends this"
+	}
+	says := func(is, it, file string) string {
+		return "{names} " + is + " declared in no file that was read, so nobody knows to which packages " + it + " may lead: " + strings.Replace(ends, "{it}", file, 1)
+	}
+	return NoteOf("names-declared-nowhere", func(in Naming) string {
+		return in.listed(names, "name "+says("is", "it", "the file that declares it"), "names "+says("are", "they", "the files that declare them"))
+	})
+}
+
 // notesOf are the notes with these names and sentences that have something to tell.
 func notesOf(sentences func(in Naming) [][2]string) []Note {
 	var all []Note

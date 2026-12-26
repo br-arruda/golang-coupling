@@ -271,6 +271,22 @@ func TestChangedFilesWithImportsThatNobodyKnowsAreANoteOfTheirOwn(t *testing.T) 
 	}
 }
 
+func TestNamesThatNothingDeclaresAreANoteThatSaysWhatEndsIt(t *testing.T) {
+	const nobody = "declared in no file that was read, so nobody knows to which packages "
+	for want, test := range map[string]struct {
+		names      []string
+		atRevision bool
+	}{
+		"1 name (wire in ./app) is " + nobody + "it may lead: have the file that declares it there and read, as one that a tool generates, or correct the name or its import.":                    {[]string{"wire in ./app"}, false},
+		"2 names (kit in . and wire in ./app) are " + nobody + "they may lead: have the files that declare them there and read, as one that a tool generates, or correct the name or its import.": {[]string{"wire in ./app", "kit in ."}, false},
+		"1 name (wire in ./app) is " + nobody + "it may lead: a revision whose code is whole ends this.":                                                                                          {[]string{"wire in ./app"}, true},
+	} {
+		if got := NamesNowhere(test.names, test.atRevision); got.Name != "names-declared-nowhere" || got.Text != want || got.OnlyForFindings() {
+			t.Errorf("the note of %q is %+v, want %q", test.names, got, want)
+		}
+	}
+}
+
 func TestTheRootOfTheProjectIsNotReadAsItsParentInANote(t *testing.T) {
 	for _, names := range [][]string{{"."}, {".", "-old"}} {
 		for _, facts := range []Facts{{Mixed: names}, {TypeErrors: names}, {Unchecked: names}, {UnknownVolatility: names}, {ImportCycles: []string{". -> ./a -> ."}}} {

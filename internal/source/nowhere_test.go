@@ -1,0 +1,92 @@
+package source_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/source"
+)
+
+// The names lead nobody knows where: each has to be one that nothing that was read declares, and none that is only used in a wrong way or that an
+// import from outside the project may give.
+func TestTheNamesThatNothingThatWasReadDeclaresAreTold(t *testing.T) {
+	const (
+		shop    = "package store\n\ntype T struct{ N int }\n\nfunc New() *T { return nil }\n\nfunc (t *T) Reset() {}\n"
+		program = "package main\n\nimport \"m/store\"\n\nvar _ = store.New\n\n"
+		outside = "package main\n\nimport \"example.org/cobra\"\n\n"
+	)
+	for name, test := range map[string]struct {
+		text string
+		more map[string]string
+		want string
+	}{
+		"none":                                                  {program + "func main() { store.New().Reset() }\n", nil, ""},
+		"a function":                                            {program + "func main() { initialize().Reset() }\n", nil, "initialize"},
+		"a type, each name once":                                {program + "var a, b kit\n\nfunc main() {}\n", nil, "kit"},
+		"a value of a wrong type":                               {program + "var _ int = \"\"\n\nfunc main() { store.New(1) }\n", nil, ""},
+		"a lost import":                                         {"package main\n\nfunc main() { store.New().Reset() }\n", nil, "store"},
+		"beside one that has its name":                          {outside + "func main() { cobra.Run(); store.New() }\n", nil, "store"},
+		"beside one of another name":                            {outside + "func main() { snake.Run() }\n", nil, ""},
+		"more than the imports":                                 {outside + "func main() { snake.Run(); store.New() }\n", nil, "snake store"},
+		"beside one of Go":                                      {"package main\n\nimport \"math/rand/v2\"\n\nfunc main() { rand.Int(); store.New() }\n", nil, "store"},
+		"a name of a package":                                   {program + "func main() { store.Open() }\n", nil, "Open"},
+		"a method of a type of another":                         {program + "func main() { store.New().Open() }\n", nil, "Open"},
+		"a method that is asked for":                            {program + "var _ interface{ Open() } = store.New()\n\nfunc main() {}\n", nil, "Open"},
+		"one with another signature":                            {program + "var _ interface{ Reset(int) } = store.New()\n\nfunc main() {}\n", nil, ""},
+		"a type from outside may have":                          {outside + "type kit struct{ cobra.Kit }\n\nfunc main() { kit{}.Open() }\n", nil, ""},
+		"a name of a package from outside":                      {"package main\n\nimport c \"example.org/cobra\"\n\nfunc main() { c.Run() }\n", nil, ""},
+		"a method that is asked for in a file that is left out": {program + "var _ interface{ Open() } = store.New()\n\nfunc main() {}\n", map[string]string{"store/open.go": "//go:build prod\n\npackage store\n\nfunc (t *T) Open() {}\n"}, "Open"},
+		"of a type with one from outside whose name is known":   {"package main\n\nimport c \"example.org/cobra\"\n\ntype kit struct{ c.Kit }\n\nvar _ interface{ Open() } = kit{}\n\nfunc main() {}\n", nil, ""},
+		"of an interface with one from outside":                 {"package main\n\nimport c \"example.org/cobra\"\n\ntype kit interface{ c.Kit }\n\ntype opener interface{ Open() }\n\nvar one kit\n\nvar _ opener = one\n\nfunc main() {}\n", nil, ""},
+		"of a field that is one":                                {"package main\n\nimport c \"example.org/cobra\"\n\ntype kit interface{ c.Kit }\n\ntype opener interface{ Open() }\n\nvar one struct{ in struct{ kit kit } }\n\nvar _ opener = one.in.kit\n\nfunc main() {}\n", nil, ""},
+		"of what a call gives":                                  {"package main\n\nimport c \"example.org/cobra\"\n\ntype kit interface{ c.Kit }\n\ntype opener interface{ Open() }\n\nfunc one() kit { return nil }\n\nvar _ opener = one()\n\nfunc main() {}\n", nil, ""},
+		"of one that is given to a function":                    {"package main\n\nimport c \"example.org/cobra\"\n\ntype kit interface{ c.Kit }\n\ntype opener interface{ Open() }\n\nvar one kit\n\nfunc open(opener) {}\n\nfunc do() { open(one) }\n\nfunc main() {}\n", nil, ""},
+		"of one that is converted":                              {"package main\n\nimport c \"example.org/cobra\"\n\ntype kit interface{ c.Kit }\n\ntype opener interface{ Open() }\n\nvar one kit\n\nvar _ = opener(one)\n\nfunc main() {}\n", nil, ""},
+		"of one that a generic function takes":                  {"package main\n\nimport c \"example.org/cobra\"\n\ntype kit interface{ c.Kit }\n\ntype opener interface{ Open() }\n\nvar one kit\n\ntype in struct{}\n\nfunc (in) open(opener) {}\n\nfunc open[T opener](T) {}\n\nfunc do() { open(one); open[kit](one); in{}.open(one) }\n\nfunc main() {}\n", nil, ""},
+		"of one that a generic type takes":                      {"package main\n\nimport c \"example.org/cobra\"\n\ntype kit interface{ c.Kit }\n\ntype opener interface{ Open() }\n\ntype box[T opener] struct{}\n\nvar _ box[kit]\n\nfunc main() {}\n", nil, ""},
+		"of a type parameter from outside":                      {"package main\n\nimport c \"example.org/cobra\"\n\ntype kit interface{ c.Kit }\n\ntype opener interface{ Open() }\n\nfunc do[T c.Kit](one T) { var _ opener = one }\n\nfunc main() {}\n", nil, ""},
+		"of an interface with nothing from outside":             {"package main\n\nimport c \"example.org/cobra\"\n\ntype kit interface{ c.Kit }\n\ntype opener interface{ Open() }\n\nvar one interface{ Close() }\n\nvar _ opener = one\n\nfunc main() {}\n", nil, "Open"},
+		"of a type that is asserted":                            {"package main\n\nimport c \"example.org/cobra\"\n\ntype kit interface{ c.Kit }\n\ntype opener interface{ Open() }\n\ntype file struct{}\n\nvar one opener\n\nvar _ = one.(file)\n\nfunc main() {}\n", nil, "Open"},
+		"of which nothing is asked for":                         {outside + "type kit struct{ cobra.Kit }\n\nvar _ interface{ Open() } = kit{}\n\nfunc main() {}\n", nil, ""},
+		"but for one with a file more": {program + "func main() { store.Kit{}.Open() }\n", map[string]string{
+			"store/kit.go": "package store\n\nimport \"example.org/cobra\"\n\ntype Kit struct{ cobra.Kit }\n", "store/open.go": "//go:build prod\n\npackage store\n\nfunc (Kit) Open() {}\n",
+		}, "Open"},
+		"in a package of a cycle":            {program + "func main() {}\n", map[string]string{"a/a.go": "package a\n\nimport \"m/b\"\n\nfunc Do() { b.Do() }\n", "b/b.go": "package b\n\nimport \"m/a\"\n\nfunc Do() { a.Do(); initialize() }\n"}, "initialize"},
+		"in the other one, which goes first": {program + "func main() {}\n", map[string]string{"a/a.go": "package a\n\nimport \"m/b\"\n\nfunc Do() { b.Do(); initialize() }\n", "b/b.go": "package b\n\nimport \"m/a\"\n\nfunc Do() { a.Do() }\n"}, "initialize"},
+		"an import with a dot may give":      {"package main\n\nimport . \"example.org/cobra\"\n\nfunc main() { Open(); open() }\n", nil, "open"},
+		"no dot of a package that is":        {"package main\n\nimport . \"m/store\"\n\nfunc main() { New(); Open() }\n", nil, "Open"},
+		"one in a file that is left out":     {program + "func main() { store.Open() }\n", map[string]string{"store/open.go": "//go:build prod\n\npackage store\n\nfunc Open() {}\n"}, "Open"},
+		"a method in such a file":            {program + "func main() { store.New().Open() }\n", map[string]string{"store/open.go": "//go:build prod\n\npackage store\n\nfunc (t *T) Open() {}\n"}, "Open"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{"go.mod": "module m\n\ngo 1.27\n", "store/store.go": shop, "app/main.go": test.text}
+			for file, content := range test.more {
+				files[file] = content
+			}
+			var got []string
+			for _, each := range source.Read(find(t, write(t, files))).Undeclared {
+				got = append(got, each.Names...)
+			}
+			if strings.Join(got, " ") != test.want {
+				t.Errorf("the names are %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+// An import that may be of two modules has the couplings of both, so a name that one of them has leads where that one says.
+func TestANameThatOneOfTwoModulesHasIsDeclared(t *testing.T) {
+	const uses = "package use\n\nimport \"ex.com/m/store\"\n\nfunc Do() { store.Open() }\n"
+	for has, want := range map[string]int{"": 1, "a": 0, "b": 0} {
+		files := map[string]string{"c/go.mod": "module ex.com/c\n\nrequire ex.com/m v1.0.0\n", "c/use/use.go": uses}
+		for _, each := range []string{"a", "b"} {
+			files[each+"/go.mod"], files[each+"/store/s.go"] = "module ex.com/m\n", "package store\n"
+			if each == has {
+				files[each+"/store/s.go"] += "\nfunc Open() {}\n"
+			}
+		}
+		if got := source.Read(find(t, write(t, files))).Undeclared; len(got) != want {
+			t.Errorf("with the name in %q the names are %+v, want %d", has, got, want)
+		}
+	}
+}

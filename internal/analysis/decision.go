@@ -38,11 +38,11 @@ func (a *Analysis) Decide(of *review.Review, then *Analysis, comparison *balance
 		return
 	}
 	sides, grounds := []*source.Discovery{a.found}, review.Grounds{
-		Decisions: a.context.Decisions, Comparison: comparison, Now: a.Manifest.Notes, Crossed: owners.Crossed, NoOwners: owners.Note(),
+		Decisions: a.context.Decisions, Comparison: comparison, Now: a.notesForDecisions(false), ThroughOutside: a.reading.OutsideNotRead, Crossed: owners.Crossed, NoOwners: owners.Note(),
 		Selects: func(of config.Decision, directory string) bool { return a.selects(of.Packages, directory) },
 	}
 	if then != nil {
-		sides, grounds.Then = append(sides, then.found), then.Manifest.Notes
+		sides, grounds.Then = append(sides, then.found), then.notesForDecisions(true)
 	}
 	grounds.Packages = neighboursIn(sides...)
 	there := neighboursIn(a.found)
@@ -59,6 +59,22 @@ func (a *Analysis) Decide(of *review.Review, then *Analysis, comparison *balance
 		return a.within(note)
 	}
 	of.Decide(grounds)
+}
+
+// notesForDecisions are those of the analysis and, when it has a name that nothing declares, one that bears on every decision: a note that names
+// some packages bears where these are known to lead, and such a name may lead anywhere.
+func (a *Analysis) notesForDecisions(isRevision bool) []manifest.Note {
+	var names []string
+	shown := a.reading.Project.DisplayNames()
+	for _, of := range a.reading.Undeclared {
+		for _, name := range of.Names {
+			names = append(names, name+" in "+shown[of.Package])
+		}
+	}
+	if len(names) == 0 {
+		return a.Manifest.Notes
+	}
+	return append(slices.Clone(a.Manifest.Notes), manifest.NamesNowhere(names, isRevision))
 }
 
 // importsOfUnread gives the packages of now that a file names in its imports, or in a //go:linkname, which needs no import. One that is gone keeps no decision by itself.

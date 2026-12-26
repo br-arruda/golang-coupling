@@ -119,6 +119,8 @@ type unit struct {
 	alone []Untied
 	// missing are its files with names that were not found in the packages of the project that they are of.
 	missing []Untied
+	// notFound are these names.
+	notFound []string
 	// unfound are the names that the other packages use of it and that were not found in it, and unknown the number of their
 	// files of which nothing tells what they use of it.
 	unfound map[string]bool
@@ -146,6 +148,8 @@ type unit struct {
 	needsTests bool
 	// isWithTests says that it is a package with its test files, which is checked once all the others are read.
 	isWithTests bool
+	// undeclared are the names that Undeclared tells.
+	undeclared []string
 	// isManyPrograms says that more than one of its files is a program of its own.
 	isManyPrograms bool
 	// mistakes is the number of errors of types that its code has.
@@ -213,6 +217,7 @@ func (r *reader) readAll() {
 			checked := r.check(each)
 			r.describe(each, checked)
 			r.addReferences(each, checked)
+			each.undeclared = r.findUndeclared(each, checked)
 		}
 	}
 	r.settleNeeding()
@@ -241,6 +246,7 @@ func (r *reader) read(pkg *unit) {
 	if !pkg.isCut {
 		r.addReferences(pkg, checked)
 		pkg.mistakes = r.countMistakes(pkg, checked)
+		pkg.undeclared = r.findUndeclared(pkg, checked)
 		r.keepNeeding(pkg, checked)
 	}
 }

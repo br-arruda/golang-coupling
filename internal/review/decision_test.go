@@ -409,6 +409,35 @@ func TestADecisionComesBackWhenAChangedNameCrossesToOtherOwners(t *testing.T) {
 	}
 }
 
+// A use through a type from outside is never found, so a decision for which none was found says so, and no other does.
+func TestADecisionWithNoUseOfOthersSaysWhatIsNeverFound(t *testing.T) {
+	crossed := func(func(string) bool) ([]review.Crossed, []string) { return []review.Crossed{{Name: "Load"}}, nil }
+	for name, test := range map[string]struct {
+		triggers []config.Trigger
+		crossed  func(func(string) bool) ([]review.Crossed, []string)
+		outside  bool
+		want     bool
+	}{
+		"checked":                       {ofOthers, nil, true, true},
+		"with no package from outside":  {ofOthers, nil, false, false},
+		"a use was found":               {ofOthers, crossed, true, false},
+		"a decision on the issues only": {config.Triggers[1:3], nil, true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			on := groundsOf(test.triggers...)
+			on.ThroughOutside = test.outside
+			if test.crossed != nil {
+				on.Crossed = test.crossed
+			}
+			if got := decidedBy(changedPackages("store"), on).Told[0]; got.MissesThroughOutside != test.want {
+				t.Errorf("the decision is %+v, want it to say so: %t", got, test.want)
+			}
+		})
+	}
+}
+
+var ofOthers = []config.Trigger{config.CrossTeam}
+
 func TestWithNoOwnersTheTriggerOfOthersIsNotCheckedForAnyDecision(t *testing.T) {
 	on := groundsOf(config.CrossTeam)
 	on.Comparison, on.NoOwners = nil, &manifest.Note{Name: "owners-not-declared", Text: "No file says it."}

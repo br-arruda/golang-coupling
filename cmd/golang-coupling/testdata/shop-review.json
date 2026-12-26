@@ -781,6 +781,16 @@
       {
         "triggers": [
           "new-issue",
+          "worsened-issue",
+          "cross-team"
+        ],
+        "at_revision": false,
+        "area": "names-declared-nowhere",
+        "description": "1 name (Close in ./internal/web) is declared in no file that was read, so nobody knows to which packages it may lead: have the file that declares it there and read, as one that a tool generates, or correct the name or its import."
+      },
+      {
+        "triggers": [
+          "new-issue",
           "worsened-issue"
         ],
         "at_revision": true,

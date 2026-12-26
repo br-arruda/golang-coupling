@@ -260,6 +260,19 @@ func TestTheDocumentsTellWhatAPatternSelectedFromWhatWasMissingAtTheRevision(t *
 	}
 }
 
+func TestADecisionWithNoUseOfOthersSaysInEachOutputWhatIsNeverFound(t *testing.T) {
+	const limit = "A use through a type from outside the project, as store.T in atomic.Pointer[store.T], would not have been seen as one of other owners."
+	of := deciding()
+	kept := &of.Decided.Told[2]
+	kept.ReviewOn, kept.Checked, kept.MissesThroughOutside = config.Triggers[3:], config.Triggers[3:], true
+	expect(t, of, "  Checked, and nothing of it happened: cross-team\n  "+limit+"\n  Its packages that changed")
+	for flag, text := range map[string]string{"--json": written(t, ReviewJSON{Review: of}), "--agent": written(t, Agent{Review: of})} {
+		if got := onOneLine(t, text); strings.Count(got, `"checked_limit":"`+limit+`"`) != 1 || strings.Count(got, "checked_limit") != 1 {
+			t.Errorf("with %s the document is\n%s\nwant once in it\n%s", flag, got, limit)
+		}
+	}
+}
+
 func TestTheDocumentsHaveWhatWasMissingForTheDecisionsThatAreOnlyCounted(t *testing.T) {
 	of := deciding()
 	of.Decided.OthersMissing = []review.MissingOfOthers{{

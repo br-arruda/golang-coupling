@@ -163,10 +163,24 @@ func (r Review) decision(of review.Decision) string {
 	}
 	if len(of.Checked) > 0 {
 		checked = "  Checked, and nothing of it happened: " + inSentence(of.Checked) + "\n"
+		if of.MissesThroughOutside {
+			checked += "  " + throughOutside + "\n"
+		}
 	}
 	uncompared := listBelow("Its files that changed and were not compared, which does not bring it back:", listOf(of.Uncompared, r.uncomparedOf)...)
 	return title + reason + listBelow("What made it come back:", fired...) + listBelow("Could not be checked:", listOf(of.Missing, r.missing)...) +
 		checked + changed + uncompared + r.recorded(of.Decision)
+}
+
+// throughOutside is said of a decision for which no use of other owners was found, when such a use may be one that is never looked for.
+const throughOutside = "A use through a type from outside the project, as store.T in atomic.Pointer[store.T], would not have been seen as one of other owners."
+
+// limitOf is what the documents say of what was checked, empty when there is nothing to say.
+func limitOf(of review.Decision) string {
+	if of.MissesThroughOutside {
+		return throughOutside
+	}
+	return ""
 }
 
 // uncomparedOf tells files of a decision for which none of its triggers is missing.
@@ -342,7 +356,9 @@ type decisionDocument struct {
 	Fired   []firedDocument   `json:"came_back_by"`
 	Missing []missingDocument `json:"not_checked"`
 	Checked []config.Trigger  `json:"checked"`
-	Changed []namedDocument   `json:"changed_packages"`
+	// Limit is what was not looked for of what was checked.
+	Limit   string          `json:"checked_limit,omitempty"`
+	Changed []namedDocument `json:"changed_packages"`
 	// Uncompared are files that no trigger is missing for.
 	Uncompared []uncomparedFiles `json:"changed_files_not_compared"`
 	Declared   recordedDocument  `json:"declared"`
@@ -460,7 +476,7 @@ func (r Review) decidedDocument() *decidedDocument {
 		}),
 		Decisions: listOf(r.Decided.Told, func(of review.Decision) decisionDocument {
 			return decisionDocument{
-				ID: of.ID, Answer: of.Answer, Checked: listOf(of.Checked, same), Changed: listOf(of.Changed, neighbourNamed),
+				ID: of.ID, Answer: of.Answer, Checked: listOf(of.Checked, same), Limit: limitOf(of), Changed: listOf(of.Changed, neighbourNamed),
 				Fired: listOf(of.Fired, func(each review.Fired) firedDocument {
 					return firedDocument{each.Trigger, listOf(each.Packages, neighbourNamed), listOf(each.Issues, r.decidingIssue), listOf(each.Crossed, crossedOf)}
 				}),
@@ -518,6 +534,7 @@ type agentAnswer struct {
 	Fired      cutList[agentFired]           `json:"came_back_by"`
 	Missing    cutList[agentMissing]         `json:"not_checked"`
 	Checked    cutList[config.Trigger]       `json:"checked"`
+	Limit      string                        `json:"checked_limit,omitempty"`
 	Changed    cutList[string]               `json:"changed_packages"`
 	Uncompared cutList[agentUncomparedFiles] `json:"changed_files_not_compared"`
 }
@@ -587,7 +604,7 @@ func (a Agent) decided() *agentDecided {
 		},
 		Decisions: cutAt(maxAgentEntries, r.Decided.Told, func(of review.Decision) agentDecision {
 			return agentDecision{ID: legible.Cut(of.ID), Declared: agentRecordedOf(r.Decided.File, of.Decision), agentAnswer: &agentAnswer{
-				Answer: of.Answer, Checked: uncut(of.Checked, same), Changed: cutAt(maxAgentSharing, of.Changed, whereOf),
+				Answer: of.Answer, Checked: uncut(of.Checked, same), Limit: limitOf(of), Changed: cutAt(maxAgentSharing, of.Changed, whereOf),
 				Uncompared: cutAt(maxAgentEntries, of.Uncompared, func(each review.Missing) agentUncomparedFiles {
 					return agentUncomparedFiles{each.Why, each.Reason, cutAt(maxFiles, each.Names, legible.Cut)}
 				}),
