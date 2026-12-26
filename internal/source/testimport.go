@@ -10,7 +10,7 @@ import (
 func (r *reader) readTestImports(pkg *unit) {
 	positions := token.NewFileSet() // apart from the one of the source files, which stays in memory
 	for _, file := range pkg.tests {
-		tree, err := parser.ParseFile(positions, file, nil, parser.ImportsOnly|parser.SkipObjectResolution)
+		tree, err := parseFile(positions, file, parser.ImportsOnly|parser.SkipObjectResolution)
 		if err != nil {
 			continue
 		}

@@ -17,6 +17,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -424,7 +425,7 @@ func copyWith(copies func(directory, to string) (churn.PassedOver, error), at ch
 // text. When there is none, it is the parent of the repository, and no text.
 func moduleAbove(repository string) (directory string, goMod []byte) {
 	for at := filepath.Dir(repository); ; at = filepath.Dir(at) {
-		if text, err := os.ReadFile(filepath.Join(at, "go.mod")); err == nil {
+		if text, err := regular.Read(filepath.Join(at, "go.mod")); err == nil {
 			return at, text
 		}
 		if at == filepath.Dir(at) {

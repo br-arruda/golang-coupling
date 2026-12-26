@@ -11,6 +11,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -270,7 +271,7 @@ func (m *missing) tieWith(ties *ties) (tie tie, err error) {
 	if m.nested != "" {
 		m.to = m.inside // it is with the go.mod files and the mark of its repository
 	}
-	if m.content, err = os.ReadFile(m.path); err != nil {
+	if m.content, err = regular.Read(m.path); err != nil {
 		return tie, err
 	}
 	m.content = source.WithImports(m.content, func(path string) string {
@@ -317,7 +318,7 @@ func (c revisionCopy) add(files []missing) error {
 	for _, each := range files {
 		if each.to == "" { // as a go.mod, which is not tied to anything
 			each.to = each.inside
-			each.content, err = os.ReadFile(each.path)
+			each.content, err = regular.Read(each.path)
 		}
 		if err == nil {
 			err = root.MkdirAll(filepath.Dir(each.to), 0o700)

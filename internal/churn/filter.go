@@ -4,10 +4,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // lfsPointer finds what Git LFS commits in the place of a content, whose checksum it has.
@@ -70,7 +71,7 @@ func (r Revision) filteredAmong(files []*candidate) ([]*candidate, error) {
 
 // checksumOf is empty for a file that cannot be read.
 func checksumOf(file string) string {
-	opened, err := os.Open(file)
+	opened, err := regular.Open(file)
 	if err != nil {
 		return ""
 	}

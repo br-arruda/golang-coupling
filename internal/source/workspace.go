@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 const goWorkFile = "go.work"
@@ -27,7 +29,7 @@ type workspace struct {
 func workspacesOf(directories []directory) []workspace {
 	var found []workspace
 	for _, each := range directories {
-		if content, err := os.ReadFile(filepath.Join(each.path, goWorkFile)); err == nil {
+		if content, err := regular.Read(filepath.Join(each.path, goWorkFile)); err == nil {
 			found = append(found, workspace{directory: each.path, goWork: string(content), isOfAnother: each.isOfAnother})
 		}
 	}
@@ -41,7 +43,7 @@ func workspaceAbove(directory string) []workspace {
 			return nil // what is above the root is of another
 		}
 		directory = filepath.Dir(directory)
-		if content, err := os.ReadFile(filepath.Join(directory, goWorkFile)); err == nil {
+		if content, err := regular.Read(filepath.Join(directory, goWorkFile)); err == nil {
 			return []workspace{{directory: directory, goWork: string(content)}}
 		}
 	}

@@ -5,9 +5,12 @@ import (
 	"go/build"
 	"go/parser"
 	"go/token"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // File is a Go file to read.
@@ -59,6 +62,22 @@ var platform = build.Context{
 	Compiler:    "gc",
 	ToolTags:    toolTags(nil),
 	ReleaseTags: build.Default.ReleaseTags, // those of the Go that built this program
+	OpenFile: func(path string) (io.ReadCloser, error) {
+		file, err := regular.Open(path)
+		if err != nil {
+			return nil, err // and not a file that is nil
+		}
+		return file, nil
+	},
+}
+
+// parseFile is parser.ParseFile for a file that the project names.
+func parseFile(positions *token.FileSet, file string, mode parser.Mode) (*ast.File, error) {
+	text, err := regular.Read(file)
+	if err != nil {
+		return nil, err
+	}
+	return parser.ParseFile(positions, file, text, mode)
 }
 
 // Platform is the one that decides which files build, as a report shows it: "linux/amd64 with cgo".
@@ -73,20 +92,25 @@ const testSuffix = "_test.go"
 // notAPackage is the name that go/build keeps for a file that only documents a directory.
 const notAPackage = "documentation"
 
-// readFile reads a Go file up to its package clause, or gives the reason why it is left out.
+// readFile reads a Go file up to its package clause, or gives the reason why it is left out. What is no regular file, as a pipe, is not
+// opened: Go opens it, and builds nothing with it, so it cannot be read here whatever the file is, a test too.
 func readFile(directory, name string, excludes func(file string) bool) (*ast.File, Reason) {
 	file := filepath.Join(directory, name)
-	if strings.HasSuffix(name, testSuffix) {
+	isTest := strings.HasSuffix(name, testSuffix)
+	if isTest && regular.Check(file) == nil {
 		return nil, TestFile
 	}
 	if excludes(file) {
 		return nil, Excluded
 	}
 	builds, err := platform.MatchFile(directory, name)
-	if !builds && err == nil {
+	switch {
+	case isTest && err == nil: // its name leaves it out, whatever it is
+		return nil, TestFile
+	case !builds && err == nil:
 		return nil, NotBuilt
 	}
-	clause, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.PackageClauseOnly|parser.ParseComments)
+	clause, err := parseFile(token.NewFileSet(), file, parser.PackageClauseOnly|parser.ParseComments)
 	if err != nil {
 		return nil, Unreadable
 	}

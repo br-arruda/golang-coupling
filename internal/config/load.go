@@ -13,6 +13,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/br-arruda/golang-coupling/internal/legible"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // settings is the content of the file, which the keys of ADR-004 name.
@@ -81,7 +82,7 @@ func (notThere) Unwrap() error { return fs.ErrNotExist }
 // fill puts in the settings what the file declares. Its errors, and those of what it calls, go on from the name of the
 // file, as "does not exist".
 func (s *settings) fill(file string) error {
-	content, err := os.ReadFile(file)
+	content, err := regular.Read(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return notThere{}
 	}

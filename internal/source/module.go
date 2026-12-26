@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/legible"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // ErrNoModule is why there are no packages to find: no go.mod at the path, below it or above it.
@@ -175,7 +176,7 @@ func hasClosedGoMod(directory string) bool {
 
 func readModule(directory string) (Module, error) {
 	file := filepath.Join(directory, goModFile)
-	content, err := os.ReadFile(file)
+	content, err := regular.Read(file)
 	if err != nil {
 		return Module{}, unreadable(file, err)
 	}

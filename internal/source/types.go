@@ -169,7 +169,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 // mayDeclare says whether a file that was left out may be of the package of its directory, for which the function tells the names.
 // One that says another name is not, as a program that is only run by hand beside the package.
 func mayDeclare(file string, isOfPackage func(name string) bool) bool {
-	clause, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.PackageClauseOnly)
+	clause, err := parseFile(token.NewFileSet(), file, parser.PackageClauseOnly)
 	return err != nil || isOfPackage(clause.Name.Name)
 }
 
@@ -351,7 +351,7 @@ func (r *reader) parse(pkg *unit) []syntax {
 	pkg.unparsed = nil
 	var parsed []syntax
 	for _, file := range pkg.Files {
-		tree, err := parser.ParseFile(r.positions, file.Path, nil, mode)
+		tree, err := parseFile(r.positions, file.Path, mode)
 		if err != nil {
 			pkg.unparsed = append(pkg.unparsed, r.unparsed(file, tree, err))
 			r.lacksSome = true

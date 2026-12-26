@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/legible"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // Prepared is what a directory, which a project prepared to stand for a revision, has of it, by the paths from its root with "/".
@@ -164,7 +165,7 @@ func (r Revision) compareFiles(found *Prepared, directory string, files []entry)
 	var paths strings.Builder
 	for _, each := range files {
 		place := filepath.Join(directory, filepath.FromSlash(each.path))
-		opened, err := os.Open(place)
+		opened, err := regular.Open(place)
 		if err != nil {
 			return err // git would end at it, and tell only its number
 		}
@@ -210,7 +211,7 @@ func (r Revision) compareTexts(found *Prepared, directory string, files []entry)
 			}
 			continue
 		}
-		text, err := os.ReadFile(place)
+		text, err := regular.Read(place)
 		if err != nil {
 			return err
 		}
