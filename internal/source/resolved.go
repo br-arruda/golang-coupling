@@ -508,25 +508,27 @@ func (r *resolver) given(function ast.Decl) string {
 	return "(" + inOneLine(&ast.FuncType{Params: &ast.FieldList{}, Results: declared.Type.Results}) + ")"
 }
 
-// isStruct says whether a type of the package is one, written there or in what it is defined as.
-func (r *resolver) isStruct(name string, seen map[string]bool) bool {
-	if seen[name] {
-		return false
+// isStruct says whether a type of the package is one on each system, written there or in what it is defined as. It keeps what it finds,
+// where a name that is still looked at is none.
+func (r *resolver) isStruct(name string, found map[string]bool) bool {
+	if isOne, isKnown := found[name]; isKnown {
+		return isOne
 	}
-	seen[name] = true
-	return slices.ContainsFunc(r.textsOf(name), func(text string) bool {
+	found[name] = false
+	texts := r.textsOf(name)
+	found[name] = len(texts) > 0 && !slices.ContainsFunc(texts, func(text string) bool {
 		declaration, _ := r.parsed(text)
 		group, ok := declaration.(*ast.GenDecl)
 		if !ok || group.Tok != token.TYPE {
-			return false
+			return true
 		}
 		of := group.Specs[0].(*ast.TypeSpec).Type
 		if _, isWritten := of.(*ast.StructType); isWritten {
-			return true
+			return false
 		}
-		behind := ownerOf(of)
-		return behind != "" && r.isStruct(behind, seen)
+		return !r.isStruct(ownerOf(of), found)
 	})
+	return found[name]
 }
 
 // inOneLine is a node by its words, its signs and its literals, whatever lines and spaces it is printed with: the printer chooses these
