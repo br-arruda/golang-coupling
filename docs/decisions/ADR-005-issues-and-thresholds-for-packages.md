@@ -831,6 +831,14 @@ What it does not tell:
 
 - the volatility of what others use of a hub, which weighs High Afferent Coupling: the level that is
   compared is the one of the package;
+- that a file is of a template. Where one commit removes a package of a family and adds another of it, the files of the second have the names of
+  those of the first and most of their lines, and are told as come from there: `orders/repository.go` to `invoices/repository.go`,
+  `cmd/export/main.go` to `cmd/lint/main.go`, and, on the code of Grafana, 4 of the 5 files of `timeinterval` from `templategroup`,
+  whose 4 commits would be 6. Git calls some of them renames too, from 51% to 93% alike. The note is marked as inferred and says that they came "with
+  changes", and nothing is judged by it;
+- a move that a merge commit makes by itself, as the history reads no change of a merge; and one made in two commits, by which a file is
+  added in one and removed from where it was in another. Nothing says that they were missed. A comparison with a
+  revision before them has the move, as it reads the two trees;
 - a commit made on a branch beside the one that moved the file, and joined after it: it stays with the old
   directory. In six months of the eleven projects there is none, and in two years 7 files have one or two;
 - the move that a wide commit made is followed, and that commit counts for no package, as any wide one;
