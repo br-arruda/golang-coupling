@@ -30,6 +30,10 @@ it names and the `.coupling.toml` of the project. Three things are easy to misre
 - A volatility that is not known (no history, a shallow clone) is taken as the worst case, and the
   grade is then no A. Give the command its history instead of explaining the grade away.
 
+A comparison with a revision tells apart, as not compared, an issue that rests on generated code that
+git did not have. `--baseline-tree DIR` has it compared: see
+[the commands](../golang-coupling/commands.md).
+
 A note that ends with "a gate does not pass on code that could not be read whole" is about code, or a
 `go.mod`, that does not parse, or about code that has an error of types, is of two packages in one
 directory, or that Go cannot check. It also makes the grade a B at best, and the reason of the grade says

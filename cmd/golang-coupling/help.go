@@ -31,6 +31,11 @@ Code that could not be read whole also makes the grade a B at best, and the reas
 With --baseline, it analyzes the path also as it was at a revision of git, and prints what changed: the
 grade, the balance score of the couplings, and each issue that is new, resolved or worsened. It writes nothing
 in the repository.
+With --baseline-tree too, what git does not have of that revision, as the code that is generated, is read from
+a directory where the project made it again: the revision checked out there, with its own generator run. Every
+file that git has at the revision has to be there as git has it, or the command names what is not and exits
+with 1. Without the flag, that code is taken as it is now. The command runs nothing of the project, and writes
+nothing in the directory.
 With --check too, the gate is a ratchet: it fails only on an issue of the severity of --fail-on or above,
 High when it is not given, that is new or rose to that severity. One that only grew within the severity
 that it had is counted as worsened, and does not fail it. Code of now that could not be read whole does, and code

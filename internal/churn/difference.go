@@ -151,8 +151,7 @@ func (r Revision) leaveOutSame(found candidates, files []*candidate) error {
 	}
 	var paths strings.Builder
 	for _, each := range files {
-		// Between quotes, a path may have any character.
-		paths.WriteString(`"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(each.Path) + "\"\n")
+		paths.WriteString(quotedForGit(each.Path) + "\n")
 	}
 	list, err := gitOnFiles(r.Root, paths.String(), "hash-object", "--stdin-paths")
 	if err != nil {

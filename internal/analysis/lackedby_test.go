@@ -67,6 +67,9 @@ func TestTheNoteOfTheNamesThatTheRevisionLacksSaysWhereTheyAre(t *testing.T) {
 			_, then, _, _ := comparedWith(t, repository, "HEAD")
 
 			note := noteNamed(then.Manifest, "names-not-at-the-revision")
+			if names := strings.Contains(note, "--baseline-tree"); names != strings.HasSuffix(test.want, generated) {
+				t.Errorf("the note names the flag that has the generated code: %t, in\n%q", names, note)
+			}
 			if test.want == "" && note != "" || !strings.HasPrefix(note, start+test.want) && test.want != "" {
 				t.Errorf("the note is\n%q, want it to start with\n%q", note, start+test.want)
 			}
