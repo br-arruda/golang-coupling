@@ -441,15 +441,6 @@ func TestAnImportPathBelongsToTheModuleWithTheLongestPathThatHoldsIt(t *testing.
 	}
 }
 
-func find(t *testing.T, path string) *source.Discovery {
-	t.Helper()
-	project, err := source.Find(path, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return project
-}
-
 func modules(t *testing.T, root string, project *source.Discovery) []string {
 	t.Helper()
 	var lines []string
@@ -457,26 +448,6 @@ func modules(t *testing.T, root string, project *source.Discovery) []string {
 		lines = append(lines, each.Path+" in "+from(t, root, each.Dir))
 	}
 	return lines
-}
-
-// leavingOut is the rule of a caller that leaves out each file with one of these names.
-func leavingOut(names ...string) func(file string) bool {
-	return func(file string) bool {
-		return slices.Contains(names, file[strings.LastIndexAny(file, `/\`)+1:])
-	}
-}
-
-// Find gives the rule the paths as the system writes them, and a rule that reads only one of the two ways leaves out nothing
-// on the other system, where the test then reads the file and says something else.
-func TestARuleOfTheTestsLeavesOutAFileOnEverySystem(t *testing.T) {
-	for file, want := range map[string]bool{
-		`/home/me/shop/kit/left.go`: true, `C:\Users\me\shop\kit\left.go`: true, `C:/Users/me/shop\kit\left.go`: true, "left.go": true,
-		`/home/me/shop/kit/not-left.go`: false, `C:\Users\me\shop\kit\not-left.go`: false, `C:\Users\left.go\kit.go`: false, `/home/left.go/kit.go`: false,
-	} {
-		if got := leavingOut("left.go")(file); got != want {
-			t.Errorf("%s is left out: %t, want %t", file, got, want)
-		}
-	}
 }
 
 func TestTheNameOfADirectoryNeverBreaksTheLineOfAnError(t *testing.T) {

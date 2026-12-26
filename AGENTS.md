@@ -77,6 +77,7 @@ The command prints the report, or one of these in its place:
 | `internal/legible` | Writes a name so that a person can read it, whatever characters it has |
 | `internal/regular` | Reads a file that a project names, and opens nothing that is no regular file, as a pipe |
 | `internal/gittest` | Makes the repositories of the tests with few programs, and the git of a test act as the one of another machine or of another person; test support, in no build of the command |
+| `internal/projecttest` | Makes the Go projects of the tests, finds what they have, and asks the go command about them; test support, as the one above |
 | `internal/nametest` | Tells a test which names the system that it runs on takes for a file or a directory; test support, as the one above |
 | `internal/output` | Writes the answer: the texts and the documents |
 | `internal/web` | Serves the web panel: its pages, which are in the binary, the document that they show, the whole report, the lines of code around a place that the evidence of an issue names, and the same for the project as it was at a commit of the history |

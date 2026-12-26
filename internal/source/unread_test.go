@@ -203,6 +203,16 @@ func TestAPackageInADirectoryThatCannotBeReadIsToldWithTheDirectory(t *testing.T
 	}
 }
 
+func TestNothingIsToldAsNotReadByAReplaceOfAGoModThatDoesNotParse(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod": "module example.com/a\n\nrequire example.org/x v1.0.0\n\nreplace example.org/x => ./x\n\n<<<<<<< HEAD\n",
+		"a.go":   "package a\n\nimport \"example.org/x/y\"\n\nvar _ = y.Y\n",
+	})
+	if unread := source.Read(find(t, root)).Unread; len(unread) > 0 {
+		t.Errorf("what is told as not read is %+v, want nothing by a replace of a file that does not parse", unread)
+	}
+}
+
 // unreadOf reads the project whole and tells why each place was not read, with nothing in front of a package that was not found.
 func unreadOf(found *source.Discovery, root string) string {
 	excludes := func(file string) bool { return strings.HasPrefix(file, filepath.Join(root, "left")) }

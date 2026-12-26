@@ -77,14 +77,6 @@ func TestNothingIsGuessedOfAGoModThatDoesNotParse(t *testing.T) {
 	if !reflect.DeepEqual(got, []string{"a/go.mod"}) || !reflect.DeepEqual(packages, []string{"example.com/b"}) {
 		t.Errorf("with two paths in a go.mod below, %q do not parse and the packages are %q; want that one, and none of its packages", got, packages)
 	}
-
-	root := write(t, map[string]string{
-		"go.mod": "module example.com/a\n\nrequire example.org/x v1.0.0\n\nreplace example.org/x => ./x\n\n<<<<<<< HEAD\n",
-		"a.go":   "package a\n\nimport \"example.org/x/y\"\n\nvar _ = y.Y\n",
-	})
-	if unread := source.Read(find(t, root)).Unread; len(unread) > 0 {
-		t.Errorf("what is told as not read is %+v, want nothing by a replace of a file that does not parse", unread)
-	}
 }
 
 func TestAGoModOfNoCodeOfTheProjectIsNotToldAsNotParsed(t *testing.T) {

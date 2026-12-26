@@ -230,15 +230,6 @@ func TestAFileThatThePersonCannotOpenIsTold(t *testing.T) {
 	}
 }
 
-func leftOut(t *testing.T, root string, project *source.Discovery) []string {
-	t.Helper()
-	var lines []string
-	for _, each := range project.LeftOut {
-		lines = append(lines, from(t, root, each.Path)+": "+string(each.Reason))
-	}
-	return lines
-}
-
 func TestAFileBehindATagIsToldWithTheFewestTagsThatBuildIt(t *testing.T) {
 	for constraint, want := range map[string]string{
 		"enterprise":                                "enterprise",

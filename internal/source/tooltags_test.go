@@ -17,21 +17,6 @@ var setByGo = []string{
 	"goexperiment.regabiargs", "goexperiment.regabiwrappers", "goexperiment.sizespecializedmalloc",
 }
 
-// listedByGo is what the go command that runs the tests lists by this template for the platform of the analysis, whatever the
-// machine and the person choose, with these experiments of GOEXPERIMENT.
-func listedByGo(t *testing.T, root, experiments, template, pattern string) []string {
-	t.Helper()
-	command := exec.Command("go", "list", "-f", template, pattern)
-	command.Dir = root
-	command.Env = append(os.Environ(), "GOENV=off", "GOFLAGS=", "GOWORK=off", "GOOS=linux", "GOARCH=amd64", "GOAMD64=v1",
-		"CGO_ENABLED=1", "GOEXPERIMENT="+experiments)
-	output, err := command.Output()
-	if err != nil {
-		t.Fatalf("go list %s: %v", pattern, err)
-	}
-	return strings.Fields(string(output))
-}
-
 // knownToGo are the tags of all the experiments that this Go has, each of which has a file for when it is on and one for when
 // it is off.
 func knownToGo(t *testing.T) []string {
