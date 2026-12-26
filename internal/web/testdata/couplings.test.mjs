@@ -696,12 +696,13 @@ test('what is chosen again gets the focus, and the page does not go to its start
 
 test('the picture stays where it was moved to, also on the way back', async () => {
     const browser = await opened('#/couplings/');
-    await browser.scrollBox(browser.element('.picture').querySelector('.wide'), 0, 90);
+    browser.lays(inFrame(250));
+    await browser.scrollBox(browser.element('.picture').querySelector('.wide'), 0, 340);
     await browser.follow('#/couplings/?chosen=internal%2Fstore');
-    assert.equal(browser.element('.picture').querySelector('.wide').scrollLeft, 90);
+    assert.equal(browser.element('.picture').querySelector('.wide').scrollLeft, 340);
     await go(browser, '#/packages/tools');
     await browser.back();
-    assert.equal(browser.element('.picture').querySelector('.wide').scrollLeft, 90);
+    assert.equal(browser.element('.picture').querySelector('.wide').scrollLeft, 340);
 });
 
 test('a picture that is wider than its frame opens on the package that it is of, and one of a directory, which is of no package, at its start', async () => {
@@ -722,6 +723,123 @@ test('a picture that is wider than its frame opens on the package that it is of,
         assert.deepEqual([routeOf(box.attributes.href).chosen.chosen, isInFrame(browser, box)], [subject, true]);
         assert.ok(Math.abs((left + right) / 2 - width / 2) < 1 || [0, scrollWidth - width].includes(frame.scrollLeft), 'in the middle, or as near to it as the picture goes');
     }
+});
+
+test('the picture has in sight both ends of the line that is chosen, or the one that its row names first where it has no room for the two', async () => {
+    const SHADE = 24;
+    const BORDER = 1.5;
+    const seen = { both: 0, clear: 0, one: 0 };
+    for (const [query, width] of [['modules=shown&package=internal%2Fstore', 356], ['modules=shown&package=internal%2Fstore', 260], ['', 356], ['', 260], ['modules=shown', 320]]) {
+        const graph = small(query);
+        const browser = await opened('#/');
+        browser.lays(inFrame(width));
+        await go(browser, couplingsAddress(query));
+        const frame = () => browser.element('.picture').querySelector('.wide');
+        const boxOf = at => frame().querySelectorAll('.box').findLast(({ attributes }) => attributes.href === couplingsAddress(graph.query, { chosen: graph.nodes[at].path }));
+        for (const { from, to, direction } of graph.picture.couplings.map(at => graph.couplings[at])) {
+            const address = couplingsAddress(graph.query, { from: graph.nodes[from].path, to: graph.nodes[to].path });
+            for (const start of [0, 1000]) {
+                frame().scrollLeft = start;
+                await browser.touch(browser.element('.parts').querySelectorAll('li').map(row => row.querySelector('a')).find(link => link?.attributes.href === address));
+                const ends = (direction === 'out' ? [to, from] : [from, to]).map(at => boxOf(at).getBoundingClientRect());
+                const [left, right] = [Math.min(...ends.map(end => end.left)), Math.max(...ends.map(end => end.right))];
+                const what = `${address} from ${start} in ${width} px: ${left.toFixed(1)} to ${right.toFixed(1)}`;
+                const isWhole = end => end.left >= BORDER - 1 && end.right <= width - BORDER + 1;
+                if (right - left + 2 * BORDER + 1 <= width) {
+                    seen.both++;
+                    assert.ok(ends.every(isWhole), what);
+                } else if (right - left > width) {
+                    seen.one++;
+                    assert.ok(isWhole(ends[0]), `${what}, and the first is at ${ends[0].left.toFixed(1)}`);
+                }
+                if (right - left + 2 * BORDER + 2 * SHADE > width) {
+                    await browser.key('Escape');
+                    continue;
+                }
+                seen.clear++;
+                const sides = (frame().parent.attributes['data-more'] ?? '').split(' ');
+                if (sides.includes('left')) assert.ok(left - BORDER >= SHADE, `${what}, under the shade on the left`);
+                if (sides.includes('right')) assert.ok(right + BORDER <= width - SHADE, `${what}, under the shade on the right`);
+                await browser.key('Escape');
+            }
+        }
+    }
+    assert.ok(Object.values(seen).every(count => count >= 4), JSON.stringify(seen));
+});
+
+test('two ends that have room by little are both in sight, then with their borders, and then with the first clear of the shade', async () => {
+    const [SHADE, BORDER] = [24, 1.5];
+    const query = 'modules=shown&package=internal%2Fstore';
+    const graph = small(query);
+    const browser = await opened('#/');
+    let width = 1000;
+    browser.lays(node => inFrame(width)(node));
+    await go(browser, couplingsAddress(query));
+    const frame = () => browser.element('.picture').querySelector('.wide');
+    const placeOf = at => frame().querySelectorAll('.box').find(({ attributes }) => attributes.href === couplingsAddress(graph.query, { chosen: graph.nodes[at].path })).getBoundingClientRect();
+    let clear = 0;
+    for (const { from, to, direction } of graph.couplings.filter(each => ['in', 'out'].includes(each.direction))) {
+        const ends = () => (direction === 'in' ? [from, to] : [to, from]).map(placeOf); // the package of the page is the last
+        const [one, other] = ends();
+        const span = Math.max(one.right, other.right) - Math.min(one.left, other.left);
+        for (const more of [0, 1, 2, 3, 4, 5, 12, 27, 29, 34, 50, 52]) {
+            for (const start of [0, 1000]) {
+                width = Math.ceil(span) + more;
+                frame().scrollLeft = start;
+                await browser.follow(couplingsAddress(graph.query, { from: graph.nodes[from].path, to: graph.nodes[to].path }));
+                const [first, last] = ends();
+                const isLeft = first.left < last.left;
+                const [before, after] = isLeft ? [first.left, width - last.right] : [width - first.right, last.left];
+                const what = `${direction}, ${(width - span).toFixed(1)} px to spare: ${before.toFixed(1)} and ${after.toFixed(1)}`;
+                assert.ok(Math.min(before, after) > -1, what);
+                if (width - span >= 2 * BORDER + 1) assert.ok(Math.min(before, after) >= BORDER, what);
+                if (width - span >= 2 * BORDER + SHADE + 1 && frame().parent.attributes['data-more'].split(' ').includes(isLeft ? 'left' : 'right')) {
+                    clear++;
+                    assert.ok(before >= BORDER + SHADE, what);
+                }
+                width = 1000;
+                await browser.key('Escape');
+            }
+        }
+    }
+    assert.ok(clear > 4, `${clear}`);
+});
+
+test('on a narrow screen the link to the picture leads to both ends of the line that is chosen, and a press on a line moves no page', async () => {
+    const query = 'modules=shown&package=internal%2Fstore';
+    const graph = small(query);
+    const [START, END, WIDTH] = [1500, 440, 356]; // of the picture in the page, of the screen above the sheet, and of the frame
+    const browser = await opened('#/');
+    const inPicture = inFrame(WIDTH, START);
+    browser.lays(node => {
+        if (node.tag === 'aside') return { top: END, bottom: 800 };
+        if (node.attributes.id === 'picture') return { top: START - 60 - scrollY, bottom: START - 34 - scrollY, reach: () => scrollTo(0, START - 76) };
+        return inPicture(node);
+    });
+    await browser.narrow(true);
+    await go(browser, couplingsAddress(query));
+    const frame = () => browser.element('.picture').querySelector('.wide');
+    let [led, out] = [0, 0];
+    for (const { from, to } of graph.picture.couplings.map(at => graph.couplings[at])) {
+        const address = couplingsAddress(graph.query, { from: graph.nodes[from].path, to: graph.nodes[to].path });
+        const boxes = () => [from, to].map(at => frame().querySelectorAll('.box').find(({ attributes }) => attributes.href === couplingsAddress(graph.query, { chosen: graph.nodes[at].path })).getBoundingClientRect());
+        await browser.follow(address);
+        frame().scrollLeft = 0; // the person moved it
+        await browser.follow(couplingsAddress(graph.query, { from: graph.nodes[from].path, to: graph.nodes[to].path }, 'picture'));
+        led++;
+        assert.ok(boxes().every(({ left, right, top, bottom }) => left >= 0 && right <= WIDTH && top >= 0 && bottom <= END), `${address}: ${JSON.stringify(boxes())}`);
+        await browser.key('Escape');
+
+        const line = frame().querySelectorAll('.tie').find(({ attributes }) => attributes.href === address);
+        const { top } = line.getBoundingClientRect();
+        scrollTo(0, scrollY + top - 16); // the line begins where the screen does, and a box at its end may begin before that
+        const before = browser.scroll;
+        out += boxes().filter(box => box.top < 16).length;
+        await browser.touch(line);
+        assert.equal(browser.scroll, before, address);
+        await browser.key('Escape');
+    }
+    assert.ok(led >= 4 && out >= 4, `${led}, ${out}`);
 });
 
 test('another filter asks the server, and the filters stay open but on a narrow screen', async () => {

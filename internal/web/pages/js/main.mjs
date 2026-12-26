@@ -5,7 +5,7 @@ import * as impact from './impact.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
 import { keepLooks, placesIn } from './picture.mjs';
-import { bringInSight, bringInSightOfPicture, contentsAt, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, showInTable, signCuts, tablesAt, trimRoom } from './place.mjs';
+import { bringInSight, bringInSightOfPicture, contentsAt, drawnLinkTo, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, showInTable, signCuts, tablesAt, trimRoom } from './place.mjs';
 import { addressOf, askingAddress, routeOf } from './route.mjs';
 import { CONTENTS } from './report.mjs';
 import { search } from './search.mjs';
@@ -166,7 +166,7 @@ function render(how) {
         signCuts(content);
     }
     if (how === 'returned') putSheet(content, sheet ?? 0); // a reload gives the focus to its title, which may be in there
-    if (isNew) showInPicture(content, askingAddress(route, route.chosen));
+    if (isNew) showChosen();
     else if (picture !== undefined) putPicture(content, picture);
     if (isWriting) return;
     keepPlace();
@@ -191,11 +191,11 @@ function choose(from, route) {
     last = { route };
     drawChoice(shown);
     scrollTo(0, scroll);
-    const shownThere = showInPicture(content, askingAddress(route, route.chosen));
+    const shownThere = showChosen();
     signCuts(content);
     const opener = openerOf(route.chosen ? route : from);
     // A link above leads to the whole of a path; in the picture, what was pressed is there already, or a part of it.
-    const isPicked = opener?.closest('header') ? bringInSightOfPicture(content, shownThere, true) : opener?.closest('svg') && bringInSightOfPicture(content, shownThere.slice(-1));
+    const isPicked = opener?.closest('header') ? bringInSightOfPicture(content, shownThere, true) : opener?.closest('svg') && bringInSightOfPicture(content, shownThere.length ? [drawnLinkTo(content, askingAddress(route, route.chosen))] : []);
     if (!isPicked) bringInSight(content, opener);
     (whatIsChosen() ?? opener ?? content.querySelector('h1')).focus({ preventScroll: true });
     trimRoom(content);
@@ -209,6 +209,13 @@ function drawChoice(shown) {
     if (!isSame) return draw(open, false);
     choosing[last.route.view].chooseIn(content, panel, last.route, answerTo(last.route), screenNow());
     last.open = open;
+}
+
+/** Has in sight, in the picture, what the page has chosen, and gives it. */
+function showChosen() {
+    const { route } = last;
+    const { told } = answerTo(route);
+    return showInPicture(content, askingAddress(route, route.chosen), told && route.chosen ? choosing[route.view].endsInPicture?.(told, route.chosen) : []);
 }
 
 const whatIsChosen = () => content.querySelector('.topic')?.querySelector('h2');
@@ -241,7 +248,7 @@ function reach(section) {
     if (section === CONTENTS && !low.matches) return goToContents(heading);
     if (heading.localName !== 'a') heading.setAttribute('tabindex', '-1'); // for a section to which no page has a link
     heading.scrollIntoView();
-    const isBrought = section === PICTURE && whatIsChosen() && bringInSightOfPicture(content, showInPicture(content, askingAddress(last.route, last.route.chosen)), true);
+    const isBrought = section === PICTURE && whatIsChosen() && bringInSightOfPicture(content, showChosen(), true);
     const isOut = isBrought && heading.getBoundingClientRect().top < 0;
     (isOut ? content.querySelector('.picture').querySelector('.wide') : heading).focus({ preventScroll: true });
     markSection(content, section);

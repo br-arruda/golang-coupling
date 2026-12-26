@@ -153,6 +153,13 @@ test('each kind of line and of box differs by its width or its dashes, and not o
             for (const name of all(box, 'text')) assert.ok(contrast(colourOf(name), colourOf(all(box, 'rect')[0])) >= 4.5, `${text(name)} in ${box.attributes.class}, ${theme}`);
         }
     }
+    for (const box of boxesIn(page).filter(({ tag }) => tag === 'a')) {
+        const edgeOf = () => ['stroke', 'stroke-width'].map(name => looksIn('light')(all(box, 'rect')[0]).getPropertyValue(name)).join(' ');
+        const before = edgeOf();
+        box.isUnderPointer = true;
+        assert.equal(edgeOf(), isMarked(box) ? before : '#1f2328 2px', 'one that is chosen looks so under the pointer too');
+        assert.equal(before, isMarked(box) ? '#0969da 3px' : '#818b98 1px');
+    }
     const samples = all(byClass(page.content, 'key')[0], 'svg');
     assert.deepEqual(samples.slice(0, 3).map(sample => strokeOf(byClass(sample, 'line')[0])), ['2px none', '2px 6px 4px', '2px 6px 4px']);
     assert.equal(bandOf(samples[2]), '#0969da');
@@ -212,7 +219,25 @@ test('the first screen says what was not read at every width: with its sentence,
 
     const told = answerOf('large');
     delete told.not_read;
-    assert.deepEqual(inLine(await drawnAt('', { told, isNarrow: true })).map(link => link.split(' ->')[0]), ['Its page', 'The picture'], 'and there is no such link when all was read');
+    assert.deepEqual(inLine(await drawnAt('', { told, isNarrow: true })).map(link => link.split(' ->')[0]), ['Its page', 'The picture', 'About this answer'], 'and none says so when all was read');
+});
+
+test('the last link above leads to the section with the command at every width, and says so where the section tells what was not read', async () => {
+    const told = answerOf('large');
+    const read = answerOf('large');
+    delete read.not_read;
+    for (const screen of [{}, { isLow: true }, { isNarrow: true }]) {
+        for (const [each, words] of [[told, screen.isNarrow ? 'What was not read' : 'About this answer'], [read, 'About this answer']]) {
+            const { content } = await drawnAt('', { told: each, ...screen });
+            const above = all(byClass(all(content, 'header')[0], 'numbers')[0], 'a');
+            const toSection = above.filter(link => routeOf(link.attributes.href).section === 'about-this-answer');
+            assert.deepEqual(toSection.map(text), [words]);
+            assert.ok(toSection[0] === above.at(-1));
+            const section = content.querySelectorAll('section').find(({ attributes }) => attributes['aria-labelledby'] === 'about-this-answer');
+            assert.match(text(section), /^About this answer .*golang-coupling --impact/);
+            assert.equal(text(section).includes('A note of this run'), words === 'What was not read', 'the name is true of the section');
+        }
+    }
 });
 
 test('between the title of a list and its first package there is only the sentence of its order', async () => {
@@ -574,7 +599,7 @@ test('what was pressed in the picture has the focus again when it is closed, a b
             const inPicture = inFrame(width, start);
             const sheet = { top: 440, bottom: 800 };
             const browser = await opened(impactOf('pkg/chart/common'), () => told, node => (node.tag === 'aside' && screen < 1024 ? sheet : inPicture(node)));
-            browser.isWide(screen);
+            await browser.turnTo(screen);
             const picture = browser.element('.picture').querySelector('.wide');
             const pressed = [...picture.querySelectorAll('.box').filter(box => box.tag === 'a'), ...picture.querySelectorAll('.tie')];
             assert.equal(pressed.length, 2 * told.reached.length);
@@ -746,12 +771,12 @@ test('a box that is pressed in the picture has all the room that its path leaves
         await browser.touch(box);
         const { left, right } = box.getBoundingClientRect();
         const path = [...boxes().filter(isMarked), frame().querySelector('.is-subject')].map(each => each.getBoundingClientRect());
-        const free = width - (Math.max(...path.map(each => each.right)) - Math.min(...path.map(each => each.left)));
-        const want = free < 0 ? SHADE : Math.min(SHADE, free); // less than a pixel, as the picture moves by whole ones
+        const free = width - 3 - (Math.max(...path.map(each => each.right)) - Math.min(...path.map(each => each.left))); // of the borders
+        const want = free < -3 ? SHADE : Math.min(SHADE, free); // less than a pixel, as the picture moves by whole ones
         const { scrollLeft } = frame();
-        if (scrollLeft > 8) assert.ok(left > want - 1, `${box.attributes.href} is ${left} px from the shade on the left, of ${want}`);
-        if (whole - width - scrollLeft > 8) assert.ok(width - right > want - 1, `${box.attributes.href} is ${width - right} px from the shade on the right, of ${want}`);
-        if (free >= SHADE && free < 2 * SHADE) {
+        if (scrollLeft > 8) assert.ok(left - 1.5 > want - 1, `${box.attributes.href} is ${left} px from the shade on the left, of ${want}`);
+        if (whole - width - scrollLeft > 8) assert.ok(width - right - 1.5 > want - 1, `${box.attributes.href} is ${width - right} px from the shade on the right, of ${want}`);
+        if (free >= SHADE - 3 && free < 2 * SHADE) {
             clear.push(box);
             assert.doesNotMatch(frame().parent.attributes['data-more'], /right/, `${box.attributes.href}: the package that changes is at the end of the picture, and has no shade over it`);
         }
@@ -765,7 +790,13 @@ test('a box that is pressed in the picture moves neither end of its path off the
     const marked = () => [...boxes().filter(isMarked), frame().querySelector('.is-subject')].map(each => each.getBoundingClientRect());
     const sides = () => frame().parent.attributes['data-more'] ?? '';
     const outOf = ends => Math.max(-Math.min(...ends.map(({ left }) => left)), Math.max(...ends.map(({ right }) => right)) - width);
+    const withBorders = () => [...boxes().filter(isMarked), frame().querySelector('.is-subject')].map(each => {
+        const { left, right } = each.getBoundingClientRect();
+        const half = parseFloat(looksIn('light')(each.querySelector('rect')).getPropertyValue('stroke-width')) / 2;
+        return { left: left - half, right: right + half };
+    });
     let fits = 0;
+    const endedAt = new Map();
     for (const box of boxes().filter(({ tag }) => tag === 'a')) {
         for (const at of [0, 200, 409, 1000]) {
             frame().scrollLeft = at;
@@ -776,11 +807,16 @@ test('a box that is pressed in the picture moves neither end of its path off the
             if (Math.max(...ends.map(each => each.right)) - Math.min(...ends.map(each => each.left)) <= width) {
                 fits++;
                 assert.ok(outOf(ends) < 1, `${box.attributes.href} from ${at}: ${outOf(ends)} px of its path are out of sight`);
+                const span = Math.max(...ends.map(each => each.right)) - Math.min(...ends.map(each => each.left));
+                if (span + 4 <= width) assert.ok(outOf(withBorders()) <= 0, `${box.attributes.href} from ${at}: ${outOf(withBorders())} px of its border are out of sight`);
+                if (span + 3 + 48 > width) endedAt.set(box, [...endedAt.get(box) ?? [], frame().scrollLeft]);
             }
             await browser.key('Escape');
         }
     }
     assert.ok(fits > 10, `${fits} paths`);
+    assert.ok([...endedAt.values()].filter(ends => ends.length > 1).length > 3);
+    for (const [box, ends] of endedAt) assert.equal(new Set(ends).size, 1, `${box.attributes.href} has one place, and ended at ${ends}`);
 
     // The path has 24.2 px beside it, all of them on the sides of its two ends.
     const pressed = boxes().find(({ attributes }) => attributes.href?.endsWith('chosen=internal%2Fchart%2Fv3%2Flint'));
@@ -789,7 +825,7 @@ test('a box that is pressed in the picture moves neither end of its path off the
     await browser.scrollBox(frame(), 0, 409);
     assert.deepEqual([ends(), sides()], [['15.4', '8.8'], 'left']);
     await browser.touch(pressed);
-    assert.deepEqual([ends(), sides()], [['23.4', '0.8'], 'left'], 'a sign on the right would put a shade over the package that changes');
+    assert.deepEqual([ends(), sides()], [['22.4', '1.8'], 'left'], 'a sign on the right would put a shade over the package that changes');
     assert.equal(frame().parent.querySelector('.unseen').textContent, 'More of this picture is out of sight on the left.');
 });
 

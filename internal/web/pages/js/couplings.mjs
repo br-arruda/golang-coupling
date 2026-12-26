@@ -257,6 +257,15 @@ function chosenIn({ nodes, couplings, beyond }, asked) {
     return coupling ? { coupling } : null;
 }
 
+/** The addresses of the boxes at the two ends of the coupling that an address names, the one that its row names first before the other: in
+ *  the page of a package a row names only the other end. */
+export function endsInPicture(graph, asked) {
+    const { coupling } = chosenIn(graph, asked) ?? {};
+    if (!coupling) return [];
+    const { from, to, direction } = coupling;
+    return (direction === 'out' ? [to, from] : [from, to]).map(at => addressOfNode(graph, graph.nodes[at]));
+}
+
 /** Why what the address names is not here, and where it is when the project has it. */
 function whyNotChosen(panel, graph, { chosen, from, to }) {
     const named = path => panel.packages.find(each => each.path === path);
