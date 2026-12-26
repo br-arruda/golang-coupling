@@ -15,6 +15,9 @@ type differenceDocument struct {
 	Resolved  []comparedDocument `json:"resolved_issues"`
 	Worsened  []worsenedDocument `json:"worsened_issues"`
 	Unchanged int                `json:"unchanged"`
+	// LessSevere is there only when an issue of a package that is in another directory now has a lower severity. They are among those
+	// that Unchanged counts.
+	LessSevere []worsenedDocument `json:"less_severe_issues,omitempty"`
 	// NotCompared is there only when nobody knows what some packages were at the revision (balance.Comparison).
 	NotCompared []comparedDocument `json:"not_compared_issues,omitempty"`
 	// OfTestSupport is there only when what some resolved issues rest on is test support now (balance.Comparison). They have the
@@ -77,6 +80,7 @@ func (b *Baseline) difference(now evidence, current Summary) *differenceDocument
 		Resolved:      listOf(changed.Resolved, then),
 		Worsened:      listOf(changed.Worsened, now.worsened(namesOfNow)),
 		Unchanged:     changed.Unchanged,
+		LessSevere:    listOf(changed.LessSevere, now.worsened(namesOfNow)),
 		NotCompared:   listOf(changed.NotCompared, now.compared(namesOfNow)),
 		OfTestSupport: listOf(changed.OfTestSupport, then),
 		ScoreDelta:    deltaNumber(changed.ScoreDelta),

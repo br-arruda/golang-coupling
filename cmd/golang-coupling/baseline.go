@@ -49,7 +49,7 @@ func comparedWith(name string, revision *analysis.Revision, then, current *analy
 		Project:   then.Project,
 		Manifest:  then.Manifest,
 		CoChanges: then.CoChanges,
-		Comparison: balance.Compare(then.Report, current.Report).SetAside(then.Unsure, then.Project, current.Project, current.Limits).
+		Comparison: balance.Compare(then.Report, current.Report, then.Moves...).SetAside(then.Unsure, then.Project, current.Project, current.Limits).
 			SetTestSupportAside(then.Project, current.Project, current.Limits),
 	}
 }

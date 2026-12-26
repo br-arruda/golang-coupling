@@ -307,3 +307,67 @@ func TestTheComparisonSaysWhichPackagesAreInAnotherDirectoryWithTheirImportPaths
 		}
 	}
 }
+
+// A move is inferred, so it is told as such, and not again where the import path says the same.
+func TestTheComparisonSaysWhichPackagesCameFromAnotherDirectoryByTheirFiles(t *testing.T) {
+	of := func(directories ...string) *coupling.Project {
+		project := analyzed("x")
+		for _, directory := range directories {
+			pkg := coupling.Package{ImportPath: "x/" + strings.TrimPrefix(directory, "same:"), ModulePath: "x"}
+			project.AddPackage(pkg)
+			project.Describe(pkg, coupling.Traits{Directory: filepath.Join(filepath.FromSlash("/src/shop"), strings.Replace(directory, "same:", "new", 1))})
+		}
+		return project
+	}
+	move := func(was, now string) coupling.PackageMove { return coupling.PackageMove{Was: was, Now: now} }
+	const how = " Git keeps no moves: this is inferred, from the texts and the names of the files that the commits removed and added. " +
+		"An issue that neither the directories nor the import paths find there is looked for where the files were."
+	for _, test := range []struct {
+		was, now *coupling.Project
+		moves    []coupling.PackageMove
+		want     string
+	}{
+		{of("a"), of("b"), []coupling.PackageMove{move("./a", "./b")}, "1 package has most of its files from another directory than at the baseline (./b came from ./a)."},
+		{of("a"), of("b", "c", "d", "e"), []coupling.PackageMove{move("./a", "./b"), move("./a", "./c"), move("./a", "./d"), move("./a", "./e")},
+			"4 packages have most of their files from other directories than at the baseline (./b came from ./a, ./c came from ./a, ./d came from ./a and 1 more)."},
+		{of("a", "b"), of("same:a", "c"), []coupling.PackageMove{move("./b", "./c"), move("./a", "./newa")},
+			"1 package has most of its files from another directory than at the baseline (./c came from ./b)."},
+	} {
+		comparison := changed()
+		comparison.Project, comparison.Baseline.Project = test.now, test.was
+		comparison.Baseline.Comparison.Moves = test.moves
+		document := documentWith(test.now)
+		document.Manifest, document.Baseline = comparison.Manifest, &comparison.Baseline
+
+		expect(t, comparison, "\n  - "+test.want+how+"\n  - Only then.\n")
+		expect(t, ratchetOf(comparison, balance.High), "\n  - "+test.want+how+"\n  - Only then.\n")
+		if got := field(t, document, "diff"); !strings.Contains(got, `{"area":"packages-from-elsewhere","description":"`+test.want+how+`"},{"area":"b",`) {
+			t.Errorf("the difference is\n%s\nwant in its notes\n%s", got, test.want)
+		}
+	}
+}
+
+func TestEachOutputTellsTheIssuesThatAMoveMadeLessSevere(t *testing.T) {
+	comparison := changed()
+	god := balance.Issue{Kind: balance.GodPackage, Severity: balance.High, Source: in("internal/order").ImportPath, Target: "130 functions, 9 types", Score: 0.25}
+	low := god
+	low.Severity = balance.Low
+	comparison.Baseline.Comparison.LessSevere = []balance.Change{{Issue: low, Was: god}}
+	const line = "- [Low] (was High) God Package: ./internal/order → 130 functions, 9 types\n"
+	const why = "None is resolved: where its package is may be all that changed, as the commits made before a move count for the directory that had the files.\n"
+	text := "\nLess Severe Issues of Packages in Other Directories:\n  " + line + "  " + why
+
+	expect(t, comparison, text)
+	expect(t, ratchetOf(comparison, balance.High), text)
+	of := reviewWithIssues("internal/order")
+	of.Issues.Baseline.Comparison.LessSevere = comparison.Baseline.Comparison.LessSevere
+	expect(t, of, "\n  Less severe, of packages that are in other directories now:\n    "+line+"    "+why)
+	document := documentWith(comparison.Project)
+	document.Manifest, document.Baseline = comparison.Manifest, &comparison.Baseline
+	if got := field(t, document, "diff"); !strings.Contains(got, `"less_severe_issues":[{`) || !strings.Contains(got, `"baseline":{"id":`) {
+		t.Errorf("the difference is\n%s\nwant the issue among those that are less severe, with what it was", got)
+	}
+	if got := written(t, ReviewJSON{Review: of}); !strings.Contains(got, `"less_severe_issues": [`) {
+		t.Errorf("the document of the review is\n%s\nwant the issue among those that are less severe", got)
+	}
+}

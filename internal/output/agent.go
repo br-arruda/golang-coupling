@@ -118,6 +118,8 @@ type agentIssues struct {
 	New           cutList[agentIssue] `json:"new"`
 	Worsened      cutList[agentIssue] `json:"worsened"`
 	Resolved      cutList[agentIssue] `json:"resolved"`
+	// LessSevere is as in differenceDocument.
+	LessSevere *cutList[agentIssue] `json:"less_severe,omitempty"`
 	// NotCompared is there only when nobody knows what some packages were at the revision, as in differenceDocument.
 	NotCompared *cutList[agentIssue] `json:"not_compared,omitempty"`
 	// OfTestSupport is as in differenceDocument.
@@ -367,13 +369,22 @@ func (a Agent) issues() *agentIssues {
 		all := cutAt(maxAgentIssues, issues, tell)
 		return &all
 	}
+	var lessSevere *cutList[agentIssue]
+	if len(changed.LessSevere) > 0 {
+		all := cutAt(maxAgentIssues, changed.LessSevere, func(issue balance.Change) agentIssue {
+			document := ofNow(issue.Issue)
+			document.Was = issue.Was.Severity.String()
+			return document
+		})
+		lessSevere = &all
+	}
 	return &agentIssues{
 		AreOfRevision: a.Review.IssuesOfRevision,
 		Grades:        gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()},
 		ScoreDelta:    deltaNumber(changed.ScoreDelta),
 		New:           cutAt(maxAgentIssues, found.New, now), Worsened: cutAt(maxAgentIssues, found.Worsened, now),
 		Resolved: cutAt(maxAgentIssues, found.Resolved, then), Unchanged: changed.Unchanged,
-		NotCompared: apart(changed.NotCompared, ofNow), OfTestSupport: apart(changed.OfTestSupport, ofThen),
+		LessSevere: lessSevere, NotCompared: apart(changed.NotCompared, ofNow), OfTestSupport: apart(changed.OfTestSupport, ofThen),
 	}
 }
 

@@ -52,7 +52,8 @@ func (r Review) issues() string {
 			listBelow("Worsened"+where, r.attributed(found.Worsened, isApart, now)...),
 			listBelow("Resolved"+where, r.attributed(found.Resolved, isApart, then)...))
 	}
-	parts = append(parts, listBelow("Not compared, as nobody knows what they were at "+r.since()+":", r.attributed(unattributed(changed.NotCompared), false, now)...),
+	parts = append(parts, listBelow("Less severe, of packages that are in other directories now:", linesOfLessSevere(changed.LessSevere, now)...),
+		listBelow("Not compared, as nobody knows what they were at "+r.since()+":", r.attributed(unattributed(changed.NotCompared), false, now)...),
 		listBelow("Not resolved, as what they rest on is test support now and was not at "+r.since()+":", r.attributed(unattributed(changed.OfTestSupport), false, then)...))
 	return joined("", append(parts, listBelow("A review fails no pipeline. For a gate on what is new or rose in severity:", r.shown(r.gateCommand())))...)
 }
@@ -129,6 +130,8 @@ type issuesDocument struct {
 	New           []attributedDocument         `json:"new_issues"`
 	Worsened      []worsenedAttributedDocument `json:"worsened_issues"`
 	Resolved      []attributedDocument         `json:"resolved_issues"`
+	// LessSevere is as in differenceDocument.
+	LessSevere []worsenedDocument `json:"less_severe_issues,omitempty"`
 	// NotCompared is there only when nobody knows what some packages were at the revision, as in differenceDocument.
 	NotCompared []comparedDocument `json:"not_compared_issues,omitempty"`
 	// OfTestSupport is as in differenceDocument.
@@ -185,6 +188,7 @@ func (r Review) issuesDocument() *issuesDocument {
 		Worsened: listOf(found.Worsened, func(issue balance.Attributed) worsenedAttributedDocument {
 			return worsenedAttributedDocument{worsened(issue.Change), placed(issue)}
 		}),
+		LessSevere:    listOf(changed.LessSevere, worsened),
 		Resolved:      listOf(found.Resolved, on(then, namesOfThen)),
 		OfTestSupport: listOf(changed.OfTestSupport, then.compared(namesOfThen)),
 		NotCompared:   listOf(changed.NotCompared, now.compared(names)),

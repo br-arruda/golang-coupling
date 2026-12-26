@@ -56,6 +56,7 @@ func (c Comparison) Write(w io.Writer) error {
 		c.list("New Issues:", namesOf(c.Project), balance.NewOnes(changed.New)),
 		c.list("Resolved Issues:", namesOf(c.Baseline.Project), balance.NewOnes(changed.Resolved)),
 		c.list("Worsened Issues:", namesOf(c.Project), changed.Worsened),
+		c.lessSevere(),
 		notCompared,
 		c.ofTestSupport(),
 		c.closing(),
@@ -69,6 +70,21 @@ func (c Comparison) ofTestSupport() string {
 		return ""
 	}
 	return c.list("Issues Not Resolved, as What They Rest On Is Test Support Now:", namesOf(c.Baseline.Project), balance.NewOnes(issues))
+}
+
+// lessSevere tells the issues of packages in other directories that have a lower severity than they had, each one whatever its severity is
+// now, and is empty when there is none.
+func (c Comparison) lessSevere() string {
+	return section("Less Severe Issues of Packages in Other Directories:", linesOfLessSevere(c.Baseline.Comparison.LessSevere, namesOf(c.Project))...)
+}
+
+// linesOfLessSevere are none for no issue.
+func linesOfLessSevere(issues []balance.Change, names names) []string {
+	if len(issues) == 0 {
+		return nil
+	}
+	return append(listOf(issues, names.change), "None is resolved: where its package is may be all that changed, as the commits made before a move count for "+
+		"the directory that had the files.")
 }
 
 func (c Comparison) heading(title string) string {
@@ -125,8 +141,13 @@ func (b Baseline) notesOfPairs(current Summary, revision func(in manifest.Naming
 	if changes := current.Project.ModuleChanges(b.Project); len(changes) > 0 {
 		notes = append(notes, manifest.NoteOf("module-path", func(in manifest.Naming) string { return toldChanges(changes, in, revision(in)) }))
 	}
-	if moves := current.Project.PackageMoves(b.Project); len(moves) > 0 {
-		notes = append(notes, manifest.NoteOf("moved-packages", func(in manifest.Naming) string { return toldMoves(moves, in, revision(in)) }))
+	byPath := current.Project.PackageMoves(b.Project)
+	if len(byPath) > 0 {
+		notes = append(notes, manifest.NoteOf("moved-packages", func(in manifest.Naming) string { return toldMoves(byPath, in, revision(in)) }))
+	}
+	inferred := slices.DeleteFunc(slices.Clone(b.Comparison.Moves), func(each coupling.PackageMove) bool { return slices.Contains(byPath, each) })
+	if len(inferred) > 0 {
+		notes = append(notes, manifest.NoteOf("packages-from-elsewhere", func(in manifest.Naming) string { return toldInferred(inferred, in, revision(in)) }))
 	}
 	if resolved := len(b.Comparison.Resolved); resolved > 0 && current.Report.NotCheckedOut > 0 {
 		notes = append(notes, manifest.NoteOf("resolved-issues", func(in manifest.Naming) string {
@@ -164,6 +185,17 @@ func toldMoves(moves []coupling.PackageMove, in manifest.Naming, revision string
 		" (" + startOf(moves, "%d more", "%d more", func(each coupling.PackageMove) string {
 		return fmt.Sprintf("%s where it was %s", in.Name(each.Now), in.Name(each.Was))
 	}) + "). An issue that the directories do not find there is looked for by the import paths of its packages."
+}
+
+// toldInferred says which packages have their files from another directory, that nobody declares it, and what is made of it.
+func toldInferred(moves []coupling.PackageMove, in manifest.Naming, revision string) string {
+	revision = strings.ReplaceAll(revision, "%", "%%")
+	return numbered(len(moves), "%d package has most of its files from another directory than at "+revision,
+		"%d packages have most of their files from other directories than at "+revision) +
+		" (" + startOf(moves, "%d more", "%d more", func(each coupling.PackageMove) string {
+		return fmt.Sprintf("%s came from %s", in.Name(each.Now), in.Name(each.Was))
+	}) + "). Git keeps no moves: this is inferred, from the texts and the names of the files that the commits removed and added. " +
+		"An issue that neither the directories nor the import paths find there is looked for where the files were."
 }
 
 // maxOfNote is how many of the things that changed a note names.

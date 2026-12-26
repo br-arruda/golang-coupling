@@ -97,8 +97,9 @@ func reviewWithMany() Review {
 	issues := many(func(int) balance.Issue {
 		return balance.Issue{Kind: balance.GlobalComplexity, Severity: balance.High, Source: order.ImportPath, Target: store.ImportPath}
 	})
+	both := many(func(at int) balance.Change { return balance.Change{Issue: issues[at], Was: issues[at]} })
 	compared.Baseline.Comparison = balance.Comparison{
-		New: issues, Resolved: issues, NotCompared: issues, OfTestSupport: issues, Worsened: many(func(at int) balance.Change { return balance.Change{Issue: issues[at], Was: issues[at]} }),
+		New: issues, Resolved: issues, NotCompared: issues, OfTestSupport: issues, Worsened: both, LessSevere: both,
 	}
 
 	directory := func(at int) string { return fmt.Sprintf("p%d", at) }
@@ -142,8 +143,8 @@ func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
 		".changed_packages": 8, ".changed_packages" + declarations: 10, ".test_candidates.changed_test_files": 20,
 		".issues.new": 10, ".issues.worsened": 10, ".issues.resolved": 10, ".issues.not_compared": 10, ".issues.of_test_support": 10,
 		".issues.new.evidence": 2, ".issues.worsened.evidence": 2, ".issues.resolved.evidence": 2, ".issues.not_compared.evidence": 2,
-		".issues.of_test_support.evidence": 2,
-		".not_known.files_not_compared":    20, ".not_known.files_not_compared.files": 5, ".not_known.files_with_no_earlier_version": 20, ".not_known.files_with_no_earlier_version.files": 5,
+		".issues.of_test_support.evidence": 2, ".issues.less_severe": 10, ".issues.less_severe.evidence": 2,
+		".not_known.files_not_compared": 20, ".not_known.files_not_compared.files": 5, ".not_known.files_with_no_earlier_version": 20, ".not_known.files_with_no_earlier_version.files": 5,
 		".not_known.files_not_read_whole": 20, ".not_known.structs_with_no_literal_found": 20, ".not_known.structs_with_other_order_or_more_fields": 20,
 		".not_known.fields_with_another_tag": 20, ".not_known.new_members_among_embedded_types": 20,
 	}
@@ -226,7 +227,7 @@ var neverCut = []string{
 	".not_analyzed.notes.names", ".not_analyzed.notes_of_revision.names", ".not_analyzed.blind_spots.names",
 	".test_candidates.commands.environment", ".test_candidates.commands.arguments",
 	".issues.new.causes", ".issues.worsened.causes", ".issues.resolved.causes", ".issues.not_compared.causes",
-	".issues.of_test_support.causes", ".issues.about_itself.causes", ".issues.with_others.causes",
+	".issues.of_test_support.causes", ".issues.less_severe.causes", ".issues.about_itself.causes", ".issues.with_others.causes",
 	".issues.about_itself.evidence",
 }
 
