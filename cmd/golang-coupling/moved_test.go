@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -74,6 +76,24 @@ func TestAnIssueThatAMoveMadeLessSevereIsToldAsTheOneThatItWas(t *testing.T) {
 	wantSaidOnce(t, gate, "Status: ✅ PASSED\n", issue)
 	wantSaidOnce(t, review, "\n  New: 0, worsened: 0, resolved: 0, no worse than they were: 1\n", issue)
 	wantSaidOnce(t, document, `"less_severe_issues": [`, `"new_issues": []`, `"resolved_issues": []`, `"area": "packages-from-elsewhere"`)
+}
+
+// This is all that a person who reads only the gate learns of the case that asked for the pairing: a whole package moved in one commit, with
+// no volatility declared, whose High issue is Low by the move alone. The text is kept whole, so that a change of its words is seen. To write
+// the file again after one that is wanted, replace it with what this test shows.
+func TestTheGateOnAPackageThatMovedPrintsTheTextThatIsKept(t *testing.T) {
+	t.Parallel()
+	want, err := os.ReadFile(filepath.Join("testdata", "moved-gate.golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := largeCommand(t, "")
+	git(t, root, "mv", "cmd/shop", "cmd/store")
+	git(t, root, "commit", "--quiet", "--message", "a move")
+
+	if got := succeed(t, "--check", "--baseline", "HEAD~1", root); got != string(want) {
+		t.Errorf("the gate printed\n%s\nwant\n%s", got, want)
+	}
 }
 
 // A revision that has the move already is as any other: the package is where it was.
