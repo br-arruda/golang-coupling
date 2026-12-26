@@ -1,5 +1,6 @@
 import * as couplings from './couplings.mjs';
 import { el } from './dom.mjs';
+import { PICTURE } from './frames.mjs';
 import * as impact from './impact.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
@@ -187,7 +188,7 @@ function choose(from, route) {
     signCuts(content);
     const opener = openerOf(route.chosen ? route : from);
     // A link above leads to the whole of a path; in the picture, what was pressed is there already, or a part of it.
-    const isPicked = opener?.closest('header') ? bringInSightOfPicture(content, shownThere) : opener?.closest('svg') && bringInSightOfPicture(content, shownThere.slice(-1));
+    const isPicked = opener?.closest('header') ? bringInSightOfPicture(content, shownThere, true) : opener?.closest('svg') && bringInSightOfPicture(content, shownThere.slice(-1));
     if (!isPicked) bringInSight(content, opener);
     (whatIsChosen() ?? opener ?? content.querySelector('h1')).focus({ preventScroll: true });
     trimRoom(content);
@@ -218,11 +219,15 @@ function openerOf(route) {
 /** The link of the list to this address, which the picture and the text above it may have too. */
 const rowTo = address => [...content.querySelector('.parts').querySelectorAll('li')].map(item => item.querySelector('a')).find(link => link?.getAttribute('href') === address);
 
+/** Shows a section of the page, whose title has the focus. A link to the picture leads to what is chosen in it, which may be far below
+ *  the title: the picture has the focus when the title is out of sight. */
 function reach(section) {
     const heading = sectionIn(content, section) ?? content.querySelector('h1');
     if (heading.localName !== 'a') heading.setAttribute('tabindex', '-1'); // for a section to which no page has a link
     heading.scrollIntoView();
-    heading.focus({ preventScroll: true });
+    const isBrought = section === PICTURE && whatIsChosen() && bringInSightOfPicture(content, showInPicture(content, askingAddress(last.route, last.route.chosen)), true);
+    const isOut = isBrought && heading.getBoundingClientRect().top < 0;
+    (isOut ? content.querySelector('.picture').querySelector('.wide') : heading).focus({ preventScroll: true });
     markSection(content, section);
     last.chosenAt = scrollY;
 }

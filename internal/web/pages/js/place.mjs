@@ -50,6 +50,17 @@ export function openPicture(page) {
     box.scrollLeft = left - box.getBoundingClientRect().left - box.clientLeft - (hasRoom ? (box.clientWidth - (right - left)) / 2 : SHADE);
 }
 
+/** The space to have before and after what is shown of a picture, so that it is clear of the shade. Where there is not enough for both
+ *  ends, the end at which what was chosen is has it first. */
+function besideShown(free, shown, chosen) {
+    if (free < 0) return [SHADE, SHADE];
+    const [before, after] = [chosen.left - shown.left, shown.right - chosen.right];
+    if (before === after) return [Math.min(SHADE, free / 2), Math.min(SHADE, free / 2)];
+    const first = Math.min(SHADE, free);
+    const other = Math.min(SHADE, free - first);
+    return before < after ? [first, other] : [other, first];
+}
+
 /** Moves the picture, and not the page, as little as it takes to have in sight all that is marked in it with what it is about, or, when
  *  that has no room, what was chosen: the box, or the line, of this address. It gives what was chosen, after all that is in sight with it. */
 export function showInPicture(page, address) {
@@ -67,9 +78,9 @@ export function showInPicture(page, address) {
     const shown = whole.right - whole.left <= box.clientWidth ? [...all, chosen] : [chosen];
     const { left, right } = endsOf(shown);
     const free = box.clientWidth - (right - left);
-    const beside = free < 0 ? SHADE : Math.min(SHADE, free / 2);
-    if (left < beside || free < 0) box.scrollLeft += left - beside;
-    else if (right > box.clientWidth - beside) box.scrollLeft += right + beside - box.clientWidth;
+    const [before, after] = besideShown(free, { left, right }, endsOf([chosen]));
+    if (left < before || free < 0) box.scrollLeft += left - before;
+    else if (right > box.clientWidth - after) box.scrollLeft += right + after - box.clientWidth;
     return shown;
 }
 
@@ -88,15 +99,30 @@ export function bringInSight(page, element, isLedTo) {
 }
 
 /** Moves the page as little as it takes to have in sight what showInPicture gave, or only what was chosen when that is higher than the
- *  screen, where some of the picture is on it already. Whether it is so is what this gives. */
-export function bringInSightOfPicture(page, shown) {
+ *  screen, where some of the picture is on it already. Whether it is so is what this gives. Where a link led a person there and the page
+ *  moved, it moves past the part of the picture that is blank above the first box in sight too. */
+export function bringInSightOfPicture(page, shown, isLedTo) {
     const end = endOfSight(page);
-    const frame = pictureIn(page)?.getBoundingClientRect();
+    const box = pictureIn(page);
+    const frame = box?.getBoundingClientRect();
     if (!shown.length || frame.top >= end || frame.bottom <= MARGIN) return false;
     const all = shown.map(each => each.getBoundingClientRect());
     const whole = { top: Math.min(...all.map(({ top }) => top)), bottom: Math.max(...all.map(({ bottom }) => bottom)) };
-    moveTo(whole.bottom - whole.top <= end - MARGIN ? whole : all.at(-1), end);
+    const wanted = whole.bottom - whole.top <= end - MARGIN ? shown : shown.slice(-1);
+    const before = scrollY;
+    moveTo(wanted.length > 1 ? whole : all.at(-1), end);
+    if (isLedTo && scrollY !== before) passBlank(box, wanted);
     return true;
+}
+
+/** Moves the page until the first of these, or of the boxes that a picture has in sight across, is at the top of the screen, when the
+ *  picture has a blank above it there that is higher than what the page has on the screen before the picture. */
+function passBlank(box, wanted) {
+    const { left, top: start } = box.getBoundingClientRect();
+    const inSight = [...box.querySelectorAll('.box')].map(each => each.getBoundingClientRect()).filter(each => each.right > left && each.left < left + box.clientWidth);
+    const top = Math.min(...[...inSight, ...wanted.map(each => each.getBoundingClientRect())].map(each => each.top));
+    const before = Math.max(start - MARGIN, 0);
+    if (top - MARGIN - before > Math.max(SHADE, before)) scrollTo(0, scrollY + top - MARGIN);
 }
 
 const sheetIn = page => page.querySelector('.topic')?.closest('aside');
@@ -178,7 +204,8 @@ export function signCuts(page) {
         const [first, last] = deep ? ['top', 'bottom'] : ['left', 'right'];
         const { scrollLeft, scrollWidth, clientWidth, scrollTop, scrollHeight, clientHeight } = deep ?? cut.querySelector('.wide');
         const [before, all, inSight] = deep ? [scrollTop, scrollHeight, clientHeight] : [scrollLeft, scrollWidth, clientWidth];
-        const sides = [before > BESIDE_A_CELL && first, all - inSight - before > BESIDE_A_CELL && last].filter(Boolean);
+        // A picture is as wide as the next whole pixel, so a part of one is nothing that is out of sight.
+        const sides = [Math.floor(before) > BESIDE_A_CELL && first, Math.floor(all - inSight - before) > BESIDE_A_CELL && last].filter(Boolean);
         // What moves is a stop of the keyboard, for it to be moved with; a wide one is always one.
         if (sides.length) deep?.setAttribute('tabindex', '0');
         else deep?.removeAttribute('tabindex');

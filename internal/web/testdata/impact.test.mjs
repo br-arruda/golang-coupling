@@ -490,8 +490,9 @@ test('what is chosen says that more of it is out of sight, and is a stop of the 
     assert.deepEqual(signs(), [first, 'bottom', '0']);
 });
 
-/** An answer with this many packages at each step, whose picture has all their paths. */
-function reaching(counts, nameAt = (step, i) => `internal/area${String(step).padStart(2, '0')}/part${String(i).padStart(2, '0')}`) {
+/** An answer with this many packages at each step, whose picture has all their paths. Each is reached through one of the step before, in
+ *  their order or as throughAt says. */
+function reaching(counts, nameAt = (step, i) => `internal/area${String(step).padStart(2, '0')}/part${String(i).padStart(2, '0')}`, throughAt = () => undefined) {
     const told = answerOf('whole');
     const nodes = [told.nodes[0]];
     const reached = [];
@@ -500,7 +501,7 @@ function reaching(counts, nameAt = (step, i) => `internal/area${String(step).pad
         const step = Array.from({ length: count }, (_, i) => {
             const path = nameAt(at + 1, i);
             nodes.push({ kind: 'package', path, name: `./${path}` });
-            const { path: way } = before[Math.floor(i * before.length / count)];
+            const { path: way } = before[throughAt(at + 1) ?? Math.floor(i * before.length / count)];
             return { package: nodes.length - 1, steps: at + 1, path: [...way, nodes.length - 1], text: 'Model' };
         });
         reached.push(...step);
@@ -546,8 +547,7 @@ test('a picture that is wider than its frame opens on the package that changes, 
 });
 
 test('what was pressed in the picture has the focus again when it is closed, a box or a line, and the page stays where it is', async () => {
-    // What the server gave for ./pkg/chart/common of Helm, whose lines are as high as the screen.
-    const told = JSON.parse(readFileSync(new URL('helm.json', import.meta.url), 'utf8'));
+    const told = helm(); // whose lines are as high as the screen
     const close = { Escape: browser => browser.key('Escape'), Close: browser => browser.touch(browser.element('.close')), Back: browser => browser.back() };
     for (const [screen, width, start] of [[1280, 840, 480], [390, 358, 3500]]) {
         for (const [how, closeIn] of Object.entries(close)) {
@@ -623,6 +623,104 @@ test('what the farthest leads to is brought in sight in a picture that is on the
     const tall = await chooseFar(reaching([20, 1], (step, i) => (step === 1 ? `a/part${i}` : 'a/last')), 600);
     assert.ok(tall.isOnScreen(tall.chosen));
     assert.equal((await chooseFar(fits, 900)).browser.scroll, 0, 'a picture that is not on the screen moves nothing');
+});
+
+// What the server gave for ./pkg/chart/common of Helm.
+const helm = () => JSON.parse(readFileSync(new URL('helm.json', import.meta.url), 'utf8'));
+
+/** The page of an answer on a screen of this width, where the picture is so far down in it and its frame is so far below its title. */
+async function openedAt(screen, told, { start, below }) {
+    const [width, high] = { 1280: [838, 800], 390: [356, 844] }[screen]; // a frame has a border on each side
+    const inPicture = inFrame(width, start + below);
+    const end = screen < 1024 ? high * 0.55 : high; // what is chosen is over the rest
+    const browser = await opened(impactOf(told.nodes[0].path), () => told, node => {
+        if (node.tag === 'aside' && screen < 1024) return { top: end, bottom: high };
+        if (node.attributes.id === 'picture') return { top: start - scrollY, bottom: start + 26 - scrollY, reach: () => scrollTo(0, start - 16) };
+        if (node.localName === 'a' && node.closest('header')) return { top: 200 - scrollY, bottom: 240 - scrollY };
+        return inPicture(node);
+    });
+    globalThis.innerHeight = high;
+    await browser.turnTo(screen);
+    const frame = () => browser.element('.picture').querySelector('.wide');
+    const boxes = () => frame().querySelectorAll('.box');
+    return {
+        browser, frame, boxes, width,
+        linkIn: name => browser.element('header').querySelectorAll('a').find(link => text(link) === name),
+        farthest: () => browser.element('header').querySelector('.ways').querySelector('a'),
+        boxOf: link => boxes().find(({ attributes }) => attributes.href === link.attributes.href),
+        isInSight: box => {
+            const { left, right, top, bottom } = box.getBoundingClientRect();
+            return left >= 0 && right <= width && top >= 0 && bottom <= end;
+        },
+        /** How much of the picture that is on the screen is above the first box that is in sight across. */
+        blank: () => Math.min(...boxes().map(box => box.getBoundingClientRect()).filter(({ left, right }) => right > 0 && left < width).map(({ top }) => top)) - Math.max(frame().getBoundingClientRect().top, 0),
+    };
+}
+
+test('on a narrow screen the link to the picture leads to what is chosen in it, however far below its title that is', async () => {
+    const told = helm();
+    const isTitleOut = [];
+    for (let at = 0; at < told.reached.length; at += 4) {
+        const { browser, linkIn, farthest, boxOf, isInSight, frame } = await openedAt(390, { ...told, farthest: { ...told.farthest, reached: [at] } }, { start: 2000, below: 150 });
+        const link = farthest();
+        await browser.touch(link);
+        await browser.touch(linkIn('The picture'));
+        assert.ok(isInSight(boxOf(link)), `${text(link)}: ${JSON.stringify(boxOf(link).getBoundingClientRect())}`);
+        const title = browser.element('.picture').querySelector('h2');
+        const isOut = title.getBoundingClientRect().top < 0;
+        isTitleOut.push(isOut);
+        assert.ok(document.activeElement === (isOut ? frame() : title), 'what has the focus is on the screen');
+        frame().scrollLeft = 0;
+        scrollTo(0, 0);
+        await browser.touch(linkIn('The picture')); // its address is the one of the page now
+        assert.ok(isInSight(boxOf(link)), 'and so does the same link again');
+        await browser.key('Escape');
+        await browser.touch(linkIn('The picture'));
+        assert.deepEqual([browser.scroll, browser.focused], [1984, 'picture'], 'with nothing chosen it leads to its title');
+    }
+    assert.deepEqual([...new Set(isTitleOut)].sort(), [false, true]);
+});
+
+test('a link to what is far down in a picture leaves no blank above it, unless more than that would go off the screen', async () => {
+    const told = reaching([20, 1, 1, 1, 1, 1, 1], undefined, step => (step === 2 ? 19 : undefined));
+    for (const screen of [1280, 390]) {
+        const { browser, linkIn, farthest, boxOf, isInSight, blank } = await openedAt(screen, told, { start: screen === 1280 ? 480 : 2000, below: 60 });
+        const link = farthest();
+        await browser.touch(link);
+        if (screen === 390) await browser.touch(linkIn('The picture'));
+        assert.ok(isInSight(boxOf(link)));
+        assert.equal(blank(), 16, `at ${screen} px`);
+    }
+    const near = await openedAt(1280, reaching([5, 6, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 2, 4, 6, 8, 7, 4]), { start: 480, below: 60 });
+    const before = near.frame().getBoundingClientRect().top;
+    await near.browser.touch(near.farthest());
+    assert.ok(near.isInSight(near.boxOf(near.farthest())));
+    assert.ok(near.blank() > 24 && near.blank() < near.frame().getBoundingClientRect().top - 16, `${near.blank()} px of blank, and ${near.frame().getBoundingClientRect().top} px of page above it`);
+    assert.ok(before - near.frame().getBoundingClientRect().top < 24, 'so the page moved only as much as what was chosen takes');
+});
+
+test('a box that is pressed in the picture has all the room that its path leaves between it and the shade', async () => {
+    const SHADE = 24;
+    const { browser, frame, boxes, width } = await openedAt(390, helm(), { start: 2000, below: 150 });
+    const whole = Number(frame().querySelector('svg').attributes.width);
+    const clear = [];
+    for (const box of boxes().filter(({ tag }) => tag === 'a')) {
+        frame().scrollLeft += box.getBoundingClientRect().left - (width - 150) / 2; // where a person has it in sight
+        await browser.touch(box);
+        const { left, right } = box.getBoundingClientRect();
+        const path = [...boxes().filter(isMarked), frame().querySelector('.is-subject')].map(each => each.getBoundingClientRect());
+        const free = width - (Math.max(...path.map(each => each.right)) - Math.min(...path.map(each => each.left)));
+        const want = free < 0 ? SHADE : Math.min(SHADE, Math.floor(free));
+        const { scrollLeft } = frame();
+        if (scrollLeft > 8) assert.ok(left >= want, `${box.attributes.href} is ${left} px from the shade on the left, of ${want}`);
+        if (whole - width - scrollLeft > 8) assert.ok(width - right >= want, `${box.attributes.href} is ${width - right} px from the shade on the right, of ${want}`);
+        if (free >= SHADE && free < 2 * SHADE) {
+            clear.push(box);
+            assert.doesNotMatch(frame().parent.attributes['data-more'], /right/, `${box.attributes.href}: the package that changes is at the end of the picture, and has no shade over it`);
+        }
+        await browser.key('Escape');
+    }
+    assert.ok(clear.length >= 3, 'the paths that have room at one end alone');
 });
 
 test('another limit asks the server, whose answer says that its numbers are lower bounds', async () => {
