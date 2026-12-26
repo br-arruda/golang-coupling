@@ -2,6 +2,7 @@ package source
 
 import (
 	"go/ast"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -89,7 +90,7 @@ func (f *formulas) sourcesOf(qualifier *ast.Ident) sources {
 		return sources{}
 	}
 	file := f.fileOf(qualifier)
-	names := f.undeclaredBefore(file)
+	names := maps.Clone(f.undeclaredIn(file))
 	var found sources
 	for _, each := range f.importsOf(file.tree, f.pkg) {
 		switch {
@@ -125,6 +126,16 @@ func (j *judge) fileOf(name *ast.Ident) syntax {
 	return j.files[slices.IndexFunc(j.files, func(each syntax) bool {
 		return each.tree.FileStart <= name.Pos() && name.Pos() < each.tree.FileEnd
 	})]
+}
+
+// undeclaredIn is undeclaredBefore, once for each file however many of its names are asked for.
+func (f *formulas) undeclaredIn(file syntax) map[string]bool {
+	names, isKnown := f.undeclared[file.tree]
+	if !isKnown {
+		names = f.undeclaredBefore(file)
+		f.undeclared[file.tree] = names
+	}
+	return names
 }
 
 // undeclaredBefore are the names that stand before a dot in a file and that nothing in what was read declares.

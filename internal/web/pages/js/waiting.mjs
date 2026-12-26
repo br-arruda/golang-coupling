@@ -2,13 +2,14 @@ import { el, withPaths } from './dom.mjs';
 import { command, heading, page, project, withoutParts } from './parts.mjs';
 
 /** The page of an answer that did not arrive: it is awaited, it was refused, or nobody answered. The words are of what is awaited: its
- *  title, what is said while it is, how it is called where it fails, and for a refusal its title and what follows its reason. */
+ *  title, what is said while it is, how it is called where it fails, and for a refusal its title, what follows its reason, and the commit
+ *  at which the project is there. */
 export function waitingPage(panel, { title, waits, name, refused }, { why, isRefused, isTrying, tries }) {
     const failed = `${name} ${tries > 1 ? `still could not be loaded, after ${tries} tries.` : 'could not be loaded.'}`;
     const shown = isRefused ? refused.title : title;
     return withoutParts(page(panel, shown, el('div', { class: 'page' },
-        el('header', { class: 'title' }, project(panel), heading(shown)),
-        reasonOf({ why, isRefused, isTrying }, failed, refused) ?? el('p', { class: 'quiet' }, waits)), isRefused ? why : (why && !isTrying ? failed : waits)));
+        el('header', { class: 'title' }, project(panel, isRefused ? refused.at : undefined), heading(shown)),
+        reasonOf({ why, isRefused, isTrying }, failed, refused) ?? el('p', { class: 'quiet' }, withPaths(waits))), isRefused ? why : (why && !isTrying ? failed : waits)));
 }
 
 function reasonOf({ why, isRefused, isTrying }, failed, refused) {

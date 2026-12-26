@@ -52,9 +52,12 @@ type skippedDocument struct {
 }
 
 // Write writes the document at once, indented and with a line break at the end.
-func (s SeriesJSON) Write(w io.Writer) error {
+func (s SeriesJSON) Write(w io.Writer) error { return writeIndented(w, s.document()) }
+
+// document needs a point.
+func (s SeriesJSON) document() seriesDocument {
 	shared := s.shared()
-	return writeIndented(w, seriesDocument{
+	return seriesDocument{
 		SchemaVersion:   schemaVersion,
 		AnalyzerVersion: s.Version,
 		ScoringVersion:  coupling.ScoringVersion,
@@ -71,5 +74,5 @@ func (s SeriesJSON) Write(w io.Writer) error {
 			return skippedDocument{Commit: each.Commit, Date: each.Date.UTC(), Reason: each.Reason}
 		}),
 		Manifest: manifestOf(shared),
-	})
+	}
 }

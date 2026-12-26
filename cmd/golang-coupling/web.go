@@ -88,18 +88,25 @@ func panelOf(asked *request, progress *progress) (web.Analyzed, error) {
 	if err != nil {
 		return web.Analyzed{}, err
 	}
+	made, err := panelIn(found, nil, asked.path)
+	made.Since, made.Past = since, &panelPast{asked: asked, name: found.Name}
+	return made, err
+}
+
+// panelIn is what the panel shows of an analysis: of the project now, or at a commit.
+func panelIn(found *analysis.Analysis, at *output.CommitAt, path string) (web.Analyzed, error) {
 	var document, report bytes.Buffer
 	summary := output.Summary{Name: found.Name, Project: found.Project, Report: found.Report, Manifest: found.Manifest, BlindSpots: true}
-	err = errors.Join(
-		output.Panel{Summary: summary, Version: ownVersion(), CoChanges: found.CoChanges, Outside: found.Outside, Months: found.History.Months, MostPackages: churn.MaxDirectories}.Write(&document),
+	err := errors.Join(
+		output.Panel{Summary: summary, Version: ownVersion(), CoChanges: found.CoChanges, Outside: found.Outside, Months: found.History.Months, MostPackages: churn.MaxDirectories, At: at}.Write(&document),
 		output.PanelReport{Report: reportOf(summary, found, true)}.Write(&report),
 	)
-	return web.Analyzed{Document: document.Bytes(), Report: report.Bytes(), Impact: impactsIn(summary, asked.path), Root: found.Root, Since: since}, err
+	return web.Analyzed{Document: document.Bytes(), Report: report.Bytes(), Impact: impactsIn(summary, path, at != nil), Root: found.Root}, err
 }
 
 // impactsIn answers as --impact does, for the same names. The links of the pages have the address of a package, which goes first: a
 // "\" is twice in it, so that it may read as the name of another.
-func impactsIn(summary output.Summary, path string) func(string, int, bool) ([]byte, error) {
+func impactsIn(summary output.Summary, path string, isPast bool) func(string, int, bool) ([]byte, error) {
 	ties := sync.OnceValue(func() output.Ties { return output.TiesOf(summary.Project) })
 	return func(name string, maxDepth int, strongestFirst bool) ([]byte, error) {
 		var document bytes.Buffer
@@ -110,7 +117,7 @@ func impactsIn(summary output.Summary, path string) func(string, int, bool) ([]b
 			}
 			return nil, web.NotNamed{Document: document.Bytes()}
 		}
-		err = output.PanelImpact{Impact: output.Impact{Summary: summary, Of: changed, MaxDepth: maxDepth}, Ties: ties(), StrongestFirst: strongestFirst, Path: path}.Write(&document)
+		err = output.PanelImpact{Impact: output.Impact{Summary: summary, Of: changed, MaxDepth: maxDepth}, Ties: ties(), StrongestFirst: strongestFirst, Path: path, IsPast: isPast}.Write(&document)
 		return document.Bytes(), err
 	}
 }

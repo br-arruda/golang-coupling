@@ -231,32 +231,44 @@ out, and its comments, are in no comparison. The declarations are compared by th
 their texts, in which each name of another package is the import path that its file gives it, and
 what Go takes for the same is written in one way. The type of a variable and the value of a constant
 are compared where the reading tells them. The files of a changed package that did not change are
-compared too, as what they declare may rest on one that did. Not told are: a variable with the text
-that it had, when the type of its value was not found; a declaration of a package with no changed
-file, though it may rest on what changed in another, as the length of an array does on a constant;
-and a file that a build line now keeps from some systems. The output says so. As first written the
-kind was not compared and a name of another package was its letters, and the review of round 17
-found a constant that became a variable told as no change, and a function whose import now named
-another package told as changed inside. Whether the values of a type can still be compared or be a
-key of a map, whether it can still be converted to another struct type, and its layout in memory are
-not judged. The output says so. A struct with no name, inside a type, a variable or a signature, is
-compared whole, with its tags and the fields that it does not export: all of it makes the type, and
-a package that writes that struct out has to write the same. As first written those two were left
-out, and the review of round 15 found the change told as inside. Three changes that break a user
-with no use to show are told under what is not known, each only when the change is of its kind: a
-struct with its fields in another order or with a field more, which a struct with no name can no
-longer be assigned to; a field with another tag, which what reads the tags as the program runs sees,
-and which a struct with no name can no longer be assigned to; and a new field or method of a type
-that another embeds, or that embeds one, where a name may then come from two places. An exported
-method added to an interface is told as added, and not that the types that satisfied it no longer
-do. And some changes are told for others though most users go on building. These are examples, and
-not a list of all: an alias written in a signature or a field in place of its type; a parameter that
-takes more than it did, as `string` that became `any` or `io.ReadWriter` that became `io.Reader`; a
-named interface in place of the same one written out; a struct that became a list of the same
-values; a type defined from another with the same fields; an exported constant whose text names a
-hidden one that only got another name; and a name of a package that two imports may give, when one
-of the two changed. Not told, and known only by reading: the value of a package outside may change
-with its version in `go.mod`, with no change in the text of the project.
+compared too, as what they declare may rest on one that did. A variable whose type nothing tells is
+compared by what its type rests on too: the lengths in its value, and the type of each function,
+variable, field and method that the value names, through as many declarations of the package as it
+takes; of a function of the package that is not generic, only the results count. The value of a
+constant counts only in a length, and a type that has a name is told by itself. As first written
+only the text was compared, and `var V = ext.New[[a]int]()` told nothing when `a` changed (bug 160).
+Over the eleven projects two more declarations are told, both `wire.NewSet` of Grafana with a
+function of another signature: nothing says that the result of a function that was not read does not
+rest on what it is given, so that it may have changed is the honest answer. Such a variable may be
+told though nothing changed for others: both of `var U, V = f()` when one result of `f` is another,
+one whose function gives `t` in the place of `ext.A` where `type t = ext.A`, and one set by a
+method, or by a function of another package, that gives what was not read, when a parameter of it is
+another. Not told are: a member of a value of another package of the project whose type was not
+read, as `kit.W.F`; a declaration of a package with no changed file, though it may rest on what
+changed in another, as the length of an array does on a constant; and a file that a build line now
+keeps from some systems. The output says so. As first written the kind was not compared and a name
+of another package was its letters, and the review of round 17 found a constant that became a
+variable told as no change, and a function whose import now named another package told as changed
+inside. Whether the values of a type can still be compared or be a key of a map, whether it can
+still be converted to another struct type, and its layout in memory are not judged. The output says
+so. A struct with no name, inside a type, a variable or a signature, is compared whole, with its
+tags and the fields that it does not export: all of it makes the type, and a package that writes
+that struct out has to write the same. As first written those two were left out, and the review of
+round 15 found the change told as inside. Three changes that break a user with no use to show are
+told under what is not known, each only when the change is of its kind: a struct with its fields in
+another order or with a field more, which a struct with no name can no longer be assigned to; a
+field with another tag, which what reads the tags as the program runs sees, and which a struct with
+no name can no longer be assigned to; and a new field or method of a type that another embeds, or
+that embeds one, where a name may then come from two places. An exported method added to an
+interface is told as added, and not that the types that satisfied it no longer do. And some changes
+are told for others though most users go on building. These are examples, and not a list of all: an
+alias written in a signature or a field in place of its type; a parameter that takes more than it
+did, as `string` that became `any` or `io.ReadWriter` that became `io.Reader`; a named interface in
+place of the same one written out; a struct that became a list of the same values; a type defined
+from another with the same fields; an exported constant whose text names a hidden one that only got
+another name; and a name of a package that two imports may give, when one of the two changed. Not
+told, and known only by reading: the value of a package outside may change with its version in
+`go.mod`, with no change in the text of the project.
 
 **What is compared on neither side.** A changed file that could not be read or that does not parse,
 on one side at least, is compared on none, and is told with its first error: what it declares would
@@ -340,16 +352,17 @@ gets no command, in any shell nor in `--json`.
 to change (`--focus PACKAGE`), and is refused without one of the two (story 72). Each list has a
 limit and says how many entries it left out; what was not analyzed is never cut. It has no path of
 the machine and nothing of its state. Nothing that the project wrote is in it but names, each in a
-field of its own or between quotes in a sentence, because an agent may take what it reads for a
-request. A focus tells no change. It tells the issues of now that have the package as their source
-or as their target, in two lists: those about the package itself and those with others, so that the
-couplings of a hub leave a place for what is said of the hub. None of them is said to come from a
-change. That needs the history, which on Grafana brings a focus from about 9 to 15 seconds of
-processor time; `--no-git` leaves it out, with its note (story 116). The issues of a change that
-nobody can compare with the revision have a list of their own, `not_compared`, which is there only
-when there is one, and none of them says whether a changed package made it. Both forms say how many
-files were not read for being for another platform or behind a build tag, since a use may be in
-them.
+field of its own or between quotes in a sentence, and the texts of the declared rules and decisions,
+which it tells as what somebody wrote and cuts at 500 characters, because an agent may take what it
+reads for a request. A focus tells no change. It tells the issues of now that have the package as
+their source or as their target, in two lists: those about the package itself and those with others,
+so that the couplings of a hub leave a place for what is said of the hub. None of them is said to
+come from a change. That needs the history, which on Grafana brings a focus from about 9 to 15
+seconds of processor time; `--no-git` leaves it out, with its note (story 116). The issues of a
+change that nobody can compare with the revision have a list of their own, `not_compared`, which is
+there only when there is one, and none of them says whether a changed package made it. Both forms
+say how many files were not read for being for another platform or behind a build tag, since a use
+may be in them.
 
 **The issues of the change** (story 71). The review starts with the issues of the comparison with
 the revision, from the same two analyses that `--baseline` makes: those with a changed package as
@@ -385,6 +398,75 @@ of the module was followed on one side only, which hid a fall of the grade: such
 directory and is not in the copy takes both analyses. Some changes take both analyses and change
 nothing, which costs only time: the mode of a Go file, a commit of tests that was put back, and Go
 files under `testdata`, `vendor`, or a directory that starts with `_` or `.`.
+
+**The rules that a person declares** (story 73). `--changed-since` and `--focus` read
+`.coupling-context.toml`, the nearest one from the analyzed directory upward, or the file of
+`--context FILE`. Of the original, `[[rules]]` and `[[decisions]]` are ported, with `version = 1`; a
+rule has an id, the packages, a description and how the rule is verified. For each rule of a package
+that changed, or that is in focus, the review names the other packages of the rule, in a list of its
+own. A rule is told for a package with a declaration that is not as it was. It is also told, in a
+list of its own with the reason, for a package of which a Go file changed and was not compared, as
+generated code: that package did change, and what changed in it is not known. As first written such
+a package touched no rule, and the review said that no rule selects a package that changed, which
+the review of round 31 found. It asks one question, of a rule that names no verification. A rule is
+no coupling: no other output opens the file, and nothing that is judged changes with it — eleven
+outputs give the same bytes with no file, with a file and with a broken one. The rules are those of
+the file as it is now: the review says when that file changed or was removed in the change, and does
+not read the one of the revision. Each rule starts with the word "Rule", so that an id cannot pass
+for a heading of the review, and a text that a person wrote is cut at 500 characters wherever it is
+read whole. Not ported: going on from a declared neighbour to who uses it, as a declared fact is no
+step of a path in the code; the tests of those neighbours as candidates, as nothing read says that
+they cover the change; `suggested_boundary` and the other questions; and the reasons that join a
+rule with the history or the code. `modules` is an error that names `packages`, and each other
+section of the original is an error too, so that nobody believes that it is followed. Limits: a
+package of a rule that is only for another platform, or behind a build tag, is not among the other
+packages; and a file of the rules that is a link to nothing is taken for no file, as the
+configuration is.
+
+**The decisions that a person recorded** (story 74). The same file records decisions:
+`[[decisions]]` has an id, the packages, a reason, `review_on` with one or more of `changed`,
+`new-issue` and `worsened-issue`, and for a person the options that were rejected and the evidence,
+which is shown and never read. A review answers each decision that the change touches: to review
+when a trigger fired, with what fired; not known when none fired and one could not be checked, with
+what was missing and what a person can do; and kept only when each of its triggers was checked and
+none fired. The decisions that the change does not touch are counted, and never called kept. The
+issues are those of the comparison of the review, by its keys and severities, a Low one too: a
+threshold here would be a second model. A decision changes no issue, severity, score, grade or gate,
+and nothing that is judged reads the file. With `--focus` there is no answer, as nothing changed
+yet. Not carried: the original says `retain` when no trigger fired and there was a comparison at
+all, without looking at what the comparison could not compare, which is "kept" for what nobody
+checked.
+
+| Trigger | Fires when | Not checked when |
+|---|---|---|
+| all three | | a pattern of the decision selects nothing on either side, starts outside the analyzed directory, or selects a place that was not read |
+| `changed` | a package has a declaration that is not as it was, or was added, removed or renamed | a file in its directories changed and was not compared, could not be read, or has no earlier version; test files do not count |
+| `new-issue` | an issue that the comparison tells as new has one of its packages at either end | there was no comparison; an issue about its packages was not compared; code of now was not read whole; the history was not read, was cut or lacks parts; a changed file that the analysis does not read, or a file with no earlier version, is in one of its packages or imports one; a package that a pattern selected at the revision is there no more |
+| `worsened-issue` | the same, with one that worsened | the same, and also when code of the revision was not read whole: an issue that this hid is told as new |
+
+An issue has two ends, and what was not read is looked for at both: the file has the end that
+refers, so the other end is a package that its imports name, and a `//go:linkname` counts as an
+import of the package that it names. Where the imports of such a file cannot be read, no decision
+has its issues checked, which is told once. A file that a tool wrote names none, as the model takes
+no coupling from it. As first written only the directories of the decision were looked at, and the
+review of round 33 found three decisions kept for what nobody had checked: a new issue in a file
+that git ignores, one in a changed file of another package behind a build line, and one in a package
+that only moved. The correction crossed 26 reasons for which a file is not read or not compared with
+the three triggers and four places of the file, each on a repository in which the file has a new
+issue: of 312 cells, 9 are to review, 116 not known and 187 kept, and the run found a fourth way, a
+file behind a filter of git.
+
+A changed file that is not Go makes `changed` not known where the patterns select its directory,
+with the file named: a decision may rest on anything there, as a schema. It touches no rule, which
+is about what packages share in their code. The file of the decisions itself is left out, as the
+review says when it changed. On the last hundred commits of this repository and of Helm, with one
+decision for each package, no answer was not known for a file that is not Go alone; on twenty
+commits of Helm and of Jaeger no trigger of the issues was not known. A note that the tool does not
+know is taken as a gap, so that a new note about what was not read makes the answer not known until
+somebody says otherwise. Limits: an ignored file never ends by itself, so the decision on its
+package is not known in every review until the file is in git or the decision leaves that package
+out, which the text says; an ignored file that was there at the revision and is gone now is seen by
+nobody; and an ignored `go.work` is taken as it is now.
 
 ## Alternatives considered
 

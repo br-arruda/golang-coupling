@@ -7,13 +7,13 @@ import { pathToFileURL } from 'node:url';
 
 import { all, browserAt, links, text } from './dom.mjs';
 import { inFrame, isInFrame } from './frame.mjs';
-import { looksAlone, looksIn, ownLooksAt } from './looks.mjs';
+import { looksAlone, looksIn, ownLooksAt, ownLooksIn } from './looks.mjs';
 import { tooWide } from './room.mjs';
 import { pkg, shop } from './shop.mjs';
 import { drawingFor, fileNameOf } from '../pages/js/couplings.mjs';
 import { el } from '../pages/js/dom.mjs';
 import { keepLooks, kindOf, linesOfName, pictureOf, placesIn } from '../pages/js/picture.mjs';
-import { couplingsAddress, couplingsOf, routeOf } from '../pages/js/route.mjs';
+import { couplingsAddress, couplingsOf, routeOf, writeFor } from '../pages/js/route.mjs';
 import { pageOf } from '../pages/js/views.mjs';
 
 // What the server gives, which a test of the server holds.
@@ -226,16 +226,16 @@ test('what is chosen is told beside the picture and the list, and marked in both
 test('a choice leads to the picture at every width, or says why the picture does not have it', async () => {
     const hub = answers.hub['package=in%2Fhub'];
     const ofHub = panelOf(hub);
-    const first = 'The picture has only the first 20 of the 22 that depend on ./in/hub.';
-    const inside = 'The picture has only the couplings inside ./internal/.';
+    const first = 'Not in the picture, which has only the first 20 of the 22 that depend on ./in/hub.';
+    const inside = 'Not in the picture, which has only the couplings inside ./internal/.';
     for (const [graph, chosen, why] of [
         [small(''), { from: 'internal/order', to: 'internal/store' }], [small(''), { chosen: 'internal/store' }],
         [small(''), { chosen: 'tools' }, 'It has no coupling here, so the picture does not have it.'],
         [small('directory=internal'), { from: 'internal/order', to: 'internal/store' }],
-        [small('directory=internal'), { from: 'cmd/shop', to: 'internal/order' }, `The picture does not have it. ${inside}`],
-        [small('directory=internal'), { chosen: 'cmd/shop' }, `The picture does not have it. ${inside}`],
+        [small('directory=internal'), { from: 'cmd/shop', to: 'internal/order' }, inside],
+        [small('directory=internal'), { chosen: 'cmd/shop' }, inside],
         [hub, { from: 'a19', to: 'in/hub' }], [hub, { chosen: 'a19' }], [hub, { from: 'in/hub', to: 'b00' }],
-        [hub, { from: 'a20', to: 'in/hub' }, `The picture does not have it. ${first}`], [hub, { chosen: 'a21' }, `The picture does not have it. ${first}`],
+        [hub, { from: 'a20', to: 'in/hub' }, first], [hub, { chosen: 'a21' }, first],
         [small('package=tools'), { chosen: 'tools' }, 'It has no coupling here.'],
     ]) {
         for (const isNarrow of [false, true]) {
@@ -244,6 +244,8 @@ test('a choice leads to the picture at every width, or says why the picture does
             const [about] = byClass(page.content, 'deep')[0].children;
             if (why) assert.equal(text(about), why, what);
             else assert.deepEqual(links(about), [`See it in the picture -> ${couplingsAddress(graph.query, chosen, 'picture')}`], what);
+            const [title] = all(byClass(page.content, 'topic')[0], 'h2');
+            assert.deepEqual(title.attributes['aria-describedby'], why && pictureIn(page) ? about.attributes.id : undefined, `${what}: the title that gets the focus is read with why`);
             assert.equal(!why, pictureIn(page) !== undefined && byClass(pictureIn(page), 'is-chosen').length > 0, `${what}: a link leads only to what is marked`);
         }
     }
@@ -255,9 +257,10 @@ test('the link above to the picture is not there while the picture does not have
         const page = pageOf(panelOf(graph), { view: 'couplings', value: graph.query, chosen, section: '' }, [], undefined, { told: graph, places: await placesIn(graph) }, { isNarrow: true });
         return all(byClass(page.content, 'numbers')[0], 'a').map(link => [text(link), link.attributes.href !== undefined, link.attributes.class]);
     };
-    const others = [['The whole project', true, undefined], ['The page of this package', true, undefined]];
-    for (const chosen of [null, { from: 'a19', to: 'in/hub' }]) assert.deepEqual(await above(chosen), [...others, ['The picture', true, undefined]]);
-    assert.deepEqual(await above({ from: 'a20', to: 'in/hub' }), [...others, ['The picture', false, 'away']]);
+    // It is between two others: alone in the last line of a narrow screen it would leave one with nothing in it.
+    const [whole, its] = [['The whole project', true, undefined], ['The page of this package', true, undefined]];
+    for (const chosen of [null, { from: 'a19', to: 'in/hub' }]) assert.deepEqual(await above(chosen), [whole, ['The picture', true, undefined], its]);
+    assert.deepEqual(await above({ from: 'a20', to: 'in/hub' }), [whole, ['The picture', false, 'away'], its]);
     for (const width of [390, 1280]) {
         const own = ownLooksAt(width);
         const [seen, away] = [{ href: '#/' }, { class: 'away' }].map(attributes => el('p', { class: 'numbers' }, el('a', attributes)).children[0]);
@@ -495,8 +498,8 @@ test('the drawing for a file is whole and says what it shows', async () => {
     const words = text(drawing);
     for (const want of ['The couplings of the whole project', 'shop', '2 couplings between 3 packages.', 'Filters. Strength: Contract.', 'Loose Coupling: What Loose Coupling is', './internal/order']) assert.ok(words.includes(want), `${want} in ${words}`);
     assert.equal(all(drawing, 'a').length, 0);
-    assert.equal(fileNameOf(small('directory=internal%2Forder')), 'couplings-internal-order');
-    assert.equal(fileNameOf(graph), 'couplings');
+    assert.equal(fileNameOf({}, small('directory=internal%2Forder')), 'couplings-internal-order');
+    assert.equal(fileNameOf({}, graph), 'couplings');
 });
 
 /** Points along a line of a picture, near enough to each other for none of it to be missed. */
@@ -591,6 +594,72 @@ const laidOut = (browser, { row = 1500, line = 300 }) => browser.lays(node => {
     const [isRow, isLine] = [node === rowIn(browser), node === (browser.element('.picture') && lineIn(browser))];
     if (isRow || isLine) return { top: (isRow ? row : line) - browser.scroll, bottom: (isRow ? row : line) + 40 - browser.scroll };
     return node.tag === 'aside' ? { top: 440, bottom: 800 } : {};
+});
+
+const PAST = '818fd2e734a2';
+/** The page of the couplings at a commit, or of all that a hash names there. */
+async function openedAt(hash) {
+    const browser = await browserAt('', panel);
+    const past = { ...panel, revision: { commit: PAST, short: PAST, day: '2026-10-26' } };
+    browser.givesLines(address => ({ [`/at/${PAST}/api/commit`]: { commit: PAST, short: PAST, day: '2026-10-26', earlier: 'a'.repeat(12), later: 'b'.repeat(12) }, [`/at/${PAST}/api/panel`]: past })[address] ?? small(''));
+    location.hash = `#/at/${PAST}${hash}`;
+    for (let i = 0; i < 12; i++) await browser.settle();
+    await new Promise(done => setTimeout(done, 60));
+    return browser;
+}
+const besideNow = browser => links(browser.element('.at-commit')).slice(0, 3).map(link => link.split(' -> ')[1]);
+const inEach = address => [address, `#/at/${'a'.repeat(12)}${address.slice(1)}`, `#/at/${'b'.repeat(12)}${address.slice(1)}`];
+
+test('the ways to another commit lead to what is chosen at the moment, however it was chosen', async () => {
+    const browser = await openedAt('/couplings/');
+    const chosen = () => browser.element('.ties').querySelectorAll('a').map(link => link.attributes.href);
+    const [first, second] = chosen().map(address => `#${address.slice(`#/at/${PAST}`.length)}`);
+    assert.deepEqual(besideNow(browser), inEach('#/couplings/'));
+    await browser.follow(chosen()[0]);
+    assert.deepEqual(besideNow(browser), inEach(first), 'a row');
+    await browser.follow(browser.links.find(link => link.startsWith('See it in the picture')).split(' -> ')[1]);
+    assert.ok(besideNow(browser).every(address => address.endsWith('section=picture')));
+    await browser.key('Escape');
+    assert.deepEqual(besideNow(browser), inEach('#/couplings/'), 'nothing');
+    await browser.follow(chosen()[1]);
+    assert.deepEqual(besideNow(browser), inEach(second), 'another, after the picture and Esc');
+    await browser.back();
+    assert.deepEqual(besideNow(browser), inEach('#/couplings/'), 'a way back');
+    await browser.forward();
+    await browser.follow(second);
+    assert.equal(browser.hash, second);
+    assert.equal(browser.element('.at-commit'), null);
+});
+
+test('what is brought into sight stops below the line of the commit, and not under it', async () => {
+    const browser = await openedAt('/couplings/');
+    for (const [width, line] of [[390, 45], [1280, 37]]) {
+        await browser.turnTo(width);
+        const [, row] = browser.element('.ties').querySelectorAll('a');
+        browser.lays(node => (node === row ? { top: 1500 - browser.scroll, bottom: 1540 - browser.scroll } : node.tag === 'aside' ? { top: 440, bottom: 800 } : {}));
+        await browser.scrollTo(1480); // the row is 20 px from the top, below the line in part
+        await browser.touch(row);
+        assert.equal(browser.scroll, 1500 - line - 16, `at ${width} px`);
+        await browser.key('Escape');
+    }
+});
+
+test('at a commit what is chosen in the picture is not in sight while a part of it is under the line that stays', async () => {
+    const browser = await openedAt('/couplings/');
+    const START = 3000;
+    const inPicture = inFrame(838, START);
+    browser.lays(node => (node.attributes.id === 'picture' ? { top: START - 60 - scrollY, bottom: START - 34 - scrollY, reach: () => scrollTo(0, START - 60 - 53) } : inPicture(node)));
+    const box = () => browser.element('.picture').querySelector('.wide').querySelectorAll('.box')[0];
+    await browser.scrollTo(START - 200);
+    await browser.touch(box());
+    for (const [at, isMoved] of [[30, true], [52, true], [53, false]]) {
+        await browser.scrollTo(browser.scroll + box().getBoundingClientRect().top - at);
+        const before = browser.scroll;
+        await browser.touch(browser.element('.deep').querySelector('a'));
+        assert.equal(browser.scroll !== before, isMoved, `with its top at ${at} px, where the line ends at 37`);
+        assert.ok(box().getBoundingClientRect().top >= 37 + 16);
+    }
+    writeFor('');
 });
 
 test('a coupling chosen in the picture is told with no move of the page, and closing it gives the focus back to its line', async () => {
@@ -917,6 +986,99 @@ test('on a narrow screen the link to the picture leads to both ends of the line 
         await browser.key('Escape');
     }
     assert.ok(led >= 4 && out >= 4, `${led}, ${out}`);
+});
+
+test('on a phone both ends of a coupling of Helm are above the sheet, though its picture has no room for the two across', async () => {
+    const helm = JSON.parse(readFileSync(new URL('helm-couplings.json', import.meta.url), 'utf8'));
+    // As the critic measured it: the frame of the picture is 93 px below the top of its title, and the sheet begins at 464 px of 844.
+    const [START, BELOW, WIDTH, SHEET, HIGH] = [2000, 93, 356, 464, 844];
+    for (const [graph, from, to, first, needs, was] of [
+        [helm.internal, 'internal/fileutil', 'internal/third_party/dep/fs', 'internal/fileutil', 125, 21],
+        [helm.downloader, 'pkg/downloader', 'internal/third_party/dep/fs', 'internal/third_party/dep/fs', 314, 27],
+    ]) {
+        const browser = await browserAt('#/', panelOf(graph));
+        browser.givesLines(() => graph);
+        const inPicture = inFrame(WIDTH, START + BELOW);
+        browser.lays(node => {
+            if (node.tag === 'aside') return { top: SHEET, bottom: HIGH };
+            if (node.attributes.id === 'picture') return { top: START - scrollY, bottom: START + 26 - scrollY, reach: () => scrollTo(0, START - 16) };
+            return inPicture(node);
+        });
+        globalThis.innerHeight = HIGH;
+        await browser.turnTo(390);
+        await go(browser, couplingsAddress(graph.query, { from, to }));
+        await browser.touch(browser.element('.deep').querySelector('a'));
+        const boxOf = path => browser.element('.picture').querySelector('.wide').querySelectorAll('.box').find(({ attributes }) => attributes.href === couplingsAddress(graph.query, { chosen: path }));
+        const ends = [from, to].map(path => boxOf(path).getBoundingClientRect());
+        const [top, bottom, left, right] = [Math.min(...ends.map(end => end.top)), Math.max(...ends.map(end => end.bottom)), Math.min(...ends.map(end => end.left)), Math.max(...ends.map(end => end.right))];
+        assert.equal(bottom - top, needs, 'they have room down the screen');
+        assert.ok(right - left > WIDTH, 'and none across');
+        assert.equal(bottom + browser.scroll - (START - 16) - SHEET, was, 'with the title at the top of the screen, one is so far under the sheet');
+        assert.ok(top >= 16 && bottom <= SHEET - 16, `${from} → ${to}: ${top} to ${bottom}`);
+        assert.ok(isInFrame(browser, boxOf(first)), 'the one that the row names first is in sight across too');
+    }
+});
+
+test('the way to the picture moves no page where what is chosen is in sight already, as when it was pressed there', async () => {
+    const query = 'modules=shown&package=internal%2Fstore';
+    const START = 300;
+    const browser = await opened('#/');
+    const inPicture = inFrame(838, START);
+    browser.lays(node => {
+        if (node.attributes.id === 'picture') return { top: START - 79 - scrollY, bottom: START - 53 - scrollY, reach: () => scrollTo(0, START - 95) };
+        return inPicture(node);
+    });
+    await go(browser, couplingsAddress(query));
+    const boxes = () => browser.element('.picture').querySelector('.wide').querySelectorAll('.box').filter(({ attributes }) => !attributes.class.includes('is-subject'));
+    let out = 0;
+    for (const at of boxes().keys()) {
+        await browser.touch(boxes()[at]);
+        const before = browser.scroll;
+        await browser.touch(browser.element('.deep').querySelector('a'));
+        assert.equal(browser.scroll, before, boxes()[at].attributes.href);
+        assert.equal(browser.focused, 'picture');
+        assert.equal(ownLooksIn(':focus', 1280)(document.activeElement, 'outline'), '2px solid var(--link)', 'the title has a ring however it got the focus');
+        await browser.touch(boxes()[at]);
+        await browser.scrollTo(START - 60); // the title is above the screen, and all the boxes are on it
+        const [there, said] = [boxes()[at].getBoundingClientRect(), browser.said];
+        if (there.top >= 16 && there.bottom <= 784) {
+            out++;
+            await browser.touch(browser.element('.deep').querySelector('a'));
+            assert.equal(browser.scroll, START - 60);
+            const frame = browser.element('.picture').querySelector('.wide');
+            assert.ok(document.activeElement === frame && !document.isByKeyboard);
+            assert.equal(frame.attributes['data-led'], '', 'with the mouse too');
+            assert.equal(ownLooksIn(':focus', 1280)(frame, 'outline'), '2px solid var(--link)');
+            assert.equal(browser.said, said, 'what was heard already is not said again');
+            assert.match(said, /^It is marked in the list and in the picture\.$/);
+        }
+        await browser.scrollTo(3000); // the way is there still for who went on
+        await browser.touch(browser.element('.deep').querySelector('a'));
+        const { top, bottom } = boxes()[at].getBoundingClientRect();
+        assert.ok(top >= 16 && bottom <= 784, `${top} to ${bottom}`);
+        await browser.key('Escape');
+    }
+    assert.ok(out > 1, `${out}`);
+});
+
+test('what a choice marks is said, and not its name, which is heard with the focus', async () => {
+    const graph = answers.hub['package=in%2Fhub'];
+    const browser = await browserAt('#/', panelOf(graph));
+    browser.givesLines(() => graph);
+    await go(browser, couplingsAddress(graph.query));
+    assert.equal(browser.said, graph.summary);
+    const choose = path => browser.follow(couplingsAddress(graph.query, { from: path, to: 'in/hub' }));
+    await choose('a19');
+    assert.equal(browser.said, 'It is marked in the list and in the picture.');
+    await go(browser, couplingsAddress(graph.query, { from: 'a20', to: 'in/hub' }));
+    assert.equal(browser.focused, 'chosen');
+    assert.equal(text(document.getElementById(document.activeElement.attributes['aria-describedby'])), 'Not in the picture, which has only the first 20 of the 22 that depend on ./in/hub.');
+    assert.equal(browser.said, 'It is marked in the list.');
+    await browser.key('Escape');
+    assert.equal(browser.said, 'Nothing is chosen.');
+    const large = await opened(couplingsAddress('', { chosen: 'internal/store' }), address => ({ ...answersOf(address), picture: { couplings: [], text: 'Too many.' } }));
+    await large.follow(couplingsAddress('', { chosen: 'internal/order' }));
+    assert.equal(large.said, 'It is marked in the list.', 'with no picture at all');
 });
 
 test('another filter asks the server, and the filters stay open but on a narrow screen', async () => {

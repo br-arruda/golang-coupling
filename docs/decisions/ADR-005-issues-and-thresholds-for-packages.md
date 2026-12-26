@@ -19,20 +19,20 @@ with test files and generated files left out. What it found, in the order Helm, 
   file, the same numbers flag 1.0%, 0.6%, 1.6% and 0.6% of the files. Four times the numbers flag
   1.4%, 0%, 1.9% and 9.5% of the packages. The third criterion of the original, more than 20 impl
   blocks, read as types with methods, flags no package the other two miss.
-- **Fan-out.** More than 15 packages of the same project imported is ordinary: 10% of the packages of
-  Grafana and 15% of the public standard library. More than 30 is as rare for a package (0% to 1.7%)
-  as more than 15 is for a file (0% to 2.1%). No `main` package imports more than 13: in Go the `main`
-  is thin and the wiring lives in a package it calls, as `pkg/cmd` in Helm (39 imports, imported only
-  by `cmd/helm`).
+- **Fan-out.** More than 15 packages of the same project imported is ordinary: 10% of the packages
+  of Grafana and 15% of the public standard library. More than 30 is as rare for a package (0% to
+  1.7%) as more than 15 is for a file (0% to 2.1%). No `main` package imports more than 13: in Go
+  the `main` is thin and the wiring lives in a package it calls, as `pkg/cmd` in Helm (39 imports,
+  imported only by `cmd/helm`).
 - **Fan-in.** More than 20 importing packages finds the foundations (`errors`, `io` and `fmt` in the
   standard library; `pkg/setting` in Grafana), and so does any number up to 80. Of the 36 such
   packages of Grafana, 14 changed in 2 commits or fewer in six months and 11 in more than 10.
 - **Churn.** With the numbers of the original (0 to 2 commits Low, 3 to 10 Medium, 11 or more High),
-  the commits of a package put 5.6%, 9.3%, 16.4% and 47.6% of the packages in High, against 0.3%, 4.3%,
-  5.6% and 25.3% of the files. With 0 to 5, 6 to 25 and 26 or more, the packages in High are 1.4%,
-  4.9%, 5.5% and 28.6%. The largest count of one file of the package misses a change that is spread
-  (`ngalert/models` of Grafana: 25 commits, 7 in its busiest file) and takes one hot file for the
-  whole package. `xp-mcp-server` was 10 days old, with one author and small commits.
+  the commits of a package put 5.6%, 9.3%, 16.4% and 47.6% of the packages in High, against 0.3%,
+  4.3%, 5.6% and 25.3% of the files. With 0 to 5, 6 to 25 and 26 or more, the packages in High are
+  1.4%, 4.9%, 5.5% and 28.6%. The largest count of one file of the package misses a change that is
+  spread (`ngalert/models` of Grafana: 25 commits, 7 in its busiest file) and takes one hot file for
+  the whole package. `xp-mcp-server` was 10 days old, with one author and small commits.
 - **Co-change.** 18, 98, 394 and 27 strong pairs of files of different packages, of which 7, 33, 74
   and 4 with no import between the packages. Several of those are explained by something explicit:
   in Jaeger, the files that implement one interface changed with it; in Helm, 5 of the 7 come from
@@ -45,9 +45,9 @@ analysis gave (6 in Helm, 21 in Jaeger, 81 in Grafana, 1 in `xp-mcp-server`):
   of Go, each over 12 to 37 files. The same commits count for every package they touch: `pkg/cmd` of
   Helm had 29 commits, 8 of them sweeps, and its one High issue was High for that.
 - **No measure tells a sweep from a change that people decided.** The number of packages that a
-  commit changes tells a wide change from a focused one, and most sweeps are wide: a commit changes 1
-  or 2 packages at the median and 3 at the third quartile in the four projects, and all 8 commits of
-  Helm above 8 packages are sweeps (3 of 13 in Jaeger, 24 of 96 in Grafana; the others are wide
+  commit changes tells a wide change from a focused one, and most sweeps are wide: a commit changes
+  1 or 2 packages at the median and 3 at the third quartile in the four projects, and all 8 commits
+  of Helm above 8 packages are sweeps (3 of 13 in Jaeger, 24 of 96 in Grafana; the others are wide
   changes that people decided, as an interface changed in all its implementations). The number of
   files, the share of the packages of the project and the lines changed in each file separate them
   worse, and the last costs 43 s in Grafana against 1 s.
@@ -74,10 +74,10 @@ would be, and the volatility says whether there is one.
 
 ## Decision
 
-**The severity of a structural finding follows the volatility.** Each of the three findings about one
-package (a god package, high efferent coupling, high afferent coupling) has a base severity, given by
-how far the package is above the threshold, and the volatility of that package then decides how much
-of it stands:
+**The severity of a structural finding follows the volatility.** Each of the three findings about
+one package (a god package, high efferent coupling, high afferent coupling) has a base severity,
+given by how far the package is above the threshold, and the volatility of that package then decides
+how much of it stands:
 
 | What is known of the package | Severity |
 |---|---|
@@ -90,8 +90,8 @@ of it stands:
 
 **God package** (the God Module of the original). A package with more than 120 package-level
 functions or more than 60 named types has a base severity of Medium; with more than 240 functions or
-more than 120 types, of High. Methods are not functions here, as in the original, and an alias is not
-a type. The count of impl blocks is not carried.
+more than 120 types, of High. Methods are not functions here, as in the original, and an alias is
+not a type. The count of impl blocks is not carried.
 
 **A vocabulary is no God package that counts (story 119).** A package with more than 60 types, at
 most 120 functions and methods together, and at most 700 statements of its own, read whole, is a
@@ -155,11 +155,11 @@ seven projects on which its number was chosen.
 
 **High efferent coupling.** A package that depends on more distinct packages of the project than
 `max_dependencies`, 30 by default (ADR-004), has a base severity of Medium, and of High above twice
-that. An entrypoint is only Low, whatever its volatility. In Go an entrypoint is a `main` package, or
-a package that only `main` packages import.
+that. An entrypoint is only Low, whatever its volatility. In Go an entrypoint is a `main` package,
+or a package that only `main` packages import.
 
-**High afferent coupling.** A package with more distinct packages of the project depending on it than
-`max_dependents`, 20 by default, has a base severity of Medium, and of High above twice that. A
+**High afferent coupling.** A package with more distinct packages of the project depending on it
+than `max_dependents`, 20 by default, has a base severity of Medium, and of High above twice that. A
 prelude package is not reported.
 
 **A package that is wholly test support makes no issue and counts for none (story 120)**, as a test
@@ -312,31 +312,40 @@ for, as in `var X = def.T` or `var X = d.Mk()`. Values are compared as they are 
 that is written in place where before it was set to one by its name. A type that no longer satisfies
 an interface of a dependent is not counted unless a dependent names the method, and an alias of
 `any` embedded in an interface counts where a plain `any` does not. A new type of the package that
-is called `string` or `int` changes every signature that uses that name, as it does for Go. The
-review of round 20 had found a variable set to a function by its name, and an alias whose target
-changed, not counted: of the eleven projects no hub moves by their correction. As first written the
-texts were compared, and the review of round 17 found that a change through a declaration that is
-not exported was not counted (stories 50 and 86); on the eleven projects no grade moves by it, and
-two hubs go from Low to Medium, `ghtelemetry` of the GitHub CLI and `apimachinery/identity` of
-Grafana. An exported member of a type that is not exported counts when another package uses it, as
-it does through a value that a function gives; a new name for such a type does not, since no other
-package writes it. What is only added puts nobody at risk, because nobody could use it, and neither
-does what no package uses. A declaration that only takes another name is the same one, and is
-followed with its methods. Generated files are compared like any other: whoever wrote a declaration,
-its users depend on it. The two versions of each file are compared with the parser of Go, and the
-finding gives both numbers. A commit of which a version of a file could not be parsed counts as one
-that may have changed what is used, and the finding says how many those are: what was not read
-lowers no severity. After such a version, which may hide a new name, each earlier commit that
-changed any declaration of the package counts in the same way. And where the earlier versions of the
-files cannot be read at all, as in a clone that has the commits and not their files, every commit of
-the window counts, the wide ones too, and the finding says so: in such clones of the corpus five
-hubs of Grafana and one of Jaeger are Medium where the rule of the narrow commits alone read Low,
-and no grade moves. Only the hubs above the limit are read this way; a god package and a High
-Efferent Coupling keep the commits of the package, since what they tell is inside it. In Grafana,
-none of the 435 commits of its hub of 162 dependents changed a declaration that another package
-uses, and 125 of the 192 of its hub of 274 dependents did. One limit is known: a function that is
-not exported and is reached with `//go:linkname` does not count for a hub when its signature
-changes; the strong coupling itself is reported.
+is called `string` or `int` changes every signature that uses that name, as it does for Go. So does
+the commit that takes such a declaration away, and a struct with such a name counts as any other
+type. As first written only the names that both sides of a commit have were compared, and neither
+was counted; and a struct stayed a name in the text, so `type error struct{…}` was taken for the
+`error` of Go (bug 159). A declaration that takes a name of Go counts for what names it by its text,
+and not by its type: adding or removing `func min(a, b int) int` counts for `var V int = min(1, 2)`,
+and `const nil = 0` for `var V any = nil`, though the type is the same; `const iota = 7` is not
+counted. A struct stays a name in the text of what rests on it, so a constant or a length that is
+the size of a struct of the package, as `const C = unsafe.Sizeof(t{})`, does not count when a field
+of `t` changes; who uses the field itself is counted for it. The review of round 20 had found a
+variable set to a function by its name, and an alias whose target changed, not counted: of the
+eleven projects no hub moves by their correction. As first written the texts were compared, and the
+review of round 17 found that a change through a declaration that is not exported was not counted
+(stories 50 and 86); on the eleven projects no grade moves by it, and two hubs go from Low to
+Medium, `ghtelemetry` of the GitHub CLI and `apimachinery/identity` of Grafana. An exported member
+of a type that is not exported counts when another package uses it, as it does through a value that
+a function gives; a new name for such a type does not, since no other package writes it. What is
+only added puts nobody at risk, because nobody could use it, and neither does what no package uses.
+A declaration that only takes another name is the same one, and is followed with its methods.
+Generated files are compared like any other: whoever wrote a declaration, its users depend on it.
+The two versions of each file are compared with the parser of Go, and the finding gives both
+numbers. A commit of which a version of a file could not be parsed counts as one that may have
+changed what is used, and the finding says how many those are: what was not read lowers no severity.
+After such a version, which may hide a new name, each earlier commit that changed any declaration of
+the package counts in the same way. And where the earlier versions of the files cannot be read at
+all, as in a clone that has the commits and not their files, every commit of the window counts, the
+wide ones too, and the finding says so: in such clones of the corpus five hubs of Grafana and one of
+Jaeger are Medium where the rule of the narrow commits alone read Low, and no grade moves. Only the
+hubs above the limit are read this way; a god package and a High Efferent Coupling keep the commits
+of the package, since what they tell is inside it. In Grafana, none of the 435 commits of its hub of
+162 dependents changed a declaration that another package uses, and 125 of the 192 of its hub of 274
+dependents did. One limit is known: a function that is not exported and is reached with
+`//go:linkname` does not count for a hub when its signature changes; the strong coupling itself is
+reported.
 
 What others use of a package is not wholly known when a name that they use was not found in what
 was read of it — its file is left out by the configuration or by a sparse checkout — when a name
@@ -456,16 +465,16 @@ list of the packages that moved, and a package rewritten in an afternoon is no f
 a history that is cut the days are a lower bound, as the commits are. Every other finding, and the
 volatility of a package, still count commits.
 
-**Primitive obsession.** As in the original: a function with at least 3 parameters of basic types that
-are at least 60% of its parameters is Low.
+**Primitive obsession.** As in the original: a function with at least 3 parameters of basic types
+that are at least 60% of its parameters is Low.
 
 **Global complexity and cascading change risk.** The quadrants of the original, for a coupling that
-is strong (Functional or Intrusive, ADR-007) at the distance `DifferentPackage`. With High volatility
-it is a Cascading Change Risk, High, and its description says whether that volatility was declared
-(a Core subdomain) or comes from the history. Otherwise it is Global Complexity: Medium with Medium
-volatility, Low, as acceptable, with Low volatility, and High when the volatility is not known. The
-exemption of the original for the facade at the root of a crate is not carried: in Go a name that a
-package only passes on is referred to where it is declared.
+is strong (Functional or Intrusive, ADR-007) at the distance `DifferentPackage`. With High
+volatility it is a Cascading Change Risk, High, and its description says whether that volatility was
+declared (a Core subdomain) or comes from the history. Otherwise it is Global Complexity: Medium
+with Medium volatility, Low, as acceptable, with Low volatility, and High when the volatility is not
+known. The exemption of the original for the facade at the root of a crate is not carried: in Go a
+name that a package only passes on is referred to where it is declared.
 
 A coupling that is strong only for writes of variables of the other package shares only these
 variables. Where the history was read, the project declared nothing, and no commit of the window,
@@ -853,54 +862,160 @@ vouches for the filter; and the objects of a submodule of the directory are not 
 their names. By the owner's word of 2026-12-26 the story got no review after its third correction:
 what is still found in corners of this kind is written here as a limit.
 
-**The ratchet.** With `--check`, the comparison is a gate that fails only on an issue of the severity
-of `--fail-on` or above, High when it is not given, that is new or that rose to that severity since
-the revision; a diagnostic never fails it. An issue that only grew in its count, or fell in its
-score, within the severity that it had is listed as worsened and does not fail the gate, which says
-so. The code of the original fails on every worsened issue, though its documentation says that the
-ratchet fails only on new ones: on Grafana, 200 commits back, that fails for one more dependency in
-a package that was already High.
+**The ratchet.** With `--check`, the comparison is a gate that fails only on an issue of the
+severity of `--fail-on` or above, High when it is not given, that is new or that rose to that
+severity since the revision; a diagnostic never fails it. An issue that only grew in its count, or
+fell in its score, within the severity that it had is listed as worsened and does not fail the gate,
+which says so. The code of the original fails on every worsened issue, though its documentation says
+that the ratchet fails only on new ones: on Grafana, 200 commits back, that fails for one more
+dependency in a package that was already High.
 
 **No gate passes on code that could not be read whole (bug 150).** A gate that failed on sound code
 passed on the same code once it was broken, as the reviews of rounds 25 and 26 found: an error of
 syntax, the marks of a merge in the `go.mod`, or an import that was removed took the coupling out of
 the reading. So `--check` fails, with or without `--baseline` and whatever its flags ask for, when
-code of now could not be read whole: a file that does not parse or whose build constraint does not;
-a `go.mod` or a `go.work` that Go refuses; a directory with files of two packages; a package with an
-error of types that comes from its own code; or a package on which the checker of Go itself fails.
-An error of types is of the code itself when no package and no file that was not read can explain
-it. None of the eleven projects of validation has one, so a project that builds does not fail by it.
-The gate exits with 1, as a gate that failed, and not with 2, since the command line is right. The
-reason is the note that every output has, and `--json` marks that note with `fails_check`. Of a
-`go.mod` that does not parse only the path of its module is taken, when it gives one and no other;
-when no module has a path, the command ends with the error and no report. It is the rule by which
-`--check` refuses `--no-git`, for what could not be looked at. These do not fail a gate by
-themselves: a test; a file for another system, behind a tag, or left out by the configuration; a
-directory that is not walked or that cannot be opened; code that is in no module; a cycle of
-imports; an error that a package from outside may explain; and a package that the code imports and
-that is not there, or that a `go.mod` of its own takes out of the module, which holds the grade at
-B. In a comparison, a revision that could not be read whole fails nothing: an issue that it hides is
-told as new, or as not compared when the names of the target were not found there, and the note of
-the revision says that an issue told as new may be an old one. On the eleven projects nothing
-changed.
+code of now could not be read whole: a file that cannot be read, a test too, as Go builds no package
+with it, or that does not parse, its build constraint included; a `go.mod` or a `go.work` that
+cannot be read or that Go refuses; a directory with files of two packages; a package with an error
+of types that comes from its own code; or a package on which the checker of Go itself fails. An
+error of types fails a gate only where nothing that the tool did not read can explain it, and in
+doubt it fails nothing: the code is then as if the package had no error, beside the notes of what
+was not read. The gate exits with 1, as a gate that failed, and not with 2, since the command line
+is right. The reason is the note that every output has, and `--json` marks that note with
+`fails_check`. Of a `go.mod` that Go refuses only the path of its module is taken, when it gives one
+and no other; when no module has a path, the command ends with the error and no report. It is the
+rule by which `--check` refuses `--no-git`, for what could not be looked at. Such a file is of the
+build when no module holds its directory, and a `go.mod` also when an import from outside of it, a
+`replace` or a `go.work` leads there. Go never reads any other to build the project, as the `go.mod`
+of a template with `module {{module}}`, a `docs/go.mod` that nobody may read, or any `go.work` below
+a module, for which Go looks only from where it is run upward. So these have a note of their own,
+fail nothing and hold no grade; the cost is that the marks of a merge in a module that nothing uses
+are told and pass. A `go.mod` that was read and that Go refuses is told only when a Go file that is
+no test is in its directory or below it, up to the next `go.mod`: with none, no code was left
+unread, also where a `go.work` uses the directory and `go build` stops there. One that cannot be
+read is told in any case, since nothing below it was looked at, and so is a `go.work`. These do not
+fail a gate by themselves: what a test that can be read has in it; a file for another system, behind
+a tag, or left out by the configuration; a directory that is not walked or that cannot be opened;
+code that is in no module; a cycle of imports; and a package that the code imports and that is not
+there, or that a `go.mod` of its own takes out of the module, which holds the grade at B. In a
+comparison, a revision that could not be read whole fails nothing: an issue that it hides is told as
+new, or as not compared when the names of the target were not found there, and the note of the
+revision says that an issue told as new may be an old one. On the eleven projects nothing changed.
+
+**What explains an error of types (bug 150).** As first written, any package with a file that was
+not read had no error told, and nothing else did: the review of round 29 read 182 public modules,
+and in 7 a package that `go build` takes failed the gate, while one file behind a tag let a broken
+package pass. What was not read is now known by name, and an error is told unless what it rests on,
+through any number of declarations, may come from there:
+
+- a file that is left out, for its system, its architecture, its tags or the configuration, explains
+  the names that it declares at the top level, unless it is a function with the same signature in
+  every file. A method that it gives to a type explains only the errors that say that the type lacks
+  it, or has it otherwise than an interface asks. Only a file that could not be parsed explains
+  every error of its package;
+- the test files of a package explain what only they declare, since `go vet` and `go test` build
+  them together, as in the module of the end-to-end tests of temporal. So the package is checked
+  again with those that Go builds for the system of the analysis with no tag, and it has no error of
+  its own only when nothing is wrong in it then. A note names it, as `go build` refuses it. No test
+  explains anything where one of the directory does not parse, since every command of Go refuses the
+  package; where what the test declares is used in another way; or where a name before a dot is the
+  one of a package of the project that has what follows: that is an import that was lost, whatever a
+  test calls by the same name;
+- a package `main` with `main` in more than one file has several programs, each of them run by its
+  file, as `go run tools/a.go` does. What two of these files declare again, `main` itself or a
+  helper that each has, is no error of the code, and a note names the directory, which `go build`
+  refuses as one package. The checker of Go goes on in each body, so the couplings of the directory
+  are the references of every program, each counted once, with a name that several declare read as
+  the first of them declares it. A name that a file without a `main` declares too, or that one file
+  has twice, is told;
+- a package that was not read explains what is of it, and a name before a dot, a builtin of Go as
+  `cap` among them, when the path of an import does not tell the name. An import with a dot explains
+  exported names that stand alone. One of another module of the project explains no other name than
+  its own where the file uses it by that;
+- an import of the standard library explains its own name, and no other: the command has the list of
+  these packages, which a test compares with the one of Go;
+- cgo and swig make names in no file: the ones that start with `_C` in a package that imports `"C"`,
+  and every name beside a file of swig;
+- each module is checked by the rules of the version in its `go.mod`, as a function that Go 1.20
+  takes is refused by the inference of 1.21. When that version is newer than the Go which built the
+  command, no error of types of the module is told, and a note says so, that code which does not
+  build may pass, and asks for a newer build. A module with no version is checked by the newest
+  rules, though Go takes 1.16 for it: that one has no generic code, for which alone the older rules
+  take what the newer refuse;
+- a name that stands alone, or that a package of the project should have, and that no file declares,
+  is missing whatever is in doubt around it;
+- what is in doubt explains the errors of the statements that rest on it, through any number of
+  variables of the function, and not those of the other statements. For a statement with others in
+  it, as an `if`, only what it has of its own counts. An unused variable and a missing return are
+  the exception: anything in doubt in the whole function explains them, as the check passes over a
+  call of `panic` with an error in what it is given.
+
+As first corrected, one method in a file for another system put the whole type in doubt, and one
+name in doubt a whole function: the review of round 31 found a type with an `open` for each system
+whose other methods could have any error and an A. How much of the wrong code is told was measured
+with one error at a time, a field asked of a new local `int`, in 60 functions taken at random: of
+bettercap 41 were told, 41 with the first of the two corrected, and 60 with both; of gopsutil 25, 56
+and 59; and of tailscale 41, 43 and 59. The two that are left are in packages of test support, which
+are not read. It is the easiest error to tell, as nothing outside the function has a part in it, so
+these numbers say how little a doubt spreads and not that all errors are told.
+
+The measure is `go build` itself, on 561 public modules, 120 of them taken evenly from one day of
+the index of Go and the others chosen by kind: cgo, Windows, generics, generated code of Kubernetes,
+and old code. Of the 538 that have a package to read, with 30,269 packages, 23 had an error of types
+told as first written, in 100 packages, and in 14 of them all were wrong: of their 72 packages Go
+compiles 70, for Linux or for Windows, one needs a C compiler for Windows, and one is refused for an
+import alone. Now 8 have one, in 29 packages, which Go refuses for both, and two of these passed as
+first written: 22 lack a generated file, and the others an import, a type or a variable, or give a
+value of a wrong type. One of the 29 is empty without cgo, and builds so. In five modules more, one
+directory each is of several programs, and has the note of these alone; the couplings, the grade and
+the issues of the five are what they were.
+
+These stay, and each is on the side that passes: an error in a statement that names something in
+doubt, or something of a package outside the project or with a type that is made of one from there,
+as a struct with such a field, whatever the error is, unless it is that no file declares a name or
+that a type which is known lacks one; a variable whose own type could not be found; code that only a
+newer Go than 1.16 takes, in a module whose `go.mod` gives no version; every error of types in a
+module that asks for a newer Go than the one that built the command, with a note as its only sign;
+the names that the files with a `main` of one directory declare twice, also when a file was meant to
+replace the other, with a note as their only sign; the strength of a coupling of such a directory,
+where two of its programs give the same name to values of other types, as the second write of
+`state.N` is then read as the one of the first, which the note says; and a package imported twice,
+once with a name and once without, when it is from outside and another name before a dot is missing,
+as the import may be the one that gives it.
+
+These fail a gate, and are right to: a generated file that is missing in a package of which other
+files use its names, so the gate runs after the generator; syntax that only a newer Go has, as the
+file could not be read, which six files of the repository of Go itself have; and a module with a
+broken `go.mod` that is below another, which imports it, though the build may take a published
+version of it. And these fail one though the project builds, each rare, and stay so: a broken
+`go.mod` that a `replace` leads to and that no code imports, or only a test does; Go code that must
+not compile, as the fixture of a compiler's test or a template with `package {{name}}`, outside of a
+`testdata` directory, also in a module that nothing uses, since in a repository of many modules a
+file that does not parse hides couplings of the project, so the configuration has to leave it out; a
+directory of several programs that declare the same helper or type and not the same way, as the uses
+of the later one are read with the first; code that uses a name of a test behind a tag, or for
+another system, which only `go vet` with that tag or for that system takes; a function that both a
+file with no constraint and one for Linux declare, in a package that builds only elsewhere; and a
+length that is right only for words of 32 bits, as `[unsafe.Sizeof(uintptr(0))]byte` given to a
+`[4]byte`.
 
 **The gate is no build.** It fails on what the tool sees that it could not read, and a pipeline runs
-`go build` before it. Some of what `go build` refuses fails no gate by itself: an import that no
-module gives, as `"store"` for `"ex.com/s/store"`; an import that nothing uses; a cycle of imports;
-and a `go.work` above the analyzed directory that does not parse. The first of them takes a coupling
-of the project out of the reading, and is not told: the reading does not know every `go.work` that a
-build may have, and a path that only a newer Go has in its standard library would fail the gate of a
-project that builds. Among about 4,600 imports between the modules of the eleven projects, there is
-none that the build does not give.
+the generator and `go build` before it. Some of what `go build` refuses fails no gate by itself: an
+import that no module gives, as `"store"` for `"ex.com/s/store"`; an import that nothing uses; a
+cycle of imports; and a `go.work` above the analyzed directory that Go refuses. The first of them
+takes a coupling of the project out of the reading, and is not told: the reading does not know every
+`go.work` that a build may have, and a path that only a newer Go has in its standard library would
+fail the gate of a project that builds. Among about 4,600 imports between the modules of the eleven
+projects, there is none that the build does not give.
 
 **Code that could not be read whole holds the grade at B (bug 151).** A file that could not be read
-or parsed, its build constraint included, a `go.mod` or a `go.work` that Go refuses, a directory
-with files of two packages, a package with an error of types of its own code, and a package on which
-the checker of Go fails: it is the same list that fails a gate, kept once, in the manifest, so that
-nothing can fail a gate and leave an A, or the reverse. As first written only the last of them held
-the grade, and a project of 12 couplings with a file that did not parse was an A beside a note that
-its couplings were unknown. None of the eleven projects of validation has such code, so no grade of
-them moves.
+or parsed, its build constraint included, a `go.mod` or a `go.work` that is of the build and that
+cannot be read or that Go refuses, a directory with files of two packages, a package with an error
+of types of its own code, and a package on which the checker of Go fails: it is the same list that
+fails a gate, kept once, in the manifest, so that nothing can fail a gate and leave an A, or the
+reverse. As first written only the last of them held the grade, and a project of 12 couplings with a
+file that did not parse was an A beside a note that its couplings were unknown. None of the eleven
+projects of validation has such code, so no grade of them moves.
 
 **The series of a history.** `--history[=N]` grades the directory as it was at up to N commits, 12
 when no number is given: those of the first parents of `HEAD` in the window that changed what is
@@ -950,8 +1065,9 @@ port is Critical.
 - The numbers of the original as they are — rejected: they would report a third of the standard
   library of Go as god packages and a tenth of Grafana for ordinary imports.
 - Counting per file — rejected: a file is no unit in Go (ADR-003).
-- Thresholds relative to each project, as a percentile — rejected: the same package would be reported
-  or not according to its neighbours, and a project could change its findings by adding packages.
+- Thresholds relative to each project, as a percentile — rejected: the same package would be
+  reported or not according to its neighbours, and a project could change its findings by adding
+  packages.
 - The largest count of one file as the volatility of a package — rejected: it does not see a change
   that is spread over the files, and sees a list that grows every day as the whole package.
 - A higher threshold for the dependents — rejected: no number separates a stable foundation from a
@@ -959,10 +1075,10 @@ port is Critical.
 - Reporting a pair that changes together only when no path of imports joins its packages — left for
   the validation on the corpus: the spike counted, and read no pair to judge it.
 - Other limits and measures for a wide commit — rejected on what spike 22 measured: 5 packages loses
-  most of the true pairs of Grafana and 15 keeps the sweeps of Helm; a limit in files, a share of the
-  packages of the project and the lines changed in each file separate worse; a weight in place of a
-  limit loses the true pair of Helm, and a report could no longer say in how many commits two files
-  changed together.
+  most of the true pairs of Grafana and 15 keeps the sweeps of Helm; a limit in files, a share of
+  the packages of the project and the lines changed in each file separate worse; a weight in place
+  of a limit loses the true pair of Helm, and a report could no longer say in how many commits two
+  files changed together.
 - Leaving the wide commits out of the pairs only — rejected: the commits of a package would still
   count the sweeps, which is what made the one High issue of Helm.
 - Not reporting a pair when a package that both refer to changed in the same commits — rejected: it
@@ -971,16 +1087,16 @@ port is Critical.
   what spike 53 measured. Three rules that would have kept it counting were measured with it: not
   counting a commit in which a package that both depend on changed what it exports still loses 7 of
   the 13 pairs judged true; four facts of the reading that together took every false pair of one
-  window left 12% true in the other; and counting only the pairs of 5 commits or more leaves 7 pairs,
-  5 of them true, and loses 11 of the 16 true ones.
+  window left 12% true in the other; and counting only the pairs of 5 commits or more leaves 7
+  pairs, 5 of them true, and loses 11 of the 16 true ones.
 - Medium for a strong coupling to a distant package whose volatility is not known, as first decided
   here — rejected: run without the history, the one High issue of Helm became Medium and its grade
   went from C to A, which is what the original forbids as gaming the grade.
 - A grade of C at best, or no grade, without a known volatility — rejected: a project that cannot
   give its history, as an archive of its sources, would be told of problems that nobody saw. B is
   what the original already gives when it has too little to certify.
-- The cap only when most volatilities are not known — rejected: any share is arbitrary, and an A says
-  that the three dimensions were looked at for every coupling.
+- The cap only when most volatilities are not known — rejected: any share is arbitrary, and an A
+  says that the three dimensions were looked at for every coupling.
 - A ratchet that fails on every worsened issue, as the code of the original — rejected: it fails a
   pipeline for one more import, or one more function, in a package that is already told, which is
   where the work of a project is, and a gate that fails there is turned off. A flag for the stricter
@@ -988,8 +1104,8 @@ port is Critical.
 - A worktree of git for the revision of a baseline, as the original — rejected: it writes in the
   repository of the person, and is left behind when the command is interrupted.
 - Every commit of a package for the severity of its hub and for a write of its variables, as first
-  decided — rejected on what spike 41 read: of the 15 High issues of Grafana, 7 were judged false, six
-  of them findings about what a package shares that were weighed by every commit of the package.
+  decided — rejected on what spike 41 read: of the 15 High issues of Grafana, 7 were judged false,
+  six of them findings about what a package shares that were weighed by every commit of the package.
 - A generated file that exports nothing, and a package of mostly generated files that is not read
   this way, as first decided with story 50 — rejected by the review of round 7 and by spike 59: the
   finding said that 4 of 425 commits changed what a package exports where 166 others changed the
@@ -1041,12 +1157,12 @@ port is Critical.
   share of the original per file is right, which the spike did not prove; the validation on the
   corpus reads what each number reports.
 - A project with no history and no classification gets the base severity for every structural
-  finding, High for every strong coupling to a distant package, and Low for none. Turning the history
-  off, or giving a shallow clone, cannot lower a finding: the original takes Low for what it did not
-  read, and the port does not.
+  finding, High for every strong coupling to a distant package, and Low for none. Turning the
+  history off, or giving a shallow clone, cannot lower a finding: the original takes Low for what it
+  did not read, and the port does not.
 - The checkout of a workflow that fetches a single commit therefore gets no A and its strong
-  couplings as High. The report says how to fetch the history, and declaring the subdomains makes the
-  volatility known without it.
+  couplings as High. The report says how to fetch the history, and declaring the subdomains makes
+  the volatility known without it.
 - No grade is better without the history than with it: the two findings that need the history, a
   hidden coupling and an accidental volatility, are diagnostics, and every other finding is at its
   worst case when the volatility is not known.
@@ -1065,29 +1181,29 @@ port is Critical.
   only Low: it is listed when all the issues are asked for and never counts for the grade. That is
   what the model says of code that does not change, and it is the main difference from the original
   for a mature project.
-- A project that classifies its packages is judged by what it declared, and the history only shows as
-  the diagnostic of accidental volatility.
+- A project that classifies its packages is judged by what it declared, and the history only shows
+  as the diagnostic of accidental volatility.
 - An absolute number of commits follows the pace and the habits of a project: small commits that are
   not squashed count more than one commit per pull request.
-- The day of a commit is the one of the date that git orders it by, the committer's: a branch that is
-  rebased gives its commits the day of the rebase, so that work of two weeks can count as one day.
-  That errs on the side of no finding. No project in hand shows the rule on a real finding: the
+- The day of a commit is the one of the date that git orders it by, the committer's: a branch that
+  is rebased gives its commits the day of the rebase, so that work of two weeks can count as one
+  day. That errs on the side of no finding. No project in hand shows the rule on a real finding: the
   corpus declares no subdomain, and this repository has one day of history.
 - A wide change that people decided is left out with the sweeps (about 72 commits of Grafana and 10
   of Jaeger in six months), so what it says of the volatility of what changed is lost; a sweep of 8
   packages or fewer still counts, and a project of fewer than 9 packages gets nothing from the rule.
-- After the two rules, 12 of the 30 hidden couplings of Grafana were judged true by one reader, and 4
-  more name a file that a tool wrote: a hidden coupling is a place to look and no verdict, and since
-  spike 53 the tool says so and does not count it. On the corpus the Medium issues that count go from
-  3 to 2 in Helm, from 4 to 2 in Jaeger and from 85 to 59 in Grafana, and no grade changes.
+- After the two rules, 12 of the 30 hidden couplings of Grafana were judged true by one reader, and
+  4 more name a file that a tool wrote: a hidden coupling is a place to look and no verdict, and
+  since spike 53 the tool says so and does not count it. On the corpus the Medium issues that count
+  go from 3 to 2 in Helm, from 4 to 2 in Jaeger and from 85 to 59 in Grafana, and no grade changes.
 - On Grafana the High issues go from 15 to 9 with the weighing of a hub and of a write by what is
   shared, 8 of the 9 judged true by the one reader of spike 41, and no grade of the corpus changes.
-  The reading costs time: the analysis of Grafana goes from about 7 s to about 10 s, nearly all of it
-  parsing the earlier versions of the files of its 59 hubs. With the rule of what is used (story 86)
-  those hubs are 3 High, 10 Medium and 46 Low, as spike 59 measured: one rises from Low to Medium
-  and six fall from Medium to Low, no issue of another kind changes its severity, and no grade of
-  the corpus changes. The rule was chosen after its 11 clear verdicts were known, and those are of
-  one reader.
+  The reading costs time: the analysis of Grafana goes from about 7 s to about 10 s, nearly all of
+  it parsing the earlier versions of the files of its 59 hubs. With the rule of what is used (story
+  86) those hubs are 3 High, 10 Medium and 46 Low, as spike 59 measured: one rises from Low to
+  Medium and six fall from Medium to Low, no issue of another kind changes its severity, and no
+  grade of the corpus changes. The rule was chosen after its 11 clear verdicts were known, and those
+  are of one reader.
 - A change of a name that many packages use is made with its users in one commit, which is wide: it
   counts for the hub and for nothing else. `interface{}` that becomes `any`, or an import that gets
   another local name, counts as a change of what is exported. A name is followed through a rename by

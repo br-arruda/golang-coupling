@@ -34,6 +34,7 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 
 // factsOfReading gathers what was not taken and what could not be read of the code.
 func factsOfReading(settings rules, found *source.Discovery, reading *source.Reading) manifest.Facts {
+	refused, refusedUnused := notParsed(settings, found)
 	facts := manifest.Facts{
 		Platform:             source.Platform(),
 		PartialModule:        partialModule(found),
@@ -53,7 +54,10 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		Unreadable:           leftOut(found, source.Unreadable),
 		Closed:               closed(settings, found),
 		Mixed:                mixed(found),
-		NotParsed:            notParsed(settings, found),
+		NotParsed:            refused,
+		NotParsedUnused:      refusedUnused,
+		ForNewerGo:           forNewerGo(settings, found),
+		OwnGo:                source.OwnGo(),
 		OutsideModules:       leftOut(found, source.OutsideModules),
 		TestSupport:          testSupportIn(found.Root, found.TestSupport),
 		MayBeTestSupport:     testSupportIn(found.Root, found.MayBeTestSupport),
@@ -72,6 +76,12 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 	facts.TypeErrors = typeErrors(reading, shown)
 	for _, each := range reading.Unchecked {
 		facts.Unchecked = append(facts.Unchecked, shown[each])
+	}
+	for _, each := range reading.NeedTests {
+		facts.NeedTests = append(facts.NeedTests, shown[each])
+	}
+	for _, each := range reading.ManyPrograms {
+		facts.ManyPrograms = append(facts.ManyPrograms, shown[each])
 	}
 	facts.ImportCycles = importCycles(reading, shown)
 	facts.Untied, facts.UntiedNames = untiedIn(reading.Untied)
@@ -384,9 +394,10 @@ func importCycles(reading *source.Reading, shown map[string]string) []string {
 	return cycles
 }
 
-// closed are the directories and the go.mod files that could not be read, but for the go.mod files that are told as those that Go refuses.
+// closed are the directories and the go.mod files that could not be read, but for the go.mod files that are told with those that Go refuses.
 func closed(settings rules, found *source.Discovery) []string {
-	refused := found.NotParsed(settings.Excludes)
+	used, unused := found.NotParsed(settings.Excludes)
+	refused := slices.Concat(used, unused)
 	var directories []string
 	for _, each := range found.Closed {
 		if !slices.Contains(refused, each) {
@@ -396,10 +407,22 @@ func closed(settings rules, found *source.Discovery) []string {
 	return directories
 }
 
-func notParsed(settings rules, found *source.Discovery) []string {
+func notParsed(settings rules, found *source.Discovery) (used, unused []string) {
+	used, unused = found.NotParsed(settings.Excludes)
+	for _, all := range [][]string{used, unused} {
+		for i, each := range all {
+			all[i] = pathFrom(found.Root, each)
+		}
+	}
+	return used, unused
+}
+
+func forNewerGo(settings rules, found *source.Discovery) []string {
 	var files []string
-	for _, each := range found.NotParsed(settings.Excludes) {
-		files = append(files, pathFrom(found.Root, each))
+	for _, each := range found.ForNewerGo() {
+		if !settings.Excludes(each) {
+			files = append(files, pathFrom(found.Root, each))
+		}
 	}
 	return files
 }

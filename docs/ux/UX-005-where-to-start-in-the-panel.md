@@ -43,7 +43,7 @@ clone.
    directory and the report; the address of the ranking with a package that is not ranked.
 4. **Show the sign of a cut edge only when something of the content is out of sight, and let no
    section be wider than the page for what it holds.** A table with two columns of paths is 840 px
-   wide at most as every other (UX-003.2); what it has beyond its box moves inside the box
+   wide at most as every other (UX-007.5); what it has beyond its box moves inside the box
    (UX-004.4), and the empty side of a last cell, 8 px, is no content.
    Verification: with the 651 pairs shown, no overflow of the page at eleven widths from 320 to
    1440 px, and no shade at 1024, 1280 and 1440 px, where 5 px are out of sight.

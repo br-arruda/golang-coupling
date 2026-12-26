@@ -45,7 +45,7 @@ function listIn(panel, severity, number, open) {
     if (number) {
         const shown = severity ? panel.issues.filter(issue => issue.severity === severity) : panel.issues;
         return el('section', { 'aria-label': 'Issues' }, listOf(shown, FIRST_OF_A_LIST, 'list-issues', open,
-            some => el('ul', { id: 'list-issues', class: 'list issues' }, some.map(row)), number));
+            some => el('ul', { id: 'list-issues', class: 'list issues' }, some.map(issue => row(issue))), number));
     }
     return all ? el('p', null, `No issue of this project is ${severity}. `, el('a', { href: addressOf('issues') }, all === 1 ? 'See the other issue' : `See all ${all} issues`)) : null;
 }
@@ -59,10 +59,13 @@ function severityFilter(panel, chosen) {
         SEVERITIES.map(name => choice(name, numberOf(panel, name), addressOf('issues', inLowerCase(name)), name === chosen))));
 }
 
-// All that a row says is in its link, for who goes from one link to the next.
-const row = issue => el('li', null, el('a', { href: addressOf('issue', issue.id) },
+// All that a row says is in its link, for who goes from one link to the next. The issue may be of the project at another commit.
+const row = (issue, at) => el('li', null, el('a', { href: addressOf('issue', issue.id, '', at) },
     el('span', { class: 'level' }, badge(issue), issue.diagnostic ? [' ', el('span', null, 'Diagnostic')] : null), ' ',
-    el('span', { class: 'named' }, el('span', { class: 'kind' }, issue.issue_type), ' ', el('span', { class: 'ends' }, ends(issue, name => pathParts(name))))));
+    el('span', { class: 'named' }, el('span', { class: 'kind' }, issue.issue_type), ' ', el('span', { class: 'ends' }, ends(issue, name => pathParts(name))), issue.was ? [' ', el('span', { class: 'ends' }, issue.was)] : null)));
+
+/** A list of issues of the project at a commit. */
+export const issuesAt = (issues, at, id, open) => listOf(issues.map(issue => row(issue, at)), FIRST_OF_A_LIST, id, open, shown => el('ul', { id, class: 'list issues' }, shown));
 
 /** The issues of a package: those that count for the grade, and the others behind how many they are. The names of its lists end
  *  as this one, for a page that has many packages. */
@@ -146,7 +149,7 @@ export function saidOf(evidence, { around, why, isTrying, tries }) {
 
 /** The code around a place: what the server gave, why it gave nothing, or that it is awaited. */
 export function linesOf(evidence, id, state = {}) {
-    const { around, why, isRefused, isTrying, tries } = state;
+    const { around, why, isRefused, isTrying, tries, isPast } = state;
     if (around) {
         const { lines, changed } = around;
         return [
@@ -161,6 +164,6 @@ export function linesOf(evidence, id, state = {}) {
     if (!why) return el('p', { class: 'quiet wait' }, 'Loading the lines…');
     return el('div', { class: 'failure' },
         el('p', null, `${failureOf(tries)} `, isRefused ? withPaths(why) : `The command that serves this panel may have ended (${why}).`),
-        el('p', null, isRefused ? 'Run the command again to analyze the project as it is now: ' : 'Start it again, then try again: ', command('golang-coupling --web')),
+        isRefused && isPast ? null : el('p', null, isRefused ? 'Run the command again to analyze the project as it is now: ' : 'Start it again, then try again: ', command('golang-coupling --web')),
         el('button', { type: 'button', 'data-does': 'read', 'data-evidence': id, 'aria-disabled': Boolean(isTrying) }, isTrying ? 'Trying…' : 'Try again'));
 }

@@ -23,6 +23,12 @@ type Reading struct {
 	// TypeErrors are the packages with errors of types that the code itself has. Those that a package that was not read may
 	// cause are not told, so none here is no proof that there are none.
 	TypeErrors []TypeErrors
+	// NeedTests are the import paths of the packages whose code uses what only their own test files declare, so that Go builds them with
+	// their tests alone. It is told apart from TypeErrors.
+	NeedTests []string
+	// ManyPrograms are the import paths of the packages of which more than one file is a program of its own, with a name that another one
+	// declares too, so that Go builds each file and not the package. It is told apart from TypeErrors.
+	ManyPrograms []string
 	// Unchecked are the import paths of the packages with declarations on which the check of the types of Go panics. Of each such
 	// declaration only the names are known, or all but the body of a function.
 	Unchecked []string
@@ -63,7 +69,8 @@ type Reading struct {
 	// Constants are those of the packages whose values are known, also the ones that are not exported.
 	Constants map[TypeName]Constant
 	// Formulas are what the others rest on, those with a value that is not known: two versions of one with the same formula have the
-	// same value. Lengths are those of the arrays of such a length, by file and by the place in bytes of the type of the array.
+	// same value. Those of the variables and of the functions are what the type rests on when it is not known, or the type of what is not
+	// exported. Lengths are those of the arrays of such a length, by file and by the place in bytes of the type of the array.
 	Formulas map[TypeName]string
 	Lengths  map[string]map[int]string
 	// Numbers are the lengths that are known and that no digits give, each with its two numbers where it is not the same with each size of a
@@ -154,6 +161,12 @@ func (r *reader) told() *Reading {
 		reading.Missing = append(reading.Missing, each.missing...)
 		if each.mistakes > 0 {
 			reading.TypeErrors = append(reading.TypeErrors, TypeErrors{Package: each.ImportPath, Count: each.mistakes})
+		}
+		if each.needsTests {
+			reading.NeedTests = append(reading.NeedTests, each.ImportPath)
+		}
+		if each.isManyPrograms {
+			reading.ManyPrograms = append(reading.ManyPrograms, each.ImportPath)
 		}
 		if len(each.shortened) > 0 {
 			reading.Unchecked = append(reading.Unchecked, each.ImportPath)

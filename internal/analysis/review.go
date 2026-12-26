@@ -387,6 +387,9 @@ func (w whole) declaredIn(around source.Around, file string) (declared review.Fi
 		switch each.Kind {
 		case coupling.VariableDeclaration:
 			all[i].Type = w.Variables[name]
+			if each.IsUntold {
+				all[i].RestsOn = w.Formulas[name]
+			}
 		case coupling.ConstantDeclaration:
 			if known, isKnown := w.Constants[name]; isKnown {
 				all[i].Type = known.String()

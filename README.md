@@ -172,21 +172,34 @@ better and for no Critical issue; `--min-grade`, `--max-critical` and `--fail-on
 name.
 
 No gate passes on code of the project that could not be read whole, whatever the flags ask for: a file
-that cannot be read or does not parse, a `go.mod` or a `go.work` among them, a package with an error of
-types that comes from its own code, or on which the checker of Go itself fails, or a directory with files
-of two packages.
-What it hides may be what the gate is for. The reason names the file, the package or the directory, and
-in `--json` its note has `"fails_check": true`. The same code makes the grade a B at best, and the reason
-of the grade says so. An error that a package from outside the project may explain is not told, as none of
-these is read. A package that the code imports and that is not there, or that a `go.mod` of its own takes
-out of the module, holds the grade at B and does not fail the gate by itself. Neither does a test, nor a
-file for another system, behind a tag or left out by the configuration.
+that cannot be read, a test too, or that does not parse, a `go.mod` or a `go.work` that cannot be read
+or that Go refuses, a package with an error of types that comes from its own code, or on which the
+checker of Go itself fails, or a directory with files of two packages. What it hides may be what the
+gate is for. The reason names the file, the package or the directory, and in `--json` its note has
+`"fails_check": true`. The same code makes the grade a B at best, and the reason of the grade says so.
+An error of types is told only when nothing that was not read can explain it, in the statement that has
+it: a package from outside the project, a file for another system or behind a tag that declares the
+name, a test of the same package that does, when `go vet` takes the two together, which a note tells,
+another program of the same directory, each run by its file, that declares the name too, which a note
+tells, what cgo makes, or the rules of a newer Go than the one that built the command, which another
+note tells: until the command is built with that Go, an error of types there passes. A package that the
+code imports and that is not there, or that a `go.mod` of its own takes out of the module, holds the
+grade at B and does not fail the gate by itself. Neither does what a test that can be read has in it,
+nor a file for another system, behind a tag or left out by the configuration, nor a `go.mod` or a
+`go.work` that Go does not read to build the project, as the `go.mod` of a template: one below a module,
+with nothing that uses the code there.
 
-The gate is no build: it fails on what the tool sees that it could not read, so have a pipeline run
-`go build` before it. Some of what `go build` refuses fails no gate by itself: an import that no module
-gives, as `"store"` for `"ex.com/s/store"`, which takes a coupling out of the reading with no word; an
-import that nothing uses; a cycle of imports; and a `go.work` above the analyzed directory that does not
-parse.
+The gate is no build: it fails on what the tool sees that it could not read, so have a pipeline run `go
+build` before it. It runs after the generator too: a package that uses a name of a generated file that
+is not there has an error of types. Some of what `go build` refuses fails no gate by itself: an import
+that no module gives, as `"store"` for `"ex.com/s/store"`, which takes a coupling out of the reading
+with no word; an import that nothing uses; a cycle of imports; and a `go.work` above the analyzed
+directory that Go refuses.
+
+Code that must not compile, as a fixture of a test or a template with `package {{name}}`, fails the gate
+too, also in a module of its own that nothing uses, unless it is in a `testdata` directory, which Go
+passes over. Leave it out in `.coupling.toml`, under `[analysis]`, as with
+`exclude = ["tests/compile_errors/**"]`; a note then tells which files were left out.
 
 <!-- output in the shop; to "Not Analyzed"; exit 1 -->
 ```console
@@ -545,7 +558,16 @@ may reach, as `--impact` finds it: the packages that depend on it directly, thos
 others, the farthest, and the path by which the change goes to the one that is chosen. Those that depend
 on it directly are by name, or the strongest first. A search may stop at a number of steps, and then says
 that its numbers are lower bounds. The page shows the command that prints the same answer, for you to keep
-it in a file. The history of the grade is still to come.
+it in a file.
+
+The history says whether the grade changed, between which commits, and what changed with it: the numbers
+and the issues, by their names, that are not the same at a commit and at the one before. Its points are
+those that `--history` prints. In a clone that lacks commits, as that of a pipeline, a grade that is
+what it is for lack of them says so there, with what to run to have them. The page opens at once, and the commits are analyzed one at a time from
+the first time that it is opened, with how long is left at the pace so far; nothing is written in the repository. A
+commit there opens the project as it was then, in every page of the panel: a line that stays in sight says
+which commit it is and leads back to the same page of the project now, with what is chosen there, and the
+same page of the commits before and after it is one link away.
 
 The command serves the pages itself, from the binary and with no network, to this machine alone, until
 Ctrl+C. It opens the browser unless you say `--no-open`, and uses the port 3000 unless you say

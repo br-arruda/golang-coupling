@@ -50,7 +50,9 @@ type asked struct {
 
 // unreadIn is the code of the project that was asked for and that was not read, by directory.
 func (r *reader) unreadIn(found *Discovery) []Unread {
-	requirements, notParsed := found.Requirements(), found.NotParsed(nil)
+	requirements := found.Requirements()
+	used, unused := found.NotParsed(nil)
+	notParsed := slices.Concat(used, unused)
 	var all []Unread
 	for each := range r.asked {
 		modulePath, isOfProject := found.moduleWith(each.importPath)
@@ -111,7 +113,7 @@ func compareUnread(a, b Unread) int {
 // isBehindGoMod says whether a directory has a package that a go.mod takes out of this module, which holds the directory.
 func (d *Discovery) isBehindGoMod(directory string, module Module) bool {
 	return slices.ContainsFunc(d.LeftOut, func(each LeftOut) bool {
-		return each.Reason == OutsideModules && filepath.Dir(each.Path) == directory && !strings.HasSuffix(each.Path, testSuffix) && mayDeclare(each.Path, isImportable)
+		return each.Reason == OutsideModules && filepath.Dir(each.Path) == directory && mayDeclare(each.Path, isImportable)
 	}) || slices.ContainsFunc(d.Packages, func(each Package) bool { return each.Dir == directory && each.Module.Dir != module.Dir })
 }
 
@@ -128,7 +130,7 @@ func isBelowOneOf(goMods []string, directory string, module Module) bool {
 func (d *Discovery) explains(directory string) bool {
 	return d.isInSubmodule(directory) ||
 		slices.ContainsFunc(d.LeftOut, func(each LeftOut) bool {
-			return each.Reason != TestFile && each.Reason != OutsideModules && filepath.Dir(each.Path) == directory && mayDeclare(each.Path, isImportable)
+			return each.Reason != OutsideModules && filepath.Dir(each.Path) == directory && mayDeclare(each.Path, isImportable)
 		}) ||
 		slices.ContainsFunc(d.Mixed, func(each Mixed) bool { return each.Dir == directory }) ||
 		slices.ContainsFunc(d.Packages, func(each Package) bool { return each.Dir == directory }) // of a module with another path

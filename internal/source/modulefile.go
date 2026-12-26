@@ -20,8 +20,11 @@ var errNotParsed = errors.New("does not parse")
 // right that is another one would tell a sound file as broken.
 func whyNotGoMod(text string) string {
 	return whyRefused(text, func(text string) error {
-		_, err := modfile.Parse(goModFile, []byte(text), anyVersion)
-		return err
+		parsed, err := modfile.Parse(goModFile, []byte(text), anyVersion)
+		if err != nil || parsed.Module == nil {
+			return err
+		}
+		return module.CheckImportPath(parsed.Module.Mod.Path) // as the go command does with each module that it builds
 	})
 }
 
@@ -61,11 +64,12 @@ func whyRefused(text string, parse func(text string) error) string {
 	return legible.Words(err.Error())
 }
 
-// NotParsed are the absolute paths of the go.mod and go.work files of the project that Go refuses, as they do not parse or cannot be read. Of
-// such a go.mod only the path of its module is taken, when it says one and no other, and of such a go.work nothing. One that has no code to
-// read below it is not told, nor is one that the rule of the caller leaves out, nor one of another repository with which nothing says that
-// the project is built.
-func (d *Discovery) NotParsed(excludes func(file string) bool) []string {
+// NotParsed are the absolute paths of the go.mod and go.work files of the project that cannot be read or that Go refuses, those of its build
+// apart from the ones that nothing uses: Go never reads a file below a module when nothing outside its directory leads there, as one that is
+// a template. Of such a go.mod only the path of its module is taken, when it says one and no other, and of such a go.work nothing. A go.mod
+// that was read and has no code to read below it is not told, nor is one that the rule of the caller leaves out, nor one of another
+// repository with which nothing says that the project is built.
+func (d *Discovery) NotParsed(excludes func(file string) bool) (used, unused []string) {
 	if excludes == nil {
 		excludes = func(string) bool { return false }
 	}
@@ -99,7 +103,29 @@ func (d *Discovery) NotParsed(excludes func(file string) bool) []string {
 		}
 	}
 	slices.Sort(all)
-	return all
+	for _, each := range all {
+		if d.isOfBuild(each, excludes) {
+			used = append(used, each)
+		} else {
+			unused = append(unused, each)
+		}
+	}
+	return used, unused
+}
+
+// isOfBuild says whether Go reads a go.mod or a go.work when it builds the project. It does when no module holds the directory of it, and a
+// go.mod also when something that is not in that directory leads there; it looks for a go.work only from where it is run upward.
+func (d *Discovery) isOfBuild(file string, excludes func(file string) bool) bool {
+	of := filepath.Dir(file)
+	if _, isBelow := d.ModuleAt(filepath.Dir(of)); !isBelow || of == d.Root {
+		return true
+	}
+	if filepath.Base(file) == goWorkFile {
+		return false
+	}
+	leadsThere := func(place string) bool { return isIn(of, place) }
+	return slices.ContainsFunc(d.namedPlaces(), func(each namedPlace) bool { return leadsThere(each.directory) }) ||
+		slices.ContainsFunc(d.placesImportedBy(excludes, func(from directory) bool { return !isIn(of, from.path) }), leadsThere)
 }
 
 // isUsedIn says whether something that was read names code in a directory.
@@ -111,6 +137,6 @@ func (d *Discovery) isUsedIn(directory string, excludes func(file string) bool) 
 func hasFileToRead(from directory, excludes func(file string) bool) bool {
 	return slices.ContainsFunc(from.files, func(name string) bool {
 		_, reason := readFile(from.path, name, excludes)
-		return reason == "" || reason == Unreadable
+		return reason == "" || reason == Unreadable && !strings.HasSuffix(name, testSuffix)
 	})
 }

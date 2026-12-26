@@ -90,7 +90,8 @@ export const drawnLinkTo = (page, address) => [...pictureIn(page)?.querySelector
 
 /** Moves the picture, and not the page, as little as it takes to have in sight all that is marked in it with what it is about, or, when
  *  that has no room, what was chosen: the box, or the line, of this address. Of a line it is the boxes at its two ends, which have
- *  these addresses, or, when they have no room, the first of them. It gives what is in sight, with what comes first of it at its end. */
+ *  these addresses, or, when they have no room, the first of them. It gives what is to be in sight down the page, with what
+ *  comes first of it at its end: of a line both ends, also where the picture has no room for the two across. */
 export function showInPicture(page, address, endsOfLine = []) {
     const box = pictureIn(page);
     const marked = [...box?.querySelectorAll('.is-chosen') ?? []];
@@ -104,9 +105,9 @@ export function showInPicture(page, address, endsOfLine = []) {
     };
     const hasRoom = elements => placeOf(elements).right - placeOf(elements).left <= box.clientWidth;
     const all = ends.length ? ends : [...marked, ...box.querySelectorAll('.is-subject')];
-    const shown = hasRoom(all) ? [...all, first] : [first];
-    box.scrollLeft = hasRoom(shown) ? scrollFor(box, placeOf(shown), placeOf([first])) : placeOf(shown).left - SHADE;
-    return shown;
+    const across = hasRoom(all) ? [...all, first] : [first];
+    box.scrollLeft = hasRoom(across) ? scrollFor(box, placeOf(across), placeOf([first])) : placeOf(across).left - SHADE;
+    return ends.length ? [...ends, first] : across;
 }
 
 /** Where a picture is to be to have in sight all that is shown of it, with the borders: where it is, or as near to that as has the space
@@ -124,7 +125,13 @@ function scrollFor({ clientWidth, scrollLeft }, shown, first) {
 
 // What is chosen is over the end of a screen that has no room for it beside the list.
 const hasSheet = () => matchMedia('(max-width: 1023px)').matches;
-const MARGIN = 16;
+export const MARGIN = 16;
+/** The space that the ring of a title takes above it, as the stylesheet has it, and 2 px of ground. */
+export const RING = 8;
+
+/** How far from the top of the window what a person is led to stops: below the line that says at which commit the project is, when there is
+ *  one. The stylesheet has its height, for a browser that brings something into sight by itself. */
+export const startOfSight = () => (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) + MARGIN;
 
 /** Moves the page as little as it takes to have an element of it in sight, above what is over the end of the screen: or, for one that a
  *  person was led to, to have it at the top. Of a line of the picture, which may go from one end of it to the other, a part is enough. */
@@ -132,21 +139,27 @@ export function bringInSight(page, element, isLedTo) {
     if (!element || sheetIn(page)?.contains(element)) return;
     const place = element.getBoundingClientRect();
     const isLine = element.closest('svg') && !element.querySelector('rect');
-    if (isLine && place.top < endOfSight(page) && place.bottom > MARGIN) return;
+    if (isLine && place.top < endOfSight(page) && place.bottom > startOfSight()) return;
     moveTo(place, endOfSight(page), isLedTo);
+}
+
+/** Whether this is in sight down the page, with the space that is left beside what a person is led to. */
+export function isInSight(page, element) {
+    const { top, bottom } = element.getBoundingClientRect();
+    return top >= startOfSight() && bottom <= endOfSight(page);
 }
 
 /** Moves the page as little as it takes to have in sight what showInPicture gave, or only what was chosen when that is higher than the
  *  screen, where some of the picture is on it already. Whether it is so is what this gives. Where a link led a person there and the page
  *  moved, it moves past the part of the picture that is blank above the first box in sight too. */
 export function bringInSightOfPicture(page, shown, isLedTo) {
-    const end = endOfSight(page);
+    const [start, end] = [startOfSight(), endOfSight(page)];
     const box = pictureIn(page);
     const frame = box?.getBoundingClientRect();
-    if (!shown.length || frame.top >= end || frame.bottom <= MARGIN) return false;
+    if (!shown.length || frame.top >= end || frame.bottom <= start) return false;
     const all = shown.map(each => each.getBoundingClientRect());
     const whole = { top: Math.min(...all.map(({ top }) => top)), bottom: Math.max(...all.map(({ bottom }) => bottom)) };
-    const wanted = whole.bottom - whole.top <= end - MARGIN ? shown : shown.slice(-1);
+    const wanted = whole.bottom - whole.top <= end - start ? shown : shown.slice(-1);
     const before = scrollY;
     moveTo(wanted.length > 1 ? whole : all.at(-1), end);
     if (isLedTo && scrollY !== before) passBlank(box, wanted);
@@ -156,20 +169,22 @@ export function bringInSightOfPicture(page, shown, isLedTo) {
 /** Moves the page until the first of these, or of the boxes of the picture that are on the screen, is at the top of it, when the picture
  *  has a blank above it there that is higher than what the page has on the screen before the picture. */
 function passBlank(box, wanted) {
-    const { left, top: start } = box.getBoundingClientRect();
-    const inSight = [...box.querySelectorAll('.box')].map(each => each.getBoundingClientRect()).filter(each => each.right > left && each.left < left + box.clientWidth && each.bottom > MARGIN);
+    const start = startOfSight();
+    const { left, top: from } = box.getBoundingClientRect();
+    const inSight = [...box.querySelectorAll('.box')].map(each => each.getBoundingClientRect()).filter(each => each.right > left && each.left < left + box.clientWidth && each.bottom > start);
     const top = Math.min(...[...inSight, ...wanted.map(each => each.getBoundingClientRect())].map(each => each.top));
-    const before = Math.max(start - MARGIN, 0);
-    if (top - MARGIN - before > Math.max(SHADE, before)) scrollTo(0, scrollY + top - MARGIN);
+    const before = Math.max(from - start, 0);
+    if (top - start - before > Math.max(SHADE, before)) scrollTo(0, scrollY + top - start);
 }
 
 const sheetIn = page => page.querySelector('.topic')?.closest('aside');
 const endOfSight = page => (sheetIn(page) && hasSheet() ? sheetIn(page).getBoundingClientRect().top : innerHeight) - MARGIN;
 
 function moveTo({ top, bottom }, end, isLedTo) {
-    if (top >= MARGIN && bottom <= end) return;
-    if (bottom - top > end - MARGIN && top < end && bottom > MARGIN) return;
-    scrollTo(0, scrollY + (top < MARGIN || isLedTo ? top - MARGIN : bottom - end));
+    const start = startOfSight();
+    if (top >= start && bottom <= end) return;
+    if (bottom - top > end - start && top < end && bottom > start) return;
+    scrollTo(0, scrollY + (top < start || isLedTo ? top - start : bottom - end));
 }
 
 // The least space that the stylesheet has at the end of a page.
@@ -204,15 +219,15 @@ export function markSection(page, chosen) {
     showInContents(page, links[at]);
 }
 
-// A title that was chosen stops 16 px below the top of the window.
-const TOP = 32;
+// A title that was chosen stops 16 px below the top of the window. One is there with this much more above it too.
+const NEAR = 16;
 
 /** The last section that began at the top of the window or above it. Before all of them it is the first, once it is in sight, and
  *  at the end of the page the last, whose title may never reach the top. */
 function placeIn(sections) {
     if (scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 1) return sections.length - 1;
     const tops = sections.map(section => document.getElementById(section).getBoundingClientRect().top);
-    const last = tops.findLastIndex(top => top <= TOP);
+    const last = tops.findLastIndex(top => top <= startOfSight() + NEAR);
     return last < 0 && tops[0] < innerHeight ? 0 : last;
 }
 

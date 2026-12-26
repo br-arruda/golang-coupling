@@ -32,7 +32,7 @@ const classesOf = element => (element.attributes.class ?? '').split(' ').filter(
  *  is that of an element that a test puts under the pointer. */
 function isPart(element, whole) {
     const part = element.isUnderPointer ? whole.replace(':hover', '') : whole;
-    const [, start, inside] = part.match(/^([^:]+):has\((\w+)\)$/) ?? [];
+    const [, start, inside] = part.match(/^(:root|[^:]+):has\(([\w.-]+)\)$/) ?? [];
     if (inside) return isPart(element, start) && element.querySelector(inside) !== null;
     if (part.includes(':') && part !== ':root') return false;
     if (part === ':root') return !element.parent;
