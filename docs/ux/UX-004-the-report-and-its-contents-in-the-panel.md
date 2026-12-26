@@ -99,6 +99,27 @@ how the screen was when it was approved, at 1280×800 and at 390×844.
     Verification: the pieces of a description that takes several lines are 21 px high on lines 24 px
     apart, each with its own ring, by the keyboard and after a return, at 390 and at 1280 px; no two
     targets overlap at 13 widths from 1280 to 320 px.
+14. **On a return, a table is where the person left it, also where the link that gets the focus is
+    not whole in sight. A link that the person reaches by the keyboard still comes into sight, clear
+    of the shade (rule 10).** Rules 6 and 10 disagreed there: after a key or a reload on the page in
+    between, the focus came back by the way of the keyboard, and a table that was left at 206 px
+    came back at 180 (story 157). The place where the person left the table wins, as it is what they
+    were reading.
+    Verification: 12 returns by the mouse on `large` and `shop`, after nothing, after Tab, after a
+    reload and after both: the table is where it was left, at 206, 120 and 60 px and at 133 and 100;
+    from 8 places Tab still brings a Source and a Target whole into sight.
+15. **Where a sentence with a link is told below a line of links, the box of that line ends before
+    the middle between the two: 12 px of space where a row is 44 px high, below 768 px and under a
+    coarse pointer.** With 4 px the box of the package ended 5 px above the first line of a
+    description, and a touch just above the description opened the package (story 157). The area of
+    a link in a sentence stays that of its lines (rule 13), so the space is what there was to
+    change. Known limit: a browser gives a touch that misses to the nearest target, so a finger 7 to
+    13 px above the line still opens the package, with nothing under it; a larger space cannot
+    remove that, as the box of 44 px is always nearer than the middle. It costs a wrong page and one
+    way back.
+    Verification: the box of a package link ends 13 px above the first line of the description below
+    it, in the 54 such descriptions of the three projects at 390 and at 320 px, and nothing is under
+    a point 3 to 12 px above that line in 168 probes.
 
 ## Options seen
 

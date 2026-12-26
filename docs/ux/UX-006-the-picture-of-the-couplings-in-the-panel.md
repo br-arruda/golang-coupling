@@ -90,13 +90,35 @@ Grafana.
     the free room at the other end of its path: the path whole in sight wins over the pressed box
     clear of the shade. Less than 1 px out of sight is nothing, and gets neither a shade nor a
     sentence.** A move by the whole 24 px pushed the package that the page is about under the shade
-    of the other side.
+    of the other side. The free room is counted with the borders of the boxes, 1.5 px on each
+    side, and the same press ends in the same place where the path has only one (story 156).
     Verification: 640 presses on Helm at 390 px and 359 at 1280 px leave no shade on a side where
     nothing is out of sight.
 15. **Below 768 px the lines of a title are 28 px apart, and a link in a title is 44 px high, but
     for a link between two lines of links, which has its own line of 28 px.** Three rows that are 28
     px apart cannot each be 44 px high; it adds to the exception of UX-001.5.
     Verification: the title of a package whose name takes two lines at 390 px, and its links.
+16. **The boxes at both ends of the coupling that is chosen in a picture are in sight, clear of the
+    shade where there is room. Where the two do not fit, the one that its row names first is whole;
+    a box that is wider than the frame is shown from its beginning. It holds up and down as it does
+    sideways.** On the page of the couplings the picture showed the box that was pressed and left
+    the other end where it was: at 390 px one end was cut or out of sight in 268 of 419 choices of
+    Helm (story 154). On the page of a package the row names the other package first, which is the
+    one that the person chose.
+    Verification: 461 choices of Helm at each width: no box cut where both fit (414 at 390 px, all
+    at 1280), all clear of the shade where there is room for it; of the 47 that do not fit at 390
+    px, the end that the row names is whole in 46, and the last is a box of 396 px in a frame of
+    356.
+17. **A link at the top of what a change may reach leads to the section that has the command, at
+    every width where that section is not right below the title. Where the section tells what was
+    not read, which is below 768 px, the link is named "What was not read"; elsewhere "About this
+    answer".** At 1280 px no link from the top led there (story 156). A name that says both, "Not
+    read · command", was read as the state of something or as two links, and did not fit the line;
+    and "What was not read" from 768 px on promised what the section does not have there, beside
+    "What was not analyzed".
+    Verification: the link is there at 320, 390, 768 and 1280 px on a page that reaches something,
+    puts the focus on the title of the section, in sight, and Back returns to it; a page that
+    reaches nothing has none.
 
 ## What was decided against
 

@@ -57,8 +57,12 @@
 | UX-004.12 | Keep two links of one line at least 8 px apart below 768 px or under a coarse pointer; targets that are stacked, each in a line of its own, may touch. |
 | UX-004.13 | Give a link that is a part of a sentence the height of its lines and no area of touch of its own, with its ring around its words in each line and over no other text; it is the exception to UX-003.1. |
 | UX-006.13 | Where a link moves the page to what is chosen in a picture, pass the blank above the first box in sight too, unless the page did not have to move or passing it would push more off the screen than the blank is high; a press inside the picture never moves the page for a blank. |
-| UX-006.14 | Move a box that is pressed in a picture clear of the shade of a cut edge, by no more than the free room at the other end of its path; less than 1 px out of sight is nothing, and gets no sign. |
+| UX-006.14 | Move a box that is pressed in a picture clear of the shade of a cut edge, by no more than the free room at the other end of its path, counted with the borders of the boxes; less than 1 px out of sight is nothing, and gets no sign; the same press ends in the same place where the path has only one. |
 | UX-006.15 | Below 768 px, set the lines of a title 28 px apart; a link in a title is 44 px high, but for one between two lines of links, which has its own line of 28 px. |
+| UX-004.14 | On a return, leave a table where the person left it, also where the link that gets the focus is not whole in sight; a link that is reached by the keyboard still comes into sight. |
+| UX-004.15 | Where a sentence with a link is told below a line of links, end the box of that line before the middle between the two. |
+| UX-006.16 | Have in sight the boxes at both ends of the coupling that is chosen in a picture, clear of the shade where there is room; where the two do not fit, the one that its row names first, and a box wider than the frame from its beginning. |
+| UX-006.17 | Lead from the top of what a change may reach to the section that has the command, at every width where that section is not right below the title; where the section tells what was not read, the name of the link says so. |
 
 ## Revoked
 
