@@ -50,8 +50,9 @@ func (r *reader) countMistakes(pkg *unit, checked checked) int {
 }
 
 // namesOfNoPackage is how many of the names that stand before a dot in a file are of nothing: neither the file nor its package declares them,
-// and no import may give them. Only the package tells the name of an import from outside, so any of these names may be that of one; but Go
-// refuses an import of which nothing is used, so each such import takes one of the names, and those that are left are of none.
+// and no import may give them. An import of Go itself gives its own name. Only the package tells the name of one from outside, so any of these
+// names may be that of one; but Go refuses an import of which nothing is used, so each such import takes one of the names, and those that are
+// left are of none.
 func (j *judge) namesOfNoPackage(tree *ast.File) int {
 	names := map[string]bool{}
 	ast.Inspect(tree, func(node ast.Node) bool {
@@ -65,15 +66,12 @@ func (j *judge) namesOfNoPackage(tree *ast.File) int {
 	if len(names) == 0 {
 		return 0
 	}
-	untold := 0
-	for _, each := range j.importsWithNoKnownName(tree) {
-		if likely := nameByPath(each.written); j.byPath[each.path] == nil && names[likely] && j.isOfGo(each.written) {
-			delete(names, likely)
-		} else {
-			untold++
+	for _, each := range j.importsOf(tree, j.pkg) {
+		if each.name == "" && j.byPath[each.path] == nil && IsStandard(each.written) {
+			delete(names, nameByPath(each.written))
 		}
 	}
-	return max(0, len(names)-untold)
+	return max(0, len(names)-len(j.importsWithNoKnownName(tree)))
 }
 
 // isUndefined says whether an error is that nothing declares a name.

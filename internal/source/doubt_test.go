@@ -224,3 +224,22 @@ func TestAnImportWithADotExplainsNoNameThatIsNotExported(t *testing.T) {
 		"but for one that no file has": {map[string]string{"a/a.go": "package a\n\nimport . \"m/b\"\n\nvar x = Gone(1) + B\n", "b/b.go": "package b\n\n// B is one.\nconst B = 1\n"}, "a"},
 	})
 }
+
+// The name of a package of Go is known without its code, so an import of one gives no name but its own.
+func TestAnImportOfThePackagesOfGoExplainsNoNameButItsOwn(t *testing.T) {
+	t.Parallel()
+	const body = "\n\n// F writes.\nfunc F() { store.State.N = 1 }\n"
+	mistaken(t, map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"of which nothing is used":           {map[string]string{"a/a.go": "package a\n\nimport \"strings\"" + body}, "a"},
+		"with a version in its path":         {map[string]string{"a/a.go": "package a\n\nimport \"math/rand/v2\"" + body}, "a"},
+		"twice, with a name and without":     {map[string]string{"a/a.go": "package a\n\nimport (\n\t\"strings\"\n\ttext \"strings\"\n)\n\nvar _ = text.ToUpper\n\nvar _ = strings.ToUpper" + body}, "a"},
+		"for a name of Go":                   {map[string]string{"a/a.go": "package a\n\nimport \"strings\"\n\nfunc f() { cap.Current() }\n"}, "a"},
+		"none, for its own":                  {files: map[string]string{"a/a.go": "package a\n\nimport (\n\t\"math/rand/v2\"\n\t\"strings\"\n)\n\nvar _, _ = strings.ToUpper, rand.N[int]\n"}},
+		"none, beside one from outside":      {files: map[string]string{"a/a.go": "package a\n\nimport (\n\t\"strings\"\n\n\t\"example.org/go-outside\"\n)\n\nvar _ = strings.ToUpper" + body}},
+		"none, beside one that Go may add":   {files: map[string]string{"a/a.go": "package a\n\nimport \"newer/of/go\"" + body}},
+		"none, beside one with a short path": {files: map[string]string{"go.mod": "module m\n\ngo 1.27\n\nrequire strange v1.0.0\n", "a/a.go": "package a\n\nimport \"strange/thing\"" + body}},
+	})
+}
