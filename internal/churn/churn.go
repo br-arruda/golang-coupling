@@ -36,7 +36,7 @@ type History struct {
 	// DirectoryDays is the number of distinct days, in UTC, on which the commits of DirectoryCommits were made.
 	DirectoryDays map[string]int
 	// Arrivals are, by the directory where they are now, what the files did that came from another one within the window. Nothing above
-	// counts it.
+	// counts it, and it is empty before FollowFiles.
 	Arrivals map[string]Arrival
 	// ArrivalsLack is why what is not committed was not looked at for these, nil when it was.
 	ArrivalsLack error
@@ -48,6 +48,8 @@ type History struct {
 
 	// repository is the root of the one that was read, which has the texts of the files wherever Root is.
 	repository string
+	// isOfCheckout says that the last commit is the one that is checked out, so that the working tree has what came after it.
+	isOfCheckout bool
 	// changes are those of the counted commits and of the wide ones, the last commit first.
 	changes []Change
 	// byCommit is what git told of each commit of the window, whole: with the tests, and with what is no part of the project, as
@@ -105,13 +107,13 @@ func (p *Place) Read(months int, present time.Time, partOf func(directory string
 	if err != nil {
 		return History{}, err
 	}
-	return readFrom(root, "HEAD", months, present, nil, Revision{Root: root, Commit: "HEAD"}.notCommitted, partOf)
+	history, err := readFrom(root, "HEAD", months, present, nil, partOf)
+	history.isOfCheckout = err == nil
+	return history, err
 }
 
-// readFrom reads the commits of the window among this one and all those before it, and does not ask git for what is known of them. The
-// function gives what was done to the files since the last one and is in no commit, which only tells where they were, and is nil for a last
-// one that is not checked out.
-func readFrom(root, last string, months int, present time.Time, known map[string]change, notCommitted func() ([]FileChange, error), partOf func(directory string) Part) (History, error) {
+// readFrom reads the commits of the window among this one and all those before it, and does not ask git for what is known of them.
+func readFrom(root, last string, months int, present time.Time, known map[string]change, partOf func(directory string) Part) (History, error) {
 	if months < 0 {
 		return History{}, fmt.Errorf("a history of %d months: the number cannot be negative", months)
 	}
@@ -150,13 +152,6 @@ func readFrom(root, last string, months int, present time.Time, known map[string
 		}
 	}
 	history.Pairs = pairsOf(together, history.Commits)
-	var since []FileChange
-	if notCommitted != nil && len(changes) > 0 {
-		if since, err = notCommitted(); err != nil {
-			since, history.ArrivalsLack = nil, err
-		}
-	}
-	history.ArrivalsDoubted = history.findArrivals(since, partWith)
 	return history, nil
 }
 

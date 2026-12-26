@@ -21,8 +21,22 @@ type ArrivedFile struct {
 	IsChanged bool
 }
 
-// findArrivals follows the files that are there now back through the commits of the window, by the moves of followed. What
-// is not committed counts as one commit more, that nothing counts.
+// FollowFiles follows the files that are there now back through the commits of the window, by the moves of followed, and keeps the Arrivals.
+// What is not committed counts as one commit more, that nothing counts. It is apart from the reading, as it asks git
+// for texts, and the function says of which part a directory is, as in the reading.
+func (h *History) FollowFiles(partOf func(directory string) Part) {
+	if len(h.changes) == 0 {
+		return
+	}
+	var notCommitted []FileChange
+	if h.isOfCheckout {
+		if notCommitted, h.ArrivalsLack = (Revision{Root: h.repository, Commit: "HEAD"}).notCommitted(); h.ArrivalsLack != nil {
+			notCommitted = nil
+		}
+	}
+	h.ArrivalsDoubted = h.findArrivals(notCommitted, partsIn(h.repository, partOf))
+}
+
 func (h *History) findArrivals(notCommitted []FileChange, partWith func(file string) Part) error {
 	changes := make([][]FileChange, 0, len(h.changes)+1) // from the last one
 	for _, each := range h.changes {

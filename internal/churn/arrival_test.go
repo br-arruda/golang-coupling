@@ -11,6 +11,14 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/churn"
 )
 
+// followed is the history of the directory, with its files followed to where they came from.
+func followed(t *testing.T, directory string, months int) churn.History {
+	t.Helper()
+	history := read(t, directory, months)
+	history.FollowFiles(everything)
+	return history
+}
+
 // arrivalsAfter gives those of a repository after this change. Four commits, on three days, changed the file x.go of its directory a, and the
 // first of them y.go too.
 func arrivalsAfter(t *testing.T, change func(r repository)) map[string]churn.Arrival {
@@ -21,7 +29,7 @@ func arrivalsAfter(t *testing.T, change func(r repository)) map[string]churn.Arr
 	r.commitChange(daysAgo(7), "a/x.go")
 	r.commitChange(daysAgo(7), "a/x.go", "a/x_test.go")
 	change(r)
-	return read(t, r.dir, 6).Arrivals
+	return followed(t, r.dir, 6).Arrivals
 }
 
 // rename moves a directory or a file in the working tree, and tells git nothing.
@@ -138,11 +146,11 @@ func TestAFileThatCameBeforeTheWindowDidNotArrive(t *testing.T) {
 	r.rename("a", "b")
 	r.commit(daysAgo(50))
 	r.commitChange(daysAgo(9), "b/x.go")
-	if got := read(t, r.dir, 6).Arrivals; len(got) != 1 {
+	if got := followed(t, r.dir, 6).Arrivals; len(got) != 1 {
 		t.Fatalf("the arrivals of a longer window are %+v, want the file", got)
 	}
 
-	if got := read(t, r.dir, 1).Arrivals; len(got) != 0 {
+	if got := followed(t, r.dir, 1).Arrivals; len(got) != 0 {
 		t.Errorf("the arrivals are %+v, want none in this window", got)
 	}
 }
@@ -158,14 +166,16 @@ func TestOnlyTheProductHasArrivals(t *testing.T) {
 	r.commit(daysAgo(6))
 	place := located(t, r.dir)
 
-	history, err := place.Read(6, present, func(directory string) churn.Part {
+	partOf := func(directory string) churn.Part {
 		if filepath.Base(directory) == "tools" {
 			return churn.NoPart
 		}
 		return churn.OfProduct
-	})
+	}
+	history, err := place.Read(6, present, partOf)
 
 	want := map[string]churn.Arrival{"a": arrived(4, 4, "tools", "a", "x.go")}
+	history.FollowFiles(partOf)
 	if err != nil || !reflect.DeepEqual(history.Arrivals, want) {
 		t.Errorf("the arrivals are %+v (error %v), want %+v", history.Arrivals, err, want)
 	}
@@ -182,6 +192,7 @@ func TestTheArrivalsOfARevisionAreThoseOfItsCommits(t *testing.T) {
 	history, err := revisionOf(t, r.dir, "HEAD").Read(6, present, churn.History{}, everything)
 
 	want := map[string]churn.Arrival{"b": arrived(2, 2, "a", "b", "x.go")}
+	history.FollowFiles(everything)
 	if err != nil || !reflect.DeepEqual(history.Arrivals, want) {
 		t.Errorf("the arrivals are %+v (error %v), want %+v", history.Arrivals, err, want)
 	}
@@ -196,7 +207,7 @@ func TestAWorkingTreeThatGitDoesNotCompareIsToldAsWhatTheArrivalsLack(t *testing
 	r.rename("b", "c")
 	replaceGit(t, comparesNoTree)
 
-	history := read(t, r.dir, 6)
+	history := followed(t, r.dir, 6)
 
 	want := map[string]churn.Arrival{"b": arrived(2, 2, "a", "b", "x.go")}
 	if !errors.Is(history.ArrivalsLack, churn.ErrGitFailed) || !reflect.DeepEqual(history.Arrivals, want) {
@@ -243,11 +254,11 @@ func TestAFileThatACommitMovedAndChangedIsFollowedOnlyWithMostOfItsLines(t *test
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := changedWhenMoved(t, pricedText, test.is)
-			if got := read(t, r.dir, 6); len(got.Arrivals)+len(test.want) > 0 && !reflect.DeepEqual(got.Arrivals, test.want) || got.ArrivalsDoubted != nil {
+			if got := followed(t, r.dir, 6); len(got.Arrivals)+len(test.want) > 0 && !reflect.DeepEqual(got.Arrivals, test.want) || got.ArrivalsDoubted != nil {
 				t.Errorf("the arrivals are %+v (not compared: %v), want %+v", got.Arrivals, got.ArrivalsDoubted, test.want)
 			}
 			r.git("reset", "--quiet", "HEAD~1")
-			if got := read(t, r.dir, 6); len(got.Arrivals)+len(test.notInGit) > 0 && !reflect.DeepEqual(got.Arrivals, test.notInGit) {
+			if got := followed(t, r.dir, 6); len(got.Arrivals)+len(test.notInGit) > 0 && !reflect.DeepEqual(got.Arrivals, test.notInGit) {
 				t.Errorf("with the move in no commit the arrivals are %+v, want %+v", got.Arrivals, test.notInGit)
 			}
 		})
@@ -286,7 +297,7 @@ func TestAFileWithAnotherNameIsFollowedWhereItIsTheWholePackageAndOnlyItsClauseC
 				commits++
 			}
 
-			got := read(t, r.dir, 6).Arrivals
+			got := followed(t, r.dir, 6).Arrivals
 
 			want := map[string]churn.Arrival{}
 			if test.want {
@@ -306,7 +317,7 @@ func TestAFileThatWasSplitIsNotFollowed(t *testing.T) {
 	r.git("add", "--all")
 	r.git("commit", "--quiet", "--amend", "--no-edit")
 
-	if got := read(t, r.dir, 6).Arrivals; len(got) != 0 {
+	if got := followed(t, r.dir, 6).Arrivals; len(got) != 0 {
 		t.Errorf("the arrivals are %+v, want none", got)
 	}
 }
@@ -330,7 +341,7 @@ func TestTheArrivalsOfAPartialAndOfAShallowCloneAreThoseThatTheyCanShow(t *testi
 		"a shallow one, with another text":     {changed, "--depth=4", withChanges(3, 3), false}, // of the first of the four nobody knows what it changed
 		"a shallow one that has only the move": {changed, "--depth=2", withChanges(1, 1), false},
 	} {
-		history := read(t, test.of.clone(test.option).dir, 6)
+		history := followed(t, test.of.clone(test.option).dir, 6)
 		var lacks churn.Partial
 		if !reflect.DeepEqual(history.Arrivals, test.want) || errors.As(history.ArrivalsDoubted, &lacks) != test.doubted {
 			t.Errorf("in %s the arrivals are %+v (not compared: %v), want %+v", name, history.Arrivals, history.ArrivalsDoubted, test.want)
