@@ -213,6 +213,59 @@ func TestAChangeIsFollowedByEachWayInWhichADeclarationCanRestOnIt(t *testing.T) 
 
 func sortedKeys(ways map[string]restingWay) []string { return slices.Sorted(maps.Keys(ways)) }
 
+// Each case has all the names that are told as reached, and those that rest on something else are not among them.
+func TestAChangeIsFollowedToNoMoreThanWhatRestsOnIt(t *testing.T) {
+	t.Parallel()
+	const order = "\n\nfunc ByPlace() any { return t{1, 2} }\n\nfunc ByName() any { return t{m: 1} }\n\nfunc Taken(t) {}"
+	for name, test := range map[string]struct {
+		was, is, want string
+		isFollowed    bool
+	}{
+		"an interface with another method": {"type T interface{ M() }\n\nfunc Is(x any) bool { _, ok := x.(T); return ok }", "type T interface{ M(); N() }\n\nfunc Is(x any) bool { _, ok := x.(T); return ok }",
+			"T.N of a by Is\n", true},
+		"what is new, which what changed uses":  {"func f() {}\n\nfunc G() { f() }", "func f() { fresh() }\n\nfunc fresh() {}\n\nfunc G() { f() }", "f of a by G\n", true},
+		"what is gone, which what changed used": {"func f() { fresh() }\n\nfunc fresh() {}\n\nfunc G() { f() }", "func f() {}\n\nfunc G() { f() }", "f of a by G\n", true},
+		"what is new, with no use":              {"func G() {}", "func G() {}\n\nfunc fresh() {}", "", false},
+		"what is new in the place of another": {"type t struct{}\n\nfunc (t) m() {}\n\ntype u struct{ t }\n\nfunc G() { u{}.m() }", "type t struct{}\n\nfunc (t) m() {}\n\ntype u struct{ t }\n\nfunc (u) m() {}\n\nfunc G() { u{}.m() }",
+			"u.m of a by G\n", true},
+		"the order of the fields":                {"type t struct{ m, n int }" + order, "type t struct{ n, m int }" + order, "t of a by ByPlace\n", true},
+		"the order and the type of a field":      {"type t struct{ m, n int; o int }" + order, "type t struct{ n, m int; o uint8 }" + order, "t of a by ByPlace\n", true},
+		"a field of a struct":                    {"type t struct{ m, n int }" + order, "type t struct{ m int; n uint8 }" + order, "t of a by ByPlace\n", true},
+		"a field that is gone from over another": {"type t struct{ in; n uint8 }\n\ntype in struct{ n int }\n\nfunc G() any { return t{}.n }\n\nfunc Taken(t) {}", "type t struct{ in }\n\ntype in struct{ n int }\n\nfunc G() any { return t{}.n }\n\nfunc Taken(t) {}", "t of a by G\n", true},
+		"the tag of a field":                     {"type t struct{ m, n int }" + order, "type t struct{ m int; n int `json:\"n\"` }" + order, "t of a by ByPlace\n", true},
+		"a field that others see and one that they do not": {"type T struct{ A, n int }\n\nfunc A(t T) any { return t.A }\n\nfunc N(t T) any { return t.n }", "type T struct{ A, n uint8 }\n\nfunc A(t T) any { return t.A }\n\nfunc N(t T) any { return t.n }",
+			"T.A of a by A\nT of a by N\n", true},
+		"a struct that is an alias now":                                          {"type t struct{ m, n int }" + order, "type t = struct{ m, n int }" + order, "t of a by ByName,ByPlace,Taken\n", true},
+		"an exported field that a literal of another package gives by its place": {"type T struct{ A int }\n\nfunc Taken(T) {}", "type T struct{ A uint8 }\n\nfunc Taken(T) {}", "", true},
+		"such a one of a struct that is an alias now":                            {"type T struct{ A int }\n\nfunc Taken(T) {}", "type T = struct{ A uint8 }\n\nfunc Taken(T) {}", "T of a by Taken\n", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			use := "package use\n\nimport \"example.com/shop/a\"\n\nvar V = a.T{1}\n"
+			got, _ := usesAfter(t, map[string]string{"go.mod": goModOfShop, "a/a.go": "package a\n\n" + test.was + "\n", "use/use.go": use}, map[string]string{"a/a.go": "package a\n\n" + test.is + "\n"})
+
+			if names := reachedIn(got); names != test.want || got.IsFollowed != test.isFollowed {
+				t.Errorf("that it is followed is %t, and what changed is reached\n%s\nwant %t and\n%s", got.IsFollowed, names, test.isFollowed, test.want)
+			}
+		})
+	}
+}
+
+// The field alone leads on from a type that a struct of another package has in it.
+func TestATypeInAFieldOfAnotherPackageReachesWhoUsesTheField(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{
+		"go.mod": goModOfShop, "a/a.go": "package a\n\ntype elem int\n\ntype List []elem\n",
+		"use/use.go": "package use\n\nimport \"example.com/shop/a\"\n\ntype kept struct{ in a.List; n int }\n\nfunc In() int { return len(kept{}.in) }\n\nfunc N() int { return kept{}.n }\n",
+		"in/in.go":   "package in\n\nimport \"example.com/shop/use\"\n\nvar V = use.In()\n", "in/a_test.go": "package in\n",
+		"n/n.go": "package n\n\nimport \"example.com/shop/use\"\n\nvar V = use.N()\n", "n/a_test.go": "package n\n",
+	}
+
+	got, _ := usesAfter(t, files, map[string]string{"a/a.go": "package a\n\ntype elem uint8\n\ntype List []elem\n"})
+
+	wantTests(t, got, "in example.com/shop/in from .: 2 away by In of use\nwithout a example.com/shop/a\n")
+}
+
 // The names of a are those that another package reaches it by: a type, for a part of it that is not told by itself.
 func TestAChangeIsFollowedByWhatIsPassedInAnotherPackage(t *testing.T) {
 	t.Parallel()
@@ -225,9 +278,6 @@ func TestAChangeIsFollowedByWhatIsPassedInAnotherPackage(t *testing.T) {
 		"a method that is gone from over one":      {"type User struct{ base }" + own, "type User struct{ base }", calls, "use example.com/shop/use from .: uses User.M of a\n"},
 		"a field that is embedded, a pointer now":  {"type User struct{ Base }\n\ntype Base struct{}\n\nfunc (Base) M() int { return 1 }", "type User struct{ *Base }\n\ntype Base struct{}\n\nfunc (Base) M() int { return 1 }", calls, "use example.com/shop/use from .: 1 away by User of a\n" + far},
 		"another type that is embedded":            {"type User struct{ base }", "type User struct{ other }", calls, "use example.com/shop/use from .: 1 away by User of a\n" + far},
-		"a type in a field of another package": {"type User []int", "type User []int64",
-			"package use\n\nimport \"example.com/shop/a\"\n\nvar s struct{ x int }\n\ntype kept struct{ in a.User }\n\nfunc Use() int { return len(kept{}.in) }\n",
-			"use example.com/shop/use from .: uses User of a\n"},
 		"a method of a type with no name for others": {"func in() int { return 1 }\n\ntype User = hidden\n\ntype hidden struct{}\n\nfunc (hidden) M() int { return in() }",
 			"func in() int { return 2 }\n\ntype User = hidden\n\ntype hidden struct{}\n\nfunc (hidden) M() int { return in() }", calls, "use example.com/shop/use from .: 1 away by hidden.M of a\n" + far},
 	} {

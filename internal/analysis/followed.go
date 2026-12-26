@@ -141,9 +141,6 @@ func (r *reviewer) followAcross(all starts) {
 				continue
 			}
 			for _, user := range users {
-				if all.apart[name] && all.changed[user] {
-					continue
-				}
 				r.reach(r.now.neighbour(user.Package).Directory, steps, all.asItWas(name))
 				next[user] = true
 			}

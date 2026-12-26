@@ -18,7 +18,7 @@ func (u *user) enterField(node ast.Node, around []ast.Node) {
 	}
 	field, isField := node.(*ast.Field)
 	spec, isType := around[2].(*ast.TypeSpec)
-	if !isField || !isType || len(around) < 5 || around[len(around)-2] != ast.Unparen(spec.Type) {
+	if !isField || !isType || around[len(around)-2] != ast.Unparen(spec.Type) {
 		return
 	}
 	if _, isStruct := around[len(around)-2].(*ast.StructType); isStruct {
@@ -62,14 +62,14 @@ func (u *user) isDeclared(object types.Object) bool {
 // addPassed keeps what a selection passes on its way to a name that comes from what is embedded, which its text does not have: each
 // embedded field, and the name by each of the types. One of these gets the name for itself, or loses it, with the same text here.
 func (u *user) addPassed(selector *ast.SelectorExpr) {
-	selection := u.info.Selections[selector]
-	if !u.found.FollowsInside || selection == nil {
+	selection := u.info.Selections[selector] // which are asked for only to follow a change
+	if selection == nil {
 		return
 	}
 	of, way := selection.Recv(), selection.Index()
 	for _, at := range way[:len(way)-1] {
 		structure := structOf(of)
-		if structure == nil {
+		if structure == nil { // of code with an error, nothing says what the way is of
 			return
 		}
 		if pkg, name := namedAt(of); name != "" {
@@ -121,9 +121,10 @@ func (u *user) keepField(use coupling.Use) {
 	if !u.found.FollowsInside || u.field == "" {
 		return
 	}
-	if had := u.inField[use]; had != "" && had != u.field {
-		u.inField[use] = had + ", " + u.field
-	} else {
+	switch had := u.inField[use]; {
+	case had == "":
 		u.inField[use] = u.field
+	case !strings.HasSuffix(had, u.field): // the fields come in their order
+		u.inField[use] = had + ", " + u.field
 	}
 }

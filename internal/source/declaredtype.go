@@ -21,7 +21,7 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 		for _, field := range structure.Fields.List {
 			for _, name := range namesOfField(field) {
 				declared.Order = append(declared.Order, name.Name)
-				declared.Parts[name.Name] = textOfField(field) + " " + d.way.formulasIn(field.Type)
+				declared.Parts[name.Name] = textOfField(field)
 			}
 		}
 	}
@@ -72,14 +72,10 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 
 // textOfField is what a field of a struct is, without its name.
 func textOfField(field *ast.Field) string {
-	text := printed(field.Type)
-	if len(field.Names) == 0 {
-		text = "embedded " + text
-	}
 	if field.Tag != nil {
-		text += " " + field.Tag.Value
+		return printed(field.Type) + " " + field.Tag.Value
 	}
-	return text
+	return printed(field.Type)
 }
 
 // part is a member of a type that another package can name, and a declaration of its own.
