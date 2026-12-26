@@ -295,7 +295,7 @@ func TestWhatRestsOnTheSizeOfAWordIsToldWhenItChangesWithEitherSize(t *testing.T
 			was: "import \"example.org/odd\"\n\n" + word + "func F([odd.N + w]byte) {}\n\nconst C = odd.N + w", is: "import \"example.org/odd\"\n\n" + sixtyFour + "func F([odd.N + w]byte) {}\n\nconst C = odd.N + w",
 			want: "C" + unsure + ", F" + unsure + ", w" + inside,
 		},
-		"what one of them has no place for": {was: "const n int = 1 << 40\n\nfunc F([n >> 38]byte) {}", is: "const n = 4\n\nfunc F([n]byte) {}", want: "F" + inside + ", n" + inside},
+		"what one of them has no place for": {was: "const n int = 1 << 40\n\nfunc F([n >> 38]byte) {}\n\nvar V [n >> 38]byte", is: "const n = 4\n\nfunc F([n]byte) {}\n\nvar V [n]byte", want: "F" + inside + ", V" + inside + ", n" + inside},
 	}
 	for uses, want := range map[string]string{
 		"func F([w]byte) {}": "F" + others + ", w" + inside, "func F([w / w * 3]byte) {}": "w" + inside, "type A struct{ F [w / 8]byte }": "A.F" + others + ", w" + inside,
