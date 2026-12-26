@@ -8,7 +8,6 @@ import (
 	"iter"
 	"slices"
 	"strings"
-	"sync"
 )
 
 // judge tells the errors of types that the code itself has from those that come from what was not read. An error is of the
@@ -90,11 +89,15 @@ func (j *judge) mistakesIn(declaration ast.Decl) int {
 	count := 0
 	for _, part := range partsOfDeclaration(declaration) {
 		errors := j.errorsIn(part)
-		restsOnDoubt := sync.OnceValue(func() bool { return j.restsOnDoubt(part) })
+		if len(errors) > 0 {
+			j.findDoubtfulIn(part)
+		}
 		for _, each := range errors {
-			if j.isUndeclared(surroundingsOf(each.Pos, declaration), each.Msg) || !restsOnDoubt() && !j.isOfUnsureMethod(each, surroundingsOf(each.Pos, declaration)) && j.isMistake(each, declaration) {
+			where := surroundingsOf(each.Pos, part)
+			if j.isUndeclared(where, each.Msg) || !j.isInDoubt(each, where, part) && j.isMistake(each, where, part) {
 				count++
 			}
+			j.pkg.needsTests = j.pkg.needsTests || j.isOfTests(where, each)
 		}
 	}
 	return count
@@ -120,18 +123,24 @@ func (j *judge) errorsIn(node ast.Node) []types.Error {
 	return j.errors[first:after]
 }
 
-func (j *judge) isMistake(mistake types.Error, declaration ast.Decl) bool {
+func (j *judge) isMistake(mistake types.Error, where surroundings, part ast.Node) bool {
 	if isRecursion(mistake) {
 		return true
 	}
-	where := surroundingsOf(mistake.Pos, declaration)
 	if where.name != nil && j.isMissing(where, mistake.Msg) {
 		return true
 	}
-	if mistake.Soft {
-		return j.knowsAll(declaration) // as a variable that is not used, which may be used anywhere in the function
+	if isOfWhole(mistake, where) {
+		return j.knowsAll(part)
 	}
-	return j.knowsAll(where.statement) && (where.returns == nil || j.knowsAll(where.returns))
+	return !slices.ContainsFunc(where.own, func(each ast.Node) bool { return !j.knowsAll(each) }) && (where.returns == nil || j.knowsAll(where.returns))
+}
+
+// isOfWhole says whether an error may come from any statement of its declaration: that a variable is not used, that a return is missing, since
+// the check passes over a call of panic with an error in what it is given, or one that is in no part of its statement.
+func isOfWhole(mistake types.Error, where surroundings) bool {
+	return mistake.Soft || mistake.Msg == "missing return" ||
+		!slices.ContainsFunc(where.own, func(each ast.Node) bool { return each.Pos() <= mistake.Pos && mistake.Pos < each.End() })
 }
 
 // isRecursion says whether an error is that a type is made of itself. Every name on the way was found, in the package itself, so
@@ -144,6 +153,8 @@ func isRecursion(mistake types.Error) bool {
 type surroundings struct {
 	// statement is the innermost one around the error, and the whole declaration when there is none.
 	statement ast.Node
+	// own is what the statement has of its own, without the statements in it.
+	own []ast.Node
 	// returns is the type of the function that the statement returns from, nil for any other statement.
 	returns *ast.FuncType
 	// name is the one that has the error, nil when it is not in a name, and selector is what the name is a part of, if any.
@@ -151,7 +162,7 @@ type surroundings struct {
 	selector *ast.SelectorExpr
 }
 
-func surroundingsOf(at token.Pos, declaration ast.Decl) surroundings {
+func surroundingsOf(at token.Pos, declaration ast.Node) surroundings {
 	found := surroundings{statement: declaration}
 	ast.PreorderStack(declaration, nil, func(node ast.Node, around []ast.Node) bool {
 		if at < node.Pos() || node.End() <= at {
@@ -169,7 +180,52 @@ func surroundingsOf(at token.Pos, declaration ast.Decl) surroundings {
 		}
 		return true
 	})
+	found.own = ownOf(found.statement)
 	return found
+}
+
+// ownOf is what a statement or a declaration has of its own, without the statements in it, on which nothing of it rests.
+func ownOf(node ast.Node) []ast.Node {
+	var own []ast.Node
+	add := func(isThere bool, part ast.Node) {
+		if isThere {
+			own = append(own, part)
+		}
+	}
+	addCases := func(body *ast.BlockStmt) {
+		for _, each := range body.List {
+			for _, value := range each.(*ast.CaseClause).List {
+				own = append(own, value)
+			}
+		}
+	}
+	switch node := node.(type) {
+	case *ast.FuncDecl:
+		add(node.Recv != nil, node.Recv)
+		own = append(own, node.Type)
+	case *ast.IfStmt:
+		add(node.Init != nil, node.Init)
+		own = append(own, node.Cond)
+	case *ast.ForStmt:
+		add(node.Init != nil, node.Init)
+		add(node.Cond != nil, node.Cond)
+		add(node.Post != nil, node.Post)
+	case *ast.RangeStmt:
+		add(node.Key != nil, node.Key)
+		add(node.Value != nil, node.Value)
+		own = append(own, node.X)
+	case *ast.SwitchStmt:
+		add(node.Init != nil, node.Init)
+		add(node.Tag != nil, node.Tag)
+		addCases(node.Body)
+	case *ast.TypeSwitchStmt:
+		add(node.Init != nil, node.Init)
+		own = append(own, node.Assign)
+		addCases(node.Body)
+	default:
+		own = append(own, node)
+	}
+	return own
 }
 
 // functionAround is the type of the innermost function.
@@ -254,9 +310,14 @@ func (j *judge) knowsName(name *ast.Ident) bool {
 // an import with a dot. It is a mistake in the code when it is not.
 func (j *judge) mayBeDeclaredElsewhere(name *ast.Ident) bool {
 	if j.ofErrors {
-		return j.pkg.elsewhere.declares(name.Name) || name.IsExported() && j.mayBeOfADot(name)
+		return j.mayBeInFileNotRead(name) || j.pkg.inTests().declares(name.Name)
 	}
 	return !j.pkg.isWhole() || j.importsItsNames(j.fileOf(name).tree)
+}
+
+// mayBeInFileNotRead is mayBeDeclaredElsewhere for the errors of types, without the test files of the package.
+func (j *judge) mayBeInFileNotRead(name *ast.Ident) bool {
+	return j.pkg.elsewhere.declares(name.Name) || name.IsExported() && j.mayBeOfADot(name)
 }
 
 func (j *judge) knowsObject(object types.Object) bool {

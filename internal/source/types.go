@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -138,8 +139,12 @@ type unit struct {
 	lacksCode bool
 	// elsewhere are the names that these files declare, those that no tag builds for the platform too.
 	elsewhere *elsewhere
+	// inTests are those that its own test files declare: code beside them that uses one is built with the tests, and not without them.
+	inTests func() *elsewhere
 	// tests are the absolute paths of the test files of its directory, those of its "_test" twin too.
 	tests []string
+	// needsTests says that its code uses what only its own test files declare.
+	needsTests bool
 	// mistakes is the number of errors of types that its code has.
 	mistakes int
 }
@@ -160,7 +165,8 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		switch each.Reason {
 		case Excluded, Unreadable, NotCheckedOut, NotBuilt, BehindTag:
 			notRead[directory] = append(notRead[directory], each.Path)
-		case TestFile:
+		}
+		if strings.HasSuffix(each.Path, testSuffix) {
 			tests[directory] = append(tests[directory], each.Path)
 		}
 	}
@@ -171,7 +177,8 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		pkg := &unit{
 			Package: each, tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{},
 			untyped: map[string]bool{}, reasons: map[token.Pos]reason{},
-			lacksFiles: slices.ContainsFunc(ofIt, canBeBuilt), lacksCode: len(ofIt) > 0, elsewhere: elsewhereIn(each.Dir, ofIt),
+			lacksFiles: slices.ContainsFunc(ofIt, canBeBuilt), lacksCode: len(ofIt) > 0, elsewhere: elsewhereIn(each.Dir, each.Name, ofIt),
+			inTests: sync.OnceValue(func() *elsewhere { return declaredIn(tests[each.Dir], each.Name) }),
 		}
 		r.lacksSome = r.lacksSome || pkg.lacksFiles
 		r.all = append(r.all, pkg)

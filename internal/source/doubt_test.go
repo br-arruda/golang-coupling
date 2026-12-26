@@ -163,6 +163,79 @@ func TestAMethodOfAFileForAnotherSystemExplainsOnlyWhatLacksIt(t *testing.T) {
 	mistaken(t, cases)
 }
 
+// What is in doubt excuses the statements that rest on it, through any number of variables, and not the rest of the function.
+func TestAnErrorInAStatementApartFromWhatIsInDoubtIsOfTheCode(t *testing.T) {
+	t.Parallel()
+	const linux, windows = "package a\n\ntype handle int\n\nfunc open() (handle, error) { return 0, nil }\n", "package a\n\ntype handle struct{ at int }\n\nfunc open() (*handle, error) { return nil, nil }\n"
+	cases := map[string]struct {
+		files map[string]string
+		want  string
+	}{}
+	add := func(want, name, body string) {
+		cases[name] = struct {
+			files map[string]string
+			want  string
+		}{map[string]string{"a/a.go": "package a\n\nimport \"example.org/lib\"\n\nvar _ = lib.X\n\nfunc last() int { panic(lib.Text(1)) }\n\nfunc f(n int) (at int) {\n" + body + "\nreturn 1\n}\n", "a/h_linux.go": linux, "a/h_windows.go": windows}, want}
+	}
+	const opens = "h, err := open()\n_, _ = h, err\n"
+	add("a", "after it", opens+"n.State = 1")
+	add("a", "before it", "n.State = 1\n"+opens)
+	add("a", "in a condition beside it", "if n.State { "+opens+" }")
+	add("a", "in a loop around it", "for n.State { "+opens+" }")
+	add("a", "in a range around it", "for range n.State { "+opens+" }")
+	add("a", "in a switch around it", "switch n.State { case 1: "+opens+" }")
+	add("a", "in a case around it", "switch n { case \"\": "+opens+" }")
+	add("a", "in a switch by type around it", "switch n.(type) { case int: "+opens+" }")
+	add("a", "in a function that has it", "n = func() string { "+opens+"return \"\" }()")
+	add("a", "in a function beside it", opens+"_ = func() int { return \"\" }")
+	add("", "none, for its value", opens+"n = h.at")
+	add("", "none, for one that comes from it", opens+"more := []*handle{h}\nfor _, each := range more { last := each; n = last.at }")
+	add("", "none, for one of a list", opens+"var one, two = 1, h\n_ = one\nn = two.at")
+	add("", "none, for a return that is missing after a panic", opens+"_ = func() int { panic(h.at) }\n_ = func() int { if n > 0 { return 1 }; panic(lib.Text(h)) }")
+	add("", "none, for a parameter", "_ = func(h *handle) int { return h.at }")
+	add("", "none, for the result of a function", "_ = func() (at *handle) { return &handle{at: 1} }")
+	add("", "none, for a type of the function", "type both struct{ *handle }\nvar b both\nn = b.at")
+	add("", "none, for a constant of the function", "const size = len([1]handle{{at: 1}})\nvar x [size]int = [1]int{}\n_ = x")
+	add("", "none, for a case by type", "h, _ := open()\nswitch h := any(h).(type) { case *handle: n = h.at }\nswitch h := any(h).(type) { case interface{ handle() }, *handle: _ = h }")
+	add("", "none, for a variable that is only used with it", "h, _ := open()\nleft := 1\nh.at = left")
+	mistaken(t, cases)
+}
+
+// The go command builds the tests of a package with it, and code that only the tests use may use what they declare: "go vet" and "go test" pass.
+func TestANameThatATestOfThePackageDeclaresIsNoErrorOfTheCode(t *testing.T) {
+	t.Parallel()
+	const helps = "package a\n\n// F helps.\nfunc F() int { return port() }\n"
+	mistaken(t, map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"a function":                         {files: map[string]string{"a/a.go": helps, "a/a_test.go": "package a\n\nfunc port() int { return 1 }\n"}},
+		"for another system":                 {files: map[string]string{"a/a.go": helps, "a/a_windows_test.go": "package a\n\nfunc port() int { return 1 }\n"}},
+		"a method":                           {files: map[string]string{"a/a.go": "package a\n\ntype s int\n\nfunc f(x s) { x.port(); var _ interface{ port() } = x }\n", "a/a_test.go": "package a\n\nfunc (s) port() {}\n"}},
+		"what it gives":                      {files: map[string]string{"a/a.go": "package a\n\nfunc f() { x := port(); x.at = 1 }\n", "a/a_test.go": "package a\n\nfunc port() *struct{ at int } { return nil }\n"}},
+		"but not another name":               {map[string]string{"a/a.go": helps, "a/a_test.go": "package a\n\nfunc ports() int { return 1 }\n"}, "a"},
+		"but not one of the tests outside":   {map[string]string{"a/a.go": helps, "a/a_test.go": "package a_test\n\nfunc port() int { return 1 }\n"}, "a"},
+		"but not in another package":         {map[string]string{"a/a.go": "package a\n", "a/a_test.go": "package a\n\nfunc Port() int { return 1 }\n", "b/b.go": "package b\n\nimport \"m/a\"\n\nvar x = a.Port()\n"}, "b"},
+		"but not an error beside it":         {map[string]string{"a/a.go": helps + "\nvar x int = \"\"\n", "a/a_test.go": "package a\n\nfunc port() int { return 1 }\n"}, "a"},
+		"but not one of what both of it has": {map[string]string{"a/a.go": "package a\n\ntype s int\n\nfunc f(x s) { x.at = 1 }\n", "a/a_test.go": "package a\n\nfunc (s) port() {}\n\nvar at int\n"}, "a"},
+	})
+}
+
+func TestThePackagesThatUseWhatOnlyTheirTestsDeclareAreTold(t *testing.T) {
+	t.Parallel()
+	root := write(t, map[string]string{
+		"go.mod": "module m\n\ngo 1.27\n",
+		"a/a.go": "package a\n\nfunc f() int { return port() }\n", "a/a_test.go": "package a\n\nfunc port() int { return 1 }\n",
+		"b/b.go": "package b\n\ntype s int\n\nfunc f(x s) { x.port() }\n", "b/b_test.go": "package b\n\nfunc (s) port() {}\n",
+		"c/c.go": "package c\n\nfunc f() int { return port() }\n", "c/c_windows.go": "package c\n\nfunc port() int { return 1 }\n", "c/c_test.go": "package c\n\nfunc port() int { return 1 }\n",
+		"d/d.go": "package d\n\nfunc f() int { return port() }\n\nfunc port() int { return 1 }\n", "d/d_test.go": "package d\n\nfunc more() {}\n",
+	})
+
+	if got, want := source.Read(find(t, root)).NeedTests, []string{"m/a", "m/b"}; !slices.Equal(got, want) {
+		t.Errorf("the packages that need their tests are %q, want %q", got, want)
+	}
+}
+
 // Only a package tells its own name, so the one of a package from outside may be a name that Go itself declares.
 func TestANameOfGoBeforeADotMayBeThatOfAPackageFromOutside(t *testing.T) {
 	t.Parallel()
@@ -254,11 +327,11 @@ func TestAFileThatWasNotReadExplainsNoErrorOfWhatItDoesNotDeclare(t *testing.T) 
 	})
 }
 
-// What a test declares is of no use to the code beside it, so a test that nobody may read takes nothing from what is known of the code.
+// Only a name that nothing else declares may be of a test, so one that nobody may read takes nothing more from what is known of the code.
 func TestATestThatCannotBeReadExplainsNoErrorOfTheCode(t *testing.T) {
 	t.Parallel()
 	root := write(t, map[string]string{
-		"go.mod": "module m\n\ngo 1.27\n", "a/a.go": "package a\n\n// F opens.\nfunc F() int { return open() }\n", "a/a_test.go": "package a\n",
+		"go.mod": "module m\n\ngo 1.27\n", "a/a.go": "package a\n\n// F opens.\nfunc F(at int) int { return at.open }\n", "a/a_test.go": "package a\n",
 	})
 	closeTo(t, filepath.Join(root, "a", "a_test.go"))
 

@@ -54,16 +54,25 @@ func importsC(tree *ast.File) bool {
 }
 
 // elsewhereIn reads the declarations of these files of a directory. What swig writes in a build for the files of its own there is not known.
-func elsewhereIn(directory string, files []string) *elsewhere {
-	found := &elsewhere{names: map[string][]string{}, methods: map[string]map[string][]string{}}
+func elsewhereIn(directory, name string, files []string) *elsewhere {
+	found := declaredIn(files, name)
 	entries, _ := os.ReadDir(directory) // a directory that cannot be read has no package
-	found.isUnknown = slices.ContainsFunc(entries, func(each os.DirEntry) bool {
+	found.isUnknown = found.isUnknown || slices.ContainsFunc(entries, func(each os.DirEntry) bool {
 		return slices.Contains([]string{".swig", ".swigcxx"}, filepath.Ext(each.Name()))
 	})
+	return found
+}
+
+// declaredIn reads the declarations of those of these files that are of the package with this name.
+func declaredIn(files []string, name string) *elsewhere {
+	found := &elsewhere{names: map[string][]string{}, methods: map[string]map[string][]string{}}
 	for _, file := range files {
 		tree, err := parseFile(token.NewFileSet(), file, parser.SkipObjectResolution)
 		if err != nil {
 			found.isUnknown = true
+			continue
+		}
+		if tree.Name.Name != name {
 			continue
 		}
 		found.isOfCgo = found.isOfCgo || importsC(tree)
@@ -169,23 +178,30 @@ func basedIn(file *ast.File) []based {
 			found = append(found, one)
 			continue
 		}
-		group, ok := declaration.(*ast.GenDecl)
-		if !ok {
-			continue // it did not parse
-		}
-		var before []ast.Node // of the constant before, for one that has nothing of its own
-		for _, each := range group.Specs {
-			switch spec := each.(type) {
-			case *ast.TypeSpec:
-				found = append(found, based{names: []*ast.Ident{spec.Name}, on: []ast.Node{spec}})
-			case *ast.ValueSpec:
-				if spec.Type != nil && group.Tok == token.VAR {
-					before = []ast.Node{spec.Type}
-				} else if spec.Type != nil || len(spec.Values) > 0 {
-					before = []ast.Node{spec}
-				}
-				found = append(found, based{names: spec.Names, on: before})
+		found = append(found, basedInGroup(declaration)...)
+	}
+	return found
+}
+
+// basedInGroup are the declarations of a group of types, of constants or of variables, and none of anything else.
+func basedInGroup(declaration ast.Decl) []based {
+	group, ok := declaration.(*ast.GenDecl)
+	if !ok {
+		return nil
+	}
+	var found []based
+	var before []ast.Node // of the constant before, for one that has nothing of its own
+	for _, each := range group.Specs {
+		switch spec := each.(type) {
+		case *ast.TypeSpec:
+			found = append(found, based{names: []*ast.Ident{spec.Name}, on: []ast.Node{spec}})
+		case *ast.ValueSpec:
+			if spec.Type != nil && group.Tok == token.VAR {
+				before = []ast.Node{spec.Type}
+			} else if spec.Type != nil || len(spec.Values) > 0 {
+				before = []ast.Node{spec}
 			}
+			found = append(found, based{names: spec.Names, on: before})
 		}
 	}
 	return found
@@ -253,6 +269,25 @@ var methodInError = regexp.MustCompile(`\bmethod ([\pL_][\pL\pN_]*)`)
 // isOfUnsureMethod says whether an error is that a type has not a method, or not as an interface asks for it, which what was not read may give
 // to a type of the statement. A type with such a method is what it is for all the rest.
 func (j *judge) isOfUnsureMethod(mistake types.Error, where surroundings) bool {
+	return j.isOfMethod(mistake, where, func(of *types.TypeName, method string) bool { return j.unsureMethods[of][method] }) || j.isOfMethodOfTests(mistake, where)
+}
+
+func (j *judge) isOfMethodOfTests(mistake types.Error, where surroundings) bool {
+	return j.isOfMethod(mistake, where, func(of *types.TypeName, method string) bool {
+		return of.Pkg() == j.pkg.types && len(j.pkg.inTests().methods[of.Name()][method]) > 0
+	})
+}
+
+// isOfTests says whether an error is that the code uses what only the test files of its package declare.
+func (j *judge) isOfTests(where surroundings, mistake types.Error) bool {
+	if where.name != nil && where.selector == nil && isUndefined(mistake.Msg, where.name) {
+		return !j.mayBeInFileNotRead(where.name) && len(j.pkg.inTests().names[where.name.Name]) > 0
+	}
+	return j.isOfMethodOfTests(mistake, where)
+}
+
+// isOfMethod says whether an error is that a type of the statement has not a method, or not as an interface asks for it, and it is such a one.
+func (j *judge) isOfMethod(mistake types.Error, where surroundings, isSuch func(of *types.TypeName, method string) bool) bool {
 	said := methodInError.FindStringSubmatch(mistake.Msg)
 	if said == nil {
 		return false
@@ -260,7 +295,7 @@ func (j *judge) isOfUnsureMethod(mistake types.Error, where surroundings) bool {
 	mayHaveIt := func(of types.Type) bool {
 		return j.leadsTo(of, membersFrom, func(of types.Type) bool {
 			named, ok := of.(*types.Named)
-			return ok && j.unsureMethods[named.Obj()][said[1]]
+			return ok && isSuch(named.Obj(), said[1])
 		})
 	}
 	isIn := false
@@ -270,7 +305,9 @@ func (j *judge) isOfUnsureMethod(mistake types.Error, where surroundings) bool {
 		}
 		return !isIn
 	}
-	ast.Inspect(where.statement, look)
+	for _, each := range where.own {
+		ast.Inspect(each, look)
+	}
 	if where.returns != nil {
 		ast.Inspect(where.returns, look)
 	}
@@ -296,12 +333,119 @@ func (j *judge) restsOnDoubt(node ast.Node) bool {
 			}
 			isIn = isIn || j.restsOnDoubt(node.X) || j.info.ObjectOf(node.Sel) != nil && j.isDoubtful(node.Sel)
 			return false // a name after a dot that was not found is one of what is before it
+		case *ast.FuncLit:
+			isIn = isIn || j.restsOnDoubt(node.Type)
+			return false // what it does is no part of what it is
 		case *ast.Ident:
 			isIn = isIn || j.isDoubtful(node)
 		}
 		return !isIn
 	})
 	return isIn
+}
+
+// restsOnDoubtWithin asks restsOnDoubt also of what the functions that are written in a node do.
+func (j *judge) restsOnDoubtWithin(node ast.Node) bool {
+	isIn := j.restsOnDoubt(node)
+	ast.Inspect(node, func(node ast.Node) bool {
+		if function, ok := node.(*ast.FuncLit); ok {
+			isIn = isIn || j.restsOnDoubt(function.Body)
+		}
+		return !isIn
+	})
+	return isIn
+}
+
+// isInDoubt says whether what was not read may explain an error: something that its statement names may be otherwise with it. What else a
+// function has is no part of the error, but for one of the whole function.
+func (j *judge) isInDoubt(mistake types.Error, where surroundings, part ast.Node) bool {
+	if isOfWhole(mistake, where) {
+		return j.restsOnDoubtWithin(part)
+	}
+	return slices.ContainsFunc(where.own, j.restsOnDoubt) || where.returns != nil && j.restsOnDoubt(where.returns) || j.isOfUnsureMethod(mistake, where)
+}
+
+// local is what a part of a function declares, with what its type or its value comes from.
+type local struct {
+	objects []types.Object
+	on      []ast.Node
+}
+
+// findDoubtfulIn is findDoubtful for what is declared inside of a declaration.
+func (j *judge) findDoubtfulIn(declaration ast.Node) {
+	left := j.localsIn(declaration)
+	for before := len(left) + 1; len(left) < before; {
+		before = len(left)
+		left = slices.DeleteFunc(left, func(each local) bool {
+			isDoubtful := slices.ContainsFunc(each.on, j.restsOnDoubt)
+			if isDoubtful {
+				for _, object := range each.objects {
+					j.doubtful[object] = true
+				}
+			}
+			return isDoubtful
+		})
+	}
+}
+
+func (j *judge) localsIn(declaration ast.Node) []local {
+	var found []local
+	add := func(names []*ast.Ident, on ...ast.Node) {
+		one := local{on: on}
+		for _, name := range names {
+			if object := j.info.Defs[name]; object != nil {
+				one.objects = append(one.objects, object)
+			}
+		}
+		if len(one.objects) > 0 {
+			found = append(found, one)
+		}
+	}
+	ast.Inspect(declaration, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.FuncDecl:
+			if node.Recv != nil {
+				for _, each := range node.Recv.List {
+					add(each.Names, each.Type)
+				}
+			}
+		case *ast.FuncType:
+			for _, fields := range []*ast.FieldList{node.TypeParams, node.Params, node.Results} {
+				if fields != nil {
+					for _, each := range fields.List {
+						add(each.Names, each.Type)
+					}
+				}
+			}
+		case *ast.AssignStmt:
+			for i, each := range node.Lhs {
+				if len(node.Lhs) == len(node.Rhs) {
+					add(identifiers(each), node.Rhs[i])
+				} else {
+					add(identifiers(each), node.Rhs[0])
+				}
+			}
+		case *ast.RangeStmt:
+			add(identifiers(node.Key, node.Value), node.X)
+		case *ast.DeclStmt:
+			for _, each := range basedInGroup(node.Decl) {
+				add(each.names, each.on...)
+			}
+		case *ast.TypeSwitchStmt:
+			for _, each := range node.Body.List {
+				one := local{on: []ast.Node{node.Assign}}
+				if object := j.info.Implicits[each]; object != nil {
+					one.objects = append(one.objects, object)
+				}
+				for _, of := range each.(*ast.CaseClause).List {
+					one.on = append(one.on, of)
+				}
+				found = append(found, one)
+			}
+		}
+		return true
+	})
+	return found
 }
 
 // importsWithNoKnownName are those of a file whose name nobody knows here: only a package tells its own, and these were not read, or maybe not
