@@ -475,9 +475,9 @@ test('a name of the report is as high as a row in its own place, and its table i
     for (const screen of [320, 390, 600, 767]) assert.deepEqual(tooWide(content, screen), []);
 });
 
-const pixels = value => { // of a measure of the sheet, as "8px" or "calc((44px - 16px) / 2) 0"
-    const [, row, less] = value.match(/^calc\(\((\d+)px - (\d+)px\) \/ 2\)/) ?? [];
-    return row ? (row - less) / 2 : parseFloat(value);
+const pixels = value => { // of a measure of the sheet, as "8px", "calc(44px - 16px)" or "calc((44px - 16px) / 2) 0"
+    const [, row, less, half] = value.match(/^calc\(\(?(\d+)px - (\d+)px\)?( \/ 2)?\)/) ?? [];
+    return row ? (row - less) / (half ? 2 : 1) : parseFloat(value);
 };
 const LINE = 24;
 const LETTERS = 22; // how high a link in a sentence is by its letters alone, at the most of those of the systems
@@ -509,7 +509,26 @@ test('the lines of an issue are evenly apart and nearer to each other than to th
         const [, issue, after] = inFull.children;
         const below = all(issue, 'ul')[0];
         const [inIssue, toAfter] = [Math.max(row, row / 2 + pixels(own(below, 'margin-top')) + LINE / 2), LINE / 2 + pixels(own(after, 'margin-top')) + row / 2];
-        assert.ok(toAfter > inIssue && own(below, 'line-height') === `${LINE}px`, `${toAfter} between two issues told in full and ${inIssue} in one at ${width} px`);
+        assert.ok(toAfter >= inIssue + 4 && own(below, 'line-height') === `${LINE}px`, `${toAfter} between two issues told in full and ${inIssue} in one at ${width} px`);
+    }
+});
+
+// The sheet as it is under a finger on a screen that is not narrow, where a row is 44 px high too.
+const ROWS = [[320, 44, 'any'], [390, 44, 'any'], [1280, 44, 'coarse'], [1280, 36, 'fine']];
+const underFinger = (value, row) => value.replace('36px -', `${row}px -`);
+
+test('a touch that is nearer to what is told of an issue than to the names above it does not open what they name', () => {
+    const { content } = pageAt(reportOfShop({ sections: NAMED }));
+    el('main', null, content);
+    const [, issue, after] = content.querySelector('.in-full').children;
+    const [[link], [below]] = [byClass(issue, 'a', 'named'), all(issue, 'ul')];
+    for (const [width, row, pointer] of ROWS.filter(([, high]) => high === 44)) {
+        const own = (node, name) => pixels(underFinger(ownLooksAt(width)(node, name), row));
+        const beneath = own(link, 'padding'); // of the target, below its line
+        const between = beneath + own(below, 'margin-top');
+        assert.ok(beneath <= between / 2, `${beneath} of the ${between} px between the two lines at ${width} px, ${pointer} pointer`);
+        const toNext = own(after, 'margin-top') + beneath;
+        assert.ok(toNext >= between + 8, `${toNext} px to the next issue`);
     }
 });
 

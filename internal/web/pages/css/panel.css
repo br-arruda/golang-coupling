@@ -381,7 +381,10 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 }
 /* Two issues are farther apart than any two lines of one. */
 .of-links > li + li { margin-top: 8px; }
-.in-full > li + li { margin-top: 16px; }
+.of-links.in-full > li + li { margin-top: calc(var(--row) - 20px); }
+/* What is told below a line of links: the area of touch of those ends before the middle between the two lines, or a touch on what is told
+   would open what is above it. */
+.in-full > li > .points { margin-top: calc(var(--row) - 32px); }
 .points + .names { margin-top: 16px; }
 blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4px solid var(--line); }
 /* It is 24 px below what the section ends with, and its link has less than that above its line. */
@@ -466,7 +469,6 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .wide tbody th { padding: 8px 0 4px; font-weight: 600; }
     .wide tbody .of-names { padding: 0; }
     .of-links > li + li { margin-top: 16px; }
-    .in-full > li + li { margin-top: 24px; }
     .wide td { display: block; font-size: 16px; }
     .wide td.number { display: inline-block; font-size: 16px; }
     .wide .link a { display: inline-flex; }
