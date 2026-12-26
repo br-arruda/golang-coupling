@@ -448,7 +448,7 @@ func ofUsers(isOf func(directory string) bool, unread []UnreadUser, uncompared [
 // itself, what an analysis never reads, and what was found to be otherwise and is set aside issue by issue. Any other note does, also one
 // that is not known here, so that a new one never makes a decision kept.
 var hidesNoIssue = []string{
-	"wide-commits", "volatility-unknown", "submodules-unused", "files-in-submodules", "packages-published", "modules-unused",
+	"wide-commits", "volatility-unknown", "submodules-unused", "files-in-submodules", "packages-published", "modules-unused", "module-files-not-used",
 	"files-not-built", "files-behind-tags", "files-excluded", "packages-excluded-not-found", "files-in-no-module",
 	"test-support", "test-support-not-known", "test-support-sharing-a-path", "imports-of-a-shared-path",
 	"patterns-unmatched", "configuration-outside", "rules-unmatched", "rules-removed", "context-outside", "outside-packages-not-read",

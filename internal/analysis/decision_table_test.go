@@ -190,12 +190,15 @@ func TestANoteOfSomePackagesKeepsNoDecisionOnlyWhereTheyReach(t *testing.T) {
 		more map[string]string
 		of   string // the packages that it names
 	}{
-		"type-errors":          {"missing()", nil, "tools"},
-		"types-not-checked":    {"", map[string]string{"tools/kit.go": "package main\n\ntype T [len([]T{{}})]int\n"}, "tools"},
-		"names-not-found":      {"store.Extra()", map[string]string{"store/more.go": "package store\n\nfunc Extra() {}\n", ".coupling.toml": "[analysis]\nexclude = [\"store/more.go\"]\n"}, "tools"},
-		"package-names-untied": {"", map[string]string{"tools/kit.go": "package main\n\nimport (\n\t\"example.org/one\"\n\t\"example.org/two\"\n)\n\nvar _, _ = kat.Do(), kit.Do()\n"}, "tools"},
-		"names-alone-untied":   {"", map[string]string{"tools/kit.go": "package main\n\nimport (\n\t. \"example.org/one\"\n\t. \"example.org/two\"\n)\n\nvar _ = Do()\n"}, "tools"},
-		"import-cycles":        {"", map[string]string{"p/p.go": "package p\n\nimport (\n\t\"example.com/shop/q\"\n\t_ \"example.com/shop/store\"\n)\n\nfunc Do() int { return q.Do() }\n", "q/q.go": "package q\n\nimport \"example.com/shop/p\"\n\nfunc Do() int { return p.Do() }\n"}, "p q"},
+		"type-errors":               {"missing()", nil, "tools"},
+		"types-not-checked":         {"", map[string]string{"tools/kit.go": "package main\n\ntype T [len([]T{{}})]int\n"}, "tools"},
+		"names-not-found":           {"store.Extra()", map[string]string{"store/more.go": "package store\n\nfunc Extra() {}\n", ".coupling.toml": "[analysis]\nexclude = [\"store/more.go\"]\n"}, "tools"},
+		"package-names-untied":      {"", map[string]string{"tools/kit.go": "package main\n\nimport (\n\t\"example.org/one\"\n\t\"example.org/two\"\n)\n\nvar _, _ = kat.Do(), kit.Do()\n"}, "tools"},
+		"names-alone-untied":        {"", map[string]string{"tools/kit.go": "package main\n\nimport (\n\t. \"example.org/one\"\n\t. \"example.org/two\"\n)\n\nvar _ = Do()\n"}, "tools"},
+		"names-of-tests":            {"", map[string]string{"tools/kit.go": "package main\n\nvar _ = helper()\n", "tools/kit_test.go": "package main\n\nfunc helper() int { return 1 }\n"}, "tools"},
+		"programs-in-one-directory": {"", map[string]string{"tools/y.go": programOf("")}, "tools"},
+		"modules-for-a-newer-go":    {"", map[string]string{"tools/go.mod": "module example.com/shop/tools\n\ngo 1.99\n\nrequire example.com/shop v0.0.0\n\nreplace example.com/shop => ../\n"}, "tools"},
+		"import-cycles":             {"", map[string]string{"p/p.go": "package p\n\nimport (\n\t\"example.com/shop/q\"\n\t_ \"example.com/shop/store\"\n)\n\nfunc Do() int { return q.Do() }\n", "q/q.go": "package q\n\nimport \"example.com/shop/p\"\n\nfunc Do() int { return p.Do() }\n"}, "p q"},
 	} {
 		t.Run(note, func(t *testing.T) {
 			t.Parallel()
@@ -209,6 +212,26 @@ func TestANoteOfSomePackagesKeepsNoDecisionOnlyWhereTheyReach(t *testing.T) {
 				t.Errorf("the answers are\n%s\nwant the one of tax not known for %s, and the one of far kept", got, note)
 			}
 		})
+	}
+}
+
+// Go does not build with a go.mod that it refuses and to which nothing leads. The code there is read by nobody, and a change of it is told.
+func TestAModuleFileThatIsNotUsedHidesNoIssue(t *testing.T) {
+	const program, module = "old/x.go", "module example.com/shop/old\nmodule example.com/shop/older\n"
+	before := map[string]string{program: programOf(""), "old/go.mod": module}
+	if got, want := decidedIn(t, changedShopWith(t, before, nil)), "tax: kept\nstore: kept\nweb: kept\nfar: kept\n0 others, 0 not known\n"; got != want {
+		t.Errorf("the answers are\n%s\nwant\n%s", got, want)
+	}
+	const changed = "store: not-known, [new-issue worsened-issue] not for importers-not-compared no-module[old/x.go]\n"
+	if got := decidedIn(t, changedShop(t, before, map[string]string{program: programOf("println()")})); !strings.HasPrefix(got, changed) || !strings.Contains(got, "far: kept\n") {
+		t.Errorf("with a change of the code there the answers are\n%s\nwant\n%s", got, changed)
+	}
+}
+
+func TestAModuleForANewerGoWithNoPackageToReadBearsOnNoDecision(t *testing.T) {
+	root := changedShopWith(t, map[string]string{"storetest/x.go": supportOf(reads), "storetest/go.mod": "module example.com/shop/storetest\n\ngo 1.99\n"}, nil)
+	if got, want := decidedIn(t, root), "tax: kept\nstore: kept\nweb: kept\nfar: kept\n0 others, 0 not known\n"; got != want {
+		t.Errorf("the answers are\n%s\nwant\n%s", got, want)
 	}
 }
 
