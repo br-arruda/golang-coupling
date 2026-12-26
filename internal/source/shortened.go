@@ -47,45 +47,97 @@ func (f form) after(declaration ast.Node) form {
 	}
 }
 
+// shortening looks for how much of each declaration of some files a check ends with.
+type shortening struct {
+	files []*ast.File
+	// ends runs the check, and says whether it came to its end.
+	ends func(files []*ast.File) bool
+	all  []ast.Node
+	// forms has each declaration that is not whole.
+	forms map[ast.Node]form
+}
+
 // checkShortened runs a check of some files, which is told whether it came to its end. When it did not, it runs it again with a shorter
 // form of a declaration that it does not end with, until it ends. So the last one that ran ended, and what this gives are the
 // declarations that it did not have whole: the functions, and the specs of the others.
 func checkShortened(files []*ast.File, ends func(files []*ast.File) bool) map[ast.Node]bool {
-	forms := map[ast.Node]form{}
-	// endsUpTo runs the check with no declaration after this one.
-	endsUpTo := func(last int, declarations []ast.Node) bool {
-		some := maps.Clone(forms)
-		for _, each := range declarations[last+1:] {
-			some[each] = leftOut
-		}
-		defer hideTypesWithin(some)()
-		return ends(inForms(files, some))
+	s := &shortening{files, ends, declarationsIn(files), map[ast.Node]form{}}
+	if s.endsUpTo(len(s.all)-1, s.all) {
+		return nil
 	}
-	all := declarationsIn(files)
-	for found := 0; !endsUpTo(len(all)-1, all); found++ {
-		left := slices.DeleteFunc(slices.Clone(all), func(each ast.Node) bool { return forms[each] == leftOut })
+	s.shorten()
+	s.giveBack()
+	if !s.endsUpTo(len(s.all)-1, s.all) {
+		ends(nil)
+	}
+	shortened := map[ast.Node]bool{}
+	for each := range s.forms {
+		shortened[each] = true
+	}
+	return shortened
+}
+
+// endsUpTo runs the check with no declaration after this one.
+func (s *shortening) endsUpTo(last int, declarations []ast.Node) bool {
+	some := maps.Clone(s.forms)
+	for _, each := range declarations[last+1:] {
+		some[each] = leftOut
+	}
+	defer hideTypesWithin(some)()
+	return s.ends(inForms(s.files, func(each ast.Node) form { return some[each] }))
+}
+
+// shorten finds forms that the check ends with, if there are any.
+func (s *shortening) shorten() {
+	for found := 0; ; found++ {
+		left := slices.DeleteFunc(slices.Clone(s.all), func(each ast.Node) bool { return s.forms[each] == leftOut })
 		if len(left) == 0 {
-			ends(nil)
-			break
+			return
 		}
 		// The check ends with those before this one alone, and not with it.
-		first := sort.Search(len(left)-1, func(at int) bool { return !endsUpTo(at, left) })
-		for isEnded := false; !isEnded && forms[left[first]] != leftOut; isEnded = endsUpTo(first, left) {
-			forms[left[first]] = forms[left[first]].after(left[first])
+		first := sort.Search(len(left)-1, func(at int) bool { return !s.endsUpTo(at, left) })
+		for isEnded := false; !isEnded && s.forms[left[first]] != leftOut; isEnded = s.endsUpTo(first, left) {
+			s.forms[left[first]] = s.forms[left[first]].after(left[first])
 		}
 		// A file with this many of them may have a lot, and is not worth a search of each: twice as many go with it each time.
 		const few = 4
 		if found >= few {
 			for _, each := range left[first+1 : min(first+1<<(found-few+1), len(left))] {
-				forms[each] = forms[each].after(each)
+				s.forms[each] = s.forms[each].after(each)
 			}
 		}
+		if s.endsUpTo(len(s.all)-1, s.all) {
+			return
+		}
 	}
-	shortened := map[ast.Node]bool{}
-	for each := range forms {
-		shortened[each] = true
+}
+
+// giveBack makes whole again those that were shortened only with another: all that the check ends with by themselves, or each half of them
+// where it does not end with all, and so on. The runs have a limit, so in a file with many that it does not end with some may stay short.
+func (s *shortening) giveBack() {
+	isSound := func(declaration ast.Node) bool {
+		return s.forms[declaration] != whole && s.ends(inForms(s.files, func(each ast.Node) form {
+			if each == declaration {
+				return whole
+			}
+			return leftOut
+		}))
 	}
-	return shortened
+	groups := [][]ast.Node{slices.DeleteFunc(slices.Clone(s.all), func(each ast.Node) bool { return !isSound(each) })}
+	const most = 128
+	for at := 0; at < min(len(groups), most); at++ {
+		group, short := groups[at], maps.Clone(s.forms)
+		for _, each := range group {
+			delete(s.forms, each)
+		}
+		if s.endsUpTo(len(s.all)-1, s.all) {
+			continue
+		}
+		s.forms = short
+		if half := len(group) / 2; half > 0 {
+			groups = append(groups, group[:half], group[half:])
+		}
+	}
 }
 
 // declarationsIn are those at the top of the files, but for the imports: each function, and each spec of the others.
@@ -110,10 +162,7 @@ func declarationsIn(files []*ast.File) []ast.Node {
 
 // inForms are the files with each declaration in its form. The names are those of the files themselves, so that what a check tells of
 // one is found by it.
-func inForms(files []*ast.File, forms map[ast.Node]form) []*ast.File {
-	if len(forms) == 0 {
-		return files
-	}
+func inForms(files []*ast.File, formOf func(ast.Node) form) []*ast.File {
 	made := make([]*ast.File, len(files))
 	for i, file := range files {
 		short := *file
@@ -124,16 +173,16 @@ func inForms(files []*ast.File, forms map[ast.Node]form) []*ast.File {
 				group := *each
 				group.Specs = nil
 				for _, spec := range each.Specs {
-					if forms[spec] != leftOut {
-						group.Specs = append(group.Specs, specIn(spec, forms[spec]))
+					if formOf(spec) != leftOut {
+						group.Specs = append(group.Specs, specIn(spec, formOf(spec)))
 					}
 				}
 				if len(group.Specs) > 0 || len(each.Specs) == 0 {
 					short.Decls = append(short.Decls, &group)
 				}
 			case *ast.FuncDecl:
-				if forms[each] != leftOut {
-					short.Decls = append(short.Decls, functionIn(each, forms[each]))
+				if formOf(each) != leftOut {
+					short.Decls = append(short.Decls, functionIn(each, formOf(each)))
 				}
 			default:
 				short.Decls = append(short.Decls, each)

@@ -1,6 +1,7 @@
 package source_test
 
 import (
+	"fmt"
 	"go/constant"
 	"slices"
 	"strings"
@@ -107,28 +108,36 @@ func TestWhereTheCheckerOfGoFailsEveryOtherReferenceIsRead(t *testing.T) {
 	}
 }
 
-// What the body of a function uses is told also when it is by its signature that the check fails, whatever the names in the body.
-func TestWhereTheCheckerOfGoFailsOnASignatureWhatTheFunctionUsesIsRead(t *testing.T) {
+// What the body of a function uses is told also when it is by its signature that the check fails, whatever the names in the body, and
+// after any number of types on which it fails.
+func TestWhereTheCheckerOfGoFailsWhatTheBodyOfAFunctionUsesIsRead(t *testing.T) {
 	const body = " {\n\tstore.Total = 1\n\tif x != nil {\n\t\tstore := store.New()\n\t\tstore.ID = 1\n\t}\n\t_ = (*store.Item)(unsafe.Pointer(new(int)))\n\treturn nil\n}\n"
-	read := func(length, function string) *source.Reading {
+	read := func(types, function string) *source.Reading {
 		return source.Read(find(t, write(t, map[string]string{
 			"go.mod":         "module example.com/a\n",
 			"store/store.go": shortenedShop["store/store.go"],
-			"kit/kit.go":     "package kit\n\nimport (\n\t\"unsafe\"\n\n\t\"example.com/a/store\"\n)\n\ntype R struct{}\n\ntype T [" + length + "]int\n\n" + function + body,
+			"kit/kit.go":     "package kit\n\nimport (\n\t\"unsafe\"\n\n\t\"example.com/a/store\"\n)\n\ntype R struct{}\n\n" + types + "\n\n" + function + body,
 		})))
 	}
-	for length, function := range map[string]string{
-		"len(F(nil))":       "func F(x *int) *T",
-		"len(G(&[1]int{}))": "func G(x *T) *[1]store.Item",
-		"len(H(&[1]int{}))": "func H(x *T) *T",
-		"len(R{}.M(nil))":   "func (R) M(x *int) (n *T)",
-	} {
-		got := read(length, function)
+	type failing struct{ types, function string }
+	all := []failing{
+		{"type T [len(F(nil))]int", "func F(x *int) *T"},
+		{"type T [len(F(&[1]int{}))]int", "func F(x *T) *[1]store.Item"},
+		{"type T [len(F(&[1]int{}))]int", "func F(x *T) *T"},
+		{"type T [len(R{}.F(nil))]int", "func (R) F(x *int) (n *T)"},
+	}
+	types := "type T int"
+	for each := range 8 {
+		types += fmt.Sprintf("\n\ntype T%d [len([]T%[1]d{{}})]int", each)
+		all = append(all, failing{types, "func F(x *int) *T"})
+	}
+	for _, each := range all {
+		got := read(each.types, each.function)
 
-		used, sound := usedIn(t, got.Project), usedIn(t, read("1", function).Project)
+		used, sound := usedIn(t, got.Project), usedIn(t, read("type T int", each.function).Project)
 		if !slices.Equal(used, sound) || len(got.Unchecked) != 1 {
-			t.Errorf("with the length %s of\n%s\nthe references are\n%s\nwant those of the sound code\n%s\nand one package that was not checked, not %q",
-				length, function, strings.Join(used, "\n"), strings.Join(sound, "\n"), got.Unchecked)
+			t.Errorf("with\n%s\n%s\nthe references are\n%s\nwant those of the sound code\n%s\nand one package that was not checked, not %q",
+				each.types, each.function, strings.Join(used, "\n"), strings.Join(sound, "\n"), got.Unchecked)
 		}
 	}
 }
