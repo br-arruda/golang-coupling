@@ -269,3 +269,75 @@ func TestAPipeWithTheNameOfAFileThatGitReadsIsToldAndNotWaitedFor(t *testing.T) 
 		}
 	}
 }
+
+// shopWithNoFilter is a repository with a change since the commit before the last one, and with no filter: git is then not asked for the
+// attributes of the files, and reads them all the same.
+func shopWithNoFilter(t *testing.T) string {
+	t.Helper()
+	root := soundShop(t)
+	write(t, filepath.Join(root, "web", "web.go"), "package web\n")
+	git(t, root, "commit", "--quiet", "--all", "--message", "with no import")
+	return root
+}
+
+func wantToldAsThePipeOfGit(t *testing.T, pipe, name string, args ...string) {
+	t.Helper()
+	code, printed, said := wantAnEnd(t, pipe, args...)
+	if code != exitError || printed != "" || strings.Count(said, "\n") != 1 || !strings.Contains(said, "git failed: it reads the rules of "+name+", which is a pipe") {
+		t.Errorf("%v with the pipe %s exits with %d and prints\n%s%s\nwant %d and a line with the name", args, name, code, printed, said, exitError)
+	}
+}
+
+func TestAPipeThatGitReadsAsItLooksForWhatChangedIsNotWaitedFor(t *testing.T) {
+	t.Parallel()
+	for _, flags := range []string{"--changed-since", "--agent --changed-since"} {
+		root := shopWithNoFilter(t)
+
+		wantToldAsThePipeOfGit(t, pipeAt(t, root, ".gitattributes"), ".gitattributes", append(strings.Fields(flags), "HEAD~1", root)...)
+	}
+
+	root := soundShop(t)
+	write(t, filepath.Join(root, "web", ".gitattributes"), "*.go text\n")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "with attributes")
+	wantToldAsThePipeOfGit(t, pipeAt(t, root, "web/.gitattributes"), "web/.gitattributes", "--changed-since", "HEAD~1", root)
+}
+
+// Git goes into such a directory, as it is no repository but for the name in it.
+func TestAPipeThatGitReadsBesideWhatIsNoRepositoryIsNotWaitedFor(t *testing.T) {
+	t.Parallel()
+	for mark, content := range map[string]string{"n/.git/HEAD": "ref: refs/heads/main\n", "n/.git": "gitdir: nowhere\n"} {
+		root := shopWithNoFilter(t)
+		write(t, filepath.Join(root, filepath.FromSlash(mark)), content)
+
+		wantToldAsThePipeOfGit(t, pipeAt(t, root, "n/.gitignore"), "n/.gitignore", "--changed-since", "HEAD~1", root)
+	}
+}
+
+// Git reads the list of the submodules where a commit has another version of one, and follows a link to it, which it does with no other of
+// its files.
+func TestAPipeInThePlaceOfTheListOfTheSubmodulesIsNotWaitedFor(t *testing.T) {
+	t.Parallel()
+	whole, _ := shopWithASubmodule(t, nil)
+	git(t, filepath.Join(whole, "lib"), "commit", "--quiet", "--allow-empty", "--message", "another")
+	git(t, whole, "commit", "--quiet", "--all", "--message", "another version of the library")
+	const why = "it reads the rules of .gitmodules, which is a pipe"
+	for _, isLink := range []bool{false, true} {
+		pipe := pipeAt(t, whole, ".gitmodules")
+		if isLink {
+			outside := t.TempDir()
+			if err := os.Remove(pipe); err != nil {
+				t.Fatal(err)
+			}
+			pipe = pipeAt(t, outside, "a-pipe")
+			if err := os.Symlink(pipe, filepath.Join(whole, ".gitmodules")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, flags := range []string{"--summary", "--check --min-grade F", "--baseline HEAD~1", "--changed-since HEAD~1", "--history=1"} {
+			if _, printed, said := wantAnEnd(t, pipe, append(strings.Fields(flags), whole)...); !strings.Contains(printed+said, why) {
+				t.Errorf("with the pipe (by a link: %t) and %q the command prints\n%s%s\nwant why git was ended", isLink, flags, printed, said)
+			}
+		}
+	}
+}

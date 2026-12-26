@@ -76,7 +76,8 @@ func holdsRepository(directory string) bool {
 // git runs a command of git in a directory, with that input, and gives what it wrote.
 func git(directory, input string, arguments ...string) (string, error) {
 	program := gitCommand(directory, input, arguments...)
-	if readsTheIndex(arguments) {
+	read := readBy(arguments)
+	if read.index {
 		index, remove, err := indexToRead(directory)
 		if err != nil {
 			return "", err
@@ -84,7 +85,7 @@ func git(directory, input string, arguments ...string) (string, error) {
 		defer remove()
 		program.command.Env = append(program.command.Env, "GIT_INDEX_FILE="+index)
 	}
-	if readsTheFiles(arguments) {
+	if read.files {
 		program.reads = rootOf(directory)
 	}
 	written, err := program.output()
@@ -94,20 +95,48 @@ func git(directory, input string, arguments ...string) (string, error) {
 	return string(written), nil
 }
 
-// readsTheFiles says whether this is one of the commands that read, by themselves, files of the working tree that git gives a meaning to.
-func readsTheFiles(arguments []string) bool {
-	return slices.Contains([]string{"check-attr", "check-ignore", "hash-object", "ls-files", "status"}, commandIn(arguments))
+// reads is what a command of git reads by itself, besides the objects, the references and the configuration.
+type reads struct {
+	// files says that it opens files of the working tree that git gives a meaning to, those of rulesOfGit: it waits for ever for one that is
+	// a pipe, unless this package ends it.
+	files bool
+	// index says that it reads the index, and is given the one that indexToRead makes.
+	index bool
 }
 
-// readsTheIndex says whether this is one of the commands that read the index.
-func readsTheIndex(arguments []string) bool {
-	return slices.Contains([]string{"check-attr", "check-ignore", "diff-index", "diff-tree", "ls-files", "status"}, commandIn(arguments))
+// commands are all those of git that this package starts, each with what it reads: a test fails for one that is not here. Which ones wait
+// for a pipe was measured, with one in the place of each of the files, with git 2.53.
+var commands = map[string]reads{
+	"check-attr":   {files: true, index: true}, // .gitattributes
+	"check-ignore": {files: true, index: true}, // .gitignore
+	"diff-index":   {files: true, index: true}, // .gitattributes, of each file whose date is another, and .gitmodules
+	"diff-tree":    {files: true, index: true}, // .gitmodules, once a commit has another version of a submodule
+	"hash-object":  {files: true},              // .gitattributes, for the filters and the ends of the lines
+	"ls-files":     {files: true, index: true}, // .gitignore, for the files that git does not know
+	"status":       {files: true, index: true}, // all of them
+
+	// These read the objects, the references or the configuration, and nothing of the working tree.
+	"cat-file": {}, "config": {}, "for-each-ref": {}, "ls-tree": {}, "merge-base": {}, "rev-list": {}, "rev-parse": {}, "version": {},
+	// These read the rules of a sparse checkout, which are among the files of the repository, and an index and a working tree that
+	// keptInAnotherIndex makes.
+	"sparse-checkout": {}, "update-index": {},
 }
 
-// commandIn is the command of git among its arguments, after the settings that it is given.
+// readBy is what the command among these arguments reads. One that is not known may read the files, so that it is not left to wait.
+func readBy(arguments []string) reads {
+	if known, isKnown := commands[commandIn(arguments)]; isKnown {
+		return known
+	}
+	return reads{files: true}
+}
+
+// commandIn is the command of git among its arguments, after the settings and the flags of git itself.
 func commandIn(arguments []string) string {
-	for len(arguments) > 1 && arguments[0] == "-c" {
-		arguments = arguments[2:]
+	for len(arguments) > 1 && strings.HasPrefix(arguments[0], "-") {
+		if arguments[0] == "-c" {
+			arguments = arguments[1:]
+		}
+		arguments = arguments[1:]
 	}
 	return arguments[0]
 }
