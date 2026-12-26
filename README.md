@@ -701,5 +701,6 @@ tool.
 
 Under the MIT licence, with the copyright of the original: [LICENSE](LICENSE). The binary carries, for
 the web panel, [dagre](https://github.com/dagrejs/dagre), by Chris Pettitt, under
-[its own MIT licence](internal/web/pages/lib/dagre.LICENSE.txt). Who changes the tool starts at
+[its own MIT licence](internal/web/pages/lib/dagre.LICENSE.txt). The licences of the Go modules that it is
+built with are in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES). Who changes the tool starts at
 [AGENTS.md](AGENTS.md).
