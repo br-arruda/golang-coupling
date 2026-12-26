@@ -212,6 +212,14 @@ func TestANoteOfSomePackagesKeepsNoDecisionOnlyWhereTheyReach(t *testing.T) {
 	}
 }
 
+func TestAReferenceThatWasMissingAtTheRevisionHidesOnlyWhatGotWorse(t *testing.T) {
+	const want = "tax: not-known, [worsened-issue] not for references-not-found-whole type-errorsat the revision[tools]\n"
+	root := changedShop(t, map[string]string{"tools/x.go": programOf("missing()")}, map[string]string{"tools/x.go": programOf("")})
+	if got := decidedIn(t, root); !strings.HasPrefix(got, want) || !strings.Contains(got, "far: kept\n") {
+		t.Errorf("the answers are\n%s\nwant\n%sand the one of far kept", got, want)
+	}
+}
+
 func supportOf(text string) string {
 	return strings.Replace(strings.Replace(text, "package store", "package storetest", 1), "import ", "import \"testing\"\n\nimport ", 1) + "\nfunc Help(t *testing.T) { t.Helper() }\n"
 }

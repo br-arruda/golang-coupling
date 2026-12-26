@@ -1,6 +1,7 @@
 package output
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -205,6 +206,20 @@ func TestTheDocumentOfAReviewHasTheAnswersApartFromWhatAPersonWrote(t *testing.T
 	of.Decided = nil
 	if got := written(t, ReviewJSON{Review: of}); strings.Contains(got, "ecision") {
 		t.Errorf("with no file of decisions the document is\n%s\nwant no word of them", got)
+	}
+}
+
+func TestTheDocumentsTellWhatAPatternSelectedFromWhatWasMissingAtTheRevision(t *testing.T) {
+	of := deciding()
+	of.Decided.Told[1].Missing = slices.DeleteFunc(of.Decided.Told[1].Missing, func(each review.Missing) bool { return !each.AtRevision })
+	for name, test := range map[string]struct{ got, want string }{
+		"--json": {written(t, ReviewJSON{Review: of}), `"why":"pattern-selects-no-package","selected_at_revision":true,"names":["tax"],"issues":[]},` +
+			`{"triggers":["worsened-issue"],"why":"references-not-found-whole","reason":"import-cycles","at_revision":true,"names":["api/a","api/b"],"issues":[]}]`},
+		"--agent": {written(t, Agent{Review: of}), `"why":"references-not-found-whole","reason":"import-cycles","at_revision":true,"names":{"cut":0,"entries":["api/a","api/b"]}`},
+	} {
+		if got := onOneLine(t, test.got); !strings.Contains(got, test.want) {
+			t.Errorf("with %s the document is\n%s\nwant in it\n%s", name, got, test.want)
+		}
 	}
 }
 
