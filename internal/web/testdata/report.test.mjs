@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { all, browserAt, links, rows, text } from './dom.mjs';
@@ -543,6 +544,13 @@ test('on a narrow screen two links of one line are more than 8 px apart', () => 
     const [kind] = byClass(byClass(content, 'div', 'text')[0].children[1], 'a', 'named');
     assert.equal(text(kind), 'Global Complexity');
     assert.deepEqual([320, 390, 767, 768].map(width => ownLooksAt(width)(kind, 'margin-right')), ['8px', '8px', '8px', undefined]);
+});
+
+test('two links of one line are as far apart under a finger, on a screen of any width', () => {
+    const sheet = readFileSync(new URL('../pages/css/panel.css', import.meta.url), 'utf8');
+    const [rules] = sheet.split('@media (max-width: 767px), (pointer: coarse) {')[1].split(/\n\}/);
+    assert.match(rules, /--row: 44px/);
+    assert.match(rules, /\.points strong \.named \{ margin-right: 8px; \}/);
 });
 
 test('a link in a sentence is as high as its lines, and its ring is around its words in each of them', () => {

@@ -34,6 +34,8 @@
     :root { --row: 44px; }
     /* The first line of a name has room for its links below what is above it. */
     .title h1:has(a) { padding: 12px 0 8px; }
+    /* With the space between two words, more than 8 px from the link after it. */
+    .points strong .named { margin-right: 8px; }
 }
 
 * { box-sizing: border-box; }
@@ -465,8 +467,6 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .wide tbody .of-names { padding: 0; }
     .of-links > li + li { margin-top: 16px; }
     .in-full > li + li { margin-top: 24px; }
-    /* With the space between two words, more than 8 px from the link after it. */
-    .points strong .named { margin-right: 8px; }
     .wide td { display: block; font-size: 16px; }
     .wide td.number { display: inline-block; font-size: 16px; }
     .wide .link a { display: inline-flex; }
